@@ -404,6 +404,7 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 
 function ChatScreenContent() {
   const { id, game: openGame } = useLocalSearchParams<{ id: string; game?: string }>();
+  const chatPrefs = useChatPrefs(id);
   // This chat, not the list. Every refresh of the list used to redraw the whole
   // thread, and opening a chat triggers several of them.
   const apiChatInfo = useChat(id);
