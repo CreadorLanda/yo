@@ -577,3 +577,20 @@ func (c *Controller) PostNicknameNotice(ctx *gin.Context) {
 	}
 	ctx.Status(http.StatusNoContent)
 }
+
+type linkPreviewRequest struct {
+	URL string `json:"url"`
+}
+
+// PostLinkPreview returns metadata for one URL. The request body is never
+// logged; only the URL (not the surrounding message) leaves the device.
+func (c *Controller) PostLinkPreview(ctx *gin.Context) {
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 4096)
+	var req linkPreviewRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_payload"})
+		return
+	}
+	preview, _ := fetchLinkPreview(ctx.Request.Context(), req.URL)
+	ctx.JSON(http.StatusOK, preview)
+}

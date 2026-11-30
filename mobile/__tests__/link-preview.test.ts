@@ -33,6 +33,8 @@ test('a preview round-trips through the body', () => {
 
 test('a preview from another device is checked before it is shown', () => {
   expect(sanitizePreview({ ...preview, url: 'javascript:alert(1)' })).toBeNull();
+  expect(sanitizePreview({ ...preview, url: 'http://192.168.1.2/admin' })).toBeNull();
+  expect(sanitizePreview({ ...preview, url: 'http://localhost/' })).toBeNull();
   expect(sanitizePreview({ ...preview, title: '   ' })).toBeNull();
   expect(sanitizePreview({ ...preview, image: 'https://tracker.example/pixel.png' })?.image).toBeUndefined();
   const big = `data:image/jpeg;base64,${'A'.repeat(MAX_IMAGE_CHARS)}`;
@@ -48,6 +50,8 @@ test('the first web link in a draft, without trailing punctuation', () => {
   expect(firstLink('(www.example.org)')).toBe('https://www.example.org/');
   expect(firstLink('no links here')).toBeNull();
   expect(firstLink('javascript:alert(1)')).toBeNull();
+  expect(firstLink('http://127.0.0.1/secret')).toBeNull();
+  expect(firstLink('http://router.local/')).toBeNull();
 });
 
 test('page metadata prefers Open Graph and resolves relative images', () => {

@@ -50,6 +50,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	// of the conversation, not of one side.
 	rg.PUT("/chats/:id/disappearing", c.PutDisappearing)
 	rg.POST("/chats/:id/nickname-notice", c.PostNicknameNotice)
+	rg.POST("/link-preview", c.PostLinkPreview)
 	rg.DELETE("/chats/:id", c.DeleteChat)
 }
 

@@ -10,7 +10,7 @@
  */
 
 import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
-import { normalizeUrl } from '@/data/link-policy';
+import { safePreviewUrl } from '@/data/link-policy';
 
 export type LinkPreview = {
   /** The page the card opens, already normalised. */
@@ -74,7 +74,7 @@ export function textOfBody(body: string): string {
 export function sanitizePreview(raw: unknown): LinkPreview | null {
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as Record<string, unknown>;
-  const url = typeof p.url === 'string' ? normalizeUrl(p.url) : null;
+  const url = typeof p.url === 'string' ? safePreviewUrl(p.url) : null;
   if (!url || !/^https?:/.test(url)) return null;
   const title = clip(p.title, MAX_TITLE);
   if (!title) return null;
@@ -114,8 +114,7 @@ export function firstLink(text: string): string | null {
   const m = LINK_IN_TEXT.exec(text);
   if (!m) return null;
   const raw = m[0].replace(/[.,;:!?)\]}'"»]+$/, '');
-  const url = normalizeUrl(raw);
-  return url && /^https?:/.test(url) ? url : null;
+  return safePreviewUrl(raw);
 }
 
 /** What a page says about itself, before the thumbnail is made. */
