@@ -526,7 +526,6 @@ useEffect(() => {
   const currentUser = useCurrentUser();
   const meId = currentUser?.id;
   const { colors, isDark, chat: themeChrome, layout: themeLayout, metrics } = useTheme();
-  const chatPrefs = useChatPrefs(id);
   const chrome = useMemo(() => {
     const wallpaper = chatPrefs.wallpaper;
     if (!wallpaper) return themeChrome;

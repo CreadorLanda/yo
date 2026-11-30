@@ -157,8 +157,8 @@ func rejectPreviewRedirect(_ *http.Request, _ []*http.Request) error {
 func previewHTTPClient(resolver previewDNS) *http.Client {
 	dialer := &net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
-		Proxy:             nil,
-		DisableCompression: true,
+		Proxy:               nil,
+		DisableCompression:  true,
 		TLSHandshakeTimeout: 3 * time.Second,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(address)
@@ -244,16 +244,22 @@ func extractPreviewMetadata(pageURL string, body []byte) *LinkPreviewResponse {
 				for _, attr := range node.Attr {
 					switch strings.ToLower(attr.Key) {
 					case "property", "name", "itemprop":
-						if key == "" { key = strings.ToLower(attr.Val) }
+						if key == "" {
+							key = strings.ToLower(attr.Val)
+						}
 					case "content":
 						content = attr.Val
 					}
 				}
 				if key != "" && content != "" {
-					if _, exists := meta[key]; !exists { meta[key] = content }
+					if _, exists := meta[key]; !exists {
+						meta[key] = content
+					}
 				}
 			case "title":
-				if node.FirstChild != nil { title = node.FirstChild.Data }
+				if node.FirstChild != nil {
+					title = node.FirstChild.Data
+				}
 			}
 		}
 		for child := node.FirstChild; child != nil; child = child.NextSibling {
@@ -262,25 +268,37 @@ func extractPreviewMetadata(pageURL string, body []byte) *LinkPreviewResponse {
 	}
 	walkHead(root, false)
 	title = strings.TrimSpace(title)
-	if title == "" { title = firstPreviewMeta(meta, "og:title", "twitter:title") }
+	if title == "" {
+		title = firstPreviewMeta(meta, "og:title", "twitter:title")
+	}
 	title = clipPreviewText(title, 200)
-	if title == "" { return nil }
+	if title == "" {
+		return nil
+	}
 	description := clipPreviewText(firstPreviewMeta(meta, "og:description", "twitter:description", "description"), 300)
 	site := clipPreviewText(firstPreviewMeta(meta, "og:site_name"), 80)
 	if site == "" {
-		if u, err := url.Parse(pageURL); err == nil { site = strings.TrimPrefix(u.Hostname(), "www.") }
+		if u, err := url.Parse(pageURL); err == nil {
+			site = strings.TrimPrefix(u.Hostname(), "www.")
+		}
 	}
 	return &LinkPreviewResponse{URL: pageURL, Title: title, Description: description, Site: site}
 }
 
 func firstPreviewMeta(meta map[string]string, keys ...string) string {
-	for _, key := range keys { if value := meta[key]; value != "" { return value } }
+	for _, key := range keys {
+		if value := meta[key]; value != "" {
+			return value
+		}
+	}
 	return ""
 }
 
 func clipPreviewText(value string, maxRunes int) string {
 	value = strings.Join(strings.Fields(value), " ")
 	runes := []rune(value)
-	if len(runes) > maxRunes { return string(runes[:maxRunes-1]) + "…" }
+	if len(runes) > maxRunes {
+		return string(runes[:maxRunes-1]) + "…"
+	}
 	return value
 }
