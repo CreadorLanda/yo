@@ -83,6 +83,7 @@ import { refreshGroup, useGroup } from '@/data/group-store';
 import { groupEventTargetName, groupMemberRemovalLabel } from '@/data/group-membership-policy';
 import { openInApp, prepareLink } from '@/data/browser';
 import { decodeTextBody, encodeTextBody, firstLink, textOfBody, type LinkPreview } from '@/data/link-preview';
+import { mentionsInText } from '@/data/mention-policy';
 import { fetchLinkPreview } from '@/data/link-preview-fetch';
 import { DraftLinkPreview, LinkPreviewCard } from '@/components/chat/link-preview-card';
 import { BotBadge } from '@/components/bots/bot-badge';
@@ -443,16 +444,15 @@ useEffect(() => {
   const isGroup = !!chat?.isGroup || apiChatInfo?.type === 'group';
   const group = useGroup(isGroup ? id : undefined);
   const mentionIdentifiers = useMemo(() => {
-    if (!isGroup) return [];
-    return [
-      'admins',
-      'moderators',
-      ...(group?.members ?? []).map((member) => member.username.replace(/^@/, '')).filter(Boolean),
-    ];
-  }, [isGroup, group?.members]);
+    const usernames = isGroup
+      ? (group?.members ?? [])
+          .filter((member) => !member.isBot)
+          .map((member) => member.username.replace(/^@/, ''))
+      : [apiChatInfo?.peer_username ?? ''];
+    return [...new Set(usernames.map((username) => username.toLowerCase()).filter(Boolean))];
+  }, [isGroup, group?.members, apiChatInfo?.peer_username]);
   const mentionsIn = useCallback((text: string) => {
-    const lower = text.toLowerCase();
-    return mentionIdentifiers.filter((identifier) => lower.includes(`@${identifier.toLowerCase()}`));
+    return mentionsInText(text, mentionIdentifiers);
   }, [mentionIdentifiers]);
   // Only the assistant thread seeds from fixtures; real chats load from the API.
   // From memory when it can be, so the first frame already has the thread.
