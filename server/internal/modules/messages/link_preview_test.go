@@ -52,6 +52,9 @@ func TestPreviewDNSRejectsAnyPrivateAnswerAndAllowsPublicIPv4AndIPv6(t *testing.
 	if _, err := lookupPublicPreviewIPs(context.Background(), mixed, "example.com"); err == nil {
 		t.Fatal("mixed public/private DNS answers were accepted")
 	}
+	if isPublicPreviewIP(net.ParseIP("::ffff:127.0.0.1")) {
+		t.Fatal("IPv4-mapped loopback address was accepted")
+	}
 }
 
 func TestPreviewRedirectsAreReturnedWithoutFollowing(t *testing.T) {

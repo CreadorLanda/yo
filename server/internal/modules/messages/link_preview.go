@@ -52,7 +52,13 @@ func parsePreviewCIDRs(values []string) []*net.IPNet {
 }
 
 func isPublicPreviewIP(ip net.IP) bool {
-	if ip == nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
+	if ip == nil {
+		return false
+	}
+	if ipv4 := ip.To4(); ipv4 != nil {
+		ip = ipv4
+	}
+	if !ip.IsGlobalUnicast() || ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsMulticast() {
 		return false
 	}
 	for _, network := range previewBlockedNetworks {
@@ -231,7 +237,7 @@ func extractPreviewMetadata(pageURL string, body []byte) *LinkPreviewResponse {
 		return nil
 	}
 	meta := make(map[string]string)
-	var title string
+	var htmlTitle string
 	var walkHead func(*xhtml.Node, bool)
 	walkHead = func(node *xhtml.Node, inHead bool) {
 		if node.Type == xhtml.ElementNode && node.Data == "head" {
@@ -258,7 +264,7 @@ func extractPreviewMetadata(pageURL string, body []byte) *LinkPreviewResponse {
 				}
 			case "title":
 				if node.FirstChild != nil {
-					title = node.FirstChild.Data
+					htmlTitle = node.FirstChild.Data
 				}
 			}
 		}
@@ -267,10 +273,11 @@ func extractPreviewMetadata(pageURL string, body []byte) *LinkPreviewResponse {
 		}
 	}
 	walkHead(root, false)
-	title = strings.TrimSpace(title)
+	title := firstPreviewMeta(meta, "og:title", "twitter:title")
 	if title == "" {
-		title = firstPreviewMeta(meta, "og:title", "twitter:title")
+		title = htmlTitle
 	}
+	title = strings.TrimSpace(title)
 	title = clipPreviewText(title, 200)
 	if title == "" {
 		return nil
