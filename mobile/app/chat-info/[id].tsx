@@ -727,7 +727,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           />
           <ActionButton
             icon="home"
-            label={t('hangout.open_short')}
+            label={t('call.voice_call')}
             onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
           />
           {!isGroup ? (
@@ -754,31 +754,27 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           )}
         </View>
 
-        {/* Houseparty-style hangout entry */}
+        {/* Voice call, games and live */}
         <Section colors={colors}>
-          {/* The room was a picture of a room: a grid filled from bundled
-              sample chats, a 900ms fake connect, and mute/camera buttons that
-              toggled a colour. This is the call screen, which carries audio. */}
           <Row
-            icon="home-outline"
-            label={t('hangout.open')}
-            subtitle={t('hangout.open_hint')}
+            icon="call-outline"
+            label={t('call.voice_call')}
             colors={colors}
             onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
           />
           <Divider colors={colors} />
           <Row
             icon="game-controller-outline"
-            label={t('hangout.games')}
-            subtitle={t('hangout.games_hint')}
+            label={t('game.row')}
+            subtitle={t('game.row_hint')}
             colors={colors}
             onPress={() => router.push(`/chat/${chat.id}?game=1`)}
           />
           <Divider colors={colors} />
           <Row
             icon="radio-outline"
-            label={t('hangout.mode_live')}
-            subtitle={t('hangout.live_hint')}
+            label={t('live.mode_live')}
+            subtitle={t('live.hint')}
             colors={colors}
             onPress={() => router.push(`/live/setup?chat=${chat.id}`)}
           />

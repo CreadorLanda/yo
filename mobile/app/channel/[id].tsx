@@ -1804,7 +1804,7 @@ function Post({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.specialTitle, { color: colors.text }]}>
-              {t('channel_post.kind_game')} · {t('hangout.game_tod')}
+              {t('channel_post.kind_game')} · {t('game.tod')}
             </Text>
             <Text style={[styles.specialHint, { color: colors.textSecondary }]}>
               {post.gamePayload ? t('channel_post.tap_join') : t('game.channels_unsupported')}
@@ -1850,7 +1850,7 @@ function Post({
               {liveNow ? (
                 <View style={styles.liveMini}>
                   <View style={styles.liveMiniDot} />
-                  <Text style={styles.liveMiniText}>{t('hangout.live')}</Text>
+                  <Text style={styles.liveMiniText}>{t('live.badge')}</Text>
                 </View>
               ) : null}
               <Text style={[styles.specialTitle, { color: colors.text }]}>

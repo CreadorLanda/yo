@@ -599,7 +599,6 @@ export type ChannelPost = {
   gameKind?: ChannelGameKind;
   /** Persisted event for the deterministic game stream. */
   gamePayload?: import('@/data/game').GameMessagePayload;
-  /** Live / voice hangout is currently active. */
 };
 
 export type ChannelReaction = {
