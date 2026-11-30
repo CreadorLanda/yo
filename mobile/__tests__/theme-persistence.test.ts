@@ -27,6 +27,7 @@ const layoutDefaults = {
   bubbleRadius: 16,
   showTails: true,
   fontScale: 1,
+  amoledBlack: false,
   iconSet: 'outline',
   iconScale: 1,
   tabBarPosition: 'top',
