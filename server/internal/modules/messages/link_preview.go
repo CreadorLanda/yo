@@ -284,4 +284,3 @@ func clipPreviewText(value string, maxRunes int) string {
 	if len(runes) > maxRunes { return string(runes[:maxRunes-1]) + "…" }
 	return value
 }
-
