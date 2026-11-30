@@ -96,6 +96,14 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
         },
       };
     }
+    if (parts[0] === 'nickname' && parts.length >= 2) {
+      return {
+        ...base,
+        text: '',
+        system: true,
+        systemEvent: { kind: 'nickname', actorId: parts[1] },
+      };
+    }
     if (parts[0] === 'group' && parts.length >= 3) {
       type GroupSystemEvent = Extract<NonNullable<Message['systemEvent']>, { kind: 'group' }>;
       const event = parts[1] as GroupSystemEvent['event'];

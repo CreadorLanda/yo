@@ -423,7 +423,8 @@ useEffect(() => {
     if (!apiChatInfo) return undefined;
     return {
       id: apiChatInfo.id,
-      name: displayChatName(apiChatInfo, t('chats.saved_messages'), 'Chat'),
+      name: (apiChatInfo.type === 'direct' && !apiChatInfo.is_self && chatPrefs.nickname) ||
+        displayChatName(apiChatInfo, t('chats.saved_messages'), 'Chat'),
       username: apiChatInfo.peer_username
         ? `@${apiChatInfo.peer_username.replace(/^@/, '')}`
         : '',
@@ -438,7 +439,7 @@ useEffect(() => {
       pinned: !!apiChatInfo.pinned_at,
       muted: !!apiChatInfo.muted_until,
     };
-  }, [isAIChat, apiChatInfo]);
+  }, [isAIChat, apiChatInfo, chatPrefs.nickname]);
   const isGroup = !!chat?.isGroup || apiChatInfo?.type === 'group';
   const group = useGroup(isGroup ? id : undefined);
   const mentionIdentifiers = useMemo(() => {
@@ -3713,6 +3714,20 @@ function SystemDivider({
 }) {
   const { colors } = useTheme();
   const ev = msg.systemEvent;
+
+  if (ev?.kind === 'nickname') {
+    const who = mine ? t('chat.you') : peerName;
+    return (
+      <View style={styles.systemRow}>
+        <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
+          <Ionicons name="person-outline" size={11} color={colors.textSecondary} />
+          <Text style={[styles.systemText, { color: colors.textSecondary }]}>
+            {t('chat.nickname_notice', { name: who })}
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   if (ev?.kind === 'disappearing') {
     const who = mine ? t('chat.you') : peerName;

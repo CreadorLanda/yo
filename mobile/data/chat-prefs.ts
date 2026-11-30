@@ -20,6 +20,8 @@ import type { WallpaperAnimation } from './theme-model';
 const STORAGE_KEY = 'chat.prefs.v1';
 
 export type ChatPrefs = {
+  /** Name for the other participant, stored on this device only. */
+  nickname: string;
   /** Hide this chat's preview text in the list. */
   locked: boolean;
   /** Show media from this chat in the chat-info gallery. */
@@ -36,7 +38,7 @@ export type ChatWallpaper = {
   animation: WallpaperAnimation;
 };
 
-const DEFAULTS: ChatPrefs = { locked: false, filesVisible: true };
+const DEFAULTS: ChatPrefs = { nickname: '', locked: false, filesVisible: true };
 
 let prefs: Record<string, ChatPrefs> = {};
 let bootedFor: string | null = null;

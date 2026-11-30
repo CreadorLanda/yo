@@ -33,7 +33,7 @@ import {
   setChatSettings,
   useChats,
 } from '@/data/chat-store';
-import { bootstrapChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
+import { bootstrapChatPrefs, getChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { listChannelInvites } from '@/data/api/channels';
@@ -276,7 +276,8 @@ export default function ChatsScreen() {
     if (!apiLoaded) return [] as ChatPreview[];
     const combined: ChatPreview[] = apiChats.map((c) => ({
       id: c.id,
-      name: displayChatName(c, t('chats.saved_messages'), t('chats.unknown')),
+      name: (c.type === 'direct' && !c.is_self && getChatPrefs(c.id).nickname) ||
+        displayChatName(c, t('chats.saved_messages'), t('chats.unknown')),
       username: c.peer_username ? `@${c.peer_username.replace(/^@/, '')}` : '',
       avatarUri: c.avatar_url ?? '',
       peerUserId: c.peer_user_id,

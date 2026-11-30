@@ -49,6 +49,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	// Disappearing messages. Any participant may set it — it is a property
 	// of the conversation, not of one side.
 	rg.PUT("/chats/:id/disappearing", c.PutDisappearing)
+	rg.POST("/chats/:id/nickname-notice", c.PostNicknameNotice)
 	rg.DELETE("/chats/:id", c.DeleteChat)
 }
 
