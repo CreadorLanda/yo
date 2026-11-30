@@ -72,6 +72,7 @@ function normalize(value: unknown): Record<string, ChatPrefs> {
     const item = raw as Record<string, unknown>;
     const wallpaper = item.wallpaper;
     const next: ChatPrefs = {
+      nickname: typeof item.nickname === 'string' ? item.nickname.trim().slice(0, 40) : '',
       locked: item.locked === true,
       filesVisible: item.filesVisible !== false,
     };
