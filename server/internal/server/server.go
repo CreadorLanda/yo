@@ -53,6 +53,7 @@ type Server struct {
 	mediaSweeper *media.Sweeper
 	msgSweeper   *messages.Sweeper
 	botSweeper   *bots.Sweeper
+	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
 	errCh        chan error
 }
@@ -108,7 +109,8 @@ func New(cfg config.Config) (*Server, error) {
 	usersRepo := users.NewRepository(pg)
 	onboardingRepo := users.NewOnboardingPreferenceRepository(pg)
 	onboardingSvc := users.NewOnboardingService(onboardingRepo)
-	usersCtl := users.NewController(users.NewService(usersRepo), onboardingSvc)
+	usersSvc := users.NewService(usersRepo)
+	usersCtl := users.NewController(usersSvc, onboardingSvc)
 	users.Register(authed, usersCtl)
 
 	keysRepo := keys.NewRepository(pg)
@@ -118,6 +120,26 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Realtime hub (WebSocket fan-out for messaging events).
 	hub := realtime.NewHub()
+
+	// Bots hear what they may of the same events (#323). The tee gives the
+	// hub everything, and turns what a bot installed in the chat is allowed
+	// to see into bot events — delivered over the gateway and to webhooks.
+	// Built before messages and groups, because they publish through it.
+	devEnv := cfg.Env == "dev"
+	botsRepo := bots.NewRepository(pg)
+	botsSvc := bots.NewService(botsRepo).WithPrivateWebhooks(devEnv).
+		// Safety (#343): the platform kill switch, and strikes that suspend
+		// a bot that keeps hitting the send limit.
+		WithPlatformDisabled(cfg.Bots.Disabled).
+		WithStrikeLimiter(bots.NewRedisLimiter(rdb))
+	// Deleting an account first asks every bot it shared a chat with to
+	// delete what it holds about the person.
+	usersSvc.WithBeforeDelete(botsSvc.NotifyDataDeletion)
+	botGateway := bots.NewGateway(botsSvc)
+	botWebhooks := bots.NewWebhookWorker(botsRepo, devEnv)
+	botsSvc.WithEventSink(botGateway).WithWebhookWaker(botWebhooks).WithUpdateNotifier(botsSvc)
+	bus := bots.NewTee(hub, botsSvc)
+	botsSvc.WithBroadcaster(bus)
 	mediaRepo := media.NewRepository(pg)
 	mediaSvc := media.NewService(mediaRepo, cfg.Media.Dir, cfg.Media.MaxUploadBytes, cfg.Media.TTL)
 
@@ -139,7 +161,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Native E2E-encrypted messaging (push for offline peers via notifSvc).
 	msgRepo := messages.NewRepository(pg, cfg.Crypto.MessageKey)
 	groupsRepo := groups.NewRepository(pg)
-	groupsSvc := groups.NewService(groupsRepo).WithBroadcaster(hub)
+	groupsSvc := groups.NewService(groupsRepo).WithBroadcaster(bus)
 	// Blocking, which both messages and calls consult through a narrow
 	// interface rather than importing this module.
 	blocksRepo := blocks.NewRepo(pg)
@@ -147,10 +169,11 @@ func New(cfg config.Config) (*Server, error) {
 		users: usersRepo, chats: msgRepo,
 	}))
 
-	msgSvc := messages.NewService(msgRepo, usersRepo, hub, notifSvc).
+	msgSvc := messages.NewService(msgRepo, usersRepo, bus, notifSvc).
 		WithBlocks(blocksRepo).
 		WithMediaAccess(mediaSvc).
 		WithGroupPolicy(groupsSvc)
+	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
 	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret))
 	messages.Register(authed, msgCtl)
 	// WS lives on the public /api group — token is validated inside the handler.
@@ -182,11 +205,10 @@ func New(cfg config.Config) (*Server, error) {
 	// group reuses the person-facing controllers — a bot sends a message, a
 	// key bundle or a file exactly as a person's client does, encrypted on
 	// its own machine — behind bot auth, per-chat scopes and rate limits.
-	botsSvc := bots.NewService(bots.NewRepository(pg)).WithBroadcaster(hub)
 	botsCtl := bots.NewController(botsSvc)
 	bots.Register(authed, botsCtl)
 
-	mountBotAPI(api, botsSvc, botsCtl, botAPIHandlers{
+	mountBotAPI(api, botsSvc, botsCtl, botGateway, botAPIHandlers{
 		keys: keysCtl, media: mediaCtl, messages: msgCtl, groups: groupsCtl,
 	}, bots.NewRedisLimiter(rdb))
 
@@ -254,6 +276,7 @@ func New(cfg config.Config) (*Server, error) {
 		liveSweeper: liveSweeper,
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
+		botWebhooks: botWebhooks,
 		errCh:       make(chan error, 2),
 	}, nil
 }
@@ -659,6 +682,9 @@ func (s *Server) ListenAndServe() {
 	if s.msgSweeper != nil {
 		s.msgSweeper.Start()
 	}
+	if s.botWebhooks != nil {
+		s.botWebhooks.Start()
+	}
 	if s.botSweeper != nil {
 		s.botSweeper.Start()
 	}
@@ -687,6 +713,9 @@ func (s *Server) Close() {
 	}
 	if s.msgSweeper != nil {
 		s.msgSweeper.Stop()
+	}
+	if s.botWebhooks != nil {
+		s.botWebhooks.Stop()
 	}
 	if s.botSweeper != nil {
 		s.botSweeper.Stop()
@@ -727,13 +756,21 @@ type botAPIHandlers struct {
 // message, a key bundle or a file exactly as a client does — encrypted on its
 // own machine (ADR 0002). Shared with the integration test so the two cannot
 // drift.
-func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, h botAPIHandlers, limiter bots.Limiter) {
+func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, gw *bots.Gateway, h botAPIHandlers, limiter bots.Limiter) {
 	g := api.Group("/bot/v1")
-	g.Use(bots.Auth(svc), bots.RateLimit(limiter))
+	g.Use(bots.Auth(svc), bots.RateLimit(limiter, svc.Strike))
 	g.GET("/me", ctl.GetMe)
+	// Slash commands (#324): global, or for one chat it is installed in.
+	g.GET("/commands", ctl.GetBotCommands)
+	g.PUT("/commands", ctl.PutCommands)
+	g.POST("/autocomplete/:request_id", ctl.PostAutocompleteAnswer)
 	// Envelopes addressed to the bot in privacy mode (#322); asking with an
 	// offset confirms everything before it.
 	g.GET("/updates", ctl.GetUpdates)
+	// Events pushed live, with heartbeats, intents and resume (#323).
+	if gw != nil {
+		g.GET("/gateway", gw.Handler)
+	}
 	g.PUT("/keys", h.keys.PutKeys)
 	g.GET("/keys/count", h.keys.GetMyCount)
 	g.GET("/users/by-username/:username/keys", h.keys.GetBundle)
@@ -742,7 +779,13 @@ func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, 
 
 	send := bots.RequireChatScope(svc, bots.ScopeSend)
 	chat := g.Group("/chats/:id")
+	chat.GET("", ctl.GetChat)
 	chat.GET("/members", ctl.GetMembers)
+	chat.GET("/commands", bots.RequireInstalled(svc), ctl.GetBotCommands)
+	// A reply only one member sees (#325); checked inside, so it also works
+	// in a direct chat with the bot, which has no installation.
+	chat.POST("/ephemeral", ctl.PostEphemeral)
+	chat.PUT("/commands", bots.RequireInstalled(svc), ctl.PutCommands)
 	chat.POST("/messages", send, h.messages.PostMessage)
 	chat.PATCH("/messages/:mid", send, h.messages.PatchMessage)
 	chat.DELETE("/messages/:mid", send, h.messages.DeleteMessage)
@@ -751,6 +794,15 @@ func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, 
 	// Only a bot granted full read can page through a chat's history; in
 	// privacy mode it could not decrypt it anyway (ADR 0002).
 	chat.GET("/messages", bots.RequireChatScope(svc, bots.ScopeReadAll), h.messages.GetMessages)
+
+	// Moderation (#333): only with members.manage, which admins grant openly.
+	mod := chat.Group("/moderation", bots.RequireChatScope(svc, bots.ScopeManage))
+	mod.POST("/members/:uid/mute", ctl.PostMute)
+	mod.DELETE("/members/:uid/mute", ctl.DeleteMute)
+	mod.POST("/members/:uid/kick", ctl.PostKick)
+	mod.POST("/members/:uid/ban", ctl.PostBan)
+	mod.DELETE("/members/:uid/ban", ctl.DeleteBan)
+	mod.DELETE("/messages/:mid", ctl.DeleteModMessage)
 
 	// Group sender keys. A bot distributes its own key to send into a group,
 	// and collects the keys addressed to it — which exist only once it has

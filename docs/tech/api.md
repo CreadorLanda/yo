@@ -652,6 +652,8 @@ How bots fit end-to-end encryption is decided in [ADR 0002](../decisions/0002-bo
 
 **Privacy mode, enforced by the server.** Group sender keys addressed to a bot without `messages.read.all` are dropped on upload, so such a bot can never open ordinary group messages. Granting full read (on install or later), revoking it, or removing a full-read bot advances the group's key epoch: the bot gets keys only from the next epoch, never history, and stops being able to read after it leaves.
 
+**Telling bots apart.** Group members carry `is_bot`, a direct chat with a bot carries `peer_is_bot`, and a bot's messages carry `sender_is_bot`, so clients badge a bot wherever its name appears. Adding, removing and granting or revoking full read leave `bot:added|removed|read_all:<actor>:<bot>[:on|off]` system messages that clients render in the reader's language.
+
 Scopes: `messages.read.commands` (privacy mode — commands, mentions, replies and interactions only), `messages.read.all` (everything, admin-granted and announced), `messages.send`, `members.read`, `members.manage`, `events.manage`. With none given, a bot gets `messages.read.commands`, `messages.send` and `members.read`.
 
 #### Bot API (`/api/bot/v1`, bot token)
@@ -665,6 +667,7 @@ Authenticate with `Authorization: Bot zsb_…`. Routes under `/chats/:id` answer
 | `PUT` | `/keys`, `GET /keys/count` | — (publish and top up the bot device's keys) |
 | `GET` | `/users/by-username/:username/keys` and `/identity` | — |
 | `POST` | `/media/upload` | — |
+| `GET` | `/chats/:id` | installed (or the bot's own direct chat) — `{id, type}`, `type` is `direct` or `group` |
 | `GET` | `/chats/:id/members` | `members.read` |
 | `POST` | `/chats/:id/messages` | `messages.send` |
 | `PATCH`, `DELETE` | `/chats/:id/messages/:mid` | `messages.send` (own messages only) |
@@ -674,6 +677,112 @@ Authenticate with `Authorization: Bot zsb_…`. Routes under `/chats/:id` answer
 | `GET` | `/groups/:id/sender-keys` | installed (only keys addressed to the bot — none unless it has full read) |
 
 Limits: 600 requests per minute per bot, 30 writes per minute per bot per chat. Over a limit: `429 {error: "rate_limited", retry_after}` and a `Retry-After` header. Bots cannot open chats with people, join calls, or be added to anonymous conversations.
+
+SDKs that do all of this for you: [bots-sdk.md](bots-sdk.md).
+
+#### Slash commands
+
+A bot registers what it answers to; typing `/` in a chat lists the commands of the bots there.
+
+| Method | Path | Notes |
+|---|---|---|
+| `PUT` | `/api/bot/v1/commands` | Bot token. `{commands: [...]}` replaces the bot's global set (max 100). |
+| `PUT` | `/api/bot/v1/chats/:id/commands` | Bot token, installed in the chat. A chat's own set; a command there replaces the global one of the same name. |
+| `GET` | `/api/bot/v1/commands`, `/api/bot/v1/chats/:id/commands` | The bot's sets. |
+| `GET` | `/chats/:id/commands` | Any member: the commands of the bots in the chat that listen for commands (every bot in a direct chat with it), each with `bot {id, username, display_name, avatar_url}`. |
+| `POST` | `/chats/:id/bots/:botId/autocomplete` | Any member: `{command, option, content}` where `content` is the typed value as a `soc1.` envelope for the bot. The bot gets a `command.autocomplete` event and answers within 3 s. `{choices}`, `504 autocomplete_timeout` otherwise. |
+| `POST` | `/api/bot/v1/autocomplete/:request_id` | Bot token: `{choices: [{name, value}]}` (max 25). |
+
+A command: `{name, description, description_pt?, options: [{name, description, description_pt?, type, required?, choices?, autocomplete?}]}`. `name` is 1–32 of `a-z0-9_-`; descriptions up to 100 characters; up to 10 options, required ones first; `type` is `string`, `number`, `user`, `datetime` (RFC 3339) or `choice` (1–25 `{name, value}`); `autocomplete` only on `string` and `number`. Invalid sets are refused whole (`400 invalid_command` with a `detail`).
+
+People invoke a command as text — `/remind when:2026-11-26T09:00:00Z what:"drink water"`, with `@bot` when two bots share the name — so the group sees it. In privacy mode the bot's copy (`command.invoked`) carries `command {name, options}` already parsed. The registry and autocomplete answers are visible to the server; what a person types is not.
+
+#### Moderation (#333)
+
+A bot whose installation has `members.manage` can moderate. Admins grant it with "Let it moderate members", and granting or revoking it posts `bot:moderate:<actor>:<bot>:on|off`. Admins and moderators can never be targets: such a call is `403 cannot_moderate_admin`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/bot/v1/chats/:id/moderation/members/:uid/mute` | `{seconds, reason?}`, 60 s to 30 days. The member cannot send (`403 group_permission_denied`) until then. Posts `group:member_muted:<actor>:<uid>:<unix>`. |
+| `DELETE` | `…/members/:uid/mute` | Lifts the mute early. Posts `group:member_unmuted`. |
+| `POST` | `…/members/:uid/kick` | Removes the member and advances the key epoch. Posts `group:member_removed`. |
+| `POST` | `…/members/:uid/ban` | `{reason?}`. Removes the member if they are one, and records a ban: adding them back is `409 member_banned`. Posts `group:member_banned`. |
+| `DELETE` | `…/members/:uid/ban` | Lifts the ban. Posts `group:member_unbanned`. |
+| `DELETE` | `…/moderation/messages/:mid` | Deletes a member's message for everyone. Never a system notice, and never an admin's or moderator's message (`404`). |
+| `GET` | `/groups/:id/bans` | Group admins: `[{user_id, name, reason, created_at}]`. |
+| `DELETE` | `/groups/:id/bans/:userId` | Group admins lift a ban. |
+
+Every action is recorded in the group's bot activity (`mod.*`). `GET /api/bot/v1/chats/:id` also returns a group's `title` and the bot's `scopes` there, so a bot can say what it has not been allowed to do.
+
+#### Safety
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/chats/:id/bots/audit` | Group admins: the last 100 bot events in the group — `{action, actor_id, actor_name, bot_id, bot_name, detail, created_at}`. |
+| `POST` | `/bots/:id/reactivate` | Owner: lift an automatic (`rate_limit`) suspension. Others are `403 suspended_by_operators`. |
+| `POST` | `/bots/:id/forget-me` | Anyone sharing a chat with the bot: it gets `user.data_deletion`. `202`. |
+
+A suspended bot gets `403 bot_suspended`; `BOTS_DISABLED=true` makes the Bot API answer `503 bots_disabled`. Bots carry `suspended` and `suspended_reason`. Details and the rules for bot developers: [Bots: abuse, limits and data](../security/bots.md).
+
+#### Interactive messages
+
+A bot's card, buttons, menus and forms travel inside its end-to-end encrypted message — the server cannot see or check them, so the app does. The plaintext body is:
+
+```json
+{"zi1": {"text": "Lunch?", "card": {"title": "…", "description": "…", "color": "success",
+  "fields": [{"name": "When", "value": "13:00", "inline": true}], "thumbnail": "data:image/jpeg;base64,…", "footer": "…"},
+  "components": [[{"type": "button", "id": "yes", "label": "Yes", "style": "primary"},
+                  {"type": "button", "label": "Menu", "style": "link", "url": "https://…"}],
+                 [{"type": "select", "id": "where", "options": [{"label": "Sushi", "value": "sushi"}], "max": 1}],
+                 [{"type": "user_select", "id": "who", "max": 1}],
+                 [{"type": "form", "id": "rsvp", "title": "RSVP", "submit_label": "Send",
+                   "fields": [{"id": "name", "label": "Name", "type": "text", "required": true}]}]],
+  "expires_at": "2026-12-01T00:00:00Z"}}
+```
+
+Button styles: `primary`, `secondary`, `danger`, `link` (https only, opened under the chat's link rules). Card colours are theme tokens: `primary`, `success`, `warning`, `danger`, `info`. Form fields: `text`, `number`, `date`, `choice`. Limits: 5 rows, 5 buttons a row (a menu or form takes a row alone), 25 options, 5 form fields, 10 card fields, labels 80 characters, ids `[A-Za-z0-9_:.-]{1,64}` and unique. Anything else is dropped; text is plain, never HTML or markdown. Past `expires_at`, or with `disabled: true`, components show disabled — a bot disables them by editing its message.
+
+A click is an `interaction` update (`POST /chats/:id/bots/:botId/updates`, also in a direct chat with the bot) whose envelope carries `{v: 1, kind: "interaction", message_id, component_id, values?}` — `values` is the picked options or user ids, or a form's `{field: value}`. The bot gets it as `interaction.created`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/api/bot/v1/chats/:id/ephemeral` | Bot token: `{user_id, content}` — a `soc1.` envelope for that member, pushed live as `bot.ephemeral` and never stored. Installed with `messages.send`, or the bot's direct chat. `202`; `404 not_chat_member`. |
+
+#### Events: gateway and webhooks
+
+
+A bot receives events two ways, like Discord: a websocket it keeps open, or a webhook the server POSTs to. Every event is recorded once with an increasing `id`; both channels carry the same JSON:
+
+```json
+{"id": 42, "type": "command.invoked", "chat_id": "…", "data": {…}, "created_at": "2026-11-25T12:00:00Z"}
+```
+
+Event types (intents): `message.created`, `message.updated`, `message.deleted`, `message.reaction` (full-read bots only), `command.invoked`, `interaction.created` (from `/updates` envelopes; mentions and replies arrive as `message.created`), `members.changed` (`members.read`), `bot.installed`, `bot.removed`, and `ping` (the owner's test event, always delivered). Payloads carry ciphertext and ids only. Events are kept 7 days and may repeat (resume, retries): dedupe on `id`.
+
+**Gateway** — `GET /api/bot/v1/gateway` (websocket, bot token, no `Origin`). Up to 5 connections per bot.
+
+| Direction | Frame |
+|---|---|
+| server → | `{"op":"hello","d":{"heartbeat_interval":30000}}` |
+| → server | `{"op":"identify","d":{"intents":["command.invoked"],"resume_from":41}}` within 10 s. No intents = all. `resume_from` replays what came after it (up to 1000). |
+| server → | replayed `dispatch` frames, then `{"op":"ready","d":{"bot_id":"…","resumed":1}}` |
+| server → | `{"op":"dispatch","t":"command.invoked","s":42,"d":{…event…}}` |
+| → server | `{"op":"heartbeat"}` every interval → `{"op":"heartbeat_ack"}` |
+
+Close codes: `4000` unknown op, `4001` not identified, `4002` invalid intents, `4003` heartbeat missed, `4008` too many connections, `4009` too slow (resume from your last `s`).
+
+**Webhooks** (user session, owner only):
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/bots/:id/webhook` | `{url, intents, has_secret}`. The secret is never read back. |
+| `PUT` | `/bots/:id/webhook` | `{url, intents?}`. `https` to a public host only (private, loopback and metadata addresses are refused, also after DNS). The first time, the reply carries `secret` — shown once. |
+| `DELETE` | `/bots/:id/webhook` | Stop webhook deliveries. |
+| `POST` | `/bots/:id/webhook/secret` | Rotate the signing secret; the reply carries the new one. |
+| `GET` | `/bots/:id/deliveries` | The last 100 attempts: `status` (`pending`, `delivered`, `dead`), `attempts`, `last_status`, `last_error`. |
+| `POST` | `/bots/:id/test-event` | Send a `ping` over the gateway and the webhook. `202`. |
+
+Each delivery is a `POST` with `X-ZwoSocial-Event`, `X-ZwoSocial-Delivery`, `X-ZwoSocial-Timestamp` (unix seconds) and `X-ZwoSocial-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + "." + body)>`. A receiver must check the signature and reject a timestamp more than 5 minutes from its clock — that is the replay protection (`bots.VerifySignature` in Go does both). Any `2xx` within 10 s is success; redirects are not followed. Failures retry after 10 s, 30 s, 2 min, 10 min and 1 h; after 6 attempts the delivery is dead.
 
 ## Error Handling
 

@@ -15,7 +15,6 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { allowScreenCaptureAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
-import { openBrowserAsync } from 'expo-web-browser';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -82,7 +81,17 @@ import { showToast } from '@/data/toast-store';
 import { MAX_REACTIONS_PER_ITEM, searchEmojiCatalogue } from '@/data/reactions';
 import { refreshGroup, useGroup } from '@/data/group-store';
 import { groupEventTargetName, groupMemberRemovalLabel } from '@/data/group-membership-policy';
-import { invalidateChatBots } from '@/data/bot-store';
+import { openInApp, prepareLink } from '@/data/browser';
+import { decodeTextBody, encodeTextBody, firstLink, textOfBody, type LinkPreview } from '@/data/link-preview';
+import { fetchLinkPreview } from '@/data/link-preview-fetch';
+import { DraftLinkPreview, LinkPreviewCard } from '@/components/chat/link-preview-card';
+import { BotBadge } from '@/components/bots/bot-badge';
+import { CommandPopover } from '@/components/bots/command-popover';
+import { CommandSheet } from '@/components/bots/command-sheet';
+import { InteractiveMessage, type InteractMember, type InteractValues } from '@/components/bots/interactive-message';
+import { sendInteraction } from '@/data/bot-interactions';
+import { buildInvocation, isAmbiguous, matchCommands, typedCommand, type ChatCommand } from '@/data/bot-commands';
+import { chatCommands, invalidateChatBots } from '@/data/bot-store';
 import {
   encodeMediaContent,
   mediaFileURL,
@@ -131,7 +140,7 @@ import {
   formatMsgTime,
   serverMessageId,
 } from '@/data/message-map';
-import { linkReplies } from '@/data/reply-link';
+import { appendLinked, linkReplies } from '@/data/reply-link';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import {
   deleteCachedMessage,
@@ -149,6 +158,7 @@ import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
 import { queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
 import {
+  decryptFromPeer,
   E2EEUnavailable,
   encryptForGroup,
   encryptForPeerOrFail,
@@ -449,6 +459,17 @@ useEffect(() => {
     id === DANDARA.id ? MESSAGES[DANDARA.id] ?? [] : peekThread(id)?.messages ?? [],
   );
   const [draft, setDraft] = useState('');
+  // The card for the first link in the draft (#353), and the link whose card
+  // the person dismissed, so it does not come back while they keep typing.
+  const [draftPreview, setDraftPreview] = useState<{
+    url: string;
+    preview: LinkPreview | null;
+    loading: boolean;
+  } | null>(null);
+  const [dismissedPreviewUrl, setDismissedPreviewUrl] = useState<string | null>(null);
+  // Slash commands of the bots here (#324), and the one being filled in.
+  const [commands, setCommands] = useState<ChatCommand[]>([]);
+  const [activeCommand, setActiveCommand] = useState<ChatCommand | null>(null);
   const [searchMode, setSearchMode] = useState(false);
   const [query, setQuery] = useState('');
   const [searchFilter, setSearchFilter] = useState<ChatSearchFilter>('all');
@@ -589,9 +610,11 @@ useEffect(() => {
           const replyToMsg = p.replyToId
             ? cachedMapped.find((m) => serverMessageId(m.id) === Number(p.replyToId))
             : undefined;
+          const body = decodeTextBody(p.text);
           return {
             id: p.id,
-            text: p.text,
+            text: body.text,
+            ...(body.preview ? { linkPreview: body.preview } : {}),
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
@@ -718,7 +741,7 @@ useEffect(() => {
           if (known != null) {
             const plainDTO = { ...m, content: known };
             const mapped = mapApiMessage(plainDTO, meId);
-            const mentions = mentionsIn(known);
+            const mentions = mentionsIn(textOfBody(known));
             decrypted.push({
               dto: plainDTO,
               body: known,
@@ -736,7 +759,7 @@ useEffect(() => {
             // an encrypted media envelope would surface as raw JSON.
             const plainDTO = { ...m, content: plain };
             const mapped = mapApiMessage(plainDTO, meId);
-            decrypted.push({ dto: plainDTO, body: plain, msg: { ...mapped, mentions: mentionsIn(plain) } });
+            decrypted.push({ dto: plainDTO, body: plain, msg: { ...mapped, mentions: mentionsIn(textOfBody(plain)) } });
           } else {
             decrypted.push({ dto: m, body: m.content, msg: base });
           }
@@ -877,7 +900,7 @@ useEffect(() => {
             // after a reload, which is the history path a few lines up.
             const plain = await decryptMessageContent(dto, meId, peerId);
             plainBody = plain;
-            mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(plain) };
+            mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
           // On disk straight away, so it is there on the next open with no
           // decrypt and no network. Our own sends are the outbox's to record.
@@ -891,9 +914,9 @@ useEffect(() => {
               const withoutOpt = prev.filter(
                 (m) => !(m.fromMe && m.id.startsWith('tmp_') && m.text === mapped.text),
               );
-              return [...withoutOpt, mapped];
+              return appendLinked(withoutOpt, mapped);
             }
-            return [...prev, mapped];
+            return appendLinked(prev, mapped);
           });
           if (!mapped.fromMe && !mapped.deletedAt) {
             const mid = Number(mapped.id);
@@ -917,10 +940,40 @@ useEffect(() => {
           let plain = dto.content;
           if (mapped.text === '🔒 …' || needsDecrypt(dto.content)) {
             plain = await decryptMessageContent(dto, meId, apiChatInfo?.peer_user_id);
-            mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(plain) };
+            mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
           saveCachedMessages(id, [{ dto: { ...dto, content: plain }, body: plain }]).catch(() => {});
           setMessages((prev) => prev.map((m) => (m.id === mapped.id ? { ...m, ...mapped } : m)));
+        })();
+        return;
+      }
+
+      // A bot's reply to this person alone (#325): opened with the bot's
+      // pairwise session, shown here and never stored.
+      if (ev.type === 'bot.ephemeral' && payload) {
+        const p = payload as unknown as { id: string; bot_id: string; content: string; created_at: string };
+        void (async () => {
+          let body = '';
+          try {
+            body = await decryptFromPeer(p.bot_id, p.content);
+          } catch {
+            return;
+          }
+          const bot = (group?.members ?? []).find((m) => m.id === p.bot_id);
+          const mapped = mapApiMessage(
+            {
+              id: 0,
+              chat_id: id,
+              sender_id: p.bot_id,
+              sender_name: bot?.name ?? apiChatInfo?.title ?? '',
+              sender_is_bot: true,
+              content: body,
+              message_type: 'text',
+              created_at: p.created_at,
+            } as unknown as MessageDTO,
+            meId,
+          );
+          setMessages((prev) => [...prev, { ...mapped, id: `eph_${p.id}`, ephemeral: true }]);
         })();
         return;
       }
@@ -1134,7 +1187,7 @@ useEffect(() => {
   };
 
   const handleLinkPress = (url: string) => {
-    const open = () => void openBrowserAsync(url).catch(() => {});
+    const open = () => void openInApp(url).catch(() => {});
     if (apiChatInfo?.privacy?.links_require_confirmation) {
       appAlert(t('chat.privacy_link_title'), t('chat.privacy_link_body'), [
         { text: t('common.cancel'), style: 'cancel' },
@@ -1143,6 +1196,66 @@ useEffect(() => {
       return;
     }
     open();
+  };
+
+  // The card for the first link in the draft, built on this device (#353).
+  // Not in chats that ask before opening links — fetching the page would be
+  // opening it — and not for Dandara or while editing.
+  const previewLink =
+    !id || isAIChat || editingMsgId || apiChatInfo?.privacy?.links_require_confirmation
+      ? null
+      : firstLink(draft);
+  const activePreviewLink = previewLink && previewLink !== dismissedPreviewUrl ? previewLink : null;
+  useEffect(() => {
+    if (!activePreviewLink) {
+      setDraftPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setDraftPreview((prev) =>
+      prev?.url === activePreviewLink ? prev : { url: activePreviewLink, preview: null, loading: true },
+    );
+    // Debounced: typing a URL letter by letter should not fetch every prefix.
+    const timer = setTimeout(() => {
+      void fetchLinkPreview(activePreviewLink).then((preview) => {
+        if (!cancelled) setDraftPreview({ url: activePreviewLink, preview, loading: false });
+      });
+    }, 500);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [activePreviewLink]);
+
+  // The bots' commands, for `/` in groups and in a direct chat with a bot.
+  const hasBots = isGroup || !!apiChatInfo?.peer_is_bot;
+  const botCount = (group?.members ?? []).filter((m) => m.isBot).length;
+  useEffect(() => {
+    if (!id || !hasBots) return;
+    let live = true;
+    void chatCommands(id).then((list) => {
+      if (live) setCommands(list);
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, hasBots, botCount]);
+  const typedSlash = editingMsgId ? null : typedCommand(draft);
+  const commandMatches = typedSlash !== null && commands.length > 0 ? matchCommands(commands, typedSlash) : [];
+  const commandMembers = (group?.members ?? [])
+    .filter((m) => !m.isBot && m.username)
+    .map((m) => ({ id: m.id, name: m.name, username: m.username.replace(/^@/, ''), avatarUri: m.avatarUri }));
+
+  const sendCommand = (command: ChatCommand, values: Record<string, string | number | undefined>) => {
+    submitText(buildInvocation(command, values, isAmbiguous(commands, command)));
+    setDraft('');
+    setActiveCommand(null);
+  };
+
+  const pickCommand = (command: ChatCommand) => {
+    Haptics.selectionAsync().catch(() => {});
+    if (command.options.length === 0) sendCommand(command, {});
+    else setActiveCommand(command);
   };
 
   // Broadcast typing while the user is composing.
@@ -1720,7 +1833,7 @@ useEffect(() => {
             : t(`chat_info.disappear_${sec}` as never)) + (sec === current ? '  ✓' : ''),
         onPress: () => {
           setDisappearing(id, sec).catch(() => {
-            appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+            appAlert(t('chat.edit_failed'), t('chats.action_failed_body'));
           });
         },
       })).concat([{ text: t('common.cancel'), onPress: () => {} }]),
@@ -1819,8 +1932,11 @@ useEffect(() => {
     // If we're editing an existing message, update it in place and bail out.
     if (editingMsgId) {
       const editId = editingMsgId;
+      // The card stays while its link does; editing the link out drops it.
+      const edited = messages.find((m) => m.id === editId)?.linkPreview;
+      const keptPreview = edited && firstLink(text) === edited.url ? edited : undefined;
       setMessages((prev) =>
-        prev.map((m) => (m.id === editId ? { ...m, text, edited: true } : m)),
+        prev.map((m) => (m.id === editId ? { ...m, text, edited: true, linkPreview: keptPreview } : m)),
       );
       setEditingMsgId(null);
       const mid = serverMessageId(editId);
@@ -1836,23 +1952,39 @@ useEffect(() => {
               text,
               target!.media!.key ?? null,
             )
-          : text;
+          : encodeTextBody(text, keptPreview);
 
-        apiEditMessage(id, mid, body)
+        // Sealed like a new message: the server takes only an E2EE envelope,
+        // and plaintext came back as a 400 that left the edit on this screen
+        // alone (#356).
+        encryptBody(body)
+          .then((sealed) => apiEditMessage(id, mid, sealed))
           .then((dto) => {
-            const mapped = mapApiMessage(dto, meId);
+            // Mapped from what was written, not from the envelope that came back.
+            const plainDTO = { ...dto, content: body };
+            const mapped = { ...mapApiMessage(plainDTO, meId), mentions: mentionsIn(text) };
             // Keep the resolved media we already have; the round-trip only
             // needs to confirm the edit.
             if (isMedia && target?.media) mapped.media = { ...target.media };
             setMessages((prev) => prev.map((m) => (m.id === editId ? mapped : m)));
+            saveCachedMessages(id, [{ dto: plainDTO, body }]).catch(() => {});
           })
           .catch(() => {
-            /* keep optimistic edit */
+            // Put back what the server still holds, and say the edit failed:
+            // a silent optimistic edit is how this went unnoticed.
+            if (target) setMessages((prev) => prev.map((m) => (m.id === editId ? target : m)));
+            appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
           });
       }
       return;
     }
     const tempId = `tmp_${Date.now()}`;
+    // The draft's card goes only if it is for this text's link and has
+    // finished loading; a send never waits for a page (#353).
+    const linkPreview =
+      draftPreview?.preview && !draftPreview.loading && firstLink(text) === draftPreview.url
+        ? draftPreview.preview
+        : undefined;
     const reply = replyTarget
       ? {
           id: replyTarget.id,
@@ -1868,6 +2000,7 @@ useEffect(() => {
     appendMessage({
       id: tempId,
       text,
+      ...(linkPreview ? { linkPreview } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
       status: id && !isAIChat ? 'sending' : 'sent',
@@ -1883,7 +2016,14 @@ useEffect(() => {
       // of actual send, not here: sealing now would spend a ratchet step on
       // a message that has not even tried the network yet.
       const replyTo = reply ? serverMessageId(reply.id) ?? undefined : undefined;
-      queueTextMessage({ id: tempId, chatId: id, senderId: meId ?? '', text, replyToId: replyTo });
+      queueTextMessage({
+        id: tempId,
+        chatId: id,
+        senderId: meId ?? '',
+        // The card is sealed with the words, inside the same envelope.
+        text: encodeTextBody(text, linkPreview),
+        replyToId: replyTo,
+      });
     }
   };
 
@@ -1892,6 +2032,7 @@ useEffect(() => {
     if (!text || !canCompose) return;
     submitText(text);
     setDraft('');
+    setDismissedPreviewUrl(null);
     typingSentRef.current = false;
     if (id && !isAIChat) apiSetTyping(id, false).catch(() => {});
   };
@@ -2728,6 +2869,31 @@ useEffect(() => {
   const stableViewOnce = useStableCallback(handleViewOnce);
   const stableRetry = useStableCallback(handleRetry);
   const stableLinkPress = useStableCallback(handleLinkPress);
+  // A click on a bot's button, menu or form goes to that bot alone (#325).
+  const stableBotInteract = useStableCallback(
+    async (target: Message, componentId: string, values?: InteractValues) => {
+      if (!id || !target.senderId) return;
+      const bot =
+        (group?.members ?? []).find((m) => m.id === target.senderId)?.username.replace(/^@/, '') ??
+        apiChatInfo?.peer_username ??
+        '';
+      await sendInteraction({
+        chatId: id,
+        botId: target.senderId,
+        botUsername: bot,
+        messageId: target.id,
+        componentId,
+        values,
+      });
+    },
+  );
+  const interactMembers = useMemo<InteractMember[]>(
+    () =>
+      (group?.members ?? [])
+        .filter((m) => !m.isBot)
+        .map((m) => ({ id: m.id, name: m.name, username: m.username.replace(/^@/, ''), avatarUri: m.avatarUri })),
+    [group?.members],
+  );
   const stableStopLive = useStableCallback(() => {
     if (id) void stopLiveShare(id);
   });
@@ -2912,9 +3078,12 @@ useEffect(() => {
                 ) : null}
               </View>
               <View style={styles.peerInfo}>
-                <Text style={[styles.peerName, { color: colors.text }]} numberOfLines={1}>
-                  {chat?.name || apiChatInfo?.title || 'Chat'}
-                </Text>
+                <View style={styles.peerNameRow}>
+                  <Text style={[styles.peerName, { color: colors.text, flexShrink: 1 }]} numberOfLines={1}>
+                    {chat?.name || apiChatInfo?.title || 'Chat'}
+                  </Text>
+                  {apiChatInfo?.peer_is_bot ? <BotBadge /> : null}
+                </View>
                 <View style={styles.peerStatusRow}>
                   <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
                     {isAIChat
@@ -3086,6 +3255,8 @@ useEffect(() => {
                   onRetry={stableRetry}
                   onLinkPress={stableLinkPress}
                   onStopLive={stableStopLive}
+                  onBotInteract={stableBotInteract}
+                  interactMembers={interactMembers}
                 />
               )
             }
@@ -3236,6 +3407,20 @@ useEffect(() => {
                   <Ionicons name="close" size={18} color={colors.textMuted} />
                 </Pressable>
               </View>
+            ) : null}
+
+            {/* `/` lists the bots' commands (#324) */}
+            {commandMatches.length > 0 && recordPhase === 'idle' ? (
+              <CommandPopover commands={commandMatches} onPick={pickCommand} />
+            ) : null}
+
+            {/* The draft's link card (#353) — X sends the message without it */}
+            {!editingMsgId && draftPreview && recordPhase === 'idle' ? (
+              <DraftLinkPreview
+                preview={draftPreview.preview}
+                loading={draftPreview.loading}
+                onDismiss={() => setDismissedPreviewUrl(draftPreview.url)}
+              />
             ) : null}
 
             {/* Reply preview bar — hidden while recording or editing */}
@@ -3459,6 +3644,17 @@ useEffect(() => {
         />
       ) : null}
 
+      {/* A bot command's options (#324) */}
+      {activeCommand && id ? (
+        <CommandSheet
+          command={activeCommand}
+          chatId={id}
+          members={commandMembers}
+          onCancel={() => setActiveCommand(null)}
+          onSubmit={(values) => sendCommand(activeCommand, values)}
+        />
+      ) : null}
+
       {/* Forward to another chat */}
       {forwardOpened ? (
         <ForwardPicker
@@ -3540,6 +3736,39 @@ function SystemDivider({
     );
   }
 
+  if (ev?.kind === 'bot') {
+    const actor =
+      ev.actorId === msg.senderId && mine
+        ? t('chat.you')
+        : groupMembers.find((member) => member.id === ev.actorId)?.name ?? t('chat.deleted_user');
+    // A removed bot is no longer a member, so its name may be gone too.
+    const bot = groupMembers.find((member) => member.id === ev.botId)?.name ?? t('bots.a_bot');
+    const label =
+      ev.event === 'added'
+        ? t('bots.system_added', { actor, bot })
+        : ev.event === 'removed'
+          ? t('bots.system_removed', { actor, bot })
+          : ev.event === 'moderate'
+            ? ev.on
+              ? t('bots.system_moderate_on', { actor, bot })
+              : t('bots.system_moderate_off', { actor, bot })
+            : ev.on
+              ? t('bots.system_read_all_on', { actor, bot })
+              : t('bots.system_read_all_off', { actor, bot });
+    return (
+      <View style={styles.systemRow}>
+        <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
+          <Ionicons
+            name={ev.event === 'read_all' && ev.on ? 'eye-outline' : ev.event === 'moderate' ? 'shield-outline' : 'hardware-chip-outline'}
+            size={11}
+            color={(ev.event === 'read_all' || ev.event === 'moderate') && ev.on ? colors.warning : colors.textSecondary}
+          />
+          <Text style={[styles.systemText, { color: colors.textSecondary }]}>{label}</Text>
+        </View>
+      </View>
+    );
+  }
+
   if (ev?.kind === 'group') {
     const nameFor = (id: string | undefined) =>
       id === msg.senderId && mine
@@ -3562,6 +3791,14 @@ function SystemDivider({
     if (ev.event === 'admin_handoff') label = t('chat.group_admin_handoff', { oldAdmin: actor, newAdmin: target });
     if (ev.event === 'achievement_created') label = t('chat.group_achievement_created', { actor });
     if (ev.event === 'achievement_awarded') label = t('chat.group_achievement_awarded', { actor, member: target });
+    // Moderation (#333).
+    if (ev.event === 'member_muted') {
+      const until = ev.until ? new Date(ev.until * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' }) : '';
+      label = t('chat.group_member_muted', { actor, member: target, until });
+    }
+    if (ev.event === 'member_unmuted') label = t('chat.group_member_unmuted', { actor, member: target });
+    if (ev.event === 'member_banned') label = t('chat.group_member_banned', { actor, member: target });
+    if (ev.event === 'member_unbanned') label = t('chat.group_member_unbanned', { actor, member: target });
     return (
       <View style={styles.systemRow}>
         <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
@@ -3682,7 +3919,8 @@ function HighlightedText({
     if (last < tok.text.length) parts.push({ text: tok.text.slice(last), kind: 'plain' });
   }
 
-  const linkRe = /https?:\/\/[^\s]+/gi;
+  // `www.` links too: openInApp adds the scheme (#348).
+  const linkRe = /(?:https?:\/\/|www\.)[^\s]+/gi;
   const renderText = (value: string, key: string | number, style?: TextStyle) => {
     if (!onLinkPress) return <Text key={key} style={style}>{value}</Text>;
     const chunks = value.split(linkRe);
@@ -3694,6 +3932,7 @@ function HighlightedText({
             {chunk}
             {matches[index] ? (
               <Text
+                onPressIn={() => prepareLink(matches[index])}
                 onPress={() => onLinkPress(matches[index])}
                 style={{ textDecorationLine: 'underline' }}
               >
@@ -4220,6 +4459,8 @@ function BubbleBody({
   onRetry,
   onLinkPress,
   onStopLive,
+  onBotInteract,
+  interactMembers,
 }: {
   msg: GroupedMessage;
   mine: boolean;
@@ -4235,6 +4476,8 @@ function BubbleBody({
   onRetry?: (msgId: string) => void;
   onLinkPress?: (url: string) => void;
   onStopLive?: () => void;
+  onBotInteract?: (msg: Message, componentId: string, values?: InteractValues) => Promise<void>;
+  interactMembers?: InteractMember[];
 }) {
   const { colors, chat, metrics, layout } = useTheme();
   const isAudio = msg.media?.type === 'audio';
@@ -4245,6 +4488,19 @@ function BubbleBody({
   const showSender = (isGroup || !!msg.isAI) && !mine && msg.isFirstInGroup && !!msg.senderName;
   const bodyColor = mine ? chat.textMine || colors.onPrimary : chat.textTheirs || colors.text;
   const mentionCol = mine ? chat.textMine || colors.onPrimary : colors.primary;
+  // A bot's components (#325): after its words, before the time.
+  const interactiveView = msg.interactive ? (
+    <InteractiveMessage
+      interactive={msg.interactive}
+      members={interactMembers ?? []}
+      onInteract={
+        msg.senderIsBot || msg.ephemeral
+          ? (componentId, values) => onBotInteract?.(msg, componentId, values) ?? Promise.resolve()
+          : undefined
+      }
+      onOpenLink={(url) => onLinkPress?.(url)}
+    />
+  ) : null;
 
   // Deleted message → italic placeholder, no reactions, no swipe-reply target.
   if (msg.deletedAt) {
@@ -4391,9 +4647,10 @@ function BubbleBody({
       {showSender ? (
         <View style={styles.senderRow}>
           {msg.isAI ? <Ionicons name="sparkles" size={11} color={colors.primary} /> : null}
-          <Text style={[styles.senderName, { color: colors.primary }]} numberOfLines={1}>
+          <Text style={[styles.senderName, { color: colors.primary, flexShrink: 1 }]} numberOfLines={1}>
             {msg.senderName}
           </Text>
+          {msg.senderIsBot ? <BotBadge /> : null}
         </View>
       ) : null}
 
@@ -4425,6 +4682,14 @@ function BubbleBody({
           mine={mine}
         />
       ) : null}
+
+      {msg.ephemeral ? (
+        <View style={styles.forwardedRow}>
+          <Ionicons name="eye-off-outline" size={12} color={colors.textMuted} />
+          <Text style={[styles.forwardedText, { color: colors.textMuted }]}>{t('bots.ui_only_you')}</Text>
+        </View>
+      ) : null}
+
 
       {msg.attachment ? (
         <AttachmentBubble
@@ -4458,11 +4723,18 @@ function BubbleBody({
             ]}
             onLinkPress={onLinkPress}
           />
+          {msg.linkPreview ? (
+            <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
+          ) : null}
+          {interactiveView}
           <MetaRow msg={msg} onRetry={() => onRetry?.(msg.id)} />
         </View>
       ) : null}
 
-      {(isAudio || hasAttachment) && !hasText ? <MetaRow msg={msg} onRetry={() => onRetry?.(msg.id)} /> : null}
+
+      {!hasText ? interactiveView : null}
+
+      {(isAudio || hasAttachment || !!msg.interactive) && !hasText ? <MetaRow msg={msg} onRetry={() => onRetry?.(msg.id)} /> : null}
 
       {mediaOnly ? <MetaRow msg={msg} onMedia onRetry={() => onRetry?.(msg.id)} /> : null}
     </>
@@ -4502,6 +4774,8 @@ function BubbleView({
   onRetry,
   onLinkPress,
   onStopLive,
+  onBotInteract,
+  interactMembers,
 }: {
   msg: GroupedMessage;
   isGroup: boolean;
@@ -4521,6 +4795,8 @@ function BubbleView({
   onRetry?: (msgId: string) => void;
   onLinkPress?: (url: string) => void;
   onStopLive?: () => void;
+  onBotInteract?: (msg: Message, componentId: string, values?: InteractValues) => Promise<void>;
+  interactMembers?: InteractMember[];
 }) {
   const { colors, chat: chrome, layout, metrics } = useTheme();
   const mine = msg.fromMe;
@@ -4688,6 +4964,8 @@ function BubbleView({
               onRetry={onRetry}
               onLinkPress={onLinkPress}
               onStopLive={onStopLive}
+              onBotInteract={onBotInteract}
+              interactMembers={interactMembers}
             />
           </Pressable>
 
@@ -5184,6 +5462,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   peerInfo: { flex: 1 },
+  peerNameRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
   peerName: { ...Typography.bodyStrong, fontSize: 16 },
   peerStatus: { ...Typography.caption },
   peerStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },

@@ -17,6 +17,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Plataforma de bots no servidor (#321): contas de bot com dono, token secreto mostrado uma vez (guardado só como hash, prefixo `zsb_`), rotação e revogação, e a Bot API em `/api/bot/v1`. Um bot envia mensagens cifradas como qualquer cliente; texto simples é recusado
 - Modo privado dos bots garantido pelo servidor e pela app (#322): um bot sem leitura total nunca recebe a chave do grupo; recebe só comandos, menções e respostas que lhe são dirigidos, num envelope cifrado só para ele, que vai buscar a `GET /api/bot/v1/updates`. Dar ou retirar a leitura total, ou remover um bot com ela, roda a chave do grupo
 - Admins de grupo adicionam, re-configuram e removem bots, com permissões por conversa; adicionar, remover e ligar a leitura total ficam anunciados no grupo. Por omissão os bots ficam em modo privado (ADR 0002). Limites de pedidos por bot e por conversa
+- Eventos para bots (#323): um gateway websocket (`/api/bot/v1/gateway`) com heartbeat, intents e retoma a partir do último evento, e webhooks assinados com HMAC-SHA256 e timestamp (protecção contra repetição), com novas tentativas, dead-letter ao fim de 6 e registo das últimas 100 entregas. O dono define o webhook, roda o segredo e envia um evento de teste. Os bots recebem `bot.installed`/`bot.removed`, comandos e interações, mudanças de membros e, com leitura total, as mensagens do grupo — sempre cifradas. Webhooks só para endereços públicos em `https`
+- Criar e gerir bots na app (#328), em Definições → Programadores → Os meus bots: um onboarding em cinco passos explica o que é um bot e o modo privado, sugere o username a partir do nome, mostra o token uma única vez (copiar limpa o clipboard ao fim de 60 s) e ajuda a escolher entre webhook e gateway. Em cada bot: nome, descrição, modo privado, rodar ou revogar o token, webhook com tipos de evento e segredo, registo das últimas entregas, evento de teste, abrir a conversa com o bot e apagá-lo
+- Adicionar um bot a um grupo (#326): na informação do grupo, os admins vêem a secção Bots, adicionam um bot (dos seus ou pelo username) ou partem do próprio bot e escolhem o grupo. Um ecrã de consentimento diz em palavras simples o que o bot vai poder fazer; ler todas as mensagens vem desligado e, se ligado, o grupo inteiro é avisado. Os admins podem depois mudar isso ou remover o bot. Os bots têm o distintivo BOT na lista de membros, no nome das mensagens e no cabeçalho da conversa, e as mensagens de sistema dizem quem adicionou, removeu ou deu leitura total a um bot
+- Comandos dos bots com `/` (#324): os bots registam comandos com descrição em EN/PT e opções (texto, número, pessoa, data e hora, escolha). Ao escrever `/` numa conversa com bots aparece a lista, filtrada à medida que se escreve; os comandos com opções abrem um formulário com seletor de pessoa, de data e hora e de escolhas, e as opções que o bot completa pedem-lhe sugestões com o texto cifrado só para ele. Um `/comando` passa a ir só para os bots que o registaram, já com as opções separadas
+- Mensagens interactivas dos bots (#325): cartões com cor, campos, miniatura e rodapé; botões (principal, secundário, perigo, link), menus de escolha simples ou múltipla, seletor de pessoas e formulários. Tudo vai cifrado dentro da mensagem e a app limpa e limita o que o bot envia antes de o mostrar. Um clique vai só para o bot, com estado de espera e aviso se falhar; os componentes ficam desativados quando expiram. Os bots podem responder só a uma pessoa ("Só tu vês isto"), em direto e sem guardar. Nas builds de desenvolvimento há uma galeria com todos os componentes
+- Segurança dos bots (#343): um bot que excede repetidamente o limite de envio é suspenso sozinho e o dono é avisado (pode reactivá-lo em Os meus bots); os operadores podem suspender qualquer bot ou parar todos com `BOTS_DISABLED`. Os admins vêem a actividade dos bots no grupo (quem adicionou, removeu ou deu leitura total, suspensões e comandos usados por admins), guardada um ano. Qualquer pessoa pode pedir a um bot que apague os seus dados, e apagar a conta pede-o a todos os bots com quem partilhava conversas. Regras de dados para quem desenvolve bots em `docs/security/bots.md`
+- Bot oficial de lembretes e agendamentos (#332): `/remind` para ti, para alguém ou para a conversa, com horas escritas em português ou inglês ("amanhã às 9", "daqui a 10 minutos", "todas as segundas às 10:00"), uma vez ou a repetir; `/schedule` para publicar mensagens mais tarde; `/reminders` para ver e cancelar; fuso horário e horas de silêncio por pessoa. Funciona em modo privado, os trabalhos sobrevivem a reinícios, e um lembrete perdido é entregue marcado como atrasado
+- Bot oficial de moderação (#333):
+  - boas-vindas aos novos membros, com a opção de os manter silenciados até aceitarem as regras;
+  - comandos de admin `/warn`, `/mute`, `/kick` e `/ban`, com avisos que sobem até à remoção;
+  - com leitura total, filtros de links, palavras proibidas, flood, mensagens repetidas e modo lento;
+  - registo de moderação noutra conversa.
+
+  Os admins decidem num novo interruptor, "Deixar moderar membros", anunciado ao grupo. Um bot nunca pode silenciar, remover, banir nem apagar mensagens de admins ou moderadores. O grupo vê cada acção, e os admins vêem e levantam os bans. O conteúdo das mensagens nunca é guardado
+- Bot oficial de tarefas e standup (#334):
+  - `/task` cria, lista, conclui e atribui tarefas, com cartões com botões e aviso quando chega o prazo;
+  - `/standup` publica à hora marcada um formulário no grupo e, no fim, um resumo com os planos, os bloqueios e quem não respondeu;
+  - `/digest` envia um resumo semanal.
+
+  Funciona em modo privado e sem integrações, e as respostas do standup apagam-se depois do resumo
+- SDKs de bots (#329): `@zwosocial/bot` (TypeScript) e `github.com/CreadorLanda/yo/sdk/go` tratam das chaves e da cifra, de comandos, botões e autocompletar, do gateway com retoma, dos webhooks assinados e dos limites de pedidos. Há exemplos de eco, lembretes, sondagens e notificações do GitHub. O CI corre os bots de exemplo contra um servidor real. Os bots passam também a receber as mensagens da sua conversa directa com uma pessoa
+- Site para quem desenvolve bots (#330), em `developers/` (Docusaurus, EN e PT): início rápido, conceitos (cifra, modo privado), guias de comandos, componentes, eventos e integrações, os dois SDKs, regras de segurança e uma referência da API gerada a partir da especificação OpenAPI. Tem pesquisa, e o CI falha com links partidos ou páginas sem tradução
+- Documentação para criar bots com um LLM (#331): o site publica `llms.txt`, `llms-full.txt` e cada página em Markdown, gerados a cada build. Há também um guia para agentes de programação (`sdk/BOTS.md`) com receita, restrições, modelos e erros comuns, e uma página com prompts prontos a copiar. O teste de ponta a ponta dos SDKs passa a aceitar qualquer bot, para verificar o código gerado
 
 #### Câmara e posts
 - Uma só câmara para tudo, com a disposição do Instagram: barra de modos em baixo (Post, Story, Reel, Direto), obturador grande, galeria à esquerda e troca de lente à direita. Tocar tira foto e manter grava vídeo; o Reel e as ferramentas de vídeo gravam ao toque, com o tempo a encher uma barra no topo
@@ -89,6 +112,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Uma mensagem enviada sem ligação mantém-se visível ao reabrir a conversa e não desaparece quando a rede responde
 - A conversa abre já com as mensagens e diretamente na mais recente, sem ecrã vazio nem scroll
 - O microfone só é pedido quando se vai gravar, e não ao abrir uma conversa. O primeiro toque pede a permissão e a gravação começa no toque seguinte
+- Todos os links (conversas, multimédia, definições) abrem num só browser dentro da app: Custom Tabs no Android e Safari View Controller no iOS, com título, partilha e "abrir no browser", e voltam à conversa com o gesto de voltar. Os links `www.` também passam a ser clicáveis, e esquemas perigosos (`javascript:`, `file:`, `intent:`) são recusados. Sem Custom Tabs no telemóvel, abre o browser do sistema
+- Os links nas mensagens mostram um cartão com miniatura, site, título e descrição. O cartão é feito no telemóvel de quem envia e segue cifrado dentro da mensagem: o servidor não sabe que havia um link e quem recebe não visita a página. Aparece por cima do compositor enquanto se escreve e o X envia sem ele; não é criado em conversas que pedem confirmação antes de abrir links. No Android a página começa a carregar logo ao tocar no link
 
 #### Chamadas
 - Voltar atrás ou sair da app já não termina a chamada: ela continua em segundo plano e uma barra verde no topo, acima do nome e da foto da conversa, mostra a pessoa e o tempo. Um toque volta à chamada e o botão vermelho termina-a. O ecrã da chamada ganhou um botão para minimizar
@@ -134,6 +159,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 #### Mensagens
+- Uma mensagem que desistiu de enviar (a vermelho) já não prende as que se escrevem a seguir na mesma conversa: estas seguem, e a falhada fica à espera de um toque para reenviar (#364)
+- Uma resposta que chega com a conversa aberta mostra logo a citação da mensagem a que responde; antes só aparecia ao reabrir a conversa (#367)
+
+#### Sessão
+- Abrir a app a frio volta a entrar na sessão guardada. Quando outra parte da app lia a sessão ao mesmo tempo que o arranque, o arranque recebia "sem sessão" antes de a leitura acabar e mandava a pessoa para o onboarding
+
+#### Mensagens
+- Editar uma mensagem de texto ou a legenda de uma foto chega mesmo ao servidor. A edição ia sem cifrar e o servidor recusava-a sem aviso, por isso o texto novo só aparecia no ecrã de quem editou e voltava atrás ao reabrir. Agora vai cifrada como uma mensagem nova e, se falhar, o texto original volta e a app avisa
 - Ao pressionar uma mensagem, a conversa por trás passa a ficar mesmo desfocada, como no iPhone, com só um escurecimento leve por cima. No Android o desfoque nem estava ligado, e uma camada preta forte escondia o que restava
 
 #### Lives

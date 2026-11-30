@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { sendMessage as apiSendMessage, type MessageDTO } from '@/data/api/messages';
 import { getGroup } from '@/data/api/groups';
 import { deliverToBots } from '@/data/bot-delivery';
+import { textOfBody } from '@/data/link-preview';
 import { ApiError } from '@/data/api/client';
 import { getCachedChat } from '@/data/chat-store';
 import {
@@ -24,7 +25,7 @@ import {
   senderOfServerMessage,
   type PendingSend,
 } from '@/data/db/messages';
-import { hasExhaustedRetries } from '@/data/outbox-policy';
+import { hasExhaustedRetries, nextToSend } from '@/data/outbox-policy';
 
 export { hasExhaustedRetries, MAX_SEND_ATTEMPTS } from '@/data/outbox-policy';
 
@@ -159,7 +160,8 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
           const replyToSenderId = replyTo != null ? await senderOfServerMessage(replyTo) : null;
           await deliverToBots({
             chatId: next.chatId,
-            text: next.text,
+            // A bot gets the words, not the card the sender's phone built.
+            text: textOfBody(next.text),
             messageId: Number(dto.id),
             replyToId: replyTo,
             replyToSenderId,
@@ -194,6 +196,7 @@ async function recordFailure(next: PendingSend, err: unknown): Promise<OutboxEve
  * Drain one chat's queue, oldest message first. Ordering is the point: two
  * messages sent offline have to arrive in the order they were written, so
  * the next one never starts until the current one either lands or gives up.
+ * One that gave up is passed over, so it never blocks the rest (#364).
  *
  * A concurrent call for the same chat is a no-op — the loop it would join
  * is already running.
@@ -203,9 +206,8 @@ export async function drainOutbox(chatId: string): Promise<void> {
   draining.add(chatId);
   try {
     for (;;) {
-      const [next] = await listPendingSends(chatId);
+      const next = nextToSend(await listPendingSends(chatId));
       if (!next) break;
-      if (next.status === 'failed') break; // waiting on a manual retry
 
       const event = await attemptSend(next);
       emit(chatId, event);

@@ -22,6 +22,17 @@ type Service struct {
 	repo        *Repository
 	broadcaster Broadcaster
 	notifier    UpdateNotifier
+	// Event delivery (#323): live connections, and the webhook worker.
+	sink                 EventSink
+	waker                waker
+	allowPrivateWebhooks bool
+	// Waiting autocomplete requests (#324).
+	autocomplete autocompleteBroker
+	// Safety (#343): the platform kill switch and rate-limit strikes.
+	disabled bool
+	strikes  Limiter
+	// Moderation (#333): mute, remove, ban, delete, with members.manage.
+	moderator Moderator
 }
 
 func NewService(repo *Repository) *Service {
@@ -207,6 +218,12 @@ func (s *Service) Install(ctx context.Context, chatID, actor uuid.UUID, req Inst
 	if err != nil {
 		return Installation{}, err
 	}
+	if s.disabled {
+		return Installation{}, ErrBotsDisabled
+	}
+	if bot.Suspended {
+		return Installation{}, ErrBotSuspended
+	}
 	scopes, err := normalizeScopes(req.Scopes)
 	if err != nil {
 		return Installation{}, err
@@ -214,12 +231,17 @@ func (s *Service) Install(ctx context.Context, chatID, actor uuid.UUID, req Inst
 	if err := s.repo.Install(ctx, chatID, bot.ID, actor, scopes); err != nil {
 		return Installation{}, err
 	}
+	s.repo.addAudit(ctx, chatID, &actor, &bot.ID, AuditAdded, map[string]any{"scopes": scopes})
+	if hasScope(scopes, ScopeReadAll) {
+		s.repo.addAudit(ctx, chatID, &actor, &bot.ID, AuditReadAllOn, nil)
+	}
 	s.announce(ctx, chatID)
 	inst, err := s.repo.Installation(ctx, chatID, bot.ID)
 	if err != nil {
 		return Installation{}, err
 	}
 	inst.Bot = bot
+	s.Emit(ctx, bot.ID, EventBotInstalled, &chatID, map[string]any{"scopes": inst.Scopes, "installed_by": actor})
 	return inst, nil
 }
 
@@ -234,6 +256,14 @@ func (s *Service) UpdateScopes(ctx context.Context, chatID, botID, actor uuid.UU
 	hadAll, hasAll, err := s.repo.UpdateScopes(ctx, chatID, botID, actor, norm)
 	if err != nil {
 		return Installation{}, err
+	}
+	switch {
+	case !hadAll && hasAll:
+		s.repo.addAudit(ctx, chatID, &actor, &botID, AuditReadAllOn, nil)
+	case hadAll && !hasAll:
+		s.repo.addAudit(ctx, chatID, &actor, &botID, AuditReadAllOff, nil)
+	default:
+		s.repo.addAudit(ctx, chatID, &actor, &botID, AuditScopesChanged, map[string]any{"scopes": norm})
 	}
 	if hadAll != hasAll {
 		// Full read on or off changes who may hold the group key; clients
@@ -261,7 +291,9 @@ func (s *Service) Uninstall(ctx context.Context, chatID, botID, actor uuid.UUID)
 	if err := s.repo.Uninstall(ctx, chatID, botID, actor); err != nil {
 		return err
 	}
+	s.repo.addAudit(ctx, chatID, &actor, &botID, AuditRemoved, nil)
 	s.publish(chatID, members, botID)
+	s.Emit(ctx, botID, EventBotRemoved, &chatID, map[string]any{"removed_by": actor})
 	return nil
 }
 

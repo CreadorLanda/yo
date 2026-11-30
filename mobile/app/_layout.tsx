@@ -30,6 +30,7 @@ import { resumeLiveShares } from '@/data/live-location';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
 import { bootstrapThemes } from '@/data/theme-store';
+import { warmUpBrowser } from '@/data/browser';
 import { useTheme } from '@/hooks/use-theme';
 
 export const unstable_settings = {
@@ -60,6 +61,10 @@ export default function RootLayout() {
       stopForeground();
     };
   }, []);
+
+  // The first link someone taps should open at once, not after the browser
+  // process starts (#348).
+  useEffect(() => warmUpBrowser(), []);
 
   useEffect(() => {
     let mounted = true;
@@ -231,6 +236,12 @@ export default function RootLayout() {
               }}
             />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/index" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/create" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/add" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/audit" options={{ headerShown: false }} />
+            <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />
             <Stack.Screen
               name="themes/create"
               options={{

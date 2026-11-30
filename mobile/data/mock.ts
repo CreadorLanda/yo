@@ -1,3 +1,5 @@
+import type { BotInteractive } from '@/data/bot-message';
+import type { LinkPreview } from '@/data/link-preview';
 import type { StoryReactionCount } from '@/data/story-reactions';
 
 const dicebear = (style: string, seed: string, bg: string) =>
@@ -233,6 +235,14 @@ export type Message = {
   sourceMessageId?: number;
   id: string;
   text: string;
+  /** Sent by a bot account; its name carries a badge (#326). */
+  senderIsBot?: boolean;
+  /** A bot's card, buttons, menus or form (#325). */
+  interactive?: BotInteractive;
+  /** A bot's reply only this person sees; never stored (#325). */
+  ephemeral?: boolean;
+  /** A card for the first link, built by the sender and sealed with the text (#353). */
+  linkPreview?: LinkPreview;
   fromMe: boolean;
   timestamp: string;
   status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
@@ -265,13 +275,34 @@ export type Message = {
     | { kind: 'disappearing'; seconds: number; actorId: string }
     | {
         kind: 'group';
-        event: 'created' | 'members_added' | 'member_removed' | 'role_changed' | 'admin_handoff' | 'achievement_created' | 'achievement_awarded';
+        event:
+          | 'created'
+          | 'members_added'
+          | 'member_removed'
+          | 'role_changed'
+          | 'admin_handoff'
+          | 'achievement_created'
+          | 'achievement_awarded'
+          | 'member_muted'
+          | 'member_unmuted'
+          | 'member_banned'
+          | 'member_unbanned';
         actorId: string;
         targetIds?: string[];
         targetId?: string;
         targetName?: string;
         role?: string;
         achievementId?: string;
+        /** member_muted: unix seconds. */
+        until?: number;
+      }
+    | {
+        /** A bot added, removed, or given or denied full read (#326). */
+        kind: 'bot';
+        event: 'added' | 'removed' | 'read_all' | 'moderate';
+        actorId: string;
+        botId: string;
+        on?: boolean;
       };
   replyTo?: { id: string; text: string; fromMe: boolean; senderName?: string; icon?: string };
   /**
@@ -317,6 +348,8 @@ export type GroupMember = {
   username: string;
   avatarUri: string;
   role: 'admin' | 'moderator' | 'member';
+  /** A bot account, badged in lists (#326). */
+  isBot?: boolean;
 };
 
 /** Number of past messages a new member can see. `Infinity` means all. */

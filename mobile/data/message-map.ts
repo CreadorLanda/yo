@@ -8,6 +8,8 @@ import {
   syncGroupKeys,
 } from '@/data/crypto';
 import type { MediaAttachment, Message, MessageAttachment } from '@/data/mock';
+import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
+import { decodeTextBody } from '@/data/link-preview';
 import { t } from '@/i18n';
 
 /**
@@ -39,6 +41,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
     senderId: m.sender_id,
     replyToId: m.reply_to_id,
     senderAvatarUri: m.sender_avatar,
+    ...(m.sender_is_bot ? { senderIsBot: true } : {}),
     edited: !!m.edited_at,
     deletedAt: m.deleted_at,
     status: m.read_by && m.read_by > 0 ? 'read' : m.delivered_to && m.delivered_to > 0 ? 'delivered' : 'sent',
@@ -119,8 +122,34 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
           ...(event === 'admin_handoff' ? { targetId: parts[3] } : {}),
           ...(event === 'achievement_created' ? { achievementId: parts[3] } : {}),
           ...(event === 'achievement_awarded' ? { achievementId: parts[3], targetId: parts[4] } : {}),
+          // Moderation (#333).
+          ...(event === 'member_muted' ? { targetId: parts[3], until: Number(parts[4]) || undefined } : {}),
+          ...(event === 'member_unmuted' || event === 'member_unbanned' ? { targetId: parts[3] } : {}),
+          ...(event === 'member_banned'
+            ? {
+                targetId: parts[3],
+                ...(parts[4] ? { targetName: decodeURIComponent(parts.slice(4).join(':')) } : {}),
+              }
+            : {}),
         },
       };
+    }
+    if (parts[0] === 'bot' && parts.length >= 4) {
+      const event = parts[1];
+      if (event === 'added' || event === 'removed' || event === 'read_all' || event === 'moderate') {
+        return {
+          ...base,
+          text: '',
+          system: true,
+          systemEvent: {
+            kind: 'bot',
+            event,
+            actorId: parts[2],
+            botId: parts[3],
+            ...(event === 'read_all' || event === 'moderate' ? { on: parts[4] === 'on' } : {}),
+          },
+        };
+      }
     }
     return { ...base, text: '', system: true, systemEvent: { kind: 'joined' } };
   }
@@ -217,6 +246,16 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
   // Client-E2EE envelope: keep ciphertext until async decrypt fills in.
   if (isEnvelope(m.content)) {
     return { ...base, text: '🔒 …' };
+  }
+  // A text body may carry a link card next to the words (#353).
+  if (mt === 'text' || mt === 'reply') {
+    // A bot's interactive message (#325), checked before it is drawn.
+    if (isInteractiveBody(m.content)) {
+      const { text, interactive } = decodeBotBody(m.content);
+      return interactive ? { ...base, text, interactive } : { ...base, text };
+    }
+    const { text, preview } = decodeTextBody(m.content);
+    return preview ? { ...base, text, linkPreview: preview } : { ...base, text };
   }
   return base;
 }
