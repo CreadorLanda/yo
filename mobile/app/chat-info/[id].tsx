@@ -162,9 +162,11 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     const nickname = value.trim().slice(0, 40);
     if (nickname === chatPrefs.nickname) return;
     setChatPref(id, 'nickname', nickname);
-    void notifyNicknameChanged(id).catch(() => {
-      appAlert(t('chat_info.nickname_notice_failed_title'), t('chat_info.nickname_notice_failed_body'));
-    });
+    if (nickname) {
+      void notifyNicknameChanged(id).catch(() => {
+        appAlert(t('chat_info.nickname_notice_failed_title'), t('chat_info.nickname_notice_failed_body'));
+      });
+    }
   };
   const editNickname = () => {
     if (!id || isGroup || isSelf || !apiChat) return;
