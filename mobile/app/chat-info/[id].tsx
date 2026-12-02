@@ -703,12 +703,27 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
       >
         {/* Identity */}
         <View style={styles.identity}>
-          <Avatar
-            uri={chat.avatarUri}
-            id={apiChat?.peer_user_id ?? chat.id}
-            username={chat.name}
-            size={132}
-          />
+          {!isGroup && chat.avatarUri && apiChat?.peer_username && !apiChat.peer_is_bot ? (
+            <Pressable
+              onPress={() => router.push(`/profile-photo/${encodeURIComponent(apiChat.peer_username!.replace(/^@/, ''))}`)}
+              accessibilityRole="button"
+              accessibilityLabel={t('profile_photo.open')}
+            >
+              <Avatar
+                uri={chat.avatarUri}
+                id={apiChat.peer_user_id ?? chat.id}
+                username={chat.name}
+                size={132}
+              />
+            </Pressable>
+          ) : (
+            <Avatar
+              uri={chat.avatarUri}
+              id={apiChat?.peer_user_id ?? chat.id}
+              username={chat.name}
+              size={132}
+            />
+          )}
           <View style={styles.identityNameRow}>
             <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
               {chat.name}
