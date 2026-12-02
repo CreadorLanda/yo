@@ -36,6 +36,7 @@ import {
 import { bootstrapStickers, importPack, removePack, useStickerPacks } from '@/data/sticker-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 export default function StickersScreen() {
   const { colors, isDark } = useTheme();
@@ -153,6 +154,7 @@ export default function StickersScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={styles.header}>

@@ -36,6 +36,7 @@ import {
 } from '@/data/report-evidence';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Report a conversation.
@@ -126,6 +127,7 @@ export default function ReportScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={styles.topBar}>
@@ -386,6 +388,7 @@ function Sent({ result, name, isGroup }: { result: ReportResult; name: string; i
   const left = noContactRemaining(result.no_contact_until);
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={styles.sentBody}>
         <View style={[styles.sentIcon, { backgroundColor: `${colors.success}1F` }]}>

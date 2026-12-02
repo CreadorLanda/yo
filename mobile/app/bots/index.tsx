@@ -12,6 +12,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { listMyBots, type BotDTO } from '@/data/api/bots';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /** Settings → My bots (#328): the bots you own, and the way to make one. */
 export default function MyBotsScreen() {
@@ -41,6 +42,7 @@ export default function MyBotsScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />

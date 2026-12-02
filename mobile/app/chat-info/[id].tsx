@@ -75,6 +75,7 @@ import { blockedGroupNoticeKey } from '@/data/group-membership-policy';
 import { persistThemeImage } from '@/data/theme-assets';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const MAX_MEDIA_PREVIEW = 6;
 const DEFAULT_PRIVACY_TYPES = [
@@ -646,6 +647,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   if (!chat) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <Text style={[styles.fallback, { color: colors.text }]}>{t('chat.not_found')}</Text>
       </SafeAreaView>
     );
@@ -675,6 +677,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
       edges={['top', 'bottom']}
     >
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <ScreenBackdrop />
 
       {/* Header */}
       <View style={styles.header}>

@@ -16,6 +16,7 @@ import { mapApiMessage } from '@/data/message-map';
 import { type Message } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 type Tab = 'media' | 'docs' | 'links';
 
@@ -125,6 +126,7 @@ export default function ChatMediaScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>

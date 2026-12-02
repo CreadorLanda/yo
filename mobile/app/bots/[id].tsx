@@ -38,6 +38,7 @@ import { formatMsgTime } from '@/data/message-map';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Run a bot you own (#328): its profile, privacy mode, token, webhook,
@@ -109,6 +110,7 @@ export default function BotScreen() {
   if (loading || !bot || !id) {
     return (
       <SafeAreaView style={[styles.screen, styles.center, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <ActivityIndicator color={colors.primary} />
       </SafeAreaView>
     );
@@ -218,6 +220,7 @@ export default function BotScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top']}>
+      <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
