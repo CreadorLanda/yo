@@ -231,15 +231,6 @@ export default function RootLayout() {
                 contentStyle: { backgroundColor: '#050609' },
               }}
             />
-            <Stack.Screen
-              name="hangout/[id]"
-              options={{
-                headerShown: false,
-                presentation: 'fullScreenModal',
-                animation: 'slide_from_bottom',
-                contentStyle: { backgroundColor: '#0B0C10' },
-              }}
-            />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />

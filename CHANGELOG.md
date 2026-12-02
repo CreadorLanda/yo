@@ -23,7 +23,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Comandos dos bots com `/` (#324): os bots registam comandos com descrição em EN/PT e opções (texto, número, pessoa, data e hora, escolha). Ao escrever `/` numa conversa com bots aparece a lista, filtrada à medida que se escreve; os comandos com opções abrem um formulário com seletor de pessoa, de data e hora e de escolhas, e as opções que o bot completa pedem-lhe sugestões com o texto cifrado só para ele. Um `/comando` passa a ir só para os bots que o registaram, já com as opções separadas
 - Mensagens interactivas dos bots (#325): cartões com cor, campos, miniatura e rodapé; botões (principal, secundário, perigo, link), menus de escolha simples ou múltipla, seletor de pessoas e formulários. Tudo vai cifrado dentro da mensagem e a app limpa e limita o que o bot envia antes de o mostrar. Um clique vai só para o bot, com estado de espera e aviso se falhar; os componentes ficam desativados quando expiram. Os bots podem responder só a uma pessoa ("Só tu vês isto"), em direto e sem guardar. Nas builds de desenvolvimento há uma galeria com todos os componentes
 - Segurança dos bots (#343): um bot que excede repetidamente o limite de envio é suspenso sozinho e o dono é avisado (pode reactivá-lo em Os meus bots); os operadores podem suspender qualquer bot ou parar todos com `BOTS_DISABLED`. Os admins vêem a actividade dos bots no grupo (quem adicionou, removeu ou deu leitura total, suspensões e comandos usados por admins), guardada um ano. Qualquer pessoa pode pedir a um bot que apague os seus dados, e apagar a conta pede-o a todos os bots com quem partilhava conversas. Regras de dados para quem desenvolve bots em `docs/security/bots.md`
+- Bot oficial de lembretes e agendamentos (#332): `/remind` para ti, para alguém ou para a conversa, com horas escritas em português ou inglês ("amanhã às 9", "daqui a 10 minutos", "todas as segundas às 10:00"), uma vez ou a repetir; `/schedule` para publicar mensagens mais tarde; `/reminders` para ver e cancelar; fuso horário e horas de silêncio por pessoa. Funciona em modo privado, os trabalhos sobrevivem a reinícios, e um lembrete perdido é entregue marcado como atrasado
+- Bot oficial de moderação (#333):
+  - boas-vindas aos novos membros, com a opção de os manter silenciados até aceitarem as regras;
+  - comandos de admin `/warn`, `/mute`, `/kick` e `/ban`, com avisos que sobem até à remoção;
+  - com leitura total, filtros de links, palavras proibidas, flood, mensagens repetidas e modo lento;
+  - registo de moderação noutra conversa.
+
+  Os admins decidem num novo interruptor, "Deixar moderar membros", anunciado ao grupo. Um bot nunca pode silenciar, remover, banir nem apagar mensagens de admins ou moderadores. O grupo vê cada acção, e os admins vêem e levantam os bans. O conteúdo das mensagens nunca é guardado
+- Bot oficial de tarefas e standup (#334):
+  - `/task` cria, lista, conclui e atribui tarefas, com cartões com botões e aviso quando chega o prazo;
+  - `/standup` publica à hora marcada um formulário no grupo e, no fim, um resumo com os planos, os bloqueios e quem não respondeu;
+  - `/digest` envia um resumo semanal.
+
+  Funciona em modo privado e sem integrações, e as respostas do standup apagam-se depois do resumo
 - SDKs de bots (#329): `@zwosocial/bot` (TypeScript) e `github.com/CreadorLanda/yo/sdk/go` tratam das chaves e da cifra, de comandos, botões e autocompletar, do gateway com retoma, dos webhooks assinados e dos limites de pedidos. Há exemplos de eco, lembretes, sondagens e notificações do GitHub. O CI corre os bots de exemplo contra um servidor real. Os bots passam também a receber as mensagens da sua conversa directa com uma pessoa
+- Site para quem desenvolve bots (#330), em `developers/` (Docusaurus, EN e PT): início rápido, conceitos (cifra, modo privado), guias de comandos, componentes, eventos e integrações, os dois SDKs, regras de segurança e uma referência da API gerada a partir da especificação OpenAPI. Tem pesquisa, e o CI falha com links partidos ou páginas sem tradução
+- Documentação para criar bots com um LLM (#331): o site publica `llms.txt`, `llms-full.txt` e cada página em Markdown, gerados a cada build. Há também um guia para agentes de programação (`sdk/BOTS.md`) com receita, restrições, modelos e erros comuns, e uma página com prompts prontos a copiar. O teste de ponta a ponta dos SDKs passa a aceitar qualquer bot, para verificar o código gerado
 
 #### Câmara e posts
 - Uma só câmara para tudo, com a disposição do Instagram: barra de modos em baixo (Post, Story, Reel, Direto), obturador grande, galeria à esquerda e troca de lente à direita. Tocar tira foto e manter grava vídeo; o Reel e as ferramentas de vídeo gravam ao toque, com o tempo a encher uma barra no topo
@@ -73,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conversas trancadas podem ser encontradas pelo nome ou nome de utilizador sem mostrar prévias; abrir o histórico, notificações e respostas rápidas exige desbloqueio no dispositivo.
 
 #### Temas
+- Novas instalações usam o tema oficial **ZwoSocial Liquid**, com AMOLED preto no modo escuro; temas e preferências já guardados continuam intactos
 - Novo tema oficial **ZwoSocial Liquid**: fundo de cor líquida animado na GPU (Skia) por trás do ecrã inicial e das conversas, cabeçalho transparente com ações numa cápsula de vidro, barra inferior de vidro flutuante cujo indicador estica ao passar de um separador para outro, e bolhas translúcidas. Claro e escuro. Pára quando o ecrã fica tapado e respeita o "reduzir movimento"
 - "Líquido" passa a ser uma opção de movimento do fundo no criador de temas
 
@@ -85,9 +102,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Novo ecrã da Live ao estilo TikTok: vídeo em ecrã inteiro (dividido quando há duas ou mais pessoas a falar), comentários em baixo à esquerda, corações com duplo toque, e as ferramentas de moderação num único botão. Ao terminar, quem anfitria vê o resumo da Live
 - Antes de entrar em direto escolhe-se o título e o público, a partir dos Stories, de um chat, de um grupo ou de um canal
 
+#### Menções
+- Escrever `@` em grupos, conversas directas e canais (posts e comentários) abre a lista de pessoas que se podem mencionar, filtrada à medida que se escreve; escolher uma insere o `@username` (#374)
+- As menções aparecem destacadas e, ao tocar, abrem uma folha com a foto, o nome, o `@username`, o papel e o distintivo de bot, com o botão **Mensagem**. Os admins do grupo ou canal têm lá também as acções sobre essa pessoa: mudar o papel e remover. Nos canais só a equipa e quem comentou são mencionáveis; os seguidores continuam privados
+- Saber quando te mencionam (#385): a notificação diz "Ana mencionou-te" (ou "… em Grupo"), a lista de conversas mostra um `@` ao lado das não lidas, e dentro da conversa um botão `@` salta para a menção por ler. Uma menção notifica mesmo numa conversa silenciada, como no WhatsApp. É o telemóvel que deteta a menção depois de decifrar; o servidor continua sem saber quem foi mencionado
+
 ### ✏️ Changed (Alterado)
 
 #### Conversas
+- Limpeza do "hangout" (#265): remove-se a rota morta `hangout/[id]` e todas as strings da antiga sala simulada (chaves i18n por usar); a entrada "Abrir hangout" nas informações da conversa passa a "Chamada de voz", sem subtítulo a prometer vídeo ou jogos; as chaves de Live e de jogo movem-se para os seus namespaces (`live.*`, `game.*`, `call.*`)
 - Eventos de entrada, saída e remoção em grupos mostram os nomes corretos e atualizam a conversa em tempo real; o aviso de membros bloqueados só aparece quando há alguém bloqueado
 - O cabeçalho da conversa, o de pesquisa e o de seleção deixam de ficar por baixo da barra de estado, e ficam à mesma altura do título das outras páginas
 - Conversas e grupos sem foto passam a mostrar uma cara gerada em vez de um círculo vazio, na lista, no cabeçalho, no Chat info, nos membros, nos arquivados, no reencaminhar e nos bloqueados. A cara gerada não aparecia no Android
@@ -142,11 +165,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Conversas
+- Apagar uma conversa a partir da lista pede confirmação; antes um toque bastava para a esconder e limpar o histórico (#391)
+- As horas na lista de conversas deixam de mostrar segundos e passam a dizer "Ontem", o dia da semana ou uma data curta, como no WhatsApp; a folha de gerir a conversa ganha a pega das outras folhas e a de novo filtro mostra a cara de cada conversa (#391)
+
+#### Chamadas
+- O histórico de chamadas mostra a hora legível ("25 nov, 21:18") em vez da data crua do servidor, e agrupa outra vez por Hoje, Ontem e Antes (#391)
+
+#### Temas
+- O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs
+- No tema Liquid, os cartões desses ecrãs (grupos das Definições, secções da informação da conversa e do canal, estatísticas e posts do canal, bots, temas, autocolantes, bloqueados) passam a vidro translúcido em vez de blocos opacos, seguindo a intensidade do vidro do tema; folhas, menus e diálogos continuam opacos (#389)
 #### Chamadas
 - Terminar uma chamada no mesmo momento em que o servidor pede renegociação já não produz uma rejeição de promise não tratada (`PeerConnection cannot create an answer in a state other than have-remote-offer or have-local-pranswer`); só o ruído conhecido da desmontagem é absorvido, os erros reais continuam a aparecer; `room.disconnect()` tratado também nos clientes web (#304)
 
 #### Mensagens
 - Uma mensagem que desistiu de enviar (a vermelho) já não prende as que se escrevem a seguir na mesma conversa: estas seguem, e a falhada fica à espera de um toque para reenviar (#364)
+- Uma resposta que chega com a conversa aberta mostra logo a citação da mensagem a que responde; antes só aparecia ao reabrir a conversa (#367)
 
 #### Sessão
 - Abrir a app a frio volta a entrar na sessão guardada. Quando outra parte da app lia a sessão ao mesmo tempo que o arranque, o arranque recebia "sem sessão" antes de a leitura acabar e mandava a pessoa para o onboarding

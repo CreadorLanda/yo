@@ -36,9 +36,10 @@ import {
 import { bootstrapStickers, importPack, removePack, useStickerPacks } from '@/data/sticker-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 export default function StickersScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, card } = useTheme();
   const { packs, loaded } = useStickerPacks();
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [packName, setPackName] = useState('');
@@ -153,6 +154,7 @@ export default function StickersScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={styles.header}>
@@ -226,7 +228,7 @@ export default function StickersScreen() {
                 onLongPress={() => confirmDelete(item)}
                 style={({ pressed }) => [
                   styles.packRow,
-                  { backgroundColor: colors.surface },
+                  { backgroundColor: card },
                   pressed && { backgroundColor: colors.surfaceMuted },
                 ]}
               >
@@ -275,7 +277,7 @@ function ImportSheet({
   busy: boolean;
   progress: { done: number; total: number } | null;
 }) {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const enough = preview.stickers.length >= MIN_STICKERS;
 
   return (
@@ -299,7 +301,7 @@ function ImportSheet({
       <View style={styles.previewGrid}>
         {preview.stickers.map((s, i) => (
           <Animated.View key={`${s.name}-${i}`} entering={FadeIn.delay(i * 20)}>
-            <View style={[styles.previewCell, { backgroundColor: colors.surface }]}>
+            <View style={[styles.previewCell, { backgroundColor: card }]}>
               <Image
                 source={{ uri: toDataURI(s.bytes) }}
                 style={styles.previewImg}

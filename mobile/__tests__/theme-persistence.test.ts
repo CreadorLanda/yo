@@ -27,6 +27,7 @@ const layoutDefaults = {
   bubbleRadius: 16,
   showTails: true,
   fontScale: 1,
+  amoledBlack: false,
   iconSet: 'outline',
   iconScale: 1,
   tabBarPosition: 'top',
@@ -49,6 +50,7 @@ const defaults = {
 test('sem nada guardado, arranca no tema por omissão', () => {
   const state = hydrateThemeState({ prefs: {}, packs: [] }, defaults);
 
+  expect(DEFAULT_PACK_ID).toBe('official-liquid');
   expect(state.activeThemeId).toBe(DEFAULT_PACK_ID);
   expect(state.installed).toContain(DEFAULT_PACK_ID);
   expect(state.schemePreference).toBe('system');
@@ -74,6 +76,24 @@ test('o que foi escolhido volta como foi escolhido', () => {
   expect(state.schemePreference).toBe('dark');
   expect(state.personalLayout).toEqual({ bubbleRadius: 4, iconScale: 1.2 });
   expect(state.personalIcons).toEqual({ send: 'file:///themes/send.png' });
+});
+
+test('uma preferência antiga para o tema oficial violeta sobrevive à mudança do padrão', () => {
+  const prefs = {
+    [PREF_KEYS.active]: JSON.stringify('official-default'),
+    [PREF_KEYS.installed]: JSON.stringify(['official-default']),
+    [PREF_KEYS.scheme]: JSON.stringify('dark'),
+    [PREF_KEYS.personalLayout]: JSON.stringify({ amoledBlack: false }),
+  };
+  const state = hydrateThemeState(
+    { prefs, packs: [] },
+    { ...defaults, bundledIds: [DEFAULT_PACK_ID, 'official-default', 'infinite-blue', 'phosphor'] },
+  );
+
+  expect(state.activeThemeId).toBe('official-default');
+  expect(state.installed).toEqual([DEFAULT_PACK_ID, 'official-default']);
+  expect(state.schemePreference).toBe('dark');
+  expect(state.personalLayout).toEqual({ amoledBlack: false });
 });
 
 test('um tema activo que já não existe cai no por omissão', () => {

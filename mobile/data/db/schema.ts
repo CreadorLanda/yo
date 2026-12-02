@@ -275,4 +275,19 @@ export const MIGRATIONS: Migration[] = [
       ALTER TABLE messages ADD COLUMN is_starred INTEGER NOT NULL DEFAULT 0;
     `,
   },
+  {
+    name: '011_unread_mentions',
+    sql: `
+      -- Chats where someone mentioned you and you have not read it yet (#385),
+      -- for the @ in the chat list. Only the device can know: the server
+      -- never sees who a message mentions. message_id is 0 when the mention
+      -- was found in the list preview, which carries no id.
+      CREATE TABLE IF NOT EXISTS unread_mentions (
+        chat_id    TEXT NOT NULL,
+        message_id INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (chat_id, message_id)
+      );
+    `,
+  },
 ];

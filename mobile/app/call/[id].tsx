@@ -422,7 +422,7 @@ function CallStage({
                     <Ionicons name="mic-off" size={12} color="#FFFFFF" />
                   ) : null}
                   <Text style={styles.tileNameText} numberOfLines={1}>
-                    {tr.participant.isLocal ? t('hangout.you') : tr.participant.name || tr.participant.identity}
+                    {tr.participant.isLocal ? t('call.you') : tr.participant.name || tr.participant.identity}
                   </Text>
                 </View>
               </View>

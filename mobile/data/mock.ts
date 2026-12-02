@@ -29,6 +29,8 @@ export type ChatPreview = {
   pinned?: boolean;
   /** Per-user mute — notifications suppressed for this chat. */
   muted?: boolean;
+  /** An unread message in it mentions you (#385). */
+  hasMention?: boolean;
   isGroup?: boolean;
   memberCount?: number;
   /** True for the Dandara AI assistant chat. */
@@ -275,18 +277,31 @@ export type Message = {
     | { kind: 'disappearing'; seconds: number; actorId: string }
     | {
         kind: 'group';
-        event: 'created' | 'members_added' | 'member_removed' | 'role_changed' | 'admin_handoff' | 'achievement_created' | 'achievement_awarded';
+        event:
+          | 'created'
+          | 'members_added'
+          | 'member_removed'
+          | 'role_changed'
+          | 'admin_handoff'
+          | 'achievement_created'
+          | 'achievement_awarded'
+          | 'member_muted'
+          | 'member_unmuted'
+          | 'member_banned'
+          | 'member_unbanned';
         actorId: string;
         targetIds?: string[];
         targetId?: string;
         targetName?: string;
         role?: string;
         achievementId?: string;
+        /** member_muted: unix seconds. */
+        until?: number;
       }
     | {
         /** A bot added, removed, or given or denied full read (#326). */
         kind: 'bot';
-        event: 'added' | 'removed' | 'read_all';
+        event: 'added' | 'removed' | 'read_all' | 'moderate';
         actorId: string;
         botId: string;
         on?: boolean;
@@ -599,7 +614,6 @@ export type ChannelPost = {
   gameKind?: ChannelGameKind;
   /** Persisted event for the deterministic game stream. */
   gamePayload?: import('@/data/game').GameMessagePayload;
-  /** Live / voice hangout is currently active. */
 };
 
 export type ChannelReaction = {
@@ -616,6 +630,8 @@ export type ChannelComment = {
   timestamp: string;
   anonymous: boolean;
   authorName?: string;
+  /** For mentioning the author (#374); absent when anonymous. */
+  authorUsername?: string;
   pending?: boolean;
   likes?: number;
   liked?: boolean;

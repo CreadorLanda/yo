@@ -15,6 +15,7 @@ import { ApiError } from '@/data/api/client';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const COUNTRY_CODES = ['+244', '+351', '+1', '+44', '+55', '+34', '+33', '+49'];
 
@@ -53,6 +54,7 @@ export default function PhoneScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style="dark" />
 
       <ScrollView
