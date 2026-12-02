@@ -26,6 +26,7 @@ import { loadFontFamily, needsFontLoad } from './theme-font-assets';
 import { type FontFamilyId } from './theme-fonts';
 import {
   DEFAULT_LAYOUT,
+  LIQUID_THEME_LAYOUT_DEFAULTS,
   amoledizeChat,
   amoledizeTokens,
   defaultChatChrome,
@@ -263,6 +264,7 @@ const MARKETPLACE: ThemePack[] = [
       },
     },
     layout: {
+      ...LIQUID_THEME_LAYOUT_DEFAULTS,
       glassChrome: true,
       glassIntensity: 70,
       wallpaperAnimation: 'liquid',

@@ -913,6 +913,9 @@ func (s *Service) notifyOffline(ctx context.Context, chatID, senderID uuid.UUID,
 			return ""
 		}(),
 		"encrypted": boolStr(encrypted),
+		// When it was sent, so the device can tell a mention from this push
+		// apart from an older read in the chat list (#385).
+		"created_at": msg.CreatedAt.UTC().Format(time.RFC3339Nano),
 	}
 	for _, uid := range ids {
 		if uid == senderID {
@@ -925,8 +928,22 @@ func (s *Service) notifyOffline(ctx context.Context, chatID, senderID uuid.UUID,
 		// that matters. The client decides whether to show it, because only the
 		// client knows which chat is open.
 		_ = uid
-		// Respect a per-user mute on this chat.
+		// Respect a per-user mute on this chat — except that a mention still
+		// notifies, as in WhatsApp (#385). The server cannot tell which
+		// messages mention whom, since it cannot read them, so a muted
+		// recipient gets a silent data-only push marked "muted", and the
+		// device shows it only if the decrypted text mentions them. A message
+		// that is not end-to-end encrypted has no mention to find.
 		if muted, err := s.repo.IsMuted(ctx, chatID, uid); err == nil && muted {
+			if !encrypted {
+				continue
+			}
+			silent := make(map[string]string, len(data)+1)
+			for k, v := range data {
+				silent[k] = v
+			}
+			silent["muted"] = "1"
+			_ = s.push.NotifyUser(ctx, uid, category, "", "", silent)
 			continue
 		}
 		_ = s.push.NotifyUser(ctx, uid, category, title, body, data)

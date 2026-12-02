@@ -332,6 +332,11 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   gapAfterGroup: 8,
 };
 
+/** AMOLED is part of Liquid's dark-mode identity, not a global layout default. */
+export const LIQUID_THEME_LAYOUT_DEFAULTS: Pick<ThemeLayout, 'amoledBlack'> = {
+  amoledBlack: true,
+};
+
 export function defaultChatChrome(scheme: ThemeMode, primary: string): ChatChrome {
   if (scheme === 'dark') {
     return {

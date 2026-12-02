@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Registo aceita email opcional com verificação por código; definições permitem alterar/remover email e alterar telefone com reautenticação, OTP de destino, conflitos genéricos, limite de tentativas e revogação de sessões após troca do telefone
 - Os desafios de email e telefone guardam apenas hashes dos códigos, expiram, são de uso único e enviam notificações de segurança após alterações concluídas
 
+#### Perfil
+- A foto de um participante numa conversa directa abre em ecrã inteiro, carregada pelo endpoint público que respeita a visibilidade definida pelo dono; a partilha do perfil gera um cartão visual só com dados públicos e recorre à partilha de texto se a captura ou a folha do sistema não estiver disponível
+
 #### Web
 - As ferramentas das Lives também no browser: escolher o público, Live conjunta, palco, comentários em tempo real, moderação e estatísticas, com a mesma folha de ferramentas do telemóvel
 - Lives no browser ao estilo TikTok: palco vertical, quem está a emitir e o número de espectadores no topo, comentários e corações em tempo real, e controlos de microfone, câmara e terminar para quem emite. Os comentários não ficam guardados nem são moderados
@@ -89,6 +92,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conversas trancadas podem ser encontradas pelo nome ou nome de utilizador sem mostrar prévias; abrir o histórico, notificações e respostas rápidas exige desbloqueio no dispositivo.
 
 #### Temas
+- Novas instalações usam o tema oficial **ZwoSocial Liquid**, com AMOLED preto no modo escuro; temas e preferências já guardados continuam intactos
 - Novo tema oficial **ZwoSocial Liquid**: fundo de cor líquida animado na GPU (Skia) por trás do ecrã inicial e das conversas, cabeçalho transparente com ações numa cápsula de vidro, barra inferior de vidro flutuante cujo indicador estica ao passar de um separador para outro, e bolhas translúcidas. Claro e escuro. Pára quando o ecrã fica tapado e respeita o "reduzir movimento"
 - "Líquido" passa a ser uma opção de movimento do fundo no criador de temas
 
@@ -101,9 +105,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Novo ecrã da Live ao estilo TikTok: vídeo em ecrã inteiro (dividido quando há duas ou mais pessoas a falar), comentários em baixo à esquerda, corações com duplo toque, e as ferramentas de moderação num único botão. Ao terminar, quem anfitria vê o resumo da Live
 - Antes de entrar em direto escolhe-se o título e o público, a partir dos Stories, de um chat, de um grupo ou de um canal
 
+#### Menções
+- Escrever `@` em grupos, conversas directas e canais (posts e comentários) abre a lista de pessoas que se podem mencionar, filtrada à medida que se escreve; escolher uma insere o `@username` (#374)
+- As menções aparecem destacadas e, ao tocar, abrem uma folha com a foto, o nome, o `@username`, o papel e o distintivo de bot, com o botão **Mensagem**. Os admins do grupo ou canal têm lá também as acções sobre essa pessoa: mudar o papel e remover. Nos canais só a equipa e quem comentou são mencionáveis; os seguidores continuam privados
+- Saber quando te mencionam (#385): a notificação diz "Ana mencionou-te" (ou "… em Grupo"), a lista de conversas mostra um `@` ao lado das não lidas, e dentro da conversa um botão `@` salta para a menção por ler. Uma menção notifica mesmo numa conversa silenciada, como no WhatsApp. É o telemóvel que deteta a menção depois de decifrar; o servidor continua sem saber quem foi mencionado
+
 ### ✏️ Changed (Alterado)
 
 #### Conversas
+- Limpeza do "hangout" (#265): remove-se a rota morta `hangout/[id]` e todas as strings da antiga sala simulada (chaves i18n por usar); a entrada "Abrir hangout" nas informações da conversa passa a "Chamada de voz", sem subtítulo a prometer vídeo ou jogos; as chaves de Live e de jogo movem-se para os seus namespaces (`live.*`, `game.*`, `call.*`)
 - Eventos de entrada, saída e remoção em grupos mostram os nomes corretos e atualizam a conversa em tempo real; o aviso de membros bloqueados só aparece quando há alguém bloqueado
 - O cabeçalho da conversa, o de pesquisa e o de seleção deixam de ficar por baixo da barra de estado, e ficam à mesma altura do título das outras páginas
 - Conversas e grupos sem foto passam a mostrar uma cara gerada em vez de um círculo vazio, na lista, no cabeçalho, no Chat info, nos membros, nos arquivados, no reencaminhar e nos bloqueados. A cara gerada não aparecia no Android
@@ -171,6 +181,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Chamadas
 - O histórico de chamadas mostra a hora legível ("25 nov, 21:18") em vez da data crua do servidor, e agrupa outra vez por Hoje, Ontem e Antes (#391)
+- Terminar uma chamada no mesmo momento em que o servidor pede renegociação já não produz uma rejeição de promise não tratada (`PeerConnection cannot create an answer in a state other than have-remote-offer or have-local-pranswer`); só o ruído conhecido da desmontagem é absorvido, os erros reais continuam a aparecer; `room.disconnect()` tratado também nos clientes web (#304)
 
 #### Mensagens
 - Uma mensagem que desistiu de enviar (a vermelho) já não prende as que se escrevem a seguir na mesma conversa: estas seguem, e a falhada fica à espera de um toque para reenviar (#364)

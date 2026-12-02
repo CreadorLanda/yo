@@ -169,7 +169,7 @@ function Tile({
   const speaking = useIsSpeaking(participant);
   const muted = useIsMuted({ participant, source: Track.Source.Microphone });
   const name = participant.isLocal
-    ? t('hangout.you')
+    ? t('call.you')
     : participant.name || participant.identity;
   const hue = CallColors.tileHues[tileHueIndex(participant.identity, CallColors.tileHues.length)];
 

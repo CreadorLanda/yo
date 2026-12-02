@@ -29,6 +29,8 @@ export type ChatPreview = {
   pinned?: boolean;
   /** Per-user mute — notifications suppressed for this chat. */
   muted?: boolean;
+  /** An unread message in it mentions you (#385). */
+  hasMention?: boolean;
   isGroup?: boolean;
   memberCount?: number;
   /** True for the Dandara AI assistant chat. */
@@ -612,7 +614,6 @@ export type ChannelPost = {
   gameKind?: ChannelGameKind;
   /** Persisted event for the deterministic game stream. */
   gamePayload?: import('@/data/game').GameMessagePayload;
-  /** Live / voice hangout is currently active. */
 };
 
 export type ChannelReaction = {
@@ -629,6 +630,8 @@ export type ChannelComment = {
   timestamp: string;
   anonymous: boolean;
   authorName?: string;
+  /** For mentioning the author (#374); absent when anonymous. */
+  authorUsername?: string;
   pending?: boolean;
   likes?: number;
   liked?: boolean;
