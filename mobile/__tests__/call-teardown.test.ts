@@ -57,3 +57,40 @@ test('guard is a no-op when there is no event target', () => {
   expect(() => installCallTeardownGuard(undefined)()).not.toThrow();
   expect(installCallTeardownGuard({} as never)).toBeTypeOf('function');
 });
+
+test('on Hermes, registers a promise rejection tracker: filters teardown noise, passes rest to default', () => {
+  const g = globalThis as { HermesInternal?: unknown };
+  const prevHermes = g.HermesInternal;
+
+  let registered: { onUnhandled: (id: number, r: unknown) => void; allRejections?: boolean; onHandled?: unknown } | null = null;
+  g.HermesInternal = {
+    enablePromiseRejectionTracker(opts: { onUnhandled: (id: number, r: unknown) => void; allRejections?: boolean; onHandled?: unknown }) {
+      registered = opts;
+    },
+  };
+
+  // observe what reaches the (default) handler for non-noise rejections
+  const origWarn = console.warn;
+  const warned: unknown[][] = [];
+  console.warn = (...args: unknown[]) => { warned.push(args); };
+
+  try {
+    const uninstall = installCallTeardownGuard();
+    expect(registered).not.toBeNull();
+    expect(registered!.allRejections).toBe(true);
+
+    registered!.onUnhandled(1, new Error(ISSUE_304)); // teardown noise -> swallowed
+    expect(warned.length).toBe(0);
+
+    registered!.onUnhandled(2, new Error('network request failed')); // real error -> not swallowed
+    expect(warned.length).toBe(1);
+
+    registered!.onUnhandled(3, new Error('Peer Connection is closed')); // teardown noise -> swallowed
+    expect(warned.length).toBe(1);
+
+    uninstall();
+  } finally {
+    console.warn = origWarn;
+    g.HermesInternal = prevHermes;
+  }
+});

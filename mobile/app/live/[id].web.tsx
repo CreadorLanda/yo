@@ -212,7 +212,7 @@ export default function LiveScreen() {
     return () => {
       cancelled = true;
       reportLeaving(grant.live.id);
-      void room.disconnect().catch(() => {});
+      void room.disconnect();
     };
   }, [grant, reportLeaving, floatHeart]);
 
@@ -234,7 +234,7 @@ export default function LiveScreen() {
       void heartbeatLive(liveId).catch((err) => {
         if (err instanceof ApiError && err.status === 404) {
           patchRoom({ ended: true });
-          void roomRef.current?.disconnect().catch(() => {});
+          void roomRef.current?.disconnect();
         }
       });
     };
@@ -368,7 +368,7 @@ export default function LiveScreen() {
 
   const leave = () => {
     reportLeaving(liveId);
-    void roomRef.current?.disconnect().catch(() => {});
+    void roomRef.current?.disconnect();
     router.back();
   };
 
@@ -384,7 +384,7 @@ export default function LiveScreen() {
             .then(setSummary)
             .catch(() => router.back())
             .finally(() => {
-              void roomRef.current?.disconnect().catch(() => {});
+              void roomRef.current?.disconnect();
               void refreshRunningLives();
             });
         },

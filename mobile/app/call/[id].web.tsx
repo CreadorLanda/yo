@@ -84,7 +84,7 @@ export default function CallScreen() {
 
   const hangUp = useCallback(() => {
     reportLeaving();
-    void roomRef.current?.disconnect().catch(() => {});
+    void roomRef.current?.disconnect();
     router.back();
   }, [reportLeaving]);
 
@@ -183,7 +183,7 @@ export default function CallScreen() {
     return () => {
       cancelled = true;
       reportLeaving();
-      void roomRef.current?.disconnect().catch(() => {});
+      void roomRef.current?.disconnect();
     };
   }, [id, incoming, callMode, hangUp, reportLeaving]);
 

@@ -42,18 +42,90 @@ export function isTeardownPeerConnectionNoise(reason: unknown): boolean {
   return TEARDOWN_PEER_CONNECTION_PATTERNS.some((re) => re.test(message));
 }
 
+/**
+ * Hermes promise-rejection tracker (React Native 0.81).
+ *
+ * React Native does NOT expose a global `unhandledrejection` event in
+ * RN/Hermes. On Hermes, `react-native/Libraries/Core/polyfillPromise.js`
+ * calls `HermesInternal.enablePromiseRejectionTracker(...)` in `__DEV__`
+ * with `react-native/Libraries/promiseRejectionTrackingOptions`, whose
+ * `onUnhandled(id, rejection)` logs a LogBox warning ("Possible unhandled
+ * promise rejection" / the dev-client red toast). There is no
+ * `addEventListener('unhandledrejection')`. So on native we register our
+ * own tracker that swallows ONLY teardown noise and passes every other
+ * rejection to the default handler.
+ */
+type HermesRejectionTracker = {
+  allRejections?: boolean;
+  onUnhandled: (id: number, rejection: unknown) => void;
+  onHandled?: (id: number, rejection?: unknown) => void;
+};
+
+type HermesInternal = {
+  enablePromiseRejectionTracker?: (options: HermesRejectionTracker) => void;
+};
+
+function defaultRejectionOptions(): HermesRejectionTracker | undefined {
+  try {
+    // react-native/Libraries/promiseRejectionTrackingOptions (no bundled types).
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require('react-native/Libraries/promiseRejectionTrackingOptions') as
+      | { default?: HermesRejectionTracker }
+      | HermesRejectionTracker;
+    return (mod as { default?: HermesRejectionTracker }).default ?? (mod as HermesRejectionTracker);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fallback when React Native's own handler can't be loaded. */
+function defaultOnUnhandled(id: number, rejection: unknown): void {
+  // eslint-disable-next-line no-console
+  console.warn(`Possible unhandled promise rejection (id: ${id}):`, rejection);
+}
+
 type RejectionTarget = {
   addEventListener: (type: string, listener: EventListenerOrEventListenerObject) => void;
   removeEventListener: (type: string, listener: EventListenerOrEventListenerObject) => void;
 };
 
 /**
- * Install a global `unhandledrejection` guard. Only matches
- * {@link isTeardownPeerConnectionNoise}; every other rejection passes through
- * untouched. Returns an uninstaller.
+ * Install a global unhandled-rejection guard.
+ *
+ * - Native (React Native / Hermes): `HermesInternal.enablePromiseRejectionTracker`
+ *   with an `onUnhandled` that ignores {@link isTeardownPeerConnectionNoise}
+ *   and forwards everything else to React Native's default handler.
+ * - Web (non-Hermes): `unhandledrejection` + `preventDefault()` for matching
+ *   rejections only.
+ *
+ * Only known teardown PeerConnection noise is filtered; real rejections are
+ * untouched. Native has no uninstaller (`enablePromiseRejectionTracker`
+ * replaces the tracker); the returned function restores the default tracker
+ * on Hermes and removes the listener on web.
  */
 export function installCallTeardownGuard(target?: RejectionTarget): () => void {
-  const t = (target ?? globalThis) as RejectionTarget | undefined;
+  const g = globalThis as {
+    HermesInternal?: HermesInternal;
+  } & Partial<RejectionTarget>;
+
+  const hermes = g.HermesInternal;
+  if (hermes && typeof hermes.enablePromiseRejectionTracker === 'function') {
+    const defaults = defaultRejectionOptions();
+    const onUnhandled = (id: number, rejection: unknown): void => {
+      if (isTeardownPeerConnectionNoise(rejection)) return; // swallow only teardown noise
+      (defaults?.onUnhandled ?? defaultOnUnhandled)(id, rejection); // pass the rest through
+    };
+    hermes.enablePromiseRejectionTracker({
+      allRejections: defaults?.allRejections ?? true,
+      onUnhandled,
+      onHandled: defaults?.onHandled,
+    });
+    return () => {
+      if (defaults && hermes.enablePromiseRejectionTracker) hermes.enablePromiseRejectionTracker(defaults);
+    };
+  }
+
+  const t = (target ?? g) as RejectionTarget | undefined;
   if (!t || typeof t.addEventListener !== 'function') return () => {};
   const handler = ((event: Event & { reason?: unknown }) => {
     if (isTeardownPeerConnectionNoise(event.reason)) {
