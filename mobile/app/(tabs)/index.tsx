@@ -951,11 +951,7 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
           username={chat.name}
           size={avatar}
         />
-        {chat.isAI ? (
-          <View style={[styles.groupBadge, { backgroundColor: colors.primary, borderColor: colors.background }]}>
-            <Ionicons name="sparkles" size={10} color={colors.onPrimary} />
-          </View>
-        ) : chat.isGroup ? (
+        {chat.isGroup ? (
           <View style={[styles.groupBadge, { backgroundColor: colors.primary, borderColor: colors.background }]}>
             <Ionicons name="people" size={11} color={colors.onPrimary} />
           </View>
