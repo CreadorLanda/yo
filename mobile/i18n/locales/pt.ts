@@ -181,6 +181,8 @@ export default {
     open: 'Toca para abrir',
   },
   chats: {
+    delete_confirm_title: 'Apagar {{name}}?',
+    delete_confirm_body: 'Apaga a conversa e o histórico desta conta. Os outros ficam com a cópia deles.',
     group: 'Grupo',
     locked_section: 'Conversas trancadas',
     archived: 'Arquivadas',

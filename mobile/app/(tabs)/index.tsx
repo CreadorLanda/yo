@@ -57,7 +57,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { handleNoContactEvent } from '@/data/no-contact';
-import { t } from '@/i18n';
+import { getLocale, t } from '@/i18n';
+import { listTime } from '@/data/time-labels';
 
 const BUILTIN_IDS = ['all', 'unread', 'read', 'groups', 'pending'];
 
@@ -284,7 +285,9 @@ export default function ChatsScreen() {
       lastMessage: lockedIds.has(c.id)
         ? t('chats.locked_preview')
         : previews[c.id] ?? (c.last_message ? '…' : ''),
-      timestamp: c.last_message ? new Date(c.last_message.created_at).toLocaleTimeString() : '',
+      timestamp: c.last_message
+        ? listTime(c.last_message.created_at, new Date(), getLocale(), t('chat.yesterday'))
+        : '',
       unreadCount: c.unread_count,
       online: false,
       isPending: c.status === 'pending',
@@ -326,7 +329,19 @@ export default function ChatsScreen() {
             await setChatSettings(chat.id, { archived: true });
             break;
           case 'delete':
-            await removeChat(chat.id);
+            // One stray tap here hid the chat and cleared its history (#391).
+            appAlert(t('chats.delete_confirm_title', { name: chat.name }), t('chats.delete_confirm_body'), [
+              { text: t('common.cancel'), style: 'cancel' },
+              {
+                text: t('chats.delete'),
+                style: 'destructive',
+                onPress: () => {
+                  removeChat(chat.id).catch(() =>
+                    appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')),
+                  );
+                },
+              },
+            ]);
             break;
         }
       } catch {
@@ -567,6 +582,9 @@ function ManageChatSheet({
           ]}
           onPress={(e) => e.stopPropagation()}
         >
+          <View style={styles.sheetHandle}>
+            <View style={[styles.sheetHandleBar, { backgroundColor: colors.border }]} />
+          </View>
           <Text style={[styles.manageTitle, { color: colors.text }]} numberOfLines={1}>
             {chat.name}
           </Text>
@@ -777,9 +795,12 @@ function CreateFilterSheet({
                     onPress={() => toggle(chat.id)}
                     style={({ pressed }) => [styles.selectRow, pressed && { backgroundColor: colors.surfaceMuted }]}
                   >
-                    <View style={[styles.selectAvatar, { backgroundColor: colors.surfaceMuted }]}>
-                      <Ionicons name="person" size={20} color={colors.textMuted} />
-                    </View>
+                    <Avatar
+                      uri={chat.avatar_url}
+                      id={chat.peer_user_id ?? chat.id}
+                      username={displayChatName(chat, t('chats.saved_messages'), 'Chat')}
+                      size={40}
+                    />
                     <Text style={[styles.selectName, { color: colors.text }]} numberOfLines={1}>
                       {displayChatName(chat, t('chats.saved_messages'), 'Chat')}
                     </Text>
@@ -1178,11 +1199,6 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     paddingHorizontal: Spacing.xs,
     borderRadius: Radii.md,
-  },
-  selectAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: Radii.pill,
   },
   selectName: {
     ...Typography.body,
