@@ -58,6 +58,7 @@ import {
 } from '@/data/theme-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 type Visibility = 'everyone' | 'contacts' | 'nobody';
 
@@ -65,7 +66,7 @@ const APP_VERSION = '1.0.0';
 const FAQ_URL = 'https://github.com/CreadorLanda/yo/blob/main/docs/central/faq.md';
 
 export default function SettingsScreen() {
-  const { colors, isDark, schemePreference } = useTheme();
+  const { colors, isDark, schemePreference, card } = useTheme();
   const profile = useProfile();
   // Subscribe so the marketplace row refreshes when a pack is applied.
   useActiveThemeId();
@@ -632,6 +633,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>
@@ -652,7 +654,7 @@ export default function SettingsScreen() {
           onPress={() => router.push('/profile')}
           style={({ pressed }) => [
             styles.profileCard,
-            { backgroundColor: colors.surface, borderColor: colors.border },
+            { backgroundColor: card, borderColor: colors.border },
             pressed && { opacity: 0.7 },
           ]}
           accessibilityRole="button"
@@ -1013,11 +1015,11 @@ function formatGhostModeRemaining(expiresAt: string | undefined, now: number): s
 }
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   return (
     <View style={styles.group}>
       <Text style={[styles.groupTitle, { color: colors.textSecondary }]}>{title}</Text>
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
         {children}
       </View>
     </View>

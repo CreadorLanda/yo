@@ -9,6 +9,8 @@ export default {
     send: 'Send',
     reply_placeholder: 'Message',
     mark_read: 'Mark as read',
+    mentioned_you: '{{name}} mentioned you',
+    mentioned_you_in: '{{name}} mentioned you in {{chat}}',
   },
   onboarding: {
     line1: 'More than',
@@ -17,6 +19,21 @@ export default {
     accent2: 'ecosystem.',
     cta_create: 'Create an account',
     cta_restore: 'Restore',
+  },
+  mentions: {
+    list_a11y: 'People you can mention',
+    message: 'Message',
+    role_admin: 'Admin',
+    role_moderator: 'Moderator',
+    action_make_admin: 'Make admin',
+    action_make_moderator: 'Make moderator',
+    action_make_publisher: 'Make publisher',
+    role_owner: 'Owner',
+    role_publisher: 'Publisher',
+    action_demote: 'Make a member',
+    action_remove: 'Remove from here',
+    remove_title: 'Remove {{name}}?',
+    remove_body: 'They will stop receiving messages here.',
   },
   common: {
     back: 'Back',
@@ -183,6 +200,7 @@ export default {
   chats: {
     delete_confirm_title: 'Delete {{name}}?',
     delete_confirm_body: 'Deletes the chat and its history from this account. The others keep their copy.',
+    mentioned_you: 'You were mentioned',
     group: 'Group',
     locked_section: 'Locked chats',
     archived: 'Archived',
@@ -329,6 +347,7 @@ export default {
     search_hint: 'Type to search by username.',
   },
   chat: {
+    jump_to_mention: 'Go to unread mention ({{count}})',
     deleted_user: 'Deleted user',
     recording_audio: 'recording audio…',
     e2ee_blocked_server: 'The server could not set up encryption for this conversation. If this keeps happening the app may be newer than the server.',

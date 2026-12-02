@@ -34,6 +34,8 @@ import {
   useChats,
 } from '@/data/chat-store';
 import { bootstrapChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
+import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds } from '@/data/mention-store';
+import { mentionsMe } from '@/data/mentions';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { listChannelInvites } from '@/data/api/channels';
@@ -94,9 +96,15 @@ export default function ChatsScreen() {
   const { chats: apiChats, loaded: apiLoaded } = useChats();
 
   const lockedIds = useLockedChatIds();
+  const mentionChatIds = useMentionChatIds();
   useEffect(() => {
     void bootstrapFilters();
+    void bootstrapMentions();
   }, []);
+  // Read on another device: the server's zero unread takes the @ away too.
+  useEffect(() => {
+    if (apiLoaded) reconcileMentions(apiChats);
+  }, [apiChats, apiLoaded]);
   const revealed = useRevealedChats();
 
   useEffect(() => {
@@ -185,6 +193,14 @@ export default function ChatsScreen() {
   useEffect(() => {
     let cancelled = false;
     const me = getCurrentUser()?.id;
+    const myUsername = getCurrentUser()?.username;
+    // An unread last message that mentions you puts the @ on the row (#385).
+    // A mention further back reaches the device as a push instead.
+    const noteMention = (c: ChatDTO, text: string) => {
+      const lm = c.last_message;
+      if (!lm || c.unread_count === 0 || lm.sender_id === me) return;
+      if (mentionsMe(text, myUsername)) recordMention(c.id, 0, lm.created_at);
+    };
     (async () => {
       // Decrypt in parallel: awaiting one chat at a time serialised a
       // keystore read per row, which is what made the list crawl.
@@ -196,7 +212,10 @@ export default function ChatsScreen() {
           const label = previewLabel(c);
           if (label) return [c.id, label] as const;
           const known = getCachedPreview(c.id, lm.content);
-          if (known != null) return [c.id, known] as const;
+          if (known != null) {
+            noteMention(c, known);
+            return [c.id, known] as const;
+          }
           const text = textOfBody(await decryptMessageContent(
           {
             id: 0,
@@ -214,6 +233,7 @@ export default function ChatsScreen() {
           // — which is exactly how {"kind":"poll",…} reached this list once.
           if (isMachineText(text)) return [c.id, t('chat.message')] as const;
           if (!isSealedBody(text)) rememberPreview(c.id, lm.content, text);
+          noteMention(c, text);
           return [c.id, text] as const;
         }),
       );
@@ -295,6 +315,7 @@ export default function ChatsScreen() {
       isGroup: c.type === 'group',
       pinned: !!c.pinned_at,
       muted: !!c.muted_until,
+      hasMention: mentionChatIds.has(c.id),
     }));
 
     // Locked chats leave the list entirely rather than showing a dimmed
@@ -310,7 +331,7 @@ export default function ChatsScreen() {
     const custom = customFilters.find((f) => f.id === activeFilter);
     if (custom) return visible.filter((c) => custom.chatIds.includes(c.id));
     return visible;
-  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed]);
+  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds]);
 
   // Long-press management. Every action hits the API through the store,
   // so the state survives leaving the screen.
@@ -985,6 +1006,14 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
             ) : null}
             {chat.muted ? (
               <Ionicons name="volume-mute" size={14} color={colors.textMuted} />
+            ) : null}
+            {chat.hasMention ? (
+              <View
+                style={[styles.unreadBadge, { backgroundColor: colors.primary }]}
+                accessibilityLabel={t('chats.mentioned_you')}
+              >
+                <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>@</Text>
+              </View>
             ) : null}
             {unread ? (
               <View style={[styles.unreadBadge, { backgroundColor: colors.primary }]}>

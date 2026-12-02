@@ -28,6 +28,7 @@ import {
   View,
   type StyleProp,
   type TextStyle,
+  type ViewToken,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -71,9 +72,9 @@ import {
 import { extractGamePayloads, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { dandaraReply, dandaraSuggestions } from '@/data/dandara';
-import { getCachedChat, markChatRead, refreshChats, useChat } from '@/data/chat-store';
+import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
 import { removeSticker, saveSticker } from '@/data/api/stickers';
@@ -103,6 +104,7 @@ import {
   addReaction,
   blockChat,
   connectRealtime,
+  createChat,
   deleteMessage as apiDeleteMessage,
   editMessage as apiEditMessage,
   listMessages,
@@ -165,14 +167,20 @@ import {
   ensureKeysPublished,
   ensurePeerIdentityCurrent,
   groupEpoch,
+  invalidateGroupEpoch,
   isGroupEnvelope,
   syncGroupKeys,
 } from '@/data/crypto';
+import { MemberSheet } from '@/components/mentions/member-sheet';
+import { MentionPopover } from '@/components/mentions/mention-popover';
+import { memberActions, type MemberAction } from '@/data/member-actions';
+import { activeMention, insertMention, matchMentionables, mentionsMe, type Mentionable } from '@/data/mentions';
+import { clearMentions } from '@/data/mention-store';
 import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { setOpenChat } from '@/data/notification-builder';
 import { describeE2EEBlocked, reportE2EEBlocked } from '@/data/e2ee-blocked';
-import { getGroup, type GroupMemberDTO } from '@/data/api/groups';
+import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
 import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-prefs';
 import { canOpenChat } from '@/data/chat-lock-policy';
 import { unlockWithCode, useRevealedChats } from '@/data/chat-lock';
@@ -441,14 +449,20 @@ useEffect(() => {
   }, [isAIChat, apiChatInfo]);
   const isGroup = !!chat?.isGroup || apiChatInfo?.type === 'group';
   const group = useGroup(isGroup ? id : undefined);
+  const mentionUser = useCurrentUser();
   const mentionIdentifiers = useMemo(() => {
-    if (!isGroup) return [];
+    // A direct chat has two people to mention (#374).
+    if (!isGroup) {
+      return [apiChatInfo?.peer_username, mentionUser?.username]
+        .map((u) => (u ?? '').replace(/^@/, ''))
+        .filter(Boolean);
+    }
     return [
       'admins',
       'moderators',
       ...(group?.members ?? []).map((member) => member.username.replace(/^@/, '')).filter(Boolean),
     ];
-  }, [isGroup, group?.members]);
+  }, [isGroup, group?.members, apiChatInfo?.peer_username, mentionUser?.username]);
   const mentionsIn = useCallback((text: string) => {
     const lower = text.toLowerCase();
     return mentionIdentifiers.filter((identifier) => lower.includes(`@${identifier.toLowerCase()}`));
@@ -524,6 +538,9 @@ useEffect(() => {
   const typingSentRef = useRef(false);
   const currentUser = useCurrentUser();
   const meId = currentUser?.id;
+  // Mentions (#374): where the cursor is, and the person whose card is open.
+  const [composerCursor, setComposerCursor] = useState<number | null>(null);
+  const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
   const { colors, isDark, chat: themeChrome, layout: themeLayout, metrics } = useTheme();
   const chatPrefs = useChatPrefs(id);
   const chrome = useMemo(() => {
@@ -827,6 +844,9 @@ useEffect(() => {
     // The store owns the chat list; opening a chat also clears its badge.
     void refreshChats();
     markChatRead(id);
+    // The @ in the list goes with the unread count (#385). The button below
+    // keeps its own list, from the messages that were unread on opening.
+    clearMentions(id);
   }, [id]);
 
   // Re-key when the peer's identity has changed under us.
@@ -1258,6 +1278,99 @@ useEffect(() => {
     else setActiveCommand(command);
   };
 
+  // ── Mentions (#374) ──
+  // Who can be mentioned here: the group's members, or the person in a direct chat.
+  const mentionables = useMemo<Mentionable[]>(() => {
+    if (isAIChat) return [];
+    if (isGroup) {
+      return (group?.members ?? []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        username: m.username.replace(/^@/, ''),
+        avatarUri: m.avatarUri,
+        role: m.role,
+        ...(m.isBot ? { isBot: true } : {}),
+      }));
+    }
+    if (!apiChatInfo?.peer_user_id || !apiChatInfo.peer_username) return [];
+    return [
+      {
+        id: apiChatInfo.peer_user_id,
+        name: chat?.name ?? apiChatInfo.peer_username,
+        username: apiChatInfo.peer_username.replace(/^@/, ''),
+        avatarUri: apiChatInfo.avatar_url ?? '',
+        ...(apiChatInfo.peer_is_bot ? { isBot: true } : {}),
+      },
+    ];
+  }, [isAIChat, isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.avatar_url, apiChatInfo?.peer_is_bot, chat?.name]);
+  const typingMention = editingMsgId || typedSlash !== null ? null : activeMention(draft, composerCursor ?? draft.length);
+  const mentionMatches = typingMention
+    ? matchMentionables(mentionables.filter((p) => p.id !== meId), typingMention.query)
+    : [];
+  const pickMention = (person: Mentionable) => {
+    if (!typingMention) return;
+    Haptics.selectionAsync().catch(() => {});
+    setDraft(insertMention(draft, typingMention, person.username));
+    setComposerCursor(null);
+  };
+
+  const myRole = mentionables.find((p) => p.id === meId)?.role;
+  const openPerson = (person: Mentionable | undefined) => {
+    if (!person) return;
+    Haptics.selectionAsync().catch(() => {});
+    setSheetPerson(person);
+  };
+  const stableMentionPress = useStableCallback((username: string) => {
+    const u = username.toLowerCase();
+    const known = mentionables.find((p) => p.username.toLowerCase() === u);
+    if (known) return openPerson(known);
+    if (currentUser && currentUser.username?.toLowerCase() === u) {
+      openPerson({ id: currentUser.id, name: currentUser.display_name || currentUser.username, username: currentUser.username, avatarUri: currentUser.avatar_uri ?? '' });
+    }
+  });
+  const stableSenderPress = useStableCallback((userId: string) => openPerson(mentionables.find((p) => p.id === userId)));
+  const sheetActions: MemberAction[] =
+    sheetPerson && isGroup ? memberActions({ myRole, myId: meId, target: sheetPerson }) : [];
+  const messagePerson = (person: Mentionable) => {
+    setSheetPerson(null);
+    if (!isGroup && person.id === apiChatInfo?.peer_user_id) return; // already here
+    createChat(person.id)
+      .then((res) => {
+        // The new chat has to be in the store first, or it opens titled "Chat".
+        upsertChat(res.chat);
+        router.push(`/chat/${res.chat_id}`);
+      })
+      .catch(() => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')));
+  };
+  const runMemberAction = (action: MemberAction) => {
+    const person = sheetPerson;
+    if (!person || !id) return;
+    const failed = () => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    setSheetPerson(null);
+    if (action === 'remove') {
+      appAlert(t('mentions.remove_title', { name: person.name }), t('mentions.remove_body'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('mentions.action_remove'),
+          style: 'destructive',
+          onPress: () =>
+            void removeGroupMember(id, person.id)
+              .then(() => {
+                // The key epoch moved: the removed person must not read what comes next.
+                invalidateGroupEpoch(id);
+                return refreshGroup(id);
+              })
+              .catch(failed),
+        },
+      ]);
+      return;
+    }
+    const role = action === 'make_admin' ? 'admin' : action === 'make_moderator' ? 'moderator' : 'member';
+    void setGroupMemberRole(id, person.id, role)
+      .then(() => refreshGroup(id))
+      .catch(failed);
+  };
+
   // Broadcast typing while the user is composing.
   useEffect(() => {
     if (!id || !canCompose || isAIChat) return;
@@ -1314,6 +1427,47 @@ useEffect(() => {
   // Newest first for the inverted thread. Drawing from the end means a chat
   // opens on its last messages, and older ones are only built as they scroll in.
   const newestFirst = useMemo(() => [...grouped].reverse(), [grouped]);
+
+  // Mentions of you among the messages that were unread when the chat opened
+  // (#385), oldest first. The @ button walks through them, and one that comes
+  // on screen counts as read, so a mention in plain view never needs a tap.
+  const myUsername = currentUser?.username;
+  const unreadMentionIds = useMemo(
+    () =>
+      myUsername
+        ? messages.filter((m) => !m.fromMe && m.isUnread && mentionsMe(m.text ?? '', myUsername)).map((m) => m.id)
+        : [],
+    [messages, myUsername],
+  );
+  const [seenMentions, setSeenMentions] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingMentions = useMemo(
+    () => unreadMentionIds.filter((mid) => !seenMentions.has(mid)),
+    [unreadMentionIds, seenMentions],
+  );
+  const markMentionsSeen = useCallback((ids: string[]) => {
+    setSeenMentions((prev) => {
+      if (ids.every((mid) => prev.has(mid))) return prev;
+      const next = new Set(prev);
+      ids.forEach((mid) => next.add(mid));
+      return next;
+    });
+  }, []);
+  const seeVisibleMentions = useRef<(ids: string[]) => void>(() => {});
+  seeVisibleMentions.current = (ids) => {
+    const hits = ids.filter((mid) => unreadMentionIds.includes(mid));
+    if (hits.length) markMentionsSeen(hits);
+  };
+  // FlatList wants these two stable for its whole life.
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    seeVisibleMentions.current(viewableItems.map((v) => String(v.key)));
+  }).current;
+  const jumpToMention = () => {
+    const target = pendingMentions[0];
+    if (!target) return;
+    markMentionsSeen([target]);
+    const index = newestFirst.findIndex((item) => item.id === target);
+    if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+  };
 
   const appendMessage = (
     msg: Omit<Message, 'id' | 'timestamp' | 'fromMe' | 'status'> & {
@@ -3257,6 +3411,8 @@ useEffect(() => {
                   onStopLive={stableStopLive}
                   onBotInteract={stableBotInteract}
                   interactMembers={interactMembers}
+                  onMentionPress={stableMentionPress}
+                  onSenderPress={isGroup ? stableSenderPress : undefined}
                 />
               )
             }
@@ -3269,6 +3425,17 @@ useEffect(() => {
                 : { paddingTop: Spacing.lg, paddingBottom: headerH + Spacing.md },
             ]}
             keyboardShouldPersistTaps="handled"
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={MENTION_VIEWABILITY}
+            // Rows have no fixed height, so a far jump lands short first: get
+            // close by the average row, then aim again once they are built.
+            onScrollToIndexFailed={(info) => {
+              listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+              setTimeout(
+                () => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }),
+                250,
+              );
+            }}
             // Inverted, the list header sits at the bottom, by the newest message.
             ListHeaderComponent={searchMode ? null : typingRow}
             ListFooterComponent={searchMode ? typingRow : threadNotice}
@@ -3287,6 +3454,21 @@ useEffect(() => {
             }
           />
           </StateTransition>
+          {!searchMode && pendingMentions.length ? (
+            <Pressable
+              onPress={jumpToMention}
+              style={[styles.mentionFab, { backgroundColor: colors.primary }]}
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.jump_to_mention', { count: pendingMentions.length })}
+            >
+              <Text style={[styles.mentionFabText, { color: colors.onPrimary }]}>@</Text>
+              {pendingMentions.length > 1 ? (
+                <View style={[styles.mentionFabCount, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
+                  <Text style={[styles.mentionFabCountText, { color: colors.text }]}>{pendingMentions.length}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+          ) : null}
         </View>
 
         {searchMode ? null : (
@@ -3414,6 +3596,11 @@ useEffect(() => {
               <CommandPopover commands={commandMatches} onPick={pickCommand} />
             ) : null}
 
+            {/* `@` lists who can be mentioned (#374) */}
+            {mentionMatches.length > 0 && recordPhase === 'idle' ? (
+              <MentionPopover people={mentionMatches} onPick={pickMention} />
+            ) : null}
+
             {/* The draft's link card (#353) — X sends the message without it */}
             {!editingMsgId && draftPreview && recordPhase === 'idle' ? (
               <DraftLinkPreview
@@ -3472,6 +3659,7 @@ useEffect(() => {
                     ref={composerInputRef}
                     value={draft}
                     onChangeText={setDraft}
+                    onSelectionChange={(e) => setComposerCursor(e.nativeEvent.selection.end)}
                     placeholder={
                       !canCompose
                         ? noContactUntil
@@ -3654,6 +3842,15 @@ useEffect(() => {
           onSubmit={(values) => sendCommand(activeCommand, values)}
         />
       ) : null}
+
+      <MemberSheet
+        person={sheetPerson}
+        isMe={!!sheetPerson && sheetPerson.id === meId}
+        actions={sheetActions}
+        onMessage={sheetPerson ? () => messagePerson(sheetPerson) : undefined}
+        onAction={runMemberAction}
+        onClose={() => setSheetPerson(null)}
+      />
 
       {/* Forward to another chat */}
       {forwardOpened ? (
@@ -3865,6 +4062,7 @@ function HighlightedText({
   highlight,
   mentionColor,
   onLinkPress,
+  onMentionPress,
 }: {
   text: string;
   query: string;
@@ -3873,6 +4071,8 @@ function HighlightedText({
   highlight: string;
   mentionColor?: string;
   onLinkPress?: (url: string) => void;
+  /** A tapped @mention, without the @ (#374). */
+  onMentionPress?: (username: string) => void;
 }) {
   const q = (query ?? '').trim().toLowerCase();
   const hasMentions = !!mentions && mentions.length > 0;
@@ -3949,7 +4149,12 @@ function HighlightedText({
     <Text style={style}>
       {parts.map((p, i) =>
         p.kind === 'mention' ? (
-          <Text key={i} style={{ color: mentionColor, fontWeight: '700' }}>
+          <Text
+            key={i}
+            style={{ color: mentionColor, fontWeight: '700' }}
+            onPress={onMentionPress ? () => onMentionPress(p.text.slice(1)) : undefined}
+            suppressHighlighting
+          >
             {p.text}
           </Text>
         ) : p.kind === 'match' ? (
@@ -4461,11 +4666,15 @@ function BubbleBody({
   onStopLive,
   onBotInteract,
   interactMembers,
+  onMentionPress,
+  onSenderPress,
 }: {
   msg: GroupedMessage;
   mine: boolean;
   isGroup: boolean;
   query: string;
+  onMentionPress?: (username: string) => void;
+  onSenderPress?: (userId: string) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
   onViewOnce?: (msgId: string) => void;
@@ -4645,13 +4854,19 @@ function BubbleBody({
       ) : null}
 
       {showSender ? (
-        <View style={styles.senderRow}>
+        <Pressable
+          style={styles.senderRow}
+          disabled={!onSenderPress || !msg.senderId || !!msg.isAI}
+          onPress={() => msg.senderId && onSenderPress?.(msg.senderId)}
+          accessibilityRole="button"
+          hitSlop={6}
+        >
           {msg.isAI ? <Ionicons name="sparkles" size={11} color={colors.primary} /> : null}
           <Text style={[styles.senderName, { color: colors.primary, flexShrink: 1 }]} numberOfLines={1}>
             {msg.senderName}
           </Text>
           {msg.senderIsBot ? <BotBadge /> : null}
-        </View>
+        </Pressable>
       ) : null}
 
       {/* "Reencaminhada" label is only shown on *incoming* forwards — when
@@ -4722,6 +4937,7 @@ function BubbleBody({
               },
             ]}
             onLinkPress={onLinkPress}
+            onMentionPress={onMentionPress}
           />
           {msg.linkPreview ? (
             <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
@@ -4776,10 +4992,14 @@ function BubbleView({
   onStopLive,
   onBotInteract,
   interactMembers,
+  onMentionPress,
+  onSenderPress,
 }: {
   msg: GroupedMessage;
   isGroup: boolean;
   query: string;
+  onMentionPress?: (username: string) => void;
+  onSenderPress?: (userId: string) => void;
   reactions: ReactionEntry[];
   selectionMode: boolean;
   selected: boolean;
@@ -4865,12 +5085,19 @@ function BubbleView({
 
   const avatarNode = showAvatar ? (
     msg.isLastInGroup ? (
-      <Avatar
-        uri={msg.senderAvatarUri}
-        id={msg.senderId}
-        username={msg.senderName}
-        size={styles.senderAvatar.width}
-      />
+      <Pressable
+        disabled={!onSenderPress || !msg.senderId}
+        onPress={() => msg.senderId && onSenderPress?.(msg.senderId)}
+        accessibilityRole="button"
+        accessibilityLabel={msg.senderName}
+      >
+        <Avatar
+          uri={msg.senderAvatarUri}
+          id={msg.senderId}
+          username={msg.senderName}
+          size={styles.senderAvatar.width}
+        />
+      </Pressable>
     ) : (
       <View style={styles.senderAvatarSpacer} />
     )
@@ -4966,6 +5193,8 @@ function BubbleView({
               onStopLive={onStopLive}
               onBotInteract={onBotInteract}
               interactMembers={interactMembers}
+              onMentionPress={onMentionPress}
+              onSenderPress={onSenderPress}
             />
           </Pressable>
 
@@ -5376,7 +5605,34 @@ function DeleteMessageModal({
 
 // Sheet to pick a destination chat for one or more forwarded messages.
 
+const MENTION_VIEWABILITY = { itemVisiblePercentThreshold: 50 };
+
 const styles = StyleSheet.create({
+  mentionFab: {
+    position: 'absolute',
+    right: Spacing.md,
+    bottom: Spacing.md,
+    width: 44,
+    height: 44,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadows.md,
+  },
+  mentionFabText: { ...Typography.h3, fontWeight: '700' },
+  mentionFabCount: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mentionFabCountText: { ...Typography.micro, fontWeight: '700', fontVariant: ['tabular-nums'] },
   safe: { flex: 1 },
   flex: { flex: 1 },
   fallback: { ...Typography.body, padding: Spacing.xl },

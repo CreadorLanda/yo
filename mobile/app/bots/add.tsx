@@ -20,6 +20,7 @@ import { refreshGroup } from '@/data/group-store';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Add a bot to a group (#326). From a group (pick the bot) or from a bot
@@ -96,6 +97,7 @@ export default function AddBotScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable
           onPress={() => {

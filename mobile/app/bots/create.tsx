@@ -31,6 +31,7 @@ import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Make a bot without leaving the app (#328): what a bot is, its name, its
@@ -144,6 +145,7 @@ export default function CreateBotScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <StepHeader step={index + 1} total={ORDER.length} title={titles[step][0]} subtitle={titles[step][1]} onBack={back} />
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">

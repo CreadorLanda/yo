@@ -39,9 +39,10 @@ import {
 } from '@/data/theme-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 export default function ThemeMarketplaceScreen() {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, card } = useTheme();
   const catalog = useThemeCatalog();
   const installed = useInstalledThemeIds();
   const liked = useLikedThemeIds();
@@ -78,6 +79,7 @@ export default function ThemeMarketplaceScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>
@@ -147,7 +149,7 @@ export default function ThemeMarketplaceScreen() {
                       active
                         ? { backgroundColor: colors.primary }
                         : {
-                            backgroundColor: colors.surface,
+                            backgroundColor: card,
                             borderColor: colors.border,
                           },
                     ]}
@@ -213,12 +215,12 @@ function ThemeHero({
   installed: boolean;
   liked: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   return (
     <View
       style={[
         styles.hero,
-        { backgroundColor: colors.surface, borderColor: active ? colors.primary : colors.border },
+        { backgroundColor: card, borderColor: active ? colors.primary : colors.border },
       ]}
     >
       <SwatchStrip colors={pack.swatches} tall />
@@ -330,13 +332,13 @@ function ThemeRow({
   installed: boolean;
   liked: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   return (
     <View
       style={[
         styles.row,
         {
-          backgroundColor: colors.surface,
+          backgroundColor: card,
           borderColor: active ? colors.primary : colors.border,
         },
       ]}

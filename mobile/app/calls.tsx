@@ -13,6 +13,7 @@ import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 import { callTime, dayBucket } from '@/data/time-labels';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 type Tab = 'all' | 'missed';
 type Bucket = 'today' | 'yesterday' | 'earlier';
@@ -73,6 +74,7 @@ export default function CallsScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>
@@ -121,7 +123,7 @@ export default function CallsScreen() {
           keyExtractor={(item) => item.id}
           renderItem={({ item }) => <CallRow call={item} />}
           renderSectionHeader={({ section }) => (
-            <Text style={[styles.sectionHeader, { color: colors.textSecondary, backgroundColor: colors.background }]}>
+            <Text style={[styles.sectionHeader, { color: colors.textSecondary }]}>
               {section.title}
             </Text>
           )}

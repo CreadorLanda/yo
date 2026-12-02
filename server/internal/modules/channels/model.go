@@ -88,11 +88,13 @@ type Comment struct {
 	ParentID   *uuid.UUID `json:"parent_id,omitempty"`
 	AuthorID   *uuid.UUID `json:"author_id,omitempty"`
 	AuthorName string     `json:"author_name,omitempty"`
-	Text       string     `json:"text"`
-	Anonymous  bool       `json:"anonymous"`
-	CreatedAt  time.Time  `json:"created_at"`
-	MyEmojis   []string   `json:"my_emojis,omitempty"`
-	Reactions  []React    `json:"reactions,omitempty"`
+	// AuthorUsername lets a reader mention the author (#374); empty when anonymous.
+	AuthorUsername string    `json:"author_username,omitempty"`
+	Text           string    `json:"text"`
+	Anonymous      bool      `json:"anonymous"`
+	CreatedAt      time.Time `json:"created_at"`
+	MyEmojis       []string  `json:"my_emojis,omitempty"`
+	Reactions      []React   `json:"reactions,omitempty"`
 }
 
 type CreateChannelRequest struct {

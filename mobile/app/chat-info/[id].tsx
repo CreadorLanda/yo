@@ -75,6 +75,7 @@ import { blockedGroupNoticeKey } from '@/data/group-membership-policy';
 import { persistThemeImage } from '@/data/theme-assets';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const MAX_MEDIA_PREVIEW = 6;
 const DEFAULT_PRIVACY_TYPES = [
@@ -84,7 +85,7 @@ const DEFAULT_PRIVACY_TYPES = [
 
 export default function ChatInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, card } = useTheme();
 
   // Single source of truth: the same store the list renders from, so a
   // toggle here is reflected there without either screen refetching.
@@ -646,6 +647,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   if (!chat) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <Text style={[styles.fallback, { color: colors.text }]}>{t('chat.not_found')}</Text>
       </SafeAreaView>
     );
@@ -675,6 +677,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
       edges={['top', 'bottom']}
     >
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <ScreenBackdrop />
 
       {/* Header */}
       <View style={styles.header}>
@@ -820,7 +823,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           <SectionTitle colors={colors}>{t('chat_info.files_links_documents')}</SectionTitle>
           <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
         </Pressable>
-        <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
           {mediaItems.length > 0 ? (
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.mediaRow}>
               {mediaItems.map((m) => (
@@ -1321,13 +1324,13 @@ function ActionButton({
   label: string;
   onPress?: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [
         styles.actionBtn,
-        { backgroundColor: colors.surface, borderColor: colors.border },
+        { backgroundColor: card, borderColor: colors.border },
         pressed && { opacity: 0.8 },
       ]}
     >
@@ -1344,8 +1347,9 @@ function SectionTitle({ children, colors }: { children: React.ReactNode; colors:
 }
 
 function Section({ children, colors }: { children: React.ReactNode; colors: Colors }) {
+  const { card } = useTheme();
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
       {children}
     </View>
   );

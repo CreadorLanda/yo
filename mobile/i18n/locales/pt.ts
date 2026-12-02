@@ -9,6 +9,8 @@ export default {
     send: 'Enviar',
     reply_placeholder: 'Mensagem',
     mark_read: 'Marcar como lida',
+    mentioned_you: '{{name}} mencionou-te',
+    mentioned_you_in: '{{name}} mencionou-te em {{chat}}',
   },
   onboarding: {
     line1: 'Mais do que',
@@ -17,6 +19,21 @@ export default {
     accent2: 'de comunicação.',
     cta_create: 'Criar uma conta',
     cta_restore: 'Restaurar',
+  },
+  mentions: {
+    list_a11y: 'Pessoas que podes mencionar',
+    message: 'Mensagem',
+    role_admin: 'Admin',
+    role_moderator: 'Moderador',
+    action_make_admin: 'Tornar admin',
+    action_make_moderator: 'Tornar moderador',
+    action_make_publisher: 'Tornar publicador',
+    role_owner: 'Dono',
+    role_publisher: 'Publicador',
+    action_demote: 'Tornar membro',
+    action_remove: 'Remover daqui',
+    remove_title: 'Remover {{name}}?',
+    remove_body: 'Deixa de receber as mensagens daqui.',
   },
   common: {
     back: 'Voltar',
@@ -183,6 +200,7 @@ export default {
   chats: {
     delete_confirm_title: 'Apagar {{name}}?',
     delete_confirm_body: 'Apaga a conversa e o histórico desta conta. Os outros ficam com a cópia deles.',
+    mentioned_you: 'Mencionaram-te',
     group: 'Grupo',
     locked_section: 'Conversas trancadas',
     archived: 'Arquivadas',
@@ -329,6 +347,7 @@ export default {
     search_hint: 'Escreve para procurar por username.',
   },
   chat: {
+    jump_to_mention: 'Ir para a menção por ler ({{count}})',
     deleted_user: 'Utilizador eliminado',
     recording_audio: 'a gravar áudio…',
     e2ee_blocked_server: 'O servidor não conseguiu preparar a encriptação desta conversa. Se continuar, a app pode estar mais recente que o servidor.',
