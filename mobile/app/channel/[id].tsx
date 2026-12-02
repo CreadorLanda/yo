@@ -110,7 +110,7 @@ export default function ChannelScreen() {
     search?: string;
   }>();
   const channel = useChannel(id);
-  const { colors, isDark, layout } = useTheme();
+  const { colors, isDark, layout, card } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
   const followId = channel?.id ?? id ?? '';
@@ -875,7 +875,7 @@ export default function ChannelScreen() {
             </Pressable>
 
             {/* Stats strip */}
-            <View style={[styles.statsStrip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.statsStrip, { backgroundColor: card, borderColor: colors.border }]}>
               <View style={styles.statCell}>
                 <Text style={[styles.statValue, { color: colors.text }]}>{posts.length}</Text>
                 <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
@@ -1737,7 +1737,7 @@ function Post({
   /** Absent when the viewer may not edit or delete this post. */
   onManage?: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, card, layout } = useTheme();
   const reactions = post.reactions ?? [];
   const commentCount = post.comments?.length ?? 0;
   const kind = post.type ?? (post.mediaUri ? 'image' : 'text');
@@ -1756,10 +1756,12 @@ function Post({
       style={({ pressed }) => [
         styles.postCard,
         {
-          backgroundColor: colors.surface,
+          backgroundColor: card,
           borderColor: colors.border,
           shadowColor: '#0B1020',
         },
+        // Android draws elevation through a see-through card as a dark band.
+        isLiquidLayout(layout) && { elevation: 0, shadowOpacity: 0 },
         pressed && { opacity: 0.94, transform: [{ scale: 0.995 }] },
       ]}
     >

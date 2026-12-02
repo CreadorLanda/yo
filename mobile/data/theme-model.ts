@@ -609,6 +609,26 @@ export function isLiquidLayout(layout: Pick<ThemeLayout, 'wallpaperAnimation' | 
   return layout.wallpaperAnimation === 'liquid' && layout.glassChrome;
 }
 
+/**
+ * What a card on a screen is painted with (#389). Normally the solid
+ * surface. Under Liquid, glass: the surface let through by the theme's glass
+ * intensity, so the flow shows behind cards as it does behind the header and
+ * the tab bar. A little more solid than the bars (0.58 at the default 70),
+ * since a card holds text to read, and never under 0.45.
+ *
+ * Only for cards that sit on a screen's ground. Sheets, menus and dialogs sit
+ * over other content and must keep the opaque surface.
+ */
+export function cardColor(
+  surface: string,
+  layout: Pick<ThemeLayout, 'wallpaperAnimation' | 'glassChrome' | 'glassIntensity'>,
+): string {
+  if (!isLiquidLayout(layout)) return surface;
+  const intensity = Math.max(10, Math.min(100, layout.glassIntensity));
+  const alpha = Math.max(0.45, 0.87 - (intensity / 100) * 0.42);
+  return withAlpha(surface, Math.round(alpha * 100) / 100);
+}
+
 export const TAB_BAR_POSITIONS: TabBarPosition[] = ['top', 'bottom'];
 export const TAB_BAR_LABEL_MODES: TabBarLabels[] = ['labels', 'icons', 'both'];
 

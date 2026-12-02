@@ -16,7 +16,7 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /** Settings → My bots (#328): the bots you own, and the way to make one. */
 export default function MyBotsScreen() {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const [bots, setBots] = useState<BotDTO[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -58,7 +58,7 @@ export default function MyBotsScreen() {
         ) : bots && bots.length === 0 ? (
           <EmptyState icon="hardware-chip-outline" title={t('bots.empty_title')} description={t('bots.empty_body')} />
         ) : (
-          <View style={[styles.list, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.list, { backgroundColor: card, borderColor: colors.border }]}>
             {bots!.map((b, i) => (
               <Pressable
                 key={b.id}

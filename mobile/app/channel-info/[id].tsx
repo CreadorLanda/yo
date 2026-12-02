@@ -26,7 +26,7 @@ const DESCRIPTION_PREVIEW_LIMIT = 110;
 export default function ChannelInfoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const channel = useChannel(id);
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, card } = useTheme();
   const isFollowing = useIsFollowing(channel?.id ?? id ?? '');
   const manage = canManage(channel);
   const [muted, setMuted] = useState(false);
@@ -166,7 +166,7 @@ export default function ChannelInfoScreen() {
           <View
             style={[
               styles.permCard,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              { backgroundColor: card, borderColor: colors.border },
             ]}
           >
             <Text style={[styles.permTitle, { color: colors.textSecondary }]}>
@@ -219,7 +219,7 @@ export default function ChannelInfoScreen() {
         {description ? (
           <Pressable
             onPress={() => needsTruncation && setExpanded((e) => !e)}
-            style={[styles.descCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            style={[styles.descCard, { backgroundColor: card, borderColor: colors.border }]}
           >
             <Text style={[styles.descText, { color: colors.text }]}>
               {visibleDescription}
@@ -369,8 +369,9 @@ function SectionTitle({ children, colors }: { children: React.ReactNode; colors:
 }
 
 function Section({ children, colors }: { children: React.ReactNode; colors: Colors }) {
+  const { card } = useTheme();
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+    <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
       {children}
     </View>
   );

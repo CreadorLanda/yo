@@ -29,7 +29,7 @@ const ICONS: Record<BotAuditEntryDTO['action'], keyof typeof Ionicons.glyphMap> 
  */
 export default function BotAuditScreen() {
   const { chatId } = useLocalSearchParams<{ chatId: string }>();
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const [entries, setEntries] = useState<BotAuditEntryDTO[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -64,7 +64,7 @@ export default function BotAuditScreen() {
         ) : entries!.length === 0 ? (
           <EmptyState icon="document-text-outline" title={t('bots.audit_empty')} />
         ) : (
-          <View style={[styles.list, { backgroundColor: colors.surface }]}>
+          <View style={[styles.list, { backgroundColor: card }]}>
             {entries!.map((e, i) => (
               <View
                 key={e.id}
