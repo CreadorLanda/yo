@@ -2114,7 +2114,6 @@ export function createThemePack(input: CreateThemeInput): ThemePack {
       existing.chat = finalChat;
       existing.layout = finalLayout;
       existing.customCss = input.customCss;
-      existing.aiPrompt = input.aiPrompt;
       existing.swatches = [
         input.primary,
         input.background,
@@ -2153,7 +2152,6 @@ export function createThemePack(input: CreateThemeInput): ThemePack {
     chat: finalChat,
     layout: finalLayout,
     customCss: input.customCss,
-    aiPrompt: input.aiPrompt,
     swatches: [input.primary, input.background, input.surface, input.text],
   });
 
@@ -2196,7 +2194,6 @@ export function forkTheme(id: string, nameSuffix = ' (edit)'): ThemePack | null 
     layout: { ...DEFAULT_LAYOUT, ...source.layout },
     icons: source.icons ? { ...source.icons } : undefined,
     customCss: source.customCss,
-    aiPrompt: source.aiPrompt,
     swatches: [...source.swatches],
   });
   catalog = [forked, ...catalog];
@@ -2304,185 +2301,4 @@ export function deleteOwnedTheme(id: string) {
 /** Compatibility entry point kept for screens that import the store module. */
 export function parseThemeCss(css: string): ParsedThemeCss {
   return parseSafeThemeCss(css);
-}
-
-export type AiThemeDraft = {
-  name: string;
-  description: string;
-  category: ThemePack['category'];
-  primary: string;
-  background: string;
-  surface: string;
-  text: string;
-  mode: ThemeMode | 'both';
-  chat: Partial<ChatChrome>;
-  layout: Partial<ThemeLayout>;
-  customCss: string;
-};
-
-/**
- * Client-side "AI" theme generator — maps natural language to a full draft.
- * (Offline heuristic until a real model is wired on the backend.)
- */
-export function generateThemeFromAiPrompt(prompt: string): AiThemeDraft {
-  const p = prompt.toLowerCase();
-  const dark =
-    /\b(dark|noite|night|black|preto|midnight|cyber|néon|neon)\b/.test(p) &&
-    !/\b(light|claro|day|dia)\b/.test(p);
-  const light = /\b(light|claro|pastel|cream|soft|dia)\b/.test(p);
-
-  let primary: string = Palette.brand[600];
-  let background = dark ? '#0E0F13' : '#F7F9FC';
-  let surface = dark ? '#191A21' : '#FFFFFF';
-  let text = dark ? '#ECEDF2' : '#111827';
-  let category: ThemePack['category'] = 'minimal';
-  let name = 'AI Theme';
-  const layout: Partial<ThemeLayout> = { ...DEFAULT_LAYOUT };
-  const chat: Partial<ChatChrome> = {};
-
-  if (/\b(neon|néon|cyber|synth|vapor)\b/.test(p)) {
-    primary = '#A3E635';
-    background = '#050605';
-    surface = '#0F120E';
-    text = '#F4FFE8';
-    category = 'neon';
-    name = 'Neon Pulse';
-    layout.bubbleShape = 'square';
-    layout.showTails = false;
-    layout.wallpaperPattern = true;
-    layout.bubbleShadow = true;
-    layout.bubbleShadowStrength = 0.8;
-  } else if (/\b(pastel|soft|blush|peach|coral)\b/.test(p)) {
-    primary = '#F97366';
-    background = '#FFF8F5';
-    surface = '#FFFFFF';
-    text = '#1C1412';
-    category = 'pastel';
-    name = 'Soft Pastel';
-    layout.bubbleShape = 'pill';
-    layout.showTails = false;
-    layout.fontScale = 1.05;
-  } else if (/\b(ocean|sea|teal|água|agua|wave)\b/.test(p)) {
-    primary = '#0D9488';
-    background = '#F0FDFA';
-    surface = '#FFFFFF';
-    text = '#042F2E';
-    category = 'nature';
-    name = 'Ocean Drift';
-    layout.bubbleRadius = 14;
-    layout.composerStyle = 'floating';
-  } else if (/\b(forest|green|moss|nature|floresta)\b/.test(p)) {
-    primary = '#3F6212';
-    background = '#F7F6F1';
-    surface = '#FFFEF9';
-    text = '#1A1F12';
-    category = 'nature';
-    name = 'Forest Cabin';
-    layout.avatarPosition = 'right';
-  } else if (/\b(midnight|ink|noir|preto|black)\b/.test(p)) {
-    primary = '#818CF8';
-    background = '#07080C';
-    surface = '#12141C';
-    text = '#F1F2F6';
-    category = 'midnight';
-    name = 'Midnight Ink';
-    layout.density = 'roomy';
-    layout.bubbleRadius = 18;
-  } else if (/\b(minimal|paper|mono|clean|limpo)\b/.test(p)) {
-    primary = '#171717';
-    background = '#FAFAFA';
-    surface = '#FFFFFF';
-    text = '#0A0A0A';
-    category = 'minimal';
-    name = 'Paper Minimal';
-    layout.bubbleShape = 'square';
-    layout.showTails = false;
-    layout.headerStyle = 'minimal';
-    layout.density = 'compact';
-  } else if (/\b(pink|magenta|sunset|rosa|roxo|purple|violet)\b/.test(p)) {
-    primary = '#E879F9';
-    background = '#120814';
-    surface = '#1C0F20';
-    text = '#FDF4FF';
-    category = 'neon';
-    name = 'Sunset Blvd';
-    layout.fontScale = 1.12;
-    layout.bubbleShape = 'pill';
-    layout.composerStyle = 'floating';
-  }
-
-  if (/\b(left|esquerda|canhoto|left-hand)\b/.test(p)) {
-    layout.myBubbleSide = 'left';
-  }
-  if (/\b(right|direita)\b/.test(p)) layout.myBubbleSide = 'right';
-  if (/\b(compact|denso|tight)\b/.test(p)) layout.density = 'compact';
-  if (/\b(roomy|espaçoso|espacoso|large gap)\b/.test(p)) layout.density = 'roomy';
-  if (/\b(big text|texto grande|large text|huge)\b/.test(p)) layout.fontScale = 1.25;
-  if (/\b(small text|texto pequeno|tiny)\b/.test(p)) layout.fontScale = 0.9;
-  if (/\b(no tail|sem cauda|square)\b/.test(p)) {
-    layout.showTails = false;
-    layout.bubbleShape = 'square';
-  }
-  if (/\b(pill|pílula|pilula)\b/.test(p)) {
-    layout.bubbleShape = 'pill';
-    layout.showTails = false;
-  }
-  if (/\b(full.?width|largura total)\b/.test(p)) layout.fullWidthBubbles = true;
-  if (/\b(shadow|sombra)\b/.test(p)) {
-    layout.bubbleShadow = true;
-    layout.bubbleShadowStrength = 0.7;
-  }
-  if (/\b(no shadow|sem sombra)\b/.test(p)) layout.bubbleShadow = false;
-  if (/\b(floating composer|compositor flutuante)\b/.test(p)) {
-    layout.composerStyle = 'floating';
-  }
-  if (/\b(bold|negrito)\b/.test(p)) layout.boldOutgoing = true;
-  if (/\b(dim|apagado)\b/.test(p)) layout.dimIncoming = true;
-
-  chat.bubbleMine = primary;
-  chat.bubbleTheirs = surface;
-  chat.wallpaper = dark || (!light && background.startsWith('#0')) ? background : background;
-  chat.textMine = dark || primary === '#A3E635' || primary === '#FAFAFA' || primary === '#E879F9' || primary === '#818CF8'
-    ? (primary === '#A3E635' || primary === '#FAFAFA' ? background : '#FFFFFF')
-    : '#FFFFFF';
-  chat.textTheirs = text;
-  chat.sendBtnBg = primary;
-
-  const mode: ThemeMode | 'both' = dark && !light ? 'dark' : light && !dark ? 'light' : 'both';
-
-  const customCss = `/* AI generated from: ${prompt.slice(0, 80)} */
-:root {
-  --primary: ${primary};
-  --background: ${background};
-  --surface: ${surface};
-  --text: ${text};
-  --wallpaper: ${chat.wallpaper};
-  --bubble-mine: ${chat.bubbleMine};
-  --bubble-theirs: ${chat.bubbleTheirs};
-  --text-mine: ${chat.textMine};
-  --text-theirs: ${chat.textTheirs};
-  --my-side: ${layout.myBubbleSide ?? 'right'};
-  --bubble-shape: ${layout.bubbleShape ?? 'tail'};
-  --bubble-radius: ${layout.bubbleRadius ?? 16};
-  --font-scale: ${layout.fontScale ?? 1};
-  --density: ${layout.density ?? 'cozy'};
-  --show-tails: ${layout.showTails ?? true};
-  --bubble-shadow: ${layout.bubbleShadow ?? true};
-  --composer: ${layout.composerStyle ?? 'rounded'};
-}
-`;
-
-  return {
-    name,
-    description: prompt.trim().slice(0, 120) || 'Generated theme',
-    category,
-    primary,
-    background,
-    surface,
-    text,
-    mode,
-    chat,
-    layout,
-    customCss,
-  };
 }
