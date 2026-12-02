@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { memberActions } from '@/data/member-actions';
-import { activeMention, insertMention, matchMentionables, splitMentions, type Mentionable } from '@/data/mentions';
+import { activeMention, insertMention, matchMentionables, mentionNotice, mentionsMe, splitMentions, type Mentionable } from '@/data/mentions';
 
 const people: Mentionable[] = [
   { id: '1', name: 'Ana Sousa', username: 'ana' },
@@ -71,5 +71,37 @@ describe('memberActions', () => {
   });
   test('a channel owner cannot be managed', () => {
     expect(memberActions({ myRole: 'owner', myId: 'a', target: { id: 'b', role: 'owner' } })).toEqual([]);
+  });
+});
+
+describe('mentionsMe', () => {
+  test('a mention of me, in any case and with punctuation after it', () => {
+    expect(mentionsMe('olá @Ana, tudo bem?', 'ana')).toBe(true);
+    expect(mentionsMe('@ana.', '@ana')).toBe(true);
+  });
+  test('not someone else, not an email, not a longer handle', () => {
+    expect(mentionsMe('olá @bela', 'ana')).toBe(false);
+    expect(mentionsMe('escreve para ana@mail.com', 'ana')).toBe(false);
+    expect(mentionsMe('olá @ananas', 'ana')).toBe(false);
+  });
+  test('nothing to match without a username or a text', () => {
+    expect(mentionsMe('@ana', '')).toBe(false);
+    expect(mentionsMe('@ana', undefined)).toBe(false);
+    expect(mentionsMe('', 'ana')).toBe(false);
+  });
+});
+
+describe('mentionNotice', () => {
+  const base = { username: 'ana', muted: false };
+  test('a message that does not mention you is plain, or hidden when the chat is muted', () => {
+    expect(mentionNotice({ ...base, text: 'olá a todos' })).toBe('plain');
+    expect(mentionNotice({ ...base, text: 'olá a todos', muted: true })).toBe('hide');
+  });
+  test('a mention always shows, muted or not, naming the group when there is one', () => {
+    expect(mentionNotice({ ...base, text: '@ana vem cá', muted: true })).toBe('mention');
+    expect(mentionNotice({ ...base, text: '@ana vem cá', groupTitle: 'Amigos' })).toBe('mention_in_group');
+  });
+  test('an undecryptable message in a muted chat stays quiet', () => {
+    expect(mentionNotice({ ...base, text: 'New message', muted: true })).toBe('hide');
   });
 });

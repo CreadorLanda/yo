@@ -5,6 +5,7 @@ import { resetChatStore } from './chat-store';
 import { resetIncomingCall } from './incoming-call';
 import { resetBlocks } from './block-store';
 import { resetLives } from './live-store';
+import { resetMentionStore } from './mention-store';
 import { resetNoContact } from './no-contact';
 import { unregisterPushWithServer } from './push';
 import { resetDialogs } from './dialog-store';
@@ -50,6 +51,7 @@ export async function resetAllStores(): Promise<void> {
     ['no-contact', resetNoContact],
     ['blocks', resetBlocks],
     ['chats', resetChatStore],
+    ['mentions', resetMentionStore],
     ['threads', resetThreads],
     ['chat prefs', resetChatPrefsCache],
     ['locks', relockAll],

@@ -9,6 +9,8 @@ export default {
     send: 'Send',
     reply_placeholder: 'Message',
     mark_read: 'Mark as read',
+    mentioned_you: '{{name}} mentioned you',
+    mentioned_you_in: '{{name}} mentioned you in {{chat}}',
   },
   onboarding: {
     line1: 'More than',
@@ -196,6 +198,7 @@ export default {
     open: 'Tap to open',
   },
   chats: {
+    mentioned_you: 'You were mentioned',
     group: 'Group',
     locked_section: 'Locked chats',
     archived: 'Archived',
@@ -342,6 +345,7 @@ export default {
     search_hint: 'Type to search by username.',
   },
   chat: {
+    jump_to_mention: 'Go to unread mention ({{count}})',
     deleted_user: 'Deleted user',
     recording_audio: 'recording audio…',
     e2ee_blocked_server: 'The server could not set up encryption for this conversation. If this keeps happening the app may be newer than the server.',

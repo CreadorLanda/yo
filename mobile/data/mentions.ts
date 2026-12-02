@@ -82,3 +82,32 @@ export function splitMentions(text: string, usernames: string[]): MentionPart[] 
   if (last < text.length) parts.push({ text: text.slice(last) });
   return parts.length ? parts : [{ text }];
 }
+
+/**
+ * Whether `text` mentions this username (#385). Same rules as the highlight,
+ * so a notification never says "mentioned you" for something the bubble
+ * would not draw as a mention — an email address, say.
+ */
+export function mentionsMe(text: string, username: string | null | undefined): boolean {
+  const me = username?.replace(/^@/, '');
+  if (!me || !text) return false;
+  return splitMentions(text, [me]).some((part) => part.username);
+}
+
+export type MentionNotice = 'hide' | 'plain' | 'mention' | 'mention_in_group';
+
+/**
+ * How to announce a decrypted message push (#385). A muted chat stays quiet
+ * unless the message mentions you; a mention gets its own title, naming the
+ * group when there is one.
+ */
+export function mentionNotice(input: {
+  text: string;
+  username: string | null | undefined;
+  muted: boolean;
+  groupTitle?: string;
+}): MentionNotice {
+  const mentioned = mentionsMe(input.text, input.username);
+  if (!mentioned) return input.muted ? 'hide' : 'plain';
+  return input.groupTitle ? 'mention_in_group' : 'mention';
+}
