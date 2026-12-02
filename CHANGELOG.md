@@ -142,6 +142,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Chamadas
+- Terminar uma chamada no mesmo momento em que o servidor pede renegociação já não produz uma rejeição de promise não tratada (`PeerConnection cannot create an answer in a state other than have-remote-offer or have-local-pranswer`); só o ruído conhecido da desmontagem é absorvido, os erros reais continuam a aparecer; `room.disconnect()` tratado também nos clientes web (#304)
+
 #### Mensagens
 - Uma mensagem que desistiu de enviar (a vermelho) já não prende as que se escrevem a seguir na mesma conversa: estas seguem, e a falhada fica à espera de um toque para reenviar (#364)
 
