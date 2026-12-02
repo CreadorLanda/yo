@@ -32,6 +32,7 @@ import {
 import { CHANNEL_CATEGORIES, type ChannelCategory } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const CATEGORIES = CHANNEL_CATEGORIES.filter((c) => c !== 'all') as Exclude<
   ChannelCategory,
@@ -182,6 +183,7 @@ export default function CreateChannelScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>

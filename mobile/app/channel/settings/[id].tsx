@@ -32,6 +32,7 @@ import { appAlert } from '@/data/dialog-store';
 import { CHANNEL_CATEGORIES, type ChannelCategory } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const CATEGORIES = CHANNEL_CATEGORIES.filter((c) => c !== 'all') as Exclude<
   ChannelCategory,
@@ -94,6 +95,7 @@ export default function ChannelSettingsScreen() {
   if (!channel) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <Text style={[styles.fallback, { color: colors.text }]}>{t('channel.not_found')}</Text>
       </SafeAreaView>
     );
@@ -102,6 +104,7 @@ export default function ChannelSettingsScreen() {
   if (!manage) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
+        <ScreenBackdrop />
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} hitSlop={10}>
             <Ionicons name="chevron-back" size={24} color={colors.text} />
@@ -167,6 +170,7 @@ export default function ChannelSettingsScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>

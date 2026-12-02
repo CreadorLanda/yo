@@ -59,6 +59,7 @@ import {
 } from '@/data/theme-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const PRESET_PRIMARIES = [
   '#4F46E5', '#EF4444', '#F59E0B', '#10B981', '#06B6D4', '#2D5BFF',
@@ -310,6 +311,7 @@ export default function ThemeCreatorScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>

@@ -19,6 +19,7 @@ import { updateProfile } from '@/data/profile-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 export default function ProfileScreen() {
   const { data, set } = useRegistration();
@@ -82,6 +83,7 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style="dark" />
 
       <ScrollView

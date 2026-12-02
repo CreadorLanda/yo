@@ -91,6 +91,8 @@ import { refreshRunningLives, useRunningLives } from '@/data/live-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import * as ImagePicker from 'expo-image-picker';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { isLiquidLayout } from '@/data/theme-model';
 
 /** Who can be mentioned in this channel, and what a tap on a mention does (#374). */
 const MentionContext = createContext<{ usernames: string[]; onPress?: (username: string) => void }>({ usernames: [] });
@@ -120,7 +122,7 @@ export default function ChannelScreen() {
     search?: string;
   }>();
   const channel = useChannel(id);
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, layout } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
   const followId = channel?.id ?? id ?? '';
@@ -756,6 +758,7 @@ export default function ChannelScreen() {
   if (!channel) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <Text style={[styles.fallback, { color: colors.text }]}>{t('channel.not_found')}</Text>
       </SafeAreaView>
     );
@@ -764,6 +767,7 @@ export default function ChannelScreen() {
   return (
     <MentionContext.Provider value={mentionCtx}>
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       {/* Header */}
@@ -771,7 +775,8 @@ export default function ChannelScreen() {
         style={[
           styles.header,
           {
-            backgroundColor: isDark ? colors.surface : colors.surface,
+            // Under Liquid the flow runs behind the header, as on every other screen.
+            backgroundColor: isLiquidLayout(layout) ? 'transparent' : colors.surface,
             borderBottomColor: colors.divider,
           },
         ]}

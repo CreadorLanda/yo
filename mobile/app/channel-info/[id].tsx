@@ -19,6 +19,7 @@ import {
 } from '@/data/channel-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const DESCRIPTION_PREVIEW_LIMIT = 110;
 
@@ -38,6 +39,7 @@ export default function ChannelInfoScreen() {
   if (!channel) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <Text style={[styles.fallback, { color: colors.text }]}>{t('channel.not_found')}</Text>
       </SafeAreaView>
     );
@@ -62,6 +64,7 @@ export default function ChannelInfoScreen() {
       edges={['top', 'bottom']}
     >
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <ScreenBackdrop />
 
       {/* Header */}
       <View style={styles.header}>
