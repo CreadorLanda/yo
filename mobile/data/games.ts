@@ -17,9 +17,8 @@ export type GameId = 'truth_or_dare';
 export type GameDef = {
   id: GameId;
   icon: string;
-  /** i18n key suffix under hangout.game_* */
+  /** i18n key for the game name, e.g. game.tod */
   nameKey: string;
-  hintKey: string;
   color: string;
   maxPlayers: number;
 };
@@ -28,8 +27,7 @@ export const GAMES: GameDef[] = [
   {
     id: 'truth_or_dare',
     icon: 'dice',
-    nameKey: 'game_tod',
-    hintKey: 'game_tod_hint',
+    nameKey: 'game.tod',
     color: '#4F46E5',
     // The wheel picks one person per round; more than a dozen and most people
     // are watching rather than playing.

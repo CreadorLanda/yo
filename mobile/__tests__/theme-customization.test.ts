@@ -13,9 +13,11 @@ import {
 } from '@/data/theme-fonts';
 import {
   DEFAULT_LAYOUT,
+  LIQUID_THEME_LAYOUT_DEFAULTS,
   THEME_CATEGORIES,
   amoledizeChat,
   amoledizeTokens,
+  cardColor,
   defaultChatChrome,
   WALLPAPER_ANIMATIONS,
   isLiquidLayout,
@@ -166,6 +168,11 @@ test('nada de novo está ligado por omissão', () => {
   expect(DEFAULT_LAYOUT.wallpaperAnimation).toBe('none');
 });
 
+test('Liquid liga AMOLED no tema; os restantes mantêm a preferência explícita', () => {
+  expect(LIQUID_THEME_LAYOUT_DEFAULTS.amoledBlack).toBe(true);
+  expect(DEFAULT_LAYOUT.amoledBlack).toBe(false);
+});
+
 // ── Ícone da app ────────────────────────────────────────────────────────────
 
 test('o nome nativo e o id do ícone fazem ida e volta', () => {
@@ -234,4 +241,12 @@ test('o ecrã inicial só fica transparente com líquido e vidro juntos', () => 
   expect(isLiquidLayout({ wallpaperAnimation: 'liquid', glassChrome: false })).toBe(false);
   expect(isLiquidLayout({ wallpaperAnimation: 'aurora', glassChrome: true })).toBe(false);
   expect(isLiquidLayout(DEFAULT_LAYOUT)).toBe(false);
+});
+
+test('os cartões são vidro só no Liquid, e nunca demasiado transparentes', () => {
+  const liquid = { wallpaperAnimation: 'liquid' as const, glassChrome: true, glassIntensity: 70 };
+  expect(cardColor('#17141F', { ...liquid, glassChrome: false })).toBe('#17141F');
+  expect(cardColor('#17141F', { ...liquid, wallpaperAnimation: 'none' as const })).toBe('#17141F');
+  expect(cardColor('#17141F', liquid)).toBe('rgba(23,20,31,0.58)');
+  expect(cardColor('#17141F', { ...liquid, glassIntensity: 100 })).toBe('rgba(23,20,31,0.45)');
 });

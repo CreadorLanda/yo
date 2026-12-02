@@ -9,6 +9,7 @@ import { Text } from '@/components/ui/text';
 import { Palette, Sizes, Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const alex = require('@/assets/images/alex.png');
 
@@ -56,6 +57,7 @@ export default function OnboardingScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style="dark" />
 
       <View style={styles.header}>

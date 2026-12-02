@@ -15,6 +15,7 @@ import { registerPushWithServer, unregisterPushWithServer } from '@/data/push';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 type Toggle = {
   key: 'contacts' | 'notifications';
@@ -80,6 +81,7 @@ export default function PermissionsScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style="dark" />
 
       <StepHeader

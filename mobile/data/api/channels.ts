@@ -60,6 +60,8 @@ export interface ChannelCommentDTO {
   parent_id?: string;
   author_id?: string;
   author_name?: string;
+  /** For mentioning the author (#374); absent when anonymous. */
+  author_username?: string;
   text: string;
   anonymous: boolean;
   created_at: string;

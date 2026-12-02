@@ -10,6 +10,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { chatBotAudit, type BotAuditEntryDTO } from '@/data/api/bots';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const ICONS: Record<BotAuditEntryDTO['action'], keyof typeof Ionicons.glyphMap> = {
   'bot.added': 'add-circle-outline',
@@ -28,7 +29,7 @@ const ICONS: Record<BotAuditEntryDTO['action'], keyof typeof Ionicons.glyphMap> 
  */
 export default function BotAuditScreen() {
   const { chatId } = useLocalSearchParams<{ chatId: string }>();
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const [entries, setEntries] = useState<BotAuditEntryDTO[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -47,6 +48,7 @@ export default function BotAuditScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top']}>
+      <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
@@ -62,7 +64,7 @@ export default function BotAuditScreen() {
         ) : entries!.length === 0 ? (
           <EmptyState icon="document-text-outline" title={t('bots.audit_empty')} />
         ) : (
-          <View style={[styles.list, { backgroundColor: colors.surface }]}>
+          <View style={[styles.list, { backgroundColor: card }]}>
             {entries!.map((e, i) => (
               <View
                 key={e.id}

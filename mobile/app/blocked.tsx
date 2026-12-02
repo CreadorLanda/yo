@@ -13,6 +13,7 @@ import { getNoContactUntil } from '@/data/no-contact';
 import { Avatar } from '@/components/ui/avatar';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Who you have blocked, and the way back.
@@ -25,7 +26,7 @@ import { t } from '@/i18n';
  * messages and calls, and deliberately does not reach groups or lives.
  */
 export default function BlockedScreen() {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const blocked = useBlocked();
   const { chats } = useChats();
   const [loading, setLoading] = useState(true);
@@ -57,6 +58,7 @@ export default function BlockedScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top']}>
+      <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
@@ -79,7 +81,7 @@ export default function BlockedScreen() {
             </Text>
           </View>
         ) : (
-          <View style={[styles.list, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.list, { backgroundColor: card, borderColor: colors.border }]}>
             {blocked.map((b, i) => (
               <View
                 key={b.user_id}
