@@ -9,6 +9,8 @@ export default {
     send: 'Enviar',
     reply_placeholder: 'Mensagem',
     mark_read: 'Marcar como lida',
+    mentioned_you: '{{name}} mencionou-te',
+    mentioned_you_in: '{{name}} mencionou-te em {{chat}}',
   },
   onboarding: {
     line1: 'Mais do que',
@@ -196,6 +198,7 @@ export default {
     open: 'Toca para abrir',
   },
   chats: {
+    mentioned_you: 'Mencionaram-te',
     group: 'Grupo',
     locked_section: 'Conversas trancadas',
     archived: 'Arquivadas',
@@ -342,6 +345,7 @@ export default {
     search_hint: 'Escreve para procurar por username.',
   },
   chat: {
+    jump_to_mention: 'Ir para a menção por ler ({{count}})',
     deleted_user: 'Utilizador eliminado',
     recording_audio: 'a gravar áudio…',
     e2ee_blocked_server: 'O servidor não conseguiu preparar a encriptação desta conversa. Se continuar, a app pode estar mais recente que o servidor.',

@@ -29,6 +29,8 @@ export type ChatPreview = {
   pinned?: boolean;
   /** Per-user mute — notifications suppressed for this chat. */
   muted?: boolean;
+  /** An unread message in it mentions you (#385). */
+  hasMention?: boolean;
   isGroup?: boolean;
   memberCount?: number;
   /** True for the Dandara AI assistant chat. */

@@ -104,6 +104,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Menções
 - Escrever `@` em grupos, conversas directas e canais (posts e comentários) abre a lista de pessoas que se podem mencionar, filtrada à medida que se escreve; escolher uma insere o `@username` (#374)
 - As menções aparecem destacadas e, ao tocar, abrem uma folha com a foto, o nome, o `@username`, o papel e o distintivo de bot, com o botão **Mensagem**. Os admins do grupo ou canal têm lá também as acções sobre essa pessoa: mudar o papel e remover. Nos canais só a equipa e quem comentou são mencionáveis; os seguidores continuam privados
+- Saber quando te mencionam (#385): a notificação diz "Ana mencionou-te" (ou "… em Grupo"), a lista de conversas mostra um `@` ao lado das não lidas, e dentro da conversa um botão `@` salta para a menção por ler. Uma menção notifica mesmo numa conversa silenciada, como no WhatsApp. É o telemóvel que deteta a menção depois de decifrar; o servidor continua sem saber quem foi mencionado
 
 ### ✏️ Changed (Alterado)
 

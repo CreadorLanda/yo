@@ -6,6 +6,9 @@ import { bootstrapAuth, getCurrentUser } from '@/data/auth-store';
 import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { canNotifyForChat } from '@/data/chat-lock-policy';
 import { isRevealed } from '@/data/chat-lock';
+import { getCachedChat } from '@/data/chat-store';
+import { recordMention } from '@/data/mention-store';
+import { mentionNotice } from '@/data/mentions';
 import { t } from '@/i18n';
 
 /**
@@ -29,6 +32,10 @@ export type MessagePushData = {
   sender_avatar?: string;
   content?: string;
   encrypted?: string;
+  /** When it was sent (RFC 3339). */
+  created_at?: string;
+  /** "1" when the reader muted this chat: show it only if it mentions them (#385). */
+  muted?: string;
 };
 
 /**
@@ -54,7 +61,8 @@ export function setOpenChat(chatId: string | null): void {
  */
 export async function presentMessageNotification(data: MessagePushData): Promise<boolean> {
   if (data?.type !== 'message.new' || !data.chat_id) return false;
-  const me = (getCurrentUser() ?? await bootstrapAuth())?.id;
+  const user = getCurrentUser() ?? await bootstrapAuth();
+  const me = user?.id;
   if (!me) return false;
 
   // Read device-local lock settings before decrypting or scheduling a push.
@@ -98,9 +106,29 @@ export async function presentMessageNotification(data: MessagePushData): Promise
   if (body.trim().startsWith('{')) body = t('push.sent_attachment');
   if (!body.trim()) body = t('push.new_message');
 
+  // A mention is the one thing a muted chat still announces, as in WhatsApp.
+  // The server cannot see it, so it sent a muted chat's message silently and
+  // the decision is made here, on the decrypted text (#385).
+  const chat = getCachedChat(data.chat_id);
+  const notice = mentionNotice({
+    text: body,
+    username: user?.username,
+    muted: data.muted === '1',
+    groupTitle: chat?.type === 'group' ? chat.title : undefined,
+  });
+  if (notice === 'hide') return false;
+  const sender = data.sender_name || t('call.someone');
+  let title = sender;
+  if (notice === 'mention' || notice === 'mention_in_group') {
+    recordMention(data.chat_id, Number(data.message_id ?? 0), data.created_at ?? new Date().toISOString());
+    title = notice === 'mention_in_group'
+      ? t('push.mentioned_you_in', { name: sender, chat: chat?.title ?? '' })
+      : t('push.mentioned_you', { name: sender });
+  }
+
   await Notifications.scheduleNotificationAsync({
     content: {
-      title: data.sender_name || t('call.someone'),
+      title,
       body: body.length > 140 ? `${body.slice(0, 137)}…` : body,
       data: { type: 'message.new', chat_id: data.chat_id, message_id: data.message_id },
       categoryIdentifier: 'yo.message',

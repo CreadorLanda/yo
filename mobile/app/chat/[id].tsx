@@ -28,6 +28,7 @@ import {
   View,
   type StyleProp,
   type TextStyle,
+  type ViewToken,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -71,7 +72,7 @@ import {
 import { extractGamePayloads, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { dandaraReply, dandaraSuggestions } from '@/data/dandara';
 import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
@@ -173,7 +174,8 @@ import {
 import { MemberSheet } from '@/components/mentions/member-sheet';
 import { MentionPopover } from '@/components/mentions/mention-popover';
 import { memberActions, type MemberAction } from '@/data/member-actions';
-import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
+import { activeMention, insertMention, matchMentionables, mentionsMe, type Mentionable } from '@/data/mentions';
+import { clearMentions } from '@/data/mention-store';
 import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { setOpenChat } from '@/data/notification-builder';
@@ -842,6 +844,9 @@ useEffect(() => {
     // The store owns the chat list; opening a chat also clears its badge.
     void refreshChats();
     markChatRead(id);
+    // The @ in the list goes with the unread count (#385). The button below
+    // keeps its own list, from the messages that were unread on opening.
+    clearMentions(id);
   }, [id]);
 
   // Re-key when the peer's identity has changed under us.
@@ -1422,6 +1427,47 @@ useEffect(() => {
   // Newest first for the inverted thread. Drawing from the end means a chat
   // opens on its last messages, and older ones are only built as they scroll in.
   const newestFirst = useMemo(() => [...grouped].reverse(), [grouped]);
+
+  // Mentions of you among the messages that were unread when the chat opened
+  // (#385), oldest first. The @ button walks through them, and one that comes
+  // on screen counts as read, so a mention in plain view never needs a tap.
+  const myUsername = currentUser?.username;
+  const unreadMentionIds = useMemo(
+    () =>
+      myUsername
+        ? messages.filter((m) => !m.fromMe && m.isUnread && mentionsMe(m.text ?? '', myUsername)).map((m) => m.id)
+        : [],
+    [messages, myUsername],
+  );
+  const [seenMentions, setSeenMentions] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingMentions = useMemo(
+    () => unreadMentionIds.filter((mid) => !seenMentions.has(mid)),
+    [unreadMentionIds, seenMentions],
+  );
+  const markMentionsSeen = useCallback((ids: string[]) => {
+    setSeenMentions((prev) => {
+      if (ids.every((mid) => prev.has(mid))) return prev;
+      const next = new Set(prev);
+      ids.forEach((mid) => next.add(mid));
+      return next;
+    });
+  }, []);
+  const seeVisibleMentions = useRef<(ids: string[]) => void>(() => {});
+  seeVisibleMentions.current = (ids) => {
+    const hits = ids.filter((mid) => unreadMentionIds.includes(mid));
+    if (hits.length) markMentionsSeen(hits);
+  };
+  // FlatList wants these two stable for its whole life.
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    seeVisibleMentions.current(viewableItems.map((v) => String(v.key)));
+  }).current;
+  const jumpToMention = () => {
+    const target = pendingMentions[0];
+    if (!target) return;
+    markMentionsSeen([target]);
+    const index = newestFirst.findIndex((item) => item.id === target);
+    if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+  };
 
   const appendMessage = (
     msg: Omit<Message, 'id' | 'timestamp' | 'fromMe' | 'status'> & {
@@ -3379,6 +3425,17 @@ useEffect(() => {
                 : { paddingTop: Spacing.lg, paddingBottom: headerH + Spacing.md },
             ]}
             keyboardShouldPersistTaps="handled"
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={MENTION_VIEWABILITY}
+            // Rows have no fixed height, so a far jump lands short first: get
+            // close by the average row, then aim again once they are built.
+            onScrollToIndexFailed={(info) => {
+              listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+              setTimeout(
+                () => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }),
+                250,
+              );
+            }}
             // Inverted, the list header sits at the bottom, by the newest message.
             ListHeaderComponent={searchMode ? null : typingRow}
             ListFooterComponent={searchMode ? typingRow : threadNotice}
@@ -3397,6 +3454,21 @@ useEffect(() => {
             }
           />
           </StateTransition>
+          {!searchMode && pendingMentions.length ? (
+            <Pressable
+              onPress={jumpToMention}
+              style={[styles.mentionFab, { backgroundColor: colors.primary }]}
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.jump_to_mention', { count: pendingMentions.length })}
+            >
+              <Text style={[styles.mentionFabText, { color: colors.onPrimary }]}>@</Text>
+              {pendingMentions.length > 1 ? (
+                <View style={[styles.mentionFabCount, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
+                  <Text style={[styles.mentionFabCountText, { color: colors.text }]}>{pendingMentions.length}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+          ) : null}
         </View>
 
         {searchMode ? null : (
@@ -5533,7 +5605,34 @@ function DeleteMessageModal({
 
 // Sheet to pick a destination chat for one or more forwarded messages.
 
+const MENTION_VIEWABILITY = { itemVisiblePercentThreshold: 50 };
+
 const styles = StyleSheet.create({
+  mentionFab: {
+    position: 'absolute',
+    right: Spacing.md,
+    bottom: Spacing.md,
+    width: 44,
+    height: 44,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadows.md,
+  },
+  mentionFabText: { ...Typography.h3, fontWeight: '700' },
+  mentionFabCount: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mentionFabCountText: { ...Typography.micro, fontWeight: '700', fontVariant: ['tabular-nums'] },
   safe: { flex: 1 },
   flex: { flex: 1 },
   fallback: { ...Typography.body, padding: Spacing.xl },
