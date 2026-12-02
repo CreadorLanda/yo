@@ -1701,6 +1701,8 @@ export default {
     empty_hint: 'As chamadas que fizeres e receberes aparecem aqui.',
     callback: 'Ligar de volta a {{name}}',
     earlier: 'Mais antigas',
+    unread_indicator_one: '1 chamada perdida',
+    unread_indicator: '{{count}} chamadas perdidas',
   },
   themes: {
     title: 'Temas',

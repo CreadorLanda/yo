@@ -84,6 +84,32 @@ func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPre
 	return s.repo.UpsertPrefs(ctx, cur)
 }
 
+// CategoryEnabled reports whether a category may be delivered to this user.
+// Realtime call rings use this too; otherwise the saved switch would only
+// suppress background pushes while the app remained open.
+func (s *Service) CategoryEnabled(ctx context.Context, userID uuid.UUID, category string) (bool, error) {
+	prefs, err := s.repo.EnsurePrefs(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	return categoryEnabled(prefs, category), nil
+}
+
+func categoryEnabled(prefs Prefs, category string) bool {
+	switch category {
+	case "messages":
+		return prefs.Messages
+	case "groups":
+		return prefs.Groups
+	case "calls":
+		return prefs.Calls
+	case "stories":
+		return prefs.Stories
+	default:
+		return true
+	}
+}
+
 // NotifyUser enqueues a push job if the user has the category enabled and
 // at least one device token. Actual FCM/APNs delivery is a worker concern.
 func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error {
@@ -91,23 +117,8 @@ func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, category, ti
 	if err != nil {
 		return err
 	}
-	switch category {
-	case "messages":
-		if !prefs.Messages {
-			return nil
-		}
-	case "groups":
-		if !prefs.Groups {
-			return nil
-		}
-	case "calls":
-		if !prefs.Calls {
-			return nil
-		}
-	case "stories":
-		if !prefs.Stories {
-			return nil
-		}
+	if !categoryEnabled(prefs, category) {
+		return nil
 	}
 	tokens, err := s.repo.ListTokens(ctx, userID)
 	if err != nil {
