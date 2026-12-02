@@ -23,6 +23,7 @@ import {
 import { encryptForPeerOrFail } from '@/data/crypto';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 
 export type CommandMember = { id: string; name: string; username: string; avatarUri?: string };
 
@@ -61,7 +62,8 @@ export function CommandSheet({
     <Modal visible animationType="slide" transparent onRequestClose={onCancel}>
       <Pressable style={styles.backdrop} onPress={onCancel} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheetWrap}>
-        <SafeAreaView edges={['bottom']} style={[styles.sheet, { backgroundColor: colors.background }]}>
+        <SafeAreaView edges={['bottom']} style={styles.sheet}>
+          <SheetGlass color={colors.background} />
           <View style={styles.header}>
             <Avatar uri={command.bot.avatar_url} id={command.bot.id} username={command.bot.username} size={36} />
             <View style={{ flex: 1 }}>
@@ -351,6 +353,7 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.md,
     maxHeight: '85%',
+    overflow: 'hidden',
   },
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   title: { ...Typography.h3, fontFamily: 'monospace' },

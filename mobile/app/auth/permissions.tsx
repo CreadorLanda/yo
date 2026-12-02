@@ -44,7 +44,7 @@ export default function PermissionsScreen() {
   const [contacts, setContacts] = useState(data.contactsGranted);
   const [notifications, setNotifications] = useState(data.notificationsGranted);
   const [busy, setBusy] = useState(false);
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
 
   const handleFinish = async () => {
     if (busy) return;
@@ -99,7 +99,7 @@ export default function PermissionsScreen() {
             <Pressable
               key={item.key}
               onPress={() => onChange(!value)}
-              style={[styles.row, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              style={[styles.row, { backgroundColor: card, borderColor: colors.border }]}
               accessibilityRole="switch"
               accessibilityState={{ checked: value }}
             >

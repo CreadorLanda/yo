@@ -619,6 +619,27 @@ export function isLiquidLayout(layout: Pick<ThemeLayout, 'wallpaperAnimation' | 
  * Only for cards that sit on a screen's ground. Sheets, menus and dialogs sit
  * over other content and must keep the opaque surface.
  */
+/**
+ * How much of the theme's ground veils the liquid behind a pushed screen
+ * (#393). The flow is a mid tone and those screens are mostly text: on the
+ * bare flow even white only reached 4.2:1. At 0.45 white is over 9:1 and the
+ * secondary text over 4.5:1, and the colour still moves underneath.
+ */
+export const SCREEN_VEIL = 0.45;
+
+/**
+ * The tint over a sheet, dialog or menu (#393). These sit over other content
+ * (a thread, a list, a photo), so unlike a card on the liquid they must read
+ * on anything: under Liquid the surface stays 86% solid over a blur, enough
+ * to read even where the platform cannot blur. Other themes keep it solid.
+ */
+export function sheetColor(
+  surface: string,
+  layout: Pick<ThemeLayout, 'wallpaperAnimation' | 'glassChrome'>,
+): string {
+  return isLiquidLayout(layout) ? withAlpha(surface, 0.86) : surface;
+}
+
 export function cardColor(
   surface: string,
   layout: Pick<ThemeLayout, 'wallpaperAnimation' | 'glassChrome' | 'glassIntensity'>,

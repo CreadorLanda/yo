@@ -25,6 +25,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { formatCount } from '@/components/ui/follow-button';
 import { ReactionTray } from '@/components/ui/reaction-tray';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { Palette, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -959,12 +960,12 @@ export default function ChannelScreen() {
               style={[
                 styles.postComposerSheet,
                 {
-                  backgroundColor: colors.surfaceElevated,
                   borderColor: colors.border,
                   paddingBottom: Math.max(insets.bottom, Spacing.md),
                 },
               ]}
             >
+              <SheetGlass color={colors.surfaceElevated} />
               <View style={styles.postComposerHeader}>
                 <Text style={[styles.postComposerTitle, { color: colors.text }]}>
                   {t('channel_create.new_post')}
@@ -1222,13 +1223,13 @@ export default function ChannelScreen() {
               style={[
                 styles.commentSheet,
                 {
-                  backgroundColor: isDark ? '#12141A' : colors.surfaceElevated,
-                  borderColor: isDark ? 'rgba(255,255,255,0.08)' : colors.border,
+                  borderColor: colors.border,
                   // Cap height so the sheet sits on the bottom edge; keyboard pushes it up.
                   maxHeight: screenHeight * (commentFocused ? 0.92 : 0.78),
                 },
               ]}
             >
+              <SheetGlass color={colors.surfaceElevated} />
               <View style={styles.dragHandle}>
                 <View style={[styles.dragHandleBar, { backgroundColor: colors.border }]} />
               </View>
@@ -1322,7 +1323,8 @@ export default function ChannelScreen() {
                 style={[
                   styles.composerDock,
                   {
-                    backgroundColor: isDark ? '#0E1016' : colors.surface,
+                    // Inside the sheet's glass under Liquid; its own surface otherwise.
+                    backgroundColor: isLiquidLayout(layout) ? 'transparent' : colors.surface,
                     borderTopColor: colors.divider,
                     paddingBottom: commentFocused
                       ? Spacing.sm
@@ -1532,7 +1534,8 @@ export default function ChannelScreen() {
       >
         <View style={styles.dimOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowNotifPrompt(false)} />
-          <View style={[styles.promptCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.promptCard, { borderColor: colors.border }]}>
+            <SheetGlass color={colors.surface} />
             <View style={[styles.promptIcon, { backgroundColor: colors.surfaceMuted }]}>
               <Ionicons name="notifications-outline" size={20} color={colors.primary} />
             </View>
@@ -1573,7 +1576,8 @@ export default function ChannelScreen() {
       >
         <View style={styles.bottomOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowMoreMenu(false)} />
-          <View style={[styles.moreMenu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.moreMenu, { borderColor: colors.border }]}>
+            <SheetGlass color={colors.surface} />
             {isFollowing ? (
               <Pressable
                 onPress={handleUnfollow}
@@ -1602,7 +1606,8 @@ export default function ChannelScreen() {
       >
         <View style={[styles.infoOverlay, { paddingBottom: insets.bottom + Spacing.sm }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowInfo(false)} />
-          <View style={[styles.infoSheet, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+          <View style={[styles.infoSheet, { borderColor: colors.border }]}>
+            <SheetGlass color={colors.surfaceElevated} />
             <View style={styles.infoHeader}>
               <Text style={[styles.infoTitle, { color: colors.text }]}>{t('channel.info_title')}</Text>
               <Pressable onPress={() => setShowInfo(false)} hitSlop={10}>
@@ -2393,6 +2398,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     padding: Spacing.lg,
     gap: Spacing.md,
+    overflow: 'hidden',
   },
   postComposerHeader: {
     flexDirection: 'row',
@@ -2707,6 +2713,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.sm,
     width: '100%',
+    overflow: 'hidden',
   },
   promptIcon: {
     width: 52,
@@ -2760,6 +2767,7 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.lg,
     maxHeight: '85%',
+    overflow: 'hidden',
   },
   infoHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   infoTitle: { ...Typography.h3 },

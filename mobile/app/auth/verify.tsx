@@ -50,7 +50,7 @@ export default function VerifyScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputs = useRef<(TextInputHandle | null)[]>([]);
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const e164 = `${data.countryCode}${data.phoneNumber}`;
 
   useEffect(() => {
@@ -193,7 +193,7 @@ export default function VerifyScreen() {
                 maxLength={1}
                 style={[
                   styles.otpCell,
-                  { borderColor: colors.border, backgroundColor: colors.surface, color: colors.text },
+                  { borderColor: colors.border, backgroundColor: card, color: colors.text },
                   !!d && { borderColor: colors.primary, backgroundColor: colors.surfaceMuted },
                 ]}
                 selectTextOnFocus

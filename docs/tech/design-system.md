@@ -224,12 +224,24 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
   is `transparent` under liquid and `background` otherwise. Pushed screens
   keep an opaque `background` (a transparent one would show the screen under
   them) and draw `<ScreenBackdrop />` as their first child: their own liquid,
-  paused while covered, and nothing under other themes.
+  paused while covered, and nothing under other themes. These screens are
+  mostly text, so the flow is veiled with the theme's `background` at
+  `SCREEN_VEIL` (0.45): on the bare flow even white only reached 4.2:1, under
+  the veil white is over 9:1 and `textSecondary` over 4.5:1. The tab shell
+  keeps the flow unveiled.
+- Text fields (`TextField`) and the code boxes in sign-up use `card` too.
 - Cards that sit on a screen's ground use `useTheme().card`
   (`cardColor()`): the plain `surface` normally, and under liquid the surface
   as glass, its alpha following `glassIntensity` (0.58 at the default 70,
-  never under 0.45). Sheets, menus and dialogs sit over other content and
-  keep the opaque `surface`.
+  never under 0.45).
+- Sheets, dialogs and menus sit over other content, so they draw
+  `<SheetGlass color={…} />` as their first child and drop their own
+  background (the container clips with `overflow: 'hidden'`). Under liquid
+  that is a blur (Android included, via `dimezisBlurView`) under the surface
+  at 86% (`sheetColor()`), readable over any content, with the tab bar's lit
+  top rim (`text` at 14%); elsewhere it is the plain surface. Android draws
+  elevation through glass as a dark band, so floating menus drop
+  `elevation` under liquid.
 - The bottom bar floats as a glass capsule with a lit top rim. Its selection
   is one shape driven by the pager's `position`, so it tracks a swipe under
   the finger and stretches (`scaleX` 1.32) halfway between tabs.
@@ -239,6 +251,8 @@ opaque surfaces stay opaque (sheets and dialogs use them); translucency lives
 in `surfaceMuted`, `border`, `divider` and the bubbles, which only sit on the
 liquid. The flow is kept deep in dark mode and pale in light, so text
 contrast comes from the ground, not from where the colour happens to be.
+In dark mode its `textMuted` is `#ADA7C2`: the earlier `#8A849F` measured
+1.2:1 on the flow and hints could not be read.
 
 On Android, `expo-blur` without an experimental blur method renders glass as
 a translucent tint rather than a real blur.

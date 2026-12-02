@@ -51,7 +51,9 @@ import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/c
 import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
 import { Avatar } from '@/components/ui/avatar';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
+import { isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { ApiError } from '@/data/api/client';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
@@ -4342,9 +4344,10 @@ function AttachSheet({
         <View
           style={[
             styles.attachSheet,
-            { backgroundColor: colors.surfaceElevated, paddingBottom: Math.max(insets.bottom, Spacing.lg) },
+            { paddingBottom: Math.max(insets.bottom, Spacing.lg) },
           ]}
         >
+          <SheetGlass color={colors.surfaceElevated} />
           <View style={styles.attachHandle}>
             <View style={[styles.attachHandleBar, { backgroundColor: colors.border }]} />
           </View>
@@ -5038,7 +5041,7 @@ function ReactionMenu({
   onInfo: () => void;
   onClose: () => void;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, layout } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = Dimensions.get('window');
   const { msg, rect, mine } = target;
@@ -5154,10 +5157,12 @@ function ReactionMenu({
       <Animated.View
         style={[
           styles.menuBar,
-          { backgroundColor: colors.surface, top: barTop, left: barLeft, width: barW },
+          { top: barTop, left: barLeft, width: barW },
+          isLiquidLayout(layout) && { elevation: 0 },
           barStyle,
         ]}
       >
+        <SheetGlass color={colors.surface} />
         {CHAT_REACTIONS.map((emoji) => {
           const active = myEmojis.has(emoji);
           return (
@@ -5184,12 +5189,13 @@ function ReactionMenu({
 
       <Modal transparent visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <Pressable style={styles.emojiPickerScrim} onPress={() => setPickerOpen(false)}>
-          <Pressable style={[styles.emojiPicker, { backgroundColor: colors.surface }]} onPress={() => {}}>
-            <Text style={[styles.emojiPickerTitle, { color: colors.text }]}>Reactions</Text>
+          <Pressable style={styles.emojiPicker} onPress={() => {}}>
+            <SheetGlass color={colors.surface} />
+            <Text style={[styles.emojiPickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
             <TextInput
               value={pickerQuery}
               onChangeText={setPickerQuery}
-              placeholder="Search emoji"
+              placeholder={t('reactions.picker_search')}
               placeholderTextColor={colors.textSecondary}
               style={[styles.emojiPickerSearch, { color: colors.text, borderColor: colors.border }]}
               autoCapitalize="none"
@@ -5233,10 +5239,12 @@ function ReactionMenu({
       <Animated.View
         style={[
           styles.menuCard,
-          { backgroundColor: colors.surface, top: menuTop, left: menuLeft, width: menuW },
+          { top: menuTop, left: menuLeft, width: menuW },
+          isLiquidLayout(layout) && { elevation: 0 },
           menuStyle,
         ]}
       >
+        <SheetGlass color={colors.surface} />
         {(
           [
             { show: showReply, label: t('chat.reply'), icon: 'arrow-undo-outline', onPress: onReply, destructive: false },
@@ -5634,6 +5642,7 @@ const styles = StyleSheet.create({
     height: REACTION_BAR_HEIGHT,
     borderRadius: Radii.pill,
     paddingHorizontal: 6,
+    overflow: 'hidden',
     shadowColor: '#000',
     shadowOpacity: 0.18,
     shadowRadius: 16,
@@ -5649,7 +5658,7 @@ const styles = StyleSheet.create({
   },
   menuBarEmoji: { fontSize: 27 },
 	 emojiPickerScrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
-	 emojiPicker: { maxHeight: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg },
+	 emojiPicker: { maxHeight: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
 	 emojiPickerTitle: { ...Typography.h3, marginBottom: Spacing.sm },
 	 emojiPickerSearch: { height: 42, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: Spacing.md, marginBottom: Spacing.md },
 	 emojiPickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, paddingBottom: Spacing.xl },
@@ -6018,6 +6027,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     paddingHorizontal: Spacing.sm,
+    overflow: 'hidden',
   },
   attachHandle: {
     alignItems: 'center',

@@ -31,7 +31,7 @@ export function TextField({
   ...rest
 }: Props) {
   const [focused, setFocused] = useState(false);
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
 
   return (
     <View style={styles.wrap}>
@@ -40,7 +40,7 @@ export function TextField({
       <View
         style={[
           styles.field,
-          { backgroundColor: colors.surface, borderColor: colors.border },
+          { backgroundColor: card, borderColor: colors.border },
           focused && [styles.fieldFocused, { borderColor: colors.primary }],
           !!error && { borderColor: colors.danger },
         ]}

@@ -180,6 +180,10 @@ export default {
     retry: 'Tap to retry',
     open: 'Tap to open',
   },
+  reactions: {
+    picker_title: 'Reactions',
+    picker_search: 'Search emoji',
+  },
   chats: {
     delete_confirm_title: 'Delete {{name}}?',
     delete_confirm_body: 'Deletes the chat and its history from this account. The others keep their copy.',

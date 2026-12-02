@@ -161,6 +161,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Temas
 - O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs
 - No tema Liquid, os cartões desses ecrãs (grupos das Definições, secções da informação da conversa e do canal, estatísticas e posts do canal, bots, temas, autocolantes, bloqueados) passam a vidro translúcido em vez de blocos opacos, seguindo a intensidade do vidro do tema; folhas, menus e diálogos continuam opacos (#389)
+- Diálogos, folhas e menus seguem o tema (#393): no Liquid passam a vidro fosco com a borda de luz da barra de baixo, legíveis por cima de qualquer conteúdo — confirmações, folha de gerir conversa, novo filtro, menu e reações de uma mensagem, anexos, comentários e menus do canal, listas, notas, detalhes da mensagem e comandos de bots; os pickers de ecrã inteiro mostram o fundo do tema. A barra de reações deixa as cores fixas e passa a usar as do tema, e "Reactions"/"Search emoji" ficam traduzidos
+- Todos os campos de texto usam a fonte do tema (#393)
+- No Liquid, os ecrãs abertos por cima das abas (incluindo o login e o registo) ganham um véu da cor de fundo do tema sobre o fluxo, e o texto secundário do tema escuro fica mais claro: as dicas e textos de ajuda, que quase não se liam, passam a ter contraste; os campos de texto e as caixas do código passam a vidro (#393)
 
 #### Conversas
 - Apagar uma conversa a partir da lista pede confirmação; antes um toque bastava para a esconder e limpar o histórico (#391)

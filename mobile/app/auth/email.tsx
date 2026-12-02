@@ -22,7 +22,7 @@ const OTP_LENGTH = 6;
 
 export default function EmailVerificationScreen() {
   const { data } = useRegistration();
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const [digits, setDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +91,7 @@ export default function EmailVerificationScreen() {
                 maxLength={1}
                 style={[
                   styles.otpCell,
-                  { borderColor: colors.border, backgroundColor: colors.surface, color: colors.text },
+                  { borderColor: colors.border, backgroundColor: card, color: colors.text },
                   !!digit && { borderColor: colors.primary, backgroundColor: colors.surfaceMuted },
                 ]}
                 selectTextOnFocus
