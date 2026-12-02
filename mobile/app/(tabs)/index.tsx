@@ -20,6 +20,7 @@ import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
+import { confirmChatDelete } from '@/data/delete-chat';
 import { connectRealtime, type ChatDTO } from '@/data/api/messages';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
@@ -326,8 +327,14 @@ export default function ChatsScreen() {
             await setChatSettings(chat.id, { archived: true });
             break;
           case 'delete':
-            await removeChat(chat.id);
-            break;
+            confirmChatDelete(
+              chat.id,
+              t,
+              appAlert,
+              removeChat,
+              () => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')),
+            );
+            return;
         }
       } catch {
         appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));

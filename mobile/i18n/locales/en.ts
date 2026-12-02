@@ -196,6 +196,8 @@ export default {
     unmute: 'Unmute notifications',
     archive: 'Archive chat',
     delete: 'Delete chat',
+    delete_confirm_title: 'Delete chat?',
+    delete_confirm_body: 'This hides the chat and clears its history on this device.',
     action_failed_title: "Couldn't update chat",
     action_failed_body: 'Check your connection and try again.',
     title: 'Chats',

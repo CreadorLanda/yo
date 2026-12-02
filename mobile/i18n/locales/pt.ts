@@ -196,6 +196,8 @@ export default {
     unmute: 'Reativar notificações',
     archive: 'Arquivar conversa',
     delete: 'Apagar conversa',
+    delete_confirm_title: 'Apagar conversa?',
+    delete_confirm_body: 'Isto esconde a conversa e apaga o histórico neste dispositivo.',
     action_failed_title: 'Não foi possível atualizar',
     action_failed_body: 'Verifica a ligação e tenta outra vez.',
     title: 'Chats',
