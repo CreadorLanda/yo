@@ -142,6 +142,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Criptografia
+- Cliente web publica as chaves E2EE: os segredos (`data/db/secrets`) caíam no `@op-engineering/op-sqlite` (só nativo) e rejeitavam sempre no web, por isso `ensureKeysPublished` nunca publicava; no web passam a persistir em `localStorage` (com recurso a memória), `ensureKeysPublished` corre após sign-in; ressalva de segurança honesta no código. Resta verificação end-to-end e persistência de sessões, sobrepostas a #297 (#298)
+
 #### Mensagens
 - Uma mensagem que desistiu de enviar (a vermelho) já não prende as que se escrevem a seguir na mesma conversa: estas seguem, e a falhada fica à espera de um toque para reenviar (#364)
 
