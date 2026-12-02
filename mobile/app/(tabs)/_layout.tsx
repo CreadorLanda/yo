@@ -18,6 +18,7 @@ import { isLiquidLayout, withAlpha } from '@/data/theme-model';
 import { useProfile } from '@/data/profile-store';
 import { refreshMissedCalls, useUnreadMissedCalls } from '@/data/call-missed-store';
 import { useCurrentUser } from '@/data/auth-store';
+import { subscribeToCallEnded } from '@/data/incoming-call';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -33,10 +34,16 @@ export default function TabLayout() {
   useEffect(() => {
     if (!user?.id) return;
     void refreshMissedCalls(user.id);
+    const unsubscribeFromCallEnded = subscribeToCallEnded(() => {
+      void refreshMissedCalls(user.id);
+    });
     const sub = AppState.addEventListener('change', (state) => {
       if (state === 'active') void refreshMissedCalls(user.id);
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      unsubscribeFromCallEnded();
+    };
   }, [user?.id]);
 
   // Liquid overrides the header style: the flow has to run behind the header
