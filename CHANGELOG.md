@@ -101,6 +101,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Novo ecrã da Live ao estilo TikTok: vídeo em ecrã inteiro (dividido quando há duas ou mais pessoas a falar), comentários em baixo à esquerda, corações com duplo toque, e as ferramentas de moderação num único botão. Ao terminar, quem anfitria vê o resumo da Live
 - Antes de entrar em direto escolhe-se o título e o público, a partir dos Stories, de um chat, de um grupo ou de um canal
 
+#### Menções
+- Escrever `@` em grupos, conversas directas e canais (posts e comentários) abre a lista de pessoas que se podem mencionar, filtrada à medida que se escreve; escolher uma insere o `@username` (#374)
+- As menções aparecem destacadas e, ao tocar, abrem uma folha com a foto, o nome, o `@username`, o papel e o distintivo de bot, com o botão **Mensagem**. Os admins do grupo ou canal têm lá também as acções sobre essa pessoa: mudar o papel e remover. Nos canais só a equipa e quem comentou são mencionáveis; os seguidores continuam privados
+
 ### ✏️ Changed (Alterado)
 
 #### Conversas
