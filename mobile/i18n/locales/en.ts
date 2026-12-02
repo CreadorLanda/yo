@@ -181,6 +181,8 @@ export default {
     open: 'Tap to open',
   },
   chats: {
+    delete_confirm_title: 'Delete {{name}}?',
+    delete_confirm_body: 'Deletes the chat and its history from this account. The others keep their copy.',
     group: 'Group',
     locked_section: 'Locked chats',
     archived: 'Archived',

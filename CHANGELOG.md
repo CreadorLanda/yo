@@ -162,6 +162,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs
 - No tema Liquid, os cartões desses ecrãs (grupos das Definições, secções da informação da conversa e do canal, estatísticas e posts do canal, bots, temas, autocolantes, bloqueados) passam a vidro translúcido em vez de blocos opacos, seguindo a intensidade do vidro do tema; folhas, menus e diálogos continuam opacos (#389)
 
+#### Conversas
+- Apagar uma conversa a partir da lista pede confirmação; antes um toque bastava para a esconder e limpar o histórico (#391)
+- As horas na lista de conversas deixam de mostrar segundos e passam a dizer "Ontem", o dia da semana ou uma data curta, como no WhatsApp; a folha de gerir a conversa ganha a pega das outras folhas e a de novo filtro mostra a cara de cada conversa (#391)
+
+#### Chamadas
+- O histórico de chamadas mostra a hora legível ("25 nov, 21:18") em vez da data crua do servidor, e agrupa outra vez por Hoje, Ontem e Antes (#391)
+
 #### Mensagens
 - Uma mensagem que desistiu de enviar (a vermelho) já não prende as que se escrevem a seguir na mesma conversa: estas seguem, e a falhada fica à espera de um toque para reenviar (#364)
 - Uma resposta que chega com a conversa aberta mostra logo a citação da mensagem a que responde; antes só aparecia ao reabrir a conversa (#367)
