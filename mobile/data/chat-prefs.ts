@@ -20,6 +20,8 @@ import type { WallpaperAnimation } from './theme-model';
 const STORAGE_KEY = 'chat.prefs.v1';
 
 export type ChatPrefs = {
+  /** Private contact label stored only on this account's device. */
+  nickname?: string;
   /** Hide this chat's preview text in the list. */
   locked: boolean;
   /** Show media from this chat in the chat-info gallery. */
@@ -72,6 +74,9 @@ function normalize(value: unknown): Record<string, ChatPrefs> {
     const next: ChatPrefs = {
       locked: item.locked === true,
       filesVisible: item.filesVisible !== false,
+      ...(typeof item.nickname === 'string' && item.nickname.trim()
+        ? { nickname: item.nickname.trim().slice(0, 40) }
+        : {}),
     };
     if (wallpaper && typeof wallpaper === 'object' && !Array.isArray(wallpaper)) {
       const w = wallpaper as Record<string, unknown>;
@@ -154,6 +159,17 @@ export function setChatPref<K extends keyof ChatPrefs>(
   prefs[chatId] = { ...getChatPrefs(chatId), [key]: value };
   emit();
   void persist(accountKey());
+}
+
+/** Persist a nickname before notifying the peer; storage failures are visible. */
+export async function setChatNickname(chatId: string, nickname?: string): Promise<void> {
+  const account = accountKey();
+  const next = { ...prefs };
+  next[chatId] = { ...getChatPrefs(chatId), nickname };
+  await SecureStore.setItemAsync(storageKey(account), JSON.stringify(next));
+  if (accountKey() !== account) throw new Error('chat_nickname_account_changed');
+  prefs = next;
+  emit();
 }
 
 export function setChatWallpaper(chatId: string, wallpaper?: ChatWallpaper): void {

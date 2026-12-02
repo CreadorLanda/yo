@@ -30,9 +30,11 @@ import { Palette, Radii, Shadows, Spacing, Typography } from '@/constants/theme'
 import { CachedImage } from '@/components/ui/cached-image';
 import { appAlert, appPrompt } from '@/data/dialog-store';
 import {
+  addPostComment,
   deleteChannelPost,
   editChannelPost,
   setCommentReactions,
+  type ChannelCommentDTO,
   type ChannelPostDTO,
 } from '@/data/api/channels';
 import { ForwardPicker } from '@/components/chat/forward-picker';
@@ -130,6 +132,8 @@ export default function ChannelScreen() {
   const [privateReplyTo, setPrivateReplyTo] = useState<{ userId: string; author: string } | null>(null);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
   const [commentFocused, setCommentFocused] = useState(false);
+  const commentSubmitting = useRef(false);
+  const [commentSending, setCommentSending] = useState(false);
   const commentInputRef = useRef<TextInputHandle>(null);
   const commentScrollRef = useRef<ScrollView>(null);
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
@@ -544,9 +548,11 @@ export default function ChannelScreen() {
 
   const submitComment = async () => {
     const text = commentDraft.trim();
-    if (!text || !commentPostId || !channel) return;
-    if (privateReplyTo) {
-      try {
+    if (!text || !commentPostId || !channel || commentSubmitting.current) return;
+    commentSubmitting.current = true;
+    setCommentSending(true);
+    try {
+      if (privateReplyTo) {
         const { chat_id, chat } = await createChat(privateReplyTo.userId);
         upsertChat(chat);
         await ensureKeysPublished();
@@ -557,53 +563,66 @@ export default function ChannelScreen() {
         setCommentDraft('');
         setPrivateReplyTo(null);
         appAlert(t('channel.reply_private'), t('stories.private_reply_sent'));
-      } catch {
-        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+        return;
       }
-      return;
-    }
-    const replyTo = commentReplyTo;
-    // Nested replies stay local-only for now; top-level posts hit the API.
-    if (replyTo) {
-      const comment: ChannelComment = {
-        id: `c${Date.now()}`,
-        text,
-        timestamp: t('channel.just_now'),
-        anonymous: commentAnonymous,
-        authorName: commentAnonymous ? undefined : myName,
-        pending: true,
-        likes: 0,
-      };
-      updatePost(commentPostId, (post) => {
-        const list = post.comments ?? [];
-        return {
-          ...post,
-          comments: list.map((c) =>
-            c.id === replyTo.id ? { ...c, replies: [...(c.replies ?? []), comment] } : c,
-          ),
-        };
-      });
-      setExpandedComments((prev) => new Set(prev).add(replyTo.id));
-    } else {
-      const comment = addCommentToPost(
-        channel.id,
-        commentPostId,
-        text,
-        commentAnonymous,
-        myName,
-      );
-      if (comment) {
+      const replyTo = commentReplyTo;
+      if (replyTo) {
+        const isRemotePost = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(commentPostId);
+        const comment = isRemotePost
+          ? mapCommentDTO(await addPostComment(commentPostId, text, commentAnonymous, replyTo.id))
+          : {
+              id: `c_${Date.now().toString(36)}`,
+              parentId: replyTo.id,
+              text,
+              timestamp: t('channel.just_now'),
+              anonymous: commentAnonymous,
+              authorName: commentAnonymous ? undefined : myName,
+              likes: 0,
+            };
         updatePost(commentPostId, (post) => ({
           ...post,
-          comments: [...(post.comments ?? []), comment],
+          comments: (post.comments ?? []).map((item) =>
+            item.id === replyTo.id ? { ...item, replies: [...(item.replies ?? []), comment] } : item,
+          ),
         }));
+        setExpandedComments((prev) => new Set(prev).add(replyTo.id));
+      } else {
+        const comment = /^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(commentPostId)
+          ? mapCommentDTO(await addPostComment(commentPostId, text, commentAnonymous))
+          : addCommentToPost(channel.id, commentPostId, text, commentAnonymous, myName);
+        if (comment) {
+          updatePost(commentPostId, (post) => ({
+            ...post,
+            comments: [...(post.comments ?? []), comment],
+          }));
+        }
+        setTimeout(() => commentScrollRef.current?.scrollToEnd({ animated: true }), 120);
       }
-      setTimeout(() => commentScrollRef.current?.scrollToEnd({ animated: true }), 120);
+      setCommentDraft('');
+      setCommentAnonymous(false);
+      setCommentReplyTo(null);
+    } catch {
+      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    } finally {
+      commentSubmitting.current = false;
+      setCommentSending(false);
     }
-    setCommentDraft('');
-    setCommentAnonymous(false);
-    setCommentReplyTo(null);
   };
+
+  const mapCommentDTO = (dto: ChannelCommentDTO): ChannelComment => ({
+    id: dto.id,
+    parentId: dto.parent_id,
+    text: dto.text,
+    timestamp: Number.isNaN(Date.parse(dto.created_at))
+      ? t('channel.just_now')
+      : new Date(dto.created_at).toLocaleString(),
+    anonymous: dto.anonymous,
+    authorId: dto.anonymous ? undefined : dto.author_id,
+    authorName: dto.anonymous ? undefined : dto.author_name || undefined,
+    likes: 0,
+    reactions: (dto.reactions ?? []).map((reaction) => ({ emoji: reaction.emoji, count: reaction.count })),
+    myReactions: dto.my_emojis ?? [],
+  });
 
   const toggleCommentReaction = (commentId: string, emoji: string) => {
     if (!commentPostId) return;
@@ -1492,7 +1511,7 @@ export default function ChannelScreen() {
                   </View>
                   <Pressable
                     onPress={submitComment}
-                    disabled={!commentDraft.trim()}
+                    disabled={!commentDraft.trim() || commentSending}
                     style={({ pressed }) => [
                       styles.composerSend,
                       {

@@ -24,6 +24,7 @@ import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
+import { getCurrentUser } from '@/data/auth-store';
 import type { StoryVisibility } from '@/data/mock';
 import type { FilterId } from '@/data/photo-filters';
 import { useProfile } from '@/data/profile-store';
@@ -35,6 +36,9 @@ import {
   type StoryPosition,
 } from '@/data/story-composition';
 import { queueStoryPublish } from '@/data/story-store';
+import type { StoryPublishInput } from '@/data/story-store';
+import { saveStoryDraft } from '@/data/story-drafts';
+import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -214,6 +218,49 @@ export function StoryComposer({
 
     // Leave immediately — status continues on the toast + your story ring.
     router.back();
+  };
+
+  const saveDraft = async () => {
+    const ownerId = getCurrentUser()?.id;
+    if (!ownerId) return;
+    const hasMention = sticker === 'mention' && !!mentionHandle.trim();
+    let kind: StoryPublishInput['kind'] = 'text';
+    if (sticker === 'poll') kind = 'poll';
+    else if (sticker === 'question') kind = 'question';
+    else if (isAudio && mediaUri) kind = 'audio';
+    else if (mediaUri) kind = isVideo ? 'video' : 'image';
+    const bodyCaption =
+      sticker === 'poll' || sticker === 'question' || sticker === 'mention'
+        ? buildInteractiveCaption()
+        : caption.trim();
+    if (!mediaUri && !bodyCaption && !hasMention) {
+      appAlert(t('stories.sent_notice'), t('stories.creator_need_name'));
+      return;
+    }
+    try {
+      const localMediaUri = mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
+      await saveStoryDraft(ownerId, {
+        kind,
+        caption: bodyCaption,
+        localMediaUri,
+        mediaMimeType: kind === 'video' ? 'video/mp4' : kind === 'audio' ? 'audio/mp4' : 'image/jpeg',
+        audioDurationMs: kind === 'audio' ? item?.durationMs : undefined,
+        accent,
+        visibility: audience,
+        ttlHours,
+        isAnonymous: postAnonymous,
+        allowComments,
+        allowAnonymousReplies: allowComments && allowAnonReplies,
+        durationSec: storyDurationSec(kind, item?.durationMs),
+        authorName: profile.name || 'You',
+        authorUsername: profile.username,
+        authorAvatar: profile.avatarUri,
+      });
+      showToast(t('stories.draft_saved'), 'success', 2600);
+      router.back();
+    } catch {
+      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
   };
 
   const solidBg = isAudio || sticker === 'poll' || sticker === 'question' || (textOnly && !mediaUri);
@@ -494,6 +541,9 @@ export function StoryComposer({
           ) : null}
         </View>
 
+        <Pressable onPress={saveDraft} style={styles.saveDraftBtn}>
+          <Text style={styles.saveDraftText}>{t('stories.save_draft')}</Text>
+        </Pressable>
         <Pressable
           onPress={publish}
           style={({ pressed }) => [
@@ -1148,6 +1198,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.sm,
   },
+  saveDraftBtn: { alignItems: 'center', paddingVertical: 6 },
+  saveDraftText: { ...Typography.bodyStrong, color: 'rgba(255,255,255,0.88)', fontSize: 14 },
   shareBtnText: { ...Typography.bodyStrong, fontSize: 16 },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
   privacySheet: {

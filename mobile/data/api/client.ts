@@ -38,6 +38,8 @@ type RequestOpts = Omit<RequestInit, 'body'> & {
   form?: FormData;
   /** Defaults to true; set false for /auth/* endpoints. */
   auth?: boolean;
+  /** Pin a multi-request workflow to its starting account. */
+  accessToken?: string;
 };
 let inFlightRefresh: Promise<boolean> | null = null;
 
@@ -62,11 +64,11 @@ async function tryRefresh(): Promise<boolean> {
 }
 
 async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Response> {
-	const { json, form, auth = true, headers, method = 'GET', ...rest } = opts;
+	const { json, form, auth = true, accessToken, headers, method = 'GET', ...rest } = opts;
   const h: Record<string, string> = { ...(headers as Record<string, string> | undefined) };
 	if (json !== undefined) h['content-type'] = 'application/json';
   if (auth) {
-    const access = await SecureStore.getItemAsync(ACCESS_KEY);
+    const access = accessToken ?? await SecureStore.getItemAsync(ACCESS_KEY);
     if (access) h.Authorization = `Bearer ${access}`;
   }
 
@@ -79,7 +81,7 @@ async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Re
     });
 
   let res = await send();
-  if (res.status === 401 && auth) {
+  if (res.status === 401 && auth && !accessToken) {
     inFlightRefresh ??= tryRefresh().finally(() => {
       // clear AFTER the promise resolves so other callers awaiting share it
       setTimeout(() => {
@@ -95,6 +97,11 @@ async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Re
   }
 
 	return res;
+}
+
+/** Capture the current token before a multi-request account-bound operation. */
+export function getAccessTokenSnapshot(): Promise<string | null> {
+  return SecureStore.getItemAsync(ACCESS_KEY);
 }
 
 async function request<T>(path: string, opts: RequestOpts = {}): Promise<T> {

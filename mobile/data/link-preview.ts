@@ -10,7 +10,7 @@
  */
 
 import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
-import { normalizeUrl } from '@/data/link-policy';
+import { isSafePreviewUrl, normalizeUrl } from '@/data/link-policy';
 
 export type LinkPreview = {
   /** The page the card opens, already normalised. */
@@ -75,7 +75,7 @@ export function sanitizePreview(raw: unknown): LinkPreview | null {
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as Record<string, unknown>;
   const url = typeof p.url === 'string' ? normalizeUrl(p.url) : null;
-  if (!url || !/^https?:/.test(url)) return null;
+  if (!url || !isSafePreviewUrl(url)) return null;
   const title = clip(p.title, MAX_TITLE);
   if (!title) return null;
   const site = clip(p.site, MAX_SITE) || hostOf(url);

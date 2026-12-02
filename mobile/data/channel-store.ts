@@ -25,6 +25,7 @@ import {
 } from './mock';
 import type { GameMessagePayload } from '@/data/game';
 import { comparePostsNewestFirst } from './channel-post-order';
+import { nestChannelComments } from './channel-comments';
 
 export { comparePostsNewestFirst } from './channel-post-order';
 
@@ -33,12 +34,13 @@ function isUUID(id: string): boolean {
 }
 
 function mapCommentDTO(c: ChannelCommentDTO): ChannelComment {
+  const timestamp = new Date(c.created_at);
   return {
     id: c.id,
     parentId: c.parent_id,
     authorId: c.anonymous ? undefined : c.author_id,
     text: c.text,
-    timestamp: 'now',
+    timestamp: Number.isNaN(timestamp.getTime()) ? 'now' : timestamp.toLocaleString(),
     anonymous: c.anonymous,
     authorName: c.anonymous ? undefined : c.author_name || undefined,
     likes: 0,
@@ -562,7 +564,7 @@ export async function loadPostComments(
   }
   try {
     const list = await apiListComments(postId);
-    const mapped = (list ?? []).map(mapCommentDTO);
+    const mapped = nestChannelComments((list ?? []).map(mapCommentDTO));
     channels = channels.map((c) => {
       if (c.id !== channelId) return c;
       return {

@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -14,18 +14,25 @@ import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
+import { getCurrentUser } from '@/data/auth-store';
 import { updateProfile, useProfile } from '@/data/profile-store';
+import { loadSavedStoryDrafts, removeStoryDraft, useSavedStoryDrafts } from '@/data/story-drafts';
+import { publishSavedStoryDraft } from '@/data/story-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 export default function ProfileScreen() {
   const { colors, isDark } = useTheme();
   const profile = useProfile();
+  const ownerId = getCurrentUser()?.id ?? '';
+  const savedStories = useSavedStoryDrafts(ownerId);
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(profile.name);
   const [draftBio, setDraftBio] = useState(profile.bio);
   const [draftUsername, setDraftUsername] = useState(profile.username.replace(/^@/, ''));
   const [draftAvatarUri, setDraftAvatarUri] = useState(profile.avatarUri);
+
+  useEffect(() => { void loadSavedStoryDrafts(ownerId).catch(() => {}); }, [ownerId]);
 
   const enterEdit = () => {
     setDraftName(profile.name);
@@ -184,6 +191,33 @@ export default function ProfileScreen() {
               </Pressable>
             </View>
 
+            {savedStories.length ? (
+              <View style={styles.savedStories}>
+                <Text style={[styles.savedStoriesTitle, { color: colors.text }]}>{t('profile.saved_stories')}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.savedStoryRow}>
+                  {savedStories.map((draft) => (
+                    <View key={draft.id} style={[styles.savedStoryCard, { backgroundColor: colors.surface }]}>
+                      {draft.input.localMediaUri ? (
+                        <Image source={{ uri: draft.input.localMediaUri }} style={styles.savedStoryImage} contentFit="cover" />
+                      ) : <View style={[styles.savedStoryImage, { backgroundColor: draft.input.accent ?? colors.primary }]} />}
+                      <Text style={[styles.savedStoryCaption, { color: colors.text }]} numberOfLines={2}>
+                        {draft.input.caption || draft.input.kind}
+                      </Text>
+                      <Pressable onPress={() => void publishSavedStoryDraft(ownerId, draft.id)} style={[styles.savedStoryAction, { backgroundColor: colors.primary }]}>
+                        <Text style={{ color: colors.onPrimary, fontWeight: '700' }}>{t('stories.publish_draft')}</Text>
+                      </Pressable>
+                      <Pressable onPress={() => appAlert(t('stories.delete_draft'), '', [
+                        { text: t('common.cancel'), style: 'cancel' },
+                        { text: t('stories.delete_draft'), style: 'destructive', onPress: () => { void removeStoryDraft(ownerId, draft.id); } },
+                      ])} style={styles.savedStoryDelete}>
+                        <Text style={{ color: colors.danger }}>{t('stories.delete_draft')}</Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
+
             <PostGrid />
           </>
         )}
@@ -205,6 +239,14 @@ function Stat({ value, label }: { value: number; label: string }) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  savedStories: { marginTop: Spacing.lg, gap: Spacing.sm },
+  savedStoriesTitle: { ...Typography.bodyStrong },
+  savedStoryRow: { gap: Spacing.sm, paddingVertical: 2 },
+  savedStoryCard: { width: 148, borderRadius: Radii.lg, padding: Spacing.sm, gap: Spacing.xs },
+  savedStoryImage: { width: '100%', height: 120, borderRadius: Radii.md },
+  savedStoryCaption: { ...Typography.caption, minHeight: 34 },
+  savedStoryAction: { borderRadius: Radii.pill, paddingVertical: 8, alignItems: 'center' },
+  savedStoryDelete: { alignItems: 'center', paddingVertical: 4 },
 
   header: {
     flexDirection: 'row',

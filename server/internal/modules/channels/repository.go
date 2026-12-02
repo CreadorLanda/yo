@@ -358,13 +358,14 @@ func (r *Repository) MyReactions(ctx context.Context, postID, userID uuid.UUID) 
 	return out, rows.Err()
 }
 
-func (r *Repository) AddComment(ctx context.Context, postID uuid.UUID, author *uuid.UUID, text string, anon bool, parentID *uuid.UUID) (uuid.UUID, error) {
+func (r *Repository) AddComment(ctx context.Context, postID uuid.UUID, author *uuid.UUID, text string, anon bool, parentID *uuid.UUID) (uuid.UUID, time.Time, error) {
 	var id uuid.UUID
+	var createdAt time.Time
 	err := r.db.QueryRow(ctx, `
 		INSERT INTO channel_comments (post_id, author_id, text, anonymous, parent_id)
-		VALUES ($1,$2,$3,$4,$5) RETURNING id
-	`, postID, author, text, anon, parentID).Scan(&id)
-	return id, err
+		VALUES ($1,$2,$3,$4,$5) RETURNING id, created_at
+	`, postID, author, text, anon, parentID).Scan(&id, &createdAt)
+	return id, createdAt, err
 }
 
 func (r *Repository) CommentPost(ctx context.Context, commentID uuid.UUID) (uuid.UUID, error) {
@@ -382,7 +383,8 @@ func (r *Repository) GetComment(ctx context.Context, id uuid.UUID) (uuid.UUID, *
 
 func (r *Repository) ListComments(ctx context.Context, postID, viewer uuid.UUID) ([]Comment, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT c.id, c.post_id, c.parent_id, c.author_id, c.text, c.anonymous, c.created_at,
+		SELECT c.id, c.post_id, c.parent_id, CASE WHEN c.anonymous THEN NULL ELSE c.author_id END,
+		       c.text, c.anonymous, c.created_at,
 		       COALESCE(u.display_name, '')
 		FROM channel_comments c
 		LEFT JOIN users u ON u.id = c.author_id

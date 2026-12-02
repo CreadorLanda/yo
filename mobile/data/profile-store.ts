@@ -8,6 +8,7 @@
 import { uploadMedia } from './api/media';
 import { patchMe, type UserPatch } from './api/users';
 import { setUser, useCurrentUser } from './auth-store';
+import { officialLinkUrl } from './link-policy';
 
 export function useProfile() {
   const user = useCurrentUser();
@@ -16,10 +17,7 @@ export function useProfile() {
     username: user?.username ?? '',
     bio: user?.bio ?? '',
     avatarUri: user?.avatar_uri ?? '',
-    // Just the handle. It used to read `socialize.app/@name`, which looked
-    // like a web address for a site that has never existed — someone could
-    // reasonably have typed it into a browser, or given it to a friend.
-    link: user?.username ? `@${user.username}` : '',
+    link: user?.username ? officialLinkUrl({ type: 'profile', id: user.username }) : '',
   };
 }
 

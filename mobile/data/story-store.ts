@@ -16,6 +16,9 @@ import { applyMyReactions } from '@/data/story-reactions';
 import { parseStoryCaption } from '@/data/story-composition';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
+import { getStoryDraft, removeStoryDraft } from '@/data/story-drafts';
+import { getCurrentUser } from '@/data/auth-store';
+import { getAccessTokenSnapshot } from '@/data/api/client';
 
 /**
  * Stories feed — backend only. No mock seed.
@@ -26,8 +29,10 @@ let feed: Story[] = [];
 let booted = false;
 let loading = false;
 let lastError: string | null = null;
+let storeGeneration = 0;
 /** localId → last failed job for retry */
 const failedJobs = new Map<string, StoryPublishInput>();
+const publishingDrafts = new Set<string>();
 const listeners = new Set<() => void>();
 
 function emit() {
@@ -210,6 +215,8 @@ export function useHasUploadingStory(): boolean {
  * Caller should navigate back right after invoking this.
  */
 export function queueStoryPublish(input: StoryPublishInput): string {
+  const ownerId = getCurrentUser()?.id;
+  const generation = storeGeneration;
   const localId = `pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const coverUri =
     input.localMediaUri && (input.kind === 'image' || input.kind === 'video' || input.kind === 'text')
@@ -245,7 +252,7 @@ export function queueStoryPublish(input: StoryPublishInput): string {
   emit();
   showToast(t('stories.sending'), 'info', 0);
 
-  void runPublish(localId, input);
+  void runPublish(localId, input, ownerId, generation);
   return localId;
 }
 
@@ -263,8 +270,16 @@ export function retryStoryPublish(localId: string): boolean {
   return true;
 }
 
-async function runPublish(localId: string, input: StoryPublishInput): Promise<void> {
+async function runPublish(
+  localId: string,
+  input: StoryPublishInput,
+  ownerId = getCurrentUser()?.id,
+  generation = storeGeneration,
+): Promise<boolean> {
+  if (!ownerId) return false;
   try {
+    const accessToken = await getAccessTokenSnapshot();
+    if (!accessToken || generation !== storeGeneration || getCurrentUser()?.id !== ownerId) return false;
     let mediaUrl: string | undefined;
     if (
       input.localMediaUri &&
@@ -284,9 +299,13 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
               ? 'audio/mp4'
               : 'image/jpeg'),
         durationMs: input.audioDurationMs,
-      });
+      }, accessToken);
       mediaUrl = up.url;
     }
+
+    // Do not let an upload started by one account create a story with the
+    // next account's token after logout/login.
+    if (generation !== storeGeneration || getCurrentUser()?.id !== ownerId) return false;
 
     const dto = await createStory({
       kind: input.kind,
@@ -299,7 +318,7 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       ttl_hours: input.ttlHours,
       allow_comments: input.allowComments,
       allow_anonymous_replies: input.allowAnonymousReplies,
-    });
+    }, accessToken);
 
     const mapped = mapStoryDTO(dto);
     // Prefer local preview until remote media is ready; keep server cover when present.
@@ -309,11 +328,15 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       mapped.coverUri = mediaFileURL(mapped.coverUri);
     }
 
+    if (generation !== storeGeneration) return true;
+
     feed = [mapped, ...feed.filter((x) => x.id !== localId && x.id !== mapped.id)];
     failedJobs.delete(localId);
     emit();
     showToast(t('stories.posted'), 'success', 2600);
+    return true;
   } catch (e) {
+    if (generation !== storeGeneration) return false;
     const detail =
       e && typeof e === 'object' && 'message' in e
         ? String((e as { message?: string }).message)
@@ -328,6 +351,26 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       'error',
       4200,
     );
+    return false;
+  }
+}
+
+/** Delete a saved draft only after the server confirms publication. */
+export async function publishSavedStoryDraft(ownerId: string, id: string): Promise<boolean> {
+  const lock = `${ownerId}:${id}`;
+  if (publishingDrafts.has(lock)) return false;
+  publishingDrafts.add(lock);
+  try {
+    const draft = await getStoryDraft(ownerId, id);
+    if (!draft) return false;
+    const published = await runPublish(`draft_${id}`, draft.input, ownerId, storeGeneration);
+    if (published) await removeStoryDraft(ownerId, id);
+    return published;
+  } catch {
+    showToast(t('stories.post_failed'), 'error', 4200);
+    return false;
+  } finally {
+    publishingDrafts.delete(lock);
   }
 }
 
@@ -340,6 +383,7 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
  * for whoever was signed in when they were fetched.
  */
 export function resetStoryStore(): void {
+  storeGeneration++;
   feed = [];
   booted = false;
   loading = false;
