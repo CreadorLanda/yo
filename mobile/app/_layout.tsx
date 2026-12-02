@@ -25,6 +25,7 @@ import {
 } from '@/data/push';
 import { bootstrapAppLock, noteBackgrounded, noteForegrounded } from '@/data/app-lock';
 import { bootstrapAuth } from '@/data/auth-store';
+import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
 import { resumeLiveShares } from '@/data/live-location';
 import { ensureOutboxRunning } from '@/data/outbox';
@@ -65,6 +66,10 @@ export default function RootLayout() {
   // The first link someone taps should open at once, not after the browser
   // process starts (#348).
   useEffect(() => warmUpBrowser(), []);
+
+  // LiveKit can reject a renegotiation racing room teardown inside its own
+  // async handlers; swallow only that noise, leave real rejections alone (#304).
+  useEffect(() => installCallTeardownGuard(), []);
 
   useEffect(() => {
     let mounted = true;
