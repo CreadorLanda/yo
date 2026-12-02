@@ -197,6 +197,10 @@ export default {
     retry: 'Toca para tentar de novo',
     open: 'Toca para abrir',
   },
+  reactions: {
+    picker_title: 'Reações',
+    picker_search: 'Procurar emoji',
+  },
   chats: {
     delete_confirm_title: 'Apagar {{name}}?',
     delete_confirm_body: 'Apaga a conversa e o histórico desta conta. Os outros ficam com a cópia deles.',

@@ -187,7 +187,7 @@ const MARKETPLACE: ThemePack[] = [
         surfaceMuted: 'rgba(255,255,255,0.08)',
         text: '#F5F3FF',
         textSecondary: '#BDB8D1',
-        textMuted: '#8A849F',
+        textMuted: '#ADA7C2',
         border: 'rgba(255,255,255,0.14)',
         divider: 'rgba(255,255,255,0.09)',
         icon: '#BDB8D1',

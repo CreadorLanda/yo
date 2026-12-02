@@ -20,6 +20,7 @@ import { getCurrentUser } from '@/data/auth-store';
 import { useChats } from '@/data/chat-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Choose people, by search or from who you already talk to.
@@ -126,6 +127,7 @@ export function PeoplePicker({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
+        <ScreenBackdrop />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}

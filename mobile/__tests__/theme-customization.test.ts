@@ -18,6 +18,7 @@ import {
   amoledizeChat,
   amoledizeTokens,
   cardColor,
+  sheetColor,
   defaultChatChrome,
   WALLPAPER_ANIMATIONS,
   isLiquidLayout,
@@ -249,4 +250,10 @@ test('os cartões são vidro só no Liquid, e nunca demasiado transparentes', ()
   expect(cardColor('#17141F', { ...liquid, wallpaperAnimation: 'none' as const })).toBe('#17141F');
   expect(cardColor('#17141F', liquid)).toBe('rgba(23,20,31,0.58)');
   expect(cardColor('#17141F', { ...liquid, glassIntensity: 100 })).toBe('rgba(23,20,31,0.45)');
+});
+
+test('folhas e diálogos são vidro legível no Liquid e sólidos nos outros temas', () => {
+  const liquid = { wallpaperAnimation: 'liquid' as const, glassChrome: true };
+  expect(sheetColor('#201C2B', liquid)).toBe('rgba(32,28,43,0.86)');
+  expect(sheetColor('#201C2B', { ...liquid, glassChrome: false })).toBe('#201C2B');
 });

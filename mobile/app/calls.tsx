@@ -12,8 +12,8 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
-import { callTime, dayBucket } from '@/data/time-labels';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { callTime, dayBucket } from '@/data/time-labels';
 
 type Tab = 'all' | 'missed';
 type Bucket = 'today' | 'yesterday' | 'earlier';

@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/ui/empty-state';
 import { TabScene } from '@/components/ui/tab-scene';
 import { Avatar } from '@/components/ui/avatar';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { withAlpha } from '@/data/theme-model';
@@ -599,10 +600,11 @@ function ManageChatSheet({
         <Pressable
           style={[
             styles.manageSheet,
-            { backgroundColor: colors.surface, paddingBottom: insets.bottom + Spacing.md },
+            { paddingBottom: insets.bottom + Spacing.md },
           ]}
           onPress={(e) => e.stopPropagation()}
         >
+          <SheetGlass color={colors.surface} />
           <View style={styles.sheetHandle}>
             <View style={[styles.sheetHandleBar, { backgroundColor: colors.border }]} />
           </View>
@@ -777,7 +779,8 @@ function CreateFilterSheet({
       <View style={styles.sheetOverlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView behavior="padding">
-          <View style={[styles.sheet, { backgroundColor: colors.surfaceElevated }]}>
+          <View style={styles.sheet}>
+            <SheetGlass color={colors.surfaceElevated} />
             <View style={styles.sheetHandle}>
               <View style={[styles.sheetHandleBar, { backgroundColor: colors.border }]} />
             </View>
@@ -1108,6 +1111,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: Radii.xxl,
     borderTopRightRadius: Radii.xxl,
     paddingTop: Spacing.lg,
+    overflow: 'hidden',
   },
   manageTitle: {
     ...Typography.h3,
@@ -1184,6 +1188,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: Radii.xxl,
     borderTopRightRadius: Radii.xxl,
     paddingHorizontal: Spacing.xl,
+    overflow: 'hidden',
   },
   sheetHandle: {
     alignItems: 'center',

@@ -168,17 +168,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Temas
+- O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs
+- No tema Liquid, os cartões desses ecrãs (grupos das Definições, secções da informação da conversa e do canal, estatísticas e posts do canal, bots, temas, autocolantes, bloqueados) passam a vidro translúcido em vez de blocos opacos, seguindo a intensidade do vidro do tema; folhas, menus e diálogos continuam opacos (#389)
+- Diálogos, folhas e menus seguem o tema (#393): no Liquid passam a vidro fosco com a borda de luz da barra de baixo, legíveis por cima de qualquer conteúdo — confirmações, folha de gerir conversa, novo filtro, menu e reações de uma mensagem, anexos, comentários e menus do canal, listas, notas, detalhes da mensagem e comandos de bots; os pickers de ecrã inteiro mostram o fundo do tema. A barra de reações deixa as cores fixas e passa a usar as do tema, e "Reactions"/"Search emoji" ficam traduzidos
+- Todos os campos de texto usam a fonte do tema (#393)
+- A folha de partilhar o perfil segue o tema, e o botão de partilhar deixa de ficar por baixo da barra de navegação do Android (#393)
+- No Liquid, os ecrãs abertos por cima das abas (incluindo o login e o registo) ganham um véu da cor de fundo do tema sobre o fluxo, e o texto secundário do tema escuro fica mais claro: as dicas e textos de ajuda, que quase não se liam, passam a ter contraste; os campos de texto e as caixas do código passam a vidro (#393)
+
 #### Conversas
 - Apagar uma conversa a partir da lista pede confirmação; antes um toque bastava para a esconder e limpar o histórico (#391)
 - As horas na lista de conversas deixam de mostrar segundos e passam a dizer "Ontem", o dia da semana ou uma data curta, como no WhatsApp; a folha de gerir a conversa ganha a pega das outras folhas e a de novo filtro mostra a cara de cada conversa (#391)
 
 #### Chamadas
 - O histórico de chamadas mostra a hora legível ("25 nov, 21:18") em vez da data crua do servidor, e agrupa outra vez por Hoje, Ontem e Antes (#391)
-
-#### Temas
-- O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs
-- No tema Liquid, os cartões desses ecrãs (grupos das Definições, secções da informação da conversa e do canal, estatísticas e posts do canal, bots, temas, autocolantes, bloqueados) passam a vidro translúcido em vez de blocos opacos, seguindo a intensidade do vidro do tema; folhas, menus e diálogos continuam opacos (#389)
-#### Chamadas
 - Terminar uma chamada no mesmo momento em que o servidor pede renegociação já não produz uma rejeição de promise não tratada (`PeerConnection cannot create an answer in a state other than have-remote-offer or have-local-pranswer`); só o ruído conhecido da desmontagem é absorvido, os erros reais continuam a aparecer; `room.disconnect()` tratado também nos clientes web (#304)
 
 #### Mensagens
