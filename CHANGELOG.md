@@ -165,6 +165,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Temas
 - O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs
+- No tema Liquid, os cartões desses ecrãs (grupos das Definições, secções da informação da conversa e do canal, estatísticas e posts do canal, bots, temas, autocolantes, bloqueados) passam a vidro translúcido em vez de blocos opacos, seguindo a intensidade do vidro do tema; folhas, menus e diálogos continuam opacos (#389)
 
 #### Mensagens
 - Uma mensagem que desistiu de enviar (a vermelho) já não prende as que se escrevem a seguir na mesma conversa: estas seguem, e a falhada fica à espera de um toque para reenviar (#364)

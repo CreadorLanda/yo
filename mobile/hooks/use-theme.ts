@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useColorScheme as useSystemScheme } from 'react-native';
 
 import type { ThemeIcons } from '@/data/theme-icons';
-import { isLiquidLayout } from '@/data/theme-model';
+import { cardColor, isLiquidLayout } from '@/data/theme-model';
 import {
   getResolvedChat,
   getResolvedColors,
@@ -61,6 +61,9 @@ export function useTheme() {
   // Only screens that live inside that shell should use it: a pushed screen
   // that went transparent would show the one under it.
   const canvas = isLiquidLayout(layout) ? 'transparent' : colors.background;
+  // A card on a screen: glass under liquid, the surface otherwise. Never for
+  // sheets, menus or dialogs, which must stay opaque over what is beneath.
+  const card = cardColor(colors.surface, layout);
 
   return {
     scheme,
@@ -70,6 +73,7 @@ export function useTheme() {
     icons,
     metrics,
     canvas,
+    card,
     isDark: scheme === 'dark',
     activeThemeId: activeId,
     schemePreference: pref,

@@ -26,7 +26,7 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
  * messages and calls, and deliberately does not reach groups or lives.
  */
 export default function BlockedScreen() {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const blocked = useBlocked();
   const { chats } = useChats();
   const [loading, setLoading] = useState(true);
@@ -81,7 +81,7 @@ export default function BlockedScreen() {
             </Text>
           </View>
         ) : (
-          <View style={[styles.list, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.list, { backgroundColor: card, borderColor: colors.border }]}>
             {blocked.map((b, i) => (
               <View
                 key={b.user_id}

@@ -469,8 +469,9 @@ function Toggle({
   onChange: (v: boolean) => void;
   colors: ReturnType<typeof useTheme>['colors'];
 }) {
+  const { card } = useTheme();
   return (
-    <View style={[styles.toggle, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+    <View style={[styles.toggle, { borderColor: colors.border, backgroundColor: card }]}>
       <View style={{ flex: 1 }}>
         <Text style={[styles.toggleTitle, { color: colors.text }]}>{title}</Text>
         <Text style={[styles.toggleHint, { color: colors.textSecondary }]}>{hint}</Text>

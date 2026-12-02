@@ -222,7 +222,14 @@ With `wallpaperAnimation: 'liquid'` **and** `glassChrome: true`
   transparent and groups its actions in a glass capsule.
 - Screens inside the shell paint their ground with `useTheme().canvas`, which
   is `transparent` under liquid and `background` otherwise. Pushed screens
-  keep `background`, or the screen under them would show through.
+  keep an opaque `background` (a transparent one would show the screen under
+  them) and draw `<ScreenBackdrop />` as their first child: their own liquid,
+  paused while covered, and nothing under other themes.
+- Cards that sit on a screen's ground use `useTheme().card`
+  (`cardColor()`): the plain `surface` normally, and under liquid the surface
+  as glass, its alpha following `glassIntensity` (0.58 at the default 70,
+  never under 0.45). Sheets, menus and dialogs sit over other content and
+  keep the opaque `surface`.
 - The bottom bar floats as a glass capsule with a lit top rim. Its selection
   is one shape driven by the pager's `position`, so it tracks a swipe under
   the finger and stretches (`scaleX` 1.32) halfway between tabs.
