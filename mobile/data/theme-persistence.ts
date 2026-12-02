@@ -50,7 +50,7 @@ export const PREF_KEYS = {
   appIcon: 'app_icon',
 } as const;
 
-export const DEFAULT_PACK_ID = 'official-default';
+export const DEFAULT_PACK_ID = 'official-liquid';
 
 const SCHEMES: SchemePreference[] = ['system', 'light', 'dark'];
 

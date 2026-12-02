@@ -13,6 +13,7 @@ import {
 } from '@/data/theme-fonts';
 import {
   DEFAULT_LAYOUT,
+  LIQUID_THEME_LAYOUT_DEFAULTS,
   THEME_CATEGORIES,
   amoledizeChat,
   amoledizeTokens,
@@ -165,6 +166,11 @@ test('nada de novo está ligado por omissão', () => {
   expect(DEFAULT_LAYOUT.amoledBlack).toBe(false);
   expect(DEFAULT_LAYOUT.glassChrome).toBe(false);
   expect(DEFAULT_LAYOUT.wallpaperAnimation).toBe('none');
+});
+
+test('Liquid liga AMOLED no tema; os restantes mantêm a preferência explícita', () => {
+  expect(LIQUID_THEME_LAYOUT_DEFAULTS.amoledBlack).toBe(true);
+  expect(DEFAULT_LAYOUT.amoledBlack).toBe(false);
 });
 
 // ── Ícone da app ────────────────────────────────────────────────────────────
