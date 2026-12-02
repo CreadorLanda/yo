@@ -3,8 +3,10 @@ import { Image } from 'expo-image';
 import * as Sharing from 'expo-sharing';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, Share, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { CallColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
@@ -31,6 +33,8 @@ export function ProfileShareSheet({
   onClose,
 }: ProfileShareSheetProps) {
   const { colors } = useTheme();
+  // The modal draws under the system navigation bar; keep the button above it.
+  const insets = useSafeAreaInsets();
   const cardRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
   const message = t('profile.share_message', { link });
@@ -60,7 +64,8 @@ export function ProfileShareSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={[styles.scrim, { backgroundColor: CallColors.scrim }]}>
-        <View style={[styles.sheet, { backgroundColor: colors.surfaceElevated }]}>
+        <View style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.xl }]}>
+          <SheetGlass color={colors.surfaceElevated} />
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>{t('profile.share_card_title')}</Text>
             <Pressable
@@ -130,6 +135,7 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.lg,
     paddingBottom: Spacing.xl,
     gap: Spacing.md,
+    overflow: 'hidden',
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { ...Typography.h3 },
