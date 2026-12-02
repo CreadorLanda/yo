@@ -33,7 +33,7 @@ import {
   setChatSettings,
   useChats,
 } from '@/data/chat-store';
-import { bootstrapChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
+import { bootstrapChatPrefs, getChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { listChannelInvites } from '@/data/api/channels';
@@ -276,7 +276,7 @@ export default function ChatsScreen() {
     if (!apiLoaded) return [] as ChatPreview[];
     const combined: ChatPreview[] = apiChats.map((c) => ({
       id: c.id,
-      name: displayChatName(c, t('chats.saved_messages'), t('chats.unknown')),
+      name: displayChatName(c, t('chats.saved_messages'), t('chats.unknown'), getChatPrefs(c.id).nickname),
       username: c.peer_username ? `@${c.peer_username.replace(/^@/, '')}` : '',
       avatarUri: c.avatar_url ?? '',
       peerUserId: c.peer_user_id,
@@ -781,7 +781,7 @@ function CreateFilterSheet({
                       <Ionicons name="person" size={20} color={colors.textMuted} />
                     </View>
                     <Text style={[styles.selectName, { color: colors.text }]} numberOfLines={1}>
-                      {displayChatName(chat, t('chats.saved_messages'), 'Chat')}
+                    {displayChatName(chat, t('chats.saved_messages'), 'Chat', getChatPrefs(chat.id).nickname)}
                     </Text>
                     <View
                       style={[

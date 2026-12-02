@@ -3,6 +3,7 @@ package channels
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -33,6 +34,9 @@ func TestReactionHTTPContractCapsPostAndComment(t *testing.T) {
 	comment, err := svc.Comment(ctx, post.ID, bob, CommentRequest{Text: "comment"})
 	if err != nil {
 		t.Fatalf("Comment: %v", err)
+	}
+	if _, err := svc.Comment(ctx, post.ID, bob, CommentRequest{Text: "anonymous", Anonymous: true}); err != nil {
+		t.Fatalf("anonymous Comment: %v", err)
 	}
 
 	gin.SetMode(gin.TestMode)
@@ -69,5 +73,31 @@ func TestReactionHTTPContractCapsPostAndComment(t *testing.T) {
 	}
 	if w := call(http.MethodPost, commentPath, `{"reactions":["❤️","😂","🎉"]}`); w.Code != http.StatusBadRequest {
 		t.Fatalf("third comment reaction status = %d, want 400: %s", w.Code, w.Body.String())
+	}
+
+	commentsPath := "/api/channel-posts/" + post.ID.String() + "/comments"
+	posted := call(http.MethodPost, commentsPath, `{"text":"anonymous HTTP","anonymous":true}`)
+	if posted.Code != http.StatusCreated {
+		t.Fatalf("create anonymous comment status = %d, want 201: %s", posted.Code, posted.Body.String())
+	}
+	var created Comment
+	if err := json.Unmarshal(posted.Body.Bytes(), &created); err != nil {
+		t.Fatalf("decode created comment: %v", err)
+	}
+	if !created.Anonymous || created.AuthorID != nil || created.CreatedAt.IsZero() {
+		t.Fatalf("create response leaked identity or omitted timestamp: %+v", created)
+	}
+	w := call(http.MethodGet, commentsPath, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("list comments status = %d, want 200: %s", w.Code, w.Body.String())
+	}
+	var comments []Comment
+	if err := json.Unmarshal(w.Body.Bytes(), &comments); err != nil {
+		t.Fatalf("decode comments: %v", err)
+	}
+	for _, listed := range comments {
+		if listed.Anonymous && (listed.AuthorID != nil || listed.AuthorName != "") {
+			t.Fatalf("HTTP response exposed anonymous identity: %+v", listed)
+		}
 	}
 }

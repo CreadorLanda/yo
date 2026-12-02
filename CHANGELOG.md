@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Rascunhos de stories (#284): ficheiros copiados para armazenamento da app, visíveis no perfil, publicados depois; remoção só após confirmação do servidor
+- Replies de comentários (#217): persistência, reconstrução da hierarquia, datas do servidor e remoção de `author_id` das respostas anónimas; testes HTTP acrescentados
+- Alcunhas locais e menções exactas (#199): alcunhas isoladas por conta e dispositivo; só handles conhecidos são reconhecidos; prévias bloqueiam IPs literais e redirects, mas DNS privado ainda não é validado
+
 #### Bots
 - Plataforma de bots no servidor (#321): contas de bot com dono, token secreto mostrado uma vez (guardado só como hash, prefixo `zsb_`), rotação e revogação, e a Bot API em `/api/bot/v1`. Um bot envia mensagens cifradas como qualquer cliente; texto simples é recusado
 - Modo privado dos bots garantido pelo servidor e pela app (#322): um bot sem leitura total nunca recebe a chave do grupo; recebe só comandos, menções e respostas que lhe são dirigidos, num envelope cifrado só para ele, que vai buscar a `GET /api/bot/v1/updates`. Dar ou retirar a leitura total, ou remover um bot com ela, roda a chave do grupo

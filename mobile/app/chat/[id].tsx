@@ -122,7 +122,7 @@ import {
   type RealtimeEvent,
   type ReactionDTO,
 } from '@/data/api/messages';
-import { displayChatName } from '@/data/chat-identity';
+import { displayChatName, resolvedMentions } from '@/data/chat-identity';
 import {
   CHATS,
   DANDARA,
@@ -403,6 +403,7 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 
 function ChatScreenContent() {
   const { id, game: openGame } = useLocalSearchParams<{ id: string; game?: string }>();
+  const chatPrefs = useChatPrefs(id);
   // This chat, not the list. Every refresh of the list used to redraw the whole
   // thread, and opening a chat triggers several of them.
   const apiChatInfo = useChat(id);
@@ -423,7 +424,7 @@ useEffect(() => {
     if (!apiChatInfo) return undefined;
     return {
       id: apiChatInfo.id,
-      name: displayChatName(apiChatInfo, t('chats.saved_messages'), 'Chat'),
+      name: displayChatName(apiChatInfo, t('chats.saved_messages'), 'Chat', chatPrefs.nickname),
       username: apiChatInfo.peer_username
         ? `@${apiChatInfo.peer_username.replace(/^@/, '')}`
         : '',
@@ -438,20 +439,19 @@ useEffect(() => {
       pinned: !!apiChatInfo.pinned_at,
       muted: !!apiChatInfo.muted_until,
     };
-  }, [isAIChat, apiChatInfo]);
+  }, [isAIChat, apiChatInfo, chatPrefs.nickname]);
   const isGroup = !!chat?.isGroup || apiChatInfo?.type === 'group';
   const group = useGroup(isGroup ? id : undefined);
   const mentionIdentifiers = useMemo(() => {
-    if (!isGroup) return [];
+    const peer = apiChatInfo?.peer_username ? [apiChatInfo.peer_username] : [];
+    if (!isGroup) return peer;
     return [
-      'admins',
-      'moderators',
+      ...peer,
       ...(group?.members ?? []).map((member) => member.username.replace(/^@/, '')).filter(Boolean),
     ];
-  }, [isGroup, group?.members]);
+  }, [apiChatInfo?.peer_username, isGroup, group?.members]);
   const mentionsIn = useCallback((text: string) => {
-    const lower = text.toLowerCase();
-    return mentionIdentifiers.filter((identifier) => lower.includes(`@${identifier.toLowerCase()}`));
+    return resolvedMentions(text, mentionIdentifiers);
   }, [mentionIdentifiers]);
   // Only the assistant thread seeds from fixtures; real chats load from the API.
   // From memory when it can be, so the first frame already has the thread.
@@ -525,7 +525,6 @@ useEffect(() => {
   const currentUser = useCurrentUser();
   const meId = currentUser?.id;
   const { colors, isDark, chat: themeChrome, layout: themeLayout, metrics } = useTheme();
-  const chatPrefs = useChatPrefs(id);
   const chrome = useMemo(() => {
     const wallpaper = chatPrefs.wallpaper;
     if (!wallpaper) return themeChrome;

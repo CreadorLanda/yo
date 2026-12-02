@@ -52,8 +52,8 @@ export function createStory(body: {
   ttl_hours?: number;
   allow_comments?: boolean;
   allow_anonymous_replies?: boolean;
-}) {
-  return api.post<StoryDTO>('/api/stories', body);
+}, accessToken?: string) {
+  return api.post<StoryDTO>('/api/stories', body, accessToken ? { accessToken } : undefined);
 }
 
 export type StoryViewer = {

@@ -91,7 +91,7 @@ export async function uploadEncryptedMedia(
   }
 }
 
-export async function uploadMedia(opts: UploadOpts): Promise<MediaObject> {
+export async function uploadMedia(opts: UploadOpts, accessToken?: string): Promise<MediaObject> {
   const name = opts.name ?? guessName(opts.uri, opts.mimeType);
   const type = opts.mimeType ?? guessMime(name);
 
@@ -106,7 +106,7 @@ export async function uploadMedia(opts: UploadOpts): Promise<MediaObject> {
   if (opts.durationMs != null) form.append('duration_ms', String(opts.durationMs));
 
   // Do NOT set Content-Type — the shared client/fetch supplies the multipart boundary.
-  return api.upload<MediaObject>('/api/media/upload', form);
+  return api.upload<MediaObject>('/api/media/upload', form, accessToken ? { accessToken } : undefined);
 }
 
 export async function deleteMedia(id: string): Promise<void> {

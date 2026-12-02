@@ -74,6 +74,24 @@ export function normalizeUrl(raw: string): string | null {
   return url.toString();
 }
 
+/** URLs eligible for an automatic page fetch. Unknown hosts fail closed. */
+export function isSafePreviewUrl(raw: string): boolean {
+  const normalized = normalizeUrl(raw);
+  if (!normalized) return false;
+  try {
+    const url = new URL(normalized);
+    const host = url.hostname.toLowerCase().replace(/\.$/, '');
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password) return false;
+    if (!host.includes('.') || host === 'localhost' || /\.(localhost|local|internal|test|invalid)$/.test(host)) return false;
+    // Reject every literal address. This also closes IPv6 and unusual IPv4
+    // spellings after URL canonicalisation, including private and loopback IPs.
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host) || host.startsWith('[') || host.includes(':')) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Recognise a ZwoSocial link: `https://<our host>/i/<code>` or `zwosocial://i/<code>`. */
 export function parseOfficialLink(raw: string, hosts: string[] = officialHosts()): OfficialLink | null {
   const href = normalizeUrl(raw);

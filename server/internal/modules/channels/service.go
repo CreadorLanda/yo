@@ -496,11 +496,11 @@ func (s *Service) Comment(ctx context.Context, postID, user uuid.UUID, req Comme
 			return Comment{}, ErrInvalidParent
 		}
 	}
-	id, err := s.repo.AddComment(ctx, postID, author, text, req.Anonymous, req.ParentID)
+	id, createdAt, err := s.repo.AddComment(ctx, postID, author, text, req.Anonymous, req.ParentID)
 	if err != nil {
 		return Comment{}, err
 	}
-	return Comment{ID: id, PostID: postID, ParentID: req.ParentID, AuthorID: author, Text: text, Anonymous: req.Anonymous}, nil
+	return Comment{ID: id, PostID: postID, ParentID: req.ParentID, AuthorID: author, Text: text, Anonymous: req.Anonymous, CreatedAt: createdAt}, nil
 }
 
 func (s *Service) ListComments(ctx context.Context, postID, user uuid.UUID) ([]Comment, error) {

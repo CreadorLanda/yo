@@ -7,6 +7,7 @@ import {
   sanitizePreview,
   type LinkPreview,
 } from '@/data/link-preview';
+import { isSafePreviewUrl } from '@/data/link-policy';
 
 /**
  * Build a link preview on this device (#353): read the page, then shrink its
@@ -37,6 +38,7 @@ export function fetchLinkPreview(url: string): Promise<LinkPreview | null> {
 }
 
 async function build(url: string): Promise<LinkPreview | null> {
+  if (!isSafePreviewUrl(url)) return null;
   const page = await fetchPage(url);
   if (!page) return null;
   const meta = parsePageMeta(page.html, page.finalUrl);
@@ -51,7 +53,49 @@ async function build(url: string): Promise<LinkPreview | null> {
   });
 }
 
+async function thumbnail(url: string): Promise<string | undefined> {
+  if (!isSafePreviewUrl(url)) return undefined;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PAGE_TIMEOUT_MS);
+  const source = new File(Paths.cache, `link-preview-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const outputs: string[] = [];
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      redirect: 'error',
+      credentials: 'omit',
+      headers: { Accept: 'image/jpeg,image/png,image/webp' },
+    });
+    if (!response.ok || !/^image\/(jpeg|png|webp)$/i.test(response.headers.get('content-type') ?? '')) return undefined;
+    const length = Number(response.headers.get('content-length'));
+    if (!Number.isFinite(length) || length <= 0 || length > MAX_IMAGE_BYTES) return undefined;
+    const bytes = await readBounded(response, MAX_IMAGE_BYTES);
+    if (!bytes) return undefined;
+    source.write(bytes);
+    const rendered = await ImageManipulator.manipulate(source.uri).resize({ width: THUMB_WIDTH }).renderAsync();
+    for (const compress of [0.6, 0.4]) {
+      const output = await rendered.saveAsync({ format: SaveFormat.JPEG, compress, base64: true });
+      outputs.push(output.uri);
+      const data = output.base64 ? `data:image/jpeg;base64,${output.base64}` : undefined;
+      if (data && data.length <= MAX_IMAGE_CHARS) return data;
+    }
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+    try {
+      if (source.exists) source.delete();
+      for (const uri of outputs) {
+        const file = new File(uri);
+        if (file.exists) file.delete();
+      }
+    } catch {
+      // Temporary cache cleanup is best effort.
+    }
+  }
+}
+
 async function fetchPage(url: string): Promise<{ html: string; finalUrl: string } | null> {
+  if (!isSafePreviewUrl(url)) return null;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), PAGE_TIMEOUT_MS);
   try {
@@ -65,14 +109,20 @@ async function fetchPage(url: string): Promise<{ html: string; finalUrl: string 
       },
       // No cookies: the preview is not a visit by this person's account.
       credentials: 'omit',
+      // A redirect can turn a public URL into a request to a private host.
+      redirect: 'error',
     });
     if (!res.ok) return null;
     const type = res.headers.get('content-type') ?? '';
     if (type && !/text\/html|application\/xhtml/i.test(type)) return null;
     const length = Number(res.headers.get('content-length') ?? 0);
     if (length > MAX_PAGE_BYTES) return null;
-    const html = await res.text();
-    return { html: html.slice(0, MAX_PAGE_BYTES), finalUrl: res.url || url };
+    const bytes = await readBounded(res, MAX_PAGE_BYTES);
+    if (!bytes) return null;
+    const html = new TextDecoder().decode(bytes);
+    const finalUrl = res.url || url;
+    if (!isSafePreviewUrl(finalUrl)) return null;
+    return { html: html.slice(0, MAX_PAGE_BYTES), finalUrl };
   } catch {
     return null;
   } finally {
@@ -80,29 +130,34 @@ async function fetchPage(url: string): Promise<{ html: string; finalUrl: string 
   }
 }
 
-async function thumbnail(imageUrl: string): Promise<string | undefined> {
-  const source = new File(Paths.cache, `link-preview-${Date.now()}-${Math.random().toString(36).slice(2)}`);
-  const saved: string[] = [];
+/** Stop reading at the cap; never buffer an unbounded response before checking. */
+async function readBounded(response: Response, maxBytes: number): Promise<Uint8Array | null> {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let total = 0;
   try {
-    await File.downloadFileAsync(imageUrl, source, { idempotent: true });
-    if ((source.size ?? 0) > MAX_IMAGE_BYTES) return undefined;
-    const rendered = await ImageManipulator.manipulate(source.uri).resize({ width: THUMB_WIDTH }).renderAsync();
-    for (const compress of [0.6, 0.4]) {
-      const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress, base64: true });
-      saved.push(out.uri);
-      const dataUri = out.base64 ? `data:image/jpeg;base64,${out.base64}` : undefined;
-      if (dataUri && dataUri.length <= MAX_IMAGE_CHARS) return dataUri;
-    }
-    return undefined;
-  } finally {
-    try {
-      if (source.exists) source.delete();
-      for (const uri of saved) {
-        const out = new File(uri);
-        if (out.exists) out.delete();
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
       }
-    } catch {
-      // A stray cache file is harmless; the OS clears the cache directory.
+      chunks.push(value);
     }
+    const result = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      result.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return result;
+  } catch {
+    await reader.cancel().catch(() => {});
+    return null;
+  } finally {
+    reader.releaseLock();
   }
 }

@@ -21,6 +21,7 @@ import {
   setDisappearing,
   listMessages,
   createChat,
+  sendMessage as apiSendMessage,
   type ChatDTO,
   type ChatPermission,
   type ChatPrivacy,
@@ -43,6 +44,7 @@ import {
 } from '@/data/chat-lock';
 import {
   forgetChatPrefs,
+  setChatNickname,
   setChatPref,
   setChatWallpaper,
   useChatPrefs,
@@ -58,6 +60,7 @@ import {
 } from '@/data/chat-store';
 import {
   ensureKeysPublished,
+  encryptForPeerOrFail,
   getIdentityPublic,
   invalidateGroupEpoch,
   loadSession,
@@ -90,6 +93,7 @@ export default function ChatInfoScreen() {
   // toggle here is reflected there without either screen refetching.
   const { chats } = useChats();
 const archivedChats = useArchivedChats();
+  const { locked, filesVisible: fileVisible, wallpaper, nickname } = useChatPrefs(id);
 
   const apiChat: ChatDTO | null = useMemo(
     () => chats.find((c) => c.id === id) ?? archivedChats.find((c) => c.id === id) ?? null,
@@ -122,7 +126,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   const chat: ChatPreview | undefined = apiChat
     ? {
           id: apiChat.id,
-          name: displayChatName(apiChat, t('chats.saved_messages'), group?.name ?? 'Chat'),
+          name: displayChatName(apiChat, t('chats.saved_messages'), group?.name ?? 'Chat', nickname),
           username: apiChat.peer_username ? `@${apiChat.peer_username.replace(/^@/, '')}` : '',
           avatarUri: apiChat.avatar_url ?? group?.avatarUri ?? '',
           lastMessage: '',
@@ -221,7 +225,47 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
 
   // Device-local prefs: they describe this phone, not the account, so they
   // live in SecureStore instead of syncing to the server.
-  const { locked, filesVisible: fileVisible, wallpaper } = useChatPrefs(id);
+  const editNickname = () => {
+    if (!id || isGroup || isSelf) return;
+    const persistNickname = async (value?: string) => {
+      if (!apiChat?.peer_user_id) return false;
+      try {
+        await setChatNickname(id, value);
+        await ensureKeysPublished();
+        const notice = value
+          ? t('chat_info.nickname_notice', { nickname: value })
+          : t('chat_info.nickname_removed_notice');
+        const encrypted = await encryptForPeerOrFail(apiChat.peer_user_id, notice, {
+          peerUsername: apiChat.peer_username,
+        });
+        await apiSendMessage(apiChat.id, encrypted, 'text');
+        return true;
+      } catch {
+        await setChatNickname(id, nickname).catch(() => {});
+        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+        return false;
+      }
+    };
+    appPrompt(t('chat_info.nickname_title'), {
+      message: t('chat_info.nickname_device_only'),
+      placeholder: t('chat_info.nickname_placeholder'),
+      initialValue: nickname ?? '',
+      cancelLabel: t('common.cancel'),
+      submitLabel: t('common.save'),
+      ...(nickname ? {
+        extraButton: {
+          text: t('chat_info.nickname_remove'),
+          style: 'destructive' as const,
+          onPress: () => { void persistNickname(); },
+        },
+      } : {}),
+      onSubmit: async (value) => {
+        const clean = value.trim();
+        if (!clean || clean.length > 40) return false;
+        return persistNickname(clean);
+      },
+    });
+  };
 
   const chooseWallpaperPhoto = async () => {
     if (!id) return;
@@ -689,7 +733,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           <Ionicons name="chevron-back" size={24} color={colors.text} />
         </Pressable>
         <View style={{ flex: 1 }} />
-        <Pressable hitSlop={12} style={styles.iconBtn}>
+        <Pressable hitSlop={12} style={styles.iconBtn} onPress={editNickname} accessibilityLabel={t('chat_info.nickname_title')}>
           <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
         </Pressable>
       </View>
@@ -716,6 +760,13 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               ? t('chat_info.group_subtitle', { count: memberCount })
               : chat.username}
           </Text>
+          {!isGroup && !isSelf ? (
+            <Pressable onPress={editNickname} style={{ paddingTop: Spacing.xs }}>
+              <Text style={{ color: colors.primary, ...Typography.caption }}>
+                {nickname ? t('chat_info.nickname_edit') : t('chat_info.nickname_add')}
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         {/* Action buttons */}

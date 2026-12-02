@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { normalizeUrl, officialHosts, officialLinkUrl, parseOfficialLink } from '@/data/link-policy';
+import { isSafePreviewUrl, normalizeUrl, officialHosts, officialLinkUrl, parseOfficialLink } from '@/data/link-policy';
 
 const hosts = officialHosts({ linkHost: 'zwo.example', apiUrl: 'https://api.zwo.example' });
 
@@ -13,6 +13,13 @@ test('ordinary links are normalised and dangerous schemes refused', () => {
   expect(normalizeUrl('ftp://example.com')).toBeNull();
   expect(normalizeUrl('two words')).toBeNull();
   expect(normalizeUrl('')).toBeNull();
+});
+
+test('link previews reject local hosts, literal IPs, credentials and non-HTTP schemes', () => {
+  for (const url of ['http://localhost', 'http://printer.local', 'http://127.0.0.1', 'http://192.168.1.2', 'http://[::1]', 'https://user:pass@example.com', 'file:///etc/passwd']) {
+    expect(isSafePreviewUrl(url)).toBe(false);
+  }
+  expect(isSafePreviewUrl('https://example.com/path')).toBe(true);
 });
 
 test('every official link type is recognised on our hosts and in the app scheme', () => {
