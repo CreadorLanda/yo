@@ -77,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - As duas pessoas recebem o mesmo aviso neutro, "Conversa em pausa" com o tempo que falta, sem dizer quem denunciou nem porquê. A caixa de texto volta sozinha quando o período acaba
 
 #### Reacções
+- Teclado de emojis e figurinhas com separadores de recentes, favoritos e emojis personalizados. Podes adicionar imagens WebP/PNG de 512×512 até 100 KB à tua coleção privada, pré-visualizar, dar um nome e remover; os ficheiros só ficam disponíveis para ti até serem enviados numa conversa
 - Catálogo Unicode pesquisável para mensagens, stories, posts e comentários, com tons de pele e sequências actuais
 - Limite uniforme de duas reacções por pessoa e item, aplicado no servidor e no cliente; formatos antigos de uma reacção continuam válidos
 - Reacções persistentes adicionadas a comentários de stories e canais

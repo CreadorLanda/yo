@@ -280,6 +280,12 @@ func (r *Repository) DuePurge(ctx context.Context, limit int) ([]purgeCandidate,
 		              >= m.expected_recipients
 		        )
 		      )
+		  AND NOT EXISTS (
+		      SELECT 1 FROM stickers s WHERE s.media_id = m.id
+		  )
+		  AND NOT EXISTS (
+		      SELECT 1 FROM sticker_packs p WHERE p.tray_media_id = m.id
+		  )
 		ORDER BY m.created_at
 		LIMIT $1
 	`

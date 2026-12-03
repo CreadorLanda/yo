@@ -35,6 +35,7 @@ type Pack struct {
 	// The saved-stickers pack. Exempt from the minimum size and never
 	// carries a source_id, so it is skipped by bundle dedupe.
 	IsFavorites bool      `json:"is_favorites"`
+	IsCustomEmojis bool   `json:"is_custom_emojis"`
 	CreatedAt   time.Time `json:"created_at"`
 	Stickers    []Sticker `json:"stickers,omitempty"`
 	Count       int       `json:"count"`
@@ -45,6 +46,7 @@ type Sticker struct {
 	MediaID  uuid.UUID `json:"media_id"`
 	URL      string    `json:"url"`
 	Emojis   string    `json:"emojis,omitempty"`
+	Name     string    `json:"name,omitempty"`
 	Position int       `json:"position"`
 }
 
@@ -65,6 +67,13 @@ type CreatePackRequest struct {
 type SaveStickerRequest struct {
 	MediaID uuid.UUID `json:"media_id" binding:"required"`
 	Emojis  string    `json:"emojis"`
+}
+
+// SaveCustomEmojiRequest stores a single supported image in the caller's
+// private custom emoji collection.
+type SaveCustomEmojiRequest struct {
+	MediaID uuid.UUID `json:"media_id" binding:"required"`
+	Name    string    `json:"name" binding:"required"`
 }
 
 type StickerInput struct {

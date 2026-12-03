@@ -83,7 +83,11 @@ export async function commitImport(
   const stickers: StickerInput[] = [];
   for (const s of preview.stickers) {
     const uri = await writeTempFile(s.name, s.bytes);
-    const media = await uploadMedia({ uri, name: s.name, mimeType: 'image/webp' });
+    const media = await uploadMedia({
+      uri,
+      name: s.name,
+      mimeType: isPNG(s.name) ? 'image/png' : 'image/webp',
+    });
     stickers.push({ media_id: media.id, emojis: s.emojis });
     onProgress?.(++done, total);
   }

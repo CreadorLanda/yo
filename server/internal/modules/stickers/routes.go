@@ -10,5 +10,6 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.DELETE("/packs/:id", c.DeletePack)
 	// Saved stickers: one at a time, exempt from the pack minimum.
 	g.POST("/favorites", c.PostFavorite)
+	g.POST("/custom-emojis", c.PostCustomEmoji)
 	g.DELETE("/:stickerId", c.DeleteSticker)
 }

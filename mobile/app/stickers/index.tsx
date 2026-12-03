@@ -19,7 +19,11 @@ import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
 import { appAlert } from '@/data/dialog-store';
-import { MIN_STICKERS, type StickerPackDTO } from '@/data/api/stickers';
+import { uploadMedia } from '@/data/api/media';
+import { MAX_STATIC_BYTES, MIN_STICKERS, type StickerPackDTO } from '@/data/api/stickers';
+import { validateSticker } from '@/data/sticker-format';
+import { isPNG } from '@/data/sticker-bundle';
+import { readFileBytes, writeTempFile, deleteTempFile } from '@/data/file-bytes';
 import {
   commitImport,
   previewFromBundle,
@@ -33,7 +37,7 @@ import {
   scanFolder,
   splitIntoPacks,
 } from '@/data/sticker-folder';
-import { bootstrapStickers, importPack, removePack, useStickerPacks } from '@/data/sticker-store';
+import { addCustomEmoji, bootstrapStickers, importPack, removeCustomEmoji, removePack, useStickerPacks } from '@/data/sticker-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -42,6 +46,8 @@ export default function StickersScreen() {
   const { colors, isDark, card } = useTheme();
   const { packs, loaded } = useStickerPacks();
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [customPreview, setCustomPreview] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  const [customName, setCustomName] = useState('');
   const [packName, setPackName] = useState('');
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -72,6 +78,55 @@ export default function StickersScreen() {
     } catch {
       appAlert(t('stickers.import_failed_title'), t('stickers.import_failed_body'));
     } finally {
+      setBusy(false);
+    }
+  };
+
+  const pickCustomEmoji = async () => {
+    try {
+      const res = await DocumentPicker.getDocumentAsync({
+        multiple: false,
+        copyToCacheDirectory: true,
+        type: ['image/webp', 'image/png'],
+      });
+      const asset = res.assets?.[0];
+      if (res.canceled || !asset) return;
+      if (asset.size != null && asset.size > MAX_STATIC_BYTES) {
+        appAlert(t('stickers.custom_failed_title'), t('stickers.custom_invalid'));
+        return;
+      }
+      const bytes = await readFileBytes(asset.uri);
+      const validation = validateSticker(bytes);
+      if (!validation.ok) {
+        appAlert(t('stickers.custom_failed_title'), t('stickers.custom_invalid'));
+        return;
+      }
+      const initialName = asset.name.replace(/\.(webp|png)$/i, '').slice(0, 64);
+      setCustomPreview({ name: asset.name, bytes });
+      setCustomName(initialName);
+    } catch {
+      appAlert(t('stickers.custom_failed_title'), t('stickers.custom_invalid'));
+    }
+  };
+
+  const confirmCustomEmoji = async () => {
+    if (!customPreview || !customName.trim()) return;
+    setBusy(true);
+    let tempUri: string | null = null;
+    try {
+      tempUri = await writeTempFile(customPreview.name, customPreview.bytes);
+      const media = await uploadMedia({
+        uri: tempUri,
+        name: customPreview.name,
+        mimeType: isPNG(customPreview.name) ? 'image/png' : 'image/webp',
+      });
+      await addCustomEmoji({ media_id: media.id, name: customName.trim() });
+      setCustomPreview(null);
+      setCustomName('');
+    } catch {
+      appAlert(t('stickers.custom_failed_title'), t('stickers.custom_invalid'));
+    } finally {
+      if (tempUri) deleteTempFile(tempUri);
       setBusy(false);
     }
   };
@@ -152,6 +207,15 @@ export default function StickersScreen() {
     ]);
   };
 
+  const confirmDeleteCustomEmoji = (stickerId: string, name: string) => {
+    appAlert(t('stickers.custom_remove_title'), t('stickers.custom_remove_body', { name }), [
+      { text: t('common.cancel'), style: 'cancel' },
+      { text: t('chats.delete'), style: 'destructive', onPress: () => {
+        removeCustomEmoji(stickerId).catch(() => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')));
+      } },
+    ]);
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
       <ScreenBackdrop />
@@ -171,12 +235,40 @@ export default function StickersScreen() {
             />
           </Pressable>
         ) : null}
+        <Pressable onPress={pickCustomEmoji} hitSlop={12} style={styles.iconBtn} disabled={busy} accessibilityRole="button" accessibilityLabel={t('stickers.add_custom_emoji')}>
+          <Ionicons name="happy-outline" size={21} color={busy ? colors.textMuted : colors.primary} />
+        </Pressable>
         <Pressable onPress={pick} hitSlop={12} style={styles.iconBtn} disabled={busy}>
           <Ionicons name="add" size={24} color={busy ? colors.textMuted : colors.primary} />
         </Pressable>
       </View>
 
-      {preview ? (
+      {customPreview ? (
+        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('stickers.custom_name')}</Text>
+          <TextInput
+            value={customName}
+            onChangeText={setCustomName}
+            placeholder={t('stickers.custom_name_placeholder')}
+            placeholderTextColor={colors.textMuted}
+            maxLength={64}
+            style={[styles.input, { backgroundColor: colors.surface, color: colors.text }]}
+            editable={!busy}
+          />
+          <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('stickers.custom_preview')}</Text>
+          <View style={[styles.customPreview, { backgroundColor: card }]}>
+            <Image source={{ uri: toDataURI(customPreview.bytes, isPNG(customPreview.name) ? 'image/png' : 'image/webp') }} style={styles.customPreviewImage} contentFit="contain" />
+          </View>
+          <View style={styles.actions}>
+            <Pressable onPress={() => setCustomPreview(null)} disabled={busy} style={[styles.btn, { backgroundColor: colors.surfaceMuted }]}>
+              <Text style={[styles.btnText, { color: colors.text }]}>{t('common.cancel')}</Text>
+            </Pressable>
+            <Pressable onPress={confirmCustomEmoji} disabled={busy || !customName.trim()} style={[styles.btn, { backgroundColor: colors.primary, opacity: busy || !customName.trim() ? 0.6 : 1 }]}>
+              {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={[styles.btnText, { color: colors.onPrimary }]}>{t('stickers.custom_save')}</Text>}
+            </Pressable>
+          </View>
+        </ScrollView>
+      ) : preview ? (
         <ImportSheet
           preview={preview}
           packName={packName}
@@ -207,6 +299,12 @@ export default function StickersScreen() {
                 >
                   <Text style={[styles.ctaText, { color: colors.onPrimary }]}>
                     {t('stickers.import_cta')}
+                  </Text>
+                </Pressable>
+                <Pressable onPress={pickCustomEmoji} disabled={busy} style={styles.linkBtn}>
+                  <Ionicons name="happy-outline" size={18} color={colors.primary} />
+                  <Text style={[styles.linkText, { color: colors.primary }]}>
+                    {t('stickers.add_custom_emoji')}
                   </Text>
                 </Pressable>
                 {folderImportSupported ? (
@@ -251,6 +349,19 @@ export default function StickersScreen() {
                   <Ionicons name="trash-outline" size={20} color={colors.danger} />
                 </Pressable>
               </Pressable>
+              {item.is_custom_emojis ? (
+                <View style={styles.customEmojiList}>
+                  {(item.stickers ?? []).map((sticker) => (
+                    <View key={sticker.id} style={[styles.customEmojiRow, { backgroundColor: card }]}>
+                      <CachedImage url={sticker.url} style={styles.customEmojiImage} contentFit="contain" />
+                      <Text style={[styles.packName, { color: colors.text, flex: 1 }]} numberOfLines={1}>{sticker.name}</Text>
+                      <Pressable onPress={() => confirmDeleteCustomEmoji(sticker.id, sticker.name ?? '')} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('stickers.custom_remove', { name: sticker.name ?? '' })}>
+                        <Ionicons name="trash-outline" size={19} color={colors.danger} />
+                      </Pressable>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
             </Animated.View>
           )}
         />
@@ -360,13 +471,13 @@ function ImportSheet({
 }
 
 /** Preview straight from memory — the files are not uploaded yet. */
-function toDataURI(bytes: Uint8Array): string {
+function toDataURI(bytes: Uint8Array, mime = 'image/webp'): string {
   let binary = '';
   const chunk = 0x8000;
   for (let i = 0; i < bytes.length; i += chunk) {
     binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
   }
-  return `data:image/webp;base64,${global.btoa(binary)}`;
+  return `data:${mime};base64,${global.btoa(binary)}`;
 }
 
 const styles = StyleSheet.create({
@@ -424,6 +535,11 @@ const styles = StyleSheet.create({
     padding: 4,
   },
   previewImg: { width: '100%', height: '100%' },
+  customPreview: { width: 160, height: 160, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center', alignSelf: 'center' },
+  customPreviewImage: { width: 136, height: 136 },
+  customEmojiList: { gap: Spacing.xs, marginTop: Spacing.xs },
+  customEmojiRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, padding: Spacing.sm, borderRadius: Radii.md },
+  customEmojiImage: { width: 40, height: 40 },
   rejected: {
     flexDirection: 'row',
     alignItems: 'center',
