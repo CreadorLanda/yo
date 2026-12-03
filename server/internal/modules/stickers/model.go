@@ -25,20 +25,20 @@ const (
 )
 
 type Pack struct {
-	ID       uuid.UUID `json:"id"`
-	OwnerID  uuid.UUID `json:"owner_id"`
-	Name     string    `json:"name"`
-	Author   string    `json:"author,omitempty"`
-	TrayURL  *string   `json:"tray_url,omitempty"`
-	SourceID *string   `json:"source_id,omitempty"`
-	Animated bool      `json:"animated"`
+	ID             uuid.UUID `json:"id"`
+	OwnerID        uuid.UUID `json:"owner_id"`
+	Name           string    `json:"name"`
+	Author         string    `json:"author,omitempty"`
+	TrayURL        *string   `json:"tray_url,omitempty"`
+	SourceID       *string   `json:"source_id,omitempty"`
+	Animated       bool      `json:"animated"`
 	// The saved-stickers pack. Exempt from the minimum size and never
 	// carries a source_id, so it is skipped by bundle dedupe.
-	IsFavorites bool      `json:"is_favorites"`
-	IsCustomEmojis bool   `json:"is_custom_emojis"`
-	CreatedAt   time.Time `json:"created_at"`
-	Stickers    []Sticker `json:"stickers,omitempty"`
-	Count       int       `json:"count"`
+	IsFavorites    bool      `json:"is_favorites"`
+	IsCustomEmojis bool      `json:"is_custom_emojis"`
+	CreatedAt      time.Time `json:"created_at"`
+	Stickers       []Sticker `json:"stickers,omitempty"`
+	Count          int       `json:"count"`
 }
 
 type Sticker struct {

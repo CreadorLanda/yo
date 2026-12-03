@@ -12,6 +12,7 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/text';
+import { CustomEmojiPickerItem } from '@/components/chat/custom-emoji-picker-item';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
 import type { StickerDTO } from '@/data/api/stickers';
@@ -215,6 +216,7 @@ function StickerCell({
 }) {
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  if (sticker.name) return <CustomEmojiPickerItem sticker={sticker} size={size} onPick={onPick} />;
 
   return (
     <AnimatedPressable

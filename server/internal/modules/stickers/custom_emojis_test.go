@@ -108,4 +108,3 @@ func customEmojiTestMedia(t *testing.T, ctx context.Context, db *pgxpool.Pool, o
 	}
 	return id
 }
-

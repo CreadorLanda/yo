@@ -21,8 +21,7 @@ import { CachedImage } from '@/components/ui/cached-image';
 import { appAlert } from '@/data/dialog-store';
 import { uploadMedia } from '@/data/api/media';
 import { MAX_STATIC_BYTES, MIN_STICKERS, type StickerPackDTO } from '@/data/api/stickers';
-import { validateSticker } from '@/data/sticker-format';
-import { isPNG } from '@/data/sticker-bundle';
+import { stickerMimeType, validateSticker } from '@/data/sticker-format';
 import { readFileBytes, writeTempFile, deleteTempFile } from '@/data/file-bytes';
 import {
   commitImport,
@@ -46,7 +45,7 @@ export default function StickersScreen() {
   const { colors, isDark, card } = useTheme();
   const { packs, loaded } = useStickerPacks();
   const [preview, setPreview] = useState<ImportPreview | null>(null);
-  const [customPreview, setCustomPreview] = useState<{ name: string; bytes: Uint8Array } | null>(null);
+  const [customPreview, setCustomPreview] = useState<{ name: string; bytes: Uint8Array; mimeType: 'image/png' | 'image/webp' } | null>(null);
   const [customName, setCustomName] = useState('');
   const [packName, setPackName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -97,12 +96,13 @@ export default function StickersScreen() {
       }
       const bytes = await readFileBytes(asset.uri);
       const validation = validateSticker(bytes);
-      if (!validation.ok) {
+      const mimeType = stickerMimeType(bytes);
+      if (!validation.ok || !mimeType) {
         appAlert(t('stickers.custom_failed_title'), t('stickers.custom_invalid'));
         return;
       }
       const initialName = asset.name.replace(/\.(webp|png)$/i, '').slice(0, 64);
-      setCustomPreview({ name: asset.name, bytes });
+      setCustomPreview({ name: asset.name, bytes, mimeType });
       setCustomName(initialName);
     } catch {
       appAlert(t('stickers.custom_failed_title'), t('stickers.custom_invalid'));
@@ -118,7 +118,7 @@ export default function StickersScreen() {
       const media = await uploadMedia({
         uri: tempUri,
         name: customPreview.name,
-        mimeType: isPNG(customPreview.name) ? 'image/png' : 'image/webp',
+        mimeType: customPreview.mimeType,
       });
       await addCustomEmoji({ media_id: media.id, name: customName.trim() });
       setCustomPreview(null);
@@ -257,7 +257,7 @@ export default function StickersScreen() {
           />
           <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('stickers.custom_preview')}</Text>
           <View style={[styles.customPreview, { backgroundColor: card }]}>
-            <Image source={{ uri: toDataURI(customPreview.bytes, isPNG(customPreview.name) ? 'image/png' : 'image/webp') }} style={styles.customPreviewImage} contentFit="contain" />
+            <Image source={{ uri: toDataURI(customPreview.bytes, customPreview.mimeType) }} style={styles.customPreviewImage} contentFit="contain" />
           </View>
           <View style={styles.actions}>
             <Pressable onPress={() => setCustomPreview(null)} disabled={busy} style={[styles.btn, { backgroundColor: colors.surfaceMuted }]}>

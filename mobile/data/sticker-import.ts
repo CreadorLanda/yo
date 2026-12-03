@@ -7,7 +7,7 @@ import {
   type ImportCandidate,
   type ImportPreview,
 } from './sticker-bundle';
-import { MAX_STICKERS, MIN_STICKERS, validateSticker } from './sticker-format';
+import { MAX_STICKERS, MIN_STICKERS, stickerMimeType, validateSticker } from './sticker-format';
 
 export { previewFromBundleBytes, type ImportCandidate, type ImportPreview };
 
@@ -86,7 +86,7 @@ export async function commitImport(
     const media = await uploadMedia({
       uri,
       name: s.name,
-      mimeType: isPNG(s.name) ? 'image/png' : 'image/webp',
+      mimeType: stickerMimeType(s.bytes) ?? 'application/octet-stream',
     });
     stickers.push({ media_id: media.id, emojis: s.emojis });
     onProgress?.(++done, total);
