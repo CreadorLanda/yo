@@ -5,8 +5,8 @@ import {
 import { Image } from 'expo-image';
 import { router, withLayoutContext } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Animated, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { useState } from 'react';
+import { Animated, AppState, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useState } from 'react';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppIcon } from '@/components/ui/app-icon';
@@ -16,6 +16,9 @@ import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { isLiquidLayout, withAlpha } from '@/data/theme-model';
 import { useProfile } from '@/data/profile-store';
+import { refreshMissedCalls, useUnreadMissedCalls } from '@/data/call-missed-store';
+import { useCurrentUser } from '@/data/auth-store';
+import { subscribeToCallEnded } from '@/data/incoming-call';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -25,6 +28,23 @@ const MaterialTopTabs = withLayoutContext(Navigator);
 export default function TabLayout() {
   const { colors, isDark, layout } = useTheme();
   const profile = useProfile();
+  const user = useCurrentUser();
+  const unreadMissedCalls = useUnreadMissedCalls();
+
+  useEffect(() => {
+    if (!user?.id) return;
+    void refreshMissedCalls(user.id);
+    const unsubscribeFromCallEnded = subscribeToCallEnded(() => {
+      void refreshMissedCalls(user.id);
+    });
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void refreshMissedCalls(user.id);
+    });
+    return () => {
+      sub.remove();
+      unsubscribeFromCallEnded();
+    };
+  }, [user?.id]);
 
   // Liquid overrides the header style: the flow has to run behind the header
   // as well as the list, or the screen reads as a lid on a lava lamp.
@@ -115,9 +135,24 @@ export default function TabLayout() {
             hitSlop={8}
             style={styles.iconBtn}
             onPress={() => router.push('/calls')}
-            accessibilityLabel={t('calls.title')}
+            accessibilityLabel={
+              unreadMissedCalls > 0
+                ? t(unreadMissedCalls === 1 ? 'calls.unread_indicator_one' : 'calls.unread_indicator', {
+                    count: unreadMissedCalls,
+                  })
+                : t('calls.title')
+            }
           >
-            <AppIcon slot="calls" size={22} color={headerFg} />
+            <View>
+              <AppIcon slot="calls" size={22} color={headerFg} />
+              {unreadMissedCalls > 0 ? (
+                <View style={[styles.missedBadge, { backgroundColor: colors.danger, borderColor: colors.surface }]}>
+                  <Text style={[styles.missedBadgeText, { color: colors.onPrimary }]}>
+                    {unreadMissedCalls > 9 ? '9+' : unreadMissedCalls}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
           </Pressable>
           <Pressable
             hitSlop={8}
@@ -454,6 +489,24 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  missedBadge: {
+    position: 'absolute',
+    top: -7,
+    right: -9,
+    minWidth: 17,
+    height: 17,
+    borderRadius: Radii.pill,
+    paddingHorizontal: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+  },
+  missedBadgeText: {
+    ...Typography.micro,
+    fontSize: 9,
+    lineHeight: 11,
+    fontWeight: '700',
   },
   tabBar: {
     elevation: 0,

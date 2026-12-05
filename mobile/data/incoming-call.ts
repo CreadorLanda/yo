@@ -29,6 +29,7 @@ export const RING_TIMEOUT_MS = 45_000;
 let current: IncomingCall | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
+const callEndedListeners = new Set<() => void>();
 
 function emit() {
   listeners.forEach((l) => l());
@@ -70,6 +71,12 @@ export function getIncomingCall(): IncomingCall | null {
   return current;
 }
 
+/** Subscribe to call completion so other stores can refresh derived state. */
+export function subscribeToCallEnded(listener: () => void): () => void {
+  callEndedListeners.add(listener);
+  return () => callEndedListeners.delete(listener);
+}
+
 function subscribe(l: () => void): () => void {
   listeners.add(l);
   return () => listeners.delete(l);
@@ -93,6 +100,7 @@ export function handleCallEvent(type: string, payload: unknown): boolean {
   // because the ring outlived the call by up to 45 seconds.
   if (type === 'call.ended') {
     if (p?.chat_id && current?.chatId === p.chat_id) dismissIncoming();
+    callEndedListeners.forEach((listener) => listener());
     return true;
   }
 

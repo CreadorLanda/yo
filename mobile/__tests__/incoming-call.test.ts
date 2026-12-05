@@ -6,6 +6,7 @@ import {
   handleCallEvent,
   RING_TIMEOUT_MS,
   ringIncoming,
+  subscribeToCallEnded,
 } from '../data/incoming-call';
 
 /**
@@ -84,6 +85,17 @@ test('call.ended sem chat_id nao rebenta nem para o toque errado', () => {
   expect(handleCallEvent('call.ended', null)).toBe(true);
   expect(handleCallEvent('call.ended', {})).toBe(true);
   expect(getIncomingCall()?.chatId).toBe('chat-1');
+});
+
+test('call.ended notifica a lista para atualizar resultados e o indicador', () => {
+  let ended = 0;
+  const unsubscribe = subscribeToCallEnded(() => { ended += 1; });
+  try {
+    expect(handleCallEvent('call.ended', { chat_id: 'chat-1' })).toBe(true);
+    expect(ended).toBe(1);
+  } finally {
+    unsubscribe();
+  }
 });
 
 /**

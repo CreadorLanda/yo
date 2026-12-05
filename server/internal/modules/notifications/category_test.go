@@ -37,3 +37,23 @@ func TestOnlyMessagesGetReplyBox(t *testing.T) {
 		}
 	}
 }
+
+func TestCategoryEnabledUsesSavedCategorySwitches(t *testing.T) {
+	prefs := Prefs{Messages: true, Groups: false, Calls: false, Stories: true}
+	for _, tt := range []struct {
+		category string
+		want     bool
+	}{
+		{"messages", true},
+		{"groups", false},
+		{"calls", false},
+		{"stories", true},
+		{"security", true},
+	} {
+		t.Run(tt.category, func(t *testing.T) {
+			if got := categoryEnabled(prefs, tt.category); got != tt.want {
+				t.Fatalf("categoryEnabled(%q) = %v, want %v", tt.category, got, tt.want)
+			}
+		})
+	}
+}
