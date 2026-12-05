@@ -90,3 +90,23 @@ Tipos (intents): `message.created`, `message.updated`, `message.deleted`, `messa
 **Webhooks** (sessão do dono): `GET`/`PUT`/`DELETE /bots/:id/webhook` (`{url, intents?}`; só `https` para um anfitrião público, recusando endereços privados, loopback e de metadados também depois do DNS; a primeira resposta traz o `secret`, mostrado uma vez), `POST /bots/:id/webhook/secret` roda o segredo, `GET /bots/:id/deliveries` mostra as últimas 100 tentativas e `POST /bots/:id/test-event` envia um `ping`.
 
 Cada entrega é um `POST` com `X-ZwoSocial-Event`, `X-ZwoSocial-Delivery`, `X-ZwoSocial-Timestamp` (segundos unix) e `X-ZwoSocial-Signature: sha256=<hex HMAC-SHA256(segredo, timestamp + "." + corpo)>`. Quem recebe valida a assinatura e recusa timestamps a mais de 5 minutos do seu relógio — é a proteção contra repetição (`bots.VerifySignature` em Go faz as duas coisas). Qualquer `2xx` em 10 s conta como entregue; redirecionamentos não são seguidos. Falhas repetem-se após 10 s, 30 s, 2 min, 10 min e 1 h; ao fim de 6 tentativas a entrega fica morta.
+
+## Salas de hangout
+
+Uma sala é um lugar numa conversa que fica aberto enquanto houver alguém lá dentro. As pessoas entram e saem sem tocar a ninguém, e toda a gente lá dentro envia áudio e vídeo. Pertence a uma conversa direta ou a um grupo, por isso "podes estar nela" é "estás na conversa" (mais a definição *quem pode ligar* da conversa e, numa conversa direta, nenhum bloqueio em qualquer sentido). O áudio e o vídeo são cifrados de ponta a ponta com uma chave que os telemóveis derivam dessa conversa, como nas chamadas.
+
+- `POST /rooms` (`{chat_id}`) entra na sala da conversa e abre-a se não houver nenhuma; uma sala aberta por conversa.
+- `GET /rooms` lista as salas abertas onde podes entrar, com `members` (quem está em cada uma, por ordem de chegada). Ficam de fora as salas de onde foste expulso e as conversas diretas com bloqueio.
+- `POST /rooms/:id/join` entra numa sala pelo id; já lá estar conta como sucesso e não muda nada.
+- `POST /rooms/:id/leave` sai (`204`); a sala acaba quando sai a última pessoa.
+- `POST /rooms/:id/heartbeat` a cada 15 s com a sala no ecrã; `409 not_in_room` quando o servidor já te tirou, e a app deve sair do SFU.
+- `POST /rooms/:id/lock` e `/unlock`: qualquer pessoa na sala. Uma sala trancada mantém quem já lá está e recusa quem chega.
+- `DELETE /rooms/:id/members/:uid` expulsa alguém: quem abriu a sala, ou um admin ou moderador do grupo, estando lá dentro. Só um admin expulsa quem abriu. A pessoa sai do SFU e não pode voltar a essa sala.
+
+As entradas devolvem `{room, url, sfu_room, token, identity, expires_at}`. `sfu_room` é `hangout-<id da sala>`, nunca a sala de uma chamada; o token vale 5 minutos, envia e recebe e nunca administra. Uma sala leva 8 pessoas.
+
+Cada pessoa está numa sala de cada vez: entrar noutra tira-a da primeira. Quem passa 45 s sem heartbeat é tirado, uma sala sem ninguém acaba, e nenhuma fica aberta mais de 12 horas.
+
+Erros: `404 no_room` (não existe, ou não podes entrar: a mesma resposta, para não confirmar nada), `409 room_locked`, `409 room_full`, `403 kicked`, `403 forbidden`, `409 not_in_room`, `503 rooms_disabled` (sem SFU configurado).
+
+Os membros da conversa recebem por websocket `room.opened`, `room.joined`, `room.left` (com `user_id`, e `kicked: true` numa expulsão), `room.updated` (trancar) e `room.ended` (`room_id`). Todos trazem `chat_id`, e todos menos `room.ended` trazem a `room` como está agora, para a app substituir o que tem. Abrir uma sala não envia push.

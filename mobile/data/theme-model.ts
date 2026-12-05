@@ -226,8 +226,6 @@ export type ThemePack = {
   icons?: ThemeIcons;
   /** Advanced CSS vars (parsed on apply / edit). */
   customCss?: string;
-  /** Last AI prompt used to generate this pack. */
-  aiPrompt?: string;
   isOfficial?: boolean;
   isOwned?: boolean;
   /** Local publish state; publication never implies a server upload. */
@@ -254,7 +252,6 @@ export type CreateThemeInput = {
   layout?: Partial<ThemeLayout>;
   icons?: ThemeIcons;
   customCss?: string;
-  aiPrompt?: string;
   /** Update existing owned pack instead of creating. */
   editId?: string;
   /** Fork source id (becomes forkedFrom). */

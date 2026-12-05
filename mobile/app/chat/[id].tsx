@@ -75,7 +75,6 @@ import { extractGamePayloads, MAX_ROUNDS, type GameMessagePayload } from '@/data
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
 import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
-import { dandaraReply, dandaraSuggestions } from '@/data/dandara';
 import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
@@ -128,9 +127,6 @@ import {
 } from '@/data/api/messages';
 import { displayChatName } from '@/data/chat-identity';
 import {
-  CHATS,
-  DANDARA,
-  MESSAGES,
   type ChatPreview,
   type MediaAttachment,
   type Message,
@@ -224,7 +220,6 @@ const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: 
   { key: 'audio', icon: 'musical-notes', color: '#14B8A6' },
   { key: 'make_sticker', icon: 'happy', color: '#F59E0B' },
   { key: 'games', icon: 'game-controller', color: '#0EA5E9' },
-  { key: 'dandara', icon: 'sparkles', color: '#A855F7' },
   { key: 'location', icon: 'location', color: '#22C55E' },
   { key: 'contact', icon: 'person', color: '#3B82F6' },
   { key: 'poll', icon: 'stats-chart', color: '#F59E0B' },
@@ -425,11 +420,7 @@ useEffect(() => {
 }, []);
 
 
-  // Dandara is a local assistant surface, not a server chat — it is the one
-  // entry that legitimately comes from the bundled fixtures.
-  const isAIChat = id === DANDARA.id;
   const chat = useMemo<ChatPreview | undefined>(() => {
-    if (isAIChat) return CHATS.find((c) => c.id === DANDARA.id);
     if (!apiChatInfo) return undefined;
     return {
       id: apiChatInfo.id,
@@ -448,7 +439,7 @@ useEffect(() => {
       pinned: !!apiChatInfo.pinned_at,
       muted: !!apiChatInfo.muted_until,
     };
-  }, [isAIChat, apiChatInfo]);
+  }, [apiChatInfo]);
   const isGroup = !!chat?.isGroup || apiChatInfo?.type === 'group';
   const group = useGroup(isGroup ? id : undefined);
   const mentionUser = useCurrentUser();
@@ -469,11 +460,8 @@ useEffect(() => {
     const lower = text.toLowerCase();
     return mentionIdentifiers.filter((identifier) => lower.includes(`@${identifier.toLowerCase()}`));
   }, [mentionIdentifiers]);
-  // Only the assistant thread seeds from fixtures; real chats load from the API.
   // From memory when it can be, so the first frame already has the thread.
-  const [messages, setMessages] = useState<Message[]>(() =>
-    id === DANDARA.id ? MESSAGES[DANDARA.id] ?? [] : peekThread(id)?.messages ?? [],
-  );
+  const [messages, setMessages] = useState<Message[]>(() => peekThread(id)?.messages ?? []);
   const [draft, setDraft] = useState('');
   // The card for the first link in the draft (#353), and the link whose card
   // the person dismissed, so it does not come back while they keep typing.
@@ -529,8 +517,7 @@ useEffect(() => {
   const [forwardTargets, setForwardTargets] = useState<Message[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const selectionMode = selectedIds.size > 0;
-  const [dandaraTyping, setDandaraTyping] = useState(false);
-  /** Peer typing from realtime backend (non-AI chats). */
+  /** Peer typing from realtime backend. */
   // What the other person is doing, or null. Two states rather than a
   // boolean: holding the mic and typing look identical from here otherwise,
   // and they mean very different things to whoever is waiting.
@@ -543,7 +530,7 @@ useEffect(() => {
   // Mentions (#374): where the cursor is, and the person whose card is open.
   const [composerCursor, setComposerCursor] = useState<number | null>(null);
   const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
-  const { colors, isDark, chat: themeChrome, layout: themeLayout, metrics } = useTheme();
+  const { colors, isDark, chat: themeChrome, layout: themeLayout } = useTheme();
   const chatPrefs = useChatPrefs(id);
   const chrome = useMemo(() => {
     const wallpaper = chatPrefs.wallpaper;
@@ -572,7 +559,6 @@ useEffect(() => {
   const recordStartRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordPermRef = useRef(false);
-  const dandaraTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<GroupedMessage>>(null);
   // Measured, not assumed — see the header block in the tree below.
   const [headerH, setHeaderHeight] = useState(lastHeaderH);
@@ -606,7 +592,6 @@ useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      if (dandaraTimerRef.current) clearTimeout(dandaraTimerRef.current);
     };
   }, []);
 
@@ -725,10 +710,8 @@ useEffect(() => {
     // that gets written into the cache; the re-run once it lands refetches
     // and repaints the whole thread, which is the reload being complained
     // about.
-    if (!isAIChat) {
-      if (!chatType) return;
-      if (chatType === 'direct' && !apiChatInfo?.peer_user_id) return;
-    }
+    if (!chatType) return;
+    if (chatType === 'direct' && !apiChatInfo?.peer_user_id) return;
 
     Promise.all([listMessages(id, HISTORY_PAGE), loadCachedMessages(id, HISTORY_PAGE * 2).catch(() => [])])
       .then(async ([apiMsgs, cached]) => {
@@ -736,7 +719,7 @@ useEffect(() => {
         // Whatever the server stopped returning goes from disk and screen, or
         // a message deleted while this chat was closed would come back on
         // every open.
-        const stale = isAIChat ? [] : staleCachedIds(cached, apiMsgs, HISTORY_PAGE);
+        const stale = staleCachedIds(cached, apiMsgs, HISTORY_PAGE);
         removeCachedMessages(stale).catch(() => {});
         if (apiMsgs.length === 0) {
           if (stale.length > 0) setMessages((prev) => mergeThread(prev, [], stale));
@@ -833,7 +816,7 @@ useEffect(() => {
     return () => {
       cancelled = true;
     };
-  }, [id, meId, apiChatInfo?.peer_user_id, chatType, isAIChat, mentionsIn]);
+  }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn]);
 
   // Load chat info from the API + ensure E2EE keys are ready.
   useEffect(() => {
@@ -1127,7 +1110,7 @@ useEffect(() => {
 
   // What the next open of this chat starts from.
   useEffect(() => {
-    if (id && id !== DANDARA.id) rememberThread(id, messages, reactionsMap);
+    if (id) rememberThread(id, messages, reactionsMap);
   }, [id, messages, reactionsMap]);
 
   // Keep the latest message (and typing bubble) in view. The thread is inverted,
@@ -1141,7 +1124,7 @@ useEffect(() => {
     }
     const tId = setTimeout(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), 80);
     return () => clearTimeout(tId);
-  }, [messages.length, dandaraTyping, peerTyping, searchMode]);
+  }, [messages.length, peerTyping, searchMode]);
 
   // Android can enforce this with FLAG_SECURE through expo-screen-capture.
   // iOS and web do not provide an equivalent guarantee, so this is best
@@ -1222,9 +1205,9 @@ useEffect(() => {
 
   // The card for the first link in the draft, built on this device (#353).
   // Not in chats that ask before opening links — fetching the page would be
-  // opening it — and not for Dandara or while editing.
+  // opening it — and not while editing.
   const previewLink =
-    !id || isAIChat || editingMsgId || apiChatInfo?.privacy?.links_require_confirmation
+    !id || editingMsgId || apiChatInfo?.privacy?.links_require_confirmation
       ? null
       : firstLink(draft);
   const activePreviewLink = previewLink && previewLink !== dismissedPreviewUrl ? previewLink : null;
@@ -1283,7 +1266,6 @@ useEffect(() => {
   // ── Mentions (#374) ──
   // Who can be mentioned here: the group's members, or the person in a direct chat.
   const mentionables = useMemo<Mentionable[]>(() => {
-    if (isAIChat) return [];
     if (isGroup) {
       return (group?.members ?? []).map((m) => ({
         id: m.id,
@@ -1304,7 +1286,7 @@ useEffect(() => {
         ...(apiChatInfo.peer_is_bot ? { isBot: true } : {}),
       },
     ];
-  }, [isAIChat, isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.avatar_url, apiChatInfo?.peer_is_bot, chat?.name]);
+  }, [isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.avatar_url, apiChatInfo?.peer_is_bot, chat?.name]);
   const typingMention = editingMsgId || typedSlash !== null ? null : activeMention(draft, composerCursor ?? draft.length);
   const mentionMatches = typingMention
     ? matchMentionables(mentionables.filter((p) => p.id !== meId), typingMention.query)
@@ -1375,7 +1357,7 @@ useEffect(() => {
 
   // Broadcast typing while the user is composing.
   useEffect(() => {
-    if (!id || !canCompose || isAIChat) return;
+    if (!id || !canCompose) return;
     const hasText = draft.trim().length > 0;
     if (hasText && !typingSentRef.current) {
       typingSentRef.current = true;
@@ -1392,7 +1374,7 @@ useEffect(() => {
       }
     }, 3000);
     return () => clearTimeout(stop);
-  }, [draft, id, isAIChat, canCompose]);
+  }, [draft, id, canCompose]);
 
   // Apply the group's history settings: hide pre-join messages when history is
   // off, and cap how many of them a new member can see.
@@ -1489,30 +1471,6 @@ useEffect(() => {
     ]);
   };
 
-  const appendDandara = (text: string) => {
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `d${Date.now()}`,
-        text,
-        fromMe: false,
-        timestamp: nowTime(),
-        isAI: true,
-        senderName: DANDARA.name,
-        senderAvatarUri: DANDARA.avatarUri,
-      },
-    ]);
-  };
-
-  const triggerDandara = (prompt: string) => {
-    setDandaraTyping(true);
-    if (dandaraTimerRef.current) clearTimeout(dandaraTimerRef.current);
-    dandaraTimerRef.current = setTimeout(() => {
-      setDandaraTyping(false);
-      appendDandara(dandaraReply(prompt));
-    }, 1400);
-  };
-
   // ── Voice recording ──────────────────────────────────────────────────────
   const resetRecordingValues = () => {
     dragX.value = 0;
@@ -1558,7 +1516,7 @@ useEffect(() => {
     setElapsedSec(0);
     setRecordPhase('recording');
     // The other side sees "recording audio" rather than the typing dots.
-    if (id && !isAIChat) apiSetTyping(id, true, 'recording').catch(() => {});
+    if (id) apiSetTyping(id, true, 'recording').catch(() => {});
     micScale.value = withSpring(1.7, { damping: 12 });
     micHalo.value = withRepeat(withTiming(1, { duration: 1100 }), -1, false);
     stopTimer();
@@ -1581,7 +1539,7 @@ useEffect(() => {
     resetRecordingValues();
     // Cleared on every way out — sent, cancelled or abandoned. A recording
     // indicator that outlives the recording is the failure this guards.
-    if (id && !isAIChat) apiSetTyping(id, false, 'recording').catch(() => {});
+    if (id) apiSetTyping(id, false, 'recording').catch(() => {});
     try {
       await audioRecorder.stop();
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
@@ -1596,7 +1554,7 @@ useEffect(() => {
             ? { id: replyTarget.id, text: replySnippet(replyTarget), fromMe: replyTarget.fromMe, senderName: replyTarget.senderName, icon: replyIcon(replyTarget) }
             : undefined,
         });
-        if (id && !isAIChat) {
+        if (id) {
           try {
             const { object: uploaded, key: voiceKey } = await uploadEncryptedMedia({
               uri,
@@ -1646,7 +1604,7 @@ useEffect(() => {
       setRecordPhase('idle');
     // Cleared on every way out — sent, cancelled or abandoned. A recording
     // indicator that outlives the recording is the failure this guards.
-    if (id && !isAIChat) apiSetTyping(id, false, 'recording').catch(() => {});
+    if (id) apiSetTyping(id, false, 'recording').catch(() => {});
       resetRecordingValues();
     }, 280);
   };
@@ -2159,12 +2117,10 @@ useEffect(() => {
       ...(linkPreview ? { linkPreview } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
-      status: id && !isAIChat ? 'sending' : 'sent',
+      status: id ? 'sending' : 'sent',
     });
     setReplyTarget(null);
-    if (isAIChat || /@dandara/i.test(text)) triggerDandara(text);
-
-    if (id && !isAIChat) {
+    if (id) {
       // Persist first, network after: this is the whole fix for a message
       // that used to vanish if the app closed before the send finished.
       // Direct and group chats are end-to-end encrypted or they do not send.
@@ -2190,7 +2146,7 @@ useEffect(() => {
     setDraft('');
     setDismissedPreviewUrl(null);
     typingSentRef.current = false;
-    if (id && !isAIChat) apiSetTyping(id, false).catch(() => {});
+    if (id) apiSetTyping(id, false).catch(() => {});
   };
 
   /**
@@ -2267,7 +2223,7 @@ useEffect(() => {
     });
     setDraft('');
     setReplyTarget(null);
-    if (!id || isAIChat) return;
+    if (!id) return;
 
     try {
       const mime = asset.mimeType ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg');
@@ -2434,7 +2390,7 @@ useEffect(() => {
     });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
-    if (!id || isAIChat) return;
+    if (!id) return;
     try {
       const { object: uploaded, key: audioKey } = await uploadEncryptedMedia({
         uri: asset.uri,
@@ -2518,7 +2474,7 @@ useEffect(() => {
     setComposeKind(null);
 
     // Documents upload their bytes separately and are sent there.
-    if (!id || isAIChat || attachment.kind === 'document') return;
+    if (!id || attachment.kind === 'document') return;
 
     if (!wireType) return;
     try {
@@ -2539,7 +2495,7 @@ useEffect(() => {
    * data/live-location.ts, which works whether or not this screen is open.
    */
   const shareLive = async (durationMs: number | null) => {
-    if (!id || isAIChat || refuseMessageType('location')) return;
+    if (!id || refuseMessageType('location')) return;
     try {
       const { dto, attachment } = await startLiveShare(id, durationMs);
       setComposeKind(null);
@@ -2576,7 +2532,7 @@ useEffect(() => {
     // url/key are filled in after the upload below.
     sendAttachment({ kind: 'document', name: asset.name, ext, sizeLabel });
     // Also upload + send as document message when online.
-    if (id && !isAIChat && asset.uri) {
+    if (id && asset.uri) {
       try {
         const { object: uploaded, key: docKey } = await uploadEncryptedMedia({
           uri: asset.uri,
@@ -2606,9 +2562,6 @@ useEffect(() => {
       setTimeout(pickForSticker, 300);
     } else if (key === 'document') {
       setTimeout(pickDocument, 300);
-    } else if (key === 'dandara') {
-      setDraft((d) => (/@dandara/i.test(d) ? d : `@Dandara ${d}`));
-      setTimeout(() => composerInputRef.current?.focus(), 320);
     } else {
       setTimeout(() => setComposeKind(key), 280);
     }
@@ -2730,7 +2683,7 @@ useEffect(() => {
       }));
     }
     const peerId = apiChatInfo?.peer_user_id;
-    if (!peerId || !currentUser?.id || isAIChat) return [];
+    if (!peerId || !currentUser?.id) return [];
     // Ordered by id so both phones build the same list — the roulette is
     // derived from the order, and two different orders are two different games.
     return [
@@ -2747,7 +2700,7 @@ useEffect(() => {
         avatarUri: apiChatInfo?.avatar_url ?? undefined,
       },
     ].sort((a, b) => a.id.localeCompare(b.id));
-  }, [isGroup, group, apiChatInfo, currentUser, isAIChat]);
+  }, [isGroup, group, apiChatInfo, currentUser]);
 
   const gamePayloads = useMemo<GameMessagePayload[]>(
     () => extractGamePayloads(messages),
@@ -2995,19 +2948,15 @@ useEffect(() => {
         </View>
       )}
       <View style={[styles.e2eNotice, { backgroundColor: colors.surface }]}>
-        <Ionicons
-          name={isAIChat ? 'sparkles' : 'lock-closed'}
-          size={11}
-          color={colors.textSecondary}
-        />
+        <Ionicons name="lock-closed" size={11} color={colors.textSecondary} />
         <Text style={[styles.e2eNoticeText, { color: colors.textSecondary }]}>
-          {isAIChat ? t('chat.ai_disclaimer') : t('chat.encrypted_notice')}
+          {t('chat.encrypted_notice')}
         </Text>
       </View>
     </View>
   );
   const typingRow =
-    dandaraTyping || (peerTyping && layout.showTypingDots !== false) ? (
+    peerTyping && layout.showTypingDots !== false ? (
       <TypingBubble recording={peerActivity === 'recording'} />
     ) : null;
 
@@ -3242,15 +3191,13 @@ useEffect(() => {
                 </View>
                 <View style={styles.peerStatusRow}>
                   <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {isAIChat
-                      ? t('chat.ai_subtitle')
-                      : isSelf
-                        ? t('chats.saved_messages_hint')
-                        : isGroup
-                          ? t('group.members_count', { count: memberCount })
-                          : chat?.online
-                            ? t('chats.online')
-                            : t('chats.last_seen')}
+                    {isSelf
+                      ? t('chats.saved_messages_hint')
+                      : isGroup
+                        ? t('group.members_count', { count: memberCount })
+                        : chat?.online
+                          ? t('chats.online')
+                          : t('chats.last_seen')}
                   </Text>
                 </View>
               </View>
@@ -3265,7 +3212,7 @@ useEffect(() => {
               >
                 <Ionicons name="search" size={20} color={colors.text} />
               </Pressable>
-              {!isAIChat && canCallByPolicy ? (
+              {canCallByPolicy ? (
                 <Pressable
                   hitSlop={8}
                   style={styles.iconBtn}
@@ -3275,7 +3222,7 @@ useEffect(() => {
                   <Ionicons name="home" size={20} color={colors.text} />
                 </Pressable>
               ) : null}
-              {!isAIChat && canCallByPolicy && isGroup ? (
+              {canCallByPolicy && isGroup ? (
                 <Pressable
                   hitSlop={8}
                   style={styles.iconBtn}
@@ -3549,33 +3496,6 @@ useEffect(() => {
                   </View>
                 ) : null}
               </View>
-            ) : null}
-
-            {/* Dandara suggestion chips — before the first message */}
-            {isAIChat && recordPhase === 'idle' && !messages.some((m) => m.fromMe) ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.suggestRow}
-              >
-                {dandaraSuggestions().map((s) => (
-                  <Pressable
-                    key={s}
-                    onPress={() => submitText(s)}
-                    style={({ pressed }) => [
-                      styles.suggestChip,
-                      { backgroundColor: colors.surface, borderColor: colors.border },
-                      pressed && { opacity: 0.7 },
-                    ]}
-                  >
-                    <Ionicons name="sparkles-outline" size={13} color={colors.primary} />
-                    <Text style={[styles.suggestChipText, { color: colors.text }]} numberOfLines={1}>
-                      {s}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
             ) : null}
 
             {/* Editing bar — mutually exclusive with reply */}
@@ -3880,7 +3800,7 @@ useEffect(() => {
           kind={composeKind}
           onClose={() => setComposeKind(null)}
           onSend={sendAttachment}
-          onShareLive={isAIChat ? undefined : shareLive}
+          onShareLive={shareLive}
         />
       ) : null}
     </SafeAreaView>
@@ -4580,7 +4500,7 @@ function AttachSheet({
   );
 }
 
-// Animated dot for Dandara's typing indicator.
+// Animated dot for the peer typing indicator.
 function TypingDot({ index }: { index: number }) {
   const { colors } = useTheme();
   const v = useSharedValue(0);
@@ -4616,13 +4536,6 @@ function TypingBubble({ recording = false }: { recording?: boolean }) {
         },
       ]}
     >
-      {layout.avatarPosition !== 'hidden' ? (
-        <Image
-          source={{ uri: DANDARA.avatarUri }}
-          style={[styles.senderAvatar, { backgroundColor: colors.surfaceMuted }]}
-          contentFit="cover"
-        />
-      ) : null}
       <View
         style={[
           styles.bubble,
@@ -4697,7 +4610,7 @@ function BubbleBody({
   const hasAttachment = !!msg.attachment;
   const hasText = msg.text.trim().length > 0;
   const mediaOnly = isVisualMedia && !hasText;
-  const showSender = (isGroup || !!msg.isAI) && !mine && msg.isFirstInGroup && !!msg.senderName;
+  const showSender = isGroup && !mine && msg.isFirstInGroup && !!msg.senderName;
   const bodyColor = mine ? chat.textMine || colors.onPrimary : chat.textTheirs || colors.text;
   const mentionCol = mine ? chat.textMine || colors.onPrimary : colors.primary;
   // A bot's components (#325): after its words, before the time.
@@ -4859,12 +4772,11 @@ function BubbleBody({
       {showSender ? (
         <Pressable
           style={styles.senderRow}
-          disabled={!onSenderPress || !msg.senderId || !!msg.isAI}
+          disabled={!onSenderPress || !msg.senderId}
           onPress={() => msg.senderId && onSenderPress?.(msg.senderId)}
           accessibilityRole="button"
           hitSlop={6}
         >
-          {msg.isAI ? <Ionicons name="sparkles" size={11} color={colors.primary} /> : null}
           <Text style={[styles.senderName, { color: colors.primary, flexShrink: 1 }]} numberOfLines={1}>
             {msg.senderName}
           </Text>
@@ -5025,7 +4937,7 @@ function BubbleView({
   const mine = msg.fromMe;
   const isVisualMedia = !!msg.media && msg.media.type !== 'audio';
   const showAvatar =
-    layout.avatarPosition !== 'hidden' && (isGroup || !!msg.isAI) && !mine;
+    layout.avatarPosition !== 'hidden' && isGroup && !mine;
   const bubbleRef = useRef<View>(null);
   const translateX = useSharedValue(0);
 
@@ -6317,7 +6229,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // ── Dandara AI ───────────────────────────────────────────────────────────────
+  // ── Typing indicator ────────────────────────────────────────────────────────
   typingBubble: {
     paddingVertical: 11,
     paddingHorizontal: 14,
@@ -6334,27 +6246,6 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: Radii.pill,
   },
-  suggestRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-  },
-  suggestChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-  },
-  suggestChipText: {
-    ...Typography.caption,
-    fontWeight: '600',
-    maxWidth: 210,
-  },
-
   // ── Delete confirm modal ────────────────────────────────────────────────────
   dimOverlay: {
     flex: 1,
