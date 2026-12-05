@@ -29,7 +29,11 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/build-android.yml'
+  # Only release PRs into main. Feature PRs into dev are covered by the mobile
+  # checks in backend-security.yml; an APK per dev PR spent twenty minutes of
+  # runner time that nobody installed.
   pull_request:
+    branches: [main]
     paths:
       - 'mobile/**'
       - '.github/workflows/build-android.yml'
