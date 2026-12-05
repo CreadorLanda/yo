@@ -63,6 +63,26 @@ func TestSweeperRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A media object referenced by a user's sticker/custom-emoji collection
+	// is durable until that collection entry is removed.
+	libraryAsset := seedMedia(ctx, t, pool, repo, dir, owner)
+	var libraryPack uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO sticker_packs (owner_id, name, is_custom_emojis)
+		VALUES ($1, 'Custom emoji', TRUE) RETURNING id
+	`, owner).Scan(&libraryPack); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO stickers (pack_id, media_id, name, position)
+		VALUES ($1, $2, 'test', 0)
+	`, libraryPack, libraryAsset); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SetExpiry(ctx, libraryAsset, time.Now().Add(-time.Hour), 1); err != nil {
+		t.Fatal(err)
+	}
+
 	sweeper.sweep(ctx)
 
 	cases := []struct {
@@ -74,6 +94,7 @@ func TestSweeperRetention(t *testing.T) {
 		{"past deadline", expired, true},
 		{"all recipients fetched", delivered, true},
 		{"backup enabled", backed, false},
+		{"saved sticker or custom emoji", libraryAsset, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
