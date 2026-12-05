@@ -105,6 +105,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Novo ecrã da Live ao estilo TikTok: vídeo em ecrã inteiro (dividido quando há duas ou mais pessoas a falar), comentários em baixo à esquerda, corações com duplo toque, e as ferramentas de moderação num único botão. Ao terminar, quem anfitria vê o resumo da Live
 - Antes de entrar em direto escolhe-se o título e o público, a partir dos Stories, de um chat, de um grupo ou de um canal
 
+#### Hangout
+- Salas de hangout no servidor (#261): cada conversa ou grupo pode ter uma sala aberta onde as pessoas entram e saem sem tocar a ninguém, com voz e vídeo para todos, até 8 pessoas. Quem está lá dentro tranca e destranca a sala; quem a abriu e os admins do grupo expulsam, e quem foi expulso não volta. Cada pessoa está numa sala de cada vez, quem fecha a app sem sair é tirado ao fim de 45 s, e a sala acaba quando sai o último. A app recebe em tempo real quem entra e sai (o ecrã da sala e a presença chegam na #262 e na #263)
+
 #### Menções
 - Escrever `@` em grupos, conversas directas e canais (posts e comentários) abre a lista de pessoas que se podem mencionar, filtrada à medida que se escreve; escolher uma insere o `@username` (#374)
 - As menções aparecem destacadas e, ao tocar, abrem uma folha com a foto, o nome, o `@username`, o papel e o distintivo de bot, com o botão **Mensagem**. Os admins do grupo ou canal têm lá também as acções sobre essa pessoa: mudar o papel e remover. Nos canais só a equipa e quem comentou são mencionáveis; os seguidores continuam privados
