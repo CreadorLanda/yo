@@ -115,6 +115,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+#### Privacidade
+- Política de privacidade reescrita para a Play Store (#410): responsável e contacto, que dados se recolhem e porquê, quem mais os recebe (FCM, OpenStreetMap, bots), quanto tempo ficam guardados e como apagar a conta
+
 #### Servidor
 - `AUTH_DEV_CODES=true` mostra o código de verificação na app num servidor `prod`, enquanto o envio por SMS ou email não está pago (#406); os builds de teste e de produção passam a usar o novo servidor. Tem de estar desligado antes de haver utilizadores reais
 
