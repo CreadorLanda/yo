@@ -367,6 +367,7 @@ export default {
   },
   chat: {
     jump_to_mention: 'Go to unread mention ({{count}})',
+    nickname_notice: '{{name}} set a personal name for this conversation. It only appears on their device.',
     deleted_user: 'Deleted user',
     recording_audio: 'recording audio…',
     e2ee_blocked_server: 'The server could not set up encryption for this conversation. If this keeps happening the app may be newer than the server.',
@@ -546,6 +547,13 @@ export default {
     section: 'In your notes',
   },
   chat_info: {
+    nickname_notice_failed_title: 'Saved on this device',
+    nickname_notice_failed_body: 'The other person could not be notified. Check your connection and try again later.',
+    nickname_title: 'Personal name',
+    nickname_edit: 'Set personal name',
+    nickname_remove: 'Remove personal name',
+    nickname_hint: 'This name appears only on this device. It does not change the other person’s username or profile.',
+    nickname_placeholder: 'Name for this chat',
     share_history_title: 'Share past messages?',
     share_history_body: 'Choose whether they can read what was said before they joined. This cannot be changed afterwards.',
     share_history_yes: 'Share history',

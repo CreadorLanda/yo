@@ -253,6 +253,7 @@ export type Message = {
    */
   systemEvent?:
     | { kind: 'joined' }
+    | { kind: 'nickname'; actorId: string }
     | { kind: 'disappearing'; seconds: number; actorId: string }
     | {
         kind: 'group';

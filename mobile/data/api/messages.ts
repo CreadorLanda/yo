@@ -186,6 +186,11 @@ export function setDisappearing(chatId: string, seconds: number) {
   });
 }
 
+/** Notify both participants that a device-local nickname was changed. */
+export function notifyNicknameChanged(chatId: string) {
+  return api.post<void>(`/api/chats/${chatId}/nickname-notice`, {});
+}
+
 export function clearChatHistory(chatId: string) {
   return api.post<void>(`/api/chats/${chatId}/clear`, {});
 }
