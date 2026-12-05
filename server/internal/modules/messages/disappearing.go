@@ -127,34 +127,6 @@ func (s *Service) SetDisappearing(ctx context.Context, chatID, userID uuid.UUID,
 	return nil
 }
 
-// NotifyNicknameChanged writes a notice without storing the nickname itself.
-// Nicknames belong to one device, so the other participant only learns that
-// a local label was changed; their username and profile remain untouched.
-func (s *Service) NotifyNicknameChanged(ctx context.Context, chatID, userID uuid.UUID) error {
-	if err := s.requireParticipant(ctx, chatID, userID); err != nil {
-		return err
-	}
-	chat, err := s.repo.ChatForUser(ctx, chatID, userID)
-	if err != nil {
-		return err
-	}
-	if chat.Type != ChatDirect {
-		return ErrInvalidMessageType
-	}
-	notice := "nickname:" + userID.String()
-	id, err := s.repo.InsertMessage(ctx, chatID, userID, notice, MsgSystem, nil, nil, Origin{}, nil)
-	if err != nil {
-		return err
-	}
-	msg, err := s.getMessage(ctx, chatID, id)
-	if err != nil {
-		return err
-	}
-	s.broadcast(ctx, chatID, "message.new", msg)
-	s.notifyOffline(ctx, chatID, userID, msg)
-	return nil
-}
-
 // SweepExpired is the periodic cleanup. Returns how many rows went.
 func (s *Service) SweepExpired(ctx context.Context) (int64, error) {
 	return s.repo.SweepExpired(ctx)
