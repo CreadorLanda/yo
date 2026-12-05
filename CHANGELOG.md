@@ -113,6 +113,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### ✏️ Changed (Alterado)
 
 #### Conversas
+- Removidos o chat local da Dandara, o atalho `@Dandara` e o gerador heurístico de temas enquanto as funcionalidades de IA estão adiadas; conversas e temas personalizados continuam disponíveis (#212; IA futura em #18 e #125)
 - Limpeza do "hangout" (#265): remove-se a rota morta `hangout/[id]` e todas as strings da antiga sala simulada (chaves i18n por usar); a entrada "Abrir hangout" nas informações da conversa passa a "Chamada de voz", sem subtítulo a prometer vídeo ou jogos; as chaves de Live e de jogo movem-se para os seus namespaces (`live.*`, `game.*`, `call.*`)
 - Eventos de entrada, saída e remoção em grupos mostram os nomes corretos e atualizam a conversa em tempo real; o aviso de membros bloqueados só aparece quando há alguém bloqueado
 - O cabeçalho da conversa, o de pesquisa e o de seleção deixam de ficar por baixo da barra de estado, e ficam à mesma altura do título das outras páginas

@@ -41,7 +41,6 @@ import {
   bubbleRadii,
   createThemePack,
   forkTheme,
-  generateThemeFromAiPrompt,
   getPackById,
   parseThemeCss,
   type BubbleShape,
@@ -78,8 +77,7 @@ type EditorTab =
   | 'positions'
   | 'icons'
   | 'effects'
-  | 'css'
-  | 'ai';
+  | 'css';
 
 export default function ThemeCreatorScreen() {
   const { colors, isDark } = useTheme();
@@ -108,8 +106,6 @@ export default function ThemeCreatorScreen() {
   const [customCss, setCustomCss] = useState(CSS_THEME_TEMPLATE);
   const [cssHistory, setCssHistory] = useState<string[]>([]);
   const [cssFuture, setCssFuture] = useState<string[]>([]);
-  const [aiPrompt, setAiPrompt] = useState('');
-  const [aiBusy, setAiBusy] = useState(false);
 
   useEffect(() => {
     if (!source) return;
@@ -127,7 +123,6 @@ export default function ThemeCreatorScreen() {
     setChat({ ...ch });
     setIcons({ ...(source.icons ?? {}) });
     if (source.customCss) setCustomCss(source.customCss);
-    if (source.aiPrompt) setAiPrompt(source.aiPrompt);
     if (forking) setName(`${source.name} (edit)`.slice(0, 40));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [source?.id]);
@@ -222,32 +217,6 @@ export default function ThemeCreatorScreen() {
     setChat((p) => ({ ...p, wallpaperImage: '' }));
   };
 
-  const runAi = () => {
-    if (aiPrompt.trim().length < 3) {
-      appAlert(t('themes.ai_title'), t('themes.ai_need_prompt'));
-      return;
-    }
-    setAiBusy(true);
-    // Tiny delay so the button feels intentional
-    setTimeout(() => {
-      const draft = generateThemeFromAiPrompt(aiPrompt);
-      setName(draft.name);
-      setDescription(draft.description);
-      setCategory(draft.category);
-      setPrimary(draft.primary);
-      setBackground(draft.background);
-      setSurface(draft.surface);
-      setText(draft.text);
-      setDesignMode(draft.mode);
-      setChat((prev) => ({ ...prev, ...draft.chat }));
-      setLayout((prev) => ({ ...prev, ...draft.layout }));
-      setCustomCss(draft.customCss);
-      setAiBusy(false);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setTab('colors');
-    }, 420);
-  };
-
   const save = () => {
     if (!cssValidation.valid) {
       appAlert(t('themes.css_lead'), cssValidation.errors.map((error) => `L${error.line}: ${error.message}`).join('\n'));
@@ -291,7 +260,6 @@ export default function ThemeCreatorScreen() {
       layout,
       icons,
       customCss,
-      aiPrompt: aiPrompt || undefined,
       editId,
       forkFromId: editId ? undefined : forkFromId,
     });
@@ -306,7 +274,6 @@ export default function ThemeCreatorScreen() {
     { id: 'icons', label: t('themes.tab_icons'), icon: 'apps' },
     { id: 'effects', label: t('themes.tab_effects'), icon: 'sparkles' },
     { id: 'css', label: t('themes.tab_css'), icon: 'code-slash' },
-    { id: 'ai', label: t('themes.tab_ai'), icon: 'hardware-chip' },
   ];
 
   return (
@@ -1023,71 +990,18 @@ export default function ThemeCreatorScreen() {
           </>
         ) : null}
 
-        {tab === 'ai' ? (
-          <>
-            <Text style={[styles.sectionLead, { color: colors.textSecondary }]}>
-              {t('themes.ai_lead')}
-            </Text>
-            <TextInput
-              value={aiPrompt}
-              onChangeText={setAiPrompt}
-              multiline
-              placeholder={t('themes.ai_placeholder')}
-              placeholderTextColor={colors.textMuted}
-              style={[
-                styles.aiInput,
-                {
-                  color: colors.text,
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.border,
-                },
-              ]}
-            />
-            <View style={styles.chipWrap}>
-              {[
-                t('themes.ai_ex1'),
-                t('themes.ai_ex2'),
-                t('themes.ai_ex3'),
-                t('themes.ai_ex4'),
-              ].map((ex) => (
-                <Pressable
-                  key={ex}
-                  onPress={() => setAiPrompt(ex)}
-                  style={[styles.chip, { backgroundColor: colors.surfaceMuted }]}
-                >
-                  <Text style={{ ...Typography.caption, fontWeight: '600', color: colors.textSecondary }}>
-                    {ex}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Pressable
-              onPress={runAi}
-              disabled={aiBusy}
-              style={[styles.bottomCta, { backgroundColor: colors.primary, opacity: aiBusy ? 0.7 : 1 }]}
-            >
-              <Ionicons name="sparkles" size={18} color={colors.onPrimary} />
-              <Text style={[styles.bottomCtaText, { color: colors.onPrimary }]}>
-                {aiBusy ? t('themes.ai_generating') : t('themes.ai_generate')}
-              </Text>
-            </Pressable>
-          </>
-        ) : null}
-
-        {tab !== 'ai' ? (
-          <Pressable
-            onPress={save}
-            style={[
-              styles.bottomCta,
-              { backgroundColor: canSave ? colors.primary : colors.surfaceMuted },
-            ]}
-          >
-            <Ionicons name="sparkles" size={18} color={canSave ? colors.onPrimary : colors.textMuted} />
-            <Text style={[styles.bottomCtaText, { color: canSave ? colors.onPrimary : colors.textMuted }]}>
-              {t('themes.save_apply')}
-            </Text>
-          </Pressable>
-        ) : null}
+        <Pressable
+          onPress={save}
+          style={[
+            styles.bottomCta,
+            { backgroundColor: canSave ? colors.primary : colors.surfaceMuted },
+          ]}
+        >
+          <Ionicons name="sparkles" size={18} color={canSave ? colors.onPrimary : colors.textMuted} />
+          <Text style={[styles.bottomCtaText, { color: canSave ? colors.onPrimary : colors.textMuted }]}>
+            {t('themes.save_apply')}
+          </Text>
+        </Pressable>
       </ScrollView>
     </SafeAreaView>
   );
@@ -1498,15 +1412,6 @@ const styles = StyleSheet.create({
   cssHint: { ...Typography.caption, lineHeight: 18, marginTop: -8 },
   cssActions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   cssValidation: { ...Typography.caption, lineHeight: 18 },
-  aiInput: {
-    ...Typography.body,
-    minHeight: 110,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    padding: Spacing.md + 2,
-    textAlignVertical: 'top',
-    lineHeight: 22,
-  },
   secondaryBtn: {
     flexDirection: 'row',
     alignItems: 'center',

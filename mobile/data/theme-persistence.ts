@@ -144,7 +144,6 @@ export function hydratePack(
       typeof p.customCss === 'string' && parseThemeCss(p.customCss).valid
         ? p.customCss
         : undefined,
-    aiPrompt: typeof p.aiPrompt === 'string' ? p.aiPrompt : undefined,
     icons: sanitizeAgainst(p.icons, defaults.icons),
     isOwned: true,
     isPublished: p.isPublished === true,
