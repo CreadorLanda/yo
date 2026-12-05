@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Dimensions,
   FlatList,
@@ -25,6 +25,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { formatCount } from '@/components/ui/follow-button';
 import { ReactionTray } from '@/components/ui/reaction-tray';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { Palette, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -32,9 +33,18 @@ import { appAlert, appPrompt } from '@/data/dialog-store';
 import {
   deleteChannelPost,
   editChannelPost,
+  listChannelMembers,
+  removeChannelMember,
+  setChannelMemberRole,
   setCommentReactions,
   type ChannelPostDTO,
 } from '@/data/api/channels';
+import { MemberSheet } from '@/components/mentions/member-sheet';
+import { MentionPopover } from '@/components/mentions/mention-popover';
+import { MentionText } from '@/components/mentions/mention-text';
+import { memberActions, type MemberAction } from '@/data/member-actions';
+import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
+
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { connectRealtime, createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
 import { displayChatName } from '@/data/chat-identity';
@@ -82,6 +92,11 @@ import { refreshRunningLives, useRunningLives } from '@/data/live-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import * as ImagePicker from 'expo-image-picker';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { isLiquidLayout } from '@/data/theme-model';
+
+/** Who can be mentioned in this channel, and what a tap on a mention does (#374). */
+const MentionContext = createContext<{ usernames: string[]; onPress?: (username: string) => void }>({ usernames: [] });
 
 const QUICK_REACTIONS = ['❤️', '😂', '😮', '😢', '😡', '👍'];
 const COMMENT_EMOJIS = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'];
@@ -108,7 +123,7 @@ export default function ChannelScreen() {
     search?: string;
   }>();
   const channel = useChannel(id);
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, layout, card } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
   const followId = channel?.id ?? id ?? '';
@@ -650,16 +665,110 @@ export default function ChannelScreen() {
     setTimeout(() => commentInputRef.current?.focus(), 80);
   };
 
+  // ── Mentions (#374) ──
+  const [channelMembers, setChannelMembers] = useState<Mentionable[]>([]);
+  const [commentCursor, setCommentCursor] = useState<number | null>(null);
+  const [postCursor, setPostCursor] = useState<number | null>(null);
+  const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
+  const channelId = channel?.id;
+  useEffect(() => {
+    if (!channelId) return;
+    let live = true;
+    listChannelMembers(channelId)
+      .then((list) => {
+        if (!live) return;
+        setChannelMembers(
+          list.map((m) => ({
+            id: m.user_id,
+            name: m.display_name || m.username,
+            username: m.username.replace(/^@/, ''),
+            avatarUri: m.avatar_uri,
+            role: m.role,
+          })),
+        );
+      })
+      // Someone who only follows may not list members: mentions just stay plain.
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [channelId]);
+  // The channel's team, plus whoever commented on the open post: followers
+  // are not members, but someone who commented can be answered by name.
+  const mentionPeople = useMemo(() => {
+    const byId = new Map(channelMembers.map((m) => [m.id, m]));
+    const walk = (list: ChannelComment[]) => {
+      for (const c of list) {
+        if (c.authorId && c.authorUsername && !byId.has(c.authorId)) {
+          byId.set(c.authorId, { id: c.authorId, name: c.authorName || c.authorUsername, username: c.authorUsername });
+        }
+        walk(c.replies ?? []);
+      }
+    };
+    walk(commentPost?.comments ?? []);
+    return [...byId.values()];
+  }, [channelMembers, commentPost?.comments]);
+  const mentionCandidates = mentionPeople.filter((m) => m.id !== meId);
+  const commentMention = activeMention(commentDraft, commentCursor ?? commentDraft.length);
+  const commentMatches = commentMention ? matchMentionables(mentionCandidates, commentMention.query) : [];  const postMention = activeMention(postDraft, postCursor ?? postDraft.length);
+  const postMatches = postMention ? matchMentionables(mentionCandidates, postMention.query) : [];
+  const mentionCtx = useMemo(
+    () => ({
+      usernames: mentionPeople.map((m) => m.username),
+      onPress: (username: string) => {
+        const person = mentionPeople.find((m) => m.username.toLowerCase() === username.toLowerCase());
+        if (person) setSheetPerson(person);
+      },
+    }),
+    [mentionPeople],
+  );
+  const myChannelRole = channelMembers.find((m) => m.id === meId)?.role ?? (channel?.role === 'none' ? undefined : channel?.role);
+  const sheetActions: MemberAction[] = sheetPerson
+    ? memberActions({ kind: 'channel', myRole: myChannelRole, myId: meId, target: sheetPerson })
+    : [];
+  const runMemberAction = (action: MemberAction) => {
+    const person = sheetPerson;
+    if (!person || !channelId) return;
+    setSheetPerson(null);
+    const failed = () => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    const reload = () =>
+      listChannelMembers(channelId)
+        .then((list) => setChannelMembers(list.map((m) => ({ id: m.user_id, name: m.display_name || m.username, username: m.username.replace(/^@/, ''), avatarUri: m.avatar_uri, role: m.role }))))
+        .catch(() => {});
+    if (action === 'remove') {
+      appAlert(t('mentions.remove_title', { name: person.name }), t('mentions.remove_body'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        { text: t('mentions.action_remove'), style: 'destructive', onPress: () => void removeChannelMember(channelId, person.id).then(reload).catch(failed) },
+      ]);
+      return;
+    }
+    const role = action === 'make_admin' ? 'admin' : action === 'make_publisher' ? 'publisher' : 'member';
+    void setChannelMemberRole(channelId, person.id, role).then(reload).catch(failed);
+  };
+  const messagePerson = (person: Mentionable) => {
+    setSheetPerson(null);
+    createChat(person.id)
+      .then((res) => {
+        // The new chat has to be in the store first, or it opens titled "Chat".
+        upsertChat(res.chat);
+        router.push(`/chat/${res.chat_id}`);
+      })
+      .catch(() => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')));
+  };
+
   if (!channel) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <Text style={[styles.fallback, { color: colors.text }]}>{t('channel.not_found')}</Text>
       </SafeAreaView>
     );
   }
 
   return (
+    <MentionContext.Provider value={mentionCtx}>
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       {/* Header */}
@@ -667,7 +776,8 @@ export default function ChannelScreen() {
         style={[
           styles.header,
           {
-            backgroundColor: isDark ? colors.surface : colors.surface,
+            // Under Liquid the flow runs behind the header, as on every other screen.
+            backgroundColor: isLiquidLayout(layout) ? 'transparent' : colors.surface,
             borderBottomColor: colors.divider,
           },
         ]}
@@ -870,7 +980,7 @@ export default function ChannelScreen() {
             </Pressable>
 
             {/* Stats strip */}
-            <View style={[styles.statsStrip, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+            <View style={[styles.statsStrip, { backgroundColor: card, borderColor: colors.border }]}>
               <View style={styles.statCell}>
                 <Text style={[styles.statValue, { color: colors.text }]}>{posts.length}</Text>
                 <Text style={[styles.statLabel, { color: colors.textSecondary }]}>
@@ -954,12 +1064,12 @@ export default function ChannelScreen() {
               style={[
                 styles.postComposerSheet,
                 {
-                  backgroundColor: colors.surfaceElevated,
                   borderColor: colors.border,
                   paddingBottom: Math.max(insets.bottom, Spacing.md),
                 },
               ]}
             >
+              <SheetGlass color={colors.surfaceElevated} />
               <View style={styles.postComposerHeader}>
                 <Text style={[styles.postComposerTitle, { color: colors.text }]}>
                   {t('channel_create.new_post')}
@@ -1039,9 +1149,19 @@ export default function ChannelScreen() {
                 </Pressable>
               ) : null}
 
+              {postMention && postMatches.length ? (
+                <MentionPopover
+                  people={postMatches}
+                  onPick={(p) => {
+                    setPostDraft(insertMention(postDraft, postMention, p.username));
+                    setPostCursor(null);
+                  }}
+                />
+              ) : null}
               <TextInput
                 value={postDraft}
                 onChangeText={setPostDraft}
+                onSelectionChange={(e) => setPostCursor(e.nativeEvent.selection.end)}
                 placeholder={
                   postKind === 'game'
                     ? t('channel_post.game_caption')
@@ -1217,13 +1337,13 @@ export default function ChannelScreen() {
               style={[
                 styles.commentSheet,
                 {
-                  backgroundColor: isDark ? '#12141A' : colors.surfaceElevated,
-                  borderColor: isDark ? 'rgba(255,255,255,0.08)' : colors.border,
+                  borderColor: colors.border,
                   // Cap height so the sheet sits on the bottom edge; keyboard pushes it up.
                   maxHeight: screenHeight * (commentFocused ? 0.92 : 0.78),
                 },
               ]}
             >
+              <SheetGlass color={colors.surfaceElevated} />
               <View style={styles.dragHandle}>
                 <View style={[styles.dragHandleBar, { backgroundColor: colors.border }]} />
               </View>
@@ -1317,7 +1437,8 @@ export default function ChannelScreen() {
                 style={[
                   styles.composerDock,
                   {
-                    backgroundColor: isDark ? '#0E1016' : colors.surface,
+                    // Inside the sheet's glass under Liquid; its own surface otherwise.
+                    backgroundColor: isLiquidLayout(layout) ? 'transparent' : colors.surface,
                     borderTopColor: colors.divider,
                     paddingBottom: commentFocused
                       ? Spacing.sm
@@ -1444,6 +1565,16 @@ export default function ChannelScreen() {
                   </View>
                 ) : null}
 
+                {commentMention && commentMatches.length ? (
+                  <MentionPopover
+                    people={commentMatches}
+                    onPick={(p) => {
+                      setCommentDraft(insertMention(commentDraft, commentMention, p.username));
+                      setCommentCursor(null);
+                    }}
+                  />
+                ) : null}
+
                 <View style={styles.composer}>
                   <Pressable
                     onPress={() => {
@@ -1480,6 +1611,7 @@ export default function ChannelScreen() {
                       ref={commentInputRef}
                       value={commentDraft}
                       onChangeText={setCommentDraft}
+                      onSelectionChange={(e) => setCommentCursor(e.nativeEvent.selection.end)}
                       onFocus={() => setCommentFocused(true)}
                       onBlur={() => setCommentFocused(false)}
                       placeholder={t('channel.comment_placeholder')}
@@ -1527,7 +1659,8 @@ export default function ChannelScreen() {
       >
         <View style={styles.dimOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowNotifPrompt(false)} />
-          <View style={[styles.promptCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.promptCard, { borderColor: colors.border }]}>
+            <SheetGlass color={colors.surface} />
             <View style={[styles.promptIcon, { backgroundColor: colors.surfaceMuted }]}>
               <Ionicons name="notifications-outline" size={20} color={colors.primary} />
             </View>
@@ -1568,7 +1701,8 @@ export default function ChannelScreen() {
       >
         <View style={styles.bottomOverlay}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowMoreMenu(false)} />
-          <View style={[styles.moreMenu, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.moreMenu, { borderColor: colors.border }]}>
+            <SheetGlass color={colors.surface} />
             {isFollowing ? (
               <Pressable
                 onPress={handleUnfollow}
@@ -1597,7 +1731,8 @@ export default function ChannelScreen() {
       >
         <View style={[styles.infoOverlay, { paddingBottom: insets.bottom + Spacing.sm }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowInfo(false)} />
-          <View style={[styles.infoSheet, { backgroundColor: colors.surfaceElevated, borderColor: colors.border }]}>
+          <View style={[styles.infoSheet, { borderColor: colors.border }]}>
+            <SheetGlass color={colors.surfaceElevated} />
             <View style={styles.infoHeader}>
               <Text style={[styles.infoTitle, { color: colors.text }]}>{t('channel.info_title')}</Text>
               <Pressable onPress={() => setShowInfo(false)} hitSlop={10}>
@@ -1709,7 +1844,17 @@ export default function ChannelScreen() {
           }}
         />
       ) : null}
+
+      <MemberSheet
+        person={sheetPerson}
+        isMe={!!sheetPerson && sheetPerson.id === meId}
+        actions={sheetActions}
+        onMessage={sheetPerson ? () => messagePerson(sheetPerson) : undefined}
+        onAction={runMemberAction}
+        onClose={() => setSheetPerson(null)}
+      />
     </SafeAreaView>
+    </MentionContext.Provider>
   );
 }
 
@@ -1732,7 +1877,8 @@ function Post({
   /** Absent when the viewer may not edit or delete this post. */
   onManage?: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, card, layout } = useTheme();
+  const mentions = useContext(MentionContext);
   const reactions = post.reactions ?? [];
   const commentCount = post.comments?.length ?? 0;
   const kind = post.type ?? (post.mediaUri ? 'image' : 'text');
@@ -1751,10 +1897,12 @@ function Post({
       style={({ pressed }) => [
         styles.postCard,
         {
-          backgroundColor: colors.surface,
+          backgroundColor: card,
           borderColor: colors.border,
           shadowColor: '#0B1020',
         },
+        // Android draws elevation through a see-through card as a dark band.
+        isLiquidLayout(layout) && { elevation: 0, shadowOpacity: 0 },
         pressed && { opacity: 0.94, transform: [{ scale: 0.995 }] },
       ]}
     >
@@ -1804,7 +1952,7 @@ function Post({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.specialTitle, { color: colors.text }]}>
-              {t('channel_post.kind_game')} · {t('hangout.game_tod')}
+              {t('channel_post.kind_game')} · {t('game.tod')}
             </Text>
             <Text style={[styles.specialHint, { color: colors.textSecondary }]}>
               {post.gamePayload ? t('channel_post.tap_join') : t('game.channels_unsupported')}
@@ -1850,7 +1998,7 @@ function Post({
               {liveNow ? (
                 <View style={styles.liveMini}>
                   <View style={styles.liveMiniDot} />
-                  <Text style={styles.liveMiniText}>{t('hangout.live')}</Text>
+                  <Text style={styles.liveMiniText}>{t('live.badge')}</Text>
                 </View>
               ) : null}
               <Text style={[styles.specialTitle, { color: colors.text }]}>
@@ -1875,7 +2023,13 @@ function Post({
       ) : null}
 
       <View style={styles.postBody}>
-        <Text style={[styles.postText, { color: colors.text }]}>{post.text}</Text>
+        <MentionText
+          text={post.text}
+          usernames={mentions.usernames}
+          onMentionPress={mentions.onPress}
+          mentionColor={colors.primary}
+          style={[styles.postText, { color: colors.text }]}
+        />
 
         {reactions.length > 0 ? (
           <View style={styles.reactionRow}>
@@ -1948,6 +2102,7 @@ function CommentRow({
   onToggleReplies?: (id: string) => void;
 }) {
   const { colors } = useTheme();
+  const mentions = useContext(MentionContext);
   const isAnon = comment.anonymous;
   const author = isAnon ? t('channel.anonymous') : comment.authorName || t('channel.anonymous');
   const initial = isAnon ? '?' : author.charAt(0).toUpperCase();
@@ -2031,9 +2186,14 @@ function CommentRow({
               </View>
             ) : null}
           </View>
-          <Text style={[styles.commentContent, { color: colors.text }]} numberOfLines={8}>
-            {comment.text}
-          </Text>
+          <MentionText
+            text={comment.text}
+            usernames={mentions.usernames}
+            onMentionPress={mentions.onPress}
+            mentionColor={colors.primary}
+            style={[styles.commentContent, { color: colors.text }]}
+            numberOfLines={8}
+          />
         </View>
 
         <View style={styles.commentMeta}>
@@ -2386,6 +2546,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     padding: Spacing.lg,
     gap: Spacing.md,
+    overflow: 'hidden',
   },
   postComposerHeader: {
     flexDirection: 'row',
@@ -2700,6 +2861,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Spacing.sm,
     width: '100%',
+    overflow: 'hidden',
   },
   promptIcon: {
     width: 52,
@@ -2753,6 +2915,7 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.lg,
     maxHeight: '85%',
+    overflow: 'hidden',
   },
   infoHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   infoTitle: { ...Typography.h3 },

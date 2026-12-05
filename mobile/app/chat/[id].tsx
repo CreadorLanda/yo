@@ -28,6 +28,7 @@ import {
   View,
   type StyleProp,
   type TextStyle,
+  type ViewToken,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -51,7 +52,9 @@ import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/c
 import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
 import { Avatar } from '@/components/ui/avatar';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
+import { isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { ApiError } from '@/data/api/client';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
@@ -71,9 +74,8 @@ import {
 import { extractGamePayloads, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { Radii, Spacing, Typography } from '@/constants/theme';
-import { dandaraReply, dandaraSuggestions } from '@/data/dandara';
-import { getCachedChat, markChatRead, refreshChats, useChat } from '@/data/chat-store';
+import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
 import { removeSticker, saveSticker } from '@/data/api/stickers';
@@ -103,6 +105,7 @@ import {
   addReaction,
   blockChat,
   connectRealtime,
+  createChat,
   deleteMessage as apiDeleteMessage,
   editMessage as apiEditMessage,
   listMessages,
@@ -124,9 +127,6 @@ import {
 } from '@/data/api/messages';
 import { displayChatName } from '@/data/chat-identity';
 import {
-  CHATS,
-  DANDARA,
-  MESSAGES,
   type ChatPreview,
   type MediaAttachment,
   type Message,
@@ -165,14 +165,20 @@ import {
   ensureKeysPublished,
   ensurePeerIdentityCurrent,
   groupEpoch,
+  invalidateGroupEpoch,
   isGroupEnvelope,
   syncGroupKeys,
 } from '@/data/crypto';
+import { MemberSheet } from '@/components/mentions/member-sheet';
+import { MentionPopover } from '@/components/mentions/mention-popover';
+import { memberActions, type MemberAction } from '@/data/member-actions';
+import { activeMention, insertMention, matchMentionables, mentionsMe, type Mentionable } from '@/data/mentions';
+import { clearMentions } from '@/data/mention-store';
 import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { setOpenChat } from '@/data/notification-builder';
 import { describeE2EEBlocked, reportE2EEBlocked } from '@/data/e2ee-blocked';
-import { getGroup, type GroupMemberDTO } from '@/data/api/groups';
+import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
 import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-prefs';
 import { canOpenChat } from '@/data/chat-lock-policy';
 import { unlockWithCode, useRevealedChats } from '@/data/chat-lock';
@@ -214,7 +220,6 @@ const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: 
   { key: 'audio', icon: 'musical-notes', color: '#14B8A6' },
   { key: 'make_sticker', icon: 'happy', color: '#F59E0B' },
   { key: 'games', icon: 'game-controller', color: '#0EA5E9' },
-  { key: 'dandara', icon: 'sparkles', color: '#A855F7' },
   { key: 'location', icon: 'location', color: '#22C55E' },
   { key: 'contact', icon: 'person', color: '#3B82F6' },
   { key: 'poll', icon: 'stats-chart', color: '#F59E0B' },
@@ -415,11 +420,7 @@ useEffect(() => {
 }, []);
 
 
-  // Dandara is a local assistant surface, not a server chat — it is the one
-  // entry that legitimately comes from the bundled fixtures.
-  const isAIChat = id === DANDARA.id;
   const chat = useMemo<ChatPreview | undefined>(() => {
-    if (isAIChat) return CHATS.find((c) => c.id === DANDARA.id);
     if (!apiChatInfo) return undefined;
     return {
       id: apiChatInfo.id,
@@ -438,26 +439,29 @@ useEffect(() => {
       pinned: !!apiChatInfo.pinned_at,
       muted: !!apiChatInfo.muted_until,
     };
-  }, [isAIChat, apiChatInfo]);
+  }, [apiChatInfo]);
   const isGroup = !!chat?.isGroup || apiChatInfo?.type === 'group';
   const group = useGroup(isGroup ? id : undefined);
+  const mentionUser = useCurrentUser();
   const mentionIdentifiers = useMemo(() => {
-    if (!isGroup) return [];
+    // A direct chat has two people to mention (#374).
+    if (!isGroup) {
+      return [apiChatInfo?.peer_username, mentionUser?.username]
+        .map((u) => (u ?? '').replace(/^@/, ''))
+        .filter(Boolean);
+    }
     return [
       'admins',
       'moderators',
       ...(group?.members ?? []).map((member) => member.username.replace(/^@/, '')).filter(Boolean),
     ];
-  }, [isGroup, group?.members]);
+  }, [isGroup, group?.members, apiChatInfo?.peer_username, mentionUser?.username]);
   const mentionsIn = useCallback((text: string) => {
     const lower = text.toLowerCase();
     return mentionIdentifiers.filter((identifier) => lower.includes(`@${identifier.toLowerCase()}`));
   }, [mentionIdentifiers]);
-  // Only the assistant thread seeds from fixtures; real chats load from the API.
   // From memory when it can be, so the first frame already has the thread.
-  const [messages, setMessages] = useState<Message[]>(() =>
-    id === DANDARA.id ? MESSAGES[DANDARA.id] ?? [] : peekThread(id)?.messages ?? [],
-  );
+  const [messages, setMessages] = useState<Message[]>(() => peekThread(id)?.messages ?? []);
   const [draft, setDraft] = useState('');
   // The card for the first link in the draft (#353), and the link whose card
   // the person dismissed, so it does not come back while they keep typing.
@@ -513,8 +517,7 @@ useEffect(() => {
   const [forwardTargets, setForwardTargets] = useState<Message[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const selectionMode = selectedIds.size > 0;
-  const [dandaraTyping, setDandaraTyping] = useState(false);
-  /** Peer typing from realtime backend (non-AI chats). */
+  /** Peer typing from realtime backend. */
   // What the other person is doing, or null. Two states rather than a
   // boolean: holding the mic and typing look identical from here otherwise,
   // and they mean very different things to whoever is waiting.
@@ -524,7 +527,10 @@ useEffect(() => {
   const typingSentRef = useRef(false);
   const currentUser = useCurrentUser();
   const meId = currentUser?.id;
-  const { colors, isDark, chat: themeChrome, layout: themeLayout, metrics } = useTheme();
+  // Mentions (#374): where the cursor is, and the person whose card is open.
+  const [composerCursor, setComposerCursor] = useState<number | null>(null);
+  const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
+  const { colors, isDark, chat: themeChrome, layout: themeLayout } = useTheme();
   const chatPrefs = useChatPrefs(id);
   const chrome = useMemo(() => {
     const wallpaper = chatPrefs.wallpaper;
@@ -553,7 +559,6 @@ useEffect(() => {
   const recordStartRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordPermRef = useRef(false);
-  const dandaraTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const listRef = useRef<FlatList<GroupedMessage>>(null);
   // Measured, not assumed — see the header block in the tree below.
   const [headerH, setHeaderHeight] = useState(lastHeaderH);
@@ -587,7 +592,6 @@ useEffect(() => {
     setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
-      if (dandaraTimerRef.current) clearTimeout(dandaraTimerRef.current);
     };
   }, []);
 
@@ -706,10 +710,8 @@ useEffect(() => {
     // that gets written into the cache; the re-run once it lands refetches
     // and repaints the whole thread, which is the reload being complained
     // about.
-    if (!isAIChat) {
-      if (!chatType) return;
-      if (chatType === 'direct' && !apiChatInfo?.peer_user_id) return;
-    }
+    if (!chatType) return;
+    if (chatType === 'direct' && !apiChatInfo?.peer_user_id) return;
 
     Promise.all([listMessages(id, HISTORY_PAGE), loadCachedMessages(id, HISTORY_PAGE * 2).catch(() => [])])
       .then(async ([apiMsgs, cached]) => {
@@ -717,7 +719,7 @@ useEffect(() => {
         // Whatever the server stopped returning goes from disk and screen, or
         // a message deleted while this chat was closed would come back on
         // every open.
-        const stale = isAIChat ? [] : staleCachedIds(cached, apiMsgs, HISTORY_PAGE);
+        const stale = staleCachedIds(cached, apiMsgs, HISTORY_PAGE);
         removeCachedMessages(stale).catch(() => {});
         if (apiMsgs.length === 0) {
           if (stale.length > 0) setMessages((prev) => mergeThread(prev, [], stale));
@@ -814,7 +816,7 @@ useEffect(() => {
     return () => {
       cancelled = true;
     };
-  }, [id, meId, apiChatInfo?.peer_user_id, chatType, isAIChat, mentionsIn]);
+  }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn]);
 
   // Load chat info from the API + ensure E2EE keys are ready.
   useEffect(() => {
@@ -827,6 +829,9 @@ useEffect(() => {
     // The store owns the chat list; opening a chat also clears its badge.
     void refreshChats();
     markChatRead(id);
+    // The @ in the list goes with the unread count (#385). The button below
+    // keeps its own list, from the messages that were unread on opening.
+    clearMentions(id);
   }, [id]);
 
   // Re-key when the peer's identity has changed under us.
@@ -1105,7 +1110,7 @@ useEffect(() => {
 
   // What the next open of this chat starts from.
   useEffect(() => {
-    if (id && id !== DANDARA.id) rememberThread(id, messages, reactionsMap);
+    if (id) rememberThread(id, messages, reactionsMap);
   }, [id, messages, reactionsMap]);
 
   // Keep the latest message (and typing bubble) in view. The thread is inverted,
@@ -1119,7 +1124,7 @@ useEffect(() => {
     }
     const tId = setTimeout(() => listRef.current?.scrollToOffset({ offset: 0, animated: true }), 80);
     return () => clearTimeout(tId);
-  }, [messages.length, dandaraTyping, peerTyping, searchMode]);
+  }, [messages.length, peerTyping, searchMode]);
 
   // Android can enforce this with FLAG_SECURE through expo-screen-capture.
   // iOS and web do not provide an equivalent guarantee, so this is best
@@ -1200,9 +1205,9 @@ useEffect(() => {
 
   // The card for the first link in the draft, built on this device (#353).
   // Not in chats that ask before opening links — fetching the page would be
-  // opening it — and not for Dandara or while editing.
+  // opening it — and not while editing.
   const previewLink =
-    !id || isAIChat || editingMsgId || apiChatInfo?.privacy?.links_require_confirmation
+    !id || editingMsgId || apiChatInfo?.privacy?.links_require_confirmation
       ? null
       : firstLink(draft);
   const activePreviewLink = previewLink && previewLink !== dismissedPreviewUrl ? previewLink : null;
@@ -1258,9 +1263,101 @@ useEffect(() => {
     else setActiveCommand(command);
   };
 
+  // ── Mentions (#374) ──
+  // Who can be mentioned here: the group's members, or the person in a direct chat.
+  const mentionables = useMemo<Mentionable[]>(() => {
+    if (isGroup) {
+      return (group?.members ?? []).map((m) => ({
+        id: m.id,
+        name: m.name,
+        username: m.username.replace(/^@/, ''),
+        avatarUri: m.avatarUri,
+        role: m.role,
+        ...(m.isBot ? { isBot: true } : {}),
+      }));
+    }
+    if (!apiChatInfo?.peer_user_id || !apiChatInfo.peer_username) return [];
+    return [
+      {
+        id: apiChatInfo.peer_user_id,
+        name: chat?.name ?? apiChatInfo.peer_username,
+        username: apiChatInfo.peer_username.replace(/^@/, ''),
+        avatarUri: apiChatInfo.avatar_url ?? '',
+        ...(apiChatInfo.peer_is_bot ? { isBot: true } : {}),
+      },
+    ];
+  }, [isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.avatar_url, apiChatInfo?.peer_is_bot, chat?.name]);
+  const typingMention = editingMsgId || typedSlash !== null ? null : activeMention(draft, composerCursor ?? draft.length);
+  const mentionMatches = typingMention
+    ? matchMentionables(mentionables.filter((p) => p.id !== meId), typingMention.query)
+    : [];
+  const pickMention = (person: Mentionable) => {
+    if (!typingMention) return;
+    Haptics.selectionAsync().catch(() => {});
+    setDraft(insertMention(draft, typingMention, person.username));
+    setComposerCursor(null);
+  };
+
+  const myRole = mentionables.find((p) => p.id === meId)?.role;
+  const openPerson = (person: Mentionable | undefined) => {
+    if (!person) return;
+    Haptics.selectionAsync().catch(() => {});
+    setSheetPerson(person);
+  };
+  const stableMentionPress = useStableCallback((username: string) => {
+    const u = username.toLowerCase();
+    const known = mentionables.find((p) => p.username.toLowerCase() === u);
+    if (known) return openPerson(known);
+    if (currentUser && currentUser.username?.toLowerCase() === u) {
+      openPerson({ id: currentUser.id, name: currentUser.display_name || currentUser.username, username: currentUser.username, avatarUri: currentUser.avatar_uri ?? '' });
+    }
+  });
+  const stableSenderPress = useStableCallback((userId: string) => openPerson(mentionables.find((p) => p.id === userId)));
+  const sheetActions: MemberAction[] =
+    sheetPerson && isGroup ? memberActions({ myRole, myId: meId, target: sheetPerson }) : [];
+  const messagePerson = (person: Mentionable) => {
+    setSheetPerson(null);
+    if (!isGroup && person.id === apiChatInfo?.peer_user_id) return; // already here
+    createChat(person.id)
+      .then((res) => {
+        // The new chat has to be in the store first, or it opens titled "Chat".
+        upsertChat(res.chat);
+        router.push(`/chat/${res.chat_id}`);
+      })
+      .catch(() => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body')));
+  };
+  const runMemberAction = (action: MemberAction) => {
+    const person = sheetPerson;
+    if (!person || !id) return;
+    const failed = () => appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    setSheetPerson(null);
+    if (action === 'remove') {
+      appAlert(t('mentions.remove_title', { name: person.name }), t('mentions.remove_body'), [
+        { text: t('common.cancel'), style: 'cancel' },
+        {
+          text: t('mentions.action_remove'),
+          style: 'destructive',
+          onPress: () =>
+            void removeGroupMember(id, person.id)
+              .then(() => {
+                // The key epoch moved: the removed person must not read what comes next.
+                invalidateGroupEpoch(id);
+                return refreshGroup(id);
+              })
+              .catch(failed),
+        },
+      ]);
+      return;
+    }
+    const role = action === 'make_admin' ? 'admin' : action === 'make_moderator' ? 'moderator' : 'member';
+    void setGroupMemberRole(id, person.id, role)
+      .then(() => refreshGroup(id))
+      .catch(failed);
+  };
+
   // Broadcast typing while the user is composing.
   useEffect(() => {
-    if (!id || !canCompose || isAIChat) return;
+    if (!id || !canCompose) return;
     const hasText = draft.trim().length > 0;
     if (hasText && !typingSentRef.current) {
       typingSentRef.current = true;
@@ -1277,7 +1374,7 @@ useEffect(() => {
       }
     }, 3000);
     return () => clearTimeout(stop);
-  }, [draft, id, isAIChat, canCompose]);
+  }, [draft, id, canCompose]);
 
   // Apply the group's history settings: hide pre-join messages when history is
   // off, and cap how many of them a new member can see.
@@ -1315,6 +1412,47 @@ useEffect(() => {
   // opens on its last messages, and older ones are only built as they scroll in.
   const newestFirst = useMemo(() => [...grouped].reverse(), [grouped]);
 
+  // Mentions of you among the messages that were unread when the chat opened
+  // (#385), oldest first. The @ button walks through them, and one that comes
+  // on screen counts as read, so a mention in plain view never needs a tap.
+  const myUsername = currentUser?.username;
+  const unreadMentionIds = useMemo(
+    () =>
+      myUsername
+        ? messages.filter((m) => !m.fromMe && m.isUnread && mentionsMe(m.text ?? '', myUsername)).map((m) => m.id)
+        : [],
+    [messages, myUsername],
+  );
+  const [seenMentions, setSeenMentions] = useState<ReadonlySet<string>>(() => new Set());
+  const pendingMentions = useMemo(
+    () => unreadMentionIds.filter((mid) => !seenMentions.has(mid)),
+    [unreadMentionIds, seenMentions],
+  );
+  const markMentionsSeen = useCallback((ids: string[]) => {
+    setSeenMentions((prev) => {
+      if (ids.every((mid) => prev.has(mid))) return prev;
+      const next = new Set(prev);
+      ids.forEach((mid) => next.add(mid));
+      return next;
+    });
+  }, []);
+  const seeVisibleMentions = useRef<(ids: string[]) => void>(() => {});
+  seeVisibleMentions.current = (ids) => {
+    const hits = ids.filter((mid) => unreadMentionIds.includes(mid));
+    if (hits.length) markMentionsSeen(hits);
+  };
+  // FlatList wants these two stable for its whole life.
+  const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    seeVisibleMentions.current(viewableItems.map((v) => String(v.key)));
+  }).current;
+  const jumpToMention = () => {
+    const target = pendingMentions[0];
+    if (!target) return;
+    markMentionsSeen([target]);
+    const index = newestFirst.findIndex((item) => item.id === target);
+    if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+  };
+
   const appendMessage = (
     msg: Omit<Message, 'id' | 'timestamp' | 'fromMe' | 'status'> & {
       id?: string;
@@ -1331,30 +1469,6 @@ useEffect(() => {
         ...msg,
       },
     ]);
-  };
-
-  const appendDandara = (text: string) => {
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `d${Date.now()}`,
-        text,
-        fromMe: false,
-        timestamp: nowTime(),
-        isAI: true,
-        senderName: DANDARA.name,
-        senderAvatarUri: DANDARA.avatarUri,
-      },
-    ]);
-  };
-
-  const triggerDandara = (prompt: string) => {
-    setDandaraTyping(true);
-    if (dandaraTimerRef.current) clearTimeout(dandaraTimerRef.current);
-    dandaraTimerRef.current = setTimeout(() => {
-      setDandaraTyping(false);
-      appendDandara(dandaraReply(prompt));
-    }, 1400);
   };
 
   // ── Voice recording ──────────────────────────────────────────────────────
@@ -1402,7 +1516,7 @@ useEffect(() => {
     setElapsedSec(0);
     setRecordPhase('recording');
     // The other side sees "recording audio" rather than the typing dots.
-    if (id && !isAIChat) apiSetTyping(id, true, 'recording').catch(() => {});
+    if (id) apiSetTyping(id, true, 'recording').catch(() => {});
     micScale.value = withSpring(1.7, { damping: 12 });
     micHalo.value = withRepeat(withTiming(1, { duration: 1100 }), -1, false);
     stopTimer();
@@ -1425,7 +1539,7 @@ useEffect(() => {
     resetRecordingValues();
     // Cleared on every way out — sent, cancelled or abandoned. A recording
     // indicator that outlives the recording is the failure this guards.
-    if (id && !isAIChat) apiSetTyping(id, false, 'recording').catch(() => {});
+    if (id) apiSetTyping(id, false, 'recording').catch(() => {});
     try {
       await audioRecorder.stop();
       await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
@@ -1440,7 +1554,7 @@ useEffect(() => {
             ? { id: replyTarget.id, text: replySnippet(replyTarget), fromMe: replyTarget.fromMe, senderName: replyTarget.senderName, icon: replyIcon(replyTarget) }
             : undefined,
         });
-        if (id && !isAIChat) {
+        if (id) {
           try {
             const { object: uploaded, key: voiceKey } = await uploadEncryptedMedia({
               uri,
@@ -1490,7 +1604,7 @@ useEffect(() => {
       setRecordPhase('idle');
     // Cleared on every way out — sent, cancelled or abandoned. A recording
     // indicator that outlives the recording is the failure this guards.
-    if (id && !isAIChat) apiSetTyping(id, false, 'recording').catch(() => {});
+    if (id) apiSetTyping(id, false, 'recording').catch(() => {});
       resetRecordingValues();
     }, 280);
   };
@@ -2003,12 +2117,10 @@ useEffect(() => {
       ...(linkPreview ? { linkPreview } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
-      status: id && !isAIChat ? 'sending' : 'sent',
+      status: id ? 'sending' : 'sent',
     });
     setReplyTarget(null);
-    if (isAIChat || /@dandara/i.test(text)) triggerDandara(text);
-
-    if (id && !isAIChat) {
+    if (id) {
       // Persist first, network after: this is the whole fix for a message
       // that used to vanish if the app closed before the send finished.
       // Direct and group chats are end-to-end encrypted or they do not send.
@@ -2034,7 +2146,7 @@ useEffect(() => {
     setDraft('');
     setDismissedPreviewUrl(null);
     typingSentRef.current = false;
-    if (id && !isAIChat) apiSetTyping(id, false).catch(() => {});
+    if (id) apiSetTyping(id, false).catch(() => {});
   };
 
   /**
@@ -2111,7 +2223,7 @@ useEffect(() => {
     });
     setDraft('');
     setReplyTarget(null);
-    if (!id || isAIChat) return;
+    if (!id) return;
 
     try {
       const mime = asset.mimeType ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg');
@@ -2278,7 +2390,7 @@ useEffect(() => {
     });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
-    if (!id || isAIChat) return;
+    if (!id) return;
     try {
       const { object: uploaded, key: audioKey } = await uploadEncryptedMedia({
         uri: asset.uri,
@@ -2362,7 +2474,7 @@ useEffect(() => {
     setComposeKind(null);
 
     // Documents upload their bytes separately and are sent there.
-    if (!id || isAIChat || attachment.kind === 'document') return;
+    if (!id || attachment.kind === 'document') return;
 
     if (!wireType) return;
     try {
@@ -2383,7 +2495,7 @@ useEffect(() => {
    * data/live-location.ts, which works whether or not this screen is open.
    */
   const shareLive = async (durationMs: number | null) => {
-    if (!id || isAIChat || refuseMessageType('location')) return;
+    if (!id || refuseMessageType('location')) return;
     try {
       const { dto, attachment } = await startLiveShare(id, durationMs);
       setComposeKind(null);
@@ -2420,7 +2532,7 @@ useEffect(() => {
     // url/key are filled in after the upload below.
     sendAttachment({ kind: 'document', name: asset.name, ext, sizeLabel });
     // Also upload + send as document message when online.
-    if (id && !isAIChat && asset.uri) {
+    if (id && asset.uri) {
       try {
         const { object: uploaded, key: docKey } = await uploadEncryptedMedia({
           uri: asset.uri,
@@ -2450,9 +2562,6 @@ useEffect(() => {
       setTimeout(pickForSticker, 300);
     } else if (key === 'document') {
       setTimeout(pickDocument, 300);
-    } else if (key === 'dandara') {
-      setDraft((d) => (/@dandara/i.test(d) ? d : `@Dandara ${d}`));
-      setTimeout(() => composerInputRef.current?.focus(), 320);
     } else {
       setTimeout(() => setComposeKind(key), 280);
     }
@@ -2574,7 +2683,7 @@ useEffect(() => {
       }));
     }
     const peerId = apiChatInfo?.peer_user_id;
-    if (!peerId || !currentUser?.id || isAIChat) return [];
+    if (!peerId || !currentUser?.id) return [];
     // Ordered by id so both phones build the same list — the roulette is
     // derived from the order, and two different orders are two different games.
     return [
@@ -2591,7 +2700,7 @@ useEffect(() => {
         avatarUri: apiChatInfo?.avatar_url ?? undefined,
       },
     ].sort((a, b) => a.id.localeCompare(b.id));
-  }, [isGroup, group, apiChatInfo, currentUser, isAIChat]);
+  }, [isGroup, group, apiChatInfo, currentUser]);
 
   const gamePayloads = useMemo<GameMessagePayload[]>(
     () => extractGamePayloads(messages),
@@ -2839,19 +2948,15 @@ useEffect(() => {
         </View>
       )}
       <View style={[styles.e2eNotice, { backgroundColor: colors.surface }]}>
-        <Ionicons
-          name={isAIChat ? 'sparkles' : 'lock-closed'}
-          size={11}
-          color={colors.textSecondary}
-        />
+        <Ionicons name="lock-closed" size={11} color={colors.textSecondary} />
         <Text style={[styles.e2eNoticeText, { color: colors.textSecondary }]}>
-          {isAIChat ? t('chat.ai_disclaimer') : t('chat.encrypted_notice')}
+          {t('chat.encrypted_notice')}
         </Text>
       </View>
     </View>
   );
   const typingRow =
-    dandaraTyping || (peerTyping && layout.showTypingDots !== false) ? (
+    peerTyping && layout.showTypingDots !== false ? (
       <TypingBubble recording={peerActivity === 'recording'} />
     ) : null;
 
@@ -3086,15 +3191,13 @@ useEffect(() => {
                 </View>
                 <View style={styles.peerStatusRow}>
                   <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {isAIChat
-                      ? t('chat.ai_subtitle')
-                      : isSelf
-                        ? t('chats.saved_messages_hint')
-                        : isGroup
-                          ? t('group.members_count', { count: memberCount })
-                          : chat?.online
-                            ? t('chats.online')
-                            : t('chats.last_seen')}
+                    {isSelf
+                      ? t('chats.saved_messages_hint')
+                      : isGroup
+                        ? t('group.members_count', { count: memberCount })
+                        : chat?.online
+                          ? t('chats.online')
+                          : t('chats.last_seen')}
                   </Text>
                 </View>
               </View>
@@ -3109,17 +3212,17 @@ useEffect(() => {
               >
                 <Ionicons name="search" size={20} color={colors.text} />
               </Pressable>
-              {!isAIChat && canCallByPolicy ? (
+              {canCallByPolicy ? (
                 <Pressable
                   hitSlop={8}
                   style={styles.iconBtn}
                   onPress={() => router.push(`/call/${id!}?mode=voice`)}
-                  accessibilityLabel={t('hangout.open')}
+                  accessibilityLabel={t('call.voice_call')}
                 >
                   <Ionicons name="home" size={20} color={colors.text} />
                 </Pressable>
               ) : null}
-              {!isAIChat && canCallByPolicy && isGroup ? (
+              {canCallByPolicy && isGroup ? (
                 <Pressable
                   hitSlop={8}
                   style={styles.iconBtn}
@@ -3257,6 +3360,8 @@ useEffect(() => {
                   onStopLive={stableStopLive}
                   onBotInteract={stableBotInteract}
                   interactMembers={interactMembers}
+                  onMentionPress={stableMentionPress}
+                  onSenderPress={isGroup ? stableSenderPress : undefined}
                 />
               )
             }
@@ -3269,6 +3374,17 @@ useEffect(() => {
                 : { paddingTop: Spacing.lg, paddingBottom: headerH + Spacing.md },
             ]}
             keyboardShouldPersistTaps="handled"
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={MENTION_VIEWABILITY}
+            // Rows have no fixed height, so a far jump lands short first: get
+            // close by the average row, then aim again once they are built.
+            onScrollToIndexFailed={(info) => {
+              listRef.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true });
+              setTimeout(
+                () => listRef.current?.scrollToIndex({ index: info.index, viewPosition: 0.5, animated: true }),
+                250,
+              );
+            }}
             // Inverted, the list header sits at the bottom, by the newest message.
             ListHeaderComponent={searchMode ? null : typingRow}
             ListFooterComponent={searchMode ? typingRow : threadNotice}
@@ -3287,6 +3403,21 @@ useEffect(() => {
             }
           />
           </StateTransition>
+          {!searchMode && pendingMentions.length ? (
+            <Pressable
+              onPress={jumpToMention}
+              style={[styles.mentionFab, { backgroundColor: colors.primary }]}
+              accessibilityRole="button"
+              accessibilityLabel={t('chat.jump_to_mention', { count: pendingMentions.length })}
+            >
+              <Text style={[styles.mentionFabText, { color: colors.onPrimary }]}>@</Text>
+              {pendingMentions.length > 1 ? (
+                <View style={[styles.mentionFabCount, { backgroundColor: colors.surface, borderColor: colors.primary }]}>
+                  <Text style={[styles.mentionFabCountText, { color: colors.text }]}>{pendingMentions.length}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+          ) : null}
         </View>
 
         {searchMode ? null : (
@@ -3367,33 +3498,6 @@ useEffect(() => {
               </View>
             ) : null}
 
-            {/* Dandara suggestion chips — before the first message */}
-            {isAIChat && recordPhase === 'idle' && !messages.some((m) => m.fromMe) ? (
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                keyboardShouldPersistTaps="handled"
-                contentContainerStyle={styles.suggestRow}
-              >
-                {dandaraSuggestions().map((s) => (
-                  <Pressable
-                    key={s}
-                    onPress={() => submitText(s)}
-                    style={({ pressed }) => [
-                      styles.suggestChip,
-                      { backgroundColor: colors.surface, borderColor: colors.border },
-                      pressed && { opacity: 0.7 },
-                    ]}
-                  >
-                    <Ionicons name="sparkles-outline" size={13} color={colors.primary} />
-                    <Text style={[styles.suggestChipText, { color: colors.text }]} numberOfLines={1}>
-                      {s}
-                    </Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            ) : null}
-
             {/* Editing bar — mutually exclusive with reply */}
             {editingMsgId && recordPhase === 'idle' ? (
               <View style={[styles.replyBar, { backgroundColor: colors.surface, borderTopColor: colors.divider }]}>
@@ -3412,6 +3516,11 @@ useEffect(() => {
             {/* `/` lists the bots' commands (#324) */}
             {commandMatches.length > 0 && recordPhase === 'idle' ? (
               <CommandPopover commands={commandMatches} onPick={pickCommand} />
+            ) : null}
+
+            {/* `@` lists who can be mentioned (#374) */}
+            {mentionMatches.length > 0 && recordPhase === 'idle' ? (
+              <MentionPopover people={mentionMatches} onPick={pickMention} />
             ) : null}
 
             {/* The draft's link card (#353) — X sends the message without it */}
@@ -3472,6 +3581,7 @@ useEffect(() => {
                     ref={composerInputRef}
                     value={draft}
                     onChangeText={setDraft}
+                    onSelectionChange={(e) => setComposerCursor(e.nativeEvent.selection.end)}
                     placeholder={
                       !canCompose
                         ? noContactUntil
@@ -3655,6 +3765,15 @@ useEffect(() => {
         />
       ) : null}
 
+      <MemberSheet
+        person={sheetPerson}
+        isMe={!!sheetPerson && sheetPerson.id === meId}
+        actions={sheetActions}
+        onMessage={sheetPerson ? () => messagePerson(sheetPerson) : undefined}
+        onAction={runMemberAction}
+        onClose={() => setSheetPerson(null)}
+      />
+
       {/* Forward to another chat */}
       {forwardOpened ? (
         <ForwardPicker
@@ -3681,7 +3800,7 @@ useEffect(() => {
           kind={composeKind}
           onClose={() => setComposeKind(null)}
           onSend={sendAttachment}
-          onShareLive={isAIChat ? undefined : shareLive}
+          onShareLive={shareLive}
         />
       ) : null}
     </SafeAreaView>
@@ -3865,6 +3984,7 @@ function HighlightedText({
   highlight,
   mentionColor,
   onLinkPress,
+  onMentionPress,
 }: {
   text: string;
   query: string;
@@ -3873,6 +3993,8 @@ function HighlightedText({
   highlight: string;
   mentionColor?: string;
   onLinkPress?: (url: string) => void;
+  /** A tapped @mention, without the @ (#374). */
+  onMentionPress?: (username: string) => void;
 }) {
   const q = (query ?? '').trim().toLowerCase();
   const hasMentions = !!mentions && mentions.length > 0;
@@ -3949,7 +4071,12 @@ function HighlightedText({
     <Text style={style}>
       {parts.map((p, i) =>
         p.kind === 'mention' ? (
-          <Text key={i} style={{ color: mentionColor, fontWeight: '700' }}>
+          <Text
+            key={i}
+            style={{ color: mentionColor, fontWeight: '700' }}
+            onPress={onMentionPress ? () => onMentionPress(p.text.slice(1)) : undefined}
+            suppressHighlighting
+          >
             {p.text}
           </Text>
         ) : p.kind === 'match' ? (
@@ -4342,9 +4469,10 @@ function AttachSheet({
         <View
           style={[
             styles.attachSheet,
-            { backgroundColor: colors.surfaceElevated, paddingBottom: Math.max(insets.bottom, Spacing.lg) },
+            { paddingBottom: Math.max(insets.bottom, Spacing.lg) },
           ]}
         >
+          <SheetGlass color={colors.surfaceElevated} />
           <View style={styles.attachHandle}>
             <View style={[styles.attachHandleBar, { backgroundColor: colors.border }]} />
           </View>
@@ -4372,7 +4500,7 @@ function AttachSheet({
   );
 }
 
-// Animated dot for Dandara's typing indicator.
+// Animated dot for the peer typing indicator.
 function TypingDot({ index }: { index: number }) {
   const { colors } = useTheme();
   const v = useSharedValue(0);
@@ -4408,13 +4536,6 @@ function TypingBubble({ recording = false }: { recording?: boolean }) {
         },
       ]}
     >
-      {layout.avatarPosition !== 'hidden' ? (
-        <Image
-          source={{ uri: DANDARA.avatarUri }}
-          style={[styles.senderAvatar, { backgroundColor: colors.surfaceMuted }]}
-          contentFit="cover"
-        />
-      ) : null}
       <View
         style={[
           styles.bubble,
@@ -4461,11 +4582,15 @@ function BubbleBody({
   onStopLive,
   onBotInteract,
   interactMembers,
+  onMentionPress,
+  onSenderPress,
 }: {
   msg: GroupedMessage;
   mine: boolean;
   isGroup: boolean;
   query: string;
+  onMentionPress?: (username: string) => void;
+  onSenderPress?: (userId: string) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
   onViewOnce?: (msgId: string) => void;
@@ -4485,7 +4610,7 @@ function BubbleBody({
   const hasAttachment = !!msg.attachment;
   const hasText = msg.text.trim().length > 0;
   const mediaOnly = isVisualMedia && !hasText;
-  const showSender = (isGroup || !!msg.isAI) && !mine && msg.isFirstInGroup && !!msg.senderName;
+  const showSender = isGroup && !mine && msg.isFirstInGroup && !!msg.senderName;
   const bodyColor = mine ? chat.textMine || colors.onPrimary : chat.textTheirs || colors.text;
   const mentionCol = mine ? chat.textMine || colors.onPrimary : colors.primary;
   // A bot's components (#325): after its words, before the time.
@@ -4645,13 +4770,18 @@ function BubbleBody({
       ) : null}
 
       {showSender ? (
-        <View style={styles.senderRow}>
-          {msg.isAI ? <Ionicons name="sparkles" size={11} color={colors.primary} /> : null}
+        <Pressable
+          style={styles.senderRow}
+          disabled={!onSenderPress || !msg.senderId}
+          onPress={() => msg.senderId && onSenderPress?.(msg.senderId)}
+          accessibilityRole="button"
+          hitSlop={6}
+        >
           <Text style={[styles.senderName, { color: colors.primary, flexShrink: 1 }]} numberOfLines={1}>
             {msg.senderName}
           </Text>
           {msg.senderIsBot ? <BotBadge /> : null}
-        </View>
+        </Pressable>
       ) : null}
 
       {/* "Reencaminhada" label is only shown on *incoming* forwards — when
@@ -4722,6 +4852,7 @@ function BubbleBody({
               },
             ]}
             onLinkPress={onLinkPress}
+            onMentionPress={onMentionPress}
           />
           {msg.linkPreview ? (
             <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
@@ -4776,10 +4907,14 @@ function BubbleView({
   onStopLive,
   onBotInteract,
   interactMembers,
+  onMentionPress,
+  onSenderPress,
 }: {
   msg: GroupedMessage;
   isGroup: boolean;
   query: string;
+  onMentionPress?: (username: string) => void;
+  onSenderPress?: (userId: string) => void;
   reactions: ReactionEntry[];
   selectionMode: boolean;
   selected: boolean;
@@ -4802,7 +4937,7 @@ function BubbleView({
   const mine = msg.fromMe;
   const isVisualMedia = !!msg.media && msg.media.type !== 'audio';
   const showAvatar =
-    layout.avatarPosition !== 'hidden' && (isGroup || !!msg.isAI) && !mine;
+    layout.avatarPosition !== 'hidden' && isGroup && !mine;
   const bubbleRef = useRef<View>(null);
   const translateX = useSharedValue(0);
 
@@ -4865,12 +5000,19 @@ function BubbleView({
 
   const avatarNode = showAvatar ? (
     msg.isLastInGroup ? (
-      <Avatar
-        uri={msg.senderAvatarUri}
-        id={msg.senderId}
-        username={msg.senderName}
-        size={styles.senderAvatar.width}
-      />
+      <Pressable
+        disabled={!onSenderPress || !msg.senderId}
+        onPress={() => msg.senderId && onSenderPress?.(msg.senderId)}
+        accessibilityRole="button"
+        accessibilityLabel={msg.senderName}
+      >
+        <Avatar
+          uri={msg.senderAvatarUri}
+          id={msg.senderId}
+          username={msg.senderName}
+          size={styles.senderAvatar.width}
+        />
+      </Pressable>
     ) : (
       <View style={styles.senderAvatarSpacer} />
     )
@@ -4966,6 +5108,8 @@ function BubbleView({
               onStopLive={onStopLive}
               onBotInteract={onBotInteract}
               interactMembers={interactMembers}
+              onMentionPress={onMentionPress}
+              onSenderPress={onSenderPress}
             />
           </Pressable>
 
@@ -5038,7 +5182,7 @@ function ReactionMenu({
   onInfo: () => void;
   onClose: () => void;
 }) {
-  const { colors, isDark } = useTheme();
+  const { colors, isDark, layout } = useTheme();
   const insets = useSafeAreaInsets();
   const { width: screenW, height: screenH } = Dimensions.get('window');
   const { msg, rect, mine } = target;
@@ -5154,10 +5298,12 @@ function ReactionMenu({
       <Animated.View
         style={[
           styles.menuBar,
-          { backgroundColor: colors.surface, top: barTop, left: barLeft, width: barW },
+          { top: barTop, left: barLeft, width: barW },
+          isLiquidLayout(layout) && { elevation: 0 },
           barStyle,
         ]}
       >
+        <SheetGlass color={colors.surface} />
         {CHAT_REACTIONS.map((emoji) => {
           const active = myEmojis.has(emoji);
           return (
@@ -5184,12 +5330,13 @@ function ReactionMenu({
 
       <Modal transparent visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <Pressable style={styles.emojiPickerScrim} onPress={() => setPickerOpen(false)}>
-          <Pressable style={[styles.emojiPicker, { backgroundColor: colors.surface }]} onPress={() => {}}>
-            <Text style={[styles.emojiPickerTitle, { color: colors.text }]}>Reactions</Text>
+          <Pressable style={styles.emojiPicker} onPress={() => {}}>
+            <SheetGlass color={colors.surface} />
+            <Text style={[styles.emojiPickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
             <TextInput
               value={pickerQuery}
               onChangeText={setPickerQuery}
-              placeholder="Search emoji"
+              placeholder={t('reactions.picker_search')}
               placeholderTextColor={colors.textSecondary}
               style={[styles.emojiPickerSearch, { color: colors.text, borderColor: colors.border }]}
               autoCapitalize="none"
@@ -5233,10 +5380,12 @@ function ReactionMenu({
       <Animated.View
         style={[
           styles.menuCard,
-          { backgroundColor: colors.surface, top: menuTop, left: menuLeft, width: menuW },
+          { top: menuTop, left: menuLeft, width: menuW },
+          isLiquidLayout(layout) && { elevation: 0 },
           menuStyle,
         ]}
       >
+        <SheetGlass color={colors.surface} />
         {(
           [
             { show: showReply, label: t('chat.reply'), icon: 'arrow-undo-outline', onPress: onReply, destructive: false },
@@ -5376,7 +5525,34 @@ function DeleteMessageModal({
 
 // Sheet to pick a destination chat for one or more forwarded messages.
 
+const MENTION_VIEWABILITY = { itemVisiblePercentThreshold: 50 };
+
 const styles = StyleSheet.create({
+  mentionFab: {
+    position: 'absolute',
+    right: Spacing.md,
+    bottom: Spacing.md,
+    width: 44,
+    height: 44,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadows.md,
+  },
+  mentionFabText: { ...Typography.h3, fontWeight: '700' },
+  mentionFabCount: {
+    position: 'absolute',
+    top: -6,
+    right: -6,
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mentionFabCountText: { ...Typography.micro, fontWeight: '700', fontVariant: ['tabular-nums'] },
   safe: { flex: 1 },
   flex: { flex: 1 },
   fallback: { ...Typography.body, padding: Spacing.xl },
@@ -5634,6 +5810,7 @@ const styles = StyleSheet.create({
     height: REACTION_BAR_HEIGHT,
     borderRadius: Radii.pill,
     paddingHorizontal: 6,
+    overflow: 'hidden',
     shadowColor: '#000',
     shadowOpacity: 0.18,
     shadowRadius: 16,
@@ -5649,7 +5826,7 @@ const styles = StyleSheet.create({
   },
   menuBarEmoji: { fontSize: 27 },
 	 emojiPickerScrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
-	 emojiPicker: { maxHeight: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg },
+	 emojiPicker: { maxHeight: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
 	 emojiPickerTitle: { ...Typography.h3, marginBottom: Spacing.sm },
 	 emojiPickerSearch: { height: 42, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: Spacing.md, marginBottom: Spacing.md },
 	 emojiPickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, paddingBottom: Spacing.xl },
@@ -6018,6 +6195,7 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     paddingHorizontal: Spacing.sm,
+    overflow: 'hidden',
   },
   attachHandle: {
     alignItems: 'center',
@@ -6051,7 +6229,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
-  // ── Dandara AI ───────────────────────────────────────────────────────────────
+  // ── Typing indicator ────────────────────────────────────────────────────────
   typingBubble: {
     paddingVertical: 11,
     paddingHorizontal: 14,
@@ -6068,27 +6246,6 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: Radii.pill,
   },
-  suggestRow: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingTop: Spacing.sm,
-  },
-  suggestChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-  },
-  suggestChipText: {
-    ...Typography.caption,
-    fontWeight: '600',
-    maxWidth: 210,
-  },
-
   // ── Delete confirm modal ────────────────────────────────────────────────────
   dimOverlay: {
     flex: 1,

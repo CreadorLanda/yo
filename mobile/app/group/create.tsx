@@ -23,6 +23,7 @@ import { refreshChats } from '@/data/chat-store';
 import { appAlert } from '@/data/dialog-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Create a group.
@@ -86,6 +87,7 @@ export default function CreateGroupScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.border }]}>

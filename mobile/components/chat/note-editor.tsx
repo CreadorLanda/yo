@@ -14,6 +14,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { getNote, setNote } from '@/data/db/notes';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 
 /**
  * A private note about a conversation.
@@ -73,7 +74,8 @@ export function NoteEditor({
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.bottom}
         >
-          <Pressable style={[styles.sheet, { backgroundColor: colors.surface }]} onPress={() => {}}>
+          <Pressable style={styles.sheet} onPress={() => {}}>
+            <SheetGlass color={colors.surface} />
             <View style={[styles.grabber, { backgroundColor: colors.border }]} />
 
             <View style={styles.header}>
@@ -122,6 +124,7 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     paddingBottom: Spacing.xl,
     gap: Spacing.sm,
+    overflow: 'hidden',
   },
   grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

@@ -4,10 +4,11 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PostGrid } from '@/components/profile/post-grid';
+import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StateTransition } from '@/components/ui/state-transition';
 import { Text } from '@/components/ui/text';
@@ -17,6 +18,7 @@ import { appAlert } from '@/data/dialog-store';
 import { updateProfile, useProfile } from '@/data/profile-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 export default function ProfileScreen() {
   const { colors, isDark } = useTheme();
@@ -26,6 +28,7 @@ export default function ProfileScreen() {
   const [draftBio, setDraftBio] = useState(profile.bio);
   const [draftUsername, setDraftUsername] = useState(profile.username.replace(/^@/, ''));
   const [draftAvatarUri, setDraftAvatarUri] = useState(profile.avatarUri);
+  const [shareVisible, setShareVisible] = useState(false);
 
   const enterEdit = () => {
     setDraftName(profile.name);
@@ -49,9 +52,7 @@ export default function ProfileScreen() {
     }
   };
 
-  const shareProfile = () => {
-    Share.share({ message: t('profile.share_message', { link: profile.link }) });
-  };
+  const shareProfile = () => setShareVisible(true);
 
   const pickAvatar = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
@@ -61,7 +62,9 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+    <>
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>
@@ -189,7 +192,17 @@ export default function ProfileScreen() {
         )}
         </StateTransition>
       </ScrollView>
-    </SafeAreaView>
+      </SafeAreaView>
+      <ProfileShareSheet
+        visible={shareVisible}
+        name={profile.name}
+        username={profile.username.replace(/^@/, '')}
+        bio={profile.bio}
+        link={profile.link}
+        photoUri={profile.photoVisibility === 'everyone' ? profile.avatarUri : undefined}
+        onClose={() => setShareVisible(false)}
+      />
+    </>
   );
 }
 

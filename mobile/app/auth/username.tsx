@@ -23,6 +23,7 @@ import { setUser } from '@/data/auth-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 type Availability = 'idle' | 'checking' | 'available' | 'taken' | 'invalid';
 
@@ -32,7 +33,7 @@ export default function UsernameScreen() {
   const [discoverable, setDiscoverable] = useState(data.isDiscoverable);
   const [status, setStatus] = useState<Availability>('idle');
   const [busy, setBusy] = useState(false);
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
 
   // Debounced uniqueness check against the API. The server enforces the
   // same regex (a-z0-9_, 3–20) and returns available=false when invalid.
@@ -88,6 +89,7 @@ export default function UsernameScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style="dark" />
 
       <ScrollView
@@ -126,11 +128,11 @@ export default function UsernameScreen() {
             style={[
               styles.privacyCard,
               { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-              !discoverable && [styles.privacyCardOff, { backgroundColor: colors.surface, borderColor: colors.border }],
+              !discoverable && [styles.privacyCardOff, { backgroundColor: card, borderColor: colors.border }],
             ]}
           >
             <View style={styles.privacyHeader}>
-              <View style={[styles.privacyLabelRow, { backgroundColor: colors.surface }]}>
+              <View style={[styles.privacyLabelRow, { backgroundColor: card }]}>
                 <Ionicons
                   name={discoverable ? 'globe-outline' : 'lock-closed-outline'}
                   size={14}

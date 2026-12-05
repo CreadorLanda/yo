@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { dismissDialog, useDialog, type DialogButton } from '@/data/dialog-store';
@@ -73,9 +74,10 @@ export function DialogHost() {
           style={styles.center}
         >
           <Pressable
-            style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            style={[styles.card, { borderColor: colors.border }]}
             onPress={() => {}}
           >
+            <SheetGlass color={colors.surface} />
             <Text style={[styles.title, { color: colors.text }]}>{dialog.title}</Text>
             {dialog.message ? (
               <Text style={[styles.message, { color: colors.textSecondary }]}>
@@ -152,6 +154,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     padding: Spacing.lg,
     gap: Spacing.sm,
+    overflow: 'hidden',
   },
   title: { ...Typography.h3, textAlign: 'center' },
   message: { ...Typography.body, textAlign: 'center' },

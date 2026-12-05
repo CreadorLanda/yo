@@ -12,15 +12,19 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/text';
+import { CustomEmojiPickerItem } from '@/components/chat/custom-emoji-picker-item';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
 import type { StickerDTO } from '@/data/api/stickers';
+import { buildStickerPickerSections } from '@/data/sticker-picker-sections';
 import { bootstrapStickers, useRecentStickers, useStickerPacks } from '@/data/sticker-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 const COLUMNS = 4;
 const RECENTS_TAB = '__recents__';
+const FAVORITES_TAB = '__favorites__';
+const CUSTOM_TAB = '__custom_emojis__';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -51,23 +55,13 @@ export function StickerPicker({
     if (visible) void bootstrapStickers();
   }, [visible]);
 
-  // Land on the first pack when there is nothing recent to show yet.
-  useEffect(() => {
-    if (activeTab === RECENTS_TAB && recents.length === 0 && packs.length > 0) {
-      setActiveTab(packs[0].id);
-    }
-  }, [recents.length, packs, activeTab]);
-
-  /**
-   * Recents plus every pack, as pages. Swiping sideways moves between
-   * packs the same way the tabs do, so the tray behaves like a gallery
-   * instead of forcing a tap on the right icon each time.
-   */
+  /** Recent, favorite and custom emoji stay in named sections. */
   const pages = useMemo(
-    () => [
-      { id: RECENTS_TAB, stickers: recents },
-      ...packs.map((p) => ({ id: p.id, stickers: p.stickers ?? [] })),
-    ],
+    () => buildStickerPickerSections(packs, recents, {
+      recent: t('stickers.recent'),
+      favorites: t('stickers.favorites'),
+      custom: t('stickers.custom_emojis'),
+    }),
     [packs, recents],
   );
 
@@ -106,9 +100,15 @@ export function StickerPicker({
             if (page && page.id !== activeTab) setActiveTab(page.id);
           }}
           renderItem={({ item: page }) => (
-            <View style={{ width }}>
+            <View style={{ width, flex: 1 }}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>{page.label}</Text>
               {page.stickers.length === 0 ? (
-                <EmptyTray hasPacks={packs.length > 0} loaded={loaded} />
+                <EmptyTray
+                  hasPacks={packs.length > 0}
+                  loaded={loaded}
+                  message={page.id === CUSTOM_TAB ? t('stickers.custom_empty') : page.id === FAVORITES_TAB ? t('stickers.favorites_empty') : undefined}
+                  actionLabel={page.id === CUSTOM_TAB ? t('stickers.add_custom_emoji') : undefined}
+                />
               ) : (
                 <FlatList
                   data={page.stickers}
@@ -133,6 +133,7 @@ export function StickerPicker({
           active={activeTab === RECENTS_TAB}
           onPress={() => setActiveTab(RECENTS_TAB)}
           colors={colors}
+          label={t('stickers.recent')}
         >
           <Ionicons
             name="time-outline"
@@ -141,8 +142,26 @@ export function StickerPicker({
           />
         </TabButton>
 
+        <TabButton
+          active={activeTab === FAVORITES_TAB}
+          onPress={() => setActiveTab(FAVORITES_TAB)}
+          colors={colors}
+          label={t('stickers.favorites')}
+        >
+          <Ionicons name="star-outline" size={20} color={activeTab === FAVORITES_TAB ? colors.primary : colors.textMuted} />
+        </TabButton>
+
+        <TabButton
+          active={activeTab === CUSTOM_TAB}
+          onPress={() => setActiveTab(CUSTOM_TAB)}
+          colors={colors}
+          label={t('stickers.custom_emojis')}
+        >
+          <Ionicons name="happy-outline" size={20} color={activeTab === CUSTOM_TAB ? colors.primary : colors.textMuted} />
+        </TabButton>
+
         <FlatList
-          data={packs}
+          data={packs.filter((p) => !p.is_favorites && !p.is_custom_emojis)}
           horizontal
           keyExtractor={(p) => p.id}
           showsHorizontalScrollIndicator={false}
@@ -151,7 +170,7 @@ export function StickerPicker({
             const active = activeTab === item.id;
             const icon = item.tray_url ?? item.stickers?.[0]?.url;
             return (
-              <TabButton active={active} onPress={() => setActiveTab(item.id)} colors={colors}>
+              <TabButton active={active} onPress={() => setActiveTab(item.id)} colors={colors} label={item.name}>
                 {icon ? (
                   <CachedImage
                     url={icon}
@@ -197,6 +216,7 @@ function StickerCell({
 }) {
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  if (sticker.name) return <CustomEmojiPickerItem sticker={sticker} size={size} onPick={onPick} />;
 
   return (
     <AnimatedPressable
@@ -212,7 +232,7 @@ function StickerCell({
       }}
       style={[{ width: size, height: size, padding: Spacing.xs }, style]}
       accessibilityRole="button"
-      accessibilityLabel={sticker.emojis || t('stickers.sticker')}
+      accessibilityLabel={sticker.name || sticker.emojis || t('stickers.sticker')}
     >
       <CachedImage
         url={sticker.url}
@@ -229,11 +249,13 @@ function TabButton({
   onPress,
   colors,
   children,
+  label,
 }: {
   active: boolean;
   onPress: () => void;
   colors: ReturnType<typeof useTheme>['colors'];
   children: React.ReactNode;
+  label: string;
 }) {
   const bg = useSharedValue(active ? 1 : 0);
   useEffect(() => {
@@ -252,24 +274,26 @@ function TabButton({
         active && { backgroundColor: colors.surfaceMuted },
         style,
       ]}
+      accessibilityRole="button"
+      accessibilityLabel={label}
     >
       {children}
     </AnimatedPressable>
   );
 }
 
-function EmptyTray({ hasPacks, loaded }: { hasPacks: boolean; loaded: boolean }) {
+function EmptyTray({ hasPacks, loaded, message, actionLabel }: { hasPacks: boolean; loaded: boolean; message?: string; actionLabel?: string }) {
   const { colors } = useTheme();
   return (
     <View style={styles.empty}>
       <Ionicons name="happy-outline" size={40} color={colors.textMuted} />
       <Text style={[styles.emptyTitle, { color: colors.text }]}>
-        {hasPacks ? t('stickers.empty_recents') : t('stickers.empty_title')}
+        {message ?? (hasPacks ? t('stickers.empty_recents') : t('stickers.empty_title'))}
       </Text>
-      {!hasPacks && loaded ? (
+      {loaded && (actionLabel || !hasPacks) ? (
         <Pressable onPress={() => router.push('/stickers')} hitSlop={8}>
           <Text style={[styles.emptyCta, { color: colors.primary }]}>
-            {t('stickers.import_cta')}
+            {actionLabel ?? t('stickers.import_cta')}
           </Text>
         </Pressable>
       ) : null}
@@ -287,6 +311,7 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     paddingBottom: Spacing.sm,
   },
+  sectionTitle: { ...Typography.bodyStrong, paddingHorizontal: Spacing.md, paddingTop: Spacing.sm },
   sticker: {
     width: '100%',
     height: '100%',

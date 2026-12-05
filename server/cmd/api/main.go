@@ -22,6 +22,9 @@ func main() {
 	if err != nil {
 		log.Fatal().Err(err).Msg("config")
 	}
+	if cfg.Env == "prod" && cfg.DevCodes {
+		log.Warn().Msg("AUTH_DEV_CODES is on: verification codes are returned to clients; turn it off before real users sign up")
+	}
 
 	srv, err := server.New(cfg)
 	if err != nil {

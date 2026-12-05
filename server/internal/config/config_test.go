@@ -68,3 +68,29 @@ func TestLoadRejectsInsecureProductionSMSRelay(t *testing.T) {
 		t.Fatalf("Load() error = %v, want insecure SMS relay rejection", err)
 	}
 }
+
+func TestLoadDevCodes(t *testing.T) {
+	cases := []struct {
+		env, flag string
+		want      bool
+	}{
+		{"prod", "", false},
+		{"prod", "false", false},
+		{"prod", "true", true},
+		{"dev", "", true},
+	}
+	for _, tc := range cases {
+		setRequiredEnv(t)
+		t.Setenv("APP_ENV", tc.env)
+		t.Setenv("MESSAGE_KEY", strings.Repeat("a", 64))
+		t.Setenv("AUTH_DEV_CODES", tc.flag)
+
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load(%s, %q) error = %v", tc.env, tc.flag, err)
+		}
+		if cfg.DevCodes != tc.want {
+			t.Errorf("Load(%s, %q).DevCodes = %v, want %v", tc.env, tc.flag, cfg.DevCodes, tc.want)
+		}
+	}
+}

@@ -25,6 +25,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { getInstallId } from '@/data/install-id';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 30;
@@ -49,7 +50,7 @@ export default function VerifyScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inputs = useRef<(TextInputHandle | null)[]>([]);
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const e164 = `${data.countryCode}${data.phoneNumber}`;
 
   useEffect(() => {
@@ -160,6 +161,7 @@ export default function VerifyScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style="dark" />
       <ScrollView
         style={styles.flex}
@@ -191,7 +193,7 @@ export default function VerifyScreen() {
                 maxLength={1}
                 style={[
                   styles.otpCell,
-                  { borderColor: colors.border, backgroundColor: colors.surface, color: colors.text },
+                  { borderColor: colors.border, backgroundColor: card, color: colors.text },
                   !!d && { borderColor: colors.primary, backgroundColor: colors.surfaceMuted },
                 ]}
                 selectTextOnFocus

@@ -29,36 +29,17 @@ export type ChatPreview = {
   pinned?: boolean;
   /** Per-user mute — notifications suppressed for this chat. */
   muted?: boolean;
+  /** An unread message in it mentions you (#385). */
+  hasMention?: boolean;
   isGroup?: boolean;
   memberCount?: number;
-  /** True for the Dandara AI assistant chat. */
-  isAI?: boolean;
   /** Pending friend request chat */
   isPending?: boolean;
   /** Saved-messages chat owned by the current user. */
   isSelf?: boolean;
 };
 
-/** The Dandara AI assistant — her own chat plus an in-chat helper. */
-export const DANDARA = {
-  id: 'dandara',
-  name: 'Dandara',
-  avatarUri: robohash('Dandara Assistant', 'set1'),
-} as const;
-
 export const CHATS: ChatPreview[] = [
-  {
-    id: 'dandara',
-    name: 'Dandara',
-    username: '@dandara',
-    avatarUri: DANDARA.avatarUri,
-    lastMessage: 'Pergunta-me o que quiseres — estou aqui para ajudar.',
-    timestamp: '09:50',
-    unreadCount: 0,
-    online: true,
-    pinned: true,
-    isAI: true,
-  },
   {
     id: 'c1',
     name: 'ninani.eth',
@@ -322,8 +303,6 @@ export type Message = {
    */
   call?: { callId: string; mode: 'voice' | 'video' };
   attachment?: MessageAttachment;
-  /** True for messages authored by the Dandara AI assistant. */
-  isAI?: boolean;
   /** True if the message text has been edited after sending. */
   edited?: boolean;
   /** When set, the message is rendered as a "this message was deleted" placeholder. */
@@ -378,17 +357,6 @@ export type GroupInfo = {
 };
 
 export const MESSAGES: Record<string, Message[]> = {
-  dandara: [
-    {
-      id: 'm1',
-      text: 'Olá! Sou a Dandara, a tua assistente. Posso escrever, resumir, dar ideias ou responder a perguntas — aqui ou em qualquer conversa, é só mencionares @Dandara. O que precisas?',
-      fromMe: false,
-      timestamp: '09:50',
-      isAI: true,
-      senderName: 'Dandara',
-      senderAvatarUri: DANDARA.avatarUri,
-    },
-  ],
   c1: [
     { id: 'm1', text: 'Yo, just got your DM', fromMe: false, timestamp: '09:38' },
     { id: 'm2', text: 'Hey! Yeah, you free to sign tonight?', fromMe: true, timestamp: '09:39', status: 'read' },
@@ -612,7 +580,6 @@ export type ChannelPost = {
   gameKind?: ChannelGameKind;
   /** Persisted event for the deterministic game stream. */
   gamePayload?: import('@/data/game').GameMessagePayload;
-  /** Live / voice hangout is currently active. */
 };
 
 export type ChannelReaction = {
@@ -629,6 +596,8 @@ export type ChannelComment = {
   timestamp: string;
   anonymous: boolean;
   authorName?: string;
+  /** For mentioning the author (#374); absent when anonymous. */
+  authorUsername?: string;
   pending?: boolean;
   likes?: number;
   liked?: boolean;

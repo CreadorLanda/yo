@@ -23,6 +23,7 @@ import {
 import { refreshChannel } from '@/data/channel-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Requests to help run a channel.
@@ -77,6 +78,7 @@ export function ChannelInvitesSheet({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
+        <ScreenBackdrop />
         <View style={[styles.header, { borderBottomColor: colors.border }]}>
           <Text style={[styles.title, { color: colors.text }]}>
             {t('channel_invites.title')}

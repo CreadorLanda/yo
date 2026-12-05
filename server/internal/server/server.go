@@ -31,6 +31,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
@@ -50,6 +51,7 @@ type Server struct {
 	pushWorker   *notifications.Worker
 	callSweeper  *calls.Sweeper
 	liveSweeper  *lives.Sweeper
+	roomSweeper  *rooms.Sweeper
 	mediaSweeper *media.Sweeper
 	msgSweeper   *messages.Sweeper
 	botSweeper   *bots.Sweeper
@@ -87,7 +89,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Public routes (no auth required).
 	authRepo := auth.NewRepository(pg)
 	authSvc := auth.NewService(authRepo, rdb, cfg.JWT)
-	authSvc.WithDevVerificationCodes(cfg.Env == "dev")
+	authSvc.WithDevVerificationCodes(cfg.DevCodes)
 	if cfg.Email.SMTPHost != "" && cfg.Email.From != "" {
 		authSvc.WithEmailSender(auth.NewSMTPSender(auth.SMTPConfig{
 			Host: cfg.Email.SMTPHost, Port: cfg.Email.SMTPPort,
@@ -270,10 +272,35 @@ func New(cfg config.Config) (*Server, error) {
 	}))))
 	lives.Register(authed, livesCtl)
 
+	// Hangout rooms (#261): a room in a chat that stays open while anyone is
+	// in it, which people drop into without ringing anyone. Same SFU, same
+	// end-to-end encryption as calls; everyone in a room publishes.
+	roomsSvc := rooms.NewService(
+		lkplatform.NewSigner(lkplatform.Config{
+			URL:       cfg.LiveKit.URL,
+			APIKey:    cfg.LiveKit.APIKey,
+			APISecret: cfg.LiveKit.APISecret,
+		}),
+		rooms.NewRepository(pg),
+		roomChats{chatParticipation{msgRepo}, liveAudience{chats: msgRepo, channels: channelsRepo, groups: groupsRepo}},
+		userNames{usersRepo},
+		roomAnnouncer{hub: hub},
+	).WithPrivacy(msgRepo).
+		WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).
+		WithSFU(roomSFU(lkplatform.NewRoom(lkplatform.Config{
+			URL:       cfg.LiveKit.URL,
+			APIKey:    cfg.LiveKit.APIKey,
+			APISecret: cfg.LiveKit.APISecret,
+		})))
+	rooms.Register(authed, rooms.NewController(roomsSvc))
+	// A phone that dies in a room reports nothing; this takes it out.
+	roomSweeper := rooms.NewSweeper(roomsSvc, 15*time.Second, 45*time.Second, 12*time.Hour)
+
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
 		pushWorker: pushWorker, mediaSweeper: mediaSweeper, callSweeper: callSweeper,
 		liveSweeper: liveSweeper,
+		roomSweeper: roomSweeper,
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
 		botWebhooks: botWebhooks,
@@ -533,6 +560,37 @@ func (a liveAudience) ModeratesChannel(ctx context.Context, channelID, userID uu
 	return c.Role == string(channels.RoleOwner) || c.Role == string(channels.RoleAdmin), nil
 }
 
+// roomChats is the chat questions a hangout room asks: who is in it, and who
+// moderates it.
+type roomChats struct {
+	chatParticipation
+	audience liveAudience
+}
+
+func (c roomChats) ModeratesChat(ctx context.Context, chatID, userID uuid.UUID) (bool, error) {
+	return c.audience.ModeratesChat(ctx, chatID, userID)
+}
+
+// roomSFU keeps a nil *Room a nil interface, as liveRoom does.
+func roomSFU(r *lkplatform.Room) rooms.RoomControl {
+	if r == nil {
+		return nil
+	}
+	return r
+}
+
+// roomAnnouncer tells a chat's members over the websocket. No push: opening a
+// room rings nobody (#263 adds an opt-in alert).
+type roomAnnouncer struct{ hub *realtime.Hub }
+
+func (a roomAnnouncer) Announce(_ context.Context, users []uuid.UUID, event string, chatID uuid.UUID, body map[string]any) {
+	if a.hub == nil || len(users) == 0 {
+		return
+	}
+	body["type"] = event
+	a.hub.PublishJSON(users, event, chatID.String(), body)
+}
+
 // liveRoom keeps a nil *Room a nil interface, so "no SFU" stays "nothing to
 // tell it" instead of a call on a nil pointer.
 func liveRoom(r *lkplatform.Room) lives.RoomControl {
@@ -670,6 +728,9 @@ func (s *Server) ListenAndServe() {
 	if s.callSweeper != nil {
 		s.callSweeper.Start()
 	}
+	if s.roomSweeper != nil {
+		s.roomSweeper.Start()
+	}
 	if s.liveSweeper != nil {
 		s.liveSweeper.Start()
 	}
@@ -701,6 +762,9 @@ func (s *Server) Close() {
 	// thing Close exists to do, done backwards.
 	if s.callSweeper != nil {
 		s.callSweeper.Stop()
+	}
+	if s.roomSweeper != nil {
+		s.roomSweeper.Stop()
 	}
 	if s.liveSweeper != nil {
 		s.liveSweeper.Stop()

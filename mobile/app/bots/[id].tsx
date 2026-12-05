@@ -38,6 +38,7 @@ import { formatMsgTime } from '@/data/message-map';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Run a bot you own (#328): its profile, privacy mode, token, webhook,
@@ -46,7 +47,7 @@ import { t } from '@/i18n';
  */
 export default function BotScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const [bot, setBot] = useState<BotDTO | null>(null);
   const [tokens, setTokens] = useState<BotTokenDTO[]>([]);
   const [hook, setHook] = useState<BotWebhookDTO | null>(null);
@@ -109,6 +110,7 @@ export default function BotScreen() {
   if (loading || !bot || !id) {
     return (
       <SafeAreaView style={[styles.screen, styles.center, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <ActivityIndicator color={colors.primary} />
       </SafeAreaView>
     );
@@ -218,6 +220,7 @@ export default function BotScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top']}>
+      <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
@@ -251,7 +254,7 @@ export default function BotScreen() {
           </View>
           <Text style={[styles.handle, { color: colors.textSecondary }]}>@{bot.username}</Text>
           {bot.suspended ? (
-            <View style={[styles.suspended, { backgroundColor: colors.surface, borderColor: colors.danger }]}>
+            <View style={[styles.suspended, { backgroundColor: card, borderColor: colors.danger }]}>
               <Ionicons name="ban-outline" size={18} color={colors.danger} />
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[styles.rowTitle, { color: colors.danger }]}>{t('bots.suspended_title')}</Text>
@@ -431,11 +434,11 @@ export default function BotScreen() {
 }
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   return (
     <View style={styles.section}>
       <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{title}</Text>
-      <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+      <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
         {hint ? <Text style={[styles.rowBody, { color: colors.textSecondary }]}>{hint}</Text> : null}
         {children}
       </View>

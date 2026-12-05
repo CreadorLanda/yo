@@ -24,6 +24,7 @@ export interface StickerDTO {
   media_id: string;
   url: string;
   emojis?: string;
+  name?: string;
   position: number;
 }
 
@@ -35,6 +36,8 @@ export interface StickerPackDTO {
   tray_url?: string;
   source_id?: string;
   animated: boolean;
+  is_favorites?: boolean;
+  is_custom_emojis?: boolean;
   created_at: string;
   stickers?: StickerDTO[];
   count: number;
@@ -75,6 +78,11 @@ export function createStickerPack(body: CreatePackBody) {
 /** Save one sticker to the caller's favourites pack (created on demand). */
 export function saveSticker(body: { media_id: string; emojis?: string }) {
   return api.post<StickerPackDTO>('/api/stickers/favorites', body);
+}
+
+/** Add a validated, named image to the caller's private custom emoji pack. */
+export function saveCustomEmoji(body: { media_id: string; name: string }) {
+  return api.post<StickerPackDTO>('/api/stickers/custom-emojis', body);
 }
 
 /** Remove a single sticker from one of the caller's packs. */

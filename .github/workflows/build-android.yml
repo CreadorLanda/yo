@@ -29,7 +29,11 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/build-android.yml'
+  # Only release PRs into main. Feature PRs into dev are covered by the mobile
+  # checks in backend-security.yml; an APK per dev PR spent twenty minutes of
+  # runner time that nobody installed.
   pull_request:
+    branches: [main]
     paths:
       - 'mobile/**'
       - '.github/workflows/build-android.yml'
@@ -40,11 +44,51 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  native_change_filter:
+    # Keep the required workflow/check present for every PR. Only skip the
+    # expensive APK job, not the mobile checks in backend-security.yml.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      native: ${{ steps.filter.outputs.native }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Detect Android build inputs
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed_files=$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          printf '%s\n' "$changed_files"
+
+          # These files can change native generation, dependencies, packaging,
+          # or Gradle itself. Workflow edits still run this filter job, but do
+          # not change the app binary by themselves.
+          if grep -Eq '^(mobile/(android|ios|plugins|modules|patches|scripts)/|mobile/(app\.json|app\.config\.[^/]+|eas\.json|package\.json|bun\.lock|babel\.config\.[^/]+|metro\.config\.[^/]+)|mobile/.*\.(gradle|gradle\.kts|podspec|xcconfig|plist|pbxproj|entitlements)$)' <<< "$changed_files"; then
+            echo 'native=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'native=false' >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: native_change_filter
     # Forks do not receive repository secrets. Trusted PRs, pushes and manual
     # runs still execute the signed native build; fork PRs keep the mobile
-    # checks from backend-security.yml without failing at EXPO_TOKEN.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # checks from backend-security.yml without failing at EXPO_TOKEN. UI-only
+    # PRs skip only this APK job; skipped jobs report success to branch rules.
+    if: >-
+      always() &&
+      (github.event_name != 'pull_request' ||
+        (needs.native_change_filter.result == 'success' &&
+         needs.native_change_filter.outputs.native == 'true' &&
+         github.event.pull_request.head.repo.full_name == github.repository))
     runs-on: ubuntu-latest
     env:
       # One place. The version appears in the cache path, the cache key and the

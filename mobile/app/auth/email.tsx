@@ -16,12 +16,13 @@ import { setUser } from '@/data/auth-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { useRegistration } from '@/store/registration';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 const OTP_LENGTH = 6;
 
 export default function EmailVerificationScreen() {
   const { data } = useRegistration();
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const [digits, setDigits] = useState<string[]>(Array(OTP_LENGTH).fill(''));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -63,6 +64,7 @@ export default function EmailVerificationScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <StatusBar style="dark" />
       <ScrollView
         style={styles.flex}
@@ -89,7 +91,7 @@ export default function EmailVerificationScreen() {
                 maxLength={1}
                 style={[
                   styles.otpCell,
-                  { borderColor: colors.border, backgroundColor: colors.surface, color: colors.text },
+                  { borderColor: colors.border, backgroundColor: card, color: colors.text },
                   !!digit && { borderColor: colors.primary, backgroundColor: colors.surfaceMuted },
                 ]}
                 selectTextOnFocus

@@ -41,6 +41,7 @@ function mapCommentDTO(c: ChannelCommentDTO): ChannelComment {
     timestamp: 'now',
     anonymous: c.anonymous,
     authorName: c.anonymous ? undefined : c.author_name || undefined,
+    ...(!c.anonymous && c.author_username ? { authorUsername: c.author_username } : {}),
     likes: 0,
     reactions: (c.reactions ?? []).map((r) => ({ emoji: r.emoji, count: r.count })),
     myReactions: c.my_emojis ?? [],

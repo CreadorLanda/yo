@@ -12,6 +12,7 @@ import { HISTORY_LIMITS, type GroupMember } from '@/data/mock';
 import { getCurrentUser } from '@/data/auth-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 export default function GroupSettingsModal() {
   const { groupId } = useLocalSearchParams<{ groupId?: string }>();
@@ -22,6 +23,7 @@ export default function GroupSettingsModal() {
   if (!group) {
     return (
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+        <ScreenBackdrop />
         <Text style={[styles.fallback, { color: colors.text }]}>{t('chat.not_found')}</Text>
       </SafeAreaView>
     );
@@ -29,6 +31,7 @@ export default function GroupSettingsModal() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
+      <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.divider }]}>
         <Text style={[styles.headerTitle, { color: colors.text }]}>{t('group.settings_title')}</Text>
         <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">

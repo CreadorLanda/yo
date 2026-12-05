@@ -50,7 +50,7 @@ export const PREF_KEYS = {
   appIcon: 'app_icon',
 } as const;
 
-export const DEFAULT_PACK_ID = 'official-default';
+export const DEFAULT_PACK_ID = 'official-liquid';
 
 const SCHEMES: SchemePreference[] = ['system', 'light', 'dark'];
 
@@ -144,7 +144,6 @@ export function hydratePack(
       typeof p.customCss === 'string' && parseThemeCss(p.customCss).valid
         ? p.customCss
         : undefined,
-    aiPrompt: typeof p.aiPrompt === 'string' ? p.aiPrompt : undefined,
     icons: sanitizeAgainst(p.icons, defaults.icons),
     isOwned: true,
     isPublished: p.isPublished === true,
