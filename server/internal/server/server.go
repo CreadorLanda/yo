@@ -322,12 +322,6 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 		if uid == caller {
 			continue
 		}
-		if c.push != nil {
-			allowed, err := c.push.CategoryEnabled(ctx, uid, "calls")
-			if err != nil || !allowed {
-				continue
-			}
-		}
 		if c.hub != nil && c.hub.Online(uid) {
 			// Already on the wire — a push as well would ring twice.
 			c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
@@ -352,12 +346,6 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 		"mode":        mode,
 	}
 	for _, uid := range users {
-		if c.push != nil {
-			allowed, err := c.push.CategoryEnabled(ctx, uid, "calls")
-			if err != nil || !allowed {
-				continue
-			}
-		}
 		if c.hub != nil && c.hub.Online(uid) {
 			c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
 			continue

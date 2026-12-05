@@ -84,17 +84,6 @@ func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPre
 	return s.repo.UpsertPrefs(ctx, cur)
 }
 
-// CategoryEnabled reports whether a category may be delivered to this user.
-// Realtime call rings use this too; otherwise the saved switch would only
-// suppress background pushes while the app remained open.
-func (s *Service) CategoryEnabled(ctx context.Context, userID uuid.UUID, category string) (bool, error) {
-	prefs, err := s.repo.EnsurePrefs(ctx, userID)
-	if err != nil {
-		return false, err
-	}
-	return categoryEnabled(prefs, category), nil
-}
-
 func categoryEnabled(prefs Prefs, category string) bool {
 	switch category {
 	case "messages":
