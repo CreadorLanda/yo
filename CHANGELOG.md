@@ -115,6 +115,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+#### Servidor
+- `AUTH_DEV_CODES=true` mostra o código de verificação na app num servidor `prod`, enquanto o envio por SMS ou email não está pago (#406); os builds de teste e de produção passam a usar o novo servidor. Tem de estar desligado antes de haver utilizadores reais
+
 #### Android
 - A app deixa de pedir permissões que não usa (#403): desenhar sobre outras apps, reprodução de áudio em segundo plano e acesso às imagens para detetar capturas de ecrã. As builds de release só falam com o servidor por https/wss
 

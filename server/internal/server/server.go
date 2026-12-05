@@ -89,7 +89,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Public routes (no auth required).
 	authRepo := auth.NewRepository(pg)
 	authSvc := auth.NewService(authRepo, rdb, cfg.JWT)
-	authSvc.WithDevVerificationCodes(cfg.Env == "dev")
+	authSvc.WithDevVerificationCodes(cfg.DevCodes)
 	if cfg.Email.SMTPHost != "" && cfg.Email.From != "" {
 		authSvc.WithEmailSender(auth.NewSMTPSender(auth.SMTPConfig{
 			Host: cfg.Email.SMTPHost, Port: cfg.Email.SMTPPort,
