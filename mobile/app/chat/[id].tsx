@@ -408,6 +408,7 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 
 function ChatScreenContent() {
   const { id, game: openGame } = useLocalSearchParams<{ id: string; game?: string }>();
+  const chatPrefs = useChatPrefs(id);
   // This chat, not the list. Every refresh of the list used to redraw the whole
   // thread, and opening a chat triggers several of them.
   const apiChatInfo = useChat(id);
@@ -532,7 +533,6 @@ useEffect(() => {
   const [composerCursor, setComposerCursor] = useState<number | null>(null);
   const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
   const { colors, isDark, chat: themeChrome, layout: themeLayout } = useTheme();
-  const chatPrefs = useChatPrefs(id);
   const chrome = useMemo(() => {
     const wallpaper = chatPrefs.wallpaper;
     if (!wallpaper) return themeChrome;

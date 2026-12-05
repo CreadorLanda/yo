@@ -11,7 +11,7 @@ import (
 
 const (
 	nicknameNoticeRateLimit = 5
-	nicknameNoticeWindow   = time.Minute
+	nicknameNoticeWindow    = time.Minute
 )
 
 var ErrNicknameNoticeRateLimited = errors.New("nickname_notice_rate_limited")
