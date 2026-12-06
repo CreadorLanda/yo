@@ -19,6 +19,11 @@ var (
 	ErrNeedMedia    = errors.New("media_required")
 	ErrEmptyCaption = errors.New("empty_caption")
 	ErrInvalidPoll  = errors.New("invalid_poll_options")
+	// ErrInvalidMoment is an unknown moment audience.
+	ErrInvalidMoment = errors.New("invalid_moment_visibility")
+	// ErrAnonMoment refuses to keep an anonymous story on a profile, which
+	// would name its author.
+	ErrAnonMoment = errors.New("anonymous_story_cannot_be_moment")
 )
 
 type Service struct {
@@ -64,6 +69,7 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 		Accent:                x.Accent,
 		Visibility:            Visibility(x.Visibility),
 		IsAnonymous:           x.IsAnonymous,
+		MomentVisibility:      MomentVisibility(x.MomentVisibility),
 		AllowComments:         x.AllowComments,
 		AllowAnonymousReplies: x.AllowAnonymousReplies,
 		DurationSec:           x.DurationSec,
@@ -136,10 +142,73 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	allowComments := req.AllowComments == nil || *req.AllowComments
 	allowAnon := req.AllowAnonymousReplies == nil || *req.AllowAnonymousReplies
 
+	if err := validMoment(req.MomentVisibility); err != nil {
+		return Story{}, err
+	}
+	if req.MomentVisibility != "" && req.IsAnonymous {
+		return Story{}, ErrAnonMoment
+	}
+
 	id, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
-		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon)
+		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility)
 	if err != nil {
 		return Story{}, err
+	}
+	return s.Get(ctx, id, author)
+}
+
+// validMoment accepts the known audiences, and empty for "not a moment".
+func validMoment(v MomentVisibility) error {
+	switch v {
+	case "", MomentPublic, MomentContacts, MomentPrivate:
+		return nil
+	}
+	return ErrInvalidMoment
+}
+
+// Moments is one page of author's moments as viewer may see them, newest
+// first. Someone who may see none gets an empty page, never an error: an
+// error would tell them the author has moments they are not shown.
+func (s *Service) Moments(ctx context.Context, viewer, author uuid.UUID, before time.Time, limit int) ([]Story, error) {
+	if limit <= 0 {
+		limit = MomentsDefaultPageSize
+	}
+	if limit > MomentsMaxPageSize {
+		limit = MomentsMaxPageSize
+	}
+	rows, err := s.repo.Moments(ctx, viewer, author, before, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Story, 0, len(rows))
+	for _, x := range rows {
+		out = append(out, s.toStory(x, viewer))
+	}
+	if err := s.attachReactions(ctx, out, viewer); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// SetMoment keeps the author's story on their profile, changes who sees it
+// there, or takes it off with an empty visibility. Returns the story as it
+// now reads.
+func (s *Service) SetMoment(ctx context.Context, id, author uuid.UUID, vis MomentVisibility) (Story, error) {
+	if err := validMoment(vis); err != nil {
+		return Story{}, err
+	}
+	if err := s.repo.SetMoment(ctx, id, author, vis); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			// Someone else's story, an anonymous one or none at all: the
+			// same answer for each, so it confirms nothing.
+			return Story{}, ErrNotFound
+		}
+		return Story{}, err
+	}
+	if vis == "" {
+		// Off the profile and possibly expired: the author may no longer be
+		// able to read it back, and the client only needs to drop it.
+		return Story{ID: id, IsOwn: true}, nil
 	}
 	return s.Get(ctx, id, author)
 }

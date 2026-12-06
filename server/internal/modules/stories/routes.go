@@ -8,12 +8,15 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.GET("", c.GetFeed)
 	// Before /:id so the literal path wins over the parameter.
 	g.GET("/reactions", c.GetReactionCatalogue)
+	// Stories kept on a profile, of any age.
+	g.GET("/moments", c.GetMoments)
 	g.GET("/:id", c.GetOne)
 	g.POST("/:id/view", c.PostView)
 	// Author only — who watched is as private as what they watched.
 	g.GET("/:id/viewers", c.GetViewers)
 	g.POST("/:id/react", c.PostReact)
 	g.DELETE("/:id", c.Delete)
+	g.PUT("/:id/moment", c.PutMoment)
 
 	// Blind channel — private replies that never name either party.
 	g.POST("/:id/anon", c.PostAnonWrite)
