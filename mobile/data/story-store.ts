@@ -9,8 +9,10 @@ import {
   reactStory,
   type StoryDTO,
   type StoryKind,
+  type MomentVisibility,
   type StoryVisibility,
 } from '@/data/api/stories';
+import { refreshMoments } from '@/data/moment-store';
 import type { Story } from '@/data/mock';
 import { applyMyReactions } from '@/data/story-reactions';
 import { parseStoryCaption } from '@/data/story-composition';
@@ -54,6 +56,8 @@ export type StoryPublishInput = {
   ttlHours?: number;
   allowComments?: boolean;
   allowAnonymousReplies?: boolean;
+  /** Keep it on the profile as a moment, for this audience. */
+  momentVisibility?: MomentVisibility;
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -299,7 +303,9 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       ttl_hours: input.ttlHours,
       allow_comments: input.allowComments,
       allow_anonymous_replies: input.allowAnonymousReplies,
+      moment_visibility: input.momentVisibility,
     });
+    if (dto.moment_visibility) void refreshMoments('me');
 
     const mapped = mapStoryDTO(dto);
     // Prefer local preview until remote media is ready; keep server cover when present.

@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dimensions, Modal, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
@@ -20,11 +20,10 @@ import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
 import { Text, TextInput } from '@/components/ui/text';
-import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
+import { Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
-import type { StoryVisibility } from '@/data/mock';
 import type { FilterId } from '@/data/photo-filters';
 import { useProfile } from '@/data/profile-store';
 import {
@@ -35,6 +34,12 @@ import {
   type StoryPosition,
 } from '@/data/story-composition';
 import { queueStoryPublish } from '@/data/story-store';
+import {
+  keepsMoment,
+  shareSummary,
+  StoryShareStep,
+  type StoryShareOptions,
+} from '@/components/camera/story-share-step';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -58,11 +63,6 @@ const { width: W, height: H } = Dimensions.get('window');
 // stays available as one of them rather than as the product's colour.
 const ACCENTS = ['#4F46E5', '#111827', '#10B981', '#FF6FB5', '#F59E0B', '#2D5BFF', '#EF4444', '#FFFFFF'];
 
-/**
- * How long a story stays up. Must stay inside the server's 1..72 bound —
- * see StoryTTLMinHours / StoryTTLMaxHours in the stories module.
- */
-const TTL_CHOICES = [1, 3, 6, 12, 24, 36, 48, 72] as const;
 
 export function StoryComposer({
   item,
@@ -93,22 +93,25 @@ export function StoryComposer({
 
   const [caption, setCaption] = useState(initialCaption);
   const [accent, setAccent] = useState(ACCENTS[0]);
-  const [audience, setAudience] = useState<StoryVisibility>('contacts');
-  // Mirrors the server bound (StoryTTLMinHours..StoryTTLMaxHours). Offering
-  // a value the server would clamp means telling the author a story lasts
-  // longer than it will.
-  const [ttlHours, setTtlHours] = useState(24);
-  const [postAnonymous, setPostAnonymous] = useState(false);
-  const [allowComments, setAllowComments] = useState(true);
-  const [allowAnonReplies, setAllowAnonReplies] = useState(true);
+  // Who sees it and for how long, chosen on the share step. A moment is kept
+  // on the profile for everyone unless the author says otherwise.
+  const [share, setShare] = useState<StoryShareOptions>({
+    audience: 'contacts',
+    ttlHours: 24,
+    anonymous: false,
+    allowComments: true,
+    allowAnonReplies: true,
+    keepMoment: true,
+    momentAudience: 'public',
+  });
+  const [step, setStep] = useState<'edit' | 'share'>('edit');
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
   const [sticker, setSticker] = useState<StickerKind>(null);
   const [pollOptions, setPollOptions] = useState([t('stories.poll_yes'), t('stories.poll_no')]);
   const [mentionHandle, setMentionHandle] = useState('');
   const [stickerPosition, setStickerPosition] = useState<StoryPosition>({ x: 0.5, y: 0.4 });
-  const [privacyOpen, setPrivacyOpen] = useState(false);
-  // The share panel covers the lower part of the canvas; a sticker dragged
-  // under it could be neither seen nor edited, so it is kept above it.
+  // The share bar covers the bottom of the canvas; a sticker dragged under it
+  // could be neither seen nor edited, so it is kept above it.
   const [footerHeight, setFooterHeight] = useState(0);
   const stickerMaxBottom = H - footerHeight - Spacing.sm;
   const publishLock = useRef(false);
@@ -199,13 +202,14 @@ export function StoryComposer({
         kind === 'video' ? 'video/mp4' : kind === 'audio' ? 'audio/mp4' : 'image/jpeg',
       audioDurationMs: kind === 'audio' ? item?.durationMs : undefined,
       accent,
-      visibility: audience,
-      ttlHours,
-      isAnonymous: postAnonymous,
+      visibility: share.audience,
+      ttlHours: share.ttlHours,
+      isAnonymous: share.anonymous,
+      momentVisibility: keepsMoment(share) ? share.momentAudience : undefined,
       // Both toggles have been on this screen from the start and neither
       // reached the server, so the choice was discarded on publish.
-      allowComments,
-      allowAnonymousReplies: allowComments && allowAnonReplies,
+      allowComments: share.allowComments,
+      allowAnonymousReplies: share.allowComments && share.allowAnonReplies,
       durationSec: storyDurationSec(kind, item?.durationMs),
       authorName: profile.name || 'You',
       authorUsername: profile.username,
@@ -252,7 +256,6 @@ export function StoryComposer({
         <View style={styles.topBar}>
           <RoundBtn onPress={onDiscard} icon="close" />
           <View style={styles.topRightCluster}>
-            <RoundBtn onPress={() => setPrivacyOpen(true)} icon="people-outline" />
             {(textOnly || isAudio) && (
               <RoundBtn
                 onPress={() => setAccent(ACCENTS[(ACCENTS.indexOf(accent) + 1) % ACCENTS.length])}
@@ -403,109 +406,40 @@ export function StoryComposer({
         ) : null}
       </SafeAreaView>
 
-      {/* Share footer: audience + toggles + share */}
+      {/* WhatsApp-style share bar: a summary of who sees it, and next. The
+          choices themselves are on the share step. */}
       <View
-        style={[styles.shareFooter, { paddingBottom: Math.max(insets.bottom, 14) }]}
+        style={[styles.shareBar, { paddingBottom: Math.max(insets.bottom, 14) }]}
         onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
       >
-        <Text style={styles.audienceHeading}>{t('stories.audience_label')}</Text>
-        <View style={styles.audienceRow}>
-          <AudienceChip
-            active={audience === 'public'}
-            icon="globe-outline"
-            label={t('stories.privacy_public')}
-            accent={colors.primary}
-            onPress={() => setAudience('public')}
-          />
-          <AudienceChip
-            active={audience === 'contacts'}
-            avatarUri={profile.avatarUri}
-            label={t('stories.privacy_contacts')}
-            onPress={() => setAudience('contacts')}
-          />
-          <AudienceChip
-            active={audience === 'close'}
-            icon="star"
-            label={t('stories.privacy_close')}
-            accent="#10B981"
-            onPress={() => setAudience('close')}
-          />
-        </View>
-
-        <Text style={styles.audienceHeading}>{t('stories.duration_label')}</Text>
-        <View style={styles.ttlRow}>
-          {TTL_CHOICES.map((h) => (
-            <Pressable
-              key={h}
-              onPress={() => setTtlHours(h)}
-              style={[
-                styles.ttlChip,
-                {
-                  borderColor: ttlHours === h ? colors.primary : 'rgba(255,255,255,0.18)',
-                  backgroundColor: ttlHours === h ? colors.primary : 'transparent',
-                },
-              ]}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: ttlHours === h }}
-            >
-              <Text
-                style={[
-                  styles.ttlChipText,
-                  { color: ttlHours === h ? colors.onPrimary : 'rgba(255,255,255,0.75)' },
-                ]}
-              >
-                {h === 1
-                  ? t('stories.duration_1h')
-                  : h === 72
-                    ? t('stories.duration_max')
-                    : t('stories.duration_hours', { count: h })}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-
-        <View style={styles.toggleCard}>
-          <ToggleRow
-            icon="eye-off-outline"
-            title={t('stories.post_anonymous')}
-            hint={t('stories.post_anonymous_hint')}
-            value={postAnonymous}
-            onChange={setPostAnonymous}
-          />
-          <View style={styles.toggleDivider} />
-          <ToggleRow
-            icon="chatbubbles-outline"
-            title={t('stories.allow_comments')}
-            hint={t('stories.allow_comments_hint')}
-            value={allowComments}
-            onChange={setAllowComments}
-          />
-          {allowComments ? (
-            <>
-              <View style={styles.toggleDivider} />
-              <ToggleRow
-                icon="person-outline"
-                title={t('stories.allow_anon_replies')}
-                hint={t('stories.allow_anon_replies_hint')}
-                value={allowAnonReplies}
-                onChange={setAllowAnonReplies}
-              />
-            </>
-          ) : null}
-        </View>
-
         <Pressable
-          onPress={publish}
-          style={({ pressed }) => [
-            styles.shareBtn,
-            { backgroundColor: colors.primary },
-            pressed && { transform: [{ scale: 0.98 }], opacity: 0.92 },
-          ]}
+          onPress={() => setStep('share')}
+          style={({ pressed }) => [styles.sharePill, pressed && { opacity: 0.8 }]}
+          accessibilityRole="button"
+          accessibilityLabel={t('stories.share_step_title')}
         >
-          <Text style={[styles.shareBtnText, { color: colors.onPrimary }]}>
-            {t('stories.share_story')}
+          <Ionicons
+            name={share.audience === 'public' ? 'globe-outline' : share.audience === 'close' ? 'star' : 'people'}
+            size={16}
+            color="#FFF"
+          />
+          <Text style={styles.sharePillText} numberOfLines={1}>
+            {shareSummary(share)}
           </Text>
-          <Ionicons name="arrow-forward" size={18} color={colors.onPrimary} />
+          {keepsMoment(share) ? <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" /> : null}
+          <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
+        </Pressable>
+        <Pressable
+          onPress={() => setStep('share')}
+          style={({ pressed }) => [
+            styles.nextBtn,
+            { backgroundColor: colors.primary },
+            pressed && { transform: [{ scale: 0.95 }] },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={t('stories.share_next')}
+        >
+          <Ionicons name="arrow-forward" size={22} color={colors.onPrimary} />
         </Pressable>
       </View>
 
@@ -616,87 +550,21 @@ export function StoryComposer({
         </DraggableStoryElement>
       ) : null}
 
-      <PrivacySheet
-        visible={privacyOpen}
-        audience={audience}
-        onSelect={(v) => {
-          setAudience(v);
-          setPrivacyOpen(false);
-        }}
-        onClose={() => setPrivacyOpen(false)}
-      />
+      {step === 'share' ? (
+        <StoryShareStep
+          options={share}
+          onChange={setShare}
+          onBack={() => setStep('edit')}
+          onShare={publish}
+          previewUri={mediaUri}
+          previewAccent={isAudio ? '#12141A' : accent}
+        />
+      ) : null}
     </View>
   );
 }
 
 // ── Subcomponents ───────────────────────────────────────────────────────────
-
-function AudienceChip({
-  active,
-  label,
-  onPress,
-  avatarUri,
-  icon,
-  accent,
-}: {
-  active: boolean;
-  label: string;
-  onPress: () => void;
-  avatarUri?: string;
-  icon?: keyof typeof Ionicons.glyphMap;
-  accent?: string;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={[
-        styles.audienceChip,
-        active && { borderColor: accent ?? '#FFF', backgroundColor: 'rgba(255,255,255,0.14)' },
-      ]}
-    >
-      {avatarUri ? (
-        <Image source={{ uri: avatarUri }} style={styles.audienceAvatar} contentFit="cover" />
-      ) : (
-        <View style={[styles.audienceIcon, { backgroundColor: accent ?? '#6B7280' }]}>
-          <Ionicons name={icon ?? 'globe-outline'} size={14} color="#FFF" />
-        </View>
-      )}
-      <Text style={styles.audienceLabel} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function ToggleRow({
-  icon,
-  title,
-  hint,
-  value,
-  onChange,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  title: string;
-  hint: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <View style={styles.toggleRow}>
-      <Ionicons name={icon} size={18} color="rgba(255,255,255,0.85)" />
-      <View style={{ flex: 1 }}>
-        <Text style={styles.toggleTitle}>{title}</Text>
-        <Text style={styles.toggleHint}>{hint}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ false: 'rgba(255,255,255,0.18)', true: Palette.brand[600] }}
-        thumbColor="#FFF"
-      />
-    </View>
-  );
-}
 
 function StickerChip({
   label,
@@ -824,73 +692,39 @@ function DraggableStoryElement({
   );
 }
 
-function PrivacySheet({
-  visible,
-  audience,
-  onSelect,
-  onClose,
-}: {
-  visible: boolean;
-  audience: StoryVisibility;
-  onSelect: (v: StoryVisibility) => void;
-  onClose: () => void;
-}) {
-  const { colors } = useTheme();
-  const options: { id: StoryVisibility; title: string; hint: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-    {
-      id: 'public',
-      title: t('stories.privacy_public'),
-      hint: t('stories.privacy_public_hint'),
-      icon: 'globe-outline',
-    },
-    {
-      id: 'contacts',
-      title: t('stories.privacy_contacts'),
-      hint: t('stories.privacy_contacts_hint'),
-      icon: 'people-outline',
-    },
-    {
-      id: 'close',
-      title: t('stories.privacy_close'),
-      hint: t('stories.privacy_close_hint'),
-      icon: 'star-outline',
-    },
-  ];
-
-  return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-        <Pressable style={styles.privacySheet} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.sheetGrip} />
-          <Text style={styles.privacyTitle}>{t('stories.status_privacy')}</Text>
-          {options.map((item) => {
-            const active = audience === item.id;
-            return (
-              <Pressable key={item.id} onPress={() => onSelect(item.id)} style={styles.privacyRow}>
-                <View style={[styles.privacyIcon, active && { backgroundColor: colors.primary }]}>
-                  <Ionicons name={item.icon} size={18} color="#FFF" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.privacyRowText}>{item.title}</Text>
-                  <Text style={styles.privacyRowHint}>{item.hint}</Text>
-                </View>
-                <Ionicons
-                  name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                  size={22}
-                  color={active ? colors.primary : 'rgba(255,255,255,0.35)'}
-                />
-              </Pressable>
-            );
-          })}
-        </Pressable>
-      </Pressable>
-    </Modal>
-  );
-}
-
 // ── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  shareBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.md,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  sharePill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    minHeight: 44,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(255,255,255,0.14)',
+  },
+  sharePillText: { ...Typography.bodyStrong, color: '#FFF', flex: 1, fontSize: 14 },
+  nextBtn: {
+    width: 52,
+    height: 52,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   root: { flex: 1, backgroundColor: '#000' },
   audioOrb: {
     width: 96,
@@ -1070,69 +904,6 @@ const styles = StyleSheet.create({
   },
   musicTitle: { ...Typography.bodyStrong, color: '#FFF', fontSize: 14 },
   musicSub: { ...Typography.micro, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
-  shareFooter: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: Spacing.lg,
-    gap: Spacing.sm,
-    paddingTop: Spacing.md,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  audienceHeading: {
-    ...Typography.micro,
-    color: 'rgba(255,255,255,0.55)',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  ttlRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  ttlChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  ttlChipText: { fontSize: 13, fontWeight: '600' },
-  audienceRow: { flexDirection: 'row', gap: Spacing.xs },
-  audienceChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.22)',
-    backgroundColor: 'rgba(0,0,0,0.28)',
-  },
-  audienceAvatar: { width: 22, height: 22, borderRadius: 11 },
-  audienceIcon: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  audienceLabel: { ...Typography.micro, color: '#FFF', fontWeight: '700', flex: 1, fontSize: 10 },
-  toggleCard: {
-    borderRadius: Radii.xl,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-    overflow: 'hidden',
-  },
-  toggleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm + 2,
-  },
-  toggleDivider: { height: StyleSheet.hairlineWidth, backgroundColor: 'rgba(255,255,255,0.1)' },
-  toggleTitle: { ...Typography.caption, color: '#FFF', fontWeight: '700' },
-  toggleHint: { ...Typography.micro, color: 'rgba(255,255,255,0.55)', marginTop: 1 },
   filterTray: {
     position: 'absolute',
     left: 0,
@@ -1140,48 +911,4 @@ const styles = StyleSheet.create({
     bottom: 92,
     backgroundColor: 'rgba(10,11,15,0.82)',
   },
-  shareBtn: {
-    minHeight: 52,
-    borderRadius: Radii.pill,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-  },
-  shareBtnText: { ...Typography.bodyStrong, fontSize: 16 },
-  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' },
-  privacySheet: {
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    backgroundColor: '#12141A',
-    paddingHorizontal: Spacing.xl,
-    paddingTop: Spacing.md,
-    paddingBottom: Spacing.xxl,
-  },
-  sheetGrip: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.28)',
-    marginBottom: Spacing.lg,
-  },
-  privacyTitle: { ...Typography.h3, color: '#FFF', marginBottom: Spacing.md },
-  privacyRow: {
-    minHeight: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    paddingVertical: Spacing.sm,
-  },
-  privacyIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  privacyRowText: { ...Typography.bodyStrong, color: '#FFF' },
-  privacyRowHint: { ...Typography.micro, color: 'rgba(255,255,255,0.5)', marginTop: 2 },
 });
