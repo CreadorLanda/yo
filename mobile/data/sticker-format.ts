@@ -73,8 +73,17 @@ export function readPNGSize(bytes: Uint8Array): { width: number; height: number 
 
 export type ValidationResult = { ok: true; info: WebPInfo } | { ok: false; reason: string };
 
+export function stickerMimeType(bytes: Uint8Array): 'image/webp' | 'image/png' | null {
+  if (readWebPInfo(bytes)) return 'image/webp';
+  if (readPNGSize(bytes)) return 'image/png';
+  return null;
+}
+
 export function validateSticker(bytes: Uint8Array): ValidationResult {
-  const info = readWebPInfo(bytes);
+  const info = readWebPInfo(bytes) ?? (() => {
+    const png = readPNGSize(bytes);
+    return png ? { ...png, animated: false } : null;
+  })();
   if (!info) return { ok: false, reason: 'not_webp' };
   if (info.width !== STICKER_DIMENSION || info.height !== STICKER_DIMENSION) {
     return { ok: false, reason: 'wrong_size' };

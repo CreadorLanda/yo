@@ -12,9 +12,12 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { isLiquidLayout } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/i18n';
 import { searchEmojiCatalogue } from '@/data/reactions';
 
 const DEFAULT_EMOJIS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '👏'] as const;
@@ -49,7 +52,7 @@ export function ReactionTray({
   commentLabel = 'Comment',
   forwardLabel = 'Forward',
 }: Props) {
-  const { colors, isDark } = useTheme();
+  const { colors, layout } = useTheme();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -62,15 +65,17 @@ export function ReactionTray({
           style={[
             styles.tray,
             {
-              backgroundColor: isDark ? 'rgba(28,30,38,0.96)' : 'rgba(255,255,255,0.97)',
-              borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.06)',
+              borderColor: colors.border,
               shadowColor: '#0B1020',
             },
+            // Android draws elevation through glass as a dark band.
+            isLiquidLayout(layout) && { elevation: 0 },
             anchor
               ? { left: anchor.left, top: anchor.top, width: anchor.width }
               : styles.trayCentered,
           ]}
         >
+          <SheetGlass color={colors.surfaceElevated} />
           <View style={styles.emojiRow}>
             {emojis.map((emoji, i) => (
               <EmojiBtn
@@ -99,7 +104,7 @@ export function ReactionTray({
               <View
                 style={[
                   styles.sep,
-                  { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' },
+                  { backgroundColor: colors.surfaceMuted },
                 ]}
               />
               <Pressable
@@ -110,7 +115,7 @@ export function ReactionTray({
                 style={({ pressed }) => [
                   styles.commentBtn,
                   {
-                    backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)',
+                    backgroundColor: colors.surfaceMuted,
                   },
                   pressed && { opacity: 0.8 },
                 ]}
@@ -133,7 +138,7 @@ export function ReactionTray({
               }}
               style={({ pressed }) => [
                 styles.commentBtn,
-                { backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)' },
+                { backgroundColor: colors.surfaceMuted },
                 pressed && { opacity: 0.8 },
               ]}
             >
@@ -145,12 +150,13 @@ export function ReactionTray({
         </Animated.View>
         <Modal transparent visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
           <Pressable style={styles.pickerScrim} onPress={() => setPickerOpen(false)}>
-            <Pressable style={[styles.picker, { backgroundColor: isDark ? '#1C1E26' : '#FFF' }]} onPress={() => {}}>
-              <Text style={[styles.pickerTitle, { color: colors.text }]}>Reactions</Text>
+            <Pressable style={styles.picker} onPress={() => {}}>
+              <SheetGlass color={colors.surfaceElevated} />
+              <Text style={[styles.pickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search emoji"
+                placeholder={t('reactions.picker_search')}
                 placeholderTextColor={colors.textMuted}
                 style={[styles.pickerSearch, { color: colors.text, borderColor: colors.border }]}
                 autoCapitalize="none"
@@ -231,6 +237,7 @@ const styles = StyleSheet.create({
     shadowRadius: 28,
     shadowOffset: { width: 0, height: 12 },
     elevation: 16,
+    overflow: 'hidden',
   },
   trayCentered: {
     left: Spacing.xl,
@@ -264,7 +271,7 @@ const styles = StyleSheet.create({
   },
   commentText: { ...Typography.caption, fontWeight: '700', flex: 1 },
   pickerScrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
-  picker: { maxHeight: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg },
+  picker: { maxHeight: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
   pickerTitle: { ...Typography.h3, marginBottom: Spacing.sm },
   pickerSearch: { height: 42, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: Spacing.md, marginBottom: Spacing.md },
   pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, paddingBottom: Spacing.xl },

@@ -226,8 +226,6 @@ export type ThemePack = {
   icons?: ThemeIcons;
   /** Advanced CSS vars (parsed on apply / edit). */
   customCss?: string;
-  /** Last AI prompt used to generate this pack. */
-  aiPrompt?: string;
   isOfficial?: boolean;
   isOwned?: boolean;
   /** Local publish state; publication never implies a server upload. */
@@ -254,7 +252,6 @@ export type CreateThemeInput = {
   layout?: Partial<ThemeLayout>;
   icons?: ThemeIcons;
   customCss?: string;
-  aiPrompt?: string;
   /** Update existing owned pack instead of creating. */
   editId?: string;
   /** Fork source id (becomes forkedFrom). */
@@ -330,6 +327,11 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   largeTimestamps: false,
   centerDatePills: true,
   gapAfterGroup: 8,
+};
+
+/** AMOLED is part of Liquid's dark-mode identity, not a global layout default. */
+export const LIQUID_THEME_LAYOUT_DEFAULTS: Pick<ThemeLayout, 'amoledBlack'> = {
+  amoledBlack: true,
 };
 
 export function defaultChatChrome(scheme: ThemeMode, primary: string): ChatChrome {
@@ -607,6 +609,47 @@ export const WALLPAPER_ANIMATIONS: WallpaperAnimation[] = [
  */
 export function isLiquidLayout(layout: Pick<ThemeLayout, 'wallpaperAnimation' | 'glassChrome'>) {
   return layout.wallpaperAnimation === 'liquid' && layout.glassChrome;
+}
+
+/**
+ * What a card on a screen is painted with (#389). Normally the solid
+ * surface. Under Liquid, glass: the surface let through by the theme's glass
+ * intensity, so the flow shows behind cards as it does behind the header and
+ * the tab bar. A little more solid than the bars (0.58 at the default 70),
+ * since a card holds text to read, and never under 0.45.
+ *
+ * Only for cards that sit on a screen's ground. Sheets, menus and dialogs sit
+ * over other content and must keep the opaque surface.
+ */
+/**
+ * How much of the theme's ground veils the liquid behind a pushed screen
+ * (#393). The flow is a mid tone and those screens are mostly text: on the
+ * bare flow even white only reached 4.2:1. At 0.45 white is over 9:1 and the
+ * secondary text over 4.5:1, and the colour still moves underneath.
+ */
+export const SCREEN_VEIL = 0.45;
+
+/**
+ * The tint over a sheet, dialog or menu (#393). These sit over other content
+ * (a thread, a list, a photo), so unlike a card on the liquid they must read
+ * on anything: under Liquid the surface stays 86% solid over a blur, enough
+ * to read even where the platform cannot blur. Other themes keep it solid.
+ */
+export function sheetColor(
+  surface: string,
+  layout: Pick<ThemeLayout, 'wallpaperAnimation' | 'glassChrome'>,
+): string {
+  return isLiquidLayout(layout) ? withAlpha(surface, 0.86) : surface;
+}
+
+export function cardColor(
+  surface: string,
+  layout: Pick<ThemeLayout, 'wallpaperAnimation' | 'glassChrome' | 'glassIntensity'>,
+): string {
+  if (!isLiquidLayout(layout)) return surface;
+  const intensity = Math.max(10, Math.min(100, layout.glassIntensity));
+  const alpha = Math.max(0.45, 0.87 - (intensity / 100) * 0.42);
+  return withAlpha(surface, Math.round(alpha * 100) / 100);
 }
 
 export const TAB_BAR_POSITIONS: TabBarPosition[] = ['top', 'bottom'];

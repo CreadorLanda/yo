@@ -57,6 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Registo aceita email opcional com verificação por código; definições permitem alterar/remover email e alterar telefone com reautenticação, OTP de destino, conflitos genéricos, limite de tentativas e revogação de sessões após troca do telefone
 - Os desafios de email e telefone guardam apenas hashes dos códigos, expiram, são de uso único e enviam notificações de segurança após alterações concluídas
 
+#### Perfil
+- A foto de um participante numa conversa directa abre em ecrã inteiro, carregada pelo endpoint público que respeita a visibilidade definida pelo dono; a partilha do perfil gera um cartão visual só com dados públicos e recorre à partilha de texto se a captura ou a folha do sistema não estiver disponível
+
 #### Web
 - As ferramentas das Lives também no browser: escolher o público, Live conjunta, palco, comentários em tempo real, moderação e estatísticas, com a mesma folha de ferramentas do telemóvel
 - Lives no browser ao estilo TikTok: palco vertical, quem está a emitir e o número de espectadores no topo, comentários e corações em tempo real, e controlos de microfone, câmara e terminar para quem emite. Os comentários não ficam guardados nem são moderados
@@ -74,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - As duas pessoas recebem o mesmo aviso neutro, "Conversa em pausa" com o tempo que falta, sem dizer quem denunciou nem porquê. A caixa de texto volta sozinha quando o período acaba
 
 #### Reacções
+- Teclado de emojis e figurinhas com separadores de recentes, favoritos e emojis personalizados. Podes adicionar imagens WebP/PNG de 512×512 até 100 KB à tua coleção privada, pré-visualizar, dar um nome e remover; os ficheiros só ficam disponíveis para ti até serem enviados numa conversa
 - Catálogo Unicode pesquisável para mensagens, stories, posts e comentários, com tons de pele e sequências actuais
 - Limite uniforme de duas reacções por pessoa e item, aplicado no servidor e no cliente; formatos antigos de uma reacção continuam válidos
 - Reacções persistentes adicionadas a comentários de stories e canais
@@ -89,6 +93,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conversas trancadas podem ser encontradas pelo nome ou nome de utilizador sem mostrar prévias; abrir o histórico, notificações e respostas rápidas exige desbloqueio no dispositivo.
 
 #### Temas
+- Novas instalações usam o tema oficial **ZwoSocial Liquid**, com AMOLED preto no modo escuro; temas e preferências já guardados continuam intactos
 - Novo tema oficial **ZwoSocial Liquid**: fundo de cor líquida animado na GPU (Skia) por trás do ecrã inicial e das conversas, cabeçalho transparente com ações numa cápsula de vidro, barra inferior de vidro flutuante cujo indicador estica ao passar de um separador para outro, e bolhas translúcidas. Claro e escuro. Pára quando o ecrã fica tapado e respeita o "reduzir movimento"
 - "Líquido" passa a ser uma opção de movimento do fundo no criador de temas
 
@@ -101,9 +106,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Novo ecrã da Live ao estilo TikTok: vídeo em ecrã inteiro (dividido quando há duas ou mais pessoas a falar), comentários em baixo à esquerda, corações com duplo toque, e as ferramentas de moderação num único botão. Ao terminar, quem anfitria vê o resumo da Live
 - Antes de entrar em direto escolhe-se o título e o público, a partir dos Stories, de um chat, de um grupo ou de um canal
 
+#### Hangout
+- Salas de hangout no servidor (#261): cada conversa ou grupo pode ter uma sala aberta onde as pessoas entram e saem sem tocar a ninguém, com voz e vídeo para todos, até 8 pessoas. Quem está lá dentro tranca e destranca a sala; quem a abriu e os admins do grupo expulsam, e quem foi expulso não volta. Cada pessoa está numa sala de cada vez, quem fecha a app sem sair é tirado ao fim de 45 s, e a sala acaba quando sai o último. A app recebe em tempo real quem entra e sai (o ecrã da sala e a presença chegam na #262 e na #263)
+
+#### Menções
+- Escrever `@` em grupos, conversas directas e canais (posts e comentários) abre a lista de pessoas que se podem mencionar, filtrada à medida que se escreve; escolher uma insere o `@username` (#374)
+- As menções aparecem destacadas e, ao tocar, abrem uma folha com a foto, o nome, o `@username`, o papel e o distintivo de bot, com o botão **Mensagem**. Os admins do grupo ou canal têm lá também as acções sobre essa pessoa: mudar o papel e remover. Nos canais só a equipa e quem comentou são mencionáveis; os seguidores continuam privados
+- Saber quando te mencionam (#385): a notificação diz "Ana mencionou-te" (ou "… em Grupo"), a lista de conversas mostra um `@` ao lado das não lidas, e dentro da conversa um botão `@` salta para a menção por ler. Uma menção notifica mesmo numa conversa silenciada, como no WhatsApp. É o telemóvel que deteta a menção depois de decifrar; o servidor continua sem saber quem foi mencionado
+
 ### ✏️ Changed (Alterado)
 
+#### Privacidade
+- Política de privacidade reescrita para a Play Store (#410): responsável e contacto, que dados se recolhem e porquê, quem mais os recebe (FCM, OpenStreetMap, bots), quanto tempo ficam guardados e como apagar a conta
+
+#### Servidor
+- `AUTH_DEV_CODES=true` mostra o código de verificação na app num servidor `prod`, enquanto o envio por SMS ou email não está pago (#406); os builds de teste e de produção passam a usar o novo servidor. Tem de estar desligado antes de haver utilizadores reais
+
+#### Android
+- A app deixa de pedir permissões que não usa (#403): desenhar sobre outras apps, reprodução de áudio em segundo plano e acesso às imagens para detetar capturas de ecrã. As builds de release só falam com o servidor por https/wss
+
 #### Conversas
+- Removidos o chat local da Dandara, o atalho `@Dandara` e o gerador heurístico de temas enquanto as funcionalidades de IA estão adiadas; conversas e temas personalizados continuam disponíveis (#212; IA futura em #18 e #125)
+- Limpeza do "hangout" (#265): remove-se a rota morta `hangout/[id]` e todas as strings da antiga sala simulada (chaves i18n por usar); a entrada "Abrir hangout" nas informações da conversa passa a "Chamada de voz", sem subtítulo a prometer vídeo ou jogos; as chaves de Live e de jogo movem-se para os seus namespaces (`live.*`, `game.*`, `call.*`)
 - Eventos de entrada, saída e remoção em grupos mostram os nomes corretos e atualizam a conversa em tempo real; o aviso de membros bloqueados só aparece quando há alguém bloqueado
 - O cabeçalho da conversa, o de pesquisa e o de seleção deixam de ficar por baixo da barra de estado, e ficam à mesma altura do título das outras páginas
 - Conversas e grupos sem foto passam a mostrar uma cara gerada em vez de um círculo vazio, na lista, no cabeçalho, no Chat info, nos membros, nos arquivados, no reencaminhar e nos bloqueados. A cara gerada não aparecia no Android
@@ -157,6 +181,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/stories/:id/viewers` traz `emojis` por espectador; `emoji` fica a ser o primeiro deles, para clientes que não conhecem a lista
 
 ### 🐛 Fixed (Corrigido)
+
+#### Temas
+- O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs
+- No tema Liquid, os cartões desses ecrãs (grupos das Definições, secções da informação da conversa e do canal, estatísticas e posts do canal, bots, temas, autocolantes, bloqueados) passam a vidro translúcido em vez de blocos opacos, seguindo a intensidade do vidro do tema; folhas, menus e diálogos continuam opacos (#389)
+- Diálogos, folhas e menus seguem o tema (#393): no Liquid passam a vidro fosco com a borda de luz da barra de baixo, legíveis por cima de qualquer conteúdo — confirmações, folha de gerir conversa, novo filtro, menu e reações de uma mensagem, anexos, comentários e menus do canal, listas, notas, detalhes da mensagem e comandos de bots; os pickers de ecrã inteiro mostram o fundo do tema. A barra de reações deixa as cores fixas e passa a usar as do tema, e "Reactions"/"Search emoji" ficam traduzidos
+- Todos os campos de texto usam a fonte do tema (#393)
+- A folha de partilhar o perfil segue o tema, e o botão de partilhar deixa de ficar por baixo da barra de navegação do Android (#393)
+- No Liquid, os ecrãs abertos por cima das abas (incluindo o login e o registo) ganham um véu da cor de fundo do tema sobre o fluxo, e o texto secundário do tema escuro fica mais claro: as dicas e textos de ajuda, que quase não se liam, passam a ter contraste; os campos de texto e as caixas do código passam a vidro (#393)
+
+#### Conversas
+- Apagar uma conversa a partir da lista pede confirmação; antes um toque bastava para a esconder e limpar o histórico (#391)
+- As horas na lista de conversas deixam de mostrar segundos e passam a dizer "Ontem", o dia da semana ou uma data curta, como no WhatsApp; a folha de gerir a conversa ganha a pega das outras folhas e a de novo filtro mostra a cara de cada conversa (#391)
+
+#### Chamadas
+- O histórico de chamadas mostra a hora legível ("25 nov, 21:18") em vez da data crua do servidor, e agrupa outra vez por Hoje, Ontem e Antes (#391)
+- Terminar uma chamada no mesmo momento em que o servidor pede renegociação já não produz uma rejeição de promise não tratada (`PeerConnection cannot create an answer in a state other than have-remote-offer or have-local-pranswer`); só o ruído conhecido da desmontagem é absorvido, os erros reais continuam a aparecer; `room.disconnect()` tratado também nos clientes web (#304)
 
 #### Mensagens
 - Uma mensagem que desistiu de enviar (a vermelho) já não prende as que se escrevem a seguir na mesma conversa: estas seguem, e a falhada fica à espera de um toque para reenviar (#364)

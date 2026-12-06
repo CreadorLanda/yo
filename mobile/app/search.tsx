@@ -20,6 +20,7 @@ import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 export default function SearchScreen() {
   const { colors } = useTheme();
@@ -148,6 +149,7 @@ export default function SearchScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
+      <ScreenBackdrop />
       <View style={[styles.header, { backgroundColor: colors.surface, borderBottomColor: colors.divider }]}>
         <View style={[styles.field, { backgroundColor: colors.surfaceMuted }]}>
           <Ionicons name="search" size={18} color={colors.textMuted} />

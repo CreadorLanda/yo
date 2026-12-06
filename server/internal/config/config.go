@@ -13,7 +13,13 @@ import (
 )
 
 type Config struct {
-	Env      string
+	Env string
+	// DevCodes returns verification codes in auth responses instead of
+	// relying on SMS or email delivery. Always on in dev; in prod only with
+	// AUTH_DEV_CODES=true, for a test deployment that has no paid delivery
+	// yet. Anyone who knows a number can then sign in as it, so it must be
+	// off before real people use the server.
+	DevCodes bool
 	HTTP     HTTPConfig
 	Postgres PostgresConfig
 	Redis    RedisConfig
@@ -121,8 +127,9 @@ func Load() (Config, error) {
 		// Production is the safe default. Local development declares APP_ENV=dev
 		// in server/.env; an omitted variable must never enable dev-only OTP
 		// responses in a deployed process.
-		Env:  getenv("APP_ENV", "prod"),
-		Bots: BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
+		Env:      getenv("APP_ENV", "prod"),
+		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
+		Bots:     BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		HTTP: HTTPConfig{
 			Addr:        getenv("HTTP_ADDR", ":8080"),
 			CORSOrigins: splitList(os.Getenv("CORS_ALLOWED_ORIGINS")),

@@ -48,7 +48,7 @@ func TestCredentialChangesHTTPContract(t *testing.T) {
 	ctx := context.Background()
 	repo := NewRepository(pool)
 	secret := "test-secret-that-is-long-enough-for-auth-http"
-	cfg := config.Config{Env: "dev", JWT: config.JWTConfig{
+	cfg := config.Config{Env: "dev", DevCodes: true, JWT: config.JWTConfig{
 		Secret:          secret,
 		AccessTokenTTL:  15 * time.Minute,
 		RefreshTokenTTL: 30 * 24 * time.Hour,

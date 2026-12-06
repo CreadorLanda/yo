@@ -784,6 +784,28 @@ Close codes: `4000` unknown op, `4001` not identified, `4002` invalid intents, `
 
 Each delivery is a `POST` with `X-ZwoSocial-Event`, `X-ZwoSocial-Delivery`, `X-ZwoSocial-Timestamp` (unix seconds) and `X-ZwoSocial-Signature: sha256=<hex HMAC-SHA256(secret, timestamp + "." + body)>`. A receiver must check the signature and reject a timestamp more than 5 minutes from its clock — that is the replay protection (`bots.VerifySignature` in Go does both). Any `2xx` within 10 s is success; redirects are not followed. Failures retry after 10 s, 30 s, 2 min, 10 min and 1 h; after 6 attempts the delivery is dead.
 
+### 8. Hangout rooms
+
+A room is a place in a chat that stays open while anyone is in it. People drop in and out without ringing anyone, and everyone in it publishes audio and video. It belongs to a direct chat or a group, so "may you be in it" is "are you in the chat" (plus the chat's *who can call* setting and, in a direct chat, no block either way). The streams are end-to-end encrypted with a key the devices derive from that chat, as calls are.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/rooms` | `{chat_id}`. Drops you into the chat's room, opening it if none is open; one open room per chat. Returns a grant (below). |
+| `GET` | `/rooms` | The open rooms you may drop into, with `members` (who is in each, earliest first). Rooms you were removed from and blocked direct chats are left out. |
+| `POST` | `/rooms/:id/join` | Drop into a room by id. Already being in it is a success that changes nothing. |
+| `POST` | `/rooms/:id/leave` | `204`. The room ends when the last person leaves. |
+| `POST` | `/rooms/:id/heartbeat` | Every 15 s while the room is on screen. `409 not_in_room` once the server took you out: leave the SFU. |
+| `POST` | `/rooms/:id/lock` · `/unlock` | Anyone in the room. A locked room keeps everyone in it and turns away new people. Returns the room. |
+| `DELETE` | `/rooms/:id/members/:uid` | Remove someone: the person who opened the room, or a group admin or moderator, while in it. The owner can only be removed by an admin. The person is taken off the SFU and may not come back to this room. |
+
+Grant: `{room, url, sfu_room, token, identity, expires_at}`. `sfu_room` is `hangout-<room id>`, never the same as a call's room; the token is valid for 5 minutes, publishes and subscribes, and never administers. A room holds 8 people.
+
+A person is in one room at a time: dropping into another takes them out of the first. Someone silent for 45 s (no heartbeat) is taken out, a room with nobody left ends, and no room stays open longer than 12 hours.
+
+Errors: `404 no_room` (no such room, or not yours to enter: the same answer, so it confirms nothing), `409 room_locked`, `409 room_full`, `403 kicked`, `403 forbidden`, `409 not_in_room`, `503 rooms_disabled` (no SFU configured).
+
+Websocket events go to the chat's members: `room.opened`, `room.joined`, `room.left` (with `user_id`, and `kicked: true` for a removal), `room.updated` (lock) and `room.ended` (`room_id`). Each carries `chat_id`, and every one but `room.ended` carries the `room` as it is now, so a client replaces what it has. Opening a room sends no push.
+
 ## Error Handling
 
 ### Error Response

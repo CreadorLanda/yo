@@ -383,7 +383,7 @@ func (r *Repository) GetComment(ctx context.Context, id uuid.UUID) (uuid.UUID, *
 func (r *Repository) ListComments(ctx context.Context, postID, viewer uuid.UUID) ([]Comment, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT c.id, c.post_id, c.parent_id, c.author_id, c.text, c.anonymous, c.created_at,
-		       COALESCE(u.display_name, '')
+		       COALESCE(u.display_name, ''), COALESCE(u.username, '')
 		FROM channel_comments c
 		LEFT JOIN users u ON u.id = c.author_id
 		WHERE c.post_id = $1
@@ -397,12 +397,13 @@ func (r *Repository) ListComments(ctx context.Context, postID, viewer uuid.UUID)
 	var out []Comment
 	for rows.Next() {
 		var c Comment
-		var name string
-		if err := rows.Scan(&c.ID, &c.PostID, &c.ParentID, &c.AuthorID, &c.Text, &c.Anonymous, &c.CreatedAt, &name); err != nil {
+		var name, username string
+		if err := rows.Scan(&c.ID, &c.PostID, &c.ParentID, &c.AuthorID, &c.Text, &c.Anonymous, &c.CreatedAt, &name, &username); err != nil {
 			return nil, err
 		}
 		if !c.Anonymous {
 			c.AuthorName = name
+			c.AuthorUsername = username
 		}
 		c.Reactions, _ = r.ListCommentReactions(ctx, c.ID)
 		c.MyEmojis, _ = r.MyCommentReactions(ctx, c.ID, viewer)

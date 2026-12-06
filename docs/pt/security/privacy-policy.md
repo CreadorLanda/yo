@@ -1,11 +1,69 @@
 # 📜 Política de Privacidade
 
-## Dados Coletados
-- Número de telefone (identificação)
-- Mensagens (comunicação)
-- Contatos (conexões)
-- Perfil (identidade)
+**ZwoSocial** · Em vigor desde 6 de dezembro de 2026
 
-## Seus Direitos
-- Acesso, Correção, Exclusão
-- Portabilidade, Objetão
+O ZwoSocial é uma app de mensagens. Esta política explica que dados a app e o servidor tratam, para quê, quem mais os recebe, quanto tempo ficam guardados e como os apagar.
+
+## Responsável
+
+Alexandre Landa é o responsável pelo ZwoSocial e pelos dados aqui descritos.
+Contacto: **creadorlanda@gmail.com**
+
+## O que recolhemos e porquê
+
+| Dados | Porquê |
+|---|---|
+| **Número de telefone** | Criar a conta e entrar com um código de uso único. |
+| **Email** (opcional) | Entrar ou recuperar a conta, se o adicionares. |
+| **Perfil**: nome, username, foto, bio e os outros campos que preencheres | Mostrar quem és às pessoas com quem falas e, se o permitires, a quem te procurar. |
+| **Mensagens e ficheiros que envias** | Entregá-los. As conversas privadas e de grupo são cifradas ponta a ponta no teu telemóvel: o servidor guarda e reencaminha texto cifrado que não consegue ler. |
+| **Stories, publicações em canais e comentários** | Mostrá-los ao público que escolheres. Não são cifrados ponta a ponta. |
+| **Chamadas** | Ligar áudio e vídeo através do nosso próprio servidor de média. As chamadas a dois são cifradas ponta a ponta; as de grupo ainda não, e o ecrã da chamada indica-o. |
+| **Localização** | Só quando a decides partilhar numa conversa, como posição única ou em tempo real durante o tempo que escolheres. Vai dentro da mensagem cifrada. A app não lê a tua localização em nenhum outro momento. |
+| **Informação do dispositivo**: plataforma, um identificador gerado para esta instalação e um token de notificações | Manter a sessão iniciada em cada dispositivo e enviar notificações. |
+| **Metadados**: quem fala com quem, quando, tamanho e tipo das mensagens, e endereços IP nos registos do servidor | Entregar mensagens, prevenir abusos e corrigir erros. O servidor vê-os mesmo quando não consegue ler o conteúdo. |
+| **Denúncias** | Quando denuncias uma conversa, as mensagens que escolheres são decifradas no teu telemóvel e enviadas como cópia à equipa de moderação, para as rever. |
+
+Não vendemos os teus dados, não mostramos publicidade e não usamos SDKs de análise ou de publicidade. A app não lê a lista de contactos do telemóvel.
+
+## Quem mais recebe dados
+
+- **Google Firebase Cloud Messaging** entrega as notificações nos dispositivos Android. Uma notificação leva só o necessário para acordar a app; o conteúdo das mensagens continua cifrado.
+- **OpenStreetMap** fornece os mapas mostrados com uma localização partilhada. O teu dispositivo pede os mapas diretamente, por isso o OpenStreetMap vê o teu endereço IP e a zona mostrada.
+- **Bots** que tu ou um admin de grupo adicionem a uma conversa recebem o que as permissões lhes dão, como descrito no ecrã de consentimento quando são adicionados. Os bots são geridos pelos seus programadores, que tratam esses dados segundo os seus próprios termos.
+- **As pré-visualizações de links** são obtidas pelo dispositivo de quem envia, não pelo nosso servidor.
+- **Alojamento**: o servidor corre num servidor virtual alugado a um fornecedor de alojamento, que guarda os dados por nossa conta.
+
+Só divulgamos dados às autoridades quando a lei o obriga, e só podemos divulgar o que temos, que nas conversas cifradas é texto cifrado e metadados.
+
+## Quanto tempo guardamos
+
+- **Mensagens**: até as apagares, até o temporizador de mensagens temporárias acabar, ou até a conta ser apagada.
+- **Ficheiros nas conversas**: apagados do servidor quando todos os destinatários os receberam.
+- **Stories**: até expirarem.
+- **Cópias de denúncias**: apagadas ao fim de 90 dias.
+- **Registos do servidor**: rodados e substituídos, normalmente em poucas semanas.
+- **A tua conta**: até a apagares.
+
+## As tuas escolhas e direitos
+
+- **Apagar a conta** na app: *Definições → Eliminar conta*. É imediato e permanente: a conta, as conversas, os canais que criaste e as tuas chaves são apagados, e os bots com quem partilhavas conversas recebem um pedido para apagar o que têm sobre ti.
+- **Aceder, corrigir ou exportar** os teus dados, ou opor-te à forma como são usados, escrevendo para creadorlanda@gmail.com. Respondemos em 30 dias.
+- **As definições de privacidade** da app controlam confirmações de leitura, indicador de escrita, quem te pode encontrar, modo fantasma e notificações.
+- Na UE ou no Reino Unido, podes também apresentar queixa à autoridade de proteção de dados.
+
+## Fundamento legal (UE/Reino Unido)
+
+Tratamos os teus dados para prestar o serviço que pediste (contrato), para o manter seguro e prevenir abusos (interesse legítimo), e para cumprir obrigações legais. Funcionalidades opcionais como a partilha de localização dependem da tua decisão de as usar.
+
+## Segurança
+
+As conversas privadas e as chamadas a dois são cifradas ponta a ponta, as ligações ao servidor usam TLS, e o conteúdo das mensagens é também cifrado em repouso no servidor. Nenhum sistema é perfeitamente seguro; os detalhes técnicos e os limites conhecidos estão em [encryption.md](encryption.md).
+
+## Crianças
+
+O ZwoSocial não se destina a menores de 13 anos, ou abaixo da idade mínima de consentimento digital no teu país.
+
+## Alterações
+
+Se esta política mudar, a nova versão é publicada aqui com uma nova data, e as mudanças importantes são anunciadas na app.

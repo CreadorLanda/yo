@@ -104,12 +104,12 @@ func (r *Repository) CreatePack(ctx context.Context, owner uuid.UUID, req Create
 
 func (r *Repository) ListPacks(ctx context.Context, owner uuid.UUID) ([]Pack, error) {
 	const q = `
-		SELECT p.id, p.owner_id, p.name, p.author, p.source_id, p.animated, p.is_favorites,
+		SELECT p.id, p.owner_id, p.name, p.author, p.source_id, p.animated, p.is_favorites, p.is_custom_emojis,
 		       p.created_at, p.tray_media_id,
 		       (SELECT COUNT(*) FROM stickers s WHERE s.pack_id = p.id)
 		FROM sticker_packs p
 		WHERE p.owner_id = $1
-		ORDER BY p.is_favorites DESC, p.created_at DESC
+		ORDER BY p.is_favorites DESC, p.is_custom_emojis DESC, p.created_at DESC
 	`
 	rows, err := r.db.Query(ctx, q, owner)
 	if err != nil {
@@ -122,7 +122,7 @@ func (r *Repository) ListPacks(ctx context.Context, owner uuid.UUID) ([]Pack, er
 		var p Pack
 		var trayID *uuid.UUID
 		if err := rows.Scan(&p.ID, &p.OwnerID, &p.Name, &p.Author, &p.SourceID,
-			&p.Animated, &p.IsFavorites, &p.CreatedAt, &trayID, &p.Count); err != nil {
+			&p.Animated, &p.IsFavorites, &p.IsCustomEmojis, &p.CreatedAt, &trayID, &p.Count); err != nil {
 			return nil, err
 		}
 		p.TrayURL = mediaURL(trayID)
@@ -133,7 +133,7 @@ func (r *Repository) ListPacks(ctx context.Context, owner uuid.UUID) ([]Pack, er
 
 func (r *Repository) GetPack(ctx context.Context, packID, owner uuid.UUID) (*Pack, error) {
 	const q = `
-		SELECT p.id, p.owner_id, p.name, p.author, p.source_id, p.animated, p.is_favorites,
+		SELECT p.id, p.owner_id, p.name, p.author, p.source_id, p.animated, p.is_favorites, p.is_custom_emojis,
 		       p.created_at, p.tray_media_id
 		FROM sticker_packs p
 		WHERE p.id = $1 AND p.owner_id = $2
@@ -141,7 +141,7 @@ func (r *Repository) GetPack(ctx context.Context, packID, owner uuid.UUID) (*Pac
 	var p Pack
 	var trayID *uuid.UUID
 	err := r.db.QueryRow(ctx, q, packID, owner).Scan(
-		&p.ID, &p.OwnerID, &p.Name, &p.Author, &p.SourceID, &p.Animated, &p.IsFavorites, &p.CreatedAt, &trayID,
+		&p.ID, &p.OwnerID, &p.Name, &p.Author, &p.SourceID, &p.Animated, &p.IsFavorites, &p.IsCustomEmojis, &p.CreatedAt, &trayID,
 	)
 	if err != nil {
 		return nil, err
@@ -149,7 +149,7 @@ func (r *Repository) GetPack(ctx context.Context, packID, owner uuid.UUID) (*Pac
 	p.TrayURL = mediaURL(trayID)
 
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.media_id, s.emojis, s.position
+		SELECT s.id, s.media_id, s.emojis, s.name, s.position
 		FROM stickers s
 		WHERE s.pack_id = $1
 		ORDER BY s.position
@@ -161,7 +161,7 @@ func (r *Repository) GetPack(ctx context.Context, packID, owner uuid.UUID) (*Pac
 
 	for rows.Next() {
 		var s Sticker
-		if err := rows.Scan(&s.ID, &s.MediaID, &s.Emojis, &s.Position); err != nil {
+		if err := rows.Scan(&s.ID, &s.MediaID, &s.Emojis, &s.Name, &s.Position); err != nil {
 			return nil, err
 		}
 		s.URL = "/api/media/" + s.MediaID.String() + "/file"
@@ -169,6 +169,39 @@ func (r *Repository) GetPack(ctx context.Context, packID, owner uuid.UUID) (*Pac
 	}
 	p.Count = len(p.Stickers)
 	return &p, rows.Err()
+}
+
+// SaveCustomEmoji appends a named asset to the owner's private custom pack.
+// Repeating the same media upload is idempotent.
+func (r *Repository) SaveCustomEmoji(ctx context.Context, owner, mediaID uuid.UUID, name string) (uuid.UUID, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	defer tx.Rollback(ctx)
+	var packID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		INSERT INTO sticker_packs (owner_id, name, is_custom_emojis)
+		VALUES ($1, 'Custom emoji', TRUE)
+		ON CONFLICT (owner_id) WHERE is_custom_emojis
+		DO UPDATE SET name = sticker_packs.name
+		RETURNING id
+	`, owner).Scan(&packID)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("custom emoji pack: %w", err)
+	}
+	_, err = tx.Exec(ctx, `
+		INSERT INTO stickers (pack_id, media_id, name, position)
+		SELECT $1, $2, $3, COALESCE(MAX(position) + 1, 0)
+		FROM stickers WHERE pack_id = $1
+		HAVING NOT EXISTS (
+			SELECT 1 FROM stickers WHERE pack_id = $1 AND media_id = $2
+		)
+	`, packID, mediaID, name)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("append custom emoji: %w", err)
+	}
+	return packID, tx.Commit(ctx)
 }
 
 func (r *Repository) DeletePack(ctx context.Context, packID, owner uuid.UUID) error {
@@ -236,16 +269,27 @@ func (r *Repository) SaveToFavorites(ctx context.Context, owner, mediaID uuid.UU
 
 // RemoveSticker deletes one sticker, but only from a pack the caller owns.
 func (r *Repository) RemoveSticker(ctx context.Context, stickerID, owner uuid.UUID) error {
-	tag, err := r.db.Exec(ctx, `
-		DELETE FROM stickers s
-		USING sticker_packs p
-		WHERE s.id = $1 AND s.pack_id = p.id AND p.owner_id = $2
-	`, stickerID, owner)
+	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+	defer tx.Rollback(ctx)
+	var packID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		DELETE FROM stickers s
+		USING sticker_packs p
+		WHERE s.id = $1 AND s.pack_id = p.id AND p.owner_id = $2
+		RETURNING p.id
+	`, stickerID, owner).Scan(&packID)
+	if err != nil {
+		return err
 	}
-	return nil
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM sticker_packs p
+		WHERE p.id = $1 AND p.is_custom_emojis
+		  AND NOT EXISTS (SELECT 1 FROM stickers s WHERE s.pack_id = p.id)
+	`, packID); err != nil {
+		return fmt.Errorf("remove empty custom emoji pack: %w", err)
+	}
+	return tx.Commit(ctx)
 }

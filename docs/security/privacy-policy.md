@@ -1,11 +1,69 @@
 # 📜 Privacy Policy
 
-## Data Collected
-- Phone number (identification)
-- Messages (communication)
-- Contacts (connections)
-- Profile (identity)
+**ZwoSocial** · Effective 6 December 2026
 
-## Your Rights
-- Access, Correction, Deletion
-- Portability, Objection
+ZwoSocial is a messaging app. This policy explains what data the app and its server handle, why, who else receives any of it, how long it is kept and how to remove it.
+
+## Who is responsible
+
+Alexandre Landa is responsible for ZwoSocial and for the data described here.
+Contact: **creadorlanda@gmail.com**
+
+## What we collect and why
+
+| Data | Why |
+|---|---|
+| **Phone number** | Creating your account and signing in with a one-time code. |
+| **Email address** (optional) | Signing in or recovering the account, if you add one. |
+| **Profile**: name, username, photo, bio and the other profile fields you fill in | Showing who you are to the people you talk to and, where you allow it, to people who search for you. |
+| **Messages and media you send** | Delivering them. Private and group chats are end-to-end encrypted on your device: the server stores and forwards ciphertext it cannot read. |
+| **Stories, channel posts and comments** | Showing them to the audience you choose. These are not end-to-end encrypted. |
+| **Calls** | Connecting audio and video through our own media server. One-to-one calls are end-to-end encrypted; group calls are not yet, and the call screen says so. |
+| **Location** | Only when you choose to share it in a chat, as a single position or a live position for the time you pick. It is sent inside the encrypted message. The app does not read your location at any other time. |
+| **Device information**: platform, an identifier generated for this installation and a push notification token | Keeping you signed in on each device and sending notifications. |
+| **Metadata**: who talks to whom, when, message sizes and types, and IP addresses in server logs | Delivering messages, preventing abuse and fixing errors. The server can see this even when it cannot read the content. |
+| **Reports** | When you report a conversation, the messages you choose are decrypted on your phone and sent to the moderation team as a copy, so they can review it. |
+
+We do not sell your data, do not show ads and do not use analytics or advertising SDKs. The app does not read your phone's contact list.
+
+## Who else receives data
+
+- **Google Firebase Cloud Messaging** delivers notifications to Android devices. A notification carries only what is needed to wake the app; message content stays encrypted.
+- **OpenStreetMap** serves the map tiles shown with a shared location. Your device requests the tiles directly, so OpenStreetMap sees your IP address and the area being shown.
+- **Bots** you or a group admin add to a chat receive what their permissions allow, as described on the consent screen when they are added. Bots are run by their own developers, who handle that data under their own terms.
+- **Link previews** are fetched by the sender's device, not by our server.
+- **Hosting**: the server runs on a virtual server we rent from a hosting provider, which stores the data on our behalf.
+
+We disclose data to authorities only when the law requires it, and we can only disclose what we hold, which for encrypted chats is ciphertext and metadata.
+
+## How long we keep it
+
+- **Messages**: until you delete them, their disappearing timer runs out, or the account is deleted.
+- **Media files in chats**: removed from the server once every recipient has received them.
+- **Stories**: until they expire.
+- **Report copies**: deleted after 90 days.
+- **Server logs**: rotated and overwritten, typically within weeks.
+- **Your account**: until you delete it.
+
+## Your choices and rights
+
+- **Delete your account** in the app: *Settings → Delete account*. Deletion is immediate and permanent: your account, chats, channels you created and your keys are erased, and bots you shared chats with are asked to delete what they hold about you.
+- **Access, correct or export** your data, or object to how it is used, by writing to creadorlanda@gmail.com. We answer within 30 days.
+- **Privacy settings** in the app control read receipts, typing indicators, who can find you, ghost mode and notifications.
+- If you are in the EU or UK, you can also complain to your data protection authority.
+
+## Legal basis (EU/UK)
+
+We process your data to provide the service you asked for (contract), to keep it secure and prevent abuse (legitimate interest), and to meet legal obligations. Optional features such as location sharing rely on your choice to use them.
+
+## Security
+
+Private chats and one-to-one calls are end-to-end encrypted, connections to the server use TLS, and message content is also encrypted at rest on the server. No system is perfectly secure; the technical details and known limits are documented in [encryption.md](encryption.md).
+
+## Children
+
+ZwoSocial is not intended for children under 13, or under the minimum age for digital consent in your country.
+
+## Changes
+
+If this policy changes, the new version will be published here with a new effective date, and significant changes will be announced in the app.

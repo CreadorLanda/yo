@@ -61,6 +61,21 @@ func (c *Controller) PostFavorite(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, pack)
 }
 
+// PostCustomEmoji — POST /stickers/custom-emojis
+func (c *Controller) PostCustomEmoji(ctx *gin.Context) {
+	var req SaveCustomEmojiRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		return
+	}
+	pack, err := c.svc.SaveCustomEmoji(ctx.Request.Context(), middleware.UserIDFrom(ctx), req)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, pack)
+}
+
 // DeleteSticker — DELETE /stickers/:stickerId
 func (c *Controller) DeleteSticker(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("stickerId"))
@@ -123,6 +138,8 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrBadFormat):
 		ctx.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrInvalidName):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrTooFewStickers), errors.Is(err, ErrTooManyStickers),
 		errors.Is(err, ErrMediaNotFound):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

@@ -12,12 +12,12 @@ import (
 
 // Controller adapts HTTP to the auth Service.
 type Controller struct {
-	svc *Service
-	env string
+	svc      *Service
+	devCodes bool
 }
 
 func NewController(svc *Service, cfg config.Config) *Controller {
-	return &Controller{svc: svc, env: cfg.Env}
+	return &Controller{svc: svc, devCodes: cfg.DevCodes}
 }
 
 func (c *Controller) PostStart(ctx *gin.Context) {
@@ -33,7 +33,7 @@ func (c *Controller) PostStart(ctx *gin.Context) {
 	}
 	resp := gin.H{"sent": true}
 	// In dev we return the OTP so local clients can autofill; production returns metadata only.
-	if c.env == "dev" {
+	if c.devCodes {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)
@@ -53,7 +53,7 @@ func (c *Controller) PostVerify(ctx *gin.Context) {
 	resp := gin.H{"user": user, "tokens": tokens}
 	if req.Email != "" {
 		verification := gin.H{"sent": true}
-		if c.env == "dev" && emailCode != "" {
+		if c.devCodes && emailCode != "" {
 			verification["dev_code"] = emailCode
 		}
 		resp["email_verification"] = verification
@@ -103,7 +103,7 @@ func (c *Controller) PostReauthStart(ctx *gin.Context) {
 		return
 	}
 	resp := gin.H{"sent": true}
-	if c.env == "dev" {
+	if c.devCodes {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)
@@ -121,7 +121,7 @@ func (c *Controller) PostEmailRequest(ctx *gin.Context) {
 		return
 	}
 	resp := gin.H{"sent": true}
-	if c.env == "dev" {
+	if c.devCodes {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)
@@ -166,7 +166,7 @@ func (c *Controller) PostPhoneChangeStart(ctx *gin.Context) {
 		return
 	}
 	resp := gin.H{"sent": true}
-	if c.env == "dev" {
+	if c.devCodes {
 		resp["dev_code"] = code
 	}
 	ctx.JSON(http.StatusOK, resp)

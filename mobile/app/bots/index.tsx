@@ -12,10 +12,11 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { listMyBots, type BotDTO } from '@/data/api/bots';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /** Settings → My bots (#328): the bots you own, and the way to make one. */
 export default function MyBotsScreen() {
-  const { colors } = useTheme();
+  const { colors, card } = useTheme();
   const [bots, setBots] = useState<BotDTO[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -41,6 +42,7 @@ export default function MyBotsScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+      <ScreenBackdrop />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
           <Ionicons name="chevron-back" size={26} color={colors.text} />
@@ -56,7 +58,7 @@ export default function MyBotsScreen() {
         ) : bots && bots.length === 0 ? (
           <EmptyState icon="hardware-chip-outline" title={t('bots.empty_title')} description={t('bots.empty_body')} />
         ) : (
-          <View style={[styles.list, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.list, { backgroundColor: card, borderColor: colors.border }]}>
             {bots!.map((b, i) => (
               <Pressable
                 key={b.id}

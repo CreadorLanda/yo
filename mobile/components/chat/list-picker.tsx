@@ -19,6 +19,7 @@ import {
 } from '@/data/filter-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 
 /**
  * Put a conversation into named lists.
@@ -57,9 +58,10 @@ export function ListPicker({
           style={styles.bottom}
         >
           <Pressable
-            style={[styles.sheet, { backgroundColor: colors.surface }]}
+            style={styles.sheet}
             onPress={() => {}}
           >
+            <SheetGlass color={colors.surface} />
             <View style={[styles.grabber, { backgroundColor: colors.border }]} />
             <Text style={[styles.title, { color: colors.text }]}>
               {t('chat_info.add_to_lists')}
@@ -173,6 +175,7 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xl,
     gap: Spacing.xs,
     maxHeight: '75%',
+    overflow: 'hidden',
   },
   grabber: { width: 40, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: Spacing.sm },
   title: { ...Typography.h3 },

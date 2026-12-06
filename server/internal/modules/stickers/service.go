@@ -16,6 +16,7 @@ var (
 	ErrTooManyStickers = errors.New("too_many_stickers")
 	ErrMediaNotFound   = errors.New("sticker_media_not_found")
 	ErrBadFormat       = errors.New("invalid_sticker_format")
+	ErrInvalidName     = errors.New("invalid_custom_emoji_name")
 )
 
 // MediaCopier is satisfied by *media.Service. Kept as an interface so this
@@ -141,6 +142,31 @@ func (s *Service) SaveToFavorites(ctx context.Context, owner uuid.UUID, req Save
 	packID, err := s.repo.SaveToFavorites(ctx, owner, mediaID, req.Emojis, packName)
 	if err != nil {
 		return nil, err
+	}
+	return s.repo.GetPack(ctx, packID, owner)
+}
+
+// SaveCustomEmoji validates that the media belongs to the caller and fits
+// the existing bounded sticker format before adding it to their private pack.
+func (s *Service) SaveCustomEmoji(ctx context.Context, owner uuid.UUID, req SaveCustomEmojiRequest) (*Pack, error) {
+	name := strings.TrimSpace(req.Name)
+	if name == "" || len([]rune(name)) > 64 {
+		return nil, ErrInvalidName
+	}
+	metas, err := s.repo.MediaForOwner(ctx, []uuid.UUID{req.MediaID}, owner)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := metas[req.MediaID]
+	if !ok {
+		return nil, ErrMediaNotFound
+	}
+	if reason := validateSticker(m, false); reason != "" {
+		return nil, ErrBadFormat
+	}
+	packID, err := s.repo.SaveCustomEmoji(ctx, owner, req.MediaID, name)
+	if err != nil {
+		return nil, fmt.Errorf("save custom emoji: %w", err)
 	}
 	return s.repo.GetPack(ctx, packID, owner)
 }

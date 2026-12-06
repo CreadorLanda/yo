@@ -1,11 +1,14 @@
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
+import { getCurrentUser } from './auth-store';
 import {
   createStickerPack,
   deleteStickerPack,
   getStickerPack,
   listStickerPacks,
+  removeSticker as deleteSticker,
+  saveCustomEmoji,
   type CreatePackBody,
   type StickerDTO,
   type StickerPackDTO,
@@ -19,8 +22,12 @@ import {
  * usage habit, not account data worth syncing.
  */
 
-const RECENTS_KEY = 'stickers.recents.v1';
+const RECENTS_KEY = 'stickers.recents.v2';
 const MAX_RECENTS = 24;
+
+function recentsKey(): string {
+  return `${RECENTS_KEY}.${getCurrentUser()?.id ?? 'anonymous'}`;
+}
 
 let packs: StickerPackDTO[] = [];
 let recents: StickerDTO[] = [];
@@ -64,7 +71,8 @@ export async function refreshStickerPacks(): Promise<void> {
 
 export async function bootstrapStickers(): Promise<void> {
   try {
-    const raw = await SecureStore.getItemAsync(RECENTS_KEY);
+    const key = recentsKey();
+    const raw = await SecureStore.getItemAsync(key);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed)) {
@@ -81,13 +89,26 @@ export async function bootstrapStickers(): Promise<void> {
 export function noteStickerUsed(sticker: StickerDTO): void {
   recents = [sticker, ...recents.filter((s) => s.id !== sticker.id)].slice(0, MAX_RECENTS);
   emit();
-  void SecureStore.setItemAsync(RECENTS_KEY, JSON.stringify(recents)).catch(() => {});
+  void SecureStore.setItemAsync(recentsKey(), JSON.stringify(recents)).catch(() => {});
 }
 
 export async function importPack(body: CreatePackBody): Promise<StickerPackDTO> {
   const pack = await createStickerPack(body);
   await refreshStickerPacks();
   return pack;
+}
+
+export async function addCustomEmoji(body: { media_id: string; name: string }): Promise<StickerPackDTO> {
+  const pack = await saveCustomEmoji(body);
+  await refreshStickerPacks();
+  return pack;
+}
+
+export async function removeCustomEmoji(stickerId: string): Promise<void> {
+  await deleteSticker(stickerId);
+  recents = recents.filter((sticker) => sticker.id !== stickerId);
+  await refreshStickerPacks();
+  void SecureStore.setItemAsync(recentsKey(), JSON.stringify(recents)).catch(() => {});
 }
 
 export async function removePack(id: string): Promise<void> {
@@ -98,7 +119,7 @@ export async function removePack(id: string): Promise<void> {
   emit();
   try {
     await deleteStickerPack(id);
-    void SecureStore.setItemAsync(RECENTS_KEY, JSON.stringify(recents)).catch(() => {});
+    void SecureStore.setItemAsync(recentsKey(), JSON.stringify(recents)).catch(() => {});
   } catch {
     packs = before;
     emit();

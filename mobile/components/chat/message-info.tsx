@@ -8,6 +8,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { messageInfo, type ReceiptDetail } from '@/data/api/messages';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 
 /**
  * Per-recipient delivery detail for one of your own messages.
@@ -53,10 +54,11 @@ export function MessageInfoSheet({
         <Pressable
           style={[
             styles.sheet,
-            { backgroundColor: colors.surfaceElevated, paddingBottom: insets.bottom + Spacing.lg },
+            { paddingBottom: insets.bottom + Spacing.lg },
           ]}
           onPress={(e) => e.stopPropagation()}
         >
+          <SheetGlass color={colors.surfaceElevated} />
           <View style={[styles.grabber, { backgroundColor: colors.border }]} />
           <Text style={[styles.title, { color: colors.text }]}>{t('chat.message_info')}</Text>
 
@@ -149,6 +151,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: Radii.xl,
     paddingTop: Spacing.sm,
     paddingHorizontal: Spacing.lg,
+    overflow: 'hidden',
   },
   grabber: { width: 38, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: Spacing.md },
   title: { ...Typography.h3, marginBottom: Spacing.md },

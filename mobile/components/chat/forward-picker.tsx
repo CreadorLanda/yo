@@ -18,6 +18,7 @@ import { useChats } from '@/data/chat-store';
 import { Avatar } from '@/components/ui/avatar';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 /**
  * Pick where to forward something.
@@ -77,6 +78,7 @@ export function ForwardPicker({
           the whole screen — a sheet pinned to the bottom third showed four
           rows and put the search field under the thumb rest. */}
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top']}>
+        <ScreenBackdrop />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}
