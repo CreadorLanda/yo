@@ -79,7 +79,8 @@ func (s *Service) NotifyNicknameChanged(ctx context.Context, chatID, userID uuid
 	if err != nil {
 		return err
 	}
+	// No push: the stored text is a marker the app renders, not a sentence,
+	// and like the disappearing-timer notice it is not worth waking a phone.
 	s.broadcast(ctx, chatID, "message.new", msg)
-	s.notifyOffline(ctx, chatID, userID, msg)
 	return nil
 }
