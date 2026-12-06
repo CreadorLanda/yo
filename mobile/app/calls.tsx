@@ -10,6 +10,8 @@ import { StateTransition } from '@/components/ui/state-transition';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
+import { acknowledgeMissedCalls } from '@/data/call-missed-store';
+import { useCurrentUser } from '@/data/auth-store';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -32,6 +34,7 @@ const BUCKET_LABEL: Record<Bucket, string> = {
 
 export default function CallsScreen() {
   const { colors, isDark } = useTheme();
+  const user = useCurrentUser();
   const [tab, setTab] = useState<Tab>('all');
   const [calls, setCalls] = useState<CallLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,7 +47,11 @@ export default function CallsScreen() {
       let cancelled = false;
       callHistory()
         .then((rows) => {
-          if (!cancelled) setCalls(rows ?? []);
+          if (!cancelled) {
+            const current = rows ?? [];
+            setCalls(current);
+            if (user?.id) void acknowledgeMissedCalls(user.id, current);
+          }
         })
         .catch(() => {
           if (!cancelled) setCalls([]);
@@ -55,7 +62,7 @@ export default function CallsScreen() {
       return () => {
         cancelled = true;
       };
-    }, []),
+    }, [user?.id]),
   );
 
   const sections = useMemo(() => {

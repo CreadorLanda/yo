@@ -1712,6 +1712,8 @@ export default {
     empty_hint: 'Calls you make and receive will show up here.',
     callback: 'Call back {{name}}',
     earlier: 'Earlier',
+    unread_indicator_one: '1 missed call',
+    unread_indicator: '{{count}} missed calls',
   },
   themes: {
     title: 'Themes',
