@@ -221,22 +221,32 @@ Long Press: Message privately
 
 ---
 
-## 8. Highlights
+## 8. Moments
 
-### Creating Highlights
+A moment is a story its author keeps on their profile. It replaces the Posts
+grid on the profile, and stays after the story itself expires.
 
-- Save stories to highlights
-- Edit cover
-- Arrange order
+- **On by default.** The share step has *Save to Moments*, switched on.
+- **Its own audience**, chosen on the share step and separate from the
+  story's: *Everyone* (default), *Contacts* or *Only me*. A story for close
+  friends can be a moment everyone sees, and the other way round.
+- **Not for anonymous stories**: a profile names its owner, so the server
+  refuses it.
+- **Where it shows**: on your profile, and on the chat info of a direct chat
+  for the other person, as the audience allows. Someone who may see none of
+  your moments sees no Moments section at all.
+- **Removing**: from the story viewer, *Remove from Moments* takes it off the
+  profile and keeps the story until it expires; *Delete* removes both.
+- **Media** of a moment is kept on the server until the moment is removed;
+  other uploads are swept after `MEDIA_TTL`.
 
-### Highlight Types
+```http
+GET /api/stories/moments?author=<user id|me>&before=<RFC 3339>&limit=30
+PUT /api/stories/:id/moment   {"visibility": "public" | "contacts" | "private" | ""}
+```
 
-| Highlight | Cover |
-|-----------|-------|
-| Travel | Photo from story |
-| Food | Food story |
-| Friends | Group photo |
-| Custom | Custom image |
+`POST /api/stories` takes `moment_visibility` with the same values; empty or
+absent means the story is not kept.
 
 ---
 

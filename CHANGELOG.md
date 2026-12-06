@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Chamadas e notificações
+- Chamadas perdidas mostram um contador por ler no ícone de chamadas; abrir o histórico marca as chamadas perdidas recebidas como vistas. As preferências de chamadas também são respeitadas quando a chamada chega por websocket, e as opções de notificações aguardam a leitura das preferências guardadas antes de aceitar alterações (#215)
+
 #### Bots
 - Plataforma de bots no servidor (#321): contas de bot com dono, token secreto mostrado uma vez (guardado só como hash, prefixo `zsb_`), rotação e revogação, e a Bot API em `/api/bot/v1`. Um bot envia mensagens cifradas como qualquer cliente; texto simples é recusado
 - Modo privado dos bots garantido pelo servidor e pela app (#322): um bot sem leitura total nunca recebe a chave do grupo; recebe só comandos, menções e respostas que lhe são dirigidos, num envelope cifrado só para ele, que vai buscar a `GET /api/bot/v1/updates`. Dar ou retirar a leitura total, ou remover um bot com ela, roda a chave do grupo
@@ -109,6 +112,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Hangout
 - Salas de hangout no servidor (#261): cada conversa ou grupo pode ter uma sala aberta onde as pessoas entram e saem sem tocar a ninguém, com voz e vídeo para todos, até 8 pessoas. Quem está lá dentro tranca e destranca a sala; quem a abriu e os admins do grupo expulsam, e quem foi expulso não volta. Cada pessoa está numa sala de cada vez, quem fecha a app sem sair é tirado ao fim de 45 s, e a sala acaba quando sai o último. A app recebe em tempo real quem entra e sai (o ecrã da sala e a presença chegam na #262 e na #263)
 
+#### Momentos
+- Momentos no perfil (#414): as stories que guardas ficam no perfil depois de expirarem, no lugar da grelha de Posts. Ao publicar, *Guardar nos Momentos* vem ligado, com público próprio: Todos (por omissão), Contactos ou Só eu. Os outros veem os teus momentos na informação da conversa, conforme esse público. No visualizador, *Remover dos Momentos* tira-o do perfil sem apagar a story
+- Publicar uma story tem agora dois passos, como no WhatsApp (#414): o editor fica limpo, com um resumo de quem vê e o botão seguinte, e um ecrã *Partilhar story* organiza quem vê, Momentos, duração e mais opções
+
 #### Menções
 - Escrever `@` em grupos, conversas directas e canais (posts e comentários) abre a lista de pessoas que se podem mencionar, filtrada à medida que se escreve; escolher uma insere o `@username` (#374)
 - As menções aparecem destacadas e, ao tocar, abrem uma folha com a foto, o nome, o `@username`, o papel e o distintivo de bot, com o botão **Mensagem**. Os admins do grupo ou canal têm lá também as acções sobre essa pessoa: mudar o papel e remover. Nos canais só a equipa e quem comentou são mencionáveis; os seguidores continuam privados
@@ -123,6 +130,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `AUTH_DEV_CODES=true` mostra o código de verificação na app num servidor `prod`, enquanto o envio por SMS ou email não está pago (#406); os builds de teste e de produção passam a usar o novo servidor. Tem de estar desligado antes de haver utilizadores reais
 
 #### Android
+- Atualizações OTA seguras (#413): só chegam às apps com o mesmo código nativo e saem pelo CI com o endereço do servidor certo, em vez do `.env` local
 - A app deixa de pedir permissões que não usa (#403): desenhar sobre outras apps, reprodução de áudio em segundo plano e acesso às imagens para detetar capturas de ecrã. As builds de release só falam com o servidor por https/wss
 
 #### Conversas
@@ -168,6 +176,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - O botão redundante e sem ação para adicionar membros foi removido; administradores continuam a usar a opção funcional na secção de membros
 
 #### Mensagens
+- Nomes pessoais por conversa ficam apenas no dispositivo; o outro participante vê só um aviso no chat, sem o nome escolhido (#199)
 - A pesquisa dentro da conversa permite filtrar por não lidas, favoritas, multimédia, documentos, links e áudio, além de combinar cada filtro com texto de pesquisa
 - Mensagens podem ser adicionadas/removidas das favoritas no menu de pressão longa; esta escolha é privada por utilizador e sincronizada entre dispositivos
 - Self-chat de mensagens guardadas: cada conta pode abrir uma conversa activa e idempotente consigo própria, sem pedidos de amizade ou limite de mensagens pendentes

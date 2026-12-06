@@ -408,6 +408,7 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 
 function ChatScreenContent() {
   const { id, game: openGame } = useLocalSearchParams<{ id: string; game?: string }>();
+  const chatPrefs = useChatPrefs(id);
   // This chat, not the list. Every refresh of the list used to redraw the whole
   // thread, and opening a chat triggers several of them.
   const apiChatInfo = useChat(id);
@@ -424,7 +425,8 @@ useEffect(() => {
     if (!apiChatInfo) return undefined;
     return {
       id: apiChatInfo.id,
-      name: displayChatName(apiChatInfo, t('chats.saved_messages'), 'Chat'),
+      name: (apiChatInfo.type === 'direct' && !apiChatInfo.is_self && chatPrefs.nickname) ||
+        displayChatName(apiChatInfo, t('chats.saved_messages'), 'Chat'),
       username: apiChatInfo.peer_username
         ? `@${apiChatInfo.peer_username.replace(/^@/, '')}`
         : '',
@@ -439,7 +441,7 @@ useEffect(() => {
       pinned: !!apiChatInfo.pinned_at,
       muted: !!apiChatInfo.muted_until,
     };
-  }, [apiChatInfo]);
+  }, [apiChatInfo, chatPrefs.nickname]);
   const isGroup = !!chat?.isGroup || apiChatInfo?.type === 'group';
   const group = useGroup(isGroup ? id : undefined);
   const mentionUser = useCurrentUser();
@@ -531,7 +533,6 @@ useEffect(() => {
   const [composerCursor, setComposerCursor] = useState<number | null>(null);
   const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
   const { colors, isDark, chat: themeChrome, layout: themeLayout } = useTheme();
-  const chatPrefs = useChatPrefs(id);
   const chrome = useMemo(() => {
     const wallpaper = chatPrefs.wallpaper;
     if (!wallpaper) return themeChrome;
@@ -3832,6 +3833,20 @@ function SystemDivider({
 }) {
   const { colors } = useTheme();
   const ev = msg.systemEvent;
+
+  if (ev?.kind === 'nickname') {
+    const who = mine ? t('chat.you') : peerName;
+    return (
+      <View style={styles.systemRow}>
+        <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
+          <Ionicons name="person-outline" size={11} color={colors.textSecondary} />
+          <Text style={[styles.systemText, { color: colors.textSecondary }]}>
+            {t('chat.nickname_notice', { name: who })}
+          </Text>
+        </View>
+      </View>
+    );
+  }
 
   if (ev?.kind === 'disappearing') {
     const who = mine ? t('chat.you') : peerName;

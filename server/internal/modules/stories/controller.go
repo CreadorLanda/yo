@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -43,6 +45,66 @@ func (c *Controller) GetFeed(ctx *gin.Context) {
 		list = []Story{}
 	}
 	ctx.JSON(http.StatusOK, list)
+}
+
+// GetMoments is one page of an author's moments: ?author=<id or "me">,
+// optional ?before=<RFC 3339> and ?limit=.
+func (c *Controller) GetMoments(ctx *gin.Context) {
+	me := middleware.UserIDFrom(ctx)
+	author := me
+	if a := ctx.Query("author"); a != "" && a != "me" {
+		id, err := uuid.Parse(a)
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_author"})
+			return
+		}
+		author = id
+	}
+	var before time.Time
+	if b := ctx.Query("before"); b != "" {
+		t, err := time.Parse(time.RFC3339Nano, b)
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_before"})
+			return
+		}
+		before = t
+	}
+	limit := 0
+	if l := ctx.Query("limit"); l != "" {
+		n, err := strconv.Atoi(l)
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_limit"})
+			return
+		}
+		limit = n
+	}
+	list, err := c.svc.Moments(ctx.Request.Context(), me, author, before, limit)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, list)
+}
+
+// PutMoment keeps a story on the profile, changes its audience there, or
+// takes it off with {"visibility": ""}. Author only.
+func (c *Controller) PutMoment(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req MomentRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	st, err := c.svc.SetMoment(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req.Visibility)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, st)
 }
 
 func (c *Controller) GetOne(ctx *gin.Context) {
@@ -126,7 +188,7 @@ func writeErr(ctx *gin.Context, err error) {
 	case errors.Is(err, ErrInvalidKind), errors.Is(err, ErrInvalidVis),
 		errors.Is(err, ErrNeedMedia), errors.Is(err, ErrEmptyCaption),
 		errors.Is(err, ErrEmptyBody), errors.Is(err, ErrOwnStory),
-		errors.Is(err, ErrInvalidPoll),
+		errors.Is(err, ErrInvalidPoll), errors.Is(err, ErrInvalidMoment), errors.Is(err, ErrAnonMoment),
 		errors.Is(err, ErrInvalidEmoji), errors.Is(err, ErrTooManyReactions),
 		errors.Is(err, ErrCommentsDisabled), errors.Is(err, ErrAnonNotAllowed):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

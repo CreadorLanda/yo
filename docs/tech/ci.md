@@ -50,7 +50,27 @@ slow part: a missing peer dependency, duplicate native modules, two lockfiles.
 
 ## When a build is not enough
 
-Most changes do not need one. JavaScript reaches installed apps over the air —
-see `updates.url` in `app.json`. A new build is only required for native
-changes: adding a native module, or changing configuration like
-`google-services.json`.
+Most changes do not need one. JavaScript reaches installed apps over the air
+with EAS Update. A new build is only required for native changes: adding a
+native module, or changing configuration like `google-services.json`.
+
+## Over-the-air updates
+
+**Actions → *EAS Update* → *Run workflow***, with:
+
+| Input | Meaning |
+|---|---|
+| `channel` | `preview` for test builds, `production` for the Play Store build |
+| `message` | What changed; defaults to the last commit message |
+
+Installed apps check for an update when they start, download it in the
+background and run it on the next launch.
+
+- **Publish from CI only.** `eas update` bundles the `EXPO_PUBLIC_*` values it
+  finds, and a laptop's `mobile/.env` points at a LAN address. The workflow
+  takes them from the EAS build profile with the same name as the channel.
+- **The runtime version is a fingerprint of the native project**
+  (`runtimeVersion.policy: fingerprint` in `app.json`). An update reaches only
+  binaries built from the same native code. If a change touches native code,
+  the update waits for a new build instead of crashing older ones. The run
+  summary shows which runtime it published for.

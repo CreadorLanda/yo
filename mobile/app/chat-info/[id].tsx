@@ -1,5 +1,6 @@
 import { BotBadge } from '@/components/bots/bot-badge';
 import { ChatBotsSection } from '@/components/bots/chat-bots-section';
+import { MomentGrid } from '@/components/profile/moment-grid';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
@@ -18,6 +19,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
   blockChat,
   DISAPPEAR_OPTIONS,
+  notifyNicknameChanged,
   setDisappearing,
   listMessages,
   createChat,
@@ -90,6 +92,7 @@ export default function ChatInfoScreen() {
   // Single source of truth: the same store the list renders from, so a
   // toggle here is reflected there without either screen refetching.
   const { chats } = useChats();
+  const chatPrefs = useChatPrefs(id);
 const archivedChats = useArchivedChats();
 
   const apiChat: ChatDTO | null = useMemo(
@@ -123,7 +126,8 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   const chat: ChatPreview | undefined = apiChat
     ? {
           id: apiChat.id,
-          name: displayChatName(apiChat, t('chats.saved_messages'), group?.name ?? 'Chat'),
+          name: (!isGroup && !apiChat.is_self && chatPrefs.nickname) ||
+            displayChatName(apiChat, t('chats.saved_messages'), group?.name ?? 'Chat'),
           username: apiChat.peer_username ? `@${apiChat.peer_username.replace(/^@/, '')}` : '',
           avatarUri: apiChat.avatar_url ?? group?.avatarUri ?? '',
           lastMessage: '',
@@ -154,6 +158,36 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   const muted = !!apiChat?.muted_until;
   const favorite = !!apiChat?.pinned_at;
   const currentUserId = getCurrentUser()?.id;
+
+  const saveNickname = (value: string) => {
+    if (!id) return;
+    const nickname = value.trim().slice(0, 40);
+    if (nickname === chatPrefs.nickname) return;
+    setChatPref(id, 'nickname', nickname);
+    if (nickname) {
+      void notifyNicknameChanged(id).catch(() => {
+        appAlert(t('chat_info.nickname_notice_failed_title'), t('chat_info.nickname_notice_failed_body'));
+      });
+    }
+  };
+  const editNickname = () => {
+    if (!id || isGroup || isSelf || !apiChat) return;
+    appPrompt(t('chat_info.nickname_title'), {
+      message: t('chat_info.nickname_hint'),
+      placeholder: t('chat_info.nickname_placeholder'),
+      initialValue: chatPrefs.nickname,
+      cancelLabel: t('common.cancel'),
+      submitLabel: t('common.save'),
+      extraButton: chatPrefs.nickname
+        ? { text: t('chat_info.nickname_remove'), style: 'destructive', onPress: () => saveNickname('') }
+        : undefined,
+      onSubmit: async (value) => {
+        if (!value.trim()) return false;
+        saveNickname(value);
+        return true;
+      },
+    });
+  };
   const isPrivacyAdmin = !!apiChat &&
     (apiChat.created_by === currentUserId || !!group?.members.some(
       (member) => member.id === currentUserId && member.role === 'admin',
@@ -692,7 +726,21 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           <Ionicons name="chevron-back" size={24} color={colors.text} />
         </Pressable>
         <View style={{ flex: 1 }} />
-        <Pressable hitSlop={12} style={styles.iconBtn}>
+        <Pressable
+          hitSlop={12}
+          style={styles.iconBtn}
+          onPress={() => {
+            if (isGroup || isSelf) return;
+            appAlert(t('chat_info.nickname_title'), undefined, [
+              { text: t('chat_info.nickname_edit'), onPress: editNickname },
+              ...(chatPrefs.nickname
+                ? [{ text: t('chat_info.nickname_remove'), style: 'destructive' as const, onPress: () => saveNickname('') }]
+                : []),
+              { text: t('common.cancel'), style: 'cancel' },
+            ]);
+          }}
+          accessibilityLabel={t('chat_info.nickname_title')}
+        >
           <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
         </Pressable>
       </View>
@@ -823,6 +871,12 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               onPress={() => setShowNote(true)}
             />
           </Section>
+        ) : null}
+
+        {/* Their moments, as far as they let me see them. Drawn only when
+            there is at least one. */}
+        {!isGroup && apiChat?.peer_user_id && !apiChat.peer_is_bot ? (
+          <MomentGrid author={apiChat.peer_user_id} />
         ) : null}
 
         {/* Media preview */}

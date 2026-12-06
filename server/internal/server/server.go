@@ -174,7 +174,8 @@ func New(cfg config.Config) (*Server, error) {
 	msgSvc := messages.NewService(msgRepo, usersRepo, bus, notifSvc).
 		WithBlocks(blocksRepo).
 		WithMediaAccess(mediaSvc).
-		WithGroupPolicy(groupsSvc)
+		WithGroupPolicy(groupsSvc).
+		WithNicknameNoticeRateLimiter(messages.NewNicknameNoticeRateLimiter(redisNicknameNoticeCounter{client: rdb}))
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
 	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret))
 	messages.Register(authed, msgCtl)

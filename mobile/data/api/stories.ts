@@ -6,6 +6,8 @@ import { parseStoryCaption } from '@/data/story-composition';
 
 export type StoryKind = 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question';
 export type StoryVisibility = 'public' | 'contacts' | 'close';
+/** Who sees a story kept on its author's profile, chosen apart from the story's own audience. */
+export type MomentVisibility = 'public' | 'contacts' | 'private';
 
 export interface StoryDTO {
   id: string;
@@ -19,6 +21,8 @@ export interface StoryDTO {
   accent: string;
   visibility: StoryVisibility;
   is_anonymous: boolean;
+  /** Set when the author keeps the story on their profile as a moment. */
+  moment_visibility?: MomentVisibility;
   duration_sec: number;
   expires_at: string;
   created_at: string;
@@ -52,8 +56,25 @@ export function createStory(body: {
   ttl_hours?: number;
   allow_comments?: boolean;
   allow_anonymous_replies?: boolean;
+  moment_visibility?: MomentVisibility;
 }) {
   return api.post<StoryDTO>('/api/stories', body);
+}
+
+/**
+ * One page of an author's moments, newest first: stories kept on a profile,
+ * of any age. `author` is a user id, or `me`. Someone who may see none gets an
+ * empty page.
+ */
+export function listMoments(author: string, before?: string) {
+  const q = new URLSearchParams({ author });
+  if (before) q.set('before', before);
+  return api.get<StoryDTO[]>(`/api/stories/moments?${q.toString()}`);
+}
+
+/** Keep a story on the profile, change who sees it there, or take it off with `''`. */
+export function setMoment(id: string, visibility: MomentVisibility | '') {
+  return api.put<StoryDTO>(`/api/stories/${id}/moment`, { visibility });
 }
 
 export type StoryViewer = {
@@ -146,6 +167,8 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     isOwn: s.is_own,
     visibility: s.visibility,
     isAnonymous: s.is_anonymous,
+    momentVisibility: s.moment_visibility,
+    createdAt: s.created_at,
   };
 }
 

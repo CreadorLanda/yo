@@ -81,13 +81,14 @@ type GroupPolicy interface {
 }
 
 type Service struct {
-	repo        *Repository
-	users       *users.Repository
-	hub         Broadcaster
-	push        PushNotifier
-	blocks      BlockList
-	media       MediaAccess
-	groupPolicy GroupPolicy
+	repo                    *Repository
+	users                   *users.Repository
+	hub                     Broadcaster
+	push                    PushNotifier
+	blocks                  BlockList
+	media                   MediaAccess
+	groupPolicy             GroupPolicy
+	nicknameNoticeRateLimit NicknameNoticeRateLimiter
 }
 
 func NewService(repo *Repository, usersRepo *users.Repository, hub Broadcaster, push PushNotifier) *Service {
@@ -113,6 +114,11 @@ func (s *Service) WithMediaAccess(access MediaAccess) *Service {
 
 func (s *Service) WithGroupPolicy(policy GroupPolicy) *Service {
 	s.groupPolicy = policy
+	return s
+}
+
+func (s *Service) WithNicknameNoticeRateLimiter(limiter NicknameNoticeRateLimiter) *Service {
+	s.nicknameNoticeRateLimit = limiter
 	return s
 }
 

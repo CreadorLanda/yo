@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PostGrid } from '@/components/profile/post-grid';
+import { MomentGrid } from '@/components/profile/moment-grid';
 import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StateTransition } from '@/components/ui/state-transition';
@@ -187,7 +187,7 @@ export default function ProfileScreen() {
               </Pressable>
             </View>
 
-            <PostGrid />
+            <MomentGrid author="me" />
           </>
         )}
         </StateTransition>
