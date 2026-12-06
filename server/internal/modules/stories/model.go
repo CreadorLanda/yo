@@ -25,6 +25,24 @@ const (
 	VisClose    Visibility = "close"
 )
 
+// MomentVisibility is who sees a story kept on its author's profile. It is
+// chosen apart from the story's own audience: a story for close friends can
+// still become a moment everyone sees, and the other way round.
+type MomentVisibility string
+
+const (
+	MomentPublic   MomentVisibility = "public"
+	MomentContacts MomentVisibility = "contacts"
+	// MomentPrivate keeps it on the profile for the author alone.
+	MomentPrivate MomentVisibility = "private"
+)
+
+// Moments pages: one profile grid at a time.
+const (
+	MomentsDefaultPageSize = 30
+	MomentsMaxPageSize     = 60
+)
+
 type Story struct {
 	ID           uuid.UUID  `json:"id"`
 	AuthorID     uuid.UUID  `json:"author_id,omitempty"`
@@ -37,6 +55,9 @@ type Story struct {
 	Accent       string     `json:"accent"`
 	Visibility   Visibility `json:"visibility"`
 	IsAnonymous  bool       `json:"is_anonymous"`
+	// MomentVisibility is set when the author keeps the story on their
+	// profile. Absent for every other story.
+	MomentVisibility MomentVisibility `json:"moment_visibility,omitempty"`
 	// Comment policy, chosen at publish time.
 	AllowComments         bool      `json:"allow_comments"`
 	AllowAnonymousReplies bool      `json:"allow_anonymous_replies"`
@@ -84,6 +105,10 @@ type CreateRequest struct {
 	AllowComments         *bool `json:"allow_comments"`
 	AllowAnonymousReplies *bool `json:"allow_anonymous_replies"`
 	DurationSec           int   `json:"duration_sec"`
+	// MomentVisibility keeps the story on the author's profile after it
+	// expires. Empty means it is not kept, which is what a client that
+	// predates moments gets.
+	MomentVisibility MomentVisibility `json:"moment_visibility"`
 	// TTLHours is clamped to [StoryTTLMinHours, StoryTTLMaxHours]; 0 means default.
 	TTLHours int `json:"ttl_hours"`
 }
@@ -128,3 +153,9 @@ const (
 	StoryTTLDefaultHours = 24
 	StoryTTLMaxHours     = 72
 )
+
+// MomentRequest keeps a story on the profile, changes who sees it there, or
+// takes it off the profile when Visibility is empty.
+type MomentRequest struct {
+	Visibility MomentVisibility `json:"visibility"`
+}

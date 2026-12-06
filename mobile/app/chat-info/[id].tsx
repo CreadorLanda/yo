@@ -1,5 +1,6 @@
 import { BotBadge } from '@/components/bots/bot-badge';
 import { ChatBotsSection } from '@/components/bots/chat-bots-section';
+import { MomentGrid } from '@/components/profile/moment-grid';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
@@ -823,6 +824,12 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               onPress={() => setShowNote(true)}
             />
           </Section>
+        ) : null}
+
+        {/* Their moments, as far as they let me see them. Drawn only when
+            there is at least one. */}
+        {!isGroup && apiChat?.peer_user_id && !apiChat.peer_is_bot ? (
+          <MomentGrid author={apiChat.peer_user_id} />
         ) : null}
 
         {/* Media preview */}

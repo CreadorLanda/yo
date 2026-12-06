@@ -142,13 +142,33 @@ Fontes Suportadas: Spotify, Apple Music, Deezer, Arquivos Locais
 
 ---
 
-## 6. Destaques (Highlights)
+## 6. Momentos
 
-### Criando Destaques
+Um momento é uma story que o autor guarda no perfil. Substitui a grelha de
+Posts no perfil e fica lá depois de a story expirar.
 
-- Salvar stories para destaque
-- Editar capa
-- Organizar ordem
+- **Ligado por omissão.** O passo de partilha tem *Guardar nos Momentos*,
+  ligado.
+- **Público próprio**, escolhido no passo de partilha e separado do da story:
+  *Todos* (por omissão), *Contactos* ou *Só eu*. Uma story para amigos
+  próximos pode ser um momento que todos veem, e o contrário.
+- **Não para stories anónimas**: um perfil diz de quem é, por isso o servidor
+  recusa.
+- **Onde aparece**: no teu perfil e, para a outra pessoa, na informação de uma
+  conversa a dois, conforme o público. Quem não pode ver nenhum dos teus
+  momentos não vê a secção Momentos.
+- **Remover**: no visualizador, *Remover dos Momentos* tira-o do perfil e
+  mantém a story até expirar; *Apagar* remove os dois.
+- **Os ficheiros** de um momento ficam no servidor até o momento ser removido;
+  os outros envios são apagados ao fim de `MEDIA_TTL`.
+
+```http
+GET /api/stories/moments?author=<id do utilizador|me>&before=<RFC 3339>&limit=30
+PUT /api/stories/:id/moment   {"visibility": "public" | "contacts" | "private" | ""}
+```
+
+`POST /api/stories` aceita `moment_visibility` com os mesmos valores; vazio ou
+ausente quer dizer que a story não fica guardada.
 
 ---
 

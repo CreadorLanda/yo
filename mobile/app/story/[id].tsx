@@ -72,6 +72,7 @@ import {
   setStoryReactions,
   useStories,
 } from '@/data/story-store';
+import { getMomentsLoaded, refreshMoments, removeMyMoment, useMoments } from '@/data/moment-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -80,12 +81,15 @@ type ReplyMode = 'comment' | 'private';
 const { width: STORY_WIDTH, height: STORY_HEIGHT } = Dimensions.get('window');
 
 export default function StoryViewerScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `moments` is set when opened from a profile's moments: the viewer then
+  // plays that author's moments, of any age, instead of the stories feed.
+  const { id, moments: momentsOf } = useLocalSearchParams<{ id: string; moments?: string }>();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const allStories = useStories();
+  const momentState = useMoments(momentsOf);
   // Include own stories so "Your frame" opens the real API story.
-  const visibleStories = allStories;
+  const visibleStories = momentsOf ? momentState.moments : allStories;
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -103,14 +107,20 @@ export default function StoryViewerScreen() {
     let cancelled = false;
     (async () => {
       setHydrating(true);
-      await bootstrapStories().catch(() => {});
-      if (id) await ensureStory(id).catch(() => {});
+      if (momentsOf) {
+        // The grid that opened this has the list already; this only matters
+        // when the route is opened cold.
+        if (!getMomentsLoaded(momentsOf)) await refreshMoments(momentsOf);
+      } else {
+        await bootstrapStories().catch(() => {});
+        if (id) await ensureStory(id).catch(() => {});
+      }
       if (!cancelled) setHydrating(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, momentsOf]);
 
   /**
    * Position on the story the route asked for — once.
@@ -155,6 +165,7 @@ export default function StoryViewerScreen() {
     deleteStory(doomed)
       .then(() => {
         removeStoryLocal(doomed);
+        if (momentsOf) void refreshMoments(momentsOf);
         if (hasNext) setPaused(false);
         else router.back();
       })
@@ -163,6 +174,26 @@ export default function StoryViewerScreen() {
         setPaused(false);
       })
       .finally(() => setDeleting(false));
+  };
+
+  /** Take this moment off my profile; the story stays up until it expires. */
+  const unkeepMoment = () => {
+    if (!story) return;
+    const hasNext = index < visibleStories.length - 1;
+    removeMyMoment(story.id)
+      .then(() => {
+        // Playing my moments, this one has just left the list. In the feed
+        // the story itself is still up, so it stays on screen.
+        if (!momentsOf) {
+          setToast(t('moments.removed'));
+          setPaused(false);
+        } else if (hasNext) setPaused(false);
+        else router.back();
+      })
+      .catch(() => {
+        setToast(t('moments.remove_failed'));
+        setPaused(false);
+      });
   };
   // The sheet covers the story, so let the timer stop while it is open.
   useEffect(() => {
@@ -665,7 +696,12 @@ export default function StoryViewerScreen() {
                       style: 'cancel',
                       onPress: () => setPaused(false),
                     },
-                    { text: t('stories.delete'), style: 'destructive', onPress: removeStory },
+                    // On a moment, taking it off the profile is the gentler
+                    // choice and comes first.
+                    ...(story?.momentVisibility
+                      ? [{ text: t('moments.remove'), onPress: unkeepMoment }]
+                      : []),
+                    { text: t('stories.delete'), style: 'destructive' as const, onPress: removeStory },
                   ]);
                 }}
                 hitSlop={12}

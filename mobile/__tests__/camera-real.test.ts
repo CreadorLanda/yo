@@ -301,9 +301,17 @@ test('o filtro do visor e selecionavel e nao e oferecido para video', () => {
 });
 
 test('a story envia a audiencia escolhida ate ao pedido de publicacao', () => {
-  expect(storyComposer).toContain('visibility: audience');
+  expect(storyComposer).toContain('visibility: share.audience');
   expect(storyStore).toContain('visibility: input.visibility');
   expect(storyStore).toContain('createStory({');
+});
+
+test('a story guarda-se nos Momentos para todos, salvo escolha em contrario', () => {
+  // Pedido de produto: ligado por omissao, publico proprio a comecar em Todos.
+  expect(storyComposer).toContain('keepMoment: true');
+  expect(storyComposer).toContain("momentAudience: 'public'");
+  expect(storyComposer).toContain('momentVisibility: keepsMoment(share) ? share.momentAudience : undefined');
+  expect(storyStore).toContain('moment_visibility: input.momentVisibility');
 });
 
 test('o handle nao tenta capturar sem dispositivo nativo', () => {

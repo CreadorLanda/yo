@@ -2,6 +2,7 @@ package stories
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,6 +37,7 @@ type row struct {
 	IsViewed              bool
 	AllowComments         bool
 	AllowAnonymousReplies bool
+	MomentVisibility      string
 }
 
 func (r *Repository) Insert(
@@ -49,65 +51,257 @@ func (r *Repository) Insert(
 	expires time.Time,
 	allowComments bool,
 	allowAnonReplies bool,
+	moment MomentVisibility,
 ) (uuid.UUID, error) {
 	var media *string
 	if mediaURL != "" {
 		media = &mediaURL
 	}
+	var momentVis *string
+	if moment != "" {
+		m := string(moment)
+		momentVis = &m
+	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("insert story: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
 	var id uuid.UUID
-	err := r.db.QueryRow(ctx, `
+	if err := tx.QueryRow(ctx, `
 		INSERT INTO stories (
 			author_id, kind, caption, media_url, accent, visibility,
 			is_anonymous, duration_sec, expires_at,
-			allow_comments, allow_anonymous_replies
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+			allow_comments, allow_anonymous_replies, moment_visibility
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		RETURNING id
 	`, author, string(kind), caption, media, accent, string(vis), anon, durationSec, expires,
-		allowComments, allowAnonReplies).Scan(&id)
-	return id, err
+		allowComments, allowAnonReplies, momentVis).Scan(&id); err != nil {
+		return uuid.Nil, fmt.Errorf("insert story: %w", err)
+	}
+	if momentVis != nil && media != nil {
+		if err := pinMomentMedia(ctx, tx, *media, author); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return uuid.Nil, fmt.Errorf("insert story: %w", err)
+	}
+	return id, nil
 }
 
-func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (row, error) {
-	const q = `
-		SELECT s.id, s.author_id, s.kind, s.caption, s.media_url, s.accent, s.visibility,
+// storyAudience is who may watch a live story; viewer is the placeholder
+// holding the reader's id. Contacts require an active, unblocked direct chat.
+// Close-friends stories fail closed until an explicit close-friends ACL
+// exists; treating every contact as a close friend leaks the most restricted
+// audience.
+func storyAudience(viewer string) string {
+	return `(
+		s.author_id = ` + viewer + `
+		OR s.visibility = 'public'
+		OR (
+		  s.visibility = 'contacts'
+		  AND EXISTS (
+		    SELECT 1
+		    FROM chat_participants mine
+		    JOIN chat_participants theirs ON theirs.chat_id = mine.chat_id
+		    JOIN chats c ON c.id = mine.chat_id AND c.type = 'direct'
+		    WHERE c.status = 'active'
+		      AND mine.user_id = ` + viewer + `
+		      AND theirs.user_id = s.author_id
+		      AND NOT EXISTS (
+		        SELECT 1 FROM blocks b
+		        WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
+		           OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		      )
+		  )
+		)
+	)`
+}
+
+// momentAudience is who may see a story kept on its author's profile, at any
+// age. The media module repeats this rule for the story's pictures; the two
+// must agree, or a moment shows up whose picture will not load.
+func momentAudience(viewer string) string {
+	return `(
+		s.moment_visibility IS NOT NULL
+		AND (
+		  s.author_id = ` + viewer + `
+		  OR (
+		    NOT EXISTS (
+		      SELECT 1 FROM blocks b
+		      WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
+		         OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		    )
+		    AND (
+		      s.moment_visibility = 'public'
+		      OR (
+		        s.moment_visibility = 'contacts'
+		        AND EXISTS (
+		          SELECT 1
+		          FROM chat_participants mine
+		          JOIN chat_participants theirs ON theirs.chat_id = mine.chat_id
+		          JOIN chats c ON c.id = mine.chat_id AND c.type = 'direct'
+		          WHERE c.status = 'active'
+		            AND mine.user_id = ` + viewer + `
+		            AND theirs.user_id = s.author_id
+		        )
+		      )
+		    )
+		  )
+		)
+	)`
+}
+
+// storyColumns matches scanStory. viewer is the reader's placeholder.
+func storyColumns(viewer string) string {
+	return `s.id, s.author_id, s.kind, s.caption, s.media_url, s.accent, s.visibility,
 		       s.is_anonymous, s.duration_sec, s.expires_at, s.created_at,
 		       s.allow_comments, s.allow_anonymous_replies,
 		       COALESCE(u.display_name,''), COALESCE(u.username,''), COALESCE(u.avatar_uri,''),
 		       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id),
-		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = $2)
-		FROM stories s
-		JOIN users u ON u.id = s.author_id
-		WHERE s.id = $1 AND s.expires_at > NOW()
-		  AND (
-		    s.author_id = $2
-		    OR s.visibility = 'public'
-		    OR (
-		      s.visibility = 'contacts'
-		      AND EXISTS (
-		        SELECT 1
-		        FROM chat_participants mine
-		        JOIN chat_participants theirs ON theirs.chat_id = mine.chat_id
-		        JOIN chats c ON c.id = mine.chat_id AND c.type = 'direct'
-		        WHERE c.status = 'active'
-		          AND mine.user_id = $2
-		          AND theirs.user_id = s.author_id
-		          AND NOT EXISTS (
-		            SELECT 1 FROM blocks b
-		            WHERE (b.blocker_id = $2 AND b.blocked_id = s.author_id)
-		               OR (b.blocker_id = s.author_id AND b.blocked_id = $2)
-		          )
-		      )
-		    )
-		  )
-	`
+		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ` + viewer + `),
+		       COALESCE(s.moment_visibility,'')`
+}
+
+func scanStory(sc pgx.Row) (row, error) {
 	var x row
-	err := r.db.QueryRow(ctx, q, id, viewer).Scan(
+	err := sc.Scan(
 		&x.ID, &x.AuthorID, &x.Kind, &x.Caption, &x.MediaURL, &x.Accent, &x.Visibility,
 		&x.IsAnonymous, &x.DurationSec, &x.ExpiresAt, &x.CreatedAt,
 		&x.AllowComments, &x.AllowAnonymousReplies,
 		&x.AuthorName, &x.AuthorUser, &x.AuthorAvatar, &x.Viewers, &x.IsViewed,
+		&x.MomentVisibility,
 	)
 	return x, err
+}
+
+// mediaMatches is true when media_objects row m is the blob a story's
+// media_url (the SQL expression url) points at, with or without host, query
+// string or the /file suffix.
+func mediaMatches(url string) string {
+	return `split_part(regexp_replace(` + url + `, '^https?://[^/]+', ''), '?', 1)
+		IN ('/api/media/' || m.id::text, '/api/media/' || m.id::text || '/file')`
+}
+
+// pinMomentMedia takes a moment's media off the relay deadline: every upload
+// is swept after MEDIA_TTL, and a moment is meant to stay. Only the author's
+// own blob is touched.
+//
+// This writes to a table the media module owns, in the story's transaction,
+// so a moment and the pin on its media cannot exist one without the other.
+// The posts module does the same for the same reason.
+func pinMomentMedia(ctx context.Context, tx pgx.Tx, mediaURL string, author uuid.UUID) error {
+	if _, err := tx.Exec(ctx, `
+		UPDATE media_objects m
+		SET keep_forever = TRUE, expires_at = NULL, expected_recipients = 0
+		WHERE m.owner_id = $2 AND `+mediaMatches("$1::text"), mediaURL, author); err != nil {
+		return fmt.Errorf("pin moment media: %w", err)
+	}
+	return nil
+}
+
+// releaseMomentMedia puts a former moment's media back on a deadline: the
+// story's own expiry if it is still live, otherwise now, so the sweeper
+// removes the bytes on its next run. Media a post or another moment still
+// shows is left pinned.
+func releaseMomentMedia(ctx context.Context, tx pgx.Tx, storyID uuid.UUID, mediaURL string, author uuid.UUID, until time.Time) error {
+	if _, err := tx.Exec(ctx, `
+		UPDATE media_objects m
+		SET keep_forever = FALSE, expires_at = GREATEST($3::timestamptz, NOW())
+		WHERE m.owner_id = $2 AND `+mediaMatches("$1::text")+`
+		  AND NOT EXISTS (SELECT 1 FROM post_media pm WHERE pm.media_id = m.id)
+		  AND NOT EXISTS (
+		      SELECT 1 FROM stories o
+		      WHERE o.id <> $4 AND o.moment_visibility IS NOT NULL AND o.media_url = $1::text
+		  )
+	`, mediaURL, author, until, storyID); err != nil {
+		return fmt.Errorf("release moment media: %w", err)
+	}
+	return nil
+}
+
+// Get returns a story the viewer may see: a live one in its audience, or a
+// moment of any age in the moment's audience.
+func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (row, error) {
+	return scanStory(r.db.QueryRow(ctx, `
+		SELECT `+storyColumns("$2")+`
+		FROM stories s
+		JOIN users u ON u.id = s.author_id
+		WHERE s.id = $1
+		  AND (
+		    (s.expires_at > NOW() AND `+storyAudience("$2")+`)
+		    OR `+momentAudience("$2")+`
+		  )
+	`, id, viewer))
+}
+
+// Moments is one page of an author's moments as the viewer may see them,
+// newest first.
+func (r *Repository) Moments(ctx context.Context, viewer, author uuid.UUID, before time.Time, limit int) ([]row, error) {
+	var b *time.Time
+	if !before.IsZero() {
+		b = &before
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT `+storyColumns("$2")+`
+		FROM stories s
+		JOIN users u ON u.id = s.author_id
+		WHERE s.author_id = $1 AND `+momentAudience("$2")+`
+		  AND ($3::timestamptz IS NULL OR s.created_at < $3)
+		ORDER BY s.created_at DESC, s.id DESC
+		LIMIT $4
+	`, author, viewer, b, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list moments: %w", err)
+	}
+	defer rows.Close()
+	var out []row
+	for rows.Next() {
+		x, err := scanStory(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list moments: %w", err)
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
+}
+
+// SetMoment keeps the author's story on their profile with the given
+// audience, or takes it off when vis is empty. Anonymous stories cannot be
+// moments: a profile names its owner. Anything else is pgx.ErrNoRows.
+func (r *Repository) SetMoment(ctx context.Context, id, author uuid.UUID, vis MomentVisibility) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("set moment: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var media *string
+	var expires time.Time
+	err = tx.QueryRow(ctx, `
+		UPDATE stories SET moment_visibility = NULLIF($3, '')
+		WHERE id = $1 AND author_id = $2 AND NOT is_anonymous
+		RETURNING media_url, expires_at
+	`, id, author, string(vis)).Scan(&media, &expires)
+	if err != nil {
+		return err
+	}
+	if media != nil {
+		if vis != "" {
+			err = pinMomentMedia(ctx, tx, *media, author)
+		} else {
+			err = releaseMomentMedia(ctx, tx, id, *media, author, expires)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("set moment: %w", err)
+	}
+	return nil
 }
 
 // Feed returns active stories visible to viewer. Contacts require an active,
@@ -115,56 +309,24 @@ func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (row, error)
 // close-friends ACL exists; treating every contact as a close friend leaks
 // the most restricted audience.
 func (r *Repository) Feed(ctx context.Context, viewer uuid.UUID) ([]row, error) {
-	const q = `
-		SELECT s.id, s.author_id, s.kind, s.caption, s.media_url, s.accent, s.visibility,
-		       s.is_anonymous, s.duration_sec, s.expires_at, s.created_at,
-		       s.allow_comments, s.allow_anonymous_replies,
-		       COALESCE(u.display_name,''), COALESCE(u.username,''), COALESCE(u.avatar_uri,''),
-		       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id),
-		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = $1)
+	rows, err := r.db.Query(ctx, `
+		SELECT `+storyColumns("$1")+`
 		FROM stories s
 		JOIN users u ON u.id = s.author_id
-		WHERE s.expires_at > NOW()
-		  AND (
-		    s.author_id = $1
-		    OR s.visibility = 'public'
-		    OR (
-		      s.visibility = 'contacts'
-		      AND EXISTS (
-		        SELECT 1
-		        FROM chat_participants mine
-		        JOIN chat_participants theirs ON theirs.chat_id = mine.chat_id
-		        JOIN chats c ON c.id = mine.chat_id AND c.type = 'direct'
-		        WHERE c.status = 'active'
-		          AND mine.user_id = $1
-		          AND theirs.user_id = s.author_id
-		          AND NOT EXISTS (
-		            SELECT 1 FROM blocks b
-		            WHERE (b.blocker_id = $1 AND b.blocked_id = s.author_id)
-		               OR (b.blocker_id = s.author_id AND b.blocked_id = $1)
-		          )
-		      )
-		    )
-		  )
+		WHERE s.expires_at > NOW() AND `+storyAudience("$1")+`
 		ORDER BY
 		  CASE WHEN s.author_id = $1 THEN 0 ELSE 1 END,
 		  s.created_at DESC
 		LIMIT 100
-	`
-	rows, err := r.db.Query(ctx, q, viewer)
+	`, viewer)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []row
 	for rows.Next() {
-		var x row
-		if err := rows.Scan(
-			&x.ID, &x.AuthorID, &x.Kind, &x.Caption, &x.MediaURL, &x.Accent, &x.Visibility,
-			&x.IsAnonymous, &x.DurationSec, &x.ExpiresAt, &x.CreatedAt,
-			&x.AllowComments, &x.AllowAnonymousReplies,
-			&x.AuthorName, &x.AuthorUser, &x.AuthorAvatar, &x.Viewers, &x.IsViewed,
-		); err != nil {
+		x, err := scanStory(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, x)
@@ -182,14 +344,28 @@ func (r *Repository) MarkViewed(ctx context.Context, storyID, viewer uuid.UUID) 
 }
 
 func (r *Repository) Delete(ctx context.Context, id, author uuid.UUID) error {
-	tag, err := r.db.Exec(ctx, `
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("delete story: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	var media, moment *string
+	err = tx.QueryRow(ctx, `
 		DELETE FROM stories WHERE id = $1 AND author_id = $2
-	`, id, author)
+		RETURNING media_url, moment_visibility
+	`, id, author).Scan(&media, &moment)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
-		return pgx.ErrNoRows
+	// A moment's media was pinned; a deleted one has nothing left to show.
+	if moment != nil && media != nil {
+		if err := releaseMomentMedia(ctx, tx, id, *media, author, time.Time{}); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("delete story: %w", err)
 	}
 	return nil
 }

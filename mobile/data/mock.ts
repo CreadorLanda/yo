@@ -468,6 +468,10 @@ export type Story = {
   visibility?: StoryVisibility;
   /** Author posted without revealing identity. */
   isAnonymous?: boolean;
+  /** Kept on the author's profile as a moment, for this audience. */
+  momentVisibility?: import('@/data/api/stories').MomentVisibility;
+  /** RFC 3339, when it was posted. Absent on mock and pending stories. */
+  createdAt?: string;
   allowComments?: boolean;
   /** Viewers may reply as anonymous on the public thread. */
   allowAnonymousReplies?: boolean;
