@@ -1,0 +1,88 @@
+# Publish JavaScript to installed apps over the air (EAS Update).
+#
+# From CI only, never from a laptop: `eas update` bundles whatever
+# EXPO_PUBLIC_* it finds, and a developer's mobile/.env points at a LAN
+# address. Here the values come from the EAS build profile of the same name,
+# so an update talks to the same server as the binary it lands on.
+#
+# The runtime version is a fingerprint of the native project (app.json), so an
+# update only reaches binaries built from the same native code. When a change
+# needs a new build, the update simply waits for it; it never crashes an older
+# binary that lacks the native module.
+name: EAS Update
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Channel to publish to (same name as the EAS build profile)
+        type: choice
+        options: [preview, production]
+        default: preview
+      message:
+        description: What changed (defaults to the last commit message)
+        type: string
+        required: false
+
+concurrency:
+  # Two publishes to one channel at once would race for "latest".
+  group: eas-update-${{ github.event.inputs.channel }}
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check the project
+        run: |
+          bunx tsc --noEmit
+          bun test
+
+      - name: Use the build profile's environment
+        env:
+          CHANNEL: ${{ github.event.inputs.channel }}
+        run: |
+          set -euo pipefail
+          # The workflow relies on profile and channel sharing a name; the test
+          # suite checks that too.
+          test "$(jq -r --arg p "$CHANNEL" '.build[$p].channel' eas.json)" = "$CHANNEL" \
+            || { echo "::error::eas.json has no build profile with channel $CHANNEL"; exit 1; }
+          jq -r --arg p "$CHANNEL" '.build[$p].env | to_entries[] | "\(.key)=\(.value)"' eas.json \
+            | tee -a "$GITHUB_ENV"
+
+      - name: Runtime version
+        run: |
+          RUNTIME=$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android | jq -r .runtimeVersion)
+          echo "Publishing for runtime $RUNTIME. Only binaries built with this runtime receive the update." \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          CHANNEL: ${{ github.event.inputs.channel }}
+          MESSAGE: ${{ github.event.inputs.message }}
+        run: |
+          set -euo pipefail
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error::EXPO_TOKEN is not set. Add it under Settings → Secrets → Actions."
+            exit 1
+          fi
+          bunx eas-cli update \
+            --channel "$CHANNEL" \
+            --platform android \
+            --message "${MESSAGE:-$(git log -1 --format=%s)}" \
+            --non-interactive
