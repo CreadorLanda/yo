@@ -367,6 +367,7 @@ export default {
   },
   chat: {
     jump_to_mention: 'Ir para a menção por ler ({{count}})',
+    nickname_notice: '{{name}} definiu um nome pessoal para esta conversa. Só aparece no dispositivo dessa pessoa.',
     deleted_user: 'Utilizador eliminado',
     recording_audio: 'a gravar áudio…',
     e2ee_blocked_server: 'O servidor não conseguiu preparar a encriptação desta conversa. Se continuar, a app pode estar mais recente que o servidor.',
@@ -546,6 +547,13 @@ export default {
     section: 'Nas tuas notas',
   },
   chat_info: {
+    nickname_notice_failed_title: 'Nome guardado neste dispositivo',
+    nickname_notice_failed_body: 'Não foi possível avisar a outra pessoa. Verifica a ligação e tenta novamente mais tarde.',
+    nickname_title: 'Nome pessoal',
+    nickname_edit: 'Definir nome pessoal',
+    nickname_remove: 'Remover nome pessoal',
+    nickname_hint: 'Este nome só aparece neste dispositivo. O username e o perfil da outra pessoa não mudam.',
+    nickname_placeholder: 'Nome para esta conversa',
     share_history_title: 'Partilhar mensagens anteriores?',
     share_history_body: 'Escolhe se podem ler o que foi dito antes de entrarem. Isto não se altera depois.',
     share_history_yes: 'Partilhar histórico',
