@@ -28,6 +28,7 @@ mock.module('expo-crypto', () => ({
 }));
 mock.module('@/data/auth-store', () => ({
   getCurrentUser: () => ({ id: userId }),
+  bootstrapAuth: async () => ({ id: userId }),
 }));
 mock.module('@/data/db/secrets', () => ({
   getSecret: async (key: string) => encryptedSecrets.get(key) ?? null,
