@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
 
-const DURATION = 340;
+/** How long a turn between two stories takes. */
+export const SLIDE_SWAP_MS = 340;
+const DURATION = SLIDE_SWAP_MS;
 const WIDTH = Dimensions.get('window').width;
 
 /**

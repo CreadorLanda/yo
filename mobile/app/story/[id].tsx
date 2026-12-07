@@ -42,7 +42,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SlideSwap } from '@/components/ui/slide-swap';
+import { SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
   addComment,
@@ -212,13 +212,23 @@ export default function StoryViewerScreen() {
   const progress = useSharedValue(0);
 
   // Mark viewed on server + local when story changes (skip optimistic uploads).
+  //
+  // After the turn, not during it. Marking a story seen is a store emit, and
+  // every screen reading the feed re-renders on it — this one included, with
+  // two stories mounted while the cube turns. Doing that in the same frame as
+  // the switch is most of the stutter between stories.
+  const markId = story?.id;
+  const markPending = !!story?.uploadStatus;
   useEffect(() => {
-    if (!story?.id || story.uploadStatus) return;
-    if (/^[0-9a-f-]{36}$/i.test(story.id)) {
-      viewStory(story.id).catch(() => {});
-    }
-    markStoryViewedLocal(story.id);
-  }, [story?.id, story?.uploadStatus]);
+    if (!markId || markPending) return;
+    const timer = setTimeout(() => {
+      if (/^[0-9a-f-]{36}$/i.test(markId)) {
+        viewStory(markId).catch(() => {});
+      }
+      markStoryViewedLocal(markId);
+    }, STORY_TURN_MS + 60);
+    return () => clearTimeout(timer);
+  }, [markId, markPending]);
 
   /**
    * Comments from the server, replacing the fixture the sheet used to read.
@@ -316,16 +326,24 @@ export default function StoryViewerScreen() {
     });
   };
 
-  // Warm the neighbours so a swipe lands on a picture, not a spinner.
-  // Image.prefetch cannot do this any more: it fetches without credentials,
-  // so it was priming a 401 for every story either side of this one.
+  // Warm the neighbours so a swipe lands on a picture, not a spinner: the one
+  // behind and the next two ahead, videos included — a video has no cover
+  // until its file is local, so it is the one that shows up late.
+  // Image.prefetch cannot do this: it fetches without credentials, so it
+  // primed a 401 for every story either side of this one.
+  //
+  // Keyed on the ids rather than the list, which is rebuilt on every store
+  // emit and would re-run this for nothing.
+  const neighbourMedia = [index - 1, index + 1, index + 2]
+    .map((i) => visibleStories[i])
+    .filter((item): item is Story => !!item && item.kind !== 'text' && item.kind !== 'audio')
+    .map((item) => mediaIdFromURL(item.coverUri))
+    .filter((mediaId): mediaId is string => !!mediaId)
+    .join(',');
   useEffect(() => {
-    [visibleStories[index - 1], visibleStories[index + 1]].forEach((item) => {
-      if (!item || item.kind === 'text' || item.kind === 'audio') return;
-      const mediaId = mediaIdFromURL(item.coverUri);
-      if (mediaId) void ensureLocal(mediaId);
-    });
-  }, [index, visibleStories]);
+    if (!neighbourMedia) return;
+    for (const mediaId of neighbourMedia.split(',')) void ensureLocal(mediaId);
+  }, [neighbourMedia]);
 
   // Pause auto-advance while comments sheet is open.
   useEffect(() => {
@@ -356,16 +374,24 @@ export default function StoryViewerScreen() {
   const storyId = story?.id;
   const storyDuration = story?.durationSec;
 
+  // The story the bar was last started for. A new story starts from zero; the
+  // same story coming back from a pause carries on from where it stopped,
+  // instead of making the viewer sit through it again.
+  const timedFor = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!storyId || paused) {
       cancelAnimation(progress);
       return;
     }
-    progress.value = 0;
+    if (timedFor.current !== storyId) {
+      timedFor.current = storyId;
+      progress.value = 0;
+    }
     const durationMs = Math.max(4, storyDuration ?? 0) * 1000;
+    const left = Math.max(0, 1 - progress.value);
     progress.value = withTiming(
       1,
-      { duration: durationMs, easing: Easing.linear },
+      { duration: durationMs * left, easing: Easing.linear },
       (finished) => {
         if (finished) runOnJS(goNext)();
       },
@@ -604,7 +630,9 @@ export default function StoryViewerScreen() {
               url={story.coverUri}
               style={StyleSheet.absoluteFill}
               contentFit="cover"
-              transition={200}
+              // No fade: the cube turn is the transition. A fade on top of
+              // it made a preloaded picture look like it arrived late.
+              transition={0}
             />
             {/* Plays on top of its own cover, so the frame is never blank
                 while the file downloads. */}
@@ -1018,11 +1046,18 @@ function VisibilityPill({ visibility }: { visibility?: Story['visibility'] }) {
   );
 }
 
+/**
+ * The bar of the story on screen.
+ *
+ * Scaled rather than resized: animating `width` asks for a layout pass on
+ * every frame, for every frame of every story. A transform is composited and
+ * never touches layout.
+ */
 function ProgressFill({ progress }: { progress: SharedValue<number> }) {
   const style = useAnimatedStyle(() => ({
-    width: `${Math.min(100, Math.max(0, progress.value * 100))}%`,
+    transform: [{ scaleX: Math.min(1, Math.max(0, progress.value)) }],
   }));
-  return <Animated.View style={[styles.progressFill, style]} />;
+  return <Animated.View style={[styles.progressFill, styles.progressFillRunning, style]} />;
 }
 
 function Metric({
@@ -1451,6 +1486,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.28)',
   },
   progressFill: { height: '100%', backgroundColor: '#FFFFFF', borderRadius: Radii.pill },
+  progressFillRunning: { width: '100%', transformOrigin: 'left' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
