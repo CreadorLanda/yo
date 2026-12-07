@@ -42,6 +42,7 @@ export function PeoplePicker({
   /** Already in the group or channel — shown as members, not choices. */
   excludeIds = [],
   multiple = true,
+  initialPicked,
   onClose,
   onConfirm,
 }: {
@@ -50,6 +51,8 @@ export function PeoplePicker({
   confirmLabel: string;
   excludeIds?: string[];
   multiple?: boolean;
+  /** Already chosen when the picker opens, to edit a list rather than start over. */
+  initialPicked?: PickablePerson[];
   onClose: () => void;
   onConfirm: (people: PickablePerson[]) => void;
 }) {
@@ -65,7 +68,9 @@ export function PeoplePicker({
     if (!visible) return;
     setQuery('');
     setFound(null);
-    setPicked([]);
+    setPicked(initialPicked ?? []);
+    // Read once per opening: the list being edited is the one it opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   useEffect(() => {

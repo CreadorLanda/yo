@@ -35,6 +35,7 @@ import {
 } from '@/data/story-composition';
 import { queueStoryPublish } from '@/data/story-store';
 import {
+  audienceIcon,
   keepsMoment,
   shareSummary,
   StoryShareStep,
@@ -103,6 +104,8 @@ export function StoryComposer({
     allowAnonReplies: true,
     keepMoment: true,
     momentAudience: 'public',
+    onlyShareWith: [],
+    hideFrom: [],
   });
   const [step, setStep] = useState<'edit' | 'share'>('edit');
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
@@ -206,6 +209,8 @@ export function StoryComposer({
       ttlHours: share.ttlHours,
       isAnonymous: share.anonymous,
       momentVisibility: keepsMoment(share) ? share.momentAudience : undefined,
+      onlyShareWith: share.audience === 'custom' ? share.onlyShareWith.map((p) => p.id) : undefined,
+      hideFrom: share.hideFrom.map((p) => p.id),
       // Both toggles have been on this screen from the start and neither
       // reached the server, so the choice was discarded on publish.
       allowComments: share.allowComments,
@@ -419,7 +424,7 @@ export function StoryComposer({
           accessibilityLabel={t('stories.share_step_title')}
         >
           <Ionicons
-            name={share.audience === 'public' ? 'globe-outline' : share.audience === 'close' ? 'star' : 'people'}
+            name={audienceIcon(share.audience)}
             size={16}
             color="#FFF"
           />

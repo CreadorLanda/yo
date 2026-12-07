@@ -306,3 +306,65 @@ func seedAccessMedia(t *testing.T, ctx context.Context, pool *pgxpool.Pool, repo
 	}
 	return row.ID
 }
+
+// TestCanReadHonoursStoryAudienceLists keeps the media rule in step with the
+// stories module: a picture must not load for someone the story is hidden
+// from, nor for someone off an "only share with" list.
+func TestCanReadHonoursStoryAudienceLists(t *testing.T) {
+	url := os.Getenv("TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("TEST_POSTGRES_URL not set — skipping media access integration test")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	repo := NewRepository(pool)
+	owner := seedAccessUser(t, pool)
+	friend := seedAccessUser(t, pool)
+	hidden := seedAccessUser(t, pool)
+
+	story := func(vis string) (uuid.UUID, uuid.UUID) {
+		t.Helper()
+		media := seedAccessMedia(t, ctx, pool, repo, owner)
+		var id uuid.UUID
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO stories (author_id, kind, media_url, visibility, expires_at)
+			VALUES ($1, 'image', $2, $3, NOW() + interval '1 hour') RETURNING id
+		`, owner, "/api/media/"+media.String()+"/file", vis).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		return id, media
+	}
+	rule := func(storyID, user uuid.UUID, r string) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, `INSERT INTO story_audience (story_id, user_id, rule) VALUES ($1, $2, $3)`, storyID, user, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	can := func(media, user uuid.UUID) bool {
+		t.Helper()
+		ok, err := repo.CanRead(ctx, media, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+
+	pubID, pubMedia := story("public")
+	rule(pubID, hidden, "hide")
+	if !can(pubMedia, friend) || can(pubMedia, hidden) {
+		t.Fatal("public story hidden from one person: wrong media access")
+	}
+
+	customID, customMedia := story("custom")
+	rule(customID, friend, "allow")
+	if !can(customMedia, friend) || can(customMedia, hidden) {
+		t.Fatal("only-share-with story: wrong media access")
+	}
+	if !can(customMedia, owner) {
+		t.Fatal("the author lost access to their own picture")
+	}
+}

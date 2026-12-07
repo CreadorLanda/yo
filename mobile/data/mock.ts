@@ -424,7 +424,7 @@ export const GROUPS: Record<string, GroupInfo> = {
 };
 
 /** Who can see this story. */
-export type StoryVisibility = 'public' | 'contacts' | 'close';
+export type StoryVisibility = 'public' | 'contacts' | 'close' | 'custom';
 
 export type StoryKind = 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question';
 

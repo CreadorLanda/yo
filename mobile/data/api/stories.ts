@@ -5,7 +5,8 @@ import { mediaFileURL } from './media';
 import { parseStoryCaption } from '@/data/story-composition';
 
 export type StoryKind = 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question';
-export type StoryVisibility = 'public' | 'contacts' | 'close';
+/** custom is "only share with": the people the author picked. */
+export type StoryVisibility = 'public' | 'contacts' | 'close' | 'custom';
 /** Who sees a story kept on its author's profile, chosen apart from the story's own audience. */
 export type MomentVisibility = 'public' | 'contacts' | 'private';
 
@@ -67,6 +68,10 @@ export function createStory(body: {
   allow_comments?: boolean;
   allow_anonymous_replies?: boolean;
   moment_visibility?: MomentVisibility;
+  /** With visibility custom: the only people who get the story. */
+  only_share_with?: string[];
+  /** Never shown the story, whatever its visibility, nor as a moment. */
+  hide_from?: string[];
 }) {
   return api.post<StoryDTO>('/api/stories', body);
 }

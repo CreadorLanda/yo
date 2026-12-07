@@ -60,6 +60,10 @@ export type StoryPublishInput = {
   allowAnonymousReplies?: boolean;
   /** Keep it on the profile as a moment, for this audience. */
   momentVisibility?: MomentVisibility;
+  /** User ids: with visibility custom, the whole audience. */
+  onlyShareWith?: string[];
+  /** User ids the story is hidden from. */
+  hideFrom?: string[];
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -338,6 +342,8 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       allow_comments: input.allowComments,
       allow_anonymous_replies: input.allowAnonymousReplies,
       moment_visibility: input.momentVisibility,
+      only_share_with: input.visibility === 'custom' ? input.onlyShareWith : undefined,
+      hide_from: input.hideFrom?.length ? input.hideFrom : undefined,
     });
     if (dto.moment_visibility) void refreshMoments('me');
 

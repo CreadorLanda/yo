@@ -23,7 +23,19 @@ const (
 	VisPublic   Visibility = "public"
 	VisContacts Visibility = "contacts"
 	VisClose    Visibility = "close"
+	// VisCustom is "only share with": the people on the story's allow list.
+	VisCustom Visibility = "custom"
 )
+
+// MaxAudienceList bounds each of a story's two lists. A list longer than
+// this is not a choice someone made by hand.
+const MaxAudienceList = 1000
+
+// Audience is who a story is limited to and who it is hidden from.
+type Audience struct {
+	Allow []uuid.UUID
+	Hide  []uuid.UUID
+}
 
 // MomentVisibility is who sees a story kept on its author's profile. It is
 // chosen apart from the story's own audience: a story for close friends can
@@ -113,6 +125,12 @@ type CreateRequest struct {
 	MomentVisibility MomentVisibility `json:"moment_visibility"`
 	// TTLHours is clamped to [StoryTTLMinHours, StoryTTLMaxHours]; 0 means default.
 	TTLHours int `json:"ttl_hours"`
+	// OnlyShareWith limits the story to these people. Required with
+	// visibility "custom", refused with any other.
+	OnlyShareWith []uuid.UUID `json:"only_share_with"`
+	// HideFrom keeps the story from these people whatever its visibility,
+	// and keeps it off their view of the author's moments.
+	HideFrom []uuid.UUID `json:"hide_from"`
 }
 
 // ReactRequest sets the whole set of reactions the caller leaves on a story,

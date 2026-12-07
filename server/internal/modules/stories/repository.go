@@ -2,11 +2,13 @@ package stories
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -52,6 +54,7 @@ func (r *Repository) Insert(
 	allowComments bool,
 	allowAnonReplies bool,
 	moment MomentVisibility,
+	audience Audience,
 ) (uuid.UUID, error) {
 	var media *string
 	if mediaURL != "" {
@@ -80,6 +83,25 @@ func (r *Repository) Insert(
 		allowComments, allowAnonReplies, momentVis).Scan(&id); err != nil {
 		return uuid.Nil, fmt.Errorf("insert story: %w", err)
 	}
+	// In the same transaction as the story: committed apart, there would be a
+	// moment when the story exists and someone on "hide from" can read it.
+	for rule, users := range map[string][]uuid.UUID{"allow": audience.Allow, "hide": audience.Hide} {
+		if len(users) == 0 {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO story_audience (story_id, user_id, rule)
+			SELECT $1, u, $2 FROM unnest($3::uuid[]) AS u
+			ON CONFLICT (story_id, user_id) DO UPDATE SET rule = 'hide'
+		`, id, rule, uuidStrings(users)); err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+				// Someone on a list who has no account (or no longer does).
+				return uuid.Nil, ErrInvalidAudience
+			}
+			return uuid.Nil, fmt.Errorf("insert story audience: %w", err)
+		}
+	}
 	if momentVis != nil && media != nil {
 		if err := pinMomentMedia(ctx, tx, *media, author); err != nil {
 			return uuid.Nil, err
@@ -99,7 +121,22 @@ func (r *Repository) Insert(
 func storyAudience(viewer string) string {
 	return `(
 		s.author_id = ` + viewer + `
-		OR s.visibility = 'public'
+		OR (
+		  ` + notHidden(viewer) + `
+		  AND (
+		s.visibility = 'public'
+		OR (
+		  s.visibility = 'custom'
+		  AND EXISTS (
+		    SELECT 1 FROM story_audience al
+		    WHERE al.story_id = s.id AND al.user_id = ` + viewer + ` AND al.rule = 'allow'
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM blocks b
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
+		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		  )
+		)
 		OR (
 		  s.visibility = 'contacts'
 		  AND EXISTS (
@@ -117,7 +154,19 @@ func storyAudience(viewer string) string {
 		      )
 		  )
 		)
+		  )
+		)
 	)`
+}
+
+// notHidden is false when the author put viewer on the story's "hide from"
+// list. It holds for every audience, moments included: someone hidden from a
+// story is hidden from it everywhere.
+func notHidden(viewer string) string {
+	return `NOT EXISTS (
+		    SELECT 1 FROM story_audience hd
+		    WHERE hd.story_id = s.id AND hd.user_id = ` + viewer + ` AND hd.rule = 'hide'
+		  )`
 }
 
 // momentAudience is who may see a story kept on its author's profile, at any
@@ -134,6 +183,7 @@ func momentAudience(viewer string) string {
 		      WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
 		         OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
 		    )
+		    AND ` + notHidden(viewer) + `
 		    AND (
 		      s.moment_visibility = 'public'
 		      OR (

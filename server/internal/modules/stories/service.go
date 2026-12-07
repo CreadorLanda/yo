@@ -24,7 +24,45 @@ var (
 	// ErrAnonMoment refuses to keep an anonymous story on a profile, which
 	// would name its author.
 	ErrAnonMoment = errors.New("anonymous_story_cannot_be_moment")
+	// ErrInvalidAudience is an "only share with" list that is empty, given
+	// without visibility custom, or a list over MaxAudienceList.
+	ErrInvalidAudience = errors.New("invalid_story_audience")
 )
+
+// requestedAudience checks the two lists against the visibility and drops
+// the author and repeats. Someone on both lists is hidden: when the author
+// has said both, the safer reading wins.
+func requestedAudience(author uuid.UUID, vis Visibility, req CreateRequest) (Audience, error) {
+	if len(req.OnlyShareWith) > MaxAudienceList || len(req.HideFrom) > MaxAudienceList {
+		return Audience{}, ErrInvalidAudience
+	}
+	hide := uniqueOthers(author, req.HideFrom, nil)
+	hidden := make(map[uuid.UUID]bool, len(hide))
+	for _, id := range hide {
+		hidden[id] = true
+	}
+	allow := uniqueOthers(author, req.OnlyShareWith, hidden)
+	if vis == VisCustom && len(allow) == 0 && len(req.OnlyShareWith) == 0 {
+		return Audience{}, ErrInvalidAudience
+	}
+	if vis != VisCustom && len(req.OnlyShareWith) > 0 {
+		return Audience{}, ErrInvalidAudience
+	}
+	return Audience{Allow: allow, Hide: hide}, nil
+}
+
+func uniqueOthers(author uuid.UUID, in []uuid.UUID, skip map[uuid.UUID]bool) []uuid.UUID {
+	seen := map[uuid.UUID]bool{}
+	out := make([]uuid.UUID, 0, len(in))
+	for _, id := range in {
+		if id == uuid.Nil || id == author || seen[id] || skip[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	return out
+}
 
 type Service struct {
 	repo  *Repository
@@ -93,9 +131,13 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		vis = VisContacts
 	}
 	switch vis {
-	case VisPublic, VisContacts, VisClose:
+	case VisPublic, VisContacts, VisClose, VisCustom:
 	default:
 		return Story{}, ErrInvalidVis
+	}
+	audience, err := requestedAudience(author, vis, req)
+	if err != nil {
+		return Story{}, err
 	}
 	caption := strings.TrimSpace(req.Caption)
 	// Text-like kinds need a caption (poll/question store options in caption).
@@ -150,7 +192,7 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	}
 
 	id, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
-		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility)
+		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience)
 	if err != nil {
 		return Story{}, err
 	}
