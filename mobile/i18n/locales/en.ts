@@ -1450,6 +1450,7 @@ export default {
     like: 'Like',
     like_hold_hint: 'Hold for more reactions',
     sticker_remove: 'Remove sticker',
+    mention_open_failed: "Couldn't open that person",
     poll_vote_failed: 'Your vote did not go through',
     poll_votes: '{{count}} votes',
     poll_votes_one: '1 vote',

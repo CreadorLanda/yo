@@ -653,3 +653,30 @@ func (r *Repository) MyPollVotesFor(ctx context.Context, storyIDs []uuid.UUID, u
 	}
 	return out, rows.Err()
 }
+
+// MentionTargets is who, of the named usernames, exists and may see the
+// story: its audience, its lists and blocks all apply. The author is never
+// a target.
+func (r *Repository) MentionTargets(ctx context.Context, storyID uuid.UUID, usernames []string) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT u.id
+		FROM users u
+		JOIN stories s ON s.id = $1
+		WHERE lower(u.username) = ANY($2::text[])
+		  AND u.id <> s.author_id
+		  AND `+storyAudience("u.id")+`
+	`, storyID, usernames)
+	if err != nil {
+		return nil, fmt.Errorf("story mention targets: %w", err)
+	}
+	defer rows.Close()
+	var out []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}

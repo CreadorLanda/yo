@@ -19,6 +19,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
+import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
@@ -377,17 +378,23 @@ export function StoryComposer({
           ) : null}
 
           {(textOnly || activeTool === 'text' || isAudio) && !hasPoll && !hasQuestion ? (
-            <TextInput
-              value={caption}
-              onChangeText={setCaption}
-              placeholder={t('stories.caption_placeholder')}
-              placeholderTextColor="rgba(255,255,255,0.45)"
-              multiline
-              maxLength={220}
-              textAlign="center"
-              autoFocus={textOnly || activeTool === 'text'}
-              style={[styles.storyTextInput, textOnly && styles.storyTextInputLarge]}
-            />
+            <>
+              <TextInput
+                value={caption}
+                onChangeText={setCaption}
+                placeholder={t('stories.caption_placeholder')}
+                placeholderTextColor="rgba(255,255,255,0.45)"
+                multiline
+                maxLength={220}
+                textAlign="center"
+                autoFocus={textOnly || activeTool === 'text'}
+                style={[styles.storyTextInput, textOnly && styles.storyTextInputLarge]}
+              />
+              {/* @ suggests people, on any kind of story (#431). */}
+              <View style={styles.mentionSuggest}>
+                <StoryMentionSuggest text={caption} onChange={setCaption} />
+              </View>
+            </>
           ) : mediaUri && !textOnly && !hasPoll && !hasQuestion ? (
             <Pressable onPress={() => setActiveTool('text')} style={styles.captionTapZone}>
               {caption ? (
@@ -600,6 +607,7 @@ function DraftStickerView({
             placeholderTextColor={colors.textMuted}
             style={[styles.stickerTitle, { color: colors.text }]}
           />
+          <StoryMentionSuggest text={sticker.question} onChange={(question) => set({ question })} />
           {sticker.options.map((option, index) => (
             <View key={`poll-option-${index}`} style={styles.pollOptionRow}>
               <View style={{ flex: 1 }}>
@@ -644,26 +652,36 @@ function DraftStickerView({
             placeholderTextColor={colors.textMuted}
             style={[styles.stickerTitle, { color: colors.text }]}
           />
+          <StoryMentionSuggest text={sticker.question} onChange={(question) => set({ question })} />
           <View style={[styles.answerBox, { backgroundColor: colors.surfaceMuted }]}>
             <Text style={[styles.answerHint, { color: colors.primary }]}>{t('stories.answer_placeholder')}</Text>
           </View>
         </Animated.View>
       ) : (
-        <View style={[styles.mentionSticker, { backgroundColor: colors.surface }]}>
-          {remove}
-          <DragHint />
-          <Text style={[styles.mentionPrefix, { color: colors.primary }]}>@</Text>
-          <TextInput
-            value={sticker.username}
-            onChangeText={(username) => set({ username })}
-            placeholder={t('stories.mention_handle')}
-            placeholderTextColor={colors.textMuted}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoFocus
-            maxLength={40}
-            style={[styles.mentionInput, { color: colors.text }]}
-          />
+        <View>
+          <View style={[styles.mentionSticker, { backgroundColor: colors.surface }]}>
+            {remove}
+            <DragHint />
+            <Text style={[styles.mentionPrefix, { color: colors.primary }]}>@</Text>
+            <TextInput
+              value={sticker.username}
+              onChangeText={(username) => set({ username })}
+              placeholder={t('stories.mention_handle')}
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoFocus
+              maxLength={40}
+              style={[styles.mentionInput, { color: colors.text }]}
+            />
+          </View>
+          {/* The handle typed here is a mention being written: suggest. */}
+          <View style={styles.mentionSuggestSticker}>
+            <StoryMentionSuggest
+              text={`@${sticker.username.replace(/^@/, '')}`}
+              onChange={(next) => set({ username: next.trim().replace(/^@/, '') })}
+            />
+          </View>
         </View>
       )}
     </DraggableStoryElement>
@@ -869,6 +887,8 @@ const styles = StyleSheet.create({
   },
   storyTextInputLarge: { fontSize: 32, lineHeight: 40 },
   captionTapZone: { paddingHorizontal: Spacing.lg },
+  mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
+  mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },
   overlayCaption: {
     ...Typography.h3,
     color: '#FFF',

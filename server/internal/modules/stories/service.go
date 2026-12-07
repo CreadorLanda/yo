@@ -67,6 +67,7 @@ func uniqueOthers(author uuid.UUID, in []uuid.UUID, skip map[uuid.UUID]bool) []u
 type Service struct {
 	repo  *Repository
 	chats DirectChatOpener
+	push  Notifier
 }
 
 // DirectChatOpener finds or creates the one-to-one chat between two people.
@@ -199,7 +200,14 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	if err != nil {
 		return Story{}, err
 	}
-	return s.Get(ctx, id, author)
+	st, err := s.Get(ctx, id, author)
+	if err != nil {
+		return Story{}, err
+	}
+	// After the response is decided, off the request: a slow push must not
+	// hold up publishing, nor fail it.
+	go s.notifyMentions(context.WithoutCancel(ctx), st, caption)
+	return st, nil
 }
 
 // validMoment accepts the known audiences, and empty for "not a moment".

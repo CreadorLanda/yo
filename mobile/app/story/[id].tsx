@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 
 import { AnonInbox } from '@/components/story/anon-inbox';
+import { MentionText } from '@/components/mentions/mention-text';
 import { PollCard } from '@/components/story/poll-card';
+import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
@@ -680,6 +682,12 @@ export default function StoryViewerScreen() {
     !story.coverUri;
   const isAudio = story.kind === 'audio';
   const interactive = story.composition ?? parseStoryCaption(story.kind, story.caption);
+  // Every @handle in the caption. On a story anyone can be named; the server
+  // decides who is told, so there is no list of known people to check.
+  const captionMentions = Array.from(
+    (story.caption ?? '').matchAll(/(?:^|[^\p{L}\p{N}_.@])@([\p{L}\p{N}_.]{1,32})/gu),
+    (m) => m[1].replace(/\.+$/, ''),
+  );
   const displayName = story.isAnonymous ? t('stories.anonymous_author') : story.user;
   const commentsEnabled = story.allowComments !== false;
   const totalComments = comments.length + comments.reduce((n, c) => n + (c.replies?.length ?? 0), 0);
@@ -824,9 +832,20 @@ export default function StoryViewerScreen() {
             ) : null}
 
             {story.caption && story.kind !== 'poll' && story.kind !== 'question' ? (
-              <Text pointerEvents="none" style={[styles.caption, isTextStory && styles.textCaption]}>
-                {story.caption}
-              </Text>
+              // A caption that mentions someone takes touches, so the name
+              // can be tapped; any other lets taps through to the zones.
+              <View pointerEvents={captionMentions.length ? 'auto' : 'none'}>
+                <MentionText
+                  text={story.caption}
+                  usernames={captionMentions}
+                  mentionColor="#FFFFFF"
+                  onMentionPress={(u) => {
+                    setPaused(true);
+                    void openMentionedUser(u);
+                  }}
+                  style={[styles.caption, isTextStory && styles.textCaption]}
+                />
+              </View>
             ) : null}
           </Animated.View>
 
@@ -887,9 +906,17 @@ export default function StoryViewerScreen() {
                       </Pressable>
                     </View>
                   ) : (
-                    <View style={[styles.mentionTag, { backgroundColor: colors.surface }]}>
+                    <Pressable
+                      onPress={() => {
+                        if (!sticker.username) return;
+                        setPaused(true);
+                        void openMentionedUser(sticker.username);
+                      }}
+                      accessibilityRole="button"
+                      style={[styles.mentionTag, { backgroundColor: colors.surface }]}
+                    >
                       <Text style={[styles.mentionTagText, { color: colors.text }]}>@{sticker.username}</Text>
-                    </View>
+                    </Pressable>
                   )}
                 </View>
               </View>

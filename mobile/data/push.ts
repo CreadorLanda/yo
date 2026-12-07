@@ -200,6 +200,17 @@ export function listenForNotificationReplies(): () => void {
     const data = response.notification.request.content.data as
       | { chat_id?: string; message_id?: string; type?: string; mode?: string }
       | undefined;
+    // Someone mentioned you on a story (#431): open it. The server only sends
+    // this to people the story is shown to.
+    const storyId = (data as { story_id?: string } | undefined)?.story_id;
+    if (data?.type === 'story.mention' && storyId) {
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        router.push(`/story/${storyId}`);
+      })();
+      return;
+    }
+
     const chatId = data?.chat_id;
     if (!chatId) return;
 
