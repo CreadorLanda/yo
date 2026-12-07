@@ -13,6 +13,8 @@
       "bundleIdentifier": "app.yo.messenger",
       "bitcode": false,
       "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSFaceIDUsageDescription": "ZwoSocial uses Face ID so only you can unlock the app and your locked chats.",
         "NSCameraUsageDescription": "ZwoSocial uses the camera so you can take photos and record video for your stories and chats.",
         "NSMicrophoneUsageDescription": "ZwoSocial uses the microphone so your videos and voice notes have sound.",
         "NSPhotoLibraryUsageDescription": "ZwoSocial accesses your photos so you can share them in chats and stories.",
@@ -141,7 +143,8 @@
         {
           "jvmargs": "-Xmx6g -XX:MaxMetaspaceSize=1g"
         }
-      ]
+      ],
+      "./plugins/with-vision-camera-worklets-headers"
     ],
     "experiments": {
       "typedRoutes": true,
