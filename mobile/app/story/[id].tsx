@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 
 import { AnonInbox } from '@/components/story/anon-inbox';
@@ -101,6 +100,11 @@ export default function StoryViewerScreen() {
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [replyMode, setReplyMode] = useState<ReplyMode>('comment');
   const [replyAnonymous, setReplyAnonymous] = useState(false);
+  // The reply field has the focus or holds a draft: the reply options and
+  // the full reaction bar show only then.
+  const [composing, setComposing] = useState(false);
+  // Holding the heart opens the full set of emoji.
+  const [heartTrayOpen, setHeartTrayOpen] = useState(false);
   const [localComments, setLocalComments] = useState<Record<string, StoryComment[]>>({});
   const [hydrating, setHydrating] = useState(true);
 
@@ -356,6 +360,43 @@ export default function StoryViewerScreen() {
     if (commentsOpen) setPaused(true);
     else setPaused(false);
   }, [commentsOpen]);
+
+  /**
+   * Everything that used to sit in the header as its own button: who the
+   * story is for, when it goes, the anonymous inbox and deleting it. Out of
+   * the way of the picture, still one tap from it.
+   */
+  const openStoryMenu = () => {
+    if (!story) return;
+    setPaused(true);
+    const resume = () => setPaused(false);
+    const about = [
+      t(`stories.visibility_${story.visibility ?? 'contacts'}`),
+      t('stories.expires', { time: story.expiresIn }),
+    ].join(' · ');
+    const actions: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [];
+    if (isOwnStory && story.isAnonymous) {
+      actions.push({ text: t('anon.inbox_title'), onPress: () => setAnonOpen(true) });
+    }
+    if (isOwnStory && story.momentVisibility) {
+      // On a moment, taking it off the profile is the gentler choice and
+      // comes first.
+      actions.push({ text: t('moments.remove'), onPress: unkeepMoment });
+    }
+    if (isOwnStory) {
+      actions.push({
+        text: t('stories.delete'),
+        style: 'destructive',
+        onPress: () =>
+          appAlert(t('stories.delete_title'), t('stories.delete_body'), [
+            { text: t('common.cancel'), style: 'cancel', onPress: resume },
+            { text: t('stories.delete'), style: 'destructive', onPress: removeStory },
+          ]),
+      });
+    }
+    actions.push({ text: t('common.cancel'), style: 'cancel', onPress: resume });
+    appAlert(story.isAnonymous ? t('stories.anonymous_author') : story.user, about, actions);
+  };
 
   const goPrev = useCallback(() => {
     setReply('');
@@ -689,15 +730,15 @@ export default function StoryViewerScreen() {
               />
             </View>
 
+            {/* One line, like the reference: who and when. The audience
+                and the expiry are still there, a tap away in the menu, so
+                they no longer take a second line over the picture. */}
             <View style={styles.identity}>
-              <View style={styles.nameRow}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {displayName}
-                </Text>
-                <VisibilityPill visibility={story.visibility} />
-              </View>
+              <Text style={styles.name} numberOfLines={1}>
+                {displayName}
+              </Text>
               <Text style={styles.meta} numberOfLines={1}>
-                {`${story.postedAt} · ${t('stories.expires', { time: story.expiresIn })}`}
+                {story.postedAt}
               </Text>
             </View>
 
@@ -708,45 +749,14 @@ export default function StoryViewerScreen() {
               </Animated.View>
             ) : null}
 
-            {isOwnStory && story.isAnonymous ? (
-              <Pressable
-                onPress={() => {
-                  setPaused(true);
-                  setAnonOpen(true);
-                }}
-                hitSlop={12}
-                style={styles.iconButton}
-                accessibilityLabel={t('anon.inbox_title')}
-              >
-                <Ionicons name="eye-off-outline" size={22} color="#FFFFFF" />
-              </Pressable>
-            ) : null}
-
-            {isOwnStory ? (
-              <Pressable
-                onPress={() => {
-                  setPaused(true);
-                  appAlert(t('stories.delete_title'), t('stories.delete_body'), [
-                    {
-                      text: t('common.cancel'),
-                      style: 'cancel',
-                      onPress: () => setPaused(false),
-                    },
-                    // On a moment, taking it off the profile is the gentler
-                    // choice and comes first.
-                    ...(story?.momentVisibility
-                      ? [{ text: t('moments.remove'), onPress: unkeepMoment }]
-                      : []),
-                    { text: t('stories.delete'), style: 'destructive' as const, onPress: removeStory },
-                  ]);
-                }}
-                hitSlop={12}
-                style={styles.iconButton}
-                accessibilityLabel={t('stories.delete')}
-              >
-                <Ionicons name="trash-outline" size={22} color="#FFFFFF" />
-              </Pressable>
-            ) : null}
+            <Pressable
+              onPress={openStoryMenu}
+              hitSlop={12}
+              style={styles.iconButton}
+              accessibilityLabel={t('stories.more')}
+            >
+              <Ionicons name="ellipsis-horizontal" size={22} color="#FFFFFF" />
+            </Pressable>
 
             <Pressable
               onPress={() => router.back()}
@@ -873,140 +883,158 @@ export default function StoryViewerScreen() {
       />
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
-        <View style={styles.metrics}>
-          {/* Tappable only on your own story — the endpoint refuses anyone
-              else, so offering the tap to a viewer would promise something
-              that comes back 403. */}
-          {isOwnStory ? (
-            <Pressable onPress={() => setViewersOpen(true)} hitSlop={8}>
-              <Metric
-                icon="eye-outline"
-                label={t('stories.views', { count: story.viewers })}
-                chevron
-              />
+        {isOwnStory ? (
+          // Your own story: what it is doing, in one row. Viewers opens the
+          // list of who saw it (and what they voted, on a poll).
+          <View style={styles.ownRow}>
+            <Pressable onPress={() => setViewersOpen(true)} hitSlop={8} style={styles.ownStat}>
+              <Ionicons name="eye-outline" size={18} color="#FFF" />
+              <Text style={styles.ownStatText}>{t('stories.views', { count: story.viewers })}</Text>
             </Pressable>
-          ) : (
-            <Metric icon="eye-outline" label={t('stories.views', { count: story.viewers })} />
-          )}
-          <Pressable onPress={() => commentsEnabled && setCommentsOpen(true)} hitSlop={8}>
-            <Metric
-              icon="chatbubble-ellipses-outline"
-              label={t('stories.comments_count', { count: totalComments || story.replies })}
-            />
-          </Pressable>
-        </View>
-
-        <View style={styles.reactTray}>
-          <ReactionBar
-            counts={story.reactions ?? []}
-            mine={story.myReactions ?? []}
-            onToggle={onToggleReaction}
-            onSheetOpenChange={setPaused}
-          />
-          {commentsEnabled ? (
-            <Pressable onPress={() => setCommentsOpen(true)} style={styles.commentsBtn}>
-              <Ionicons name="chatbubbles" size={17} color="#FFF" />
-              <Text style={styles.commentsBtnText}>
-                {t('stories.view_comments')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-
-
-        {/* Reply mode switcher.
-
-            Private reply is absent on your own story: it would open a chat
-            with yourself. Commenting and reacting still make sense there —
-            authors do both on their own posts everywhere else. */}
-        {isOwnStory ? null : (
-          <View style={styles.modeSwitch}>
-            <ModeTab
-              active={replyMode === 'comment'}
-              label={t('stories.comment_public')}
-              hint={t('stories.comment_public_hint')}
-              disabled={!commentsEnabled}
-              onPress={() => setReplyMode('comment')}
-            />
-            <ModeTab
-              active={replyMode === 'private'}
-              label={t('stories.reply_private')}
-              hint={t('stories.reply_private_hint')}
-              onPress={() => setReplyMode('private')}
-            />
+            {commentsEnabled ? (
+              <Pressable onPress={() => setCommentsOpen(true)} hitSlop={8} style={styles.ownStat}>
+                <Ionicons name="chatbubble-outline" size={18} color="#FFF" />
+                <Text style={styles.ownStatText}>
+                  {t('stories.comments_count', { count: totalComments || story.replies })}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
-        )}
-
-        {replyMode === 'comment' && commentsEnabled && story.allowAnonymousReplies !== false ? (
-          <Pressable
-            onPress={() => setReplyAnonymous((v) => !v)}
-            style={styles.anonToggle}
-            hitSlop={6}
-          >
-            <Ionicons
-              name={replyAnonymous ? 'checkbox' : 'square-outline'}
-              size={16}
-              color="rgba(255,255,255,0.85)"
-            />
-            <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
-          </Pressable>
-        ) : null}
-
-        {!commentsEnabled && replyMode === 'comment' ? (
-          <Text style={styles.commentsOff}>{t('stories.comments_off')}</Text>
         ) : (
-          <View style={styles.replyRow}>
-            {Platform.OS === 'ios' ? (
-              <BlurView intensity={28} tint="dark" style={styles.replyInput}>
-                <TextInput
-                  value={reply}
-                  onChangeText={setReply}
-                  onFocus={() => setPaused(true)}
-                  onBlur={() => !commentsOpen && setPaused(false)}
-                  placeholder={
-                    replyMode === 'private'
-                      ? t('stories.reply_placeholder')
-                      : t('stories.comment_placeholder')
-                  }
-                  placeholderTextColor="rgba(255,255,255,0.62)"
-                  style={styles.input}
-                  returnKeyType="send"
-                  onSubmitEditing={sendReply}
+          <>
+            {/* The extras only while you are writing: how the reply goes,
+                whether it is anonymous, and the full set of reactions. At
+                rest the bottom of the story is one row, like the reference. */}
+            {composing ? (
+              <Animated.View entering={FadeIn.duration(140)} style={styles.composeExtras}>
+                <ReactionBar
+                  counts={story.reactions ?? []}
+                  mine={story.myReactions ?? []}
+                  onToggle={onToggleReaction}
+                  onSheetOpenChange={setPaused}
                 />
-              </BlurView>
-            ) : (
-              <View style={[styles.replyInput, styles.replyInputAndroid]}>
+                <View style={styles.composeOptions}>
+                  <ModeChip
+                    active={replyMode === 'comment'}
+                    label={t('stories.comment_public')}
+                    disabled={!commentsEnabled}
+                    onPress={() => setReplyMode('comment')}
+                  />
+                  <ModeChip
+                    active={replyMode === 'private'}
+                    label={t('stories.reply_private')}
+                    onPress={() => setReplyMode('private')}
+                  />
+                  {replyMode === 'comment' && commentsEnabled && story.allowAnonymousReplies !== false ? (
+                    <Pressable
+                      onPress={() => setReplyAnonymous((v) => !v)}
+                      style={styles.anonToggle}
+                      hitSlop={6}
+                    >
+                      <Ionicons
+                        name={replyAnonymous ? 'checkbox' : 'square-outline'}
+                        size={16}
+                        color="rgba(255,255,255,0.85)"
+                      />
+                      <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              </Animated.View>
+            ) : null}
+
+            <View style={styles.replyRow}>
+              <View style={styles.replyPill}>
                 <TextInput
                   value={reply}
                   onChangeText={setReply}
-                  onFocus={() => setPaused(true)}
-                  onBlur={() => !commentsOpen && setPaused(false)}
+                  onFocus={() => {
+                    setComposing(true);
+                    setPaused(true);
+                    // Comments off leaves only the private reply.
+                    if (!commentsEnabled) setReplyMode('private');
+                  }}
+                  onBlur={() => {
+                    if (!reply.trim()) setComposing(false);
+                    if (!commentsOpen) setPaused(false);
+                  }}
                   placeholder={
-                    replyMode === 'private'
+                    replyMode === 'private' || !commentsEnabled
                       ? t('stories.reply_placeholder')
                       : t('stories.comment_placeholder')
                   }
-                  placeholderTextColor="rgba(255,255,255,0.62)"
+                  placeholderTextColor="rgba(255,255,255,0.7)"
                   style={styles.input}
                   returnKeyType="send"
                   onSubmitEditing={sendReply}
                 />
               </View>
-            )}
-            <Pressable
-              onPress={sendReply}
-              style={({ pressed }) => [
-                styles.sendButton,
-                { backgroundColor: reply.trim() ? story.accent : 'rgba(255,255,255,0.18)' },
-                pressed && { transform: [{ scale: 0.96 }] },
-              ]}
-              accessibilityLabel={t('stories.send_comment')}
-            >
-              <Ionicons name="send" size={18} color="#FFFFFF" />
-            </Pressable>
-          </View>
+              {reply.trim() ? (
+                <Pressable
+                  onPress={sendReply}
+                  hitSlop={8}
+                  style={styles.rowIcon}
+                  accessibilityLabel={t('stories.send_comment')}
+                >
+                  <Ionicons name="send" size={24} color="#FFFFFF" />
+                </Pressable>
+              ) : (
+                <>
+                  {/* Tap likes; hold for any other emoji. */}
+                  <Pressable
+                    onPress={() => onToggleReaction('❤️')}
+                    onLongPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                      setPaused(true);
+                      setHeartTrayOpen(true);
+                    }}
+                    delayLongPress={280}
+                    hitSlop={8}
+                    style={styles.rowIcon}
+                    accessibilityLabel={t('stories.like')}
+                    accessibilityHint={t('stories.like_hold_hint')}
+                  >
+                    <Ionicons
+                      name={(story.myReactions ?? []).includes('❤️') ? 'heart' : 'heart-outline'}
+                      size={27}
+                      color={(story.myReactions ?? []).includes('❤️') ? '#FF3B5C' : '#FFFFFF'}
+                    />
+                  </Pressable>
+                  {commentsEnabled ? (
+                    <Pressable
+                      onPress={() => setCommentsOpen(true)}
+                      hitSlop={8}
+                      style={styles.rowIcon}
+                      accessibilityLabel={t('stories.view_comments')}
+                    >
+                      <Ionicons name="chatbubble-outline" size={25} color="#FFFFFF" />
+                      {totalComments > 0 ? (
+                        <View style={styles.badge}>
+                          <Text style={styles.badgeText}>{totalComments > 99 ? '99+' : totalComments}</Text>
+                        </View>
+                      ) : null}
+                    </Pressable>
+                  ) : null}
+                </>
+              )}
+            </View>
+          </>
         )}
       </View>
+
+      <ReactionTray
+        visible={heartTrayOpen}
+        activeEmoji={story.myReactions?.[0]}
+        onSelect={(emoji) => {
+          setHeartTrayOpen(false);
+          setPaused(false);
+          onToggleReaction(emoji);
+        }}
+        onClose={() => {
+          setHeartTrayOpen(false);
+          setPaused(false);
+        }}
+      />
 
       <CommentsSheet
         visible={commentsOpen}
@@ -1041,24 +1069,6 @@ export default function StoryViewerScreen() {
 
 // ── Pieces ──────────────────────────────────────────────────────────────────
 
-function VisibilityPill({ visibility }: { visibility?: Story['visibility'] }) {
-  const v = visibility ?? 'contacts';
-  const label =
-    v === 'public'
-      ? t('stories.visibility_public')
-      : v === 'close'
-        ? t('stories.visibility_close')
-        : t('stories.visibility_contacts');
-  const icon: keyof typeof Ionicons.glyphMap =
-    v === 'public' ? 'globe-outline' : v === 'close' ? 'star' : 'people-outline';
-  return (
-    <View style={styles.visPill}>
-      <Ionicons name={icon} size={10} color="rgba(255,255,255,0.85)" />
-      <Text style={styles.visPillText}>{label}</Text>
-    </View>
-  );
-}
-
 /**
  * The bar of the story on screen.
  *
@@ -1073,37 +1083,15 @@ function ProgressFill({ progress }: { progress: SharedValue<number> }) {
   return <Animated.View style={[styles.progressFill, styles.progressFillRunning, style]} />;
 }
 
-function Metric({
-  icon,
-  label,
-  chevron = false,
-}: {
-  icon: keyof typeof Ionicons.glyphMap;
-  label: string;
-  /** Signals the metric opens something, rather than just reporting. */
-  chevron?: boolean;
-}) {
-  return (
-    <View style={styles.metric}>
-      <Ionicons name={icon} size={15} color="rgba(255,255,255,0.82)" />
-      <Text style={styles.metricText}>{label}</Text>
-      {chevron ? (
-        <Ionicons name="chevron-forward" size={13} color="rgba(255,255,255,0.6)" />
-      ) : null}
-    </View>
-  );
-}
-
-function ModeTab({
+/** How a reply goes: a public comment or a private message. */
+function ModeChip({
   active,
   label,
-  hint,
   onPress,
   disabled,
 }: {
   active: boolean;
   label: string;
-  hint: string;
   onPress: () => void;
   disabled?: boolean;
 }) {
@@ -1111,16 +1099,11 @@ function ModeTab({
     <Pressable
       onPress={onPress}
       disabled={disabled}
-      style={[
-        styles.modeTab,
-        active && styles.modeTabActive,
-        disabled && { opacity: 0.4 },
-      ]}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active, disabled }}
+      style={[styles.modeChip, active && styles.modeChipActive, disabled && { opacity: 0.4 }]}
     >
-      <Text style={[styles.modeTabLabel, active && styles.modeTabLabelActive]}>{label}</Text>
-      <Text style={styles.modeTabHint} numberOfLines={1}>
-        {hint}
-      </Text>
+      <Text style={[styles.modeChipLabel, active && styles.modeChipLabelActive]}>{label}</Text>
     </Pressable>
   );
 }
@@ -1507,27 +1490,16 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
   },
   avatarRing: {
-    width: 40,
-    height: 40,
+    width: 34,
+    height: 34,
     borderRadius: Radii.pill,
     borderWidth: 2,
     padding: 1.5,
     overflow: 'hidden',
   },
   avatar: { width: '100%', height: '100%', borderRadius: Radii.pill },
-  identity: { flex: 1 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  identity: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },
   name: { ...Typography.bodyStrong, color: '#FFFFFF', flexShrink: 1 },
-  visPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: Radii.pill,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-  },
-  visPillText: { ...Typography.micro, color: 'rgba(255,255,255,0.85)', fontSize: 10, fontWeight: '600' },
   livePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1545,7 +1517,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     letterSpacing: 0.6,
   },
-  meta: { ...Typography.micro, color: 'rgba(255,255,255,0.78)', marginTop: 1 },
+  meta: { ...Typography.caption, color: 'rgba(255,255,255,0.72)' },
   pausePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1557,17 +1529,16 @@ const styles = StyleSheet.create({
   },
   pauseText: { ...Typography.micro, color: '#FFF', fontWeight: '600' },
   iconButton: {
-    width: 42,
-    height: 42,
-    borderRadius: Radii.pill,
+    width: 36,
+    height: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.22)',
   },
   tapLayer: {
     ...StyleSheet.absoluteFillObject,
     top: 100,
-    bottom: 260,
+    // Above the single reply row; the old footer was three rows taller.
+    bottom: 150,
     flexDirection: 'row',
   },
   tapZone: { flex: 1 },
@@ -1576,7 +1547,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.lg,
-    paddingBottom: 220,
+    paddingBottom: 120,
   },
   audioCard: { alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.lg },
   audioOrb: {
@@ -1642,33 +1613,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     gap: Spacing.sm,
   },
-  metrics: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.md },
-  metric: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  metricText: { ...Typography.micro, color: 'rgba(255,255,255,0.82)' },
-  reactTray: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    // Full width instead of hugging its contents: the emoji row scrolls now,
-    // and a row sized to its content has nothing to scroll inside.
-    alignSelf: 'stretch',
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 28,
-    backgroundColor: 'rgba(0,0,0,0.42)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
-  commentsBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    height: 40,
-    borderRadius: Radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.14)',
-  },
-  commentsBtnText: { ...Typography.micro, color: '#FFF', fontWeight: '700' },
   liveTicker: {
     gap: 4,
     maxHeight: 88,
@@ -1686,23 +1630,6 @@ const styles = StyleSheet.create({
   },
   liveTickerAuthor: { ...Typography.micro, color: '#FFF', fontWeight: '800' },
   liveTickerText: { ...Typography.micro, color: 'rgba(255,255,255,0.88)', flexShrink: 1 },
-  modeSwitch: { flexDirection: 'row', gap: Spacing.sm },
-  modeTab: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.16)',
-    backgroundColor: 'rgba(0,0,0,0.25)',
-  },
-  modeTabActive: {
-    borderColor: 'rgba(255,255,255,0.55)',
-    backgroundColor: 'rgba(255,255,255,0.12)',
-  },
-  modeTabLabel: { ...Typography.caption, color: 'rgba(255,255,255,0.65)', fontWeight: '700' },
-  modeTabLabelActive: { color: '#FFF' },
-  modeTabHint: { ...Typography.micro, color: 'rgba(255,255,255,0.45)', marginTop: 2, fontSize: 10 },
   anonToggle: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1716,29 +1643,49 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: Spacing.sm,
   },
-  replyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  replyInput: {
+  replyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  replyPill: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 46,
     borderRadius: Radii.pill,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.22)',
+    borderColor: 'rgba(255,255,255,0.55)',
     justifyContent: 'center',
     paddingHorizontal: Spacing.lg,
-    overflow: 'hidden',
   },
-  replyInputAndroid: { backgroundColor: 'rgba(0,0,0,0.38)' },
+  rowIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  badge: {
+    position: 'absolute',
+    top: -2,
+    right: -6,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: Radii.pill,
+    backgroundColor: '#FF3B5C',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: { ...Typography.micro, color: '#FFF', fontWeight: '700' },
+  ownRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg, paddingVertical: Spacing.sm },
+  ownStat: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ownStatText: { ...Typography.bodyStrong, color: '#FFF' },
+  composeExtras: { gap: Spacing.sm },
+  composeOptions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
+  modeChip: {
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  modeChipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  modeChipLabel: { ...Typography.caption, color: '#FFFFFF', fontWeight: '600' },
+  modeChipLabelActive: { color: '#111111' },
   input: {
     ...Typography.body,
     color: '#FFFFFF',
     paddingVertical: Platform.OS === 'ios' ? 12 : 8,
-  },
-  sendButton: {
-    width: 48,
-    height: 48,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
   commentsSheet: {
