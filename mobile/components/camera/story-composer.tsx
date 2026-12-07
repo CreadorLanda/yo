@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -30,8 +30,11 @@ import {
   buildMentionCaption,
   buildPollCaption,
   buildQuestionCaption,
+  buildStickersCaption,
+  MAX_STORY_STICKERS,
   pollValidationError,
   type StoryPosition,
+  type StoryStickerType,
 } from '@/data/story-composition';
 import { queueStoryPublish } from '@/data/story-store';
 import {
@@ -57,7 +60,15 @@ import { t } from '@/i18n';
  */
 
 type EditTool = 'text' | 'sticker' | 'draw' | 'music' | 'filter' | null;
-type StickerKind = 'poll' | 'question' | 'mention' | null;
+/** A sticker being placed on the story, before it is written into the caption. */
+type DraftSticker = {
+  key: string;
+  type: StoryStickerType;
+  question: string;
+  options: string[];
+  username: string;
+  position: StoryPosition;
+};
 
 const { width: W, height: H } = Dimensions.get('window');
 // The brand violet leads; the rest are the user's own choices, so blue
@@ -109,10 +120,33 @@ export function StoryComposer({
   });
   const [step, setStep] = useState<'edit' | 'share'>('edit');
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
-  const [sticker, setSticker] = useState<StickerKind>(null);
-  const [pollOptions, setPollOptions] = useState([t('stories.poll_yes'), t('stories.poll_no')]);
-  const [mentionHandle, setMentionHandle] = useState('');
-  const [stickerPosition, setStickerPosition] = useState<StoryPosition>({ x: 0.5, y: 0.4 });
+  // Several stickers, of any kinds, each placed on its own.
+  const [stickers, setStickers] = useState<DraftSticker[]>([]);
+  const hasPoll = stickers.some((st) => st.type === 'poll');
+  const hasQuestion = stickers.some((st) => st.type === 'question');
+  const addSticker = (type: StoryStickerType) =>
+    setStickers((cur) => {
+      if (cur.length >= MAX_STORY_STICKERS) return cur;
+      // Each new one a little lower, so it does not land on the last.
+      const y = Math.min(0.68, (type === 'mention' ? 0.58 : 0.36) + cur.length * 0.08);
+      return [
+        ...cur,
+        {
+          key: `${type}-${Date.now().toString(36)}`,
+          type,
+          question: '',
+          options: type === 'poll' ? [t('stories.poll_yes'), t('stories.poll_no')] : [],
+          username: '',
+          position: { x: 0.5, y },
+        },
+      ];
+    });
+  const updateSticker = useCallback(
+    (key: string, patch: Partial<DraftSticker>) =>
+      setStickers((cur) => cur.map((st) => (st.key === key ? { ...st, ...patch } : st))),
+    [],
+  );
+  const removeSticker = (key: string) => setStickers((cur) => cur.filter((st) => st.key !== key));
   // The share bar covers the bottom of the canvas; a sticker dragged under it
   // could be neither seen nor edited, so it is kept above it.
   const [footerHeight, setFooterHeight] = useState(0);
@@ -127,17 +161,29 @@ export function StoryComposer({
     setTextBackgroundUri(result.assets[0].uri);
   };
 
+  /**
+   * One sticker is written the way it always was, so every installed app
+   * reads it. Several go into a list, which carries the first poll or
+   * question in the old fields too.
+   */
   const buildInteractiveCaption = (): string => {
-    if (sticker === 'poll') {
-      return buildPollCaption(caption, pollOptions, stickerPosition, mentionHandle);
+    if (stickers.length === 0) return caption.trim();
+    if (stickers.length === 1) {
+      const [only] = stickers;
+      if (only.type === 'poll') return buildPollCaption(only.question, only.options, only.position);
+      if (only.type === 'question') return buildQuestionCaption(only.question, only.position);
+      return buildMentionCaption(caption, only.username, only.position);
     }
-    if (sticker === 'question') {
-      return buildQuestionCaption(caption, stickerPosition, mentionHandle);
-    }
-    if (sticker === 'mention') {
-      return buildMentionCaption(caption, mentionHandle, stickerPosition);
-    }
-    return caption.trim();
+    return buildStickersCaption(
+      hasPoll || hasQuestion ? '' : caption,
+      stickers.map((st) => ({
+        type: st.type,
+        question: st.question,
+        options: st.options,
+        username: st.username,
+        position: st.position,
+      })),
+    );
   };
 
   /**
@@ -146,26 +192,27 @@ export function StoryComposer({
    */
   const publish = async () => {
     if (publishLock.current) return;
-    const hasMention = sticker === 'mention' && !!mentionHandle.trim();
-    if (sticker === 'mention' && !hasMention) {
+    const mentions = stickers.filter((st) => st.type === 'mention');
+    if (mentions.some((st) => !st.username.trim().replace(/^@/, ''))) {
       appAlert(t('stories.mention'), t('stories.mention_handle'));
+      return;
+    }
+    const hasMention = mentions.length > 0;
+    if (stickers.some((st) => st.type === 'poll' && pollValidationError(st.question, st.options))) {
+      appAlert(t('stories.poll_mode'), t('stories.poll_invalid_options'));
+      return;
+    }
+    if (stickers.some((st) => st.type === 'question' && !st.question.trim())) {
+      appAlert(t('stories.question_mode'), t('stories.question_placeholder'));
       return;
     }
 
     let kind: 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question' = 'text';
 
-    if (sticker === 'poll') {
+    if (hasPoll) {
       kind = 'poll';
-      if (pollValidationError(caption, pollOptions)) {
-        appAlert(t('stories.poll_mode'), t('stories.poll_invalid_options'));
-        return;
-      }
-    } else if (sticker === 'question') {
+    } else if (hasQuestion) {
       kind = 'question';
-      if (!caption.trim()) {
-        appAlert(t('stories.question_mode'), t('stories.question_placeholder'));
-        return;
-      }
     } else if (textOnly) {
       kind = 'text';
       if (!caption.trim() && !hasMention) {
@@ -192,10 +239,7 @@ export function StoryComposer({
     const outUri =
       mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
 
-    const bodyCaption =
-      sticker === 'poll' || sticker === 'question' || sticker === 'mention'
-        ? buildInteractiveCaption()
-        : caption.trim();
+    const bodyCaption = buildInteractiveCaption();
 
     queueStoryPublish({
       kind,
@@ -225,7 +269,7 @@ export function StoryComposer({
     router.back();
   };
 
-  const solidBg = isAudio || sticker === 'poll' || sticker === 'question' || (textOnly && !mediaUri);
+  const solidBg = isAudio || hasPoll || hasQuestion || (textOnly && !mediaUri);
   return (
     <View
       style={[
@@ -328,9 +372,7 @@ export function StoryComposer({
             </View>
           ) : null}
 
-          {(textOnly || activeTool === 'text' || isAudio) &&
-          sticker !== 'poll' &&
-          sticker !== 'question' ? (
+          {(textOnly || activeTool === 'text' || isAudio) && !hasPoll && !hasQuestion ? (
             <TextInput
               value={caption}
               onChangeText={setCaption}
@@ -342,7 +384,7 @@ export function StoryComposer({
               autoFocus={textOnly || activeTool === 'text'}
               style={[styles.storyTextInput, textOnly && styles.storyTextInputLarge]}
             />
-          ) : mediaUri && !textOnly && sticker !== 'poll' && sticker !== 'question' ? (
+          ) : mediaUri && !textOnly && !hasPoll && !hasQuestion ? (
             <Pressable onPress={() => setActiveTool('text')} style={styles.captionTapZone}>
               {caption ? (
                 <Text style={styles.overlayCaption}>{caption}</Text>
@@ -367,25 +409,27 @@ export function StoryComposer({
             <StickerChip
               label={t('stories.poll_mode')}
               icon="stats-chart"
+              disabled={stickers.length >= MAX_STORY_STICKERS}
               onPress={() => {
-                setSticker('poll');
+                addSticker('poll');
                 setActiveTool(null);
               }}
             />
             <StickerChip
               label={t('stories.question_mode')}
               icon="help-circle"
+              disabled={stickers.length >= MAX_STORY_STICKERS}
               onPress={() => {
-                setSticker('question');
+                addSticker('question');
                 setActiveTool(null);
               }}
             />
             <StickerChip
               label={t('stories.mention')}
               icon="at"
+              disabled={stickers.length >= MAX_STORY_STICKERS}
               onPress={() => {
-                setStickerPosition({ x: 0.5, y: 0.58 });
-                setSticker('mention');
+                addSticker('mention');
                 setActiveTool(null);
               }}
             />
@@ -448,112 +492,16 @@ export function StoryComposer({
         </Pressable>
       </View>
 
-      {sticker === 'poll' ? (
-        <DraggableStoryElement
-          position={stickerPosition}
-          onPositionChange={setStickerPosition}
+      {stickers.map((st) => (
+        <DraftStickerView
+          key={st.key}
+          sticker={st}
+          onChange={updateSticker}
+          onRemove={() => removeSticker(st.key)}
           minY={insets.top + 110}
           maxBottom={stickerMaxBottom}
-        >
-          <Animated.View entering={FadeInDown.springify()} style={[styles.pollCard, { backgroundColor: colors.surface }]}>
-            <DragHint />
-            <Text style={[styles.stickerEyebrow, { color: colors.textSecondary }]}>{t('stories.poll_mode')}</Text>
-            <TextInput
-              value={caption}
-              onChangeText={setCaption}
-              placeholder={t('stories.poll_placeholder')}
-              placeholderTextColor={colors.textMuted}
-              style={[styles.stickerTitle, { color: colors.text }]}
-            />
-            {pollOptions.map((option, index) => (
-              <View key={`poll-option-${index}`} style={styles.pollOptionRow}>
-                <View style={{ flex: 1 }}>
-                  <PollOption
-                    value={option}
-                    placeholder={t('stories.poll_option', { index: index + 1 })}
-                    onChange={(value) =>
-                      setPollOptions((current) => current.map((it, i) => (i === index ? value : it)))
-                    }
-                  />
-                </View>
-                {pollOptions.length > 2 ? (
-                  <Pressable
-                    onPress={() => setPollOptions((current) => current.filter((_, i) => i !== index))}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('stories.poll_remove_option')}
-                    hitSlop={8}
-                  >
-                    <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
-                  </Pressable>
-                ) : null}
-              </View>
-            ))}
-            {pollOptions.length < 3 ? (
-              <Pressable
-                onPress={() => setPollOptions((current) => (current.length < 3 ? [...current, ''] : current))}
-                style={[styles.pollOptionAdd, { borderColor: colors.border }]}
-                accessibilityRole="button"
-              >
-                <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
-                <Text style={[styles.pollOptionAddText, { color: colors.primary }]}>
-                  {t('stories.poll_add_option')}
-                </Text>
-              </Pressable>
-            ) : null}
-          </Animated.View>
-        </DraggableStoryElement>
-      ) : null}
-
-      {sticker === 'question' ? (
-        <DraggableStoryElement
-          position={stickerPosition}
-          onPositionChange={setStickerPosition}
-          minY={insets.top + 110}
-          maxBottom={stickerMaxBottom}
-        >
-          <Animated.View entering={FadeInDown.springify()} style={[styles.questionCard, { backgroundColor: colors.surface }]}>
-            <DragHint />
-            <Text style={[styles.stickerEyebrow, { color: colors.textSecondary }]}>{t('stories.question_mode')}</Text>
-            <TextInput
-              value={caption}
-              onChangeText={setCaption}
-              placeholder={t('stories.question_placeholder')}
-              placeholderTextColor={colors.textMuted}
-              style={[styles.stickerTitle, { color: colors.text }]}
-            />
-            <View style={[styles.answerBox, { backgroundColor: colors.surfaceMuted }]}>
-              <Text style={[styles.answerHint, { color: colors.primary }]}>
-                {t('stories.answer_placeholder')}
-              </Text>
-            </View>
-          </Animated.View>
-        </DraggableStoryElement>
-      ) : null}
-
-      {sticker === 'mention' ? (
-        <DraggableStoryElement
-          position={stickerPosition}
-          onPositionChange={setStickerPosition}
-          minY={insets.top + 110}
-          maxBottom={stickerMaxBottom}
-        >
-          <View style={[styles.mentionSticker, { backgroundColor: colors.surface }]}>
-            <DragHint />
-            <Text style={[styles.mentionPrefix, { color: colors.primary }]}>@</Text>
-            <TextInput
-              value={mentionHandle}
-              onChangeText={setMentionHandle}
-              placeholder={t('stories.mention_handle')}
-              placeholderTextColor={colors.textMuted}
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoFocus
-              maxLength={40}
-              style={[styles.mentionInput, { color: colors.text }]}
-            />
-          </View>
-        </DraggableStoryElement>
-      ) : null}
+        />
+      ))}
 
       {step === 'share' ? (
         <StoryShareStep
@@ -575,16 +523,143 @@ function StickerChip({
   label,
   icon,
   onPress,
+  disabled,
 }: {
   label: string;
   icon: keyof typeof Ionicons.glyphMap;
   onPress: () => void;
+  disabled?: boolean;
 }) {
   return (
-    <Pressable onPress={onPress} style={styles.stickerChip}>
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.stickerChip, disabled && { opacity: 0.4 }]}
+      accessibilityState={{ disabled }}
+    >
       <Ionicons name={icon} size={16} color="#FFF" />
       <Text style={styles.stickerChipText}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** One sticker on the canvas: dragged on its own, edited in place, removable. */
+function DraftStickerView({
+  sticker,
+  onChange,
+  onRemove,
+  minY,
+  maxBottom,
+}: {
+  sticker: DraftSticker;
+  onChange: (key: string, patch: Partial<DraftSticker>) => void;
+  onRemove: () => void;
+  minY: number;
+  maxBottom: number;
+}) {
+  const { colors } = useTheme();
+  const { key } = sticker;
+  // Stable per sticker: the draggable re-clamps whenever this changes.
+  const onPositionChange = useCallback((position: StoryPosition) => onChange(key, { position }), [key, onChange]);
+  const set = (patch: Partial<DraftSticker>) => onChange(key, patch);
+  const remove = (
+    <Pressable
+      onPress={onRemove}
+      hitSlop={10}
+      style={styles.stickerRemove}
+      accessibilityRole="button"
+      accessibilityLabel={t('stories.sticker_remove')}
+    >
+      <Ionicons name="close" size={14} color="#FFF" />
+    </Pressable>
+  );
+
+  return (
+    <DraggableStoryElement
+      position={sticker.position}
+      onPositionChange={onPositionChange}
+      minY={minY}
+      maxBottom={maxBottom}
+    >
+      {sticker.type === 'poll' ? (
+        <Animated.View entering={FadeInDown.springify()} style={[styles.pollCard, { backgroundColor: colors.surface }]}>
+          {remove}
+          <DragHint />
+          <Text style={[styles.stickerEyebrow, { color: colors.textSecondary }]}>{t('stories.poll_mode')}</Text>
+          <TextInput
+            value={sticker.question}
+            onChangeText={(question) => set({ question })}
+            placeholder={t('stories.poll_placeholder')}
+            placeholderTextColor={colors.textMuted}
+            style={[styles.stickerTitle, { color: colors.text }]}
+          />
+          {sticker.options.map((option, index) => (
+            <View key={`poll-option-${index}`} style={styles.pollOptionRow}>
+              <View style={{ flex: 1 }}>
+                <PollOption
+                  value={option}
+                  placeholder={t('stories.poll_option', { index: index + 1 })}
+                  onChange={(value) => set({ options: sticker.options.map((it, i) => (i === index ? value : it)) })}
+                />
+              </View>
+              {sticker.options.length > 2 ? (
+                <Pressable
+                  onPress={() => set({ options: sticker.options.filter((_, i) => i !== index) })}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('stories.poll_remove_option')}
+                  hitSlop={8}
+                >
+                  <Ionicons name="close-circle" size={20} color={colors.textSecondary} />
+                </Pressable>
+              ) : null}
+            </View>
+          ))}
+          {sticker.options.length < 3 ? (
+            <Pressable
+              onPress={() => set({ options: [...sticker.options, ''] })}
+              style={[styles.pollOptionAdd, { borderColor: colors.border }]}
+              accessibilityRole="button"
+            >
+              <Ionicons name="add-circle-outline" size={18} color={colors.primary} />
+              <Text style={[styles.pollOptionAddText, { color: colors.primary }]}>{t('stories.poll_add_option')}</Text>
+            </Pressable>
+          ) : null}
+        </Animated.View>
+      ) : sticker.type === 'question' ? (
+        <Animated.View entering={FadeInDown.springify()} style={[styles.questionCard, { backgroundColor: colors.surface }]}>
+          {remove}
+          <DragHint />
+          <Text style={[styles.stickerEyebrow, { color: colors.textSecondary }]}>{t('stories.question_mode')}</Text>
+          <TextInput
+            value={sticker.question}
+            onChangeText={(question) => set({ question })}
+            placeholder={t('stories.question_placeholder')}
+            placeholderTextColor={colors.textMuted}
+            style={[styles.stickerTitle, { color: colors.text }]}
+          />
+          <View style={[styles.answerBox, { backgroundColor: colors.surfaceMuted }]}>
+            <Text style={[styles.answerHint, { color: colors.primary }]}>{t('stories.answer_placeholder')}</Text>
+          </View>
+        </Animated.View>
+      ) : (
+        <View style={[styles.mentionSticker, { backgroundColor: colors.surface }]}>
+          {remove}
+          <DragHint />
+          <Text style={[styles.mentionPrefix, { color: colors.primary }]}>@</Text>
+          <TextInput
+            value={sticker.username}
+            onChangeText={(username) => set({ username })}
+            placeholder={t('stories.mention_handle')}
+            placeholderTextColor={colors.textMuted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            autoFocus
+            maxLength={40}
+            style={[styles.mentionInput, { color: colors.text }]}
+          />
+        </View>
+      )}
+    </DraggableStoryElement>
   );
 }
 
@@ -850,6 +925,18 @@ const styles = StyleSheet.create({
     top: H / 2,
     width: Math.min(320, W - 32),
     marginLeft: -Math.min(160, (W - 32) / 2),
+  },
+  stickerRemove: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    zIndex: 2,
+    width: 24,
+    height: 24,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(0,0,0,0.7)',
   },
   dragHintRow: { width: '100%', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4 },
   dragHint: { ...Typography.micro, fontWeight: '600' },

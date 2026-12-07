@@ -144,7 +144,10 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	if (kind == KindText || kind == KindPoll || kind == KindQuestion) && caption == "" {
 		return Story{}, ErrEmptyCaption
 	}
-	if kind == KindPoll && !validatePollCaption(caption) {
+	if !validateStickers(caption) {
+		return Story{}, ErrInvalidPoll
+	}
+	if kind == KindPoll && len(pollsOf(kind, caption)) == 0 {
 		return Story{}, ErrInvalidPoll
 	}
 	if (kind == KindImage || kind == KindVideo || kind == KindAudio) && strings.TrimSpace(req.MediaURL) == "" {
@@ -399,5 +402,21 @@ func (s *Service) Viewers(ctx context.Context, id, user uuid.UUID) ([]Viewer, er
 	if !story.IsOwn {
 		return nil, ErrNotAuthor
 	}
-	return s.repo.Viewers(ctx, id)
+	viewers, err := s.repo.Viewers(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	// PollVote, for clients from before several stickers, is the vote on the
+	// story's first poll.
+	if polls := pollsOf(story.Kind, story.Caption); len(polls) > 0 {
+		for i := range viewers {
+			for _, pv := range viewers[i].PollVotes {
+				if pv.Sticker == polls[0].Index {
+					option := pv.Option
+					viewers[i].PollVote = &option
+				}
+			}
+		}
+	}
+	return viewers, nil
 }

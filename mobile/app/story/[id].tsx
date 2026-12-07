@@ -795,52 +795,69 @@ export default function StoryViewerScreen() {
               </View>
             ) : null}
 
-            {story.kind === 'poll' ? (
-              <View style={[styles.pollSlot, interactive.position && {
-                transform: [
-                  { translateX: (interactive.position.x - 0.5) * STORY_WIDTH },
-                  { translateY: (interactive.position.y - 0.42) * STORY_HEIGHT },
-                ],
-              }]}>
-                <PollCard
-                  question={interactive.question || story.caption}
-                  options={interactive.options?.length ? interactive.options : [t('stories.poll_yes'), t('stories.poll_no')]}
-                  poll={story.poll}
-                  accent={story.accent}
-                  isOwn={!!story.isOwn}
-                  onVote={(option) => voteStoryPollLocal(story.id, option)}
-                />
-              </View>
-            ) : story.kind === 'question' ? (
-              <View pointerEvents="none" style={[styles.pollPreview, interactive.position && {
-                transform: [
-                  { translateX: (interactive.position.x - 0.5) * STORY_WIDTH },
-                  { translateY: (interactive.position.y - 0.42) * STORY_HEIGHT },
-                ],
-              }]}>
-                <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
-                <Text style={styles.pollQuestion}>{interactive.question || story.caption}</Text>
-                <View style={[styles.pollOpt, { backgroundColor: '#EEF2FF' }]}>
-                  <Text style={[styles.pollOptText, { color: story.accent }]}>
-                    {t('stories.answer_placeholder')}
-                  </Text>
-                </View>
-              </View>
-            ) : story.caption ? (
+            {story.caption && story.kind !== 'poll' && story.kind !== 'question' ? (
               <Text pointerEvents="none" style={[styles.caption, isTextStory && styles.textCaption]}>
                 {story.caption}
               </Text>
             ) : null}
-            {interactive.mention ? (
-              <View pointerEvents="none" style={[styles.mentionTag, { backgroundColor: colors.surface }, interactive.position && {
-                transform: [
-                  { translateX: (interactive.position.x - 0.5) * STORY_WIDTH },
-                  { translateY: (interactive.position.y - 0.42) * STORY_HEIGHT },
-                ],
-              }]}>
-                <Text style={[styles.mentionTagText, { color: colors.text }]}>@{interactive.mention}</Text>
+          </Animated.View>
+
+          {/* Every sticker on its own layer, centred where the author put it:
+              the same screen fractions the composer stored. Only a poll takes
+              touches; the rest let taps through to the tap zones. */}
+          <Animated.View
+            key={`stickers-${story.id}`}
+            entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
+            style={StyleSheet.absoluteFill}
+            pointerEvents="box-none"
+          >
+            {interactive.stickers.map((sticker, index) => (
+              <View
+                key={`sticker-${index}`}
+                style={styles.stickerLayer}
+                pointerEvents="box-none"
+              >
+                <View
+                  pointerEvents={sticker.type === 'poll' ? 'box-none' : 'none'}
+                  style={[
+                    sticker.type === 'mention' ? null : styles.pollSlot,
+                    {
+                      transform: [
+                        { translateX: ((sticker.position?.x ?? 0.5) - 0.5) * STORY_WIDTH },
+                        { translateY: ((sticker.position?.y ?? 0.42) - 0.5) * STORY_HEIGHT },
+                      ],
+                    },
+                  ]}
+                >
+                  {sticker.type === 'poll' ? (
+                    <PollCard
+                      question={sticker.question || story.caption}
+                      options={
+                        sticker.options?.length ? sticker.options : [t('stories.poll_yes'), t('stories.poll_no')]
+                      }
+                      poll={(story.polls ?? (story.poll ? [story.poll] : [])).find((p) => p.sticker === index)}
+                      accent={story.accent}
+                      isOwn={!!story.isOwn}
+                      onVote={(option) => voteStoryPollLocal(story.id, option, index)}
+                    />
+                  ) : sticker.type === 'question' ? (
+                    <View style={styles.pollPreview}>
+                      <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
+                      <Text style={styles.pollQuestion}>{sticker.question}</Text>
+                      <View style={[styles.pollOpt, { backgroundColor: '#EEF2FF' }]}>
+                        <Text style={[styles.pollOptText, { color: story.accent }]}>
+                          {t('stories.answer_placeholder')}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : (
+                    <View style={[styles.mentionTag, { backgroundColor: colors.surface }]}>
+                      <Text style={[styles.mentionTagText, { color: colors.text }]}>@{sticker.username}</Text>
+                    </View>
+                  )}
+                </View>
               </View>
-            ) : null}
+            ))}
           </Animated.View>
 
           {reactBurst ? (
@@ -874,7 +891,9 @@ export default function StoryViewerScreen() {
         visible={viewersOpen}
         storyId={story.id}
         totalViewers={story.viewers}
-        pollOptions={story.kind === 'poll' ? interactive.options : undefined}
+        pollOptions={Object.fromEntries(
+          interactive.stickers.flatMap((st, i) => (st.type === 'poll' ? [[i, st.options ?? []]] : [])),
+        )}
         onClose={() => {
           setViewersOpen(false);
           setPaused(false);
@@ -1573,6 +1592,12 @@ const styles = StyleSheet.create({
   audioLabel: { ...Typography.bodyStrong, color: '#FFF' },
   audioDuration: { ...Typography.caption, color: 'rgba(255,255,255,0.7)' },
   pollSlot: { width: '100%', maxWidth: 320 },
+  stickerLayer: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.lg,
+  },
   pollPreview: {
     width: '100%',
     maxWidth: 320,

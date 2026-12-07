@@ -1449,6 +1449,7 @@ export default {
     more: 'More',
     like: 'Like',
     like_hold_hint: 'Hold for more reactions',
+    sticker_remove: 'Remove sticker',
     poll_vote_failed: 'Your vote did not go through',
     poll_votes: '{{count}} votes',
     poll_votes_one: '1 vote',

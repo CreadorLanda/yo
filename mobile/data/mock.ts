@@ -445,6 +445,8 @@ export type StoryComment = {
 
 /** Results of a poll story, as the server counts them. */
 export type StoryPoll = {
+  /** The poll's index in the story's sticker list. */
+  sticker: number;
   /** Votes per option, in the poll's order. */
   counts: number[];
   total: number;
@@ -474,6 +476,8 @@ export type Story = {
   myReactions?: string[];
   /** How a poll story has been answered; absent on every other kind. */
   poll?: StoryPoll;
+  /** Every poll on the story, in sticker order. */
+  polls?: StoryPoll[];
   isViewed: boolean;
   isOwn?: boolean;
   /** Audience: everyone, contacts only, or close friends. */

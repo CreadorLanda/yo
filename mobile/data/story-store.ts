@@ -6,6 +6,7 @@ import {
   getStory,
   listStories,
   mapPoll,
+  mapPolls,
   mapStoryDTO,
   reactStory,
   voteStoryPoll,
@@ -196,33 +197,38 @@ export async function setStoryReactions(id: string, emojis: string[]): Promise<v
 }
 
 /**
- * Vote on a poll story, or change your vote.
+ * Vote on one poll of a story, or change your vote on it.
  *
  * Moves the bar at once, like a reaction, then settles on the server's counts:
  * other people vote too. A failure puts the old result back.
  */
-export async function voteStoryPollLocal(id: string, option: number): Promise<void> {
+export async function voteStoryPollLocal(id: string, option: number, sticker = 0): Promise<void> {
   const story = getStoryLocal(id);
   if (!story || story.isOwn) return;
-  const previous = story.poll;
-  const counts = [...(previous?.counts ?? [])];
+  const previousPolls = story.polls;
+  const previousPoll = story.poll;
+  const current = (story.polls ?? (story.poll ? [story.poll] : [])).find((p) => p.sticker === sticker);
+  if (current?.myVote === option) return;
+  const counts = [...(current?.counts ?? [])];
   while (counts.length <= option) counts.push(0);
-  let total = previous?.total ?? 0;
-  if (previous?.myVote === option) return;
-  if (previous?.myVote != null && counts[previous.myVote] > 0) {
-    counts[previous.myVote] -= 1;
+  let total = current?.total ?? 0;
+  if (current?.myVote != null && counts[current.myVote] > 0) {
+    counts[current.myVote] -= 1;
   } else {
     total += 1;
   }
   counts[option] += 1;
-  patchStoryLocal(id, { poll: { counts, total, myVote: option } });
+  const next = { sticker, counts, total, myVote: option };
+  const others = (story.polls ?? (story.poll ? [story.poll] : [])).filter((p) => p.sticker !== sticker);
+  const polls = [...others, next].sort((a, b) => a.sticker - b.sticker);
+  patchStoryLocal(id, { polls, poll: polls[0] });
 
   if (!/^[0-9a-f-]{36}$/i.test(id)) return;
   try {
-    const dto = await voteStoryPoll(id, option);
-    patchStoryLocal(id, { poll: dto.poll ? mapPoll(dto.poll) : undefined });
+    const dto = await voteStoryPoll(id, option, sticker);
+    patchStoryLocal(id, { poll: dto.poll ? mapPoll(dto.poll) : undefined, polls: mapPolls(dto) });
   } catch {
-    patchStoryLocal(id, { poll: previous });
+    patchStoryLocal(id, { poll: previousPoll, polls: previousPolls });
     showToast(t('stories.poll_vote_failed'), 'error', 2600);
   }
 }

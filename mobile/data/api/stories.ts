@@ -38,9 +38,13 @@ export interface StoryDTO {
   my_reactions?: string[];
   /** How a poll story has been answered. Absent on other kinds and on servers without votes. */
   poll?: StoryPollDTO;
+  /** Every poll on the story, in sticker order; `poll` is the first. */
+  polls?: StoryPollDTO[];
 }
 
 export interface StoryPollDTO {
+  /** The poll's index in the story's sticker list. Absent on older servers: 0. */
+  sticker?: number;
   /** Votes per option, in the poll's order. */
   counts: number[];
   total: number;
@@ -104,6 +108,8 @@ export type StoryViewer = {
   emojis?: string[];
   /** The option this viewer picked on a poll story, absent when they have not voted. */
   poll_vote?: number;
+  /** Every poll this viewer answered on the story. */
+  poll_votes?: { sticker: number; option: number }[];
 };
 
 /**
@@ -135,8 +141,8 @@ export function reactStory(id: string, emojis: readonly string[]) {
  * Pick one option of a poll story; voting again replaces the earlier pick.
  * Returns the story with the counts as they now stand.
  */
-export function voteStoryPoll(id: string, option: number) {
-  return api.post<StoryDTO>(`/api/stories/${id}/vote`, { option });
+export function voteStoryPoll(id: string, option: number, sticker?: number) {
+  return api.post<StoryDTO>(`/api/stories/${id}/vote`, sticker == null ? { option } : { option, sticker });
 }
 
 /**
@@ -188,6 +194,7 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     reactions: s.reactions ?? [],
     myReactions: s.my_reactions ?? [],
     poll: s.poll ? mapPoll(s.poll) : undefined,
+    polls: mapPolls(s),
     replies: 0,
     isViewed: s.is_viewed,
     isOwn: s.is_own,
@@ -199,7 +206,13 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
 }
 
 export function mapPoll(p: StoryPollDTO): import('@/data/mock').StoryPoll {
-  return { counts: p.counts ?? [], total: p.total ?? 0, myVote: p.my_vote };
+  return { sticker: p.sticker ?? 0, counts: p.counts ?? [], total: p.total ?? 0, myVote: p.my_vote };
+}
+
+/** Every poll on a story; a server from before the list sends only `poll`. */
+export function mapPolls(s: Pick<StoryDTO, 'poll' | 'polls'>): import('@/data/mock').StoryPoll[] | undefined {
+  if (s.polls?.length) return s.polls.map(mapPoll);
+  return s.poll ? [mapPoll(s.poll)] : undefined;
 }
 
 function relativeTime(iso: string): string {

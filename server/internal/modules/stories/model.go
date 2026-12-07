@@ -88,6 +88,9 @@ type Story struct {
 	MyReactions []string `json:"my_reactions"`
 	// Poll is how a poll story has been answered; absent on every other kind.
 	Poll *PollResults `json:"poll,omitempty"`
+	// Polls has the results of every poll on the story, in sticker order.
+	// Poll is the first of them, for clients from before several stickers.
+	Polls []PollResults `json:"polls,omitempty"`
 }
 
 // Reaction is one emoji on a story and how many people left it.
@@ -164,6 +167,14 @@ type Viewer struct {
 	// PollVote is the option this viewer picked on a poll story, absent when
 	// they have not voted or the story is not a poll.
 	PollVote *int `json:"poll_vote,omitempty"`
+	// PollVotes is every poll this viewer answered on the story.
+	PollVotes []StickerVote `json:"poll_votes,omitempty"`
+}
+
+// StickerVote is the option picked on one poll sticker.
+type StickerVote struct {
+	Sticker int `json:"sticker"`
+	Option  int `json:"option"`
 }
 
 // How long a story may be kept alive, in hours.
