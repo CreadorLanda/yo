@@ -54,8 +54,10 @@ A messenger where messages are encrypted on your device and the server stores
 ciphertext it cannot read. Groups, channels, stories, voice and video calls,
 stickers, and a game to play in a group chat.
 
-It is **alpha**. Android works end to end. iOS does not have push yet
-([#116](https://github.com/CreadorLanda/yo/issues/116)). Some screens are
+It is **alpha**. Android works end to end and is in a closed test on Google
+Play. iOS builds now ship to TestFlight, but iOS has no push yet
+([#116](https://github.com/CreadorLanda/yo/issues/116)). Both betas are
+invite-only for now; ask in an issue if you want in. Some screens are
 built on top of nothing real, and those are labelled
 [`mock`](https://github.com/CreadorLanda/yo/labels/mock) in the issues
 rather than described as finished here.
@@ -70,16 +72,17 @@ Requires [Bun](https://bun.sh), [Go 1.26+](https://go.dev), and Docker.
 git clone https://github.com/CreadorLanda/yo.git
 cd yo
 
-# Server: Postgres, Redis and LiveKit
-cd server/deploy/docker && docker compose up -d
-cd ../.. && migrate -path migrations -database "$POSTGRES_URL" up
-go run ./cmd/api
+# Server: copy the env file first, then Redis (+ local Postgres), migrations, API
+cd server && cp .env.example .env
+make docker-up-local && make migrate-up && make dev
 
-# Mobile
+# Mobile: detects your LAN IP, writes mobile/.env, boots the server and Metro
 cd ../mobile
 bun install
-bunx expo start
+bun run dev
 ```
+
+`make docker-up` starts Redis only, for when Postgres lives elsewhere.
 
 The app needs a development build, not Expo Go — it uses native modules
 (SQLCipher, WebRTC, VisionCamera, Skia) that Expo Go does not carry.
@@ -90,9 +93,12 @@ The app needs a development build, not Expo Go — it uses native modules
 
 ```
 yo/
-├── mobile/     React Native + Expo app
-├── server/     Go API, WebSocket hub, push worker
-├── docs/       Architecture, security, design system
+├── mobile/          React Native + Expo app
+├── server/          Go API, WebSocket hub, push worker
+├── sdk/             Bot SDKs (TypeScript, Go)
+├── official-bots/   Bots ZwoSocial runs itself, built on the SDK
+├── developers/      Developer portal (bots and API docs)
+├── docs/            Architecture, security, design system
 ├── scripts/
 └── assets/
 ```
@@ -109,7 +115,7 @@ yo/
 | Local storage | SQLite via SQLCipher |
 | Real time | WebSockets |
 | Calls | WebRTC via LiveKit |
-| Push | FCM |
+| Push | FCM on Android; iOS through Expo push, not working yet ([#116](https://github.com/CreadorLanda/yo/issues/116)) |
 
 ---
 
@@ -146,8 +152,14 @@ mute, search, blocking.
 (including `.wastickers` import), an editor with crop, draw and text, and
 filters that are baked into the file rather than shown over it.
 
-**Stories** — photo, video, text and audio, with polls and questions,
-close-friends and custom audiences, anonymous posting, viewers and replies.
+**Stories** — photo, video, text and audio, with questions, close-friends
+and custom audiences, anonymous posting, viewers and replies, and stories
+kept on the profile as moments. Poll stories can be posted but not yet voted
+on ([#432](https://github.com/CreadorLanda/yo/issues/432)).
+
+**Bots** — a bot platform with TypeScript and Go SDKs and a few
+[official bots](./official-bots) (reminders, moderation, tasks). The
+TypeScript SDK is not on npm yet.
 
 **Calls** — one to one and group, audio and video, adding people to a call
 without turning the chat into a group, live broadcasts.
@@ -177,7 +189,7 @@ say so rather than this page pretending otherwise.
 |---|---|---|
 | 1 | Messaging core, auth, real-time, E2EE | done |
 | 2 | Calls, stories, channels, lives, games | done |
-| 3 | Offline outbox, themes that persist, iOS | in progress |
+| 3 | Offline outbox, themes that persist, iOS (TestFlight), bots | in progress |
 | 4 | Communities, badges, AI, mini apps | planned |
 
 Everything planned is an [issue](https://github.com/CreadorLanda/yo/issues).
