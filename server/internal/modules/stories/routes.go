@@ -15,6 +15,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	// Author only — who watched is as private as what they watched.
 	g.GET("/:id/viewers", c.GetViewers)
 	g.POST("/:id/react", c.PostReact)
+	g.POST("/:id/vote", c.PostVote)
 	g.DELETE("/:id", c.Delete)
 	g.PUT("/:id/moment", c.PutMoment)
 

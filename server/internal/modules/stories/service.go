@@ -184,7 +184,7 @@ func (s *Service) Moments(ctx context.Context, viewer, author uuid.UUID, before 
 	for _, x := range rows {
 		out = append(out, s.toStory(x, viewer))
 	}
-	if err := s.attachReactions(ctx, out, viewer); err != nil {
+	if err := s.attach(ctx, out, viewer); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -222,10 +222,19 @@ func (s *Service) Get(ctx context.Context, id, viewer uuid.UUID) (Story, error) 
 		return Story{}, err
 	}
 	list := []Story{s.toStory(x, viewer)}
-	if err := s.attachReactions(ctx, list, viewer); err != nil {
+	if err := s.attach(ctx, list, viewer); err != nil {
 		return Story{}, err
 	}
 	return list[0], nil
+}
+
+// attach fills in what is read alongside a story: its reactions and, for a
+// poll, its results.
+func (s *Service) attach(ctx context.Context, list []Story, viewer uuid.UUID) error {
+	if err := s.attachReactions(ctx, list, viewer); err != nil {
+		return err
+	}
+	return s.attachPolls(ctx, list, viewer)
 }
 
 // attachReactions fills in each story's reaction counts and the reader's own
@@ -273,7 +282,7 @@ func (s *Service) Feed(ctx context.Context, viewer uuid.UUID) ([]Story, error) {
 	for _, x := range rows {
 		out = append(out, s.toStory(x, viewer))
 	}
-	if err := s.attachReactions(ctx, out, viewer); err != nil {
+	if err := s.attach(ctx, out, viewer); err != nil {
 		return nil, err
 	}
 	return out, nil

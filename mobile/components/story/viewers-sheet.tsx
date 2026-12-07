@@ -26,11 +26,14 @@ export function ViewersSheet({
   visible,
   storyId,
   totalViewers,
+  pollOptions,
   onClose,
 }: {
   visible: boolean;
   storyId: string;
   totalViewers: number;
+  /** The poll's options, on a poll story, so each row can say what that viewer picked. */
+  pollOptions?: string[];
   onClose: () => void;
 }) {
   const [viewers, setViewers] = useState<StoryViewer[] | null>(null);
@@ -90,6 +93,7 @@ export function ViewersSheet({
                 // who can see this list. `emojis` is absent on a server that
                 // predates them, so fall back to `emoji`.
                 const left = item.emojis ?? (item.emoji ? [item.emoji] : []);
+                const picked = item.poll_vote != null ? pollOptions?.[item.poll_vote] : undefined;
                 return (
                   <View style={styles.row}>
                     <Avatar uri={item.avatar_uri} id={item.user_id} username={item.username} size={44} />
@@ -100,6 +104,11 @@ export function ViewersSheet({
                       <Text style={styles.handle} numberOfLines={1}>
                         @{item.username}
                       </Text>
+                      {picked ? (
+                        <Text style={styles.handle} numberOfLines={1}>
+                          {t('stories.poll_voted', { option: picked })}
+                        </Text>
+                      ) : null}
                     </View>
                     {left.length > 0 ? (
                       <Text style={styles.emoji} numberOfLines={1}>

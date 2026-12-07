@@ -486,7 +486,7 @@ func (r *Repository) MyReactionsFor(
 func (r *Repository) Viewers(ctx context.Context, storyID uuid.UUID) ([]Viewer, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT u.id, u.username, COALESCE(u.display_name, ''), COALESCE(u.avatar_uri, ''),
-		       v.viewed_at, COALESCE(x.emojis, '{}'::text[])
+		       v.viewed_at, COALESCE(x.emojis, '{}'::text[]), pv.option
 		FROM story_views v
 		JOIN users u ON u.id = v.viewer_id
 		LEFT JOIN LATERAL (
@@ -494,6 +494,8 @@ func (r *Repository) Viewers(ctx context.Context, storyID uuid.UUID) ([]Viewer, 
 		       FROM story_reactions sr
 		       WHERE sr.story_id = v.story_id AND sr.user_id = v.viewer_id
 		) x ON TRUE
+		LEFT JOIN story_poll_votes pv
+		       ON pv.story_id = v.story_id AND pv.user_id = v.viewer_id AND pv.sticker = 0
 		WHERE v.story_id = $1
 		ORDER BY v.viewed_at DESC
 	`, storyID)
@@ -505,15 +507,87 @@ func (r *Repository) Viewers(ctx context.Context, storyID uuid.UUID) ([]Viewer, 
 	out := []Viewer{}
 	for rows.Next() {
 		var v Viewer
+		var vote *int16
 		if err := rows.Scan(&v.UserID, &v.Username, &v.DisplayName, &v.AvatarURI,
-			&v.ViewedAt, &v.Emojis); err != nil {
+			&v.ViewedAt, &v.Emojis, &vote); err != nil {
 			return nil, err
+		}
+		if vote != nil {
+			option := int(*vote)
+			v.PollVote = &option
 		}
 		// Older clients read a single emoji and know nothing of the list.
 		if len(v.Emojis) > 0 {
 			v.Emoji = v.Emojis[0]
 		}
 		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// SetPollVote records user's pick on one poll of a story, replacing any
+// earlier pick on the same poll.
+func (r *Repository) SetPollVote(ctx context.Context, storyID, userID uuid.UUID, sticker, option int) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO story_poll_votes (story_id, user_id, sticker, option)
+		VALUES ($1, $2, $3, $4)
+		ON CONFLICT (story_id, sticker, user_id)
+		DO UPDATE SET option = EXCLUDED.option, created_at = NOW()
+	`, storyID, userID, sticker, option)
+	if err != nil {
+		return fmt.Errorf("set poll vote: %w", err)
+	}
+	return nil
+}
+
+// PollCountsFor counts the votes per option on the first poll of each story.
+func (r *Repository) PollCountsFor(ctx context.Context, storyIDs []uuid.UUID) (map[uuid.UUID]map[int]int, error) {
+	out := map[uuid.UUID]map[int]int{}
+	rows, err := r.db.Query(ctx, `
+		SELECT story_id, option, COUNT(*)
+		FROM story_poll_votes
+		WHERE story_id = ANY($1::uuid[]) AND sticker = 0
+		GROUP BY story_id, option
+	`, uuidStrings(storyIDs))
+	if err != nil {
+		return nil, fmt.Errorf("poll counts: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var option int16
+		var count int
+		if err := rows.Scan(&id, &option, &count); err != nil {
+			return nil, err
+		}
+		if out[id] == nil {
+			out[id] = map[int]int{}
+		}
+		out[id][int(option)] = count
+	}
+	return out, rows.Err()
+}
+
+// MyPollVotesFor is the option userID picked on the first poll of each story
+// they voted on.
+func (r *Repository) MyPollVotesFor(ctx context.Context, storyIDs []uuid.UUID, userID uuid.UUID) (map[uuid.UUID]int, error) {
+	out := map[uuid.UUID]int{}
+	rows, err := r.db.Query(ctx, `
+		SELECT story_id, option
+		FROM story_poll_votes
+		WHERE story_id = ANY($1::uuid[]) AND user_id = $2 AND sticker = 0
+	`, uuidStrings(storyIDs), userID)
+	if err != nil {
+		return nil, fmt.Errorf("my poll votes: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var option int16
+		if err := rows.Scan(&id, &option); err != nil {
+			return nil, err
+		}
+		out[id] = int(option)
 	}
 	return out, rows.Err()
 }

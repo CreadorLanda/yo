@@ -3,6 +3,7 @@ import { BlurView } from 'expo-blur';
 import { Image } from 'expo-image';
 
 import { AnonInbox } from '@/components/story/anon-inbox';
+import { PollCard } from '@/components/story/poll-card';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
@@ -71,6 +72,7 @@ import {
   removeStoryLocal,
   setStoryReactions,
   useStories,
+  voteStoryPollLocal,
 } from '@/data/story-store';
 import { getMomentsLoaded, refreshMoments, removeMyMoment, useMoments } from '@/data/moment-store';
 import { useTheme } from '@/hooks/use-theme';
@@ -729,10 +731,12 @@ export default function StoryViewerScreen() {
             </View>
           </GestureDetector>
 
-          <View style={styles.storyBody} pointerEvents="none">
+          {/* box-none so only the poll card takes touches; everything else
+              passes through to the tap zones underneath. */}
+          <View style={styles.storyBody} pointerEvents="box-none">
 
             {isAudio ? (
-              <View style={styles.audioCard}>
+              <View style={styles.audioCard} pointerEvents="none">
                 <View style={styles.audioOrb}>
                   <Ionicons name="mic" size={34} color="#FFF" />
                 </View>
@@ -742,22 +746,23 @@ export default function StoryViewerScreen() {
             ) : null}
 
             {story.kind === 'poll' ? (
-              <View style={[styles.pollPreview, interactive.position && {
+              <View style={[styles.pollSlot, interactive.position && {
                 transform: [
                   { translateX: (interactive.position.x - 0.5) * STORY_WIDTH },
                   { translateY: (interactive.position.y - 0.42) * STORY_HEIGHT },
                 ],
               }]}>
-                <Text style={styles.pollEyebrow}>{t('stories.poll_mode')}</Text>
-                <Text style={styles.pollQuestion}>{interactive.question || story.caption}</Text>
-                {(interactive.options?.length ? interactive.options : [t('stories.poll_yes'), t('stories.poll_no')]).map((option, index) => (
-                  <View key={`story-poll-option-${index}`} style={styles.pollOpt}>
-                    <Text style={styles.pollOptText}>{option}</Text>
-                  </View>
-                ))}
+                <PollCard
+                  question={interactive.question || story.caption}
+                  options={interactive.options?.length ? interactive.options : [t('stories.poll_yes'), t('stories.poll_no')]}
+                  poll={story.poll}
+                  accent={story.accent}
+                  isOwn={!!story.isOwn}
+                  onVote={(option) => voteStoryPollLocal(story.id, option)}
+                />
               </View>
             ) : story.kind === 'question' ? (
-              <View style={[styles.pollPreview, interactive.position && {
+              <View pointerEvents="none" style={[styles.pollPreview, interactive.position && {
                 transform: [
                   { translateX: (interactive.position.x - 0.5) * STORY_WIDTH },
                   { translateY: (interactive.position.y - 0.42) * STORY_HEIGHT },
@@ -772,12 +777,12 @@ export default function StoryViewerScreen() {
                 </View>
               </View>
             ) : story.caption ? (
-              <Text style={[styles.caption, isTextStory && styles.textCaption]}>
+              <Text pointerEvents="none" style={[styles.caption, isTextStory && styles.textCaption]}>
                 {story.caption}
               </Text>
             ) : null}
             {interactive.mention ? (
-              <View style={[styles.mentionTag, { backgroundColor: colors.surface }, interactive.position && {
+              <View pointerEvents="none" style={[styles.mentionTag, { backgroundColor: colors.surface }, interactive.position && {
                 transform: [
                   { translateX: (interactive.position.x - 0.5) * STORY_WIDTH },
                   { translateY: (interactive.position.y - 0.42) * STORY_HEIGHT },
@@ -819,6 +824,7 @@ export default function StoryViewerScreen() {
         visible={viewersOpen}
         storyId={story.id}
         totalViewers={story.viewers}
+        pollOptions={story.kind === 'poll' ? interactive.options : undefined}
         onClose={() => {
           setViewersOpen(false);
           setPaused(false);
@@ -1534,6 +1540,7 @@ const styles = StyleSheet.create({
   },
   audioLabel: { ...Typography.bodyStrong, color: '#FFF' },
   audioDuration: { ...Typography.caption, color: 'rgba(255,255,255,0.7)' },
+  pollSlot: { width: '100%', maxWidth: 320 },
   pollPreview: {
     width: '100%',
     maxWidth: 320,

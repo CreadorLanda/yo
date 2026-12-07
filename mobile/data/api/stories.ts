@@ -35,6 +35,16 @@ export interface StoryDTO {
   reactions?: StoryReactionCount[];
   /** What the reader themselves left, in the order they picked it. */
   my_reactions?: string[];
+  /** How a poll story has been answered. Absent on other kinds and on servers without votes. */
+  poll?: StoryPollDTO;
+}
+
+export interface StoryPollDTO {
+  /** Votes per option, in the poll's order. */
+  counts: number[];
+  total: number;
+  /** The option the reader picked, absent until they vote. */
+  my_vote?: number;
 }
 
 export function listStories() {
@@ -87,6 +97,8 @@ export type StoryViewer = {
   emoji?: string;
   /** Every emoji this viewer left, oldest first. Absent when they left none. */
   emojis?: string[];
+  /** The option this viewer picked on a poll story, absent when they have not voted. */
+  poll_vote?: number;
 };
 
 /**
@@ -112,6 +124,14 @@ export function viewStory(id: string) {
  */
 export function reactStory(id: string, emojis: readonly string[]) {
   return api.post<StoryDTO>(`/api/stories/${id}/react`, { reactions: emojis });
+}
+
+/**
+ * Pick one option of a poll story; voting again replaces the earlier pick.
+ * Returns the story with the counts as they now stand.
+ */
+export function voteStoryPoll(id: string, option: number) {
+  return api.post<StoryDTO>(`/api/stories/${id}/vote`, { option });
 }
 
 /**
@@ -162,6 +182,7 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     // the same as "nobody reacted", which is what that server means.
     reactions: s.reactions ?? [],
     myReactions: s.my_reactions ?? [],
+    poll: s.poll ? mapPoll(s.poll) : undefined,
     replies: 0,
     isViewed: s.is_viewed,
     isOwn: s.is_own,
@@ -170,6 +191,10 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     momentVisibility: s.moment_visibility,
     createdAt: s.created_at,
   };
+}
+
+export function mapPoll(p: StoryPollDTO): import('@/data/mock').StoryPoll {
+  return { counts: p.counts ?? [], total: p.total ?? 0, myVote: p.my_vote };
 }
 
 function relativeTime(iso: string): string {

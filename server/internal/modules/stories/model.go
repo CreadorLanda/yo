@@ -74,6 +74,8 @@ type Story struct {
 	// from the counts because the client needs both: which chips to fill in,
 	// and how big each number is.
 	MyReactions []string `json:"my_reactions"`
+	// Poll is how a poll story has been answered; absent on every other kind.
+	Poll *PollResults `json:"poll,omitempty"`
 }
 
 // Reaction is one emoji on a story and how many people left it.
@@ -141,6 +143,9 @@ type Viewer struct {
 	Emoji string `json:"emoji,omitempty"`
 	// Every emoji this viewer left, oldest first. Empty when they left none.
 	Emojis []string `json:"emojis,omitempty"`
+	// PollVote is the option this viewer picked on a poll story, absent when
+	// they have not voted or the story is not a poll.
+	PollVote *int `json:"poll_vote,omitempty"`
 }
 
 // How long a story may be kept alive, in hours.

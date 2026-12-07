@@ -443,6 +443,15 @@ export type StoryComment = {
   myReactions?: string[];
 };
 
+/** Results of a poll story, as the server counts them. */
+export type StoryPoll = {
+  /** Votes per option, in the poll's order. */
+  counts: number[];
+  total: number;
+  /** The option you picked, absent until you vote. */
+  myVote?: number;
+};
+
 export type Story = {
   id: string;
   user: string;
@@ -463,6 +472,8 @@ export type Story = {
   reactions?: StoryReactionCount[];
   /** What you yourself left, in the order you picked it. */
   myReactions?: string[];
+  /** How a poll story has been answered; absent on every other kind. */
+  poll?: StoryPoll;
   isViewed: boolean;
   isOwn?: boolean;
   /** Audience: everyone, contacts only, or close friends. */
