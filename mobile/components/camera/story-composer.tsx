@@ -424,7 +424,7 @@ export function StoryComposer({
           accessibilityLabel={t('stories.share_step_title')}
         >
           <Ionicons
-            name={audienceIcon(share.audience)}
+            name={audienceIcon(share)}
             size={16}
             color="#FFF"
           />
