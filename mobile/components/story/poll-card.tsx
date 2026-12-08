@@ -64,7 +64,9 @@ export function PollCard({
         );
       })}
       {showResults ? (
-        <Text style={styles.total}>{t('stories.poll_votes', { count: total })}</Text>
+        <Text style={styles.total}>
+          {total === 1 ? t('stories.poll_votes_one') : t('stories.poll_votes', { count: total })}
+        </Text>
       ) : null}
     </View>
   );

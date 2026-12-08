@@ -1448,6 +1448,7 @@ export default {
     react_failed: 'A reacção não passou',
     poll_vote_failed: 'O teu voto não passou',
     poll_votes: '{{count}} votos',
+    poll_votes_one: '1 voto',
     poll_voted: 'Votou: {{option}}',
     reactions: 'Reacções',
     reactions_hint: 'Toca para adicionar, toca outra vez para retirar',

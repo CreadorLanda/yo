@@ -1448,6 +1448,7 @@ export default {
     react_failed: 'Reaction did not go through',
     poll_vote_failed: 'Your vote did not go through',
     poll_votes: '{{count}} votes',
+    poll_votes_one: '1 vote',
     poll_voted: 'Voted: {{option}}',
     reactions: 'Reactions',
     reactions_hint: 'Tap to add, tap again to take it back',
