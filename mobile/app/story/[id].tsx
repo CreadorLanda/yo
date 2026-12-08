@@ -491,18 +491,16 @@ export default function StoryViewerScreen() {
     if (!story) return;
     const mine = story.myReactions ?? [];
     const adding = !mine.includes(emoji);
-    if (adding && mine.length >= MAX_REACTIONS_PER_ITEM) {
-      setToast(t('stories.reaction_limit'));
-      setTimeout(() => setToast(null), 1800);
-      return;
-    }
+    // At the limit a new emoji takes the place of the oldest, so one tap on
+    // the heart always lands instead of being turned away with a toast.
+    const kept = adding && mine.length >= MAX_REACTIONS_PER_ITEM ? mine.slice(mine.length - MAX_REACTIONS_PER_ITEM + 1) : mine;
     if (adding) {
       setReactBurst(emoji);
       setTimeout(() => setReactBurst(null), 700);
     }
     setToast(adding ? t('stories.react_sent') : t('stories.react_removed'));
     setTimeout(() => setToast(null), 1400);
-    void setStoryReactions(story.id, toggleReaction(mine, emoji));
+    void setStoryReactions(story.id, toggleReaction(kept, emoji));
   };
 
   const sendReply = async () => {
