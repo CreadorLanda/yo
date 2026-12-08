@@ -19,6 +19,7 @@ import {
   Dimensions,
   FlatList,
   Keyboard,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -96,6 +97,9 @@ export default function StoryViewerScreen() {
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [reply, setReply] = useState('');
+  /** The question sticker being answered, while its answer box is open. */
+  const [answering, setAnswering] = useState<string | null>(null);
+  const [answer, setAnswer] = useState('');
   const [reactBurst, setReactBurst] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
@@ -504,6 +508,51 @@ export default function StoryViewerScreen() {
     void setStoryReactions(story.id, toggleReaction(kept, emoji));
   };
 
+  /** Write to the story's author in private: their chat, or the blind channel on an anonymous story. */
+  const sendPrivately = async (text: string) => {
+    if (!story) return;
+    if (story.isAnonymous && /^[0-9a-f-]{36}$/i.test(story.id)) {
+      try {
+        await writeAnon(story.id, text);
+        setToast(t('anon.sent'));
+      } catch {
+        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      }
+    } else {
+      try {
+        if (!story.authorId) throw new Error('no_author');
+        const { chat_id, chat } = await createChat(story.authorId);
+        upsertChat(chat);
+        await ensureKeysPublished();
+        const payload = await encryptForPeerOrFail(story.authorId, text, {
+          peerUsername: story.username.replace(/^@/, ''),
+        });
+        await apiSendMessage(chat_id, payload, 'text');
+        setToast(t('stories.private_reply_sent'));
+      } catch {
+        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      }
+    }
+  };
+
+  const closeAnswer = () => {
+    Keyboard.dismiss();
+    setAnswering(null);
+    setAnswer('');
+    setPaused(false);
+  };
+
+  /** An answer to a question sticker goes to the author privately, with the question it answers. */
+  const sendAnswer = async () => {
+    const text = answer.trim();
+    const question = answering;
+    if (!text || question == null) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    closeAnswer();
+    await sendPrivately(t('stories.answer_message', { question, answer: text }));
+    setTimeout(() => setToast(null), 1400);
+  };
+
   const sendReply = async () => {
     const text = reply.trim();
     if (!text || !story) return;
@@ -512,28 +561,7 @@ export default function StoryViewerScreen() {
 
     if (replyMode === 'private') {
       setReply('');
-      if (story.isAnonymous && /^[0-9a-f-]{36}$/i.test(story.id)) {
-        try {
-          await writeAnon(story.id, text);
-          setToast(t('anon.sent'));
-        } catch {
-          appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
-        }
-      } else {
-        try {
-          if (!story.authorId) throw new Error('no_author');
-          const { chat_id, chat } = await createChat(story.authorId);
-          upsertChat(chat);
-          await ensureKeysPublished();
-          const payload = await encryptForPeerOrFail(story.authorId, text, {
-            peerUsername: story.username.replace(/^@/, ''),
-          });
-          await apiSendMessage(chat_id, payload, 'text');
-          setToast(t('stories.private_reply_sent'));
-        } catch {
-          appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
-        }
-      }
+      await sendPrivately(text);
       setTimeout(() => setToast(null), 1400);
       return;
     }
@@ -818,7 +846,7 @@ export default function StoryViewerScreen() {
                 pointerEvents="box-none"
               >
                 <View
-                  pointerEvents={sticker.type === 'poll' ? 'box-none' : 'none'}
+                  pointerEvents="box-none"
                   style={[
                     sticker.type === 'mention' ? null : styles.pollSlot,
                     {
@@ -844,11 +872,19 @@ export default function StoryViewerScreen() {
                     <View style={styles.pollPreview}>
                       <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
                       <Text style={styles.pollQuestion}>{sticker.question}</Text>
-                      <View style={[styles.pollOpt, { backgroundColor: '#EEF2FF' }]}>
+                      <Pressable
+                        disabled={!!story.isOwn}
+                        onPress={() => {
+                          setPaused(true);
+                          setAnswering(sticker.question || story.caption || '');
+                        }}
+                        accessibilityRole="button"
+                        style={[styles.pollOpt, { backgroundColor: '#EEF2FF' }]}
+                      >
                         <Text style={[styles.pollOptText, { color: story.accent }]}>
                           {t('stories.answer_placeholder')}
                         </Text>
-                      </View>
+                      </Pressable>
                     </View>
                   ) : (
                     <View style={[styles.mentionTag, { backgroundColor: colors.surface }]}>
@@ -1052,6 +1088,34 @@ export default function StoryViewerScreen() {
           </>
         )}
       </KeyboardStickyView>
+
+      <Modal transparent visible={answering != null} animationType="fade" onRequestClose={closeAnswer}>
+        <KeyboardAvoidingView behavior="padding" style={styles.answerWrap}>
+          <Pressable style={styles.answerScrim} onPress={closeAnswer} />
+          <View style={[styles.answerCard, { marginBottom: Math.max(insets.bottom, Spacing.lg) }]}>
+            <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
+            <Text style={styles.pollQuestion}>{answering}</Text>
+            <TextInput
+              value={answer}
+              onChangeText={setAnswer}
+              autoFocus
+              multiline
+              maxLength={500}
+              placeholder={t('stories.answer_placeholder')}
+              placeholderTextColor="#6B7280"
+              style={styles.answerInput}
+            />
+            <Pressable
+              onPress={sendAnswer}
+              disabled={!answer.trim()}
+              accessibilityRole="button"
+              style={[styles.answerSend, { backgroundColor: story.accent, opacity: answer.trim() ? 1 : 0.5 }]}
+            >
+              <Text style={styles.answerSendText}>{t('stories.answer_send')}</Text>
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       <ReactionTray
         visible={heartTrayOpen}
@@ -1447,6 +1511,27 @@ function CommentRow({
 // ── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  answerWrap: { flex: 1, justifyContent: 'flex-end' },
+  answerScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)' },
+  answerCard: {
+    marginHorizontal: Spacing.lg,
+    padding: Spacing.lg,
+    gap: Spacing.sm,
+    borderRadius: Radii.xl,
+    backgroundColor: '#FFFFFF',
+  },
+  answerInput: {
+    minHeight: 48,
+    maxHeight: 140,
+    borderRadius: Radii.md,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    backgroundColor: '#F3F4F6',
+    color: '#111827',
+    ...Typography.body,
+  },
+  answerSend: { height: 44, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
+  answerSendText: { ...Typography.bodyStrong, color: '#FFFFFF' },
   screen: { flex: 1, backgroundColor: '#0B0C10' },
   fallback: { flex: 1, backgroundColor: '#0B0C10' },
   closeFallback: {

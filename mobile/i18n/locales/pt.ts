@@ -1543,6 +1543,8 @@ export default {
     poll_placeholder: 'O que devemos escolher?',
     challenge_placeholder: 'Publica uma foto com esta vibe',
     collage_placeholder: 'Monta um pequeno painel',
+    answer_send: 'Enviar',
+    answer_message: '❓ {{question}}\n{{answer}}',
     answer_placeholder: 'Escrever resposta',
     poll_yes: 'Sim',
     poll_no: 'Não',
