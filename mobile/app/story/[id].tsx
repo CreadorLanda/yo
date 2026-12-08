@@ -881,6 +881,14 @@ export default function StoryViewerScreen() {
         }}
       />
 
+      {/* While writing, the story steps back so the reply row reads on its own
+          instead of over a sticker. A tap on it closes the keyboard. */}
+      {composing ? (
+        <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={styles.composeScrim}>
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => Keyboard.dismiss()} accessibilityRole="button" />
+        </Animated.View>
+      ) : null}
+
       {/* Rides on top of the keyboard: absolute at the bottom, the reply box
           was left underneath it on Android. */}
       <KeyboardStickyView
@@ -1609,6 +1617,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.55)',
   },
   toastText: { ...Typography.caption, color: '#FFF', fontWeight: '600' },
+  composeScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
   footer: {
     position: 'absolute',
     left: 0,
