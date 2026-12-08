@@ -74,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/stories/reactions` publica o conjunto de emojis aceites, para o cliente não guardar a sua própria cópia e ficar a divergir da lista
 - Stories aceitam votações com duas ou três opções, stickers de pergunta e menção que se podem posicionar, fundos de imagem para textos e comentários que expandem cinco de cada vez
 - Escolher quem vê cada story (#426): *Partilhar só com…* entrega a story apenas às pessoas escolhidas, e *Esconder story de* tira-a a quem escolheres, também nos Momentos. O servidor aplica as duas listas ao feed, à story e aos ficheiros
+- Vários stickers na mesma story (#430): até seis sondagens, perguntas e menções, cada um no seu lugar e com um × para o tirar; os votos contam por sondagem. Apps antigas continuam a ver o primeiro sticker
 
 #### Denúncias
 - Denunciar uma conversa tem agora o seu próprio ecrã: motivo, nota opcional e, se quiseres, as mensagens que servem de prova. Nada é enviado sem as escolheres e sem um acordo explícito, porque o servidor não lê as conversas; as provas ficam à parte, só a moderação as vê e são apagadas ao fim de 90 dias
