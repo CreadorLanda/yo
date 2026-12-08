@@ -1268,6 +1268,13 @@ export default {
     d_off: 'Até eu desligar',
     live_hint: 'As pessoas desta conversa veem onde estás até acabar. Podes parar quando quiseres.',
   },
+  formatting: {
+    title: 'Formatação',
+    bold: 'Negrito',
+    italic: 'Itálico',
+    strikethrough: 'Riscado',
+    monospace: 'Monoespaço',
+  },
   call: {
     you: 'Tu',
     speaking: 'a falar',

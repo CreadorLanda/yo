@@ -17,7 +17,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { allowScreenCaptureAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Dimensions,
   FlatList,
@@ -47,6 +47,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { renderFormatted } from '@/components/formatted-text';
+import { wrapSelection } from '@/data/formatting';
 import { AttachmentBubble } from '@/components/chat/attachment-bubbles';
 import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/chat/media-editor';
 import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
@@ -531,6 +533,7 @@ useEffect(() => {
   const meId = currentUser?.id;
   // Mentions (#374): where the cursor is, and the person whose card is open.
   const [composerCursor, setComposerCursor] = useState<number | null>(null);
+  const [composerSelection, setComposerSelection] = useState<{ start: number; end: number } | null>(null);
   const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
   const { colors, isDark, chat: themeChrome, layout: themeLayout } = useTheme();
   const chrome = useMemo(() => {
@@ -2040,6 +2043,26 @@ useEffect(() => {
   /** Absolute media URL back to the stored server path. */
   const stripApiBase = (uri: string) =>
     uri.startsWith('http') ? uri.replace(/^https?:\/\/[^/]+/, '') : uri;
+
+  /** Long-press on selected text in the composer (#434). */
+  const applyFormattingMarker = (marker: string) => {
+    const fallback = composerCursor ?? draft.length;
+    const sel = composerSelection ?? { start: fallback, end: fallback };
+    const wrapped = wrapSelection(draft, sel.start, sel.end, marker);
+    setDraft(wrapped.text);
+    setComposerSelection({ start: wrapped.selectionStart, end: wrapped.selectionEnd });
+    setComposerCursor(wrapped.selectionEnd);
+  };
+
+  const openFormattingMenu = () => {
+    appAlert(t('formatting.title'), undefined, [
+      { text: t('formatting.bold'), onPress: () => applyFormattingMarker('*') },
+      { text: t('formatting.italic'), onPress: () => applyFormattingMarker('_') },
+      { text: t('formatting.strikethrough'), onPress: () => applyFormattingMarker('~') },
+      { text: t('formatting.monospace'), onPress: () => applyFormattingMarker('```') },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
 
   const submitText = (text: string) => {
     if (!text) return;
@@ -3578,11 +3601,21 @@ useEffect(() => {
                     />
                   </Pressable>
                   {layout.attachSide === 'left' ? attachControls : null}
+                  {/* Long-press selected text offers Bold / Italic / Strikethrough /
+                      Monospace (#434); native selection menu suppressed to avoid clash. */}
+                  <Pressable
+                    onLongPress={canCompose ? openFormattingMenu : undefined}
+                    style={styles.composerPressable}
+                  >
                   <TextInput
                     ref={composerInputRef}
                     value={draft}
                     onChangeText={setDraft}
-                    onSelectionChange={(e) => setComposerCursor(e.nativeEvent.selection.end)}
+                    onSelectionChange={(e) => {
+                      const sel = e.nativeEvent.selection;
+                      setComposerSelection({ start: sel.start, end: sel.end });
+                      setComposerCursor(sel.end);
+                    }}
                     placeholder={
                       !canCompose
                         ? noContactUntil
@@ -3599,8 +3632,10 @@ useEffect(() => {
                     placeholderTextColor={colors.textMuted}
                     multiline
                     editable={canCompose}
+                    contextMenuHidden={canCompose}
                     style={[styles.composerInput, { color: canCompose ? colors.text : colors.textMuted }]}
                   />
+                  </Pressable>
                   {layout.attachSide === 'right' ? attachControls : null}
                 </View>
               ) : (
@@ -4013,97 +4048,105 @@ function HighlightedText({
 }) {
   const q = (query ?? '').trim().toLowerCase();
   const hasMentions = !!mentions && mentions.length > 0;
-  if (!q && !hasMentions && !onLinkPress) return <Text style={style}>{text}</Text>;
-
-  // 1) Split by mentions first so each "@user" is its own segment we won't recolor.
-  const mentionRe = hasMentions ? new RegExp(`@(?:${mentions!.join('|')})\\b`, 'gi') : null;
-  type Tok = { text: string; mention?: boolean };
-  const tokens: Tok[] = [];
-  if (mentionRe) {
-    let last = 0;
-    let m: RegExpExecArray | null;
-    while ((m = mentionRe.exec(text)) !== null) {
-      if (m.index > last) tokens.push({ text: text.slice(last, m.index) });
-      tokens.push({ text: m[0], mention: true });
-      last = m.index + m[0].length;
-    }
-    if (last < text.length) tokens.push({ text: text.slice(last) });
-  } else {
-    tokens.push({ text });
-  }
-
-  // 2) Within plain tokens, split by search-query matches.
-  type Part = { text: string; kind: 'plain' | 'match' | 'mention' };
-  const parts: Part[] = [];
-  for (const tok of tokens) {
-    if (tok.mention) {
-      parts.push({ text: tok.text, kind: 'mention' });
-      continue;
-    }
-    if (!q) {
-      parts.push({ text: tok.text, kind: 'plain' });
-      continue;
-    }
-    const lower = tok.text.toLowerCase();
-    let last = 0;
-    let i = lower.indexOf(q, last);
-    while (i !== -1) {
-      if (i > last) parts.push({ text: tok.text.slice(last, i), kind: 'plain' });
-      parts.push({ text: tok.text.slice(i, i + q.length), kind: 'match' });
-      last = i + q.length;
-      i = lower.indexOf(q, last);
-    }
-    if (last < tok.text.length) parts.push({ text: tok.text.slice(last), kind: 'plain' });
-  }
 
   // `www.` links too: openInApp adds the scheme (#348).
   const linkRe = /(?:https?:\/\/|www\.)[^\s]+/gi;
-  const renderText = (value: string, key: string | number, style?: TextStyle) => {
-    if (!onLinkPress) return <Text key={key} style={style}>{value}</Text>;
-    const chunks = value.split(linkRe);
-    const matches = value.match(linkRe) ?? [];
+
+  // Mentions first, then search matches, then links, per plain run. Applied
+  // inside every formatting run (bold/italic/strike/code…) by renderFormatted.
+  const renderLeaf = (value: string, key: string): ReactNode => {
+    if (!value) return null;
+
+    // 1) Split by mentions first so each "@user" is its own segment we won't recolor.
+    const mentionRe = hasMentions ? new RegExp(`@(?:${mentions!.join('|')})\\b`, 'gi') : null;
+    type Tok = { text: string; mention?: boolean };
+    const tokens: Tok[] = [];
+    if (mentionRe) {
+      let last = 0;
+      let m: RegExpExecArray | null;
+      while ((m = mentionRe.exec(value)) !== null) {
+        if (m.index > last) tokens.push({ text: value.slice(last, m.index) });
+        tokens.push({ text: m[0], mention: true });
+        last = m.index + m[0].length;
+      }
+      if (last < value.length) tokens.push({ text: value.slice(last) });
+    } else {
+      tokens.push({ text: value });
+    }
+
+    // 2) Within plain tokens, split by search-query matches.
+    type Part = { text: string; kind: 'plain' | 'match' | 'mention' };
+    const parts: Part[] = [];
+    for (const tok of tokens) {
+      if (tok.mention) {
+        parts.push({ text: tok.text, kind: 'mention' });
+        continue;
+      }
+      if (!q) {
+        parts.push({ text: tok.text, kind: 'plain' });
+        continue;
+      }
+      const lower = tok.text.toLowerCase();
+      let last = 0;
+      let i = lower.indexOf(q, last);
+      while (i !== -1) {
+        if (i > last) parts.push({ text: tok.text.slice(last, i), kind: 'plain' });
+        parts.push({ text: tok.text.slice(i, i + q.length), kind: 'match' });
+        last = i + q.length;
+        i = lower.indexOf(q, last);
+      }
+      if (last < tok.text.length) parts.push({ text: tok.text.slice(last), kind: 'plain' });
+    }
+
+    const renderText = (val: string, k: string | number, sty?: TextStyle) => {
+      if (!onLinkPress) return <Text key={k} style={sty}>{val}</Text>;
+      const chunks = val.split(linkRe);
+      const matches = val.match(linkRe) ?? [];
+      return (
+        <Text key={k} style={sty}>
+          {chunks.map((chunk, index) => (
+            <Text key={`${k}-${index}`}>
+              {chunk}
+              {matches[index] ? (
+                <Text
+                  onPressIn={() => prepareLink(matches[index])}
+                  onPress={() => onLinkPress(matches[index])}
+                  style={{ textDecorationLine: 'underline' }}
+                >
+                  {matches[index]}
+                </Text>
+              ) : null}
+            </Text>
+          ))}
+        </Text>
+      );
+    };
+
     return (
-      <Text key={key} style={style}>
-        {chunks.map((chunk, index) => (
-          <Text key={`${key}-${index}`}>
-            {chunk}
-            {matches[index] ? (
-              <Text
-                onPressIn={() => prepareLink(matches[index])}
-                onPress={() => onLinkPress(matches[index])}
-                style={{ textDecorationLine: 'underline' }}
-              >
-                {matches[index]}
-              </Text>
-            ) : null}
-          </Text>
-        ))}
-      </Text>
+      <Fragment key={key}>
+        {parts.map((p, i) =>
+          p.kind === 'mention' ? (
+            <Text
+              key={`${key}.${i}`}
+              style={{ color: mentionColor, fontWeight: '700' }}
+              onPress={onMentionPress ? () => onMentionPress(p.text.slice(1)) : undefined}
+              suppressHighlighting
+            >
+              {p.text}
+            </Text>
+          ) : p.kind === 'match' ? (
+            <Text key={`${key}.${i}`} style={{ backgroundColor: highlight, fontWeight: '700' }}>
+              {p.text}
+            </Text>
+          ) : (
+            renderText(p.text, `${key}.${i}`)
+          ),
+        )}
+      </Fragment>
     );
   };
 
-  return (
-    <Text style={style}>
-      {parts.map((p, i) =>
-        p.kind === 'mention' ? (
-          <Text
-            key={i}
-            style={{ color: mentionColor, fontWeight: '700' }}
-            onPress={onMentionPress ? () => onMentionPress(p.text.slice(1)) : undefined}
-            suppressHighlighting
-          >
-            {p.text}
-          </Text>
-        ) : p.kind === 'match' ? (
-          <Text key={i} style={{ backgroundColor: highlight, fontWeight: '700' }}>
-            {p.text}
-          </Text>
-        ) : (
-          renderText(p.text, i)
-        ),
-      )}
-    </Text>
-  );
+  return <Text style={style}>{renderFormatted(text, renderLeaf)}</Text>;
 }
 
 // Short remaining-time label for ephemeral / live-location countdowns.
@@ -4727,7 +4770,9 @@ function BubbleBody({
               style={[styles.replyQuoteText, { color: mine ? 'rgba(255,255,255,0.7)' : colors.textSecondary }]}
               numberOfLines={2}
             >
-              {msg.replyTo.text}
+              {renderFormatted(msg.replyTo.text, (v, k) => (
+                <Text key={k}>{v}</Text>
+              ))}
             </Text>
           </View>
         </View>
@@ -6071,6 +6116,9 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  composerPressable: {
+    flex: 1,
   },
   composerInput: {
     flex: 1,
