@@ -42,7 +42,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
+import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
   addComment,
@@ -145,6 +145,12 @@ export default function StoryViewerScreen() {
   }, [id, visibleStories]);
 
   const story = visibleStories[index];
+  // Whether this story belongs to someone else than the last one shown: then
+  // the picture turns like a cube and its words wait for the turn.
+  const authorKey = story ? (story.authorId ?? story.user) : undefined;
+  const [shown, setShown] = useState({ index, author: authorKey, turned: false });
+  if (shown.index !== index) setShown({ index, author: authorKey, turned: shown.author !== authorKey });
+  const turnedAuthor = shown.turned;
   const isOwnStory = !!story?.isOwn;
   const [replyTo, setReplyTo] = useState<{ id: number; author: string } | null>(null);
   const [viewersOpen, setViewersOpen] = useState(false);
@@ -614,7 +620,7 @@ export default function StoryViewerScreen() {
     <View style={styles.screen}>
       <StatusBar style="light" />
 
-      <SlideSwap index={index}>
+      <SlideSwap index={index} group={story.authorId ?? story.user}>
         {isTextStory || isAudio ? (
           <View style={[styles.textBackdrop, { backgroundColor: isAudio ? '#12141A' : story.accent }]}>
             <View style={styles.textOrbA} />
@@ -761,7 +767,14 @@ export default function StoryViewerScreen() {
 
           {/* box-none so only the poll card takes touches; everything else
               passes through to the tap zones underneath. */}
-          <View style={styles.storyBody} pointerEvents="box-none">
+          {/* Keyed by story so the words and stickers arrive with their own
+              picture instead of landing on the last one while it turns away. */}
+          <Animated.View
+            key={story.id}
+            entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
+            style={styles.storyBody}
+            pointerEvents="box-none"
+          >
 
             {isAudio ? (
               <View style={styles.audioCard} pointerEvents="none">
@@ -819,7 +832,7 @@ export default function StoryViewerScreen() {
                 <Text style={[styles.mentionTagText, { color: colors.text }]}>@{interactive.mention}</Text>
               </View>
             ) : null}
-          </View>
+          </Animated.View>
 
           {reactBurst ? (
             <Animated.View

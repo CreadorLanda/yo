@@ -4,7 +4,8 @@ import { Animated, Dimensions, Easing, StyleSheet, View } from 'react-native';
 
 /** How long a turn between two stories takes. */
 export const SLIDE_SWAP_MS = 340;
-const DURATION = SLIDE_SWAP_MS;
+/** Within one person's stories there is no turn, only a short crossfade. */
+export const SLIDE_FADE_MS = 160;
 const WIDTH = Dimensions.get('window').width;
 
 /**
@@ -28,21 +29,38 @@ const WIDTH = Dimensions.get('window').width;
  * the incoming content is never shown in place for a frame before the turn
  * begins. That stray frame is the flash you cannot quite see but do notice.
  */
-export function SlideSwap({ index, children }: { index: number; children: ReactNode }) {
+export function SlideSwap({
+  index,
+  group,
+  children,
+}: {
+  index: number;
+  /**
+   * Whose content this is. The cube turns only when it changes — from one
+   * person's stories to the next — and stories of the same person cross-fade,
+   * the way Instagram cuts between them. A cube on every story read as the
+   * screen spinning.
+   */
+  group?: string;
+  children: ReactNode;
+}) {
   const anim = useRef(new Animated.Value(1)).current;
   const prevIndex = useRef(index);
   const prevChildren = useRef<ReactNode>(children);
-  const [exiting, setExiting] = useState<{ node: ReactNode; direction: number } | null>(null);
+  const prevGroup = useRef(group);
+  const [exiting, setExiting] = useState<{ node: ReactNode; direction: number; turn: boolean } | null>(null);
 
   useLayoutEffect(() => {
     if (index === prevIndex.current) return;
     const direction = index > prevIndex.current ? 1 : -1;
     prevIndex.current = index;
-    setExiting({ node: prevChildren.current, direction });
+    const turn = group === undefined || group !== prevGroup.current;
+    prevGroup.current = group;
+    setExiting({ node: prevChildren.current, direction, turn });
     anim.setValue(0);
     Animated.timing(anim, {
       toValue: 1,
-      duration: DURATION,
+      duration: turn ? SLIDE_SWAP_MS : SLIDE_FADE_MS,
       // Out-cubic rather than a spring: a turn that overshoots reads as the
       // story bouncing back, and someone tapping quickly through a set would
       // be fighting it.
@@ -51,7 +69,7 @@ export function SlideSwap({ index, children }: { index: number; children: ReactN
     }).start(({ finished }) => {
       if (finished) setExiting(null);
     });
-  }, [index, anim]);
+  }, [index, group, anim]);
 
   // Passive, so it runs after the layout effect above — a switch still reads
   // the previous children; this only refreshes the snapshot for the next one.
@@ -60,6 +78,7 @@ export function SlideSwap({ index, children }: { index: number; children: ReactN
   });
 
   const direction = exiting?.direction ?? 1;
+  const turn = exiting?.turn ?? true;
 
   // Incoming: from a quarter turn away, at the far edge, to square on.
   const enterStyle = {
@@ -112,20 +131,25 @@ export function SlideSwap({ index, children }: { index: number; children: ReactN
   const exitShade = anim.interpolate({ inputRange: [0, 1], outputRange: [0, 0.55] });
   const enterShade = anim.interpolate({ inputRange: [0, 1], outputRange: [0.55, 0] });
 
+  // Same person: the next story fades in over the last one, which stays put.
+  const fadeIn = { opacity: anim };
+
   return (
     <View style={styles.container}>
       {exiting ? (
-        <Animated.View style={[StyleSheet.absoluteFill, exitStyle]} pointerEvents="none">
+        <Animated.View style={[StyleSheet.absoluteFill, turn && exitStyle]} pointerEvents="none">
           {exiting.node}
-          <Animated.View
-            style={[StyleSheet.absoluteFill, styles.shade, { opacity: exitShade }]}
-            pointerEvents="none"
-          />
+          {turn ? (
+            <Animated.View
+              style={[StyleSheet.absoluteFill, styles.shade, { opacity: exitShade }]}
+              pointerEvents="none"
+            />
+          ) : null}
         </Animated.View>
       ) : null}
-      <Animated.View style={[StyleSheet.absoluteFill, enterStyle]}>
+      <Animated.View style={[StyleSheet.absoluteFill, !exiting ? null : turn ? enterStyle : fadeIn]}>
         {children}
-        {exiting ? (
+        {exiting && turn ? (
           <Animated.View
             style={[StyleSheet.absoluteFill, styles.shade, { opacity: enterShade }]}
             pointerEvents="none"
