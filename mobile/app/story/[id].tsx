@@ -839,6 +839,9 @@ export default function StoryViewerScreen() {
                   text={story.caption}
                   usernames={captionMentions}
                   mentionColor="#FFFFFF"
+                  // The caption is already bold and white: underline the
+                  // names so they read as something to tap.
+                  mentionStyle={styles.captionMention}
                   onMentionPress={(u) => {
                     setPaused(true);
                     void openMentionedUser(u);
@@ -1704,6 +1707,7 @@ const styles = StyleSheet.create({
   audioLabel: { ...Typography.bodyStrong, color: '#FFF' },
   audioDuration: { ...Typography.caption, color: 'rgba(255,255,255,0.7)' },
   pollSlot: { width: '100%', maxWidth: 320 },
+  captionMention: { textDecorationLine: 'underline' },
   stickerLayer: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
