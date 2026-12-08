@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -55,6 +55,21 @@ export function ReactionTray({
   const { colors, layout } = useTheme();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const found = useMemo(() => searchEmojiCatalogue(query), [query]);
+
+  // A tray opened again starts on the quick row, not on last time's search.
+  useEffect(() => {
+    if (!visible) {
+      setPickerOpen(false);
+      setQuery('');
+    }
+  }, [visible]);
+
+  const pick = (emoji: string) => {
+    setPickerOpen(false);
+    setQuery('');
+    onSelect(emoji);
+  };
 
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onClose}>
@@ -148,34 +163,50 @@ export function ReactionTray({
             </Pressable>
           ) : null}
         </Animated.View>
-        <Modal transparent visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-          <Pressable style={styles.pickerScrim} onPress={() => setPickerOpen(false)}>
-            <Pressable style={styles.picker} onPress={() => {}}>
-              <SheetGlass color={colors.surfaceElevated} />
-              <Text style={[styles.pickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder={t('reactions.picker_search')}
-                placeholderTextColor={colors.textMuted}
-                style={[styles.pickerSearch, { color: colors.text, borderColor: colors.border }]}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              <ScrollView contentContainerStyle={styles.pickerGrid}>
-                {searchEmojiCatalogue(query).map(({ emoji }) => (
-                  <Pressable
-                    key={emoji}
-                    onPress={() => onSelect(emoji)}
-                    style={styles.pickerCell}
-                  >
-                    <Text style={styles.pickerEmoji}>{emoji}</Text>
-                  </Pressable>
-                ))}
-              </ScrollView>
-            </Pressable>
-          </Pressable>
-        </Modal>
+        {/* Inside the tray's own modal: a second Modal stacked on top of
+            it does not show on Android and can take the app down on iOS. The
+            catalogue has thousands of emoji, so the grid is virtualised. */}
+        {pickerOpen ? (
+          <Animated.View entering={FadeIn.duration(160)} style={StyleSheet.absoluteFill}>
+            <Pressable style={styles.pickerScrim} onPress={() => setPickerOpen(false)} />
+            <KeyboardAvoidingView
+              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              style={styles.pickerWrap}
+              pointerEvents="box-none"
+            >
+              <View style={styles.picker}>
+                <SheetGlass color={colors.surfaceElevated} />
+                <Text style={[styles.pickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={t('reactions.picker_search')}
+                  placeholderTextColor={colors.textMuted}
+                  style={[styles.pickerSearch, { color: colors.text, borderColor: colors.border }]}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <FlatList
+                  data={found}
+                  keyExtractor={(item) => item.emoji}
+                  numColumns={7}
+                  initialNumToRender={56}
+                  maxToRenderPerBatch={56}
+                  windowSize={5}
+                  removeClippedSubviews
+                  keyboardShouldPersistTaps="handled"
+                  columnWrapperStyle={styles.pickerRow}
+                  contentContainerStyle={styles.pickerGrid}
+                  renderItem={({ item }) => (
+                    <Pressable onPress={() => pick(item.emoji)} style={styles.pickerCell}>
+                      <Text style={styles.pickerEmoji}>{item.emoji}</Text>
+                    </Pressable>
+                  )}
+                />
+              </View>
+            </KeyboardAvoidingView>
+          </Animated.View>
+        ) : null}
       </View>
     </Modal>
   );
@@ -270,11 +301,13 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   commentText: { ...Typography.caption, fontWeight: '700', flex: 1 },
-  pickerScrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
-  picker: { maxHeight: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
+  pickerScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.55)' },
+  pickerWrap: { flex: 1, justifyContent: 'flex-end' },
+  picker: { height: '62%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
   pickerTitle: { ...Typography.h3, marginBottom: Spacing.sm },
   pickerSearch: { height: 42, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: Spacing.md, marginBottom: Spacing.md },
-  pickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, paddingBottom: Spacing.xl },
+  pickerGrid: { paddingBottom: Spacing.xl },
+  pickerRow: { justifyContent: 'space-between', marginBottom: Spacing.xs },
   pickerCell: { width: 44, height: 44, borderRadius: Radii.sm, alignItems: 'center', justifyContent: 'center' },
   pickerEmoji: { fontSize: 25 },
 });
