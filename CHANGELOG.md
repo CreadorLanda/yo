@@ -196,6 +196,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Stories
 - Votar numa story com sondagem volta a funcionar: o voto fica guardado e os resultados aparecem logo; um único voto diz "1 voto" (#432)
+- Passar de uma story para a seguinte já não engasga: a próxima é preparada antes de chegar a vez dela (#433)
 
 #### Temas
 - O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs
