@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
+import { storyText, storyTextStyle } from '@/components/story/story-text';
 import { PollCard } from '@/components/story/poll-card';
 import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
@@ -838,7 +839,7 @@ export default function StoryViewerScreen() {
                 <MentionText
                   text={story.caption}
                   usernames={captionMentions}
-                  mentionColor="#FFFFFF"
+                  mentionColor={interactive.textColor ?? '#FFFFFF'}
                   // The caption is already bold and white: underline the
                   // names so they read as something to tap.
                   mentionStyle={styles.captionMention}
@@ -846,7 +847,9 @@ export default function StoryViewerScreen() {
                     setPaused(true);
                     void openMentionedUser(u);
                   }}
-                  style={[styles.caption, isTextStory && styles.textCaption]}
+                  // The composer's own style: a text story keeps its big
+                  // words even with a picture behind them.
+                  style={storyTextStyle(story.kind === 'text' ? 'large' : 'overlay', interactive.textColor)}
                 />
               </View>
             ) : null}
@@ -1688,13 +1691,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   tapZone: { flex: 1 },
-  storyBody: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: 120,
-  },
+  storyBody: storyText.layer,
   audioCard: { alignItems: 'center', gap: Spacing.sm, marginBottom: Spacing.lg },
   audioOrb: {
     width: 88,
@@ -1708,8 +1705,15 @@ const styles = StyleSheet.create({
   audioDuration: { ...Typography.caption, color: 'rgba(255,255,255,0.7)' },
   pollSlot: { width: '100%', maxWidth: 320 },
   captionMention: { textDecorationLine: 'underline' },
+  // The window's height from the top, as the composer measures positions:
+  // this screen runs under the navigation bar, so a full-screen layer is
+  // taller there and centred lower.
   stickerLayer: {
-    ...StyleSheet.absoluteFillObject,
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: STORY_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: Spacing.lg,
@@ -1737,15 +1741,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pollOptText: { ...Typography.bodyStrong, color: '#111827' },
-  caption: {
-    ...Typography.h2,
-    color: '#FFFFFF',
-    textAlign: 'center',
-    textShadowColor: 'rgba(0,0,0,0.4)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 10,
-  },
-  textCaption: { fontSize: 30, lineHeight: 38, fontWeight: '700', letterSpacing: -0.4 },
   burst: { position: 'absolute', alignSelf: 'center', top: '42%' },
   burstEmoji: { fontSize: 72 },
   toast: {

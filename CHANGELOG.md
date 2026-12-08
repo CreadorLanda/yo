@@ -76,6 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Escolher quem vê cada story (#426): *Partilhar só com…* entrega a story apenas às pessoas escolhidas, e *Esconder story de* tira-a a quem escolheres, também nos Momentos. O servidor aplica as duas listas ao feed, à story e aos ficheiros
 - Vários stickers na mesma story (#430): até seis sondagens, perguntas e menções, cada um no seu lugar e com um × para o tirar; os votos contam por sondagem. Apps antigas continuam a ver o primeiro sticker
 - Mencionar pessoas em qualquer story (#431): ao escrever `@` no texto, nas perguntas ou no sticker de menção aparecem sugestões; quem é mencionado e pode ver a story recebe uma notificação, e tocar na menção abre a conversa com essa pessoa
+- Cor do texto nas stories (#447): ao escrever, uma fila de cores no topo muda a cor das letras. O texto e os stickers ficam no mesmo sítio e com o mesmo tamanho no editor e depois de publicados, também numa story de texto com imagem de fundo
 
 #### Denúncias
 - Denunciar uma conversa tem agora o seu próprio ecrã: motivo, nota opcional e, se quiseres, as mensagens que servem de prova. Nada é enviado sem as escolheres e sem um acordo explícito, porque o servidor não lê as conversas; as provas ficam à parte, só a moderação as vê e são apagadas ao fim de 90 dias

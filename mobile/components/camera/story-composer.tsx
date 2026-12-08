@@ -14,12 +14,19 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
+import {
+  DEFAULT_STORY_TEXT_COLOR,
+  STORY_TEXT_COLORS,
+  storyText,
+  storyTextStyle,
+} from '@/components/story/story-text';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
@@ -36,6 +43,7 @@ import {
   pollValidationError,
   type StoryPosition,
   type StoryStickerType,
+  withTextColor,
 } from '@/data/story-composition';
 import { queueStoryPublish } from '@/data/story-store';
 import {
@@ -109,6 +117,7 @@ export function StoryComposer({
 
   const [caption, setCaption] = useState(initialCaption);
   const [accent, setAccent] = useState(ACCENTS[0]);
+  const [textColor, setTextColor] = useState<string>(DEFAULT_STORY_TEXT_COLOR);
   // Who sees it and for how long, chosen on the share step. A moment is kept
   // on the profile for everyone unless the author says otherwise.
   const [share, setShare] = useState<StoryShareOptions>({
@@ -244,7 +253,7 @@ export function StoryComposer({
     const outUri =
       mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
 
-    const bodyCaption = buildInteractiveCaption();
+    const bodyCaption = withTextColor(buildInteractiveCaption(), textColor);
 
     queueStoryPublish({
       kind,
@@ -306,6 +315,58 @@ export function StoryComposer({
         </>
       ) : null}
 
+      {/* The words, centred on the whole screen like the viewer draws them,
+          and lifted over the keyboard while it is up. Under the chrome, so the
+          tools stay on top. */}
+      <KeyboardAvoidingView behavior="padding" style={storyText.layer} pointerEvents="box-none">
+        {isAudio ? (
+          <View style={styles.audioEditCard}>
+            <View style={styles.audioOrb}>
+              <Ionicons name="mic" size={36} color="#FFF" />
+            </View>
+            <Text style={styles.audioReady}>{t('stories.audio_ready', { sec: audioSec })}</Text>
+            <Waveform live />
+          </View>
+        ) : null}
+
+        {(textOnly || activeTool === 'text' || isAudio) && !hasPoll && !hasQuestion ? (
+          <>
+            <TextInput
+              value={caption}
+              onChangeText={setCaption}
+              placeholder={t('stories.caption_placeholder')}
+              placeholderTextColor="rgba(255,255,255,0.45)"
+              multiline
+              maxLength={220}
+              textAlign="center"
+              autoFocus={textOnly || activeTool === 'text'}
+              style={[styles.storyTextInput, storyTextStyle(textOnly ? 'large' : 'overlay', textColor)]}
+            />
+            {/* @ suggests people, on any kind of story (#431). */}
+            <View style={styles.mentionSuggest}>
+              <StoryMentionSuggest text={caption} onChange={setCaption} />
+            </View>
+          </>
+        ) : mediaUri && !textOnly && !hasPoll && !hasQuestion ? (
+          <Pressable onPress={() => setActiveTool('text')} style={styles.captionTapZone}>
+            {caption ? (
+              <Text style={storyTextStyle('overlay', textColor)}>{caption}</Text>
+            ) : (
+              <Text style={styles.overlayCaptionHint}>{t('stories.tap_add_text')}</Text>
+            )}
+          </Pressable>
+        ) : null}
+
+        {isVideo ? (
+          <View style={[styles.videoBadge, { top: insets.top + 64 }]}>
+            <Ionicons name="play" size={14} color="#FFF" />
+            <Text style={styles.videoBadgeText}>
+              {item?.boomerang ? 'Boomerang' : 'Video'}
+            </Text>
+          </View>
+        ) : null}
+      </KeyboardAvoidingView>
+
       <SafeAreaView style={styles.editChrome} edges={['top']} pointerEvents="box-none">
         <View style={styles.topBar}>
           <RoundBtn onPress={onDiscard} icon="close" />
@@ -321,6 +382,23 @@ export function StoryComposer({
             ) : null}
           </View>
         </View>
+
+        {/* The text's colour, while the words are being written. */}
+        {(textOnly || activeTool === 'text') && !hasPoll && !hasQuestion ? (
+          <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
+            {STORY_TEXT_COLORS.map((c) => (
+              <Pressable
+                key={c}
+                onPress={() => setTextColor(c)}
+                hitSlop={6}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: textColor === c }}
+                accessibilityLabel={t('stories.text_color')}
+                style={[styles.colorDot, { backgroundColor: c }, textColor === c && styles.colorDotActive]}
+              />
+            ))}
+          </Animated.View>
+        ) : null}
 
         <View style={[styles.sideRail, { top: insets.top + 72 }]}>
           <SideTool
@@ -366,54 +444,6 @@ export function StoryComposer({
           </View>
         ) : null}
 
-        <View style={styles.editBody} pointerEvents="box-none">
-          {isAudio ? (
-            <View style={styles.audioEditCard}>
-              <View style={styles.audioOrb}>
-                <Ionicons name="mic" size={36} color="#FFF" />
-              </View>
-              <Text style={styles.audioReady}>{t('stories.audio_ready', { sec: audioSec })}</Text>
-              <Waveform live />
-            </View>
-          ) : null}
-
-          {(textOnly || activeTool === 'text' || isAudio) && !hasPoll && !hasQuestion ? (
-            <>
-              <TextInput
-                value={caption}
-                onChangeText={setCaption}
-                placeholder={t('stories.caption_placeholder')}
-                placeholderTextColor="rgba(255,255,255,0.45)"
-                multiline
-                maxLength={220}
-                textAlign="center"
-                autoFocus={textOnly || activeTool === 'text'}
-                style={[styles.storyTextInput, textOnly && styles.storyTextInputLarge]}
-              />
-              {/* @ suggests people, on any kind of story (#431). */}
-              <View style={styles.mentionSuggest}>
-                <StoryMentionSuggest text={caption} onChange={setCaption} />
-              </View>
-            </>
-          ) : mediaUri && !textOnly && !hasPoll && !hasQuestion ? (
-            <Pressable onPress={() => setActiveTool('text')} style={styles.captionTapZone}>
-              {caption ? (
-                <Text style={styles.overlayCaption}>{caption}</Text>
-              ) : (
-                <Text style={styles.overlayCaptionHint}>{t('stories.tap_add_text')}</Text>
-              )}
-            </Pressable>
-          ) : null}
-
-          {isVideo ? (
-            <View style={styles.videoBadge}>
-              <Ionicons name="play" size={14} color="#FFF" />
-              <Text style={styles.videoBadgeText}>
-                {item?.boomerang ? 'Boomerang' : 'Video'}
-              </Text>
-            </View>
-          ) : null}
-        </View>
 
 
         {activeTool === 'music' ? (
@@ -846,6 +876,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   topRightCluster: { flexDirection: 'row', gap: Spacing.sm },
+  colorRow: {
+    flexDirection: 'row',
+    alignSelf: 'center',
+    gap: Spacing.sm,
+    marginTop: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+  },
+  colorDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
+  colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
   sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
   editChrome: { flex: 1 },
   editScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.18)' },
@@ -868,39 +910,15 @@ const styles = StyleSheet.create({
     bottom: H * 0.28,
     right: -40,
   },
-  editBody: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-    paddingBottom: 280,
-  },
   audioEditCard: { alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg },
   audioReady: { ...Typography.bodyStrong, color: '#FFF' },
-  storyTextInput: {
-    width: '100%',
-    fontSize: 28,
-    lineHeight: 36,
-    fontWeight: '700',
-    color: '#FFF',
-    textAlign: 'center',
-  },
-  storyTextInputLarge: { fontSize: 32, lineHeight: 40 },
+  storyTextInput: { width: '100%' },
   captionTapZone: { paddingHorizontal: Spacing.lg },
   mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
   mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },
-  overlayCaption: {
-    ...Typography.h3,
-    color: '#FFF',
-    textAlign: 'center',
-    textShadowColor: 'rgba(0,0,0,0.45)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 8,
-  },
   overlayCaptionHint: { ...Typography.body, color: 'rgba(255,255,255,0.5)', textAlign: 'center' },
   videoBadge: {
     position: 'absolute',
-    top: 8,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,

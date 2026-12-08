@@ -1544,6 +1544,7 @@ export default {
     poll_placeholder: 'What should we choose?',
     challenge_placeholder: 'Drop a photo with this vibe',
     collage_placeholder: 'Build a tiny moment board',
+    text_color: 'Text colour',
     answer_send: 'Send',
     answer_message: '❓ {{question}}\n{{answer}}',
     answer_placeholder: 'Write an answer',

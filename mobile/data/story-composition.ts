@@ -27,6 +27,8 @@ export type ParsedStoryCaption = {
   options?: string[];
   position?: StoryPosition;
   mention?: string;
+  /** The text's colour, `#RRGGBB`; absent means white. */
+  textColor?: string;
 };
 
 /** Keep interactive elements inside the story's safe canvas. */
@@ -125,6 +127,25 @@ export function buildStickersCaption(text: string, stickers: readonly StoryStick
   });
 }
 
+const TEXT_COLOR = /^#[0-9A-Fa-f]{6}$/;
+
+/**
+ * Give the story's words a colour. White is the default and is not written,
+ * so plain text stays plain; anything else turns plain text into `{v:1,text}`,
+ * which every installed app already reads (and draws white).
+ */
+export function withTextColor(caption: string, color: string | undefined): string {
+  if (!color || !TEXT_COLOR.test(color) || color.toUpperCase() === '#FFFFFF') return caption;
+  const raw = caption.trim();
+  if (!raw) return caption;
+  if (!raw.startsWith('{')) return JSON.stringify({ v: 1, text: raw, color });
+  try {
+    return JSON.stringify({ ...(JSON.parse(raw) as object), color });
+  } catch {
+    return caption;
+  }
+}
+
 function readPosition(p: { x?: unknown; y?: unknown } | undefined): StoryPosition | undefined {
   return typeof p?.x === 'number' && typeof p?.y === 'number'
     ? clampStoryPosition({ x: p.x, y: p.y })
@@ -133,7 +154,7 @@ function readPosition(p: { x?: unknown; y?: unknown } | undefined): StoryPositio
 
 /** Reads sticker lists, single-sticker captions and older `{q,a,b}` stories. */
 export function parseStoryCaption(kind: string, caption: string): ParsedStoryCaption {
-  const parsed = parseCaptionFields(kind, caption);
+  const parsed = { ...parseCaptionFields(kind, caption), textColor: readTextColor(caption) };
   if (parsed.stickers) return parsed as ParsedStoryCaption;
   // One sticker, the way stories were written before the list.
   const stickers: StorySticker[] = [];
@@ -144,6 +165,17 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
   }
   if (parsed.mention) stickers.push({ type: 'mention', username: parsed.mention, position: parsed.position });
   return { ...parsed, stickers };
+}
+
+function readTextColor(caption: string): string | undefined {
+  const raw = (caption || '').trim();
+  if (!raw.startsWith('{')) return undefined;
+  try {
+    const color = (JSON.parse(raw) as { color?: unknown }).color;
+    return typeof color === 'string' && TEXT_COLOR.test(color) ? color : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function parseCaptionFields(
