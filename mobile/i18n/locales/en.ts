@@ -1570,6 +1570,7 @@ export default {
     privacy_custom: 'Only share with…',
     privacy_custom_hint: 'Pick the people who get it',
     audience_names_more: '{{names}} and {{count}} more',
+    audience_custom_one: 'Only {{name}}',
     audience_custom_count: 'Only {{count}} people',
     hide_from: 'Hide story from',
     hide_from_hint: "These people won't see it, here or on your profile",

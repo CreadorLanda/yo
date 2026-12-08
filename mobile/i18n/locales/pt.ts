@@ -1570,6 +1570,7 @@ export default {
     privacy_custom: 'Partilhar só com…',
     privacy_custom_hint: 'Escolhe quem o recebe',
     audience_names_more: '{{names}} e mais {{count}}',
+    audience_custom_one: 'Só {{name}}',
     audience_custom_count: 'Só {{count}} pessoas',
     hide_from: 'Ocultar estado de',
     hide_from_hint: 'Estas pessoas não o veem, nem aqui nem no teu perfil',

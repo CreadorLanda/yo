@@ -71,7 +71,11 @@ export function ttlLabel(h: number): string {
 export function shareSummary(o: StoryShareOptions): string {
   const who = AUDIENCES.find((a) => a.id === o.audience) ?? AUDIENCES[0];
   const label =
-    o.audience === 'custom' ? t('stories.audience_custom_count', { count: o.onlyShareWith.length }) : t(who.title);
+    o.audience !== 'custom'
+      ? t(who.title)
+      : o.onlyShareWith.length === 1
+        ? t('stories.audience_custom_one', { name: o.onlyShareWith[0].name || o.onlyShareWith[0].username })
+        : t('stories.audience_custom_count', { count: o.onlyShareWith.length });
   return `${label} · ${ttlLabel(o.ttlHours)}`;
 }
 
