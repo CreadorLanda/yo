@@ -231,6 +231,9 @@ export default function RootLayout() {
                 contentStyle: { backgroundColor: '#050609' },
               }}
             />
+            {/* Live screens render their own top area + close control (#286). */}
+            <Stack.Screen name="live/setup" options={{ headerShown: false }} />
+            <Stack.Screen name="live/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />
