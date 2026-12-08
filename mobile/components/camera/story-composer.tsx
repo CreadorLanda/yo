@@ -408,45 +408,6 @@ export function StoryComposer({
           ) : null}
         </View>
 
-        {activeTool === 'sticker' ? (
-          <Animated.View entering={FadeIn.duration(180)} style={styles.stickerTray}>
-            <StickerChip
-              label={t('stories.poll_mode')}
-              icon="stats-chart"
-              disabled={stickers.length >= MAX_STORY_STICKERS}
-              onPress={() => {
-                addSticker('poll');
-                setActiveTool(null);
-              }}
-            />
-            <StickerChip
-              label={t('stories.question_mode')}
-              icon="help-circle"
-              disabled={stickers.length >= MAX_STORY_STICKERS}
-              onPress={() => {
-                addSticker('question');
-                setActiveTool(null);
-              }}
-            />
-            <StickerChip
-              label={t('stories.mention')}
-              icon="at"
-              disabled={stickers.length >= MAX_STORY_STICKERS}
-              onPress={() => {
-                addSticker('mention');
-                setActiveTool(null);
-              }}
-            />
-            <StickerChip
-              label={t('stories.link')}
-              icon="link"
-              onPress={() => {
-                setCaption((c) => (c ? c : 'https://'));
-                setActiveTool('text');
-              }}
-            />
-          </Animated.View>
-        ) : null}
 
         {activeTool === 'music' ? (
           <Animated.View entering={FadeInDown.duration(200)} style={styles.musicCard}>
@@ -506,6 +467,48 @@ export function StoryComposer({
           maxBottom={stickerMaxBottom}
         />
       ))}
+
+      {/* Over the stickers, so a sticker placed high up never hides the
+          buttons that add the next one. */}
+      {activeTool === 'sticker' ? (
+        <Animated.View entering={FadeIn.duration(180)} style={[styles.stickerTray, { top: insets.top + 120 }]}>
+          <StickerChip
+            label={t('stories.poll_mode')}
+            icon="stats-chart"
+            disabled={stickers.length >= MAX_STORY_STICKERS}
+            onPress={() => {
+              addSticker('poll');
+              setActiveTool(null);
+            }}
+          />
+          <StickerChip
+            label={t('stories.question_mode')}
+            icon="help-circle"
+            disabled={stickers.length >= MAX_STORY_STICKERS}
+            onPress={() => {
+              addSticker('question');
+              setActiveTool(null);
+            }}
+          />
+          <StickerChip
+            label={t('stories.mention')}
+            icon="at"
+            disabled={stickers.length >= MAX_STORY_STICKERS}
+            onPress={() => {
+              addSticker('mention');
+              setActiveTool(null);
+            }}
+          />
+          <StickerChip
+            label={t('stories.link')}
+            icon="link"
+            onPress={() => {
+              setCaption((c) => (c ? c : 'https://'));
+              setActiveTool('text');
+            }}
+          />
+        </Animated.View>
+      ) : null}
 
       {step === 'share' ? (
         <StoryShareStep
@@ -887,7 +890,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
   videoBadgeText: { ...Typography.micro, color: '#FFF', fontWeight: '700' },
-  stickerTray: { position: 'absolute', right: 64, top: 120, gap: Spacing.sm, alignItems: 'flex-end' },
+  stickerTray: { position: 'absolute', right: 64, gap: Spacing.sm, alignItems: 'flex-end' },
   stickerChip: {
     flexDirection: 'row',
     alignItems: 'center',
