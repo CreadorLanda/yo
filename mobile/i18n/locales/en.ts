@@ -1249,6 +1249,13 @@ export default {
     d_off: 'Until I turn it off',
     live_hint: 'The people in this chat see where you are until it ends. You can stop at any time.',
   },
+  formatting: {
+    title: 'Formatting',
+    bold: 'Bold',
+    italic: 'Italic',
+    strikethrough: 'Strikethrough',
+    monospace: 'Monospace',
+  },
   call: {
     you: 'You',
     speaking: 'speaking',
