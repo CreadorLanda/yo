@@ -39,6 +39,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
@@ -880,7 +881,12 @@ export default function StoryViewerScreen() {
         }}
       />
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
+      {/* Rides on top of the keyboard: absolute at the bottom, the reply box
+          was left underneath it on Android. */}
+      <KeyboardStickyView
+        style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}
+        offset={{ closed: 0, opened: Math.max(insets.bottom, Spacing.md) - Spacing.sm }}
+      >
         {isOwnStory ? (
           // Your own story: what it is doing, in one row. Viewers opens the
           // list of who saw it (and what they voted, on a poll).
@@ -1018,7 +1024,7 @@ export default function StoryViewerScreen() {
             </View>
           </>
         )}
-      </View>
+      </KeyboardStickyView>
 
       <ReactionTray
         visible={heartTrayOpen}
