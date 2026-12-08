@@ -60,6 +60,9 @@ import { t } from '@/i18n';
  */
 
 type EditTool = 'text' | 'sticker' | 'draw' | 'music' | 'filter' | null;
+/** Where each new sticker starts, as a fraction of the screen height. */
+const STICKER_SLOTS = [0.3, 0.62, 0.46, 0.22, 0.54, 0.38];
+
 /** A sticker being placed on the story, before it is written into the caption. */
 type DraftSticker = {
   key: string;
@@ -127,8 +130,9 @@ export function StoryComposer({
   const addSticker = (type: StoryStickerType) =>
     setStickers((cur) => {
       if (cur.length >= MAX_STORY_STICKERS) return cur;
-      // Each new one a little lower, so it does not land on the last.
-      const y = Math.min(0.68, (type === 'mention' ? 0.58 : 0.36) + cur.length * 0.08);
+      // Each new one in its own place, far enough apart that a poll card
+      // does not land on the sticker before it.
+      const y = STICKER_SLOTS[cur.length] ?? 0.46;
       return [
         ...cur,
         {
