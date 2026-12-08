@@ -133,6 +133,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Atualizações OTA seguras (#413): só chegam às apps com o mesmo código nativo e saem pelo CI com o endereço do servidor certo, em vez do `.env` local
 - A app deixa de pedir permissões que não usa (#403): desenhar sobre outras apps, reprodução de áudio em segundo plano e acesso às imagens para detetar capturas de ecrã. As builds de release só falam com o servidor por https/wss
 
+#### Live
+- Ecrãs `live/setup` e `live/[id]` sem header: título de rota removido (ex. `live/[id]`, back "(tabs)"); header escondido; controlo de fechar/fim acessível no próprio ecrã; as outras páginas inalteradas (#286)
+
 #### Conversas
 - Removidos o chat local da Dandara, o atalho `@Dandara` e o gerador heurístico de temas enquanto as funcionalidades de IA estão adiadas; conversas e temas personalizados continuam disponíveis (#212; IA futura em #18 e #125)
 - Limpeza do "hangout" (#265): remove-se a rota morta `hangout/[id]` e todas as strings da antiga sala simulada (chaves i18n por usar); a entrada "Abrir hangout" nas informações da conversa passa a "Chamada de voz", sem subtítulo a prometer vídeo ou jogos; as chaves de Live e de jogo movem-se para os seus namespaces (`live.*`, `game.*`, `call.*`)
