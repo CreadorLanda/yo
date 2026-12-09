@@ -40,6 +40,9 @@ type row struct {
 	AllowComments         bool
 	AllowAnonymousReplies bool
 	MomentVisibility      string
+	CloseColor            string
+	CloseName             string
+	CloseEmoji            string
 }
 
 func (r *Repository) Insert(
@@ -115,9 +118,8 @@ func (r *Repository) Insert(
 
 // storyAudience is who may watch a live story; viewer is the placeholder
 // holding the reader's id. Contacts require an active, unblocked direct chat.
-// Close-friends stories fail closed until an explicit close-friends ACL
-// exists; treating every contact as a close friend leaks the most restricted
-// audience.
+// Close-friends stories reach the author's close_friends list as it stands
+// now: someone taken off the list loses the stories already posted.
 func storyAudience(viewer string) string {
 	return `(
 		s.author_id = ` + viewer + `
@@ -130,6 +132,18 @@ func storyAudience(viewer string) string {
 		  AND EXISTS (
 		    SELECT 1 FROM story_audience al
 		    WHERE al.story_id = s.id AND al.user_id = ` + viewer + ` AND al.rule = 'allow'
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM blocks b
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
+		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		  )
+		)
+		OR (
+		  s.visibility = 'close'
+		  AND EXISTS (
+		    SELECT 1 FROM close_friends cf
+		    WHERE cf.owner_id = s.author_id AND cf.friend_id = ` + viewer + `
 		  )
 		  AND NOT EXISTS (
 		    SELECT 1 FROM blocks b
@@ -212,7 +226,16 @@ func storyColumns(viewer string) string {
 		       COALESCE(u.display_name,''), COALESCE(u.username,''), COALESCE(u.avatar_uri,''),
 		       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id),
 		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ` + viewer + `),
-		       COALESCE(s.moment_visibility,'')`
+		       COALESCE(s.moment_visibility,''),
+		       ` + closeLook("color") + `, ` + closeLook("name") + `, ` + closeLook("emoji")
+}
+
+// closeLook is one field of the author's close-friends list look, on a
+// close-friends story only.
+func closeLook(field string) string {
+	return `CASE WHEN s.visibility = 'close' THEN COALESCE(
+		         (SELECT cl.` + field + ` FROM close_friend_lists cl WHERE cl.owner_id = s.author_id), '')
+		       ELSE '' END`
 }
 
 func scanStory(sc pgx.Row) (row, error) {
@@ -223,6 +246,7 @@ func scanStory(sc pgx.Row) (row, error) {
 		&x.AllowComments, &x.AllowAnonymousReplies,
 		&x.AuthorName, &x.AuthorUser, &x.AuthorAvatar, &x.Viewers, &x.IsViewed,
 		&x.MomentVisibility,
+		&x.CloseColor, &x.CloseName, &x.CloseEmoji,
 	)
 	return x, err
 }
@@ -354,10 +378,7 @@ func (r *Repository) SetMoment(ctx context.Context, id, author uuid.UUID, vis Mo
 	return nil
 }
 
-// Feed returns active stories visible to viewer. Contacts require an active,
-// unblocked direct chat. Close-friends stories fail closed until an explicit
-// close-friends ACL exists; treating every contact as a close friend leaks
-// the most restricted audience.
+// Feed returns active stories visible to viewer, by storyAudience.
 func (r *Repository) Feed(ctx context.Context, viewer uuid.UUID) ([]row, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+storyColumns("$1")+`
@@ -650,6 +671,73 @@ func (r *Repository) MyPollVotesFor(ctx context.Context, storyIDs []uuid.UUID, u
 			out[id] = map[int]int{}
 		}
 		out[id][int(sticker)] = int(option)
+	}
+	return out, rows.Err()
+}
+
+// MentionTargets is who, of the named usernames, exists and may see the
+// story: its audience, its lists and blocks all apply. The author is never
+// a target.
+func (r *Repository) MentionTargets(ctx context.Context, storyID uuid.UUID, usernames []string) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT u.id
+		FROM users u
+		JOIN stories s ON s.id = $1
+		WHERE lower(u.username) = ANY($2::text[])
+		  AND u.id <> s.author_id
+		  AND `+storyAudience("u.id")+`
+	`, storyID, usernames)
+	if err != nil {
+		return nil, fmt.Errorf("story mention targets: %w", err)
+	}
+	defer rows.Close()
+	var out []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// AddAnswer stores one answer to a question sticker.
+func (r *Repository) AddAnswer(ctx context.Context, storyID, userID uuid.UUID, sticker int, body string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO story_question_answers (story_id, user_id, sticker, body)
+		VALUES ($1, $2, $3, $4)
+	`, storyID, userID, sticker, body)
+	if err != nil {
+		return fmt.Errorf("add answer: %w", err)
+	}
+	return nil
+}
+
+// Answers lists the answers on a story with who wrote them, newest first.
+func (r *Repository) Answers(ctx context.Context, storyID uuid.UUID) ([]Answer, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT a.id, a.sticker, a.body, a.created_at,
+		       u.id, u.username, COALESCE(u.display_name, ''), COALESCE(u.avatar_uri, '')
+		FROM story_question_answers a
+		JOIN users u ON u.id = a.user_id
+		WHERE a.story_id = $1
+		ORDER BY a.created_at DESC, a.id DESC
+	`, storyID)
+	if err != nil {
+		return nil, fmt.Errorf("answers: %w", err)
+	}
+	defer rows.Close()
+	out := []Answer{}
+	for rows.Next() {
+		var a Answer
+		var sticker int16
+		if err := rows.Scan(&a.ID, &sticker, &a.Body, &a.CreatedAt,
+			&a.UserID, &a.Username, &a.DisplayName, &a.AvatarURI); err != nil {
+			return nil, fmt.Errorf("scan answer: %w", err)
+		}
+		a.Sticker = int(sticker)
+		out = append(out, a)
 	}
 	return out, rows.Err()
 }

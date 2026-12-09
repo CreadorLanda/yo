@@ -15,6 +15,7 @@ export function MentionText({
   mentionColor,
   onMentionPress,
   numberOfLines,
+  mentionStyle,
 }: {
   text: string;
   usernames: string[];
@@ -22,6 +23,8 @@ export function MentionText({
   mentionColor: string;
   onMentionPress?: (username: string) => void;
   numberOfLines?: number;
+  /** On top of the colour: where the text is already bold and white, say. */
+  mentionStyle?: StyleProp<TextStyle>;
 }) {
   const parts = splitMentions(text, usernames);
   if (parts.length === 1 && !parts[0].username) {
@@ -37,7 +40,7 @@ export function MentionText({
         p.username ? (
           <Text
             key={i}
-            style={{ color: mentionColor, fontWeight: '700' }}
+            style={[{ color: mentionColor, fontWeight: '700' }, mentionStyle]}
             onPress={onMentionPress ? () => onMentionPress(p.username!) : undefined}
             suppressHighlighting
           >
