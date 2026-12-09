@@ -67,6 +67,7 @@ func uniqueOthers(author uuid.UUID, in []uuid.UUID, skip map[uuid.UUID]bool) []u
 type Service struct {
 	repo  *Repository
 	chats DirectChatOpener
+	push  Notifier
 }
 
 // DirectChatOpener finds or creates the one-to-one chat between two people.
@@ -91,9 +92,12 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 	}
 	name, user, avatar := x.AuthorName, x.AuthorUser, x.AuthorAvatar
 	authorID := x.AuthorID
+	closeColor, closeName, closeEmoji := x.CloseColor, x.CloseName, x.CloseEmoji
 	if x.IsAnonymous && x.AuthorID != me {
 		name, user, avatar = "Anonymous", "", ""
 		authorID = uuid.Nil
+		// The list's look would name whose list it is.
+		closeColor, closeName, closeEmoji = "", "", ""
 	}
 	return Story{
 		ID:                    x.ID,
@@ -108,6 +112,9 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 		Visibility:            Visibility(x.Visibility),
 		IsAnonymous:           x.IsAnonymous,
 		MomentVisibility:      MomentVisibility(x.MomentVisibility),
+		CloseColor:            closeColor,
+		CloseName:             closeName,
+		CloseEmoji:            closeEmoji,
 		AllowComments:         x.AllowComments,
 		AllowAnonymousReplies: x.AllowAnonymousReplies,
 		DurationSec:           x.DurationSec,
@@ -144,7 +151,10 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	if (kind == KindText || kind == KindPoll || kind == KindQuestion) && caption == "" {
 		return Story{}, ErrEmptyCaption
 	}
-	if kind == KindPoll && !validatePollCaption(caption) {
+	if !validateStickers(caption) {
+		return Story{}, ErrInvalidPoll
+	}
+	if kind == KindPoll && len(pollsOf(kind, caption)) == 0 {
 		return Story{}, ErrInvalidPoll
 	}
 	if (kind == KindImage || kind == KindVideo || kind == KindAudio) && strings.TrimSpace(req.MediaURL) == "" {
@@ -191,12 +201,26 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		return Story{}, ErrAnonMoment
 	}
 
+	// The list's colour is picked the first time it is used, so its stories
+	// have a ring from the start.
+	if vis == VisClose {
+		if err := s.repo.EnsureCloseList(ctx, author, randomCloseColor()); err != nil {
+			return Story{}, err
+		}
+	}
 	id, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
 		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience)
 	if err != nil {
 		return Story{}, err
 	}
-	return s.Get(ctx, id, author)
+	st, err := s.Get(ctx, id, author)
+	if err != nil {
+		return Story{}, err
+	}
+	// After the response is decided, off the request: a slow push must not
+	// hold up publishing, nor fail it.
+	go s.notifyMentions(context.WithoutCancel(ctx), st, caption)
+	return st, nil
 }
 
 // validMoment accepts the known audiences, and empty for "not a moment".
@@ -399,5 +423,21 @@ func (s *Service) Viewers(ctx context.Context, id, user uuid.UUID) ([]Viewer, er
 	if !story.IsOwn {
 		return nil, ErrNotAuthor
 	}
-	return s.repo.Viewers(ctx, id)
+	viewers, err := s.repo.Viewers(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	// PollVote, for clients from before several stickers, is the vote on the
+	// story's first poll.
+	if polls := pollsOf(story.Kind, story.Caption); len(polls) > 0 {
+		for i := range viewers {
+			for _, pv := range viewers[i].PollVotes {
+				if pv.Sticker == polls[0].Index {
+					option := pv.Option
+					viewers[i].PollVote = &option
+				}
+			}
+		}
+	}
+	return viewers, nil
 }

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { mediaFileURL, uploadMedia } from '@/data/api/media';
 import {
@@ -6,6 +7,7 @@ import {
   getStory,
   listStories,
   mapPoll,
+  mapPolls,
   mapStoryDTO,
   reactStory,
   voteStoryPoll,
@@ -34,9 +36,50 @@ let lastError: string | null = null;
 const failedJobs = new Map<string, StoryPublishInput>();
 const listeners = new Set<() => void>();
 
+/**
+ * Take stories off the feed once they expire.
+ *
+ * The feed is fetched once and then only patched, and nothing ever looked at
+ * when a story ends: one posted yesterday stayed on the screen, its photo
+ * already deleted on the server, as a "No longer available" card until the
+ * next pull to refresh. A timer now drops each story at its own expiry, and
+ * the app coming back to the front checks again, since timers stop while it
+ * is in the background.
+ */
+let pruneTimer: ReturnType<typeof setTimeout> | null = null;
+
+function dropExpired(): boolean {
+  const now = Date.now();
+  if (!feed.some((s) => s.expiresAt !== undefined && s.expiresAt <= now)) return false;
+  feed = feed.filter((s) => s.expiresAt === undefined || s.expiresAt > now);
+  return true;
+}
+
+function schedulePrune() {
+  if (pruneTimer) clearTimeout(pruneTimer);
+  pruneTimer = null;
+  const next = feed.reduce<number | null>(
+    (min, s) => (s.expiresAt !== undefined && (min === null || s.expiresAt < min) ? s.expiresAt : min),
+    null,
+  );
+  if (next === null) return;
+  // A timer this long is held back on Android; an hour is enough to notice.
+  const wait = Math.min(Math.max(0, next - Date.now()) + 500, 60 * 60 * 1000);
+  pruneTimer = setTimeout(() => {
+    pruneTimer = null;
+    emit();
+  }, wait);
+}
+
 function emit() {
+  dropExpired();
+  schedulePrune();
   listeners.forEach((l) => l());
 }
+
+AppState.addEventListener('change', (state) => {
+  if (state === 'active' && dropExpired()) emit();
+});
 
 function subscribe(l: () => void) {
   listeners.add(l);
@@ -196,35 +239,50 @@ export async function setStoryReactions(id: string, emojis: string[]): Promise<v
 }
 
 /**
- * Vote on a poll story, or change your vote.
+ * Vote on one poll of a story, or change your vote on it.
  *
  * Moves the bar at once, like a reaction, then settles on the server's counts:
  * other people vote too. A failure puts the old result back.
  */
-export async function voteStoryPollLocal(id: string, option: number): Promise<void> {
+export async function voteStoryPollLocal(id: string, option: number, sticker = 0): Promise<void> {
   const story = getStoryLocal(id);
   if (!story || story.isOwn) return;
-  const previous = story.poll;
-  const counts = [...(previous?.counts ?? [])];
+  const previousPolls = story.polls;
+  const previousPoll = story.poll;
+  const current = (story.polls ?? (story.poll ? [story.poll] : [])).find((p) => p.sticker === sticker);
+  if (current?.myVote === option) return;
+  const counts = [...(current?.counts ?? [])];
   while (counts.length <= option) counts.push(0);
-  let total = previous?.total ?? 0;
-  if (previous?.myVote === option) return;
-  if (previous?.myVote != null && counts[previous.myVote] > 0) {
-    counts[previous.myVote] -= 1;
+  let total = current?.total ?? 0;
+  if (current?.myVote != null && counts[current.myVote] > 0) {
+    counts[current.myVote] -= 1;
   } else {
     total += 1;
   }
   counts[option] += 1;
-  patchStoryLocal(id, { poll: { counts, total, myVote: option } });
+  const next = { sticker, counts, total, myVote: option };
+  const others = (story.polls ?? (story.poll ? [story.poll] : [])).filter((p) => p.sticker !== sticker);
+  const polls = [...others, next].sort((a, b) => a.sticker - b.sticker);
+  patchStoryLocal(id, { polls, poll: polls[0] });
 
   if (!/^[0-9a-f-]{36}$/i.test(id)) return;
   try {
-    const dto = await voteStoryPoll(id, option);
-    patchStoryLocal(id, { poll: dto.poll ? mapPoll(dto.poll) : undefined });
+    const dto = await voteStoryPoll(id, option, sticker);
+    patchStoryLocal(id, { poll: dto.poll ? mapPoll(dto.poll) : undefined, polls: mapPolls(dto) });
   } catch {
-    patchStoryLocal(id, { poll: previous });
+    patchStoryLocal(id, { poll: previousPoll, polls: previousPolls });
     showToast(t('stories.poll_vote_failed'), 'error', 2600);
   }
+}
+
+/**
+ * Your own stories carry your photo as it was when they were fetched. After
+ * a new one is saved they would show the old one until the next refresh.
+ */
+export function setOwnStoriesAvatarLocal(avatarUri: string) {
+  if (!feed.some((s) => s.isOwn && s.avatarUri !== avatarUri)) return;
+  feed = feed.map((s) => (s.isOwn && !s.isAnonymous ? { ...s, avatarUri } : s));
+  emit();
 }
 
 export function removeStoryLocal(id: string) {
