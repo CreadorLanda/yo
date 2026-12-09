@@ -968,6 +968,7 @@ export default function StoryViewerScreen() {
                     story.kind === 'text' ? 'large' : 'overlay',
                     interactive.textColor,
                     interactive.textBg,
+                    interactive.textFont,
                   )}
                 />
               </View>
