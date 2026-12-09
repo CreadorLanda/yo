@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
+import * as Clipboard from 'expo-clipboard';
 import * as Sharing from 'expo-sharing';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 
@@ -10,6 +11,7 @@ import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { CallColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
+import { profileShareUrl, shareSpec, SHARE_TARGETS, type ShareTarget } from '@/data/profile-share';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -19,8 +21,19 @@ type ProfileShareSheetProps = {
   username: string;
   bio: string;
   link: string;
+  /** Public profile URL (/u/<username>); falls back to the handle when empty. */
+  shareUrl?: string | null;
   photoUri?: string;
   onClose: () => void;
+};
+
+const TARGET_ICONS: Record<Exclude<ShareTarget, 'more'>, keyof typeof Ionicons.glyphMap> = {
+  whatsapp: 'logo-whatsapp',
+  messenger: 'chatbubble-ellipses-outline',
+  facebook: 'logo-facebook',
+  instagram: 'logo-instagram',
+  tiktok: 'logo-tiktok',
+  copy: 'link-outline',
 };
 
 export function ProfileShareSheet({
@@ -29,6 +42,7 @@ export function ProfileShareSheet({
   username,
   bio,
   link,
+  shareUrl,
   photoUri,
   onClose,
 }: ProfileShareSheetProps) {
@@ -37,15 +51,43 @@ export function ProfileShareSheet({
   const insets = useSafeAreaInsets();
   const cardRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
-  const message = t('profile.share_message', { link });
+  const url = shareUrl ?? profileShareUrl(username) ?? link;
+  const message = t('profile.share_message', { link: url });
 
-  const share = async () => {
+  const capture = async (size: { width: number; height: number } | null) =>
+    captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile', ...(size ?? {}) });
+
+  const shareImage = async (size: { width: number; height: number } | null) => {
+    const uri = await capture(size);
+    if (!(await Sharing.isAvailableAsync())) throw new Error('share_unavailable');
+    await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png' });
+  };
+
+  const share = async (target: ShareTarget = 'more') => {
     if (sharing) return;
     setSharing(true);
+    const spec = shareSpec(target, url, message);
     try {
-      const uri = await captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile' });
-      if (!(await Sharing.isAvailableAsync())) throw new Error('share_unavailable');
-      await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png' });
+      if (spec.mode === 'copy') {
+        await Clipboard.setStringAsync(url);
+        appAlert(t('profile.share_copied_title'), t('profile.share_copied_body'));
+        return;
+      }
+      if (spec.mode === 'link' && spec.openUrl) {
+        try {
+          await Linking.openURL(spec.openUrl);
+          onClose();
+          return;
+        } catch {
+          // App not installed: fall through to the system sheet below.
+        }
+      }
+      if (spec.mode === 'image') {
+        // Instagram and TikTok take no link from outside: the card goes out as
+        // an image and the link is on the clipboard to paste into the sticker/caption.
+        await Clipboard.setStringAsync(url);
+      }
+      await shareImage(spec.image);
       onClose();
     } catch {
       try {
@@ -104,13 +146,31 @@ export function ProfileShareSheet({
 
               <View style={[styles.linkPill, { backgroundColor: colors.surfaceMuted }]}>
                 <Ionicons name="person-outline" size={15} color={colors.primary} />
-                <Text style={[styles.link, { color: colors.text }]} numberOfLines={1}>{link}</Text>
+                <Text style={[styles.link, { color: colors.text }]} numberOfLines={1}>{url}</Text>
               </View>
             </ViewShot>
           </View>
 
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.targets}>
+            {SHARE_TARGETS.filter((target) => target !== 'more').map((target) => (
+              <Pressable
+                key={target}
+                onPress={() => share(target)}
+                disabled={sharing}
+                accessibilityRole="button"
+                accessibilityLabel={t(`profile.share_target_${target}`)}
+                style={[styles.target, { backgroundColor: colors.surfaceMuted }, sharing && styles.disabled]}
+              >
+                <Ionicons name={TARGET_ICONS[target]} size={22} color={colors.primary} />
+                <Text style={[styles.targetLabel, { color: colors.text }]} numberOfLines={1}>
+                  {t(`profile.share_target_${target}`)}
+                </Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+
           <Pressable
-            onPress={share}
+            onPress={() => share('more')}
             disabled={sharing}
             accessibilityRole="button"
             style={[styles.shareButton, { backgroundColor: colors.primary }, sharing && styles.disabled]}
@@ -162,6 +222,9 @@ const styles = StyleSheet.create({
   bio: { ...Typography.body, textAlign: 'center', marginTop: Spacing.md, lineHeight: 22 },
   linkPill: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, borderRadius: Radii.pill, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, marginTop: 'auto' },
   link: { ...Typography.caption },
+  targets: { gap: Spacing.sm, paddingVertical: Spacing.xs },
+  target: { width: 84, minHeight: 68, borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center', gap: Spacing.xs, paddingHorizontal: Spacing.xs },
+  targetLabel: { ...Typography.caption },
   shareButton: { minHeight: 52, borderRadius: Radii.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm },
   shareLabel: { ...Typography.bodyStrong },
   disabled: { opacity: 0.7 },
