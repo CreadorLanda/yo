@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - As stories com foto deixam de mostrar duas faixas escuras no topo e no fundo: a sombra agora entra em degradê (#457)
 - Texto das stories com fundo (#459): o botão "A" ao lado das cores alterna entre sem fundo, uma pílula sólida na cor do texto e uma pílula escura translúcida
 - Amigos chegados (#460): lista editável (pesquisa, selecionar todos), stories só para essa lista, anel numa cor própria (aleatória por defeito, escolhida pelo autor) e um nome e emoji opcionais que só a lista vê
+- Tocar no selo de amigos chegados numa story (#464): na tua, explica com quem foi partilhada e leva à lista; na de outra pessoa, diz que ela te adicionou e deixa adicioná-la aos teus amigos chegados num toque
 
 #### Denúncias
 - Denunciar uma conversa tem agora o seu próprio ecrã: motivo, nota opcional e, se quiseres, as mensagens que servem de prova. Nada é enviado sem as escolheres e sem um acordo explícito, porque o servidor não lê as conversas; as provas ficam à parte, só a moderação as vê e são apagadas ao fim de 90 dias

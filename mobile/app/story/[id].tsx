@@ -15,6 +15,8 @@ import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
+import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
+import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
@@ -130,6 +132,8 @@ export default function StoryViewerScreen() {
   const [answering, setAnswering] = useState<{ question: string; sticker: number } | null>(null);
   /** Your own story's answers sheet. */
   const [answersOpen, setAnswersOpen] = useState(false);
+  // The close-friends badge's explanation, and (own story) the list editor.
+  const [closeInfo, setCloseInfo] = useState<'badge' | 'list' | null>(null);
   const [answer, setAnswer] = useState('');
   const [reactBurst, setReactBurst] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -862,7 +866,15 @@ export default function StoryViewerScreen() {
               {/* A close-friends story says so, in the list's colour, with
                   the name and emoji its author gave the list. */}
               {story.closeColor ? (
-                <View style={[styles.closeChip, { borderColor: story.closeColor }]}>
+                <Pressable
+                  onPress={() => {
+                    setPaused(true);
+                    setCloseInfo('badge');
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={[styles.closeChip, { borderColor: story.closeColor }]}
+                >
                   {story.closeEmoji ? (
                     <Text style={styles.closeEmoji}>{story.closeEmoji}</Text>
                   ) : (
@@ -871,7 +883,7 @@ export default function StoryViewerScreen() {
                   <Text style={styles.closeLabel} numberOfLines={1}>
                     {story.closeName || t('stories.privacy_close')}
                   </Text>
-                </View>
+                </Pressable>
               ) : null}
             </View>
 
@@ -1061,6 +1073,27 @@ export default function StoryViewerScreen() {
           setPaused(false);
         }}
       />
+
+      {story.closeColor ? (
+        <CloseBadgeSheet
+          visible={closeInfo === 'badge'}
+          story={story}
+          onEditList={() => setCloseInfo('list')}
+          onClose={() => {
+            setCloseInfo(null);
+            setPaused(false);
+          }}
+        />
+      ) : null}
+      {story.isOwn ? (
+        <CloseFriendsSheet
+          visible={closeInfo === 'list'}
+          onClose={() => {
+            setCloseInfo(null);
+            setPaused(false);
+          }}
+        />
+      ) : null}
 
       {story.isOwn ? (
         <AnswersSheet
