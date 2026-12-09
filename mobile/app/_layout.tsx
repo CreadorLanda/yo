@@ -34,8 +34,13 @@ import { bootstrapThemes } from '@/data/theme-store';
 import { warmUpBrowser } from '@/data/browser';
 import { useTheme } from '@/hooks/use-theme';
 
+// The chat list is the anchor, not the welcome screen: a screen opened on its
+// own (a deep link, a cold start from a notification) gets the chat list
+// beneath it, so back goes there, and back on the chat list itself leaves the
+// app. The welcome screen as the anchor sat under a signed-in user's chat list
+// (#300). Signed-out users are sent to onboarding explicitly once boot resolves.
 export const unstable_settings = {
-  anchor: 'onboarding',
+  anchor: '(tabs)',
 };
 
 export default function RootLayout() {

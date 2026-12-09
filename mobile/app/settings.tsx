@@ -10,6 +10,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert, appPrompt, type DialogButton } from '@/data/dialog-store';
+import { leaveToOnboarding } from '@/data/navigation';
 import {
   authEmailRemove,
   authEmailRequest,
@@ -328,7 +329,7 @@ export default function SettingsScreen() {
             await authPhoneChangeConfirm(code);
             await resetAllStores();
             await clearSession();
-            router.replace('/onboarding');
+            leaveToOnboarding();
           };
           if (res.dev_code) {
             await confirm(res.dev_code);
@@ -619,7 +620,7 @@ export default function SettingsScreen() {
                     // leaving its history on the device would outlive it.
                     await resetAllStores();
                     await clearSession();
-                    router.replace('/onboarding');
+                    leaveToOnboarding();
                   })
                   .catch(() => {
                     // Stay put. The account is still there, and so is the
@@ -654,7 +655,7 @@ export default function SettingsScreen() {
             await clearSession();
             // Replace only after teardown, so a new session cannot race a
             // pending reset of this account's local stores.
-            router.replace('/onboarding');
+            leaveToOnboarding();
           })();
         },
       },
