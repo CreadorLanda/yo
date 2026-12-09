@@ -275,6 +275,16 @@ export async function voteStoryPollLocal(id: string, option: number, sticker = 0
   }
 }
 
+/**
+ * Your own stories carry your photo as it was when they were fetched. After
+ * a new one is saved they would show the old one until the next refresh.
+ */
+export function setOwnStoriesAvatarLocal(avatarUri: string) {
+  if (!feed.some((s) => s.isOwn && s.avatarUri !== avatarUri)) return;
+  feed = feed.map((s) => (s.isOwn && !s.isAnonymous ? { ...s, avatarUri } : s));
+  emit();
+}
+
 export function removeStoryLocal(id: string) {
   feed = feed.filter((s) => s.id !== id);
   failedJobs.delete(id);

@@ -486,6 +486,10 @@ export type Story = {
   isAnonymous?: boolean;
   /** Kept on the author's profile as a moment, for this audience. */
   momentVisibility?: import('@/data/api/stories').MomentVisibility;
+  /** A close-friends story: the ring colour, name and emoji of the author's list. */
+  closeColor?: string;
+  closeName?: string;
+  closeEmoji?: string;
   /** RFC 3339, when it was posted. Absent on mock and pending stories. */
   createdAt?: string;
   /** Epoch ms when it goes. Absent on pending stories, which have not started. */

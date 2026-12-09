@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 
+import { Avatar } from '@/components/ui/avatar';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
@@ -15,6 +15,8 @@ import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
+import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
+import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
@@ -130,6 +132,8 @@ export default function StoryViewerScreen() {
   const [answering, setAnswering] = useState<{ question: string; sticker: number } | null>(null);
   /** Your own story's answers sheet. */
   const [answersOpen, setAnswersOpen] = useState(false);
+  // The close-friends badge's explanation, and (own story) the list editor.
+  const [closeInfo, setCloseInfo] = useState<'badge' | 'list' | null>(null);
   const [answer, setAnswer] = useState('');
   const [reactBurst, setReactBurst] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -836,13 +840,18 @@ export default function StoryViewerScreen() {
             <View
               style={[
                 styles.avatarRing,
-                { borderColor: story.isViewed ? 'rgba(255,255,255,0.45)' : story.accent },
+                {
+                  borderColor:
+                    story.closeColor ?? (story.isViewed ? 'rgba(255,255,255,0.45)' : story.accent),
+                },
               ]}
             >
-              <Image
-                source={{ uri: story.isAnonymous ? story.avatarUri : story.avatarUri }}
+              <Avatar
+                uri={story.avatarUri}
+                id={story.authorId}
+                username={story.username}
+                size={27}
                 style={styles.avatar}
-                contentFit="cover"
               />
             </View>
 
@@ -856,6 +865,28 @@ export default function StoryViewerScreen() {
               <Text style={styles.meta} numberOfLines={1}>
                 {story.postedAt}
               </Text>
+              {/* A close-friends story says so, in the list's colour, with
+                  the name and emoji its author gave the list. */}
+              {story.closeColor ? (
+                <Pressable
+                  onPress={() => {
+                    setPaused(true);
+                    setCloseInfo('badge');
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={[styles.closeChip, { borderColor: story.closeColor }]}
+                >
+                  {story.closeEmoji ? (
+                    <Text style={styles.closeEmoji}>{story.closeEmoji}</Text>
+                  ) : (
+                    <Ionicons name="star" size={10} color={story.closeColor} />
+                  )}
+                  <Text style={styles.closeLabel} numberOfLines={1}>
+                    {story.closeName || t('stories.privacy_close')}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {paused && !commentsOpen ? (
@@ -1044,6 +1075,27 @@ export default function StoryViewerScreen() {
           setPaused(false);
         }}
       />
+
+      {story.closeColor ? (
+        <CloseBadgeSheet
+          visible={closeInfo === 'badge'}
+          story={story}
+          onEditList={() => setCloseInfo('list')}
+          onClose={() => {
+            setCloseInfo(null);
+            setPaused(false);
+          }}
+        />
+      ) : null}
+      {story.isOwn ? (
+        <CloseFriendsSheet
+          visible={closeInfo === 'list'}
+          onClose={() => {
+            setCloseInfo(null);
+            setPaused(false);
+          }}
+        />
+      ) : null}
 
       {story.isOwn ? (
         <AnswersSheet
@@ -1566,7 +1618,7 @@ function CommentRow({
 
   return (
     <View style={styles.commentRow}>
-      <Image source={{ uri: comment.avatarUri }} style={styles.commentAvatar} contentFit="cover" />
+      <Avatar uri={comment.avatarUri} username={comment.author} size={36} style={styles.commentAvatar} />
       <View style={styles.commentBody}>
         <Pressable
           onLongPress={() => (numericId != null ? askDelete(numericId, comment.isMine) : undefined)}
@@ -1609,7 +1661,7 @@ function CommentRow({
         />
         {displayedReplies.map((r) => (
           <View key={r.id} style={styles.nestedReply}>
-            <Image source={{ uri: r.avatarUri }} style={styles.nestedAvatar} contentFit="cover" />
+            <Avatar uri={r.avatarUri} username={r.author} size={24} style={styles.nestedAvatar} />
             <Pressable
               onLongPress={() =>
                 /^\d+$/.test(r.id) ? askDelete(Number(r.id), r.isMine) : undefined
@@ -1751,6 +1803,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   meta: { ...Typography.caption, color: 'rgba(255,255,255,0.72)' },
+  closeChip: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    maxWidth: 160,
+  },
+  closeEmoji: { fontSize: 11 },
+  closeLabel: { ...Typography.caption, fontSize: 11, lineHeight: 14, fontWeight: '700', color: '#FFFFFF' },
   pausePill: {
     flexDirection: 'row',
     alignItems: 'center',
