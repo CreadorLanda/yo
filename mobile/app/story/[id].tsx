@@ -950,7 +950,14 @@ export default function StoryViewerScreen() {
               // can be tapped; any other lets taps through to the zones.
               <View
                 pointerEvents={captionMentions.length ? 'auto' : 'none'}
-                style={storyTextBoxStyle(interactive.textColor, interactive.textBg)}>
+              style={[storyTextBoxStyle(interactive.textColor, interactive.textBg), {
+                transform: [
+                  { translateX: ((interactive.textPosition?.x ?? 0.5) - 0.5) * STORY_WIDTH },
+                  { translateY: ((interactive.textPosition?.y ?? 0.5) - 0.5) * STORY_HEIGHT },
+                  { rotate: `${interactive.textRotation ?? 0}deg` },
+                  { scale: interactive.textScale ?? 1 },
+                ],
+              }]}>
                 <MentionText
                   text={story.caption}
                   usernames={captionMentions}
@@ -998,6 +1005,8 @@ export default function StoryViewerScreen() {
                       transform: [
                         { translateX: ((sticker.position?.x ?? 0.5) - 0.5) * STORY_WIDTH },
                         { translateY: ((sticker.position?.y ?? 0.42) - 0.5) * STORY_HEIGHT },
+                        { rotate: `${sticker.rotation ?? 0}deg` },
+                        { scale: sticker.scale ?? 1 },
                       ],
                     },
                   ]}

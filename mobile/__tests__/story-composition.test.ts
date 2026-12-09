@@ -3,6 +3,10 @@ import { expect, test } from 'bun:test';
 import {
   buildMentionCaption,
   buildPollCaption,
+  buildStickersCaption,
+  clampStoryTransform,
+  withTextStyle,
+  withTextTransform,
   clampStoryPosition,
   parseStoryCaption,
   pollValidationError,
@@ -50,6 +54,26 @@ test('separate mention stickers persist their text and bounded position', () => 
     stickers: [{ type: 'mention', username: 'ana', position: { x: 0.18, y: 0.7 } }],
   });
   expect(clampStoryPosition({ x: 0.4, y: 0.6 })).toEqual({ x: 0.4, y: 0.6 });
+});
+
+test('story sticker scale and rotation survive publish caption parsing within limits', () => {
+  const caption = buildStickersCaption('', [
+    { type: 'mention', username: 'ana', position: { x: 0.5, y: 0.4 }, scale: 1.75, rotation: 42 },
+    { type: 'question', question: 'Ask me', position: { x: 0.3, y: 0.6 }, scale: 99, rotation: -240 },
+  ]);
+  expect(parseStoryCaption('text', caption).stickers).toEqual([
+    { type: 'mention', username: 'ana', position: { x: 0.5, y: 0.4 }, scale: 1.75, rotation: 42 },
+    { type: 'question', question: 'Ask me', options: undefined, username: undefined, answer: undefined, position: { x: 0.3, y: 0.6 }, scale: 2.5, rotation: -180 },
+  ]);
+  expect(clampStoryTransform({ scale: -1, rotation: 400 })).toEqual({ scale: 0.5, rotation: 180 });
+});
+
+test('caption text and emoji transforms survive style metadata and reload', () => {
+  const caption = withTextTransform(withTextStyle('Hi 👋', { color: '#FF0000' }), { scale: 1.4, rotation: -28 }, { x: 0.34, y: 0.62 });
+  expect(parseStoryCaption('image', caption)).toMatchObject({
+    displayCaption: 'Hi 👋', textColor: '#FF0000', textScale: 1.4, textRotation: -28,
+    textPosition: { x: 0.34, y: 0.62 },
+  });
 });
 
 test('comments show five at a time without skipping or duplicating rows', () => {
