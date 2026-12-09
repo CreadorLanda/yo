@@ -14,6 +14,10 @@ const (
 	StickerPoll     = "poll"
 	StickerQuestion = "question"
 	StickerMention  = "mention"
+	// StickerAnswer is an answer to a question, shared by the question's
+	// author on a story of their own: the question and the answer, without
+	// who wrote it.
+	StickerAnswer = "answer"
 )
 
 // Sticker is one interactive element placed on a story. The stickers live in
@@ -24,6 +28,7 @@ type Sticker struct {
 	Question string   `json:"q,omitempty"`
 	Options  []string `json:"options,omitempty"`
 	Username string   `json:"username,omitempty"`
+	Answer   string   `json:"answer,omitempty"`
 }
 
 // composedCaption is the caption of a story with a list of stickers
@@ -85,6 +90,9 @@ func validSticker(st Sticker) bool {
 		return strings.TrimSpace(st.Question) != ""
 	case StickerMention:
 		return strings.TrimSpace(strings.TrimPrefix(st.Username, "@")) != ""
+	case StickerAnswer:
+		return strings.TrimSpace(st.Question) != "" && strings.TrimSpace(st.Answer) != "" &&
+			len([]rune(st.Answer)) <= MaxAnswerLen
 	}
 	return false
 }

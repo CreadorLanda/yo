@@ -37,12 +37,19 @@ export default function CameraScreen() {
     forwardText?: string;
     forwardMedia?: string;
     forwardKind?: string;
+    /** An answer to one of your questions, to share as a sticker. */
+    answerQ?: string;
+    answerA?: string;
   }>();
 
   // A forward arrives with its content already chosen, so it starts in the
   // editor. Opening the lens would ask for something the person just handed
   // over.
-  const forwarded = !!(params.forwardMedia || params.forwardText);
+  // Sharing an answer starts there too: the sticker is ready, and a photo
+  // goes behind it from the editor's background button.
+  const sharedAnswer =
+    params.answerA != null ? { question: params.answerQ ?? '', answer: params.answerA } : undefined;
+  const forwarded = !!(params.forwardMedia || params.forwardText || sharedAnswer);
   const [mode, setMode] = useState<CameraMode>(parseCameraMode(params.mode));
   const [tray, setTray] = useState<CapturedItem[]>([]);
   const [composing, setComposing] = useState<Composing | null>(
@@ -139,6 +146,7 @@ export default function CameraScreen() {
               item={composing.item}
               initialFilter={composing.filter}
               initialCaption={composing.caption}
+              initialAnswer={sharedAnswer}
               onDiscard={leaveComposer}
             />
           ) : composing.kind === 'reel' ? (

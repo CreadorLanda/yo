@@ -145,7 +145,16 @@ func TestCanReadUsesCurrentAudience(t *testing.T) {
 		t.Fatal(err)
 	}
 	if allowed, err := repo.CanRead(ctx, closeMedia, stranger); err != nil || allowed {
-		t.Fatalf("close story without ACL = %v, err %v; want denied", allowed, err)
+		t.Fatalf("close story, viewer not on the list = %v, err %v; want denied", allowed, err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO close_friends (owner_id, friend_id) VALUES ($1, $2)`, owner, stranger); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, closeMedia, stranger); err != nil || !allowed {
+		t.Fatalf("close story, viewer on the list = %v, err %v; want allowed", allowed, err)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM close_friends WHERE owner_id = $1`, owner); err != nil {
+		t.Fatal(err)
 	}
 
 	channelMedia := seedAccessMedia(t, ctx, pool, repo, owner)

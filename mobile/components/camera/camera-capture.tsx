@@ -27,9 +27,10 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
 
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { LiveSetupForm } from '@/components/live/live-setup-form';
 import { FilteredCamera, type FilteredCameraHandle } from '@/components/media/filtered-camera';
@@ -451,7 +452,7 @@ export function CameraCapture({
 
       {busy ? <RecordingBar seconds={plan.maxSeconds} /> : null}
 
-      <SafeAreaView style={StyleSheet.absoluteFill} edges={['top']} pointerEvents="box-none">
+      <ScreenSafeArea style={StyleSheet.absoluteFill} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
         <View style={styles.topBar}>
           <RoundBtn onPress={close} icon="close" />
           {busy ? <RecordingClock /> : null}
@@ -471,7 +472,7 @@ export function CameraCapture({
         </View>
 
         {mode === 'story' && !busy ? (
-          <View style={[styles.rail, { top: insets.top + 76 }]}>
+          <View style={[styles.rail, { top: insets.top + Spacing.sm + 76 }]}>
             <SideTool icon="text" label={t('camera.tool_text')} onPress={() => chooseTool('text')} />
             <SideTool
               icon="infinite"
@@ -493,7 +494,7 @@ export function CameraCapture({
             />
           </View>
         ) : null}
-      </SafeAreaView>
+      </ScreenSafeArea>
 
       <KeyboardAvoidingView
         style={styles.bottomWrap}

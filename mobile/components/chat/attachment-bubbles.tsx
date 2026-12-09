@@ -1,8 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
@@ -107,11 +107,7 @@ export function AttachmentBubble({
       <View style={styles.card}>
         <View style={styles.contactRow}>
           {attachment.avatarUri ? (
-            <Image
-              source={{ uri: attachment.avatarUri }}
-              style={[styles.contactAvatar, { backgroundColor: track }]}
-              contentFit="cover"
-            />
+            <Avatar uri={attachment.avatarUri} username={attachment.name} size={46} style={styles.contactAvatar} />
           ) : (
             <View style={[styles.contactAvatar, styles.contactInitial, { backgroundColor: track }]}>
               <Text style={[styles.contactInitialText, { color: tint }]}>{initial}</Text>

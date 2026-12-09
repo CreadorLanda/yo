@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
@@ -7,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert, appPrompt, type DialogButton } from '@/data/dialog-store';
@@ -689,11 +689,7 @@ export default function SettingsScreen() {
           accessibilityRole="button"
           accessibilityLabel={t('profile.title')}
         >
-          <Image
-            source={{ uri: profile.avatarUri }}
-            style={[styles.profileAvatar, { backgroundColor: colors.surfaceMuted }]}
-            contentFit="cover"
-          />
+          <Avatar uri={profile.avatarUri} username={profile.username} size={56} style={styles.profileAvatar} />
           <View style={styles.profileText}>
             <Text style={[styles.profileName, { color: colors.text }]} numberOfLines={1}>
               {profile.name}
