@@ -28,15 +28,6 @@ import { type MessageAttachment } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 
-const GAMES = [
-  { name: 'Xadrez', tagline: 'Clássico de estratégia', icon: 'grid', color: '#6366F1' },
-  { name: 'Dados', tagline: 'Sorte a dois', icon: 'dice', color: '#EC4899' },
-  { name: 'Puzzle', tagline: 'Resolve o desafio', icon: 'extension-puzzle', color: '#F59E0B' },
-  { name: 'Quiz', tagline: 'Testa o que sabes', icon: 'bulb', color: '#0EA5E9' },
-  { name: 'Bowling', tagline: 'Derruba os pinos', icon: 'tennisball', color: '#22C55E' },
-  { name: 'Cartas', tagline: 'Mão a mão', icon: 'albums', color: '#EF4444' },
-] as const;
-
 const TIMES = ['09:00', '12:00', '15:00', '18:00', '21:00'];
 
 const WEEKDAYS: Record<string, string[]> = {
@@ -103,8 +94,6 @@ export function AttachmentComposer({
             <PollSheet key={openId} onClose={onClose} onSend={onSend} />
           ) : shownKind === 'event' ? (
             <EventSheet key={openId} onClose={onClose} onSend={onSend} />
-          ) : shownKind === 'games' ? (
-            <GamesSheet key={openId} onClose={onClose} onSend={onSend} />
           ) : null}
         </KeyboardAvoidingView>
       </View>
@@ -675,51 +664,6 @@ function EventSheet({
   );
 }
 
-// ── Games ─────────────────────────────────────────────────────────────────────
-function GamesSheet({
-  onClose,
-  onSend,
-}: {
-  onClose: () => void;
-  onSend: (a: MessageAttachment) => void;
-}) {
-  const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  return (
-    <SheetShell title={t('chat.game_choose')} onClose={onClose}>
-      <ScrollView
-        style={styles.bodyScroll}
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.gameGrid, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}
-      >
-        {GAMES.map((g) => (
-          <Pressable
-            key={g.name}
-            onPress={() =>
-              onSend({ kind: 'game', name: g.name, tagline: g.tagline, color: g.color, icon: g.icon })
-            }
-            style={({ pressed }) => [
-              styles.gameCard,
-              { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
-              pressed && { opacity: 0.7 },
-            ]}
-          >
-            <View style={[styles.gameCardTile, { backgroundColor: g.color }]}>
-              <Ionicons name={g.icon as keyof typeof Ionicons.glyphMap} size={28} color="#FFFFFF" />
-            </View>
-            <Text style={[styles.gameCardName, { color: colors.text }]} numberOfLines={1}>
-              {g.name}
-            </Text>
-            <Text style={[styles.gameCardTag, { color: colors.textSecondary }]} numberOfLines={1}>
-              {g.tagline}
-            </Text>
-          </Pressable>
-        ))}
-      </ScrollView>
-    </SheetShell>
-  );
-}
-
 function PrimaryButton({
   label,
   enabled,
@@ -923,31 +867,6 @@ const styles = StyleSheet.create({
   },
   locInputField: { flex: 1, ...Typography.body, fontSize: 15, padding: 0 },
 
-  // Games
-  gameGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.md,
-    paddingTop: Spacing.sm,
-  },
-  gameCard: {
-    width: '47%',
-    flexGrow: 1,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    padding: Spacing.md,
-    gap: 4,
-  },
-  gameCardTile: {
-    width: 52,
-    height: 52,
-    borderRadius: Radii.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.xs,
-  },
-  gameCardName: { ...Typography.body, fontSize: 15, fontWeight: '700' },
-  gameCardTag: { ...Typography.caption },
 
   primaryBtn: {
     alignItems: 'center',
