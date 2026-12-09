@@ -10,6 +10,7 @@ import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
+import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
@@ -802,8 +803,7 @@ export default function StoryViewerScreen() {
             {story.kind === 'video' ? (
               <StoryVideo url={story.coverUri} active paused={paused} />
             ) : null}
-            <View style={styles.vignetteTop} />
-            <View style={styles.vignetteBottom} />
+            <StoryVignette />
             {story.kind === 'text' ? <View style={styles.textStoryImageContrast} /> : null}
           </>
         )}
@@ -1669,22 +1669,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   safe: { flex: 1, paddingHorizontal: Spacing.md },
-  vignetteTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '28%',
-    backgroundColor: 'rgba(11,12,16,0.48)',
-  },
-  vignetteBottom: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '42%',
-    backgroundColor: 'rgba(11,12,16,0.58)',
-  },
   textBackdrop: { ...StyleSheet.absoluteFillObject },
   textStoryImageContrast: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.34)' },
   mentionTag: {
