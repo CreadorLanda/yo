@@ -25,9 +25,13 @@ import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
   DEFAULT_STORY_TEXT_COLOR,
+  STORY_TEXT_BGS,
   STORY_TEXT_COLORS,
   storyText,
+  storyTextBoxStyle,
+  storyTextInk,
   storyTextStyle,
+  type StoryTextBg,
 } from '@/components/story/story-text';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -45,7 +49,7 @@ import {
   pollValidationError,
   type StoryPosition,
   type StoryStickerType,
-  withTextColor,
+  withTextStyle,
 } from '@/data/story-composition';
 import { queueStoryPublish } from '@/data/story-store';
 import {
@@ -125,6 +129,10 @@ export function StoryComposer({
   const [caption, setCaption] = useState(initialCaption);
   const [accent, setAccent] = useState(ACCENTS[0]);
   const [textColor, setTextColor] = useState<string>(DEFAULT_STORY_TEXT_COLOR);
+  const [textBg, setTextBg] = useState<StoryTextBg | undefined>(undefined);
+  // The pill only shows once there are words: an empty one around the
+  // placeholder read as a button.
+  const textBox = caption.trim() ? storyTextBoxStyle(textColor, textBg) : undefined;
   // Who sees it and for how long, chosen on the share step. A moment is kept
   // on the profile for everyone unless the author says otherwise.
   const [share, setShare] = useState<StoryShareOptions>({
@@ -277,7 +285,7 @@ export function StoryComposer({
     const outUri =
       mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
 
-    const bodyCaption = withTextColor(buildInteractiveCaption(), textColor);
+    const bodyCaption = withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg });
 
     queueStoryPublish({
       kind,
@@ -364,7 +372,11 @@ export function StoryComposer({
               maxLength={220}
               textAlign="center"
               autoFocus={textOnly || activeTool === 'text'}
-              style={[styles.storyTextInput, storyTextStyle(textOnly ? 'large' : 'overlay', textColor)]}
+              style={[
+                textBox ? styles.storyTextInputBoxed : styles.storyTextInput,
+                storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined),
+                textBox,
+              ]}
             />
             {/* @ suggests people, on any kind of story (#431). */}
             <View style={styles.mentionSuggest}>
@@ -374,7 +386,9 @@ export function StoryComposer({
         ) : mediaUri && !textOnly && !hasPoll && !hasQuestion ? (
           <Pressable onPress={() => setActiveTool('text')} style={styles.captionTapZone}>
             {caption ? (
-              <Text style={storyTextStyle('overlay', textColor)}>{caption}</Text>
+              <View style={textBox}>
+                <Text style={storyTextStyle('overlay', textColor, textBox ? textBg : undefined)}>{caption}</Text>
+              </View>
             ) : (
               <Text style={styles.overlayCaptionHint}>{t('stories.tap_add_text')}</Text>
             )}
@@ -410,6 +424,27 @@ export function StoryComposer({
         {/* The text's colour, while the words are being written. */}
         {(textOnly || activeTool === 'text') && !hasPoll && !hasQuestion ? (
           <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
+            {/* What sits behind the words: nothing, a solid pill, a dark one. */}
+            <Pressable
+              onPress={() =>
+                setTextBg((cur) => STORY_TEXT_BGS[(STORY_TEXT_BGS.indexOf(cur) + 1) % STORY_TEXT_BGS.length])
+              }
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={t('stories.text_background')}
+              style={[
+                styles.textBgToggle,
+                textBg === 'solid' && { backgroundColor: textColor, borderColor: textColor },
+                textBg === 'soft' && styles.textBgToggleSoft,
+              ]}>
+              <Text
+                style={[
+                  styles.textBgToggleLabel,
+                  textBg === 'solid' && { color: storyTextInk(textColor, 'solid') },
+                ]}>
+                A
+              </Text>
+            </Pressable>
             {STORY_TEXT_COLORS.map((c) => (
               <Pressable
                 key={c}
@@ -944,6 +979,19 @@ const styles = StyleSheet.create({
   audioEditCard: { alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg },
   audioReady: { ...Typography.bodyStrong, color: '#FFF' },
   storyTextInput: { width: '100%' },
+  // Sized to the words, so the pill hugs them.
+  storyTextInputBoxed: { alignSelf: 'center', maxWidth: '100%', minWidth: 48 },
+  textBgToggle: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textBgToggleSoft: { backgroundColor: 'rgba(0,0,0,0.6)', borderColor: '#FFF' },
+  textBgToggleLabel: { color: '#FFF', fontSize: 14, fontWeight: '800', lineHeight: 16 },
   captionTapZone: { paddingHorizontal: Spacing.lg },
   mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
   mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },

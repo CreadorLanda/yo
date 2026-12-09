@@ -1545,6 +1545,7 @@ export default {
     challenge_placeholder: 'Drop a photo with this vibe',
     collage_placeholder: 'Build a tiny moment board',
     text_color: 'Text colour',
+    text_background: 'Text background',
     answer_send: 'Send',
     answer_sent: 'Answer sent',
     answer_failed: "Couldn't send your answer",

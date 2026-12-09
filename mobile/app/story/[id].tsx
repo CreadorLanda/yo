@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
-import { storyText, storyTextStyle } from '@/components/story/story-text';
+import { storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
 import { PollCard } from '@/components/story/poll-card';
 import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
@@ -915,11 +915,13 @@ export default function StoryViewerScreen() {
             {story.caption && story.kind !== 'poll' && story.kind !== 'question' ? (
               // A caption that mentions someone takes touches, so the name
               // can be tapped; any other lets taps through to the zones.
-              <View pointerEvents={captionMentions.length ? 'auto' : 'none'}>
+              <View
+                pointerEvents={captionMentions.length ? 'auto' : 'none'}
+                style={storyTextBoxStyle(interactive.textColor, interactive.textBg)}>
                 <MentionText
                   text={story.caption}
                   usernames={captionMentions}
-                  mentionColor={interactive.textColor ?? '#FFFFFF'}
+                  mentionColor={storyTextInk(interactive.textColor, interactive.textBg)}
                   // The caption is already bold and white: underline the
                   // names so they read as something to tap.
                   mentionStyle={styles.captionMention}
@@ -929,7 +931,11 @@ export default function StoryViewerScreen() {
                   }}
                   // The composer's own style: a text story keeps its big
                   // words even with a picture behind them.
-                  style={storyTextStyle(story.kind === 'text' ? 'large' : 'overlay', interactive.textColor)}
+                  style={storyTextStyle(
+                    story.kind === 'text' ? 'large' : 'overlay',
+                    interactive.textColor,
+                    interactive.textBg,
+                  )}
                 />
               </View>
             ) : null}
