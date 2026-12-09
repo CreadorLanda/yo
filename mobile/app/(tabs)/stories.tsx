@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 
+import { Avatar } from '@/components/ui/avatar';
 import { CachedImage } from '@/components/ui/cached-image';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
@@ -109,6 +109,7 @@ export default function StoriesScreen() {
                 <Animated.View entering={FadeInRight.delay(40).duration(380)}>
                   <CreateRailCard
                     avatarUri={profile.avatarUri}
+                    username={profile.username}
                     ownStory={mine[0]}
                   />
                 </Animated.View>
@@ -215,9 +216,11 @@ export default function StoriesScreen() {
 
 function CreateRailCard({
   avatarUri,
+  username,
   ownStory,
 }: {
   avatarUri: string;
+  username: string;
   ownStory?: Story;
 }) {
   const { colors, isDark } = useTheme();
@@ -258,15 +261,7 @@ function CreateRailCard({
     >
       <View style={styles.createRailInner}>
         <View style={styles.createAvatarWrap}>
-          {avatarUri ? (
-            <Image
-              source={{ uri: avatarUri }}
-              style={[styles.createAvatar, { backgroundColor: colors.surfaceMuted }]}
-              contentFit="cover"
-            />
-          ) : (
-            <View style={[styles.createAvatar, { backgroundColor: colors.surfaceMuted }]} />
-          )}
+          <Avatar uri={avatarUri} username={username} size={44} style={styles.createAvatar} />
           <Pressable
             onPress={(e) => {
               e.stopPropagation?.();
@@ -380,11 +375,11 @@ function RailCard({ story }: { story: Story }) {
             style={[
               styles.railRing,
               {
-                borderColor: story.isViewed ? 'rgba(255,255,255,0.35)' : story.accent,
+                borderColor: ringColor(story, 'rgba(255,255,255,0.35)', story.accent),
               },
             ]}
           >
-            <Image source={{ uri: story.avatarUri }} style={styles.railAvatar} contentFit="cover" />
+            <Avatar uri={story.avatarUri} id={story.authorId} username={story.username} size={22} style={styles.railAvatar} />
           </View>
           <Text style={styles.railName} numberOfLines={1}>
             {story.user}
@@ -501,11 +496,11 @@ function PortraitCard({ story, tall }: { story: Story; tall?: boolean }) {
             style={[
               styles.portraitRing,
               {
-                borderColor: story.isViewed ? 'rgba(255,255,255,0.4)' : story.accent,
+                borderColor: ringColor(story, 'rgba(255,255,255,0.4)', story.accent),
               },
             ]}
           >
-            <Image source={{ uri: story.avatarUri }} style={styles.portraitAvatar} contentFit="cover" />
+            <Avatar uri={story.avatarUri} id={story.authorId} username={story.username} size={27} style={styles.portraitAvatar} />
           </View>
           {story.kind === 'video' ? (
             <View style={styles.kindChip}>
@@ -547,6 +542,15 @@ function PortraitCard({ story, tall }: { story: Story; tall?: boolean }) {
   );
 }
 
+/**
+ * A close-friends story keeps its list's colour, seen or not, so the people on
+ * the list can tell it apart; anything else is the story's colour until seen.
+ */
+function ringColor(story: Story, seen: string, fresh: string): string {
+  if (story.closeColor) return story.isViewed ? `${story.closeColor}99` : story.closeColor;
+  return story.isViewed ? seen : fresh;
+}
+
 function isShadow(_bg: string) {
   return '#0B1020';
 }
@@ -566,11 +570,13 @@ function SeenRow({ story }: { story: Story }) {
       accessibilityRole="button"
       accessibilityLabel={t('stories.open_story', { name: story.user })}
     >
-      <View style={[styles.seenRing, { borderColor: colors.border }]}>
-        <Image
-          source={{ uri: story.avatarUri }}
-          style={[styles.seenAvatar, { backgroundColor: colors.surfaceMuted }]}
-          contentFit="cover"
+      <View style={[styles.seenRing, { borderColor: ringColor(story, colors.border, colors.border) }]}>
+        <Avatar
+          uri={story.avatarUri}
+          id={story.authorId}
+          username={story.username}
+          size={36}
+          style={styles.seenAvatar}
         />
       </View>
       <View style={styles.seenText}>

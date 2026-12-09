@@ -1,14 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
+import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { MomentVisibility } from '@/data/api/stories';
+import { refreshCloseFriends, useCloseFriends } from '@/data/close-friends-store';
 import type { StoryVisibility } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -120,8 +122,17 @@ export function StoryShareStep({
   const moment = keepsMoment(options);
   // Which list the people picker is editing, if it is open.
   const [picking, setPicking] = useState<'only' | 'hide' | null>(null);
-  // "Only share with" with nobody on it would share with no one.
-  const canShare = options.audience !== 'custom' || options.onlyShareWith.length > 0;
+  const [editingClose, setEditingClose] = useState(false);
+  const closeFriends = useCloseFriends();
+  useEffect(() => {
+    void refreshCloseFriends();
+  }, []);
+  const closeCount = closeFriends?.friends.length;
+  // "Only share with" or a close-friends list with nobody on it would share
+  // with no one.
+  const canShare =
+    (options.audience !== 'custom' || options.onlyShareWith.length > 0) &&
+    (options.audience !== 'close' || closeCount !== 0);
   const choice = choiceOf(options);
 
   return (
@@ -159,19 +170,38 @@ export function StoryShareStep({
                       // and the audience changes once someone is on the list.
                       if (a.id === 'custom') setPicking('only');
                       else if (a.id === 'except') setPicking('hide');
-                      else set({ audience: a.id, onlyShareWith: [], hideFrom: [] });
+                      else {
+                        set({ audience: a.id, onlyShareWith: [], hideFrom: [] });
+                        // Close friends opens the list when it is already
+                        // chosen, or when there is nobody on it yet.
+                        if (a.id === 'close' && (active || closeCount === 0)) setEditingClose(true);
+                      }
                     }}
                     style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: active }}
                   >
-                    <View style={[styles.rowIcon, active && { backgroundColor: colors.primary }]}>
+                    <View
+                      style={[
+                        styles.rowIcon,
+                        active && {
+                          backgroundColor:
+                            a.id === 'close' && closeFriends ? closeFriends.color : colors.primary,
+                        },
+                      ]}
+                    >
                       <Ionicons name={a.icon} size={17} color={CameraColors.onStage} />
                     </View>
                     <View style={styles.rowText}>
                       <Text style={styles.rowTitle}>{t(a.title)}</Text>
                       <Text style={styles.rowHint} numberOfLines={1}>
-                        {active && people.length > 0 ? namesOf(people) : t(a.hint)}
+                        {active && people.length > 0
+                          ? namesOf(people)
+                          : a.id === 'close' && closeCount != null
+                            ? closeCount === 1
+                              ? t('stories.close_count_one')
+                              : t('stories.close_count', { count: closeCount })
+                            : t(a.hint)}
                       </Text>
                     </View>
                     <Ionicons
@@ -294,6 +324,8 @@ export function StoryShareStep({
           </Pressable>
         </View>
       </ScreenSafeArea>
+
+      <CloseFriendsSheet visible={editingClose} onClose={() => setEditingClose(false)} />
 
       <PeoplePicker
         visible={picking != null}

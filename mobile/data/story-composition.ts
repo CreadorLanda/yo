@@ -35,6 +35,8 @@ export type ParsedStoryCaption = {
   mention?: string;
   /** The text's colour, `#RRGGBB`; absent means white. */
   textColor?: string;
+  /** What sits behind the text; absent means nothing. */
+  textBg?: 'solid' | 'soft';
 };
 
 /** Keep interactive elements inside the story's safe canvas. */
@@ -137,17 +139,27 @@ export function buildStickersCaption(text: string, stickers: readonly StoryStick
 const TEXT_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
 /**
- * Give the story's words a colour. White is the default and is not written,
- * so plain text stays plain; anything else turns plain text into `{v:1,text}`,
- * which every installed app already reads (and draws white).
+ * Give the story's words a colour and a background. White on nothing is the
+ * default and is not written, so plain text stays plain; anything else turns
+ * plain text into `{v:1,text}`, which every installed app already reads (and
+ * draws white, with no background).
  */
-export function withTextColor(caption: string, color: string | undefined): string {
-  if (!color || !TEXT_COLOR.test(color) || color.toUpperCase() === '#FFFFFF') return caption;
+export function withTextStyle(
+  caption: string,
+  style: { color?: string; bg?: 'solid' | 'soft' },
+): string {
+  const color =
+    style.color && TEXT_COLOR.test(style.color) && style.color.toUpperCase() !== '#FFFFFF'
+      ? style.color
+      : undefined;
+  const bg = style.bg === 'solid' || style.bg === 'soft' ? style.bg : undefined;
+  if (!color && !bg) return caption;
   const raw = caption.trim();
   if (!raw) return caption;
-  if (!raw.startsWith('{')) return JSON.stringify({ v: 1, text: raw, color });
+  const extra = { ...(color ? { color } : {}), ...(bg ? { bg } : {}) };
+  if (!raw.startsWith('{')) return JSON.stringify({ v: 1, text: raw, ...extra });
   try {
-    return JSON.stringify({ ...(JSON.parse(raw) as object), color });
+    return JSON.stringify({ ...(JSON.parse(raw) as object), ...extra });
   } catch {
     return caption;
   }
@@ -161,7 +173,11 @@ function readPosition(p: { x?: unknown; y?: unknown } | undefined): StoryPositio
 
 /** Reads sticker lists, single-sticker captions and older `{q,a,b}` stories. */
 export function parseStoryCaption(kind: string, caption: string): ParsedStoryCaption {
-  const parsed = { ...parseCaptionFields(kind, caption), textColor: readTextColor(caption) };
+  const parsed = {
+    ...parseCaptionFields(kind, caption),
+    textColor: readTextColor(caption),
+    textBg: readTextBg(caption),
+  };
   if (parsed.stickers) return parsed as ParsedStoryCaption;
   // One sticker, the way stories were written before the list.
   const stickers: StorySticker[] = [];
@@ -172,6 +188,17 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
   }
   if (parsed.mention) stickers.push({ type: 'mention', username: parsed.mention, position: parsed.position });
   return { ...parsed, stickers };
+}
+
+function readTextBg(caption: string): 'solid' | 'soft' | undefined {
+  const raw = (caption || '').trim();
+  if (!raw.startsWith('{')) return undefined;
+  try {
+    const bg = (JSON.parse(raw) as { bg?: unknown }).bg;
+    return bg === 'solid' || bg === 'soft' ? bg : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 function readTextColor(caption: string): string | undefined {

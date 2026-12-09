@@ -40,6 +40,9 @@ type row struct {
 	AllowComments         bool
 	AllowAnonymousReplies bool
 	MomentVisibility      string
+	CloseColor            string
+	CloseName             string
+	CloseEmoji            string
 }
 
 func (r *Repository) Insert(
@@ -115,9 +118,8 @@ func (r *Repository) Insert(
 
 // storyAudience is who may watch a live story; viewer is the placeholder
 // holding the reader's id. Contacts require an active, unblocked direct chat.
-// Close-friends stories fail closed until an explicit close-friends ACL
-// exists; treating every contact as a close friend leaks the most restricted
-// audience.
+// Close-friends stories reach the author's close_friends list as it stands
+// now: someone taken off the list loses the stories already posted.
 func storyAudience(viewer string) string {
 	return `(
 		s.author_id = ` + viewer + `
@@ -130,6 +132,18 @@ func storyAudience(viewer string) string {
 		  AND EXISTS (
 		    SELECT 1 FROM story_audience al
 		    WHERE al.story_id = s.id AND al.user_id = ` + viewer + ` AND al.rule = 'allow'
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM blocks b
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
+		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		  )
+		)
+		OR (
+		  s.visibility = 'close'
+		  AND EXISTS (
+		    SELECT 1 FROM close_friends cf
+		    WHERE cf.owner_id = s.author_id AND cf.friend_id = ` + viewer + `
 		  )
 		  AND NOT EXISTS (
 		    SELECT 1 FROM blocks b
@@ -212,7 +226,16 @@ func storyColumns(viewer string) string {
 		       COALESCE(u.display_name,''), COALESCE(u.username,''), COALESCE(u.avatar_uri,''),
 		       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id),
 		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ` + viewer + `),
-		       COALESCE(s.moment_visibility,'')`
+		       COALESCE(s.moment_visibility,''),
+		       ` + closeLook("color") + `, ` + closeLook("name") + `, ` + closeLook("emoji")
+}
+
+// closeLook is one field of the author's close-friends list look, on a
+// close-friends story only.
+func closeLook(field string) string {
+	return `CASE WHEN s.visibility = 'close' THEN COALESCE(
+		         (SELECT cl.` + field + ` FROM close_friend_lists cl WHERE cl.owner_id = s.author_id), '')
+		       ELSE '' END`
 }
 
 func scanStory(sc pgx.Row) (row, error) {
@@ -223,6 +246,7 @@ func scanStory(sc pgx.Row) (row, error) {
 		&x.AllowComments, &x.AllowAnonymousReplies,
 		&x.AuthorName, &x.AuthorUser, &x.AuthorAvatar, &x.Viewers, &x.IsViewed,
 		&x.MomentVisibility,
+		&x.CloseColor, &x.CloseName, &x.CloseEmoji,
 	)
 	return x, err
 }
@@ -354,10 +378,7 @@ func (r *Repository) SetMoment(ctx context.Context, id, author uuid.UUID, vis Mo
 	return nil
 }
 
-// Feed returns active stories visible to viewer. Contacts require an active,
-// unblocked direct chat. Close-friends stories fail closed until an explicit
-// close-friends ACL exists; treating every contact as a close friend leaks
-// the most restricted audience.
+// Feed returns active stories visible to viewer, by storyAudience.
 func (r *Repository) Feed(ctx context.Context, viewer uuid.UUID) ([]row, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT `+storyColumns("$1")+`

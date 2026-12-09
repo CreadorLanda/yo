@@ -43,6 +43,8 @@ export function PeoplePicker({
   excludeIds = [],
   multiple = true,
   initialPicked,
+  allowEmpty = false,
+  selectAll = false,
   onClose,
   onConfirm,
 }: {
@@ -53,6 +55,10 @@ export function PeoplePicker({
   multiple?: boolean;
   /** Already chosen when the picker opens, to edit a list rather than start over. */
   initialPicked?: PickablePerson[];
+  /** Confirming nobody is a valid answer: emptying a list being edited. */
+  allowEmpty?: boolean;
+  /** Offer "Select all" over the people listed. */
+  selectAll?: boolean;
   onClose: () => void;
   onConfirm: (people: PickablePerson[]) => void;
 }) {
@@ -149,13 +155,13 @@ export function PeoplePicker({
                 onConfirm(picked);
                 onClose();
               }}
-              disabled={multiple && picked.length === 0}
+              disabled={multiple && !allowEmpty && picked.length === 0}
               hitSlop={10}
             >
               <Text
                 style={[
                   styles.confirm,
-                  { color: !multiple || picked.length > 0 ? colors.primary : colors.textMuted },
+                  { color: !multiple || allowEmpty || picked.length > 0 ? colors.primary : colors.textMuted },
                 ]}
               >
                 {confirmLabel}
@@ -192,10 +198,24 @@ export function PeoplePicker({
               keyExtractor={(p) => p.id}
               keyboardShouldPersistTaps="handled"
               ListHeaderComponent={
-                !query.trim() && list.length > 0 ? (
-                  <Text style={[styles.section, { color: colors.textSecondary }]}>
-                    {t('people.recent')}
-                  </Text>
+                list.length > 0 && (!query.trim() || (multiple && selectAll)) ? (
+                  <View style={styles.sectionRow}>
+                    <Text style={[styles.section, styles.sectionLabel, { color: colors.textSecondary }]}>
+                      {query.trim() ? '' : t('people.recent')}
+                    </Text>
+                    {multiple && selectAll ? (
+                      <Pressable
+                        onPress={() =>
+                          setPicked((prev) => [...prev, ...list.filter((p) => !prev.some((x) => x.id === p.id))])
+                        }
+                        hitSlop={8}
+                        style={[styles.selectAll, { backgroundColor: colors.surfaceMuted }]}
+                        accessibilityRole="button"
+                      >
+                        <Text style={[styles.selectAllText, { color: colors.text }]}>{t('people.select_all')}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 ) : null
               }
               ListEmptyComponent={
@@ -256,6 +276,10 @@ export function PeoplePicker({
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  sectionRow: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: Spacing.lg },
+  sectionLabel: { flex: 1 },
+  selectAll: { paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: Radii.pill, marginBottom: 2 },
+  selectAllText: { ...Typography.caption, fontWeight: '700' },
   flex: { flex: 1 },
   header: {
     flexDirection: 'row',
