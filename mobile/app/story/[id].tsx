@@ -12,6 +12,8 @@ import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
+import { AnswerCard } from '@/components/story/answer-card';
+import { AnswersSheet } from '@/components/story/answers-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
@@ -57,6 +59,8 @@ import {
   setStoryCommentReactions,
   viewStory,
   writeAnon,
+  answerStoryQuestion,
+  type StoryAnswer,
   type StoryCommentDTO,
 } from '@/data/api/stories';
 import {
@@ -122,7 +126,9 @@ export default function StoryViewerScreen() {
   const [paused, setPaused] = useState(false);
   const [reply, setReply] = useState('');
   /** The question sticker being answered, while its answer box is open. */
-  const [answering, setAnswering] = useState<string | null>(null);
+  const [answering, setAnswering] = useState<{ question: string; sticker: number } | null>(null);
+  /** Your own story's answers sheet. */
+  const [answersOpen, setAnswersOpen] = useState(false);
   const [answer, setAnswer] = useState('');
   const [reactBurst, setReactBurst] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -601,15 +607,30 @@ export default function StoryViewerScreen() {
     setPaused(false);
   };
 
-  /** An answer to a question sticker goes to the author privately, with the question it answers. */
+  /**
+   * An answer is kept with the story, where its author reads them all
+   * together and can share one. It used to go out as a private message:
+   * one chat per answer, and nothing at all to someone without keys.
+   */
   const sendAnswer = async () => {
     const text = answer.trim();
-    const question = answering;
-    if (!text || question == null) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const target = answering;
+    if (!text || !target || !story) return;
     closeAnswer();
-    await sendPrivately(t('stories.answer_message', { question, answer: text }));
+    try {
+      await answerStoryQuestion(story.id, target.sticker, text);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setToast(t('stories.answer_sent'));
+    } catch {
+      setToast(t('stories.answer_failed'));
+    }
     setTimeout(() => setToast(null), 1400);
+  };
+
+  /** Put an answer on a new story: the composer opens with it as a sticker. */
+  const shareAnswer = (a: StoryAnswer) => {
+    setAnswersOpen(false);
+    router.push({ pathname: '/camera', params: { answerQ: a.question, answerA: a.body } });
   };
 
   const sendReply = async () => {
@@ -957,19 +978,22 @@ export default function StoryViewerScreen() {
                       <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
                       <Text style={styles.pollQuestion}>{sticker.question}</Text>
                       <Pressable
-                        disabled={!!story.isOwn}
                         onPress={() => {
                           setPaused(true);
-                          setAnswering(sticker.question || story.caption || '');
+                          // On your own story the answers are yours to read.
+                          if (story.isOwn) setAnswersOpen(true);
+                          else setAnswering({ question: sticker.question || story.caption || '', sticker: index });
                         }}
                         accessibilityRole="button"
                         style={[styles.pollOpt, { backgroundColor: '#EEF2FF' }]}
                       >
                         <Text style={[styles.pollOptText, { color: story.accent }]}>
-                          {t('stories.answer_placeholder')}
+                          {story.isOwn ? t('stories.answers_see') : t('stories.answer_placeholder')}
                         </Text>
                       </Pressable>
                     </View>
+                  ) : sticker.type === 'answer' ? (
+                    <AnswerCard question={sticker.question ?? ''} answer={sticker.answer ?? ''} />
                   ) : (
                     <Pressable
                       onPress={() => {
@@ -1015,6 +1039,17 @@ export default function StoryViewerScreen() {
         }}
       />
 
+      {story.isOwn ? (
+        <AnswersSheet
+          visible={answersOpen}
+          storyId={story.id}
+          onShare={shareAnswer}
+          onClose={() => {
+            setAnswersOpen(false);
+            setPaused(false);
+          }}
+        />
+      ) : null}
       <ViewersSheet
         visible={viewersOpen}
         storyId={story.id}
@@ -1186,7 +1221,7 @@ export default function StoryViewerScreen() {
           <Pressable style={styles.answerScrim} onPress={closeAnswer} />
           <View style={[styles.answerCard, { marginBottom: Math.max(insets.bottom, Spacing.lg) }]}>
             <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
-            <Text style={styles.pollQuestion}>{answering}</Text>
+            <Text style={styles.pollQuestion}>{answering?.question}</Text>
             <TextInput
               value={answer}
               onChangeText={setAnswer}

@@ -195,6 +195,40 @@ func (c *Controller) PostVote(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, st)
 }
 
+// PostAnswer answers a question sticker on a story.
+func (c *Controller) PostAnswer(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req AnswerRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if err := c.svc.AnswerQuestion(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req); err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
+// GetAnswers lists the answers to a story's questions, for its author.
+func (c *Controller) GetAnswers(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	list, err := c.svc.Answers(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"answers": list})
+}
+
 func writeErr(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrThreadNotFound),
@@ -212,7 +246,8 @@ func writeErr(ctx *gin.Context, err error) {
 		errors.Is(err, ErrInvalidPoll), errors.Is(err, ErrInvalidMoment), errors.Is(err, ErrAnonMoment),
 		errors.Is(err, ErrNotPoll), errors.Is(err, ErrInvalidOption), errors.Is(err, ErrInvalidAudience),
 		errors.Is(err, ErrInvalidEmoji), errors.Is(err, ErrTooManyReactions),
-		errors.Is(err, ErrCommentsDisabled), errors.Is(err, ErrAnonNotAllowed):
+		errors.Is(err, ErrCommentsDisabled), errors.Is(err, ErrAnonNotAllowed),
+		errors.Is(err, ErrNotQuestion), errors.Is(err, ErrAnswerTooLong):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})

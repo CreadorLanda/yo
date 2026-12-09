@@ -118,6 +118,30 @@ export type StoryViewer = {
  * The reaction each viewer left comes back on the same row: a bare roll
  * call is not what an author opens this for.
  */
+/** One answer to a question sticker, as the story's author reads it. */
+export type StoryAnswer = {
+  id: number;
+  sticker: number;
+  question: string;
+  body: string;
+  user_id: string;
+  username: string;
+  display_name?: string;
+  avatar_uri?: string;
+  created_at: string;
+};
+
+/** Answer a question sticker; it is kept with the story for its author. */
+export function answerStoryQuestion(id: string, sticker: number, body: string) {
+  return api.post<void>(`/api/stories/${id}/answers`, { sticker, body });
+}
+
+/** The answers to a story's questions, newest first. Author only. */
+export async function storyAnswers(id: string): Promise<StoryAnswer[]> {
+  const res = await api.get<{ answers: StoryAnswer[] }>(`/api/stories/${id}/answers`);
+  return res?.answers ?? [];
+}
+
 export function storyViewers(id: string) {
   return api.get<StoryViewer[]>(`/api/stories/${id}/viewers`);
 }

@@ -1,6 +1,10 @@
 export type StoryPosition = { x: number; y: number };
 
-export type StoryStickerType = 'poll' | 'question' | 'mention';
+/**
+ * `answer` is one answer to a question, shared by the question's author on a
+ * story of their own: the question and the answer, never who wrote it.
+ */
+export type StoryStickerType = 'poll' | 'question' | 'mention' | 'answer';
 
 /**
  * One interactive element on a story. A story holds a list of them; a
@@ -12,6 +16,8 @@ export type StorySticker = {
   options?: string[];
   /** For a mention: who, without the @. */
   username?: string;
+  /** For an answer sticker: the answer. `question` holds what it answers. */
+  answer?: string;
   position?: StoryPosition;
 };
 
@@ -114,6 +120,7 @@ export function buildStickersCaption(text: string, stickers: readonly StoryStick
       ...(s.type !== 'mention' ? { q: (s.question ?? '').trim() } : {}),
       ...(s.type === 'poll' ? { options: normalizePollOptions(s.options ?? []) } : {}),
       ...(s.type === 'mention' ? { username: (s.username ?? '').trim().replace(/^@/, '') } : {}),
+      ...(s.type === 'answer' ? { answer: (s.answer ?? '').trim() } : {}),
       position: clampStoryPosition(s.position ?? { x: 0.5, y: 0.4 }),
     })),
     ...(primary
@@ -208,7 +215,7 @@ function parseCaptionFields(
       for (const item of value.stickers as Record<string, unknown>[]) {
         if (!item || typeof item !== 'object') continue;
         const type = item.type;
-        if (type !== 'poll' && type !== 'question' && type !== 'mention') continue;
+        if (type !== 'poll' && type !== 'question' && type !== 'mention' && type !== 'answer') continue;
         stickers.push({
           type,
           question: typeof item.q === 'string' ? item.q : undefined,
@@ -216,6 +223,7 @@ function parseCaptionFields(
             ? item.options.filter((o): o is string => typeof o === 'string')
             : undefined,
           username: typeof item.username === 'string' ? item.username.replace(/^@/, '') : undefined,
+          answer: typeof item.answer === 'string' ? item.answer : undefined,
           position: readPosition(item.position as { x?: unknown; y?: unknown } | undefined),
         });
       }

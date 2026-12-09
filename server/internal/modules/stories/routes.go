@@ -16,6 +16,9 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.GET("/:id/viewers", c.GetViewers)
 	g.POST("/:id/react", c.PostReact)
 	g.POST("/:id/vote", c.PostVote)
+	// Answers to a question sticker; the list is for the author only.
+	g.POST("/:id/answers", c.PostAnswer)
+	g.GET("/:id/answers", c.GetAnswers)
 	g.DELETE("/:id", c.Delete)
 	g.PUT("/:id/moment", c.PutMoment)
 

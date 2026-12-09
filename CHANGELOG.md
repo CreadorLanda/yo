@@ -80,6 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - As stories já não passam todas de uma vez nem acabam num ecrã preto a pedir para adicionar uma story (#449): o visualizador segue a story pelo id, e só o fim da story que está no ecrã passa à seguinte
 - No Android, os botões de cima das stories, da câmara e do ecrã de quem vê já não ficam por baixo da barra de estado (#450)
 - As stories expiradas desaparecem do feed à hora em que acabam, em vez de ficarem como "No longer available" até atualizar (#451)
+- Respostas às perguntas das stories (#455): ficam guardadas com a story, o autor vê-as todas em "Ver respostas" e pode partilhar uma na sua story, com uma foto de fundo; aparece a pergunta e a resposta, sem o nome de quem respondeu
 
 #### Denúncias
 - Denunciar uma conversa tem agora o seu próprio ecrã: motivo, nota opcional e, se quiseres, as mensagens que servem de prova. Nada é enviado sem as escolheres e sem um acordo explícito, porque o servidor não lê as conversas; as provas ficam à parte, só a moderação as vê e são apagadas ao fim de 90 dias

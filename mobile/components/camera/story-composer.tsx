@@ -21,6 +21,7 @@ import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
+import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
   DEFAULT_STORY_TEXT_COLOR,
@@ -80,6 +81,8 @@ type DraftSticker = {
   question: string;
   options: string[];
   username: string;
+  /** An answer sticker's answer; `question` is what it answers. */
+  answer: string;
   position: StoryPosition;
 };
 
@@ -93,6 +96,7 @@ export function StoryComposer({
   item,
   initialCaption = '',
   initialFilter = 'none',
+  initialAnswer,
   onDiscard,
 }: {
   item: CapturedItem | null;
@@ -100,6 +104,8 @@ export function StoryComposer({
   initialCaption?: string;
   /** The filter that was on the viewfinder when the photo was taken. */
   initialFilter?: FilterId;
+  /** An answer to one of your questions, placed as a sticker to share. */
+  initialAnswer?: { question: string; answer: string };
   /** Back to the camera, dropping what was captured. */
   onDiscard: () => void;
 }) {
@@ -135,7 +141,22 @@ export function StoryComposer({
   const [step, setStep] = useState<'edit' | 'share'>('edit');
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
   // Several stickers, of any kinds, each placed on its own.
-  const [stickers, setStickers] = useState<DraftSticker[]>([]);
+  const [stickers, setStickers] = useState<DraftSticker[]>(() =>
+    initialAnswer
+      ? [
+          {
+            key: 'answer-shared',
+            type: 'answer',
+            question: initialAnswer.question,
+            answer: initialAnswer.answer,
+            options: [],
+            username: '',
+            position: { x: 0.5, y: 0.46 },
+          },
+        ]
+      : [],
+  );
+  const hasAnswer = stickers.some((st) => st.type === 'answer');
   const hasPoll = stickers.some((st) => st.type === 'poll');
   const hasQuestion = stickers.some((st) => st.type === 'question');
   const addSticker = (type: StoryStickerType) =>
@@ -152,6 +173,7 @@ export function StoryComposer({
           question: '',
           options: type === 'poll' ? [t('stories.poll_yes'), t('stories.poll_no')] : [],
           username: '',
+          answer: '',
           position: { x: 0.5, y },
         },
       ];
@@ -187,7 +209,7 @@ export function StoryComposer({
       const [only] = stickers;
       if (only.type === 'poll') return buildPollCaption(only.question, only.options, only.position);
       if (only.type === 'question') return buildQuestionCaption(only.question, only.position);
-      return buildMentionCaption(caption, only.username, only.position);
+      if (only.type === 'mention') return buildMentionCaption(caption, only.username, only.position);
     }
     return buildStickersCaption(
       hasPoll || hasQuestion ? '' : caption,
@@ -196,6 +218,7 @@ export function StoryComposer({
         question: st.question,
         options: st.options,
         username: st.username,
+        answer: st.answer,
         position: st.position,
       })),
     );
@@ -230,7 +253,7 @@ export function StoryComposer({
       kind = 'question';
     } else if (textOnly) {
       kind = 'text';
-      if (!caption.trim() && !hasMention) {
+      if (!caption.trim() && !hasMention && !hasAnswer) {
         appAlert(t('stories.sent_notice'), t('stories.creator_need_name') || 'Add a caption');
         return;
       }
@@ -688,6 +711,13 @@ function DraftStickerView({
             <Text style={[styles.answerHint, { color: colors.primary }]}>{t('stories.answer_placeholder')}</Text>
           </View>
         </Animated.View>
+      ) : sticker.type === 'answer' ? (
+        // Shared as it was written: the answer is someone else's words, so
+        // it can be moved and removed but not edited.
+        <Animated.View entering={FadeInDown.springify()} style={styles.answerSticker}>
+          {remove}
+          <AnswerCard question={sticker.question} answer={sticker.answer} />
+        </Animated.View>
       ) : (
         <View>
           <View style={[styles.mentionSticker, { backgroundColor: colors.surface }]}>
@@ -950,6 +980,7 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.sm,
   },
+  answerSticker: { width: 300 },
   questionCard: {
     width: '100%',
     maxWidth: 320,

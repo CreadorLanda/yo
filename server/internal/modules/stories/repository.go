@@ -680,3 +680,43 @@ func (r *Repository) MentionTargets(ctx context.Context, storyID uuid.UUID, user
 	}
 	return out, rows.Err()
 }
+
+// AddAnswer stores one answer to a question sticker.
+func (r *Repository) AddAnswer(ctx context.Context, storyID, userID uuid.UUID, sticker int, body string) error {
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO story_question_answers (story_id, user_id, sticker, body)
+		VALUES ($1, $2, $3, $4)
+	`, storyID, userID, sticker, body)
+	if err != nil {
+		return fmt.Errorf("add answer: %w", err)
+	}
+	return nil
+}
+
+// Answers lists the answers on a story with who wrote them, newest first.
+func (r *Repository) Answers(ctx context.Context, storyID uuid.UUID) ([]Answer, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT a.id, a.sticker, a.body, a.created_at,
+		       u.id, u.username, COALESCE(u.display_name, ''), COALESCE(u.avatar_uri, '')
+		FROM story_question_answers a
+		JOIN users u ON u.id = a.user_id
+		WHERE a.story_id = $1
+		ORDER BY a.created_at DESC, a.id DESC
+	`, storyID)
+	if err != nil {
+		return nil, fmt.Errorf("answers: %w", err)
+	}
+	defer rows.Close()
+	out := []Answer{}
+	for rows.Next() {
+		var a Answer
+		var sticker int16
+		if err := rows.Scan(&a.ID, &sticker, &a.Body, &a.CreatedAt,
+			&a.UserID, &a.Username, &a.DisplayName, &a.AvatarURI); err != nil {
+			return nil, fmt.Errorf("scan answer: %w", err)
+		}
+		a.Sticker = int(sticker)
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
