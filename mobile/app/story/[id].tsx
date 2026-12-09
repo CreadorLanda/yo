@@ -97,7 +97,27 @@ export default function StoryViewerScreen() {
   // Include own stories so "Your frame" opens the real API story.
   const visibleStories = momentsOf ? momentState.moments : allStories;
 
-  const [index, setIndex] = useState(0);
+  /**
+   * The story on screen, by id, and how many steps the viewer has taken.
+   *
+   * This was a bare index into the feed. The feed is a list that gets
+   * replaced — a refresh, a story fetched for a deep link put in front, one
+   * expiring — and the index stayed put while the stories under it moved: the
+   * viewer jumped to someone else, or pointed past the end and showed the
+   * empty "add a story" screen. Following the id keeps it on the story the
+   * person is watching whatever happens to the list around it.
+   *
+   * `step` only moves when the viewer moves, so the turn between stories
+   * does not play because the list shifted under one that stayed.
+   */
+  const [at, setAt] = useState<{ id: string | null; step: number }>({ id: null, step: 0 });
+  const lastIndex = useRef(0);
+  const found = at.id ? visibleStories.findIndex((item) => item.id === at.id) : -1;
+  // A story that has left the list (deleted, expired) hands over to the one
+  // now in its place.
+  const index =
+    found >= 0 ? found : Math.max(0, Math.min(lastIndex.current, visibleStories.length - 1));
+  lastIndex.current = index;
   const [paused, setPaused] = useState(false);
   const [reply, setReply] = useState('');
   /** The question sticker being answered, while its answer box is open. */
@@ -149,19 +169,30 @@ export default function StoryViewerScreen() {
   useEffect(() => {
     if (!id || visibleStories.length === 0) return;
     if (positionedFor.current === id) return;
-    const found = visibleStories.findIndex((item) => item.id === id);
-    if (found >= 0) {
+    if (visibleStories.some((item) => item.id === id)) {
       positionedFor.current = id;
-      setIndex(found);
+      setAt((prev) => ({ id, step: prev.step }));
     }
   }, [id, visibleStories]);
 
   const story = visibleStories[index];
+  // Anchor on whatever is showing once the story it followed is gone, so the
+  // next change to the list is followed from here.
+  const storyIdNow = story?.id;
+  useEffect(() => {
+    if (at.id && storyIdNow && storyIdNow !== at.id && found < 0) {
+      setAt((prev) => ({ id: storyIdNow, step: prev.step }));
+    }
+  }, [at.id, storyIdNow, found]);
+  // Nothing left to watch: close instead of showing an empty screen.
+  useEffect(() => {
+    if (!hydrating && visibleStories.length === 0) router.back();
+  }, [hydrating, visibleStories.length]);
   // Whether this story belongs to someone else than the last one shown: then
   // the picture turns like a cube and its words wait for the turn.
   const authorKey = story ? (story.authorId ?? story.user) : undefined;
-  const [shown, setShown] = useState({ index, author: authorKey, turned: false });
-  if (shown.index !== index) setShown({ index, author: authorKey, turned: shown.author !== authorKey });
+  const [shown, setShown] = useState({ step: at.step, author: authorKey, turned: false });
+  if (shown.step !== at.step) setShown({ step: at.step, author: authorKey, turned: shown.author !== authorKey });
   const turnedAuthor = shown.turned;
   const isOwnStory = !!story?.isOwn;
   const [replyTo, setReplyTo] = useState<{ id: number; author: string } | null>(null);
@@ -406,19 +437,30 @@ export default function StoryViewerScreen() {
     appAlert(story.isAnonymous ? t('stories.anonymous_author') : story.user, about, actions);
   };
 
+  // Moving names the story to go to, not "one more than now": the end of a
+  // story could fire twice before the screen caught up, and each "+1" took
+  // the viewer one further, past the end of the list.
+  const closing = useRef(false);
+  const close = useCallback(() => {
+    if (closing.current) return;
+    closing.current = true;
+    router.back();
+  }, []);
   const goPrev = useCallback(() => {
     setReply('');
     setCommentsOpen(false);
-    if (index > 0) setIndex((i) => i - 1);
-    else router.back();
-  }, [index]);
+    const prev = visibleStories[index - 1];
+    if (prev) setAt((cur) => (cur.id === prev.id ? cur : { id: prev.id, step: cur.step - 1 }));
+    else close();
+  }, [index, visibleStories, close]);
 
   const goNext = useCallback(() => {
     setReply('');
     setCommentsOpen(false);
-    if (index < visibleStories.length - 1) setIndex((i) => i + 1);
-    else router.back();
-  }, [index, visibleStories.length]);
+    const next = visibleStories[index + 1];
+    if (next) setAt((cur) => (cur.id === next.id ? cur : { id: next.id, step: cur.step + 1 }));
+    else close();
+  }, [index, visibleStories, close]);
 
   // Read out the three fields the countdown depends on.
   //
@@ -433,26 +475,39 @@ export default function StoryViewerScreen() {
   // same story coming back from a pause carries on from where it stopped,
   // instead of making the viewer sit through it again.
   const timedFor = useRef<string | undefined>(undefined);
+  // The end of a story only moves on from that story. A countdown finishing
+  // as the viewer is already on the next one must not skip that one too.
+  const goNextRef = useRef(goNext);
+  goNextRef.current = goNext;
+  const storyIdRef = useRef(storyId);
+  storyIdRef.current = storyId;
+  const finishStory = useCallback((finishedId: string) => {
+    if (finishedId === storyIdRef.current) goNextRef.current();
+  }, []);
   useEffect(() => {
     if (!storyId || paused) {
       cancelAnimation(progress);
       return;
     }
-    if (timedFor.current !== storyId) {
-      timedFor.current = storyId;
-      progress.value = 0;
-    }
     const durationMs = Math.max(4, storyDuration ?? 0) * 1000;
-    const left = Math.max(0, 1 - progress.value);
+    // A new story runs its whole length. Reading the bar back from here is
+    // a read across threads: right after the last story ended it could
+    // still say "full", and the new one was over before it was drawn — the
+    // whole set then flashed past in a second.
+    const fresh = timedFor.current !== storyId;
+    timedFor.current = storyId;
+    if (fresh) progress.value = 0;
+    const left = fresh ? 1 : Math.min(1, Math.max(0.05, 1 - progress.value));
+    const id = storyId;
     progress.value = withTiming(
       1,
       { duration: durationMs * left, easing: Easing.linear },
       (finished) => {
-        if (finished) runOnJS(goNext)();
+        if (finished) runOnJS(finishStory)(id);
       },
     );
     return () => cancelAnimation(progress);
-  }, [storyId, storyDuration, paused, progress, goNext]);
+  }, [storyId, storyDuration, paused, progress, finishStory]);
 
   const longPress = Gesture.LongPress()
     .minDuration(160)
@@ -697,7 +752,7 @@ export default function StoryViewerScreen() {
     <View style={styles.screen}>
       <StatusBar style="light" />
 
-      <SlideSwap index={index} group={story.authorId ?? story.user}>
+      <SlideSwap index={at.step} group={story.authorId ?? story.user}>
         {isTextStory || isAudio ? (
           <View style={[styles.textBackdrop, { backgroundColor: isAudio ? '#12141A' : story.accent }]}>
             <View style={styles.textOrbA} />
