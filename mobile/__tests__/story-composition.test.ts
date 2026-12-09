@@ -5,6 +5,8 @@ import {
   buildPollCaption,
   buildStickersCaption,
   clampStoryTransform,
+  gestureRotationToDegrees,
+  storyRotationToRadians,
   withTextStyle,
   withTextTransform,
   clampStoryPosition,
@@ -74,6 +76,14 @@ test('caption text and emoji transforms survive style metadata and reload', () =
     displayCaption: 'Hi 👋', textColor: '#FF0000', textScale: 1.4, textRotation: -28,
     textPosition: { x: 0.34, y: 0.62 },
   });
+});
+
+test('persisted rotation stays in degrees across another gesture', () => {
+  const persistedDegrees = 90;
+  const gestureRadians = storyRotationToRadians(persistedDegrees);
+  expect(gestureRadians).toBeCloseTo(Math.PI / 2);
+  expect(gestureRotationToDegrees(gestureRadians + Math.PI / 18)).toBeCloseTo(100);
+  expect(gestureRotationToDegrees(storyRotationToRadians(-175) - Math.PI / 9)).toBe(-180);
 });
 
 test('comments show five at a time without skipping or duplicating rows', () => {

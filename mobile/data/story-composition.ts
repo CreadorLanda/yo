@@ -5,9 +5,18 @@ export type StoryPosition = { x: number; y: number };
 export type StoryTransform = { scale: number; rotation: number };
 export const DEFAULT_STORY_TRANSFORM: StoryTransform = { scale: 1, rotation: 0 };
 export function clampStoryTransform(value: Partial<StoryTransform> = {}): StoryTransform {
+  'worklet';
   const scale = Number.isFinite(value.scale) ? value.scale! : 1;
   const rotation = Number.isFinite(value.rotation) ? value.rotation! : 0;
   return { scale: Math.min(2.5, Math.max(0.5, scale)), rotation: Math.max(-180, Math.min(180, rotation)) };
+}
+export function storyRotationToRadians(rotationDegrees: number): number {
+  'worklet';
+  return clampStoryTransform({ rotation: rotationDegrees }).rotation * Math.PI / 180;
+}
+export function gestureRotationToDegrees(rotationRadians: number): number {
+  'worklet';
+  return clampStoryTransform({ rotation: rotationRadians * 180 / Math.PI }).rotation;
 }
 
 /**

@@ -60,15 +60,18 @@ import {
   buildPollCaption,
   buildQuestionCaption,
   buildStickersCaption,
+  gestureRotationToDegrees,
   MAX_STORY_STICKERS,
   pollValidationError,
   type StoryPosition,
   type StoryStickerType,
+  storyRotationToRadians,
   withTextStyle,
   withTextTransform,
 } from '@/data/story-composition';
 import { saveStoryDraft } from '@/data/story-drafts';
 import { queueStoryPublish, type StoryPublishInput } from '@/data/story-store';
+import { fitStoryOverlay } from '@/data/story-overlay-geometry';
 import {
   audienceIcon,
   keepsMoment,
@@ -1009,55 +1012,62 @@ function DraggableStoryElement({
   children: ReactNode;
 }) {
   const [height, setHeight] = useState(0);
-  // `position` is the sticker's centre, as a fraction of the screen — the
-  // same reference the viewer places it by. Internally the drag works on the
-  // top edge, which is what the bounds are about.
-  const maxTop = Math.max(minY, maxBottom - height);
-  const initialTop = Math.min(maxTop, Math.max(minY, position.y * H - height / 2));
+  // `position` is the sticker's visual center as a screen fraction, matching
+  // the viewer. Bounds are calculated from the measured, rotated rectangle.
+  const width = Math.min(320, W - 32);
   const x = useSharedValue(position.x * W);
-  const y = useSharedValue(initialTop);
+  const y = useSharedValue(position.y * H);
   // Seeded from plain numbers: reading `.value` during render is what
   // Reanimated's strict mode warns about.
   const startX = useSharedValue(position.x * W);
-  const startY = useSharedValue(initialTop);
+  const startY = useSharedValue(position.y * H);
   const scaleValue = useSharedValue(scale);
-  const rotationValue = useSharedValue(rotation);
+  // Persisted transforms use degrees; native rotation gestures use radians.
+  const rotationValue = useSharedValue(storyRotationToRadians(rotation));
   const startScale = useSharedValue(scale);
-  const startRotation = useSharedValue(rotation);
+  const startRotation = useSharedValue(storyRotationToRadians(rotation));
 
   // Re-clamp when the sticker or the panel below it changes size, so a
   // sticker that grows (a third poll option) never slides under the panel.
   useEffect(() => {
-    const top = Math.min(maxTop, Math.max(minY, position.y * H - height / 2));
-    x.value = position.x * W;
-    y.value = top;
-    const centre = (top + height / 2) / H;
-    if (height > 0 && Math.abs(centre - position.y) * H > 0.5) {
-      onPositionChange({ x: position.x, y: centre });
+    const fitted = fitStoryOverlay(position.x * W, position.y * H, width, height, { scale, rotation }, {
+      left: 16, top: minY, right: W - 16, bottom: maxBottom,
+    });
+    x.value = fitted.centerX;
+    y.value = fitted.centerY;
+    if (height > 0 && (Math.abs(fitted.centerX / W - position.x) > 0.002 || Math.abs(fitted.centerY / H - position.y) > 0.002 || fitted.transform.scale !== scale)) {
+      onPositionChange({ x: fitted.centerX / W, y: fitted.centerY / H });
+      if (fitted.transform.scale !== scale) onTransformChange(fitted.transform);
     }
-  }, [position.x, position.y, minY, maxTop, height, onPositionChange, x, y]);
-  useEffect(() => { scaleValue.value = scale; rotationValue.value = rotation; }, [scale, rotation, scaleValue, rotationValue]);
-
-  const half = height / 2;
+  }, [position.x, position.y, minY, maxBottom, height, scale, rotation, width, onPositionChange, onTransformChange, x, y]);
+  useEffect(() => { scaleValue.value = scale; rotationValue.value = storyRotationToRadians(rotation); }, [scale, rotation, scaleValue, rotationValue]);
+  const fit = (centerX: number, centerY: number, nextScale: number, rotationRadians: number) => {
+    'worklet';
+    return fitStoryOverlay(centerX, centerY, width, height, { scale: nextScale, rotation: gestureRotationToDegrees(rotationRadians) }, {
+      left: 16, top: minY, right: W - 16, bottom: maxBottom,
+    });
+  };
   const drag = Gesture.Pan()
     .onBegin(() => {
       startX.value = x.value;
       startY.value = y.value;
     })
     .onUpdate((event) => {
-      const edge = Math.min(W / 2, 160 * scaleValue.value);
-      x.value = Math.min(W - edge, Math.max(edge, startX.value + event.translationX));
-      y.value = Math.min(maxTop, Math.max(minY, startY.value + event.translationY));
+      const fitted = fit(startX.value + event.translationX, startY.value + event.translationY, scaleValue.value, rotationValue.value);
+      x.value = fitted.centerX;
+      y.value = fitted.centerY;
     })
     .onEnd(() => {
-      runOnJS(onPositionChange)({ x: x.value / W, y: (y.value + half) / H });
+      runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H });
     });
   const pinch = Gesture.Pinch().onBegin(() => { startScale.value = scaleValue.value; }).onUpdate((e) => {
-    scaleValue.value = Math.min(2.5, Math.max(0.5, startScale.value * e.scale));
-  }).onEnd(() => runOnJS(onTransformChange)({ scale: scaleValue.value, rotation: rotationValue.value * 180 / Math.PI }));
+    const fitted = fit(x.value, y.value, startScale.value * e.scale, rotationValue.value);
+    scaleValue.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY;
+  }).onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scaleValue.value, rotation: gestureRotationToDegrees(rotationValue.value) }); });
   const twist = Gesture.Rotation().onBegin(() => { startRotation.value = rotationValue.value; }).onUpdate((e) => {
-    rotationValue.value = Math.max(-Math.PI, Math.min(Math.PI, startRotation.value + e.rotation));
-  }).onEnd(() => runOnJS(onTransformChange)({ scale: scaleValue.value, rotation: rotationValue.value * 180 / Math.PI }));
+    const fitted = fit(x.value, y.value, scaleValue.value, startRotation.value + e.rotation);
+    rotationValue.value = storyRotationToRadians(fitted.transform.rotation); scaleValue.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY;
+  }).onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scaleValue.value, rotation: gestureRotationToDegrees(rotationValue.value) }); });
   const gestures = Gesture.Simultaneous(drag, pinch, twist);
 
   const animatedPosition = useAnimatedStyle(() => ({
@@ -1089,29 +1099,43 @@ function StoryOverlayGesture({
   onTransformChange: (transform: { scale: number; rotation: number }) => void;
   children: ReactNode;
 }) {
+  const [size, setSize] = useState({ width: Math.min(320, W - 32), height: 64 });
   const x = useSharedValue(position.x * W);
   const y = useSharedValue(position.y * H);
   const startX = useSharedValue(x.value);
   const startY = useSharedValue(y.value);
   const scale = useSharedValue(transform.scale);
-  const rotation = useSharedValue(transform.rotation * Math.PI / 180);
+  const rotation = useSharedValue(storyRotationToRadians(transform.rotation));
   const startScale = useSharedValue(transform.scale);
-  const startRotation = useSharedValue(transform.rotation * Math.PI / 180);
-  useEffect(() => { x.value = position.x * W; y.value = position.y * H; }, [position.x, position.y, x, y]);
-  useEffect(() => { scale.value = transform.scale; rotation.value = transform.rotation * Math.PI / 180; }, [transform.scale, transform.rotation, scale, rotation]);
+  const startRotation = useSharedValue(storyRotationToRadians(transform.rotation));
+  const fit = useCallback((centerX: number, centerY: number, nextScale: number, rotationRadians: number) => {
+    'worklet';
+    return fitStoryOverlay(centerX, centerY, size.width, size.height, { scale: nextScale, rotation: gestureRotationToDegrees(rotationRadians) }, {
+      left: 16, top: 32, right: W - 16, bottom: H - 140,
+    });
+  }, [size]);
+  useEffect(() => {
+    const fitted = fit(position.x * W, position.y * H, transform.scale, storyRotationToRadians(transform.rotation));
+    x.value = fitted.centerX; y.value = fitted.centerY;
+    if (Math.abs(fitted.centerX / W - position.x) > 0.002 || Math.abs(fitted.centerY / H - position.y) > 0.002) {
+      onPositionChange({ x: fitted.centerX / W, y: fitted.centerY / H });
+    }
+    if (Math.abs(fitted.transform.scale - transform.scale) > 0.001) onTransformChange(fitted.transform);
+  }, [position.x, position.y, transform.scale, transform.rotation, size, x, y, fit, onPositionChange, onTransformChange]);
+  useEffect(() => { scale.value = transform.scale; rotation.value = storyRotationToRadians(transform.rotation); }, [transform.scale, transform.rotation, scale, rotation]);
   const pan = Gesture.Pan().activateAfterLongPress(280).onBegin(() => { startX.value = x.value; startY.value = y.value; })
-    .onUpdate((e) => { x.value = Math.min(W * 0.82, Math.max(W * 0.18, startX.value + e.translationX)); y.value = Math.min(H * 0.78, Math.max(H * 0.2, startY.value + e.translationY)); })
+    .onUpdate((e) => { const fitted = fit(startX.value + e.translationX, startY.value + e.translationY, scale.value, rotation.value); x.value = fitted.centerX; y.value = fitted.centerY; })
     .onEnd(() => runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }));
-  const pinch = Gesture.Pinch().onBegin(() => { startScale.value = scale.value; }).onUpdate((e) => { scale.value = Math.min(2.5, Math.max(0.5, startScale.value * e.scale)); })
-    .onEnd(() => runOnJS(onTransformChange)({ scale: scale.value, rotation: rotation.value * 180 / Math.PI }));
-  const twist = Gesture.Rotation().onBegin(() => { startRotation.value = rotation.value; }).onUpdate((e) => { rotation.value = Math.max(-Math.PI, Math.min(Math.PI, startRotation.value + e.rotation)); })
-    .onEnd(() => runOnJS(onTransformChange)({ scale: scale.value, rotation: rotation.value * 180 / Math.PI }));
+  const pinch = Gesture.Pinch().onBegin(() => { startScale.value = scale.value; }).onUpdate((e) => { const fitted = fit(x.value, y.value, startScale.value * e.scale, rotation.value); scale.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY; })
+    .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
+  const twist = Gesture.Rotation().onBegin(() => { startRotation.value = rotation.value; }).onUpdate((e) => { const fitted = fit(x.value, y.value, scale.value, startRotation.value + e.rotation); rotation.value = storyRotationToRadians(fitted.transform.rotation); scale.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY; })
+    .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
   const gesture = Gesture.Simultaneous(pan, pinch, twist);
   const style = useAnimatedStyle(() => ({ transform: [
     { translateX: x.value - W / 2 }, { translateY: y.value - H / 2 },
     { rotate: `${rotation.value}rad` }, { scale: scale.value },
   ] }));
-  return <GestureDetector gesture={gesture}><Animated.View style={[{ width: '100%', alignItems: 'center' }, style]}>{children}</Animated.View></GestureDetector>;
+  return <GestureDetector gesture={gesture}><Animated.View onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })} style={[{ width: '100%', maxWidth: Math.min(320, W - 32), alignItems: 'center' }, style]}>{children}</Animated.View></GestureDetector>;
 }
 
 // ── Styles ──────────────────────────────────────────────────────────────────
