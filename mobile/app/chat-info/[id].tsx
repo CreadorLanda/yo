@@ -9,6 +9,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ListPicker } from '@/components/chat/list-picker';
@@ -745,9 +746,10 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
         </Pressable>
       </View>
 
-      <ScrollView
+      <KeyboardAwareScrollView
         contentContainerStyle={styles.body}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         {/* Identity */}
         <View style={styles.identity}>
@@ -1332,7 +1334,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
         </Section>
 
         <View style={{ height: Spacing.xl }} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {id ? (
         <>

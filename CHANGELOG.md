@@ -214,6 +214,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Conversas
+- Abrir em ecrã inteiro uma foto recebida já não fecha a app, e os vídeos nas stories e nas conversas já não crasham no Android (precisa de nova build) (#471)
+- Mensagens já não desaparecem, sobretudo nos grupos: fotos, áudios e anexos a enviar já não somem quando outra mensagem chega, um envio falhado fica marcado com opção de reenviar, recarregar a conversa já não perde mensagens antigas e quem entrou no grupo sem chave volta a recebê-la (#471)
+- Ver uma vez abre num ecrã próprio e cada abertura gasta uma visualização; já não fica aberta na conversa nem aparece na galeria. Uma mensagem destas recebida com a conversa aberta já não aparece como foto normal. Enquanto está aberta as capturas ficam bloqueadas; se alguém tirar uma, fecha e explica porquê; ao sair da app fica tapada (#471)
+- O teclado já não tapa a legenda ao enviar fotos e vídeos, nem os campos de criar grupo e canal, definições do canal, pesquisa de membros, temas, stickers, live, amigos próximos, reações das stories, sala de jogo e código de bloqueio (#471)
+
 #### Stories
 - Fotos de perfil (#467): escolher uma foto no registo ou no perfil já não dá erro, e ela aparece no topo, nas stories, no perfil e nas definições; quem não tem foto mostra a cara gerada em vez de um círculo vazio
 - Votar numa story com sondagem volta a funcionar: o voto fica guardado e os resultados aparecem logo; um único voto diz "1 voto" (#432)

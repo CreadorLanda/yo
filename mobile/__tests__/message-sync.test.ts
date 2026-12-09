@@ -66,6 +66,16 @@ describe('mergeThread', () => {
   test('prefers the fetched copy', () => {
     expect(mergeThread([m('1', 'old')], [m('1', 'new')], [])[0].text).toBe('new');
   });
+  test('a full page keeps what is older than it', () => {
+    expect(mergeThread([m('1'), m('5'), m('6')], [m('5'), m('6')], [], 2).map((x) => x.id)).toEqual([
+      '1',
+      '5',
+      '6',
+    ]);
+  });
+  test('a short page is the whole thread, so older ones it lacks are gone', () => {
+    expect(mergeThread([m('1'), m('5')], [m('5')], [], 2).map((x) => x.id)).toEqual(['5']);
+  });
   test('an empty page only removes what it was told to', () => {
     expect(mergeThread([m('1'), m('tmp_a')], [], [1]).map((x) => x.id)).toEqual(['tmp_a']);
   });

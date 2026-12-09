@@ -64,6 +64,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
+import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
 import { formatSpeed, nextSpeed } from '@/components/chat/speed-control';
 import { StickerPicker } from '@/components/chat/sticker-picker';
@@ -499,7 +500,9 @@ useEffect(() => {
   const galleryItems = useMemo<ViewerItem[]>(
     () =>
       messages
-        .filter((m) => m.media && m.media.type !== 'audio' && !m.deletedAt)
+        // Never a view-once: swiping to it here opened it as often as you
+        // liked, without spending a view.
+        .filter((m) => m.media && m.media.type !== 'audio' && !m.deletedAt && !m.viewOnce)
         .map((m) => ({
           id: m.id,
           uri: m.media!.uri,
@@ -787,7 +790,7 @@ useEffect(() => {
         const mapped = decrypted.map((d) => d.msg);
         // Nothing new means nothing to paint: the thread from disk stays put.
         setMessages((prev) => {
-          const next = linkReplies(mergeThread(prev, mapped, stale));
+          const next = linkReplies(mergeThread(prev, mapped, stale, HISTORY_PAGE));
           return sameThread(prev, next) ? prev : next;
         });
 
@@ -918,12 +921,18 @@ useEffect(() => {
           }
           setMessages((prev) => {
             if (prev.some((m) => m.id === mapped.id)) return prev;
-            // Drop matching optimistic bubble (temp id) with same text from me.
-            if (mapped.fromMe) {
-              const withoutOpt = prev.filter(
-                (m) => !(m.fromMe && m.id.startsWith('tmp_') && m.text === mapped.text),
+            // Drop the optimistic bubble this echo stands for. Only a text
+            // message can be matched by its text, and only one bubble: photos,
+            // voice notes, polls and game moves all have empty text, so matching
+            // on it removed every bubble still uploading the moment any of them
+            // echoed back, and those messages vanished. The send that owns a
+            // media bubble swaps it out itself once the server answers.
+            if (mapped.fromMe && mapped.text && !mapped.media && !mapped.attachment) {
+              const i = prev.findIndex(
+                (m) =>
+                  m.fromMe && m.id.startsWith('tmp_') && !m.media && !m.attachment && m.text === mapped.text,
               );
-              return appendLinked(withoutOpt, mapped);
+              if (i >= 0) return appendLinked([...prev.slice(0, i), ...prev.slice(i + 1)], mapped);
             }
             return appendLinked(prev, mapped);
           });
@@ -1457,6 +1466,17 @@ useEffect(() => {
     if (index !== -1) listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
   };
 
+  /**
+   * Retries for sends that do not go through the outbox (photos, videos, voice
+   * notes, rich attachments). A failed one keeps its bubble marked failed, and
+   * tapping it runs the same send again.
+   */
+  const localRetries = useRef(new Map<string, () => void>());
+  const markSendFailed = (tempId: string, retry: () => void) => {
+    localRetries.current.set(tempId, retry);
+    setMessages((prev) => prev.map((m) => (m.id === tempId ? { ...m, status: 'failed' } : m)));
+  };
+
   const appendMessage = (
     msg: Omit<Message, 'id' | 'timestamp' | 'fromMe' | 'status'> & {
       id?: string;
@@ -1469,7 +1489,9 @@ useEffect(() => {
         id: msg.id ?? `tmp_${Date.now()}`,
         fromMe: true,
         timestamp: nowTime(),
-        status: 'sent',
+        // A clock until the server has it. Defaulting to 'sent' showed a tick
+        // on bubbles that never left the phone, which then vanished on reload.
+        status: 'sending',
         ...msg,
       },
     ]);
@@ -1558,7 +1580,8 @@ useEffect(() => {
             ? { id: replyTarget.id, text: replySnippet(replyTarget), fromMe: replyTarget.fromMe, senderName: replyTarget.senderName, icon: replyIcon(replyTarget) }
             : undefined,
         });
-        if (id) {
+        const chatId = id;
+        const sendVoice = async () => {
           try {
             const { object: uploaded, key: voiceKey } = await uploadEncryptedMedia({
               uri,
@@ -1567,7 +1590,7 @@ useEffect(() => {
               durationMs: duration * 1000,
             });
             const body = encodeMediaContent(uploaded.url, '', voiceKey);
-            const dto = await apiSendMessage(id, await encryptBody(body), 'audio', undefined, undefined, {
+            const dto = await apiSendMessage(chatId, await encryptBody(body), 'audio', undefined, undefined, {
               mediaIds: [uploaded.id],
             });
             const mapped = mapApiMessage(dto, meId);
@@ -1579,10 +1602,13 @@ useEffect(() => {
             });
           } catch (err) {
             // Silently keeping the bubble made a failed send look like a
-            // successful one that vanished on reload. Say what broke.
+            // successful one that vanished on reload. Say what broke, and
+            // leave it marked failed so a tap tries again.
+            markSendFailed(tempId, () => void sendVoice());
             appAlert(t('chats.action_failed_title'), describeError(err));
           }
-        }
+        };
+        if (chatId) void sendVoice();
       }
     } catch {
       /* discard on failure */
@@ -2037,6 +2063,12 @@ useEffect(() => {
   const handleRetry = (msgId: string) => {
     if (!id) return;
     setMessages((prev) => prev.map((m) => (m.id === msgId ? { ...m, status: 'sending' } : m)));
+    const local = localRetries.current.get(msgId);
+    if (local) {
+      localRetries.current.delete(msgId);
+      local();
+      return;
+    }
     retrySend(id, msgId);
   };
 
@@ -2248,7 +2280,9 @@ useEffect(() => {
     setDraft('');
     setReplyTarget(null);
     if (!id) return;
+    const chatId = id;
 
+    const sendMedia = async () => {
     try {
       const mime = asset.mimeType ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg');
       const { object: uploaded, key: mediaKey } = await uploadEncryptedMedia({
@@ -2272,7 +2306,7 @@ useEffect(() => {
       // body in the clear, which handed the server the file key.
       const body = encodeMediaContent(uploaded.url, caption, mediaKey);
       const dto = await apiSendMessage(
-        id,
+        chatId,
         await encryptBody(body),
         kind,
         undefined,
@@ -2287,9 +2321,13 @@ useEffect(() => {
         return prev.map((m) => (m.id === tempId ? mapped : m));
       });
     } catch (err) {
+      // Kept on screen, marked failed: left as it was it showed a tick for a
+      // message the server never got, and was gone on the next open.
+      markSendFailed(tempId, () => void sendMedia());
       appAlert(t('chats.action_failed_title'), describeError(err));
-      // Keep local optimistic bubble if upload/send fails.
     }
+    };
+    await sendMedia();
   };
 
   const handleAcceptRequest = async () => {
@@ -2487,7 +2525,9 @@ useEffect(() => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
     const reply = replyTarget;
+    const tempId = `tmp_${Date.now()}`;
     appendMessage({
+      id: tempId,
       text: '',
       attachment,
       replyTo: reply
@@ -2501,17 +2541,30 @@ useEffect(() => {
     if (!id || attachment.kind === 'document') return;
 
     if (!wireType) return;
-    try {
-      await apiSendMessage(
-        id,
-        await encryptBody(JSON.stringify(attachment)),
-        wireType,
-        reply ? serverMessageId(reply.id) ?? undefined : undefined,
-      );
-      await refreshChats();
-    } catch {
-      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
-    }
+    const chatId = id;
+    const send = async () => {
+      try {
+        const dto = await apiSendMessage(
+          chatId,
+          await encryptBody(JSON.stringify(attachment)),
+          wireType,
+          reply ? serverMessageId(reply.id) ?? undefined : undefined,
+        );
+        // The bubble becomes the server's message. It used to stay a temp
+        // bubble, waiting for the realtime echo to clear it by matching empty
+        // text, which also cleared any photo still uploading.
+        const mapped = { ...mapApiMessage(dto, meId), attachment };
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === mapped.id)) return prev.filter((m) => m.id !== tempId);
+          return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
+        });
+        await refreshChats();
+      } catch {
+        markSendFailed(tempId, () => void send());
+        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      }
+    };
+    await send();
   };
 
   /**
@@ -2864,25 +2917,26 @@ useEffect(() => {
     encryptForChat(id ?? '', apiChatInfo, body);
 
   /**
-   * Messages opened during this visit to the screen.
+   * The view-once message open right now, in its own protected viewer.
    *
-   * Deliberately not persisted and deliberately not the same thing as the
-   * server's "spent". Spent says the allowance is gone; this says the
-   * content is on screen right now. Leaving the chat closes it again, which
-   * is what a view-once message is for.
+   * It used to be revealed inline and stay revealed for the whole visit, so a
+   * single view could be looked at, and reopened full screen, as often as you
+   * liked. One tap is one view now, and closing the viewer ends it.
    */
-  const [revealed, setRevealed] = useState<Set<string>>(new Set());
+  const [viewOnceOpen, setViewOnceOpen] = useState<Message | null>(null);
 
   const handleViewOnce = (msgId: string) => {
+    const msg = messages.find((m) => m.id === msgId);
+    if (!msg) return;
     const serverId = serverMessageId(msgId);
     if (!id || serverId == null) {
-      setRevealed((prev) => new Set(prev).add(msgId));
+      setViewOnceOpen(msg);
       return;
     }
     openLimitedMessage(id, serverId)
       .then(({ views_left }) => {
-        // Revealed first, then marked spent: the tap has to show something.
-        setRevealed((prev) => new Set(prev).add(msgId));
+        // Opened first, then marked spent: the tap has to show something.
+        setViewOnceOpen(msg);
         void markCachedMessageOpened(msgId, views_left ?? 0);
         setMessages((prev) =>
           prev.map((m) =>
@@ -3378,7 +3432,6 @@ useEffect(() => {
                   onVote={stableVote}
                   onPlay={stablePlay}
                   onViewOnce={stableViewOnce}
-                  revealed={revealed}
                   onRetry={stableRetry}
                   onLinkPress={stableLinkPress}
                   onStopLive={stableStopLive}
@@ -3744,6 +3797,8 @@ useEffect(() => {
           onClose={closeMenu}
         />
       ) : null}
+
+      <ViewOnceViewer message={viewOnceOpen} onClose={() => setViewOnceOpen(null)} />
 
       {/* Fullscreen photo / video */}
       {viewerStart !== null ? (
@@ -4632,7 +4687,6 @@ function BubbleBody({
   onVote,
   onPlay,
   onViewOnce,
-  revealed,
   onOpenMedia,
   onLongPressMedia,
   onRetry,
@@ -4652,8 +4706,6 @@ function BubbleBody({
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
   onViewOnce?: (msgId: string) => void;
-  /** Ids opened during this visit — see the screen's `revealed`. */
-  revealed?: Set<string>;
   onOpenMedia?: (msg: Message) => void;
   onLongPressMedia?: () => void;
   onRetry?: (msgId: string) => void;
@@ -4706,7 +4758,7 @@ function BubbleBody({
   // view had been spent the flag stayed true, so the message displayed its
   // contents from then on, on every reload, forever. A spent one is closed
   // for good and says so.
-  if (msg.viewOnce && !revealed?.has(msg.id)) {
+  if (msg.viewOnce) {
     const spent = !!msg.viewed;
     const accent = mine ? colors.onPrimary : colors.primary;
     const body = (
@@ -4960,7 +5012,6 @@ function BubbleView({
   onVote,
   onPlay,
   onViewOnce,
-  revealed,
   onOpenMedia,
   onRetry,
   onLinkPress,
@@ -4985,7 +5036,6 @@ function BubbleView({
   onVote: (msgId: string, optionId: string) => void;
   onPlay?: () => void;
   onViewOnce: (msgId: string) => void;
-  revealed: Set<string>;
   onOpenMedia: (msg: Message) => void;
   onRetry?: (msgId: string) => void;
   onLinkPress?: (url: string) => void;
@@ -5160,7 +5210,6 @@ function BubbleView({
               onVote={(optId) => onVote(msg.id, optId)}
               onPlay={onPlay}
               onViewOnce={onViewOnce}
-              revealed={revealed}
               onOpenMedia={onOpenMedia}
               onLongPressMedia={handleLongPress}
               onRetry={onRetry}

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text, TextInput } from '@/components/ui/text';
@@ -175,7 +176,7 @@ export function LiveSetupForm({
 
   return (
     <>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {titleInput}
 
         {joint ? (
@@ -224,7 +225,7 @@ export function LiveSetupForm({
           <Ionicons name="information-circle-outline" size={15} color={CameraColors.onStageMuted} />
           <Text style={styles.noteText}>{t('live.not_e2ee')}</Text>
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <View style={styles.footer}>{goLive}</View>
       {picker}

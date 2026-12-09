@@ -11,6 +11,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/ui/text';
@@ -452,7 +453,7 @@ export default function ThemeCreatorScreen() {
         })}
       </ScrollView>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {tab === 'colors' ? (
           <>
             <Label color={colors.textSecondary}>{t('themes.field_name')}</Label>
@@ -1002,7 +1003,7 @@ export default function ThemeCreatorScreen() {
             {t('themes.save_apply')}
           </Text>
         </Pressable>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }

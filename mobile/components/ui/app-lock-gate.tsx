@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
@@ -89,7 +90,7 @@ export function AppLockGate() {
   return (
     <View style={StyleSheet.absoluteFill}>
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        <View style={styles.body}>
+        <KeyboardAvoidingView behavior="padding" style={styles.body}>
           <View style={[styles.badge, { backgroundColor: colors.surfaceMuted }]}>
             <Ionicons name="lock-closed" size={34} color={colors.primary} />
           </View>
@@ -156,7 +157,7 @@ export function AppLockGate() {
               </Text>
             </Pressable>
           ) : null}
-        </View>
+        </KeyboardAvoidingView>
       </SafeAreaView>
     </View>
   );

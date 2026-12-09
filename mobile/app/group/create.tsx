@@ -8,10 +8,10 @@ import { useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
@@ -106,7 +106,7 @@ export default function CreateGroupScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.identity}>
           <Pressable onPress={() => void pickAvatar()} style={styles.avatarPick}>
             {avatarUri ? (
@@ -163,7 +163,7 @@ export default function CreateGroupScreen() {
             </Pressable>
           </View>
         ))}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <PeoplePicker
         visible={picking}

@@ -46,6 +46,11 @@ type GroupKeyRecord = {
   key: string;
   /** Our send counter under this key. */
   sendN: number;
+  /**
+   * Members this key was sealed to. Absent on keys made before it was kept,
+   * which are then offered to everyone once.
+   */
+  sentTo?: string[];
 };
 
 type GroupEnvelopeHeader = {
@@ -149,7 +154,10 @@ async function ownKey(
   if (!me) throw new E2EEUnavailable('local_keys_missing');
 
   const existing = await loadKey(chatId, me, epoch);
-  if (existing) return existing;
+  if (existing) {
+    await deliverToMissing(chatId, me, existing, members);
+    return existing;
+  }
 
   const rec: GroupKeyRecord = {
     chatId,
@@ -165,6 +173,7 @@ async function ownKey(
   // drops such entries too; leaving them out here saves sealing them.
   const excluded = await excludedFromGroupKey(chatId);
   const entries: { user_id: string; ciphertext: string }[] = [];
+  rec.sentTo = [];
   for (const m of members) {
     if (m.user_id === me || excluded.has(m.user_id)) continue;
     try {
@@ -194,8 +203,59 @@ async function ownKey(
   }
   // Saved only after the distribution lands. Storing it first would leave us
   // encrypting under a key the others were never given.
+  rec.sentTo = entries.map((e) => e.user_id);
   await saveKey(me, rec);
   return rec;
+}
+
+/** Last attempt per group and member, so an unreachable member is not re-tried on every send. */
+const lastOffer = new Map<string, number>();
+const OFFER_EVERY_MS = 5 * 60_000;
+
+/**
+ * Seal our key to members who do not have it yet.
+ *
+ * The key used to be handed out once, when it was made. A member who had no
+ * session with us at that moment was skipped and never offered it again, so
+ * none of our messages could be opened on their side until the next member
+ * change rotated the epoch. Best effort: a send never waits on this failing.
+ */
+async function deliverToMissing(
+  chatId: string,
+  me: string,
+  rec: GroupKeyRecord,
+  members: { user_id: string; username?: string }[],
+): Promise<void> {
+  const have = new Set(rec.sentTo ?? []);
+  const now = Date.now();
+  const due = members.filter((m) => {
+    if (m.user_id === me || have.has(m.user_id)) return false;
+    const last = lastOffer.get(`${chatId}.${m.user_id}`) ?? 0;
+    return now - last >= OFFER_EVERY_MS;
+  });
+  if (due.length === 0) return;
+  try {
+    const excluded = await excludedFromGroupKey(chatId);
+    const entries: { user_id: string; ciphertext: string }[] = [];
+    for (const m of due) {
+      lastOffer.set(`${chatId}.${m.user_id}`, now);
+      if (excluded.has(m.user_id)) continue;
+      try {
+        entries.push({
+          user_id: m.user_id,
+          ciphertext: await encryptForPeerOrFail(m.user_id, rec.key, { peerUsername: m.username }),
+        });
+      } catch {
+        continue;
+      }
+    }
+    if (entries.length === 0) return;
+    await publishSenderKeys(chatId, rec.epoch, entries);
+    rec.sentTo = [...have, ...entries.map((e) => e.user_id)];
+    await saveKey(me, rec);
+  } catch {
+    // Next send tries again once the interval has passed.
+  }
 }
 
 /**
