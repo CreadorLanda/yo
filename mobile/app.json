@@ -155,7 +155,8 @@
         }
       ],
       "./plugins/with-vision-camera-worklets-headers",
-      "./plugins/with-no-boot-task-restore"
+      "./plugins/with-no-boot-task-restore",
+      "./plugins/with-livekit-setup"
     ],
     "experiments": {
       "typedRoutes": true,

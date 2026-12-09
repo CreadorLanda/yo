@@ -227,6 +227,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Conversas
 - A primeira nota de voz já funciona num só gesto: o toque que pede o microfone passa a gravar em modo bloqueado, com enviar e cancelar à mão, em vez de só mostrar o pedido (#301)
+
+- Recarregar a app no dev client (Fast Refresh ou Reload) já não a faz crashar com `audioRecordSamplesDispatcher is not initialized`: o LiveKit passa a ser iniciado no arranque nativo em Android. Precisa de nova build (#299)
 - Abrir em ecrã inteiro uma foto recebida já não fecha a app, e os vídeos nas stories e nas conversas já não crasham no Android (precisa de nova build) (#471)
 - Mensagens já não desaparecem, sobretudo nos grupos: fotos, áudios e anexos a enviar já não somem quando outra mensagem chega, um envio falhado fica marcado com opção de reenviar, recarregar a conversa já não perde mensagens antigas e quem entrou no grupo sem chave volta a recebê-la (#471)
 - Ver uma vez abre num ecrã próprio e cada abertura gasta uma visualização; já não fica aberta na conversa nem aparece na galeria. Uma mensagem destas recebida com a conversa aberta já não aparece como foto normal. Enquanto está aberta as capturas ficam bloqueadas; se alguém tirar uma, fecha e explica porquê; ao sair da app fica tapada (#471)
