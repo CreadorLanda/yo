@@ -5,7 +5,8 @@ import { mediaFileURL } from './media';
 import { parseStoryCaption } from '@/data/story-composition';
 
 export type StoryKind = 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question';
-export type StoryVisibility = 'public' | 'contacts' | 'close';
+/** custom is "only share with": the people the author picked. */
+export type StoryVisibility = 'public' | 'contacts' | 'close' | 'custom';
 /** Who sees a story kept on its author's profile, chosen apart from the story's own audience. */
 export type MomentVisibility = 'public' | 'contacts' | 'private';
 
@@ -23,6 +24,10 @@ export interface StoryDTO {
   is_anonymous: boolean;
   /** Set when the author keeps the story on their profile as a moment. */
   moment_visibility?: MomentVisibility;
+  /** On a close-friends story: the list's ring colour, name and emoji. */
+  close_color?: string;
+  close_name?: string;
+  close_emoji?: string;
   duration_sec: number;
   expires_at: string;
   created_at: string;
@@ -37,9 +42,13 @@ export interface StoryDTO {
   my_reactions?: string[];
   /** How a poll story has been answered. Absent on other kinds and on servers without votes. */
   poll?: StoryPollDTO;
+  /** Every poll on the story, in sticker order; `poll` is the first. */
+  polls?: StoryPollDTO[];
 }
 
 export interface StoryPollDTO {
+  /** The poll's index in the story's sticker list. Absent on older servers: 0. */
+  sticker?: number;
   /** Votes per option, in the poll's order. */
   counts: number[];
   total: number;
@@ -67,6 +76,10 @@ export function createStory(body: {
   allow_comments?: boolean;
   allow_anonymous_replies?: boolean;
   moment_visibility?: MomentVisibility;
+  /** With visibility custom: the only people who get the story. */
+  only_share_with?: string[];
+  /** Never shown the story, whatever its visibility, nor as a moment. */
+  hide_from?: string[];
 }) {
   return api.post<StoryDTO>('/api/stories', body);
 }
@@ -99,6 +112,8 @@ export type StoryViewer = {
   emojis?: string[];
   /** The option this viewer picked on a poll story, absent when they have not voted. */
   poll_vote?: number;
+  /** Every poll this viewer answered on the story. */
+  poll_votes?: { sticker: number; option: number }[];
 };
 
 /**
@@ -107,6 +122,48 @@ export type StoryViewer = {
  * The reaction each viewer left comes back on the same row: a bare roll
  * call is not what an author opens this for.
  */
+/** One answer to a question sticker, as the story's author reads it. */
+export type StoryAnswer = {
+  id: number;
+  sticker: number;
+  question: string;
+  body: string;
+  user_id: string;
+  username: string;
+  display_name?: string;
+  avatar_uri?: string;
+  created_at: string;
+};
+
+/** Answer a question sticker; it is kept with the story for its author. */
+export function answerStoryQuestion(id: string, sticker: number, body: string) {
+  return api.post<void>(`/api/stories/${id}/answers`, { sticker, body });
+}
+
+/** The answers to a story's questions, newest first. Author only. */
+export async function storyAnswers(id: string): Promise<StoryAnswer[]> {
+  const res = await api.get<{ answers: StoryAnswer[] }>(`/api/stories/${id}/answers`);
+  return res?.answers ?? [];
+}
+
+/** Someone on the caller's close-friends list. */
+export type CloseFriendDTO = { id: string; username: string; display_name: string; avatar_uri: string };
+
+/** The caller's close-friends list and how its stories look. */
+export type CloseFriendsDTO = { name: string; emoji: string; color: string; friends: CloseFriendDTO[] };
+
+export function getCloseFriends() {
+  return api.get<CloseFriendsDTO>('/api/stories/close-friends');
+}
+
+export function putCloseFriends(friendIds: string[]) {
+  return api.put<CloseFriendsDTO>('/api/stories/close-friends', { friend_ids: friendIds });
+}
+
+export function patchCloseFriends(look: { name?: string; emoji?: string; color?: string }) {
+  return api.patch<CloseFriendsDTO>('/api/stories/close-friends', look);
+}
+
 export function storyViewers(id: string) {
   return api.get<StoryViewer[]>(`/api/stories/${id}/viewers`);
 }
@@ -130,8 +187,8 @@ export function reactStory(id: string, emojis: readonly string[]) {
  * Pick one option of a poll story; voting again replaces the earlier pick.
  * Returns the story with the counts as they now stand.
  */
-export function voteStoryPoll(id: string, option: number) {
-  return api.post<StoryDTO>(`/api/stories/${id}/vote`, { option });
+export function voteStoryPoll(id: string, option: number, sticker?: number) {
+  return api.post<StoryDTO>(`/api/stories/${id}/vote`, sticker == null ? { option } : { option, sticker });
 }
 
 /**
@@ -183,18 +240,29 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     reactions: s.reactions ?? [],
     myReactions: s.my_reactions ?? [],
     poll: s.poll ? mapPoll(s.poll) : undefined,
+    polls: mapPolls(s),
     replies: 0,
     isViewed: s.is_viewed,
     isOwn: s.is_own,
     visibility: s.visibility,
     isAnonymous: s.is_anonymous,
     momentVisibility: s.moment_visibility,
+    closeColor: s.close_color || undefined,
+    closeName: s.close_name || undefined,
+    closeEmoji: s.close_emoji || undefined,
     createdAt: s.created_at,
+    expiresAt: Number.isFinite(Date.parse(s.expires_at)) ? Date.parse(s.expires_at) : undefined,
   };
 }
 
 export function mapPoll(p: StoryPollDTO): import('@/data/mock').StoryPoll {
-  return { counts: p.counts ?? [], total: p.total ?? 0, myVote: p.my_vote };
+  return { sticker: p.sticker ?? 0, counts: p.counts ?? [], total: p.total ?? 0, myVote: p.my_vote };
+}
+
+/** Every poll on a story; a server from before the list sends only `poll`. */
+export function mapPolls(s: Pick<StoryDTO, 'poll' | 'polls'>): import('@/data/mock').StoryPoll[] | undefined {
+  if (s.polls?.length) return s.polls.map(mapPoll);
+  return s.poll ? [mapPoll(s.poll)] : undefined;
 }
 
 function relativeTime(iso: string): string {

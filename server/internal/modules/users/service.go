@@ -3,7 +3,9 @@ package users
 import (
 	"context"
 	"errors"
+	"net/url"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,7 +19,36 @@ var (
 	ErrGhostAlreadyActive = errors.New("ghost_mode_already_active")
 	ErrGhostDailyLimit    = errors.New("ghost_mode_daily_limit")
 	ErrMixedGhostPatch    = errors.New("ghost_mode_must_be_updated_alone")
+	// ErrInvalidAvatar is an avatar that is neither a photo the caller
+	// uploaded nor an http(s) URL.
+	ErrInvalidAvatar = errors.New("invalid_avatar")
 )
+
+// avatarMediaRe is one of our uploads, as the upload hands it back
+// (/api/media/<id>/file) or as a client resolved it against a host.
+var avatarMediaRe = regexp.MustCompile(`^(?:https?://[^/]+)?/api/media/([0-9a-fA-F-]{36})(?:/file)?(?:\?.*)?$`)
+
+// resolveAvatar checks an avatar and returns how it is stored: an upload as
+// its bare path, so it does not depend on which host the client used, and
+// the media id to keep; an outside URL as given.
+func resolveAvatar(v string) (stored string, media uuid.UUID, err error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return "", uuid.Nil, nil
+	}
+	if m := avatarMediaRe.FindStringSubmatch(v); m != nil {
+		id, perr := uuid.Parse(m[1])
+		if perr != nil {
+			return "", uuid.Nil, ErrInvalidAvatar
+		}
+		return "/api/media/" + id.String() + "/file", id, nil
+	}
+	u, perr := url.Parse(v)
+	if perr != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", uuid.Nil, ErrInvalidAvatar
+	}
+	return v, uuid.Nil, nil
+}
 
 // usernameRe — same rule the mobile client uses (3–20 chars, lowercase
 // letters, digits, underscores). Validating server-side too keeps the
@@ -176,6 +207,27 @@ func (s *Service) Patch(ctx context.Context, userID uuid.UUID, p PatchRequest) (
 		if v != nil && !v.valid() {
 			return nil, ErrInvalidVisibility
 		}
+	}
+
+	if p.AvatarURI != nil {
+		stored, media, err := resolveAvatar(*p.AvatarURI)
+		if err != nil {
+			return nil, err
+		}
+		// An upload must be the caller's own: everyone who may see the
+		// profile may read the avatar's file, so naming someone else's
+		// media here would hand it out. Kept for good, or the sweeper would
+		// take the photo away once the upload's relay deadline passed.
+		if media != uuid.Nil {
+			ok, err := s.repo.KeepAvatarMedia(ctx, userID, media)
+			if err != nil {
+				return nil, err
+			}
+			if !ok {
+				return nil, ErrInvalidAvatar
+			}
+		}
+		p.AvatarURI = &stored
 	}
 
 	var u *User

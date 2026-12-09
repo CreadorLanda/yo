@@ -2,13 +2,13 @@ import {
   createMaterialTopTabNavigator,
   type MaterialTopTabBarProps,
 } from '@react-navigation/material-top-tabs';
-import { Image } from 'expo-image';
 import { router, withLayoutContext } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Animated, AppState, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import { useEffect, useState } from 'react';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/ui/avatar';
 import { AppIcon } from '@/components/ui/app-icon';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
@@ -111,8 +111,10 @@ export default function TabLayout() {
             hitSlop={8}
             accessibilityLabel={t('profile.title')}
           >
-            <Image
-              source={{ uri: profile.avatarUri }}
+            <Avatar
+              uri={profile.avatarUri}
+              username={profile.username}
+              size={Sizes.headerAvatar}
               style={[
                 styles.headerAvatar,
                 {
@@ -120,7 +122,6 @@ export default function TabLayout() {
                     headerFg === colors.text ? colors.border : 'rgba(255,255,255,0.35)',
                 },
               ]}
-              contentFit="cover"
             />
           </Pressable>
           <Text style={[styles.brand, { color: headerFg }]}>ZwoSocial</Text>

@@ -31,6 +31,7 @@ export function CachedImage({
   sizeBytes,
   transition = 140,
   onLongPress,
+  onExpired,
 }: {
   /** Server path or absolute URL; local file:// URIs render directly. */
   url: string;
@@ -48,6 +49,8 @@ export function CachedImage({
    * downloading — exactly when you most want "retry" or "delete".
    */
   onLongPress?: () => void;
+  /** The server no longer has the file (404/410): whatever shows it is gone too. */
+  onExpired?: () => void;
 }) {
   const { colors } = useTheme();
   const isLocal = url.startsWith('file:') || url.startsWith('data:');
@@ -58,6 +61,12 @@ export function CachedImage({
   // renders whenever there is no id to wait on.
   const isForeign = !isLocal && id === null;
   const state = useCacheState(id ?? undefined);
+  const expired = state.status === 'failed' && state.reason === 'expired';
+  useEffect(() => {
+    if (expired) onExpired?.();
+    // Once per expiry, not on every new callback identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expired]);
 
   useEffect(() => {
     if (!id || manual) return;

@@ -96,7 +96,27 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			      WHERE (
 			        (s.expires_at > NOW() AND (
 			          s.author_id = $2
-			          OR s.visibility = 'public'
+			          OR (
+			          -- "Hide from" holds for every audience. The same rules
+			          -- as the stories module's storyAudience.
+			          NOT EXISTS (
+			            SELECT 1 FROM story_audience hd
+			            WHERE hd.story_id = s.id AND hd.user_id = $2 AND hd.rule = 'hide'
+			          )
+			          AND (
+			          s.visibility = 'public'
+			          OR (
+			            s.visibility = 'custom'
+			            AND EXISTS (
+			              SELECT 1 FROM story_audience al
+			              WHERE al.story_id = s.id AND al.user_id = $2 AND al.rule = 'allow'
+			            )
+			            AND NOT EXISTS (
+			              SELECT 1 FROM blocks b
+			              WHERE (b.blocker_id = s.author_id AND b.blocked_id = $2)
+			                 OR (b.blocker_id = $2 AND b.blocked_id = s.author_id)
+			            )
+			          )
 			          OR (
 			            s.visibility = 'contacts'
 			            AND EXISTS (
@@ -115,8 +135,19 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			                )
 			            )
 			          )
-			          -- There is no close-friends ACL yet. Fail closed instead of
-			          -- treating a private audience as public.
+			          OR (
+			            s.visibility = 'close'
+			            AND EXISTS (
+			              SELECT 1 FROM close_friends cf
+			              WHERE cf.owner_id = s.author_id AND cf.friend_id = $2
+			            )
+			            AND NOT EXISTS (
+			              SELECT 1 FROM blocks b
+			              WHERE (b.blocker_id = s.author_id AND b.blocked_id = $2)
+			                 OR (b.blocker_id = $2 AND b.blocked_id = s.author_id)
+			            )
+			          )
+			          ))
 			        ))
 			        -- A moment: kept on the author's profile at any age, for the
 			        -- audience the author chose there. The same rule as the
@@ -130,6 +161,10 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			                SELECT 1 FROM blocks b
 			                WHERE (b.blocker_id = s.author_id AND b.blocked_id = $2)
 			                   OR (b.blocker_id = $2 AND b.blocked_id = s.author_id)
+			              )
+			              AND NOT EXISTS (
+			                SELECT 1 FROM story_audience hd
+			                WHERE hd.story_id = s.id AND hd.user_id = $2 AND hd.rule = 'hide'
 			              )
 			              AND (
 			                s.moment_visibility = 'public'

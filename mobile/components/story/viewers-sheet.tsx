@@ -33,7 +33,8 @@ export function ViewersSheet({
   storyId: string;
   totalViewers: number;
   /** The poll's options, on a poll story, so each row can say what that viewer picked. */
-  pollOptions?: string[];
+  /** The options of each poll on the story, by sticker index. */
+  pollOptions?: Record<number, string[]>;
   onClose: () => void;
 }) {
   const [viewers, setViewers] = useState<StoryViewer[] | null>(null);
@@ -93,7 +94,17 @@ export function ViewersSheet({
                 // who can see this list. `emojis` is absent on a server that
                 // predates them, so fall back to `emoji`.
                 const left = item.emojis ?? (item.emoji ? [item.emoji] : []);
-                const picked = item.poll_vote != null ? pollOptions?.[item.poll_vote] : undefined;
+                // Every poll they answered; an older server sends one vote,
+                // on the story's first poll.
+                const votes =
+                  item.poll_votes ??
+                  (item.poll_vote != null
+                    ? [{ sticker: Number(Object.keys(pollOptions ?? {})[0] ?? 0), option: item.poll_vote }]
+                    : []);
+                const picked = votes
+                  .map((v) => pollOptions?.[v.sticker]?.[v.option])
+                  .filter((o): o is string => !!o)
+                  .join(' · ');
                 return (
                   <View style={styles.row}>
                     <Avatar uri={item.avatar_uri} id={item.user_id} username={item.username} size={44} />

@@ -120,3 +120,91 @@ func TestPollVoting(t *testing.T) {
 		t.Fatalf("stranger voting on a close-friends poll: got %v, want ErrNotFound", err)
 	}
 }
+
+func TestStickersOf(t *testing.T) {
+	legacy := stickersOf(KindPoll, `{"q":"Pick","a":"Yes","b":"No"}`)
+	if len(legacy) != 1 || legacy[0].Type != StickerPoll || len(legacy[0].Options) != 2 {
+		t.Fatalf("legacy poll = %+v", legacy)
+	}
+	if got := stickersOf(KindQuestion, `{"q":"Ask me"}`); len(got) != 1 || got[0].Type != StickerQuestion {
+		t.Fatalf("legacy question = %+v", got)
+	}
+	v2 := `{"v":2,"q":"A?","options":["x","y"],"stickers":[` +
+		`{"type":"question","q":"Ask"},{"type":"poll","q":"A?","options":["x","y"]},` +
+		`{"type":"mention","username":"bia"},{"type":"poll","q":"B?","options":["1","2","3"]}]}`
+	polls := pollsOf(KindPoll, v2)
+	if len(polls) != 2 || polls[0] != (pollSticker{1, 2}) || polls[1] != (pollSticker{3, 3}) {
+		t.Fatalf("polls of a sticker list = %+v", polls)
+	}
+	if !validateStickers(v2) {
+		t.Fatal("a valid sticker list was refused")
+	}
+	for _, bad := range []string{
+		`{"v":2,"stickers":[]}`,
+		`{"v":2,"stickers":[{"type":"poll","q":"A?","options":["x"]}]}`,
+		`{"v":2,"stickers":[{"type":"gif"}]}`,
+		`{"v":2,"stickers":[{"type":"mention","username":"@"}]}`,
+	} {
+		if validateStickers(bad) {
+			t.Errorf("validateStickers(%s) = true", bad)
+		}
+	}
+}
+
+// TestSeveralPolls votes on two polls of one story independently, and checks
+// a client that knows only one poll still lands on the first.
+func TestSeveralPolls(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(pool), nil)
+	author := createUser(t, pool, "mp_a_"+uuid.NewString()[:8])
+	voter := createUser(t, pool, "mp_v_"+uuid.NewString()[:8])
+
+	st, err := svc.Create(ctx, author, CreateRequest{
+		Kind: KindPoll, Visibility: VisPublic,
+		Caption: `{"v":2,"q":"A?","options":["x","y"],"stickers":[` +
+			`{"type":"question","q":"Ask"},{"type":"poll","q":"A?","options":["x","y"]},` +
+			`{"type":"poll","q":"B?","options":["1","2","3"]}]}`,
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if len(st.Polls) != 2 || st.Polls[0].Sticker != 1 || st.Polls[1].Sticker != 2 || len(st.Polls[1].Counts) != 3 {
+		t.Fatalf("polls = %+v", st.Polls)
+	}
+	two, one, zero := 2, 1, 0
+	sticker2 := 2
+	got, err := svc.Vote(ctx, st.ID, voter, VoteRequest{Option: &two, Sticker: &sticker2})
+	if err != nil {
+		t.Fatalf("vote on the second poll: %v", err)
+	}
+	if got.Polls[1].Counts[2] != 1 || got.Polls[0].Total != 0 {
+		t.Fatalf("after voting on the second poll: %+v", got.Polls)
+	}
+	// No sticker: the first poll, as an older client sends it.
+	got, err = svc.Vote(ctx, st.ID, voter, VoteRequest{Option: &one})
+	if err != nil {
+		t.Fatalf("vote without a sticker: %v", err)
+	}
+	if got.Poll == nil || got.Poll.Sticker != 1 || got.Poll.Counts[1] != 1 || *got.Poll.MyVote != 1 {
+		t.Fatalf("first poll = %+v", got.Poll)
+	}
+	if got.Polls[1].MyVote == nil || *got.Polls[1].MyVote != 2 {
+		t.Fatalf("the second poll lost its vote: %+v", got.Polls[1])
+	}
+	// The question sticker is not a poll.
+	if _, err := svc.Vote(ctx, st.ID, voter, VoteRequest{Option: &zero, Sticker: &zero}); !errors.Is(err, ErrNotPoll) {
+		t.Fatalf("vote on the question sticker: got %v, want ErrNotPoll", err)
+	}
+
+	if _, err := svc.View(ctx, st.ID, voter); err != nil {
+		t.Fatalf("View: %v", err)
+	}
+	viewers, err := svc.Viewers(ctx, st.ID, author)
+	if err != nil || len(viewers) != 1 {
+		t.Fatalf("Viewers: %v %+v", err, viewers)
+	}
+	if len(viewers[0].PollVotes) != 2 || viewers[0].PollVote == nil || *viewers[0].PollVote != 1 {
+		t.Fatalf("viewer votes = %+v / %v", viewers[0].PollVotes, viewers[0].PollVote)
+	}
+}
