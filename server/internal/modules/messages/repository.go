@@ -1006,18 +1006,28 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 		SELECT m.id, m.chat_id, m.sender_id, m.content, m.message_type, m.reply_to_id,
 		       m.created_at, m.edited_at, m.deleted_at,
 		       COALESCE(u.display_name, ''), COALESCE(u.avatar_uri, ''), COALESCE(u.kind = 'bot', FALSE),
-		       m.source_chat_id, m.source_message_id
+		       m.source_chat_id, m.source_message_id,
+		       m.view_limit, m.forward_count, m.source_channel_id::text, m.source_post_id::text
 		FROM messages m
 		LEFT JOIN users u ON u.id = m.sender_id
 		WHERE m.chat_id = $1 AND m.id = $2
 	`
+	// This is what the live event carries, so it has to say everything the
+	// history does. Without view_limit a view-once message arriving while the
+	// chat was open rendered as an ordinary photo, open, as often as you liked,
+	// and it sat in the chat's gallery too. Views left is per reader and this
+	// has no reader: absent reads as unspent, and the server still counts.
 	var m messageRow
 	var senderName, senderAvatar string
 	var senderBot bool
+	var viewLimit *int
+	var forwardCount int
+	var sourceChannelID, sourcePostID *string
 	err := r.db.QueryRow(ctx, q, chatID, msgID).Scan(
 		&m.ID, &m.ChatID, &m.SenderID, &m.Content, &m.MessageType, &m.ReplyToID,
 		&m.CreatedAt, &m.EditedAt, &m.DeletedAt, &senderName, &senderAvatar, &senderBot,
 		&m.SourceChatID, &m.SourceMessageID,
+		&viewLimit, &forwardCount, &sourceChannelID, &sourcePostID,
 	)
 	if err != nil {
 		return nil, err
@@ -1041,6 +1051,10 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 		SenderIsBot:     senderBot,
 		SourceChatID:    m.SourceChatID,
 		SourceMessageID: m.SourceMessageID,
+		ViewLimit:       viewLimit,
+		ForwardCount:    forwardCount,
+		SourceChannelID: sourceChannelID,
+		SourcePostID:    sourcePostID,
 	}, nil
 }
 

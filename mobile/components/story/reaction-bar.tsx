@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -87,6 +88,7 @@ export function ReactionBar({
         animationType="slide"
         onRequestClose={() => openSheet(false)}
       >
+        <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <Pressable style={styles.scrim} onPress={() => openSheet(false)}>
           <Pressable style={styles.sheet} onPress={() => {}}>
             <View style={styles.grabber} />
@@ -121,6 +123,7 @@ export function ReactionBar({
             </ScrollView>
           </Pressable>
         </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -166,6 +169,7 @@ function ReactionChip({
 }
 
 const styles = StyleSheet.create({
+  fill: { flex: 1 },
   bar: {
     flex: 1,
     flexDirection: 'row',

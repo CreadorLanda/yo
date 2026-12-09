@@ -1,0 +1,38 @@
+diff --git a/android/src/main/java/expo/modules/video/player/DefaultLoadControl.java b/android/src/main/java/expo/modules/video/player/DefaultLoadControl.java
+index 9ac55d6a8a24c53c5f1a8e1c2aaba06639464bad..1539cc6b9bb7e2580d929a999734bc679bdbdbd1 100644
+--- a/android/src/main/java/expo/modules/video/player/DefaultLoadControl.java
++++ b/android/src/main/java/expo/modules/video/player/DefaultLoadControl.java
+@@ -388,11 +388,18 @@ public class DefaultLoadControl implements LoadControl {
+     }
+   }
+ 
+-  @Override
++  // No @Override on these two: Media3 1.9 replaced getAllocator() with
++  // getAllocator(PlayerId). CameraX video pulls Media3 1.9 into the app, so at
++  // runtime the player calls the new one; without it, AbstractMethodError
++  // crashes the app as soon as a video loads. Both compile against 1.8 and 1.9.
+   public Allocator getAllocator() {
+     return allocator;
+   }
+ 
++  public Allocator getAllocator(PlayerId playerId) {
++    return allocator;
++  }
++
+   @Override
+   public long getBackBufferDurationUs(PlayerId playerId) {
+     return backBufferDurationUs;
+@@ -447,7 +454,12 @@ public class DefaultLoadControl implements LoadControl {
+       && allocator.getTotalBytesAllocated() >= calculateTotalTargetBufferBytes());
+   }
+ 
+-  @Override
++  // Media3 1.9 added the PlayerId first; keep both shapes (see getAllocator).
++  public boolean shouldContinuePreloading(
++    PlayerId playerId, Timeline timeline, MediaPeriodId mediaPeriodId, long bufferedDurationUs) {
++    return shouldContinuePreloading(timeline, mediaPeriodId, bufferedDurationUs);
++  }
++
+   public boolean shouldContinuePreloading(
+     Timeline timeline, MediaPeriodId mediaPeriodId, long bufferedDurationUs) {
+     for (PlayerLoadingState playerLoadingState : loadingStates.values()) {

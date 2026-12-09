@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import Svg, { Path } from 'react-native-svg';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -519,7 +520,10 @@ export function MediaEditor({
           <Text style={styles.videoHint}>{t('editor.video_no_overlays')}</Text>
         ) : null}
 
-        {/* Bottom bar: caption + send */}
+        {/* Bottom bar: caption + send. Rides on top of the keyboard: the app is
+            edge to edge, so nothing resizes for it, and the caption was typed
+            blind underneath. The inset it sits above goes away while open. */}
+        <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
         <View style={[styles.bottom, { paddingBottom: insets.bottom + Spacing.sm }]}>
           {mode === 'send' ? (
             <Pressable
@@ -569,6 +573,7 @@ export function MediaEditor({
             )}
           </Pressable>
         </View>
+        </KeyboardStickyView>
       </GestureHandlerRootView>
     </Modal>
   );

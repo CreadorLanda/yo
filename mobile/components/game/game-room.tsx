@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { Ionicons } from '@expo/vector-icons';
 
 import { Text, TextInput } from '@/components/ui/text';
@@ -263,7 +264,7 @@ export function GameRoom({
 
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={[styles.overlay, { backgroundColor: colors.background }]}>
+      <KeyboardAvoidingView behavior="padding" style={[styles.overlay, { backgroundColor: colors.background }]}>
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: colors.divider }]}>
           <View style={styles.headerLeft}>
@@ -559,7 +560,7 @@ export function GameRoom({
           onSend={onSendText}
           bare={!state.active}
         />
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

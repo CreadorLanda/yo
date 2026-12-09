@@ -5,11 +5,11 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/ui/text';
@@ -190,7 +190,7 @@ export default function ChannelSettingsScreen() {
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Section title={t('channel_settings.section_profile')} color={colors.textSecondary}>
           <Label color={colors.textSecondary}>{t('channel_create.name')}</Label>
           <TextInput
@@ -390,7 +390,7 @@ export default function ChannelSettingsScreen() {
             {t('channel_settings.save')}
           </Text>
         </Pressable>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </SafeAreaView>
   );
 }
