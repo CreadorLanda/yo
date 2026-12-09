@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Dimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
 
@@ -12,6 +12,20 @@ import {
 } from '@/data/story-drawing';
 
 type Size = { width: number; height: number };
+
+/**
+ * The frame the drawing is measured against: the window from its top, the
+ * same one the story's words use. Not absoluteFill, because the viewer runs
+ * under the navigation bar and the composer stops above it; strokes saved
+ * against one would sit lower or higher on the other.
+ */
+const frame = {
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  right: 0,
+  height: Dimensions.get('window').height,
+} as const;
 
 function Lines({ strokes, size }: { strokes: readonly StoryStroke[]; size: Size }) {
   if (size.width === 0 || size.height === 0) return null;
@@ -41,7 +55,7 @@ export function StoryDrawing({ strokes }: { strokes: readonly StoryStroke[] }) {
   if (strokes.length === 0) return null;
   return (
     <View
-      style={StyleSheet.absoluteFill}
+      style={frame}
       pointerEvents="none"
       onLayout={(e) => setSize(e.nativeEvent.layout)}>
       <Lines strokes={strokes} size={size} />
@@ -116,7 +130,7 @@ export function DrawingCanvas({
   return (
     <GestureDetector gesture={pan}>
       <View
-        style={StyleSheet.absoluteFill}
+        style={frame}
         pointerEvents={enabled ? 'auto' : 'none'}
         onLayout={(e) => setSize(e.nativeEvent.layout)}>
         <Lines strokes={live ? [...strokes, live] : strokes} size={size} />
