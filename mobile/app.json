@@ -58,6 +58,16 @@
     "plugins": [
       "expo-router",
       [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# Libraries reached from C++ (JNI, fbjni, Nitro) or by reflection, without consumer rules of their own.\n-keep class com.margelo.nitro.** { *; }\n-keep class com.op.sqlite.** { *; }\n-keep class com.shopify.reactnative.skia.** { *; }\n-keep class com.swmansion.** { *; }\n-keep class com.reactnativekeyboardcontroller.** { *; }\n-keep class com.th3rdwave.safeareacontext.** { *; }\n-keep class com.reactnativepagerview.** { *; }\n-keep class fr.greweb.reactnativeviewshot.** { *; }\n-keep class org.webrtc.** { *; }\n-keep class com.oney.WebRTCModule.** { *; }\n-keep class io.livekit.** { *; }\n-keep class com.livekit.** { *; }\n-keep class com.facebook.jni.** { *; }\n-keep class com.facebook.react.turbomodule.** { *; }\n-dontwarn org.webrtc.**"
+          }
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
