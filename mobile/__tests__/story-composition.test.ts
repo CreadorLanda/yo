@@ -30,6 +30,11 @@ test('interactive captions keep options, mentions and safe positions through rel
     options: ['A', 'B', 'C'],
     mention: 'ana',
     position: { x: 0.82, y: 0.2 },
+    // Every sticker as its own entry, the shape the viewer renders from.
+    stickers: [
+      { type: 'poll', question: 'Pick one', options: ['A', 'B', 'C'], position: { x: 0.82, y: 0.2 } },
+      { type: 'mention', username: 'ana', position: { x: 0.82, y: 0.2 } },
+    ],
   });
   expect(parseStoryCaption('poll', '{"q":"Legacy","a":"Yes","b":"No"}').options).toEqual([
     'Yes',
@@ -42,6 +47,7 @@ test('separate mention stickers persist their text and bounded position', () => 
     displayCaption: 'Hello',
     mention: 'ana',
     position: { x: 0.18, y: 0.7 },
+    stickers: [{ type: 'mention', username: 'ana', position: { x: 0.18, y: 0.7 } }],
   });
   expect(clampStoryPosition({ x: 0.4, y: 0.6 })).toEqual({ x: 0.4, y: 0.6 });
 });
