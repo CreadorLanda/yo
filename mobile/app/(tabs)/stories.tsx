@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui/avatar';
 import { CachedImage } from '@/components/ui/cached-image';
