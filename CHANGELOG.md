@@ -79,6 +79,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cor do texto nas stories (#447): ao escrever, uma fila de cores no topo muda a cor das letras. O texto e os stickers ficam no mesmo sítio e com o mesmo tamanho no editor e depois de publicados, também numa story de texto com imagem de fundo
 - As stories já não passam todas de uma vez nem acabam num ecrã preto a pedir para adicionar uma story (#449): o visualizador segue a story pelo id, e só o fim da story que está no ecrã passa à seguinte
 - No Android, os botões de cima das stories, da câmara e do ecrã de quem vê já não ficam por baixo da barra de estado (#450)
+- As stories expiradas desaparecem do feed à hora em que acabam, em vez de ficarem como "No longer available" até atualizar (#451)
+- Respostas às perguntas das stories (#455): ficam guardadas com a story, o autor vê-as todas em "Ver respostas" e pode partilhar uma na sua story, com uma foto de fundo; aparece a pergunta e a resposta, sem o nome de quem respondeu
+- As stories com foto deixam de mostrar duas faixas escuras no topo e no fundo: a sombra agora entra em degradê (#457)
+- Texto das stories com fundo (#459): o botão "A" ao lado das cores alterna entre sem fundo, uma pílula sólida na cor do texto e uma pílula escura translúcida
+- Amigos chegados (#460): lista editável (pesquisa, selecionar todos), stories só para essa lista, anel numa cor própria (aleatória por defeito, escolhida pelo autor) e um nome e emoji opcionais que só a lista vê
+- Tocar no selo de amigos chegados numa story (#464): na tua, explica com quem foi partilhada e leva à lista; na de outra pessoa, diz que ela te adicionou e deixa adicioná-la aos teus amigos chegados num toque
 
 #### Denúncias
 - Denunciar uma conversa tem agora o seu próprio ecrã: motivo, nota opcional e, se quiseres, as mensagens que servem de prova. Nada é enviado sem as escolheres e sem um acordo explícito, porque o servidor não lê as conversas; as provas ficam à parte, só a moderação as vê e são apagadas ao fim de 90 dias
@@ -204,6 +210,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 #### Stories
+- Fotos de perfil (#467): escolher uma foto no registo ou no perfil já não dá erro, e ela aparece no topo, nas stories, no perfil e nas definições; quem não tem foto mostra a cara gerada em vez de um círculo vazio
 - Votar numa story com sondagem volta a funcionar: o voto fica guardado e os resultados aparecem logo; um único voto diz "1 voto" (#432)
 - Passar de uma story para a seguinte já não engasga: a próxima é preparada antes de chegar a vez dela (#433)
 
