@@ -23,7 +23,19 @@ const (
 	VisPublic   Visibility = "public"
 	VisContacts Visibility = "contacts"
 	VisClose    Visibility = "close"
+	// VisCustom is "only share with": the people on the story's allow list.
+	VisCustom Visibility = "custom"
 )
+
+// MaxAudienceList bounds each of a story's two lists. A list longer than
+// this is not a choice someone made by hand.
+const MaxAudienceList = 1000
+
+// Audience is who a story is limited to and who it is hidden from.
+type Audience struct {
+	Allow []uuid.UUID
+	Hide  []uuid.UUID
+}
 
 // MomentVisibility is who sees a story kept on its author's profile. It is
 // chosen apart from the story's own audience: a story for close friends can
@@ -58,6 +70,11 @@ type Story struct {
 	// MomentVisibility is set when the author keeps the story on their
 	// profile. Absent for every other story.
 	MomentVisibility MomentVisibility `json:"moment_visibility,omitempty"`
+	// On a close-friends story: the ring colour, name and emoji the author
+	// gave the list.
+	CloseColor string `json:"close_color,omitempty"`
+	CloseName  string `json:"close_name,omitempty"`
+	CloseEmoji string `json:"close_emoji,omitempty"`
 	// Comment policy, chosen at publish time.
 	AllowComments         bool      `json:"allow_comments"`
 	AllowAnonymousReplies bool      `json:"allow_anonymous_replies"`
@@ -76,6 +93,9 @@ type Story struct {
 	MyReactions []string `json:"my_reactions"`
 	// Poll is how a poll story has been answered; absent on every other kind.
 	Poll *PollResults `json:"poll,omitempty"`
+	// Polls has the results of every poll on the story, in sticker order.
+	// Poll is the first of them, for clients from before several stickers.
+	Polls []PollResults `json:"polls,omitempty"`
 }
 
 // Reaction is one emoji on a story and how many people left it.
@@ -113,6 +133,12 @@ type CreateRequest struct {
 	MomentVisibility MomentVisibility `json:"moment_visibility"`
 	// TTLHours is clamped to [StoryTTLMinHours, StoryTTLMaxHours]; 0 means default.
 	TTLHours int `json:"ttl_hours"`
+	// OnlyShareWith limits the story to these people. Required with
+	// visibility "custom", refused with any other.
+	OnlyShareWith []uuid.UUID `json:"only_share_with"`
+	// HideFrom keeps the story from these people whatever its visibility,
+	// and keeps it off their view of the author's moments.
+	HideFrom []uuid.UUID `json:"hide_from"`
 }
 
 // ReactRequest sets the whole set of reactions the caller leaves on a story,
@@ -146,6 +172,14 @@ type Viewer struct {
 	// PollVote is the option this viewer picked on a poll story, absent when
 	// they have not voted or the story is not a poll.
 	PollVote *int `json:"poll_vote,omitempty"`
+	// PollVotes is every poll this viewer answered on the story.
+	PollVotes []StickerVote `json:"poll_votes,omitempty"`
+}
+
+// StickerVote is the option picked on one poll sticker.
+type StickerVote struct {
+	Sticker int `json:"sticker"`
+	Option  int `json:"option"`
 }
 
 // How long a story may be kept alive, in hours.
