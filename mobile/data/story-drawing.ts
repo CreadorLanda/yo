@@ -85,6 +85,11 @@ export function drawingPointCount(strokes: readonly StoryStroke[]): number {
   return strokes.reduce((sum, s) => sum + s.points.length, 0);
 }
 
+/** Whether the drawing is at its limit, so a new line would be dropped on lift. */
+export function drawingIsFull(strokes: readonly StoryStroke[]): boolean {
+  return strokes.length >= MAX_DRAW_STROKES || drawingPointCount(strokes) >= MAX_DRAW_POINTS;
+}
+
 /** Whether one more stroke still fits in what a story may carry. */
 export function canAddStroke(strokes: readonly StoryStroke[], next: StoryStroke): boolean {
   return (

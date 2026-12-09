@@ -4,6 +4,7 @@ import {
   MAX_DRAW_POINTS,
   MAX_DRAW_STROKES,
   addStroke,
+  drawingIsFull,
   readDrawing,
   simplifyStroke,
   strokePath,
@@ -118,4 +119,11 @@ test('parseStoryCaption exposes the drawing, and omits it when there is none', (
   const withLines = parseStoryCaption('image', withDrawing('', [line()]));
   expect(withLines.drawing).toHaveLength(1);
   expect('drawing' in parseStoryCaption('image', 'plain')).toBe(false);
+});
+
+test('a full drawing says so before a new line is started', () => {
+  let strokes: StoryStroke[] = [];
+  expect(drawingIsFull(strokes)).toBe(false);
+  for (let i = 0; i < MAX_DRAW_STROKES; i += 1) strokes = addStroke(strokes, line('#FF3B30', 3));
+  expect(drawingIsFull(strokes)).toBe(true);
 });

@@ -4,9 +4,8 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
 
 import {
-  MAX_DRAW_POINTS,
   addStroke,
-  drawingPointCount,
+  drawingIsFull,
   strokePath,
   type StoryStroke,
 } from '@/data/story-drawing';
@@ -95,7 +94,7 @@ export function DrawingCanvas({
   const begin = useCallback(
     (x: number, y: number) => {
       // Nothing more fits: say nothing, draw nothing, rather than a line that vanishes.
-      if (drawingPointCount(strokes) >= MAX_DRAW_POINTS) return;
+      if (drawingIsFull(strokes)) return;
       points.current = [point(x, y)];
       setLive({ color, width, points: points.current });
     },
