@@ -488,6 +488,8 @@ export type Story = {
   momentVisibility?: import('@/data/api/stories').MomentVisibility;
   /** RFC 3339, when it was posted. Absent on mock and pending stories. */
   createdAt?: string;
+  /** Epoch ms when it goes. Absent on pending stories, which have not started. */
+  expiresAt?: number;
   allowComments?: boolean;
   /** Viewers may reply as anonymous on the public thread. */
   allowAnonymousReplies?: boolean;

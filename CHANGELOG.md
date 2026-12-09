@@ -79,6 +79,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cor do texto nas stories (#447): ao escrever, uma fila de cores no topo muda a cor das letras. O texto e os stickers ficam no mesmo sítio e com o mesmo tamanho no editor e depois de publicados, também numa story de texto com imagem de fundo
 - As stories já não passam todas de uma vez nem acabam num ecrã preto a pedir para adicionar uma story (#449): o visualizador segue a story pelo id, e só o fim da story que está no ecrã passa à seguinte
 - No Android, os botões de cima das stories, da câmara e do ecrã de quem vê já não ficam por baixo da barra de estado (#450)
+- As stories expiradas desaparecem do feed à hora em que acabam, em vez de ficarem como "No longer available" até atualizar (#451)
 
 #### Denúncias
 - Denunciar uma conversa tem agora o seu próprio ecrã: motivo, nota opcional e, se quiseres, as mensagens que servem de prova. Nada é enviado sem as escolheres e sem um acordo explícito, porque o servidor não lê as conversas; as provas ficam à parte, só a moderação as vê e são apagadas ao fim de 90 dias

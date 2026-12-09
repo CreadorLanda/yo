@@ -202,6 +202,7 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     isAnonymous: s.is_anonymous,
     momentVisibility: s.moment_visibility,
     createdAt: s.created_at,
+    expiresAt: Number.isFinite(Date.parse(s.expires_at)) ? Date.parse(s.expires_at) : undefined,
   };
 }
 

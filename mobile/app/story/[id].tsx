@@ -772,6 +772,9 @@ export default function StoryViewerScreen() {
               // No fade: the cube turn is the transition. A fade on top of
               // it made a preloaded picture look like it arrived late.
               transition={0}
+              // Gone from the server: drop it and move on to the next one
+              // rather than play a "No longer available" card for its length.
+              onExpired={momentsOf ? undefined : () => removeStoryLocal(story.id)}
             />
             {/* Plays on top of its own cover, so the frame is never blank
                 while the file downloads. */}

@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { mediaFileURL, uploadMedia } from '@/data/api/media';
 import {
@@ -35,9 +36,50 @@ let lastError: string | null = null;
 const failedJobs = new Map<string, StoryPublishInput>();
 const listeners = new Set<() => void>();
 
+/**
+ * Take stories off the feed once they expire.
+ *
+ * The feed is fetched once and then only patched, and nothing ever looked at
+ * when a story ends: one posted yesterday stayed on the screen, its photo
+ * already deleted on the server, as a "No longer available" card until the
+ * next pull to refresh. A timer now drops each story at its own expiry, and
+ * the app coming back to the front checks again, since timers stop while it
+ * is in the background.
+ */
+let pruneTimer: ReturnType<typeof setTimeout> | null = null;
+
+function dropExpired(): boolean {
+  const now = Date.now();
+  if (!feed.some((s) => s.expiresAt !== undefined && s.expiresAt <= now)) return false;
+  feed = feed.filter((s) => s.expiresAt === undefined || s.expiresAt > now);
+  return true;
+}
+
+function schedulePrune() {
+  if (pruneTimer) clearTimeout(pruneTimer);
+  pruneTimer = null;
+  const next = feed.reduce<number | null>(
+    (min, s) => (s.expiresAt !== undefined && (min === null || s.expiresAt < min) ? s.expiresAt : min),
+    null,
+  );
+  if (next === null) return;
+  // A timer this long is held back on Android; an hour is enough to notice.
+  const wait = Math.min(Math.max(0, next - Date.now()) + 500, 60 * 60 * 1000);
+  pruneTimer = setTimeout(() => {
+    pruneTimer = null;
+    emit();
+  }, wait);
+}
+
 function emit() {
+  dropExpired();
+  schedulePrune();
   listeners.forEach((l) => l());
 }
+
+AppState.addEventListener('change', (state) => {
+  if (state === 'active' && dropExpired()) emit();
+});
 
 function subscribe(l: () => void) {
   listeners.add(l);

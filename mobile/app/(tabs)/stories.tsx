@@ -32,6 +32,7 @@ import { useProfile } from '@/data/profile-store';
 import {
   bootstrapStories,
   refreshStories,
+  removeStoryLocal,
   retryStoryPublish,
   useStories,
   useStoriesLoading,
@@ -357,7 +358,7 @@ function RailCard({ story }: { story: Story }) {
             )}
           </View>
         ) : (
-          <CachedImage url={story.coverUri} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <CachedImage url={story.coverUri} style={StyleSheet.absoluteFill} contentFit="cover" onExpired={() => removeStoryLocal(story.id)} />
         )}
         <View style={styles.railScrim} />
         {!story.isViewed ? (
@@ -489,7 +490,7 @@ function PortraitCard({ story, tall }: { story: Story; tall?: boolean }) {
             </View>
           </View>
         ) : (
-          <CachedImage url={story.coverUri} style={StyleSheet.absoluteFill} contentFit="cover" />
+          <CachedImage url={story.coverUri} style={StyleSheet.absoluteFill} contentFit="cover" onExpired={() => removeStoryLocal(story.id)} />
         )}
 
         <View style={styles.portraitTopFade} />
@@ -584,6 +585,7 @@ function SeenRow({ story }: { story: Story }) {
         url={story.coverUri}
         style={[styles.seenThumb, { backgroundColor: colors.surfaceMuted }]}
         contentFit="cover"
+        onExpired={() => removeStoryLocal(story.id)}
       />
     </Pressable>
   );
