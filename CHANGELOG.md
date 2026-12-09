@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Chamadas e notificações
 - Chamadas perdidas mostram um contador por ler no ícone de chamadas; abrir o histórico marca as chamadas perdidas recebidas como vistas. As preferências de chamadas também são respeitadas quando a chamada chega por websocket, e as opções de notificações aguardam a leitura das preferências guardadas antes de aceitar alterações (#215)
 
+#### Conversas
+- Formatação estilo WhatsApp nas conversas, grupos e canais: `*negrito*`, `_itálico_`, `~riscado~`, `inline code`, ` ```monospace``` `, `> citação`, listas `-`/`*` e `1.`, só em fronteiras de palavra (`2*3*4` intacto); renderiza em bubbles, respostas/citações, posts e comentários de canal; marcas removidas nas pré-visualizações da lista; long-press em texto selecionado no composer oferece Negrito/Itálico/Riscado/Monoespaço; plaintext cifrado E2EE inalterado; sem alteração no servidor; EN/PT (#434)
+
+
+
 #### Bots
 - Plataforma de bots no servidor (#321): contas de bot com dono, token secreto mostrado uma vez (guardado só como hash, prefixo `zsb_`), rotação e revogação, e a Bot API em `/api/bot/v1`. Um bot envia mensagens cifradas como qualquer cliente; texto simples é recusado
 - Modo privado dos bots garantido pelo servidor e pela app (#322): um bot sem leitura total nunca recebe a chave do grupo; recebe só comandos, menções e respostas que lhe são dirigidos, num envelope cifrado só para ele, que vai buscar a `GET /api/bot/v1/updates`. Dar ou retirar a leitura total, ou remover um bot com ela, roda a chave do grupo
