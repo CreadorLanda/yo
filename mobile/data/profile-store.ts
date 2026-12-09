@@ -8,6 +8,7 @@
 import { uploadMedia } from './api/media';
 import { patchMe, type UserPatch } from './api/users';
 import { setUser, useCurrentUser } from './auth-store';
+import { setOwnStoriesAvatarLocal } from './story-store';
 
 export function useProfile() {
   const user = useCurrentUser();
@@ -45,6 +46,7 @@ export async function updateProfile(patch: {
   // of the stale value. Without this the upload can succeed yet the UI keeps
   // showing the old/missing photo.
   await setUser(updated);
+  if (body.avatar_uri !== undefined) setOwnStoriesAvatarLocal(updated.avatar_uri ?? '');
 }
 
 

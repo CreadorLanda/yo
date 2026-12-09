@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 
+import { Avatar } from '@/components/ui/avatar';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
@@ -846,10 +846,12 @@ export default function StoryViewerScreen() {
                 },
               ]}
             >
-              <Image
-                source={{ uri: story.isAnonymous ? story.avatarUri : story.avatarUri }}
+              <Avatar
+                uri={story.avatarUri}
+                id={story.authorId}
+                username={story.username}
+                size={27}
                 style={styles.avatar}
-                contentFit="cover"
               />
             </View>
 
@@ -1616,7 +1618,7 @@ function CommentRow({
 
   return (
     <View style={styles.commentRow}>
-      <Image source={{ uri: comment.avatarUri }} style={styles.commentAvatar} contentFit="cover" />
+      <Avatar uri={comment.avatarUri} username={comment.author} size={36} style={styles.commentAvatar} />
       <View style={styles.commentBody}>
         <Pressable
           onLongPress={() => (numericId != null ? askDelete(numericId, comment.isMine) : undefined)}
@@ -1659,7 +1661,7 @@ function CommentRow({
         />
         {displayedReplies.map((r) => (
           <View key={r.id} style={styles.nestedReply}>
-            <Image source={{ uri: r.avatarUri }} style={styles.nestedAvatar} contentFit="cover" />
+            <Avatar uri={r.avatarUri} username={r.author} size={24} style={styles.nestedAvatar} />
             <Pressable
               onLongPress={() =>
                 /^\d+$/.test(r.id) ? askDelete(Number(r.id), r.isMine) : undefined
