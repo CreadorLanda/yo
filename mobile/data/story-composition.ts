@@ -1,11 +1,42 @@
 export type StoryPosition = { x: number; y: number };
 
+/**
+ * `answer` is one answer to a question, shared by the question's author on a
+ * story of their own: the question and the answer, never who wrote it.
+ */
+export type StoryStickerType = 'poll' | 'question' | 'mention' | 'answer';
+
+/**
+ * One interactive element on a story. A story holds a list of them; a
+ * sticker's index in the list is how the server counts the votes on it.
+ */
+export type StorySticker = {
+  type: StoryStickerType;
+  question?: string;
+  options?: string[];
+  /** For a mention: who, without the @. */
+  username?: string;
+  /** For an answer sticker: the answer. `question` holds what it answers. */
+  answer?: string;
+  position?: StoryPosition;
+};
+
+/** The server refuses more (MaxStickers). */
+export const MAX_STORY_STICKERS = 6;
+
 export type ParsedStoryCaption = {
   displayCaption: string;
+  /** Every sticker, in order. A story from before the list reads as a list of one. */
+  stickers: StorySticker[];
+  // The first sticker's fields, for code that only ever knew one.
   question?: string;
   options?: string[];
   position?: StoryPosition;
   mention?: string;
+  /** The text's colour, `#RRGGBB`; absent means white. */
+  textColor?: string;
+  /** What sits behind the text; absent means nothing. */
+  textBg?: 'solid' | 'soft';
 };
 
 /** Keep interactive elements inside the story's safe canvas. */
@@ -73,13 +104,124 @@ export function buildMentionCaption(text: string, mention: string, position: Sto
   });
 }
 
-/** Reads current poll captions and older `{q,a,b}` stories. */
+/**
+ * A caption with several stickers (v 2).
+ *
+ * Also written into it: the older single-sticker fields, from the first poll
+ * or question and the first mention, so an app from before the list still
+ * draws one of them instead of the raw JSON.
+ */
+export function buildStickersCaption(text: string, stickers: readonly StorySticker[]): string {
+  const primary = stickers.find((s) => s.type === 'poll') ?? stickers.find((s) => s.type === 'question');
+  const mention = stickers.find((s) => s.type === 'mention');
+  return JSON.stringify({
+    v: 2,
+    text: text.trim(),
+    stickers: stickers.map((s) => ({
+      type: s.type,
+      ...(s.type !== 'mention' ? { q: (s.question ?? '').trim() } : {}),
+      ...(s.type === 'poll' ? { options: normalizePollOptions(s.options ?? []) } : {}),
+      ...(s.type === 'mention' ? { username: (s.username ?? '').trim().replace(/^@/, '') } : {}),
+      ...(s.type === 'answer' ? { answer: (s.answer ?? '').trim() } : {}),
+      position: clampStoryPosition(s.position ?? { x: 0.5, y: 0.4 }),
+    })),
+    ...(primary
+      ? {
+          q: (primary.question ?? '').trim(),
+          ...(primary.type === 'poll' ? { options: normalizePollOptions(primary.options ?? []) } : {}),
+          position: clampStoryPosition(primary.position ?? { x: 0.5, y: 0.4 }),
+        }
+      : {}),
+    ...(mention?.username ? { mention: mention.username.trim().replace(/^@/, '') } : {}),
+  });
+}
+
+const TEXT_COLOR = /^#[0-9A-Fa-f]{6}$/;
+
+/**
+ * Give the story's words a colour and a background. White on nothing is the
+ * default and is not written, so plain text stays plain; anything else turns
+ * plain text into `{v:1,text}`, which every installed app already reads (and
+ * draws white, with no background).
+ */
+export function withTextStyle(
+  caption: string,
+  style: { color?: string; bg?: 'solid' | 'soft' },
+): string {
+  const color =
+    style.color && TEXT_COLOR.test(style.color) && style.color.toUpperCase() !== '#FFFFFF'
+      ? style.color
+      : undefined;
+  const bg = style.bg === 'solid' || style.bg === 'soft' ? style.bg : undefined;
+  if (!color && !bg) return caption;
+  const raw = caption.trim();
+  if (!raw) return caption;
+  const extra = { ...(color ? { color } : {}), ...(bg ? { bg } : {}) };
+  if (!raw.startsWith('{')) return JSON.stringify({ v: 1, text: raw, ...extra });
+  try {
+    return JSON.stringify({ ...(JSON.parse(raw) as object), ...extra });
+  } catch {
+    return caption;
+  }
+}
+
+function readPosition(p: { x?: unknown; y?: unknown } | undefined): StoryPosition | undefined {
+  return typeof p?.x === 'number' && typeof p?.y === 'number'
+    ? clampStoryPosition({ x: p.x, y: p.y })
+    : undefined;
+}
+
+/** Reads sticker lists, single-sticker captions and older `{q,a,b}` stories. */
 export function parseStoryCaption(kind: string, caption: string): ParsedStoryCaption {
+  const parsed = {
+    ...parseCaptionFields(kind, caption),
+    textColor: readTextColor(caption),
+    textBg: readTextBg(caption),
+  };
+  if (parsed.stickers) return parsed as ParsedStoryCaption;
+  // One sticker, the way stories were written before the list.
+  const stickers: StorySticker[] = [];
+  if (kind === 'poll' && parsed.question) {
+    stickers.push({ type: 'poll', question: parsed.question, options: parsed.options, position: parsed.position });
+  } else if (kind === 'question' && parsed.question) {
+    stickers.push({ type: 'question', question: parsed.question, position: parsed.position });
+  }
+  if (parsed.mention) stickers.push({ type: 'mention', username: parsed.mention, position: parsed.position });
+  return { ...parsed, stickers };
+}
+
+function readTextBg(caption: string): 'solid' | 'soft' | undefined {
+  const raw = (caption || '').trim();
+  if (!raw.startsWith('{')) return undefined;
+  try {
+    const bg = (JSON.parse(raw) as { bg?: unknown }).bg;
+    return bg === 'solid' || bg === 'soft' ? bg : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readTextColor(caption: string): string | undefined {
+  const raw = (caption || '').trim();
+  if (!raw.startsWith('{')) return undefined;
+  try {
+    const color = (JSON.parse(raw) as { color?: unknown }).color;
+    return typeof color === 'string' && TEXT_COLOR.test(color) ? color : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function parseCaptionFields(
+  kind: string,
+  caption: string,
+): Omit<ParsedStoryCaption, 'stickers'> & { stickers?: StorySticker[] } {
   const raw = (caption || '').trim();
   if (!raw.startsWith('{')) return { displayCaption: raw };
   try {
     const value = JSON.parse(raw) as {
       v?: number;
+      stickers?: unknown;
       q?: string;
       a?: string;
       b?: string;
@@ -88,16 +230,33 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
       mention?: string;
       position?: { x?: unknown; y?: unknown };
     };
-    const position =
-      typeof value.position?.x === 'number' && typeof value.position?.y === 'number'
-        ? clampStoryPosition({ x: value.position.x, y: value.position.y })
-        : undefined;
+    const position = readPosition(value.position);
     const mention = typeof value.mention === 'string' ? value.mention.replace(/^@/, '') : undefined;
     const question = typeof value.q === 'string' ? value.q : undefined;
     const options = Array.isArray(value.options)
       ? value.options.filter((option): option is string => typeof option === 'string')
       : [value.a, value.b].filter((option): option is string => typeof option === 'string');
 
+    if (value.v === 2 && Array.isArray(value.stickers)) {
+      const stickers: StorySticker[] = [];
+      for (const item of value.stickers as Record<string, unknown>[]) {
+        if (!item || typeof item !== 'object') continue;
+        const type = item.type;
+        if (type !== 'poll' && type !== 'question' && type !== 'mention' && type !== 'answer') continue;
+        stickers.push({
+          type,
+          question: typeof item.q === 'string' ? item.q : undefined,
+          options: Array.isArray(item.options)
+            ? item.options.filter((o): o is string => typeof o === 'string')
+            : undefined,
+          username: typeof item.username === 'string' ? item.username.replace(/^@/, '') : undefined,
+          answer: typeof item.answer === 'string' ? item.answer : undefined,
+          position: readPosition(item.position as { x?: unknown; y?: unknown } | undefined),
+        });
+      }
+      const text = typeof value.text === 'string' ? value.text : '';
+      return { displayCaption: text || question || '', stickers, question, options, mention, position };
+    }
     if (value.v === 1 && typeof value.text === 'string') {
       return { displayCaption: value.text, mention, position };
     }

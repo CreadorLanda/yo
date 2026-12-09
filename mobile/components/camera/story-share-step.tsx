@@ -1,12 +1,16 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
+import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
+import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { MomentVisibility } from '@/data/api/stories';
+import { refreshCloseFriends, useCloseFriends } from '@/data/close-friends-store';
 import type { StoryVisibility } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -25,16 +29,45 @@ export type StoryShareOptions = {
   /** Keep it on the profile as a moment after it expires. */
   keepMoment: boolean;
   momentAudience: MomentVisibility;
+  /** With audience custom, the only people who get the story. */
+  onlyShareWith: PickablePerson[];
+  /** Never get the story, whatever the audience, nor see it as a moment. */
+  hideFrom: PickablePerson[];
 };
 
 /** Must stay inside the server's 1..72 bound (StoryTTLMinHours..Max). */
 export const TTL_CHOICES = [1, 3, 6, 12, 24, 36, 48, 72] as const;
 
-const AUDIENCES: { id: StoryVisibility; icon: keyof typeof Ionicons.glyphMap; title: string; hint: string }[] = [
+/**
+ * One choice of who sees the story. "Except" is My contacts with a hide list:
+ * one filter at a time, as in WhatsApp, so the two lists never mix.
+ */
+type AudienceChoice = StoryVisibility | 'except';
+
+const AUDIENCES: { id: AudienceChoice; icon: keyof typeof Ionicons.glyphMap; title: string; hint: string }[] = [
   { id: 'contacts', icon: 'people', title: 'stories.privacy_contacts', hint: 'stories.privacy_contacts_hint' },
+  { id: 'except', icon: 'eye-off-outline', title: 'stories.privacy_except', hint: 'stories.privacy_except_hint' },
+  { id: 'custom', icon: 'person-add-outline', title: 'stories.privacy_custom', hint: 'stories.privacy_custom_hint' },
   { id: 'public', icon: 'globe-outline', title: 'stories.privacy_public', hint: 'stories.privacy_public_hint' },
   { id: 'close', icon: 'star', title: 'stories.privacy_close', hint: 'stories.privacy_close_hint' },
 ];
+
+function choiceOf(o: Pick<StoryShareOptions, 'audience' | 'hideFrom'>): AudienceChoice {
+  return o.audience === 'contacts' && o.hideFrom.length > 0 ? 'except' : o.audience;
+}
+
+export function audienceIcon(o: Pick<StoryShareOptions, 'audience' | 'hideFrom'>): keyof typeof Ionicons.glyphMap {
+  const id = choiceOf(o);
+  return (AUDIENCES.find((x) => x.id === id) ?? AUDIENCES[0]).icon;
+}
+
+/** "Ana, Rui and 3 more": who is on a list, short enough for one line. */
+function namesOf(people: PickablePerson[]): string {
+  if (people.length === 0) return '';
+  const shown = people.slice(0, 2).map((p) => p.name || p.username);
+  const rest = people.length - shown.length;
+  return rest > 0 ? t('stories.audience_names_more', { names: shown.join(', '), count: rest }) : shown.join(', ');
+}
 
 const MOMENT_AUDIENCES: { id: MomentVisibility; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
   { id: 'public', icon: 'globe-outline', label: 'stories.moments_audience_public' },
@@ -50,8 +83,17 @@ export function ttlLabel(h: number): string {
 
 /** "Os meus contactos · 24h", for the pill on the editor. */
 export function shareSummary(o: StoryShareOptions): string {
-  const who = AUDIENCES.find((a) => a.id === o.audience) ?? AUDIENCES[0];
-  return `${t(who.title)} · ${ttlLabel(o.ttlHours)}`;
+  const choice = choiceOf(o);
+  const who = AUDIENCES.find((a) => a.id === choice) ?? AUDIENCES[0];
+  const label =
+    choice === 'except'
+      ? t('stories.audience_except_count', { count: o.hideFrom.length })
+      : choice !== 'custom'
+        ? t(who.title)
+        : o.onlyShareWith.length === 1
+          ? t('stories.audience_custom_one', { name: o.onlyShareWith[0].name || o.onlyShareWith[0].username })
+          : t('stories.audience_custom_count', { count: o.onlyShareWith.length });
+  return `${label} · ${ttlLabel(o.ttlHours)}`;
 }
 
 /** A moment would name the author of an anonymous story; the server refuses it. */
@@ -78,10 +120,24 @@ export function StoryShareStep({
   const { colors } = useTheme();
   const set = (patch: Partial<StoryShareOptions>) => onChange({ ...options, ...patch });
   const moment = keepsMoment(options);
+  // Which list the people picker is editing, if it is open.
+  const [picking, setPicking] = useState<'only' | 'hide' | null>(null);
+  const [editingClose, setEditingClose] = useState(false);
+  const closeFriends = useCloseFriends();
+  useEffect(() => {
+    void refreshCloseFriends();
+  }, []);
+  const closeCount = closeFriends?.friends.length;
+  // "Only share with" or a close-friends list with nobody on it would share
+  // with no one.
+  const canShare =
+    (options.audience !== 'custom' || options.onlyShareWith.length > 0) &&
+    (options.audience !== 'close' || closeCount !== 0);
+  const choice = choiceOf(options);
 
   return (
     <Animated.View entering={SlideInRight.duration(240)} exiting={SlideOutRight.duration(200)} style={styles.root}>
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <ScreenSafeArea style={styles.safe} edges={['top', 'bottom']} extraTop={Spacing.sm}>
         <View style={styles.header}>
           <Pressable onPress={onBack} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel={t('auth.back')}>
             <Ionicons name="chevron-back" size={26} color={CameraColors.onStage} />
@@ -103,22 +159,50 @@ export function StoryShareStep({
 
           <Section title={t('stories.who_sees')}>
             {AUDIENCES.map((a, i) => {
-              const active = options.audience === a.id;
+              const active = choice === a.id;
+              const people = a.id === 'custom' ? options.onlyShareWith : a.id === 'except' ? options.hideFrom : [];
               return (
                 <View key={a.id}>
                   {i > 0 ? <View style={styles.divider} /> : null}
                   <Pressable
-                    onPress={() => set({ audience: a.id })}
+                    onPress={() => {
+                      // The two lists are choosing people: the picker opens,
+                      // and the audience changes once someone is on the list.
+                      if (a.id === 'custom') setPicking('only');
+                      else if (a.id === 'except') setPicking('hide');
+                      else {
+                        set({ audience: a.id, onlyShareWith: [], hideFrom: [] });
+                        // Close friends opens the list when it is already
+                        // chosen, or when there is nobody on it yet.
+                        if (a.id === 'close' && (active || closeCount === 0)) setEditingClose(true);
+                      }
+                    }}
                     style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: active }}
                   >
-                    <View style={[styles.rowIcon, active && { backgroundColor: colors.primary }]}>
+                    <View
+                      style={[
+                        styles.rowIcon,
+                        active && {
+                          backgroundColor:
+                            a.id === 'close' && closeFriends ? closeFriends.color : colors.primary,
+                        },
+                      ]}
+                    >
                       <Ionicons name={a.icon} size={17} color={CameraColors.onStage} />
                     </View>
                     <View style={styles.rowText}>
                       <Text style={styles.rowTitle}>{t(a.title)}</Text>
-                      <Text style={styles.rowHint}>{t(a.hint)}</Text>
+                      <Text style={styles.rowHint} numberOfLines={1}>
+                        {active && people.length > 0
+                          ? namesOf(people)
+                          : a.id === 'close' && closeCount != null
+                            ? closeCount === 1
+                              ? t('stories.close_count_one')
+                              : t('stories.close_count', { count: closeCount })
+                            : t(a.hint)}
+                      </Text>
                     </View>
                     <Ionicons
                       name={active ? 'radio-button-on' : 'radio-button-off'}
@@ -225,18 +309,39 @@ export function StoryShareStep({
         <View style={styles.footer}>
           <Pressable
             onPress={onShare}
+            disabled={!canShare}
             style={({ pressed }) => [
               styles.shareBtn,
               { backgroundColor: colors.primary },
+              !canShare && { opacity: 0.4 },
               pressed && { transform: [{ scale: 0.98 }], opacity: 0.92 },
             ]}
             accessibilityRole="button"
+            accessibilityState={{ disabled: !canShare }}
           >
             <Ionicons name="paper-plane" size={18} color={colors.onPrimary} />
             <Text style={[styles.shareText, { color: colors.onPrimary }]}>{t('stories.share_story')}</Text>
           </Pressable>
         </View>
-      </SafeAreaView>
+      </ScreenSafeArea>
+
+      <CloseFriendsSheet visible={editingClose} onClose={() => setEditingClose(false)} />
+
+      <PeoplePicker
+        visible={picking != null}
+        title={picking === 'hide' ? t('stories.privacy_except') : t('stories.privacy_custom')}
+        confirmLabel={t('common.done')}
+        initialPicked={picking === 'hide' ? options.hideFrom : options.onlyShareWith}
+        onClose={() => setPicking(null)}
+        onConfirm={(people) => {
+          // Picking one list empties the other: only one filter at a time.
+          if (people.length > 0) {
+            if (picking === 'hide') set({ audience: 'contacts', hideFrom: people, onlyShareWith: [] });
+            else set({ audience: 'custom', onlyShareWith: people, hideFrom: [] });
+          }
+          setPicking(null);
+        }}
+      />
     </Animated.View>
   );
 }

@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
@@ -315,11 +314,7 @@ export default function SearchScreen() {
                   }}
                   style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceMuted }]}
                 >
-                  <Image
-                    source={{ uri: c.avatar_url ?? '' }}
-                    style={[styles.avatar, { backgroundColor: colors.surfaceMuted }]}
-                    contentFit="cover"
-                  />
+                  <Avatar uri={c.avatar_url} id={c.id} username={c.title ?? undefined} size={48} style={styles.avatar} />
                   <View style={{ flex: 1 }}>
                     <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
                       {displayChatName(c, t('chats.saved_messages'), '')}
