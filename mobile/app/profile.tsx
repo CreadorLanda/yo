@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -7,6 +6,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/ui/avatar';
 import { MomentGrid } from '@/components/profile/moment-grid';
 import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -102,11 +102,7 @@ export default function ProfileScreen() {
           <View style={styles.editBody}>
             <View style={styles.editAvatarRow}>
               <Pressable onPress={pickAvatar} accessibilityLabel={t('profile.change_photo')}>
-                <Image
-                  source={{ uri: draftAvatarUri }}
-                  style={[styles.editAvatar, { backgroundColor: colors.surfaceMuted }]}
-                  contentFit="cover"
-                />
+                <Avatar uri={draftAvatarUri} username={profile.username} size={76} style={styles.editAvatar} />
                 <View style={[styles.cameraBadge, { backgroundColor: colors.primary, borderColor: colors.background }]}>
                   <Ionicons name="camera" size={15} color={colors.onPrimary} />
                 </View>
@@ -142,11 +138,7 @@ export default function ProfileScreen() {
         ) : (
           <>
             <View style={styles.identity}>
-              <Image
-                source={{ uri: profile.avatarUri }}
-                style={[styles.avatar, { backgroundColor: colors.surfaceMuted }]}
-                contentFit="cover"
-              />
+              <Avatar uri={profile.avatarUri} username={profile.username} size={80} style={styles.avatar} />
               <View style={styles.identityText}>
                 <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
                   {profile.name}

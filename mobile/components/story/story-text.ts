@@ -25,6 +25,19 @@ export const STORY_TEXT_COLORS = [
 
 export const DEFAULT_STORY_TEXT_COLOR = STORY_TEXT_COLORS[0];
 
+/**
+ * What sits behind the words: nothing, a solid pill in the text's colour (the
+ * words turn dark or light against it), or a dark see-through one.
+ */
+export type StoryTextBg = 'solid' | 'soft';
+
+/** The order the composer's toggle goes through; `undefined` is none. */
+export const STORY_TEXT_BGS: readonly (StoryTextBg | undefined)[] = [undefined, 'solid', 'soft'];
+
+export function isStoryTextBg(value: unknown): value is StoryTextBg {
+  return value === 'solid' || value === 'soft';
+}
+
 /** A colour as the caption carries it: `#RRGGBB`, anything else is ignored. */
 export function isStoryTextColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9A-Fa-f]{6}$/.test(value);
@@ -69,12 +82,38 @@ export const storyText = StyleSheet.create({
   overlay: { fontSize: 21, lineHeight: 26, letterSpacing: -0.3 },
 });
 
-/** The style for a story's words, in the author's colour. */
-export function storyTextStyle(size: 'large' | 'overlay', color?: string): TextStyle[] {
+/**
+ * The style for a story's words, in the author's colour. On a solid pill the
+ * colour goes to the pill and the words go dark or light against it; on any
+ * pill the halo goes, it only smudged the edges.
+ */
+export function storyTextStyle(size: 'large' | 'overlay', color?: string, bg?: StoryTextBg): TextStyle[] {
   const c = isStoryTextColor(color) ? color : DEFAULT_STORY_TEXT_COLOR;
+  if (bg === 'solid') {
+    return [storyText.base, storyText[size], { color: storyTextInk(c, bg), textShadowRadius: 0 }];
+  }
+  if (bg === 'soft') {
+    return [storyText.base, storyText[size], { color: c, textShadowRadius: 0 }];
+  }
   return [
     storyText.base,
     storyText[size],
     { color: c, textShadowColor: isDark(c) ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.4)' },
   ];
+}
+
+/** The words' own colour: on a solid pill, dark or light against it. */
+export function storyTextInk(color?: string, bg?: StoryTextBg): string {
+  const c = isStoryTextColor(color) ? color : DEFAULT_STORY_TEXT_COLOR;
+  if (bg !== 'solid') return c;
+  return isDark(c) ? '#FFFFFF' : '#111111';
+}
+
+type TextBox = { borderRadius: number; paddingHorizontal: number; paddingVertical: number; backgroundColor: string };
+
+/** The pill behind the words, or nothing. Fits a View or a TextInput. */
+export function storyTextBoxStyle(color?: string, bg?: StoryTextBg): TextBox | undefined {
+  if (!bg) return undefined;
+  const c = isStoryTextColor(color) ? color : DEFAULT_STORY_TEXT_COLOR;
+  return { borderRadius: 14, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: bg === 'solid' ? c : 'rgba(0,0,0,0.55)' };
 }
