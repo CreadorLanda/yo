@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { buildStickersCaption, parseStoryCaption, withTextTransform } from '@/data/story-composition';
 import { fitStoryOverlay } from '@/data/story-overlay-geometry';
 
 test('rotated overlay fits its visual bounds and recenters when oversized', () => {
@@ -30,4 +31,16 @@ test('very small canvas lowers the minimum only enough to keep the overlay in fr
   expect(fitted.centerX + halfWidth).toBeLessThanOrEqual(210 + 1e-9);
   expect(fitted.centerY - halfHeight).toBeGreaterThanOrEqual(20 - 1e-9);
   expect(fitted.centerY + halfHeight).toBeLessThanOrEqual(120 + 1e-9);
+
+  const stickerCaption = buildStickersCaption('', [
+    { type: 'mention', username: 'ana', position: { x: 0.5, y: 0.4 }, scale: fitted.transform.scale, rotation: 40 },
+  ]);
+  const parsedSticker = parseStoryCaption('text', stickerCaption).stickers[0];
+  expect(parsedSticker.scale).toBeCloseTo(fitted.transform.scale);
+  expect(parsedSticker.rotation).toBe(40);
+
+  const textCaption = withTextTransform('Long caption', fitted.transform, { x: 0.5, y: 0.4 });
+  const parsedText = parseStoryCaption('text', textCaption);
+  expect(parsedText.textScale).toBeCloseTo(fitted.transform.scale);
+  expect(parsedText.textRotation).toBe(40);
 });

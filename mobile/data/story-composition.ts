@@ -4,11 +4,13 @@ import { DEFAULT_STORY_TEXT_FONT, isStoryTextFont, type StoryTextFont } from '@/
 export type StoryPosition = { x: number; y: number };
 export type StoryTransform = { scale: number; rotation: number };
 export const DEFAULT_STORY_TRANSFORM: StoryTransform = { scale: 1, rotation: 0 };
+/** Absolute storage floor; the gesture floor is higher unless the canvas fit requires less. */
+export const MIN_PERSISTED_STORY_SCALE = 0.05;
 export function clampStoryTransform(value: Partial<StoryTransform> = {}): StoryTransform {
   'worklet';
   const scale = Number.isFinite(value.scale) ? value.scale! : 1;
   const rotation = Number.isFinite(value.rotation) ? value.rotation! : 0;
-  return { scale: Math.min(2.5, Math.max(0.5, scale)), rotation: Math.max(-180, Math.min(180, rotation)) };
+  return { scale: Math.min(2.5, Math.max(MIN_PERSISTED_STORY_SCALE, scale)), rotation: Math.max(-180, Math.min(180, rotation)) };
 }
 export function storyRotationToRadians(rotationDegrees: number): number {
   'worklet';
