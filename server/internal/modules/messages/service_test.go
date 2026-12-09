@@ -1169,6 +1169,12 @@ func TestLimitedViewSurvivesReload(t *testing.T) {
 	if err != nil {
 		t.Fatalf("SendMessage: %v", err)
 	}
+	// What SendMessage returns is what the live event carries. Without the
+	// limit there, a view-once message arriving with the chat open showed as
+	// an ordinary photo that could be looked at as often as you liked.
+	if sent.ViewLimit == nil || *sent.ViewLimit != 1 {
+		t.Fatalf("live message view_limit: %v, want 1", sent.ViewLimit)
+	}
 
 	find := func(msgs []Message, id int64) Message {
 		t.Helper()

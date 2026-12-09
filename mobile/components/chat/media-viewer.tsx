@@ -276,7 +276,11 @@ function Page({
       }
     });
 
-  const singleTap = Gesture.Tap().numberOfTaps(1).onEnd(() => onToggleChrome());
+  // Gesture callbacks run on the UI thread: a plain JS call from here is an
+  // uncaught error, which a release build turns into a crash on the first tap.
+  const singleTap = Gesture.Tap()
+    .numberOfTaps(1)
+    .onEnd(() => runOnJS(onToggleChrome)());
 
   const gesture = Gesture.Exclusive(
     doubleTap,

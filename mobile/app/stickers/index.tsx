@@ -8,10 +8,10 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut, Layout } from 'react-native-reanimated';
 
@@ -244,7 +244,7 @@ export default function StickersScreen() {
       </View>
 
       {customPreview ? (
-        <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
           <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('stickers.custom_name')}</Text>
           <TextInput
             value={customName}
@@ -267,7 +267,7 @@ export default function StickersScreen() {
               {busy ? <ActivityIndicator color={colors.onPrimary} /> : <Text style={[styles.btnText, { color: colors.onPrimary }]}>{t('stickers.custom_save')}</Text>}
             </Pressable>
           </View>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : preview ? (
         <ImportSheet
           preview={preview}
@@ -392,7 +392,7 @@ function ImportSheet({
   const enough = preview.stickers.length >= MIN_STICKERS;
 
   return (
-    <ScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
       <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
         {t('stickers.pack_name')}
       </Text>
@@ -466,7 +466,7 @@ function ImportSheet({
           )}
         </Pressable>
       </View>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

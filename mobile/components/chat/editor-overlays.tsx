@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
@@ -91,7 +92,7 @@ export function DraggableOverlay({
       ty.value = startY.value + e.translationY;
     })
     .onEnd(() => {
-      onCommit({ x: tx.value / canvasW, y: ty.value / canvasH });
+      runOnJS(onCommit)({ x: tx.value / canvasW, y: ty.value / canvasH });
     });
 
   const pinch = Gesture.Pinch()
@@ -102,7 +103,7 @@ export function DraggableOverlay({
       scale.value = Math.max(0.3, Math.min(4, startScale.value * e.scale));
     })
     .onEnd(() => {
-      onCommit({ scale: scale.value });
+      runOnJS(onCommit)({ scale: scale.value });
     });
 
   const rotate = Gesture.Rotation()
@@ -113,12 +114,13 @@ export function DraggableOverlay({
       rot.value = startRot.value + e.rotation;
     })
     .onEnd(() => {
-      onCommit({ rotation: rot.value });
+      runOnJS(onCommit)({ rotation: rot.value });
     });
 
   const tap = Gesture.Tap().onEnd(() => {
     scale.value = withSpring(scale.value, { damping: 12 });
-    onSelect();
+    // UI thread: JS callbacks go through runOnJS or the app crashes.
+    runOnJS(onSelect)();
   });
 
   const gesture = Gesture.Simultaneous(pan, pinch, rotate, tap);

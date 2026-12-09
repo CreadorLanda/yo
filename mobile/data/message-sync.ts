@@ -52,19 +52,31 @@ const isServerId = (id: string) => /^\d+$/.test(id);
  * Lay a fetched page over what is on screen. Local bubbles the server has not
  * accepted yet stay, and so does anything that arrived live after the page was
  * read. Replacing the list outright lost both.
+ *
+ * With `pageSize`, a full page says nothing about what is older than it, so
+ * those messages stay too. Without that, opening a chat painted the history
+ * held on disk and then dropped everything older than the newest page — the
+ * messages were there, then gone until you scrolled for them.
  */
 export function mergeThread<T extends { id: string }>(
   current: T[],
   fetched: T[],
   stale: number[],
+  pageSize = Infinity,
 ): T[] {
   const seen = new Set(fetched.map((m) => m.id));
   const gone = new Set(stale.map(String));
-  const newest = fetched.reduce((max, m) => (isServerId(m.id) ? Math.max(max, Number(m.id)) : max), 0);
-  const kept = current.filter(
-    (m) => !seen.has(m.id) && !gone.has(m.id) && (!isServerId(m.id) || Number(m.id) > newest),
-  );
-  return [...fetched, ...kept];
+  const serverIds = fetched.filter((m) => isServerId(m.id)).map((m) => Number(m.id));
+  const newest = serverIds.length > 0 ? Math.max(...serverIds) : 0;
+  const oldest = fetched.length >= pageSize && serverIds.length > 0 ? Math.min(...serverIds) : 0;
+  const older: T[] = [];
+  const newer: T[] = [];
+  for (const m of current) {
+    if (seen.has(m.id) || gone.has(m.id)) continue;
+    if (!isServerId(m.id) || Number(m.id) > newest) newer.push(m);
+    else if (Number(m.id) < oldest) older.push(m);
+  }
+  return [...older, ...fetched, ...newer];
 }
 
 /** Same content, so the screen can keep the list it has and not repaint. */
