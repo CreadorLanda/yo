@@ -15,17 +15,23 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
+import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
   DEFAULT_STORY_TEXT_COLOR,
+  STORY_TEXT_BGS,
   STORY_TEXT_COLORS,
   storyText,
+  storyTextBoxStyle,
+  storyTextInk,
   storyTextStyle,
+  type StoryTextBg,
 } from '@/components/story/story-text';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -43,7 +49,7 @@ import {
   pollValidationError,
   type StoryPosition,
   type StoryStickerType,
-  withTextColor,
+  withTextStyle,
 } from '@/data/story-composition';
 import { queueStoryPublish } from '@/data/story-store';
 import {
@@ -79,6 +85,8 @@ type DraftSticker = {
   question: string;
   options: string[];
   username: string;
+  /** An answer sticker's answer; `question` is what it answers. */
+  answer: string;
   position: StoryPosition;
 };
 
@@ -92,6 +100,7 @@ export function StoryComposer({
   item,
   initialCaption = '',
   initialFilter = 'none',
+  initialAnswer,
   onDiscard,
 }: {
   item: CapturedItem | null;
@@ -99,6 +108,8 @@ export function StoryComposer({
   initialCaption?: string;
   /** The filter that was on the viewfinder when the photo was taken. */
   initialFilter?: FilterId;
+  /** An answer to one of your questions, placed as a sticker to share. */
+  initialAnswer?: { question: string; answer: string };
   /** Back to the camera, dropping what was captured. */
   onDiscard: () => void;
 }) {
@@ -118,6 +129,10 @@ export function StoryComposer({
   const [caption, setCaption] = useState(initialCaption);
   const [accent, setAccent] = useState(ACCENTS[0]);
   const [textColor, setTextColor] = useState<string>(DEFAULT_STORY_TEXT_COLOR);
+  const [textBg, setTextBg] = useState<StoryTextBg | undefined>(undefined);
+  // The pill only shows once there are words: an empty one around the
+  // placeholder read as a button.
+  const textBox = caption.trim() ? storyTextBoxStyle(textColor, textBg) : undefined;
   // Who sees it and for how long, chosen on the share step. A moment is kept
   // on the profile for everyone unless the author says otherwise.
   const [share, setShare] = useState<StoryShareOptions>({
@@ -134,7 +149,22 @@ export function StoryComposer({
   const [step, setStep] = useState<'edit' | 'share'>('edit');
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
   // Several stickers, of any kinds, each placed on its own.
-  const [stickers, setStickers] = useState<DraftSticker[]>([]);
+  const [stickers, setStickers] = useState<DraftSticker[]>(() =>
+    initialAnswer
+      ? [
+          {
+            key: 'answer-shared',
+            type: 'answer',
+            question: initialAnswer.question,
+            answer: initialAnswer.answer,
+            options: [],
+            username: '',
+            position: { x: 0.5, y: 0.46 },
+          },
+        ]
+      : [],
+  );
+  const hasAnswer = stickers.some((st) => st.type === 'answer');
   const hasPoll = stickers.some((st) => st.type === 'poll');
   const hasQuestion = stickers.some((st) => st.type === 'question');
   const addSticker = (type: StoryStickerType) =>
@@ -151,6 +181,7 @@ export function StoryComposer({
           question: '',
           options: type === 'poll' ? [t('stories.poll_yes'), t('stories.poll_no')] : [],
           username: '',
+          answer: '',
           position: { x: 0.5, y },
         },
       ];
@@ -186,7 +217,7 @@ export function StoryComposer({
       const [only] = stickers;
       if (only.type === 'poll') return buildPollCaption(only.question, only.options, only.position);
       if (only.type === 'question') return buildQuestionCaption(only.question, only.position);
-      return buildMentionCaption(caption, only.username, only.position);
+      if (only.type === 'mention') return buildMentionCaption(caption, only.username, only.position);
     }
     return buildStickersCaption(
       hasPoll || hasQuestion ? '' : caption,
@@ -195,6 +226,7 @@ export function StoryComposer({
         question: st.question,
         options: st.options,
         username: st.username,
+        answer: st.answer,
         position: st.position,
       })),
     );
@@ -229,7 +261,7 @@ export function StoryComposer({
       kind = 'question';
     } else if (textOnly) {
       kind = 'text';
-      if (!caption.trim() && !hasMention) {
+      if (!caption.trim() && !hasMention && !hasAnswer) {
         appAlert(t('stories.sent_notice'), t('stories.creator_need_name') || 'Add a caption');
         return;
       }
@@ -253,7 +285,7 @@ export function StoryComposer({
     const outUri =
       mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
 
-    const bodyCaption = withTextColor(buildInteractiveCaption(), textColor);
+    const bodyCaption = withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg });
 
     queueStoryPublish({
       kind,
@@ -340,7 +372,11 @@ export function StoryComposer({
               maxLength={220}
               textAlign="center"
               autoFocus={textOnly || activeTool === 'text'}
-              style={[styles.storyTextInput, storyTextStyle(textOnly ? 'large' : 'overlay', textColor)]}
+              style={[
+                textBox ? styles.storyTextInputBoxed : styles.storyTextInput,
+                storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined),
+                textBox,
+              ]}
             />
             {/* @ suggests people, on any kind of story (#431). */}
             <View style={styles.mentionSuggest}>
@@ -350,7 +386,9 @@ export function StoryComposer({
         ) : mediaUri && !textOnly && !hasPoll && !hasQuestion ? (
           <Pressable onPress={() => setActiveTool('text')} style={styles.captionTapZone}>
             {caption ? (
-              <Text style={storyTextStyle('overlay', textColor)}>{caption}</Text>
+              <View style={textBox}>
+                <Text style={storyTextStyle('overlay', textColor, textBox ? textBg : undefined)}>{caption}</Text>
+              </View>
             ) : (
               <Text style={styles.overlayCaptionHint}>{t('stories.tap_add_text')}</Text>
             )}
@@ -358,7 +396,7 @@ export function StoryComposer({
         ) : null}
 
         {isVideo ? (
-          <View style={[styles.videoBadge, { top: insets.top + 64 }]}>
+          <View style={[styles.videoBadge, { top: insets.top + Spacing.sm + 64 }]}>
             <Ionicons name="play" size={14} color="#FFF" />
             <Text style={styles.videoBadgeText}>
               {item?.boomerang ? 'Boomerang' : 'Video'}
@@ -367,7 +405,7 @@ export function StoryComposer({
         ) : null}
       </KeyboardAvoidingView>
 
-      <SafeAreaView style={styles.editChrome} edges={['top']} pointerEvents="box-none">
+      <ScreenSafeArea style={styles.editChrome} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
         <View style={styles.topBar}>
           <RoundBtn onPress={onDiscard} icon="close" />
           <View style={styles.topRightCluster}>
@@ -386,6 +424,27 @@ export function StoryComposer({
         {/* The text's colour, while the words are being written. */}
         {(textOnly || activeTool === 'text') && !hasPoll && !hasQuestion ? (
           <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
+            {/* What sits behind the words: nothing, a solid pill, a dark one. */}
+            <Pressable
+              onPress={() =>
+                setTextBg((cur) => STORY_TEXT_BGS[(STORY_TEXT_BGS.indexOf(cur) + 1) % STORY_TEXT_BGS.length])
+              }
+              hitSlop={6}
+              accessibilityRole="button"
+              accessibilityLabel={t('stories.text_background')}
+              style={[
+                styles.textBgToggle,
+                textBg === 'solid' && { backgroundColor: textColor, borderColor: textColor },
+                textBg === 'soft' && styles.textBgToggleSoft,
+              ]}>
+              <Text
+                style={[
+                  styles.textBgToggleLabel,
+                  textBg === 'solid' && { color: storyTextInk(textColor, 'solid') },
+                ]}>
+                A
+              </Text>
+            </Pressable>
             {STORY_TEXT_COLORS.map((c) => (
               <Pressable
                 key={c}
@@ -400,7 +459,7 @@ export function StoryComposer({
           </Animated.View>
         ) : null}
 
-        <View style={[styles.sideRail, { top: insets.top + 72 }]}>
+        <View style={[styles.sideRail, { top: insets.top + Spacing.sm + 72 }]}>
           <SideTool
             icon="text"
             label="Aa"
@@ -455,7 +514,7 @@ export function StoryComposer({
             </View>
           </Animated.View>
         ) : null}
-      </SafeAreaView>
+      </ScreenSafeArea>
 
       {/* WhatsApp-style share bar: a summary of who sees it, and next. The
           choices themselves are on the share step. */}
@@ -687,6 +746,13 @@ function DraftStickerView({
             <Text style={[styles.answerHint, { color: colors.primary }]}>{t('stories.answer_placeholder')}</Text>
           </View>
         </Animated.View>
+      ) : sticker.type === 'answer' ? (
+        // Shared as it was written: the answer is someone else's words, so
+        // it can be moved and removed but not edited.
+        <Animated.View entering={FadeInDown.springify()} style={styles.answerSticker}>
+          {remove}
+          <AnswerCard question={sticker.question} answer={sticker.answer} />
+        </Animated.View>
       ) : (
         <View>
           <View style={[styles.mentionSticker, { backgroundColor: colors.surface }]}>
@@ -913,6 +979,19 @@ const styles = StyleSheet.create({
   audioEditCard: { alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg },
   audioReady: { ...Typography.bodyStrong, color: '#FFF' },
   storyTextInput: { width: '100%' },
+  // Sized to the words, so the pill hugs them.
+  storyTextInputBoxed: { alignSelf: 'center', maxWidth: '100%', minWidth: 48 },
+  textBgToggle: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.7)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textBgToggleSoft: { backgroundColor: 'rgba(0,0,0,0.6)', borderColor: '#FFF' },
+  textBgToggleLabel: { color: '#FFF', fontSize: 14, fontWeight: '800', lineHeight: 16 },
   captionTapZone: { paddingHorizontal: Spacing.lg },
   mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
   mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },
@@ -949,6 +1028,7 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.sm,
   },
+  answerSticker: { width: 300 },
   questionCard: {
     width: '100%',
     maxWidth: 320,
