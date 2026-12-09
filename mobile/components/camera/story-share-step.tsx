@@ -3,8 +3,8 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
@@ -126,7 +126,7 @@ export function StoryShareStep({
 
   return (
     <Animated.View entering={SlideInRight.duration(240)} exiting={SlideOutRight.duration(200)} style={styles.root}>
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+      <ScreenSafeArea style={styles.safe} edges={['top', 'bottom']} extraTop={Spacing.sm}>
         <View style={styles.header}>
           <Pressable onPress={onBack} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel={t('auth.back')}>
             <Ionicons name="chevron-back" size={26} color={CameraColors.onStage} />
@@ -293,7 +293,7 @@ export function StoryShareStep({
             <Text style={[styles.shareText, { color: colors.onPrimary }]}>{t('stories.share_story')}</Text>
           </Pressable>
         </View>
-      </SafeAreaView>
+      </ScreenSafeArea>
 
       <PeoplePicker
         visible={picking != null}

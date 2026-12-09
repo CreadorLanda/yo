@@ -10,8 +10,8 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { Avatar } from '@/components/ui/avatar';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -131,7 +131,7 @@ export function PeoplePicker({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
+      <ScreenSafeArea style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']} extraTop={Spacing.sm}>
         <ScreenBackdrop />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -249,7 +249,7 @@ export function PeoplePicker({
             />
           )}
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </ScreenSafeArea>
     </Modal>
   );
 }

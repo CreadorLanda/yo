@@ -15,8 +15,9 @@ import Animated, {
   useSharedValue,
 } from 'react-native-reanimated';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
@@ -358,7 +359,7 @@ export function StoryComposer({
         ) : null}
 
         {isVideo ? (
-          <View style={[styles.videoBadge, { top: insets.top + 64 }]}>
+          <View style={[styles.videoBadge, { top: insets.top + Spacing.sm + 64 }]}>
             <Ionicons name="play" size={14} color="#FFF" />
             <Text style={styles.videoBadgeText}>
               {item?.boomerang ? 'Boomerang' : 'Video'}
@@ -367,7 +368,7 @@ export function StoryComposer({
         ) : null}
       </KeyboardAvoidingView>
 
-      <SafeAreaView style={styles.editChrome} edges={['top']} pointerEvents="box-none">
+      <ScreenSafeArea style={styles.editChrome} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
         <View style={styles.topBar}>
           <RoundBtn onPress={onDiscard} icon="close" />
           <View style={styles.topRightCluster}>
@@ -400,7 +401,7 @@ export function StoryComposer({
           </Animated.View>
         ) : null}
 
-        <View style={[styles.sideRail, { top: insets.top + 72 }]}>
+        <View style={[styles.sideRail, { top: insets.top + Spacing.sm + 72 }]}>
           <SideTool
             icon="text"
             label="Aa"
@@ -455,7 +456,7 @@ export function StoryComposer({
             </View>
           </Animated.View>
         ) : null}
-      </SafeAreaView>
+      </ScreenSafeArea>
 
       {/* WhatsApp-style share bar: a summary of who sees it, and next. The
           choices themselves are on the share step. */}

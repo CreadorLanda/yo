@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
 import { storyText, storyTextStyle } from '@/components/story/story-text';
@@ -44,7 +45,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -719,7 +720,7 @@ export default function StoryViewerScreen() {
 
   if (!story) {
     return (
-      <SafeAreaView style={styles.fallback}>
+      <ScreenSafeArea style={styles.fallback}>
         <StatusBar style="light" />
         <Pressable onPress={() => router.back()} style={styles.closeFallback}>
           <Ionicons name="close" size={26} color="#FFFFFF" />
@@ -727,7 +728,7 @@ export default function StoryViewerScreen() {
         <Text style={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center', marginTop: 24 }}>
           {hydrating ? '…' : t('stories.add_title')}
         </Text>
-      </SafeAreaView>
+      </ScreenSafeArea>
     );
   }
 
@@ -792,7 +793,7 @@ export default function StoryViewerScreen() {
         avatar and the reply row turned away with the photo. Only the picture
         is changing; the frame around it is not.
       */}
-      <SafeAreaView style={[styles.safe, StyleSheet.absoluteFill]} edges={['top']}>
+      <ScreenSafeArea style={[styles.safe, StyleSheet.absoluteFill]} edges={['top']} extraTop={Spacing.sm}>
           <View style={styles.progressRow}>
             {visibleStories.map((item, i) => (
               <View key={item.id} style={styles.progressTrack}>
@@ -1000,7 +1001,7 @@ export default function StoryViewerScreen() {
               <Text style={styles.toastText}>{toast}</Text>
             </Animated.View>
           ) : null}
-      </SafeAreaView>
+      </ScreenSafeArea>
 
 
       <AnonInbox
