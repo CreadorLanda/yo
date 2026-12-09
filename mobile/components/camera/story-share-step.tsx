@@ -106,6 +106,7 @@ export function StoryShareStep({
   onChange,
   onBack,
   onShare,
+  onSaveDraft,
   previewUri,
   previewAccent,
 }: {
@@ -113,6 +114,8 @@ export function StoryShareStep({
   onChange: (next: StoryShareOptions) => void;
   onBack: () => void;
   onShare: () => void;
+  /** Keep the story on this device and post it later. */
+  onSaveDraft?: () => void;
   /** The photo or video frame being shared; absent for a plain text story. */
   previewUri?: string | null;
   previewAccent: string;
@@ -322,6 +325,16 @@ export function StoryShareStep({
             <Ionicons name="paper-plane" size={18} color={colors.onPrimary} />
             <Text style={[styles.shareText, { color: colors.onPrimary }]}>{t('stories.share_story')}</Text>
           </Pressable>
+          {onSaveDraft ? (
+            <Pressable
+              onPress={onSaveDraft}
+              style={({ pressed }) => [styles.draftBtn, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button"
+            >
+              <Ionicons name="download-outline" size={17} color={colors.text} />
+              <Text style={[styles.draftText, { color: colors.text }]}>{t('stories.save_draft')}</Text>
+            </Pressable>
+          ) : null}
         </View>
       </ScreenSafeArea>
 
@@ -488,4 +501,13 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   shareText: { ...Typography.bodyStrong, fontSize: 16 },
+  draftBtn: {
+    minHeight: 44,
+    marginTop: Spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+  },
+  draftText: { ...Typography.bodyStrong },
 });

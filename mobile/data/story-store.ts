@@ -34,6 +34,8 @@ let loading = false;
 let lastError: string | null = null;
 /** localId → last failed job for retry */
 const failedJobs = new Map<string, StoryPublishInput>();
+/** Run once the server has confirmed a publish; kept across a retry. */
+const publishedHooks = new Map<string, () => void>();
 const listeners = new Set<() => void>();
 
 /**
@@ -309,7 +311,10 @@ export function useHasUploadingStory(): boolean {
  * 3. Toast reports progress / success / failure
  * Caller should navigate back right after invoking this.
  */
-export function queueStoryPublish(input: StoryPublishInput): string {
+export function queueStoryPublish(
+  input: StoryPublishInput,
+  opts?: { onPublished?: () => void },
+): string {
   const localId = `pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const coverUri =
     input.localMediaUri && (input.kind === 'image' || input.kind === 'video' || input.kind === 'text')
@@ -345,6 +350,7 @@ export function queueStoryPublish(input: StoryPublishInput): string {
   emit();
   showToast(t('stories.sending'), 'info', 0);
 
+  if (opts?.onPublished) publishedHooks.set(localId, opts.onPublished);
   void runPublish(localId, input);
   return localId;
 }
@@ -415,6 +421,14 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
 
     feed = [mapped, ...feed.filter((x) => x.id !== localId && x.id !== mapped.id)];
     failedJobs.delete(localId);
+    // Only here, after createStory resolved: this is the server's confirmation.
+    const onPublished = publishedHooks.get(localId);
+    publishedHooks.delete(localId);
+    try {
+      onPublished?.();
+    } catch {
+      /* the story is posted; a hook failing must not report it as failed */
+    }
     emit();
     showToast(t('stories.posted'), 'success', 2600);
   } catch (e) {
@@ -449,5 +463,6 @@ export function resetStoryStore(): void {
   loading = false;
   lastError = null;
   failedJobs.clear();
+  publishedHooks.clear();
   emit();
 }
