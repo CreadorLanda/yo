@@ -144,7 +144,8 @@
           "jvmargs": "-Xmx6g -XX:MaxMetaspaceSize=1g"
         }
       ],
-      "./plugins/with-vision-camera-worklets-headers"
+      "./plugins/with-vision-camera-worklets-headers",
+      "./plugins/with-no-boot-task-restore"
     ],
     "experiments": {
       "typedRoutes": true,
