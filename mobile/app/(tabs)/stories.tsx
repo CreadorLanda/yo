@@ -380,7 +380,7 @@ function RailCard({ story }: { story: Story }) {
             style={[
               styles.railRing,
               {
-                borderColor: story.isViewed ? 'rgba(255,255,255,0.35)' : story.accent,
+                borderColor: ringColor(story, 'rgba(255,255,255,0.35)', story.accent),
               },
             ]}
           >
@@ -501,7 +501,7 @@ function PortraitCard({ story, tall }: { story: Story; tall?: boolean }) {
             style={[
               styles.portraitRing,
               {
-                borderColor: story.isViewed ? 'rgba(255,255,255,0.4)' : story.accent,
+                borderColor: ringColor(story, 'rgba(255,255,255,0.4)', story.accent),
               },
             ]}
           >
@@ -547,6 +547,15 @@ function PortraitCard({ story, tall }: { story: Story; tall?: boolean }) {
   );
 }
 
+/**
+ * A close-friends story keeps its list's colour, seen or not, so the people on
+ * the list can tell it apart; anything else is the story's colour until seen.
+ */
+function ringColor(story: Story, seen: string, fresh: string): string {
+  if (story.closeColor) return story.isViewed ? `${story.closeColor}99` : story.closeColor;
+  return story.isViewed ? seen : fresh;
+}
+
 function isShadow(_bg: string) {
   return '#0B1020';
 }
@@ -566,7 +575,7 @@ function SeenRow({ story }: { story: Story }) {
       accessibilityRole="button"
       accessibilityLabel={t('stories.open_story', { name: story.user })}
     >
-      <View style={[styles.seenRing, { borderColor: colors.border }]}>
+      <View style={[styles.seenRing, { borderColor: ringColor(story, colors.border, colors.border) }]}>
         <Image
           source={{ uri: story.avatarUri }}
           style={[styles.seenAvatar, { backgroundColor: colors.surfaceMuted }]}

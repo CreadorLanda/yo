@@ -836,7 +836,10 @@ export default function StoryViewerScreen() {
             <View
               style={[
                 styles.avatarRing,
-                { borderColor: story.isViewed ? 'rgba(255,255,255,0.45)' : story.accent },
+                {
+                  borderColor:
+                    story.closeColor ?? (story.isViewed ? 'rgba(255,255,255,0.45)' : story.accent),
+                },
               ]}
             >
               <Image
@@ -856,6 +859,20 @@ export default function StoryViewerScreen() {
               <Text style={styles.meta} numberOfLines={1}>
                 {story.postedAt}
               </Text>
+              {/* A close-friends story says so, in the list's colour, with
+                  the name and emoji its author gave the list. */}
+              {story.closeColor ? (
+                <View style={[styles.closeChip, { borderColor: story.closeColor }]}>
+                  {story.closeEmoji ? (
+                    <Text style={styles.closeEmoji}>{story.closeEmoji}</Text>
+                  ) : (
+                    <Ionicons name="star" size={10} color={story.closeColor} />
+                  )}
+                  <Text style={styles.closeLabel} numberOfLines={1}>
+                    {story.closeName || t('stories.privacy_close')}
+                  </Text>
+                </View>
+              ) : null}
             </View>
 
             {paused && !commentsOpen ? (
@@ -1751,6 +1768,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   meta: { ...Typography.caption, color: 'rgba(255,255,255,0.72)' },
+  closeChip: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    maxWidth: 160,
+  },
+  closeEmoji: { fontSize: 11 },
+  closeLabel: { ...Typography.caption, fontSize: 11, lineHeight: 14, fontWeight: '700', color: '#FFFFFF' },
   pausePill: {
     flexDirection: 'row',
     alignItems: 'center',
