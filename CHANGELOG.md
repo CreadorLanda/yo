@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Conversas
 - Formatação estilo WhatsApp nas conversas, grupos e canais: `*negrito*`, `_itálico_`, `~riscado~`, `inline code`, ` ```monospace``` `, `> citação`, listas `-`/`*` e `1.`, só em fronteiras de palavra (`2*3*4` intacto); renderiza em bubbles, respostas/citações, posts e comentários de canal; marcas removidas nas pré-visualizações da lista; long-press em texto selecionado no composer oferece Negrito/Itálico/Riscado/Monoespaço; plaintext cifrado E2EE inalterado; sem alteração no servidor; EN/PT (#434)
 
+#### Stories
+- Stickers interativos de story guardam escala e rotação junto da posição e são reproduzidos com a mesma transformação para quem visualiza (#429)
+
 
 #### Stories
 - Guardar stories no dispositivo para publicar mais tarde (#284): no passo de partilha, «Guardar no dispositivo» grava o story (e a mídia, já com o filtro) só neste telemóvel, por conta, sem enviar nada ao servidor. Os guardados aparecem no perfil, por baixo de Editar perfil e Partilhar perfil; «Publicar» envia-o e só o remove da lista depois de o servidor confirmar (se falhar, continua guardado) e «Apagar» pede confirmação. Limite de 50 guardados. Os ficheiros são cifrados (XSalsa20-Poly1305) com uma chave guardada no keystore só deste dispositivo, para que os backups do iCloud/Google contenham apenas dados ilegíveis
