@@ -4,6 +4,7 @@ import { resetChatPrefsCache } from './chat-prefs';
 import { resetChatStore } from './chat-store';
 import { resetIncomingCall } from './incoming-call';
 import { resetBlocks } from './block-store';
+import { resetCloseFriends } from './close-friends-store';
 import { resetLives } from './live-store';
 import { resetMentionStore } from './mention-store';
 import { resetNoContact } from './no-contact';
@@ -50,6 +51,7 @@ export async function resetAllStores(): Promise<void> {
     ['lives', resetLives],
     ['no-contact', resetNoContact],
     ['blocks', resetBlocks],
+    ['close friends', resetCloseFriends],
     ['chats', resetChatStore],
     ['mentions', resetMentionStore],
     ['threads', resetThreads],
