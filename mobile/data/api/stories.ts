@@ -24,6 +24,10 @@ export interface StoryDTO {
   is_anonymous: boolean;
   /** Set when the author keeps the story on their profile as a moment. */
   moment_visibility?: MomentVisibility;
+  /** On a close-friends story: the list's ring colour, name and emoji. */
+  close_color?: string;
+  close_name?: string;
+  close_emoji?: string;
   duration_sec: number;
   expires_at: string;
   created_at: string;
@@ -118,6 +122,48 @@ export type StoryViewer = {
  * The reaction each viewer left comes back on the same row: a bare roll
  * call is not what an author opens this for.
  */
+/** One answer to a question sticker, as the story's author reads it. */
+export type StoryAnswer = {
+  id: number;
+  sticker: number;
+  question: string;
+  body: string;
+  user_id: string;
+  username: string;
+  display_name?: string;
+  avatar_uri?: string;
+  created_at: string;
+};
+
+/** Answer a question sticker; it is kept with the story for its author. */
+export function answerStoryQuestion(id: string, sticker: number, body: string) {
+  return api.post<void>(`/api/stories/${id}/answers`, { sticker, body });
+}
+
+/** The answers to a story's questions, newest first. Author only. */
+export async function storyAnswers(id: string): Promise<StoryAnswer[]> {
+  const res = await api.get<{ answers: StoryAnswer[] }>(`/api/stories/${id}/answers`);
+  return res?.answers ?? [];
+}
+
+/** Someone on the caller's close-friends list. */
+export type CloseFriendDTO = { id: string; username: string; display_name: string; avatar_uri: string };
+
+/** The caller's close-friends list and how its stories look. */
+export type CloseFriendsDTO = { name: string; emoji: string; color: string; friends: CloseFriendDTO[] };
+
+export function getCloseFriends() {
+  return api.get<CloseFriendsDTO>('/api/stories/close-friends');
+}
+
+export function putCloseFriends(friendIds: string[]) {
+  return api.put<CloseFriendsDTO>('/api/stories/close-friends', { friend_ids: friendIds });
+}
+
+export function patchCloseFriends(look: { name?: string; emoji?: string; color?: string }) {
+  return api.patch<CloseFriendsDTO>('/api/stories/close-friends', look);
+}
+
 export function storyViewers(id: string) {
   return api.get<StoryViewer[]>(`/api/stories/${id}/viewers`);
 }
@@ -201,6 +247,9 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     visibility: s.visibility,
     isAnonymous: s.is_anonymous,
     momentVisibility: s.moment_visibility,
+    closeColor: s.close_color || undefined,
+    closeName: s.close_name || undefined,
+    closeEmoji: s.close_emoji || undefined,
     createdAt: s.created_at,
     expiresAt: Number.isFinite(Date.parse(s.expires_at)) ? Date.parse(s.expires_at) : undefined,
   };

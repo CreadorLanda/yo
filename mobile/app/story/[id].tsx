@@ -1,17 +1,22 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 
+import { Avatar } from '@/components/ui/avatar';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
-import { storyText, storyTextStyle } from '@/components/story/story-text';
+import { storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
 import { PollCard } from '@/components/story/poll-card';
 import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
+import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
+import { AnswerCard } from '@/components/story/answer-card';
+import { AnswersSheet } from '@/components/story/answers-sheet';
+import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
+import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
@@ -57,6 +62,8 @@ import {
   setStoryCommentReactions,
   viewStory,
   writeAnon,
+  answerStoryQuestion,
+  type StoryAnswer,
   type StoryCommentDTO,
 } from '@/data/api/stories';
 import {
@@ -122,7 +129,11 @@ export default function StoryViewerScreen() {
   const [paused, setPaused] = useState(false);
   const [reply, setReply] = useState('');
   /** The question sticker being answered, while its answer box is open. */
-  const [answering, setAnswering] = useState<string | null>(null);
+  const [answering, setAnswering] = useState<{ question: string; sticker: number } | null>(null);
+  /** Your own story's answers sheet. */
+  const [answersOpen, setAnswersOpen] = useState(false);
+  // The close-friends badge's explanation, and (own story) the list editor.
+  const [closeInfo, setCloseInfo] = useState<'badge' | 'list' | null>(null);
   const [answer, setAnswer] = useState('');
   const [reactBurst, setReactBurst] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -601,15 +612,30 @@ export default function StoryViewerScreen() {
     setPaused(false);
   };
 
-  /** An answer to a question sticker goes to the author privately, with the question it answers. */
+  /**
+   * An answer is kept with the story, where its author reads them all
+   * together and can share one. It used to go out as a private message:
+   * one chat per answer, and nothing at all to someone without keys.
+   */
   const sendAnswer = async () => {
     const text = answer.trim();
-    const question = answering;
-    if (!text || question == null) return;
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const target = answering;
+    if (!text || !target || !story) return;
     closeAnswer();
-    await sendPrivately(t('stories.answer_message', { question, answer: text }));
+    try {
+      await answerStoryQuestion(story.id, target.sticker, text);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setToast(t('stories.answer_sent'));
+    } catch {
+      setToast(t('stories.answer_failed'));
+    }
     setTimeout(() => setToast(null), 1400);
+  };
+
+  /** Put an answer on a new story: the composer opens with it as a sticker. */
+  const shareAnswer = (a: StoryAnswer) => {
+    setAnswersOpen(false);
+    router.push({ pathname: '/camera', params: { answerQ: a.question, answerA: a.body } });
   };
 
   const sendReply = async () => {
@@ -781,8 +807,7 @@ export default function StoryViewerScreen() {
             {story.kind === 'video' ? (
               <StoryVideo url={story.coverUri} active paused={paused} />
             ) : null}
-            <View style={styles.vignetteTop} />
-            <View style={styles.vignetteBottom} />
+            <StoryVignette />
             {story.kind === 'text' ? <View style={styles.textStoryImageContrast} /> : null}
           </>
         )}
@@ -815,13 +840,18 @@ export default function StoryViewerScreen() {
             <View
               style={[
                 styles.avatarRing,
-                { borderColor: story.isViewed ? 'rgba(255,255,255,0.45)' : story.accent },
+                {
+                  borderColor:
+                    story.closeColor ?? (story.isViewed ? 'rgba(255,255,255,0.45)' : story.accent),
+                },
               ]}
             >
-              <Image
-                source={{ uri: story.isAnonymous ? story.avatarUri : story.avatarUri }}
+              <Avatar
+                uri={story.avatarUri}
+                id={story.authorId}
+                username={story.username}
+                size={27}
                 style={styles.avatar}
-                contentFit="cover"
               />
             </View>
 
@@ -835,6 +865,28 @@ export default function StoryViewerScreen() {
               <Text style={styles.meta} numberOfLines={1}>
                 {story.postedAt}
               </Text>
+              {/* A close-friends story says so, in the list's colour, with
+                  the name and emoji its author gave the list. */}
+              {story.closeColor ? (
+                <Pressable
+                  onPress={() => {
+                    setPaused(true);
+                    setCloseInfo('badge');
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={[styles.closeChip, { borderColor: story.closeColor }]}
+                >
+                  {story.closeEmoji ? (
+                    <Text style={styles.closeEmoji}>{story.closeEmoji}</Text>
+                  ) : (
+                    <Ionicons name="star" size={10} color={story.closeColor} />
+                  )}
+                  <Text style={styles.closeLabel} numberOfLines={1}>
+                    {story.closeName || t('stories.privacy_close')}
+                  </Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {paused && !commentsOpen ? (
@@ -894,11 +946,13 @@ export default function StoryViewerScreen() {
             {story.caption && story.kind !== 'poll' && story.kind !== 'question' ? (
               // A caption that mentions someone takes touches, so the name
               // can be tapped; any other lets taps through to the zones.
-              <View pointerEvents={captionMentions.length ? 'auto' : 'none'}>
+              <View
+                pointerEvents={captionMentions.length ? 'auto' : 'none'}
+                style={storyTextBoxStyle(interactive.textColor, interactive.textBg)}>
                 <MentionText
                   text={story.caption}
                   usernames={captionMentions}
-                  mentionColor={interactive.textColor ?? '#FFFFFF'}
+                  mentionColor={storyTextInk(interactive.textColor, interactive.textBg)}
                   // The caption is already bold and white: underline the
                   // names so they read as something to tap.
                   mentionStyle={styles.captionMention}
@@ -908,7 +962,11 @@ export default function StoryViewerScreen() {
                   }}
                   // The composer's own style: a text story keeps its big
                   // words even with a picture behind them.
-                  style={storyTextStyle(story.kind === 'text' ? 'large' : 'overlay', interactive.textColor)}
+                  style={storyTextStyle(
+                    story.kind === 'text' ? 'large' : 'overlay',
+                    interactive.textColor,
+                    interactive.textBg,
+                  )}
                 />
               </View>
             ) : null}
@@ -957,19 +1015,22 @@ export default function StoryViewerScreen() {
                       <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
                       <Text style={styles.pollQuestion}>{sticker.question}</Text>
                       <Pressable
-                        disabled={!!story.isOwn}
                         onPress={() => {
                           setPaused(true);
-                          setAnswering(sticker.question || story.caption || '');
+                          // On your own story the answers are yours to read.
+                          if (story.isOwn) setAnswersOpen(true);
+                          else setAnswering({ question: sticker.question || story.caption || '', sticker: index });
                         }}
                         accessibilityRole="button"
                         style={[styles.pollOpt, { backgroundColor: '#EEF2FF' }]}
                       >
                         <Text style={[styles.pollOptText, { color: story.accent }]}>
-                          {t('stories.answer_placeholder')}
+                          {story.isOwn ? t('stories.answers_see') : t('stories.answer_placeholder')}
                         </Text>
                       </Pressable>
                     </View>
+                  ) : sticker.type === 'answer' ? (
+                    <AnswerCard question={sticker.question ?? ''} answer={sticker.answer ?? ''} />
                   ) : (
                     <Pressable
                       onPress={() => {
@@ -1015,6 +1076,38 @@ export default function StoryViewerScreen() {
         }}
       />
 
+      {story.closeColor ? (
+        <CloseBadgeSheet
+          visible={closeInfo === 'badge'}
+          story={story}
+          onEditList={() => setCloseInfo('list')}
+          onClose={() => {
+            setCloseInfo(null);
+            setPaused(false);
+          }}
+        />
+      ) : null}
+      {story.isOwn ? (
+        <CloseFriendsSheet
+          visible={closeInfo === 'list'}
+          onClose={() => {
+            setCloseInfo(null);
+            setPaused(false);
+          }}
+        />
+      ) : null}
+
+      {story.isOwn ? (
+        <AnswersSheet
+          visible={answersOpen}
+          storyId={story.id}
+          onShare={shareAnswer}
+          onClose={() => {
+            setAnswersOpen(false);
+            setPaused(false);
+          }}
+        />
+      ) : null}
       <ViewersSheet
         visible={viewersOpen}
         storyId={story.id}
@@ -1186,7 +1279,7 @@ export default function StoryViewerScreen() {
           <Pressable style={styles.answerScrim} onPress={closeAnswer} />
           <View style={[styles.answerCard, { marginBottom: Math.max(insets.bottom, Spacing.lg) }]}>
             <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
-            <Text style={styles.pollQuestion}>{answering}</Text>
+            <Text style={styles.pollQuestion}>{answering?.question}</Text>
             <TextInput
               value={answer}
               onChangeText={setAnswer}
@@ -1525,7 +1618,7 @@ function CommentRow({
 
   return (
     <View style={styles.commentRow}>
-      <Image source={{ uri: comment.avatarUri }} style={styles.commentAvatar} contentFit="cover" />
+      <Avatar uri={comment.avatarUri} username={comment.author} size={36} style={styles.commentAvatar} />
       <View style={styles.commentBody}>
         <Pressable
           onLongPress={() => (numericId != null ? askDelete(numericId, comment.isMine) : undefined)}
@@ -1568,7 +1661,7 @@ function CommentRow({
         />
         {displayedReplies.map((r) => (
           <View key={r.id} style={styles.nestedReply}>
-            <Image source={{ uri: r.avatarUri }} style={styles.nestedAvatar} contentFit="cover" />
+            <Avatar uri={r.avatarUri} username={r.author} size={24} style={styles.nestedAvatar} />
             <Pressable
               onLongPress={() =>
                 /^\d+$/.test(r.id) ? askDelete(Number(r.id), r.isMine) : undefined
@@ -1634,22 +1727,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   safe: { flex: 1, paddingHorizontal: Spacing.md },
-  vignetteTop: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '28%',
-    backgroundColor: 'rgba(11,12,16,0.48)',
-  },
-  vignetteBottom: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '42%',
-    backgroundColor: 'rgba(11,12,16,0.58)',
-  },
   textBackdrop: { ...StyleSheet.absoluteFillObject },
   textStoryImageContrast: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.34)' },
   mentionTag: {
@@ -1726,6 +1803,20 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   meta: { ...Typography.caption, color: 'rgba(255,255,255,0.72)' },
+  closeChip: {
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    maxWidth: 160,
+  },
+  closeEmoji: { fontSize: 11 },
+  closeLabel: { ...Typography.caption, fontSize: 11, lineHeight: 14, fontWeight: '700', color: '#FFFFFF' },
   pausePill: {
     flexDirection: 'row',
     alignItems: 'center',

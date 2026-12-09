@@ -132,6 +132,24 @@ func (r *Repository) Patch(ctx context.Context, id uuid.UUID, p PatchRequest) (*
 	return scanUser(r.db.QueryRow(ctx, q, args...))
 }
 
+// KeepAvatarMedia takes an uploaded photo off the relay deadline, so it stays
+// as long as it is someone's avatar. Only the owner's own upload is touched;
+// false means media is not one of owner's live uploads.
+//
+// This writes to a table the media module owns, as stories and posts do for
+// the media they keep.
+func (r *Repository) KeepAvatarMedia(ctx context.Context, owner, media uuid.UUID) (bool, error) {
+	tag, err := r.db.Exec(ctx, `
+		UPDATE media_objects
+		SET keep_forever = TRUE, expires_at = NULL, expected_recipients = 0
+		WHERE id = $1 AND owner_id = $2 AND purged_at IS NULL
+	`, media, owner)
+	if err != nil {
+		return false, fmt.Errorf("keep avatar media: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
 func (r *Repository) ActivateGhostMode(ctx context.Context, id uuid.UUID) (*User, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {

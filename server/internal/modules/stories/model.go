@@ -70,6 +70,11 @@ type Story struct {
 	// MomentVisibility is set when the author keeps the story on their
 	// profile. Absent for every other story.
 	MomentVisibility MomentVisibility `json:"moment_visibility,omitempty"`
+	// On a close-friends story: the ring colour, name and emoji the author
+	// gave the list.
+	CloseColor string `json:"close_color,omitempty"`
+	CloseName  string `json:"close_name,omitempty"`
+	CloseEmoji string `json:"close_emoji,omitempty"`
 	// Comment policy, chosen at publish time.
 	AllowComments         bool      `json:"allow_comments"`
 	AllowAnonymousReplies bool      `json:"allow_anonymous_replies"`
