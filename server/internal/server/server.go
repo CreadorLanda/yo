@@ -196,7 +196,7 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Ephemeral stories (24h feed + views).
 	storiesRepo := stories.NewRepository(pg)
-	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}))
+	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).WithNotifier(notifSvc))
 	stories.Register(authed, storiesCtl)
 
 	// Profile posts and reels (permanent; bytes live in media_objects).

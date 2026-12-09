@@ -1,0 +1,198 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+
+import { Avatar } from '@/components/ui/avatar';
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
+import { Text } from '@/components/ui/text';
+import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { refreshCloseFriends, saveCloseFriends, useCloseFriends } from '@/data/close-friends-store';
+import type { Story } from '@/data/mock';
+import { showToast } from '@/data/toast-store';
+import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/i18n';
+
+/**
+ * What the close-friends badge on a story means, after WhatsApp.
+ *
+ * On your own story: who it went to, with a way to the list. On someone
+ * else's: they put you on their list, and you can put them on yours from here
+ * in one tap.
+ */
+export function CloseBadgeSheet({
+  visible,
+  story,
+  onEditList,
+  onClose,
+}: {
+  visible: boolean;
+  story: Story;
+  /** Own story only: open the list editor. */
+  onEditList: () => void;
+  onClose: () => void;
+}) {
+  const { colors } = useTheme();
+  const mine = useCloseFriends();
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    if (visible && !story.isOwn) void refreshCloseFriends();
+  }, [visible, story.isOwn]);
+
+  const ring = story.closeColor ?? colors.primary;
+  const label = story.closeName || t('stories.privacy_close');
+  const name = story.user || story.username;
+  const authorId = story.authorId;
+  const onMyList = !!authorId && !!mine?.friends.some((f) => f.id === authorId);
+
+  const addAuthor = async () => {
+    if (!authorId || !mine || onMyList) return;
+    setAdding(true);
+    try {
+      // The store was read on opening, so this keeps everyone already there.
+      await saveCloseFriends([
+        ...mine.friends,
+        { id: authorId, name: story.user, username: story.username, avatarUri: story.avatarUri },
+      ]);
+      showToast(t('stories.close_badge_added', { name }), 'success');
+    } catch {
+      showToast(t('stories.close_save_failed'), 'error');
+    }
+    setAdding(false);
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
+      <ScreenSafeArea edges={['bottom']} style={styles.sheet}>
+        <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')}>
+          <Ionicons name="close" size={22} color={CameraColors.onStage} />
+        </Pressable>
+
+        <View style={styles.hero}>
+          <View style={[styles.ring, { borderColor: ring }]}>
+            <Avatar uri={story.avatarUri} id={authorId} username={story.username} size={104} />
+          </View>
+          <View style={[styles.chip, { borderColor: ring }]}>
+            {story.closeEmoji ? (
+              <Text style={styles.chipEmoji}>{story.closeEmoji}</Text>
+            ) : (
+              <Ionicons name="star" size={14} color={ring} />
+            )}
+            <Text style={styles.chipLabel} numberOfLines={1}>
+              {label}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.title}>
+          {story.isOwn ? t('stories.close_badge_own_title') : t('stories.close_badge_other_title', { name })}
+        </Text>
+        <Text style={styles.body}>
+          {story.isOwn
+            ? t('stories.close_badge_own_body', { list: label })
+            : t('stories.close_badge_other_body', { name })}
+        </Text>
+
+        {story.isOwn ? (
+          <>
+            <Pressable
+              onPress={onClose}
+              style={[styles.primary, { backgroundColor: ring }]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.primaryText}>{t('common.ok')}</Text>
+            </Pressable>
+            <Pressable onPress={onEditList} style={styles.secondary} accessibilityRole="button">
+              <Text style={[styles.secondaryText, { color: ring }]}>{t('stories.close_edit')}</Text>
+            </Pressable>
+          </>
+        ) : (
+          <>
+            <Pressable
+              onPress={addAuthor}
+              disabled={!mine || onMyList || adding || !authorId}
+              style={[
+                styles.primary,
+                { backgroundColor: onMyList ? CameraColors.controlActive : ring },
+                !mine && { opacity: 0.5 },
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !mine || onMyList || adding }}
+            >
+              {adding || !mine ? (
+                <ActivityIndicator color="#FFF" />
+              ) : (
+                <View style={styles.primaryRow}>
+                  <Ionicons name={onMyList ? 'checkmark' : 'star'} size={17} color="#FFF" />
+                  <Text style={styles.primaryText} numberOfLines={1}>
+                    {onMyList
+                      ? t('stories.close_badge_already', { name })
+                      : t('stories.close_badge_add', { name })}
+                  </Text>
+                </View>
+              )}
+            </Pressable>
+            <Pressable onPress={onClose} style={styles.secondary} accessibilityRole="button">
+              <Text style={[styles.secondaryText, { color: CameraColors.onStageMuted }]}>{t('common.close')}</Text>
+            </Pressable>
+          </>
+        )}
+      </ScreenSafeArea>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  sheet: {
+    backgroundColor: CameraColors.surface,
+    borderTopLeftRadius: Radii.xl,
+    borderTopRightRadius: Radii.xl,
+    paddingHorizontal: Spacing.xl,
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.lg,
+  },
+  close: {
+    position: 'absolute',
+    top: Spacing.lg,
+    right: Spacing.lg,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: CameraColors.controlActive,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  hero: { alignItems: 'center', marginTop: Spacing.md },
+  ring: { padding: 4, borderRadius: 999, borderWidth: 3 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: -14,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+    borderWidth: 1.5,
+    backgroundColor: CameraColors.stage,
+    maxWidth: 260,
+  },
+  chipEmoji: { fontSize: 16 },
+  chipLabel: { ...Typography.bodyStrong, color: CameraColors.onStage },
+  title: { ...Typography.h2, color: CameraColors.onStage, textAlign: 'center', marginTop: Spacing.lg },
+  body: { ...Typography.body, color: CameraColors.onStageMuted, textAlign: 'center', marginTop: Spacing.sm },
+  primary: {
+    marginTop: Spacing.xl,
+    height: 52,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.lg,
+  },
+  primaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, maxWidth: '100%' },
+  primaryText: { ...Typography.bodyStrong, color: '#FFF', flexShrink: 1 },
+  secondary: { alignItems: 'center', paddingVertical: Spacing.md },
+  secondaryText: { ...Typography.bodyStrong },
+});

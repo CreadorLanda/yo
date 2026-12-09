@@ -70,10 +70,12 @@ func (v Visibility) valid() bool {
 // PatchRequest is the body of PATCH /users/me. Pointer fields mean "only
 // touch the columns the client actually sent".
 type PatchRequest struct {
-	Username       *string `json:"username,omitempty"        binding:"omitempty,min=3,max=20"`
-	DisplayName    *string `json:"display_name,omitempty"    binding:"omitempty,min=1,max=100"`
-	Bio            *string `json:"bio,omitempty"             binding:"omitempty,max=500"`
-	AvatarURI      *string `json:"avatar_uri,omitempty"      binding:"omitempty,url"`
+	Username    *string `json:"username,omitempty"        binding:"omitempty,min=3,max=20"`
+	DisplayName *string `json:"display_name,omitempty"    binding:"omitempty,min=1,max=100"`
+	Bio         *string `json:"bio,omitempty"             binding:"omitempty,max=500"`
+	// AvatarURI is an uploaded photo's path (/api/media/<id>/file, with or
+	// without a host) or an outside http(s) URL; the service checks which.
+	AvatarURI      *string `json:"avatar_uri,omitempty"      binding:"omitempty,max=2048"`
 	UsernamePublic *bool   `json:"username_public,omitempty"`
 
 	LastSeenVisibility *Visibility `json:"last_seen_visibility,omitempty"`

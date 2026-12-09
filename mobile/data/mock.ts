@@ -424,7 +424,7 @@ export const GROUPS: Record<string, GroupInfo> = {
 };
 
 /** Who can see this story. */
-export type StoryVisibility = 'public' | 'contacts' | 'close';
+export type StoryVisibility = 'public' | 'contacts' | 'close' | 'custom';
 
 export type StoryKind = 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question';
 
@@ -445,6 +445,8 @@ export type StoryComment = {
 
 /** Results of a poll story, as the server counts them. */
 export type StoryPoll = {
+  /** The poll's index in the story's sticker list. */
+  sticker: number;
   /** Votes per option, in the poll's order. */
   counts: number[];
   total: number;
@@ -474,6 +476,8 @@ export type Story = {
   myReactions?: string[];
   /** How a poll story has been answered; absent on every other kind. */
   poll?: StoryPoll;
+  /** Every poll on the story, in sticker order. */
+  polls?: StoryPoll[];
   isViewed: boolean;
   isOwn?: boolean;
   /** Audience: everyone, contacts only, or close friends. */
@@ -482,8 +486,14 @@ export type Story = {
   isAnonymous?: boolean;
   /** Kept on the author's profile as a moment, for this audience. */
   momentVisibility?: import('@/data/api/stories').MomentVisibility;
+  /** A close-friends story: the ring colour, name and emoji of the author's list. */
+  closeColor?: string;
+  closeName?: string;
+  closeEmoji?: string;
   /** RFC 3339, when it was posted. Absent on mock and pending stories. */
   createdAt?: string;
+  /** Epoch ms when it goes. Absent on pending stories, which have not started. */
+  expiresAt?: number;
   allowComments?: boolean;
   /** Viewers may reply as anonymous on the public thread. */
   allowAnonymousReplies?: boolean;
