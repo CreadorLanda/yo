@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
 import {
@@ -15,6 +14,7 @@ import {
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/ui/avatar';
 import { LocationMap } from '@/components/chat/location-map';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Text, TextInput } from '@/components/ui/text';
@@ -437,11 +437,7 @@ function ContactSheet({
             }
             style={({ pressed }) => [styles.listRow, pressed && { backgroundColor: colors.surfaceMuted }]}
           >
-            <Image
-              source={{ uri: c.avatarUri }}
-              style={[styles.contactAvatar, { backgroundColor: colors.surfaceMuted }]}
-              contentFit="cover"
-            />
+            <Avatar uri={c.avatarUri} username={c.username} size={44} style={styles.contactAvatar} />
             <View style={styles.listText}>
               <Text style={[styles.listTitle, { color: colors.text }]} numberOfLines={1}>
                 {c.name}

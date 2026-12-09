@@ -210,6 +210,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 #### Stories
+- Fotos de perfil (#467): escolher uma foto no registo ou no perfil já não dá erro, e ela aparece no topo, nas stories, no perfil e nas definições; quem não tem foto mostra a cara gerada em vez de um círculo vazio
 - Votar numa story com sondagem volta a funcionar: o voto fica guardado e os resultados aparecem logo; um único voto diz "1 voto" (#432)
 - Passar de uma story para a seguinte já não engasga: a próxima é preparada antes de chegar a vez dela (#433)
 
