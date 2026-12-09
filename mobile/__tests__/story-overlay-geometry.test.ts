@@ -9,38 +9,44 @@ test('rotated overlay fits its visual bounds and recenters when oversized', () =
   expect(fitted.transform.scale).toBeCloseTo(0.8);
   expect(fitted.centerX).toBeCloseTo(20);
   expect(fitted.centerY).toBeCloseTo(40);
-  const radians = fitted.transform.rotation * Math.PI / 180;
-  const halfWidth = (Math.abs(Math.cos(radians)) * 100 + Math.abs(Math.sin(radians)) * 50) * fitted.transform.scale / 2;
-  const halfHeight = (Math.abs(Math.sin(radians)) * 100 + Math.abs(Math.cos(radians)) * 50) * fitted.transform.scale / 2;
-  expect(fitted.centerX - halfWidth).toBeGreaterThanOrEqual(0);
-  expect(fitted.centerX + halfWidth).toBeLessThanOrEqual(200);
-  expect(fitted.centerY - halfHeight).toBeGreaterThanOrEqual(0);
-  expect(fitted.centerY + halfHeight).toBeLessThanOrEqual(80);
+  assertInBounds(fitted.centerX, fitted.centerY, 100, 50, fitted.transform.scale, fitted.transform.rotation,
+    { left: 0, top: 0, right: 200, bottom: 80 });
 });
 
-test('very small canvas lowers the minimum only enough to keep the overlay in frame', () => {
-  const fitted = fitStoryOverlay(0, 0, 1000, 600, { scale: 0.1, rotation: 40 }, {
-    left: 10, top: 20, right: 210, bottom: 120,
-  });
-  expect(fitted.transform.scale).toBeGreaterThan(0.05);
-  expect(fitted.transform.scale).toBeLessThan(0.5);
-  const radians = fitted.transform.rotation * Math.PI / 180;
-  const halfWidth = (Math.abs(Math.cos(radians)) * 1000 + Math.abs(Math.sin(radians)) * 600) * fitted.transform.scale / 2;
-  const halfHeight = (Math.abs(Math.sin(radians)) * 1000 + Math.abs(Math.cos(radians)) * 600) * fitted.transform.scale / 2;
-  expect(fitted.centerX - halfWidth).toBeGreaterThanOrEqual(10 - 1e-9);
-  expect(fitted.centerX + halfWidth).toBeLessThanOrEqual(210 + 1e-9);
-  expect(fitted.centerY - halfHeight).toBeGreaterThanOrEqual(20 - 1e-9);
-  expect(fitted.centerY + halfHeight).toBeLessThanOrEqual(120 + 1e-9);
+test('sub-0.05 fitted transforms round-trip with fitted positions and stay in bounds for text and stickers', () => {
+  const canvas = { width: 390, height: 844, bounds: { left: 16, top: 50, right: 374, bottom: 744 } };
+  const width = 10_000;
+  const height = 6_000;
+  const fitted = fitStoryOverlay(0, 0, width, height, { scale: 2.5, rotation: 40 }, canvas.bounds);
+  expect(fitted.transform.scale).toBeGreaterThan(0);
+  expect(fitted.transform.scale).toBeLessThan(0.05);
+  const fittedPosition = { x: fitted.centerX / canvas.width, y: fitted.centerY / canvas.height };
 
   const stickerCaption = buildStickersCaption('', [
-    { type: 'mention', username: 'ana', position: { x: 0.5, y: 0.4 }, scale: fitted.transform.scale, rotation: 40 },
+    { type: 'mention', username: 'ana', position: fittedPosition, ...fitted.transform },
   ]);
-  const parsedSticker = parseStoryCaption('text', stickerCaption).stickers[0];
-  expect(parsedSticker.scale).toBeCloseTo(fitted.transform.scale);
-  expect(parsedSticker.rotation).toBe(40);
+  const sticker = parseStoryCaption('text', stickerCaption).stickers[0];
+  expect(sticker.scale).toBeCloseTo(fitted.transform.scale, 12);
+  const stickerCenter = { x: sticker.position!.x * canvas.width, y: sticker.position!.y * canvas.height };
+  assertInBounds(stickerCenter.x, stickerCenter.y, width, height, sticker.scale!, sticker.rotation!, canvas.bounds);
 
-  const textCaption = withTextTransform('Long caption', fitted.transform, { x: 0.5, y: 0.4 });
-  const parsedText = parseStoryCaption('text', textCaption);
-  expect(parsedText.textScale).toBeCloseTo(fitted.transform.scale);
-  expect(parsedText.textRotation).toBe(40);
+  const textCaption = withTextTransform('Long caption', fitted.transform, fittedPosition);
+  const text = parseStoryCaption('text', textCaption);
+  expect(text.textScale).toBeCloseTo(fitted.transform.scale, 12);
+  const textPosition = text.textPosition!;
+  assertInBounds(textPosition.x * canvas.width, textPosition.y * canvas.height, width, height,
+    text.textScale!, text.textRotation!, canvas.bounds);
 });
+
+function assertInBounds(
+  centerX: number, centerY: number, width: number, height: number, scale: number, rotation: number,
+  bounds: { left: number; top: number; right: number; bottom: number },
+) {
+  const radians = rotation * Math.PI / 180;
+  const halfWidth = (Math.abs(Math.cos(radians)) * width + Math.abs(Math.sin(radians)) * height) * scale / 2;
+  const halfHeight = (Math.abs(Math.sin(radians)) * width + Math.abs(Math.cos(radians)) * height) * scale / 2;
+  expect(centerX - halfWidth).toBeGreaterThanOrEqual(bounds.left - 1e-8);
+  expect(centerX + halfWidth).toBeLessThanOrEqual(bounds.right + 1e-8);
+  expect(centerY - halfHeight).toBeGreaterThanOrEqual(bounds.top - 1e-8);
+  expect(centerY + halfHeight).toBeLessThanOrEqual(bounds.bottom + 1e-8);
+}

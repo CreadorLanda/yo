@@ -29,7 +29,7 @@ export function fitStoryOverlay(
   // Prefer a useful minimum. On unusually small canvases, allow the minimum
   // to drop only as far as needed to keep the full visual box in frame.
   const effectiveMinimum = Math.min(minimumScale, fitScale);
-  const scale = Math.max(effectiveMinimum, Math.min(transform.scale, fitScale));
+  const scale = Math.max(Number.MIN_VALUE, effectiveMinimum, Math.min(transform.scale, fitScale));
   const halfWidth = (rotatedWidthAtOne * scale) / 2;
   const halfHeight = (rotatedHeightAtOne * scale) / 2;
   const minX = bounds.left + halfWidth;

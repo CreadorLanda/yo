@@ -5,7 +5,7 @@ export type StoryPosition = { x: number; y: number };
 export type StoryTransform = { scale: number; rotation: number };
 export const DEFAULT_STORY_TRANSFORM: StoryTransform = { scale: 1, rotation: 0 };
 /** Absolute storage floor; the gesture floor is higher unless the canvas fit requires less. */
-export const MIN_PERSISTED_STORY_SCALE = 0.05;
+export const MIN_PERSISTED_STORY_SCALE = Number.MIN_VALUE;
 export function clampStoryTransform(value: Partial<StoryTransform> = {}): StoryTransform {
   'worklet';
   const scale = Number.isFinite(value.scale) ? value.scale! : 1;

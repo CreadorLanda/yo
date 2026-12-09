@@ -5,6 +5,7 @@ import {
   buildPollCaption,
   buildStickersCaption,
   clampStoryTransform,
+  MIN_PERSISTED_STORY_SCALE,
   gestureRotationToDegrees,
   storyRotationToRadians,
   withTextStyle,
@@ -67,7 +68,7 @@ test('story sticker scale and rotation survive publish caption parsing within li
     { type: 'mention', username: 'ana', position: { x: 0.5, y: 0.4 }, scale: 1.75, rotation: 42 },
     { type: 'question', question: 'Ask me', options: undefined, username: undefined, answer: undefined, position: { x: 0.3, y: 0.6 }, scale: 2.5, rotation: -180 },
   ]);
-  expect(clampStoryTransform({ scale: -1, rotation: 400 })).toEqual({ scale: 0.05, rotation: 180 });
+  expect(clampStoryTransform({ scale: -1, rotation: 400 })).toEqual({ scale: MIN_PERSISTED_STORY_SCALE, rotation: 180 });
 });
 
 test('caption text and emoji transforms survive style metadata and reload', () => {
