@@ -174,6 +174,101 @@ func (c *Controller) GetReactionCatalogue(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, c.svc.ReactionCatalogue())
 }
 
+// PostVote picks an option on a poll story and answers with the story, so
+// the client draws the server's counts rather than its own guess.
+func (c *Controller) PostVote(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req VoteRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	st, err := c.svc.Vote(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, st)
+}
+
+// PostAnswer answers a question sticker on a story.
+func (c *Controller) PostAnswer(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req AnswerRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if err := c.svc.AnswerQuestion(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req); err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
+// GetAnswers lists the answers to a story's questions, for its author.
+func (c *Controller) GetAnswers(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	list, err := c.svc.Answers(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"answers": list})
+}
+
+// GetCloseFriends is the caller's own close-friends list and its look.
+func (c *Controller) GetCloseFriends(ctx *gin.Context) {
+	list, err := c.svc.CloseFriends(ctx.Request.Context(), middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, list)
+}
+
+// PutCloseFriends replaces who is on the list.
+func (c *Controller) PutCloseFriends(ctx *gin.Context) {
+	var req PutCloseFriendsRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		return
+	}
+	list, err := c.svc.SetCloseFriends(ctx.Request.Context(), middleware.UserIDFrom(ctx), req.FriendIDs)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, list)
+}
+
+// PatchCloseFriends changes the list's colour, name or emoji.
+func (c *Controller) PatchCloseFriends(ctx *gin.Context) {
+	var req CloseFriendsLookRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		return
+	}
+	list, err := c.svc.SetCloseFriendsLook(ctx.Request.Context(), middleware.UserIDFrom(ctx), req)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, list)
+}
+
 func writeErr(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrThreadNotFound),
@@ -189,8 +284,11 @@ func writeErr(ctx *gin.Context, err error) {
 		errors.Is(err, ErrNeedMedia), errors.Is(err, ErrEmptyCaption),
 		errors.Is(err, ErrEmptyBody), errors.Is(err, ErrOwnStory),
 		errors.Is(err, ErrInvalidPoll), errors.Is(err, ErrInvalidMoment), errors.Is(err, ErrAnonMoment),
+		errors.Is(err, ErrNotPoll), errors.Is(err, ErrInvalidOption), errors.Is(err, ErrInvalidAudience),
 		errors.Is(err, ErrInvalidEmoji), errors.Is(err, ErrTooManyReactions),
-		errors.Is(err, ErrCommentsDisabled), errors.Is(err, ErrAnonNotAllowed):
+		errors.Is(err, ErrCommentsDisabled), errors.Is(err, ErrAnonNotAllowed),
+		errors.Is(err, ErrNotQuestion), errors.Is(err, ErrAnswerTooLong),
+		errors.Is(err, ErrInvalidCloseFriends):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})

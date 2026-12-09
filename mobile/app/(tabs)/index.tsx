@@ -21,6 +21,7 @@ import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
+import { stripFormatting } from '@/data/formatting';
 import { connectRealtime, type ChatDTO } from '@/data/api/messages';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
@@ -998,7 +999,7 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
             ]}
             numberOfLines={1}
           >
-            {chat.lastMessage}
+            {stripFormatting(chat.lastMessage)}
           </Text>
           <View style={styles.badges}>
             {chat.pinned ? (

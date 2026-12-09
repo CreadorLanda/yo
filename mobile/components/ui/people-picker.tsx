@@ -10,8 +10,8 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { Avatar } from '@/components/ui/avatar';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -42,6 +42,9 @@ export function PeoplePicker({
   /** Already in the group or channel — shown as members, not choices. */
   excludeIds = [],
   multiple = true,
+  initialPicked,
+  allowEmpty = false,
+  selectAll = false,
   onClose,
   onConfirm,
 }: {
@@ -50,6 +53,12 @@ export function PeoplePicker({
   confirmLabel: string;
   excludeIds?: string[];
   multiple?: boolean;
+  /** Already chosen when the picker opens, to edit a list rather than start over. */
+  initialPicked?: PickablePerson[];
+  /** Confirming nobody is a valid answer: emptying a list being edited. */
+  allowEmpty?: boolean;
+  /** Offer "Select all" over the people listed. */
+  selectAll?: boolean;
   onClose: () => void;
   onConfirm: (people: PickablePerson[]) => void;
 }) {
@@ -65,7 +74,9 @@ export function PeoplePicker({
     if (!visible) return;
     setQuery('');
     setFound(null);
-    setPicked([]);
+    setPicked(initialPicked ?? []);
+    // Read once per opening: the list being edited is the one it opened with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   useEffect(() => {
@@ -126,7 +137,7 @@ export function PeoplePicker({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']}>
+      <ScreenSafeArea style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']} extraTop={Spacing.sm}>
         <ScreenBackdrop />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -144,13 +155,13 @@ export function PeoplePicker({
                 onConfirm(picked);
                 onClose();
               }}
-              disabled={multiple && picked.length === 0}
+              disabled={multiple && !allowEmpty && picked.length === 0}
               hitSlop={10}
             >
               <Text
                 style={[
                   styles.confirm,
-                  { color: !multiple || picked.length > 0 ? colors.primary : colors.textMuted },
+                  { color: !multiple || allowEmpty || picked.length > 0 ? colors.primary : colors.textMuted },
                 ]}
               >
                 {confirmLabel}
@@ -187,10 +198,24 @@ export function PeoplePicker({
               keyExtractor={(p) => p.id}
               keyboardShouldPersistTaps="handled"
               ListHeaderComponent={
-                !query.trim() && list.length > 0 ? (
-                  <Text style={[styles.section, { color: colors.textSecondary }]}>
-                    {t('people.recent')}
-                  </Text>
+                list.length > 0 && (!query.trim() || (multiple && selectAll)) ? (
+                  <View style={styles.sectionRow}>
+                    <Text style={[styles.section, styles.sectionLabel, { color: colors.textSecondary }]}>
+                      {query.trim() ? '' : t('people.recent')}
+                    </Text>
+                    {multiple && selectAll ? (
+                      <Pressable
+                        onPress={() =>
+                          setPicked((prev) => [...prev, ...list.filter((p) => !prev.some((x) => x.id === p.id))])
+                        }
+                        hitSlop={8}
+                        style={[styles.selectAll, { backgroundColor: colors.surfaceMuted }]}
+                        accessibilityRole="button"
+                      >
+                        <Text style={[styles.selectAllText, { color: colors.text }]}>{t('people.select_all')}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 ) : null
               }
               ListEmptyComponent={
@@ -244,13 +269,17 @@ export function PeoplePicker({
             />
           )}
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </ScreenSafeArea>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  sectionRow: { flexDirection: 'row', alignItems: 'flex-end', paddingRight: Spacing.lg },
+  sectionLabel: { flex: 1 },
+  selectAll: { paddingHorizontal: Spacing.md, paddingVertical: 6, borderRadius: Radii.pill, marginBottom: 2 },
+  selectAllText: { ...Typography.caption, fontWeight: '700' },
   flex: { flex: 1 },
   header: {
     flexDirection: 'row',

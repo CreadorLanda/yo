@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Chamadas e notificações
 - Chamadas perdidas mostram um contador por ler no ícone de chamadas; abrir o histórico marca as chamadas perdidas recebidas como vistas. As preferências de chamadas também são respeitadas quando a chamada chega por websocket, e as opções de notificações aguardam a leitura das preferências guardadas antes de aceitar alterações (#215)
 
+#### Conversas
+- Formatação estilo WhatsApp nas conversas, grupos e canais: `*negrito*`, `_itálico_`, `~riscado~`, `inline code`, ` ```monospace``` `, `> citação`, listas `-`/`*` e `1.`, só em fronteiras de palavra (`2*3*4` intacto); renderiza em bubbles, respostas/citações, posts e comentários de canal; marcas removidas nas pré-visualizações da lista; long-press em texto selecionado no composer oferece Negrito/Itálico/Riscado/Monoespaço; plaintext cifrado E2EE inalterado; sem alteração no servidor; EN/PT (#434)
+
+
+
 #### Bots
 - Plataforma de bots no servidor (#321): contas de bot com dono, token secreto mostrado uma vez (guardado só como hash, prefixo `zsb_`), rotação e revogação, e a Bot API em `/api/bot/v1`. Um bot envia mensagens cifradas como qualquer cliente; texto simples é recusado
 - Modo privado dos bots garantido pelo servidor e pela app (#322): um bot sem leitura total nunca recebe a chave do grupo; recebe só comandos, menções e respostas que lhe são dirigidos, num envelope cifrado só para ele, que vai buscar a `GET /api/bot/v1/updates`. Dar ou retirar a leitura total, ou remover um bot com ela, roda a chave do grupo
@@ -73,6 +78,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reacções múltiplas: uma pessoa pode deixar vários emojis no mesmo story. Cada story passa a trazer as contagens por emoji (`reactions`) e as escolhas de quem lê (`my_reactions`), no feed e no story individual
 - `GET /api/stories/reactions` publica o conjunto de emojis aceites, para o cliente não guardar a sua própria cópia e ficar a divergir da lista
 - Stories aceitam votações com duas ou três opções, stickers de pergunta e menção que se podem posicionar, fundos de imagem para textos e comentários que expandem cinco de cada vez
+- Escolher quem vê cada story (#426): *Partilhar só com…* entrega a story apenas às pessoas escolhidas, e *Esconder story de* tira-a a quem escolheres, também nos Momentos. O servidor aplica as duas listas ao feed, à story e aos ficheiros
+- Vários stickers na mesma story (#430): até seis sondagens, perguntas e menções, cada um no seu lugar e com um × para o tirar; os votos contam por sondagem. Apps antigas continuam a ver o primeiro sticker
+- Mencionar pessoas em qualquer story (#431): ao escrever `@` no texto, nas perguntas ou no sticker de menção aparecem sugestões; quem é mencionado e pode ver a story recebe uma notificação, e tocar na menção abre a conversa com essa pessoa
+- Cor do texto nas stories (#447): ao escrever, uma fila de cores no topo muda a cor das letras. O texto e os stickers ficam no mesmo sítio e com o mesmo tamanho no editor e depois de publicados, também numa story de texto com imagem de fundo
+- As stories já não passam todas de uma vez nem acabam num ecrã preto a pedir para adicionar uma story (#449): o visualizador segue a story pelo id, e só o fim da story que está no ecrã passa à seguinte
+- No Android, os botões de cima das stories, da câmara e do ecrã de quem vê já não ficam por baixo da barra de estado (#450)
+- As stories expiradas desaparecem do feed à hora em que acabam, em vez de ficarem como "No longer available" até atualizar (#451)
+- Respostas às perguntas das stories (#455): ficam guardadas com a story, o autor vê-as todas em "Ver respostas" e pode partilhar uma na sua story, com uma foto de fundo; aparece a pergunta e a resposta, sem o nome de quem respondeu
+- As stories com foto deixam de mostrar duas faixas escuras no topo e no fundo: a sombra agora entra em degradê (#457)
+- Texto das stories com fundo (#459): o botão "A" ao lado das cores alterna entre sem fundo, uma pílula sólida na cor do texto e uma pílula escura translúcida
+- Amigos chegados (#460): lista editável (pesquisa, selecionar todos), stories só para essa lista, anel numa cor própria (aleatória por defeito, escolhida pelo autor) e um nome e emoji opcionais que só a lista vê
+- Tocar no selo de amigos chegados numa story (#464): na tua, explica com quem foi partilhada e leva à lista; na de outra pessoa, diz que ela te adicionou e deixa adicioná-la aos teus amigos chegados num toque
 
 #### Denúncias
 - Denunciar uma conversa tem agora o seu próprio ecrã: motivo, nota opcional e, se quiseres, as mensagens que servem de prova. Nada é enviado sem as escolheres e sem um acordo explícito, porque o servidor não lê as conversas; as provas ficam à parte, só a moderação as vê e são apagadas ao fim de 90 dias
@@ -123,6 +140,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+#### Stories
+- Visualizador de stories mais limpo (#423): o cabeçalho fica numa linha com um menu ⋯ para visibilidade, validade e acções do autor; em baixo, a resposta, o coração e os comentários numa só barra. Tocar no ❤️ reage; segurá-lo abre mais emojis
+
 #### Privacidade
 - Política de privacidade reescrita para a Play Store (#410): responsável e contacto, que dados se recolhem e porquê, quem mais os recebe (FCM, OpenStreetMap, bots), quanto tempo ficam guardados e como apagar a conta
 
@@ -132,6 +152,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Android
 - Atualizações OTA seguras (#413): só chegam às apps com o mesmo código nativo e saem pelo CI com o endereço do servidor certo, em vez do `.env` local
 - A app deixa de pedir permissões que não usa (#403): desenhar sobre outras apps, reprodução de áudio em segundo plano e acesso às imagens para detetar capturas de ecrã. As builds de release só falam com o servidor por https/wss
+
+#### Live
+- Ecrãs `live/setup` e `live/[id]` sem header: título de rota removido (ex. `live/[id]`, back "(tabs)"); header escondido; controlo de fechar/fim acessível no próprio ecrã; as outras páginas inalteradas (#286)
 
 #### Conversas
 - Removidos o chat local da Dandara, o atalho `@Dandara` e o gerador heurístico de temas enquanto as funcionalidades de IA estão adiadas; conversas e temas personalizados continuam disponíveis (#212; IA futura em #18 e #125)
@@ -190,6 +213,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `GET /api/stories/:id/viewers` traz `emojis` por espectador; `emoji` fica a ser o primeiro deles, para clientes que não conhecem a lista
 
 ### 🐛 Fixed (Corrigido)
+
+#### Stories
+- Fotos de perfil (#467): escolher uma foto no registo ou no perfil já não dá erro, e ela aparece no topo, nas stories, no perfil e nas definições; quem não tem foto mostra a cara gerada em vez de um círculo vazio
+- Votar numa story com sondagem volta a funcionar: o voto fica guardado e os resultados aparecem logo; um único voto diz "1 voto" (#432)
+- Passar de uma story para a seguinte já não engasga: a próxima é preparada antes de chegar a vez dela (#433)
 
 #### Temas
 - O tema Liquid passa a aplicar-se a toda a app e não só às abas e às conversas: Definições, Perfil, Chamadas, informações da conversa e do canal, canais, bots, temas, autocolantes, arquivadas, bloqueados, denúncias e o registo mostram o fundo líquido, e o cabeçalho do canal fica transparente como nos outros ecrãs

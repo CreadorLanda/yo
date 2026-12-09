@@ -1,12 +1,15 @@
+import { Fragment } from 'react';
 import { type StyleProp, type TextStyle } from 'react-native';
 
+import { renderFormatted } from '@/components/formatted-text';
 import { Text } from '@/components/ui/text';
 import { splitMentions } from '@/data/mentions';
 
 /**
  * Text whose @mentions of known people are coloured and tappable (#374):
  * channel posts and comments. Chat bubbles have their own renderer, which
- * also highlights search matches and links.
+ * also highlights search matches and links. WhatsApp-style formatting (#434)
+ * renders inside formatting runs.
  */
 export function MentionText({
   text,
@@ -15,6 +18,7 @@ export function MentionText({
   mentionColor,
   onMentionPress,
   numberOfLines,
+  mentionStyle,
 }: {
   text: string;
   usernames: string[];
@@ -22,22 +26,16 @@ export function MentionText({
   mentionColor: string;
   onMentionPress?: (username: string) => void;
   numberOfLines?: number;
+  /** On top of the colour: where the text is already bold and white, say. */
+  mentionStyle?: StyleProp<TextStyle>;
 }) {
-  const parts = splitMentions(text, usernames);
-  if (parts.length === 1 && !parts[0].username) {
-    return (
-      <Text style={style} numberOfLines={numberOfLines}>
-        {text}
-      </Text>
-    );
-  }
-  return (
-    <Text style={style} numberOfLines={numberOfLines}>
-      {parts.map((p, i) =>
+  const renderLeaf = (value: string, key: string) => (
+    <Fragment key={key}>
+      {splitMentions(value, usernames).map((p, i) =>
         p.username ? (
           <Text
             key={i}
-            style={{ color: mentionColor, fontWeight: '700' }}
+            style={[{ color: mentionColor, fontWeight: '700' }, mentionStyle]}
             onPress={onMentionPress ? () => onMentionPress(p.username!) : undefined}
             suppressHighlighting
           >
@@ -47,6 +45,11 @@ export function MentionText({
           <Text key={i}>{p.text}</Text>
         ),
       )}
+    </Fragment>
+  );
+  return (
+    <Text style={style} numberOfLines={numberOfLines}>
+      {renderFormatted(text, renderLeaf)}
     </Text>
   );
 }

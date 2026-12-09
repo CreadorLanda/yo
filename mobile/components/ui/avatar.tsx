@@ -1,10 +1,11 @@
 import { Image } from 'expo-image';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import type { ImageStyle } from 'expo-image';
 import { SvgXml } from 'react-native-svg';
 
 import { avatarSeed, defaultAvatarSvg } from '@/data/default-avatar';
+import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
@@ -37,13 +38,24 @@ export function Avatar({
   const { colors } = useTheme();
   const seed = avatarSeed({ id, username });
 
+  // A photo uploaded here is our media, which needs the session to read: a
+  // bare <Image> got a 401 and drew nothing. It comes through the media
+  // cache instead, and the generated face shows until it is on the device.
+  const isLocal = !!uri && /^(file|data|content):/.test(uri);
+  const mediaId = uri && !isLocal ? mediaIdFromURL(uri) : null;
+  const cached = useCacheState(mediaId ?? undefined);
+  useEffect(() => {
+    if (mediaId) void ensureLocal(mediaId, { mime: 'image/jpeg' });
+  }, [mediaId]);
+  const shown = mediaId ? (cached.status === 'ready' ? cached.uri : null) : uri || null;
+
   // Rounded to a few sizes rather than the exact pixel value: a list, a header
   // and a picker ask for 40, 44 and 48, and caching three near-identical SVGs
   // per person is three times the work for a difference nobody can see.
   const bucket = size <= 32 ? 32 : size <= 48 ? 48 : size <= 72 ? 72 : 128;
   const svg = useMemo(
-    () => (uri ? null : defaultAvatarSvg(seed, bucket)),
-    [uri, seed, bucket],
+    () => (shown ? null : defaultAvatarSvg(seed, bucket)),
+    [shown, seed, bucket],
   );
 
   // The two branches want different style types — expo-image takes an
@@ -57,10 +69,10 @@ export function Avatar({
     overflow: 'hidden' as const,
   };
 
-  if (uri) {
+  if (shown) {
     return (
       <Image
-        source={{ uri }}
+        source={{ uri: shown }}
         style={[frame, style as StyleProp<ImageStyle>]}
         contentFit="cover"
       />

@@ -40,10 +40,20 @@
       "android": {
         "gradleCommand": ":app:bundleRelease -x lintVitalAnalyzeRelease -x lintVitalRelease"
       },
-      "ios": {}
+      "ios": {
+        "image": "macos-sequoia-15.6-xcode-26.2"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {
+      "ios": {
+        "ascAppId": "6844068263",
+        "appleTeamId": "YVNU4SKRUT",
+        "ascApiKeyPath": "/home/alexandrelanda/Documents/Calingo/AuthKey_R7C5ZUGRBF.p8",
+        "ascApiKeyId": "R7C5ZUGRBF",
+        "ascApiKeyIssuerId": "47a7933e-c657-4ec1-8655-5f34538aaae2"
+      }
+    }
   }
 }
