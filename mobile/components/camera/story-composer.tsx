@@ -82,7 +82,7 @@ import { t } from '@/i18n';
  * a story that is only text.
  */
 
-type EditTool = 'text' | 'sticker' | 'music' | 'filter' | null;
+type EditTool = 'text' | 'sticker' | 'draw' | 'music' | 'filter' | null;
 /** Where each new sticker starts, as a fraction of the screen height. */
 const STICKER_SLOTS = [0.3, 0.62, 0.46, 0.22, 0.54, 0.38];
 
@@ -542,8 +542,12 @@ export function StoryComposer({
             active={activeTool === 'sticker'}
             onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
           />
-          {/* No draw tool until the canvas exists: a button that opens and
-              cannot draw promises something the story never carries. */}
+          <SideTool
+            icon="brush-outline"
+            label={t('stories.draw')}
+            active={activeTool === 'draw'}
+            onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
+          />
           <SideTool
             icon="musical-notes-outline"
             label={t('stories.music')}
