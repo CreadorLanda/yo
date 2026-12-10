@@ -45,7 +45,7 @@ export type GameMessagePayload =
       playerId: string;
       round: number;
       statements: string[];
-      /** sha256(round:lieIndex:nonce) — see lieCommitment. */
+      /** hash(round:lieIndex:nonce), 64 hex chars — see lieCommitment. */
       commit: string;
     })
   | (Base & { action: 'vote'; playerId: string; round: number; index: number })

@@ -16,7 +16,9 @@ import {
   sortedMemberIds,
   type GameMessagePayload,
 } from '../data/game';
-import { lieCommitment, sha256Hex } from '../data/game-commit';
+import { createHash } from 'node:crypto';
+
+import { lieCommitment, sha512Hex } from '../data/game-commit';
 
 const MEMBERS = sortedMemberIds(['ana', 'bia', 'leo']);
 const TWO = sortedMemberIds(['ana', 'bia']);
@@ -46,22 +48,19 @@ const next = (playerId: string, round = 1): GameMessagePayload => ({
   ...G, action: 'next', playerId, round,
 });
 
-test('sha256 matches the known vectors', () => {
-  expect(sha256Hex('')).toBe('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
-  expect(sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
-  // FIPS 180-4 / NIST examples: two-block message and one million 'a'.
-  expect(sha256Hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')).toBe(
-    '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1',
-  );
-  expect(sha256Hex('a'.repeat(1_000_000))).toBe(
-    'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0',
-  );
-  // Block-boundary lengths (55/56/63/64/65 bytes) exercise the padding.
-  expect(sha256Hex('a'.repeat(55))).toBe('9f4390f8d30c2dd92ec9f095b65e2b9ae9b0a925a5258e241c9f1e910f734318');
-  expect(sha256Hex('a'.repeat(56))).toBe('b35439a4ac6f0948b6d6f9e3c6af0f5f590ce20f1bde7090ef7970686ec6738a');
-  expect(sha256Hex('a'.repeat(64))).toBe('ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb');
-  // Non-ASCII goes through UTF-8 (bytes c3 a9).
-  expect(sha256Hex('é')).toBe('4a99557e4033c3539de2eb65472017cad5f9557f7a0625a09f1c3f6e2ba69c4c');
+test('the hash agrees with an independent SHA-512, first 256 bits, on odd inputs', () => {
+  for (const input of ['', 'abc', 'a'.repeat(111), 'a'.repeat(112), 'a'.repeat(128), 'é', '1:2:nonce', '日本語 ✓']) {
+    expect(sha512Hex(input)).toBe(createHash('sha512').update(input, 'utf8').digest('hex').slice(0, 64));
+  }
+});
+
+test('a commitment depends on the round, the lie and the nonce', () => {
+  const base = lieCommitment(1, 2, 'n');
+  expect(base).toMatch(/^[0-9a-f]{64}$/);
+  expect(lieCommitment(2, 2, 'n')).not.toBe(base);
+  expect(lieCommitment(1, 1, 'n')).not.toBe(base);
+  expect(lieCommitment(1, 2, 'm')).not.toBe(base);
+  expect(lieCommitment(1, 2, 'n')).toBe(base);
 });
 
 test('seed and nonce are distinct hex strings', () => {
