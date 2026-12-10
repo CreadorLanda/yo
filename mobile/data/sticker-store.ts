@@ -3,7 +3,10 @@ import { useSyncExternalStore } from 'react';
 
 import { uploadMedia } from './api/media';
 import { getCurrentUser } from './auth-store';
-import { createSticker } from './sticker-create';
+import { createSticker, type StickerCreateResult } from './sticker-create';
+import type { StickerEdit } from './sticker-edit';
+import { flushStickerOutbox, queueSticker, watchStickerOutbox } from './sticker-outbox';
+import { isRetryable } from './sticker-outbox-model';
 import { prepareStickerFromImage } from './sticker-from-image';
 import {
   createStickerPack,
@@ -74,6 +77,8 @@ export async function refreshStickerPacks(): Promise<void> {
 }
 
 export async function bootstrapStickers(): Promise<void> {
+  watchStickerOutbox(refreshStickerPacks);
+  void flushStickerOutbox(refreshStickerPacks);
   try {
     const key = recentsKey();
     const raw = await SecureStore.getItemAsync(key);
@@ -106,16 +111,23 @@ export function noteStickerUsed(sticker: StickerDTO): void {
 export async function createStickerFromImage(
   uri: string,
   size?: { width: number; height: number },
-): Promise<void> {
-  await createSticker(
+  edit?: StickerEdit,
+): Promise<StickerCreateResult> {
+  return createSticker(
     {
-      prepare: prepareStickerFromImage,
+      prepare: (u, sz, e) => prepareStickerFromImage(u, sz, e as StickerEdit | undefined),
       upload: uploadMedia,
       save: (media_id) => saveSticker({ media_id }),
       refresh: refreshStickerPacks,
+      queue: async (prepared) => {
+        await queueSticker(prepared);
+        void flushStickerOutbox(refreshStickerPacks);
+      },
+      retryable: (err) => isRetryable(err as { status?: number }),
     },
     uri,
     size,
+    edit,
   );
 }
 

@@ -13,7 +13,7 @@ test('the + on the stickers screen picks one image and makes one sticker (#275)'
 
 test('a failure keeps the picture so trying again is one tap, and speaks of stickers', async () => {
   const src = await Bun.file('app/stickers/index.tsx').text();
-  expect(src).toMatch(/onPress: \(\) => void createFromImage\(uri, size\)/);
+  expect(src).toMatch(/onPress: \(\) => void createFromImage\(uri, size, edit\)/);
   expect(src).toContain("t('stickers.create_failed_title')");
   const pt = await Bun.file('i18n/locales/pt.ts').text();
   const failures = pt.match(/create_failed_\w+: '[^']*'/g) ?? [];
@@ -21,13 +21,13 @@ test('a failure keeps the picture so trying again is one tap, and speaks of stic
   for (const f of failures) expect(f.toLowerCase()).not.toContain('emoji');
 });
 
-test('the preparation is WebP 512 by contain, never a crop, and checks the limit', async () => {
+test('the preparation encodes WebP, fits the limit and validates before the upload', async () => {
   const src = await Bun.file('data/sticker-from-image.ts').text();
   expect(src).toContain('ImageFormat.WEBP');
-  expect(src).toContain('containRect');
-  expect(src).toContain("Skia.Color('transparent')");
   expect(src).toContain('fitUnderLimit');
   expect(src).toContain('validateSticker');
+  const render = await Bun.file('data/sticker-render.ts').text();
+  expect(render).toContain("Skia.Color('transparent')");
 });
 
 test('the chat sticker editor no longer squeezes the picture to a square', async () => {

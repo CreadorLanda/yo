@@ -5,6 +5,8 @@ import { createSticker, type StickerCreateSteps } from '@/data/sticker-create';
 const calls: string[] = [];
 let failAt: 'prepare' | 'upload' | 'save' | null = null;
 
+let retryable = true;
+
 const steps: StickerCreateSteps = {
   prepare: async (uri, size) => {
     calls.push(`prepare ${uri} ${size ? `${size.width}x${size.height}` : '-'}`);
@@ -23,15 +25,21 @@ const steps: StickerCreateSteps = {
   refresh: async () => {
     calls.push('refresh');
   },
+  queue: async (p) => {
+    calls.push(`queue ${p.uri}`);
+  },
+  retryable: () => retryable,
 };
 
 beforeEach(() => {
   calls.length = 0;
   failAt = null;
+  retryable = true;
 });
 
 test('one picture becomes one saved sticker: prepare, upload, save, refresh (#275)', async () => {
-  await createSticker(steps, 'file:///photo.jpg', { width: 4000, height: 3000 });
+  const result = await createSticker(steps, 'file:///photo.jpg', { width: 4000, height: 3000 });
+  expect(result).toBe('saved');
   expect(calls).toEqual([
     'prepare file:///photo.jpg 4000x3000',
     'upload file:///tmp/s.webp image/webp true',
@@ -51,13 +59,30 @@ test('a picture that cannot be prepared uploads nothing', async () => {
   expect(calls.some((c) => c.startsWith('upload'))).toBe(false);
 });
 
-test('a failed upload saves nothing, and a failed save refreshes nothing', async () => {
+test('offline: the finished sticker is kept for later instead of lost (#276)', async () => {
+  failAt = 'upload';
+  const result = await createSticker(steps, 'file:///a.jpg');
+  expect(result).toBe('queued');
+  expect(calls).toContain('queue file:///tmp/s.webp');
+  expect(calls.some((c) => c.startsWith('save'))).toBe(false);
+  expect(calls).not.toContain('refresh');
+});
+
+test('a save that failed after the upload is kept too', async () => {
+  failAt = 'save';
+  expect(await createSticker(steps, 'file:///a.jpg')).toBe('queued');
+  expect(calls).toContain('queue file:///tmp/s.webp');
+});
+
+test('a refusal for good is thrown, not hidden in the queue', async () => {
+  retryable = false;
   failAt = 'upload';
   await expect(createSticker(steps, 'file:///a.jpg')).rejects.toThrow('network');
-  expect(calls.some((c) => c.startsWith('save'))).toBe(false);
+  expect(calls.some((c) => c.startsWith('queue'))).toBe(false);
+});
 
-  calls.length = 0;
-  failAt = 'save';
-  await expect(createSticker(steps, 'file:///a.jpg')).rejects.toThrow('500');
-  expect(calls).not.toContain('refresh');
+test('the edit reaches the preparation', async () => {
+  let seen: unknown;
+  await createSticker({ ...steps, prepare: async (_u, _s, e) => ((seen = e), { uri: 'file:///x', mime: 'image/webp' }) }, 'file:///a.jpg', undefined, { rotation: 90 });
+  expect(seen).toEqual({ rotation: 90 });
 });

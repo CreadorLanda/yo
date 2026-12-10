@@ -37,9 +37,12 @@ import {
   scanFolder,
   splitIntoPacks,
 } from '@/data/sticker-folder';
+import { StickerEditor } from '@/components/stickers/sticker-editor';
+import type { StickerEdit } from '@/data/sticker-edit';
 import { StickerPrepareError } from '@/data/sticker-from-image';
+import { discardPendingSticker, pendingStickers, retryStickerOutbox, useStickerOutboxSummary } from '@/data/sticker-outbox';
 import { showToast } from '@/data/toast-store';
-import { addCustomEmoji, bootstrapStickers, createStickerFromImage, importPack, removeCustomEmoji, removePack, useStickerPacks } from '@/data/sticker-store';
+import { addCustomEmoji, bootstrapStickers, createStickerFromImage, importPack, refreshStickerPacks, removeCustomEmoji, removePack, useStickerPacks } from '@/data/sticker-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -52,6 +55,8 @@ export default function StickersScreen() {
   const [customName, setCustomName] = useState('');
   const [packName, setPackName] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ uri: string; size: { width: number; height: number } } | null>(null);
+  const outbox = useStickerOutboxSummary();
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   useEffect(() => {
@@ -86,15 +91,16 @@ export default function StickersScreen() {
 
   // One picture from the gallery, one sticker. The picture stays in hand when
   // it fails, so trying again is a tap and not another trip to the gallery.
-  const createFromImage = async (uri: string, size?: { width: number; height: number }) => {
+  const createFromImage = async (uri: string, size?: { width: number; height: number }, edit?: StickerEdit) => {
     setBusy(true);
     try {
-      await createStickerFromImage(uri, size);
-      showToast(t('stickers.saved'));
+      const result = await createStickerFromImage(uri, size, edit);
+      // Made on the device either way; offline it waits and goes up by itself.
+      showToast(t(result === 'queued' ? 'stickers.saved_offline' : 'stickers.saved'));
     } catch (err) {
       const reason = err instanceof StickerPrepareError ? err.reason : 'upload';
       appAlert(t('stickers.create_failed_title'), t(`stickers.create_failed_${reason}`), [
-        { text: t('stickers.create_retry'), onPress: () => void createFromImage(uri, size) },
+        { text: t('stickers.create_retry'), onPress: () => void createFromImage(uri, size, edit) },
         { text: t('common.cancel'), style: 'cancel' },
       ]);
     } finally {
@@ -110,7 +116,8 @@ export default function StickersScreen() {
     });
     const asset = res.assets?.[0];
     if (res.canceled || !asset) return;
-    await createFromImage(asset.uri, { width: asset.width, height: asset.height });
+    // Straight to the editor, which opens with the automatic fit applied: one tap saves.
+    setEditing({ uri: asset.uri, size: { width: asset.width, height: asset.height } });
   };
 
   const pickCustomEmoji = async () => {
@@ -278,6 +285,45 @@ export default function StickersScreen() {
           <Ionicons name="add" size={24} color={busy ? colors.textMuted : colors.primary} />
         </Pressable>
       </View>
+
+      {editing ? (
+        <StickerEditor
+          uri={editing.uri}
+          size={editing.size}
+          onCancel={() => setEditing(null)}
+          onSave={(edit) => {
+            const picked = editing;
+            setEditing(null);
+            void createFromImage(picked.uri, picked.size, edit);
+          }}
+        />
+      ) : null}
+
+      {/* Stickers made while offline wait here and go up by themselves. */}
+      {outbox.waiting + outbox.stuck + outbox.rejected > 0 ? (
+        <View style={[styles.outbox, { backgroundColor: card }]}>
+          <Text style={[styles.outboxText, { color: colors.textSecondary }]}>
+            {outbox.rejected > 0
+              ? t('stickers.outbox_rejected', { count: outbox.rejected })
+              : outbox.stuck > 0
+                ? t('stickers.outbox_stuck', { count: outbox.stuck })
+                : t('stickers.outbox_waiting', { count: outbox.waiting })}
+          </Text>
+          {outbox.stuck > 0 ? (
+            <Pressable onPress={() => void retryStickerOutbox(refreshStickerPacks)} hitSlop={8} accessibilityRole="button">
+              <Text style={[styles.outboxAction, { color: colors.primary }]}>{t('stickers.create_retry')}</Text>
+            </Pressable>
+          ) : null}
+          {outbox.rejected > 0 ? (
+            <Pressable
+              onPress={() => pendingStickers().filter((p) => p.rejected).forEach((p) => discardPendingSticker(p.id))}
+              hitSlop={8}
+              accessibilityRole="button">
+              <Text style={[styles.outboxAction, { color: colors.primary }]}>{t('stickers.outbox_discard')}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {customPreview ? (
         <KeyboardAwareScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
@@ -517,6 +563,9 @@ function toDataURI(bytes: Uint8Array, mime = 'image/webp'): string {
 }
 
 const styles = StyleSheet.create({
+  outbox: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginHorizontal: Spacing.lg, marginBottom: Spacing.sm, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: Radii.md },
+  outboxText: { ...Typography.caption, flex: 1 },
+  outboxAction: { ...Typography.bodyStrong, fontSize: 13 },
   safe: { flex: 1 },
   header: {
     flexDirection: 'row',
