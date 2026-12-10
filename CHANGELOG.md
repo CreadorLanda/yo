@@ -219,6 +219,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Descobrir
+- Descobrir mantém as margens laterais quando o filtro não devolve canais: o título, a busca e os filtros deixam de ficar encostados às bordas e o ecrã vazio alinha como o ecrã com resultados (#474)
+
 #### Stories
 - O editor de stories já não mostra o botão Desenhar enquanto o desenho não existe: abria sem permitir desenhar (#427)
 

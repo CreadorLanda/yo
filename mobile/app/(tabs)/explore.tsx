@@ -91,7 +91,7 @@ export default function DiscoverScreen() {
               <ChannelRow channel={item} />
             </Animated.View>
           )}
-          contentContainerStyle={channels.length === 0 ? styles.emptyList : styles.list}
+          contentContainerStyle={[styles.list, channels.length === 0 && styles.emptyList]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
           ListHeaderComponent={
@@ -415,6 +415,8 @@ function ChannelRow({ channel }: { channel: Channel }) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   list: { paddingBottom: Spacing.xxxl, paddingHorizontal: Spacing.xl, gap: Spacing.md },
+  // Only grows the list; the horizontal padding stays on `list` so an empty
+  // filter result keeps the header's margins instead of snapping to the edges.
   emptyList: { flexGrow: 1 },
   headerBlock: { gap: Spacing.md, paddingBottom: Spacing.sm },
   titleBlock: { gap: 4, paddingTop: Spacing.sm },
