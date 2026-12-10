@@ -64,7 +64,8 @@ export async function prepareStickerFromImage(
 
   try {
     const surface = Skia.Surface.MakeOffscreen(STICKER_DIMENSION, STICKER_DIMENSION);
-    if (!surface) throw new StickerPrepareError('unreadable');
+    // The picture decoded; the canvas did not. That is not the picture's fault.
+    if (!surface) throw new StickerPrepareError('invalid');
     try {
       const canvas = surface.getCanvas();
       canvas.clear(Skia.Color('transparent'));

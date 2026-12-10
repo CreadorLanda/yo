@@ -27,20 +27,25 @@ export function containRect(srcWidth: number, srcHeight: number, size = STICKER_
 export const MAX_SOURCE_SIDE = 1024;
 
 /**
- * The size to shrink a big picture to before decoding it, or null when it is
- * small enough already. A 12 MP photo is tens of megabytes as pixels; the
- * sticker is 512 px, so twice that is plenty to draw from. Only ever shrinks.
+ * How to shrink a big picture before decoding it, or null when it is small
+ * enough already. A 12 MP photo is tens of megabytes as pixels; the sticker is
+ * 512 px, so twice that is plenty to draw from. Only ever shrinks.
+ *
+ * One side only: the manipulator keeps the ratio when it is given a single
+ * side, so the picture can never come out squashed. Passing both sides would
+ * squash a portrait photo on pickers that report the size from before the EXIF
+ * rotation, with width and height swapped. The longest side as reported is the
+ * one named; after rotation it may be the other one, which only makes the
+ * result a little larger, never distorted.
  */
 export function shrinkTarget(
   width: number,
   height: number,
   maxSide = MAX_SOURCE_SIDE,
-): { width: number; height: number } | null {
+): { width: number } | { height: number } | null {
   if (!(width > 0) || !(height > 0)) return null;
-  const longest = Math.max(width, height);
-  if (longest <= maxSide) return null;
-  const scale = maxSide / longest;
-  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+  if (Math.max(width, height) <= maxSide) return null;
+  return width >= height ? { width: maxSide } : { height: maxSide };
 }
 
 /** Encoder qualities to try, best first. The first that fits wins. */

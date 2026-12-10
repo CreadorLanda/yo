@@ -68,9 +68,13 @@ test('an encoder that fails or returns nothing is skipped, not trusted', () => {
 
 import { MAX_SOURCE_SIDE, shrinkTarget } from '@/data/sticker-fit';
 
-test('a big photo is shrunk to the longest side, keeping its ratio (#275)', () => {
-  expect(shrinkTarget(4032, 3024)).toEqual({ width: 1024, height: 768 });
-  expect(shrinkTarget(3024, 4032)).toEqual({ width: 768, height: 1024 });
+test('a big photo is shrunk by its longest side alone, so the ratio cannot break (#275)', () => {
+  expect(shrinkTarget(4032, 3024)).toEqual({ width: 1024 });
+  expect(shrinkTarget(3024, 4032)).toEqual({ height: 1024 });
+  // Never both sides: that is what squashed a photo whose reported size was pre-rotation.
+  for (const [w, h] of [[4032, 3024], [3024, 4032], [5000, 5000], [100000, 1]]) {
+    expect(Object.keys(shrinkTarget(w, h)!)).toHaveLength(1);
+  }
 });
 
 test('a picture already small enough is left alone, and one with no size is too', () => {
@@ -78,10 +82,4 @@ test('a picture already small enough is left alone, and one with no size is too'
   expect(shrinkTarget(640, 480)).toBeNull();
   expect(shrinkTarget(0, 0)).toBeNull();
   expect(shrinkTarget(Number.NaN, 100)).toBeNull();
-});
-
-test('shrinking never drops a side below one pixel', () => {
-  const out = shrinkTarget(100000, 1)!;
-  expect(out.width).toBe(1024);
-  expect(out.height).toBe(1);
 });
