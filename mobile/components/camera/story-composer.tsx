@@ -63,6 +63,7 @@ import {
   gestureRotationToDegrees,
   MAX_STORY_STICKERS,
   pollValidationError,
+  storyPositionTranslation,
   type StoryPosition,
   type StoryStickerType,
   storyRotationToRadians,
@@ -1101,8 +1102,9 @@ function StoryOverlayGesture({
   children: ReactNode;
 }) {
   const [size, setSize] = useState({ width: Math.min(320, W - 32), height: 64 });
-  const x = useSharedValue(position.x * W);
-  const y = useSharedValue(position.y * H);
+  const initialTranslation = storyPositionTranslation(position, W, H);
+  const x = useSharedValue(initialTranslation.x + W / 2);
+  const y = useSharedValue(initialTranslation.y + H / 2);
   const startX = useSharedValue(x.value);
   const startY = useSharedValue(y.value);
   const scale = useSharedValue(transform.scale);

@@ -7,6 +7,8 @@ import {
   clampStoryTransform,
   MIN_PERSISTED_STORY_SCALE,
   gestureRotationToDegrees,
+  normalizeStoryRotation,
+  storyPositionTranslation,
   storyRotationToRadians,
   withTextStyle,
   withTextTransform,
@@ -66,9 +68,9 @@ test('story sticker scale and rotation survive publish caption parsing within li
   ]);
   expect(parseStoryCaption('text', caption).stickers).toEqual([
     { type: 'mention', username: 'ana', position: { x: 0.5, y: 0.4 }, scale: 1.75, rotation: 42 },
-    { type: 'question', question: 'Ask me', options: undefined, username: undefined, answer: undefined, position: { x: 0.3, y: 0.6 }, scale: 2.5, rotation: -180 },
+    { type: 'question', question: 'Ask me', options: undefined, username: undefined, answer: undefined, position: { x: 0.3, y: 0.6 }, scale: 2.5, rotation: 120 },
   ]);
-  expect(clampStoryTransform({ scale: -1, rotation: 400 })).toEqual({ scale: MIN_PERSISTED_STORY_SCALE, rotation: 180 });
+  expect(clampStoryTransform({ scale: -1, rotation: 400 })).toEqual({ scale: MIN_PERSISTED_STORY_SCALE, rotation: 40 });
 });
 
 test('caption text and emoji transforms survive style metadata and reload', () => {
@@ -84,7 +86,18 @@ test('persisted rotation stays in degrees across another gesture', () => {
   const gestureRadians = storyRotationToRadians(persistedDegrees);
   expect(gestureRadians).toBeCloseTo(Math.PI / 2);
   expect(gestureRotationToDegrees(gestureRadians + Math.PI / 18)).toBeCloseTo(100);
-  expect(gestureRotationToDegrees(storyRotationToRadians(-175) - Math.PI / 9)).toBe(-180);
+  expect(gestureRotationToDegrees(storyRotationToRadians(-175) - Math.PI / 9)).toBe(165);
+  expect(normalizeStoryRotation(190)).toBe(-170);
+  expect(normalizeStoryRotation(-190)).toBe(170);
+  expect(normalizeStoryRotation(540)).toBe(180);
+  expect(normalizeStoryRotation(-180)).toBe(180);
+});
+
+test('normalized text positions map to the same full-window translation in composer and viewer', () => {
+  expect(storyPositionTranslation({ x: 0.5, y: 0.5 }, 390, 844)).toEqual({ x: 0, y: 0 });
+  const translation = storyPositionTranslation({ x: 0.34, y: 0.62 }, 390, 844);
+  expect(translation.x).toBeCloseTo(-62.4);
+  expect(translation.y).toBeCloseTo(101.28);
 });
 
 test('comments show five at a time without skipping or duplicating rows', () => {

@@ -6,19 +6,36 @@ export type StoryTransform = { scale: number; rotation: number };
 export const DEFAULT_STORY_TRANSFORM: StoryTransform = { scale: 1, rotation: 0 };
 /** Absolute storage floor; the gesture floor is higher unless the canvas fit requires less. */
 export const MIN_PERSISTED_STORY_SCALE = Number.MIN_VALUE;
+
+/** Keep rotations continuous through a full turn while storing a compact degree value. */
+export function normalizeStoryRotation(rotation: number): number {
+  'worklet';
+  if (!Number.isFinite(rotation)) return 0;
+  const wrapped = ((rotation + 180) % 360 + 360) % 360 - 180;
+  return wrapped === -180 ? 180 : wrapped;
+}
+
 export function clampStoryTransform(value: Partial<StoryTransform> = {}): StoryTransform {
   'worklet';
   const scale = Number.isFinite(value.scale) ? value.scale! : 1;
   const rotation = Number.isFinite(value.rotation) ? value.rotation! : 0;
-  return { scale: Math.min(2.5, Math.max(MIN_PERSISTED_STORY_SCALE, scale)), rotation: Math.max(-180, Math.min(180, rotation)) };
+  return { scale: Math.min(2.5, Math.max(MIN_PERSISTED_STORY_SCALE, scale)), rotation: normalizeStoryRotation(rotation) };
 }
 export function storyRotationToRadians(rotationDegrees: number): number {
   'worklet';
-  return clampStoryTransform({ rotation: rotationDegrees }).rotation * Math.PI / 180;
+  return normalizeStoryRotation(rotationDegrees) * Math.PI / 180;
 }
 export function gestureRotationToDegrees(rotationRadians: number): number {
   'worklet';
-  return clampStoryTransform({ rotation: rotationRadians * 180 / Math.PI }).rotation;
+  return normalizeStoryRotation(rotationRadians * 180 / Math.PI);
+}
+
+/** Translation from the centre of the full story window to a normalized position. */
+export function storyPositionTranslation(position: StoryPosition, width: number, height: number) {
+  return {
+    x: (position.x - 0.5) * width,
+    y: (position.y - 0.5) * height,
+  };
 }
 
 /**
