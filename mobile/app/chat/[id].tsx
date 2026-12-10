@@ -58,6 +58,7 @@ import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
+import { recordingStart } from '@/data/voice-record-start';
 import { ApiError } from '@/data/api/client';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
@@ -1516,14 +1517,17 @@ useEffect(() => {
       const current = await getRecordingPermissionsAsync().catch(() => null);
       recordPermRef.current = !!current?.granted;
     }
+    // A press that had to ask cannot be a hold, see recordingStart.
+    let askedNow = false;
     if (!recordPermRef.current) {
-      // This press only asks. The dialog takes the finger off the button, so
-      // carrying on would start the microphone with nobody holding it. The
-      // next press records.
+      // Let go of the gesture before the dialog opens, so the lift it causes
+      // does not finish a recording that has not started.
+      recActive.value = false;
       const r = await requestRecordingPermissionsAsync().catch(() => null);
       recordPermRef.current = !!r?.granted;
-      recActive.value = false;
-      return;
+      const start = recordingStart({ alreadyGranted: false, grantedNow: recordPermRef.current });
+      if (start === 'refused') return;
+      askedNow = start === 'locked';
     }
     try {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -1541,6 +1545,12 @@ useEffect(() => {
     if (id) apiSetTyping(id, true, 'recording').catch(() => {});
     micScale.value = withSpring(1.7, { damping: 12 });
     micHalo.value = withRepeat(withTiming(1, { duration: 1100 }), -1, false);
+    // Nobody is holding after the dialog: carry on locked, with send and
+    // cancel in reach, the same state a swipe up reaches.
+    if (askedNow) {
+      recLocked.value = true;
+      lockRecording();
+    }
     stopTimer();
     timerRef.current = setInterval(() => {
       setElapsedSec(Math.floor((Date.now() - recordStartRef.current) / 1000));
