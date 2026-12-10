@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -35,6 +36,10 @@ var profilePage = template.Must(template.New("profile").Parse(`<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>{{.DisplayName}} (@{{.Username}}) on ZwoSocial</title>
+<meta property="og:type" content="profile">
+<meta property="og:site_name" content="ZwoSocial">
+<meta property="og:title" content="{{.DisplayName}} (@{{.Username}}) on ZwoSocial">
+{{if .Bio}}<meta property="og:description" content="{{.Bio}}">{{end}}
 <style>body{font-family:system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#f5f5f7;color:#111}
 main{max-width:360px;padding:32px 24px;text-align:center}h1{margin:0 0 4px}p{margin:8px 0}.u{color:#555}
 a.b{display:block;margin:12px 0;padding:14px;border-radius:12px;background:#111;color:#fff;text-decoration:none;font-weight:600}
@@ -81,7 +86,7 @@ func RegisterPublicPage(r gin.IRoutes, svc profileLookup, cfg PublicPageConfig) 
 		u, err := svc.ByUsername(c.Request.Context(), uuid.Nil, name)
 		if err != nil || u == nil {
 			status := http.StatusNotFound
-			if err != nil && !IsNoRows(err) && err != ErrNotFound {
+			if err != nil && !IsNoRows(err) && !errors.Is(err, ErrNotFound) {
 				status = http.StatusInternalServerError
 			}
 			c.Status(status)

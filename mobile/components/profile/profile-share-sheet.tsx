@@ -11,6 +11,7 @@ import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { CallColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
+import { showToast } from '@/data/toast-store';
 import { profileShareUrl, shareSpec, SHARE_TARGETS, type ShareTarget } from '@/data/profile-share';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -86,6 +87,8 @@ export function ProfileShareSheet({
         // Instagram and TikTok take no link from outside: the card goes out as
         // an image and the link is on the clipboard to paste into the sticker/caption.
         await Clipboard.setStringAsync(url);
+        // Said out loud: otherwise the link is on the clipboard and nobody knows to paste it.
+        showToast(t('profile.share_link_on_clipboard'));
       }
       await shareImage(spec.image);
       onClose();

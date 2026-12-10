@@ -1722,6 +1722,7 @@ export default {
     empty_stories: 'No stories yet',
     empty_notes: 'No notes yet',
     share_message: 'Find me on ZwoSocial: {{link}}',
+    share_link_on_clipboard: 'Link copied: paste it into the sticker or the caption.',
     share_copied_title: 'Link copied',
     share_copied_body: 'The profile link is on the clipboard.',
     share_target_whatsapp: 'WhatsApp',

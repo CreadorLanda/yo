@@ -41,7 +41,7 @@ func TestPublicPageShowsOnlyPublicFields(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatalf("code %d", w.Code)
 	}
-	for _, want := range []string{"@ana", "zwosocial://u/ana", "play.google.com", "Ana &lt;b&gt;"} {
+	for _, want := range []string{"@ana", "zwosocial://u/ana", "play.google.com", "Ana &lt;b&gt;", `property="og:title"`, `property="og:description" content="hi"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)
 		}

@@ -1722,6 +1722,7 @@ export default {
     empty_stories: 'Ainda sem stories',
     empty_notes: 'Ainda sem notas',
     share_message: 'Encontra-me no ZwoSocial: {{link}}',
+    share_link_on_clipboard: 'Ligação copiada: cola-a na figurinha ou na legenda.',
     share_copied_title: 'Ligação copiada',
     share_copied_body: 'A ligação do perfil está na área de transferência.',
     share_target_whatsapp: 'WhatsApp',
