@@ -950,7 +950,7 @@ export default {
     role_member: 'Member',
   },
   live: {
-    hint: 'Broadcast to the room TikTok-style',
+    hint: 'Broadcast to the room',
     mode_live: 'Live',
     accept: 'Accept',
     action_failed: 'That did not work. Try again.',

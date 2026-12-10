@@ -311,6 +311,7 @@ function Stage({
   }, []);
   const { send } = useDataChannel('hearts', floatHeart);
   const heart = () => {
+    if (isHost) return; // the host cannot like their own live (#508)
     floatHeart();
     pendingHearts.current += 1;
     void send(new Uint8Array([1]), { reliable: false }).catch(() => {});
@@ -652,9 +653,11 @@ function Stage({
             />
             <View>
               <HeartLayer hearts={hearts} onDone={(hid) => setHearts((prev) => prev.filter((h) => h.id !== hid))} />
-              <Pressable onPress={heart} style={styles.heartBtn} accessibilityRole="button" accessibilityLabel="♥">
-                <Ionicons name="heart" size={24} color="#FFF" />
-              </Pressable>
+              {isHost ? null : ( // host cannot like own live; heart button hidden (#508)
+                <Pressable onPress={heart} style={styles.heartBtn} accessibilityRole="button" accessibilityLabel="♥">
+                  <Ionicons name="heart" size={24} color="#FFF" />
+                </Pressable>
+              )}
             </View>
           </View>
         </KeyboardAvoidingView>
