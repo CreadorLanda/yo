@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { authLogout } from './api/auth';
 import type { ApiUser, Tokens } from './api/auth';
 import { ACCESS_KEY, REFRESH_KEY } from './api/client';
+import { clearLies, secureLieStore } from './game-secrets';
 
 /**
  * Authenticated-session store, persisted to the OS keychain via
@@ -121,6 +122,8 @@ export async function clearSession(): Promise<void> {
     SecureStore.deleteItemAsync(USER_KEY),
     SecureStore.deleteItemAsync(PHONE_KEY),
   ]);
+  // A signed-out device keeps no game secrets of the account.
+  await clearLies(secureLieStore).catch(() => {});
   cachedUser = null;
   emit();
 }

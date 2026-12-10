@@ -194,16 +194,22 @@ export type MessageAttachment =
       tagline: string;
       color: string;
       icon: string;
-      /** Truth or Dare engine payload — present on real game messages. */
-      game?: 'truth-or-dare';
-      action?: 'start' | 'join' | 'choose' | 'challenge' | 'done' | 'end';
+      /**
+       * Game engine payload — present on real game messages. `truth-or-dare`
+       * is the previous game: its messages still load, as an inert card.
+       */
+      game?: 'two-truths' | 'truth-or-dare';
+      action?: string;
       seed?: string;
       maxRounds?: number;
       playerId?: string;
       playerIds?: string[];
-      choice?: 'truth' | 'dare';
-      text?: string;
-      winnerId?: string;
+      round?: number;
+      statements?: string[];
+      commit?: string;
+      index?: number;
+      lieIndex?: number;
+      nonce?: string;
     };
 
 export type Message = {
@@ -583,9 +589,10 @@ export type ChannelPostType = 'text' | 'image' | 'video' | 'game' | 'live' | 'vo
  * The one game a channel can post.
  *
  * There were five. Four of them drew their state from local random calls, so
- * every phone showed a different question — see data/games.ts.
+ * every phone showed a different question — see data/games.ts. `truth_or_dare`
+ * only survives on old posts.
  */
-export type ChannelGameKind = 'truth_or_dare';
+export type ChannelGameKind = 'two_truths' | 'truth_or_dare';
 
 export type ChannelPost = {
   id: string;

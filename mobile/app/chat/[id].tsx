@@ -75,7 +75,8 @@ import {
   type GameChatMessage,
   type GamePlayer,
 } from '@/components/game/game-room';
-import { extractGamePayloads, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
+import { clearGameBridge, setGameBridge } from '@/data/game-bridge';
+import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
 import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
@@ -214,7 +215,7 @@ const ATTACHMENT_WIRE_TYPE: Record<string, string | undefined> = {
   poll: 'poll',
   event: 'event',
   sticker: 'sticker',
-  game: 'game', // truth-or-dare; server schema accepts it (migration 0033)
+  game: 'game', // two-truths; server schema accepts it (migration 0033)
 };
 
 const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
@@ -1389,13 +1390,16 @@ useEffect(() => {
   // Apply the group's history settings: hide pre-join messages when history is
   // off, and cap how many of them a new member can see.
   const visible = useMemo<Message[]>(() => {
-    if (!isGroup || !group) return messages;
-    const historical = messages.filter((m) => m.historical);
-    const rest = messages.filter((m) => !m.historical);
+    // Game moves (votes, statements…) are state, not conversation: only the
+    // invite shows up in the thread.
+    const shown = messages.filter((m) => !isHiddenGameEvent(m.attachment));
+    if (!isGroup || !group) return shown;
+    const historical = shown.filter((m) => m.historical);
+    const rest = shown.filter((m) => !m.historical);
     if (!group.historyEnabled) return rest;
-    const shown =
+    const shownHistory =
       group.historyLimit === Infinity ? historical : historical.slice(-group.historyLimit);
-    return [...shown, ...rest];
+    return [...shownHistory, ...rest];
   }, [messages, isGroup, group]);
 
   const trimmedQuery = query.trim();
@@ -2699,7 +2703,7 @@ useEffect(() => {
     // once the call ends.
   }, [id, messages.length, callRunning]);
 
-  // ── Truth or Dare room ───────────────────────────────────────────────────
+  // ── Verdade ou mentira room ───────────────────────────────────────────────────
   const [gameOpen, setGameOpen] = useState(false);
 
 
@@ -2808,9 +2812,29 @@ useEffect(() => {
       name: t('game.title'),
       tagline: t('game.round_of', { round: 1, max: MAX_ROUNDS }),
       color: '#6366F1',
-      icon: 'dice',
+      icon: 'help-circle',
     });
   };
+
+  // Lets the call screen play this same game over this chat (see data/game-bridge.ts).
+  const bridgeSend = useStableCallback((payload: GameMessagePayload) => sendGame(payload));
+  const bridgeSendText = useStableCallback((text: string) => submitText(text));
+  useEffect(() => {
+    if (!id) return;
+    setGameBridge({
+      chatId: id,
+      players: gamePlayers,
+      payloads: gamePayloads,
+      chat: gameChat,
+      meId: meId ?? null,
+      send: bridgeSend,
+      sendText: bridgeSendText,
+    });
+  }, [id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText]);
+  useEffect(() => {
+    if (!id) return;
+    return () => clearGameBridge(id);
+  }, [id]);
 
   const handlePlayGame = () => {
     if (gamePlayers.length < 2) {
@@ -3784,9 +3808,8 @@ useEffect(() => {
         />
       ) : null}
 
-      {/* Truth or Dare room — fullscreen game layered over the chat */}
-      {isGroup && (
-        <GameRoom
+      {/* Verdade ou mentira room — fullscreen game layered over the chat */}
+      <GameRoom
           visible={gameOpen}
           onClose={() => setGameOpen(false)}
           players={gamePlayers}
@@ -3798,7 +3821,6 @@ useEffect(() => {
           // encryption — the game adds no way to send anything in the clear.
           onSendText={submitText}
         />
-      )}
 
       {/* Delete confirmation */}
       {deleteOpened ? (

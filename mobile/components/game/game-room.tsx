@@ -1,21 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Text, TextInput } from '@/components/ui/text';
-import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
+import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import {
+  GAME_ID,
   MAX_ROUNDS,
+  STATEMENT_COUNT,
+  STATEMENT_MAX,
+  allVoted,
+  newNonce,
   newSeed,
-  pickPlayer,
+  normalizeStatements,
   replayGame,
   sortedMemberIds,
   type GameMessagePayload,
-  type TruthOrDareChoice,
 } from '@/data/game';
+import { lieCommitment } from '@/data/game-commit';
+import { clearGameLies, deleteLie, loadLie, saveLie, secureLieStore, type Lie } from '@/data/game-secrets';
 
 export interface GamePlayer {
   id: string;
@@ -37,9 +43,8 @@ export interface GameChatMessage {
 /**
  * A display name plus the handle underneath.
  *
- * Two people in a group can share a display name, and in a game that turns
- * on "whose turn is it" that ambiguity is the whole problem. The handle is
- * the part that is unique.
+ * Two people in a group can share a display name; the handle is the part
+ * that is unique.
  */
 function handle(p?: GamePlayer | null): string {
   if (!p?.username) return '';
@@ -49,11 +54,8 @@ function handle(p?: GamePlayer | null): string {
 export type GameRoomSend = (payload: GameMessagePayload) => void;
 
 /**
- * Truth or Dare room — a fullscreen modal layered over the chat.
- *
- * The wheel is deterministic: every device derives the same current player
- * from (seed, round, sorted member ids). The chat keeps working underneath
- * between turns; the tiles collapse when the wheel goes fullscreen.
+ * Verdade ou mentira room — a fullscreen modal layered over the chat or the
+ * call screen (audio keeps running underneath: this is only a view).
  */
 export function GameRoom({
   visible,
@@ -66,6 +68,7 @@ export function GameRoom({
   onSendText,
   onShareScore,
   canPlay = true,
+  peerPresent = true,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -80,187 +83,239 @@ export function GameRoom({
   onShareScore?: (text: string) => void;
   /** Surrounding surface permission for starting and advancing the stream. */
   canPlay?: boolean;
+  /**
+   * False when the surrounding surface knows the other player left (a call
+   * that ended). The game pauses: nothing new can be started or advanced.
+   */
+  peerPresent?: boolean;
 }) {
   const { colors } = useTheme();
   const memberIds = useMemo(() => sortedMemberIds(players.map((p) => p.id)), [players]);
-  const state = useMemo(
-    () => replayGame(payloads, memberIds),
-    [payloads, memberIds],
-  );
+  const state = useMemo(() => replayGame(payloads, memberIds), [payloads, memberIds]);
   const me = players.find((p) => p.id === meId);
+  const playerName = (id: string | null | undefined) =>
+    players.find((p) => p.id === id)?.name ?? '—';
 
-  const [wheelOpen, setWheelOpen] = useState(false);
-  const [spinning, setSpinning] = useState(false);
-  const spinAnim = useRef(new Animated.Value(0)).current;
-  const [spinIndex, setSpinIndex] = useState<number | null>(null);
+  const active = canPlay && peerPresent;
+  const isAuthor = !!me && state.authorId === me.id;
+  const iVoted = !!me && me.id in state.votes;
+  const lieKey = `${state.seed}:${state.round}`;
 
-  const isMyTurn = canPlay && !!me && state.active && state.currentPlayerId === me.id;
-  const canWriteChallenge =
-    state.active && state.choice != null && state.challenge == null && !isMyTurn;
-  const challengeOpen = state.active && state.choice != null;
+  // The author's secret lives in SecureStore (data/game-secrets.ts), so a
+  // restart or reload mid-round does not strand the round. `lieLoaded` tells
+  // "not read yet" apart from "really lost".
+  const [loaded, setLoaded] = useState<{ key: string; lie: Lie | null } | null>(null);
+  useEffect(() => {
+    if (!state.active || !isAuthor || state.phase === 'lobby') return;
+    let cancelled = false;
+    void loadLie(secureLieStore, state.seed, state.round).then((lie) => {
+      if (!cancelled) setLoaded((prev) => (prev?.key === lieKey && prev.lie ? prev : { key: lieKey, lie }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.active, state.seed, state.round, state.phase, isAuthor, lieKey]);
+  const ownLie = isAuthor && loaded?.key === lieKey ? loaded.lie ?? undefined : undefined;
+  const lieLoaded = loaded?.key === lieKey;
 
-  const [draft, setDraft] = useState('');
-  const [choicePending, setChoicePending] = useState<TruthOrDareChoice | null>(null);
+  // The secret has done its job once the round is revealed or skipped, or the
+  // game is over: drop it.
+  useEffect(() => {
+    if (!isAuthor) return;
+    if (state.ended) void clearGameLies(secureLieStore, state.seed).catch(() => {});
+    else if (state.phase === 'revealed') void deleteLie(secureLieStore, state.seed, state.round).catch(() => {});
+  }, [isAuthor, state.ended, state.phase, state.seed, state.round]);
+
+  const [drafts, setDrafts] = useState<string[]>(() => Array(STATEMENT_COUNT).fill(''));
+  const [lieDraft, setLieDraft] = useState<number | null>(null);
   const [scoreShared, setScoreShared] = useState(false);
 
-  const resetLocal = () => {
-    setWheelOpen(false);
-    setSpinning(false);
-    setSpinIndex(null);
-    setDraft('');
-    setChoicePending(null);
-    setScoreShared(false);
-  };
-
-  // Sync local transient UI with a state reset (new game / end).
+  // A new round starts with an empty form.
   useEffect(() => {
-    if (visible && !state.active) {
-      setWheelOpen(false);
-      setSpinning(false);
-      setSpinIndex(null);
-      setDraft('');
-      setChoicePending(null);
-    }
-  }, [visible, state.active]);
+    setDrafts(Array(STATEMENT_COUNT).fill(''));
+    setLieDraft(null);
+  }, [state.seed, state.round]);
+
+  const normalized = normalizeStatements(drafts);
+  const canSubmit = !!normalized && lieDraft != null && active;
 
   const startGame = () => {
-    if (!canPlay) return;
+    if (!active) return;
     onSend({
       kind: 'game',
-      game: 'truth-or-dare',
+      game: GAME_ID,
       action: 'start',
       seed: newSeed(),
       maxRounds: MAX_ROUNDS,
       playerId: me?.id,
       playerIds: memberIds,
     });
-    setWheelOpen(true);
-    setSpinIndex(null);
   };
 
   const joinGame = () => {
-    if (!canPlay || !me || state.playerIds.includes(me.id)) return;
-    onSend({ kind: 'game', game: 'truth-or-dare', action: 'join', playerId: me.id });
+    if (!active || !me || state.playerIds.includes(me.id)) return;
+    onSend({ kind: 'game', game: GAME_ID, action: 'join', playerId: me.id });
+  };
+
+  const submitStatements = () => {
+    if (!canSubmit || !me || !normalized || lieDraft == null) return;
+    const lie = { lieIndex: lieDraft, nonce: newNonce() };
+    const { seed, round } = state;
+    // Persist before the commitment leaves the device: a commitment without
+    // its secret is a round that can never be revealed.
+    void saveLie(secureLieStore, seed, round, lie)
+      .catch(() => {})
+      .then(() => {
+        setLoaded({ key: lieKey, lie });
+        sendStatements(lie);
+      });
+  };
+
+  const sendStatements = (lie: Lie) => {
+    if (!me || !normalized) return;
+    onSend({
+      kind: 'game',
+      game: GAME_ID,
+      action: 'statements',
+      playerId: me.id,
+      round: state.round,
+      statements: normalized,
+      commit: lieCommitment(state.round, lie.lieIndex, lie.nonce),
+    });
+  };
+
+  const vote = (index: number) => {
+    if (!active || !me || isAuthor || iVoted || state.phase !== 'voting') return;
+    onSend({ kind: 'game', game: GAME_ID, action: 'vote', playerId: me.id, round: state.round, index });
+  };
+
+  const reveal = () => {
+    if (!me || !ownLie || state.phase !== 'voting') return;
+    onSend({
+      kind: 'game',
+      game: GAME_ID,
+      action: 'reveal',
+      playerId: me.id,
+      round: state.round,
+      lieIndex: ownLie.lieIndex,
+      nonce: ownLie.nonce,
+    });
+  };
+
+  // The author's device reveals by itself once everyone has voted.
+  const autoRevealed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!active || !isAuthor || !ownLie || state.phase !== 'voting' || !allVoted(state)) return;
+    if (autoRevealed.current === lieKey) return;
+    autoRevealed.current = lieKey;
+    reveal();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, isAuthor, ownLie, state.phase, state.votes, lieKey]);
+
+  const next = () => {
+    if (!active || !me || state.phase !== 'revealed') return;
+    onSend({ kind: 'game', game: GAME_ID, action: 'next', playerId: me.id, round: state.round });
+  };
+
+  const skipRound = () => {
+    if (!active || !me || !isAuthor || state.phase !== 'voting') return;
+    onSend({ kind: 'game', game: GAME_ID, action: 'skip', playerId: me.id, round: state.round });
+  };
+
+  const endGame = () => {
+    if (!active || !me) return;
+    onSend({ kind: 'game', game: GAME_ID, action: 'end', playerId: me.id });
   };
 
   const shareScore = () => {
     if (!onShareScore || scoreShared || !state.ended) return;
     const scores = Object.entries(state.scoreboard)
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([id, score]) => `${players.find((p) => p.id === id)?.name ?? id}: ${score}`)
+      .map(([id, score]) => `${playerName(id)}: ${score}`)
       .join(' · ');
-    const winner = players.find((p) => p.id === state.winnerId)?.name ?? '—';
+    const winner = state.winnerIds.length ? state.winnerIds.map(playerName).join(' & ') : '—';
     onShareScore(`${t('game.score_shared')} ${winner} — ${scores}`);
     setScoreShared(true);
   };
 
-  const spinWheel = () => {
-    if (!state.active || memberIds.length === 0) return;
-    setSpinning(true);
-    setSpinIndex(null);
-    // The target is deterministic — animate to it and land on the same
-    // player every device derives.
-    const target = pickPlayer(state.seed, state.round, memberIds);
-    const turns = 6 + target; // arbitrary extra spins for drama
-    spinAnim.setValue(0);
-    Animated.timing(spinAnim, {
-      toValue: turns * memberIds.length + target,
-      duration: 2200,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start(({ finished }) => {
-      if (!finished) return;
-      setSpinning(false);
-      setSpinIndex(target);
-    });
-  };
-
-  const closeWheel = () => {
-    setWheelOpen(false);
-    setSpinning(false);
-    setSpinIndex(null);
-  };
-
-  const choose = (choice: TruthOrDareChoice) => {
-    if (!me) return;
-    setChoicePending(choice);
-    onSend({
-      kind: 'game',
-      game: 'truth-or-dare',
-      action: 'choose',
-      playerId: me.id,
-      choice,
-    });
-  };
-
-  const submitChallenge = () => {
-    const text = draft.trim();
-    if (!text || !me) return;
-    onSend({
-      kind: 'game',
-      game: 'truth-or-dare',
-      action: 'challenge',
-      playerId: me.id,
-      text,
-    });
-    setDraft('');
-  };
-
-  const markDone = () => {
-    if (!me) return;
-    onSend({ kind: 'game', game: 'truth-or-dare', action: 'done', playerId: me.id });
-  };
-
-  const endGame = () => {
-    if (!canPlay) return;
-    onSend({ kind: 'game', game: 'truth-or-dare', action: 'end' });
-    resetLocal();
-  };
-
-  // ── Wheel rotation for the fullscreen moment ─────────────────────────
-  const wheelRotation = spinAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0deg', '360deg'],
-  });
-
-  const tile = (p: GamePlayer, highlight: boolean, done: boolean) => (
-    <View
-      key={p.id}
-      style={[
-        styles.tile,
-        { backgroundColor: colors.surface, borderColor: highlight ? Palette.brand[400] : colors.border },
-        highlight && styles.tileActive,
-      ]}
-    >
-      <View
-        style={[
-          styles.tileAvatar,
-          { backgroundColor: highlight ? Palette.brand[400] : colors.surfaceMuted },
-        ]}
-      >
-        {p.avatarUri ? (
-          <Text style={styles.tileAvatarText}>{p.name.charAt(0).toUpperCase()}</Text>
-        ) : (
-          <Text style={[styles.tileAvatarText, { color: colors.onPrimary }]}>
-            {p.name.charAt(0).toUpperCase()}
+  const scoreRows = (
+    <View style={styles.scoreRow}>
+      {state.playerIds.map((id) => (
+        <View
+          key={id}
+          style={[
+            styles.tile,
+            {
+              backgroundColor: colors.surface,
+              borderColor: state.authorId === id ? colors.primary : colors.border,
+            },
+          ]}
+        >
+          <Text style={[styles.tileName, { color: colors.text }]} numberOfLines={1}>
+            {playerName(id)}
           </Text>
-        )}
-      </View>
-      <Text style={[styles.tileName, { color: colors.text }]} numberOfLines={1}>
-        {p.name}
-      </Text>
-      {handle(p) ? (
-        <Text style={[styles.tileHandle, { color: colors.textMuted }]} numberOfLines={1}>
-          {handle(p)}
-        </Text>
-      ) : null}
-      {done ? (
-        <Ionicons name="checkmark-circle" size={14} color={colors.success} />
-      ) : highlight ? (
-        <Ionicons name="hourglass" size={13} color={Palette.brand[400]} />
-      ) : null}
+          <Text style={[styles.tileScore, { color: colors.primary }]}>
+            {state.scoreboard[id] ?? 0}
+          </Text>
+        </View>
+      ))}
     </View>
   );
+
+  const statementCards = (opts: {
+    onPick?: (i: number) => void;
+    markLie?: number | null;
+    myVote?: number | null;
+  }) => (
+    <View style={styles.cards}>
+      {(state.statements ?? []).map((text, i) => {
+        const isLie = opts.markLie === i;
+        const picked = opts.myVote === i;
+        const votersHere = state.phase === 'revealed'
+          ? Object.entries(state.votes).filter(([, v]) => v === i).map(([id]) => playerName(id))
+          : [];
+        return (
+          <Pressable
+            key={i}
+            disabled={!opts.onPick}
+            onPress={() => opts.onPick?.(i)}
+            accessibilityRole="button"
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surfaceElevated,
+                borderColor: isLie ? colors.danger : picked ? colors.primary : colors.border,
+              },
+            ]}
+          >
+            <Text style={[styles.cardIndex, { color: colors.textMuted }]}>{i + 1}</Text>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.cardText, { color: colors.text }]}>{text}</Text>
+              {opts.markLie != null && (
+                <Text style={[styles.cardTag, { color: isLie ? colors.danger : colors.success }]}>
+                  {isLie ? t('game.tt_lie') : t('game.tt_truth')}
+                </Text>
+              )}
+              {votersHere.length > 0 && (
+                <Text style={[styles.cardVoters, { color: colors.textMuted }]}>
+                  {t('game.tt_voted_by', { names: votersHere.join(', ') })}
+                </Text>
+              )}
+            </View>
+            {picked && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+
+  const pausedBanner = !peerPresent ? (
+    <View style={[styles.banner, { backgroundColor: colors.surfaceMuted }]}>
+      <Text style={[styles.bannerText, { color: colors.textSecondary }]}>{t('game.tt_paused')}</Text>
+    </View>
+  ) : null;
+
+  const lastPoints = state.history.find((h) => h.round === state.round)?.points ?? {};
 
   return (
     <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -268,11 +323,11 @@ export function GameRoom({
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: colors.divider }]}>
           <View style={styles.headerLeft}>
-            <Ionicons name="game-controller" size={20} color={Palette.brand[400]} />
+            <Ionicons name="help-circle" size={22} color={colors.primary} />
             <View>
               <Text style={[styles.headerTitle, { color: colors.text }]}>{t('game.title')}</Text>
               <Text style={[styles.headerSub, { color: colors.textMuted }]}>
-                {state.active
+                {state.active && !state.ended
                   ? t('game.round_of', { round: state.round, max: state.maxRounds })
                   : t('game.not_started')}
               </Text>
@@ -283,283 +338,175 @@ export function GameRoom({
           </Pressable>
         </View>
 
-        {state.ended ? (
-          /* ── Game over ───────────────────────────────────────────── */
-          <View style={styles.center}>
-            <Ionicons name="trophy" size={48} color={Palette.accent.yellow} />
-            <Text style={[styles.winnerName, { color: colors.text }]}>
-              {players.find((p) => p.id === state.winnerId)?.name ?? '—'}
-            </Text>
-            <Text style={[styles.handleLine, { color: colors.textMuted }]}>
-              {handle(players.find((p) => p.id === state.winnerId))}
-            </Text>
-            <Text style={[styles.winnerSub, { color: colors.textSecondary }]}>
-              {t('game.winner')}
-            </Text>
-            {onShareScore ? (
-              <PrimaryButtonInline
-                label={scoreShared ? t('game.score_shared_done') : t('game.share_score')}
-                onPress={shareScore}
-                disabled={scoreShared}
-                variant="secondary"
-              />
-            ) : null}
-            {canPlay ? <PrimaryButtonInline label={t('game.play_again')} onPress={startGame} /> : null}
-            <Pressable onPress={onClose} hitSlop={8}>
-              <Text style={[styles.linkText, { color: colors.textSecondary }]}>
-                {t('common.close')}
+        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+          {pausedBanner}
+          {state.active && state.phase !== 'lobby' ? scoreRows : null}
+
+          {!state.active ? (
+            <View style={styles.center}>
+              <Ionicons name="help-circle" size={56} color={colors.primary} />
+              <Text style={[styles.startTitle, { color: colors.text }]}>{t('game.title')}</Text>
+              <Text style={[styles.startHint, { color: colors.textSecondary }]}>{t('game.start_hint')}</Text>
+              <PrimaryButtonInline label={t('game.start')} onPress={startGame} disabled={players.length < 2 || !active} />
+              {players.length < 2 && (
+                <Text style={[styles.startHint, { color: colors.textMuted }]}>{t('game.need_two')}</Text>
+              )}
+            </View>
+          ) : state.ended ? (
+            <View style={styles.center}>
+              <Ionicons name="trophy" size={48} color={colors.warning} />
+              <Text style={[styles.winnerName, { color: colors.text }]}>
+                {state.winnerIds.length === 0
+                  ? t('game.tt_no_winner')
+                  : state.winnerIds.map(playerName).join(' & ')}
               </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <ScrollView contentContainerStyle={styles.body}>
-            {/* Floating player tiles — Meet/Discord style */}
-            {state.active && canPlay && (
-              <View style={styles.tilesRow}>
-                {players.map((p) =>
-                  tile(
-                    p,
-                    state.currentPlayerId === p.id,
-                    state.doneIds.includes(p.id),
-                  ),
-                )}
-              </View>
-            )}
-
-            {!state.active ? (
-              /* ── Start screen ─────────────────────────────────────── */
-              <View style={styles.center}>
-                <Ionicons name="dice" size={56} color={Palette.brand[400]} />
-                <Text style={[styles.startTitle, { color: colors.text }]}>
-                  {t('game.title')}
-                </Text>
-                <Text style={[styles.startHint, { color: colors.textSecondary }]}>
-                  {t('game.start_hint')}
-                </Text>
-                <PrimaryButtonInline
-                  label={t('game.start')}
-                  onPress={startGame}
-                  disabled={players.length < 2}
-                />
-                {players.length < 2 && (
-                  <Text style={[styles.startHint, { color: colors.textMuted }]}>
-                    {t('game.need_two')}
-                  </Text>
-                )}
-              </View>
-            ) : state.currentPlayerId == null ? (
-              <View style={styles.center}>
-                <Ionicons name="people" size={48} color={Palette.brand[400]} />
-                <Text style={[styles.startTitle, { color: colors.text }]}>
-                  {t('game.waiting_players')}
-                </Text>
-                <Text style={[styles.startHint, { color: colors.textSecondary }]}>
-                  {t('game.waiting_players_hint')}
-                </Text>
-                {canPlay && me && !state.playerIds.includes(me.id) ? (
-                  <PrimaryButtonInline label={t('game.join')} onPress={joinGame} />
-                ) : null}
-              </View>
-            ) : challengeOpen && state.challenge ? (
-              /* ── Challenge card (revealed) ───────────────────────── */
-              <View style={[styles.challengeCard, { backgroundColor: colors.surfaceElevated }]}>
-                <View style={styles.challengeTop}>
-                  <View
-                    style={[
-                      styles.choicePill,
-                      {
-                        backgroundColor:
-                          state.choice === 'dare' ? 'rgba(255,90,95,0.15)' : 'rgba(255,217,61,0.15)',
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.choicePillText,
-                        { color: state.choice === 'dare' ? '#FF5A5F' : '#FFD93D' },
-                      ]}
-                    >
-                      {state.choice === 'dare' ? t('game.dare') : t('game.truth')}
-                    </Text>
-                  </View>
-                  <View>
-                    <Text style={[styles.challengePlayer, { color: colors.text }]}>
-                      {players.find((p) => p.id === state.currentPlayerId)?.name}
-                    </Text>
-                    <Text style={[styles.handleLine, { color: colors.textMuted }]}>
-                      {handle(players.find((p) => p.id === state.currentPlayerId))}
-                    </Text>
-                  </View>
-                </View>
-                <Text style={[styles.challengeText, { color: colors.text }]}>
-                  {state.challenge}
-                </Text>
-                <Text style={[styles.challengeBy, { color: colors.textMuted }]}>
-                  {t('game.written_by', {
-                    name: players.find((p) => p.id === state.challengeBy)?.name ?? '—',
-                  })}
-                </Text>
-
-                {isMyTurn && (
-                  <View style={styles.actions}>
-                    {state.choice === 'dare' && (
-                      <PrimaryButtonInline
-                        label={t('game.record_proof')}
-                        onPress={() => {
-                          /* video recording — Phase 1 shows the flow */
-                        }}
-                        variant="secondary"
-                      />
-                    )}
-                    <PrimaryButtonInline label={t('game.mark_done')} onPress={markDone} />
-                  </View>
-                )}
-              </View>
-            ) : challengeOpen && state.choice ? (
-              /* ── Awaiting challenge text ─────────────────────────── */
-              <View style={styles.center}>
-                <Text style={[styles.challengePlayer, { color: colors.text }]}>
-                  {players.find((p) => p.id === state.currentPlayerId)?.name}
-                </Text>
+              {state.winnerId ? (
                 <Text style={[styles.handleLine, { color: colors.textMuted }]}>
-                  {handle(players.find((p) => p.id === state.currentPlayerId))}
+                  {handle(players.find((p) => p.id === state.winnerId))}
                 </Text>
-                <Text style={[styles.startHint, { color: colors.textSecondary }]}>
-                  {t('game.awaiting_challenge', {
-                    choice: state.choice === 'dare' ? t('game.dare') : t('game.truth'),
-                  })}
-                </Text>
-                {canWriteChallenge && (
-                  <View style={styles.draftRow}>
+              ) : null}
+              <Text style={[styles.startHint, { color: colors.textSecondary }]}>
+                {state.winnerIds.length === 0
+                  ? t('game.tt_no_winner_hint')
+                  : state.winnerIds.length > 1
+                    ? t('game.tt_tie')
+                    : t('game.winner')}
+              </Text>
+              {onShareScore ? (
+                <PrimaryButtonInline
+                  label={scoreShared ? t('game.score_shared_done') : t('game.share_score')}
+                  onPress={shareScore}
+                  disabled={scoreShared}
+                  variant="secondary"
+                />
+              ) : null}
+              {active ? <PrimaryButtonInline label={t('game.play_again')} onPress={startGame} /> : null}
+            </View>
+          ) : state.phase === 'lobby' ? (
+            <View style={styles.center}>
+              <Ionicons name="people" size={48} color={colors.primary} />
+              <Text style={[styles.startTitle, { color: colors.text }]}>{t('game.waiting_players')}</Text>
+              <Text style={[styles.startHint, { color: colors.textSecondary }]}>
+                {t('game.waiting_players_hint')}
+              </Text>
+              {active && me && !state.playerIds.includes(me.id) ? (
+                <PrimaryButtonInline label={t('game.join')} onPress={joinGame} />
+              ) : null}
+            </View>
+          ) : state.phase === 'writing' ? (
+            isAuthor ? (
+              <View style={styles.form}>
+                <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('game.tt_your_turn')}</Text>
+                <Text style={[styles.startHint, { color: colors.textSecondary }]}>{t('game.tt_write_hint')}</Text>
+                {drafts.map((d, i) => (
+                  <View key={i} style={styles.draftLine}>
+                    <Pressable
+                      onPress={() => setLieDraft(i)}
+                      hitSlop={8}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: lieDraft === i }}
+                      accessibilityLabel={t('game.tt_mark_lie', { n: i + 1 })}
+                    >
+                      <Ionicons
+                        name={lieDraft === i ? 'radio-button-on' : 'radio-button-off'}
+                        size={24}
+                        color={lieDraft === i ? colors.danger : colors.textMuted}
+                      />
+                    </Pressable>
                     <View style={[styles.draftInput, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                       <TextInput
                         style={[styles.draftText, { color: colors.text }]}
-                        value={draft}
-                        onChangeText={setDraft}
-                        placeholder={t('game.write_hint')}
+                        value={d}
+                        onChangeText={(v) => setDrafts((prev) => prev.map((x, j) => (j === i ? v : x)))}
+                        placeholder={t('game.tt_placeholder', { n: i + 1 })}
                         placeholderTextColor={colors.textMuted}
+                        maxLength={STATEMENT_MAX}
                         multiline
                       />
                     </View>
-                    <PrimaryButtonInline
-                      label={t('common.send')}
-                      onPress={submitChallenge}
-                      disabled={!draft.trim()}
-                    />
                   </View>
-                )}
-              </View>
-            ) : isMyTurn && state.choice == null ? (
-              /* ── It's my turn: Truth or Dare ─────────────────────── */
-              <View style={styles.center}>
-                <View style={[styles.bigAvatar, { borderColor: Palette.brand[400] }]}>
-                  <Text style={[styles.bigAvatarText, { color: colors.text }]}>
-                    {me?.name.charAt(0).toUpperCase()}
-                  </Text>
-                </View>
-                <Text style={[styles.challengePlayer, { color: colors.text }]}>{me?.name}</Text>
-                <Text style={[styles.startHint, { color: colors.textSecondary }]}>
-                  {t('game.your_turn')}
-                </Text>
-                <View style={styles.truthDareRow}>
-                  <Pressable
-                    onPress={() => choose('truth')}
-                    disabled={choicePending != null}
-                    style={[styles.truthDareBtn, { borderColor: '#FFD93D' }]}
-                  >
-                    <Text style={{ color: '#FFD93D', fontWeight: '700' }}>{t('game.truth')}</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => choose('dare')}
-                    disabled={choicePending != null}
-                    style={[styles.truthDareBtn, { borderColor: '#FF5A5F' }]}
-                  >
-                    <Text style={{ color: '#FF5A5F', fontWeight: '700' }}>{t('game.dare')}</Text>
-                  </Pressable>
-                </View>
+                ))}
+                <Text style={[styles.cardVoters, { color: colors.textMuted }]}>{t('game.tt_lie_hint')}</Text>
+                <PrimaryButtonInline label={t('game.tt_submit')} onPress={submitStatements} disabled={!canSubmit} />
               </View>
             ) : (
-              /* ── Someone else's turn — watch + spin again ────────── */
               <View style={styles.center}>
-                <View style={[styles.bigAvatar, { borderColor: colors.border }]}>
-                  <Text style={[styles.bigAvatarText, { color: colors.text }]}>
-                    {players.find((p) => p.id === state.currentPlayerId)?.name.charAt(0)}
-                  </Text>
+                <Ionicons name="create-outline" size={44} color={colors.primary} />
+                <Text style={[styles.challengePlayer, { color: colors.text }]}>{playerName(state.authorId)}</Text>
+                <Text style={[styles.startHint, { color: colors.textSecondary }]}>{t('game.tt_writing')}</Text>
+              </View>
+            )
+          ) : state.phase === 'voting' ? (
+            <View style={styles.form}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                {isAuthor
+                  ? t('game.tt_waiting_votes', { n: Object.keys(state.votes).length, total: state.playerIds.length - 1 })
+                  : t('game.tt_pick_lie', { name: playerName(state.authorId) })}
+              </Text>
+              {statementCards({
+                onPick: !isAuthor && !iVoted && active ? vote : undefined,
+                markLie: isAuthor ? ownLie?.lieIndex ?? null : null,
+                myVote: me ? state.votes[me.id] ?? null : null,
+              })}
+              {iVoted ? (
+                <Text style={[styles.startHint, { color: colors.textSecondary }]}>{t('game.tt_voted_wait')}</Text>
+              ) : null}
+              {isAuthor && ownLie ? (
+                <PrimaryButtonInline label={t('game.tt_reveal')} onPress={reveal} disabled={!active} />
+              ) : null}
+              {isAuthor && lieLoaded && !ownLie ? (
+                <>
+                  <Text style={[styles.startHint, { color: colors.textMuted }]}>{t('game.tt_lost_lie')}</Text>
+                  <PrimaryButtonInline label={t('game.tt_skip')} onPress={skipRound} disabled={!active} variant="secondary" />
+                </>
+              ) : null}
+              {state.revealRejected ? (
+                <View style={[styles.banner, { backgroundColor: `${colors.danger}26` }]}>
+                  <Text style={[styles.bannerText, { color: colors.danger }]}>{t('game.tt_bad_reveal')}</Text>
                 </View>
-                <Text style={[styles.challengePlayer, { color: colors.text }]}>
-                  {players.find((p) => p.id === state.currentPlayerId)?.name}
-                </Text>
-                <Text style={[styles.handleLine, { color: colors.textMuted }]}>
-                  {handle(players.find((p) => p.id === state.currentPlayerId))}
-                </Text>
-                <Text style={[styles.startHint, { color: colors.textSecondary }]}>
-                  {t('game.their_turn')}
-                </Text>
-                <PrimaryButtonInline
-                  label={t('game.spin_again')}
-                  onPress={() => setWheelOpen(true)}
-                  variant="secondary"
-                />
-              </View>
-            )}
-
-            {state.active && (
-              <Pressable onPress={endGame} hitSlop={8} style={styles.endGame}>
-                <Text style={[styles.linkText, { color: colors.textMuted }]}>
-                  {t('game.end_game')}
-                </Text>
-              </Pressable>
-            )}
-          </ScrollView>
-        )}
-
-        {/* Fullscreen wheel */}
-        <Modal transparent visible={wheelOpen} animationType="fade" onRequestClose={closeWheel}>
-          <View style={[styles.wheelOverlay, { backgroundColor: 'rgba(14,15,19,0.96)' }]}>
-            <Text style={[styles.wheelTitle, { color: colors.text }]}>
-              {spinning ? t('game.spinning') : spinIndex != null ? t('game.spun') : t('game.spin_title')}
-            </Text>
-            <View style={[styles.wheelFrame, { borderColor: colors.border }]}>
-              <Animated.View style={{ transform: [{ rotate: wheelRotation }] }}>
-                <Ionicons name="dice" size={120} color={Palette.brand[400]} />
-              </Animated.View>
+              ) : null}
             </View>
-            {spinIndex != null && (
-              <View style={styles.wheelResult}>
-                <Text style={[styles.winnerName, { color: colors.text }]}>
-                  {players[spinIndex]?.name}
-                </Text>
-                <Text style={[styles.handleLine, { color: colors.textMuted }]}>
-                  {handle(players[spinIndex])}
-                </Text>
-                <Text style={[styles.startHint, { color: colors.textSecondary }]}>
-                  {t('game.spun_sub')}
-                </Text>
-                <PrimaryButtonInline label={t('game.continue')} onPress={closeWheel} />
+          ) : (
+            <View style={styles.form}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                {t('game.tt_revealed', { name: playerName(state.authorId) })}
+              </Text>
+              {statementCards({ markLie: state.skipped ? null : state.lieIndex })}
+              {state.skipped ? (
+                <Text style={[styles.startHint, { color: colors.textMuted }]}>{t('game.tt_skipped')}</Text>
+              ) : null}
+              <View style={{ gap: 2 }}>
+                {Object.entries(lastPoints).map(([id, pts]) => (
+                  <Text key={id} style={[styles.cardVoters, { color: colors.textSecondary }]}>
+                    {t('game.tt_points', { name: playerName(id), n: pts })}
+                  </Text>
+                ))}
+                {Object.keys(lastPoints).length === 0 ? (
+                  <Text style={[styles.cardVoters, { color: colors.textMuted }]}>{t('game.tt_no_points')}</Text>
+                ) : null}
               </View>
-            )}
-            {!spinning && spinIndex == null && (
-              <PrimaryButtonInline label={t('game.spin')} onPress={spinWheel} />
-            )}
-          </View>
-        </Modal>
+              <PrimaryButtonInline
+                label={state.round >= state.maxRounds ? t('game.tt_see_result') : t('game.tt_next_round')}
+                onPress={next}
+                disabled={!active}
+              />
+            </View>
+          )}
+
+          {state.active && !state.ended && (
+            <Pressable onPress={endGame} hitSlop={8} style={styles.endGame} disabled={!active}>
+              <Text style={[styles.linkText, { color: colors.textMuted }]}>{t('game.end_game')}</Text>
+            </Pressable>
+          )}
+        </ScrollView>
 
         {/*
-          The room is a room. A game where you cannot react to what just
-          happened is a turn-taking machine, and the whole point of Truth or
-          Dare is the talking around it — so the group's chat lives here
-          rather than behind the modal, where it was unreachable.
-
-          These are ordinary messages on the ordinary send path, which is
-          what keeps them end-to-end encrypted: the room composes text and
-          hands it to the chat screen, exactly as the composer downstairs
-          does. Nothing about the game touches the ciphertext.
+          The room is a room: the chat lives here rather than behind the modal.
+          These are ordinary messages on the ordinary send path, which is what
+          keeps them end-to-end encrypted — the game adds no way to send
+          anything in the clear.
         */}
-        <RoomChat
-          messages={chat}
-          onSend={onSendText}
-          bare={!state.active}
-        />
+        <RoomChat messages={chat} onSend={onSendText} bare={!state.active} />
       </KeyboardAvoidingView>
     </Modal>
   );
@@ -618,7 +565,7 @@ function RoomChat({
               <Text
                 style={[
                   styles.chatSender,
-                  { color: m.fromMe ? Palette.brand[400] : colors.textSecondary },
+                  { color: m.fromMe ? colors.primary : colors.textSecondary },
                 ]}
                 numberOfLines={1}
               >
@@ -652,7 +599,7 @@ function RoomChat({
           <Ionicons
             name="arrow-up-circle"
             size={30}
-            color={draft.trim() ? Palette.brand[400] : colors.textMuted}
+            color={draft.trim() ? colors.primary : colors.textMuted}
           />
         </Pressable>
       </View>
@@ -734,7 +681,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tileAvatarText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
   tileName: { ...Typography.micro, fontWeight: '600', maxWidth: 64 },
   tileHandle: { ...Typography.micro, fontSize: 10, maxWidth: 64 },
   handleLine: { ...Typography.caption, marginTop: 2 },
@@ -802,7 +748,6 @@ const styles = StyleSheet.create({
   endGame: { alignItems: 'center', marginTop: Spacing.lg },
   linkText: { ...Typography.bodyStrong },
   winnerName: { ...Typography.h1 },
-  winnerSub: { ...Typography.body, color: '#9A9CA8' },
   inlineBtn: {
     borderRadius: Radii.pill,
     paddingHorizontal: Spacing.xl,
@@ -822,4 +767,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   wheelResult: { alignItems: 'center', gap: Spacing.sm },
+  scoreRow: { flexDirection: 'row', gap: Spacing.sm, flexWrap: 'wrap' },
+  tileScore: { ...Typography.micro, fontWeight: '800' },
+  form: { gap: Spacing.md },
+  sectionTitle: { ...Typography.h3, textAlign: 'center' },
+  draftLine: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  cards: { gap: Spacing.sm },
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    borderWidth: 2,
+    borderRadius: Radii.lg,
+    padding: Spacing.md,
+  },
+  cardIndex: { ...Typography.h3, width: 20, textAlign: 'center' },
+  cardText: { ...Typography.body },
+  cardTag: { ...Typography.micro, fontWeight: '700', textTransform: 'uppercase' },
+  cardVoters: { ...Typography.caption },
+  banner: { borderRadius: Radii.md, padding: Spacing.md },
+  bannerText: { ...Typography.caption, textAlign: 'center' },
 });
