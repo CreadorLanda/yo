@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tipo de letra nas stories: clássica, serifada, monoespaçada, condensada e manuscrita, no editor e na story publicada. Usa as fontes do sistema, por isso não há nada a descarregar; apps antigas mostram a letra clássica (#427)
 
 #### Figurinhas
+- Editor de figurinhas entre escolher a imagem e guardá-la: enquadrar (arrastar e ampliar), girar, contorno (cor e espessura), texto (cor e posição) e pré-visualização ao tamanho da figurinha, desenhada pela mesma função que gera o ficheiro. Abre já com o ajuste automático, por isso guardar continua a ser um toque. A figurinha é feita no aparelho e guardada primeiro: sem ligação fica numa fila (por conta) e sobe sozinha quando houver; se o servidor a recusar, aparece como recusada e pode ser descartada (#276)
 - Criar uma figurinha a partir de uma imagem da galeria: o + abre o seletor de fotos, uma imagem basta e a figurinha fica na biblioteca sem pacote nem mínimo de três. A app prepara tudo sozinha em WebP 512×512 até 100 KiB, com a imagem inteira dentro do quadrado (sem cortar), transparência preservada e compressão ajustada até caber; também em iPhone, onde antes saía PNG. Se falhar, a mensagem fala de figurinhas e o toque seguinte tenta de novo com a mesma imagem. Importar um pacote `.wastickers` passa a ter o seu próprio botão (#275)
 
 #### Chamadas e notificações

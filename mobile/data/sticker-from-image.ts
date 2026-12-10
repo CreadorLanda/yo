@@ -2,8 +2,10 @@ import { ImageFormat, Skia } from '@shopify/react-native-skia';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { readFileBytes, writeTempFile } from './file-bytes';
-import { containRect, fitUnderLimit, shrinkTarget } from './sticker-fit';
-import { STICKER_DIMENSION, validateSticker } from './sticker-format';
+import { DEFAULT_EDIT, type StickerEdit } from './sticker-edit';
+import { fitUnderLimit, shrinkTarget } from './sticker-fit';
+import { renderSticker } from './sticker-render';
+import { validateSticker } from './sticker-format';
 
 /**
  * Turn any picture from the gallery into a sticker the server accepts: a
@@ -50,9 +52,17 @@ async function decode(uri: string, size?: { width: number; height: number }) {
   }
 }
 
+/** The picture as Skia holds it, for the editor's preview. The caller disposes it. */
+export async function loadStickerSource(uri: string, size?: { width: number; height: number }) {
+  const image = await decode(uri, size);
+  if (!image) throw new StickerPrepareError('unreadable');
+  return image;
+}
+
 export async function prepareStickerFromImage(
   uri: string,
   size?: { width: number; height: number },
+  edit: StickerEdit = DEFAULT_EDIT,
 ): Promise<PreparedSticker> {
   let image: ReturnType<typeof Skia.Image.MakeImageFromEncoded> = null;
   try {
@@ -63,36 +73,21 @@ export async function prepareStickerFromImage(
   if (!image) throw new StickerPrepareError('unreadable');
 
   try {
-    const surface = Skia.Surface.MakeOffscreen(STICKER_DIMENSION, STICKER_DIMENSION);
-    // The picture decoded; the canvas did not. That is not the picture's fault.
-    if (!surface) throw new StickerPrepareError('invalid');
+    // The same drawing the editor previews: the whole picture inside the
+    // square unless the edit says otherwise, transparent where it is not.
+    const snapshot = renderSticker(image, edit);
+    if (!snapshot) throw new StickerPrepareError('invalid');
     try {
-      const canvas = surface.getCanvas();
-      canvas.clear(Skia.Color('transparent'));
-      const to = containRect(image.width(), image.height());
-      const paint = Skia.Paint();
-      paint.setAntiAlias(true);
-      canvas.drawImageRect(
-        image,
-        Skia.XYWHRect(0, 0, image.width(), image.height()),
-        Skia.XYWHRect(to.x, to.y, to.width, to.height),
-        paint,
-      );
-      const snapshot = surface.makeImageSnapshot();
-      try {
-        // An encoder that cannot write WebP at all is not "too large": say what happened.
-        const probe = snapshot.encodeToBytes(ImageFormat.WEBP, 90);
-        if (!probe || probe.length === 0) throw new StickerPrepareError('invalid');
-        const fit = fitUnderLimit((quality) => snapshot.encodeToBytes(ImageFormat.WEBP, quality));
-        if (!fit.bytes) throw new StickerPrepareError('too_large');
-        // The server checks the bytes again; this stops a bad file before the upload.
-        if (!validateSticker(fit.bytes).ok) throw new StickerPrepareError('invalid');
-        return { uri: await writeTempFile('sticker.webp', fit.bytes), bytes: fit.bytes, mime: 'image/webp' };
-      } finally {
-        snapshot.dispose();
-      }
+      // An encoder that cannot write WebP at all is not "too large": say what happened.
+      const probe = snapshot.encodeToBytes(ImageFormat.WEBP, 90);
+      if (!probe || probe.length === 0) throw new StickerPrepareError('invalid');
+      const fit = fitUnderLimit((quality) => snapshot.encodeToBytes(ImageFormat.WEBP, quality));
+      if (!fit.bytes) throw new StickerPrepareError('too_large');
+      // The server checks the bytes again; this stops a bad file before the upload.
+      if (!validateSticker(fit.bytes).ok) throw new StickerPrepareError('invalid');
+      return { uri: await writeTempFile('sticker.webp', fit.bytes), bytes: fit.bytes, mime: 'image/webp' };
     } finally {
-      surface.dispose();
+      snapshot.dispose();
     }
   } finally {
     // Skia images hold native memory the JS collector cannot see.
