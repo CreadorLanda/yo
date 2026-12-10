@@ -105,7 +105,13 @@ export function renderSticker(image: SkImage, edit: StickerEdit): SkImage | null
     canvas.restore();
 
     drawText(canvas, edit);
-    return surface.makeImageSnapshot();
+    // A copy in ordinary memory, not a GPU texture of the offscreen surface: it
+    // outlives the surface and an on-screen Canvas can draw it (a texture image
+    // from another surface can come out blank there).
+    const texture = surface.makeImageSnapshot();
+    const plain = texture.makeNonTextureImage();
+    texture.dispose();
+    return plain;
   } finally {
     surface.dispose();
   }

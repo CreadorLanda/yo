@@ -13,7 +13,18 @@ export type PendingSticker = {
   fileUri: string;
   mime: 'image/webp';
   createdAt: number;
+  /** Tries the server answered with a failure. Only these count towards giving up. */
   attempts: number;
+  /** Tries that got no answer at all (offline, no signal). They only slow the next try down. */
+  misses?: number;
+  /** Not before this time (ms): the backoff after a failed try. */
+  retryAt?: number;
+  /**
+   * The upload went through and this is its media id: a retry only has to save
+   * it. Without this, a save that failed after an upload sent the file again
+   * and left the first copy orphaned on the server.
+   */
+  mediaId?: string;
   /** Set when the server refused it for good; kept so the person can see and delete it. */
   rejected?: boolean;
 };
@@ -46,15 +57,21 @@ export function isRetryable(error: { status?: number } | null | undefined): bool
   return status >= 500;
 }
 
+/** How long to wait after the nth failed try: 15 s, 30 s, 1 min ... capped at 30 min. */
+export function backoffMs(failures: number): number {
+  const n = Math.max(1, Math.floor(failures));
+  return Math.min(15_000 * 2 ** (n - 1), 30 * 60_000);
+}
+
 export function enqueue(list: readonly PendingSticker[], item: Omit<PendingSticker, 'attempts'>): PendingSticker[] {
   if (list.some((p) => p.id === item.id)) return [...list];
   return [...list, { ...item, attempts: 0 }];
 }
 
 /** Stickers a flush should try now, oldest first. */
-export function dueForUpload(list: readonly PendingSticker[]): PendingSticker[] {
+export function dueForUpload(list: readonly PendingSticker[], now = Date.now()): PendingSticker[] {
   return list
-    .filter((p) => !p.rejected && p.attempts < MAX_ATTEMPTS)
+    .filter((p) => !p.rejected && p.attempts < MAX_ATTEMPTS && (p.retryAt ?? 0) <= now)
     .sort((a, b) => a.createdAt - b.createdAt);
 }
 
@@ -62,21 +79,36 @@ export function remove(list: readonly PendingSticker[], id: string): PendingStic
   return list.filter((p) => p.id !== id);
 }
 
-/** Records a failed try. A refusal for good marks it rejected, a transient one counts an attempt. */
+/**
+ * Records a failed try. A refusal for good marks it rejected. No answer at all
+ * (offline) is not the sticker's fault and does not count towards giving up:
+ * a few app switches on a train must not leave it stuck. It only waits longer
+ * before the next try. An answer that says "try later" counts, and also waits.
+ */
 export function recordFailure(
   list: readonly PendingSticker[],
   id: string,
   error: { status?: number } | null | undefined,
+  now = Date.now(),
 ): PendingSticker[] {
   return list.map((p) => {
     if (p.id !== id) return p;
-    return isRetryable(error) ? { ...p, attempts: p.attempts + 1 } : { ...p, rejected: true };
+    if (!isRetryable(error)) return { ...p, rejected: true };
+    const answered = error?.status !== undefined && error?.status !== null;
+    const attempts = p.attempts + (answered ? 1 : 0);
+    const misses = (p.misses ?? 0) + (answered ? 0 : 1);
+    return { ...p, attempts, misses, retryAt: now + backoffMs(attempts + misses) };
   });
+}
+
+/** The upload went through: remember its media id so only the save is retried. */
+export function withMedia(list: readonly PendingSticker[], id: string, mediaId: string): PendingSticker[] {
+  return list.map((p) => (p.id === id ? { ...p, mediaId } : p));
 }
 
 /** The person asked to try again: stickers that gave up get a fresh run. Refused ones stay refused. */
 export function resetAttempts(list: readonly PendingSticker[]): PendingSticker[] {
-  return list.map((p) => (p.rejected ? p : { ...p, attempts: 0 }));
+  return list.map((p) => (p.rejected ? p : { ...p, attempts: 0, misses: 0, retryAt: 0 }));
 }
 
 /** What the stickers screen says about the queue. */
@@ -113,6 +145,9 @@ export function parsePending(raw: string | null | undefined): PendingSticker[] {
       mime: 'image/webp',
       createdAt: item.createdAt,
       attempts: typeof item.attempts === 'number' && item.attempts >= 0 ? Math.floor(item.attempts) : 0,
+      ...(typeof item.misses === 'number' && item.misses > 0 ? { misses: Math.floor(item.misses) } : {}),
+      ...(typeof item.retryAt === 'number' && item.retryAt > 0 ? { retryAt: item.retryAt } : {}),
+      ...(typeof item.mediaId === 'string' && item.mediaId ? { mediaId: item.mediaId } : {}),
       ...(item.rejected === true ? { rejected: true } : {}),
     });
   }

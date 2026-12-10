@@ -2,6 +2,8 @@ import { expect, test } from 'bun:test';
 
 import {
   MAX_ATTEMPTS,
+  backoffMs,
+  withMedia,
   dueForUpload,
   enqueue,
   isRetryable,
@@ -36,15 +38,15 @@ test('a sticker is queued once, oldest first, and removed when it goes up', () =
   list = enqueue(list, item('a', 10));
   list = enqueue(list, item('a', 99)); // same id again changes nothing
   expect(list).toHaveLength(2);
-  expect(dueForUpload(list).map((p) => p.id)).toEqual(['a', 'b']);
+  expect(dueForUpload(list, 0).map((p) => p.id)).toEqual(['a', 'b']);
   expect(remove(list, 'a').map((p) => p.id)).toEqual(['b']);
 });
 
 test('a transient failure counts an attempt, and after the limit it is left alone', () => {
   let list = enqueue([], item('a'));
-  for (let i = 0; i < MAX_ATTEMPTS; i += 1) list = recordFailure(list, 'a', { status: 503 });
+  for (let i = 0; i < MAX_ATTEMPTS; i += 1) list = recordFailure(list, 'a', { status: 503 }, 0);
   expect(list[0].attempts).toBe(MAX_ATTEMPTS);
-  expect(dueForUpload(list)).toEqual([]);
+  expect(dueForUpload(list, 1e12)).toEqual([]);
   expect(pendingSummary(list)).toEqual({ waiting: 0, stuck: 1, rejected: 0 });
 });
 
@@ -58,10 +60,10 @@ test('a refusal for good is rejected at once and never tried again', () => {
 
 test('trying again gives the stuck ones a fresh run but not the refused ones', () => {
   let list = enqueue(enqueue([], item('stuck')), item('refused', 2));
-  for (let i = 0; i < MAX_ATTEMPTS; i += 1) list = recordFailure(list, 'stuck', undefined);
+  for (let i = 0; i < MAX_ATTEMPTS; i += 1) list = recordFailure(list, 'stuck', { status: 503 }, 0);
   list = recordFailure(list, 'refused', { status: 400 });
   const again = resetAttempts(list);
-  expect(dueForUpload(again).map((p) => p.id)).toEqual(['stuck']);
+  expect(dueForUpload(again, 0).map((p) => p.id)).toEqual(['stuck']);
 });
 
 test('a failure for an id that is not there changes nothing', () => {
@@ -93,4 +95,45 @@ test('an account id cannot climb out of the folder or smuggle a path', () => {
   expect(name).not.toContain('/');
   expect(name).not.toContain('..'.concat('/'));
   expect(name).toBe('queue-______etc_passwd.json');
+});
+
+test('being offline never counts towards giving up, however often the app is opened (#276)', () => {
+  let list = enqueue([], item('a'));
+  for (let i = 0; i < 40; i += 1) list = recordFailure(list, 'a', undefined, 0);
+  expect(list[0].attempts).toBe(0);
+  expect(list[0].misses).toBe(40);
+  expect(pendingSummary(list)).toEqual({ waiting: 1, stuck: 0, rejected: 0 });
+});
+
+test('a failed try waits before the next one, longer each time, up to half an hour', () => {
+  expect(backoffMs(1)).toBe(15_000);
+  expect(backoffMs(2)).toBe(30_000);
+  expect(backoffMs(3)).toBe(60_000);
+  expect(backoffMs(99)).toBe(30 * 60_000);
+  expect(backoffMs(0)).toBe(15_000);
+
+  const list = recordFailure(enqueue([], item('a')), 'a', undefined, 1000);
+  expect(dueForUpload(list, 1000 + 14_999)).toEqual([]);
+  expect(dueForUpload(list, 1000 + 15_000).map((p) => p.id)).toEqual(['a']);
+});
+
+test('an app switch right after a failure does not retry at once', () => {
+  let list = recordFailure(enqueue([], item('a')), 'a', { status: 503 }, 5000);
+  expect(dueForUpload(list, 5001)).toEqual([]);
+  list = recordFailure(list, 'a', { status: 503 }, 6000);
+  expect(list[0].attempts).toBe(2);
+  expect(list[0].retryAt).toBe(6000 + 30_000);
+});
+
+test('an uploaded sticker keeps its media id, so only the save is retried', () => {
+  const list = withMedia(enqueue([], item('a')), 'a', 'media-9');
+  expect(list[0].mediaId).toBe('media-9');
+  expect(parsePending(JSON.stringify(list))[0].mediaId).toBe('media-9');
+  expect(withMedia(list, 'ghost', 'x')).toEqual(list);
+});
+
+test('trying again clears the waiting, so the person is not made to wait out a backoff', () => {
+  let list = recordFailure(enqueue([], item('a')), 'a', undefined, 1000);
+  list = resetAttempts(list);
+  expect(dueForUpload(list, 1000).map((p) => p.id)).toEqual(['a']);
 });

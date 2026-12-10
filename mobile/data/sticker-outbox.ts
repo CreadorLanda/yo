@@ -14,6 +14,7 @@ import {
   recordFailure,
   remove,
   resetAttempts,
+  withMedia,
   isRetryable,
   type PendingSticker,
 } from './sticker-outbox-model';
@@ -102,8 +103,15 @@ export async function flushStickerOutbox(onUploaded?: () => Promise<unknown>): P
   try {
     for (const item of dueForUpload(pending)) {
       try {
-        const media = await uploadMedia({ uri: item.fileUri, name: `sticker-${item.id}.webp`, mimeType: item.mime });
-        await saveSticker({ media_id: media.id });
+        // Uploaded before and only the save failed: send nothing again.
+        let mediaId = item.mediaId;
+        if (!mediaId) {
+          const media = await uploadMedia({ uri: item.fileUri, name: `sticker-${item.id}.webp`, mimeType: item.mime });
+          mediaId = media.id;
+          pending = withMedia(pending, item.id, mediaId);
+          persist();
+        }
+        await saveSticker({ media_id: mediaId });
         deleteFile(item.fileUri);
         pending = remove(pending, item.id);
         uploaded += 1;
