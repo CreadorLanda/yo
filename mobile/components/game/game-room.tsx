@@ -21,7 +21,7 @@ import {
   type GameMessagePayload,
 } from '@/data/game';
 import { lieCommitment } from '@/data/game-commit';
-import { clearLies, deleteLie, loadLie, saveLie, secureLieStore, type Lie } from '@/data/game-secrets';
+import { clearGameLies, deleteLie, loadLie, saveLie, secureLieStore, type Lie } from '@/data/game-secrets';
 
 export interface GamePlayer {
   id: string;
@@ -122,7 +122,7 @@ export function GameRoom({
   // game is over: drop it.
   useEffect(() => {
     if (!isAuthor) return;
-    if (state.ended) void clearLies(secureLieStore).catch(() => {});
+    if (state.ended) void clearGameLies(secureLieStore, state.seed).catch(() => {});
     else if (state.phase === 'revealed') void deleteLie(secureLieStore, state.seed, state.round).catch(() => {});
   }, [isAuthor, state.ended, state.phase, state.seed, state.round]);
 

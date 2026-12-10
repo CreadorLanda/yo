@@ -13,6 +13,11 @@ import nacl from 'tweetnacl';
  * could pick a different lie after seeing the votes if it also brute-forces
  * a colliding nonce. Good enough for a party game, not for stakes.
  *
+ * Same for `skip`: the engine accepts it from the author at any point of the
+ * voting phase (the UI only offers it when the secret was lost), so a modified
+ * client could use it to take the round's points from guessers who got it
+ * right. Accepted for a party game; the game can always be ended and restarted.
+ *
  * The hash is tweetnacl's SHA-512 (truncated to 256 bits), a vetted implementation the app already
  * ships for its encryption. It is synchronous, which the replay needs: it is a
  * pure function of the event list that runs in render and in unit tests, and

@@ -60,7 +60,16 @@ export async function deleteLie(store: LieStore, seed: string, round: number): P
   if (index.includes(key)) await store.set(INDEX_KEY, JSON.stringify(index.filter((k) => k !== key)));
 }
 
-/** Every stored secret — on sign-out, and when a game ends. */
+/** The secrets of one game only (by seed): finishing it must not touch another chat's. */
+export async function clearGameLies(store: LieStore, seed: string): Promise<void> {
+  const prefix = `zwo_game_lie_${safe(seed)}_`;
+  const index = await readIndex(store);
+  const mine = index.filter((k) => k.startsWith(prefix));
+  await Promise.all(mine.map((k) => store.remove(k)));
+  if (mine.length) await store.set(INDEX_KEY, JSON.stringify(index.filter((k) => !k.startsWith(prefix))));
+}
+
+/** Every stored secret of every game — on sign-out only. */
 export async function clearLies(store: LieStore): Promise<void> {
   const index = await readIndex(store);
   await Promise.all(index.map((k) => store.remove(k)));
