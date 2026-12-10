@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
+import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
@@ -36,7 +37,9 @@ import {
   scanFolder,
   splitIntoPacks,
 } from '@/data/sticker-folder';
-import { addCustomEmoji, bootstrapStickers, importPack, removeCustomEmoji, removePack, useStickerPacks } from '@/data/sticker-store';
+import { StickerPrepareError } from '@/data/sticker-from-image';
+import { showToast } from '@/data/toast-store';
+import { addCustomEmoji, bootstrapStickers, createStickerFromImage, importPack, removeCustomEmoji, removePack, useStickerPacks } from '@/data/sticker-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -79,6 +82,35 @@ export default function StickersScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  // One picture from the gallery, one sticker. The picture stays in hand when
+  // it fails, so trying again is a tap and not another trip to the gallery.
+  const createFromImage = async (uri: string, size?: { width: number; height: number }) => {
+    setBusy(true);
+    try {
+      await createStickerFromImage(uri, size);
+      showToast(t('stickers.saved'));
+    } catch (err) {
+      const reason = err instanceof StickerPrepareError ? err.reason : 'upload';
+      appAlert(t('stickers.create_failed_title'), t(`stickers.create_failed_${reason}`), [
+        { text: t('stickers.create_retry'), onPress: () => void createFromImage(uri, size) },
+        { text: t('common.cancel'), style: 'cancel' },
+      ]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pickImageForSticker = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: false,
+      quality: 1,
+    });
+    const asset = res.assets?.[0];
+    if (res.canceled || !asset) return;
+    await createFromImage(asset.uri, { width: asset.width, height: asset.height });
   };
 
   const pickCustomEmoji = async () => {
@@ -238,7 +270,11 @@ export default function StickersScreen() {
         <Pressable onPress={pickCustomEmoji} hitSlop={12} style={styles.iconBtn} disabled={busy} accessibilityRole="button" accessibilityLabel={t('stickers.add_custom_emoji')}>
           <Ionicons name="happy-outline" size={21} color={busy ? colors.textMuted : colors.primary} />
         </Pressable>
-        <Pressable onPress={pick} hitSlop={12} style={styles.iconBtn} disabled={busy}>
+        {/* A pack someone already has (.wastickers or loose .webp files) keeps its own entry. */}
+        <Pressable onPress={pick} hitSlop={12} style={styles.iconBtn} disabled={busy} accessibilityRole="button" accessibilityLabel={t('stickers.import_pack')}>
+          <Ionicons name="archive-outline" size={21} color={busy ? colors.textMuted : colors.textSecondary} />
+        </Pressable>
+        <Pressable onPress={pickImageForSticker} hitSlop={12} style={styles.iconBtn} disabled={busy} accessibilityRole="button" accessibilityLabel={t('stickers.create_from_image')}>
           <Ionicons name="add" size={24} color={busy ? colors.textMuted : colors.primary} />
         </Pressable>
       </View>
