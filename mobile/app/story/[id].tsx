@@ -766,6 +766,7 @@ export default function StoryViewerScreen() {
     !story.coverUri;
   const isAudio = story.kind === 'audio';
   const interactive = story.composition ?? parseStoryCaption(story.kind, story.caption);
+  const safeAreaCanvasOffset = insets.top + Spacing.sm;
   const captionTranslation = storyPositionTranslation(
     interactive.textPosition ?? { x: 0.5, y: 0.5 },
     STORY_WIDTH,
@@ -938,7 +939,7 @@ export default function StoryViewerScreen() {
             // Text positions are normalized against the full window, like in
             // the composer. Counter ScreenSafeArea's top padding so both
             // screens share the same origin.
-            style={[styles.storyBody, { top: -(insets.top + Spacing.sm) }]}
+            style={[styles.storyBody, { top: -safeAreaCanvasOffset }]}
             pointerEvents="box-none"
           >
             {interactive.drawing ? <StoryDrawing strokes={interactive.drawing} /> : null}
@@ -997,7 +998,7 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={`stickers-${story.id}`}
             entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
-            style={StyleSheet.absoluteFill}
+            style={[StyleSheet.absoluteFill, { top: -safeAreaCanvasOffset }]}
             pointerEvents="box-none"
           >
             {interactive.stickers.map((sticker, index) => (

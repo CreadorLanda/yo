@@ -42,4 +42,3 @@ export function fitStoryOverlay(
     transform: { scale, rotation: transform.rotation },
   };
 }
-
