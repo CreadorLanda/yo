@@ -52,6 +52,7 @@ import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
+import { showToast } from '@/data/toast-store';
 import type { FilterId } from '@/data/photo-filters';
 import { useProfile } from '@/data/profile-store';
 import {
@@ -65,7 +66,8 @@ import {
   type StoryStickerType,
   withTextStyle,
 } from '@/data/story-composition';
-import { queueStoryPublish } from '@/data/story-store';
+import { saveStoryDraft } from '@/data/story-drafts';
+import { queueStoryPublish, type StoryPublishInput } from '@/data/story-store';
 import {
   audienceIcon,
   keepsMoment,
@@ -252,24 +254,24 @@ export function StoryComposer({
   };
 
   /**
-   * WhatsApp-style: close the composer immediately and publish in background.
-   * Upload + API run via queueStoryPublish; a global toast reports status.
+   * Validate the editor and turn it into what gets published. Shared by
+   * posting now and saving on the device, so a saved story is exactly what
+   * would have been posted. Null after telling the person what is missing.
    */
-  const publish = async () => {
-    if (publishLock.current) return;
+  const buildInput = async (): Promise<StoryPublishInput | null> => {
     const mentions = stickers.filter((st) => st.type === 'mention');
     if (mentions.some((st) => !st.username.trim().replace(/^@/, ''))) {
       appAlert(t('stories.mention'), t('stories.mention_handle'));
-      return;
+      return null;
     }
     const hasMention = mentions.length > 0;
     if (stickers.some((st) => st.type === 'poll' && pollValidationError(st.question, st.options))) {
       appAlert(t('stories.poll_mode'), t('stories.poll_invalid_options'));
-      return;
+      return null;
     }
     if (stickers.some((st) => st.type === 'question' && !st.question.trim())) {
       appAlert(t('stories.question_mode'), t('stories.question_placeholder'));
-      return;
+      return null;
     }
 
     let kind: 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question' = 'text';
@@ -282,7 +284,7 @@ export function StoryComposer({
       kind = 'text';
       if (!caption.trim() && !hasMention && !hasAnswer) {
         appAlert(t('stories.sent_notice'), t('stories.creator_need_name') || 'Add a caption');
-        return;
+        return null;
       }
     } else if (isAudio && mediaUri) {
       kind = 'audio';
@@ -292,11 +294,8 @@ export function StoryComposer({
       kind = 'text';
     } else {
       appAlert(t('stories.sent_notice'), 'Pick a photo, video, audio, or write something.');
-      return;
+      return null;
     }
-
-    publishLock.current = true;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     // The filter is written into the file here, once, on the way out. Video
     // is left alone: a colour matrix over a moving picture is per-frame work
@@ -309,7 +308,7 @@ export function StoryComposer({
       strokes,
     );
 
-    queueStoryPublish({
+    return {
       kind,
       caption: bodyCaption,
       localMediaUri: outUri,
@@ -331,11 +330,48 @@ export function StoryComposer({
       authorName: profile.name || 'You',
       authorUsername: profile.username,
       authorAvatar: profile.avatarUri,
-    });
+    };
+  };
+
+  /**
+   * WhatsApp-style: close the composer immediately and publish in background.
+   * Upload + API run via queueStoryPublish; a global toast reports status.
+   */
+  const publish = async () => {
+    if (publishLock.current) return;
+    publishLock.current = true;
+    const input = await buildInput();
+    if (!input) {
+      publishLock.current = false;
+      return;
+    }
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    queueStoryPublish(input);
 
     // Leave immediately — status continues on the toast + your story ring.
     router.back();
   };
+
+  /** Keep it on this device to post later; nothing is sent to the server. */
+  const saveForLater = async () => {
+    if (publishLock.current) return;
+    publishLock.current = true;
+    try {
+      const input = await buildInput();
+      if (!input) return;
+      const saved = await saveStoryDraft(input);
+      if (!saved) {
+        appAlert(t('stories.draft_save_failed_title'), t('stories.draft_save_failed_body'));
+        return;
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showToast(t('stories.draft_saved'), 'success', 2600);
+      router.back();
+    } finally {
+      publishLock.current = false;
+    }
+  };
+
 
   const solidBg = isAudio || hasPoll || hasQuestion || (textOnly && !mediaUri);
   return (
@@ -714,6 +750,7 @@ export function StoryComposer({
           onChange={setShare}
           onBack={() => setStep('edit')}
           onShare={publish}
+          onSaveDraft={saveForLater}
           previewUri={mediaUri}
           previewAccent={isAudio ? '#12141A' : accent}
         />
