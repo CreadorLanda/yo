@@ -16,6 +16,7 @@ import { StepHeader } from '@/components/ui/step-header';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { authEmailVerify, authStart, authVerify, type Platform } from '@/data/api/auth';
+import { enterApp } from '@/data/navigation';
 import { ApiError } from '@/data/api/client';
 import { me } from '@/data/api/users';
 import { setSession, setUser } from '@/data/auth-store';
@@ -129,7 +130,7 @@ export default function VerifyScreen() {
       // account with an empty display_name + a `u<hash>` placeholder username
       // — so a non-empty display_name is a reliable "already onboarded" flag.
       if (res.user.display_name.trim().length > 0) {
-        router.replace('/(tabs)');
+        enterApp();
         return;
       }
       // Seed the registration store so the profile/username steps can prefill.

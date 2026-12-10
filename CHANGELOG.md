@@ -235,6 +235,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Stories
 - O teclado já não tapa o botão de avançar ao escrever uma story de texto: a barra de partilha sobe com o teclado (#425)
 
+#### Navegação
+- Voltar na lista de conversas já não leva ao ecrã de boas-vindas: sai da app. Entrar e sair da conta limpam a pilha de ecrãs, por isso voltar também não regressa ao ecrã de onde se entrou nem à lista depois de sair (#300)
+
 #### Conversas
 - A primeira nota de voz já funciona num só gesto: o toque que pede o microfone passa a gravar em modo bloqueado, com enviar e cancelar à mão, em vez de só mostrar o pedido (#301)
 

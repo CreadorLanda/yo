@@ -1,5 +1,4 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
@@ -10,6 +9,7 @@ import { StepHeader } from '@/components/ui/step-header';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
+import { enterApp } from '@/data/navigation';
 import { apiSaveOnboardingChoices, patchNotifPrefs } from '@/data/api/notifications';
 import { registerPushWithServer, unregisterPushWithServer } from '@/data/push';
 import { useTheme } from '@/hooks/use-theme';
@@ -71,7 +71,7 @@ export default function PermissionsScreen() {
       set('notificationsGranted', finalNotifications);
       // Last step of onboarding — clear the wizard state before entering the app.
       reset();
-      router.replace('/(tabs)');
+      enterApp();
     } catch {
       appAlert(t('auth.permissions.save_failed_title'), t('auth.permissions.save_failed_body'));
     } finally {
