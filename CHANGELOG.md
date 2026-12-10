@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Stories
+- Desenhar com o dedo nas stories: cor e espessura do pincel, desfazer, e o desenho é publicado com a story e visto por quem a abre. Apps antigas mostram a story sem as linhas (#427)
+
 #### Chamadas e notificações
 - Chamadas perdidas mostram um contador por ler no ícone de chamadas; abrir o histórico marca as chamadas perdidas recebidas como vistas. As preferências de chamadas também são respeitadas quando a chamada chega por websocket, e as opções de notificações aguardam a leitura das preferências guardadas antes de aceitar alterações (#215)
 
@@ -224,6 +227,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Stories
 - O editor de stories já não mostra o botão Desenhar enquanto o desenho não existe: abria sem permitir desenhar (#427)
+
 
 #### Conversas
 - A primeira nota de voz já funciona num só gesto: o toque que pede o microfone passa a gravar em modo bloqueado, com enviar e cancelar à mão, em vez de só mostrar o pedido (#301)

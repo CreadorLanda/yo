@@ -17,7 +17,15 @@ import Animated, {
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DrawingCanvas } from '@/components/story/story-drawing';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
+import {
+  STORY_DRAW_COLORS,
+  STORY_DRAW_SIZES,
+  undoStroke,
+  withDrawing,
+  type StoryStroke,
+} from '@/data/story-drawing';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
@@ -34,7 +42,7 @@ import {
   type StoryTextBg,
 } from '@/components/story/story-text';
 import { Text, TextInput } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
@@ -74,7 +82,7 @@ import { t } from '@/i18n';
  * a story that is only text.
  */
 
-type EditTool = 'text' | 'sticker' | 'music' | 'filter' | null;
+type EditTool = 'text' | 'sticker' | 'draw' | 'music' | 'filter' | null;
 /** Where each new sticker starts, as a fraction of the screen height. */
 const STICKER_SLOTS = [0.3, 0.62, 0.46, 0.22, 0.54, 0.38];
 
@@ -130,6 +138,10 @@ export function StoryComposer({
   const [accent, setAccent] = useState(ACCENTS[0]);
   const [textColor, setTextColor] = useState<string>(DEFAULT_STORY_TEXT_COLOR);
   const [textBg, setTextBg] = useState<StoryTextBg | undefined>(undefined);
+  // The finger drawing, in the order it was drawn so undo takes the last back.
+  const [strokes, setStrokes] = useState<StoryStroke[]>([]);
+  const [drawColor, setDrawColor] = useState<string>(STORY_DRAW_COLORS[2]);
+  const [drawSize, setDrawSize] = useState<number>(STORY_DRAW_SIZES[1]);
   // The pill only shows once there are words: an empty one around the
   // placeholder read as a button.
   const textBox = caption.trim() ? storyTextBoxStyle(textColor, textBg) : undefined;
@@ -285,7 +297,10 @@ export function StoryComposer({
     const outUri =
       mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
 
-    const bodyCaption = withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg });
+    const bodyCaption = withDrawing(
+      withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg }),
+      strokes,
+    );
 
     queueStoryPublish({
       kind,
@@ -405,6 +420,16 @@ export function StoryComposer({
         ) : null}
       </KeyboardAvoidingView>
 
+      {/* The drawing sits over the picture and the words, under the tools. It
+          only takes touches while the Draw tool is open. */}
+      <DrawingCanvas
+        strokes={strokes}
+        color={drawColor}
+        width={drawSize}
+        enabled={activeTool === 'draw'}
+        onChange={setStrokes}
+      />
+
       <ScreenSafeArea style={styles.editChrome} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
         <View style={styles.topBar}>
           <RoundBtn onPress={onDiscard} icon="close" />
@@ -459,6 +484,51 @@ export function StoryComposer({
           </Animated.View>
         ) : null}
 
+        {/* Colour, brush and undo, while drawing. */}
+        {activeTool === 'draw' ? (
+          <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
+            <Pressable
+              onPress={() => setStrokes((cur) => undoStroke(cur))}
+              disabled={strokes.length === 0}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={t('stories.draw_undo')}
+              style={[styles.textBgToggle, strokes.length === 0 && { opacity: 0.35 }]}>
+              <Ionicons name="arrow-undo" size={16} color={CameraColors.onStage} />
+            </Pressable>
+            {STORY_DRAW_SIZES.map((w) => (
+              <Pressable
+                key={w}
+                onPress={() => setDrawSize(w)}
+                hitSlop={6}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: drawSize === w }}
+                accessibilityLabel={t('stories.draw_size')}
+                style={[styles.brushOption, drawSize === w && styles.colorDotActive]}>
+                <View
+                  style={{
+                    width: 6 + w * 360,
+                    height: 6 + w * 360,
+                    borderRadius: 20,
+                    backgroundColor: drawColor,
+                  }}
+                />
+              </Pressable>
+            ))}
+            {STORY_DRAW_COLORS.map((c) => (
+              <Pressable
+                key={c}
+                onPress={() => setDrawColor(c)}
+                hitSlop={6}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: drawColor === c }}
+                accessibilityLabel={t('stories.draw_color')}
+                style={[styles.colorDot, { backgroundColor: c }, drawColor === c && styles.colorDotActive]}
+              />
+            ))}
+          </Animated.View>
+        ) : null}
+
         <View style={[styles.sideRail, { top: insets.top + Spacing.sm + 72 }]}>
           <SideTool
             icon="text"
@@ -472,8 +542,12 @@ export function StoryComposer({
             active={activeTool === 'sticker'}
             onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
           />
-          {/* No draw tool until the canvas exists: a button that opens and
-              cannot draw promises something the story never carries. */}
+          <SideTool
+            icon="brush-outline"
+            label={t('stories.draw')}
+            active={activeTool === 'draw'}
+            onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
+          />
           <SideTool
             icon="musical-notes-outline"
             label={t('stories.music')}
@@ -940,15 +1014,21 @@ const styles = StyleSheet.create({
   topRightCluster: { flexDirection: 'row', gap: Spacing.sm },
   colorRow: {
     flexDirection: 'row',
+    // Undo, three brush sizes and eight colours are about 400 px: on a 360 dp
+    // screen they wrap onto a second line instead of running off the edge.
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    maxWidth: '94%',
     alignSelf: 'center',
     gap: Spacing.sm,
     marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: Radii.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radii.lg,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   colorDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
+  brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
   colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
   sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
   editChrome: { flex: 1 },

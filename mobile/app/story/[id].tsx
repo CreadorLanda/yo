@@ -75,6 +75,7 @@ import { encryptForPeerOrFail, ensureKeysPublished } from '@/data/crypto';
 import type { Story, StoryComment } from '@/data/mock';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { nextVisibleCommentCount, visibleCommentBatch } from '@/data/story-comment-pagination';
+import { StoryDrawing } from '@/components/story/story-drawing';
 import { parseStoryCaption } from '@/data/story-composition';
 import { toggleReaction } from '@/data/story-reactions';
 import {
@@ -932,6 +933,7 @@ export default function StoryViewerScreen() {
             style={styles.storyBody}
             pointerEvents="box-none"
           >
+            {interactive.drawing ? <StoryDrawing strokes={interactive.drawing} /> : null}
 
             {isAudio ? (
               <View style={styles.audioCard} pointerEvents="none">

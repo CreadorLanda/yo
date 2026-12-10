@@ -1,3 +1,5 @@
+import { readDrawing, type StoryStroke } from '@/data/story-drawing';
+
 export type StoryPosition = { x: number; y: number };
 
 /**
@@ -37,6 +39,8 @@ export type ParsedStoryCaption = {
   textColor?: string;
   /** What sits behind the text; absent means nothing. */
   textBg?: 'solid' | 'soft';
+  /** The finger drawing over the picture; absent when there is none. */
+  drawing?: StoryStroke[];
 };
 
 /** Keep interactive elements inside the story's safe canvas. */
@@ -173,10 +177,12 @@ function readPosition(p: { x?: unknown; y?: unknown } | undefined): StoryPositio
 
 /** Reads sticker lists, single-sticker captions and older `{q,a,b}` stories. */
 export function parseStoryCaption(kind: string, caption: string): ParsedStoryCaption {
+  const strokes = readDrawing(caption);
   const parsed = {
     ...parseCaptionFields(kind, caption),
     textColor: readTextColor(caption),
     textBg: readTextBg(caption),
+    ...(strokes.length > 0 ? { drawing: strokes } : {}),
   };
   if (parsed.stickers) return parsed as ParsedStoryCaption;
   // One sticker, the way stories were written before the list.
