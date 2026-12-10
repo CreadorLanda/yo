@@ -29,3 +29,5 @@ Without it a call still ran, but the first Fast Refresh or Reload in the dev cli
 The fix is in the native code, so it needs a new build: `bunx expo prebuild --clean` and a fresh dev client (or `eas build`). An old dev client keeps crashing on reload until it is rebuilt; tapping Reload recovers it.
 
 Heads up: `setup` moves call audio onto LiveKit's audio device module, which affects every call. Verify on a real call (both directions, speaker and earpiece, background) on a dev build before shipping.
+
+What `setup` also does, to check on a dev build before release: it swaps the video encoder/decoder factories (simulcast), turns on `enableMediaProjectionService`, and creates the audio device module on every process start, including FCM wakes with no call.
