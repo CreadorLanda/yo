@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
-const alex = require('@/assets/images/alex.png');
+const alex = require('@/assets/images/alex.webp');
 
 const dicebear = (style: string, seed: string, bg: string) =>
   `https://api.dicebear.com/9.x/${style}/png?seed=${encodeURIComponent(seed)}&backgroundColor=${bg.replace('#', '')}&size=240`;

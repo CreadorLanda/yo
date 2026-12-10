@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { ChannelCover, ChannelLogo } from '@/components/ui/channel-art';
 import * as Haptics from 'expo-haptics';

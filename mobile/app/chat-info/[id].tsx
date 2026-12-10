@@ -1,7 +1,7 @@
 import { BotBadge } from '@/components/bots/bot-badge';
 import { ChatBotsSection } from '@/components/bots/chat-bots-section';
 import { MomentGrid } from '@/components/profile/moment-grid';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
 import * as ImagePicker from 'expo-image-picker';
