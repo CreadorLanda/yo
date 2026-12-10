@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Dimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Svg, { Path } from 'react-native-svg';
@@ -18,6 +18,9 @@ type Size = { width: number; height: number };
  * under the navigation bar and the composer stops above it; strokes saved
  * against one would sit lower or higher on the other.
  */
+/** Layers stack inside the frame, each at its top left corner. */
+const layer = { position: 'absolute', top: 0, left: 0 } as const;
+
 const frame = {
   position: 'absolute',
   top: 0,
@@ -26,14 +29,23 @@ const frame = {
   height: Dimensions.get('window').height,
 } as const;
 
-function Lines({ strokes, size }: { strokes: readonly StoryStroke[]; size: Size }) {
+/**
+ * The finished lines. The path of each stroke is worked out once per list and
+ * size, and the whole layer is skipped while a new line is being drawn: the
+ * live line is its own layer, so a drag redraws one path, not all of them.
+ */
+const Lines = memo(function Lines({ strokes, size }: { strokes: readonly StoryStroke[]; size: Size }) {
+  const paths = useMemo(
+    () => strokes.map((s) => strokePath(s, size.width, size.height)),
+    [strokes, size.width, size.height],
+  );
   if (size.width === 0 || size.height === 0) return null;
   return (
-    <Svg width={size.width} height={size.height} pointerEvents="none">
+    <Svg width={size.width} height={size.height} pointerEvents="none" style={layer}>
       {strokes.map((s, i) => (
         <Path
           key={i}
-          d={strokePath(s, size.width, size.height)}
+          d={paths[i]}
           stroke={s.color}
           strokeWidth={Math.max(1, s.width * size.width)}
           strokeLinecap="round"
@@ -43,7 +55,7 @@ function Lines({ strokes, size }: { strokes: readonly StoryStroke[]; size: Size 
       ))}
     </Svg>
   );
-}
+});
 
 /**
  * The lines of a story's drawing over its picture. Takes no touches, so taps
@@ -104,7 +116,12 @@ export function DrawingCanvas({
   const move = useCallback(
     (x: number, y: number) => {
       if (points.current.length === 0) return;
-      points.current = [...points.current, point(x, y)];
+      const next = point(x, y);
+      const last = points.current[points.current.length - 1];
+      // Under 0.2% of the frame the finger has barely moved: the line would not
+      // change, and the point would only be thinned away on lift.
+      if (Math.hypot(next[0] - last[0], next[1] - last[1]) < 0.002) return;
+      points.current.push(next);
       setLive({ color, width, points: points.current });
     },
     [color, point, width],
@@ -132,7 +149,8 @@ export function DrawingCanvas({
         style={frame}
         pointerEvents={enabled ? 'auto' : 'none'}
         onLayout={(e) => setSize(e.nativeEvent.layout)}>
-        <Lines strokes={live ? [...strokes, live] : strokes} size={size} />
+        <Lines strokes={strokes} size={size} />
+        {live ? <Lines strokes={[live]} size={size} /> : null}
       </View>
     </GestureDetector>
   );
