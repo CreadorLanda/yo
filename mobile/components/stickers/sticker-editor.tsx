@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -73,7 +73,12 @@ export function StickerEditor({
     };
   }, [uri, size]);
 
-  const preview = useMemo(() => (source ? renderSticker(source, edit) : null), [source, edit]);
+  // A drag fires dozens of changes a second; each one would redraw the sticker
+  // and re-run the Skia filters. The deferred value lets React skip the frames
+  // it has no time for, so the finger stays ahead of the picture and the last
+  // position is always the one drawn.
+  const shown = useDeferredValue(edit);
+  const preview = useMemo(() => (source ? renderSticker(source, shown) : null), [source, shown]);
   // Dropped a moment after it is replaced, not at once: the canvas may still be
   // painting the old frame, and a disposed image under it can crash.
   useEffect(() => {

@@ -11,7 +11,8 @@ test('picking a picture opens the editor, and saving it makes the sticker with t
 test('preview and saved file are drawn by the same function', async () => {
   const editor = await Bun.file('components/stickers/sticker-editor.tsx').text();
   const prep = await Bun.file('data/sticker-from-image.ts').text();
-  expect(editor).toContain('renderSticker(source, edit)');
+  expect(editor).toContain('renderSticker(source, shown)');
+  expect(editor).toContain('useDeferredValue(edit)');
   expect(prep).toContain('renderSticker(image, edit)');
 });
 
