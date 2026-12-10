@@ -358,6 +358,18 @@ func (r *Repository) MyReactions(ctx context.Context, postID, userID uuid.UUID) 
 	return out, rows.Err()
 }
 
+// UserDisplayName returns a user's display name (” when unknown); used to
+// label a non-anonymous comment author. Channels reads the shared `users`
+// table read-only, as ListComments already does.
+func (r *Repository) UserDisplayName(ctx context.Context, id uuid.UUID) (string, error) {
+	var name string
+	err := r.db.QueryRow(ctx, `SELECT COALESCE(display_name, '') FROM users WHERE id = $1`, id).Scan(&name)
+	if err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
 func (r *Repository) AddComment(ctx context.Context, postID uuid.UUID, author *uuid.UUID, text string, anon bool, parentID *uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := r.db.QueryRow(ctx, `

@@ -603,7 +603,17 @@ func (s *Service) Comment(ctx context.Context, postID, user uuid.UUID, req Comme
 	if err != nil {
 		return Comment{}, err
 	}
-	return Comment{ID: id, PostID: postID, ParentID: req.ParentID, AuthorID: author, Text: text, Anonymous: req.Anonymous}, nil
+	resp := Comment{ID: id, PostID: postID, ParentID: req.ParentID, AuthorID: author, Text: text, Anonymous: req.Anonymous}
+	// A named comment is rendered with its author right away; previously the
+	// created response had an empty author_name, so apps showed it as
+	// Anonymous until reloading. Same `anonymous` flag the row was stored
+	// with; anonymous comments stay nameless. (#466)
+	if author != nil && !req.Anonymous {
+		if name, err := s.repo.UserDisplayName(ctx, *author); err == nil {
+			resp.AuthorName = name
+		}
+	}
+	return resp, nil
 }
 
 func (s *Service) ListComments(ctx context.Context, postID, user uuid.UUID) ([]Comment, error) {
