@@ -58,6 +58,7 @@ import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
+import { recordingStart } from '@/data/voice-record-start';
 import { ApiError } from '@/data/api/client';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
@@ -1516,9 +1517,7 @@ useEffect(() => {
       const current = await getRecordingPermissionsAsync().catch(() => null);
       recordPermRef.current = !!current?.granted;
     }
-    // Whether this press had to ask. The dialog takes the finger off the
-    // button, so a press that asked cannot be a hold: it records locked, hands
-    // free, and the first voice note takes one gesture instead of two (#301).
+    // A press that had to ask cannot be a hold, see recordingStart.
     let askedNow = false;
     if (!recordPermRef.current) {
       // Let go of the gesture before the dialog opens, so the lift it causes
@@ -1526,8 +1525,9 @@ useEffect(() => {
       recActive.value = false;
       const r = await requestRecordingPermissionsAsync().catch(() => null);
       recordPermRef.current = !!r?.granted;
-      if (!recordPermRef.current) return;
-      askedNow = true;
+      const start = recordingStart({ alreadyGranted: false, grantedNow: recordPermRef.current });
+      if (start === 'refused') return;
+      askedNow = start === 'locked';
     }
     try {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
