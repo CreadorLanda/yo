@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -36,7 +37,7 @@ func TestGamePostBroadcastsOnlyAfterPersistence(t *testing.T) {
 	}
 	join(t, svc, ch.ID, viewer)
 	payload, _ := json.Marshal(map[string]any{
-		"kind": "game", "game": "truth-or-dare", "action": "start",
+		"kind": "game", "game": "two-truths", "action": "start",
 		"seed": "stable-seed", "maxRounds": 5, "playerId": owner.String(),
 	})
 	post, err := svc.CreatePost(ctx, ch.ID, owner, CreatePostRequest{PostType: PostGame, GamePayload: payload})
@@ -72,7 +73,7 @@ func TestGamePostsAreImmutable(t *testing.T) {
 		t.Fatalf("Create: %v", err)
 	}
 	payload, _ := json.Marshal(map[string]any{
-		"kind": "game", "game": "truth-or-dare", "action": "start",
+		"kind": "game", "game": "two-truths", "action": "start",
 		"seed": "immutable-seed", "maxRounds": 5, "playerId": owner.String(),
 	})
 	post, err := svc.CreatePost(ctx, ch.ID, owner, CreatePostRequest{PostType: PostGame, GamePayload: payload})
@@ -103,7 +104,7 @@ func TestGamePostUsesChannelPostPermission(t *testing.T) {
 
 	start := func(user uuid.UUID) json.RawMessage {
 		raw, _ := json.Marshal(map[string]any{
-			"kind": "game", "game": "truth-or-dare", "action": "start",
+			"kind": "game", "game": "two-truths", "action": "start",
 			"seed": "channel-seed", "maxRounds": 5, "playerId": user.String(),
 		})
 		return raw
@@ -142,22 +143,118 @@ func TestValidateGamePayloadAttributionAndShape(t *testing.T) {
 		{
 			name: "start is attributable",
 			payload: valid(map[string]any{
-				"kind": "game", "game": "truth-or-dare", "action": "start",
+				"kind": "game", "game": "two-truths", "action": "start",
 				"seed": "seed", "maxRounds": 5, "playerId": user.String(),
 			}),
 		},
 		{
-			name: "turn cannot be forged for another player",
+			name: "previous game is no longer accepted",
 			payload: valid(map[string]any{
-				"kind": "game", "game": "truth-or-dare", "action": "done",
-				"playerId": uuid.New().String(),
+				"kind": "game", "game": "truth-or-dare", "action": "start",
+				"seed": "seed", "maxRounds": 5, "playerId": user.String(),
+			}),
+			wantErr: true,
+		},
+		{
+			name: "vote cannot be forged for another player",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "vote",
+				"playerId": uuid.New().String(), "round": 1, "index": 0,
+			}),
+			wantErr: true,
+		},
+		{
+			name: "vote is accepted",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "vote",
+				"playerId": user.String(), "round": 1, "index": 2,
+			}),
+		},
+		{
+			name: "vote index out of range",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "vote",
+				"playerId": user.String(), "round": 1, "index": 3,
+			}),
+			wantErr: true,
+		},
+		{
+			name: "vote without index",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "vote",
+				"playerId": user.String(), "round": 1,
+			}),
+			wantErr: true,
+		},
+		{
+			name: "statements with commitment",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "statements",
+				"playerId": user.String(), "round": 1,
+				"statements": []string{"a", "b", "c"}, "commit": strings.Repeat("ab", 32),
+			}),
+		},
+		{
+			name: "statements need exactly three",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "statements",
+				"playerId": user.String(), "round": 1,
+				"statements": []string{"a", "b"}, "commit": strings.Repeat("ab", 32),
+			}),
+			wantErr: true,
+		},
+		{
+			name: "statement too long",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "statements",
+				"playerId": user.String(), "round": 1,
+				"statements": []string{"a", "b", strings.Repeat("x", 141)}, "commit": strings.Repeat("ab", 32),
+			}),
+			wantErr: true,
+		},
+		{
+			name: "statements need a hex commitment",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "statements",
+				"playerId": user.String(), "round": 1,
+				"statements": []string{"a", "b", "c"}, "commit": "not-a-hash",
+			}),
+			wantErr: true,
+		},
+		{
+			name: "reveal with nonce",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "reveal",
+				"playerId": user.String(), "round": 2, "lieIndex": 1, "nonce": "00ff",
+			}),
+		},
+		{
+			name: "reveal without nonce",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "reveal",
+				"playerId": user.String(), "round": 2, "lieIndex": 1,
+			}),
+			wantErr: true,
+		},
+		{
+			name: "next in a valid round",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "next",
+				"playerId": user.String(), "round": 5,
+			}),
+		},
+		{
+			name: "next in an invalid round",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "next",
+				"playerId": user.String(), "round": 6,
 			}),
 			wantErr: true,
 		},
 		{
 			name: "unknown action is rejected",
 			payload: valid(map[string]any{
-				"kind": "game", "game": "truth-or-dare", "action": "roll",
+				"kind": "game", "game": "two-truths", "action": "roll",
 				"playerId": user.String(),
 			}),
 			wantErr: true,
@@ -165,7 +262,7 @@ func TestValidateGamePayloadAttributionAndShape(t *testing.T) {
 		{
 			name: "invalid round count is rejected",
 			payload: valid(map[string]any{
-				"kind": "game", "game": "truth-or-dare", "action": "start",
+				"kind": "game", "game": "two-truths", "action": "start",
 				"seed": "seed", "maxRounds": 99, "playerId": user.String(),
 			}),
 			wantErr: true,

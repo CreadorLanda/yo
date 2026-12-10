@@ -1,65 +1,102 @@
 /**
- * Truth or Dare — the game engine.
+ * Verdade ou mentira (two truths and a lie) — the game engine.
  *
  * Runs 100% client-side on every participant's device. Messages of
- * message_type 'game' carry a JSON payload with the event stream; each
- * device replays that stream to derive the same game state. There is no
- * server state and the payload is end-to-end encrypted like any other
- * message.
+ * message_type 'game' (chats) or game posts (channels) carry a JSON payload
+ * with one event; each device replays the stream to derive the same state.
+ * There is no server state and chat payloads are end-to-end encrypted.
  *
- * Deterministic roulette: the round's current player is derived from
- * (seed, round, memberIds), so every device picks the same person without
- * anyone "holding the wheel".
+ * A round: a deterministic author (derived from seed + round + sorted ids)
+ * writes three statements and commits to which one is the lie; everybody else
+ * votes; the author reveals (lie + nonce, checked against the commitment);
+ * then anybody moves the game on. Guessers who found the lie score 1, the
+ * author scores 1 per guesser who was fooled.
+ *
+ * Fairness: see data/game-commit.ts. A modified client could still cheat;
+ * the commitment only keeps the lie out of the other players' UI.
+ *
+ * Messages sent with the previous game ('truth-or-dare') still parse as
+ * `null` here and are ignored by the replay.
  */
 
-export type GameKind = 'truth-or-dare';
+import { lieCommitment } from '@/data/game-commit';
+
+export const GAME_ID = 'two-truths';
+export const LEGACY_GAME_ID = 'truth-or-dare';
+
+export const MAX_ROUNDS = 5;
+export const STATEMENT_MAX = 140;
+export const STATEMENT_COUNT = 3;
+
+type Base = { kind: 'game'; game: typeof GAME_ID };
 
 /** The single game message shape, serialised into the E2EE body. */
 export type GameMessagePayload =
-  | {
-      kind: 'game';
-      game: 'truth-or-dare';
+  | (Base & {
       action: 'start';
       seed: string;
       maxRounds: number;
       playerId?: string;
       playerIds?: string[];
-    }
-  | { kind: 'game'; game: 'truth-or-dare'; action: 'join'; playerId: string }
-  | { kind: 'game'; game: 'truth-or-dare'; action: 'choose'; playerId: string; choice: 'truth' | 'dare' }
-  | { kind: 'game'; game: 'truth-or-dare'; action: 'challenge'; playerId: string; text: string }
-  | { kind: 'game'; game: 'truth-or-dare'; action: 'done'; playerId: string }
-  | { kind: 'game'; game: 'truth-or-dare'; action: 'end'; winnerId?: string };
+    })
+  | (Base & { action: 'join'; playerId: string })
+  | (Base & {
+      action: 'statements';
+      playerId: string;
+      round: number;
+      statements: string[];
+      /** sha256(round:lieIndex:nonce) — see lieCommitment. */
+      commit: string;
+    })
+  | (Base & { action: 'vote'; playerId: string; round: number; index: number })
+  | (Base & {
+      action: 'reveal';
+      playerId: string;
+      round: number;
+      lieIndex: number;
+      nonce: string;
+    })
+  | (Base & { action: 'next'; playerId: string; round: number })
+  | (Base & { action: 'end' });
 
-export type TruthOrDareChoice = 'truth' | 'dare';
+export type GamePhase = 'lobby' | 'writing' | 'voting' | 'revealed' | 'ended';
 
-export interface TruthOrDareState {
+export interface RoundResult {
+  round: number;
+  authorId: string;
+  statements: string[];
+  lieIndex: number;
+  votes: Record<string, number>;
+  /** Points earned this round, per player. */
+  points: Record<string, number>;
+}
+
+export interface TwoTruthsState {
   active: boolean;
   seed: string;
   maxRounds: number;
   round: number;
-  /** Index into memberIds — the player whose turn it is. */
-  currentIndex: number | null;
-  currentPlayerId: string | null;
-  choice: TruthOrDareChoice | null;
-  /** Challenge text written by another member, pending resolution. */
-  challenge: string | null;
-  challengeBy: string | null;
-  /**
-   * Players who have completed a turn. Not reset per round: with one player
-   * per round it reads as "has had a go", which is what the room's tiles
-   * show against each name.
-   */
-  doneIds: string[];
-  /** Rounds each player completed (for scoreboard). */
-  scoreboard: Record<string, number>;
-  ended: boolean;
-  winnerId: string | null;
+  phase: GamePhase;
   /** Frozen roster for this stream. Channels build it through join events. */
   playerIds: string[];
+  /** Author of the current round. */
+  authorId: string | null;
+  statements: string[] | null;
+  commit: string | null;
+  /** Current round votes: guesser id -> statement index. First vote wins. */
+  votes: Record<string, number>;
+  /** The lie, only once revealed and verified. */
+  lieIndex: number | null;
+  /** A reveal arrived that did not match the commitment (and was ignored). */
+  revealRejected: boolean;
+  scoreboard: Record<string, number>;
+  history: RoundResult[];
+  ended: boolean;
+  /** Everyone tied for the top score (empty when nobody scored). */
+  winnerIds: string[];
+  /** Sole winner, or null on a tie. */
+  winnerId: string | null;
 }
-
-export const MAX_ROUNDS = 5;
 
 /** Pure, stable hash — must match across devices. */
 function hashString(s: string): number {
@@ -84,9 +121,8 @@ export function pickPlayer(seed: string, round: number, memberIds: string[]): nu
 /**
  * The next round's player, avoiding an immediate repeat.
  *
- * A wheel that lands on the same person twice in a row reads as broken even
- * when it is honest chance. Stepping to the neighbour keeps every device in
- * agreement, because the rule is as deterministic as the pick it corrects.
+ * Stepping to the neighbour keeps every device in agreement, because the rule
+ * is as deterministic as the pick it corrects.
  */
 export function nextPlayer(
   seed: string,
@@ -102,32 +138,39 @@ export function nextPlayer(
   return idx;
 }
 
+/** Sorted member ids — the deterministic-order requirement for the pick. */
+export function sortedMemberIds(ids: string[]): string[] {
+  return [...ids].sort();
+}
+
 /** Initial state for a fresh game. */
-export function emptyState(): TruthOrDareState {
+export function emptyState(): TwoTruthsState {
   return {
     active: false,
     seed: '',
     maxRounds: MAX_ROUNDS,
     round: 1,
-    currentIndex: null,
-    currentPlayerId: null,
-    choice: null,
-    challenge: null,
-    challengeBy: null,
-    doneIds: [],
-    scoreboard: {},
-    ended: false,
-    winnerId: null,
+    phase: 'lobby',
     playerIds: [],
+    authorId: null,
+    statements: null,
+    commit: null,
+    votes: {},
+    lieIndex: null,
+    revealRejected: false,
+    scoreboard: {},
+    history: [],
+    ended: false,
+    winnerIds: [],
+    winnerId: null,
   };
 }
 
-/** Random seed, generated by the player who starts the game. */
-export function newSeed(): string {
-  const bytes = new Uint8Array(16);
+function randomHex(bytes: number): string {
+  const buf = new Uint8Array(bytes);
   const webCrypto = globalThis.crypto;
   if (webCrypto?.getRandomValues) {
-    webCrypto.getRandomValues(bytes);
+    webCrypto.getRandomValues(buf);
   } else {
     // Hermes does not expose Web Crypto in this build. Keep the native
     // dependency out of the pure game engine's test graph.
@@ -135,129 +178,185 @@ export function newSeed(): string {
     const nativeCrypto = require('expo-crypto') as {
       getRandomBytes(length: number): Uint8Array;
     };
-    bytes.set(nativeCrypto.getRandomBytes(bytes.length));
+    buf.set(nativeCrypto.getRandomBytes(buf.length));
   }
-  return Array.from(bytes)
+  return Array.from(buf)
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
 }
 
+/** Random seed, generated by the player who starts the game. */
+export function newSeed(): string {
+  return randomHex(16);
+}
+
+/** Random nonce for a round's commitment. Kept only on the author's device. */
+export function newNonce(): string {
+  return randomHex(16);
+}
+
 /**
- * Replay the game event stream (all messages of type 'game' in a chat,
- * oldest first) into the current state.
+ * Trim and validate the three statements: all present, at most
+ * STATEMENT_MAX characters, and pairwise distinct (case-insensitive).
+ * Returns the trimmed list, or null.
+ */
+export function normalizeStatements(raw: unknown): string[] | null {
+  if (!Array.isArray(raw) || raw.length !== STATEMENT_COUNT) return null;
+  const out: string[] = [];
+  for (const s of raw) {
+    if (typeof s !== 'string') return null;
+    const v = s.trim();
+    if (!v || v.length > STATEMENT_MAX) return null;
+    out.push(v);
+  }
+  const seen = new Set(out.map((s) => s.toLocaleLowerCase()));
+  if (seen.size !== STATEMENT_COUNT) return null;
+  return out;
+}
+
+const COMMIT_RE = /^[0-9a-f]{64}$/;
+
+function startRound(state: TwoTruthsState, previousAuthor: string | null) {
+  state.statements = null;
+  state.commit = null;
+  state.votes = {};
+  state.lieIndex = null;
+  state.revealRejected = false;
+  const idx =
+    state.round === 1
+      ? pickPlayer(state.seed, 1, state.playerIds)
+      : nextPlayer(state.seed, state.round, state.playerIds, previousAuthor);
+  state.authorId = idx >= 0 ? state.playerIds[idx] ?? null : null;
+  state.phase = state.authorId ? 'writing' : 'lobby';
+}
+
+function finish(state: TwoTruthsState) {
+  state.ended = true;
+  state.phase = 'ended';
+  state.authorId = null;
+  const entries = Object.entries(state.scoreboard);
+  const best = entries.reduce((m, [, v]) => Math.max(m, v), 0);
+  state.winnerIds = best > 0 ? entries.filter(([, v]) => v === best).map(([id]) => id).sort() : [];
+  state.winnerId = state.winnerIds.length === 1 ? state.winnerIds[0] : null;
+}
+
+/**
+ * Replay the game event stream (chronological) into the current state.
+ *
+ * Anything that does not fit the state — wrong round, wrong player, repeated
+ * event, bad commitment — is ignored, so duplicates and out-of-order events
+ * cannot corrupt the game.
  *
  * @param payloads      parsed game payloads, chronological
  * @param memberIds     member ids, SORTED — drives deterministic picks
  */
-export function replayGame(payloads: GameMessagePayload[], memberIds: string[]): TruthOrDareState {
+export function replayGame(payloads: GameMessagePayload[], memberIds: string[]): TwoTruthsState {
   const state = emptyState();
 
   for (const p of payloads) {
     switch (p.action) {
       case 'start': {
+        const fresh = emptyState();
+        Object.assign(state, fresh);
         state.active = true;
         state.seed = p.seed;
-        state.maxRounds = p.maxRounds;
-        state.round = 1;
-        state.doneIds = [];
-        state.scoreboard = {};
-        state.choice = null;
-        state.challenge = null;
-        state.challengeBy = null;
-        state.ended = false;
-        state.winnerId = null;
+        state.maxRounds = Math.min(Math.max(1, Math.floor(p.maxRounds)), MAX_ROUNDS);
         state.playerIds = sortedMemberIds(
           (p.playerIds?.length ? p.playerIds : memberIds).filter(Boolean),
         );
         if (p.playerId && !state.playerIds.includes(p.playerId)) {
           state.playerIds = sortedMemberIds([...state.playerIds, p.playerId]);
         }
-        const idx = state.playerIds.length >= 2
-          ? pickPlayer(state.seed, 1, state.playerIds)
-          : -1;
-        state.currentIndex = idx;
-        state.currentPlayerId = idx >= 0 ? state.playerIds[idx] : null;
+        state.playerIds = [...new Set(state.playerIds)];
+        if (state.playerIds.length >= 2) startRound(state, null);
         break;
       }
       case 'join': {
-        if (!state.active || state.ended || state.currentPlayerId || !p.playerId) break;
+        if (!state.active || state.ended || state.phase !== 'lobby' || !p.playerId) break;
         if (!state.playerIds.includes(p.playerId)) {
           state.playerIds = sortedMemberIds([...state.playerIds, p.playerId]);
         }
-        if (state.playerIds.length >= 2) {
-          const idx = pickPlayer(state.seed, 1, state.playerIds);
-          state.currentIndex = idx;
-          state.currentPlayerId = state.playerIds[idx] ?? null;
-        }
+        if (state.playerIds.length >= 2) startRound(state, null);
         break;
       }
-      case 'choose': {
-        if (!state.active || state.ended || p.playerId !== state.currentPlayerId || state.choice) break;
-        state.choice = p.choice;
-        state.challenge = null;
-        state.challengeBy = null;
+      case 'statements': {
+        if (!state.active || state.phase !== 'writing') break;
+        if (p.round !== state.round || p.playerId !== state.authorId) break;
+        const statements = normalizeStatements(p.statements);
+        if (!statements || typeof p.commit !== 'string' || !COMMIT_RE.test(p.commit)) break;
+        state.statements = statements;
+        state.commit = p.commit;
+        state.phase = 'voting';
         break;
       }
-      case 'challenge': {
-        if (
-          !state.active ||
-          state.ended ||
-          !state.choice ||
-          state.challenge ||
-          p.playerId === state.currentPlayerId ||
-          !state.playerIds.includes(p.playerId)
-        ) break;
-        state.challenge = p.text;
-        state.challengeBy = p.playerId;
+      case 'vote': {
+        if (!state.active || state.phase !== 'voting' || p.round !== state.round) break;
+        // The author knows the lie; letting them vote would be a free point.
+        if (p.playerId === state.authorId || !state.playerIds.includes(p.playerId)) break;
+        if (!Number.isInteger(p.index) || p.index < 0 || p.index >= STATEMENT_COUNT) break;
+        // First vote wins: a vote cannot be changed after others have seen it.
+        if (p.playerId in state.votes) break;
+        state.votes[p.playerId] = p.index;
         break;
       }
-      case 'done': {
-        // The round belongs to one player, and it ends when that player is
-        // done. It used to wait for every member to mark done — but the room
-        // only offers the button to whoever's turn it is, so the events that
-        // condition needed could never arrive. One player finished, nothing
-        // advanced, and the same name stayed on the wheel forever.
-        if (!state.active || state.ended) break;
-        if (p.playerId !== state.currentPlayerId) break;
-
-        // A second tap used to add a second point, so the winner was whoever
-        // pressed hardest. The turn check above is what stops that now: the
-        // round advances on the first `done`, so a repeat no longer matches
-        // the current player. Deduping on doneIds instead would have been
-        // wrong in the other direction — the wheel can land on the same
-        // person again later, and that turn deserves its point.
-        if (!state.doneIds.includes(p.playerId)) state.doneIds.push(p.playerId);
-        state.scoreboard[p.playerId] = (state.scoreboard[p.playerId] ?? 0) + 1;
-
-        if (state.round >= state.maxRounds) {
-          state.ended = true;
-          const sorted = Object.entries(state.scoreboard).sort((a, b) => b[1] - a[1]);
-          state.winnerId = sorted.length > 0 ? sorted[0][0] : null;
-          state.currentPlayerId = null;
-          state.currentIndex = null;
+      case 'reveal': {
+        if (!state.active || state.phase !== 'voting' || p.round !== state.round) break;
+        if (p.playerId !== state.authorId || !state.statements || !state.commit) break;
+        if (!Number.isInteger(p.lieIndex) || p.lieIndex < 0 || p.lieIndex >= STATEMENT_COUNT) break;
+        if (typeof p.nonce !== 'string' || !p.nonce) break;
+        if (lieCommitment(state.round, p.lieIndex, p.nonce) !== state.commit) {
+          // Flagged, not applied: the author may still send a valid reveal.
+          state.revealRejected = true;
           break;
         }
-
+        state.revealRejected = false;
+        state.lieIndex = p.lieIndex;
+        const points: Record<string, number> = {};
+        for (const [guesser, vote] of Object.entries(state.votes)) {
+          const winner = vote === p.lieIndex ? guesser : state.authorId;
+          points[winner] = (points[winner] ?? 0) + 1;
+        }
+        for (const [id, pts] of Object.entries(points)) {
+          state.scoreboard[id] = (state.scoreboard[id] ?? 0) + pts;
+        }
+        state.history.push({
+          round: state.round,
+          authorId: state.authorId,
+          statements: state.statements,
+          lieIndex: p.lieIndex,
+          votes: { ...state.votes },
+          points,
+        });
+        state.phase = 'revealed';
+        break;
+      }
+      case 'next': {
+        if (!state.active || state.phase !== 'revealed' || p.round !== state.round) break;
+        if (!state.playerIds.includes(p.playerId)) break;
+        if (state.round >= state.maxRounds) {
+          finish(state);
+          break;
+        }
+        const previous = state.authorId;
         state.round += 1;
-        state.choice = null;
-        state.challenge = null;
-        state.challengeBy = null;
-        const idx = nextPlayer(state.seed, state.round, state.playerIds, state.currentPlayerId);
-        state.currentIndex = idx;
-        state.currentPlayerId = idx >= 0 ? state.playerIds[idx] : null;
+        startRound(state, previous);
         break;
       }
       case 'end': {
-        state.ended = true;
-        state.winnerId = p.winnerId ?? null;
-        state.currentPlayerId = null;
-        state.currentIndex = null;
+        if (!state.active || state.ended) break;
+        finish(state);
         break;
       }
     }
   }
 
   return state;
+}
+
+/** Whether every non-author player has voted this round. */
+export function allVoted(state: TwoTruthsState): boolean {
+  const guessers = state.playerIds.filter((id) => id !== state.authorId);
+  return guessers.length > 0 && guessers.every((id) => id in state.votes);
 }
 
 /** Collect chronological game payloads from a list of raw messages. */
@@ -268,60 +367,77 @@ export function extractGamePayloads(
   for (const m of messages) {
     const a = m.attachment;
     if (a && a.kind === 'game') {
-      const p = a as unknown as GameMessagePayload;
-      const parsed = parseGamePayload(p);
+      const parsed = parseGamePayload(a);
       if (parsed) out.push(parsed);
     }
   }
   return out;
 }
 
-/** Parse persisted channel payloads without trusting their JSON shape. */
+/** A game event from the previous game (Truth or Dare): kept readable, never replayed. */
+export function isLegacyGamePayload(value: unknown): boolean {
+  return (
+    !!value &&
+    typeof value === 'object' &&
+    (value as Record<string, unknown>).kind === 'game' &&
+    (value as Record<string, unknown>).game === LEGACY_GAME_ID
+  );
+}
+
+/**
+ * Whether a game event should be hidden from the chat thread: only the
+ * invite (`start`) is a bubble; moves are state, not conversation. Events of
+ * the old game, and anything without an action, stay as they were.
+ */
+export function isHiddenGameEvent(value: unknown): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const p = value as Record<string, unknown>;
+  return p.kind === 'game' && p.game === GAME_ID && p.action !== 'start';
+}
+
+const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
+const int = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+
+/** Parse persisted payloads without trusting their JSON shape. */
 export function parseGamePayload(value: unknown): GameMessagePayload | null {
   if (!value || typeof value !== 'object') return null;
   const p = value as Record<string, unknown>;
-  if (p.kind !== 'game' || p.game !== 'truth-or-dare' || typeof p.action !== 'string') {
-    return null;
-  }
-  if (p.action === 'start') {
-    if (typeof p.seed !== 'string' || !p.seed || typeof p.maxRounds !== 'number') return null;
-    return {
-      kind: 'game',
-      game: 'truth-or-dare',
-      action: 'start',
-      seed: p.seed,
-      maxRounds: p.maxRounds,
-      ...(typeof p.playerId === 'string' ? { playerId: p.playerId } : {}),
-      ...(Array.isArray(p.playerIds)
-        ? { playerIds: p.playerIds.filter((id): id is string => typeof id === 'string') }
-        : {}),
-    };
-  }
-  if (p.action === 'join' || p.action === 'choose' || p.action === 'challenge' || p.action === 'done') {
-    if (typeof p.playerId !== 'string' || !p.playerId) return null;
-    if (p.action === 'join' || p.action === 'done') {
-      return { kind: 'game', game: 'truth-or-dare', action: p.action, playerId: p.playerId };
-    }
-    if (p.action === 'choose' && (p.choice === 'truth' || p.choice === 'dare')) {
-      return { kind: 'game', game: 'truth-or-dare', action: p.action, playerId: p.playerId, choice: p.choice };
-    }
-    if (p.action === 'challenge' && typeof p.text === 'string' && p.text.trim()) {
-      return { kind: 'game', game: 'truth-or-dare', action: p.action, playerId: p.playerId, text: p.text };
-    }
-    return null;
-  }
-  if (p.action === 'end') {
-    return {
-      kind: 'game',
-      game: 'truth-or-dare',
-      action: 'end',
-      ...(typeof p.winnerId === 'string' ? { winnerId: p.winnerId } : {}),
-    };
-  }
-  return null;
-}
+  if (p.kind !== 'game' || p.game !== GAME_ID || typeof p.action !== 'string') return null;
+  const base = { kind: 'game', game: GAME_ID } as const;
 
-/** Sorted member ids — the deterministic-order requirement for the wheel. */
-export function sortedMemberIds(ids: string[]): string[] {
-  return [...ids].sort();
+  switch (p.action) {
+    case 'start':
+      if (!str(p.seed) || typeof p.maxRounds !== 'number' || !Number.isFinite(p.maxRounds)) return null;
+      return {
+        ...base,
+        action: 'start',
+        seed: p.seed,
+        maxRounds: p.maxRounds,
+        ...(typeof p.playerId === 'string' ? { playerId: p.playerId } : {}),
+        ...(Array.isArray(p.playerIds)
+          ? { playerIds: p.playerIds.filter((id): id is string => typeof id === 'string') }
+          : {}),
+      };
+    case 'join':
+      return str(p.playerId) ? { ...base, action: 'join', playerId: p.playerId } : null;
+    case 'statements': {
+      const statements = normalizeStatements(p.statements);
+      if (!str(p.playerId) || !int(p.round) || !statements) return null;
+      if (typeof p.commit !== 'string' || !COMMIT_RE.test(p.commit)) return null;
+      return { ...base, action: 'statements', playerId: p.playerId, round: p.round, statements, commit: p.commit };
+    }
+    case 'vote':
+      if (!str(p.playerId) || !int(p.round) || !int(p.index)) return null;
+      return { ...base, action: 'vote', playerId: p.playerId, round: p.round, index: p.index };
+    case 'reveal':
+      if (!str(p.playerId) || !int(p.round) || !int(p.lieIndex) || !str(p.nonce)) return null;
+      return { ...base, action: 'reveal', playerId: p.playerId, round: p.round, lieIndex: p.lieIndex, nonce: p.nonce };
+    case 'next':
+      if (!str(p.playerId) || !int(p.round)) return null;
+      return { ...base, action: 'next', playerId: p.playerId, round: p.round };
+    case 'end':
+      return { ...base, action: 'end' };
+    default:
+      return null;
+  }
 }

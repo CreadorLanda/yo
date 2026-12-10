@@ -347,29 +347,45 @@ func (s *Service) announcePost(ctx context.Context, channelID uuid.UUID, post Po
 	s.broadcaster.PublishJSON(users, "channel.post.new", channelID.String(), post)
 }
 
+// gameID is the only game channels accept for new events: Verdade ou mentira
+// (two truths and a lie). Streams written by the previous game
+// ("truth-or-dare") stay readable — ListPosts never validates — but nothing new
+// can be appended to them.
+const (
+	gameID           = "two-truths"
+	gameStatementMax = 140
+	gameMaxRounds    = 5
+)
+
 // validateGamePayload keeps channel events append-only and attributable. The
-// client still replays the stream, but it cannot submit another user's turn
-// or an arbitrary JSON object as a game event.
+// client still replays the stream, but it cannot submit another user's move
+// or an arbitrary JSON object as a game event. The commitment/reveal pair is
+// only shape-checked here: the server never learns the lie, and every client
+// verifies the reveal against the commitment itself.
 func validateGamePayload(raw json.RawMessage, user uuid.UUID) error {
 	if len(raw) == 0 || !json.Valid(raw) {
 		return ErrInvalidGame
 	}
 	var p struct {
-		Kind      string   `json:"kind"`
-		Game      string   `json:"game"`
-		Action    string   `json:"action"`
-		Seed      string   `json:"seed"`
-		MaxRounds int      `json:"maxRounds"`
-		PlayerID  string   `json:"playerId"`
-		PlayerIDs []string `json:"playerIds"`
-		Choice    string   `json:"choice"`
-		Text      string   `json:"text"`
+		Kind       string   `json:"kind"`
+		Game       string   `json:"game"`
+		Action     string   `json:"action"`
+		Seed       string   `json:"seed"`
+		MaxRounds  int      `json:"maxRounds"`
+		PlayerID   string   `json:"playerId"`
+		PlayerIDs  []string `json:"playerIds"`
+		Round      int      `json:"round"`
+		Statements []string `json:"statements"`
+		Commit     string   `json:"commit"`
+		Index      *int     `json:"index"`
+		LieIndex   *int     `json:"lieIndex"`
+		Nonce      string   `json:"nonce"`
 	}
-	if err := json.Unmarshal(raw, &p); err != nil || p.Kind != "game" || p.Game != "truth-or-dare" {
+	if err := json.Unmarshal(raw, &p); err != nil || p.Kind != "game" || p.Game != gameID {
 		return ErrInvalidGame
 	}
 	if p.Action == "start" {
-		if p.Seed == "" || len(p.Seed) > 128 || p.MaxRounds < 1 || p.MaxRounds > 5 || p.PlayerID != user.String() {
+		if p.Seed == "" || len(p.Seed) > 128 || p.MaxRounds < 1 || p.MaxRounds > gameMaxRounds || p.PlayerID != user.String() {
 			return ErrInvalidGame
 		}
 		if len(p.PlayerIDs) > 12 {
@@ -388,19 +404,48 @@ func validateGamePayload(raw json.RawMessage, user uuid.UUID) error {
 	if p.PlayerID == "" || p.PlayerID != user.String() {
 		return ErrInvalidGame
 	}
+	validRound := p.Round >= 1 && p.Round <= gameMaxRounds
 	switch p.Action {
-	case "join", "done":
+	case "join":
 		return nil
-	case "choose":
-		if p.Choice == "truth" || p.Choice == "dare" {
+	case "next":
+		if validRound {
 			return nil
 		}
-	case "challenge":
-		if n := len(strings.TrimSpace(p.Text)); n >= 1 && n <= 2000 {
+	case "vote":
+		if validRound && p.Index != nil && *p.Index >= 0 && *p.Index < 3 {
+			return nil
+		}
+	case "statements":
+		if !validRound || len(p.Statements) != 3 || !validCommit(p.Commit) {
+			return ErrInvalidGame
+		}
+		for _, st := range p.Statements {
+			if n := len([]rune(strings.TrimSpace(st))); n < 1 || n > gameStatementMax {
+				return ErrInvalidGame
+			}
+		}
+		return nil
+	case "reveal":
+		if validRound && p.LieIndex != nil && *p.LieIndex >= 0 && *p.LieIndex < 3 &&
+			len(p.Nonce) >= 1 && len(p.Nonce) <= 128 {
 			return nil
 		}
 	}
 	return ErrInvalidGame
+}
+
+// validCommit accepts a lowercase hex SHA-256.
+func validCommit(c string) bool {
+	if len(c) != 64 {
+		return false
+	}
+	for _, r := range c {
+		if !(r >= '0' && r <= '9') && !(r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) ListPosts(ctx context.Context, channelID, user uuid.UUID) ([]Post, error) {

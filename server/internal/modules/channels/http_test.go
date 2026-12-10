@@ -44,7 +44,7 @@ func TestGamePostHTTPIsPersistedAndImmutable(t *testing.T) {
 	Register(authed, NewController(svc))
 
 	payload := map[string]any{
-		"kind": "game", "game": "truth-or-dare", "action": "start",
+		"kind": "game", "game": "two-truths", "action": "start",
 		"seed": "http-seed", "maxRounds": 5, "playerId": owner.String(),
 	}
 	body, _ := json.Marshal(map[string]any{

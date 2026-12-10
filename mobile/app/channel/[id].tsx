@@ -83,7 +83,7 @@ import {
   type AddPostInput,
 } from '@/data/channel-store';
 import { type ChannelComment, type ChannelPost } from '@/data/mock';
-import { newSeed, parseGamePayload, type GameMessagePayload } from '@/data/game';
+import { GAME_ID, MAX_ROUNDS, isLegacyGamePayload, newSeed, parseGamePayload, type GameMessagePayload } from '@/data/game';
 import { GameRoom, type GamePlayer } from '@/components/game/game-room';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { getCurrentUser } from '@/data/auth-store';
@@ -1222,15 +1222,15 @@ export default function ChannelScreen() {
                     text: postDraft.trim() || defaults[postKind] || t('channel_create.post_placeholder'),
                     type: postKind,
                     mediaUri,
-                    gameKind: postKind === 'game' ? ('truth_or_dare' as const) : undefined,
+                    gameKind: postKind === 'game' ? ('two_truths' as const) : undefined,
                     gamePayload:
                       postKind === 'game' && meId
                         ? {
                             kind: 'game',
-                            game: 'truth-or-dare',
+                            game: GAME_ID,
                             action: 'start',
                             seed: newSeed(),
-                            maxRounds: 5,
+                            maxRounds: MAX_ROUNDS,
                             playerId: meId,
                             playerIds: [meId],
                           }
@@ -1802,7 +1802,7 @@ export default function ChannelScreen() {
               void publishChannelPost(channel.id, {
                 text: '',
                 type: 'game',
-                gameKind: 'truth_or_dare',
+                gameKind: 'two_truths',
                 gamePayload: payload,
               }).catch(mutationFailed);
             }
@@ -1943,8 +1943,8 @@ function Post({
 
       {kind === 'game' ? (
         <Pressable
-          onPress={post.gamePayload ? onOpenGame : undefined}
-          disabled={!post.gamePayload}
+          onPress={post.gamePayload && !isLegacyGamePayload(post.gamePayload) ? onOpenGame : undefined}
+          disabled={!post.gamePayload || isLegacyGamePayload(post.gamePayload)}
           style={[styles.specialCard, { backgroundColor: `${colors.primary}12`, borderColor: colors.primary }]}
         >
           <View style={[styles.specialIcon, { backgroundColor: colors.primary }]}>
@@ -1952,13 +1952,17 @@ function Post({
           </View>
           <View style={{ flex: 1 }}>
             <Text style={[styles.specialTitle, { color: colors.text }]}>
-              {t('channel_post.kind_game')} · {t('game.tod')}
+              {t('channel_post.kind_game')} · {t('game.title')}
             </Text>
             <Text style={[styles.specialHint, { color: colors.textSecondary }]}>
-              {post.gamePayload ? t('channel_post.tap_join') : t('game.channels_unsupported')}
+              {isLegacyGamePayload(post.gamePayload)
+                ? t('game.legacy')
+                : post.gamePayload
+                  ? t('channel_post.tap_join')
+                  : t('game.channels_unsupported')}
             </Text>
           </View>
-          {post.gamePayload ? (
+          {post.gamePayload && !isLegacyGamePayload(post.gamePayload) ? (
             <Ionicons name="play-circle" size={28} color={colors.primary} />
           ) : null}
         </Pressable>

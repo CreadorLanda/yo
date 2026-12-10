@@ -227,7 +227,9 @@ export function AttachmentBubble({
     );
   }
 
-  // game
+  // game — messages of the previous game (Truth or Dare) stay readable but
+  // cannot be played any more.
+  const legacyGame = attachment.game === 'truth-or-dare';
   return (
     <View style={styles.card}>
       <View style={styles.gameRow}>
@@ -240,10 +242,11 @@ export function AttachmentBubble({
             {attachment.name}
           </Text>
           <Text style={[styles.gameTagline, { color: subtle }]} numberOfLines={1}>
-            {attachment.tagline}
+            {legacyGame ? t('game.legacy') : attachment.tagline}
           </Text>
         </View>
       </View>
+      {legacyGame ? null : (
       <Pressable
         style={[
           styles.gamePlay,
@@ -257,6 +260,7 @@ export function AttachmentBubble({
         <Ionicons name="play" size={14} color={colors.onPrimary} />
         <Text style={[styles.gamePlayText, { color: colors.onPrimary }]}>{t('chat.game_play')}</Text>
       </Pressable>
+      )}
     </View>
   );
 }

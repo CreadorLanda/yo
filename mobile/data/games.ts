@@ -7,17 +7,18 @@
  * phone rolled its own dice and showed its own question. Two people "playing
  * together" saw different things and neither could tell.
  *
- * One is left, and it is the one that works: Truth or Dare replays a
+ * One is left: Verdade ou mentira (two truths and a lie) replays a
  * deterministic event stream carried on the encrypted message channel, so
  * every device derives the same state from the same events. See data/game.ts.
+ * It replaced Truth or Dare, which was a different game (issue #277).
  */
 
-export type GameId = 'truth_or_dare';
+export type GameId = 'two_truths';
 
 export type GameDef = {
   id: GameId;
   icon: string;
-  /** i18n key for the game name, e.g. game.tod */
+  /** i18n key for the game name, e.g. game.title */
   nameKey: string;
   color: string;
   maxPlayers: number;
@@ -25,12 +26,11 @@ export type GameDef = {
 
 export const GAMES: GameDef[] = [
   {
-    id: 'truth_or_dare',
-    icon: 'dice',
-    nameKey: 'game.tod',
+    id: 'two_truths',
+    icon: 'help-circle',
+    nameKey: 'game.title',
     color: '#4F46E5',
-    // The wheel picks one person per round; more than a dozen and most people
-    // are watching rather than playing.
+    // One author per round; more than a dozen and most people are watching.
     maxPlayers: 12,
   },
 ];
