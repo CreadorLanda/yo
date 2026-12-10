@@ -153,6 +153,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Atualizações OTA seguras (#413): só chegam às apps com o mesmo código nativo e saem pelo CI com o endereço do servidor certo, em vez do `.env` local
 - A app deixa de pedir permissões que não usa (#403): desenhar sobre outras apps, reprodução de áudio em segundo plano e acesso às imagens para detetar capturas de ecrã. As builds de release só falam com o servidor por https/wss
 - A app de Android fica mais pequena (#419): as builds de teste e de produção passam pelo R8 e removem recursos não usados, já não levam o cliente de desenvolvimento, e só entram as fontes dos ícones que a app usa
+- Ao ligar o telemóvel, a app já não tenta retomar a partilha de localização em direto, que o Android 15 não permite a partir do arranque (#420). A partilha termina quando o telemóvel reinicia
 
 #### Live
 - Ecrãs `live/setup` e `live/[id]` sem header: título de rota removido (ex. `live/[id]`, back "(tabs)"); header escondido; controlo de fechar/fim acessível no próprio ecrã; as outras páginas inalteradas (#286)
