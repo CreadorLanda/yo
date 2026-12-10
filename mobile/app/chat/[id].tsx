@@ -217,16 +217,12 @@ const ATTACHMENT_WIRE_TYPE: Record<string, string | undefined> = {
 };
 
 const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
-  { key: 'document', icon: 'document-text', color: '#8B5CF6' },
   { key: 'gallery', icon: 'images', color: '#EC4899' },
   { key: 'camera', icon: 'camera', color: '#F43F5E' },
-  { key: 'audio', icon: 'musical-notes', color: '#14B8A6' },
-  { key: 'make_sticker', icon: 'happy', color: '#F59E0B' },
-  { key: 'games', icon: 'game-controller', color: '#0EA5E9' },
+  { key: 'document', icon: 'document-text', color: '#8B5CF6' },
   { key: 'location', icon: 'location', color: '#22C55E' },
-  { key: 'contact', icon: 'person', color: '#3B82F6' },
+  { key: 'make_sticker', icon: 'happy', color: '#F59E0B' },
   { key: 'poll', icon: 'stats-chart', color: '#F59E0B' },
-  { key: 'event', icon: 'calendar', color: '#EF4444' },
 ];
 
 /**
@@ -2440,40 +2436,6 @@ useEffect(() => {
     }
   };
 
-  /**
-   * Send an audio file from storage. Voice notes are recorded with the mic
-   * button; this is for music or a clip the user already has.
-   */
-  const pickAudio = async () => {
-    if (refuseMessageType('audio')) return;
-    const result = await DocumentPicker.getDocumentAsync({
-      type: 'audio/*',
-      copyToCacheDirectory: true,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    if (!id) return;
-    try {
-      const { object: uploaded, key: audioKey } = await uploadEncryptedMedia({
-        uri: asset.uri,
-        name: asset.name,
-        mimeType: asset.mimeType ?? 'audio/mpeg',
-      });
-      const dto = await apiSendMessage(
-        id,
-        await encryptBody(encodeMediaContent(uploaded.url, asset.name, audioKey)),
-        'audio',
-        undefined,
-        undefined,
-        { mediaIds: [uploaded.id] },
-      );
-      setMessages((prev) => [...prev, mapApiMessage(dto, meId)]);
-      await refreshChats();
-    } catch (err) {
-      appAlert(t('chats.action_failed_title'), describeError(err));
-    }
-  };
-
   // One-line preview for a quoted/replied message.
   const replySnippet = (m: Message): string => {
     if (m.deletedAt) return t(m.fromMe ? 'chat.deleted_self' : 'chat.deleted_other');
@@ -2633,8 +2595,6 @@ useEffect(() => {
       setTimeout(pickFromLibrary, 300);
     } else if (key === 'camera') {
       setTimeout(openCamera, 300);
-    } else if (key === 'audio') {
-      setTimeout(pickAudio, 300);
     } else if (key === 'make_sticker') {
       setTimeout(pickForSticker, 300);
     } else if (key === 'document') {
@@ -6324,7 +6284,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   attachItem: {
-    width: '25%',
+    // Three to a row: the six tiles fill two rows, no empty cell at the end.
+    width: '33.333%',
     alignItems: 'center',
     gap: Spacing.sm,
     paddingVertical: Spacing.md,

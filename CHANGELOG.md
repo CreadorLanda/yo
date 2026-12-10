@@ -140,6 +140,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+#### Conversas
+- O menu de anexos fica só com fotos, câmara, documento, localização, figurinha e sondagem, em duas linhas de três sem células vazias. Saem o envio de áudio de ficheiro, contacto, evento e a folha de jogos de fachada (Xadrez, Dados, Puzzle, Quiz, Bowling, Cartas, que só enviavam um cartão) (#277)
+
 #### Stories
 - Visualizador de stories mais limpo (#423): o cabeçalho fica numa linha com um menu ⋯ para visibilidade, validade e acções do autor; em baixo, a resposta, o coração e os comentários numa só barra. Tocar no ❤️ reage; segurá-lo abre mais emojis
 
