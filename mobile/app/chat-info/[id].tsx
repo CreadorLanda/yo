@@ -108,6 +108,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   }, [chats.length]);
 
   const isGroup = apiChat?.type === 'group';
+  const canCall = apiChat?.status !== 'pending' && apiChat?.status !== 'blocked'; // #506 pending contacts can't be called
   const isSelf = !!apiChat?.is_self;
   const group = useGroup(isGroup ? id : undefined);
   const allBlocked = useBlocked();
@@ -793,44 +794,52 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             label={t('chat_info.message')}
             onPress={() => router.replace(`/chat/${chat.id}`)}
           />
-          <ActionButton
-            icon="home"
-            label={t('call.voice_call')}
-            onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
-          />
-          {!isGroup ? (
+          {canCall ? ( // pending contacts can't be called (#506)
             <>
               <ActionButton
-                icon="call-outline"
+                icon="home"
                 label={t('call.voice_call')}
                 onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
               />
-              <ActionButton
-                icon="videocam-outline"
-                label={t('call.video_call')}
-                onPress={() => router.push(`/call/${chat.id}?mode=video`)}
-              />
+              {!isGroup ? (
+                <>
+                  <ActionButton
+                    icon="call-outline"
+                    label={t('call.voice_call')}
+                    onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
+                  />
+                  <ActionButton
+                    icon="videocam-outline"
+                    label={t('call.video_call')}
+                    onPress={() => router.push(`/call/${chat.id}?mode=video`)}
+                  />
+                </>
+              ) : (
+                <>
+                  <ActionButton
+                    icon="videocam-outline"
+                    label={t('call.video_call')}
+                    onPress={() => router.push(`/call/${chat.id}?mode=video`)}
+                  />
+                </>
+              )}
             </>
-          ) : (
-            <>
-              <ActionButton
-                icon="videocam-outline"
-                label={t('call.video_call')}
-                onPress={() => router.push(`/call/${chat.id}?mode=video`)}
-              />
-            </>
-          )}
+          ) : null}
         </View>
 
         {/* Voice call, games and live */}
         <Section colors={colors}>
-          <Row
-            icon="call-outline"
-            label={t('call.voice_call')}
-            colors={colors}
-            onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
-          />
-          <Divider colors={colors} />
+          {canCall ? ( // pending contacts can't be called (#506)
+            <>
+              <Row
+                icon="call-outline"
+                label={t('call.voice_call')}
+                colors={colors}
+                onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
+              />
+              <Divider colors={colors} />
+            </>
+          ) : null}
           <Row
             icon="game-controller-outline"
             label={t('game.row')}
