@@ -1,25 +1,25 @@
 ## 📝 Descrição
-Permite ajustar escala e rotação dos stickers interativos em stories por gesto de dois dedos. As transformações são guardadas na composição do caption e reproduzidas no viewer. Inclui limites e cobertura de regressão.
+[Descreva brevemente suas mudanças]
 
 ## 🔗 Issues Relacionadas
-Closes #429
+[Link para issues relacionadas]
 
 ## ✅ Checklist
 
-- [x] Testes passando
-- [x] Documentação atualizada
-- [x] Código segue style guide
-- [x] Changelog atualizado
+- [ ] Testes passando
+- [ ] Documentação atualizada
+- [ ] Código segue style guide
+- [ ] Changelog atualizado
 
 ## 🧪 Testes
-`cd mobile && bun test __tests__/story-composition.test.ts`
+[Descreva os testes que você executou]
 
 ## 📸 Screenshots (se aplicável)
 [Adicione screenshots]
 
 ## 💻 Tipo de Mudança
 - [ ] Bug fix
-- [x] Nova feature
+- [ ] Nova feature
 - [ ] Breaking change
 - [ ] Documentação
 
