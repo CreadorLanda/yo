@@ -77,6 +77,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Os desafios de email e telefone guardam apenas hashes dos códigos, expiram, são de uso único e enviam notificações de segurança após alterações concluídas
 
 #### Perfil
+- Partilha do perfil (#285): o cartão de partilha passa a ter atalhos para WhatsApp, Messenger, Facebook, imagem + ligação (folha do sistema, que lista Instagram, TikTok e outras apps) e copiar ligação, e a ligação partilhada é o URL público `/u/<username>` (sem dados pessoais no URL). WhatsApp, Messenger e Facebook abrem o compositor com o texto e a ligação; o alvo imagem exporta o cartão a 1080 px e copia a ligação; se a app não estiver instalada usa-se a folha de partilha do sistema. O servidor serve a página pública `GET /u/<username>` (só nome, username e bio; 404 limpo para perfis inexistentes ou com username privado; botão para abrir na app e ligações às lojas via `PLAY_STORE_URL`/`APP_STORE_URL`). Falta: abertura direta por App Link/Universal Link. Abrir `/u/<username>` na app resolve o utilizador e mostra o perfil com um botão Mensagem, que só então abre a conversa (sem sessão só vai para o onboarding); a página pública tem limite de pedidos por IP
 - A foto de um participante numa conversa directa abre em ecrã inteiro, carregada pelo endpoint público que respeita a visibilidade definida pelo dono; a partilha do perfil gera um cartão visual só com dados públicos e recorre à partilha de texto se a captura ou a folha do sistema não estiver disponível
 
 #### Web

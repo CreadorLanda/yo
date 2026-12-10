@@ -79,6 +79,12 @@ func New(cfg config.Config) (*Server, error) {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
+	// Gin trusts every proxy unless told otherwise, which lets any client pick
+	// its own IP with X-Forwarded-For. Trust only what the deployment names.
+	if err := r.SetTrustedProxies(cfg.HTTP.TrustedProxies); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("trusted proxies: %w", err)
+	}
 	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.CORS(cfg.HTTP.CORSOrigins))
 
 	api := r.Group("/api")
@@ -114,6 +120,13 @@ func New(cfg config.Config) (*Server, error) {
 	usersSvc := users.NewService(usersRepo)
 	usersCtl := users.NewController(usersSvc, onboardingSvc)
 	users.Register(authed, usersCtl)
+	// Public landing page for shared profile links (#285). Outside /api and
+	// unauthenticated: it is what a link opens when the app is not installed.
+	// Anonymous and enumerable by username, so limited per IP.
+	users.RegisterPublicPage(r, middleware.IPRateLimit(30, time.Minute), usersSvc, users.PublicPageConfig{
+		PlayStoreURL: cfg.HTTP.PlayStoreURL,
+		AppStoreURL:  cfg.HTTP.AppStoreURL,
+	})
 
 	keysRepo := keys.NewRepository(pg)
 	keysSvc := keys.NewService(keysRepo, usersRepo)
