@@ -208,6 +208,11 @@ export default function RootLayout() {
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />
             <Stack.Screen name="calls" options={{ headerShown: false }} />
             <Stack.Screen name="archived" options={{ headerShown: false }} />
+            <Stack.Screen name="anon/index" options={{ headerShown: false }} />
+            <Stack.Screen name="anon/new" options={{ headerShown: false }} />
+            <Stack.Screen name="anon/join" options={{ headerShown: false }} />
+            <Stack.Screen name="anon/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="a/[token]" options={{ headerShown: false }} />
             <Stack.Screen name="chat-media/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="channel-members/[id]" options={{ headerShown: false }} />
             <Stack.Screen
