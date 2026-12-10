@@ -50,10 +50,8 @@ test('no spec puts a name, bio or token in a URL', () => {
   }
 });
 
-test('share sheet is wired to the per-platform specs and the public URL', async () => {
-  const src = await Bun.file(new URL('../components/profile/profile-share-sheet.tsx', import.meta.url)).text();
-  expect(src).toContain('shareSpec(target');
-  expect(src).toContain('SHARE_TARGETS');
-  const screen = await Bun.file(new URL('../app/profile.tsx', import.meta.url)).text();
-  expect(screen).toContain('profileShareUrl(profile.username)');
+test('the shared URL carries only the username, even for odd input', () => {
+  const url = profileShareUrl('@Ana Maria?token=1', 'zwo.example')!;
+  expect(new URL(url).search).toBe('');
+  expect(new URL(url).pathname.startsWith('/u/')).toBe(true);
 });

@@ -89,6 +89,10 @@ type HTTPConfig struct {
 	// CORSOrigins lists the browser origins allowed to call the API. Empty
 	// means none: native apps do not need CORS, only the web client does.
 	CORSOrigins []string
+	// PlayStoreURL and AppStoreURL are the store pages the public profile
+	// page (/u/:username) links to. Empty hides the button.
+	PlayStoreURL string
+	AppStoreURL  string
 }
 
 type PostgresConfig struct {
@@ -131,8 +135,10 @@ func Load() (Config, error) {
 		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
 		Bots:     BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		HTTP: HTTPConfig{
-			Addr:        getenv("HTTP_ADDR", ":8080"),
-			CORSOrigins: splitList(os.Getenv("CORS_ALLOWED_ORIGINS")),
+			Addr:         getenv("HTTP_ADDR", ":8080"),
+			CORSOrigins:  splitList(os.Getenv("CORS_ALLOWED_ORIGINS")),
+			PlayStoreURL: os.Getenv("PLAY_STORE_URL"),
+			AppStoreURL:  os.Getenv("APP_STORE_URL"),
 		},
 		Postgres: PostgresConfig{
 			URL: os.Getenv("POSTGRES_URL"),

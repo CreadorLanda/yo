@@ -114,6 +114,12 @@ func New(cfg config.Config) (*Server, error) {
 	usersSvc := users.NewService(usersRepo)
 	usersCtl := users.NewController(usersSvc, onboardingSvc)
 	users.Register(authed, usersCtl)
+	// Public landing page for shared profile links (#285). Outside /api and
+	// unauthenticated: it is what a link opens when the app is not installed.
+	users.RegisterPublicPage(r, usersSvc, users.PublicPageConfig{
+		PlayStoreURL: cfg.HTTP.PlayStoreURL,
+		AppStoreURL:  cfg.HTTP.AppStoreURL,
+	})
 
 	keysRepo := keys.NewRepository(pg)
 	keysSvc := keys.NewService(keysRepo, usersRepo)
