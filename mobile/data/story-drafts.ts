@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import { bootstrapAuth, getCurrentUser } from './auth-store';
 import { getDraftKey, open, seal } from './story-drafts-crypto';
+import { openStream, sealStream, type ByteSink, type ByteSource } from './story-drafts-stream';
 import {
   addDraft,
   draftMediaUris,
@@ -83,6 +84,26 @@ function remove(uri: string) {
   }
 }
 
+/** Read a file piece by piece, never the whole of it. */
+async function withSource<T>(file: File, run: (src: ByteSource) => Promise<T>): Promise<T> {
+  const handle = file.open();
+  try {
+    return await run({ size: handle.size ?? 0, read: (n) => handle.readBytes(n) });
+  } finally {
+    handle.close();
+  }
+}
+
+async function withSink<T>(file: File, run: (sink: ByteSink) => Promise<T>): Promise<T> {
+  if (!file.exists) file.create();
+  const handle = file.open();
+  try {
+    return await run({ write: (b) => handle.writeBytes(b) });
+  } finally {
+    handle.close();
+  }
+}
+
 function writeBytes(file: File, bytes: Uint8Array) {
   if (!file.exists) file.create();
   file.write(bytes);
@@ -151,7 +172,10 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
     if (localMediaUri) {
       mediaExt = extensionOf(localMediaUri);
       sealed = new File(dir(), `${id}.sealed`);
-      writeBytes(sealed, seal(await new File(localMediaUri).bytes(), key));
+      // A video is sealed a piece at a time: one piece in memory, the thread
+      // handed back between pieces.
+      const target = sealed;
+      await withSource(new File(localMediaUri), (src) => withSink(target, (sink) => sealStream(src, sink, key)));
       localMediaUri = sealed.uri;
     }
     const draft: StoryDraft = { id, savedAt: Date.now(), mediaExt, input: { ...input, localMediaUri } };
@@ -173,14 +197,19 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
 async function materialize(draft: StoryDraft): Promise<string | null> {
   const uri = draft.input.localMediaUri;
   if (!uri || !isOwnMedia(uri)) return null;
+  const out = new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`);
   try {
-    const plain = open(await new File(uri).bytes(), await getDraftKey());
-    if (!plain) return null;
+    const key = await getDraftKey();
     ensure(tmpDir());
-    const out = new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`);
-    writeBytes(out, plain);
+    if (out.exists) out.delete();
+    const ok = await withSource(new File(uri), (src) => withSink(out, (sink) => openStream(src, sink, key)));
+    if (!ok) {
+      remove(out.uri);
+      return null;
+    }
     return out.uri;
   } catch {
+    remove(out.uri);
     return null;
   }
 }

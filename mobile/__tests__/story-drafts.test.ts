@@ -88,6 +88,31 @@ mock.module('expo-file-system', () => ({
       if (!b) throw new Error('missing');
       return b;
     }
+    open() {
+      const uri = this.uri;
+      let at = 0;
+      return {
+        get size() {
+          return disk.get(uri)?.length ?? 0;
+        },
+        offset: 0,
+        readBytes(n: number) {
+          const b = disk.get(uri);
+          if (!b) throw new Error('missing');
+          const out = b.slice(at, at + n);
+          at += n;
+          return out;
+        },
+        writeBytes(bytes: Uint8Array) {
+          const b = disk.get(uri) ?? new Uint8Array();
+          const out = new Uint8Array(b.length + bytes.length);
+          out.set(b, 0);
+          out.set(bytes, b.length);
+          disk.set(uri, out);
+        },
+        close() {},
+      };
+    }
     delete() {
       disk.delete(this.uri);
     }
