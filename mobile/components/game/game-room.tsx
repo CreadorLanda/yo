@@ -21,6 +21,7 @@ import {
   type GameMessagePayload,
 } from '@/data/game';
 import { lieCommitment } from '@/data/game-commit';
+import { clearLies, deleteLie, loadLie, saveLie, secureLieStore, type Lie } from '@/data/game-secrets';
 
 export interface GamePlayer {
   id: string;
@@ -51,14 +52,6 @@ function handle(p?: GamePlayer | null): string {
 }
 
 export type GameRoomSend = (payload: GameMessagePayload) => void;
-
-/**
- * The lie each author committed to, kept only on the author's device and only
- * in memory (never in the event stream, which is what everyone else reads).
- * If the app is killed mid-round the reveal cannot be produced; the room says
- * so and the round can be abandoned by ending the game.
- */
-const ownLies = new Map<string, { lieIndex: number; nonce: string }>();
 
 /**
  * Verdade ou mentira room — a fullscreen modal layered over the chat or the
@@ -107,7 +100,31 @@ export function GameRoom({
   const isAuthor = !!me && state.authorId === me.id;
   const iVoted = !!me && me.id in state.votes;
   const lieKey = `${state.seed}:${state.round}`;
-  const ownLie = isAuthor ? ownLies.get(lieKey) : undefined;
+
+  // The author's secret lives in SecureStore (data/game-secrets.ts), so a
+  // restart or reload mid-round does not strand the round. `lieLoaded` tells
+  // "not read yet" apart from "really lost".
+  const [loaded, setLoaded] = useState<{ key: string; lie: Lie | null } | null>(null);
+  useEffect(() => {
+    if (!state.active || !isAuthor || state.phase === 'lobby') return;
+    let cancelled = false;
+    void loadLie(secureLieStore, state.seed, state.round).then((lie) => {
+      if (!cancelled) setLoaded((prev) => (prev?.key === lieKey && prev.lie ? prev : { key: lieKey, lie }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.active, state.seed, state.round, state.phase, isAuthor, lieKey]);
+  const ownLie = isAuthor && loaded?.key === lieKey ? loaded.lie ?? undefined : undefined;
+  const lieLoaded = loaded?.key === lieKey;
+
+  // The secret has done its job once the round is revealed or skipped, or the
+  // game is over: drop it.
+  useEffect(() => {
+    if (!isAuthor) return;
+    if (state.ended) void clearLies(secureLieStore).catch(() => {});
+    else if (state.phase === 'revealed') void deleteLie(secureLieStore, state.seed, state.round).catch(() => {});
+  }, [isAuthor, state.ended, state.phase, state.seed, state.round]);
 
   const [drafts, setDrafts] = useState<string[]>(() => Array(STATEMENT_COUNT).fill(''));
   const [lieDraft, setLieDraft] = useState<number | null>(null);
@@ -142,8 +159,20 @@ export function GameRoom({
 
   const submitStatements = () => {
     if (!canSubmit || !me || !normalized || lieDraft == null) return;
-    const nonce = newNonce();
-    ownLies.set(lieKey, { lieIndex: lieDraft, nonce });
+    const lie = { lieIndex: lieDraft, nonce: newNonce() };
+    const { seed, round } = state;
+    // Persist before the commitment leaves the device: a commitment without
+    // its secret is a round that can never be revealed.
+    void saveLie(secureLieStore, seed, round, lie)
+      .catch(() => {})
+      .then(() => {
+        setLoaded({ key: lieKey, lie });
+        sendStatements(lie);
+      });
+  };
+
+  const sendStatements = (lie: Lie) => {
+    if (!me || !normalized) return;
     onSend({
       kind: 'game',
       game: GAME_ID,
@@ -151,7 +180,7 @@ export function GameRoom({
       playerId: me.id,
       round: state.round,
       statements: normalized,
-      commit: lieCommitment(state.round, lieDraft, nonce),
+      commit: lieCommitment(state.round, lie.lieIndex, lie.nonce),
     });
   };
 
@@ -188,9 +217,14 @@ export function GameRoom({
     onSend({ kind: 'game', game: GAME_ID, action: 'next', playerId: me.id, round: state.round });
   };
 
+  const skipRound = () => {
+    if (!active || !me || !isAuthor || state.phase !== 'voting') return;
+    onSend({ kind: 'game', game: GAME_ID, action: 'skip', playerId: me.id, round: state.round });
+  };
+
   const endGame = () => {
-    if (!active) return;
-    onSend({ kind: 'game', game: GAME_ID, action: 'end' });
+    if (!active || !me) return;
+    onSend({ kind: 'game', game: GAME_ID, action: 'end', playerId: me.id });
   };
 
   const shareScore = () => {
@@ -420,8 +454,11 @@ export function GameRoom({
               {isAuthor && ownLie ? (
                 <PrimaryButtonInline label={t('game.tt_reveal')} onPress={reveal} disabled={!active} />
               ) : null}
-              {isAuthor && !ownLie ? (
-                <Text style={[styles.startHint, { color: colors.textMuted }]}>{t('game.tt_lost_lie')}</Text>
+              {isAuthor && lieLoaded && !ownLie ? (
+                <>
+                  <Text style={[styles.startHint, { color: colors.textMuted }]}>{t('game.tt_lost_lie')}</Text>
+                  <PrimaryButtonInline label={t('game.tt_skip')} onPress={skipRound} disabled={!active} variant="secondary" />
+                </>
               ) : null}
               {state.revealRejected ? (
                 <View style={[styles.banner, { backgroundColor: `${colors.danger}26` }]}>
@@ -434,7 +471,10 @@ export function GameRoom({
               <Text style={[styles.sectionTitle, { color: colors.text }]}>
                 {t('game.tt_revealed', { name: playerName(state.authorId) })}
               </Text>
-              {statementCards({ markLie: state.lieIndex })}
+              {statementCards({ markLie: state.skipped ? null : state.lieIndex })}
+              {state.skipped ? (
+                <Text style={[styles.startHint, { color: colors.textMuted }]}>{t('game.tt_skipped')}</Text>
+              ) : null}
               <View style={{ gap: 2 }}>
                 {Object.entries(lastPoints).map(([id, pts]) => (
                   <Text key={id} style={[styles.cardVoters, { color: colors.textSecondary }]}>

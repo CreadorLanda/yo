@@ -190,6 +190,41 @@ func TestValidateGamePayloadAttributionAndShape(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name: "end needs the sender as player",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "end", "playerId": user.String(),
+			}),
+		},
+		{
+			name:    "end without a player is rejected",
+			payload: valid(map[string]any{"kind": "game", "game": "two-truths", "action": "end"}),
+			wantErr: true,
+		},
+		{
+			name: "end cannot be sent for another player",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "end", "playerId": uuid.New().String(),
+			}),
+			wantErr: true,
+		},
+		{
+			name:    "previous game end stays unattributed for installed builds",
+			payload: valid(map[string]any{"kind": "game", "game": "truth-or-dare", "action": "end"}),
+		},
+		{
+			name: "skip in a valid round",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "skip", "playerId": user.String(), "round": 2,
+			}),
+		},
+		{
+			name: "skip cannot be forged",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "two-truths", "action": "skip", "playerId": uuid.New().String(), "round": 2,
+			}),
+			wantErr: true,
+		},
+		{
 			name: "vote cannot be forged for another player",
 			payload: valid(map[string]any{
 				"kind": "game", "game": "two-truths", "action": "vote",

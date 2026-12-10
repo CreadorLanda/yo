@@ -44,6 +44,8 @@ const vote = (playerId: string, index: number, round = 1): GameMessagePayload =>
 const reveal = (playerId: string, lieIndex = 2, round = 1, nonce = NONCE): GameMessagePayload => ({
   ...G, action: 'reveal', playerId, round, lieIndex, nonce,
 });
+const end = (playerId: string): GameMessagePayload => ({ ...G, action: 'end', playerId });
+const skip = (playerId: string, round = 1): GameMessagePayload => ({ ...G, action: 'skip', playerId, round });
 const next = (playerId: string, round = 1): GameMessagePayload => ({
   ...G, action: 'next', playerId, round,
 });
@@ -275,19 +277,19 @@ test('maxRounds is capped at MAX_ROUNDS', () => {
 test('end finishes the game; a tie has no single winner', () => {
   const a1 = authorOf(TWO);
   const g = TWO.find((m) => m !== a1)!;
-  const tie = replayGame([START, statements(a1), vote(g, 0), reveal(a1, 2), { ...G, action: 'end' }], TWO);
+  const tie = replayGame([START, statements(a1), vote(g, 0), reveal(a1, 2), end(a1)], TWO);
   // Guesser was wrong -> author 1, guesser 0: author wins alone.
   expect(tie.winnerId).toBe(a1);
 
   const tied = replayGame(
-    [START, statements(a1), vote(g, 2), reveal(a1, 2), next(g), statements(g, 2), vote(a1, 2, 2), reveal(g, 2, 2), { ...G, action: 'end' }],
+    [START, statements(a1), vote(g, 2), reveal(a1, 2), next(g), statements(g, 2), vote(a1, 2, 2), reveal(g, 2, 2), end(a1)],
     TWO,
   );
   expect(tied.scoreboard).toEqual({ [g]: 1, [a1]: 1 });
   expect(tied.winnerId).toBeNull();
   expect(tied.winnerIds).toEqual(TWO);
 
-  const nobody = replayGame([START, { ...G, action: 'end' }], TWO);
+  const nobody = replayGame([START, end(a1)], TWO);
   expect(nobody.ended).toBe(true);
   expect(nobody.winnerIds).toEqual([]);
 });
@@ -322,7 +324,10 @@ test('parseGamePayload rejects bad payloads and old-game payloads', () => {
   expect(parseGamePayload({ ...vote('a', 1), extra: 1 })).toEqual(vote('a', 1));
   expect(parseGamePayload(reveal('a'))).toEqual(reveal('a'));
   expect(parseGamePayload(next('a'))).toEqual(next('a'));
-  expect(parseGamePayload({ kind: 'game', game: 'two-truths', action: 'end' })).toEqual({ ...G, action: 'end' });
+  expect(parseGamePayload({ kind: 'game', game: 'two-truths', action: 'end' })).toBeNull();
+  expect(parseGamePayload(end('a'))).toEqual(end('a'));
+  expect(parseGamePayload(skip('a'))).toEqual(skip('a'));
+  expect(parseGamePayload({ ...G, action: 'skip', playerId: 'a' })).toBeNull();
 });
 
 test('messages of the old game still parse safely: ignored by the engine, flagged as legacy', () => {
@@ -348,4 +353,35 @@ test('only the invite shows in the chat thread; moves and old games are not hidd
   expect(isHiddenGameEvent(statements('a'))).toBe(true);
   expect(isHiddenGameEvent({ kind: 'game', game: 'truth-or-dare', action: 'done' })).toBe(false);
   expect(isHiddenGameEvent(undefined)).toBe(false);
+});
+
+test('end only counts when a player of the game sends it', () => {
+  const a1 = authorOf(TWO);
+  expect(replayGame([START, end('stranger')], TWO).ended).toBe(false);
+  expect(replayGame([START, end(a1)], TWO).ended).toBe(true);
+  // An end with no sender (old shape) is not even parsed.
+  expect(extractGamePayloads([{ attachment: { kind: 'game', ...G, action: 'end' } }])).toEqual([]);
+});
+
+test('skip: only the author, only while voting; nobody scores and the lie stays unknown', () => {
+  const a1 = authorOf(TWO);
+  const g = TWO.find((m) => m !== a1)!;
+  const base = [START, statements(a1, 1, 2), vote(g, 2)];
+
+  expect(replayGame([START, skip(a1)], TWO).phase).toBe('writing');
+  expect(replayGame([...base, skip(g)], TWO).phase).toBe('voting');
+  expect(replayGame([...base, skip(a1, 2)], TWO).phase).toBe('voting');
+
+  const s = replayGame([...base, skip(a1)], TWO);
+  expect(s.phase).toBe('revealed');
+  expect(s.skipped).toBe(true);
+  expect(s.lieIndex).toBeNull();
+  expect(s.scoreboard).toEqual({});
+  expect(s.history[0].lieIndex).toBeNull();
+  // A reveal after the skip changes nothing.
+  expect(replayGame([...base, skip(a1), reveal(a1, 2)], TWO).scoreboard).toEqual({});
+
+  const n = replayGame([...base, skip(a1), next(g)], TWO);
+  expect(n.round).toBe(2);
+  expect(n.skipped).toBe(false);
 });

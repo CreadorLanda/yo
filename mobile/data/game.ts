@@ -57,7 +57,13 @@ export type GameMessagePayload =
       nonce: string;
     })
   | (Base & { action: 'next'; playerId: string; round: number })
-  | (Base & { action: 'end' });
+  /**
+   * The author gives up the round without revealing anything — for a lost
+   * secret (app reinstalled). No points, and the lie stays unknown.
+   */
+  | (Base & { action: 'skip'; playerId: string; round: number })
+  /** Only a player of the game can end it. */
+  | (Base & { action: 'end'; playerId: string });
 
 export type GamePhase = 'lobby' | 'writing' | 'voting' | 'revealed' | 'ended';
 
@@ -65,7 +71,8 @@ export interface RoundResult {
   round: number;
   authorId: string;
   statements: string[];
-  lieIndex: number;
+  /** Null when the author skipped the round. */
+  lieIndex: number | null;
   votes: Record<string, number>;
   /** Points earned this round, per player. */
   points: Record<string, number>;
@@ -89,6 +96,8 @@ export interface TwoTruthsState {
   lieIndex: number | null;
   /** A reveal arrived that did not match the commitment (and was ignored). */
   revealRejected: boolean;
+  /** The current round was given up by its author. */
+  skipped: boolean;
   scoreboard: Record<string, number>;
   history: RoundResult[];
   ended: boolean;
@@ -158,6 +167,7 @@ export function emptyState(): TwoTruthsState {
     votes: {},
     lieIndex: null,
     revealRejected: false,
+    skipped: false,
     scoreboard: {},
     history: [],
     ended: false,
@@ -222,6 +232,7 @@ function startRound(state: TwoTruthsState, previousAuthor: string | null) {
   state.votes = {};
   state.lieIndex = null;
   state.revealRejected = false;
+  state.skipped = false;
   const idx =
     state.round === 1
       ? pickPlayer(state.seed, 1, state.playerIds)
@@ -342,8 +353,24 @@ export function replayGame(payloads: GameMessagePayload[], memberIds: string[]):
         startRound(state, previous);
         break;
       }
+      case 'skip': {
+        if (!state.active || state.phase !== 'voting' || p.round !== state.round) break;
+        // Only the author holds the secret, so only the author can give it up.
+        if (p.playerId !== state.authorId || !state.statements) break;
+        state.history.push({
+          round: state.round,
+          authorId: state.authorId,
+          statements: state.statements,
+          lieIndex: null,
+          votes: { ...state.votes },
+          points: {},
+        });
+        state.phase = 'revealed';
+        state.skipped = true;
+        break;
+      }
       case 'end': {
-        if (!state.active || state.ended) break;
+        if (!state.active || state.ended || !state.playerIds.includes(p.playerId)) break;
         finish(state);
         break;
       }
@@ -435,8 +462,11 @@ export function parseGamePayload(value: unknown): GameMessagePayload | null {
     case 'next':
       if (!str(p.playerId) || !int(p.round)) return null;
       return { ...base, action: 'next', playerId: p.playerId, round: p.round };
+    case 'skip':
+      if (!str(p.playerId) || !int(p.round)) return null;
+      return { ...base, action: 'skip', playerId: p.playerId, round: p.round };
     case 'end':
-      return { ...base, action: 'end' };
+      return str(p.playerId) ? { ...base, action: 'end', playerId: p.playerId } : null;
     default:
       return null;
   }

@@ -406,17 +406,16 @@ func validateGamePayload(raw json.RawMessage, user uuid.UUID) error {
 		}
 		return nil
 	}
-	if p.Action == "end" {
-		return nil
-	}
+	// Every other move, "end" included, is attributed to the sender: nobody
+	// else in the channel can end the game or play for someone.
 	if p.PlayerID == "" || p.PlayerID != user.String() {
 		return ErrInvalidGame
 	}
 	validRound := p.Round >= 1 && p.Round <= gameMaxRounds
 	switch p.Action {
-	case "join":
+	case "join", "end":
 		return nil
-	case "next":
+	case "next", "skip":
 		if validRound {
 			return nil
 		}
@@ -493,7 +492,8 @@ func validateLegacyGamePayload(raw json.RawMessage, user uuid.UUID) error {
 	return ErrInvalidGame
 }
 
-// validCommit accepts a lowercase hex SHA-256.
+// validCommit accepts a lowercase hex digest of 256 bits (the client commits
+// with SHA-512 truncated to 256 bits).
 func validCommit(c string) bool {
 	if len(c) != 64 {
 		return false
