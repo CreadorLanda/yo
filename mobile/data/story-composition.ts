@@ -1,4 +1,5 @@
 import { readDrawing, type StoryStroke } from '@/data/story-drawing';
+import { DEFAULT_STORY_TEXT_FONT, isStoryTextFont, type StoryTextFont } from '@/data/story-text-font';
 
 export type StoryPosition = { x: number; y: number };
 
@@ -39,6 +40,8 @@ export type ParsedStoryCaption = {
   textColor?: string;
   /** What sits behind the text; absent means nothing. */
   textBg?: 'solid' | 'soft';
+  /** The typeface of the text; absent means the default bold sans. */
+  textFont?: StoryTextFont;
   /** The finger drawing over the picture; absent when there is none. */
   drawing?: StoryStroke[];
 };
@@ -150,17 +153,18 @@ const TEXT_COLOR = /^#[0-9A-Fa-f]{6}$/;
  */
 export function withTextStyle(
   caption: string,
-  style: { color?: string; bg?: 'solid' | 'soft' },
+  style: { color?: string; bg?: 'solid' | 'soft'; font?: StoryTextFont },
 ): string {
   const color =
     style.color && TEXT_COLOR.test(style.color) && style.color.toUpperCase() !== '#FFFFFF'
       ? style.color
       : undefined;
   const bg = style.bg === 'solid' || style.bg === 'soft' ? style.bg : undefined;
-  if (!color && !bg) return caption;
+  const font = isStoryTextFont(style.font) && style.font !== DEFAULT_STORY_TEXT_FONT ? style.font : undefined;
+  if (!color && !bg && !font) return caption;
   const raw = caption.trim();
   if (!raw) return caption;
-  const extra = { ...(color ? { color } : {}), ...(bg ? { bg } : {}) };
+  const extra = { ...(color ? { color } : {}), ...(bg ? { bg } : {}), ...(font ? { font } : {}) };
   if (!raw.startsWith('{')) return JSON.stringify({ v: 1, text: raw, ...extra });
   try {
     return JSON.stringify({ ...(JSON.parse(raw) as object), ...extra });
@@ -182,6 +186,7 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
     ...parseCaptionFields(kind, caption),
     textColor: readTextColor(caption),
     textBg: readTextBg(caption),
+    textFont: readTextFont(caption),
     ...(strokes.length > 0 ? { drawing: strokes } : {}),
   };
   if (parsed.stickers) return parsed as ParsedStoryCaption;
@@ -202,6 +207,17 @@ function readTextBg(caption: string): 'solid' | 'soft' | undefined {
   try {
     const bg = (JSON.parse(raw) as { bg?: unknown }).bg;
     return bg === 'solid' || bg === 'soft' ? bg : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readTextFont(caption: string): StoryTextFont | undefined {
+  const raw = (caption || '').trim();
+  if (!raw.startsWith('{')) return undefined;
+  try {
+    const font = (JSON.parse(raw) as { font?: unknown }).font;
+    return isStoryTextFont(font) && font !== DEFAULT_STORY_TEXT_FONT ? font : undefined;
   } catch {
     return undefined;
   }

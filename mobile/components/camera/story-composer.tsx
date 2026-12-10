@@ -18,6 +18,11 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DrawingCanvas } from '@/components/story/story-drawing';
+import {
+  DEFAULT_STORY_TEXT_FONT,
+  STORY_TEXT_FONTS,
+  type StoryTextFont,
+} from '@/data/story-text-font';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import {
   STORY_DRAW_COLORS,
@@ -37,6 +42,7 @@ import {
   STORY_TEXT_COLORS,
   storyText,
   storyTextBoxStyle,
+  storyTextFace,
   storyTextInk,
   storyTextStyle,
   type StoryTextBg,
@@ -138,6 +144,7 @@ export function StoryComposer({
   const [accent, setAccent] = useState(ACCENTS[0]);
   const [textColor, setTextColor] = useState<string>(DEFAULT_STORY_TEXT_COLOR);
   const [textBg, setTextBg] = useState<StoryTextBg | undefined>(undefined);
+  const [textFont, setTextFont] = useState<StoryTextFont>(DEFAULT_STORY_TEXT_FONT);
   // The finger drawing, in the order it was drawn so undo takes the last back.
   const [strokes, setStrokes] = useState<StoryStroke[]>([]);
   const [drawColor, setDrawColor] = useState<string>(STORY_DRAW_COLORS[2]);
@@ -298,7 +305,7 @@ export function StoryComposer({
       mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
 
     const bodyCaption = withDrawing(
-      withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg }),
+      withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg, font: textFont }),
       strokes,
     );
 
@@ -389,7 +396,7 @@ export function StoryComposer({
               autoFocus={textOnly || activeTool === 'text'}
               style={[
                 textBox ? styles.storyTextInputBoxed : styles.storyTextInput,
-                storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined),
+                storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined, textFont),
                 textBox,
               ]}
             />
@@ -402,7 +409,7 @@ export function StoryComposer({
           <Pressable onPress={() => setActiveTool('text')} style={styles.captionTapZone}>
             {caption ? (
               <View style={textBox}>
-                <Text style={storyTextStyle('overlay', textColor, textBox ? textBg : undefined)}>{caption}</Text>
+                <Text style={storyTextStyle('overlay', textColor, textBox ? textBg : undefined, textFont)}>{caption}</Text>
               </View>
             ) : (
               <Text style={styles.overlayCaptionHint}>{t('stories.tap_add_text')}</Text>
@@ -448,6 +455,7 @@ export function StoryComposer({
 
         {/* The text's colour, while the words are being written. */}
         {(textOnly || activeTool === 'text') && !hasPoll && !hasQuestion ? (
+          <>
           <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
             {/* What sits behind the words: nothing, a solid pill, a dark one. */}
             <Pressable
@@ -482,6 +490,22 @@ export function StoryComposer({
               />
             ))}
           </Animated.View>
+          {/* The typeface, each name in its own face. */}
+          <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
+            {STORY_TEXT_FONTS.map((f) => (
+              <Pressable
+                key={f}
+                onPress={() => setTextFont(f)}
+                hitSlop={6}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: textFont === f }}
+                accessibilityLabel={t(`stories.font_${f}`)}
+                style={[styles.fontOption, textFont === f && styles.fontOptionActive]}>
+                <Text style={[styles.fontOptionLabel, storyTextFace(f)]}>Aa</Text>
+              </Pressable>
+            ))}
+          </Animated.View>
+          </>
         ) : null}
 
         {/* Colour, brush and undo, while drawing. */}
@@ -1029,6 +1053,9 @@ const styles = StyleSheet.create({
   },
   colorDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
   brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
+  fontOption: { minWidth: 40, height: 28, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
+  fontOptionActive: { borderColor: CameraColors.onStage, backgroundColor: CameraColors.controlActive },
+  fontOptionLabel: { color: CameraColors.onStage, fontSize: 15 },
   colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
   sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
   editChrome: { flex: 1 },
