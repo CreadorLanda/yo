@@ -11,6 +11,7 @@ import {
   discardStoryDraft,
   draftPreviewUri,
   postStoryDraft,
+  usePublishingDrafts,
   useStoryDrafts,
 } from '@/data/story-drafts';
 import type { StoryDraft } from '@/data/story-drafts-model';
@@ -24,6 +25,7 @@ import { t } from '@/i18n';
 export function SavedStories() {
   const { colors } = useTheme();
   const drafts = useStoryDrafts();
+  const publishing = usePublishingDrafts();
 
   useEffect(() => {
     void bootstrapStoryDrafts();
@@ -37,14 +39,14 @@ export function SavedStories() {
       <Text style={[styles.hint, { color: colors.textSecondary }]}>{t('stories.drafts_hint')}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {drafts.map((d) => (
-          <Draft key={d.id} draft={d} />
+          <Draft key={d.id} draft={d} posting={publishing.has(d.id)} />
         ))}
       </ScrollView>
     </View>
   );
 }
 
-function Draft({ draft }: { draft: StoryDraft }) {
+function Draft({ draft, posting }: { draft: StoryDraft; posting: boolean }) {
   const { colors } = useTheme();
   const { input } = draft;
   // The saved file is encrypted: draw a decrypted copy from the cache.
@@ -69,12 +71,21 @@ function Draft({ draft }: { draft: StoryDraft }) {
       {preview ? <Image source={{ uri: preview }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
       <View style={styles.cardBottom}>
         <Pressable
-          onPress={() => void postStoryDraft(draft.id)}
-          style={[styles.post, { backgroundColor: colors.primary }]}
+          onPress={() =>
+            void postStoryDraft(draft.id).then((r) => {
+              if (r === 'unreadable') {
+                appAlert(t('stories.draft_post_unreadable_title'), t('stories.draft_post_unreadable_body'));
+              }
+            })
+          }
+          disabled={posting}
+          style={[styles.post, { backgroundColor: colors.primary }, posting && { opacity: 0.5 }]}
           accessibilityRole="button"
           accessibilityLabel={t('stories.draft_post')}
         >
-          <Text style={[styles.postText, { color: colors.onPrimary }]}>{t('stories.draft_post')}</Text>
+          <Text style={[styles.postText, { color: colors.onPrimary }]}>
+            {posting ? t('stories.draft_posting') : t('stories.draft_post')}
+          </Text>
         </Pressable>
         <Pressable
           onPress={confirmDelete}

@@ -12,7 +12,7 @@ import {
   removeDraft,
   type StoryDraft,
 } from './story-drafts-model';
-import { queueStoryPublish, type StoryPublishInput } from './story-store';
+import { queueStoryPublish, removeStoryLocal, type StoryPublishInput } from './story-store';
 
 /**
  * Stories saved on this device, not on the server, until they are posted.
@@ -29,6 +29,8 @@ const DIR_NAME = 'story-drafts';
 const TMP_DIR_NAME = 'story-drafts-tmp';
 
 let drafts: StoryDraft[] = [];
+/** Drafts being posted: one tap is one story, until the server answers. */
+let publishing: ReadonlySet<string> = new Set();
 let loadedFor: string | null = null;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -58,6 +60,16 @@ function tmpDir(): Directory {
 
 function listFile(acc: string): File {
   return new File(dir(), `${acc.replace(/[^a-zA-Z0-9_-]/g, '_')}.sealed`);
+}
+
+/** The list is written here first and moved over the real one, so a crash cannot leave half a list. */
+function listTmpFile(acc: string): File {
+  return new File(dir(), `${acc.replace(/[^a-zA-Z0-9_-]/g, '_')}.sealed.tmp`);
+}
+
+/** The decrypted copy handed to the publisher: apart from the preview's, so neither rewrites the other. */
+function postCopy(draft: StoryDraft): File {
+  return new File(tmpDir(), `${draft.id}.post${draft.mediaExt ?? ''}`);
 }
 
 function ensure(d: Directory) {
@@ -113,7 +125,47 @@ function writeBytes(file: File, bytes: Uint8Array) {
 async function persist(acc: string) {
   ensure(dir());
   const key = await getDraftKey();
-  writeBytes(listFile(acc), seal(new TextEncoder().encode(JSON.stringify(drafts)), key));
+  const tmp = listTmpFile(acc);
+  try {
+    if (tmp.exists) tmp.delete();
+    writeBytes(tmp, seal(new TextEncoder().encode(JSON.stringify(drafts)), key));
+    const main = listFile(acc);
+    try {
+      tmp.move(main);
+    } catch (e) {
+      // Not every platform moves over an existing file: clear the way and
+      // go again, putting the old list back if that fails too. If the app
+      // dies between the delete and the move, the finished temp file is read
+      // on the next start.
+      if (!main.exists) throw e;
+      const old = await main.bytes();
+      main.delete();
+      try {
+        tmp.move(main);
+      } catch (e2) {
+        writeBytes(main, old);
+        throw e2;
+      }
+    }
+  } catch (e) {
+    remove(tmp.uri);
+    throw e;
+  }
+}
+
+/** The list from the real file, or from the finished temp file left by an interrupted write. */
+async function readList(acc: string): Promise<StoryDraft[] | null> {
+  const key = await getDraftKey();
+  for (const file of [listFile(acc), listTmpFile(acc)]) {
+    try {
+      if (!file.exists) continue;
+      const plain = open(await file.bytes(), key);
+      if (plain) return parseDrafts(JSON.parse(new TextDecoder().decode(plain)));
+    } catch {
+      /* try the next one */
+    }
+  }
+  return null;
 }
 
 /** Load this account's drafts once. A missing, unreadable or foreign-key file reads as empty. */
@@ -124,16 +176,7 @@ export function bootstrapStoryDrafts(): Promise<void> {
     try {
       await bootstrapAuth();
       const who = account();
-      let next: StoryDraft[] = [];
-      try {
-        const file = listFile(who);
-        if (file.exists) {
-          const plain = open(await file.bytes(), await getDraftKey());
-          if (plain) next = parseDrafts(JSON.parse(new TextDecoder().decode(plain)));
-        }
-      } catch {
-        next = [];
-      }
+      const next = (await readList(who).catch(() => null)) ?? [];
       if (account() !== who) return;
       drafts = next;
       loadedFor = who;
@@ -147,6 +190,19 @@ export function bootstrapStoryDrafts(): Promise<void> {
 
 export function useStoryDrafts(): StoryDraft[] {
   return useSyncExternalStore(subscribe, () => drafts);
+}
+
+/** Ids being posted now, for the UI to show \"posting\" and disable the button. */
+export function usePublishingDrafts(): ReadonlySet<string> {
+  return useSyncExternalStore(subscribe, () => publishing);
+}
+
+function setPublishing(id: string, on: boolean) {
+  const next = new Set(publishing);
+  if (on) next.add(id);
+  else next.delete(id);
+  publishing = next;
+  emit();
 }
 
 export function getStoryDrafts(): StoryDraft[] {
@@ -194,10 +250,12 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
 }
 
 /** Decrypt a draft's media into the cache. Null when there is none or it cannot be read. */
-async function materialize(draft: StoryDraft): Promise<string | null> {
+async function materialize(
+  draft: StoryDraft,
+  out = new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`),
+): Promise<string | null> {
   const uri = draft.input.localMediaUri;
   if (!uri || !isOwnMedia(uri)) return null;
-  const out = new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`);
   try {
     const key = await getDraftKey();
     ensure(tmpDir());
@@ -234,29 +292,60 @@ export async function discardStoryDraft(id: string): Promise<void> {
   }
   if (draft.input.localMediaUri) remove(draft.input.localMediaUri);
   remove(new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`).uri);
+  remove(postCopy(draft).uri);
   emit();
 }
 
+export type PostDraftResult = 'started' | 'busy' | 'missing' | 'unreadable';
+
 /**
  * Post a saved story. It leaves the saved list only after the server has
- * confirmed it: a failed upload leaves the draft where it was.
+ * confirmed it: a failed upload leaves the draft where it was, and a second
+ * tap while it is going is refused rather than posting it twice.
  */
-export async function postStoryDraft(id: string): Promise<boolean> {
+export async function postStoryDraft(id: string): Promise<PostDraftResult> {
+  if (publishing.has(id)) return 'busy';
   const draft = drafts.find((d) => d.id === id);
-  if (!draft) return false;
+  if (!draft) return 'missing';
+  setPublishing(id, true);
   let input = draft.input;
-  if (input.localMediaUri) {
-    const uri = await materialize(draft);
-    if (!uri) return false;
-    input = { ...input, localMediaUri: uri };
+  const copy = draft.input.localMediaUri ? postCopy(draft) : null;
+  const finish = () => {
+    if (copy) remove(copy.uri);
+    setPublishing(id, false);
+  };
+  try {
+    if (copy) {
+      const uri = await materialize(draft, copy);
+      if (!uri) {
+        finish();
+        return 'unreadable';
+      }
+      input = { ...input, localMediaUri: uri };
+    }
+    queueStoryPublish(input, {
+      onPublished: () => {
+        finish();
+        void discardStoryDraft(id);
+      },
+      onFailed: (localId) => {
+        // The draft stays saved and can be posted again, so the failed card
+        // (whose retry would need the copy just deleted) goes.
+        finish();
+        removeStoryLocal(localId);
+      },
+    });
+    return 'started';
+  } catch {
+    finish();
+    return 'unreadable';
   }
-  queueStoryPublish(input, { onPublished: () => void discardStoryDraft(id) });
-  return true;
 }
 
 /** Drop the in-memory list on sign-out. The files stay: they belong to the account. */
 export function resetStoryDrafts(): void {
   drafts = [];
+  publishing = new Set();
   loadedFor = null;
   loading = null;
   emit();

@@ -1541,6 +1541,8 @@ export default {
     draft_delete_title: 'Delete saved story?',
     draft_delete_body: 'It is only on this device and cannot be recovered.',
     draft_posting: 'Posting…',
+    draft_post_unreadable_title: 'Could not post',
+    draft_post_unreadable_body: 'The saved story could not be read. It is still saved.',
     share_step_title: 'Share story',
     share_step_preview: 'Your story',
     share_next: 'Next',

@@ -34,8 +34,14 @@ let loading = false;
 let lastError: string | null = null;
 /** localId → last failed job for retry */
 const failedJobs = new Map<string, StoryPublishInput>();
-/** Run once the server has confirmed a publish; kept across a retry. */
-const publishedHooks = new Map<string, () => void>();
+/** What a caller wants to hear back about a publish; kept across a retry. */
+type PublishHooks = {
+  /** After the server confirmed it. */
+  onPublished?: () => void;
+  /** After the upload or the POST failed. */
+  onFailed?: (localId: string) => void;
+};
+const publishedHooks = new Map<string, PublishHooks>();
 const listeners = new Set<() => void>();
 
 /**
@@ -290,6 +296,7 @@ export function setOwnStoriesAvatarLocal(avatarUri: string) {
 export function removeStoryLocal(id: string) {
   feed = feed.filter((s) => s.id !== id);
   failedJobs.delete(id);
+  publishedHooks.delete(id);
   emit();
 }
 
@@ -313,7 +320,7 @@ export function useHasUploadingStory(): boolean {
  */
 export function queueStoryPublish(
   input: StoryPublishInput,
-  opts?: { onPublished?: () => void },
+  opts?: PublishHooks,
 ): string {
   const localId = `pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const coverUri =
@@ -350,7 +357,7 @@ export function queueStoryPublish(
   emit();
   showToast(t('stories.sending'), 'info', 0);
 
-  if (opts?.onPublished) publishedHooks.set(localId, opts.onPublished);
+  if (opts?.onPublished || opts?.onFailed) publishedHooks.set(localId, opts);
   void runPublish(localId, input);
   return localId;
 }
@@ -422,10 +429,10 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
     feed = [mapped, ...feed.filter((x) => x.id !== localId && x.id !== mapped.id)];
     failedJobs.delete(localId);
     // Only here, after createStory resolved: this is the server's confirmation.
-    const onPublished = publishedHooks.get(localId);
+    const hooks = publishedHooks.get(localId);
     publishedHooks.delete(localId);
     try {
-      onPublished?.();
+      hooks?.onPublished?.();
     } catch {
       /* the story is posted; a hook failing must not report it as failed */
     }
@@ -446,6 +453,11 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       'error',
       4200,
     );
+    try {
+      publishedHooks.get(localId)?.onFailed?.(localId);
+    } catch {
+      /* the failure is already shown */
+    }
   }
 }
 

@@ -1541,6 +1541,8 @@ export default {
     draft_delete_title: 'Apagar story guardado?',
     draft_delete_body: 'Está só neste dispositivo e não pode ser recuperado.',
     draft_posting: 'A publicar…',
+    draft_post_unreadable_title: 'Não foi possível publicar',
+    draft_post_unreadable_body: 'Não foi possível ler o story guardado. Continua guardado.',
     share_step_title: 'Partilhar story',
     share_step_preview: 'A tua story',
     share_next: 'Seguinte',
