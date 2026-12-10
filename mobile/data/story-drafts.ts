@@ -2,6 +2,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 
 import { bootstrapAuth, getCurrentUser } from './auth-store';
+import { getDraftKey, open, seal } from './story-drafts-crypto';
 import {
   addDraft,
   draftMediaUris,
@@ -15,14 +16,16 @@ import { queueStoryPublish, type StoryPublishInput } from './story-store';
 /**
  * Stories saved on this device, not on the server, until they are posted.
  *
- * Nothing here is sent anywhere. The list is a JSON file and the media is
- * copied next to it in document storage: the camera and the picker hand back
- * cache URIs the system reclaims, and a saved story whose picture is gone is
- * worse than none. Per account, so signing in as someone else never shows
- * the previous person's drafts.
+ * Nothing here is sent anywhere. The list and the media are written in
+ * document storage as ciphertext ([story-drafts-crypto]): the camera and the
+ * picker hand back cache URIs the system reclaims, so the bytes are copied
+ * next to the list, and they are encrypted because that folder is part of
+ * iCloud / Google backups. Per account, so signing in as someone else never
+ * shows the previous person's drafts.
  */
 
 const DIR_NAME = 'story-drafts';
+const TMP_DIR_NAME = 'story-drafts-tmp';
 
 let drafts: StoryDraft[] = [];
 let loadedFor: string | null = null;
@@ -47,12 +50,16 @@ function dir(): Directory {
   return new Directory(Paths.document, DIR_NAME);
 }
 
-function listFile(acc = account()): File {
-  return new File(dir(), `${acc.replace(/[^a-zA-Z0-9_-]/g, '_')}.json`);
+/** Decrypted copies live in the cache: never backed up, and rebuilt on demand. */
+function tmpDir(): Directory {
+  return new Directory(Paths.cache, TMP_DIR_NAME);
 }
 
-function ensureDir() {
-  const d = dir();
+function listFile(acc: string): File {
+  return new File(dir(), `${acc.replace(/[^a-zA-Z0-9_-]/g, '_')}.sealed`);
+}
+
+function ensure(d: Directory) {
   if (!d.exists) d.create({ intermediates: true });
 }
 
@@ -67,8 +74,7 @@ function isOwnMedia(uri: string): boolean {
   return uri.startsWith('file://') && uri.includes(`/${DIR_NAME}/`);
 }
 
-function deleteMedia(uri: string) {
-  if (!isOwnMedia(uri)) return;
+function remove(uri: string) {
   try {
     const f = new File(uri);
     if (f.exists) f.delete();
@@ -77,18 +83,21 @@ function deleteMedia(uri: string) {
   }
 }
 
-/** Write the list. Throws, so a save that did not reach the disk is not reported as saved. */
-function persist() {
-  ensureDir();
-  const file = listFile();
+function writeBytes(file: File, bytes: Uint8Array) {
   if (!file.exists) file.create();
-  file.write(JSON.stringify(drafts));
+  file.write(bytes);
 }
 
-/** Load this account's drafts once. A corrupt file reads as empty. */
+/** Write the list. Throws, so a save that did not reach the disk is not reported as saved. */
+async function persist(acc: string) {
+  ensure(dir());
+  const key = await getDraftKey();
+  writeBytes(listFile(acc), seal(new TextEncoder().encode(JSON.stringify(drafts)), key));
+}
+
+/** Load this account's drafts once. A missing, unreadable or foreign-key file reads as empty. */
 export function bootstrapStoryDrafts(): Promise<void> {
-  const acc = account();
-  if (loadedFor === acc) return Promise.resolve();
+  if (loadedFor === account()) return Promise.resolve();
   if (loading) return loading;
   loading = (async () => {
     try {
@@ -97,7 +106,10 @@ export function bootstrapStoryDrafts(): Promise<void> {
       let next: StoryDraft[] = [];
       try {
         const file = listFile(who);
-        if (file.exists) next = parseDrafts(JSON.parse(await file.text()));
+        if (file.exists) {
+          const plain = open(await file.bytes(), await getDraftKey());
+          if (plain) next = parseDrafts(JSON.parse(new TextDecoder().decode(plain)));
+        }
       } catch {
         next = [];
       }
@@ -127,47 +139,72 @@ export function getStoryDrafts(): StoryDraft[] {
  */
 export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDraft | null> {
   await bootstrapStoryDrafts();
+  const acc = account();
   const before = drafts;
+  const id = newDraftId();
+  let sealed: File | null = null;
   try {
-    ensureDir();
+    ensure(dir());
+    const key = await getDraftKey();
     let localMediaUri = input.localMediaUri;
-    if (localMediaUri && !isOwnMedia(localMediaUri)) {
-      const target = new File(dir(), `${newDraftId()}${extensionOf(localMediaUri)}`);
-      new File(localMediaUri).copy(target);
-      localMediaUri = target.uri;
+    let mediaExt: string | undefined;
+    if (localMediaUri) {
+      mediaExt = extensionOf(localMediaUri);
+      sealed = new File(dir(), `${id}.sealed`);
+      writeBytes(sealed, seal(await new File(localMediaUri).bytes(), key));
+      localMediaUri = sealed.uri;
     }
-    const draft: StoryDraft = {
-      id: newDraftId(),
-      savedAt: Date.now(),
-      input: { ...input, localMediaUri },
-    };
+    const draft: StoryDraft = { id, savedAt: Date.now(), mediaExt, input: { ...input, localMediaUri } };
     drafts = addDraft(drafts, draft);
-    persist();
+    await persist(acc);
     // Media of drafts pushed out by the cap.
     const kept = new Set(draftMediaUris(drafts));
-    draftMediaUris(before).forEach((u) => kept.has(u) || deleteMedia(u));
+    draftMediaUris(before).forEach((u) => kept.has(u) || remove(u));
     emit();
     return draft;
   } catch {
     drafts = before;
+    if (sealed) remove(sealed.uri);
     return null;
   }
 }
 
-/** Throw a saved story away. */
-export function discardStoryDraft(id: string) {
+/** Decrypt a draft's media into the cache. Null when there is none or it cannot be read. */
+async function materialize(draft: StoryDraft): Promise<string | null> {
+  const uri = draft.input.localMediaUri;
+  if (!uri || !isOwnMedia(uri)) return null;
+  try {
+    const plain = open(await new File(uri).bytes(), await getDraftKey());
+    if (!plain) return null;
+    ensure(tmpDir());
+    const out = new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`);
+    writeBytes(out, plain);
+    return out.uri;
+  } catch {
+    return null;
+  }
+}
+
+/** A file URI the profile can draw, or null for a draft without media. */
+export function draftPreviewUri(draft: StoryDraft): Promise<string | null> {
+  return materialize(draft);
+}
+
+/** Throw a saved story away, and its media with it. */
+export async function discardStoryDraft(id: string): Promise<void> {
   const draft = drafts.find((d) => d.id === id);
   if (!draft) return;
   const before = drafts;
   drafts = removeDraft(drafts, id);
   try {
-    persist();
+    await persist(account());
   } catch {
     drafts = before;
     emit();
     return;
   }
-  if (draft.input.localMediaUri) deleteMedia(draft.input.localMediaUri);
+  if (draft.input.localMediaUri) remove(draft.input.localMediaUri);
+  remove(new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`).uri);
   emit();
 }
 
@@ -175,14 +212,20 @@ export function discardStoryDraft(id: string) {
  * Post a saved story. It leaves the saved list only after the server has
  * confirmed it: a failed upload leaves the draft where it was.
  */
-export function postStoryDraft(id: string): boolean {
+export async function postStoryDraft(id: string): Promise<boolean> {
   const draft = drafts.find((d) => d.id === id);
   if (!draft) return false;
-  queueStoryPublish(draft.input, { onPublished: () => discardStoryDraft(id) });
+  let input = draft.input;
+  if (input.localMediaUri) {
+    const uri = await materialize(draft);
+    if (!uri) return false;
+    input = { ...input, localMediaUri: uri };
+  }
+  queueStoryPublish(input, { onPublished: () => void discardStoryDraft(id) });
   return true;
 }
 
-/** Drop the in-memory list on sign-out. Files stay: they belong to the account. */
+/** Drop the in-memory list on sign-out. The files stay: they belong to the account. */
 export function resetStoryDrafts(): void {
   drafts = [];
   loadedFor = null;

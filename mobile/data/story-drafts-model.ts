@@ -15,6 +15,8 @@ export type StoryDraft = {
   id: string;
   /** ms since epoch; newest first in the list. */
   savedAt: number;
+  /** Extension of the media, to give the decrypted copy a name the player accepts. */
+  mediaExt?: string;
   input: StoryPublishInput;
 };
 
@@ -49,7 +51,12 @@ export function parseDrafts(raw: unknown): StoryDraft[] {
     if (!input || typeof input !== 'object') continue;
     if (typeof input.kind !== 'string' || !KINDS.includes(input.kind)) continue;
     if (typeof input.caption !== 'string') continue;
-    out.push({ id: d.id, savedAt: d.savedAt, input: input as unknown as StoryPublishInput });
+    out.push({
+      id: d.id,
+      savedAt: d.savedAt,
+      mediaExt: typeof d.mediaExt === 'string' ? d.mediaExt : undefined,
+      input: input as unknown as StoryPublishInput,
+    });
   }
   return out.sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_STORY_DRAFTS);
 }

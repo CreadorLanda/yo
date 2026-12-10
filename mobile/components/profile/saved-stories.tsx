@@ -1,12 +1,18 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
-import { bootstrapStoryDrafts, discardStoryDraft, postStoryDraft, useStoryDrafts } from '@/data/story-drafts';
+import {
+  bootstrapStoryDrafts,
+  discardStoryDraft,
+  draftPreviewUri,
+  postStoryDraft,
+  useStoryDrafts,
+} from '@/data/story-drafts';
 import type { StoryDraft } from '@/data/story-drafts-model';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -41,7 +47,17 @@ export function SavedStories() {
 function Draft({ draft }: { draft: StoryDraft }) {
   const { colors } = useTheme();
   const { input } = draft;
-  const showImage = !!input.localMediaUri && (input.kind === 'image' || input.kind === 'text');
+  // The saved file is encrypted: draw a decrypted copy from the cache.
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (input.localMediaUri && (input.kind === 'image' || input.kind === 'text')) {
+      void draftPreviewUri(draft).then((u) => live && setPreview(u));
+    }
+    return () => {
+      live = false;
+    };
+  }, [draft, input.localMediaUri, input.kind]);
   const confirmDelete = () =>
     appAlert(t('stories.draft_delete_title'), t('stories.draft_delete_body'), [
       { text: t('profile.cancel'), style: 'cancel' },
@@ -50,10 +66,10 @@ function Draft({ draft }: { draft: StoryDraft }) {
 
   return (
     <View style={[styles.card, { backgroundColor: input.accent || colors.surfaceMuted }]}>
-      {showImage ? <Image source={{ uri: input.localMediaUri! }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+      {preview ? <Image source={{ uri: preview }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
       <View style={styles.cardBottom}>
         <Pressable
-          onPress={() => postStoryDraft(draft.id)}
+          onPress={() => void postStoryDraft(draft.id)}
           style={[styles.post, { backgroundColor: colors.primary }]}
           accessibilityRole="button"
           accessibilityLabel={t('stories.draft_post')}

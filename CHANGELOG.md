@@ -21,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 
 #### Stories
-- Guardar stories no dispositivo para publicar mais tarde (#284): no passo de partilha, «Guardar no dispositivo» grava o story (e a mídia, já com o filtro) só neste telemóvel, por conta, sem enviar nada ao servidor. Os guardados aparecem no perfil, por baixo de Editar perfil e Partilhar perfil; «Publicar» envia-o e só o remove da lista depois de o servidor confirmar (se falhar, continua guardado) e «Apagar» pede confirmação. Limite de 50 guardados
+- Guardar stories no dispositivo para publicar mais tarde (#284): no passo de partilha, «Guardar no dispositivo» grava o story (e a mídia, já com o filtro) só neste telemóvel, por conta, sem enviar nada ao servidor. Os guardados aparecem no perfil, por baixo de Editar perfil e Partilhar perfil; «Publicar» envia-o e só o remove da lista depois de o servidor confirmar (se falhar, continua guardado) e «Apagar» pede confirmação. Limite de 50 guardados. Os ficheiros são cifrados (XSalsa20-Poly1305) com uma chave guardada no keystore só deste dispositivo, para que os backups do iCloud/Google contenham apenas dados ilegíveis
 
 
 #### Bots
