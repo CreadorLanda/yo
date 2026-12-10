@@ -9,7 +9,8 @@
     "android": "expo start --android",
     "ios": "expo start --ios --dev-client",
     "web": "node scripts/copy-livekit-worker.js && expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "eas-build-pre-install": "node scripts/exclude-dev-client.js"
   },
   "dependencies": {
     "@dicebear/core": "^9",

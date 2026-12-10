@@ -58,6 +58,16 @@
     "plugins": [
       "expo-router",
       [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# Libraries reached from C++ (JNI, fbjni, Nitro) or by reflection, without consumer rules of their own.\n-keep class com.margelo.nitro.** { *; }\n-keep class com.op.sqlite.** { *; }\n-keep class com.shopify.reactnative.skia.** { *; }\n-keep class com.swmansion.** { *; }\n-keep class com.reactnativekeyboardcontroller.** { *; }\n-keep class com.th3rdwave.safeareacontext.** { *; }\n-keep class com.reactnativepagerview.** { *; }\n-keep class fr.greweb.reactnativeviewshot.** { *; }\n-keep class org.webrtc.** { *; }\n-keep class com.oney.WebRTCModule.** { *; }\n-keep class io.livekit.** { *; }\n-keep class com.livekit.** { *; }\n-keep class com.facebook.jni.** { *; }\n-keep class com.facebook.react.turbomodule.** { *; }\n-dontwarn org.webrtc.**\n# Expo modules that ship these rules but do not declare them as consumer rules, so R8 never sees them.\n# expo-notifications serializes notifications with Java serialization and stores them by class name;\n# expo-task-manager builds task consumers by name with a fixed constructor.\n-keep class expo.modules.notifications.** { *; }\n-keep class expo.modules.taskManager.** { *; }\n-keep class * extends expo.modules.interfaces.taskManager.TaskConsumer { *; }\n# Named in the manifest and loaded with Class.forName.\n-keep class * implements expo.modules.apploader.HeadlessAppLoader { <init>(android.content.Context); }\n# React Native classes other libraries reach by reflection.\n-keep class com.facebook.react.modules.statusbar.StatusBarModule { public *; }\n-keep class com.facebook.react.views.view.WindowUtilKt { *; }\n# Java serialization looks these members up by name.\n-keepclassmembers class * implements java.io.Serializable { static final long serialVersionUID; private static final java.io.ObjectStreamField[] serialPersistentFields; private void writeObject(java.io.ObjectOutputStream); private void readObject(java.io.ObjectInputStream); java.lang.Object writeReplace(); java.lang.Object readResolve(); }"
+          }
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/images/splash-icon.png",
