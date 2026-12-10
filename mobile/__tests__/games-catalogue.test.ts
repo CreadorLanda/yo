@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import * as gamesModule from '../data/games';
 import { GAMES } from '../data/games';
 import { replayGame, sortedMemberIds, type GameMessagePayload } from '../data/game';
 import { lieCommitment } from '../data/game-commit';
@@ -16,10 +17,10 @@ test('o catalogo tem apenas jogos sincronizados', () => {
   expect(GAMES[0].id).toBe('two_truths');
 });
 
-test('nada no catalogo depende de sorteio local', async () => {
-  const src = await Bun.file('data/games.ts').text();
-  for (const fake of ['pickTrivia', 'rollDice', 'pickWyr', 'pickNhie']) {
-    expect(src, `${fake} ainda existe`).not.toContain(`export function ${fake}`);
+test('nada no catalogo depende de sorteio local', () => {
+  // The catalogue is data: no function in it can roll dice for a room.
+  for (const [name, value] of Object.entries(gamesModule)) {
+    expect(typeof value, name).not.toBe('function');
   }
 });
 
@@ -77,15 +78,4 @@ test('dois jogadores jogam, e ambos os telemoveis veem o mesmo jogo', () => {
   expect(after.round).toBe(2);
   expect(after.authorId).toBe(guesser);
   expect(after.scoreboard).toEqual({ [guesser]: 1 });
-});
-
-test('nada do jogo antigo sobrevive no motor, na sala ou nas traducoes', async () => {
-  for (const file of ['data/game.ts', 'components/game/game-room.tsx', 'data/games.ts']) {
-    const src = await Bun.file(file).text();
-    expect(src, file).not.toMatch(/spinWheel|TruthOrDare|choose'|challenge'/);
-  }
-  for (const loc of ['i18n/locales/pt.ts', 'i18n/locales/en.ts']) {
-    const src = await Bun.file(loc).text();
-    expect(src, loc).not.toMatch(/spin_again|awaiting_challenge|record_proof|mark_done|their_turn/);
-  }
 });

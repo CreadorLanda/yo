@@ -11,8 +11,13 @@
  * could pick a different lie after seeing the votes if it also brute-forces
  * a colliding nonce. Good enough for a party game, not for stakes.
  *
- * The engine is pure and synchronous, and expo-crypto's digest is async, so
- * this is a small self-contained SHA-256.
+ * Why not expo-crypto: its digest is async, and the replay has to stay a pure,
+ * synchronous function of the event list (it runs in render and in unit tests,
+ * and every device must derive the same state in one pass). Making it async
+ * would add loading states and ordering races for no gain. So this is a small
+ * self-contained SHA-256, checked in __tests__/game-engine.test.ts against the
+ * official FIPS 180-4 vectors ("", "abc", the 448-bit message, one million
+ * 'a') and the block-boundary padding lengths.
  */
 
 const K = new Uint32Array([

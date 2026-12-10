@@ -148,9 +148,43 @@ func TestValidateGamePayloadAttributionAndShape(t *testing.T) {
 			}),
 		},
 		{
-			name: "previous game is no longer accepted",
+			name: "previous game start is still accepted for installed builds",
 			payload: valid(map[string]any{
 				"kind": "game", "game": "truth-or-dare", "action": "start",
+				"seed": "seed", "maxRounds": 5, "playerId": user.String(),
+			}),
+		},
+		{
+			name: "previous game join is still accepted",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "truth-or-dare", "action": "join", "playerId": user.String(),
+			}),
+		},
+		{
+			name: "previous game challenge is still accepted",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "truth-or-dare", "action": "challenge",
+				"playerId": user.String(), "text": "dance",
+			}),
+		},
+		{
+			name: "previous game turn cannot be forged for another player",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "truth-or-dare", "action": "done", "playerId": uuid.New().String(),
+			}),
+			wantErr: true,
+		},
+		{
+			name: "previous game unknown action is rejected",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "truth-or-dare", "action": "roll", "playerId": user.String(),
+			}),
+			wantErr: true,
+		},
+		{
+			name: "unknown game is rejected",
+			payload: valid(map[string]any{
+				"kind": "game", "game": "poker", "action": "start",
 				"seed": "seed", "maxRounds": 5, "playerId": user.String(),
 			}),
 			wantErr: true,

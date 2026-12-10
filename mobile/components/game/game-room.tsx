@@ -4,7 +4,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Text, TextInput } from '@/components/ui/text';
-import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
+import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import {
@@ -213,14 +213,14 @@ export function GameRoom({
             styles.tile,
             {
               backgroundColor: colors.surface,
-              borderColor: state.authorId === id ? Palette.brand[400] : colors.border,
+              borderColor: state.authorId === id ? colors.primary : colors.border,
             },
           ]}
         >
           <Text style={[styles.tileName, { color: colors.text }]} numberOfLines={1}>
             {playerName(id)}
           </Text>
-          <Text style={[styles.tileScore, { color: Palette.brand[400] }]}>
+          <Text style={[styles.tileScore, { color: colors.primary }]}>
             {state.scoreboard[id] ?? 0}
           </Text>
         </View>
@@ -250,7 +250,7 @@ export function GameRoom({
               styles.card,
               {
                 backgroundColor: colors.surfaceElevated,
-                borderColor: isLie ? '#FF5A5F' : picked ? Palette.brand[400] : colors.border,
+                borderColor: isLie ? colors.danger : picked ? colors.primary : colors.border,
               },
             ]}
           >
@@ -258,7 +258,7 @@ export function GameRoom({
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={[styles.cardText, { color: colors.text }]}>{text}</Text>
               {opts.markLie != null && (
-                <Text style={[styles.cardTag, { color: isLie ? '#FF5A5F' : colors.success }]}>
+                <Text style={[styles.cardTag, { color: isLie ? colors.danger : colors.success }]}>
                   {isLie ? t('game.tt_lie') : t('game.tt_truth')}
                 </Text>
               )}
@@ -268,7 +268,7 @@ export function GameRoom({
                 </Text>
               )}
             </View>
-            {picked && <Ionicons name="checkmark-circle" size={20} color={Palette.brand[400]} />}
+            {picked && <Ionicons name="checkmark-circle" size={20} color={colors.primary} />}
           </Pressable>
         );
       })}
@@ -289,7 +289,7 @@ export function GameRoom({
         {/* Header */}
         <View style={[styles.header, { borderBottomColor: colors.divider }]}>
           <View style={styles.headerLeft}>
-            <Ionicons name="help-circle" size={22} color={Palette.brand[400]} />
+            <Ionicons name="help-circle" size={22} color={colors.primary} />
             <View>
               <Text style={[styles.headerTitle, { color: colors.text }]}>{t('game.title')}</Text>
               <Text style={[styles.headerSub, { color: colors.textMuted }]}>
@@ -310,7 +310,7 @@ export function GameRoom({
 
           {!state.active ? (
             <View style={styles.center}>
-              <Ionicons name="help-circle" size={56} color={Palette.brand[400]} />
+              <Ionicons name="help-circle" size={56} color={colors.primary} />
               <Text style={[styles.startTitle, { color: colors.text }]}>{t('game.title')}</Text>
               <Text style={[styles.startHint, { color: colors.textSecondary }]}>{t('game.start_hint')}</Text>
               <PrimaryButtonInline label={t('game.start')} onPress={startGame} disabled={players.length < 2 || !active} />
@@ -320,7 +320,7 @@ export function GameRoom({
             </View>
           ) : state.ended ? (
             <View style={styles.center}>
-              <Ionicons name="trophy" size={48} color={Palette.accent.yellow} />
+              <Ionicons name="trophy" size={48} color={colors.warning} />
               <Text style={[styles.winnerName, { color: colors.text }]}>
                 {state.winnerIds.length === 0
                   ? t('game.tt_no_winner')
@@ -350,7 +350,7 @@ export function GameRoom({
             </View>
           ) : state.phase === 'lobby' ? (
             <View style={styles.center}>
-              <Ionicons name="people" size={48} color={Palette.brand[400]} />
+              <Ionicons name="people" size={48} color={colors.primary} />
               <Text style={[styles.startTitle, { color: colors.text }]}>{t('game.waiting_players')}</Text>
               <Text style={[styles.startHint, { color: colors.textSecondary }]}>
                 {t('game.waiting_players_hint')}
@@ -376,7 +376,7 @@ export function GameRoom({
                       <Ionicons
                         name={lieDraft === i ? 'radio-button-on' : 'radio-button-off'}
                         size={24}
-                        color={lieDraft === i ? '#FF5A5F' : colors.textMuted}
+                        color={lieDraft === i ? colors.danger : colors.textMuted}
                       />
                     </Pressable>
                     <View style={[styles.draftInput, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -397,7 +397,7 @@ export function GameRoom({
               </View>
             ) : (
               <View style={styles.center}>
-                <Ionicons name="create-outline" size={44} color={Palette.brand[400]} />
+                <Ionicons name="create-outline" size={44} color={colors.primary} />
                 <Text style={[styles.challengePlayer, { color: colors.text }]}>{playerName(state.authorId)}</Text>
                 <Text style={[styles.startHint, { color: colors.textSecondary }]}>{t('game.tt_writing')}</Text>
               </View>
@@ -424,8 +424,8 @@ export function GameRoom({
                 <Text style={[styles.startHint, { color: colors.textMuted }]}>{t('game.tt_lost_lie')}</Text>
               ) : null}
               {state.revealRejected ? (
-                <View style={[styles.banner, { backgroundColor: 'rgba(255,90,95,0.15)' }]}>
-                  <Text style={[styles.bannerText, { color: '#FF5A5F' }]}>{t('game.tt_bad_reveal')}</Text>
+                <View style={[styles.banner, { backgroundColor: `${colors.danger}26` }]}>
+                  <Text style={[styles.bannerText, { color: colors.danger }]}>{t('game.tt_bad_reveal')}</Text>
                 </View>
               ) : null}
             </View>
@@ -525,7 +525,7 @@ function RoomChat({
               <Text
                 style={[
                   styles.chatSender,
-                  { color: m.fromMe ? Palette.brand[400] : colors.textSecondary },
+                  { color: m.fromMe ? colors.primary : colors.textSecondary },
                 ]}
                 numberOfLines={1}
               >
@@ -559,7 +559,7 @@ function RoomChat({
           <Ionicons
             name="arrow-up-circle"
             size={30}
-            color={draft.trim() ? Palette.brand[400] : colors.textMuted}
+            color={draft.trim() ? colors.primary : colors.textMuted}
           />
         </Pressable>
       </View>
@@ -641,7 +641,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tileAvatarText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
   tileName: { ...Typography.micro, fontWeight: '600', maxWidth: 64 },
   tileHandle: { ...Typography.micro, fontSize: 10, maxWidth: 64 },
   handleLine: { ...Typography.caption, marginTop: 2 },
@@ -709,7 +708,6 @@ const styles = StyleSheet.create({
   endGame: { alignItems: 'center', marginTop: Spacing.lg },
   linkText: { ...Typography.bodyStrong },
   winnerName: { ...Typography.h1 },
-  winnerSub: { ...Typography.body, color: '#9A9CA8' },
   inlineBtn: {
     borderRadius: Radii.pill,
     paddingHorizontal: Spacing.xl,
