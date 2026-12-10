@@ -235,6 +235,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Grupos
+- Na info de um contacto, "Criar grupo com…" abre a criação de grupo com essa pessoa já escolhida, e "Adicionar a grupos" mostra os grupos onde és admin e de que ela ainda não faz parte. "Grupos em comum" passa a mostrar só os grupos que partilham (#512)
+
 #### Descobrir
 - Descobrir mantém as margens laterais quando o filtro não devolve canais: o título, a busca e os filtros deixam de ficar encostados às bordas e o ecrã vazio alinha como o ecrã com resultados (#474)
 

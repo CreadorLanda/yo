@@ -33,9 +33,14 @@ import {
   addGroupMembers,
   bulkGroupMembers,
   leaveGroup,
+  listGroups,
   removeGroupMember,
   setGroupMemberRole,
+  type GroupDTO,
 } from '@/data/api/groups';
+import { GroupPickerSheet } from '@/components/chat/group-picker-sheet';
+import { groupsInCommon, groupsToAddTo } from '@/data/contact-groups';
+import { showToast } from '@/data/toast-store';
 import { getCurrentUser } from '@/data/auth-store';
 import {
   hasLockCode,
@@ -109,6 +114,18 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
 
   const isGroup = apiChat?.type === 'group';
   const isSelf = !!apiChat?.is_self;
+  const peerId = !isGroup && !isSelf ? apiChat?.peer_user_id ?? null : null;
+  const [myGroups, setMyGroups] = useState<GroupDTO[] | null>(null);
+  const loadMyGroups = async () => {
+    try {
+      setMyGroups(await listGroups());
+    } catch {
+      setMyGroups((cur) => cur ?? []);
+    }
+  };
+  useEffect(() => {
+    if (peerId) void loadMyGroups();
+  }, [peerId]);
   const group = useGroup(isGroup ? id : undefined);
   const allBlocked = useBlocked();
   // Recomputed as the roster or the block list changes — someone can be added
@@ -500,6 +517,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   const isGroupAdmin =
     isGroup && (group?.members ?? []).some((m) => m.id === meId && m.role === 'admin');
   const [addingMembers, setAddingMembers] = useState(false);
+  const [pickingGroup, setPickingGroup] = useState(false);
   const [memberQuery, setMemberQuery] = useState('');
   const [showAllMembers, setShowAllMembers] = useState(false);
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
@@ -693,18 +711,44 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     .filter((m) => m.media?.uri || m.attachment?.kind === 'sticker')
     .slice(-MAX_MEDIA_PREVIEW)
     .reverse();
-  // Groups the caller is actually in, from the same store the list uses.
-  const commonGroups = !isGroup
-    ? chats
-        .filter((c) => c.type === 'group')
-        .slice(0, 3)
-        .map((c) => ({
-          id: c.id,
-          name: c.title ?? 'Group',
-          avatarUri: c.avatar_url ?? '',
-          memberCount: undefined as number | undefined,
+  // The caller's groups with their members and roles, to work out which ones
+  // are shared with this contact and which ones they can be added to (#512).
+  // Plain computations, not hooks: this runs after the early return above.
+  const commonGroups =
+    peerId && myGroups
+      ? groupsInCommon(myGroups, peerId).map((g) => ({
+          id: g.id,
+          name: g.title,
+          avatarUri: g.avatar_url ?? '',
+          memberCount: g.member_count as number | undefined,
         }))
-    : [];
+      : [];
+  const addableGroups = peerId && meId && myGroups ? groupsToAddTo(myGroups, meId, peerId) : [];
+
+  const createGroupWithPeer = () => {
+    if (!peerId || !chat) return;
+    router.push({
+      pathname: '/group/create',
+      params: {
+        withId: peerId,
+        withName: chat.name,
+        withUsername: (apiChat?.peer_username ?? '').replace(/^@/, ''),
+        withAvatar: chat.avatarUri ?? '',
+      },
+    });
+  };
+
+  const addPeerToGroup = (target: GroupDTO, shareHistory: boolean) => {
+    if (!peerId) return;
+    setPickingGroup(false);
+    addGroupMembers(target.id, [peerId], shareHistory)
+      .then(() => {
+        showToast(t('chat_info.added_to_group', { group: target.title }), 'success');
+        void loadMyGroups();
+        void refreshGroup(target.id);
+      })
+      .catch(() => appAlert(t('chat_info.add_members'), t('chat_info.add_to_group_failed')));
+  };
 
   return (
     <SafeAreaView
@@ -1064,17 +1108,20 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           ) : null}
         </Section>
 
-        {/* 1:1 — common groups */}
-        {!isGroup && commonGroups.length > 0 ? (
+        {/* 1:1 — create a group with them, add them to one, groups in common */}
+        {peerId ? (
           <>
             <SectionTitle colors={colors}>
-              {t('chat_info.common_groups_count', { count: commonGroups.length })}
+              {commonGroups.length > 0
+                ? t('chat_info.common_groups_count', { count: commonGroups.length })
+                : t('chat_info.groups_section')}
             </SectionTitle>
             <Section colors={colors}>
               <Row
                 icon="people-circle-outline"
                 label={t('chat_info.create_group_with', { name: chat.name })}
                 colors={colors}
+                onPress={createGroupWithPeer}
               />
               <Divider colors={colors} />
               <Row
@@ -1082,6 +1129,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
                 label={t('chat_info.add_to_groups')}
                 subtitle={t('chat_info.add_to_groups_hint')}
                 colors={colors}
+                onPress={() => setPickingGroup(true)}
               />
               {commonGroups.map((g) => (
                 <View key={g.id}>
@@ -1363,6 +1411,20 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             }}
           />
           <ListPicker visible={showLists} chatId={id} onClose={() => setShowLists(false)} />
+          <GroupPickerSheet
+            visible={pickingGroup}
+            name={chat?.name ?? ''}
+            groups={addableGroups}
+            onClose={() => setPickingGroup(false)}
+            onPick={(target) =>
+              // Same choice as adding members from the group itself: past
+              // messages are shared only if the admin says so, now.
+              appAlert(t('chat_info.share_history_title'), t('chat_info.share_history_body'), [
+                { text: t('chat_info.share_history_no'), onPress: () => addPeerToGroup(target, false) },
+                { text: t('chat_info.share_history_yes'), onPress: () => addPeerToGroup(target, true) },
+              ])
+            }
+          />
           <NoteEditor
             visible={showNote}
             chatId={id}
