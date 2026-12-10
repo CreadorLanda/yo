@@ -24,7 +24,9 @@ import {
   registerNotificationActions,
 } from '@/data/push';
 import { bootstrapAppLock, noteBackgrounded, noteForegrounded } from '@/data/app-lock';
+import * as Linking from 'expo-linking';
 import { bootstrapAuth } from '@/data/auth-store';
+import { profileLinkRoute, profileLinkUsername } from '@/data/profile-link';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
 import { resumeLiveShares } from '@/data/live-location';
@@ -91,6 +93,12 @@ export default function RootLayout() {
           // Through the helper, not router.replace: a cold start from a deep link
           // or a notification already has that screen in the stack.
           enterApp();
+          // A cold start from a shared profile link: enterApp() above would
+          // otherwise swallow it.
+          void Linking.getInitialURL().then((url) => {
+            const name = profileLinkUsername(url);
+            if (mounted && name) router.push(profileLinkRoute(name) as never);
+          }).catch(() => {});
           // Register Expo/FCM token once a session is restored.
           registerPushWithServer().catch(() => {});
           // Generate / publish Signal-style pre-key material for E2EE.
@@ -195,6 +203,7 @@ export default function RootLayout() {
             <Stack.Screen name="channel/settings/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="search" options={{ headerShown: false, presentation: 'modal' }} />
             <Stack.Screen name="profile" options={{ headerShown: false }} />
+            <Stack.Screen name="u/[username]" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />
             <Stack.Screen name="calls" options={{ headerShown: false }} />

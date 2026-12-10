@@ -26,7 +26,7 @@ func servePage(t *testing.T, path string) *httptest.ResponseRecorder {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	email := "ana@example.com"
-	RegisterPublicPage(r, fakeLookup{users: map[string]*User{
+	RegisterPublicPage(r, func(c *gin.Context) {}, fakeLookup{users: map[string]*User{
 		"ana":    {ID: uuid.New(), Username: "ana", DisplayName: "Ana <b>", Bio: "hi", UsernamePublic: true, Email: &email},
 		"hidden": {ID: uuid.New(), Username: "hidden", DisplayName: "Hidden", UsernamePublic: false},
 	}}, PublicPageConfig{PlayStoreURL: "https://play.google.com/store/apps/details?id=app.yo.messenger", AppStoreURL: "javascript:alert(1)"})
@@ -65,5 +65,16 @@ func TestPublicPageNotFound(t *testing.T) {
 		if strings.Contains(w.Body.String(), "Hidden") {
 			t.Errorf("%s leaked a private profile", path)
 		}
+	}
+}
+
+func TestPublicPageRunsTheLimiter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	RegisterPublicPage(r, func(c *gin.Context) { c.AbortWithStatus(http.StatusTooManyRequests) }, fakeLookup{}, PublicPageConfig{})
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/u/ana", nil))
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("code %d", w.Code)
 	}
 }

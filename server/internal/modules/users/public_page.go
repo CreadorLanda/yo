@@ -71,9 +71,9 @@ func safeStoreURL(raw string) template.URL {
 // already exposes to anyone (display name, username, bio) and never a photo,
 // because photo visibility is a per-viewer setting and this viewer is nobody.
 // A missing, malformed or private-username profile is the same clean 404.
-func RegisterPublicPage(r gin.IRoutes, svc profileLookup, cfg PublicPageConfig) {
+func RegisterPublicPage(r gin.IRoutes, limit gin.HandlerFunc, svc profileLookup, cfg PublicPageConfig) {
 	play, store := safeStoreURL(cfg.PlayStoreURL), safeStoreURL(cfg.AppStoreURL)
-	r.GET("/u/:username", func(c *gin.Context) {
+	r.GET("/u/:username", limit, func(c *gin.Context) {
 		c.Header("X-Robots-Tag", "noindex")
 		c.Header("Cache-Control", "no-store")
 		name := strings.ToLower(c.Param("username"))

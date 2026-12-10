@@ -32,8 +32,7 @@ const TARGET_ICONS: Record<Exclude<ShareTarget, 'more'>, keyof typeof Ionicons.g
   whatsapp: 'logo-whatsapp',
   messenger: 'chatbubble-ellipses-outline',
   facebook: 'logo-facebook',
-  instagram: 'logo-instagram',
-  tiktok: 'logo-tiktok',
+  image: 'image-outline',
   copy: 'link-outline',
 };
 
@@ -84,8 +83,8 @@ export function ProfileShareSheet({
         }
       }
       if (spec.mode === 'image') {
-        // Instagram and TikTok take no link from outside: the card goes out as
-        // an image and the link is on the clipboard to paste into the sticker/caption.
+        // The card goes out as an image through the system sheet; the link is
+        // on the clipboard to paste into the caption.
         await Clipboard.setStringAsync(url);
         // Said out loud: otherwise the link is on the clipboard and nobody knows to paste it.
         showToast(t('profile.share_link_on_clipboard'));

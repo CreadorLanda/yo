@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { profileShareUrl, shareSpec, SHARE_TARGETS } from '@/data/profile-share';
+import { profileLinkAction, profileLinkRoute, profileLinkUsername } from '@/data/profile-link';
 import { parseOfficialLink } from '@/data/link-policy';
 
 const URL_ = 'https://zwo.example/u/ana';
@@ -29,13 +30,11 @@ test('every target has a spec; chat and web targets open a composer with the lin
   expect(shareSpec('facebook', URL_, '').openUrl).toBe(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(URL_)}`);
 });
 
-test('Instagram and TikTok get the card image at story width', () => {
-  for (const target of ['instagram', 'tiktok'] as const) {
-    const spec = shareSpec(target, URL_, '');
-    expect(spec.mode).toBe('image');
-    expect(spec.image).toEqual({ width: 1080, height: 1316 });
-    expect(spec.openUrl).toBeNull();
-  }
+test('the image target sends the card at 1080 wide through the system sheet', () => {
+  const spec = shareSpec('image', URL_, '');
+  expect(spec.mode).toBe('image');
+  expect(spec.image).toEqual({ width: 1080, height: 1316 });
+  expect(spec.openUrl).toBeNull();
 });
 
 test('copy sends no image and the system sheet keeps the card', () => {
@@ -54,4 +53,17 @@ test('the shared URL carries only the username, even for odd input', () => {
   const url = profileShareUrl('@Ana Maria?token=1', 'zwo.example')!;
   expect(new URL(url).search).toBe('');
   expect(new URL(url).pathname.startsWith('/u/')).toBe(true);
+});
+
+test('profile links map to a route; other links do not', () => {
+  expect(profileLinkUsername('zwosocial://u/Ana')).toBe('ana');
+  expect(profileLinkUsername('zwosocial://i/abc123')).toBeNull();
+  expect(profileLinkUsername('https://evil.example/u/ana')).toBeNull();
+  expect(profileLinkUsername(null)).toBeNull();
+  expect(profileLinkRoute('ana')).toBe('/u/ana');
+});
+
+test('signed out, a profile link opens onboarding and nothing else', () => {
+  expect(profileLinkAction(false)).toBe('onboarding');
+  expect(profileLinkAction(true)).toBe('lookup');
 });

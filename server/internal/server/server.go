@@ -116,7 +116,8 @@ func New(cfg config.Config) (*Server, error) {
 	users.Register(authed, usersCtl)
 	// Public landing page for shared profile links (#285). Outside /api and
 	// unauthenticated: it is what a link opens when the app is not installed.
-	users.RegisterPublicPage(r, usersSvc, users.PublicPageConfig{
+	// Anonymous and enumerable by username, so limited per IP.
+	users.RegisterPublicPage(r, middleware.IPRateLimit(30, time.Minute), usersSvc, users.PublicPageConfig{
 		PlayStoreURL: cfg.HTTP.PlayStoreURL,
 		AppStoreURL:  cfg.HTTP.AppStoreURL,
 	})
