@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Desenhar com o dedo nas stories: cor e espessura do pincel, desfazer, e o desenho é publicado com a story e visto por quem a abre. Apps antigas mostram a story sem as linhas (#427)
 - Tipo de letra nas stories: clássica, serifada, monoespaçada, condensada e manuscrita, no editor e na story publicada. Usa as fontes do sistema, por isso não há nada a descarregar; apps antigas mostram a letra clássica (#427)
 
+#### Figurinhas
+- Criar uma figurinha a partir de uma imagem da galeria: o + abre o seletor de fotos, uma imagem basta e a figurinha fica na biblioteca sem pacote nem mínimo de três. A app prepara tudo sozinha em WebP 512×512 até 100 KiB, com a imagem inteira dentro do quadrado (sem cortar), transparência preservada e compressão ajustada até caber; também em iPhone, onde antes saía PNG. Se falhar, a mensagem fala de figurinhas e o toque seguinte tenta de novo com a mesma imagem. Importar um pacote `.wastickers` passa a ter o seu próprio botão (#275)
+
 #### Chamadas e notificações
 - Chamadas perdidas mostram um contador por ler no ícone de chamadas; abrir o histórico marca as chamadas perdidas recebidas como vistas. As preferências de chamadas também são respeitadas quando a chamada chega por websocket, e as opções de notificações aguardam a leitura das preferências guardadas antes de aceitar alterações (#215)
 
@@ -149,6 +152,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Conversas
 - O menu de anexos fica só com fotos, câmara, documento, localização, figurinha e sondagem, em duas linhas de três sem células vazias. Saem o envio de áudio de ficheiro, contacto, evento e a folha de jogos de fachada (Xadrez, Dados, Puzzle, Quiz, Bowling, Cartas, que só enviavam um cartão) (#277)
+
+#### Figurinhas
+- O editor de figurinhas do chat já não estica uma imagem que não é quadrada: usa a mesma preparação, que a ajusta ao quadrado sem a deformar (#275)
 
 #### Stories
 - Visualizador de stories mais limpo (#423): o cabeçalho fica numa linha com um menu ⋯ para visibilidade, validade e acções do autor; em baixo, a resposta, o coração e os comentários numa só barra. Tocar no ❤️ reage; segurá-lo abre mais emojis

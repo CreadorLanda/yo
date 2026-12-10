@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Dimensions,
   Modal,
-  Platform,
   Pressable,
   StyleSheet,
   View,
@@ -22,7 +21,6 @@ import ViewShot, { captureRef } from 'react-native-view-shot';
 
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { STICKER_DIMENSION } from '@/data/sticker-format';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -250,23 +248,16 @@ export function MediaEditor({
       }
 
       if (mode === 'sticker') {
-        const ctx = ImageManipulator.manipulate(uri);
-        ctx.resize({ width: STICKER_DIMENSION, height: STICKER_DIMENSION });
-        const rendered = await ctx.renderAsync();
-        // WEBP is Android-only in expo-image-manipulator; PNG elsewhere and
-        // the server keeps it as-is (it validates dimensions, not codec
-        // preference, and a PNG sticker still renders).
-        const webp = Platform.OS === 'android';
-        const saved = await rendered.saveAsync({
-          format: webp ? SaveFormat.WEBP : SaveFormat.PNG,
-          compress: 0.9,
-        });
+        // The edit leaves a PNG at whatever size the canvas had. Fitting it to
+        // the sticker format (512x512 WebP, whole picture, 100 KiB) is
+        // createStickerFromImage's job, the same as for a picture straight
+        // from the gallery. Squeezing it here stretched anything not square.
         onDone({
-          uri: saved.uri,
+          uri,
           type: 'image',
           caption: '',
           edited: true,
-          mime: webp ? 'image/webp' : 'image/png',
+          mime: 'image/png',
           // A sticker is a library item, not a message; limits do not apply.
           viewLimit: null,
         });

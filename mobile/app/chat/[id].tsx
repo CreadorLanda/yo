@@ -81,7 +81,8 @@ import { StateTransition } from '@/components/ui/state-transition';
 import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
-import { noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
+import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
+import { StickerPrepareError } from '@/data/sticker-from-image';
 import { removeSticker, saveSticker } from '@/data/api/stickers';
 import { showToast } from '@/data/toast-store';
 import { MAX_REACTIONS_PER_ITEM, searchEmojiCatalogue } from '@/data/reactions';
@@ -102,7 +103,6 @@ import {
   encodeMediaContent,
   mediaFileURL,
   uploadEncryptedMedia,
-  uploadMedia,
 } from '@/data/api/media';
 import {
   acceptChat,
@@ -2421,17 +2421,11 @@ useEffect(() => {
 
     if (editorMode === 'sticker') {
       try {
-        const ext = res.mime === 'image/webp' ? 'webp' : 'png';
-        const media = await uploadMedia({
-          uri: res.uri,
-          name: `sticker-${Date.now()}.${ext}`,
-          mimeType: res.mime,
-        });
-        await saveSticker({ media_id: media.id });
-        await refreshStickerPacks();
+        await createStickerFromImage(res.uri);
         showToast(t('stickers.saved'));
-      } catch {
-        appAlert(t('stickers.import_failed_title'), t('stickers.import_failed_body'));
+      } catch (err) {
+        const reason = err instanceof StickerPrepareError ? err.reason : 'upload';
+        appAlert(t('stickers.create_failed_title'), t(`stickers.create_failed_${reason}`));
       }
       return;
     }
