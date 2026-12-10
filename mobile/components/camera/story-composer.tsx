@@ -1014,12 +1014,17 @@ const styles = StyleSheet.create({
   topRightCluster: { flexDirection: 'row', gap: Spacing.sm },
   colorRow: {
     flexDirection: 'row',
+    // Undo, three brush sizes and eight colours are about 400 px: on a 360 dp
+    // screen they wrap onto a second line instead of running off the edge.
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    maxWidth: '94%',
     alignSelf: 'center',
     gap: Spacing.sm,
     marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: Radii.pill,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radii.lg,
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   colorDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },

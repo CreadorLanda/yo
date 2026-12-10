@@ -34,8 +34,8 @@ export const STORY_DRAW_COLORS = [
 export const STORY_DRAW_SIZES = [0.008, 0.018, 0.036] as const;
 
 /** What one story may carry. Keeps the caption small enough to send and store. */
-export const MAX_DRAW_STROKES = 60;
-export const MAX_DRAW_POINTS = 4000;
+export const MAX_DRAW_STROKES = 40;
+export const MAX_DRAW_POINTS = 1500;
 
 const DRAW_COLOR = /^#[0-9A-Fa-f]{6}$/;
 const MIN_WIDTH = 0.002;
@@ -122,7 +122,10 @@ export function withDrawing(caption: string, strokes: readonly StoryStroke[]): s
     if (next && canAddStroke(clean, next)) clean.push(next);
   }
   if (clean.length === 0) return caption;
-  const draw = clean.map((s) => ({ c: s.color, w: s.width, p: s.points }));
+  // Points travel as one flat list of thousandths (x0,y0,x1,y1,...): about 8
+  // characters a point instead of 14 for [x,y] pairs, and the caption goes out
+  // with every feed fetch. At the caps below a full drawing is ~12 KB.
+  const draw = clean.map((s) => ({ c: s.color, w: s.width, p: s.points.flatMap(([x, y]) => [Math.round(x * 1000), Math.round(y * 1000)]) }));
   const raw = caption.trim();
   if (!raw.startsWith('{')) return JSON.stringify({ v: 1, text: raw, draw });
   try {
@@ -150,10 +153,10 @@ export function readDrawing(caption: string): StoryStroke[] {
     const { c, w, p } = item as { c?: unknown; w?: unknown; p?: unknown };
     if (typeof c !== 'string' || typeof w !== 'number' || !Array.isArray(p)) continue;
     const points: [number, number][] = [];
-    for (const pt of p) {
-      if (Array.isArray(pt) && typeof pt[0] === 'number' && typeof pt[1] === 'number') {
-        points.push([pt[0], pt[1]]);
-      }
+    for (let i = 0; i + 1 < p.length; i += 2) {
+      const x = p[i];
+      const y = p[i + 1];
+      if (typeof x === 'number' && typeof y === 'number') points.push([x / 1000, y / 1000]);
     }
     const stroke = cleanStroke({ color: c, width: w, points });
     if (stroke && drawingPointCount(strokes) + stroke.points.length <= MAX_DRAW_POINTS) {

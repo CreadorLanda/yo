@@ -127,3 +127,27 @@ test('a full drawing says so before a new line is started', () => {
   for (let i = 0; i < MAX_DRAW_STROKES; i += 1) strokes = addStroke(strokes, line('#FF3B30', 3));
   expect(drawingIsFull(strokes)).toBe(true);
 });
+
+test('a full drawing is small enough to ride in every feed fetch (#427)', () => {
+  let strokes: StoryStroke[] = [];
+  for (let s = 0; s < MAX_DRAW_STROKES; s += 1) {
+    const points: [number, number][] = Array.from({ length: Math.floor(MAX_DRAW_POINTS / MAX_DRAW_STROKES) }, (_, i) => [
+      0.123 + (i % 7) * 0.111,
+      0.456 + (i % 5) * 0.077,
+    ]);
+    strokes = addStroke(strokes, { color: '#FF3B30', width: 0.018, points });
+  }
+  const caption = withDrawing('', strokes);
+  expect(readDrawing(caption).length).toBeGreaterThan(0);
+  expect(caption.length).toBeLessThan(20_000);
+});
+
+test('points are carried as one flat list of thousandths', () => {
+  const caption = withDrawing('', [{ color: '#FF3B30', width: 0.018, points: [[0.1234, 0.5], [0.9, 0.001]] }]);
+  expect(JSON.parse(caption).draw[0].p).toEqual([123, 500, 900, 1]);
+});
+
+test('an odd trailing number is ignored, not read as half a point', () => {
+  const back = readDrawing(JSON.stringify({ draw: [{ c: '#FF3B30', w: 0.02, p: [100, 200, 300] }] }));
+  expect(back[0].points).toEqual([[0.1, 0.2]]);
+});
