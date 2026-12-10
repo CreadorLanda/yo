@@ -1,5 +1,5 @@
 import { DarkTheme, DefaultTheme, ThemeProvider, type Theme } from '@react-navigation/native';
-import { Stack, router } from 'expo-router';
+import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
@@ -28,6 +28,7 @@ import { bootstrapAuth } from '@/data/auth-store';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
 import { resumeLiveShares } from '@/data/live-location';
+import { enterApp, leaveToOnboarding } from '@/data/navigation';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
 import { bootstrapThemes } from '@/data/theme-store';
@@ -87,7 +88,9 @@ export default function RootLayout() {
       .then(([user]) => {
         if (!mounted) return;
         if (user) {
-          router.replace('/(tabs)');
+          // Through the helper, not router.replace: a cold start from a deep link
+          // or a notification already has that screen in the stack.
+          enterApp();
           // Register Expo/FCM token once a session is restored.
           registerPushWithServer().catch(() => {});
           // Generate / publish Signal-style pre-key material for E2EE.
@@ -103,15 +106,17 @@ export default function RootLayout() {
           // relying on the anchor to resolve "/". A standalone build opens
           // with no deep link, and an unresolved root renders nothing —
           // which, under the splash backstop, is an indistinguishable
-          // blank screen.
-          router.replace('/onboarding');
+          // blank screen. Through the helper: a cold start from a link leaves
+          // [(tabs), link] in the stack, and back from onboarding must not reach
+          // the chat list without a session.
+          leaveToOnboarding();
         }
       })
       .catch(() => {
         // A rejected bootstrap (unreadable keychain, for instance) must not
         // strand the app: without this the backstop below never lifts and
         // the user stares at a blank screen forever. Treat it as signed out.
-        if (mounted) router.replace('/onboarding');
+        if (mounted) leaveToOnboarding();
       })
       .finally(() => {
         if (mounted) setBooted(true);
