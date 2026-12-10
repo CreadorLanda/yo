@@ -42,7 +42,7 @@ import {
   type StoryTextBg,
 } from '@/components/story/story-text';
 import { Text, TextInput } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
@@ -494,7 +494,7 @@ export function StoryComposer({
               accessibilityRole="button"
               accessibilityLabel={t('stories.draw_undo')}
               style={[styles.textBgToggle, strokes.length === 0 && { opacity: 0.35 }]}>
-              <Ionicons name="arrow-undo" size={16} color="#FFF" />
+              <Ionicons name="arrow-undo" size={16} color={CameraColors.onStage} />
             </Pressable>
             {STORY_DRAW_SIZES.map((w) => (
               <Pressable
@@ -1023,7 +1023,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.35)',
   },
   colorDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
-  brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: 'rgba(255,255,255,0.4)' },
+  brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
   colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
   sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
   editChrome: { flex: 1 },
