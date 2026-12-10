@@ -229,6 +229,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Stories
 - O editor de stories já não mostra o botão Desenhar enquanto o desenho não existe: abria sem permitir desenhar (#427)
 
+#### Stories
+- O teclado já não tapa o botão de avançar ao escrever uma story de texto: a barra de partilha sobe com o teclado (#425)
 
 #### Conversas
 - A primeira nota de voz já funciona num só gesto: o toque que pede o microfone passa a gravar em modo bloqueado, com enviar e cancelar à mão, em vez de só mostrar o pedido (#301)

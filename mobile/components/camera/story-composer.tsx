@@ -14,7 +14,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DrawingCanvas } from '@/components/story/story-drawing';
@@ -612,6 +612,13 @@ export function StoryComposer({
 
       {/* WhatsApp-style share bar: a summary of who sees it, and next. The
           choices themselves are on the share step. */}
+      {/* Rides up with the keyboard, so Next stays tappable while the words
+          are being written. The home-indicator padding is not needed above
+          the keyboard, so the bar sits back down by that much. */}
+      <KeyboardStickyView
+        style={styles.shareBarDock}
+        offset={{ closed: 0, opened: Math.max(insets.bottom, 14) - 14 }}
+      >
       <View
         style={[styles.shareBar, { paddingBottom: Math.max(insets.bottom, 14) }]}
         onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
@@ -646,6 +653,7 @@ export function StoryComposer({
           <Ionicons name="arrow-forward" size={22} color={colors.onPrimary} />
         </Pressable>
       </View>
+      </KeyboardStickyView>
 
       {stickers.map((st) => (
         <DraftStickerView
@@ -990,11 +998,8 @@ function DraggableStoryElement({
 // ── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
+  shareBarDock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   shareBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
