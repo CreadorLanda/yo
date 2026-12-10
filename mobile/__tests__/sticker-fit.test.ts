@@ -65,3 +65,23 @@ test('an encoder that fails or returns nothing is skipped, not trusted', () => {
   const out = fitUnderLimit((q) => (q > 50 ? null : new Uint8Array(0)));
   expect(out.bytes).toBeNull();
 });
+
+import { MAX_SOURCE_SIDE, shrinkTarget } from '@/data/sticker-fit';
+
+test('a big photo is shrunk to the longest side, keeping its ratio (#275)', () => {
+  expect(shrinkTarget(4032, 3024)).toEqual({ width: 1024, height: 768 });
+  expect(shrinkTarget(3024, 4032)).toEqual({ width: 768, height: 1024 });
+});
+
+test('a picture already small enough is left alone, and one with no size is too', () => {
+  expect(shrinkTarget(MAX_SOURCE_SIDE, 300)).toBeNull();
+  expect(shrinkTarget(640, 480)).toBeNull();
+  expect(shrinkTarget(0, 0)).toBeNull();
+  expect(shrinkTarget(Number.NaN, 100)).toBeNull();
+});
+
+test('shrinking never drops a side below one pixel', () => {
+  const out = shrinkTarget(100000, 1)!;
+  expect(out.width).toBe(1024);
+  expect(out.height).toBe(1);
+});

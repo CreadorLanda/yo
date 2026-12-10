@@ -2,7 +2,7 @@ import { ImageFormat, Skia } from '@shopify/react-native-skia';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
 import { readFileBytes, writeTempFile } from './file-bytes';
-import { containRect, fitUnderLimit } from './sticker-fit';
+import { containRect, fitUnderLimit, shrinkTarget } from './sticker-fit';
 import { STICKER_DIMENSION, validateSticker } from './sticker-format';
 
 /**
@@ -25,24 +25,38 @@ export class StickerPrepareError extends Error {
 
 export type PreparedSticker = { uri: string; bytes: Uint8Array; mime: 'image/webp' };
 
-/** Decode, falling back to a PNG re-encode for formats Skia does not read (HEIC on Android). */
-async function decode(uri: string) {
-  const first = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(await readFileBytes(uri)));
-  if (first) return first;
+/**
+ * Decode through the image manipulator first, always. It reads the formats the
+ * gallery hands over (HEIC included), applies the EXIF orientation, so a
+ * portrait photo is not drawn on its side, and brings a big picture down
+ * before Skia decodes it, so a 12 MP photo is never held in memory whole. The
+ * result is a PNG, which keeps transparency.
+ *
+ * `size` is the picture's own size when the caller knows it (the picker
+ * reports it); without it nothing is shrunk, which is right for what the
+ * editor produces, already screen-sized.
+ */
+async function decode(uri: string, size?: { width: number; height: number }) {
   try {
     const ctx = ImageManipulator.manipulate(uri);
+    const target = size ? shrinkTarget(size.width, size.height) : null;
+    if (target) ctx.resize(target);
     const rendered = await ctx.renderAsync();
     const saved = await rendered.saveAsync({ format: SaveFormat.PNG });
     return Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(await readFileBytes(saved.uri)));
   } catch {
-    return null;
+    // The manipulator could not open it. Skia may still read the original.
+    return Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(await readFileBytes(uri)));
   }
 }
 
-export async function prepareStickerFromImage(uri: string): Promise<PreparedSticker> {
+export async function prepareStickerFromImage(
+  uri: string,
+  size?: { width: number; height: number },
+): Promise<PreparedSticker> {
   let image: ReturnType<typeof Skia.Image.MakeImageFromEncoded> = null;
   try {
-    image = await decode(uri);
+    image = await decode(uri, size);
   } catch {
     image = null;
   }

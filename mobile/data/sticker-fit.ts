@@ -23,6 +23,26 @@ export function containRect(srcWidth: number, srcHeight: number, size = STICKER_
   return { x: Math.round((size - width) / 2), y: Math.round((size - height) / 2), width, height };
 }
 
+/** Longest side a source picture is brought down to before it is decoded. */
+export const MAX_SOURCE_SIDE = 1024;
+
+/**
+ * The size to shrink a big picture to before decoding it, or null when it is
+ * small enough already. A 12 MP photo is tens of megabytes as pixels; the
+ * sticker is 512 px, so twice that is plenty to draw from. Only ever shrinks.
+ */
+export function shrinkTarget(
+  width: number,
+  height: number,
+  maxSide = MAX_SOURCE_SIDE,
+): { width: number; height: number } | null {
+  if (!(width > 0) || !(height > 0)) return null;
+  const longest = Math.max(width, height);
+  if (longest <= maxSide) return null;
+  const scale = maxSide / longest;
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
 /** Encoder qualities to try, best first. The first that fits wins. */
 export const QUALITY_STEPS = [90, 80, 70, 60, 50, 40, 30, 20, 10] as const;
 

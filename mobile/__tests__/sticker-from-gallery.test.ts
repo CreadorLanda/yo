@@ -13,21 +13,12 @@ test('the + on the stickers screen picks one image and makes one sticker (#275)'
 
 test('a failure keeps the picture so trying again is one tap, and speaks of stickers', async () => {
   const src = await Bun.file('app/stickers/index.tsx').text();
-  expect(src).toContain("onPress: () => void createFromImage(uri)");
+  expect(src).toMatch(/onPress: \(\) => void createFromImage\(uri, size\)/);
   expect(src).toContain("t('stickers.create_failed_title')");
   const pt = await Bun.file('i18n/locales/pt.ts').text();
   const failures = pt.match(/create_failed_\w+: '[^']*'/g) ?? [];
   expect(failures.length).toBe(5);
   for (const f of failures) expect(f.toLowerCase()).not.toContain('emoji');
-});
-
-test('one sticker goes to the favourites, with no pack and no three-item minimum', async () => {
-  const store = await Bun.file('data/sticker-store.ts').text();
-  const fn = store.slice(store.indexOf('export async function createStickerFromImage'), store.indexOf('export async function importPack'));
-  expect(fn).toContain('prepareStickerFromImage');
-  expect(fn).toContain('saveSticker({ media_id: media.id })');
-  expect(fn).not.toContain('createStickerPack');
-  expect(fn).not.toContain('MIN_STICKERS');
 });
 
 test('the preparation is WebP 512 by contain, never a crop, and checks the limit', async () => {

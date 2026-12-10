@@ -86,15 +86,15 @@ export default function StickersScreen() {
 
   // One picture from the gallery, one sticker. The picture stays in hand when
   // it fails, so trying again is a tap and not another trip to the gallery.
-  const createFromImage = async (uri: string) => {
+  const createFromImage = async (uri: string, size?: { width: number; height: number }) => {
     setBusy(true);
     try {
-      await createStickerFromImage(uri);
+      await createStickerFromImage(uri, size);
       showToast(t('stickers.saved'));
     } catch (err) {
       const reason = err instanceof StickerPrepareError ? err.reason : 'upload';
       appAlert(t('stickers.create_failed_title'), t(`stickers.create_failed_${reason}`), [
-        { text: t('stickers.create_retry'), onPress: () => void createFromImage(uri) },
+        { text: t('stickers.create_retry'), onPress: () => void createFromImage(uri, size) },
         { text: t('common.cancel'), style: 'cancel' },
       ]);
     } finally {
@@ -110,7 +110,7 @@ export default function StickersScreen() {
     });
     const asset = res.assets?.[0];
     if (res.canceled || !asset) return;
-    await createFromImage(asset.uri);
+    await createFromImage(asset.uri, { width: asset.width, height: asset.height });
   };
 
   const pickCustomEmoji = async () => {

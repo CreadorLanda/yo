@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import { uploadMedia } from './api/media';
 import { getCurrentUser } from './auth-store';
+import { createSticker } from './sticker-create';
 import { prepareStickerFromImage } from './sticker-from-image';
 import {
   createStickerPack,
@@ -102,11 +103,20 @@ export function noteStickerUsed(sticker: StickerDTO): void {
  * pack does not apply. Throws StickerPrepareError for a picture that cannot
  * be turned into a sticker; any other error is the upload or the save.
  */
-export async function createStickerFromImage(uri: string): Promise<void> {
-  const prepared = await prepareStickerFromImage(uri);
-  const media = await uploadMedia({ uri: prepared.uri, name: `sticker-${Date.now()}.webp`, mimeType: prepared.mime });
-  await saveSticker({ media_id: media.id });
-  await refreshStickerPacks();
+export async function createStickerFromImage(
+  uri: string,
+  size?: { width: number; height: number },
+): Promise<void> {
+  await createSticker(
+    {
+      prepare: prepareStickerFromImage,
+      upload: uploadMedia,
+      save: (media_id) => saveSticker({ media_id }),
+      refresh: refreshStickerPacks,
+    },
+    uri,
+    size,
+  );
 }
 
 export async function importPack(body: CreatePackBody): Promise<StickerPackDTO> {
