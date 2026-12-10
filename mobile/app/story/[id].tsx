@@ -76,7 +76,7 @@ import type { Story, StoryComment } from '@/data/mock';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { nextVisibleCommentCount, visibleCommentBatch } from '@/data/story-comment-pagination';
 import { StoryDrawing } from '@/components/story/story-drawing';
-import { parseStoryCaption } from '@/data/story-composition';
+import { parseStoryCaption, storyPositionTranslation } from '@/data/story-composition';
 import { toggleReaction } from '@/data/story-reactions';
 import {
   bootstrapStories,
@@ -766,6 +766,12 @@ export default function StoryViewerScreen() {
     !story.coverUri;
   const isAudio = story.kind === 'audio';
   const interactive = story.composition ?? parseStoryCaption(story.kind, story.caption);
+  const safeAreaCanvasOffset = insets.top + Spacing.sm;
+  const captionTranslation = storyPositionTranslation(
+    interactive.textPosition ?? { x: 0.5, y: 0.5 },
+    STORY_WIDTH,
+    STORY_HEIGHT,
+  );
   // Every @handle in the caption. On a story anyone can be named; the server
   // decides who is told, so there is no list of known people to check.
   const captionMentions = Array.from(
@@ -930,7 +936,10 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={story.id}
             entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
-            style={styles.storyBody}
+            // Text positions are normalized against the full window, like in
+            // the composer. Counter ScreenSafeArea's top padding so both
+            // screens share the same origin.
+            style={[styles.storyBody, { top: -safeAreaCanvasOffset }]}
             pointerEvents="box-none"
           >
             {interactive.drawing ? <StoryDrawing strokes={interactive.drawing} /> : null}
@@ -950,7 +959,15 @@ export default function StoryViewerScreen() {
               // can be tapped; any other lets taps through to the zones.
               <View
                 pointerEvents={captionMentions.length ? 'auto' : 'none'}
-                style={storyTextBoxStyle(interactive.textColor, interactive.textBg)}>
+                style={[storyTextBoxStyle(interactive.textColor, interactive.textBg), {
+                  transform: [
+                    { translateX: captionTranslation.x },
+                    { translateY: captionTranslation.y },
+                    { rotate: `${interactive.textRotation ?? 0}deg` },
+                    { scale: interactive.textScale ?? 1 },
+                  ],
+                }]}
+              >
                 <MentionText
                   text={story.caption}
                   usernames={captionMentions}
@@ -981,7 +998,7 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={`stickers-${story.id}`}
             entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
-            style={StyleSheet.absoluteFill}
+            style={[StyleSheet.absoluteFill, { top: -safeAreaCanvasOffset }]}
             pointerEvents="box-none"
           >
             {interactive.stickers.map((sticker, index) => (
@@ -998,6 +1015,8 @@ export default function StoryViewerScreen() {
                       transform: [
                         { translateX: ((sticker.position?.x ?? 0.5) - 0.5) * STORY_WIDTH },
                         { translateY: ((sticker.position?.y ?? 0.42) - 0.5) * STORY_HEIGHT },
+                        { rotate: `${sticker.rotation ?? 0}deg` },
+                        { scale: sticker.scale ?? 1 },
                       ],
                     },
                   ]}

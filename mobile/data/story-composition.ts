@@ -2,6 +2,41 @@ import { readDrawing, type StoryStroke } from '@/data/story-drawing';
 import { DEFAULT_STORY_TEXT_FONT, isStoryTextFont, type StoryTextFont } from '@/data/story-text-font';
 
 export type StoryPosition = { x: number; y: number };
+export type StoryTransform = { scale: number; rotation: number };
+export const DEFAULT_STORY_TRANSFORM: StoryTransform = { scale: 1, rotation: 0 };
+/** Absolute storage floor; the gesture floor is higher unless the canvas fit requires less. */
+export const MIN_PERSISTED_STORY_SCALE = Number.MIN_VALUE;
+
+/** Keep rotations continuous through a full turn while storing a compact degree value. */
+export function normalizeStoryRotation(rotation: number): number {
+  'worklet';
+  if (!Number.isFinite(rotation)) return 0;
+  const wrapped = ((rotation + 180) % 360 + 360) % 360 - 180;
+  return wrapped === -180 ? 180 : wrapped;
+}
+
+export function clampStoryTransform(value: Partial<StoryTransform> = {}): StoryTransform {
+  'worklet';
+  const scale = Number.isFinite(value.scale) ? value.scale! : 1;
+  const rotation = Number.isFinite(value.rotation) ? value.rotation! : 0;
+  return { scale: Math.min(2.5, Math.max(MIN_PERSISTED_STORY_SCALE, scale)), rotation: normalizeStoryRotation(rotation) };
+}
+export function storyRotationToRadians(rotationDegrees: number): number {
+  'worklet';
+  return normalizeStoryRotation(rotationDegrees) * Math.PI / 180;
+}
+export function gestureRotationToDegrees(rotationRadians: number): number {
+  'worklet';
+  return normalizeStoryRotation(rotationRadians * 180 / Math.PI);
+}
+
+/** Translation from the centre of the full story window to a normalized position. */
+export function storyPositionTranslation(position: StoryPosition, width: number, height: number) {
+  return {
+    x: (position.x - 0.5) * width,
+    y: (position.y - 0.5) * height,
+  };
+}
 
 /**
  * `answer` is one answer to a question, shared by the question's author on a
@@ -22,6 +57,8 @@ export type StorySticker = {
   /** For an answer sticker: the answer. `question` holds what it answers. */
   answer?: string;
   position?: StoryPosition;
+  scale?: number;
+  rotation?: number;
 };
 
 /** The server refuses more (MaxStickers). */
@@ -44,6 +81,9 @@ export type ParsedStoryCaption = {
   textFont?: StoryTextFont;
   /** The finger drawing over the picture; absent when there is none. */
   drawing?: StoryStroke[];
+  textPosition?: StoryPosition;
+  textScale?: number;
+  textRotation?: number;
 };
 
 /** Keep interactive elements inside the story's safe canvas. */
@@ -131,6 +171,7 @@ export function buildStickersCaption(text: string, stickers: readonly StoryStick
       ...(s.type === 'mention' ? { username: (s.username ?? '').trim().replace(/^@/, '') } : {}),
       ...(s.type === 'answer' ? { answer: (s.answer ?? '').trim() } : {}),
       position: clampStoryPosition(s.position ?? { x: 0.5, y: 0.4 }),
+      ...clampStoryTransform(s),
     })),
     ...(primary
       ? {
@@ -173,6 +214,18 @@ export function withTextStyle(
   }
 }
 
+export function withTextTransform(caption: string, transform: StoryTransform, position: StoryPosition): string {
+  const { scale, rotation } = clampStoryTransform(transform);
+  const safePosition = clampStoryPosition(position);
+  if (scale === 1 && rotation === 0 && safePosition.x === 0.5 && safePosition.y === 0.5) return caption;
+  const raw = caption.trim();
+  if (!raw) return caption;
+  try {
+    const value = raw.startsWith('{') ? JSON.parse(raw) as Record<string, unknown> : { v: 1, text: raw };
+    return JSON.stringify({ ...value, text_position: safePosition, text_scale: scale, text_rotation: rotation });
+  } catch { return caption; }
+}
+
 function readPosition(p: { x?: unknown; y?: unknown } | undefined): StoryPosition | undefined {
   return typeof p?.x === 'number' && typeof p?.y === 'number'
     ? clampStoryPosition({ x: p.x, y: p.y })
@@ -188,6 +241,9 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
     textBg: readTextBg(caption),
     textFont: readTextFont(caption),
     ...(strokes.length > 0 ? { drawing: strokes } : {}),
+    ...(readTextPosition(caption) ? { textPosition: readTextPosition(caption) } : {}),
+    ...(readTextTransform(caption, 'text_scale') === undefined ? {} : { textScale: readTextTransform(caption, 'text_scale') }),
+    ...(readTextTransform(caption, 'text_rotation') === undefined ? {} : { textRotation: readTextTransform(caption, 'text_rotation') }),
   };
   if (parsed.stickers) return parsed as ParsedStoryCaption;
   // One sticker, the way stories were written before the list.
@@ -199,6 +255,24 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
   }
   if (parsed.mention) stickers.push({ type: 'mention', username: parsed.mention, position: parsed.position });
   return { ...parsed, stickers };
+}
+
+function readTextPosition(caption: string): StoryPosition | undefined {
+  const raw = (caption || '').trim();
+  if (!raw.startsWith('{')) return undefined;
+  try {
+    const p = (JSON.parse(raw) as { text_position?: { x?: unknown; y?: unknown } }).text_position;
+    return typeof p?.x === 'number' && typeof p?.y === 'number' ? clampStoryPosition({ x: p.x, y: p.y }) : undefined;
+  } catch { return undefined; }
+}
+function readTextTransform(caption: string, field: 'text_scale' | 'text_rotation'): number | undefined {
+  const raw = (caption || '').trim();
+  if (!raw.startsWith('{')) return undefined;
+  try {
+    const value = JSON.parse(raw) as Record<string, unknown>;
+    if (typeof value[field] !== 'number') return undefined;
+    return clampStoryTransform(field === 'text_scale' ? { scale: value[field] as number } : { rotation: value[field] as number })[field === 'text_scale' ? 'scale' : 'rotation'];
+  } catch { return undefined; }
 }
 
 function readTextBg(caption: string): 'solid' | 'soft' | undefined {
@@ -274,6 +348,7 @@ function parseCaptionFields(
           username: typeof item.username === 'string' ? item.username.replace(/^@/, '') : undefined,
           answer: typeof item.answer === 'string' ? item.answer : undefined,
           position: readPosition(item.position as { x?: unknown; y?: unknown } | undefined),
+          ...clampStoryTransform({ scale: item.scale as number, rotation: item.rotation as number }),
         });
       }
       const text = typeof value.text === 'string' ? value.text : '';
