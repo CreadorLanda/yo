@@ -3,20 +3,23 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { createChat } from '@/data/api/messages';
-import { userByUsername } from '@/data/api/users';
+import { userByUsername, type PublicUser } from '@/data/api/users';
 import { getCurrentUser } from '@/data/auth-store';
 import { profileLinkAction } from '@/data/profile-link';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
-/** Target of a shared profile link (`zwosocial://u/<username>`): opens the chat with that person. */
+/** Target of a shared profile link (`zwosocial://u/<username>`): shows that person, and a Message button opens the chat. */
 export default function ProfileLinkScreen() {
   const { colors } = useTheme();
   const { username } = useLocalSearchParams<{ username: string }>();
-  const [state, setState] = useState<'loading' | 'missing'>('loading');
+  const [state, setState] = useState<'loading' | 'missing' | 'found'>('loading');
+  const [user, setUser] = useState<PublicUser | null>(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -26,14 +29,16 @@ export default function ProfileLinkScreen() {
     }
     (async () => {
       try {
-        const user = await userByUsername(String(username ?? ''));
+        const found = await userByUsername(String(username ?? ''));
         const me = getCurrentUser();
-        if (me && user.id === me.id) {
+        if (me && found.id === me.id) {
           if (alive) router.replace('/profile');
           return;
         }
-        const { chat_id } = await createChat(user.id);
-        if (alive) router.replace(`/chat/${chat_id}`);
+        if (alive) {
+          setUser(found);
+          setState('found');
+        }
       } catch {
         if (alive) setState('missing');
       }
@@ -43,10 +48,39 @@ export default function ProfileLinkScreen() {
     };
   }, [username]);
 
+  // A chat is created only on this tap, never just by opening a link.
+  const message = async () => {
+    if (!user || busy) return;
+    setBusy(true);
+    try {
+      const { chat_id } = await createChat(user.id);
+      router.replace(`/chat/${chat_id}`);
+    } catch {
+      setState('missing');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <View style={styles.center}>
-        {state === 'loading' ? (
+        {state === 'found' && user ? (
+          <>
+            <Avatar uri={user.avatar_uri} id={user.id} username={user.username} size={96} />
+            <Text style={[styles.title, { color: colors.text }]}>{user.display_name}</Text>
+            <Text style={{ color: colors.primary }}>@{user.username}</Text>
+            {user.bio ? <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{user.bio}</Text> : null}
+            <Pressable
+              onPress={message}
+              disabled={busy}
+              accessibilityRole="button"
+              style={[styles.button, { backgroundColor: colors.primary }, busy && { opacity: 0.7 }]}
+            >
+              <Text style={[styles.buttonLabel, { color: colors.onPrimary }]}>{t('profile.link_message')}</Text>
+            </Pressable>
+          </>
+        ) : state === 'loading' ? (
           <ActivityIndicator color={colors.primary} accessibilityLabel={t('profile.link_loading')} />
         ) : (
           <>

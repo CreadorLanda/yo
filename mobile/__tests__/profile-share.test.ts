@@ -66,4 +66,5 @@ test('profile links map to a route; other links do not', () => {
 test('signed out, a profile link opens onboarding and nothing else', () => {
   expect(profileLinkAction(false)).toBe('onboarding');
   expect(profileLinkAction(true)).toBe('lookup');
+  // 'lookup' only loads the profile preview; no chat exists until Message is tapped.
 });

@@ -1732,6 +1732,7 @@ export default {
     share_target_copy: 'Copiar ligação',
     link_loading: 'A abrir o perfil…',
     link_not_found: 'Este perfil não existe ou não é público.',
+    link_message: 'Mensagem',
     link_back: 'Voltar',
     share_card_title: 'O teu cartão de perfil',
     share_card_action: 'Partilhar cartão de perfil',

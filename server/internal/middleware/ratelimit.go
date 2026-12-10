@@ -22,6 +22,10 @@ type ipWindow struct {
 	count int
 }
 
+// maxTrackedIPs bounds the map: past it, expired entries are swept and, if
+// the table is still full, new addresses are refused rather than stored.
+const maxTrackedIPs = 10000
+
 func ipRateLimit(max int, window time.Duration, now func() time.Time) gin.HandlerFunc {
 	var mu sync.Mutex
 	seen := map[string]*ipWindow{}
@@ -29,7 +33,7 @@ func ipRateLimit(max int, window time.Duration, now func() time.Time) gin.Handle
 		t := now()
 		ip := c.ClientIP()
 		mu.Lock()
-		if len(seen) > 10000 {
+		if len(seen) >= maxTrackedIPs {
 			for k, w := range seen {
 				if t.Sub(w.start) >= window {
 					delete(seen, k)
@@ -37,6 +41,12 @@ func ipRateLimit(max int, window time.Duration, now func() time.Time) gin.Handle
 			}
 		}
 		w := seen[ip]
+		if w == nil && len(seen) >= maxTrackedIPs {
+			mu.Unlock()
+			c.Header("Retry-After", strconv.Itoa(int(window.Seconds())))
+			c.AbortWithStatus(http.StatusTooManyRequests)
+			return
+		}
 		if w == nil || t.Sub(w.start) >= window {
 			w = &ipWindow{start: t}
 			seen[ip] = w

@@ -18,6 +18,8 @@ sudo chown -R socialize:socialize /opt/yo
 # 2. Drop the API binary + .env
 sudo install -o socialize -g socialize -m 755 bin/api /opt/yo/bin/api
 sudo install -o socialize -g socialize -m 600 .env   /opt/yo/.env
+# Caddy runs on this host and talks to the API over loopback: set TRUSTED_PROXIES=127.0.0.1,::1 in .env,
+# otherwise per-IP rate limits see every visitor as the proxy.
 
 # 3. Systemd
 sudo cp deploy/vps/yo-api.service /etc/systemd/system/

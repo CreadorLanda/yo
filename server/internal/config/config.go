@@ -91,8 +91,13 @@ type HTTPConfig struct {
 	CORSOrigins []string
 	// PlayStoreURL and AppStoreURL are the store pages the public profile
 	// page (/u/:username) links to. Empty hides the button.
-	PlayStoreURL string
-	AppStoreURL  string
+	// TrustedProxies are the addresses/CIDRs whose X-Forwarded-For is believed
+	// (TRUSTED_PROXIES, comma separated). Empty trusts none: the client IP is
+	// the socket peer and a forged header is ignored. Behind Caddy on the same
+	// host set 127.0.0.1,::1.
+	TrustedProxies []string
+	PlayStoreURL   string
+	AppStoreURL    string
 }
 
 type PostgresConfig struct {
@@ -135,10 +140,11 @@ func Load() (Config, error) {
 		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
 		Bots:     BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		HTTP: HTTPConfig{
-			Addr:         getenv("HTTP_ADDR", ":8080"),
-			CORSOrigins:  splitList(os.Getenv("CORS_ALLOWED_ORIGINS")),
-			PlayStoreURL: os.Getenv("PLAY_STORE_URL"),
-			AppStoreURL:  os.Getenv("APP_STORE_URL"),
+			Addr:           getenv("HTTP_ADDR", ":8080"),
+			CORSOrigins:    splitList(os.Getenv("CORS_ALLOWED_ORIGINS")),
+			TrustedProxies: splitList(os.Getenv("TRUSTED_PROXIES")),
+			PlayStoreURL:   os.Getenv("PLAY_STORE_URL"),
+			AppStoreURL:    os.Getenv("APP_STORE_URL"),
 		},
 		Postgres: PostgresConfig{
 			URL: os.Getenv("POSTGRES_URL"),

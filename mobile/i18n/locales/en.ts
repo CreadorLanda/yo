@@ -1732,6 +1732,7 @@ export default {
     share_target_copy: 'Copy link',
     link_loading: 'Opening profile…',
     link_not_found: 'This profile does not exist or is not public.',
+    link_message: 'Message',
     link_back: 'Back',
     share_card_title: 'Your profile card',
     share_card_action: 'Share profile card',

@@ -79,6 +79,12 @@ func New(cfg config.Config) (*Server, error) {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
+	// Gin trusts every proxy unless told otherwise, which lets any client pick
+	// its own IP with X-Forwarded-For. Trust only what the deployment names.
+	if err := r.SetTrustedProxies(cfg.HTTP.TrustedProxies); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("trusted proxies: %w", err)
+	}
 	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.CORS(cfg.HTTP.CORSOrigins))
 
 	api := r.Group("/api")
