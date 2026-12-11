@@ -23,6 +23,32 @@ export type LinkPreview = {
   image?: string;
 };
 
+/**
+ * The story a private reply answers (#522).
+ *
+ * Travels inside the encrypted body like the link card, so the server never
+ * learns which story someone answered. Only ids: the thumbnail is fetched
+ * through the media cache, and stops showing once the story has gone.
+ */
+export type StoryReplyRef = {
+  id: string;
+  kind: 'image' | 'video' | 'text' | 'other';
+  /** Media id of the story's picture or video, when it has one. */
+  media?: string;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A story reference as it may be shown; anything malformed is dropped. */
+export function sanitizeStoryRef(raw: unknown): StoryReplyRef | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.id !== 'string' || !UUID.test(r.id)) return null;
+  const kind = r.kind === 'image' || r.kind === 'video' || r.kind === 'text' ? r.kind : 'other';
+  const media = typeof r.media === 'string' && UUID.test(r.media) ? r.media : undefined;
+  return media ? { id: r.id, kind, media } : { id: r.id, kind };
+}
+
 /** Marks a text body that carries a preview. Plain text stays plain text. */
 const BODY_TAG = 'zl1';
 
@@ -39,22 +65,30 @@ const DATA_IMAGE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
  * the text itself, exactly as before, so a message without a link reads the
  * same on every version of the app.
  */
-export function encodeTextBody(text: string, preview?: LinkPreview | null): string {
+export function encodeTextBody(
+  text: string,
+  preview?: LinkPreview | null,
+  story?: StoryReplyRef | null,
+): string {
   const clean = preview ? sanitizePreview(preview) : null;
-  if (!clean) return text;
-  return JSON.stringify({ [BODY_TAG]: { text, preview: clean } });
+  const ref = story ? sanitizeStoryRef(story) : null;
+  if (!clean && !ref) return text;
+  return JSON.stringify({
+    [BODY_TAG]: { text, ...(clean ? { preview: clean } : {}), ...(ref ? { story: ref } : {}) },
+  });
 }
 
 /** The text and preview inside a body; anything unrecognised is plain text. */
-export function decodeTextBody(body: string): { text: string; preview?: LinkPreview } {
+export function decodeTextBody(body: string): { text: string; preview?: LinkPreview; story?: StoryReplyRef } {
   if (!body.startsWith(`{"${BODY_TAG}"`)) return { text: body };
   try {
     const o = (JSON.parse(body) as Record<string, unknown>)[BODY_TAG] as
-      | { text?: unknown; preview?: unknown }
+      | { text?: unknown; preview?: unknown; story?: unknown }
       | undefined;
     if (!o || typeof o.text !== 'string') return { text: body };
     const preview = sanitizePreview(o.preview);
-    return preview ? { text: o.text, preview } : { text: o.text };
+    const story = sanitizeStoryRef(o.story);
+    return { text: o.text, ...(preview ? { preview } : {}), ...(story ? { story } : {}) };
   } catch {
     return { text: body };
   }

@@ -70,6 +70,8 @@ import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
 import { formatSpeed, nextSpeed } from '@/components/chat/speed-control';
 import { StickerPicker } from '@/components/chat/sticker-picker';
+import { StoryReplyQuote } from '@/components/chat/story-reply-quote';
+import { ensureStory } from '@/data/story-store';
 import { AttachmentComposer } from '@/components/chat/attachment-composer';
 import {
   GameRoom,
@@ -91,7 +93,14 @@ import { MAX_REACTIONS_PER_ITEM, searchEmojiCatalogue } from '@/data/reactions';
 import { refreshGroup, useGroup } from '@/data/group-store';
 import { groupEventTargetName, groupMemberRemovalLabel } from '@/data/group-membership-policy';
 import { openInApp, prepareLink } from '@/data/browser';
-import { decodeTextBody, encodeTextBody, firstLink, textOfBody, type LinkPreview } from '@/data/link-preview';
+import {
+  decodeTextBody,
+  encodeTextBody,
+  firstLink,
+  textOfBody,
+  type LinkPreview,
+  type StoryReplyRef,
+} from '@/data/link-preview';
 import { fetchLinkPreview } from '@/data/link-preview-fetch';
 import { DraftLinkPreview, LinkPreviewCard } from '@/components/chat/link-preview-card';
 import { BotBadge } from '@/components/bots/bot-badge';
@@ -625,6 +634,7 @@ useEffect(() => {
             id: p.id,
             text: body.text,
             ...(body.preview ? { linkPreview: body.preview } : {}),
+            ...(body.story ? { storyReply: body.story } : {}),
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
@@ -2160,7 +2170,7 @@ useEffect(() => {
               text,
               target!.media!.key ?? null,
             )
-          : encodeTextBody(text, keptPreview);
+          : encodeTextBody(text, keptPreview, target?.storyReply);
 
         // Sealed like a new message: the server takes only an E2EE envelope,
         // and plaintext came back as a 400 that left the edit on this screen
@@ -3069,6 +3079,15 @@ useEffect(() => {
   const stableRetry = useStableCallback(handleRetry);
   const stableLinkPress = useStableCallback(handleLinkPress);
   const stableQuotePress = useStableCallback(jumpToMessage);
+  // The story a private reply answers (#522): open it while it is still up.
+  const stableStoryPress = useStableCallback(async (ref: StoryReplyRef) => {
+    const story = await ensureStory(ref.id);
+    if (!story) {
+      showToast(t('chat.story_reply_gone'));
+      return;
+    }
+    router.push({ pathname: '/story/[id]', params: { id: ref.id } });
+  });
   // A click on a bot's button, menu or form goes to that bot alone (#325).
   const stableBotInteract = useStableCallback(
     async (target: Message, componentId: string, values?: InteractValues) => {
@@ -3458,6 +3477,7 @@ useEffect(() => {
                   onSenderPress={isGroup ? stableSenderPress : undefined}
                   onQuotePress={stableQuotePress}
                   flash={flashId === item.id}
+                  onStoryPress={stableStoryPress}
                 />
               )
             }
@@ -4714,6 +4734,7 @@ function BubbleBody({
   onMentionPress,
   onSenderPress,
   onQuotePress,
+  onStoryPress,
 }: {
   msg: GroupedMessage;
   mine: boolean;
@@ -4722,6 +4743,7 @@ function BubbleBody({
   onMentionPress?: (username: string) => void;
   onSenderPress?: (userId: string) => void;
   onQuotePress?: (msgId: string) => void;
+  onStoryPress?: (story: StoryReplyRef) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
   onViewOnce?: (msgId: string) => void;
@@ -4813,6 +4835,7 @@ function BubbleBody({
 
   return (
     <>
+      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={mine} onPress={onStoryPress} /> : null}
       {msg.replyTo ? (
         <Pressable
           onPress={onQuotePress ? () => onQuotePress(msg.replyTo!.id) : undefined}
@@ -5045,6 +5068,7 @@ function BubbleView({
   onSenderPress,
   onQuotePress,
   flash = false,
+  onStoryPress,
 }: {
   msg: GroupedMessage;
   isGroup: boolean;
@@ -5054,6 +5078,7 @@ function BubbleView({
   onQuotePress?: (msgId: string) => void;
   /** Briefly lit up: the message a tapped quote pointed at. */
   flash?: boolean;
+  onStoryPress?: (story: StoryReplyRef) => void;
   reactions: ReactionEntry[];
   selectionMode: boolean;
   selected: boolean;
@@ -5260,6 +5285,7 @@ function BubbleView({
               onMentionPress={onMentionPress}
               onSenderPress={onSenderPress}
               onQuotePress={onQuotePress}
+              onStoryPress={onStoryPress}
             />
           </Pressable>
 

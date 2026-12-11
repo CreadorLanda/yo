@@ -20,6 +20,7 @@ import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
+import { encodeTextBody } from '@/data/link-preview';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -595,7 +596,12 @@ export default function StoryViewerScreen() {
         const { chat_id, chat } = await createChat(story.authorId);
         upsertChat(chat);
         await ensureKeysPublished();
-        const payload = await encryptForPeerOrFail(story.authorId, text, {
+        // Sealed with the story it answers, so the chat shows the reply
+        // under that story and can open it again (#522).
+        const kind = story.kind === 'image' || story.kind === 'video' || story.kind === 'text' ? story.kind : 'other';
+        const media = story.coverUri ? mediaIdFromURL(story.coverUri) : null;
+        const body = encodeTextBody(text, null, { id: story.id, kind, ...(media ? { media } : {}) });
+        const payload = await encryptForPeerOrFail(story.authorId, body, {
           peerUsername: story.username.replace(/^@/, ''),
         });
         await apiSendMessage(chat_id, payload, 'text');
