@@ -260,7 +260,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Navegação
 - Voltar na lista de conversas já não leva ao ecrã de boas-vindas: sai da app. Entrar e sair da conta limpam a pilha de ecrãs, por isso voltar também não regressa ao ecrã de onde se entrou nem à lista depois de sair (#300)
 
-======
 #### Canais
 - Comentário com identidade (ex. Pedro) já não aparece como Anonymous: `POST /api/channel-posts/:id/comments` com `anonymous:false` guarda `anonymous=false` + `author_id`, e a resposta criada passa a incluir `author_name` (antes só `ListComments` o preenchia ao recarregar); Anonymous só quando escolhido; teste server `TestCommentAuthorNameOnCreate`; app `mapCommentDTO` renderiza `author_name`, em conversas/`MentionText`; sem alteração de schema (#466)
 
