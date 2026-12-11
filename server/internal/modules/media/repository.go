@@ -69,6 +69,20 @@ func (r *Repository) Get(ctx context.Context, id uuid.UUID) (objectRow, error) {
 	return row, err
 }
 
+// IsLive reports whether the bytes are still served: not swept, not past
+// their deadline.
+func (r *Repository) IsLive(ctx context.Context, id uuid.UUID) (bool, error) {
+	var live bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM media_objects
+			WHERE id = $1 AND purged_at IS NULL
+			  AND (expires_at IS NULL OR expires_at > NOW())
+		)
+	`, id).Scan(&live)
+	return live, err
+}
+
 // CanRead checks every currently supported media audience. Chat grants point
 // at messages rather than users so membership, history cutoffs, deletion and
 // disappearing-message expiry are evaluated live on every request.

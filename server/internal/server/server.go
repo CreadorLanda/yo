@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/anon"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/auth"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/blocks"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/bots"
@@ -54,6 +56,7 @@ type Server struct {
 	roomSweeper  *rooms.Sweeper
 	mediaSweeper *media.Sweeper
 	msgSweeper   *messages.Sweeper
+	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
@@ -212,6 +215,12 @@ func New(cfg config.Config) (*Server, error) {
 	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).WithNotifier(notifSvc))
 	stories.Register(authed, storiesCtl)
 
+	// Anonymous conversations (#211, #513): server-held, not E2EE, so an
+	// alias stays an alias even to a modified client.
+	anonSvc := anon.NewService(anon.NewRepository(pg), anonMedia{mediaSvc}, chatOpener{msgSvc}).
+		WithBroadcaster(hub).WithNotifier(notifSvc)
+	anon.Register(authed, anon.NewController(anonSvc))
+
 	// Profile posts and reels (permanent; bytes live in media_objects).
 	postsCtl := posts.NewController(posts.NewService(posts.NewRepository(pg)))
 	posts.Register(authed, postsCtl)
@@ -316,6 +325,7 @@ func New(cfg config.Config) (*Server, error) {
 		liveSweeper: liveSweeper,
 		roomSweeper: roomSweeper,
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
+		anonSweeper: anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
 		botWebhooks: botWebhooks,
 		errCh:       make(chan error, 2),
@@ -757,6 +767,9 @@ func (s *Server) ListenAndServe() {
 	if s.msgSweeper != nil {
 		s.msgSweeper.Start()
 	}
+	if s.anonSweeper != nil {
+		s.anonSweeper.Start()
+	}
 	if s.botWebhooks != nil {
 		s.botWebhooks.Start()
 	}
@@ -792,6 +805,9 @@ func (s *Server) Close() {
 	if s.msgSweeper != nil {
 		s.msgSweeper.Stop()
 	}
+	if s.anonSweeper != nil {
+		s.anonSweeper.Stop()
+	}
 	if s.botWebhooks != nil {
 		s.botWebhooks.Stop()
 	}
@@ -811,6 +827,36 @@ func (s *Server) Close() {
 
 // chatOpener lets a blind story thread graduate into a real conversation
 // without the stories module importing the messages one.
+// anonMedia is the media module as anonymous conversations see it. Errors
+// become anon.ErrNotFound: a missing or swept file is the same to the reader.
+type anonMedia struct{ svc *media.Service }
+
+func (m anonMedia) OwnedKind(ctx context.Context, id, owner uuid.UUID) (string, error) {
+	obj, err := m.svc.Get(ctx, id, owner)
+	if err != nil {
+		return "", err
+	}
+	if obj.OwnerID != owner {
+		return "", anon.ErrInvalidMedia
+	}
+	return string(obj.Kind), nil
+}
+
+func (m anonMedia) ExpireAt(ctx context.Context, id uuid.UUID, at time.Time) error {
+	return m.svc.ExpireAt(ctx, id, at)
+}
+
+func (m anonMedia) Open(ctx context.Context, id uuid.UUID) (string, time.Time, *os.File, error) {
+	obj, f, err := m.svc.OpenGranted(ctx, id)
+	if errors.Is(err, media.ErrNotFound) {
+		return "", time.Time{}, nil, anon.ErrNotFound
+	}
+	if err != nil {
+		return "", time.Time{}, nil, err
+	}
+	return obj.MimeType, obj.CreatedAt, f, nil
+}
+
 type chatOpener struct{ svc *messages.Service }
 
 func (c chatOpener) OpenDirectChat(ctx context.Context, a, b uuid.UUID) (uuid.UUID, error) {
