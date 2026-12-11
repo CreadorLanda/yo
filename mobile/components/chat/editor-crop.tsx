@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -36,12 +37,15 @@ export function CropOverlay({
   aspect,
   onAspect,
   onChange,
+  aspectBar = true,
 }: {
   canvasW: number;
   canvasH: number;
   aspect: number | null;
-  onAspect: (key: string, ratio: number | null) => void;
+  onAspect?: (key: string, ratio: number | null) => void;
   onChange: (rect: CropRect) => void;
+  /** Off when the screen lays out its own ratio choices. */
+  aspectBar?: boolean;
 }) {
   const x = useSharedValue(canvasW * 0.1);
   const y = useSharedValue(canvasH * 0.1);
@@ -53,9 +57,33 @@ export function CropOverlay({
   const sw = useSharedValue(0);
   const sh = useSharedValue(0);
 
-  const commit = () => {
-    onChange({ x: x.value, y: y.value, width: w.value, height: h.value });
+  // Read on the UI thread, where the gesture wrote them, and handed over.
+  const commit = (rect: CropRect) => {
+    onChange(rect);
   };
+
+  // Picking a ratio reshapes the frame at once, to the largest centred one
+  // that fits; before, the ratio only took hold once a corner was dragged.
+  useEffect(() => {
+    if (!aspect) return;
+    let nw = canvasW;
+    let nh = nw / aspect;
+    if (nh > canvasH) {
+      nh = canvasH;
+      nw = nh * aspect;
+    }
+    const nx = (canvasW - nw) / 2;
+    const ny = (canvasH - nh) / 2;
+    x.value = nx;
+    y.value = ny;
+    w.value = nw;
+    h.value = nh;
+    // From the locals: a shared value read back on the JS thread right after
+    // a write can still hold the old number.
+    onChange({ x: nx, y: ny, width: nw, height: nh });
+    // Only a new ratio or canvas reshapes; onChange is a setter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aspect, canvasW, canvasH]);
 
   // Move the whole frame, clamped inside the canvas.
   const move = Gesture.Pan()
@@ -67,7 +95,7 @@ export function CropOverlay({
       x.value = Math.max(0, Math.min(canvasW - w.value, sx.value + e.translationX));
       y.value = Math.max(0, Math.min(canvasH - h.value, sy.value + e.translationY));
     })
-    .onEnd(() => runOnJS(commit)());
+    .onEnd(() => runOnJS(commit)({ x: x.value, y: y.value, width: w.value, height: h.value }));
 
   /** Corner drag. dx/dy say which edges this handle owns. */
   const corner = (dx: -1 | 1, dy: -1 | 1) =>
@@ -108,7 +136,7 @@ export function CropOverlay({
         w.value = Math.max(MIN_SIZE, nw);
         h.value = Math.max(MIN_SIZE, nh);
       })
-      .onEnd(() => runOnJS(commit)());
+      .onEnd(() => runOnJS(commit)({ x: x.value, y: y.value, width: w.value, height: h.value }));
 
   const frame = useAnimatedStyle(() => ({
     left: x.value,
@@ -154,6 +182,7 @@ export function CropOverlay({
         </GestureDetector>
       </View>
 
+      {aspectBar && onAspect ? (
       <View style={styles.aspects}>
         {ASPECTS.map((a) => {
           const active = (a.ratio ?? null) === aspect;
@@ -172,6 +201,7 @@ export function CropOverlay({
           );
         })}
       </View>
+      ) : null}
     </>
   );
 }
