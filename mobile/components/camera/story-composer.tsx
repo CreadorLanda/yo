@@ -4,7 +4,7 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -46,7 +46,7 @@ import {
   storyTextStyle,
   type StoryTextBg,
 } from '@/components/story/story-text';
-import { Text, TextInput } from '@/components/ui/text';
+import { Text, TextInput, type ThemedTextInputProps } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
@@ -223,6 +223,10 @@ export function StoryComposer({
     setActiveTool((cur) => (cur === 'music' ? null : 'music'));
   };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
+  // While the caption is being typed the move/pinch/rotate gesture stands
+  // down: its long-press pan would take the hold iOS uses to place the cursor
+  // and select (#543). With the keyboard down the text moves as before.
+  const [captionEditing, setCaptionEditing] = useState(false);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
     initialAnswer
@@ -510,6 +514,7 @@ export function StoryComposer({
         {(textOnly || activeTool === 'text' || isAudio) && !hasPoll && !hasQuestion ? (
           <>
             <StoryOverlayGesture
+              enabled={!captionEditing}
               position={textPosition}
               transform={{ scale: textScale, rotation: textRotation }}
               onPositionChange={setTextPosition}
@@ -517,6 +522,8 @@ export function StoryComposer({
             ><TextInput
               value={caption}
               onChangeText={setCaption}
+              onFocus={() => setCaptionEditing(true)}
+              onBlur={() => setCaptionEditing(false)}
               placeholder={t('stories.caption_placeholder')}
               placeholderTextColor="rgba(255,255,255,0.45)"
               multiline
@@ -947,7 +954,7 @@ function DraftStickerView({
           {remove}
           <DragHint />
           <Text style={[styles.stickerEyebrow, { color: colors.textSecondary }]}>{t('stories.poll_mode')}</Text>
-          <TextInput
+          <StickerTextInput
             value={sticker.question}
             onChangeText={(question) => set({ question })}
             placeholder={t('stories.poll_placeholder')}
@@ -992,7 +999,7 @@ function DraftStickerView({
           {remove}
           <DragHint />
           <Text style={[styles.stickerEyebrow, { color: colors.textSecondary }]}>{t('stories.question_mode')}</Text>
-          <TextInput
+          <StickerTextInput
             value={sticker.question}
             onChangeText={(question) => set({ question })}
             placeholder={t('stories.question_placeholder')}
@@ -1017,7 +1024,7 @@ function DraftStickerView({
             {remove}
             <DragHint />
             <Text style={[styles.mentionPrefix, { color: colors.primary }]}>@</Text>
-            <TextInput
+            <StickerTextInput
               value={sticker.username}
               onChangeText={(username) => set({ username })}
               placeholder={t('stories.mention_handle')}
@@ -1054,7 +1061,7 @@ function PollOption({
   const { colors } = useTheme();
   return (
     <View style={[styles.pollOption, { backgroundColor: colors.surfaceMuted }]}>
-      <TextInput
+      <StickerTextInput
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
@@ -1081,6 +1088,20 @@ function DragHint() {
  * screen, so the viewer places it the same way on a phone of another size —
  * see clampStoryPosition in data/story-composition.
  */
+/** Lets a sticker's text field stand its sticker's gestures down while typed in. */
+const StickerFieldEditing = createContext<(editing: boolean) => void>(() => {});
+
+function StickerTextInput({ onFocus, onBlur, ...rest }: ThemedTextInputProps) {
+  const setEditing = useContext(StickerFieldEditing);
+  return (
+    <TextInput
+      {...rest}
+      onFocus={(e) => { setEditing(true); onFocus?.(e); }}
+      onBlur={(e) => { setEditing(false); onBlur?.(e); }}
+    />
+  );
+}
+
 function DraggableStoryElement({
   position,
   scale,
@@ -1160,7 +1181,10 @@ function DraggableStoryElement({
     const fitted = fit(x.value, y.value, scaleValue.value, startRotation.value + e.rotation);
     rotationValue.value = storyRotationToRadians(fitted.transform.rotation); scaleValue.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY;
   }).onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scaleValue.value, rotation: gestureRotationToDegrees(rotationValue.value) }); });
-  const gestures = Gesture.Simultaneous(drag, pinch, twist);
+  // A field inside (poll, question, @mention) is being typed in: the drag
+  // would take the finger that places the cursor or selects (#543).
+  const [fieldEditing, setFieldEditing] = useState(false);
+  const gestures = Gesture.Simultaneous(drag.enabled(!fieldEditing), pinch.enabled(!fieldEditing), twist.enabled(!fieldEditing));
 
   const animatedPosition = useAnimatedStyle(() => ({
     transform: [
@@ -1175,7 +1199,7 @@ function DraggableStoryElement({
         style={[styles.draggableOverlay, animatedPosition]}
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       >
-        {children}
+        <StickerFieldEditing.Provider value={setFieldEditing}>{children}</StickerFieldEditing.Provider>
       </Animated.View>
     </GestureDetector>
   );
@@ -1183,8 +1207,10 @@ function DraggableStoryElement({
 
 /** Caption and emoji text can be moved with a long press and transformed with two fingers. */
 function StoryOverlayGesture({
-  position, transform, onPositionChange, onTransformChange, children,
+  position, transform, onPositionChange, onTransformChange, children, enabled = true,
 }: {
+  /** Off while a field inside is being edited, so it keeps its own touches. */
+  enabled?: boolean;
   position: StoryPosition;
   transform: { scale: number; rotation: number };
   onPositionChange: (position: StoryPosition) => void;
@@ -1223,7 +1249,7 @@ function StoryOverlayGesture({
     .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
   const twist = Gesture.Rotation().onBegin(() => { startRotation.value = rotation.value; }).onUpdate((e) => { const fitted = fit(x.value, y.value, scale.value, startRotation.value + e.rotation); rotation.value = storyRotationToRadians(fitted.transform.rotation); scale.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY; })
     .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
-  const gesture = Gesture.Simultaneous(pan, pinch, twist);
+  const gesture = Gesture.Simultaneous(pan.enabled(enabled), pinch.enabled(enabled), twist.enabled(enabled));
   const style = useAnimatedStyle(() => ({ transform: [
     { translateX: x.value - W / 2 }, { translateY: y.value - H / 2 },
     { rotate: `${rotation.value}rad` }, { scale: scale.value },

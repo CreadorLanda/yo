@@ -245,6 +245,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 #### Conversas
+- No iOS, a caixa de mensagem volta a comportar-se como um campo de texto normal: colar, substituir uma palavra pela sugestão do corretor e segurar para mover o cursor ou selecionar voltam a funcionar. A formatação (negrito, itálico, riscado, mono) aparece em botões dentro da caixa enquanto há texto selecionado, em vez de um menu ao segurar. No editor de stories, o texto e os campos dos stickers deixam de se mexer enquanto se escreve neles (#543)
 - Mensagens temporárias passam a desaparecer: o relógio só começava na última mensagem lida, por isso quase todas ficavam para sempre, e com os recibos de leitura desligados nenhuma desaparecia. Ler um chat arranca o relógio de todas as mensagens temporárias até ali; cada mensagem guarda o temporizador com que foi enviada (as escritas antes de o ligar não desaparecem); os dois lados veem a contagem e a mensagem sai do ecrã e do telemóvel na hora, sem reabrir a conversa (#540)
 
 #### Live
