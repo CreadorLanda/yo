@@ -21,6 +21,9 @@ export default {
     cta_restore: 'Restore',
   },
   mentions: {
+    everyone: 'Everyone',
+    everyone_handle: 'everyone',
+    everyone_hint: 'notifies the whole group',
     list_a11y: 'People you can mention',
     message: 'Message',
     role_admin: 'Admin',

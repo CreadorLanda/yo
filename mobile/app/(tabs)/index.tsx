@@ -188,7 +188,7 @@ export default function ChatsScreen() {
     const noteMention = (c: ChatDTO, text: string) => {
       const lm = c.last_message;
       if (!lm || c.unread_count === 0 || lm.sender_id === me) return;
-      if (mentionsMe(text, myUsername)) recordMention(c.id, 0, lm.created_at);
+      if (mentionsMe(text, myUsername, { group: c.type === 'group' })) recordMention(c.id, 0, lm.created_at);
     };
     (async () => {
       // Decrypt in parallel: awaiting one chat at a time serialised a

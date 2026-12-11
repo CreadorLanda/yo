@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Grupos
+- Mencionar o grupo todo com `@todos` (também `@everyone` e `@all`): aparece em primeiro nas sugestões do `@` num grupo e conta como menção para cada membro — notificação de menção mesmo com o grupo silenciado, o `@` na lista e o botão de saltar para a menção. Os bots não entram: só recebem o que é dirigido ao seu próprio nome (#549)
+
 #### Conversas anónimas
 - Grupos anónimos e mensagens anónimas: ao entrar, cada pessoa escolhe aparecer com o nome ou como Anónimo#N, e ninguém vê quem é um Anónimo, nem os admins. Texto, fotos, vídeos e áudio, que desaparecem ao fim de 1 a 24 h pelo relógio do servidor. Entra-se por link ou convite; dá para revelar o nome (sem volta), bloquear, denunciar, e os admins removem ou banem um Anónimo sem saber quem é. Não são cifradas ponta a ponta, e a app diz isso (#211, #513, #514)
 
