@@ -219,6 +219,7 @@ export function StoryComposer({
     setActiveTool((cur) => (cur === 'music' ? null : 'music'));
   };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
+  const [toolsExpanded, setToolsExpanded] = useState(false);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
     initialAnswer
@@ -651,47 +652,60 @@ export function StoryComposer({
         ) : null}
 
         <View style={[styles.sideRail, { top: railTop }]}>
-          <SideTool
-            icon="text"
-            label="Aa"
-            active={activeTool === 'text'}
-            onPress={() => {
-              setTextPanel(null);
-              setActiveTool((cur) => (cur === 'text' ? null : 'text'));
-            }}
-          />
-          <SideTool
-            icon="happy-outline"
-            label={t('stories.stickers')}
-            active={activeTool === 'sticker'}
-            onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
-          />
-          <SideTool
-            icon="brush-outline"
-            label={t('stories.draw')}
-            active={activeTool === 'draw'}
-            onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
-          />
-          {/* A voice story has a sound of its own. */}
-          {!isAudio ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('stories.tools')}
+            accessibilityState={{ expanded: toolsExpanded }}
+            onPress={() => setToolsExpanded((expanded) => !expanded)}
+            style={styles.toolsToggle}
+            hitSlop={4}
+          >
+            <Text style={styles.toolsToggleLabel}>{t('stories.tools')}</Text>
+            <Ionicons name={toolsExpanded ? 'chevron-up' : 'chevron-down'} size={16} color="#FFF" />
+          </Pressable>
+          {toolsExpanded ? <>
             <SideTool
-              icon={music ? 'musical-notes' : 'musical-notes-outline'}
-              label={t('stories.music')}
-              active={activeTool === 'music' || !!music}
-              onPress={openMusic}
+              icon="text"
+              label="Aa"
+              active={activeTool === 'text'}
+              onPress={() => {
+                setTextPanel(null);
+                setActiveTool((cur) => (cur === 'text' ? null : 'text'));
+              }}
             />
-          ) : null}
-          {/* Photos only. A colour matrix over a moving picture is per-frame
-              work this does not do yet, and offering the tool on a video would
-              promise a filter that never reaches the file. */}
-          {!isVideo && !isAudio && !textOnly && mediaUri ? (
             <SideTool
-              icon="color-filter-outline"
-              label={t('filters.title')}
-              active={activeTool === 'filter'}
-              onPress={() => setActiveTool((cur) => (cur === 'filter' ? null : 'filter'))}
+              icon="happy-outline"
+              label={t('stories.stickers')}
+              active={activeTool === 'sticker'}
+              onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
             />
-          ) : null}
+            <SideTool
+              icon="brush-outline"
+              label={t('stories.draw')}
+              active={activeTool === 'draw'}
+              onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
+            />
+            {/* A voice story has a sound of its own. */}
+            {!isAudio ? (
+              <SideTool
+                icon={music ? 'musical-notes' : 'musical-notes-outline'}
+                label={t('stories.music')}
+                active={activeTool === 'music' || !!music}
+                onPress={openMusic}
+              />
+            ) : null}
+            {/* Photos only. A colour matrix over a moving picture is per-frame
+                work this does not do yet, and offering the tool on a video would
+                promise a filter that never reaches the file. */}
+            {!isVideo && !isAudio && !textOnly && mediaUri ? (
+              <SideTool
+                icon="color-filter-outline"
+                label={t('filters.title')}
+                active={activeTool === 'filter'}
+                onPress={() => setActiveTool((cur) => (cur === 'filter' ? null : 'filter'))}
+              />
+            ) : null}
+          </> : null}
         </View>
 
         {activeTool === 'filter' && mediaUri ? (
@@ -1269,6 +1283,16 @@ const styles = StyleSheet.create({
   brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
   colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
   sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
+  toolsToggle: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  toolsToggleLabel: { ...Typography.caption, color: '#FFF', fontWeight: '700' },
   // Level with the Aa button, just left of the rail it grows out of.
   styler: { position: 'absolute', right: Spacing.md + 52 + Spacing.sm },
   editChrome: { flex: 1 },

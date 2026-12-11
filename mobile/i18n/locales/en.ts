@@ -1638,6 +1638,7 @@ export default {
     live_badge: 'Live',
     effects: 'Effects',
     filters: 'Filters',
+    tools: 'Tools',
     draw: 'Draw',
     draw_undo: 'Undo',
     draw_size: 'Brush size',

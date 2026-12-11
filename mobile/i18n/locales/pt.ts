@@ -1638,6 +1638,7 @@ export default {
     live_badge: 'Live',
     effects: 'Efeitos',
     filters: 'Filtros',
+    tools: 'Ferramentas',
     draw: 'Desenhar',
     draw_undo: 'Desfazer',
     draw_size: 'Espessura do pincel',
