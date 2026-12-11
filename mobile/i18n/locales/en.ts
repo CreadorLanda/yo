@@ -473,6 +473,8 @@ export default {
     history_view_only: 'History is view-only — you can read past messages but not reply to them.',
     group_settings: 'Group settings',
     replying_to: 'Replying to',
+    reply_jump_hint: 'Shows the original message',
+    reply_original_gone: 'The original message is no longer here',
     you: 'You',
     reply: 'Reply',
     copy: 'Copy',

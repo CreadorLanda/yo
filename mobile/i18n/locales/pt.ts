@@ -473,6 +473,8 @@ export default {
     history_view_only: 'O histórico é só de leitura — podes ler mensagens antigas mas não responder.',
     group_settings: 'Definições do grupo',
     replying_to: 'A responder a',
+    reply_jump_hint: 'Mostra a mensagem original',
+    reply_original_gone: 'A mensagem original já não está aqui',
     you: 'Tu',
     reply: 'Responder',
     copy: 'Copiar',
