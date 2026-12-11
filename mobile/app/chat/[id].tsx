@@ -61,6 +61,7 @@ import { isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { recordingStart } from '@/data/voice-record-start';
 import { ApiError } from '@/data/api/client';
+import { CALL_ACTIONS } from '@/data/call-actions';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -3375,26 +3376,19 @@ useEffect(() => {
               >
                 <Ionicons name="search" size={20} color={colors.text} />
               </Pressable>
-              {canCallByPolicy ? (
-                <Pressable
-                  hitSlop={8}
-                  style={styles.iconBtn}
-                  onPress={() => router.push(`/call/${id!}?mode=voice`)}
-                  accessibilityLabel={t('call.voice_call')}
-                >
-                  <Ionicons name="home" size={20} color={colors.text} />
-                </Pressable>
-              ) : null}
-              {canCallByPolicy && isGroup ? (
-                <Pressable
-                  hitSlop={8}
-                  style={styles.iconBtn}
-                  onPress={() => router.push(`/call/${id!}?mode=voice`)}
-                  accessibilityLabel={t('call.voice_call')}
-                >
-                  <Ionicons name="call-outline" size={20} color={colors.text} />
-                </Pressable>
-              ) : null}
+              {canCallByPolicy
+                ? CALL_ACTIONS.map((action) => (
+                    <Pressable
+                      key={action.mode}
+                      hitSlop={8}
+                      style={styles.iconBtn}
+                      onPress={() => router.push(`/call/${id!}?mode=${action.mode}`)}
+                      accessibilityLabel={t(action.labelKey)}
+                    >
+                      <Ionicons name={action.icon} size={action.mode === 'video' ? 22 : 20} color={colors.text} />
+                    </Pressable>
+                  ))
+                : null}
               {isGroup ? (
                 <Pressable
                   hitSlop={8}
@@ -3404,28 +3398,7 @@ useEffect(() => {
                 >
                   <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
                 </Pressable>
-              ) : (
-                canCallByPolicy ? (
-                <>
-                  <Pressable
-                    hitSlop={8}
-                    style={styles.iconBtn}
-                    onPress={() => router.push(`/call/${id!}?mode=video`)}
-                    accessibilityLabel={t('call.video_call')}
-                  >
-                    <Ionicons name="videocam-outline" size={22} color={colors.text} />
-                  </Pressable>
-                  <Pressable
-                    hitSlop={8}
-                    style={styles.iconBtn}
-                    onPress={() => router.push(`/call/${id!}?mode=voice`)}
-                    accessibilityLabel={t('call.voice_call')}
-                  >
-                    <Ionicons name="call-outline" size={20} color={colors.text} />
-                  </Pressable>
-                </>
-                ) : null
-              )}
+              ) : null}
             </View>
           </View>
         )}

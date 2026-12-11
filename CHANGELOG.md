@@ -252,6 +252,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Chamadas
 - ...(#506)
 - A gaveta de adicionar pessoas a uma chamada deixa de ficar por baixo da barra de estado: mede o próprio ecrã e respeita as margens de todas as bordas, incluindo o notch em horizontal e a barra de gestos (#505)
+- A informação do perfil de uma pessoa e o cabeçalho da conversa mostram uma única ação de voz e uma de vídeo, com ícones corretos; as etiquetas nas ações do perfil podem quebrar linha em vez de truncar (#502)
 
 #### Grupos
 - Na info de um contacto, "Criar grupo com…" abre a criação de grupo com essa pessoa já escolhida, e "Adicionar a grupos" mostra os grupos onde és admin e de que ela ainda não faz parte. "Grupos em comum" passa a mostrar só os grupos que partilham (#512)
