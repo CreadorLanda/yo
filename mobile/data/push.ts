@@ -211,6 +211,18 @@ export function listenForNotificationReplies(): () => void {
       return;
     }
 
+    // An anonymous conversation (#514): the push names nobody, the tap opens
+    // it. An invitation opens the screen where the person picks name or alias.
+    const anonId = (data as { conversation_id?: string } | undefined)?.conversation_id;
+    if (data?.type?.startsWith('anon.') && anonId) {
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (data.type === 'anon.invite') router.push({ pathname: '/anon/join', params: { id: anonId } });
+        else router.push(`/anon/${anonId}`);
+      })();
+      return;
+    }
+
     const chatId = data?.chat_id;
     if (!chatId) return;
 

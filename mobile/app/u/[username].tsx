@@ -8,6 +8,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { createChat } from '@/data/api/messages';
 import { userByUsername, type PublicUser } from '@/data/api/users';
+import { confirmAnonDM } from '@/data/anon-start';
 import { getCurrentUser } from '@/data/auth-store';
 import { profileLinkAction } from '@/data/profile-link';
 import { useTheme } from '@/hooks/use-theme';
@@ -79,6 +80,15 @@ export default function ProfileLinkScreen() {
             >
               <Text style={[styles.buttonLabel, { color: colors.onPrimary }]}>{t('profile.link_message')}</Text>
             </Pressable>
+            {user.id !== getCurrentUser()?.id ? (
+              <Pressable
+                onPress={() => confirmAnonDM(user.id, user.display_name || `@${user.username}`)}
+                accessibilityRole="button"
+                style={[styles.button, { borderWidth: 1, borderColor: colors.border }]}
+              >
+                <Text style={[styles.buttonLabel, { color: colors.text }]}>{t('anon_conv.start_dm')}</Text>
+              </Pressable>
+            ) : null}
           </>
         ) : state === 'loading' ? (
           <ActivityIndicator color={colors.primary} accessibilityLabel={t('profile.link_loading')} />

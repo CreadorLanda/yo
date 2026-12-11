@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import {
@@ -38,11 +38,30 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
  */
 export default function CreateGroupScreen() {
   const { colors, isDark } = useTheme();
+  // Opened from a contact's info screen ("Create group with ..."): that person
+  // starts out selected (#512).
+  const withParams = useLocalSearchParams<{
+    withId?: string;
+    withName?: string;
+    withUsername?: string;
+    withAvatar?: string;
+  }>();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [avatarUri, setAvatarUri] = useState<string | null>(null);
-  const [members, setMembers] = useState<PickablePerson[]>([]);
+  const [members, setMembers] = useState<PickablePerson[]>(() =>
+    withParams.withId
+      ? [
+          {
+            id: withParams.withId,
+            name: withParams.withName ?? '',
+            username: withParams.withUsername ?? '',
+            avatarUri: withParams.withAvatar ?? '',
+          },
+        ]
+      : [],
+  );
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
 
