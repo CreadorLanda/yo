@@ -5,9 +5,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -123,16 +123,19 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
       setMyGroups((cur) => cur ?? []);
     }
   };
-  useEffect(() => {
-    if (peerId) void loadMyGroups();
-  }, [peerId]);
+  // On focus, not once: coming back from creating a group with them, or from
+  // a group where they were added, has to show it.
+  useFocusEffect(
+    useCallback(() => {
+      if (peerId) void loadMyGroups();
+    }, [peerId]),
+  );
   const group = useGroup(isGroup ? id : undefined);
   const allBlocked = useBlocked();
   // Recomputed as the roster or the block list changes — someone can be added
   // to the group, or unblocked, while this screen is open.
   const blockedHere = useMemo(
     () => blockedAmong((group?.members ?? []).map((m) => m.id)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedAmong reads the store
     [group?.members, allBlocked],
   );
 
