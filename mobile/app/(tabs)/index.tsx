@@ -40,6 +40,7 @@ import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds 
 import { mentionsMe } from '@/data/mentions';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
+import { handleAnonEvent, refreshAnon, useAnonConversations } from '@/data/anon-store';
 import { listChannelInvites } from '@/data/api/channels';
 import { anonInbox, type AnonThread } from '@/data/api/stories';
 import { useRevealedChats } from '@/data/chat-lock';
@@ -120,6 +121,7 @@ export default function ChatsScreen() {
   useFocusEffect(
     useCallback(() => {
       void refreshChats();
+      void refreshAnon();
     }, []),
   );
 
@@ -139,6 +141,8 @@ export default function ChatsScreen() {
           if (handleLiveEvent(evt?.type, evt?.payload)) return;
           // A no-contact period starts for both people wherever they are.
           if (handleNoContactEvent(evt?.type, evt?.payload)) return;
+          // Anonymous conversations keep their own list and badge (#514).
+          if (handleAnonEvent(evt?.type)) return;
           applyRealtimeEvent(evt?.type);
         },
         () => {
@@ -286,6 +290,11 @@ export default function ChatsScreen() {
     loadAnon();
   }, [loadAnon]);
   const anonCount = anonThreads.length;
+  const { conversations: anonConversations } = useAnonConversations();
+  const anonConvUnread = anonConversations.reduce((n, c) => n + (c.me.status === 'invited' ? 1 : c.unread), 0);
+  useEffect(() => {
+    void refreshAnon();
+  }, []);
   const anonUnread = anonThreads.reduce((n, x) => n + (x.unread ?? 0), 0);
 
   const archivedChats = useArchivedChats();
@@ -460,6 +469,33 @@ export default function ChatsScreen() {
                   )}
                 </Pressable>
               ) : null}
+
+              {/* Always shown: it is also the only way in to create an
+                  anonymous group or join one by link (#514). */}
+              <Pressable
+                onPress={() => router.push('/anon')}
+                style={({ pressed }) => [
+                  styles.archivedRow,
+                  pressed && { backgroundColor: colors.surfaceMuted },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t('anon_conv.title')}
+                accessibilityHint={t('anon_conv.row_hint')}
+              >
+                <Ionicons name="glasses-outline" size={20} color={colors.textSecondary} />
+                <Text style={[styles.archivedLabel, { color: colors.text }]}>
+                  {t('anon_conv.title')}
+                </Text>
+                {anonConvUnread > 0 ? (
+                  <View style={[styles.anonBadge, { backgroundColor: colors.primary }]}>
+                    <Text style={[styles.anonBadgeText, { color: colors.onPrimary }]}>
+                      {anonConvUnread}
+                    </Text>
+                  </View>
+                ) : (
+                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                )}
+              </Pressable>
 
               {archivedCount > 0 ? (
                 <Pressable

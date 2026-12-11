@@ -42,6 +42,7 @@ import { GroupPickerSheet } from '@/components/chat/group-picker-sheet';
 import { groupsInCommon, groupsToAddTo } from '@/data/contact-groups';
 import { showToast } from '@/data/toast-store';
 import { getCurrentUser } from '@/data/auth-store';
+import { confirmAnonDM } from '@/data/anon-start';
 import {
   hasLockCode,
   isValidCode,
@@ -1325,6 +1326,18 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             }
           />
         </Section>
+
+        {/* 1:1 — write to them without your name (#514) */}
+        {!isGroup && !isSelf && apiChat?.peer_user_id ? (
+          <Section colors={colors}>
+            <Row
+              icon="glasses-outline"
+              label={t('anon_conv.start_dm')}
+              colors={colors}
+              onPress={() => confirmAnonDM(apiChat.peer_user_id!, chat.name)}
+            />
+          </Section>
+        ) : null}
 
         {/* Destructive actions */}
         <Section colors={colors}>
