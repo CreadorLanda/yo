@@ -77,8 +77,9 @@ export function useMusicLoop(
   return { player, status, loaded };
 }
 
-// Muting the music in one story mutes it in the next: someone who turned it
-// off in a waiting room does not want each story to start blaring again.
+// Muting one story mutes the next, music and a video's own sound alike:
+// someone who turned it off in a waiting room does not want each story to
+// start blaring again. On by default; nothing persists across launches.
 let musicMuted = false;
 const mutedListeners = new Set<() => void>();
 export function toggleStoryMusicMuted(): void {
