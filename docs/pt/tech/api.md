@@ -110,3 +110,32 @@ Cada pessoa está numa sala de cada vez: entrar noutra tira-a da primeira. Quem 
 Erros: `404 no_room` (não existe, ou não podes entrar: a mesma resposta, para não confirmar nada), `409 room_locked`, `409 room_full`, `403 kicked`, `403 forbidden`, `409 not_in_room`, `503 rooms_disabled` (sem SFU configurado).
 
 Os membros da conversa recebem por websocket `room.opened`, `room.joined`, `room.left` (com `user_id`, e `kicked: true` numa expulsão), `room.updated` (trancar) e `room.ended` (`room_id`). Todos trazem `chat_id`, e todos menos `room.ended` trazem a `room` como está agora, para a app substituir o que tem. Abrir uma sala não envia push.
+
+## Conversas anónimas (#211, #513)
+
+Conversas diretas e de grupo em que cada participante escolhe, ao entrar, aparecer com o nome ou como `Anónimo#N`. **Não são cifradas ponta a ponta** (`e2ee: false`): na cifra de grupo a chave de quem escreve está ligada à identidade, e uma app modificada desmascarava o alias. O servidor guarda quem é quem e nunca o envia para um alias, nem aos admins. As denúncias guardam o remetente real.
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `GET` | `/anon/conversations` | As conversas e convites de quem pede. Uma DM bloqueada por quem pede não aparece. |
+| `POST` | `/anon/groups` | `{title, ttl_seconds?, anonymous}`. Quem cria é admin e recebe `invite_token`. |
+| `POST` | `/anon/dms` | `{user_id, ttl_seconds?, anonymous}`. Qualquer pessoa pode começar uma; começar de novo devolve a mesma. 10 por hora. Quem recebe aparece com o nome: foi escolhido por quem começou. |
+| `POST` | `/anon/join` | `{token, anonymous}`, o link de convite. `403 banned`. |
+| `GET` | `/anon/conversations/:id` | Uma conversa. Um convite não mostra participantes. |
+| `PATCH` | `/anon/conversations/:id` | `{title?, ttl_seconds?}`. Grupos: admins. DMs: qualquer lado, só a expiração. Vale para mensagens novas. |
+| `POST` | `…/:id/invite-link` | Admins: link novo; o antigo deixa de funcionar. |
+| `POST` | `…/:id/invite` | Admins: `{user_ids}`. Cada convidado escolhe nome ou alias no `accept`. |
+| `POST` | `…/:id/accept` · `…/:id/decline` | `{anonymous}` no accept. |
+| `POST` | `…/:id/leave` | Voltar depois é um lugar novo, nunca o alias antigo. |
+| `POST` | `…/:id/reveal` | Só num sentido: quem pede passa a ser conhecido. Numa DM, quando os dois se revelam, devolve `{chat_id}` da conversa normal. |
+| `POST` | `…/:id/block` | Só DMs. Em silêncio: o outro lado continua a enviar sem erro e nada chega. |
+| `POST` | `…/:id/report` | `{reason, participant_id?, message_ids?}`. Guarda cópia das mensagens com o remetente real. |
+| `POST` | `…/:id/participants/:pid/remove` | Admins: `{ban?}`. Não outros admins. |
+| `GET` | `…/:id/messages?after=` | Da mais antiga, 200 por página. |
+| `POST` | `…/:id/messages` | `{body?, media_id?}`. A mídia é imagem, vídeo ou áudio carregado por quem envia. 30 por minuto (`429`). |
+| `POST` | `…/:id/read` | `{message_id}`. |
+| `GET` | `/anon/messages/:mid/media` | Os bytes do anexo, sem dono e sem nome de ficheiro. |
+
+Uma mensagem expira `ttl_seconds` (5 min a 24 h, 24 h por defeito) depois de enviada, pelo relógio do servidor. As leituras escondem-na logo e uma limpeza apaga-a a cada minuto; o ficheiro tem o mesmo prazo. Os participantes trazem `id`, `alias_no` e `anonymous`; `user_id`, `username`, `display_name` e `avatar_uri` só aparecem para quem é conhecido. As mensagens trazem `participant_id`, nunca um id de utilizador.
+
+Websocket: `anon.message` (a mensagem), `anon.roster` (recarregar participantes), `anon.invited`, `anon.removed`, `anon.graduated` (`{conversation_id, chat_id}`). O push diz "New anonymous message", sem nome e sem texto.

@@ -806,6 +806,35 @@ Errors: `404 no_room` (no such room, or not yours to enter: the same answer, so 
 
 Websocket events go to the chat's members: `room.opened`, `room.joined`, `room.left` (with `user_id`, and `kicked: true` for a removal), `room.updated` (lock) and `room.ended` (`room_id`). Each carries `chat_id`, and every one but `room.ended` carries the `room` as it is now, so a client replaces what it has. Opening a room sends no push.
 
+### 9. Anonymous conversations (#211, #513)
+
+Direct and group conversations where each participant chooses, on joining, to appear by name or as `Anónimo#N`. They are **not end-to-end encrypted** (`e2ee: false` on every conversation): group E2EE binds a sender's key to their identity, so a modified client could unmask an alias. The server stores who is who and never serialises it for an alias, not even to admins. Moderation reports keep the real sender.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/anon/conversations` | The caller's conversations and invitations. A DM blocked by the caller is left out. |
+| `POST` | `/anon/groups` | `{title, ttl_seconds?, anonymous}`. The creator is admin and receives `invite_token`. |
+| `POST` | `/anon/dms` | `{user_id, ttl_seconds?, anonymous}`. Anyone can start one; starting again returns the same one. 10 per hour. The recipient appears by name: the starter chose them. |
+| `POST` | `/anon/join` | `{token, anonymous}`, the group invite link. `403 banned`. |
+| `GET` | `/anon/conversations/:id` | One conversation. An invitation shows no participants. |
+| `PATCH` | `/anon/conversations/:id` | `{title?, ttl_seconds?}`. Groups: admins. DMs: either side, expiry only. Applies to new messages. |
+| `POST` | `…/:id/invite-link` | Admins: a new link; the old one stops working. |
+| `POST` | `…/:id/invite` | Admins: `{user_ids}`. Each invitee picks name or alias on `accept`. |
+| `POST` | `…/:id/accept` · `…/:id/decline` | `{anonymous}` on accept. |
+| `POST` | `…/:id/leave` | Coming back later is a new seat, never the old alias. |
+| `POST` | `…/:id/reveal` | One-way: the caller becomes known. In a DM, once both have revealed, returns `{chat_id}` of the normal chat. |
+| `POST` | `…/:id/block` | DMs only. Silent: the other side keeps sending without error, nothing arrives. |
+| `POST` | `…/:id/report` | `{reason, participant_id?, message_ids?}`. Keeps a copy of the messages with their real sender. |
+| `POST` | `…/:id/participants/:pid/remove` | Admins: `{ban?}`. Not other admins. |
+| `GET` | `…/:id/messages?after=` | Oldest first, 200 a page. |
+| `POST` | `…/:id/messages` | `{body?, media_id?}`. Media is an image, video or audio the caller uploaded. 30 a minute (`429`). |
+| `POST` | `…/:id/read` | `{message_id}`. |
+| `GET` | `/anon/messages/:mid/media` | The attachment's bytes, with no owner and no file name. |
+
+A message expires `ttl_seconds` (5 min to 24 h, default 24 h) after it is sent, by the server's clock. Reads hide it at once and a sweep deletes it every minute; its file has the same deadline. Participants carry `id`, `alias_no` and `anonymous`; `user_id`, `username`, `display_name` and `avatar_uri` appear only for someone known. Messages carry `participant_id`, never a user id.
+
+Websocket: `anon.message` (the message), `anon.roster` (reload participants), `anon.invited`, `anon.removed`, `anon.graduated` (`{conversation_id, chat_id}`). Push says "New anonymous message" with no name and no text.
+
 ## Error Handling
 
 ### Error Response
