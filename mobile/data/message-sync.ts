@@ -84,6 +84,29 @@ export function sameThread(a: unknown[], b: unknown[]): boolean {
   return a.length === b.length && JSON.stringify(a) === JSON.stringify(b);
 }
 
+/**
+ * When the next of these messages is due to disappear, or null if none is.
+ * The chat sleeps until then rather than checking on a fixed tick.
+ */
+export function nextExpiryAt(list: { expiresAt?: string }[], now = Date.now()): number | null {
+  let next: number | null = null;
+  for (const m of list) {
+    if (!m.expiresAt) continue;
+    const at = new Date(m.expiresAt).getTime();
+    if (Number.isNaN(at)) continue;
+    const due = Math.max(at, now);
+    if (next === null || due < next) next = due;
+  }
+  return next;
+}
+
+/** Ids whose deadline has passed. */
+export function expiredIds(list: { id: string; expiresAt?: string }[], now = Date.now()): string[] {
+  return list
+    .filter((m) => !!m.expiresAt && new Date(m.expiresAt).getTime() <= now)
+    .map((m) => m.id);
+}
+
 /** Drop what has passed its deadline, so an offline read cannot show it. */
 export function withoutExpired<T extends { expires_at?: string }>(list: T[], now = Date.now()): T[] {
   return list.filter((m) => !m.expires_at || new Date(m.expires_at).getTime() > now);

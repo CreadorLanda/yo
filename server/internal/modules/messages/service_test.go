@@ -987,6 +987,117 @@ func TestDisappearingStartsOnRead(t *testing.T) {
 	}
 }
 
+// TestReadingStartsEveryEarlierClock: marking a chat read by its last
+// message starts the clock for every timed message before it, and only for
+// messages written while the timer was on.
+//
+// The app marks a chat read by one id. The clock used to start for that id
+// alone, so every other message in a disappearing chat stayed forever.
+func TestReadingStartsEveryEarlierClock(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := newTestService(pool)
+
+	alice := createTestUser(t, pool, "alice_"+uuid.NewString()[:8])
+	bob := createTestUser(t, pool, "bob_"+uuid.NewString()[:8])
+	chat, _ := svc.CreateDirectChat(ctx, alice, bob)
+	if _, err := svc.AcceptChat(ctx, chat.ID, bob); err != nil {
+		t.Fatalf("AcceptChat: %v", err)
+	}
+	send := func(from uuid.UUID, body string) int64 {
+		t.Helper()
+		m, err := svc.SendMessage(ctx, chat.ID, from, SendMessageRequest{Content: testDirectEnvelope(body)})
+		if err != nil {
+			t.Fatalf("SendMessage: %v", err)
+		}
+		return m.ID
+	}
+
+	before := send(alice, "antes")
+	if err := svc.SetDisappearing(ctx, chat.ID, alice, 3600); err != nil {
+		t.Fatalf("SetDisappearing: %v", err)
+	}
+	a1 := send(alice, "um")
+	a2 := send(alice, "dois")
+	b1 := send(bob, "resposta")
+
+	deadlines := func() map[int64]*time.Time {
+		t.Helper()
+		msgs, err := svc.ListMessages(ctx, chat.ID, alice, 50, 0)
+		if err != nil {
+			t.Fatalf("ListMessages: %v", err)
+		}
+		out := map[int64]*time.Time{}
+		for _, m := range msgs {
+			out[m.ID] = m.ExpiresAt
+		}
+		return out
+	}
+
+	// Bob reads up to Alice's last message, naming only that one.
+	if err := svc.MarkRead(ctx, chat.ID, bob, a2); err != nil {
+		t.Fatalf("MarkRead: %v", err)
+	}
+	d := deadlines()
+	if d[a1] == nil || d[a2] == nil {
+		t.Fatalf("earlier messages got no deadline: a1=%v a2=%v", d[a1], d[a2])
+	}
+	if d[before] != nil {
+		t.Fatal("a message written before the timer was turned on got a deadline")
+	}
+	if d[b1] != nil {
+		t.Fatal("the reader's own message started its clock on its own read")
+	}
+	for id, at := range d {
+		if id != a1 && id != a2 && id != b1 && id != before && at != nil {
+			t.Fatalf("the timer notice %d got a deadline", id)
+		}
+	}
+
+	// Bob's reply starts when Alice reads it.
+	if err := svc.MarkRead(ctx, chat.ID, alice, b1); err != nil {
+		t.Fatalf("MarkRead: %v", err)
+	}
+	if deadlines()[b1] == nil {
+		t.Fatal("the reply got no deadline once read")
+	}
+}
+
+// TestHiddenReadStillStartsClock: with read receipts off a read is shown as
+// delivered, but it is still a read, and the message still goes.
+func TestHiddenReadStillStartsClock(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := newTestService(pool)
+
+	alice := createTestUser(t, pool, "alice_"+uuid.NewString()[:8])
+	bob := createTestUser(t, pool, "bob_"+uuid.NewString()[:8])
+	if _, err := pool.Exec(ctx, `UPDATE users SET read_receipts = false WHERE id = $1`, bob); err != nil {
+		t.Fatalf("receipts off: %v", err)
+	}
+	chat, _ := svc.CreateDirectChat(ctx, alice, bob)
+	if _, err := svc.AcceptChat(ctx, chat.ID, bob); err != nil {
+		t.Fatalf("AcceptChat: %v", err)
+	}
+	if err := svc.SetDisappearing(ctx, chat.ID, alice, 3600); err != nil {
+		t.Fatalf("SetDisappearing: %v", err)
+	}
+	sent, err := svc.SendMessage(ctx, chat.ID, alice, SendMessageRequest{Content: testDirectEnvelope("segredo")})
+	if err != nil {
+		t.Fatalf("SendMessage: %v", err)
+	}
+	if err := svc.MarkRead(ctx, chat.ID, bob, sent.ID); err != nil {
+		t.Fatalf("MarkRead: %v", err)
+	}
+	var at *time.Time
+	if err := pool.QueryRow(ctx, `SELECT expires_at FROM messages WHERE id = $1`, sent.ID).Scan(&at); err != nil {
+		t.Fatalf("read deadline: %v", err)
+	}
+	if at == nil {
+		t.Fatal("a read with receipts off never started the clock")
+	}
+}
+
 // TestExpiredMessagesAreHiddenThenSwept: a past deadline stops being served
 // immediately, and the row goes on the next sweep.
 func TestExpiredMessagesAreHiddenThenSwept(t *testing.T) {
