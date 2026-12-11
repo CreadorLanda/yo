@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Grupos anónimos e mensagens anónimas: ao entrar, cada pessoa escolhe aparecer com o nome ou como Anónimo#N, e ninguém vê quem é um Anónimo, nem os admins. Texto, fotos, vídeos e áudio, que desaparecem ao fim de 1 a 24 h pelo relógio do servidor. Entra-se por link ou convite; dá para revelar o nome (sem volta), bloquear, denunciar, e os admins removem ou banem um Anónimo sem saber quem é. Não são cifradas ponta a ponta, e a app diz isso (#211, #513, #514)
 
 #### Stories
+- Uma resposta privada a um story aparece na conversa como resposta a esse story, com miniatura; tocar abre o story, ou avisa que já não está disponível. A referência ao story vai cifrada com a mensagem (#522)
 - Desenhar com o dedo nas stories: cor e espessura do pincel, desfazer, e o desenho é publicado com a story e visto por quem a abre. Apps antigas mostram a story sem as linhas (#427)
 - Tipo de letra nas stories: clássica, serifada, monoespaçada, condensada e manuscrita, no editor e na story publicada. Usa as fontes do sistema, por isso não há nada a descarregar; apps antigas mostram a letra clássica (#427)
 
