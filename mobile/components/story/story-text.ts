@@ -12,7 +12,12 @@ import { type StoryTextFont } from '@/data/story-text-font';
  * What the author saw was never what was shared. One style, one place.
  */
 
-/** The colours an author can give the text. The first is the default. */
+/**
+ * The colours an author can give the text. The first is the default.
+ *
+ * Only the composer's choices: a caption carries any `#RRGGBB`, so a colour
+ * added here reads the same on an older app.
+ */
 export const STORY_TEXT_COLORS = [
   '#FFFFFF',
   '#111111',
@@ -22,6 +27,16 @@ export const STORY_TEXT_COLORS = [
   '#3B82F6',
   '#A855F7',
   '#FB923C',
+  '#9CA3AF',
+  '#FDE68A',
+  '#FDA4AF',
+  '#EC4899',
+  '#86EFAC',
+  '#14B8A6',
+  '#7DD3FC',
+  '#1E3A8A',
+  '#C4B5FD',
+  '#92400E',
 ] as const;
 
 export const DEFAULT_STORY_TEXT_COLOR = STORY_TEXT_COLORS[0];

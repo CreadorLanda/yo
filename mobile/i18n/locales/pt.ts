@@ -1704,6 +1704,7 @@ export default {
     challenge_placeholder: 'Publica uma foto com esta vibe',
     collage_placeholder: 'Monta um pequeno painel',
     text_color: 'Cor do texto',
+    text_font: 'Tipo de letra',
     text_background: 'Fundo do texto',
     answer_send: 'Enviar',
     answer_sent: 'Resposta enviada',

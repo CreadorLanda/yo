@@ -14,13 +14,12 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
-import { KeyboardAvoidingView, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DrawingCanvas } from '@/components/story/story-drawing';
 import {
   DEFAULT_STORY_TEXT_FONT,
-  STORY_TEXT_FONTS,
   type StoryTextFont,
 } from '@/data/story-text-font';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
@@ -32,18 +31,15 @@ import {
   type StoryStroke,
 } from '@/data/story-drawing';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
+import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
 import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
   DEFAULT_STORY_TEXT_COLOR,
-  STORY_TEXT_BGS,
-  STORY_TEXT_COLORS,
   storyText,
   storyTextBoxStyle,
-  storyTextFace,
-  storyTextInk,
   storyTextStyle,
   type StoryTextBg,
 } from '@/components/story/story-text';
@@ -231,6 +227,24 @@ export function StoryComposer({
   // could be neither seen nor edited, so it is kept above it.
   const [footerHeight, setFooterHeight] = useState(0);
   const stickerMaxBottom = H - footerHeight - Spacing.sm;
+  // The text tools (#523): which choices are open, and how much room the bar
+  // on the keyboard takes with them, so the words never run under it.
+  const [textPanel, setTextPanel] = useState<StoryTextPanel>(null);
+  const [dockHeight, setDockHeight] = useState(0);
+  const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
+  const textEditing = (textOnly || activeTool === 'text') && !hasPoll && !hasQuestion;
+  // The styler is the Aa button's: it opens with it and folds away with it,
+  // while the words stay editable on a text story.
+  const stylerOpen = textEditing && activeTool === 'text';
+  const railTop = insets.top + Spacing.sm + 72;
+  // The words sit in the middle of what the keyboard leaves, between the top
+  // bar with the text tools and the bar riding on the keyboard: as tall as
+  // the nearer of the two allows on both sides of the middle.
+  const textTopReserve = railTop + 44 + Spacing.md;
+  const textMaxHeight = Math.max(
+    96,
+    H - keyboardHeight - 2 * Math.max(textTopReserve, dockHeight + Spacing.md),
+  );
   const publishLock = useRef(false);
   // A filter never survives onto a video: the bake is a still-image pass.
   const [filter, setFilter] = useState<FilterId>(isVideo || isAudio ? 'none' : initialFilter);
@@ -460,6 +474,9 @@ export function StoryComposer({
                 textBox ? styles.storyTextInputBoxed : styles.storyTextInput,
                 storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined, textFont),
                 textBox,
+                // Long words scroll inside the box rather than running under
+                // the tools above or the bar on the keyboard below.
+                { maxHeight: textMaxHeight },
               ]}
             /></StoryOverlayGesture>
             {/* @ suggests people, on any kind of story (#431). */}
@@ -515,61 +532,6 @@ export function StoryComposer({
           </View>
         </View>
 
-        {/* The text's colour, while the words are being written. */}
-        {(textOnly || activeTool === 'text') && !hasPoll && !hasQuestion ? (
-          <>
-          <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
-            {/* What sits behind the words: nothing, a solid pill, a dark one. */}
-            <Pressable
-              onPress={() =>
-                setTextBg((cur) => STORY_TEXT_BGS[(STORY_TEXT_BGS.indexOf(cur) + 1) % STORY_TEXT_BGS.length])
-              }
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={t('stories.text_background')}
-              style={[
-                styles.textBgToggle,
-                textBg === 'solid' && { backgroundColor: textColor, borderColor: textColor },
-                textBg === 'soft' && styles.textBgToggleSoft,
-              ]}>
-              <Text
-                style={[
-                  styles.textBgToggleLabel,
-                  textBg === 'solid' && { color: storyTextInk(textColor, 'solid') },
-                ]}>
-                A
-              </Text>
-            </Pressable>
-            {STORY_TEXT_COLORS.map((c) => (
-              <Pressable
-                key={c}
-                onPress={() => setTextColor(c)}
-                hitSlop={6}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: textColor === c }}
-                accessibilityLabel={t('stories.text_color')}
-                style={[styles.colorDot, { backgroundColor: c }, textColor === c && styles.colorDotActive]}
-              />
-            ))}
-          </Animated.View>
-          {/* The typeface, each name in its own face. */}
-          <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
-            {STORY_TEXT_FONTS.map((f) => (
-              <Pressable
-                key={f}
-                onPress={() => setTextFont(f)}
-                hitSlop={6}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: textFont === f }}
-                accessibilityLabel={t(`stories.font_${f}`)}
-                style={[styles.fontOption, textFont === f && styles.fontOptionActive]}>
-                <Text style={[styles.fontOptionLabel, storyTextFace(f)]}>Aa</Text>
-              </Pressable>
-            ))}
-          </Animated.View>
-          </>
-        ) : null}
-
         {/* Colour, brush and undo, while drawing. */}
         {activeTool === 'draw' ? (
           <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
@@ -615,12 +577,29 @@ export function StoryComposer({
           </Animated.View>
         ) : null}
 
-        <View style={[styles.sideRail, { top: insets.top + Spacing.sm + 72 }]}>
+        {/* Typeface, colour and backdrop for the words, out of the Aa button
+            beside it; their choices open on the keyboard bar below. */}
+        {stylerOpen ? (
+          <StoryTextToolbar
+            style={[styles.styler, { top: railTop - 4 }]}
+            font={textFont}
+            color={textColor}
+            bg={textBg}
+            panel={textPanel}
+            onPanel={setTextPanel}
+            onBg={setTextBg}
+          />
+        ) : null}
+
+        <View style={[styles.sideRail, { top: railTop }]}>
           <SideTool
             icon="text"
             label="Aa"
             active={activeTool === 'text'}
-            onPress={() => setActiveTool((cur) => (cur === 'text' ? null : 'text'))}
+            onPress={() => {
+              setTextPanel(null);
+              setActiveTool((cur) => (cur === 'text' ? null : 'text'));
+            }}
           />
           <SideTool
             icon="happy-outline"
@@ -681,6 +660,16 @@ export function StoryComposer({
         style={styles.shareBarDock}
         offset={{ closed: 0, opened: Math.max(insets.bottom, 14) - 14 }}
       >
+      <View onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}>
+      {stylerOpen ? (
+        <StoryTextChoices
+          panel={textPanel}
+          font={textFont}
+          color={textColor}
+          onFont={setTextFont}
+          onColor={setTextColor}
+        />
+      ) : null}
       <View
         style={[styles.shareBar, { paddingBottom: Math.max(insets.bottom, 14) }]}
         onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
@@ -714,6 +703,7 @@ export function StoryComposer({
         >
           <Ionicons name="arrow-forward" size={22} color={colors.onPrimary} />
         </Pressable>
+      </View>
       </View>
       </KeyboardStickyView>
 
@@ -1204,11 +1194,10 @@ const styles = StyleSheet.create({
   },
   colorDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
   brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
-  fontOption: { minWidth: 40, height: 28, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
-  fontOptionActive: { borderColor: CameraColors.onStage, backgroundColor: CameraColors.controlActive },
-  fontOptionLabel: { color: CameraColors.onStage, fontSize: 15 },
   colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
   sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
+  // Level with the Aa button, just left of the rail it grows out of.
+  styler: { position: 'absolute', right: Spacing.md + 52 + Spacing.sm },
   editChrome: { flex: 1 },
   editScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.18)' },
   textImageScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.38)' },
@@ -1244,8 +1233,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  textBgToggleSoft: { backgroundColor: 'rgba(0,0,0,0.6)', borderColor: '#FFF' },
-  textBgToggleLabel: { color: '#FFF', fontSize: 14, fontWeight: '800', lineHeight: 16 },
   captionTapZone: { paddingHorizontal: Spacing.lg },
   mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
   mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },
