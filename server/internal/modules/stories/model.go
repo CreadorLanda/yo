@@ -96,7 +96,20 @@ type Story struct {
 	// Polls has the results of every poll on the story, in sticker order.
 	// Poll is the first of them, for clients from before several stickers.
 	Polls []PollResults `json:"polls,omitempty"`
+	// Music is the track played under the story; absent when there is none.
+	Music *Music `json:"music,omitempty"`
 }
+
+// Music is a track from the author's device, played under a story from
+// StartMs for as long as the story lasts.
+type Music struct {
+	URL     string `json:"url"`
+	Title   string `json:"title"`
+	StartMs int    `json:"start_ms"`
+}
+
+// MusicTitleMax caps the track name, in characters.
+const MusicTitleMax = 120
 
 // Reaction is one emoji on a story and how many people left it.
 type Reaction struct {
@@ -139,6 +152,11 @@ type CreateRequest struct {
 	// HideFrom keeps the story from these people whatever its visibility,
 	// and keeps it off their view of the author's moments.
 	HideFrom []uuid.UUID `json:"hide_from"`
+	// MusicURL is one of the author's own audio uploads, played under the
+	// story from MusicStartMs. Empty for a story without music.
+	MusicURL     string `json:"music_url"`
+	MusicTitle   string `json:"music_title"`
+	MusicStartMs int    `json:"music_start_ms"`
 }
 
 // ReactRequest sets the whole set of reactions the caller leaves on a story,

@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Grupos anónimos e mensagens anónimas: ao entrar, cada pessoa escolhe aparecer com o nome ou como Anónimo#N, e ninguém vê quem é um Anónimo, nem os admins. Texto, fotos, vídeos e áudio, que desaparecem ao fim de 1 a 24 h pelo relógio do servidor. Entra-se por link ou convite; dá para revelar o nome (sem volta), bloquear, denunciar, e os admins removem ou banem um Anónimo sem saber quem é. Não são cifradas ponta a ponta, e a app diz isso (#211, #513, #514)
 
 #### Stories
+- Uma resposta privada a um story aparece na conversa como resposta a esse story, com miniatura; tocar abre o story, ou avisa que já não está disponível. A referência ao story vai cifrada com a mensagem (#522)
+- Música nos stories: o botão Música escolhe uma música do próprio telemóvel e abre um editor onde se arrasta a onda para escolher a parte que toca, com a duração do story (15 s numa foto ou texto). A música toca enquanto se faz o story, aparece num chip no topo e, no visualizador, numa linha do cabeçalho por baixo do nome, que a silencia ao tocar. O cartão vazio "Adicionar música" desapareceu (#119)
+- Ferramentas de texto dos stories refeitas: o botão Aa abre e fecha o editor de texto, que sai do próprio botão com uma animação; tipo de letra, cor e fundo têm cada um o seu botão, e as opções abrem numa faixa por cima do teclado em vez de ficarem sempre abertas por cima do texto; os tipos de letra aparecem pelo nome, cada um na sua letra, e há mais cores. Um texto comprido passa a rolar dentro da sua caixa e já não fica por baixo da barra de publicar nem por cima das ferramentas (#523)
 - Desenhar com o dedo nas stories: cor e espessura do pincel, desfazer, e o desenho é publicado com a story e visto por quem a abre. Apps antigas mostram a story sem as linhas (#427)
 - Tipo de letra nas stories: clássica, serifada, monoespaçada, condensada e manuscrita, no editor e na story publicada. Usa as fontes do sistema, por isso não há nada a descarregar; apps antigas mostram a letra clássica (#427)
 
@@ -28,6 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Chamadas perdidas mostram um contador por ler no ícone de chamadas; abrir o histórico marca as chamadas perdidas recebidas como vistas. As preferências de chamadas também são respeitadas quando a chamada chega por websocket, e as opções de notificações aguardam a leitura das preferências guardadas antes de aceitar alterações (#215)
 
 #### Conversas
+- Tocar na citação de uma resposta leva até à mensagem original e realça-a por instantes, como no Telegram (#521)
 - Jogo "Verdade ou mentira" (duas verdades e uma mentira) substitui o Verdade ou Consequência, o único jogo que restava: a cada ronda alguém escreve três frases e marca a mentira, os outros votam, e quem acerta (ou engana) pontua; 5 rondas e placar final. A mentira vai comprometida por hash (SHA-256) e só é revelada no fim, verificada em todos os aparelhos; um cliente modificado ainda poderia fazer batota. Joga-se nos chats, grupos e canais e, em chamadas a dois, pelo botão de jogo no ecrã da chamada (o áudio continua; o jogo pausa se a outra pessoa sair). Mensagens e posts do jogo antigo continuam a carregar como cartão inativo; o servidor continua a aceitar o formato antigo para as apps ainda não atualizadas (#277)
 - Formatação estilo WhatsApp nas conversas, grupos e canais: `*negrito*`, `_itálico_`, `~riscado~`, `inline code`, ` ```monospace``` `, `> citação`, listas `-`/`*` e `1.`, só em fronteiras de palavra (`2*3*4` intacto); renderiza em bubbles, respostas/citações, posts e comentários de canal; marcas removidas nas pré-visualizações da lista; long-press em texto selecionado no composer oferece Negrito/Itálico/Riscado/Monoespaço; plaintext cifrado E2EE inalterado; sem alteração no servidor; EN/PT (#434)
 
@@ -241,6 +245,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Live
 - O host já não pode gostar do próprio live: botão de coração escondido + `heart()` no-op; servidor rejeita `Hearts` quando `userID == live.HostID` com `ErrForbidden`, antes de incrementar `hearts`; teste `TestHeartsRejectsHost` (host rejeitado, viewer conta, só +1); stats só somam hearts novos; copy "Broadcast to the room TikTok-style"→"Broadcast to the room", "Emite para a sala estilo TikTok"→"Emite para a sala"; EN+PT; sem schema (#508)
 
+#### Chamadas
+- ...(#506)
+
 #### Grupos
 - Na info de um contacto, "Criar grupo com…" abre a criação de grupo com essa pessoa já escolhida, e "Adicionar a grupos" mostra os grupos onde és admin e de que ela ainda não faz parte. "Grupos em comum" passa a mostrar só os grupos que partilham (#512)
 
@@ -255,6 +262,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Navegação
 - Voltar na lista de conversas já não leva ao ecrã de boas-vindas: sai da app. Entrar e sair da conta limpam a pilha de ecrãs, por isso voltar também não regressa ao ecrã de onde se entrou nem à lista depois de sair (#300)
+
+#### Canais
+- Comentário com identidade (ex. Pedro) já não aparece como Anonymous: `POST /api/channel-posts/:id/comments` com `anonymous:false` guarda `anonymous=false` + `author_id`, e a resposta criada passa a incluir `author_name` (antes só `ListComments` o preenchia ao recarregar); Anonymous só quando escolhido; teste server `TestCommentAuthorNameOnCreate`; app `mapCommentDTO` renderiza `author_name`, em conversas/`MentionText`; sem alteração de schema (#466)
 
 #### Conversas
 - A primeira nota de voz já funciona num só gesto: o toque que pede o microfone passa a gravar em modo bloqueado, com enviar e cancelar à mão, em vez de só mostrar o pedido (#301)

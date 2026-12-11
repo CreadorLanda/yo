@@ -10,6 +10,7 @@ import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
+import { StoryMusicPlayer } from '@/components/story/story-music';
 import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
@@ -20,6 +21,7 @@ import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
+import { encodeTextBody } from '@/data/link-preview';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -595,7 +597,12 @@ export default function StoryViewerScreen() {
         const { chat_id, chat } = await createChat(story.authorId);
         upsertChat(chat);
         await ensureKeysPublished();
-        const payload = await encryptForPeerOrFail(story.authorId, text, {
+        // Sealed with the story it answers, so the chat shows the reply
+        // under that story and can open it again (#522).
+        const kind = story.kind === 'image' || story.kind === 'video' || story.kind === 'text' ? story.kind : 'other';
+        const media = story.coverUri ? mediaIdFromURL(story.coverUri) : null;
+        const body = encodeTextBody(text, null, { id: story.id, kind, ...(media ? { media } : {}) });
+        const payload = await encryptForPeerOrFail(story.authorId, body, {
           peerUsername: story.username.replace(/^@/, ''),
         });
         await apiSendMessage(chat_id, payload, 'text');
@@ -865,34 +872,48 @@ export default function StoryViewerScreen() {
             {/* One line, like the reference: who and when. The audience
                 and the expiry are still there, a tap away in the menu, so
                 they no longer take a second line over the picture. */}
-            <View style={styles.identity}>
-              <Text style={styles.name} numberOfLines={1}>
-                {displayName}
-              </Text>
-              <Text style={styles.meta} numberOfLines={1}>
-                {story.postedAt}
-              </Text>
-              {/* A close-friends story says so, in the list's colour, with
-                  the name and emoji its author gave the list. */}
-              {story.closeColor ? (
-                <Pressable
-                  onPress={() => {
-                    setPaused(true);
-                    setCloseInfo('badge');
-                  }}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  style={[styles.closeChip, { borderColor: story.closeColor }]}
-                >
-                  {story.closeEmoji ? (
-                    <Text style={styles.closeEmoji}>{story.closeEmoji}</Text>
-                  ) : (
-                    <Ionicons name="star" size={10} color={story.closeColor} />
-                  )}
-                  <Text style={styles.closeLabel} numberOfLines={1}>
-                    {story.closeName || t('stories.privacy_close')}
-                  </Text>
-                </Pressable>
+            <View style={styles.identityCol}>
+              <View style={styles.identity}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {displayName}
+                </Text>
+                <Text style={styles.meta} numberOfLines={1}>
+                  {story.postedAt}
+                </Text>
+                {/* A close-friends story says so, in the list's colour, with
+                    the name and emoji its author gave the list. */}
+                {story.closeColor ? (
+                  <Pressable
+                    onPress={() => {
+                      setPaused(true);
+                      setCloseInfo('badge');
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    style={[styles.closeChip, { borderColor: story.closeColor }]}
+                  >
+                    {story.closeEmoji ? (
+                      <Text style={styles.closeEmoji}>{story.closeEmoji}</Text>
+                    ) : (
+                      <Ionicons name="star" size={10} color={story.closeColor} />
+                    )}
+                    <Text style={styles.closeLabel} numberOfLines={1}>
+                      {story.closeName || t('stories.privacy_close')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {/* The song, on the line under the name: read with who posted it,
+                  over nothing in the picture, clear of the tap zones. Tapping it
+                  mutes. Keyed by story so each starts its own track. */}
+              {story.music ? (
+                <StoryMusicPlayer
+                  key={`music-${story.id}`}
+                  music={story.music}
+                  durationSec={story.durationSec}
+                  active
+                  paused={paused}
+                />
               ) : null}
             </View>
 
@@ -1805,7 +1826,8 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   avatar: { width: '100%', height: '100%', borderRadius: Radii.pill },
-  identity: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },
+  identityCol: { flex: 1, minWidth: 0, gap: 1 },
+  identity: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },
   name: { ...Typography.bodyStrong, color: '#FFFFFF', flexShrink: 1 },
   livePill: {
     flexDirection: 'row',

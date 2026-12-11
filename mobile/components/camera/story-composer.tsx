@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
+import { Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
@@ -14,13 +14,12 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
-import { KeyboardAvoidingView, KeyboardStickyView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DrawingCanvas } from '@/components/story/story-drawing';
 import {
   DEFAULT_STORY_TEXT_FONT,
-  STORY_TEXT_FONTS,
   type StoryTextFont,
 } from '@/data/story-text-font';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
@@ -32,18 +31,17 @@ import {
   type StoryStroke,
 } from '@/data/story-drawing';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
+import { StoryMusicEditor } from '@/components/camera/story-music-editor';
+import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
+import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
 import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
   DEFAULT_STORY_TEXT_COLOR,
-  STORY_TEXT_BGS,
-  STORY_TEXT_COLORS,
   storyText,
   storyTextBoxStyle,
-  storyTextFace,
-  storyTextInk,
   storyTextStyle,
   type StoryTextBg,
 } from '@/components/story/story-text';
@@ -71,6 +69,13 @@ import {
   withTextTransform,
 } from '@/data/story-composition';
 import { saveStoryDraft } from '@/data/story-drafts';
+import {
+  clampMusicStart,
+  MUSIC_STILL_SEC,
+  musicWindowMs,
+  pickDeviceMusic,
+  type StoryMusicDraft,
+} from '@/data/story-music';
 import { queueStoryPublish, type StoryPublishInput } from '@/data/story-store';
 import { fitStoryOverlay } from '@/data/story-overlay-geometry';
 import {
@@ -178,6 +183,41 @@ export function StoryComposer({
     hideFrom: [],
   });
   const [step, setStep] = useState<'edit' | 'share'>('edit');
+
+  // A song from this device under the story, and the part of it that plays.
+  // It plays while the story is being made, so the person hears what their
+  // viewers will; the share step is quiet.
+  const [music, setMusic] = useState<StoryMusicDraft | null>(null);
+  const [musicPaused, setMusicPaused] = useState(false);
+  const musicWindow = musicWindowMs(isVideo ? 'video' : 'still', item?.durationMs);
+  const { status: musicStatus } = useMusicLoop(
+    music?.uri ?? null,
+    music?.startMs ?? 0,
+    musicWindow,
+    !!music && step === 'edit',
+    musicPaused,
+  );
+  const trackMs = Math.round((musicStatus.duration || 0) * 1000);
+  const chooseMusic = async () => {
+    Keyboard.dismiss();
+    const picked = await pickDeviceMusic();
+    if (!picked.ok) {
+      if (picked.reason === 'too_big') appAlert(t('stories.music'), t('stories.music_too_big'));
+      else if (picked.reason === 'failed') showToast(t('stories.music_pick_failed'), 'error');
+      return;
+    }
+    setMusic(picked.music);
+    setMusicPaused(false);
+    setActiveTool('music');
+  };
+  const openMusic = () => {
+    if (!music) {
+      void chooseMusic();
+      return;
+    }
+    Keyboard.dismiss();
+    setActiveTool((cur) => (cur === 'music' ? null : 'music'));
+  };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
@@ -231,6 +271,24 @@ export function StoryComposer({
   // could be neither seen nor edited, so it is kept above it.
   const [footerHeight, setFooterHeight] = useState(0);
   const stickerMaxBottom = H - footerHeight - Spacing.sm;
+  // The text tools (#523): which choices are open, and how much room the bar
+  // on the keyboard takes with them, so the words never run under it.
+  const [textPanel, setTextPanel] = useState<StoryTextPanel>(null);
+  const [dockHeight, setDockHeight] = useState(0);
+  const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
+  const textEditing = (textOnly || activeTool === 'text') && !hasPoll && !hasQuestion;
+  // The styler is the Aa button's: it opens with it and folds away with it,
+  // while the words stay editable on a text story.
+  const stylerOpen = textEditing && activeTool === 'text';
+  const railTop = insets.top + Spacing.sm + 72;
+  // The words sit in the middle of what the keyboard leaves, between the top
+  // bar with the text tools and the bar riding on the keyboard: as tall as
+  // the nearer of the two allows on both sides of the middle.
+  const textTopReserve = railTop + 44 + Spacing.md;
+  const textMaxHeight = Math.max(
+    96,
+    H - keyboardHeight - 2 * Math.max(textTopReserve, dockHeight + Spacing.md),
+  );
   const publishLock = useRef(false);
   // A filter never survives onto a video: the bake is a still-image pass.
   const [filter, setFilter] = useState<FilterId>(isVideo || isAudio ? 'none' : initialFilter);
@@ -347,7 +405,12 @@ export function StoryComposer({
       // reached the server, so the choice was discarded on publish.
       allowComments: share.allowComments,
       allowAnonymousReplies: share.allowComments && share.allowAnonReplies,
-      durationSec: storyDurationSec(kind, item?.durationMs),
+      // A still with a song lasts long enough to hear it; a video keeps its own length.
+      durationSec:
+        music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, item?.durationMs),
+      music: music
+        ? { ...music, startMs: clampMusicStart(music.startMs, musicWindow, trackMs) }
+        : undefined,
       authorName: profile.name || 'You',
       authorUsername: profile.username,
       authorAvatar: profile.avatarUri,
@@ -460,6 +523,9 @@ export function StoryComposer({
                 textBox ? styles.storyTextInputBoxed : styles.storyTextInput,
                 storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined, textFont),
                 textBox,
+                // Long words scroll inside the box rather than running under
+                // the tools above or the bar on the keyboard below.
+                { maxHeight: textMaxHeight },
               ]}
             /></StoryOverlayGesture>
             {/* @ suggests people, on any kind of story (#431). */}
@@ -502,6 +568,16 @@ export function StoryComposer({
       <ScreenSafeArea style={styles.editChrome} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
         <View style={styles.topBar}>
           <RoundBtn onPress={onDiscard} icon="close" />
+          {music && activeTool !== 'music' ? (
+            <StoryMusicChip
+              title={music.title}
+              playing={musicStatus.playing}
+              trailing="chevron-down"
+              onPress={openMusic}
+              accessibilityLabel={t('stories.music_edit')}
+              style={styles.musicChip}
+            />
+          ) : null}
           <View style={styles.topRightCluster}>
             {(textOnly || isAudio) && (
               <RoundBtn
@@ -514,61 +590,6 @@ export function StoryComposer({
             ) : null}
           </View>
         </View>
-
-        {/* The text's colour, while the words are being written. */}
-        {(textOnly || activeTool === 'text') && !hasPoll && !hasQuestion ? (
-          <>
-          <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
-            {/* What sits behind the words: nothing, a solid pill, a dark one. */}
-            <Pressable
-              onPress={() =>
-                setTextBg((cur) => STORY_TEXT_BGS[(STORY_TEXT_BGS.indexOf(cur) + 1) % STORY_TEXT_BGS.length])
-              }
-              hitSlop={6}
-              accessibilityRole="button"
-              accessibilityLabel={t('stories.text_background')}
-              style={[
-                styles.textBgToggle,
-                textBg === 'solid' && { backgroundColor: textColor, borderColor: textColor },
-                textBg === 'soft' && styles.textBgToggleSoft,
-              ]}>
-              <Text
-                style={[
-                  styles.textBgToggleLabel,
-                  textBg === 'solid' && { color: storyTextInk(textColor, 'solid') },
-                ]}>
-                A
-              </Text>
-            </Pressable>
-            {STORY_TEXT_COLORS.map((c) => (
-              <Pressable
-                key={c}
-                onPress={() => setTextColor(c)}
-                hitSlop={6}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: textColor === c }}
-                accessibilityLabel={t('stories.text_color')}
-                style={[styles.colorDot, { backgroundColor: c }, textColor === c && styles.colorDotActive]}
-              />
-            ))}
-          </Animated.View>
-          {/* The typeface, each name in its own face. */}
-          <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
-            {STORY_TEXT_FONTS.map((f) => (
-              <Pressable
-                key={f}
-                onPress={() => setTextFont(f)}
-                hitSlop={6}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: textFont === f }}
-                accessibilityLabel={t(`stories.font_${f}`)}
-                style={[styles.fontOption, textFont === f && styles.fontOptionActive]}>
-                <Text style={[styles.fontOptionLabel, storyTextFace(f)]}>Aa</Text>
-              </Pressable>
-            ))}
-          </Animated.View>
-          </>
-        ) : null}
 
         {/* Colour, brush and undo, while drawing. */}
         {activeTool === 'draw' ? (
@@ -615,12 +636,29 @@ export function StoryComposer({
           </Animated.View>
         ) : null}
 
-        <View style={[styles.sideRail, { top: insets.top + Spacing.sm + 72 }]}>
+        {/* Typeface, colour and backdrop for the words, out of the Aa button
+            beside it; their choices open on the keyboard bar below. */}
+        {stylerOpen ? (
+          <StoryTextToolbar
+            style={[styles.styler, { top: railTop - 4 }]}
+            font={textFont}
+            color={textColor}
+            bg={textBg}
+            panel={textPanel}
+            onPanel={setTextPanel}
+            onBg={setTextBg}
+          />
+        ) : null}
+
+        <View style={[styles.sideRail, { top: railTop }]}>
           <SideTool
             icon="text"
             label="Aa"
             active={activeTool === 'text'}
-            onPress={() => setActiveTool((cur) => (cur === 'text' ? null : 'text'))}
+            onPress={() => {
+              setTextPanel(null);
+              setActiveTool((cur) => (cur === 'text' ? null : 'text'));
+            }}
           />
           <SideTool
             icon="happy-outline"
@@ -634,12 +672,15 @@ export function StoryComposer({
             active={activeTool === 'draw'}
             onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
           />
-          <SideTool
-            icon="musical-notes-outline"
-            label={t('stories.music')}
-            active={activeTool === 'music'}
-            onPress={() => setActiveTool((cur) => (cur === 'music' ? null : 'music'))}
-          />
+          {/* A voice story has a sound of its own. */}
+          {!isAudio ? (
+            <SideTool
+              icon={music ? 'musical-notes' : 'musical-notes-outline'}
+              label={t('stories.music')}
+              active={activeTool === 'music' || !!music}
+              onPress={openMusic}
+            />
+          ) : null}
           {/* Photos only. A colour matrix over a moving picture is per-frame
               work this does not do yet, and offering the tool on a video would
               promise a filter that never reaches the file. */}
@@ -661,15 +702,6 @@ export function StoryComposer({
 
 
 
-        {activeTool === 'music' ? (
-          <Animated.View entering={FadeInDown.duration(200)} style={styles.musicCard}>
-            <Ionicons name="musical-notes" size={18} color="#FFF" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.musicTitle}>{t('stories.music_pick')}</Text>
-              <Text style={styles.musicSub}>{t('stories.music_hint')}</Text>
-            </View>
-          </Animated.View>
-        ) : null}
       </ScreenSafeArea>
 
       {/* WhatsApp-style share bar: a summary of who sees it, and next. The
@@ -681,6 +713,36 @@ export function StoryComposer({
         style={styles.shareBarDock}
         offset={{ closed: 0, opened: Math.max(insets.bottom, 14) - 14 }}
       >
+      <View onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}>
+      {activeTool === 'music' && music ? (
+        <StoryMusicEditor
+          music={music}
+          trackMs={trackMs}
+          windowMs={musicWindow}
+          positionMs={(musicStatus.currentTime || 0) * 1000}
+          playing={musicStatus.playing}
+          onStart={(ms) => {
+            setMusic((cur) => (cur ? { ...cur, startMs: ms } : cur));
+            setMusicPaused(false);
+          }}
+          onTogglePlay={() => setMusicPaused((p) => !p)}
+          onReplace={() => void chooseMusic()}
+          onRemove={() => {
+            setMusic(null);
+            setActiveTool(null);
+          }}
+          onDone={() => setActiveTool(null)}
+        />
+      ) : null}
+      {stylerOpen ? (
+        <StoryTextChoices
+          panel={textPanel}
+          font={textFont}
+          color={textColor}
+          onFont={setTextFont}
+          onColor={setTextColor}
+        />
+      ) : null}
       <View
         style={[styles.shareBar, { paddingBottom: Math.max(insets.bottom, 14) }]}
         onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
@@ -714,6 +776,7 @@ export function StoryComposer({
         >
           <Ionicons name="arrow-forward" size={22} color={colors.onPrimary} />
         </Pressable>
+      </View>
       </View>
       </KeyboardStickyView>
 
@@ -1204,11 +1267,10 @@ const styles = StyleSheet.create({
   },
   colorDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
   brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
-  fontOption: { minWidth: 40, height: 28, paddingHorizontal: 8, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
-  fontOptionActive: { borderColor: CameraColors.onStage, backgroundColor: CameraColors.controlActive },
-  fontOptionLabel: { color: CameraColors.onStage, fontSize: 15 },
   colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
   sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
+  // Level with the Aa button, just left of the rail it grows out of.
+  styler: { position: 'absolute', right: Spacing.md + 52 + Spacing.sm },
   editChrome: { flex: 1 },
   editScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.18)' },
   textImageScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.38)' },
@@ -1244,8 +1306,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  textBgToggleSoft: { backgroundColor: 'rgba(0,0,0,0.6)', borderColor: '#FFF' },
-  textBgToggleLabel: { color: '#FFF', fontSize: 14, fontWeight: '800', lineHeight: 16 },
   captionTapZone: { paddingHorizontal: Spacing.lg },
   mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
   mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },
@@ -1361,20 +1421,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   answerHint: { ...Typography.bodyStrong },
-  musicCard: {
-    position: 'absolute',
-    left: Spacing.lg,
-    right: 72,
-    bottom: 300,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radii.xl,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  musicTitle: { ...Typography.bodyStrong, color: '#FFF', fontSize: 14 },
-  musicSub: { ...Typography.micro, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
+  // Between the close button and the right-hand ones, giving way to both.
+  musicChip: { flexShrink: 1, marginHorizontal: Spacing.sm },
   filterTray: {
     position: 'absolute',
     left: 0,

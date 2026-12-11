@@ -72,6 +72,10 @@ function postCopy(draft: StoryDraft): File {
   return new File(tmpDir(), `${draft.id}.post${draft.mediaExt ?? ''}`);
 }
 
+function musicPostCopy(draft: StoryDraft): File {
+  return new File(tmpDir(), `${draft.id}.music.post${draft.musicExt ?? ''}`);
+}
+
 function ensure(d: Directory) {
   if (!d.exists) d.create({ intermediates: true });
 }
@@ -220,6 +224,7 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
   const before = drafts;
   const id = newDraftId();
   let sealed: File | null = null;
+  let sealedMusic: File | null = null;
   try {
     ensure(dir());
     const key = await getDraftKey();
@@ -234,7 +239,23 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
       await withSource(new File(localMediaUri), (src) => withSink(target, (sink) => sealStream(src, sink, key)));
       localMediaUri = sealed.uri;
     }
-    const draft: StoryDraft = { id, savedAt: Date.now(), mediaExt, input: { ...input, localMediaUri } };
+    // The track is the person's own file too, sealed the same way.
+    let music = input.music;
+    let musicExt: string | undefined;
+    if (music) {
+      musicExt = extensionOf(music.uri) || extensionOf(music.name);
+      sealedMusic = new File(dir(), `${id}.music.sealed`);
+      const target = sealedMusic;
+      await withSource(new File(music.uri), (src) => withSink(target, (sink) => sealStream(src, sink, key)));
+      music = { ...music, uri: sealedMusic.uri };
+    }
+    const draft: StoryDraft = {
+      id,
+      savedAt: Date.now(),
+      mediaExt,
+      musicExt,
+      input: { ...input, localMediaUri, music },
+    };
     drafts = addDraft(drafts, draft);
     await persist(acc);
     // Media of drafts pushed out by the cap.
@@ -245,6 +266,7 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
   } catch {
     drafts = before;
     if (sealed) remove(sealed.uri);
+    if (sealedMusic) remove(sealedMusic.uri);
     return null;
   }
 }
@@ -253,8 +275,8 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
 async function materialize(
   draft: StoryDraft,
   out = new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`),
+  uri = draft.input.localMediaUri,
 ): Promise<string | null> {
-  const uri = draft.input.localMediaUri;
   if (!uri || !isOwnMedia(uri)) return null;
   try {
     const key = await getDraftKey();
@@ -291,8 +313,10 @@ export async function discardStoryDraft(id: string): Promise<void> {
     return;
   }
   if (draft.input.localMediaUri) remove(draft.input.localMediaUri);
+  if (draft.input.music?.uri) remove(draft.input.music.uri);
   remove(new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`).uri);
   remove(postCopy(draft).uri);
+  remove(musicPostCopy(draft).uri);
   emit();
 }
 
@@ -310,8 +334,10 @@ export async function postStoryDraft(id: string): Promise<PostDraftResult> {
   setPublishing(id, true);
   let input = draft.input;
   const copy = draft.input.localMediaUri ? postCopy(draft) : null;
+  const musicCopy = draft.input.music ? musicPostCopy(draft) : null;
   const finish = () => {
     if (copy) remove(copy.uri);
+    if (musicCopy) remove(musicCopy.uri);
     setPublishing(id, false);
   };
   try {
@@ -322,6 +348,14 @@ export async function postStoryDraft(id: string): Promise<PostDraftResult> {
         return 'unreadable';
       }
       input = { ...input, localMediaUri: uri };
+    }
+    if (musicCopy && draft.input.music) {
+      const uri = await materialize(draft, musicCopy, draft.input.music.uri);
+      if (!uri) {
+        finish();
+        return 'unreadable';
+      }
+      input = { ...input, music: { ...draft.input.music, uri } };
     }
     queueStoryPublish(input, {
       onPublished: () => {

@@ -424,6 +424,24 @@ func (r *Repository) CanSendMessage(ctx context.Context, chatID, userID uuid.UUI
 	return allowed, err
 }
 
+// ContactReady implements calls.Contacts: a pending direct contact request
+// cannot be called; accepted contacts, groups and anything else are fine.
+func (r *Repository) ContactReady(ctx context.Context, chatID uuid.UUID) (bool, error) {
+	var pending bool
+	err := r.db.QueryRow(ctx, `
+		SELECT type = 'direct' AND status = 'pending'
+		FROM chats
+		WHERE id = $1
+	`, chatID).Scan(&pending)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return !pending, nil
+}
+
 func (r *Repository) CanCall(ctx context.Context, chatID, userID uuid.UUID) (bool, error) {
 	var allowed bool
 	err := r.db.QueryRow(ctx, `

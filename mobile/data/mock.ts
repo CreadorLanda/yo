@@ -1,5 +1,5 @@
 import type { BotInteractive } from '@/data/bot-message';
-import type { LinkPreview } from '@/data/link-preview';
+import type { LinkPreview, StoryReplyRef } from '@/data/link-preview';
 import type { StoryReactionCount } from '@/data/story-reactions';
 
 const dicebear = (style: string, seed: string, bg: string) =>
@@ -230,6 +230,8 @@ export type Message = {
   ephemeral?: boolean;
   /** A card for the first link, built by the sender and sealed with the text (#353). */
   linkPreview?: LinkPreview;
+  /** A private reply to a story: the story it answers, shown above the text (#522). */
+  storyReply?: StoryReplyRef;
   fromMe: boolean;
   timestamp: string;
   status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
@@ -484,6 +486,8 @@ export type Story = {
   poll?: StoryPoll;
   /** Every poll on the story, in sticker order. */
   polls?: StoryPoll[];
+  /** The track played under the story. */
+  music?: import('@/data/story-music').StoryMusic;
   isViewed: boolean;
   isOwn?: boolean;
   /** Audience: everyone, contacts only, or close friends. */
