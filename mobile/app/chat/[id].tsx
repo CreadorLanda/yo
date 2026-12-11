@@ -5924,7 +5924,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   replyQuoteName: { ...Typography.micro, fontWeight: '700' },
-  replyQuoteText: { ...Typography.micro, lineHeight: 16, flex: 1 },
+  // `flexShrink`, not `flex: 1`. A zero flex basis makes Yoga measure this text
+  // at width 0 while it is sizing the bubble: the quote then reports the
+  // narrowest width it can take (one or two characters per line) and the whole
+  // bubble shrinks to that, clipping the reply and its timestamp (#499). With
+  // an automatic basis the quote keeps its natural width up to the bubble's
+  // max width, and only wraps past it.
+  replyQuoteText: { ...Typography.micro, lineHeight: 16, flexShrink: 1 },
   replySnippetRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 
   reactionPills: {
