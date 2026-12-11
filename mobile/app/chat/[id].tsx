@@ -196,7 +196,15 @@ import {
 import { MemberSheet } from '@/components/mentions/member-sheet';
 import { MentionPopover } from '@/components/mentions/mention-popover';
 import { memberActions, type MemberAction } from '@/data/member-actions';
-import { activeMention, insertMention, matchMentionables, mentionsMe, type Mentionable } from '@/data/mentions';
+import {
+  activeMention,
+  EVERYONE_HANDLES,
+  everyoneSuggestion,
+  insertMention,
+  matchMentionables,
+  mentionsMe,
+  type Mentionable,
+} from '@/data/mentions';
 import { clearMentions } from '@/data/mention-store';
 import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
@@ -475,6 +483,8 @@ useEffect(() => {
     return [
       'admins',
       'moderators',
+      // Drawn as a mention, like a name (#549).
+      ...EVERYONE_HANDLES,
       ...(group?.members ?? []).map((member) => member.username.replace(/^@/, '')).filter(Boolean),
     ];
   }, [isGroup, group?.members, apiChatInfo?.peer_username, mentionUser?.username]);
@@ -1362,9 +1372,15 @@ useEffect(() => {
     ];
   }, [isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.avatar_url, apiChatInfo?.peer_is_bot, chat?.name]);
   const typingMention = editingMsgId || typedSlash !== null ? null : activeMention(draft, composerCursor ?? draft.length);
-  const mentionMatches = typingMention
+  const mentionPeople = typingMention
     ? matchMentionables(mentionables.filter((p) => p.id !== meId), typingMention.query)
     : [];
+  // A group can be mentioned as a whole, offered first (#549).
+  const everyoneMatch =
+    typingMention && isGroup
+      ? everyoneSuggestion(typingMention.query, t('mentions.everyone_handle'), t('mentions.everyone'))
+      : null;
+  const mentionMatches = everyoneMatch ? [everyoneMatch, ...mentionPeople] : mentionPeople;
   const pickMention = (person: Mentionable) => {
     if (!typingMention) return;
     Haptics.selectionAsync().catch(() => {});
@@ -1496,9 +1512,11 @@ useEffect(() => {
   const unreadMentionIds = useMemo(
     () =>
       myUsername
-        ? messages.filter((m) => !m.fromMe && m.isUnread && mentionsMe(m.text ?? '', myUsername)).map((m) => m.id)
+        ? messages
+            .filter((m) => !m.fromMe && m.isUnread && mentionsMe(m.text ?? '', myUsername, { group: isGroup }))
+            .map((m) => m.id)
         : [],
-    [messages, myUsername],
+    [messages, myUsername, isGroup],
   );
   const [seenMentions, setSeenMentions] = useState<ReadonlySet<string>>(() => new Set());
   const pendingMentions = useMemo(

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import { memberActions } from '@/data/member-actions';
-import { activeMention, insertMention, matchMentionables, mentionNotice, mentionsMe, splitMentions, type Mentionable } from '@/data/mentions';
+import { routeToBots } from '@/data/bot-routing';
+import { activeMention, everyoneSuggestion, insertMention, matchMentionables, mentionNotice, mentionsEveryone, mentionsMe, splitMentions, type Mentionable } from '@/data/mentions';
 
 const people: Mentionable[] = [
   { id: '1', name: 'Ana Sousa', username: 'ana' },
@@ -104,4 +105,38 @@ describe('mentionNotice', () => {
   test('an undecryptable message in a muted chat stays quiet', () => {
     expect(mentionNotice({ ...base, text: 'New message', muted: true })).toBe('hide');
   });
+});
+
+// ── Mention everyone (#549) ─────────────────────────────────────────────────
+
+test('@todos, @everyone and @all address the whole group', () => {
+  expect(mentionsEveryone('bom dia @todos!')).toBe(true);
+  expect(mentionsEveryone('@everyone look')).toBe(true);
+  expect(mentionsEveryone('@all.')).toBe(true);
+  expect(mentionsEveryone('mail me at x@todos.pt')).toBe(false);
+  expect(mentionsEveryone('todos sem arroba')).toBe(false);
+});
+
+test('in a group, @todos mentions every member; in a direct chat it does not', () => {
+  expect(mentionsMe('reunião às 5 @todos', 'ana', { group: true })).toBe(true);
+  expect(mentionsMe('reunião às 5 @todos', 'ana')).toBe(false);
+  expect(mentionsMe('olá @ana', 'ana')).toBe(true);
+});
+
+test('a muted group still announces @todos as a mention', () => {
+  expect(mentionNotice({ text: '@todos votem', username: 'ana', muted: true, groupTitle: 'Turma' })).toBe('mention_in_group');
+  expect(mentionNotice({ text: '@todos votem', username: 'ana', muted: true })).toBe('hide');
+});
+
+test('the everyone row is offered for what could be its start', () => {
+  expect(everyoneSuggestion('', 'todos', 'Todos')?.username).toBe('todos');
+  expect(everyoneSuggestion('to', 'todos', 'Todos')).not.toBeNull();
+  expect(everyoneSuggestion('ev', 'todos', 'Todos')).not.toBeNull();
+  expect(everyoneSuggestion('ana', 'todos', 'Todos')).toBeNull();
+});
+
+test('@todos is not addressed to bots', () => {
+  const bot = { id: 'b1', username: 'lembretes_bot', scopes: ['messages.read.commands', 'messages.send'] };
+  expect(routeToBots({ text: '@todos amanhã há teste', bots: [bot] as never })).toEqual([]);
+  expect(routeToBots({ text: '@lembretes_bot amanhã', bots: [bot] as never }).length).toBe(1);
 });
