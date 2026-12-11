@@ -1,6 +1,8 @@
 import * as Notifications from 'expo-notifications';
 
+import { listMessages } from '@/data/api/messages';
 import { textOfBody } from '@/data/link-preview';
+import { fetchOmittedContent } from '@/data/push-omitted';
 import { decryptMessageContent } from '@/data/message-map';
 import { bootstrapAuth, getCurrentUser } from '@/data/auth-store';
 import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
@@ -36,7 +38,13 @@ export type MessagePushData = {
   created_at?: string;
   /** "1" when the reader muted this chat: show it only if it mentions them (#385). */
   muted?: string;
+  /**
+   * "1" when the ciphertext did not fit in the push (every push service caps
+   * it at 4 KB) and was left out: fetch the message by id (#480).
+   */
+  content_omitted?: string;
 };
+
 
 /**
  * The chat currently on screen, if any.
@@ -77,15 +85,21 @@ export async function presentMessageNotification(data: MessagePushData): Promise
   // Nor about your own message, which arrives on your other devices.
   if (data.sender_id === me) return false;
 
-  let body = data.content ?? '';
-  if (data.encrypted === '1' && data.content) {
+  let content = data.content;
+  if (!content && data.content_omitted === '1' && data.message_id) {
+    // Too long to ride in the push; the network is the only way to it. A
+    // failure still announces the message, just without its words.
+    content = (await fetchOmittedContent(data.chat_id, Number(data.message_id), listMessages).catch(() => null)) ?? undefined;
+  }
+  let body = content ?? '';
+  if (data.encrypted === '1' && content) {
     try {
       body = await decryptMessageContent(
         {
           id: Number(data.message_id ?? 0),
           chat_id: data.chat_id,
           sender_id: data.sender_id ?? '',
-          content: data.content,
+          content,
           message_type: 'text',
           created_at: new Date().toISOString(),
         } as never,
