@@ -107,6 +107,13 @@
           "react-native-nitro-image"
         ]
       }
+    },
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-video"
+        ]
+      }
     }
   },
   "patchedDependencies": {
