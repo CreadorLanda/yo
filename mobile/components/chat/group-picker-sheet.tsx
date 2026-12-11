@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { SheetGlass } from '@/components/ui/sheet-glass';
@@ -29,12 +30,14 @@ export function GroupPickerSheet({
   onClose: () => void;
 }) {
   const { colors } = useTheme();
+  // Clear of the system navigation bar, or the Cancel button sits under it.
+  const insets = useSafeAreaInsets();
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
         <View style={styles.bottom}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
+          <Pressable style={[styles.sheet, { paddingBottom: Spacing.xl + insets.bottom }]} onPress={() => {}}>
             <SheetGlass color={colors.surface} />
             <View style={[styles.grabber, { backgroundColor: colors.border }]} />
             <Text style={[styles.title, { color: colors.text }]}>
