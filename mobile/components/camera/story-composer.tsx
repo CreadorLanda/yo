@@ -31,6 +31,7 @@ import {
   type StoryStroke,
 } from '@/data/story-drawing';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
+import { StoryCrop } from '@/components/camera/story-crop';
 import { StoryMusicEditor } from '@/components/camera/story-music-editor';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
@@ -148,7 +149,10 @@ export function StoryComposer({
   // A text story may carry a picture behind the words; it is still a text
   // story, so it never gets the photo tools (filter, caption tap zone).
   const [textBackgroundUri, setTextBackgroundUri] = useState<string | null>(null);
-  const mediaUri = item?.uri ?? textBackgroundUri;
+  // A photo cut or turned in the crop tool; the capture itself is kept for Reset.
+  const [croppedUri, setCroppedUri] = useState<string | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
+  const mediaUri = (item?.kind === 'image' ? croppedUri : null) ?? item?.uri ?? textBackgroundUri;
   const isVideo = item?.kind === 'video';
   const isAudio = item?.kind === 'audio';
   const audioSec = Math.round((item?.durationMs ?? 0) / 1000);
@@ -681,6 +685,17 @@ export function StoryComposer({
               onPress={openMusic}
             />
           ) : null}
+          {item?.kind === 'image' ? (
+            <SideTool
+              icon="crop-outline"
+              label={t('stories.crop')}
+              active={cropOpen || !!croppedUri}
+              onPress={() => {
+                setActiveTool(null);
+                setCropOpen(true);
+              }}
+            />
+          ) : null}
           {/* Photos only. A colour matrix over a moving picture is per-frame
               work this does not do yet, and offering the tool on a video would
               promise a filter that never reaches the file. */}
@@ -831,6 +846,18 @@ export function StoryComposer({
             }}
           />
         </Animated.View>
+      ) : null}
+
+      {cropOpen && item?.kind === 'image' && mediaUri ? (
+        <StoryCrop
+          uri={mediaUri}
+          original={item.uri}
+          onCancel={() => setCropOpen(false)}
+          onDone={(next) => {
+            if (next) setCroppedUri(next === item.uri ? null : next);
+            setCropOpen(false);
+          }}
+        />
       ) : null}
 
       {step === 'share' ? (
