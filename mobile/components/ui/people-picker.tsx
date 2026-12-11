@@ -10,6 +10,7 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { Avatar } from '@/components/ui/avatar';
@@ -137,139 +138,149 @@ export function PeoplePicker({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <ScreenSafeArea style={[styles.safe, { backgroundColor: colors.background }]} edges={['top']} extraTop={Spacing.sm}>
-        <ScreenBackdrop />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.flex}
+      {/* A drawer is its own window, so it measures its own insets. Inheriting
+          the app's provider would be wrong while a call bar is showing: that
+          bar sits above the provider and shifts its top inset to zero, and the
+          drawer would then draw its title under the status bar (#505). */}
+      <SafeAreaProvider style={styles.flex}>
+        <ScreenSafeArea
+          style={[styles.safe, { backgroundColor: colors.background }]}
+          edges={['top', 'bottom', 'left', 'right']}
+          extraTop={Spacing.sm}
         >
-          <View style={[styles.header, { borderBottomColor: colors.border }]}>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
-              <Ionicons name="close" size={24} color={colors.text} />
-            </Pressable>
-            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-              {title}
-            </Text>
-            <Pressable
-              onPress={() => {
-                onConfirm(picked);
-                onClose();
-              }}
-              disabled={multiple && !allowEmpty && picked.length === 0}
-              hitSlop={10}
-            >
-              <Text
-                style={[
-                  styles.confirm,
-                  { color: !multiple || allowEmpty || picked.length > 0 ? colors.primary : colors.textMuted },
-                ]}
-              >
-                {confirmLabel}
+          <ScreenBackdrop />
+          <KeyboardAvoidingView
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={styles.flex}
+          >
+            <View style={[styles.header, { borderBottomColor: colors.border }]}>
+              <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button">
+                <Ionicons name="close" size={24} color={colors.text} />
+              </Pressable>
+              <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+                {title}
               </Text>
-            </Pressable>
-          </View>
-
-          <View style={[styles.search, { backgroundColor: colors.surfaceMuted }]}>
-            <Ionicons name="search" size={16} color={colors.textMuted} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              autoCapitalize="none"
-              autoCorrect={false}
-              placeholder={t('people.search_placeholder')}
-              placeholderTextColor={colors.textMuted}
-              style={[styles.searchInput, { color: colors.text }]}
-            />
-          </View>
-
-          {picked.length > 0 ? (
-            <Text style={[styles.count, { color: colors.textSecondary }]}>
-              {t('people.selected', { count: picked.length })}
-            </Text>
-          ) : null}
-
-          {query.trim().length >= 2 && found === null ? (
-            <View style={styles.center}>
-              <ActivityIndicator color={colors.primary} />
-            </View>
-          ) : (
-            <FlatList
-              data={list}
-              keyExtractor={(p) => p.id}
-              keyboardShouldPersistTaps="handled"
-              ListHeaderComponent={
-                list.length > 0 && (!query.trim() || (multiple && selectAll)) ? (
-                  <View style={styles.sectionRow}>
-                    <Text style={[styles.section, styles.sectionLabel, { color: colors.textSecondary }]}>
-                      {query.trim() ? '' : t('people.recent')}
-                    </Text>
-                    {multiple && selectAll ? (
-                      <Pressable
-                        onPress={() =>
-                          setPicked((prev) => [...prev, ...list.filter((p) => !prev.some((x) => x.id === p.id))])
-                        }
-                        hitSlop={8}
-                        style={[styles.selectAll, { backgroundColor: colors.surfaceMuted }]}
-                        accessibilityRole="button"
-                      >
-                        <Text style={[styles.selectAllText, { color: colors.text }]}>{t('people.select_all')}</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
-                ) : null
-              }
-              ListEmptyComponent={
-                <Text style={[styles.empty, { color: colors.textMuted }]}>
-                  {query.trim() ? t('people.no_results') : t('people.search_hint')}
+              <Pressable
+                onPress={() => {
+                  onConfirm(picked);
+                  onClose();
+                }}
+                disabled={multiple && !allowEmpty && picked.length === 0}
+                hitSlop={10}
+              >
+                <Text
+                  style={[
+                    styles.confirm,
+                    { color: !multiple || allowEmpty || picked.length > 0 ? colors.primary : colors.textMuted },
+                  ]}
+                >
+                  {confirmLabel}
                 </Text>
-              }
-              renderItem={({ item }) => {
-                const on = picked.some((x) => x.id === item.id);
-                return (
-                  <Pressable
-                    onPress={() => toggle(item)}
-                    style={({ pressed }) => [
-                      styles.row,
-                      pressed && { backgroundColor: colors.surfaceMuted },
-                    ]}
-                    accessibilityRole={multiple ? 'checkbox' : 'button'}
-                    accessibilityState={{ checked: on }}
-                  >
-                    <Avatar
-                      uri={item.avatarUri}
-                      id={item.id}
-                      username={item.username || item.name}
-                      size={44}
-                      style={styles.avatar}
-                    />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                        {item.name}
+              </Pressable>
+            </View>
+
+            <View style={[styles.search, { backgroundColor: colors.surfaceMuted }]}>
+              <Ionicons name="search" size={16} color={colors.textMuted} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                autoCapitalize="none"
+                autoCorrect={false}
+                placeholder={t('people.search_placeholder')}
+                placeholderTextColor={colors.textMuted}
+                style={[styles.searchInput, { color: colors.text }]}
+              />
+            </View>
+
+            {picked.length > 0 ? (
+              <Text style={[styles.count, { color: colors.textSecondary }]}>
+                {t('people.selected', { count: picked.length })}
+              </Text>
+            ) : null}
+
+            {query.trim().length >= 2 && found === null ? (
+              <View style={styles.center}>
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : (
+              <FlatList
+                data={list}
+                keyExtractor={(p) => p.id}
+                keyboardShouldPersistTaps="handled"
+                ListHeaderComponent={
+                  list.length > 0 && (!query.trim() || (multiple && selectAll)) ? (
+                    <View style={styles.sectionRow}>
+                      <Text style={[styles.section, styles.sectionLabel, { color: colors.textSecondary }]}>
+                        {query.trim() ? '' : t('people.recent')}
                       </Text>
-                      <Text style={[styles.handle, { color: colors.textSecondary }]} numberOfLines={1}>
-                        @{item.username.replace(/^@/, '')}
-                      </Text>
+                      {multiple && selectAll ? (
+                        <Pressable
+                          onPress={() =>
+                            setPicked((prev) => [...prev, ...list.filter((p) => !prev.some((x) => x.id === p.id))])
+                          }
+                          hitSlop={8}
+                          style={[styles.selectAll, { backgroundColor: colors.surfaceMuted }]}
+                          accessibilityRole="button"
+                        >
+                          <Text style={[styles.selectAllText, { color: colors.text }]}>{t('people.select_all')}</Text>
+                        </Pressable>
+                      ) : null}
                     </View>
-                    {multiple ? (
-                      <View
-                        style={[
-                          styles.check,
-                          {
-                            borderColor: on ? colors.primary : colors.border,
-                            backgroundColor: on ? colors.primary : 'transparent',
-                          },
-                        ]}
-                      >
-                        {on ? <Ionicons name="checkmark" size={14} color={colors.onPrimary} /> : null}
+                  ) : null
+                }
+                ListEmptyComponent={
+                  <Text style={[styles.empty, { color: colors.textMuted }]}>
+                    {query.trim() ? t('people.no_results') : t('people.search_hint')}
+                  </Text>
+                }
+                renderItem={({ item }) => {
+                  const on = picked.some((x) => x.id === item.id);
+                  return (
+                    <Pressable
+                      onPress={() => toggle(item)}
+                      style={({ pressed }) => [
+                        styles.row,
+                        pressed && { backgroundColor: colors.surfaceMuted },
+                      ]}
+                      accessibilityRole={multiple ? 'checkbox' : 'button'}
+                      accessibilityState={{ checked: on }}
+                    >
+                      <Avatar
+                        uri={item.avatarUri}
+                        id={item.id}
+                        username={item.username || item.name}
+                        size={44}
+                        style={styles.avatar}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <Text style={[styles.handle, { color: colors.textSecondary }]} numberOfLines={1}>
+                          @{item.username.replace(/^@/, '')}
+                        </Text>
                       </View>
-                    ) : null}
-                  </Pressable>
+                      {multiple ? (
+                        <View
+                          style={[
+                            styles.check,
+                            {
+                              borderColor: on ? colors.primary : colors.border,
+                              backgroundColor: on ? colors.primary : 'transparent',
+                            },
+                          ]}
+                        >
+                          {on ? <Ionicons name="checkmark" size={14} color={colors.onPrimary} /> : null}
+                        </View>
+                      ) : null}
+                    </Pressable>
                 );
               }}
             />
           )}
-        </KeyboardAvoidingView>
-      </ScreenSafeArea>
+          </KeyboardAvoidingView>
+        </ScreenSafeArea>
+      </SafeAreaProvider>
     </Modal>
   );
 }
