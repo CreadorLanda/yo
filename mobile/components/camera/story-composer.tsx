@@ -4,8 +4,9 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
@@ -504,7 +505,10 @@ export function StoryComposer({
           the file will contain. An <Image> with a tint over it would look the
           same here and lose the colour on save. */}
       {!solidBg && mediaUri ? (
-        isVideo || filter === 'none' ? (
+        isVideo ? (
+          // An <Image> cannot draw a video file: on iOS the editor was black.
+          <EditorVideo uri={mediaUri} playing={step === 'edit'} muted={!!music} />
+        ) : filter === 'none' ? (
           <Image source={{ uri: mediaUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
           <FilteredPhoto uri={mediaUri} filter={filter} style={StyleSheet.absoluteFill} />
@@ -917,6 +921,7 @@ export function StoryComposer({
           onShare={publish}
           onSaveDraft={saveForLater}
           previewUri={mediaUri}
+          previewKind={isVideo ? 'video' : 'image'}
           previewAccent={isAudio ? '#12141A' : accent}
         />
       ) : null}
@@ -925,6 +930,44 @@ export function StoryComposer({
 }
 
 // ── Subcomponents ───────────────────────────────────────────────────────────
+
+/**
+ * The clip being made into a story, looping behind the tools so the person
+ * sees what they picked. It has its own sound unless a song was put on it:
+ * then the song is what the story sounds like, as in the viewer. Quiet on the
+ * share step and while the app is behind something else.
+ */
+function EditorVideo({ uri, playing, muted }: { uri: string; playing: boolean; muted: boolean }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+  });
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    player.muted = muted;
+  }, [muted, player]);
+
+  useEffect(() => {
+    if (playing && foreground) player.play();
+    else player.pause();
+  }, [playing, foreground, player]);
+
+  return (
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+      nativeControls={false}
+      allowsFullscreen={false}
+      allowsPictureInPicture={false}
+      pointerEvents="none"
+    />
+  );
+}
 
 function StickerChip({
   label,
