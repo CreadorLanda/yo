@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Stories
 - Uma resposta privada a um story aparece na conversa como resposta a esse story, com miniatura; tocar abre o story, ou avisa que já não está disponível. A referência ao story vai cifrada com a mensagem (#522)
+- Ferramentas de texto dos stories refeitas: o botão Aa abre e fecha o editor de texto, que sai do próprio botão com uma animação; tipo de letra, cor e fundo têm cada um o seu botão, e as opções abrem numa faixa por cima do teclado em vez de ficarem sempre abertas por cima do texto; os tipos de letra aparecem pelo nome, cada um na sua letra, e há mais cores. Um texto comprido passa a rolar dentro da sua caixa e já não fica por baixo da barra de publicar nem por cima das ferramentas (#523)
 - Desenhar com o dedo nas stories: cor e espessura do pincel, desfazer, e o desenho é publicado com a story e visto por quem a abre. Apps antigas mostram a story sem as linhas (#427)
 - Tipo de letra nas stories: clássica, serifada, monoespaçada, condensada e manuscrita, no editor e na story publicada. Usa as fontes do sistema, por isso não há nada a descarregar; apps antigas mostram a letra clássica (#427)
 

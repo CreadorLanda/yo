@@ -9,3 +9,17 @@ test('the composer share bar rides above the keyboard', async () => {
   expect(bar).toBeGreaterThan(dock);
   expect(close).toBeGreaterThan(bar);
 });
+
+test('the text choices ride on the keyboard with the share bar', async () => {
+  const source = await Bun.file('components/camera/story-composer.tsx').text();
+  const dock = source.indexOf('<KeyboardStickyView');
+  const choices = source.indexOf('<StoryTextChoices');
+  const close = source.indexOf('</KeyboardStickyView>');
+  expect(choices).toBeGreaterThan(dock);
+  expect(close).toBeGreaterThan(choices);
+});
+
+test('long words are capped in height instead of running under the bars', async () => {
+  const source = await Bun.file('components/camera/story-composer.tsx').text();
+  expect(source).toContain('{ maxHeight: textMaxHeight }');
+});
