@@ -165,10 +165,18 @@ import {
   markCachedMessageOpened,
   removeCachedMessages,
   saveCachedMessages,
+  setCachedExpiry,
   trimCachedChat,
 } from '@/data/db/messages';
 import { useActiveCall } from '@/data/active-call';
-import { mergeThread, reusableBody, sameThread, staleCachedIds } from '@/data/message-sync';
+import {
+  expiredIds,
+  mergeThread,
+  nextExpiryAt,
+  reusableBody,
+  sameThread,
+  staleCachedIds,
+} from '@/data/message-sync';
 import { peekThread, rememberThread } from '@/data/thread-cache';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
@@ -864,6 +872,28 @@ useEffect(() => {
     ensurePeerIdentityCurrent(peerId, peerName).catch(() => {});
   }, [apiChatInfo?.peer_user_id, apiChatInfo?.peer_username]);
 
+  // Disappearing messages leave the screen and the disk when their deadline
+  // passes, without a reopen. The server sweeps its copy on its own clock;
+  // until this, an open chat kept showing the message after it was gone.
+  // Wakes at the next deadline, or each minute so the countdown stays true.
+  const [expiryTick, setExpiryTick] = useState(0);
+  useEffect(() => {
+    const next = nextExpiryAt(messages);
+    if (next === null) return;
+    const wait = Math.min(Math.max(next - Date.now(), 0), 60_000);
+    const timer = setTimeout(() => {
+      const gone = expiredIds(messages);
+      if (gone.length > 0) {
+        const goneSet = new Set(gone);
+        setMessages((prev) => prev.filter((m) => !goneSet.has(m.id)));
+        removeCachedMessages(gone.filter((mid) => /^\d+$/.test(mid)).map(Number)).catch(() => {});
+      } else {
+        setExpiryTick((n) => n + 1);
+      }
+    }, wait + 50);
+    return () => clearTimeout(timer);
+  }, [messages, expiryTick]);
+
   // Realtime WebSocket — message / typing / receipt / reaction fan-out.
   useEffect(() => {
     if (!id || !meId) return;
@@ -1016,6 +1046,23 @@ useEffect(() => {
               ? { ...m, deletedAt: dto.deleted_at ?? new Date().toISOString(), text: '' }
               : m,
           ),
+        );
+        return;
+      }
+
+      // A read started disappearing clocks: on whichever side, show the
+      // countdown now and keep it on disk, so the message goes on time here
+      // too and not only on the server.
+      if (ev.type === 'message.expiry' && payload) {
+        const list = (payload as { messages?: { message_id?: number; expires_at?: string }[] }).messages ?? [];
+        const due = new Map<string, string>();
+        for (const e of list) {
+          if (e.message_id != null && e.expires_at) due.set(String(e.message_id), e.expires_at);
+        }
+        if (due.size === 0) return;
+        setCachedExpiry([...due].map(([mid, at]) => ({ serverId: Number(mid), expiresAt: at }))).catch(() => {});
+        setMessages((prev) =>
+          prev.map((m) => (due.has(m.id) ? { ...m, expiresAt: due.get(m.id) } : m)),
         );
         return;
       }
