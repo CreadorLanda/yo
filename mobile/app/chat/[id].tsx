@@ -120,7 +120,6 @@ import {
   acceptChat,
   addReaction,
   blockChat,
-  connectRealtime,
   createChat,
   deleteMessage as apiDeleteMessage,
   editMessage as apiEditMessage,
@@ -177,6 +176,7 @@ import {
   sameThread,
   staleCachedIds,
 } from '@/data/message-sync';
+import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
@@ -484,6 +484,9 @@ useEffect(() => {
   }, [mentionIdentifiers]);
   // From memory when it can be, so the first frame already has the thread.
   const [messages, setMessages] = useState<Message[]>(() => peekThread(id)?.messages ?? []);
+  // Bumped when the realtime socket comes back after a gap: reloads the
+  // latest page, so nothing sent meanwhile is missing (#544).
+  const [resyncTick, setResyncTick] = useState(0);
   const [draft, setDraft] = useState('');
   // The card for the first link in the draft (#353), and the link whose card
   // the person dismissed, so it does not come back while they keep typing.
@@ -841,7 +844,7 @@ useEffect(() => {
     return () => {
       cancelled = true;
     };
-  }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn]);
+  }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn, resyncTick]);
 
   // Load chat info from the API + ensure E2EE keys are ready.
   useEffect(() => {
@@ -895,12 +898,15 @@ useEffect(() => {
   }, [messages, expiryTick]);
 
   // Realtime WebSocket — message / typing / receipt / reaction fan-out.
+  //
+  // The handler and the socket live apart. The handler is rebuilt whenever
+  // what it reads changes — in a group that includes the member list, which
+  // every refresh replaces. When the socket shared those deps it was closed
+  // and reopened each time, and whatever arrived in between was lost until
+  // the chat was opened again.
+  const realtimeHandlerRef = useRef<(ev: RealtimeEvent) => void>(() => {});
   useEffect(() => {
     if (!id || !meId) return;
-    let ws: WebSocket | null = null;
-    let closed = false;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
     const handleEvent = (ev: RealtimeEvent) => {
         // A call can arrive on any screen; the store decides what to show.
         if (handleCallEvent(ev.type, ev.payload)) return;
@@ -1154,29 +1160,25 @@ useEffect(() => {
       }
     };
 
-    const connect = () => {
-      connectRealtime(handleEvent, () => {
-        if (closed) return;
-        reconnectTimer = setTimeout(connect, 2500);
-      }).then((sock) => {
-        if (closed) {
-          sock?.close();
-          return;
-        }
-        ws = sock;
-      });
-    };
-    connect();
+    realtimeHandlerRef.current = handleEvent;
+  }, [id, meId, isGroup, apiChatInfo?.peer_user_id, mentionsIn]);
 
+  // One socket per open chat, kept alive across drops and the background
+  // (#544). Each reconnect refetches the latest page, which is how a message
+  // sent while the socket was down reaches the screen without a reopen.
+  useEffect(() => {
+    if (!id || !meId) return;
+    const stop = keepRealtime(
+      (ev) => realtimeHandlerRef.current(ev),
+      () => setResyncTick((n) => n + 1),
+    );
     return () => {
-      closed = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
+      stop();
       if (peerTypingClearRef.current) clearTimeout(peerTypingClearRef.current);
-      ws?.close();
       // Stop typing on leave.
       apiSetTyping(id, false).catch(() => {});
     };
-  }, [id, meId, isGroup, apiChatInfo?.peer_user_id, mentionsIn]);
+  }, [id, meId]);
 
   // What the next open of this chat starts from.
   useEffect(() => {
