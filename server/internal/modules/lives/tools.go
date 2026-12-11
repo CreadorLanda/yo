@@ -481,6 +481,11 @@ func (s *Service) Hearts(ctx context.Context, liveID, userID uuid.UUID, n int) e
 	if err != nil {
 		return err
 	}
+	// The host liking their own live would inflate the stats; reject it
+	// server-side, not only in the app. (#508)
+	if live.HostID == userID {
+		return ErrForbidden
+	}
 	if n < 1 || n > 50 {
 		return ErrInvalid
 	}

@@ -357,6 +357,42 @@ func TestGroupModeratorsModerate(t *testing.T) {
 	}
 }
 
+// #508: the host cannot like their own live; viewers' likes count, host's don't.
+func TestHeartsRejectsHost(t *testing.T) {
+	pool := liveDB(t)
+	ctx := context.Background()
+
+	host, viewer := mkUser(t, pool), mkUser(t, pool)
+	svc := newSvc(pool, fakeAudience{}, &fakeAnnouncer{})
+
+	g, err := svc.Start(ctx, StartInput{Audience: AudiencePublic}, host)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	id := g.Live.ID
+	if _, err := svc.Join(ctx, id, viewer); err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+
+	if err := svc.Hearts(ctx, id, host, 1); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("host liked own live: %v", err)
+	}
+	if err := svc.Hearts(ctx, id, host, 50); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("host liked own live (batch): %v", err)
+	}
+	if err := svc.Hearts(ctx, id, viewer, 1); err != nil {
+		t.Fatalf("viewer heart: %v", err)
+	}
+
+	var hearts int64
+	if err := pool.QueryRow(ctx, `SELECT hearts FROM lives WHERE id=$1`, id).Scan(&hearts); err != nil {
+		t.Fatal(err)
+	}
+	if hearts != 1 {
+		t.Fatalf("hearts = %d, want 1 (host likes rejected, viewer counted)", hearts)
+	}
+}
+
 func TestStatsCountAndAreForModerators(t *testing.T) {
 	pool := liveDB(t)
 	ctx := context.Background()

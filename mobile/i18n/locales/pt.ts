@@ -963,7 +963,7 @@ export default {
     role_member: 'Membro',
   },
   live: {
-    hint: 'Emite para a sala estilo TikTok',
+    hint: 'Emite para a sala',
     mode_live: 'Live',
     accept: 'Aceitar',
     action_failed: 'Não foi possível. Tenta outra vez.',

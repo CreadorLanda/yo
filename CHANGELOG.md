@@ -243,6 +243,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Live
+- O host já não pode gostar do próprio live: botão de coração escondido + `heart()` no-op; servidor rejeita `Hearts` quando `userID == live.HostID` com `ErrForbidden`, antes de incrementar `hearts`; teste `TestHeartsRejectsHost` (host rejeitado, viewer conta, só +1); stats só somam hearts novos; copy "Broadcast to the room TikTok-style"→"Broadcast to the room", "Emite para a sala estilo TikTok"→"Emite para a sala"; EN+PT; sem schema (#508)
+
 #### Chamadas
 - ...(#506)
 
