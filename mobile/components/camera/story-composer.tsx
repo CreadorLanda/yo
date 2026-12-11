@@ -5,7 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dimensions, Pressable, StyleSheet, View } from 'react-native';
+import { Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
@@ -31,7 +31,9 @@ import {
   type StoryStroke,
 } from '@/data/story-drawing';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
+import { StoryMusicEditor } from '@/components/camera/story-music-editor';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
+import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { FilteredPhoto } from '@/components/media/filtered-photo';
 import { AnswerCard } from '@/components/story/answer-card';
@@ -67,6 +69,13 @@ import {
   withTextTransform,
 } from '@/data/story-composition';
 import { saveStoryDraft } from '@/data/story-drafts';
+import {
+  clampMusicStart,
+  MUSIC_STILL_SEC,
+  musicWindowMs,
+  pickDeviceMusic,
+  type StoryMusicDraft,
+} from '@/data/story-music';
 import { queueStoryPublish, type StoryPublishInput } from '@/data/story-store';
 import { fitStoryOverlay } from '@/data/story-overlay-geometry';
 import {
@@ -174,6 +183,41 @@ export function StoryComposer({
     hideFrom: [],
   });
   const [step, setStep] = useState<'edit' | 'share'>('edit');
+
+  // A song from this device under the story, and the part of it that plays.
+  // It plays while the story is being made, so the person hears what their
+  // viewers will; the share step is quiet.
+  const [music, setMusic] = useState<StoryMusicDraft | null>(null);
+  const [musicPaused, setMusicPaused] = useState(false);
+  const musicWindow = musicWindowMs(isVideo ? 'video' : 'still', item?.durationMs);
+  const { status: musicStatus } = useMusicLoop(
+    music?.uri ?? null,
+    music?.startMs ?? 0,
+    musicWindow,
+    !!music && step === 'edit',
+    musicPaused,
+  );
+  const trackMs = Math.round((musicStatus.duration || 0) * 1000);
+  const chooseMusic = async () => {
+    Keyboard.dismiss();
+    const picked = await pickDeviceMusic();
+    if (!picked.ok) {
+      if (picked.reason === 'too_big') appAlert(t('stories.music'), t('stories.music_too_big'));
+      else if (picked.reason === 'failed') showToast(t('stories.music_pick_failed'), 'error');
+      return;
+    }
+    setMusic(picked.music);
+    setMusicPaused(false);
+    setActiveTool('music');
+  };
+  const openMusic = () => {
+    if (!music) {
+      void chooseMusic();
+      return;
+    }
+    Keyboard.dismiss();
+    setActiveTool((cur) => (cur === 'music' ? null : 'music'));
+  };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
@@ -361,7 +405,12 @@ export function StoryComposer({
       // reached the server, so the choice was discarded on publish.
       allowComments: share.allowComments,
       allowAnonymousReplies: share.allowComments && share.allowAnonReplies,
-      durationSec: storyDurationSec(kind, item?.durationMs),
+      // A still with a song lasts long enough to hear it; a video keeps its own length.
+      durationSec:
+        music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, item?.durationMs),
+      music: music
+        ? { ...music, startMs: clampMusicStart(music.startMs, musicWindow, trackMs) }
+        : undefined,
       authorName: profile.name || 'You',
       authorUsername: profile.username,
       authorAvatar: profile.avatarUri,
@@ -519,6 +568,16 @@ export function StoryComposer({
       <ScreenSafeArea style={styles.editChrome} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
         <View style={styles.topBar}>
           <RoundBtn onPress={onDiscard} icon="close" />
+          {music && activeTool !== 'music' ? (
+            <StoryMusicChip
+              title={music.title}
+              playing={musicStatus.playing}
+              trailing="chevron-down"
+              onPress={openMusic}
+              accessibilityLabel={t('stories.music_edit')}
+              style={styles.musicChip}
+            />
+          ) : null}
           <View style={styles.topRightCluster}>
             {(textOnly || isAudio) && (
               <RoundBtn
@@ -613,12 +672,15 @@ export function StoryComposer({
             active={activeTool === 'draw'}
             onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
           />
-          <SideTool
-            icon="musical-notes-outline"
-            label={t('stories.music')}
-            active={activeTool === 'music'}
-            onPress={() => setActiveTool((cur) => (cur === 'music' ? null : 'music'))}
-          />
+          {/* A voice story has a sound of its own. */}
+          {!isAudio ? (
+            <SideTool
+              icon={music ? 'musical-notes' : 'musical-notes-outline'}
+              label={t('stories.music')}
+              active={activeTool === 'music' || !!music}
+              onPress={openMusic}
+            />
+          ) : null}
           {/* Photos only. A colour matrix over a moving picture is per-frame
               work this does not do yet, and offering the tool on a video would
               promise a filter that never reaches the file. */}
@@ -640,15 +702,6 @@ export function StoryComposer({
 
 
 
-        {activeTool === 'music' ? (
-          <Animated.View entering={FadeInDown.duration(200)} style={styles.musicCard}>
-            <Ionicons name="musical-notes" size={18} color="#FFF" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.musicTitle}>{t('stories.music_pick')}</Text>
-              <Text style={styles.musicSub}>{t('stories.music_hint')}</Text>
-            </View>
-          </Animated.View>
-        ) : null}
       </ScreenSafeArea>
 
       {/* WhatsApp-style share bar: a summary of who sees it, and next. The
@@ -661,6 +714,26 @@ export function StoryComposer({
         offset={{ closed: 0, opened: Math.max(insets.bottom, 14) - 14 }}
       >
       <View onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}>
+      {activeTool === 'music' && music ? (
+        <StoryMusicEditor
+          music={music}
+          trackMs={trackMs}
+          windowMs={musicWindow}
+          positionMs={(musicStatus.currentTime || 0) * 1000}
+          playing={musicStatus.playing}
+          onStart={(ms) => {
+            setMusic((cur) => (cur ? { ...cur, startMs: ms } : cur));
+            setMusicPaused(false);
+          }}
+          onTogglePlay={() => setMusicPaused((p) => !p)}
+          onReplace={() => void chooseMusic()}
+          onRemove={() => {
+            setMusic(null);
+            setActiveTool(null);
+          }}
+          onDone={() => setActiveTool(null)}
+        />
+      ) : null}
       {stylerOpen ? (
         <StoryTextChoices
           panel={textPanel}
@@ -1348,20 +1421,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   answerHint: { ...Typography.bodyStrong },
-  musicCard: {
-    position: 'absolute',
-    left: Spacing.lg,
-    right: 72,
-    bottom: 300,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: Radii.xl,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  musicTitle: { ...Typography.bodyStrong, color: '#FFF', fontSize: 14 },
-  musicSub: { ...Typography.micro, color: 'rgba(255,255,255,0.65)', marginTop: 2 },
+  // Between the close button and the right-hand ones, giving way to both.
+  musicChip: { flexShrink: 1, marginHorizontal: Spacing.sm },
   filterTray: {
     position: 'absolute',
     left: 0,

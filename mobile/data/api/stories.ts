@@ -44,6 +44,8 @@ export interface StoryDTO {
   poll?: StoryPollDTO;
   /** Every poll on the story, in sticker order; `poll` is the first. */
   polls?: StoryPollDTO[];
+  /** The track played under the story. Absent when there is none. */
+  music?: { url: string; title: string; start_ms: number };
 }
 
 export interface StoryPollDTO {
@@ -80,6 +82,10 @@ export function createStory(body: {
   only_share_with?: string[];
   /** Never shown the story, whatever its visibility, nor as a moment. */
   hide_from?: string[];
+  /** One of the author's own audio uploads, played under the story from music_start_ms. */
+  music_url?: string;
+  music_title?: string;
+  music_start_ms?: number;
 }) {
   return api.post<StoryDTO>('/api/stories', body);
 }
@@ -252,6 +258,9 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     closeEmoji: s.close_emoji || undefined,
     createdAt: s.created_at,
     expiresAt: Number.isFinite(Date.parse(s.expires_at)) ? Date.parse(s.expires_at) : undefined,
+    music: s.music?.url
+      ? { url: s.music.url, title: s.music.title ?? '', startMs: Math.max(0, s.music.start_ms ?? 0) }
+      : undefined,
   };
 }
 

@@ -17,6 +17,8 @@ export type StoryDraft = {
   savedAt: number;
   /** Extension of the media, to give the decrypted copy a name the player accepts. */
   mediaExt?: string;
+  /** The same, for the track played under the story. */
+  musicExt?: string;
   input: StoryPublishInput;
 };
 
@@ -35,7 +37,7 @@ export function removeDraft(list: StoryDraft[], id: string): StoryDraft[] {
 
 /** Media files a list refers to, so the ones nothing points at can be deleted. */
 export function draftMediaUris(list: StoryDraft[]): string[] {
-  return list.flatMap((d) => (d.input.localMediaUri ? [d.input.localMediaUri] : []));
+  return list.flatMap((d) => [d.input.localMediaUri, d.input.music?.uri].filter((u): u is string => !!u));
 }
 
 /** Read what was written to disk. Anything malformed is dropped, never thrown. */
@@ -55,6 +57,7 @@ export function parseDrafts(raw: unknown): StoryDraft[] {
       id: d.id,
       savedAt: d.savedAt,
       mediaExt: typeof d.mediaExt === 'string' ? d.mediaExt : undefined,
+      musicExt: typeof d.musicExt === 'string' ? d.musicExt : undefined,
       input: input as unknown as StoryPublishInput,
     });
   }
