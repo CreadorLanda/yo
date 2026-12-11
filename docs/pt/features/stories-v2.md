@@ -172,7 +172,36 @@ ausente quer dizer que a story não fica guardada.
 
 ---
 
-## 7. API
+## 7. Música
+
+Uma story de foto, vídeo ou texto pode levar uma música do próprio dispositivo
+do autor. As stories de voz não podem: já têm som próprio.
+
+- **Escolher**: *Música*, na barra lateral, abre o seletor de ficheiros do
+  sistema, só com ficheiros de áudio, até 25 MB. O título é o nome do ficheiro
+  sem a extensão.
+- **A parte que toca** é uma janela com a duração da story: a do vídeo, ou 15 s
+  numa story de foto ou texto (que passa a ficar 15 s no ecrã). A onda desliza
+  por baixo da janela; o que lá estiver quando o dedo sai é o que toca, em
+  repetição.
+- **No compositor** a música toca enquanto a story é feita. Um chip no topo
+  mostra-a e volta a abrir o editor, onde se pode trocar ou tirar.
+- **No visualizador** a música é uma linha do cabeçalho, por baixo do nome do
+  autor e da hora; tocar nela silencia-a, e a escolha passa para as stories seguintes. Os vídeos
+  continuam sem som, por isso nada é misturado.
+- **O ficheiro** é um envio próprio, ao lado da foto ou do vídeo, nunca
+  misturado com eles. Quem pode ver a story pode descarregá-lo, e um momento
+  guarda-o como guarda os outros ficheiros. O servidor recusa uma faixa que não
+  seja um envio de áudio do próprio autor.
+
+`POST /api/stories` aceita `music_url` (um envio de áudio do autor),
+`music_title` (até 120 caracteres) e `music_start_ms`. Uma story com música
+vem com `"music": {"url", "title", "start_ms"}`; uma sem música não tem o campo
+`music`.
+
+---
+
+## 8. API
 
 ```http
 POST /api/stories/photo
@@ -194,7 +223,7 @@ POST /api/stories/music
 
 ---
 
-## 8. Ações Rápidas
+## 9. Ações Rápidas
 
 | Ação | Como |
 |--------|-----|

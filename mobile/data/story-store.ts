@@ -115,6 +115,8 @@ export type StoryPublishInput = {
   onlyShareWith?: string[];
   /** User ids the story is hidden from. */
   hideFrom?: string[];
+  /** A track from this device, played under the story. */
+  music?: import('./story-music').StoryMusicDraft;
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -400,6 +402,16 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       });
       mediaUrl = up.url;
     }
+    // The track is its own upload, never mixed into the picture or video.
+    let musicUrl: string | undefined;
+    if (input.music) {
+      const up = await uploadMedia({
+        uri: input.music.uri,
+        name: input.music.name,
+        mimeType: input.music.mimeType,
+      });
+      musicUrl = up.url;
+    }
 
     const dto = await createStory({
       kind: input.kind,
@@ -415,6 +427,9 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       moment_visibility: input.momentVisibility,
       only_share_with: input.visibility === 'custom' ? input.onlyShareWith : undefined,
       hide_from: input.hideFrom?.length ? input.hideFrom : undefined,
+      music_url: musicUrl,
+      music_title: musicUrl ? input.music?.title : undefined,
+      music_start_ms: musicUrl ? input.music?.startMs : undefined,
     });
     if (dto.moment_visibility) void refreshMoments('me');
 

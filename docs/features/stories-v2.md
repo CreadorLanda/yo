@@ -250,7 +250,35 @@ absent means the story is not kept.
 
 ---
 
-## 9. API
+## 9. Music
+
+A photo, video or text story can carry a song from the author's own device.
+Voice stories cannot: they have a sound of their own.
+
+- **Choosing**: *Music* on the side rail opens the system file picker, audio
+  files only, up to 25 MB. The title is the file name without its extension.
+- **The part that plays** is a window as long as the story: the video's length,
+  or 15 s for a photo or text story (which then stays on screen for 15 s). The
+  waveform slides under the window; what is in it when the finger lifts plays,
+  on a loop.
+- **In the composer** the song plays while the story is being made. A chip at
+  the top shows it and reopens the editor, where it can be replaced or removed.
+- **In the viewer** the song is a line of the header, under the author's name
+  and the time; tapping it mutes the music, and the choice carries on to the next stories. Video stories
+  stay silent as before, so nothing is mixed.
+- **The file** is its own upload, sent next to the photo or video, never mixed
+  into it. Whoever may see the story may download it, and a moment keeps it as
+  it keeps the rest of its media. The server refuses a track that is not the
+  author's own audio upload.
+
+`POST /api/stories` takes `music_url` (one of the author's audio uploads),
+`music_title` (up to 120 characters) and `music_start_ms`. A story with music
+comes back with `"music": {"url", "title", "start_ms"}`; one without has no
+`music` field.
+
+---
+
+## 10. API
 
 ```http
 POST /api/stories/photo
@@ -278,7 +306,7 @@ GET /api/stories/contacts
 
 ---
 
-## 10. Quick Actions
+## 11. Quick Actions
 
 ### Story Actions
 

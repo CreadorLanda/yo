@@ -199,8 +199,13 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			          )
 			        )
 			      )
-			        AND split_part(regexp_replace(s.media_url, '^https?://[^/]+', ''), '?', 1)
+			        -- The story's picture or video, or the track played under it.
+			        AND (
+			          split_part(regexp_replace(s.media_url, '^https?://[^/]+', ''), '?', 1)
 			            IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			          OR split_part(regexp_replace(s.music_url, '^https?://[^/]+', ''), '?', 1)
+			            IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			        )
 			    )
 			    OR EXISTS (
 			      -- Profile posts and reels. The same audience rule as the

@@ -43,6 +43,9 @@ type row struct {
 	CloseColor            string
 	CloseName             string
 	CloseEmoji            string
+	MusicURL              *string
+	MusicTitle            *string
+	MusicStartMs          int
 }
 
 func (r *Repository) Insert(
@@ -58,6 +61,7 @@ func (r *Repository) Insert(
 	allowAnonReplies bool,
 	moment MomentVisibility,
 	audience Audience,
+	music *Music,
 ) (uuid.UUID, error) {
 	var media *string
 	if mediaURL != "" {
@@ -74,16 +78,37 @@ func (r *Repository) Insert(
 	}
 	defer tx.Rollback(ctx)
 
+	// The track must be the author's own audio upload: everyone who may see
+	// the story may read the file, so naming someone else's would hand it out.
+	var musicURL, musicTitle *string
+	musicStart := 0
+	if music != nil {
+		var ok bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM media_objects m
+				WHERE m.owner_id = $2 AND m.kind = 'audio' AND m.purged_at IS NULL
+				  AND `+mediaMatches("$1::text")+`
+			)`, music.URL, author).Scan(&ok); err != nil {
+			return uuid.Nil, fmt.Errorf("insert story music: %w", err)
+		}
+		if !ok {
+			return uuid.Nil, ErrInvalidMusic
+		}
+		musicURL, musicTitle, musicStart = &music.URL, &music.Title, music.StartMs
+	}
+
 	var id uuid.UUID
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO stories (
 			author_id, kind, caption, media_url, accent, visibility,
 			is_anonymous, duration_sec, expires_at,
-			allow_comments, allow_anonymous_replies, moment_visibility
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+			allow_comments, allow_anonymous_replies, moment_visibility,
+			music_url, music_title, music_start_ms
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 		RETURNING id
 	`, author, string(kind), caption, media, accent, string(vis), anon, durationSec, expires,
-		allowComments, allowAnonReplies, momentVis).Scan(&id); err != nil {
+		allowComments, allowAnonReplies, momentVis, musicURL, musicTitle, musicStart).Scan(&id); err != nil {
 		return uuid.Nil, fmt.Errorf("insert story: %w", err)
 	}
 	// In the same transaction as the story: committed apart, there would be a
@@ -103,6 +128,11 @@ func (r *Repository) Insert(
 				return uuid.Nil, ErrInvalidAudience
 			}
 			return uuid.Nil, fmt.Errorf("insert story audience: %w", err)
+		}
+	}
+	if momentVis != nil && musicURL != nil {
+		if err := pinMomentMedia(ctx, tx, *musicURL, author); err != nil {
+			return uuid.Nil, err
 		}
 	}
 	if momentVis != nil && media != nil {
@@ -227,7 +257,8 @@ func storyColumns(viewer string) string {
 		       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id),
 		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ` + viewer + `),
 		       COALESCE(s.moment_visibility,''),
-		       ` + closeLook("color") + `, ` + closeLook("name") + `, ` + closeLook("emoji")
+		       ` + closeLook("color") + `, ` + closeLook("name") + `, ` + closeLook("emoji") + `,
+		       s.music_url, s.music_title, s.music_start_ms`
 }
 
 // closeLook is one field of the author's close-friends list look, on a
@@ -247,6 +278,7 @@ func scanStory(sc pgx.Row) (row, error) {
 		&x.AuthorName, &x.AuthorUser, &x.AuthorAvatar, &x.Viewers, &x.IsViewed,
 		&x.MomentVisibility,
 		&x.CloseColor, &x.CloseName, &x.CloseEmoji,
+		&x.MusicURL, &x.MusicTitle, &x.MusicStartMs,
 	)
 	return x, err
 }
@@ -288,7 +320,8 @@ func releaseMomentMedia(ctx context.Context, tx pgx.Tx, storyID uuid.UUID, media
 		  AND NOT EXISTS (SELECT 1 FROM post_media pm WHERE pm.media_id = m.id)
 		  AND NOT EXISTS (
 		      SELECT 1 FROM stories o
-		      WHERE o.id <> $4 AND o.moment_visibility IS NOT NULL AND o.media_url = $1::text
+		      WHERE o.id <> $4 AND o.moment_visibility IS NOT NULL
+		        AND (o.media_url = $1::text OR o.music_url = $1::text)
 		  )
 	`, mediaURL, author, until, storyID); err != nil {
 		return fmt.Errorf("release moment media: %w", err)
@@ -352,21 +385,24 @@ func (r *Repository) SetMoment(ctx context.Context, id, author uuid.UUID, vis Mo
 	}
 	defer tx.Rollback(ctx)
 
-	var media *string
+	var media, music *string
 	var expires time.Time
 	err = tx.QueryRow(ctx, `
 		UPDATE stories SET moment_visibility = NULLIF($3, '')
 		WHERE id = $1 AND author_id = $2 AND NOT is_anonymous
-		RETURNING media_url, expires_at
-	`, id, author, string(vis)).Scan(&media, &expires)
+		RETURNING media_url, music_url, expires_at
+	`, id, author, string(vis)).Scan(&media, &music, &expires)
 	if err != nil {
 		return err
 	}
-	if media != nil {
+	for _, url := range []*string{media, music} {
+		if url == nil {
+			continue
+		}
 		if vis != "" {
-			err = pinMomentMedia(ctx, tx, *media, author)
+			err = pinMomentMedia(ctx, tx, *url, author)
 		} else {
-			err = releaseMomentMedia(ctx, tx, id, *media, author, expires)
+			err = releaseMomentMedia(ctx, tx, id, *url, author, expires)
 		}
 		if err != nil {
 			return err
@@ -421,17 +457,20 @@ func (r *Repository) Delete(ctx context.Context, id, author uuid.UUID) error {
 	}
 	defer tx.Rollback(ctx)
 
-	var media, moment *string
+	var media, music, moment *string
 	err = tx.QueryRow(ctx, `
 		DELETE FROM stories WHERE id = $1 AND author_id = $2
-		RETURNING media_url, moment_visibility
-	`, id, author).Scan(&media, &moment)
+		RETURNING media_url, music_url, moment_visibility
+	`, id, author).Scan(&media, &music, &moment)
 	if err != nil {
 		return err
 	}
 	// A moment's media was pinned; a deleted one has nothing left to show.
-	if moment != nil && media != nil {
-		if err := releaseMomentMedia(ctx, tx, id, *media, author, time.Time{}); err != nil {
+	for _, url := range []*string{media, music} {
+		if moment == nil || url == nil {
+			continue
+		}
+		if err := releaseMomentMedia(ctx, tx, id, *url, author, time.Time{}); err != nil {
 			return err
 		}
 	}

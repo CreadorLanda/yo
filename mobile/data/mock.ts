@@ -486,6 +486,8 @@ export type Story = {
   poll?: StoryPoll;
   /** Every poll on the story, in sticker order. */
   polls?: StoryPoll[];
+  /** The track played under the story. */
+  music?: import('@/data/story-music').StoryMusic;
   isViewed: boolean;
   isOwn?: boolean;
   /** Audience: everyone, contacts only, or close friends. */
