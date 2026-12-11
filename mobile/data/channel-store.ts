@@ -380,7 +380,7 @@ export function updateChannelSettings(
 /** Persist profile + settings fields to the API (UUID channels only). */
 export function persistChannelToApi(
   id: string,
-  profile: Partial<Pick<ManagedChannel, 'name' | 'handle' | 'description' | 'category'>>,
+  profile: Partial<Pick<ManagedChannel, 'name' | 'handle' | 'description' | 'category' | 'avatarUri' | 'coverUri'>>,
   settings: Partial<ChannelSettings>,
 ): void {
   if (!isUUID(id)) return;
@@ -389,6 +389,9 @@ export function persistChannelToApi(
   if (profile.handle != null) body.handle = profile.handle.replace(/^@/, '');
   if (profile.description != null) body.description = profile.description;
   if (profile.category != null) body.category = profile.category;
+  // Server paths of pictures already uploaded (#551).
+  if (profile.avatarUri) body.avatar_url = profile.avatarUri;
+  if (profile.coverUri) body.cover_url = profile.coverUri;
   if (settings.visibility != null) body.visibility = settings.visibility;
   if (settings.whoCanPost != null) body.who_can_post = settings.whoCanPost;
   if (settings.joinMode != null) body.join_mode = settings.joinMode;

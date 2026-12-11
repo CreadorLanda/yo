@@ -771,6 +771,7 @@ export default {
   },
   channel_create: {
     add_cover: 'Adicionar capa',
+    change_logo: 'Mudar foto',
     change_cover: 'Mudar capa',
     art_hint: 'Se não escolheres, geramos a arte a partir do nome do canal.',
     image_failed: 'Não foi possível enviar a imagem',

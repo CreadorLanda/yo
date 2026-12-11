@@ -771,6 +771,7 @@ export default {
   },
   channel_create: {
     add_cover: 'Add cover',
+    change_logo: 'Change photo',
     change_cover: 'Change cover',
     art_hint: 'If you skip this, we generate the art from the channel name.',
     image_failed: 'Could not upload the image',

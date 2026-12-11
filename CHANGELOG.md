@@ -244,6 +244,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Canais
+- A foto e a capa de um canal já se mudam depois de o criar: as definições do canal mostram a capa com a foto por cima, como na criação, e tocar em cada uma escolhe outra imagem, que só é enviada ao gravar (#551)
+
 #### Conversas
 - Mensagens longas voltam a gerar notificação: o push levava a mensagem cifrada e passava do limite de 4 KB do FCM/APNs/Expo, que o recusava. Quando não cabe, o push leva só os identificadores e o telemóvel vai buscar a mensagem e decifra-a antes de notificar (#480)
 - No iOS, a caixa de mensagem volta a comportar-se como um campo de texto normal: colar, substituir uma palavra pela sugestão do corretor e segurar para mover o cursor ou selecionar voltam a funcionar. A formatação (negrito, itálico, riscado, mono) aparece em botões dentro da caixa enquanto há texto selecionado, em vez de um menu ao segurar. No editor de stories, o texto e os campos dos stickers deixam de se mexer enquanto se escreve neles (#543)
