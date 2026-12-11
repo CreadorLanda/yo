@@ -42,6 +42,7 @@ import Animated, {
   useSharedValue,
   withDelay,
   withRepeat,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -1459,6 +1460,33 @@ useEffect(() => {
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     seeVisibleMentions.current(viewableItems.map((v) => String(v.key)));
   }).current;
+  /**
+   * Tap on a reply's quote: bring the original into view and flash it.
+   *
+   * A quote is only drawn when the message it points at is loaded (see
+   * linkReplies), so the target is normally in the list; if it has gone
+   * meanwhile (deleted, expired) the tap says so instead of doing nothing.
+   */
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+  }, []);
+  const jumpToMessage = (targetId: string) => {
+    const rows = searchMode ? grouped : newestFirst;
+    const index = rows.findIndex((item) => item.id === targetId);
+    if (index === -1) {
+      showToast(t('chat.reply_original_gone'));
+      return;
+    }
+    listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    setFlashId(null);
+    // A frame later, so a second tap on the same quote flashes again.
+    requestAnimationFrame(() => setFlashId(targetId));
+    flashTimer.current = setTimeout(() => setFlashId(null), 1800);
+  };
+
   const jumpToMention = () => {
     const target = pendingMentions[0];
     if (!target) return;
@@ -3040,6 +3068,7 @@ useEffect(() => {
   const stableViewOnce = useStableCallback(handleViewOnce);
   const stableRetry = useStableCallback(handleRetry);
   const stableLinkPress = useStableCallback(handleLinkPress);
+  const stableQuotePress = useStableCallback(jumpToMessage);
   // A click on a bot's button, menu or form goes to that bot alone (#325).
   const stableBotInteract = useStableCallback(
     async (target: Message, componentId: string, values?: InteractValues) => {
@@ -3427,6 +3456,8 @@ useEffect(() => {
                   interactMembers={interactMembers}
                   onMentionPress={stableMentionPress}
                   onSenderPress={isGroup ? stableSenderPress : undefined}
+                  onQuotePress={stableQuotePress}
+                  flash={flashId === item.id}
                 />
               )
             }
@@ -4682,6 +4713,7 @@ function BubbleBody({
   interactMembers,
   onMentionPress,
   onSenderPress,
+  onQuotePress,
 }: {
   msg: GroupedMessage;
   mine: boolean;
@@ -4689,6 +4721,7 @@ function BubbleBody({
   query: string;
   onMentionPress?: (username: string) => void;
   onSenderPress?: (userId: string) => void;
+  onQuotePress?: (msgId: string) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
   onViewOnce?: (msgId: string) => void;
@@ -4781,7 +4814,11 @@ function BubbleBody({
   return (
     <>
       {msg.replyTo ? (
-        <View
+        <Pressable
+          onPress={onQuotePress ? () => onQuotePress(msg.replyTo!.id) : undefined}
+          disabled={!onQuotePress}
+          accessibilityRole="button"
+          accessibilityHint={t('chat.reply_jump_hint')}
           style={[
             styles.replyQuote,
             {
@@ -4813,7 +4850,7 @@ function BubbleBody({
               ))}
             </Text>
           </View>
-        </View>
+        </Pressable>
       ) : null}
 
       {/* Forwarded marker.
@@ -5006,12 +5043,17 @@ function BubbleView({
   interactMembers,
   onMentionPress,
   onSenderPress,
+  onQuotePress,
+  flash = false,
 }: {
   msg: GroupedMessage;
   isGroup: boolean;
   query: string;
   onMentionPress?: (username: string) => void;
   onSenderPress?: (userId: string) => void;
+  onQuotePress?: (msgId: string) => void;
+  /** Briefly lit up: the message a tapped quote pointed at. */
+  flash?: boolean;
   reactions: ReactionEntry[];
   selectionMode: boolean;
   selected: boolean;
@@ -5068,6 +5110,14 @@ function BubbleView({
   const swipeStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
+  // The row lights up and fades when a quote brings it into view.
+  const flashLevel = useSharedValue(0);
+  useEffect(() => {
+    if (!flash) return;
+    flashLevel.value = withSequence(withTiming(1, { duration: 180 }), withDelay(700, withTiming(0, { duration: 600 })));
+  }, [flash, flashLevel]);
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flashLevel.value }));
+
   const replyIconStyle = useAnimatedStyle(() => ({
     opacity: interpolate(translateX.value, [12, REPLY_THRESHOLD], [0, 1], Extrapolation.CLAMP),
     transform: [
@@ -5131,6 +5181,10 @@ function BubbleView({
             },
         ]}
       >
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: `${colors.primary}40` }, flashStyle]}
+        />
         {checkOnLeft ? selectCheck : null}
         {layout.avatarPosition !== 'right' ? avatarNode : null}
 
@@ -5205,6 +5259,7 @@ function BubbleView({
               interactMembers={interactMembers}
               onMentionPress={onMentionPress}
               onSenderPress={onSenderPress}
+              onQuotePress={onQuotePress}
             />
           </Pressable>
 
