@@ -29,6 +29,7 @@ import {
   type ChatPrivacy,
 } from '@/data/api/messages';
 import { appAlert, appPrompt } from '@/data/dialog-store';
+import { CALL_ACTIONS } from '@/data/call-actions';
 import {
   addGroupMembers,
   bulkGroupMembers,
@@ -843,51 +844,19 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             onPress={() => router.replace(`/chat/${chat.id}`)}
           />
           {canCall ? ( // pending contacts can't be called (#506)
-            <>
+            CALL_ACTIONS.map((action) => (
               <ActionButton
-                icon="home"
-                label={t('call.voice_call')}
-                onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
+                key={action.mode}
+                icon={action.icon}
+                label={t(action.labelKey)}
+                onPress={() => router.push(`/call/${chat.id}?mode=${action.mode}`)}
               />
-              {!isGroup ? (
-                <>
-                  <ActionButton
-                    icon="call-outline"
-                    label={t('call.voice_call')}
-                    onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
-                  />
-                  <ActionButton
-                    icon="videocam-outline"
-                    label={t('call.video_call')}
-                    onPress={() => router.push(`/call/${chat.id}?mode=video`)}
-                  />
-                </>
-              ) : (
-                <>
-                  <ActionButton
-                    icon="videocam-outline"
-                    label={t('call.video_call')}
-                    onPress={() => router.push(`/call/${chat.id}?mode=video`)}
-                  />
-                </>
-              )}
-            </>
+            ))
           ) : null}
         </View>
 
-        {/* Voice call, games and live */}
+        {/* Games and live */}
         <Section colors={colors}>
-          {canCall ? ( // pending contacts can't be called (#506)
-            <>
-              <Row
-                icon="call-outline"
-                label={t('call.voice_call')}
-                colors={colors}
-                onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
-              />
-              <Divider colors={colors} />
-            </>
-          ) : null}
           <Row
             icon="game-controller-outline"
             label={t('game.row')}
@@ -1489,7 +1458,7 @@ function ActionButton({
       ]}
     >
       <Ionicons name={icon} size={20} color={colors.text} />
-      <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={1}>
+      <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={2}>
         {label}
       </Text>
     </Pressable>
@@ -1681,7 +1650,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.lg,
     borderWidth: 1,
   },
-  actionLabel: { ...Typography.micro, fontWeight: '700' },
+  actionLabel: { ...Typography.micro, fontWeight: '700', textAlign: 'center', paddingHorizontal: 4 },
 
   sectionTitle: {
     ...Typography.micro,
