@@ -83,7 +83,7 @@ import { clearGameBridge, setGameBridge } from '@/data/game-bridge';
 import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
@@ -2174,7 +2174,7 @@ useEffect(() => {
   const stripApiBase = (uri: string) =>
     uri.startsWith('http') ? uri.replace(/^https?:\/\/[^/]+/, '') : uri;
 
-  /** Long-press on selected text in the composer (#434). */
+  /** Wraps the selected text from the formatting bar (#434). */
   const applyFormattingMarker = (marker: string) => {
     const fallback = composerCursor ?? draft.length;
     const sel = composerSelection ?? { start: fallback, end: fallback };
@@ -2184,15 +2184,11 @@ useEffect(() => {
     setComposerCursor(wrapped.selectionEnd);
   };
 
-  const openFormattingMenu = () => {
-    appAlert(t('formatting.title'), undefined, [
-      { text: t('formatting.bold'), onPress: () => applyFormattingMarker('*') },
-      { text: t('formatting.italic'), onPress: () => applyFormattingMarker('_') },
-      { text: t('formatting.strikethrough'), onPress: () => applyFormattingMarker('~') },
-      { text: t('formatting.monospace'), onPress: () => applyFormattingMarker('```') },
-      { text: t('common.cancel'), style: 'cancel' },
-    ]);
-  };
+  // Offered while text is selected, so the field keeps the platform's own
+  // long-press (cursor loupe, selection) and edit menu (paste, spelling
+  // replacements) that a long-press menu used to take away on iOS (#543).
+  const hasComposerSelection =
+    canCompose && !!composerSelection && composerSelection.end > composerSelection.start;
 
   const submitText = (text: string) => {
     if (!text) return;
@@ -3076,6 +3072,26 @@ useEffect(() => {
     </>
   );
 
+  // In the composer row, not above it: the platform's edit menu opens just
+  // above a selection and would cover a bar there (#543).
+  const formatControls = (
+    <View style={styles.formatGroup}>
+      {FORMAT_ACTIONS.map((action) => (
+        <Pressable
+          key={action.marker}
+          onPress={() => applyFormattingMarker(action.marker)}
+          accessibilityRole="button"
+          accessibilityLabel={t(action.labelKey)}
+          hitSlop={4}
+          style={({ pressed }) => [styles.formatBtn, pressed && { backgroundColor: colors.surfaceMuted }]}
+        >
+          <Text style={[styles.formatGlyph, action.glyphStyle, { color: colors.textSecondary }]}>{action.glyph}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+  const sideControls = hasComposerSelection ? formatControls : attachControls;
+
   const threadNotice = (
     <View style={styles.threadHeader}>
       {isGroup && group ? (
@@ -3714,13 +3730,9 @@ useEffect(() => {
                       color={canCompose ? colors.textSecondary : colors.textMuted}
                     />
                   </Pressable>
-                  {layout.attachSide === 'left' ? attachControls : null}
-                  {/* Long-press selected text offers Bold / Italic / Strikethrough /
-                      Monospace (#434); native selection menu suppressed to avoid clash. */}
-                  <Pressable
-                    onLongPress={canCompose ? openFormattingMenu : undefined}
-                    style={styles.composerPressable}
-                  >
+                  {layout.attachSide === 'left' ? sideControls : null}
+                  {/* A plain field: selecting text shows the formatting bar above
+                      instead of taking over the long-press (#434, #543). */}
                   <TextInput
                     ref={composerInputRef}
                     value={draft}
@@ -3746,11 +3758,9 @@ useEffect(() => {
                     placeholderTextColor={colors.textMuted}
                     multiline
                     editable={canCompose}
-                    contextMenuHidden={canCompose}
                     style={[styles.composerInput, { color: canCompose ? colors.text : colors.textMuted }]}
                   />
-                  </Pressable>
-                  {layout.attachSide === 'right' ? attachControls : null}
+                  {layout.attachSide === 'right' ? sideControls : null}
                 </View>
               ) : (
                 <RecordingStrip
@@ -5725,6 +5735,14 @@ function DeleteMessageModal({
 
 const MENTION_VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 
+/** The formatting bar's buttons, in the order WhatsApp users expect (#434). */
+const FORMAT_ACTIONS = [
+  { marker: '*', glyph: 'B', labelKey: 'formatting.bold', glyphStyle: { fontWeight: '800' } },
+  { marker: '_', glyph: 'I', labelKey: 'formatting.italic', glyphStyle: { fontStyle: 'italic' } },
+  { marker: '~', glyph: 'S', labelKey: 'formatting.strikethrough', glyphStyle: { textDecorationLine: 'line-through' } },
+  { marker: '```', glyph: '</>', labelKey: 'formatting.monospace', glyphStyle: { fontFamily: Fonts.mono } },
+] as const;
+
 const styles = StyleSheet.create({
   mentionFab: {
     position: 'absolute',
@@ -6261,9 +6279,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  composerPressable: {
-    flex: 1,
+  formatGroup: { flexDirection: 'row', alignItems: 'center' },
+  formatBtn: {
+    minWidth: 30,
+    height: 38,
+    paddingHorizontal: 2,
+    borderRadius: Radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  formatGlyph: { ...Typography.bodyStrong },
   composerInput: {
     flex: 1,
     minHeight: 40,
