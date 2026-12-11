@@ -186,6 +186,11 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="chat-info/[id]" options={{ headerShown: false }} />
+            {/* Unregistered, it got the default header: the raw route name over the photo. */}
+            <Stack.Screen
+              name="profile-photo/[username]"
+              options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#050609' } }}
+            />
             <Stack.Screen
               name="report/[id]"
               options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }}
