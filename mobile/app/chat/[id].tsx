@@ -1199,10 +1199,12 @@ useEffect(() => {
     canMessageByPolicy &&
     (!isPending || (iSentRequest && !hasMyIntro));
   const canCallByPolicy =
-    !apiChatInfo?.privacy ||
-    apiChatInfo.privacy.who_can_call === 'everyone' ||
-    !isGroup ||
-    meIsGroupAdmin;
+    !isPending && // pending contact requests cannot be called (#506)
+    !isBlocked &&
+    (!apiChatInfo?.privacy ||
+      apiChatInfo.privacy.who_can_call === 'everyone' ||
+      !isGroup ||
+      meIsGroupAdmin);
   const isMessageTypeAllowed = (messageType: string) =>
     !apiChatInfo?.privacy?.allowed_message_types?.length ||
     apiChatInfo.privacy.allowed_message_types.includes(messageType);

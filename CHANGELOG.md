@@ -242,6 +242,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Chamadas
+- ...(#506)
+
 #### Grupos
 - Na info de um contacto, "Criar grupo com…" abre a criação de grupo com essa pessoa já escolhida, e "Adicionar a grupos" mostra os grupos onde és admin e de que ela ainda não faz parte. "Grupos em comum" passa a mostrar só os grupos que partilham (#512)
 

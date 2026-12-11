@@ -1364,6 +1364,7 @@ export default {
     decline: 'Decline',
     connecting: 'Connecting…',
     failed_to_join: 'Could not join the call.',
+    not_contacts: "You can only call people you've accepted as contacts.",
     waiting_for_others: 'Waiting for the other person…',
     participants: '{{count}} in the call',
     audio_only: 'Audio call',

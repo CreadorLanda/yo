@@ -1364,6 +1364,7 @@ export default {
     decline: 'Recusar',
     connecting: 'A ligar…',
     failed_to_join: 'Não foi possível entrar na chamada.',
+    not_contacts: 'Só podes ligar a pessoas já aceites como contactos.',
     waiting_for_others: 'À espera da outra pessoa…',
     participants: '{{count}} na chamada',
     audio_only: 'Chamada de voz',
