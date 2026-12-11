@@ -248,6 +248,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Chamadas
 - ...(#506)
+- A gaveta de adicionar pessoas a uma chamada deixa de ficar por baixo da barra de estado: mede o próprio ecrã e respeita as margens de todas as bordas, incluindo o notch em horizontal e a barra de gestos (#505)
 
 #### Grupos
 - Na info de um contacto, "Criar grupo com…" abre a criação de grupo com essa pessoa já escolhida, e "Adicionar a grupos" mostra os grupos onde és admin e de que ela ainda não faz parte. "Grupos em comum" passa a mostrar só os grupos que partilham (#512)
@@ -269,6 +270,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Conversas
 - A primeira nota de voz já funciona num só gesto: o toque que pede o microfone passa a gravar em modo bloqueado, com enviar e cancelar à mão, em vez de só mostrar o pedido (#301)
+- Uma resposta citada já não encolhe o balão: a citação mantém largura suficiente para se ler, em vez de partir o texto ao meio e cortar a resposta e a hora (#499)
 
 - Recarregar a app no dev client (Fast Refresh ou Reload) já não a faz crashar com `audioRecordSamplesDispatcher is not initialized`: o LiveKit passa a ser iniciado no arranque nativo em Android. Precisa de nova build (#299)
 - Abrir em ecrã inteiro uma foto recebida já não fecha a app, e os vídeos nas stories e nas conversas já não crasham no Android (precisa de nova build) (#471)
