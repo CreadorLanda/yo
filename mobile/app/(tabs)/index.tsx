@@ -22,7 +22,8 @@ import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { stripFormatting } from '@/data/formatting';
-import { connectRealtime, type ChatDTO } from '@/data/api/messages';
+import { type ChatDTO } from '@/data/api/messages';
+import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
 import {
@@ -127,45 +128,27 @@ export default function ChatsScreen() {
 
   // Realtime: a new message must reorder the list, not wait for a revisit.
   useEffect(() => {
-    let closed = false;
-    let sock: WebSocket | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-
-    const connect = () => {
-      connectRealtime(
-        (evt) => {
-          // A call can arrive while the chat list is on screen; the store
-          // decides what to show, this handler only forwards.
-          if (handleCallEvent(evt?.type, evt?.payload)) return;
-          // A broadcast likewise: it starts, ends and changes size on any screen.
-          if (handleLiveEvent(evt?.type, evt?.payload)) return;
-          // A no-contact period starts for both people wherever they are.
-          if (handleNoContactEvent(evt?.type, evt?.payload)) return;
-          // Anonymous conversations keep their own list and badge (#514).
-          if (handleAnonEvent(evt?.type)) return;
-          applyRealtimeEvent(evt?.type);
-        },
-        () => {
-          if (closed) return;
-          retry = setTimeout(connect, 2500);
-        },
-      )
-        .then((s) => {
-          if (closed) {
-            s?.close();
-            return;
-          }
-          sock = s;
-        })
-        .catch(() => {});
-    };
-    connect();
-
-    return () => {
-      closed = true;
-      if (retry) clearTimeout(retry);
-      sock?.close();
-    };
+    // Kept alive across drops and the background. A reconnect refetches the
+    // list: a message that arrived while the socket was down must still
+    // reorder it and raise its badge (#544).
+    return keepRealtime(
+      (evt) => {
+        // A call can arrive while the chat list is on screen; the store
+        // decides what to show, this handler only forwards.
+        if (handleCallEvent(evt?.type, evt?.payload)) return;
+        // A broadcast likewise: it starts, ends and changes size on any screen.
+        if (handleLiveEvent(evt?.type, evt?.payload)) return;
+        // A no-contact period starts for both people wherever they are.
+        if (handleNoContactEvent(evt?.type, evt?.payload)) return;
+        // Anonymous conversations keep their own list and badge (#514).
+        if (handleAnonEvent(evt?.type)) return;
+        applyRealtimeEvent(evt?.type);
+      },
+      () => {
+        void refreshChats();
+        void refreshAnon();
+      },
+    );
   }, []);
 
   /**

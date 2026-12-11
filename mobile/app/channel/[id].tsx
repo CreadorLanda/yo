@@ -46,7 +46,8 @@ import { memberActions, type MemberAction } from '@/data/member-actions';
 import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
 
 import { ForwardPicker } from '@/components/chat/forward-picker';
-import { connectRealtime, createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
+import { createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
+import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { refreshChats, upsertChat, useChats } from '@/data/chat-store';
 import { getGroup, type GroupMemberDTO } from '@/data/api/groups';
@@ -188,32 +189,17 @@ export default function ChannelScreen() {
   // replays the same append-only game stream instead of relying on a reload.
   useEffect(() => {
     if (!id || !meId) return;
-    let closed = false;
-    let socket: WebSocket | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-
-    const connect = () => {
-      connectRealtime((event) => {
+    // Kept alive across drops and the background; a reconnect refetches the
+    // channel so posts made while it was down appear (#544).
+    return keepRealtime(
+      (event) => {
         if (event.type !== 'channel.post.new' || event.chat_id !== id || !event.payload) return;
         mergeChannelPost(id, event.payload as ChannelPostDTO);
-      }, () => {
-        if (!closed) retry = setTimeout(connect, 2500);
-      }).then((next) => {
-        if (closed) {
-          next?.close();
-          return;
-        }
-        socket = next;
-      }).catch(() => {
-        if (!closed) retry = setTimeout(connect, 2500);
-      });
-    };
-    connect();
-    return () => {
-      closed = true;
-      if (retry) clearTimeout(retry);
-      socket?.close();
-    };
+      },
+      () => {
+        refreshChannel(id).catch(() => {});
+      },
+    );
   }, [id, meId]);
 
   useEffect(() => {
