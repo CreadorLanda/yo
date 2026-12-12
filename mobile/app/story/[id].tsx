@@ -51,7 +51,10 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { KeyboardStickyView } from 'react-native-keyboard-controller';
+import {
+  KeyboardAvoidingView as KeyboardLiftView,
+  KeyboardStickyView,
+} from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
@@ -1473,146 +1476,151 @@ function CommentsSheet({
   }, [visible, story.id]);
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-        <Pressable
-          style={[styles.commentsSheet, { paddingBottom: Math.max(bottomInset, 16) }]}
-          onPress={(e) => e.stopPropagation()}
-        >
-          <View style={styles.sheetGrip} />
-          <View style={styles.sheetHeader}>
-            <View>
-              <View style={styles.sheetTitleRow}>
-                <Text style={styles.sheetTitle}>{t('stories.comments')}</Text>
+    // The keyboard used to open over the comment box: a Modal is its own
+    // window, so nothing outside it moved the sheet. Lifted from inside, the
+    // way the channel comment sheet does it.
+    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardLiftView behavior="padding" style={styles.sheetLift}>
+        <Pressable style={styles.sheetBackdrop} onPress={onClose}>
+          <Pressable
+            style={[styles.commentsSheet, { paddingBottom: Math.max(bottomInset, 16) }]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <View style={styles.sheetGrip} />
+            <View style={styles.sheetHeader}>
+              <View>
+                <View style={styles.sheetTitleRow}>
+                  <Text style={styles.sheetTitle}>{t('stories.comments')}</Text>
+                </View>
+                <Text style={styles.sheetCount}>
+                  {t('stories.comments_count', {
+                    count: comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0),
+                  })}
+                </Text>
               </View>
-              <Text style={styles.sheetCount}>
-                {t('stories.comments_count', {
-                  count: comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0),
-                })}
-              </Text>
+              <Pressable onPress={onClose} style={styles.sheetClose} hitSlop={10}>
+                <Ionicons name="close" size={18} color="#FFF" />
+              </Pressable>
             </View>
-            <Pressable onPress={onClose} style={styles.sheetClose} hitSlop={10}>
-              <Ionicons name="close" size={18} color="#FFF" />
-            </Pressable>
-          </View>
 
-          <FlatList
-            data={displayedComments}
-            keyExtractor={(item) => item.id}
-            style={styles.commentList}
-            contentContainerStyle={
-              comments.length === 0 ? styles.commentEmptyWrap : styles.commentListContent
-            }
-            ListEmptyComponent={
-              <View style={styles.commentEmptyCard}>
-                <Ionicons name="chatbubbles-outline" size={36} color="rgba(255,255,255,0.35)" />
-                <Text style={styles.commentEmpty}>{t('stories.no_comments')}</Text>
-              </View>
-            }
-            renderItem={({ item }) => (
-              <CommentRow
-                comment={item}
-                onReplyTo={onReplyTo}
-                canModerate={canModerate}
-                onDelete={onDeleteComment}
-                onReact={onReact}
-              />
-            )}
-            ListFooterComponent={
-              displayedComments.length < comments.length ? (
-                <Pressable
-                  onPress={() => setVisibleCount((current) => nextVisibleCommentCount(comments.length, current))}
-                  style={styles.moreComments}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.moreCommentsText}>
-                    {t('stories.view_more_comments', { count: comments.length - displayedComments.length })}
-                  </Text>
-                </Pressable>
-              ) : null
-            }
-          />
-
-          {story.allowComments !== false ? (
-            <View style={styles.sheetComposer}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.sheetEmojiRow}
-              >
-                {SHEET_EMOJIS.map((e) => (
+            <FlatList
+              data={displayedComments}
+              keyExtractor={(item) => item.id}
+              style={styles.commentList}
+              contentContainerStyle={
+                comments.length === 0 ? styles.commentEmptyWrap : styles.commentListContent
+              }
+              ListEmptyComponent={
+                <View style={styles.commentEmptyCard}>
+                  <Ionicons name="chatbubbles-outline" size={36} color="rgba(255,255,255,0.35)" />
+                  <Text style={styles.commentEmpty}>{t('stories.no_comments')}</Text>
+                </View>
+              }
+              renderItem={({ item }) => (
+                <CommentRow
+                  comment={item}
+                  onReplyTo={onReplyTo}
+                  canModerate={canModerate}
+                  onDelete={onDeleteComment}
+                  onReact={onReact}
+                />
+              )}
+              ListFooterComponent={
+                displayedComments.length < comments.length ? (
                   <Pressable
-                    key={e}
-                    onPress={() => setDraft((d) => d + e)}
-                    style={styles.sheetEmojiBtn}
+                    onPress={() => setVisibleCount((current) => nextVisibleCommentCount(comments.length, current))}
+                    style={styles.moreComments}
+                    accessibilityRole="button"
                   >
-                    <Text style={styles.sheetEmoji}>{e}</Text>
+                    <Text style={styles.moreCommentsText}>
+                      {t('stories.view_more_comments', { count: comments.length - displayedComments.length })}
+                    </Text>
                   </Pressable>
-                ))}
-              </ScrollView>
-              {canAnon ? (
-                <Pressable onPress={() => setAnon((v) => !v)} style={styles.anonToggle}>
-                  <Ionicons
-                    name={anon ? 'checkbox' : 'square-outline'}
-                    size={16}
-                    color="rgba(255,255,255,0.85)"
+                ) : null
+              }
+            />
+
+            {story.allowComments !== false ? (
+              <View style={styles.sheetComposer}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.sheetEmojiRow}
+                >
+                  {SHEET_EMOJIS.map((e) => (
+                    <Pressable
+                      key={e}
+                      onPress={() => setDraft((d) => d + e)}
+                      style={styles.sheetEmojiBtn}
+                    >
+                      <Text style={styles.sheetEmoji}>{e}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+                {canAnon ? (
+                  <Pressable onPress={() => setAnon((v) => !v)} style={styles.anonToggle}>
+                    <Ionicons
+                      name={anon ? 'checkbox' : 'square-outline'}
+                      size={16}
+                      color="rgba(255,255,255,0.85)"
+                    />
+                    <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
+                  </Pressable>
+                ) : null}
+                {/* Who the reply is aimed at, with a way out. Without it the
+                    composer looks identical whether you are starting a thread
+                    or answering one, and the message lands in the wrong place
+                    with no warning. */}
+                {replyTo ? (
+                  <View style={styles.replyBanner}>
+                    <Ionicons name="return-down-forward" size={14} color="rgba(255,255,255,0.7)" />
+                    <Text style={styles.replyBannerText} numberOfLines={1}>
+                      {t('stories.replying_to', { name: replyTo.author })}
+                    </Text>
+                    <Pressable onPress={onCancelReplyTo} hitSlop={8}>
+                      <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
+                    </Pressable>
+                  </View>
+                ) : null}
+                <View style={styles.sheetInputRow}>
+                  <TextInput
+                    value={draft}
+                    onChangeText={setDraft}
+                    placeholder={
+                      replyTo
+                        ? t('stories.replying_to', { name: replyTo.author })
+                        : t('stories.comment_placeholder')
+                    }
+                    placeholderTextColor="rgba(255,255,255,0.45)"
+                    style={styles.sheetInput}
+                    returnKeyType="send"
+                    onSubmitEditing={() => {
+                      onReply(draft, anon);
+                      setDraft('');
+                    }}
                   />
-                  <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
-                </Pressable>
-              ) : null}
-              {/* Who the reply is aimed at, with a way out. Without it the
-                  composer looks identical whether you are starting a thread
-                  or answering one, and the message lands in the wrong place
-                  with no warning. */}
-              {replyTo ? (
-                <View style={styles.replyBanner}>
-                  <Ionicons name="return-down-forward" size={14} color="rgba(255,255,255,0.7)" />
-                  <Text style={styles.replyBannerText} numberOfLines={1}>
-                    {t('stories.replying_to', { name: replyTo.author })}
-                  </Text>
-                  <Pressable onPress={onCancelReplyTo} hitSlop={8}>
-                    <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
+                  <Pressable
+                    onPress={() => {
+                      onReply(draft, anon);
+                      setDraft('');
+                    }}
+                    style={[
+                      styles.sheetSend,
+                      {
+                        backgroundColor: draft.trim() ? story.accent : 'rgba(255,255,255,0.15)',
+                      },
+                    ]}
+                  >
+                    <Ionicons name="send" size={16} color="#FFF" />
                   </Pressable>
                 </View>
-              ) : null}
-              <View style={styles.sheetInputRow}>
-                <TextInput
-                  value={draft}
-                  onChangeText={setDraft}
-                  placeholder={
-                    replyTo
-                      ? t('stories.replying_to', { name: replyTo.author })
-                      : t('stories.comment_placeholder')
-                  }
-                  placeholderTextColor="rgba(255,255,255,0.45)"
-                  style={styles.sheetInput}
-                  returnKeyType="send"
-                  onSubmitEditing={() => {
-                    onReply(draft, anon);
-                    setDraft('');
-                  }}
-                />
-                <Pressable
-                  onPress={() => {
-                    onReply(draft, anon);
-                    setDraft('');
-                  }}
-                  style={[
-                    styles.sheetSend,
-                    {
-                      backgroundColor: draft.trim() ? story.accent : 'rgba(255,255,255,0.15)',
-                    },
-                  ]}
-                >
-                  <Ionicons name="send" size={16} color="#FFF" />
-                </Pressable>
               </View>
-            </View>
-          ) : (
-            <Text style={styles.commentsOff}>{t('stories.comments_off')}</Text>
-          )}
+            ) : (
+              <Text style={styles.commentsOff}>{t('stories.comments_off')}</Text>
+            )}
+          </Pressable>
         </Pressable>
-      </Pressable>
+      </KeyboardLiftView>
     </Modal>
   );
 }
@@ -2030,6 +2038,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     paddingVertical: Platform.OS === 'ios' ? 12 : 8,
   },
+  sheetLift: { flex: 1 },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
   commentsSheet: {
     maxHeight: '78%',
