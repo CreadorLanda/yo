@@ -1,0 +1,34 @@
+# The three official bots on one host. Each reads its token from an env file
+# next to this one (reminders.env, moderation.env, tasks.env, mode 600):
+#
+#   BOT_TOKEN=zsb_…
+#   API_URL=https://yo.alexandrelanda.com
+#   DEFAULT_TZ=Africa/Luanda
+#   DEFAULT_LANG=pt
+#
+# Image: docker build -f official-bots/Dockerfile -t zwosocial-bots . (repository root)
+# Run:   docker compose up -d
+services:
+  reminders:
+    image: zwosocial-bots:latest
+    command: ['reminders']
+    env_file: reminders.env
+    volumes: ['reminders-data:/data']
+    restart: unless-stopped
+  moderation:
+    image: zwosocial-bots:latest
+    command: ['moderation']
+    env_file: moderation.env
+    volumes: ['moderation-data:/data']
+    restart: unless-stopped
+  tasks:
+    image: zwosocial-bots:latest
+    command: ['tasks']
+    env_file: tasks.env
+    volumes: ['tasks-data:/data']
+    restart: unless-stopped
+
+volumes:
+  reminders-data:
+  moderation-data:
+  tasks-data:
