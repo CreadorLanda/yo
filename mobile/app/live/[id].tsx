@@ -21,6 +21,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -47,11 +48,15 @@ import {
   liveDetails,
   liveStats,
   postLiveComment,
+  removeFromStage,
   requestStage,
   respondLive,
   sendLiveHearts,
   startOrJoinLive,
   type LiveAudience,
+  type LiveMember,
+  type LiveMode,
+  type SeatPolicy,
   type LiveComment,
   type LiveGrant,
   type LiveStats,
@@ -82,16 +87,20 @@ registerGlobals();
  * Reached two ways:
  *   /live/new?chat=<id> | ?channel=<id> | (neither, from Stories)
  *             &audience=…&viewers=a,b&title=…   start one (see /live/setup)
+ *             &mode=…&seat_policy=…&seats=…
  *   /live/<liveId>                              watch or rejoin one
  */
 export default function LiveScreen() {
-  const { id, chat, channel, title, audience, viewers } = useLocalSearchParams<{
+  const { id, chat, channel, title, audience, viewers, mode, seat_policy: seatPolicy, seats } = useLocalSearchParams<{
     id: string;
     chat?: string;
     channel?: string;
     title?: string;
     audience?: string;
     viewers?: string;
+    mode?: string;
+    seat_policy?: string;
+    seats?: string;
   }>();
 
   const [grant, setGrant] = useState<LiveGrant | null>(null);
@@ -144,6 +153,9 @@ export default function LiveScreen() {
                 title,
                 audience: audience as LiveAudience | undefined,
                 viewerIds: viewers ? viewers.split(',').filter(Boolean) : undefined,
+                mode: mode as LiveMode | undefined,
+                seatPolicy: seatPolicy as SeatPolicy | undefined,
+                seats: seats ? Number(seats) || undefined : undefined,
               })
             : await joinLive(id!);
 
@@ -185,7 +197,7 @@ export default function LiveScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, chat, channel, title, audience, viewers, requestHostMedia]);
+  }, [id, chat, channel, title, audience, viewers, mode, seatPolicy, seats, requestHostMedia]);
 
   useEffect(() => () => closeRoom(), []);
 
@@ -301,10 +313,20 @@ function Stage({
   });
   const tiles = tracks.filter((tr) => tr.participant.permissions?.canPublish);
 
+  // ── seats (#575) ──
+  // In the guests mode the hosts fill the screen and everyone else on stage
+  // sits in a numbered seat down the side, so the layout does not shuffle.
+  const guestsMode = live.mode === 'guests';
+  const hostIds = new Set([live.host_id, ...room.members.filter((m) => m.cohost).map((m) => m.user_id)]);
+  const mainTiles = guestsMode ? tiles.filter((tr) => hostIds.has(tr.participant.identity)) : tiles;
+  const seated = room.members.filter((m) => m.stage === 'on' && m.seat);
+  const canTakeSeat = !isHost && !meMember?.cohost && !room.myStage && room.seatPolicy !== 'invite';
+
   // ── hearts ──
   const [hearts, setHearts] = useState<FloatingHeart[]>([]);
   const heartSeq = useRef(0);
   const pendingHearts = useRef(0);
+  const pendingSeatHearts = useRef<Record<string, number>>({});
   const floatHeart = useCallback(() => {
     const h = { id: ++heartSeq.current, drift: (Math.random() - 0.5) * 50 };
     setHearts((prev) => [...prev.slice(-24), h]);
@@ -319,6 +341,10 @@ function Stage({
   // The count goes to the server in batches; the animation already travelled.
   useEffect(() => {
     const flush = setInterval(() => {
+      for (const [to, count] of Object.entries(pendingSeatHearts.current)) {
+        delete pendingSeatHearts.current[to];
+        void sendLiveHearts(liveId, Math.min(50, count), to).catch(() => {});
+      }
       const n = Math.min(50, pendingHearts.current);
       if (!n) return;
       pendingHearts.current -= n;
@@ -363,9 +389,42 @@ function Stage({
       patchRoom({ myStage: undefined });
       void leaveStage(liveId).catch(() => {});
     } else {
+      // With free seats the server puts you straight on and says so.
       patchRoom({ myStage: 'requested' });
-      void requestStage(liveId).catch(() => patchRoom({ myStage: undefined }));
+      void requestStage(liveId).catch((err) => {
+        patchRoom({ myStage: undefined });
+        if (err instanceof ApiError && err.code === 'seats_full') appAlert(t('live.seats_full'), '');
+      });
     }
+  };
+
+  const heartTo = (guest: LiveMember) => {
+    floatHeart();
+    pendingSeatHearts.current[guest.user_id] = (pendingSeatHearts.current[guest.user_id] ?? 0) + 1;
+    void send(new Uint8Array([1]), { reliable: false }).catch(() => {});
+  };
+
+  const seatMenu = (guest: LiveMember) => {
+    const mine = guest.user_id === me;
+    appAlert(guest.name || t('call.someone'), '', [
+      ...(mine ? [{ text: t('live.leave_stage'), onPress: toggleHand }] : []),
+      ...(!mine && !isHost ? [{ text: t('live.send_heart'), onPress: () => heartTo(guest) }] : []),
+      ...(moderator && !mine
+        ? [
+            {
+              text: t('live.remove_from_stage'),
+              style: 'destructive' as const,
+              onPress: () => void removeFromStage(liveId, guest.user_id).catch(() => {}),
+            },
+          ]
+        : []),
+      { text: t('common.cancel'), style: 'cancel' as const },
+    ]);
+  };
+
+  const emptySeat = () => {
+    if (canTakeSeat) toggleHand();
+    else if (moderator) setTools(true);
   };
 
   const answerStage = (accept: boolean) => {
@@ -510,7 +569,7 @@ function Stage({
 
       {/* The video, edge to edge. Double tap sends a heart. */}
       <Pressable style={StyleSheet.absoluteFill} onPress={tapStage}>
-        <Tiles tiles={tiles} hostName={live.host_name} isHost={isHost} />
+        <Tiles tiles={mainTiles} hostName={live.host_name} isHost={isHost} />
       </Pressable>
 
       {/* Scrims so white text reads over any picture. */}
@@ -582,7 +641,26 @@ function Stage({
           </View>
         ) : null}
 
-        <View style={{ flex: 1 }} pointerEvents="none" />
+        {guestsMode ? (
+          <View style={styles.seatArea} pointerEvents="box-none">
+            <ScrollView style={styles.seatColumn} contentContainerStyle={styles.seatList} showsVerticalScrollIndicator={false}>
+              {Array.from({ length: live.seats ?? 0 }, (_, i) => i + 1).map((n) => {
+                const guest = seated.find((m) => m.seat === n);
+                return (
+                  <Seat
+                    key={n}
+                    guest={guest}
+                    track={guest ? tracks.find((tr) => tr.participant.identity === guest.user_id) : undefined}
+                    open={!guest && (canTakeSeat || moderator)}
+                    onPress={() => (guest ? seatMenu(guest) : emptySeat())}
+                  />
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : (
+          <View style={{ flex: 1 }} pointerEvents="none" />
+        )}
 
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.lower}>
@@ -621,7 +699,7 @@ function Stage({
                   />
                 </>
               ) : null}
-              {!isHost ? (
+              {!isHost && (room.myStage === 'requested' || onStage || canTakeSeat) ? (
                 <RailBtn
                   icon={onStage ? 'exit-outline' : room.myStage === 'requested' ? 'hand-left' : 'hand-left-outline'}
                   label={
@@ -629,7 +707,9 @@ function Stage({
                       ? t('live.leave_stage')
                       : room.myStage === 'requested'
                         ? t('live.cancel_request')
-                        : t('live.ask_to_speak')
+                        : room.seatPolicy === 'free'
+                          ? t('live.take_seat')
+                          : t('live.ask_to_speak')
                   }
                   active={room.myStage === 'requested'}
                   onPress={toggleHand}
@@ -671,6 +751,7 @@ function Stage({
           isHost={isHost}
           members={room.members}
           commentsEnabled={room.commentsEnabled}
+          seatPolicy={room.seatPolicy}
         />
       ) : null}
     </View>
@@ -728,6 +809,60 @@ function Tiles({
         );
       })}
     </View>
+  );
+}
+
+/**
+ * One seat of the guests mode: the guest's camera or initial, their hearts
+ * and whether their microphone is off. An empty seat shows + to whoever can
+ * take it or call someone to it.
+ */
+function Seat({
+  guest,
+  track,
+  open,
+  onPress,
+}: {
+  guest?: LiveMember;
+  track?: TrackReferenceOrPlaceholder;
+  open: boolean;
+  onPress: () => void;
+}) {
+  if (!guest) {
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={!open}
+        style={[styles.seat, styles.seatEmpty]}
+        accessibilityRole="button"
+        accessibilityLabel={open ? t('live.take_seat') : t('live.seat_empty')}
+      >
+        {open ? <Ionicons name="add" size={26} color="rgba(255,255,255,0.85)" /> : null}
+      </Pressable>
+    );
+  }
+  const video = !!track && isTrackReference(track) && !track.publication.isMuted;
+  const micOff = !!track && !track.participant.isMicrophoneEnabled;
+  return (
+    <Pressable onPress={onPress} style={styles.seat} accessibilityRole="button" accessibilityLabel={guest.name}>
+      {video ? (
+        <VideoTrack trackRef={track} style={StyleSheet.absoluteFillObject} objectFit="cover" />
+      ) : (
+        <View style={styles.center}>
+          <Initial name={guest.name} size={40} />
+        </View>
+      )}
+      <View style={styles.seatHearts}>
+        <Ionicons name="heart" size={10} color="#FFF" />
+        <Text style={styles.seatHeartsText}>{guest.hearts ?? 0}</Text>
+      </View>
+      <View style={styles.seatName}>
+        <Text style={styles.seatNameText} numberOfLines={1}>
+          {guest.name}
+        </Text>
+        {micOff ? <Ionicons name="mic-off" size={11} color="#FFF" /> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -794,6 +929,44 @@ const styles = StyleSheet.create({
   link: { ...Typography.bodyStrong, color: '#FFF' },
 
   tiles: { flex: 1, backgroundColor: '#0B0C10' },
+  seatArea: { flex: 1, alignItems: 'flex-end', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
+  seatColumn: { flexGrow: 0 },
+  seatList: { gap: Spacing.sm },
+  seat: {
+    width: 76,
+    height: 96,
+    borderRadius: Radii.md,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(17,18,24,0.85)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  seatEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
+  seatHearts: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 5,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  seatHeartsText: { ...Typography.micro, color: '#FFF' },
+  seatName: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  seatNameText: { ...Typography.micro, color: '#FFF', flex: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { backgroundColor: '#111218', overflow: 'hidden' },
   gridTile: { width: '50%', height: '50%' },

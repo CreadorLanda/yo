@@ -50,7 +50,56 @@ var (
 	ErrNothingPending = errors.New("nothing_pending")
 	// ErrCommentsOff means the hosts turned comments off.
 	ErrCommentsOff = errors.New("comments_off")
+	// ErrSeatsFull means every seat of the live is taken.
+	ErrSeatsFull = errors.New("seats_full")
 )
+
+// Modes (#575) and how many seats each can have besides the hosts. A mode
+// missing here is not available yet.
+const (
+	ModeSolo   = "solo"
+	ModeGuests = "guests"
+	ModeVoice  = "voice"
+	ModeScreen = "screen"
+)
+
+var modeSeats = map[string]int{ModeSolo: 3, ModeGuests: 8}
+
+// Seat policies: how a viewer gets on stage.
+const (
+	SeatsRequest = "request"
+	SeatsFree    = "free"
+	SeatsInvite  = "invite"
+)
+
+func validPolicy(p string) bool {
+	return p == SeatsRequest || p == SeatsFree || p == SeatsInvite
+}
+
+// normalizeMode fills in the defaults: solo, every seat the mode allows,
+// joining by request.
+func normalizeMode(in *StartInput) error {
+	if in.Mode == "" {
+		in.Mode = ModeSolo
+	}
+	most, ok := modeSeats[in.Mode]
+	if !ok {
+		return ErrInvalid
+	}
+	if in.Seats == 0 {
+		in.Seats = most
+	}
+	if in.Seats < 1 || in.Seats > most {
+		return ErrInvalid
+	}
+	if in.SeatPolicy == "" {
+		in.SeatPolicy = SeatsRequest
+	}
+	if !validPolicy(in.SeatPolicy) {
+		return ErrInvalid
+	}
+	return nil
+}
 
 // Audience is what this module asks of the rest of the app.
 //
@@ -162,6 +211,9 @@ func (s *Service) Start(ctx context.Context, in StartInput, host uuid.UUID) (Gra
 	}
 	if in.ChannelID != nil && in.ChatID != nil {
 		return Grant{}, ErrInvalid
+	}
+	if err := normalizeMode(&in); err != nil {
+		return Grant{}, err
 	}
 	if err := s.mayBroadcast(ctx, in, host); err != nil {
 		return Grant{}, err
@@ -490,6 +542,10 @@ type startRequest struct {
 	Title     string       `json:"title"`
 	Audience  AudienceKind `json:"audience"`
 	ViewerIDs []uuid.UUID  `json:"viewer_ids"`
+	// Mode, seats and seat_policy are optional: solo, the mode's most, request.
+	Mode       string `json:"mode"`
+	Seats      int    `json:"seats"`
+	SeatPolicy string `json:"seat_policy"`
 }
 
 // PostStart — POST /lives
@@ -513,6 +569,7 @@ func (c *Controller) PostStart(ctx *gin.Context) {
 	grant, err := c.svc.Start(ctx.Request.Context(), StartInput{
 		ChannelID: req.ChannelID, ChatID: req.ChatID, Title: req.Title,
 		Audience: req.Audience, Viewers: req.ViewerIDs,
+		Mode: req.Mode, Seats: req.Seats, SeatPolicy: req.SeatPolicy,
 	}, middleware.UserIDFrom(ctx))
 	writeGrant(ctx, grant, err)
 }

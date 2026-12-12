@@ -374,13 +374,13 @@ func TestHeartsRejectsHost(t *testing.T) {
 		t.Fatalf("Join: %v", err)
 	}
 
-	if err := svc.Hearts(ctx, id, host, 1); !errors.Is(err, ErrForbidden) {
+	if err := svc.Hearts(ctx, id, host, 1, nil); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("host liked own live: %v", err)
 	}
-	if err := svc.Hearts(ctx, id, host, 50); !errors.Is(err, ErrForbidden) {
+	if err := svc.Hearts(ctx, id, host, 50, nil); !errors.Is(err, ErrForbidden) {
 		t.Fatalf("host liked own live (batch): %v", err)
 	}
-	if err := svc.Hearts(ctx, id, viewer, 1); err != nil {
+	if err := svc.Hearts(ctx, id, viewer, 1, nil); err != nil {
 		t.Fatalf("viewer heart: %v", err)
 	}
 
@@ -408,10 +408,10 @@ func TestStatsCountAndAreForModerators(t *testing.T) {
 	if _, err := svc.Join(ctx, id, viewer); err != nil {
 		t.Fatalf("Join: %v", err)
 	}
-	if err := svc.Hearts(ctx, id, viewer, 7); err != nil {
+	if err := svc.Hearts(ctx, id, viewer, 7, nil); err != nil {
 		t.Fatalf("Hearts: %v", err)
 	}
-	if err := svc.Hearts(ctx, id, viewer, 500); !errors.Is(err, ErrInvalid) {
+	if err := svc.Hearts(ctx, id, viewer, 500, nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("an oversized batch of hearts: %v", err)
 	}
 	if _, err := svc.Comment(ctx, id, viewer, "nice"); err != nil {

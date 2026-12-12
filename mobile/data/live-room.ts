@@ -5,6 +5,7 @@ import type {
   LiveComment,
   LiveDetails,
   LiveMember,
+  SeatPolicy,
   StageState,
 } from '@/data/api/lives';
 
@@ -24,6 +25,7 @@ export type RoomState = {
   comments: LiveComment[];
   members: LiveMember[];
   commentsEnabled: boolean;
+  seatPolicy: SeatPolicy;
   /** This person's own place on the stage. */
   myStage?: StageState;
   /** Who called this person to the stage, while the invitation stands. */
@@ -40,6 +42,7 @@ export const EMPTY_ROOM: RoomState = {
   comments: [],
   members: [],
   commentsEnabled: true,
+  seatPolicy: 'request',
   banned: false,
   ended: false,
 };
@@ -50,6 +53,7 @@ export function roomFromDetails(d: LiveDetails): RoomState {
     comments: d.comments,
     members: d.members,
     commentsEnabled: d.live.comments_enabled !== false,
+    seatPolicy: d.live.seat_policy ?? 'request',
     myStage: d.stage,
     banned: false,
     ended: !!d.live.ended_at,
@@ -78,15 +82,26 @@ export function reduceRoom(state: RoomState, me: string | undefined, type: strin
     }
     case 'live.comment_deleted':
       return { ...state, comments: state.comments.filter((c) => c.id !== p.id) };
-    case 'live.settings':
-      return typeof p.comments_enabled === 'boolean'
-        ? { ...state, commentsEnabled: p.comments_enabled }
-        : state;
+    case 'live.settings': {
+      const next = { ...state };
+      if (typeof p.comments_enabled === 'boolean') next.commentsEnabled = p.comments_enabled;
+      if (p.seat_policy === 'request' || p.seat_policy === 'free' || p.seat_policy === 'invite') {
+        next.seatPolicy = p.seat_policy;
+      }
+      return next;
+    }
+    case 'live.seat_hearts': {
+      const id = p.user_id as string | undefined;
+      if (!id || typeof p.hearts !== 'number') return state;
+      return { ...state, members: upsertMember(state.members, id, { hearts: p.hearts }) };
+    }
     case 'live.stage': {
       const id = p.user_id as string | undefined;
       if (!id) return state;
       const stage = (p.stage as StageState | null) ?? undefined;
-      const patch: Partial<LiveMember> = { stage };
+      // A seat only means something while on stage; leaving gives it back.
+      const patch: Partial<LiveMember> = { stage, seat: stage === 'on' && typeof p.seat === 'number' ? p.seat : undefined };
+      if (stage === 'on' && typeof p.seat !== 'number') delete patch.seat;
       if (typeof p.name === 'string' && p.name) patch.name = p.name;
       const next = { ...state, members: upsertMember(state.members, id, patch) };
       if (id === me) {
@@ -234,6 +249,7 @@ export function handleLiveRoomEvent(me: string | undefined, type: string, payloa
     type === 'live.comment' ||
     type === 'live.comment_deleted' ||
     type === 'live.settings' ||
+    type === 'live.seat_hearts' ||
     type === 'live.stage' ||
     type === 'live.stage_invite' ||
     type === 'live.member' ||

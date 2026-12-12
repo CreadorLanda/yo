@@ -19,6 +19,10 @@ type Member struct {
 	Allowed      bool      `json:"-"`
 	// Stage is invited, requested or on; empty when not speaking.
 	Stage *string `json:"stage,omitempty"`
+	// Seat is the seat held while on stage, 1-based (#575).
+	Seat *int `json:"seat,omitempty"`
+	// Hearts sent to this person while on a seat.
+	Hearts int64 `json:"hearts"`
 }
 
 // Stage states.
@@ -64,12 +68,13 @@ type Stats struct {
 
 const memberColumns = `
 	m.user_id, COALESCE(u.display_name, ''), m.cohost, m.cohost_answer,
-	m.moderator, m.allowed, m.stage
+	m.moderator, m.allowed, m.stage, m.seat, m.hearts
 `
 
 func scanMember(row pgx.Row) (Member, error) {
 	var m Member
-	err := row.Scan(&m.UserID, &m.Name, &m.Cohost, &m.CohostAnswer, &m.Moderator, &m.Allowed, &m.Stage)
+	err := row.Scan(&m.UserID, &m.Name, &m.Cohost, &m.CohostAnswer, &m.Moderator, &m.Allowed, &m.Stage,
+		&m.Seat, &m.Hearts)
 	return m, err
 }
 
@@ -171,9 +176,86 @@ func (r *Repo) SetModerator(ctx context.Context, liveID, userID, by uuid.UUID, o
 	return r.upsert(ctx, liveID, userID, by, "moderator", on)
 }
 
-// SetStage puts someone on, off, or on the way to the stage. nil clears it.
+// SetStage puts someone on the way to the stage, or off it (nil). Going on
+// is TakeSeat, which needs a free seat; anything else gives the seat back.
 func (r *Repo) SetStage(ctx context.Context, liveID, userID, by uuid.UUID, stage *string) error {
-	return r.upsert(ctx, liveID, userID, by, "stage", stage)
+	if err := r.upsert(ctx, liveID, userID, by, "stage", stage); err != nil {
+		return err
+	}
+	_, err := r.db.Exec(ctx, `
+		UPDATE live_members SET seat = NULL WHERE live_id = $1 AND user_id = $2 AND seat IS NOT NULL
+	`, liveID, userID)
+	return err
+}
+
+// TakeSeat puts someone on stage in the lowest free seat of `seats`, keeping
+// the one they hold if they are already on. ErrSeatsFull when none is free;
+// the unique index turns a race for the last seat into the same answer.
+func (r *Repo) TakeSeat(ctx context.Context, liveID, userID, by uuid.UUID, seats int) (int, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO live_members (live_id, user_id, invited_by) VALUES ($1, $2, $3)
+		ON CONFLICT (live_id, user_id) DO NOTHING
+	`, liveID, userID, by); err != nil {
+		return 0, err
+	}
+	var held *int
+	if err := tx.QueryRow(ctx, `
+		SELECT seat FROM live_members WHERE live_id = $1 AND user_id = $2 FOR UPDATE
+	`, liveID, userID).Scan(&held); err != nil {
+		return 0, err
+	}
+	seat := 0
+	if held != nil {
+		seat = *held
+	} else {
+		err := tx.QueryRow(ctx, `
+			SELECT s FROM generate_series(1, $2::int) s
+			WHERE s NOT IN (SELECT seat FROM live_members WHERE live_id = $1 AND seat IS NOT NULL)
+			ORDER BY s LIMIT 1
+		`, liveID, seats).Scan(&seat)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, ErrSeatsFull
+		}
+		if err != nil {
+			return 0, err
+		}
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE live_members SET stage = 'on', seat = $3, updated_at = NOW()
+		WHERE live_id = $1 AND user_id = $2
+	`, liveID, userID, seat); err != nil {
+		if isUniqueViolation(err) {
+			return 0, ErrSeatsFull
+		}
+		return 0, err
+	}
+	return seat, tx.Commit(ctx)
+}
+
+// SeatHearts adds hearts to someone holding a seat and returns their total;
+// ErrInvalid when they hold none.
+func (r *Repo) SeatHearts(ctx context.Context, liveID, userID uuid.UUID, n int) (int64, error) {
+	var total int64
+	err := r.db.QueryRow(ctx, `
+		UPDATE live_members SET hearts = hearts + $3
+		WHERE live_id = $1 AND user_id = $2 AND stage = 'on'
+		RETURNING hearts
+	`, liveID, userID, n).Scan(&total)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrInvalid
+	}
+	return total, err
+}
+
+func (r *Repo) SetSeatPolicy(ctx context.Context, liveID uuid.UUID, policy string) error {
+	_, err := r.db.Exec(ctx, `UPDATE lives SET seat_policy = $2 WHERE id = $1`, liveID, policy)
+	return err
 }
 
 func (r *Repo) Allow(ctx context.Context, liveID, userID, by uuid.UUID) error {

@@ -864,6 +864,16 @@ An item has `id`, `kind` (`story_mention`, `story_comment_reply`, `story_comment
 
 Websocket: `activity.new` with `{item}`, to the recipient.
 
+### 11. Live modes and seats (#575)
+
+`POST /lives` takes optional `mode`, `seats` and `seat_policy`; every live carries them back.
+
+- `mode`: `solo` (default; the host with up to 3 guests sharing the screen) or `guests` (the host on screen and a column of up to 8 seats). `voice` and `screen` are reserved for #576 and #577 and refused for now.
+- `seats`: people on stage besides the hosts, `1` to the mode's most; defaults to the most.
+- `seat_policy`: `request` (default — `POST /lives/:id/stage/request` asks and a moderator accepts with `POST /lives/:id/stage/:uid`), `free` (the request takes a free seat at once) or `invite` (`403 forbidden`; only moderators call people up). Moderators change it mid-live with `PATCH /lives/:id/settings {"seat_policy"}`, announced as `live.settings`.
+
+Someone going on stage gets the lowest free seat and keeps it until they leave, so the layout does not shuffle; members carry `seat` and `hearts`, and `live.stage` events carry `seat`. A full house is `409 seats_full` and leaves a request as it was. `POST /lives/:id/hearts {"n", "to"?}` with `to` set to a guest on a seat counts the hearts for the live and for that guest, and the room gets `live.seat_hearts {user_id, hearts}`.
+
 ## Error Handling
 
 ### Error Response

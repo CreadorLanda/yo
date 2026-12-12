@@ -166,3 +166,13 @@ O que aconteceu à volta de quem pede e não é uma mensagem de conversa: respos
 Uma entrada tem `id`, `kind` (`story_mention`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
 
 Websocket: `activity.new` com `{item}`, para quem a recebe.
+
+## Modos de live e lugares (#575)
+
+`POST /lives` aceita `mode`, `seats` e `seat_policy`, todos opcionais; cada live devolve-os.
+
+- `mode`: `solo` (padrão; o anfitrião com até 3 convidados a partilhar o ecrã) ou `guests` (o anfitrião no ecrã e uma coluna de até 8 lugares). `voice` e `screen` ficam para #576 e #577 e por agora são recusados.
+- `seats`: pessoas no palco além dos anfitriões, de `1` ao máximo do modo; por omissão o máximo.
+- `seat_policy`: `request` (padrão — `POST /lives/:id/stage/request` pede e um moderador aceita com `POST /lives/:id/stage/:uid`), `free` (o pedido ocupa logo um lugar livre) ou `invite` (`403 forbidden`; só os moderadores chamam pessoas). Os moderadores mudam-na a meio com `PATCH /lives/:id/settings {"seat_policy"}`, anunciado como `live.settings`.
+
+Quem sobe ao palco fica com o lugar livre mais baixo até sair, para a disposição não mudar; os membros trazem `seat` e `hearts`, e os eventos `live.stage` trazem `seat`. Sem lugares é `409 seats_full` e o pedido fica como estava. `POST /lives/:id/hearts {"n", "to"?}` com `to` igual a um convidado sentado conta os corações para a live e para esse convidado, e a sala recebe `live.seat_hearts {user_id, hearts}`.

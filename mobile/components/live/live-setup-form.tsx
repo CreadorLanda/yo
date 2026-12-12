@@ -7,7 +7,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text, TextInput } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { LiveAudience } from '@/data/api/lives';
+import { MODE_SEATS, type LiveAudience, type LiveMode, type SeatPolicy } from '@/data/api/lives';
 import { useChats } from '@/data/chat-store';
 import { t } from '@/i18n';
 
@@ -24,6 +24,18 @@ import { t } from '@/i18n';
  * than a list, so the picture behind it stays visible.
  */
 type Option = { key: LiveAudience; icon: keyof typeof Ionicons.glyphMap; label: string; hint: string };
+
+/** The modes available so far (#575); voice and screen come later. */
+const MODES: { key: LiveMode; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'solo', icon: 'person' },
+  { key: 'guests', icon: 'people' },
+];
+
+const POLICIES: { key: SeatPolicy; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'request', icon: 'hand-left' },
+  { key: 'free', icon: 'enter' },
+  { key: 'invite', icon: 'mail' },
+];
 
 export function LiveSetupForm({
   chat: chatId,
@@ -46,6 +58,9 @@ export function LiveSetupForm({
   const [audience, setAudience] = useState<LiveAudience>(hasPlace ? 'place' : 'contacts');
   const [picked, setPicked] = useState<PickablePerson[]>([]);
   const [picking, setPicking] = useState(false);
+  const [mode, setMode] = useState<LiveMode>('solo');
+  const [policy, setPolicy] = useState<SeatPolicy>('request');
+  const [seats, setSeats] = useState(MODE_SEATS.guests!);
 
   const options: Option[] = [
     ...(hasPlace
@@ -91,6 +106,9 @@ export function LiveSetupForm({
     if (channel) q.set('channel', channel);
     if (title.trim()) q.set('title', title.trim());
     q.set('audience', audience);
+    q.set('mode', mode);
+    q.set('seat_policy', policy);
+    if (mode === 'guests') q.set('seats', String(seats));
     if (audience === 'selected') q.set('viewers', picked.map((p) => p.id).join(','));
     router.replace(`/live/new?${q.toString()}`);
   };
@@ -143,6 +161,23 @@ export function LiveSetupForm({
     return (
       <View style={styles.compact}>
         {titleInput}
+        <View style={styles.chips}>
+          {MODES.map((m) => {
+            const on = mode === m.key;
+            return (
+              <Pressable
+                key={m.key}
+                onPress={() => setMode(m.key)}
+                style={[styles.chip, on && styles.chipOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+              >
+                <Ionicons name={m.icon} size={16} color={on ? CameraColors.stage : CameraColors.onStage} />
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>{t(`live.mode_${m.key}`)}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -186,6 +221,28 @@ export function LiveSetupForm({
           </View>
         ) : null}
 
+        <Text style={styles.section}>{t('live.mode_title')}</Text>
+        <View style={styles.modes}>
+          {MODES.map((m) => {
+            const on = mode === m.key;
+            return (
+              <Pressable
+                key={m.key}
+                onPress={() => setMode(m.key)}
+                style={[styles.mode, on && styles.optionOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+              >
+                <Ionicons name={m.icon} size={26} color={on ? CameraColors.live : CameraColors.onStageMuted} />
+                <Text style={styles.optionLabel}>{t(`live.mode_${m.key}`)}</Text>
+                <Text style={styles.optionHint} numberOfLines={3}>
+                  {t(`live.mode_${m.key}_hint`)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
         <Text style={styles.section}>{t('live.who_can_watch')}</Text>
         <View style={styles.options}>
           {options.map((o) => {
@@ -220,6 +277,57 @@ export function LiveSetupForm({
             );
           })}
         </View>
+
+        <Text style={styles.section}>{t('live.seats_title')}</Text>
+        <View style={styles.options}>
+          {POLICIES.map((p) => {
+            const on = policy === p.key;
+            return (
+              <Pressable
+                key={p.key}
+                onPress={() => setPolicy(p.key)}
+                style={[styles.option, on && styles.optionOn]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+              >
+                <Ionicons name={p.icon} size={22} color={on ? CameraColors.live : CameraColors.onStageMuted} />
+                <View style={styles.optionBody}>
+                  <Text style={styles.optionLabel}>{t(`live.seats_${p.key}`)}</Text>
+                  <Text style={styles.optionHint} numberOfLines={2}>
+                    {t(`live.seats_${p.key}_hint`)}
+                  </Text>
+                </View>
+                <Ionicons
+                  name={on ? 'radio-button-on' : 'radio-button-off'}
+                  size={22}
+                  color={on ? CameraColors.live : CameraColors.onStageFaint}
+                />
+              </Pressable>
+            );
+          })}
+        </View>
+        {mode === 'guests' ? (
+          <View style={styles.stepper}>
+            <Text style={[styles.optionLabel, { flex: 1 }]}>{t('live.seats_count')}</Text>
+            <Pressable
+              onPress={() => setSeats((n) => Math.max(1, n - 1))}
+              hitSlop={8}
+              style={styles.stepBtn}
+              accessibilityLabel={t('live.seats_fewer')}
+            >
+              <Ionicons name="remove" size={20} color={CameraColors.onStage} />
+            </Pressable>
+            <Text style={styles.stepValue}>{seats}</Text>
+            <Pressable
+              onPress={() => setSeats((n) => Math.min(MODE_SEATS.guests!, n + 1))}
+              hitSlop={8}
+              style={styles.stepBtn}
+              accessibilityLabel={t('live.seats_more')}
+            >
+              <Ionicons name="add" size={20} color={CameraColors.onStage} />
+            </Pressable>
+          </View>
+        ) : null}
 
         <View style={styles.note}>
           <Ionicons name="information-circle-outline" size={15} color={CameraColors.onStageMuted} />
@@ -264,6 +372,26 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   optionOn: { borderColor: CameraColors.live, backgroundColor: 'rgba(254,44,85,0.08)' },
+  modes: { flexDirection: 'row', gap: Spacing.sm, marginTop: -Spacing.sm },
+  mode: {
+    flex: 1,
+    gap: 4,
+    padding: Spacing.md,
+    borderRadius: Radii.lg,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  stepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.md },
+  stepBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  stepValue: { ...Typography.h3, color: CameraColors.onStage, minWidth: 24, textAlign: 'center' },
   optionBody: { flex: 1 },
   optionLabel: { ...Typography.bodyStrong, color: CameraColors.onStage },
   optionHint: { ...Typography.caption, color: CameraColors.onStageMuted },
