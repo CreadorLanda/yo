@@ -39,6 +39,7 @@ import {
   setChannelMemberRole,
   setCommentReactions,
   type ChannelPostDTO,
+  type CommentEditDTO,
   type CommentEventDTO,
   type PostViewsDTO,
 } from '@/data/api/channels';
@@ -74,11 +75,13 @@ import {
 import {
   addChannelPost,
   addCommentToPost,
+  applyCommentEdit,
   applyCommentEvent,
   applyPostViews,
   canManage,
   canPublish,
   comparePostsNewestFirst,
+  editCommentOnPost,
   loadPostComments,
   mergeChannelPost,
   publishChannelPost,
@@ -147,6 +150,8 @@ export default function ChannelScreen() {
   const [commentDraft, setCommentDraft] = useState('');
   const [commentAnonymous, setCommentAnonymous] = useState(false);
   const [commentReplyTo, setCommentReplyTo] = useState<{ id: string; author: string } | null>(null);
+  // The comment whose text the composer is changing (#555).
+  const [commentEditing, setCommentEditing] = useState<{ id: string } | null>(null);
   const [privateReplyTo, setPrivateReplyTo] = useState<{ userId: string; author: string } | null>(null);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
   const [commentFocused, setCommentFocused] = useState(false);
@@ -204,6 +209,8 @@ export default function ChannelScreen() {
           applyPostViews(id, event.payload as PostViewsDTO);
         } else if (event.type === 'channel.comment.new') {
           applyCommentEvent(id, event.payload as CommentEventDTO);
+        } else if (event.type === 'channel.comment.edited') {
+          applyCommentEdit(id, event.payload as CommentEditDTO);
         }
       },
       () => {
@@ -546,6 +553,7 @@ export default function ChannelScreen() {
   };
 
   const closeCommentSheet = () => {
+    setCommentEditing(null);
     setCommentPostId(null);
     setCommentDraft('');
     setCommentAnonymous(false);
@@ -585,6 +593,14 @@ export default function ChannelScreen() {
       } catch {
         appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       }
+      return;
+    }
+    if (commentEditing) {
+      const editingId = commentEditing.id;
+      setCommentDraft('');
+      setCommentEditing(null);
+      const ok = await editCommentOnPost(channel.id, commentPostId, editingId, text);
+      if (!ok) appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       return;
     }
     const replyTo = commentReplyTo;
@@ -634,13 +650,23 @@ export default function ChannelScreen() {
     });
   };
 
+  const openEditComment = (comment: ChannelComment) => {
+    setPrivateReplyTo(null);
+    setCommentReplyTo(null);
+    setCommentEditing({ id: comment.id });
+    setCommentDraft(comment.text);
+    setTimeout(() => commentInputRef.current?.focus(), 80);
+  };
+
   const openReplyTo = (target: { id: string; author: string }) => {
+    setCommentEditing(null);
     setPrivateReplyTo(null);
     setCommentReplyTo(target);
     setTimeout(() => commentInputRef.current?.focus(), 80);
   };
 
   const openPrivateReplyTo = (target: { userId: string; author: string }) => {
+    setCommentEditing(null);
     setCommentReplyTo(null);
     setPrivateReplyTo(target);
     setTimeout(() => commentInputRef.current?.focus(), 80);
@@ -1393,6 +1419,8 @@ export default function ChannelScreen() {
                       onPrivateReply={openPrivateReplyTo}
                       onReact={toggleCommentReaction}
                       onToggleReplies={toggleReplies}
+                      meId={meId}
+                      onEdit={openEditComment}
                     />
                   ))
                 ) : (
@@ -1460,7 +1488,7 @@ export default function ChannelScreen() {
                   </ScrollView>
                 ) : null}
 
-                {commentReplyTo || privateReplyTo ? (
+                {commentReplyTo || privateReplyTo || commentEditing ? (
                   <View
                     style={[
                       styles.replyingBar,
@@ -1471,17 +1499,21 @@ export default function ChannelScreen() {
                     ]}
                   >
                     <Ionicons
-                      name={privateReplyTo ? 'lock-closed' : 'return-down-forward'}
+                      name={commentEditing ? 'create-outline' : privateReplyTo ? 'lock-closed' : 'return-down-forward'}
                       size={14}
                       color={colors.primary}
                     />
                     <Text style={[styles.replyingText, { color: colors.text }]} numberOfLines={1}>
-                      {privateReplyTo
-                        ? `${t('channel.reply_private')} · ${privateReplyTo.author}`
-                        : t('channel.replying_to', { name: commentReplyTo?.author ?? '' })}
+                      {commentEditing
+                        ? t('channel.editing_comment')
+                        : privateReplyTo
+                          ? `${t('channel.reply_private')} · ${privateReplyTo.author}`
+                          : t('channel.replying_to', { name: commentReplyTo?.author ?? '' })}
                     </Text>
                     <Pressable
                       onPress={() => {
+                        if (commentEditing) setCommentDraft('');
+                        setCommentEditing(null);
                         setCommentReplyTo(null);
                         setPrivateReplyTo(null);
                       }}
@@ -2078,6 +2110,8 @@ function CommentRow({
   onPrivateReply,
   onReact,
   onToggleReplies,
+  meId,
+  onEdit,
 }: {
   comment: ChannelComment;
   expanded?: boolean;
@@ -2087,10 +2121,14 @@ function CommentRow({
   onPrivateReply: (target: { userId: string; author: string }) => void;
   onReact: (id: string, emoji: string) => void;
   onToggleReplies?: (id: string) => void;
+  meId?: string;
+  onEdit?: (comment: ChannelComment) => void;
 }) {
   const { colors } = useTheme();
   const mentions = useContext(MentionContext);
   const isAnon = comment.anonymous;
+  // Only the author, and only a named comment the server has saved (#555).
+  const canEdit = !!onEdit && !isAnon && !comment.pending && !!meId && comment.authorId === meId;
   const author = isAnon ? t('channel.anonymous') : comment.authorName || t('channel.anonymous');
   const initial = isAnon ? '?' : author.charAt(0).toUpperCase();
   const likes = comment.likes ?? 0;
@@ -2185,7 +2223,7 @@ function CommentRow({
 
         <View style={styles.commentMeta}>
           <Text style={[styles.commentTime, { color: colors.textSecondary }]}>
-            {comment.timestamp}
+            {comment.editedAt ? `${comment.timestamp} · ${t('channel.edited')}` : comment.timestamp}
           </Text>
           <Pressable onPress={handleReply} hitSlop={8} style={styles.metaAction}>
             <Text style={[styles.commentReply, { color: colors.textSecondary }]}>
@@ -2202,6 +2240,19 @@ function CommentRow({
             >
               <Text style={[styles.commentReply, { color: colors.primary }]}>
                 {t('channel.reply_private')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {canEdit ? (
+            <Pressable
+              onPress={() => onEdit!(comment)}
+              hitSlop={8}
+              style={styles.metaAction}
+              accessibilityRole="button"
+              accessibilityLabel={t('channel.edit_comment')}
+            >
+              <Text style={[styles.commentReply, { color: colors.textSecondary }]}>
+                {t('channel.edit_comment')}
               </Text>
             </Pressable>
           ) : null}
@@ -2260,6 +2311,8 @@ function CommentRow({
                     onReply={onReply}
                     onPrivateReply={onPrivateReply}
                     onReact={onReact}
+                    meId={meId}
+                    onEdit={onEdit}
                   />
                 ))
               : null}

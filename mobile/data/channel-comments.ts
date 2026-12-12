@@ -74,6 +74,21 @@ export function settleComment(
   return swap(list);
 }
 
+/** Put new text on a comment or reply, wherever it sits in the thread (#555). */
+export function updateCommentText(
+  list: readonly ChannelComment[],
+  id: string,
+  text: string,
+  editedAt: string | undefined,
+): ChannelComment[] {
+  const apply = (c: ChannelComment): ChannelComment =>
+    c.id === id ? { ...c, text, editedAt } : c;
+  return list.map((c) => {
+    const next = apply(c);
+    return next.replies ? { ...next, replies: next.replies.map(apply) } : next;
+  });
+}
+
 /** Drop an optimistic comment that the API refused. */
 export function removeComment(list: readonly ChannelComment[], id: string): ChannelComment[] {
   return list

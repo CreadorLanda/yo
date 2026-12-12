@@ -67,6 +67,8 @@ export interface ChannelCommentDTO {
   text: string;
   anonymous: boolean;
   created_at: string;
+  /** Set once the author edited it (#555). */
+  edited_at?: string;
   my_emojis?: string[];
   reactions?: { emoji: string; count: number }[];
 }
@@ -150,6 +152,14 @@ export function markPostsViewed(channelId: string, postIds: readonly string[]) {
 
 /** Realtime `channel.post.views`. */
 export type PostViewsDTO = { post_id: string; views: number }[];
+
+/** Response to an edit, and the realtime `channel.comment.edited` (#555). */
+export type CommentEditDTO = { id: string; post_id: string; text: string; edited_at: string };
+
+/** Change your own comment's text. */
+export function editPostComment(commentId: string, text: string) {
+  return api.patch<CommentEditDTO>(`/api/channel-comments/${commentId}`, { text });
+}
 
 /** Realtime `channel.comment.new`. */
 export type CommentEventDTO = { comment: ChannelCommentDTO; comment_count: number };

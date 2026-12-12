@@ -6,6 +6,7 @@ import {
   nestComments,
   removeComment,
   settleComment,
+  updateCommentText,
 } from '../data/channel-comments';
 import type { ChannelComment } from '../data/mock';
 
@@ -48,5 +49,15 @@ describe('channel comment threads (#553)', () => {
   test('a refused comment is removed', () => {
     const tree = insertComment(insertComment([c('a')], c('tmp')), c('tmp2', 'a'));
     expect(countComments(removeComment(removeComment(tree, 'tmp'), 'tmp2'))).toBe(1);
+  });
+
+  test('an edit changes the comment or reply wherever it sits (#555)', () => {
+    const tree = nestComments([c('a'), c('a1', 'a'), c('b')]);
+    const at = '2026-12-12T00:00:00Z';
+    const reply = updateCommentText(tree, 'a1', 'fixed', at);
+    expect(reply[0].replies![0]).toMatchObject({ text: 'fixed', editedAt: at });
+    expect(reply[0].text).toBe('a');
+    const top = updateCommentText(tree, 'b', 'also', at);
+    expect(top[1]).toMatchObject({ text: 'also', editedAt: at });
   });
 });

@@ -433,9 +433,27 @@ func (r *Repository) GetComment(ctx context.Context, id uuid.UUID) (uuid.UUID, *
 	return postID, parentID, err
 }
 
+// CommentAuthor is a comment's post and author; the author is nil for an
+// anonymous comment, which keeps no record of who wrote it.
+func (r *Repository) CommentAuthor(ctx context.Context, id uuid.UUID) (uuid.UUID, *uuid.UUID, error) {
+	var postID uuid.UUID
+	var author *uuid.UUID
+	err := r.db.QueryRow(ctx, `SELECT post_id, author_id FROM channel_comments WHERE id = $1`, id).Scan(&postID, &author)
+	return postID, author, err
+}
+
+// EditComment replaces a comment's text and stamps when (#555).
+func (r *Repository) EditComment(ctx context.Context, id uuid.UUID, text string) (time.Time, error) {
+	var at time.Time
+	err := r.db.QueryRow(ctx,
+		`UPDATE channel_comments SET text = $2, edited_at = NOW() WHERE id = $1 RETURNING edited_at`,
+		id, text).Scan(&at)
+	return at.UTC(), err
+}
+
 func (r *Repository) ListComments(ctx context.Context, postID, viewer uuid.UUID) ([]Comment, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT c.id, c.post_id, c.parent_id, c.author_id, c.text, c.anonymous, c.created_at,
+		SELECT c.id, c.post_id, c.parent_id, c.author_id, c.text, c.anonymous, c.created_at, c.edited_at,
 		       COALESCE(u.display_name, ''), COALESCE(u.username, '')
 		FROM channel_comments c
 		LEFT JOIN users u ON u.id = c.author_id
@@ -451,7 +469,7 @@ func (r *Repository) ListComments(ctx context.Context, postID, viewer uuid.UUID)
 	for rows.Next() {
 		var c Comment
 		var name, username string
-		if err := rows.Scan(&c.ID, &c.PostID, &c.ParentID, &c.AuthorID, &c.Text, &c.Anonymous, &c.CreatedAt, &name, &username); err != nil {
+		if err := rows.Scan(&c.ID, &c.PostID, &c.ParentID, &c.AuthorID, &c.Text, &c.Anonymous, &c.CreatedAt, &c.EditedAt, &name, &username); err != nil {
 			return nil, err
 		}
 		if !c.Anonymous {

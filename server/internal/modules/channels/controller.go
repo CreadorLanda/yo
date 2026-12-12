@@ -248,6 +248,26 @@ func (c *Controller) PostComment(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, cm)
 }
 
+// PatchComment edits the caller's own comment (#555).
+func (c *Controller) PatchComment(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("commentId"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req EditCommentRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	edit, err := c.svc.EditComment(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, edit)
+}
+
 // PostViews records the posts that scrolled into view (#553).
 func (c *Controller) PostViews(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))

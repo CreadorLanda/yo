@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Canais
+- Editar os teus comentários num canal: os teus comentários e respostas mostram *Editar*, a caixa abre com o texto e gravar troca-o. Fica marcado como editado e a mudança chega em tempo real a quem tem os comentários abertos. Os comentários anónimos não guardam autor, por isso ficam como foram escritos (#555)
+
 #### Grupos
 - Mencionar o grupo todo com `@todos` (também `@everyone` e `@all`): aparece em primeiro nas sugestões do `@` num grupo e conta como menção para cada membro — notificação de menção mesmo com o grupo silenciado, o `@` na lista e o botão de saltar para a menção. Os bots não entram: só recebem o que é dirigido ao seu próprio nome (#549)
 

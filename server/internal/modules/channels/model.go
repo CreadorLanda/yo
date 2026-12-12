@@ -96,8 +96,10 @@ type Comment struct {
 	Text           string    `json:"text"`
 	Anonymous      bool      `json:"anonymous"`
 	CreatedAt      time.Time `json:"created_at"`
-	MyEmojis       []string  `json:"my_emojis,omitempty"`
-	Reactions      []React   `json:"reactions,omitempty"`
+	// EditedAt is set once the author has changed the text (#555).
+	EditedAt  *time.Time `json:"edited_at,omitempty"`
+	MyEmojis  []string   `json:"my_emojis,omitempty"`
+	Reactions []React    `json:"reactions,omitempty"`
 }
 
 type CreateChannelRequest struct {
@@ -158,6 +160,20 @@ type ViewsRequest struct {
 type CommentEvent struct {
 	Comment      Comment `json:"comment"`
 	CommentCount int     `json:"comment_count"`
+}
+
+// EditCommentRequest is the new text of a comment (#555).
+type EditCommentRequest struct {
+	Text string `json:"text" binding:"required"`
+}
+
+// CommentEdit is what changes when a comment is edited: the response to the
+// author and the realtime event everyone else gets.
+type CommentEdit struct {
+	ID       uuid.UUID `json:"id"`
+	PostID   uuid.UUID `json:"post_id"`
+	Text     string    `json:"text"`
+	EditedAt time.Time `json:"edited_at"`
 }
 
 type CommentRequest struct {

@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import {
   addPostComment as apiAddComment,
+  editPostComment as apiEditComment,
   createChannelApi,
   createChannelPost as apiCreatePost,
   followChannel as apiFollow,
@@ -17,6 +18,7 @@ import {
   type ChannelCommentDTO,
   type ChannelDTO,
   type ChannelPostDTO,
+  type CommentEditDTO,
   type CommentEventDTO,
   type PostViewsDTO,
 } from '@/data/api/channels';
@@ -26,6 +28,7 @@ import {
   nestComments,
   removeComment,
   settleComment,
+  updateCommentText,
 } from '@/data/channel-comments';
 import {
   type Channel,
@@ -52,6 +55,7 @@ function mapCommentDTO(c: ChannelCommentDTO): ChannelComment {
     anonymous: c.anonymous,
     authorName: c.anonymous ? undefined : c.author_name || undefined,
     ...(!c.anonymous && c.author_username ? { authorUsername: c.author_username } : {}),
+    ...(c.edited_at ? { editedAt: c.edited_at } : {}),
     likes: 0,
     reactions: (c.reactions ?? []).map((r) => ({ emoji: r.emoji, count: r.count })),
     myReactions: c.my_emojis ?? [],
@@ -650,6 +654,54 @@ export function addCommentToPost(
   }
 
   return comment;
+}
+
+/**
+ * Edit your own comment (#555): the new text shows at once, and goes back
+ * if the server refuses it. Resolves false when it was refused.
+ */
+export async function editCommentOnPost(
+  channelId: string,
+  postId: string,
+  commentId: string,
+  text: string,
+): Promise<boolean> {
+  const next = text.trim();
+  const find = (list: readonly ChannelComment[]): ChannelComment | undefined => {
+    for (const c of list) {
+      if (c.id === commentId) return c;
+      const r = c.replies?.find((x) => x.id === commentId);
+      if (r) return r;
+    }
+    return undefined;
+  };
+  const before = find(getChannel(channelId)?.posts.find((p) => p.id === postId)?.comments ?? []);
+  if (!next || !before || next === before.text) return true;
+  updateStorePost(channelId, postId, (p) => ({
+    ...p,
+    comments: updateCommentText(p.comments ?? [], commentId, next, new Date().toISOString()),
+  }));
+  try {
+    const saved = await apiEditComment(commentId, next);
+    applyCommentEdit(channelId, saved);
+    return true;
+  } catch {
+    updateStorePost(channelId, postId, (p) => ({
+      ...p,
+      comments: updateCommentText(p.comments ?? [], commentId, before.text, before.editedAt),
+    }));
+    return false;
+  }
+}
+
+/** Realtime `channel.comment.edited`, and the author's own confirmation. */
+export function applyCommentEdit(channelId: string, edit: CommentEditDTO): void {
+  if (!getChannel(channelId)?.posts.some((p) => p.id === edit.post_id)) return;
+  updateStorePost(channelId, edit.post_id, (p) =>
+    p.comments
+      ? { ...p, comments: updateCommentText(p.comments, edit.id, edit.text, edit.edited_at) }
+      : p,
+  );
 }
 
 /** Realtime `channel.post.views`: new counts for posts someone just saw. */
