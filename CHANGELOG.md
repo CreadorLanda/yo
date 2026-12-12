@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Grupos
+- Links de convite para grupos: na info do grupo, os admins criam um link com código aleatório (nunca o nome do grupo) que expira em 1 hora, 1 dia, 7 dias ou nunca, e podem copiá-lo, partilhá-lo para fora, enviá-lo numa conversa, trocá-lo por um novo ou revogá-lo. Quem abre o link vê o grupo e entra com *Entrar no grupo*, sem ver mensagens de antes. Banidos ficam de fora, e o link deixa de funcionar se quem o criou deixar de ser admin. Links `zwosocial://` dentro das mensagens passam a abrir na app (#565)
+
 #### Contactos
 - Partilhar o contacto de qualquer pessoa: na info da conversa, *Enviar contacto numa conversa* manda o cartão dela para outra conversa (cifrado), e *Partilhar link do perfil* manda o link para fora (WhatsApp, copiar, imagem...). Tocar num cartão de contacto abre o perfil da pessoa, com o botão *Mensagem* que abre a conversa com ela. Bots ficam de fora (#563)
 

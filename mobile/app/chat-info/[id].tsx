@@ -44,7 +44,8 @@ import { ForwardPicker } from '@/components/chat/forward-picker';
 import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
 import { contactCard } from '@/data/contact-card';
 import { profileShareUrl } from '@/data/profile-share';
-import { sendContactCard } from '@/data/send-contact';
+import { sendContactCard, sendTextToChat } from '@/data/send-contact';
+import { InviteLinkSheet } from '@/components/groups/invite-link-sheet';
 import { E2EEUnavailable } from '@/data/crypto/session';
 import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { groupsInCommon, groupsToAddTo } from '@/data/contact-groups';
@@ -533,6 +534,9 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   const [pickingGroup, setPickingGroup] = useState(false);
   // Sharing this person (#563): their card into a chat, or their link out.
   const [sendingCard, setSendingCard] = useState(false);
+  // The group's invite link (#565), and the link on its way into a chat.
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [sendingLink, setSendingLink] = useState<string | null>(null);
   const [sharingLink, setSharingLink] = useState(false);
   // Bots have their own links; a person without a username has none to share.
   const shareUsername =
@@ -540,6 +544,17 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   // Their own name, never the nickname only I see.
   const shareName = apiChat ? displayChatName(apiChat, '', shareUsername) : shareUsername;
   const shareUrl = shareUsername ? profileShareUrl(shareUsername) : null;
+
+  const sendLinkTo = async (target: string, url: string) => {
+    setSendingLink(null);
+    try {
+      await sendTextToChat(target, t('group_invite.share_message', { group: chat?.name ?? '', link: url }));
+      showToast(t('group_invite.sent'), 'success');
+    } catch (err) {
+      if (err instanceof E2EEUnavailable) reportE2EEBlocked(err);
+      else appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
+  };
 
   const sendCardTo = async (target: string) => {
     setSendingCard(false);
@@ -1201,12 +1216,21 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               {/* Only for admins: the server refuses anyone else, and a row
                   that opens onto a refusal is worse than one that is absent. */}
               {isGroupAdmin ? (
-                <Row
-                  icon="person-add-outline"
-                  label={t('chat_info.add_members')}
-                  colors={colors}
-                  onPress={() => setAddingMembers(true)}
-                />
+                <>
+                  <Row
+                    icon="person-add-outline"
+                    label={t('chat_info.add_members')}
+                    colors={colors}
+                    onPress={() => setAddingMembers(true)}
+                  />
+                  <Divider colors={colors} />
+                  <Row
+                    icon="link-outline"
+                    label={t('group_invite.row')}
+                    colors={colors}
+                    onPress={() => setInviteOpen(true)}
+                  />
+                </>
               ) : null}
               {/*
                 Someone here is someone you blocked.
@@ -1457,6 +1481,27 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             }}
           />
           <ListPicker visible={showLists} chatId={id} onClose={() => setShowLists(false)} />
+          {isGroup && id ? (
+            <InviteLinkSheet
+              visible={inviteOpen}
+              groupId={id}
+              groupTitle={chat?.name ?? ''}
+              onClose={() => setInviteOpen(false)}
+              onSendInChat={(url) => {
+                setInviteOpen(false);
+                setSendingLink(url);
+              }}
+            />
+          ) : null}
+          <ForwardPicker
+            count={sendingLink ? 1 : 0}
+            title={t('group_invite.send_in_chat')}
+            excludeChatId={id}
+            onClose={() => setSendingLink(null)}
+            onPick={(target) => {
+              if (sendingLink) void sendLinkTo(target, sendingLink);
+            }}
+          />
           <ForwardPicker
             count={sendingCard ? 1 : 0}
             title={t('chat_info.send_contact')}

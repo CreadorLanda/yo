@@ -22,6 +22,12 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.POST("/:id/achievements/:achievementId/awards", c.PostAchievementAward)
 	// Sender keys: sealed blobs in, sealed blobs out. The server routes
 	// them; it cannot read them.
+	// Invite links (#565): admins manage them; anyone signed in may open one.
+	g.POST("/:id/invites", c.PostInvite)
+	g.GET("/:id/invites", c.GetInvites)
+	g.DELETE("/:id/invites/:code", c.DeleteInvite)
+	rg.GET("/group-invites/:code", c.GetInvitePreview)
+	rg.POST("/group-invites/:code/join", c.PostJoinInvite)
 	g.POST("/:id/sender-keys", c.PostSenderKeys)
 	g.GET("/:id/sender-keys", c.GetSenderKeys)
 }
