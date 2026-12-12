@@ -25,6 +25,10 @@ type ProfileShareSheetProps = {
   /** Public profile URL (/u/<username>); falls back to the handle when empty. */
   shareUrl?: string | null;
   photoUri?: string;
+  /** The text sent with the link. Defaults to "find me", for your own profile. */
+  message?: string;
+  /** Heading. Defaults to "Your profile card". */
+  title?: string;
   onClose: () => void;
 };
 
@@ -44,6 +48,8 @@ export function ProfileShareSheet({
   link,
   shareUrl,
   photoUri,
+  message: messageOverride,
+  title,
   onClose,
 }: ProfileShareSheetProps) {
   const { colors } = useTheme();
@@ -52,7 +58,7 @@ export function ProfileShareSheet({
   const cardRef = useRef<View>(null);
   const [sharing, setSharing] = useState(false);
   const url = shareUrl ?? profileShareUrl(username) ?? link;
-  const message = t('profile.share_message', { link: url });
+  const message = messageOverride ?? t('profile.share_message', { link: url });
 
   const capture = async (size: { width: number; height: number } | null) =>
     captureRef(cardRef, { format: 'png', quality: 1, result: 'tmpfile', ...(size ?? {}) });
@@ -111,7 +117,7 @@ export function ProfileShareSheet({
         <View style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.xl }]}>
           <SheetGlass color={colors.surfaceElevated} />
           <View style={styles.header}>
-            <Text style={[styles.title, { color: colors.text }]}>{t('profile.share_card_title')}</Text>
+            <Text style={[styles.title, { color: colors.text }]}>{title ?? t('profile.share_card_title')}</Text>
             <Pressable
               onPress={onClose}
               hitSlop={10}

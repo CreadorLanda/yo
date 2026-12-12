@@ -40,6 +40,13 @@ import {
   type GroupDTO,
 } from '@/data/api/groups';
 import { GroupPickerSheet } from '@/components/chat/group-picker-sheet';
+import { ForwardPicker } from '@/components/chat/forward-picker';
+import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
+import { contactCard } from '@/data/contact-card';
+import { profileShareUrl } from '@/data/profile-share';
+import { sendContactCard } from '@/data/send-contact';
+import { E2EEUnavailable } from '@/data/crypto/session';
+import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { groupsInCommon, groupsToAddTo } from '@/data/contact-groups';
 import { showToast } from '@/data/toast-store';
 import { getCurrentUser } from '@/data/auth-store';
@@ -524,6 +531,29 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     isGroup && (group?.members ?? []).some((m) => m.id === meId && m.role === 'admin');
   const [addingMembers, setAddingMembers] = useState(false);
   const [pickingGroup, setPickingGroup] = useState(false);
+  // Sharing this person (#563): their card into a chat, or their link out.
+  const [sendingCard, setSendingCard] = useState(false);
+  const [sharingLink, setSharingLink] = useState(false);
+  // Bots have their own links; a person without a username has none to share.
+  const shareUsername =
+    peerId && !apiChat?.peer_is_bot ? (apiChat?.peer_username ?? '').replace(/^@/, '') : '';
+  // Their own name, never the nickname only I see.
+  const shareName = apiChat ? displayChatName(apiChat, '', shareUsername) : shareUsername;
+  const shareUrl = shareUsername ? profileShareUrl(shareUsername) : null;
+
+  const sendCardTo = async (target: string) => {
+    setSendingCard(false);
+    try {
+      await sendContactCard(
+        target,
+        contactCard({ name: shareName, username: shareUsername, avatarUri: chat?.avatarUri || undefined }),
+      );
+      showToast(t('chat_info.contact_sent'), 'success');
+    } catch (err) {
+      if (err instanceof E2EEUnavailable) reportE2EEBlocked(err);
+      else appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
+  };
   const [memberQuery, setMemberQuery] = useState('');
   const [showAllMembers, setShowAllMembers] = useState(false);
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
@@ -1136,6 +1166,28 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
                 </View>
               ))}
             </Section>
+            {/* Share this person (#563): their card into a chat, or their link out. */}
+            {shareUsername ? (
+              <>
+                <SectionTitle colors={colors}>{t('chat_info.share_contact_section')}</SectionTitle>
+                <Section colors={colors}>
+                  <Row
+                    icon="person-add-outline"
+                    label={t('chat_info.send_contact')}
+                    subtitle={t('chat_info.send_contact_hint')}
+                    colors={colors}
+                    onPress={() => setSendingCard(true)}
+                  />
+                  <Divider colors={colors} />
+                  <Row
+                    icon="share-social-outline"
+                    label={t('chat_info.share_profile_link')}
+                    colors={colors}
+                    onPress={() => setSharingLink(true)}
+                  />
+                </Section>
+              </>
+            ) : null}
           </>
         ) : null}
 
@@ -1405,6 +1457,26 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             }}
           />
           <ListPicker visible={showLists} chatId={id} onClose={() => setShowLists(false)} />
+          <ForwardPicker
+            count={sendingCard ? 1 : 0}
+            title={t('chat_info.send_contact')}
+            excludeChatId={id}
+            onClose={() => setSendingCard(false)}
+            onPick={(target) => void sendCardTo(target)}
+          />
+          {shareUsername ? (
+            <ProfileShareSheet
+              visible={sharingLink}
+              name={shareName}
+              username={shareUsername}
+              bio=""
+              link=""
+              shareUrl={shareUrl}
+              title={t('chat_info.share_contact_title', { name: shareName })}
+              message={t('chat_info.share_contact_message', { name: shareName, link: shareUrl ?? `@${shareUsername}` })}
+              onClose={() => setSharingLink(false)}
+            />
+          ) : null}
           <GroupPickerSheet
             visible={pickingGroup}
             name={chat?.name ?? ''}
