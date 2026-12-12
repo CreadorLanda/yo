@@ -2,9 +2,13 @@
 # next to this one (reminders.env, moderation.env, tasks.env, mode 600):
 #
 #   BOT_TOKEN=zsb_…
-#   API_URL=https://yo.alexandrelanda.com
+#   API_URL=http://127.0.0.1:8080
 #   DEFAULT_TZ=Africa/Luanda
 #   DEFAULT_LANG=pt
+#
+# Host networking: on the API's own host, the API listens on loopback and a
+# container cannot reach the host's public address, so the bots call
+# 127.0.0.1 directly.
 #
 # Image: docker build -f official-bots/Dockerfile -t zwosocial-bots . (repository root)
 # Run:   docker compose up -d
@@ -15,18 +19,21 @@ services:
     env_file: reminders.env
     volumes: ['reminders-data:/data']
     restart: unless-stopped
+    network_mode: host
   moderation:
     image: zwosocial-bots:latest
     command: ['moderation']
     env_file: moderation.env
     volumes: ['moderation-data:/data']
     restart: unless-stopped
+    network_mode: host
   tasks:
     image: zwosocial-bots:latest
     command: ['tasks']
     env_file: tasks.env
     volumes: ['tasks-data:/data']
     restart: unless-stopped
+    network_mode: host
 
 volumes:
   reminders-data:
