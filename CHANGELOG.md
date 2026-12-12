@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Stories
+- Pincel de desfocar no desenho das stories: no *Desenhar*, o botão de desfocar faz o pincel desfocar a foto onde se pinta em vez de desenhar uma cor — para esconder uma cara, um nome ou um número. O desfoque é escrito na foto antes de a enviar, por isso o que fica por baixo nunca sai do telemóvel. Só em fotos (#559)
+
 #### Canais
 - Editar os teus comentários num canal: os teus comentários e respostas mostram *Editar*, a caixa abre com o texto e gravar troca-o. Fica marcado como editado e a mudança chega em tempo real a quem tem os comentários abertos. Os comentários anónimos não guardam autor, por isso ficam como foram escritos (#555)
 

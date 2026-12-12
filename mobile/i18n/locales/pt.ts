@@ -1646,6 +1646,8 @@ export default {
     effects: 'Efeitos',
     filters: 'Filtros',
     draw: 'Desenhar',
+    draw_blur: 'Desfocar',
+    draw_blur_failed: 'Não foi possível desfocar a foto, por isso não foi publicada.',
     draw_undo: 'Desfazer',
     draw_size: 'Espessura do pincel',
     draw_color: 'Cor do pincel',
