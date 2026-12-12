@@ -5,11 +5,12 @@ import * as Sharing from 'expo-sharing';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import QRCode from 'react-native-qrcode-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
-import { CallColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { CallColors, QRColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
 import { profileShareUrl, shareSpec, SHARE_TARGETS, type ShareTarget } from '@/data/profile-share';
@@ -20,7 +21,6 @@ type ProfileShareSheetProps = {
   visible: boolean;
   name: string;
   username: string;
-  bio: string;
   link: string;
   /** Public profile URL (/u/<username>); falls back to the handle when empty. */
   shareUrl?: string | null;
@@ -44,7 +44,6 @@ export function ProfileShareSheet({
   visible,
   name,
   username,
-  bio,
   link,
   shareUrl,
   photoUri,
@@ -136,21 +135,23 @@ export function ProfileShareSheet({
               </View>
               <Text style={[styles.brand, { color: colors.textSecondary }]}>ZwoSocial</Text>
 
-              <View style={[styles.avatar, { backgroundColor: colors.surfaceMuted }]}>
-                {photoUri ? (
-                  <Image source={{ uri: photoUri }} style={styles.avatarImage} contentFit="cover" />
-                ) : (
-                  <Text style={[styles.initials, { color: colors.primary }]}>{initials}</Text>
-                )}
+              {/* Scanned with a phone camera, it opens the profile (#570). */}
+              <View style={styles.qrWrap}>
+                <View style={styles.qrPlate} accessible accessibilityLabel={t('profile.share_qr_label', { username })}>
+                  <QRCode value={url} size={QR_SIZE} color={QRColors.ink} backgroundColor={QRColors.plate} ecl="H" />
+                </View>
+                {/* The photo or initial in the middle; level H correction leaves room for it. */}
+                <View style={[styles.qrBadge, { backgroundColor: colors.surfaceMuted, borderColor: QRColors.plate }]}>
+                  {photoUri ? (
+                    <Image source={{ uri: photoUri }} style={styles.avatarImage} contentFit="cover" />
+                  ) : (
+                    <Text style={[styles.badgeInitial, { color: colors.primary }]}>{initials}</Text>
+                  )}
+                </View>
               </View>
 
-              <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>{name}</Text>
+              <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>{name}</Text>
               <Text style={[styles.username, { color: colors.primary }]} numberOfLines={1}>@{username}</Text>
-              {bio.trim() ? (
-                <Text style={[styles.bio, { color: colors.textSecondary }]} numberOfLines={3}>
-                  {bio.trim()}
-                </Text>
-              ) : null}
 
               <View style={[styles.linkPill, { backgroundColor: colors.surfaceMuted }]}>
                 <Ionicons name="person-outline" size={15} color={colors.primary} />
@@ -194,6 +195,9 @@ export function ProfileShareSheet({
   );
 }
 
+const QR_SIZE = 168;
+const QR_BADGE = 44;
+
 const styles = StyleSheet.create({
   scrim: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
@@ -222,12 +226,22 @@ const styles = StyleSheet.create({
   brandMark: { width: 30, height: 30, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
   brandInitial: { ...Typography.bodyStrong },
   brand: { ...Typography.caption, marginTop: Spacing.xs },
-  avatar: { width: 88, height: 88, borderRadius: Radii.pill, marginTop: Spacing.md, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  qrWrap: { marginTop: Spacing.md, alignItems: 'center', justifyContent: 'center' },
+  qrPlate: { padding: Spacing.md, borderRadius: Radii.lg, backgroundColor: QRColors.plate },
+  qrBadge: {
+    position: 'absolute',
+    width: QR_BADGE,
+    height: QR_BADGE,
+    borderRadius: Radii.pill,
+    borderWidth: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
   avatarImage: { width: '100%', height: '100%' },
-  initials: { ...Typography.h1 },
-  name: { ...Typography.h2, textAlign: 'center', marginTop: Spacing.md },
+  badgeInitial: { ...Typography.bodyStrong },
+  name: { ...Typography.h3, textAlign: 'center', marginTop: Spacing.md },
   username: { ...Typography.callout, textAlign: 'center', marginTop: Spacing.xs },
-  bio: { ...Typography.body, textAlign: 'center', marginTop: Spacing.md, lineHeight: 22 },
   linkPill: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, borderRadius: Radii.pill, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, marginTop: 'auto' },
   link: { ...Typography.caption },
   targets: { gap: Spacing.sm, paddingVertical: Spacing.xs },

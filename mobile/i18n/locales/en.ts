@@ -1895,6 +1895,7 @@ export default {
     link_not_found: 'This profile does not exist or is not public.',
     link_message: 'Message',
     link_back: 'Back',
+    share_qr_label: 'QR code for @{{username}}’s profile',
     share_card_title: 'Your profile card',
     share_card_action: 'Share profile card',
     share_card_preparing: 'Preparing card…',

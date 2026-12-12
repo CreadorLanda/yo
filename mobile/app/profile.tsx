@@ -193,7 +193,6 @@ export default function ProfileScreen() {
         visible={shareVisible}
         name={profile.name}
         username={profile.username.replace(/^@/, '')}
-        bio={profile.bio}
         link={profile.link}
         shareUrl={profileShareUrl(profile.username)}
         photoUri={profile.photoVisibility === 'everyone' ? profile.avatarUri : undefined}
