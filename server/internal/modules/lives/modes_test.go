@@ -31,7 +31,7 @@ func TestModesAndSeats(t *testing.T) {
 	host := mkUser(t, pool)
 	for _, bad := range []StartInput{
 		{Audience: AudiencePublic, Mode: "battle"},
-		{Audience: AudiencePublic, Mode: ModeScreen}, // not available yet
+		{Audience: AudiencePublic, Mode: ModeScreen, Seats: 4},
 		{Audience: AudiencePublic, Mode: ModeVoice, Seats: 12},
 		{Audience: AudiencePublic, Mode: ModeGuests, Seats: 9},
 		{Audience: AudiencePublic, Mode: ModeSolo, Seats: 4},
@@ -215,5 +215,15 @@ func TestVoiceRoomIsAudioOnly(t *testing.T) {
 	big, err := svc.Start(ctx, StartInput{Audience: AudiencePublic, Mode: ModeVoice, Seats: 11}, host)
 	if err != nil || big.Live.Seats != 11 {
 		t.Fatalf("11-seat voice room: %+v %v", big.Live, err)
+	}
+	_ = svc.End(ctx, big.Live.ID, host)
+
+	// A screen live (#577) publishes video: camera and the shared screen.
+	sc, err := svc.Start(ctx, StartInput{Audience: AudiencePublic, Mode: ModeScreen}, host)
+	if err != nil || sc.Live.Seats != 3 {
+		t.Fatalf("screen live: %+v %v", sc.Live, err)
+	}
+	if src := publishSources(t, sc.Token); len(src) != 0 {
+		t.Fatalf("a screen host is limited to %v", src)
 	}
 }

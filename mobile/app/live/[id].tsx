@@ -37,6 +37,7 @@ import {
   type FloatingHeart,
 } from '@/components/live/live-overlay';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
+import { ScreenStage } from '@/components/live/screen-stage';
 import { VoiceRoom } from '@/components/live/voice-room';
 import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
 import { Text, TextInput } from '@/components/ui/text';
@@ -300,7 +301,7 @@ function Stage({
   const me = getCurrentUser()?.id;
   const live = grant.live;
   const liveId = live.id;
-  const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
+  const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
 
   // The count is the server's, counted from rows.
   const viewers = useLiveViewers(liveId, live.viewers);
@@ -326,6 +327,41 @@ function Stage({
   const hostIds = new Set([live.host_id, ...room.members.filter((m) => m.cohost).map((m) => m.user_id)]);
   const mainTiles = guestsMode ? tiles.filter((tr) => hostIds.has(tr.participant.identity)) : tiles;
   const seated = room.members.filter((m) => m.stage === 'on' && m.seat);
+
+  // ── screen (#577) ──
+  // The host's shared screen fills the stage; guests keep the seat column.
+  const screenMode = live.mode === 'screen';
+  const screenTracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }], {
+    onlySubscribed: false,
+  });
+  const hostScreen = screenTracks.find((tr) => hostIds.has(tr.participant.identity));
+  const hostCamera = tracks.find((tr) => tr.participant.identity === live.host_id);
+  const toggleScreen = () => {
+    void localParticipant
+      .setScreenShareEnabled(!isScreenShareEnabled)
+      .catch(() => appAlert(t('live.screen_failed_title'), t('live.screen_failed_body')));
+  };
+  // Stopping a screen track ends the capture but leaves the native projection
+  // service (and its "ongoing" notification) up until the track is released,
+  // which LiveKit never does. Release it once sharing stops or the live closes;
+  // on unmount, a beat later so the room has unpublished it first.
+  const screenTrack = useRef<{ release?: () => void } | null>(null);
+  useEffect(() => {
+    if (isScreenShareEnabled) {
+      const mst = localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
+      screenTrack.current = (mst as { release?: () => void } | undefined) ?? null;
+    } else {
+      screenTrack.current?.release?.();
+      screenTrack.current = null;
+    }
+  }, [isScreenShareEnabled, localParticipant]);
+  useEffect(
+    () => () => {
+      const mst = screenTrack.current;
+      if (mst) setTimeout(() => mst.release?.(), 1000);
+    },
+    [],
+  );
   const canTakeSeat = !isHost && !meMember?.cohost && !room.myStage && room.seatPolicy !== 'invite';
 
   // ── voice room (#576) ──
@@ -599,6 +635,15 @@ function Stage({
       <Pressable style={StyleSheet.absoluteFill} onPress={tapStage}>
         {voiceMode ? (
           <View style={styles.voiceBackdrop} />
+        ) : screenMode ? (
+          <ScreenStage
+            screen={hostScreen}
+            camera={hostCamera}
+            hostName={live.host_name}
+            isHost={isHost}
+            sharing={isScreenShareEnabled}
+            onShare={toggleScreen}
+          />
         ) : (
           <Tiles tiles={mainTiles} hostName={live.host_name} isHost={isHost} />
         )}
@@ -652,6 +697,14 @@ function Stage({
               <Text style={styles.smallPillText}>{formatDuration(elapsed)}</Text>
             </View>
           ) : null}
+          {isHost && isScreenShareEnabled ? (
+            <Pressable onPress={toggleScreen} style={[styles.smallPill, { backgroundColor: LIVE_RED }]} accessibilityRole="button">
+              <Ionicons name="phone-portrait" size={12} color="#FFF" />
+              <Text style={styles.smallPillText} numberOfLines={1}>
+                {t('live.screen_sharing_pill')}
+              </Text>
+            </Pressable>
+          ) : null}
           {notice ? (
             <View style={styles.smallPill}>
               <Ionicons name="warning-outline" size={12} color="#FBBF24" />
@@ -688,7 +741,7 @@ function Stage({
             onEmpty={emptySeat}
             onSeat={seatMenu}
           />
-        ) : guestsMode ? (
+        ) : guestsMode || screenMode ? (
           <View style={styles.seatArea} pointerEvents="box-none">
             <ScrollView style={styles.seatColumn} contentContainerStyle={styles.seatList} showsVerticalScrollIndicator={false}>
               {Array.from({ length: live.seats ?? 0 }, (_, i) => i + 1).map((n) => {

@@ -63,7 +63,7 @@ const (
 	ModeScreen = "screen"
 )
 
-var modeSeats = map[string]int{ModeSolo: 3, ModeGuests: 8, ModeVoice: 11}
+var modeSeats = map[string]int{ModeSolo: 3, ModeGuests: 8, ModeVoice: 11, ModeScreen: 3}
 
 // modeDefaultSeats is the starting number when the host does not choose;
 // a voice room offers 8 of its 11 by default, the rest are for a big room.

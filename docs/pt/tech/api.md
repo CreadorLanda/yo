@@ -171,7 +171,7 @@ Websocket: `activity.new` com `{item}`, para quem a recebe.
 
 `POST /lives` aceita `mode`, `seats` e `seat_policy`, todos opcionais; cada live devolve-os.
 
-- `mode`: `solo` (padrão; o anfitrião com até 3 convidados a partilhar o ecrã), `guests` (o anfitrião no ecrã e uma coluna de até 8 lugares) ou `voice` (#576: só áudio, até 11 lugares redondos). `screen` fica para #577 e por agora é recusado.
+- `mode`: `solo` (padrão; o anfitrião com até 3 convidados a partilhar o ecrã), `guests` (o anfitrião no ecrã e uma coluna de até 8 lugares) `voice` (#576: só áudio, até 11 lugares redondos) ou `screen` (#577: o anfitrião partilha o ecrã com a câmara por cima, até 3 lugares de convidados; na app só em Android).
 - `seats`: pessoas no palco além dos anfitriões, de `1` ao máximo do modo; por omissão o máximo (8 para `voice`).
 
 Numa live `voice`, cada token de quem publica e cada permissão de palco só deixa publicar o microfone (`canPublishSources: ["microphone"]`), por isso é o próprio SFU que recusa uma câmara ou um ecrã partilhado.
