@@ -11,6 +11,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.PATCH("/:id", c.Patch)
 	g.POST("/:id/follow", c.PostFollow)
 	g.DELETE("/:id/follow", c.DeleteFollow)
+	g.PUT("/:id/notifications", c.PutNotifications)
 	g.GET("/:id/posts", c.GetPosts)
 	g.POST("/:id/views", c.PostViews)
 

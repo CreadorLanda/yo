@@ -303,6 +303,8 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrForbidden), errors.Is(err, ErrCannotPost), errors.Is(err, ErrJoinApproval), errors.Is(err, ErrInviteOnly):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrNotFollowing):
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrHandleTaken):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrImmutableGame):
@@ -487,4 +489,26 @@ func (c *Controller) PostDeclineInvite(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+// PutNotifications: PUT /channels/:id/notifications {enabled} (#547).
+func (c *Controller) PutNotifications(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req struct {
+		Enabled *bool `json:"enabled" binding:"required"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	ch, err := c.svc.SetNotifications(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), *req.Enabled)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, ch)
 }

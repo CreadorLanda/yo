@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Notificações
+- Novo separador *Atividade*, com o que acontece à tua volta e não é uma mensagem de conversa: respostas aos teus comentários e menções em stories e canais, menções em stories, menções em grupos, e posts e lives novos nos canais que segues. Mais recente primeiro, com ponto de não lido, contador no separador e *Marcar tudo como lido*. Cada entrada chega também por push e o toque abre onde aconteceu (a story com os comentários, o post do canal com os comentários, a mensagem no grupo). As menções em grupos são encontradas no telemóvel e nunca vão para o servidor. Cada canal tem *Ativar/Desativar notificações* no menu (#547)
+
 #### Perfil
 - O cartão de partilha do perfil passa a ter um código QR do link, como no Instagram, com a foto ou a inicial no meio: quem estiver ao lado lê-o com a câmara e abre o perfil. Vai também na imagem exportada (#570)
 

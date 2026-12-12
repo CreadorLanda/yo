@@ -62,6 +62,7 @@ import type { ChatPreview } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
+import { handleActivityEvent, refreshActivity } from '@/data/activity-store';
 import { handleNoContactEvent } from '@/data/no-contact';
 import { getLocale, t } from '@/i18n';
 import { listTime } from '@/data/time-labels';
@@ -142,11 +143,14 @@ export default function ChatsScreen() {
         if (handleNoContactEvent(evt?.type, evt?.payload)) return;
         // Anonymous conversations keep their own list and badge (#514).
         if (handleAnonEvent(evt?.type)) return;
+        // Replies, mentions and channels: the activity tab and its badge (#547).
+        if (handleActivityEvent(evt?.type, evt?.payload)) return;
         applyRealtimeEvent(evt?.type);
       },
       () => {
         void refreshChats();
         void refreshAnon();
+        void refreshActivity();
       },
     );
   }, []);

@@ -34,6 +34,8 @@ export interface ChannelDTO {
   verified: boolean;
   members: number;
   following: boolean;
+  /** Whether its posts and lives notify you; absent when you do not follow it (#547). */
+  notifications?: boolean;
   role: ChannelRole | 'none';
   created_at: string;
   posts?: ChannelPostDTO[];
@@ -112,6 +114,10 @@ export function followChannel(id: string) {
 
 export function unfollowChannel(id: string) {
   return api.del<ChannelDTO>(`/api/channels/${id}/follow`);
+}
+
+export function setChannelNotifications(id: string, enabled: boolean) {
+  return api.put<ChannelDTO>(`/api/channels/${id}/notifications`, { enabled });
 }
 
 export function createChannelPost(

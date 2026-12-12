@@ -849,6 +849,21 @@ A message expires `ttl_seconds` (5 min to 24 h, default 24 h) after it is sent, 
 
 Websocket: `anon.message` (the message), `anon.roster` (reload participants), `anon.invited`, `anon.removed`, `anon.graduated` (`{conversation_id, chat_id}`). Push says "New anonymous message" with no name and no text.
 
+### 10. Activity (#547)
+
+What happened around the caller that is not a chat message: replies to their comments and mentions on stories and channel posts, mentions in stories, and new posts and lives in channels they follow. Each entry is also pushed (category `stories` or `channels`) with `data.type = "activity"` and the ids below, so a tap opens where it happened. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/activity?before=&limit=` | Newest first, 30 a page (max 50); `before` is the last `id` seen. Returns `{items, unread}`. |
+| `GET` | `/activity/unread` | `{unread}`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Only the caller's own entries. `204`. |
+| `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |
+
+An item has `id`, `kind` (`story_mention`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+
+Websocket: `activity.new` with `{item}`, to the recipient.
+
 ## Error Handling
 
 ### Error Response

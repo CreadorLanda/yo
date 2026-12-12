@@ -58,8 +58,11 @@ type Channel struct {
 	Members           int            `json:"members"`
 	Following         bool           `json:"following"`
 	Role              MemberRole     `json:"role"`
-	CreatedAt         time.Time      `json:"created_at"`
-	Posts             []Post         `json:"posts,omitempty"`
+	// Whether this channel's posts and lives notify the viewer; absent when
+	// they do not follow it (#547).
+	Notifications *bool     `json:"notifications,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	Posts         []Post    `json:"posts,omitempty"`
 }
 
 type Post struct {

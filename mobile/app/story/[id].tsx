@@ -103,7 +103,13 @@ const { width: STORY_WIDTH, height: STORY_HEIGHT } = Dimensions.get('window');
 export default function StoryViewerScreen() {
   // `moments` is set when opened from a profile's moments: the viewer then
   // plays that author's moments, of any age, instead of the stories feed.
-  const { id, moments: momentsOf } = useLocalSearchParams<{ id: string; moments?: string }>();
+  // `comments` opens the comments straight away: a reply or a mention in
+  // them, opened from the activity tab or its push (#547).
+  const { id, moments: momentsOf, comments: openComments } = useLocalSearchParams<{
+    id: string;
+    moments?: string;
+    comments?: string;
+  }>();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const allStories = useStories();
@@ -196,6 +202,12 @@ export default function StoryViewerScreen() {
   }, [id, visibleStories]);
 
   const story = visibleStories[index];
+  const commentsShownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (openComments !== '1' || !story || story.id !== id || commentsShownFor.current === id) return;
+    commentsShownFor.current = id;
+    setCommentsOpen(true);
+  }, [openComments, story, id]);
   // Anchor on whatever is showing once the story it followed is gone, so the
   // next change to the list is followed from here.
   const storyIdNow = story?.id;

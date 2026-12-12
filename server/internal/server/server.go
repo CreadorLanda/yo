@@ -19,6 +19,7 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/activity"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/anon"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/auth"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/blocks"
@@ -37,6 +38,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
@@ -210,9 +212,15 @@ func New(cfg config.Config) (*Server, error) {
 	groupsCtl := groups.NewController(groupsSvc)
 	groups.Register(authed, groupsCtl)
 
+	// The activity tab (#547): replies, mentions and channel activity, each
+	// also pushed. Stories and channels record into it.
+	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc)
+	activity.Register(authed, activity.NewController(activitySvc))
+
 	// Ephemeral stories (24h feed + views).
 	storiesRepo := stories.NewRepository(pg)
-	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).WithNotifier(notifSvc))
+	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).
+		WithNotifier(notifSvc).WithActivity(activitySvc))
 	stories.Register(authed, storiesCtl)
 
 	// Anonymous conversations (#211, #513): server-held, not E2EE, so an
@@ -269,7 +277,7 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Discover channels + posts.
 	channelsRepo := channels.NewRepository(pg)
-	channelsCtl := channels.NewController(channels.NewService(channelsRepo).WithBroadcaster(hub))
+	channelsCtl := channels.NewController(channels.NewService(channelsRepo).WithBroadcaster(hub).WithActivity(activitySvc))
 	channels.Register(authed, channelsCtl)
 
 	// Live broadcasts. One person publishing to an audience that cannot
@@ -287,7 +295,7 @@ func New(cfg config.Config) (*Server, error) {
 		livesRepo,
 		liveAudience{chats: msgRepo, channels: channelsRepo, groups: groupsRepo},
 		userNames{usersRepo},
-		liveAnnouncer{hub: hub},
+		liveAnnouncer{hub: hub, activity: activitySvc, channels: channelsRepo},
 	).WithRoom(liveRoom(lkplatform.NewRoom(lkplatform.Config{
 		URL:       cfg.LiveKit.URL,
 		APIKey:    cfg.LiveKit.APIKey,
@@ -629,15 +637,47 @@ func liveRoom(r *lkplatform.Room) lives.RoomControl {
 // No push. A broadcast is worth interrupting someone for only if they asked to
 // be interrupted, and there is no such setting yet; waking every follower of
 // every channel is how an app gets muted. The live shows up when they open it.
-type liveAnnouncer struct{ hub *realtime.Hub }
+type liveAnnouncer struct {
+	hub      *realtime.Hub
+	activity activityfeed.Recorder
+	channels *channels.Repository
+}
 
-func (a liveAnnouncer) Started(_ context.Context, users []uuid.UUID, live lives.Live) {
+func (a liveAnnouncer) Started(ctx context.Context, users []uuid.UUID, live lives.Live) {
+	// A channel going live is an entry in its followers' activity tab, for
+	// those who left the channel's notifications on (#547).
+	if live.ChannelID != nil && a.activity != nil && a.channels != nil {
+		go a.channelLive(context.WithoutCancel(ctx), users, live)
+	}
 	if a.hub == nil {
 		return
 	}
 	a.hub.PublishJSON(users, "live.started", live.ID.String(), map[string]any{
 		"type": "live.started", "live": live,
 	})
+}
+
+func (a liveAnnouncer) channelLive(ctx context.Context, audience []uuid.UUID, live lives.Live) {
+	notified, err := a.channels.NotifiedFollowers(ctx, *live.ChannelID)
+	if err != nil {
+		return
+	}
+	in := make(map[uuid.UUID]bool, len(audience))
+	for _, id := range audience {
+		in[id] = true
+	}
+	chID, liveID := *live.ChannelID, live.ID
+	items := make([]activityfeed.Item, 0, len(notified))
+	for _, uid := range notified {
+		if !in[uid] {
+			continue
+		}
+		items = append(items, activityfeed.Item{
+			UserID: uid, Kind: activityfeed.ChannelLive,
+			ChannelID: &chID, LiveID: &liveID, Preview: live.Title,
+		})
+	}
+	a.activity.Record(ctx, items...)
 }
 
 func (a liveAnnouncer) Ended(_ context.Context, users []uuid.UUID, liveID uuid.UUID) {

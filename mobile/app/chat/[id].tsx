@@ -435,7 +435,13 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 }
 
 function ChatScreenContent() {
-  const { id, game: openGame } = useLocalSearchParams<{ id: string; game?: string }>();
+  // `message` scrolls to that message once it is loaded: a mention opened
+  // from the activity tab (#547).
+  const { id, game: openGame, message: focusMessage } = useLocalSearchParams<{
+    id: string;
+    game?: string;
+    message?: string;
+  }>();
   const chatPrefs = useChatPrefs(id);
   // This chat, not the list. Every refresh of the list used to redraw the whole
   // thread, and opening a chat triggers several of them.
@@ -1566,6 +1572,18 @@ useEffect(() => {
     requestAnimationFrame(() => setFlashId(targetId));
     flashTimer.current = setTimeout(() => setFlashId(null), 1800);
   };
+
+  const jumpedTo = useRef<string | null>(null);
+  const jumpRef = useRef(jumpToMessage);
+  jumpRef.current = jumpToMessage;
+  const focusLoaded = !!focusMessage && focusMessage !== '0' && newestFirst.some((item) => item.id === focusMessage);
+  useEffect(() => {
+    if (!focusLoaded || !focusMessage || jumpedTo.current === focusMessage) return;
+    jumpedTo.current = focusMessage;
+    // After the first layout, or scrollToIndex has nothing to measure.
+    const timer = setTimeout(() => jumpRef.current(focusMessage), 300);
+    return () => clearTimeout(timer);
+  }, [focusLoaded, focusMessage]);
 
   const jumpToMention = () => {
     const target = pendingMentions[0];
