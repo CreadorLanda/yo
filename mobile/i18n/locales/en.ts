@@ -1646,6 +1646,8 @@ export default {
     effects: 'Effects',
     filters: 'Filters',
     draw: 'Draw',
+    draw_blur: 'Blur',
+    draw_blur_failed: 'The blur could not be applied to the photo, so it was not published.',
     draw_undo: 'Undo',
     draw_size: 'Brush size',
     draw_color: 'Brush colour',

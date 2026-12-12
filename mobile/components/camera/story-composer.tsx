@@ -26,6 +26,7 @@ import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import {
   STORY_DRAW_COLORS,
   STORY_DRAW_SIZES,
+  blurStrokes,
   undoStroke,
   withDrawing,
   type StoryStroke,
@@ -52,7 +53,10 @@ import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
-import type { FilterId } from '@/data/photo-filters';
+import { filterById, type FilterId } from '@/data/photo-filters';
+import { bakeBlur } from '@/data/bake-blur';
+import { BLUR_WIDTH_FACTOR } from '@/data/blur-geometry';
+import { BlurPreview } from '@/components/story/blur-preview';
 import { useProfile } from '@/data/profile-store';
 import {
   buildMentionCaption,
@@ -167,6 +171,10 @@ export function StoryComposer({
   const [strokes, setStrokes] = useState<StoryStroke[]>([]);
   const [drawColor, setDrawColor] = useState<string>(STORY_DRAW_COLORS[2]);
   const [drawSize, setDrawSize] = useState<number>(STORY_DRAW_SIZES[1]);
+  // The blur brush (#559): photos only, the bake is a still-image pass.
+  const [drawBlur, setDrawBlur] = useState(false);
+  // The box the photo is shown `cover` in, which the bake maps strokes through.
+  const [stage, setStage] = useState({ width: 0, height: 0 });
   const [textPosition, setTextPosition] = useState<StoryPosition>({ x: 0.5, y: 0.5 });
   const [textScale, setTextScale] = useState(1);
   const [textRotation, setTextRotation] = useState(0);
@@ -300,6 +308,8 @@ export function StoryComposer({
   const publishLock = useRef(false);
   // A filter never survives onto a video: the bake is a still-image pass.
   const [filter, setFilter] = useState<FilterId>(isVideo || isAudio ? 'none' : initialFilter);
+  // Blur needs a photo under it to blur (#559).
+  const canBlur = !!mediaUri && !isVideo && !isAudio && !textOnly;
 
   const chooseTextBackground = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
@@ -384,8 +394,20 @@ export function StoryComposer({
     // The filter is written into the file here, once, on the way out. Video
     // is left alone: a colour matrix over a moving picture is per-frame work
     // this does not do yet, and the strip is hidden for it.
-    const outUri =
+    const filtered =
       mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
+    // The blur goes into the file after the filter, so the colours under it
+    // match the rest. If it can't be written, nothing is published: the
+    // person believes that part is hidden (#559).
+    let outUri = filtered;
+    if (filtered && !isVideo && !isAudio && blurStrokes(strokes).length > 0) {
+      try {
+        outUri = await bakeBlur(filtered, strokes, { width: W, height: H }, stage);
+      } catch {
+        appAlert(t('chats.action_failed_title'), t('stories.draw_blur_failed'));
+        return null;
+      }
+    }
 
     const bodyCaption = withDrawing(
       withTextTransform(
@@ -468,6 +490,7 @@ export function StoryComposer({
   const solidBg = isAudio || hasPoll || hasQuestion || (textOnly && !mediaUri);
   return (
     <View
+      onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
       style={[
         styles.root,
         solidBg && {
@@ -486,6 +509,9 @@ export function StoryComposer({
         ) : (
           <FilteredPhoto uri={mediaUri} filter={filter} style={StyleSheet.absoluteFill} />
         )
+      ) : null}
+      {!solidBg && mediaUri && !isVideo && blurStrokes(strokes).length > 0 ? (
+        <BlurPreview uri={mediaUri} strokes={strokes} stage={stage} matrix={filterById(filter).matrix} />
       ) : null}
       {!solidBg && mediaUri ? <View style={styles.editScrim} /> : null}
       {!solidBg && textOnly && mediaUri ? <View style={styles.textImageScrim} /> : null}
@@ -570,8 +596,9 @@ export function StoryComposer({
           only takes touches while the Draw tool is open. */}
       <DrawingCanvas
         strokes={strokes}
-        color={drawColor}
-        width={drawSize}
+        color={canBlur && drawBlur ? '#FFFFFF' : drawColor}
+        width={canBlur && drawBlur ? drawSize * BLUR_WIDTH_FACTOR : drawSize}
+        blur={canBlur && drawBlur}
         enabled={activeTool === 'draw'}
         onChange={setStrokes}
       />
@@ -614,6 +641,17 @@ export function StoryComposer({
               style={[styles.textBgToggle, strokes.length === 0 && { opacity: 0.35 }]}>
               <Ionicons name="arrow-undo" size={16} color={CameraColors.onStage} />
             </Pressable>
+            {canBlur ? (
+              <Pressable
+                onPress={() => setDrawBlur((b) => !b)}
+                hitSlop={6}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: drawBlur }}
+                accessibilityLabel={t('stories.draw_blur')}
+                style={[styles.textBgToggle, drawBlur && styles.colorDotActive]}>
+                <Ionicons name="water" size={16} color={CameraColors.onStage} />
+              </Pressable>
+            ) : null}
             {STORY_DRAW_SIZES.map((w) => (
               <Pressable
                 key={w}
@@ -636,7 +674,11 @@ export function StoryComposer({
             {STORY_DRAW_COLORS.map((c) => (
               <Pressable
                 key={c}
-                onPress={() => setDrawColor(c)}
+                onPress={() => {
+                  setDrawColor(c);
+                  // Picking a colour means drawing in it again.
+                  setDrawBlur(false);
+                }}
                 hitSlop={6}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: drawColor === c }}
