@@ -341,6 +341,27 @@ function Stage({
       .setScreenShareEnabled(!isScreenShareEnabled)
       .catch(() => appAlert(t('live.screen_failed_title'), t('live.screen_failed_body')));
   };
+  // Stopping a screen track ends the capture but leaves the native projection
+  // service (and its "ongoing" notification) up until the track is released,
+  // which LiveKit never does. Release it once sharing stops or the live closes;
+  // on unmount, a beat later so the room has unpublished it first.
+  const screenTrack = useRef<{ release?: () => void } | null>(null);
+  useEffect(() => {
+    if (isScreenShareEnabled) {
+      const mst = localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
+      screenTrack.current = (mst as { release?: () => void } | undefined) ?? null;
+    } else {
+      screenTrack.current?.release?.();
+      screenTrack.current = null;
+    }
+  }, [isScreenShareEnabled, localParticipant]);
+  useEffect(
+    () => () => {
+      const mst = screenTrack.current;
+      if (mst) setTimeout(() => mst.release?.(), 1000);
+    },
+    [],
+  );
   const canTakeSeat = !isHost && !meMember?.cohost && !room.myStage && room.seatPolicy !== 'invite';
 
   // ── voice room (#576) ──
