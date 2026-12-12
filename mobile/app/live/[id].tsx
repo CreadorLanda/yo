@@ -7,6 +7,8 @@ import {
   registerGlobals,
   useDataChannel,
   useLocalParticipant,
+  useParticipants,
+  useSpeakingParticipants,
   useTracks,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/react-native';
@@ -35,6 +37,8 @@ import {
   type FloatingHeart,
 } from '@/components/live/live-overlay';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
+import { VoiceRoom } from '@/components/live/voice-room';
+import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -119,9 +123,11 @@ export default function LiveScreen() {
     mediaPermission.current = { camera: !!hasCamera, microphone: !!hasMicrophone };
   }, [hasCamera, hasMicrophone]);
 
-  const requestHostMedia = useCallback(async () => {
-    const camera =
-      mediaPermission.current.camera || (await requestCamera().catch(() => false));
+  // A voice room (#576) never asks for the camera.
+  const requestHostMedia = useCallback(async (voice: boolean) => {
+    const camera = voice
+      ? false
+      : mediaPermission.current.camera || (await requestCamera().catch(() => false));
     const microphone =
       mediaPermission.current.microphone || (await requestMicrophone().catch(() => false));
     mediaPermission.current = { camera, microphone };
@@ -142,7 +148,7 @@ export default function LiveScreen() {
         let media = { camera: true, microphone: true };
         // Ask before creating a new broadcast. A denied permission must not
         // leave an orphaned server-side live while the prompt is on screen.
-        if (id === 'new') media = await requestHostMedia();
+        if (id === 'new') media = await requestHostMedia(mode === 'voice');
         if (cancelled) return;
 
         const g =
@@ -161,7 +167,7 @@ export default function LiveScreen() {
 
         // A host returning to an existing room needs the same media state;
         // viewers never receive either permission prompt.
-        if (g.host && id !== 'new') media = await requestHostMedia();
+        if (g.host && id !== 'new') media = await requestHostMedia(g.live.mode === 'voice');
 
         const details = await liveDetails(g.live.id).catch(() => null);
         if (cancelled) {
@@ -321,6 +327,18 @@ function Stage({
   const mainTiles = guestsMode ? tiles.filter((tr) => hostIds.has(tr.participant.identity)) : tiles;
   const seated = room.members.filter((m) => m.stage === 'on' && m.seat);
   const canTakeSeat = !isHost && !meMember?.cohost && !room.myStage && room.seatPolicy !== 'invite';
+
+  // ── voice room (#576) ──
+  const voiceMode = live.mode === 'voice';
+  const participants = useParticipants();
+  const speaking = useSpeakingParticipants();
+  const speakingIds = new Set(speaking.map((p) => p.identity));
+  const micOn = new Set(participants.filter((p) => p.isMicrophoneEnabled).map((p) => p.identity));
+  const voiceHosts = [
+    { user_id: live.host_id, name: live.host_name },
+    ...room.members.filter((m) => m.cohost).map((m) => ({ user_id: m.user_id, name: m.name })),
+  ];
+
 
   // ── hearts ──
   const [hearts, setHearts] = useState<FloatingHeart[]>([]);
@@ -547,6 +565,16 @@ function Stage({
   const [tools, setTools] = useState(false);
   const requests = room.members.filter((m) => m.stage === 'requested').length;
 
+  const over = !!summary || room.ended;
+  // Whoever speaks in a voice room keeps doing so with the screen off: the
+  // same foreground service a call uses. Listeners have no microphone to
+  // keep, and that service type needs one; they play while the app is open.
+  useEffect(() => {
+    if (!voiceMode || !publisher || over) return;
+    startCallKeepAlive({ video: false, title: t('live.voice_ongoing_title'), body: live.title || live.host_name });
+    return () => stopCallKeepAlive();
+  }, [voiceMode, publisher, over, live.title, live.host_name]);
+
   if (summary) return <Summary stats={summary} title={live.title || hosts} />;
 
   if (room.ended && !isHost && !moderator) {
@@ -569,12 +597,20 @@ function Stage({
 
       {/* The video, edge to edge. Double tap sends a heart. */}
       <Pressable style={StyleSheet.absoluteFill} onPress={tapStage}>
-        <Tiles tiles={mainTiles} hostName={live.host_name} isHost={isHost} />
+        {voiceMode ? (
+          <View style={styles.voiceBackdrop} />
+        ) : (
+          <Tiles tiles={mainTiles} hostName={live.host_name} isHost={isHost} />
+        )}
       </Pressable>
 
       {/* Scrims so white text reads over any picture. */}
-      <View style={[styles.scrim, styles.scrimTop]} pointerEvents="none" />
-      <View style={[styles.scrim, styles.scrimBottom]} pointerEvents="none" />
+      {voiceMode ? null : (
+        <>
+          <View style={[styles.scrim, styles.scrimTop]} pointerEvents="none" />
+          <View style={[styles.scrim, styles.scrimBottom]} pointerEvents="none" />
+        </>
+      )}
 
       <SafeAreaView style={styles.chrome} edges={['top', 'bottom']} pointerEvents="box-none">
         <View style={styles.topBar}>
@@ -641,7 +677,18 @@ function Stage({
           </View>
         ) : null}
 
-        {guestsMode ? (
+        {voiceMode ? (
+          <VoiceRoom
+            hosts={voiceHosts}
+            seats={live.seats ?? 0}
+            seated={seated}
+            speaking={speakingIds}
+            micOn={micOn}
+            open={canTakeSeat || moderator}
+            onEmpty={emptySeat}
+            onSeat={seatMenu}
+          />
+        ) : guestsMode ? (
           <View style={styles.seatArea} pointerEvents="box-none">
             <ScrollView style={styles.seatColumn} contentContainerStyle={styles.seatList} showsVerticalScrollIndicator={false}>
               {Array.from({ length: live.seats ?? 0 }, (_, i) => i + 1).map((n) => {
@@ -683,6 +730,7 @@ function Stage({
                         .catch(() => appAlert(t('live.mic_failed'), t('call.camera_permission')));
                     }}
                   />
+                  {voiceMode ? null : (
                   <RailBtn
                     icon={isCameraEnabled ? 'videocam' : 'videocam-off'}
                     label={t('call.camera')}
@@ -697,6 +745,7 @@ function Stage({
                         .catch(() => appAlert(t('call.camera_failed_title'), t('call.camera_failed_body')));
                     }}
                   />
+                  )}
                 </>
               ) : null}
               {!isHost && (room.myStage === 'requested' || onStage || canTakeSeat) ? (
@@ -929,6 +978,7 @@ const styles = StyleSheet.create({
   link: { ...Typography.bodyStrong, color: '#FFF' },
 
   tiles: { flex: 1, backgroundColor: '#0B0C10' },
+  voiceBackdrop: { flex: 1, backgroundColor: '#14101F' },
   seatArea: { flex: 1, alignItems: 'flex-end', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
   seatColumn: { flexGrow: 0 },
   seatList: { gap: Spacing.sm },

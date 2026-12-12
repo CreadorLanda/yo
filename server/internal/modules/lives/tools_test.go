@@ -9,15 +9,18 @@ import (
 )
 
 type fakeRoom struct {
-	publish map[uuid.UUID]bool
-	removed []uuid.UUID
+	publish   map[uuid.UUID]bool
+	audioOnly map[uuid.UUID]bool
+	removed   []uuid.UUID
 }
 
-func (f *fakeRoom) SetPublish(_ context.Context, _, identity string, publish bool) error {
+func (f *fakeRoom) SetPublish(_ context.Context, _, identity string, publish, audioOnly bool) error {
 	if f.publish == nil {
 		f.publish = map[uuid.UUID]bool{}
+		f.audioOnly = map[uuid.UUID]bool{}
 	}
 	f.publish[uuid.MustParse(identity)] = publish
+	f.audioOnly[uuid.MustParse(identity)] = audioOnly
 	return nil
 }
 

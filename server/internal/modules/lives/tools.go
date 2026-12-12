@@ -111,7 +111,7 @@ func (s *Service) notify(ctx context.Context, users []uuid.UUID, event string, l
 
 func (s *Service) setPublish(ctx context.Context, live Live, userID uuid.UUID, publish bool) {
 	if s.room != nil {
-		_ = s.room.SetPublish(ctx, live.ID.String(), userID.String(), publish)
+		_ = s.room.SetPublish(ctx, live.ID.String(), userID.String(), publish, live.Mode == ModeVoice)
 	}
 }
 
