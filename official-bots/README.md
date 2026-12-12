@@ -1,6 +1,6 @@
 # Official bots
 
-The bots ZwoSocial runs itself. They are ordinary bots built on the TypeScript SDK (`sdk/typescript`): they have their own keys, decrypt on the machine they run on, and get no shortcut the platform would not give any other bot.
+The bots ZwoSocial runs itself. They are ordinary bots built on the published TypeScript SDK ([`@zwosocial/bot`](https://www.npmjs.com/package/@zwosocial/bot), source in `sdk/typescript`): they have their own keys, decrypt on the machine they run on, and get no shortcut the platform would not give any other bot.
 
 | Bot | Run | Issue |
 |---|---|---|
@@ -38,6 +38,8 @@ docker run -d -e BOT_TOKEN=zsb_… -v tasks-data:/data zwosocial-reminders tasks
 ```
 
 Each bot has its own account, token and data volume.
+
+To run all three on one host, put `docker-compose.yml` next to `reminders.env`, `moderation.env` and `tasks.env` (mode `600`, each with `BOT_TOKEN`, and optionally `API_URL`, `DEFAULT_TZ` and `DEFAULT_LANG`) and run `docker compose up -d`. Production runs them this way from `/opt/yo-bots`.
 
 ## Reminders and Scheduler
 
