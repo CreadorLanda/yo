@@ -262,6 +262,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Android
+- Vídeos deixam de crashar a app no Android (editor e visualizador de stories, vídeos nas conversas): o `expo-video` passa a ser compilado a partir do código, para a correção dele chegar à app (#539)
+
 #### Conversas
 - As mensagens temporárias voltam a desaparecer: a limpeza falhava sempre que a mensagem expirada era a última lida de alguém (o que é quase sempre, porque é ao ler que o relógio começa), tinha uma resposta ou servia de prova a uma conquista — e uma falha travava a limpeza toda. A posição de leitura e os não lidos ficam iguais, a resposta perde só a citação (#561)
 
