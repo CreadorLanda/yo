@@ -1895,6 +1895,7 @@ export default {
     link_not_found: 'Este perfil não existe ou não é público.',
     link_message: 'Mensagem',
     link_back: 'Voltar',
+    share_qr_label: 'Código QR do perfil de @{{username}}',
     share_card_title: 'O teu cartão de perfil',
     share_card_action: 'Partilhar cartão de perfil',
     share_card_preparing: 'A preparar cartão…',

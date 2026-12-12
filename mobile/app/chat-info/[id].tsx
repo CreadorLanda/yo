@@ -1514,7 +1514,6 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               visible={sharingLink}
               name={shareName}
               username={shareUsername}
-              bio=""
               link=""
               shareUrl={shareUrl}
               title={t('chat_info.share_contact_title', { name: shareName })}

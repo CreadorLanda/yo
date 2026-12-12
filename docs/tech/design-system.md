@@ -386,6 +386,15 @@ already says "this is the action".
 | `recording` | Shutter and timer while a video is being recorded |
 | `live` | The Go live action and the live badge |
 
+## 5.4 QR colours
+
+`QRColors` in `constants/theme.ts`. A QR code (the profile card, #570) is `ink` on a `plate` in light and dark theme alike: camera scanners expect dark modules on a light ground, and many cannot read an inverted code.
+
+| Token | Use |
+|-------|-----|
+| `plate` | The light square behind the code, with its quiet zone |
+| `ink` | The code's modules |
+
 ---
 
 ## 6. Component recipes
