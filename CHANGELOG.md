@@ -270,6 +270,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Stories
 - Vídeo numa story já não aparece preto no editor: o clip toca em loop por trás do texto, dos stickers e do desenho, e o passo de partilha mostra um frame dele (#536)
+- Stories em vídeo tocam com som, com um botão para silenciar que se mantém de uma story para a seguinte, e no iPhone tocam mesmo com o modo silencioso (#537)
 - O teclado já não tapa a caixa de comentários de uma story: com os comentários abertos, a folha sobe e a caixa fica logo acima do teclado (#557)
 
 #### Canais
