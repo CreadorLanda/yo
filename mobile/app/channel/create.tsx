@@ -14,10 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { Image } from 'expo-image';
-import * as ImagePicker from 'expo-image-picker';
 
-import { ChannelCover, ChannelLogo } from '@/components/ui/channel-art';
+import { ChannelArtPicker, pickChannelArt, type ChannelArtKind } from '@/components/channels/channel-art-picker';
 import { appAlert } from '@/data/dialog-store';
 import { checkHandleAvailable } from '@/data/api/channels';
 import { uploadMedia } from '@/data/api/media';
@@ -48,19 +46,9 @@ export default function CreateChannelScreen() {
   const [coverUri, setCoverUri] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
-  const pickImage = async (which: 'logo' | 'cover') => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
-    const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: true,
-      // Square for the logo, wide for the cover — cropping here beats
-      // discovering the framing was wrong after publishing.
-      aspect: which === 'logo' ? [1, 1] : [16, 9],
-      quality: 0.9,
-    });
-    if (res.canceled || !res.assets?.[0]) return;
-    const uri = res.assets[0].uri;
+  const pickImage = async (which: ChannelArtKind) => {
+    const uri = await pickChannelArt(which);
+    if (!uri) return;
     if (which === 'logo') setLogoUri(uri);
     else setCoverUri(uri);
   };
@@ -224,34 +212,13 @@ export default function CreateChannelScreen() {
         {/* Cover with the logo sitting on it, the way the channel will read.
             Both show the generated art until a picture is chosen, so the
             preview is never an empty grey box pretending to be a choice. */}
-        <Pressable onPress={() => pickImage('cover')} style={styles.coverPick}>
-          {coverUri ? (
-            <Image source={{ uri: coverUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-          ) : (
-            <ChannelCover handle={previewHandle || name} style={StyleSheet.absoluteFill} />
-          )}
-          <View style={styles.coverScrim} />
-          <View style={styles.coverHint}>
-            <Ionicons name="image-outline" size={16} color="#FFFFFF" />
-            <Text style={styles.coverHintText}>
-              {coverUri ? t('channel_create.change_cover') : t('channel_create.add_cover')}
-            </Text>
-          </View>
-
-          <Pressable
-            onPress={() => pickImage('logo')}
-            style={[styles.logoPick, { borderColor: colors.background }]}
-          >
-            {logoUri ? (
-              <Image source={{ uri: logoUri }} style={styles.logoImg} contentFit="cover" />
-            ) : (
-              <ChannelLogo name={name} handle={previewHandle || name} size={64} />
-            )}
-            <View style={[styles.logoBadge, { backgroundColor: colors.primary }]}>
-              <Ionicons name="camera" size={12} color={colors.onPrimary} />
-            </View>
-          </Pressable>
-        </Pressable>
+        <ChannelArtPicker
+          name={name}
+          handle={previewHandle || name}
+          logoLocal={logoUri}
+          coverLocal={coverUri}
+          onPick={pickImage}
+        />
 
         <Text style={[styles.artHint, { color: colors.textMuted }]}>
           {t('channel_create.art_hint')}
@@ -614,49 +581,6 @@ const styles = StyleSheet.create({
   lead: { ...Typography.body, lineHeight: 21, marginBottom: Spacing.xs },
   field: { gap: 6 },
   label: { ...Typography.micro, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.6 },
-  coverPick: {
-    height: 132,
-    borderRadius: Radii.lg,
-    overflow: 'visible',
-    marginBottom: 34,
-    justifyContent: 'flex-end',
-  },
-  coverScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.18)', borderRadius: Radii.lg },
-  coverHint: {
-    position: 'absolute',
-    top: 10,
-    right: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: Radii.pill,
-  },
-  coverHintText: { color: '#FFFFFF', fontSize: 12, fontWeight: '600' },
-  logoPick: {
-    position: 'absolute',
-    left: 16,
-    bottom: -26,
-    width: 68,
-    height: 68,
-    borderRadius: Radii.pill,
-    borderWidth: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  logoImg: { width: 62, height: 62, borderRadius: Radii.pill },
-  logoBadge: {
-    position: 'absolute',
-    right: -2,
-    bottom: -2,
-    width: 22,
-    height: 22,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   artHint: { fontSize: 12, marginBottom: 16 },
   input: {
     ...Typography.body,
