@@ -10,7 +10,7 @@ import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
-import { StoryMusicPlayer } from '@/components/story/story-music';
+import { StoryMusicPlayer, toggleStoryMusicMuted, useStoryMusicMuted } from '@/components/story/story-music';
 import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
@@ -133,6 +133,8 @@ export default function StoryViewerScreen() {
     found >= 0 ? found : Math.max(0, Math.min(lastIndex.current, visibleStories.length - 1));
   lastIndex.current = index;
   const [paused, setPaused] = useState(false);
+  // Shared by every story, music and video alike; on until the viewer mutes it.
+  const soundMuted = useStoryMusicMuted();
   const [reply, setReply] = useState('');
   /** The question sticker being answered, while its answer box is open. */
   const [answering, setAnswering] = useState<{ question: string; sticker: number } | null>(null);
@@ -822,7 +824,8 @@ export default function StoryViewerScreen() {
             {/* Plays on top of its own cover, so the frame is never blank
                 while the file downloads. */}
             {story.kind === 'video' ? (
-              <StoryVideo url={story.coverUri} active paused={paused} />
+              // A song on the story is its sound, as the author heard it in the editor.
+              <StoryVideo url={story.coverUri} active paused={paused} muted={soundMuted || !!story.music} />
             ) : null}
             <StoryVignette />
             {story.kind === 'text' ? <View style={styles.textStoryImageContrast} /> : null}
@@ -925,6 +928,19 @@ export default function StoryViewerScreen() {
                 <Ionicons name="pause" size={12} color="#FFF" />
                 <Text style={styles.pauseText}>{t('stories.hold_to_pause')}</Text>
               </Animated.View>
+            ) : null}
+
+            {/* A video's own sound. A story with a song mutes from the song's line instead. */}
+            {story.kind === 'video' && !story.music ? (
+              <Pressable
+                onPress={toggleStoryMusicMuted}
+                hitSlop={12}
+                style={styles.iconButton}
+                accessibilityRole="button"
+                accessibilityLabel={t(soundMuted ? 'stories.sound_unmute' : 'stories.sound_mute')}
+              >
+                <Ionicons name={soundMuted ? 'volume-mute' : 'volume-high'} size={22} color="#FFFFFF" />
+              </Pressable>
             ) : null}
 
             <Pressable

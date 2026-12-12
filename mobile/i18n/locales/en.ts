@@ -1715,6 +1715,8 @@ export default {
     crop_free: 'Free',
     crop_rotate: 'Rotate',
     crop_reset: 'Reset',
+    sound_mute: 'Mute',
+    sound_unmute: 'Turn the sound on',
     mention: 'Mention',
     mention_handle: 'Username to mention',
     move_sticker: 'Drag to move',
