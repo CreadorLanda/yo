@@ -63,18 +63,21 @@ type Channel struct {
 }
 
 type Post struct {
-	ID          uuid.UUID       `json:"id"`
-	ChannelID   uuid.UUID       `json:"channel_id"`
-	AuthorID    uuid.UUID       `json:"author_id"`
-	Text        string          `json:"text"`
-	PostType    PostType        `json:"post_type"`
-	MediaURL    string          `json:"media_url,omitempty"`
-	Views       int             `json:"views"`
-	CreatedAt   time.Time       `json:"created_at"`
-	MyEmoji     string          `json:"my_emoji,omitempty"`
-	MyEmojis    []string        `json:"my_emojis,omitempty"`
-	Reactions   []React         `json:"reactions,omitempty"`
-	GamePayload json.RawMessage `json:"game_payload,omitempty"`
+	ID        uuid.UUID `json:"id"`
+	ChannelID uuid.UUID `json:"channel_id"`
+	AuthorID  uuid.UUID `json:"author_id"`
+	Text      string    `json:"text"`
+	PostType  PostType  `json:"post_type"`
+	MediaURL  string    `json:"media_url,omitempty"`
+	Views     int       `json:"views"`
+	// CommentCount includes replies, so a post reads right before anyone
+	// opens its comments (#553).
+	CommentCount int             `json:"comment_count"`
+	CreatedAt    time.Time       `json:"created_at"`
+	MyEmoji      string          `json:"my_emoji,omitempty"`
+	MyEmojis     []string        `json:"my_emojis,omitempty"`
+	Reactions    []React         `json:"reactions,omitempty"`
+	GamePayload  json.RawMessage `json:"game_payload,omitempty"`
 }
 
 type React struct {
@@ -137,6 +140,24 @@ type CreatePostRequest struct {
 type ReactRequest struct {
 	Emoji     string    `json:"emoji"`
 	Reactions *[]string `json:"reactions"`
+}
+
+// PostViews is a post's view count after a view was recorded (#553).
+type PostViews struct {
+	PostID uuid.UUID `json:"post_id"`
+	Views  int       `json:"views"`
+}
+
+// ViewsRequest names the posts that scrolled into view.
+type ViewsRequest struct {
+	PostIDs []uuid.UUID `json:"post_ids" binding:"required"`
+}
+
+// CommentEvent is what followers receive when a comment lands, with the
+// post's new total so a closed comment sheet can still show it.
+type CommentEvent struct {
+	Comment      Comment `json:"comment"`
+	CommentCount int     `json:"comment_count"`
 }
 
 type CommentRequest struct {

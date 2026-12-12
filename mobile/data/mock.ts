@@ -608,6 +608,8 @@ export type ChannelPost = {
   /** Server timestamp used as the first key when replaying channel events. */
   createdAt?: string;
   views: number;
+  /** Comments plus replies, known before the comments are loaded (#553). */
+  commentCount?: number;
   reactions?: ChannelReaction[];
   myReaction?: string | null;
   myReactions?: string[];
