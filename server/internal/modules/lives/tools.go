@@ -180,18 +180,13 @@ func (s *Service) Respond(ctx context.Context, liveID, userID uuid.UUID, accept 
 		}
 		s.notifyRoom(ctx, live, "live.member", map[string]any{"user_id": userID, "cohost_answer": answer})
 	case m.Stage != nil && *m.Stage == StageInvited:
-		var stage *string
 		if accept {
-			on := StageOn
-			stage = &on
+			return s.seat(ctx, live, userID, userID)
 		}
-		if err := s.repo.SetStage(ctx, live.ID, userID, userID, stage); err != nil {
+		if err := s.repo.SetStage(ctx, live.ID, userID, userID, nil); err != nil {
 			return err
 		}
-		if accept {
-			s.setPublish(ctx, live, userID, true)
-		}
-		s.notifyRoom(ctx, live, "live.stage", map[string]any{"user_id": userID, "stage": stage})
+		s.notifyRoom(ctx, live, "live.stage", map[string]any{"user_id": userID, "stage": nil})
 	default:
 		return ErrNothingPending
 	}
@@ -207,6 +202,12 @@ func (s *Service) RequestStage(ctx context.Context, liveID, userID uuid.UUID) er
 	}
 	if acc.host || acc.cohost || acc.member.Stage != nil {
 		return ErrNothingPending
+	}
+	switch live.SeatPolicy {
+	case SeatsInvite:
+		return ErrForbidden
+	case SeatsFree:
+		return s.seat(ctx, live, userID, userID)
 	}
 	requested := StageRequested
 	if err := s.repo.SetStage(ctx, live.ID, userID, userID, &requested); err != nil {
@@ -263,22 +264,32 @@ func (s *Service) InviteToStage(ctx context.Context, liveID, actor, target uuid.
 	if err := s.mayWatch(ctx, live, target, tacc); err != nil {
 		return ErrInvalid
 	}
-	stage := StageInvited
 	if tacc.member.Stage != nil && *tacc.member.Stage == StageRequested {
-		stage = StageOn
+		return s.seat(ctx, live, target, actor)
 	}
+	stage := StageInvited
 	if err := s.repo.SetStage(ctx, live.ID, target, actor, &stage); err != nil {
 		return err
 	}
-	if stage == StageOn {
-		s.setPublish(ctx, live, target, true)
-	} else {
-		s.notify(ctx, []uuid.UUID{target}, "live.stage_invite", live, map[string]any{
-			"live": live, "by": s.nameOf(ctx, actor),
-		})
-	}
+	s.notify(ctx, []uuid.UUID{target}, "live.stage_invite", live, map[string]any{
+		"live": live, "by": s.nameOf(ctx, actor),
+	})
 	s.notifyRoom(ctx, live, "live.stage", map[string]any{
 		"user_id": target, "name": s.nameOf(ctx, target), "stage": stage,
+	})
+	return nil
+}
+
+// seat puts someone on stage in a free seat, lets them publish, and tells
+// the room which seat. ErrSeatsFull leaves them where they were.
+func (s *Service) seat(ctx context.Context, live Live, userID, by uuid.UUID) error {
+	n, err := s.repo.TakeSeat(ctx, live.ID, userID, by, live.Seats)
+	if err != nil {
+		return err
+	}
+	s.setPublish(ctx, live, userID, true)
+	s.notifyRoom(ctx, live, "live.stage", map[string]any{
+		"user_id": userID, "name": s.nameOf(ctx, userID), "stage": StageOn, "seat": n,
 	})
 	return nil
 }
@@ -476,20 +487,50 @@ func (s *Service) DeleteComment(ctx context.Context, liveID, actor uuid.UUID, id
 
 // Hearts adds to the count. The animation travels the SFU's data channel; this
 // is only the number, sent in batches, so a capped n per call is plenty.
-func (s *Service) Hearts(ctx context.Context, liveID, userID uuid.UUID, n int) error {
+//
+// `to` sends them to a guest on a seat (#575): they count for the live and
+// for that guest, whose new total the room is told.
+func (s *Service) Hearts(ctx context.Context, liveID, userID uuid.UUID, n int, to *uuid.UUID) error {
 	live, _, err := s.running(ctx, liveID, userID)
 	if err != nil {
 		return err
 	}
 	// The host liking their own live would inflate the stats; reject it
 	// server-side, not only in the app. (#508)
-	if live.HostID == userID {
+	if live.HostID == userID || (to != nil && *to == userID) {
 		return ErrForbidden
 	}
 	if n < 1 || n > 50 {
 		return ErrInvalid
 	}
+	if to != nil && *to != live.HostID {
+		total, err := s.repo.SeatHearts(ctx, live.ID, *to, n)
+		if err != nil {
+			return err
+		}
+		s.notifyRoom(ctx, live, "live.seat_hearts", map[string]any{"user_id": *to, "hearts": total})
+	}
 	return s.repo.AddHearts(ctx, live.ID, n)
+}
+
+// SetSeatPolicy changes how viewers get a seat, mid-live. People already
+// asking keep their request; the moderators still decide on it.
+func (s *Service) SetSeatPolicy(ctx context.Context, liveID, actor uuid.UUID, policy string) error {
+	live, acc, err := s.running(ctx, liveID, actor)
+	if err != nil {
+		return err
+	}
+	if !acc.moderator {
+		return ErrForbidden
+	}
+	if !validPolicy(policy) {
+		return ErrInvalid
+	}
+	if err := s.repo.SetSeatPolicy(ctx, live.ID, policy); err != nil {
+		return err
+	}
+	s.notifyRoom(ctx, live, "live.settings", map[string]any{"seat_policy": policy})
+	return nil
 }
 
 // SetComments turns the chat on or off. Moderators can still write, so they
