@@ -4097,6 +4097,7 @@ function SystemDivider({
     let label = t('chat.group_changed');
     if (ev.event === 'created') label = t('chat.group_created', { actor });
     if (ev.event === 'members_added') label = t('chat.group_members_added', { actor, members: targets });
+    if (ev.event === 'joined_via_link') label = t('chat.group_joined_via_link', { actor });
     if (ev.event === 'member_removed') {
       label = groupMemberRemovalLabel(ev.actorId, ev.targetId ?? '', actor, target, t);
     }
@@ -4193,8 +4194,9 @@ function HighlightedText({
   const q = (query ?? '').trim().toLowerCase();
   const hasMentions = !!mentions && mentions.length > 0;
 
-  // `www.` links too: openInApp adds the scheme (#348).
-  const linkRe = /(?:https?:\/\/|www\.)[^\s]+/gi;
+  // `www.` links too: openInApp adds the scheme (#348). Our own app-scheme
+  // links (an invite, a profile) open their screen (#565).
+  const linkRe = /(?:https?:\/\/|www\.|zwosocial:\/\/)[^\s]+/gi;
 
   // Mentions first, then search matches, then links, per plain run. Applied
   // inside every formatting run (bold/italic/strike/code…) by renderFormatted.

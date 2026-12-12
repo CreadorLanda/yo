@@ -74,6 +74,18 @@ Rotas, em `/api/bot/v1/chats/:id/moderation`:
 
 Cada acção fica como aviso no grupo (`group:member_muted`, `member_unmuted`, `member_removed`, `member_banned`, `member_unbanned`) e na actividade de bots (`mod.*`). Os admins vêem os bans em `GET /groups/:id/bans` e levantam-nos com `DELETE /groups/:id/bans/:userId`. O `GET /api/bot/v1/chats/:id` passa a devolver também o `title` do grupo e as `scopes` do bot nesse grupo.
 
+#### Links de convite de grupo (#565)
+
+O código tem 16 caracteres aleatórios seguros para URL, nunca o nome do grupo. Um link funciona enquanto não for revogado, não tiver expirado e quem o criou ainda for admin; links desconhecidos, expirados ou revogados respondem todos `404 invite_not_found`. Quem entra fica como membro normal que lê a partir do momento em que entra; a época das chaves avança e fica o aviso `group:joined_via_link:<uid>`. Um utilizador banido recebe `409 member_banned`.
+
+- `POST /groups/:id/invites` (admins): `{expires_in_seconds}` com `3600`, `86400`, `604800` ou `0` (não expira). Devolve `201 {code, group_id, created_by, created_at, expires_at, uses}`.
+- `GET /groups/:id/invites` (admins): `{invites: [...]}`, os links que ainda funcionam.
+- `DELETE /groups/:id/invites/:code` (admins): revoga o link. `204`.
+- `GET /group-invites/:code` (qualquer pessoa com sessão): `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Nunca a lista de membros.
+- `POST /group-invites/:code/join`: `{group_id, joined}`; `joined` é falso para quem já está no grupo.
+
+Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
+
 ### Segurança
 `GET /chats/:id/bots/audit` (admins) devolve a actividade dos bots do grupo; `POST /bots/:id/reactivate` (dono) levanta uma suspensão automática; `POST /bots/:id/forget-me` pede ao bot que apague os dados de quem pede. Um bot suspenso recebe `403 bot_suspended` e `BOTS_DISABLED=true` faz a Bot API responder `503 bots_disabled`. Detalhes e regras para quem desenvolve bots: [Bots: abuso, limites e dados](../security/bots.md).
 

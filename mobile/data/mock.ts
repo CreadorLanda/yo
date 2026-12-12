@@ -268,6 +268,7 @@ export type Message = {
         event:
           | 'created'
           | 'members_added'
+          | 'joined_via_link'
           | 'member_removed'
           | 'role_changed'
           | 'admin_handoff'

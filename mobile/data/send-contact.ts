@@ -12,3 +12,9 @@ export async function sendContactCard(chatId: string, card: ContactCard): Promis
   await sendMessage(chatId, await encryptForChat(chatId, JSON.stringify(card)), 'contact');
   await refreshChats();
 }
+
+/** Sends plain text (an invite link, say) into a chat from outside it. */
+export async function sendTextToChat(chatId: string, text: string): Promise<void> {
+  await sendMessage(chatId, await encryptForChat(chatId, text), 'text');
+  await refreshChats();
+}
