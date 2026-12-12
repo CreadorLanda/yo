@@ -7,7 +7,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text, TextInput } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import { MODE_SEATS, type LiveAudience, type LiveMode, type SeatPolicy } from '@/data/api/lives';
+import { MODE_DEFAULT_SEATS, MODE_SEATS, type LiveAudience, type LiveMode, type SeatPolicy } from '@/data/api/lives';
 import { useChats } from '@/data/chat-store';
 import { t } from '@/i18n';
 
@@ -29,6 +29,7 @@ type Option = { key: LiveAudience; icon: keyof typeof Ionicons.glyphMap; label: 
 const MODES: { key: LiveMode; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'solo', icon: 'person' },
   { key: 'guests', icon: 'people' },
+  { key: 'voice', icon: 'mic' },
 ];
 
 const POLICIES: { key: SeatPolicy; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -60,7 +61,11 @@ export function LiveSetupForm({
   const [picking, setPicking] = useState(false);
   const [mode, setMode] = useState<LiveMode>('solo');
   const [policy, setPolicy] = useState<SeatPolicy>('request');
-  const [seats, setSeats] = useState(MODE_SEATS.guests!);
+  const [seatsByMode, setSeatsByMode] = useState(MODE_DEFAULT_SEATS);
+  const seats = seatsByMode[mode] ?? 0;
+  const hasSeats = mode in MODE_DEFAULT_SEATS;
+  const setSeats = (f: (n: number) => number) =>
+    setSeatsByMode((all) => ({ ...all, [mode]: Math.min(MODE_SEATS[mode] ?? 1, Math.max(1, f(all[mode] ?? 1))) }));
 
   const options: Option[] = [
     ...(hasPlace
@@ -108,7 +113,7 @@ export function LiveSetupForm({
     q.set('audience', audience);
     q.set('mode', mode);
     q.set('seat_policy', policy);
-    if (mode === 'guests') q.set('seats', String(seats));
+    if (hasSeats) q.set('seats', String(seats));
     if (audience === 'selected') q.set('viewers', picked.map((p) => p.id).join(','));
     router.replace(`/live/new?${q.toString()}`);
   };
@@ -235,7 +240,7 @@ export function LiveSetupForm({
               >
                 <Ionicons name={m.icon} size={26} color={on ? CameraColors.live : CameraColors.onStageMuted} />
                 <Text style={styles.optionLabel}>{t(`live.mode_${m.key}`)}</Text>
-                <Text style={styles.optionHint} numberOfLines={3}>
+                <Text style={styles.optionHint} numberOfLines={4}>
                   {t(`live.mode_${m.key}_hint`)}
                 </Text>
               </Pressable>
@@ -306,11 +311,11 @@ export function LiveSetupForm({
             );
           })}
         </View>
-        {mode === 'guests' ? (
+        {hasSeats ? (
           <View style={styles.stepper}>
             <Text style={[styles.optionLabel, { flex: 1 }]}>{t('live.seats_count')}</Text>
             <Pressable
-              onPress={() => setSeats((n) => Math.max(1, n - 1))}
+              onPress={() => setSeats((n) => n - 1)}
               hitSlop={8}
               style={styles.stepBtn}
               accessibilityLabel={t('live.seats_fewer')}
@@ -319,7 +324,7 @@ export function LiveSetupForm({
             </Pressable>
             <Text style={styles.stepValue}>{seats}</Text>
             <Pressable
-              onPress={() => setSeats((n) => Math.min(MODE_SEATS.guests!, n + 1))}
+              onPress={() => setSeats((n) => n + 1)}
               hitSlop={8}
               style={styles.stepBtn}
               accessibilityLabel={t('live.seats_more')}

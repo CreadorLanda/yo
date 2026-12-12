@@ -63,7 +63,19 @@ const (
 	ModeScreen = "screen"
 )
 
-var modeSeats = map[string]int{ModeSolo: 3, ModeGuests: 8}
+var modeSeats = map[string]int{ModeSolo: 3, ModeGuests: 8, ModeVoice: 11}
+
+// modeDefaultSeats is the starting number when the host does not choose;
+// a voice room offers 8 of its 11 by default, the rest are for a big room.
+var modeDefaultSeats = map[string]int{ModeVoice: 8}
+
+// roleFor narrows a publishing role to the microphone in a voice room.
+func roleFor(live Live, r livekit.Role) livekit.Role {
+	if live.Mode == ModeVoice && r.Publish {
+		return r.Audio()
+	}
+	return r
+}
 
 // Seat policies: how a viewer gets on stage.
 const (
@@ -88,6 +100,9 @@ func normalizeMode(in *StartInput) error {
 	}
 	if in.Seats == 0 {
 		in.Seats = most
+		if d, ok := modeDefaultSeats[in.Mode]; ok {
+			in.Seats = d
+		}
 	}
 	if in.Seats < 1 || in.Seats > most {
 		return ErrInvalid
@@ -137,7 +152,7 @@ type Audience interface {
 // only read on connect, so promoting, demoting and removing have to reach the
 // SFU directly.
 type RoomControl interface {
-	SetPublish(ctx context.Context, room, identity string, publish bool) error
+	SetPublish(ctx context.Context, room, identity string, publish, audioOnly bool) error
 	Remove(ctx context.Context, room, identity string) error
 }
 
@@ -245,7 +260,7 @@ func (s *Service) Start(ctx context.Context, in StartInput, host uuid.UUID) (Gra
 	}
 
 	name := s.nameOf(ctx, host)
-	token, _, err := s.signer.Sign(host.String(), name, live.ID.String(), livekit.Broadcaster)
+	token, _, err := s.signer.Sign(host.String(), name, live.ID.String(), roleFor(live, livekit.Broadcaster))
 	if err != nil {
 		// The DB row is only useful while the host has a grant. Compensate the
 		// durable insert so a signer outage cannot publish an orphaned live.
@@ -295,7 +310,7 @@ func (s *Service) Join(ctx context.Context, liveID, userID uuid.UUID) (Grant, er
 	broadcaster := acc.host || acc.cohost
 	role := livekit.Viewer
 	if broadcaster || acc.onStage() {
-		role = livekit.Broadcaster
+		role = roleFor(live, livekit.Broadcaster)
 	}
 
 	token, _, err := s.signer.Sign(userID.String(), s.nameOf(ctx, userID), live.ID.String(), role)

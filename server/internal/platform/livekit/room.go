@@ -38,22 +38,31 @@ func NewRoom(cfg Config) *Room {
 // SetPublish grants or revokes publishing for someone already in the room.
 // Subscribing and the data channel stay as they were: a guest leaving the
 // stage goes back to watching and commenting, not out of the room.
-func (r *Room) SetPublish(ctx context.Context, room, identity string, publish bool) error {
+//
+// audioOnly keeps a voice room's guests to the microphone (#576).
+func (r *Room) SetPublish(ctx context.Context, room, identity string, publish, audioOnly bool) error {
 	ctx, err := r.admin(ctx, room)
 	if err != nil {
 		return err
 	}
+	perm := &lk.ParticipantPermission{
+		CanSubscribe:   true,
+		CanPublish:     publish,
+		CanPublishData: true,
+	}
+	if audioOnly {
+		perm.CanPublishSources = audioSources
+	}
 	_, err = r.client.UpdateParticipant(ctx, &lk.UpdateParticipantRequest{
-		Room:     room,
-		Identity: identity,
-		Permission: &lk.ParticipantPermission{
-			CanSubscribe:   true,
-			CanPublish:     publish,
-			CanPublishData: true,
-		},
+		Room:       room,
+		Identity:   identity,
+		Permission: perm,
 	})
 	return ignoreNotFound(err)
 }
+
+// audioSources is what a voice room may publish.
+var audioSources = []lk.TrackSource{lk.TrackSource_MICROPHONE}
 
 // Remove takes someone out of the room now.
 func (r *Room) Remove(ctx context.Context, room, identity string) error {

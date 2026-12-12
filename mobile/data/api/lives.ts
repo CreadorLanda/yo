@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/data/auth-store';
 import { findRunningLive, isAlreadyLive } from '@/data/live-resume';
 
 import { api } from './client';
@@ -53,7 +54,10 @@ export type LiveMode = 'solo' | 'guests' | 'voice' | 'screen';
 export type SeatPolicy = 'request' | 'free' | 'invite';
 
 /** The most seats each mode allows, as the server enforces it. */
-export const MODE_SEATS: Partial<Record<LiveMode, number>> = { solo: 3, guests: 8 };
+export const MODE_SEATS: Partial<Record<LiveMode, number>> = { solo: 3, guests: 8, voice: 11 };
+
+/** Where the seat count starts on the setup screen. */
+export const MODE_DEFAULT_SEATS: Partial<Record<LiveMode, number>> = { guests: 8, voice: 8 };
 
 /**
  * Who may watch, chosen when going live. `place` is the members of the chat,
@@ -191,7 +195,7 @@ export async function startOrJoinLive(input: StartLiveInput): Promise<LiveGrant>
     return await startLive(input);
   } catch (err) {
     if (!isAlreadyLive(err)) throw err;
-    const running = findRunningLive(await runningLives(), input);
+    const running = findRunningLive(await runningLives(), input, getCurrentUser()?.id);
     if (!running) throw err;
     return joinLive(running.id);
   }

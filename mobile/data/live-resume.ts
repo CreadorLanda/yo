@@ -12,17 +12,22 @@ export function isAlreadyLive(err: unknown): boolean {
 /**
  * The running broadcast in the chat or channel someone tried to start one in.
  *
- * Exactly one place is given, same as `startLive`; a live belongs to exactly
- * one chat or channel, so at most one matches.
+ * At most one place is given, same as `startLive`; a live belongs to at most
+ * one chat or channel, so at most one matches. With no place — a live from
+ * Stories — it is the caller's own: the server allows one per host, and the
+ * usual reason for `already_live` is that the app closed mid-live.
  */
 export function findRunningLive(
   lives: Live[],
   place: { chatId?: string; channelId?: string },
+  me?: string,
 ): Live | undefined {
+  const home = place.chatId !== undefined || place.channelId !== undefined;
   return lives.find(
     (l) =>
       !l.ended_at &&
       ((place.chatId !== undefined && l.chat_id === place.chatId) ||
-        (place.channelId !== undefined && l.channel_id === place.channelId)),
+        (place.channelId !== undefined && l.channel_id === place.channelId) ||
+        (!home && me !== undefined && l.host_id === me && !l.chat_id && !l.channel_id)),
   );
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/livekit/protocol/auth"
 )
 
 // Modes and seats (#575): the defaults, the ceilings, the three seat
@@ -30,7 +31,8 @@ func TestModesAndSeats(t *testing.T) {
 	host := mkUser(t, pool)
 	for _, bad := range []StartInput{
 		{Audience: AudiencePublic, Mode: "battle"},
-		{Audience: AudiencePublic, Mode: ModeVoice}, // not available yet
+		{Audience: AudiencePublic, Mode: ModeScreen}, // not available yet
+		{Audience: AudiencePublic, Mode: ModeVoice, Seats: 12},
 		{Audience: AudiencePublic, Mode: ModeGuests, Seats: 9},
 		{Audience: AudiencePublic, Mode: ModeSolo, Seats: 4},
 		{Audience: AudiencePublic, Mode: ModeGuests, SeatPolicy: "anyone"},
@@ -140,5 +142,78 @@ func TestModesAndSeats(t *testing.T) {
 	}
 	if len(ann.events["live.seat_hearts"]) == 0 {
 		t.Fatal("the room was not told the guest's hearts")
+	}
+}
+
+// publishSources reads which sources a token may publish; empty is all.
+func publishSources(t *testing.T, token string) []string {
+	t.Helper()
+	verifier, err := auth.ParseAPIToken(token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, claims, err := verifier.Verify(testSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return claims.Video.CanPublishSources
+}
+
+// A voice room (#576): 8 seats unless chosen, up to 11, and whoever speaks
+// in it may publish the microphone and nothing else — in the token and in
+// the permission the SFU is given mid-live.
+func TestVoiceRoomIsAudioOnly(t *testing.T) {
+	pool := liveDB(t)
+	ctx := context.Background()
+	room := &fakeRoom{}
+	svc := newSvc(pool, fakeAudience{}, &fakeAnnouncer{}).WithRoom(room)
+
+	host, guest, viewer := mkUser(t, pool), mkUser(t, pool), mkUser(t, pool)
+	g, err := svc.Start(ctx, StartInput{Audience: AudiencePublic, Mode: ModeVoice, SeatPolicy: SeatsFree}, host)
+	if err != nil {
+		t.Fatalf("Start voice: %v", err)
+	}
+	if g.Live.Mode != ModeVoice || g.Live.Seats != 8 {
+		t.Fatalf("voice defaults: %+v", g.Live)
+	}
+	if src := publishSources(t, g.Token); len(src) != 1 || src[0] != "microphone" {
+		t.Fatalf("host may publish %v", src)
+	}
+	id := g.Live.ID
+	for _, u := range []uuid.UUID{guest, viewer} {
+		if _, err := svc.Join(ctx, id, u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := svc.RequestStage(ctx, id, guest); err != nil {
+		t.Fatal(err)
+	}
+	if !room.publish[guest] || !room.audioOnly[guest] {
+		t.Fatalf("guest publish=%v audioOnly=%v", room.publish[guest], room.audioOnly[guest])
+	}
+	rejoin, err := svc.Join(ctx, id, guest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertPublish(t, rejoin.Token, true, "voice guest")
+	if src := publishSources(t, rejoin.Token); len(src) != 1 || src[0] != "microphone" {
+		t.Fatalf("guest may publish %v", src)
+	}
+	w, _ := svc.Join(ctx, id, viewer)
+	assertPublish(t, w.Token, false, "voice listener")
+	_ = svc.End(ctx, id, host)
+
+	// A video live keeps every source.
+	g, err = svc.Start(ctx, StartInput{Audience: AudiencePublic, Mode: ModeGuests}, host)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src := publishSources(t, g.Token); len(src) != 0 {
+		t.Fatalf("a video host is limited to %v", src)
+	}
+	_ = svc.End(ctx, g.Live.ID, host)
+	big, err := svc.Start(ctx, StartInput{Audience: AudiencePublic, Mode: ModeVoice, Seats: 11}, host)
+	if err != nil || big.Live.Seats != 11 {
+		t.Fatalf("11-seat voice room: %+v %v", big.Live, err)
 	}
 }
