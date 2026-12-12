@@ -247,6 +247,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Stories
+- O teclado já não tapa a caixa de comentários de uma story: com os comentários abertos, a folha sobe e a caixa fica logo acima do teclado (#557)
+
 #### Canais
 - As visualizações dos posts de um canal contam: cada pessoa conta uma vez, quando o post fica à vista, e o número muda em tempo real para quem tem o canal aberto. O número de comentários já aparece antes de abrir os comentários e também muda em tempo real, e um comentário novo aparece logo na folha aberta. As respostas a comentários são guardadas e ficam por baixo do comentário a que respondem — antes ficavam só no telemóvel de quem respondeu. Um post publicado já não aparece duas vezes (#553)
 - A foto e a capa de um canal já se mudam depois de o criar: as definições do canal mostram a capa com a foto por cima, como na criação, e tocar em cada uma escolhe outra imagem, que só é enviada ao gravar (#551)
