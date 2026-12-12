@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -68,9 +69,10 @@ func uniqueOthers(author uuid.UUID, in []uuid.UUID, skip map[uuid.UUID]bool) []u
 }
 
 type Service struct {
-	repo  *Repository
-	chats DirectChatOpener
-	push  Notifier
+	repo     *Repository
+	chats    DirectChatOpener
+	push     Notifier
+	activity activityfeed.Recorder
 }
 
 // DirectChatOpener finds or creates the one-to-one chat between two people.

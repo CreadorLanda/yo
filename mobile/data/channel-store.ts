@@ -6,6 +6,7 @@ import {
   createChannelApi,
   createChannelPost as apiCreatePost,
   followChannel as apiFollow,
+  setChannelNotifications as apiSetNotifications,
   getChannel as apiGetChannel,
   listChannels,
   listPostComments as apiListComments,
@@ -129,6 +130,11 @@ const DEFAULT_SETTINGS: ChannelSettings = {
 // to an id the server has never heard of.
 let channels: ManagedChannel[] = [];
 let followed = new Set<string>();
+/**
+ * Whether a followed channel's posts and lives notify you (#547). On by
+ * default when you follow; the server keeps it, per channel.
+ */
+let notify = new Map<string, boolean>();
 let apiBooted = false;
 const listeners = new Set<() => void>();
 
@@ -214,6 +220,9 @@ function mergeDTO(dto: ChannelDTO) {
   } else {
     channels = [mapped, ...channels];
   }
+  if (dto.notifications !== undefined) {
+    notify = new Map(notify).set(dto.id, dto.notifications);
+  }
   if (dto.following) {
     followed = new Set(followed).add(dto.id);
   } else {
@@ -254,6 +263,27 @@ export function toggleFollow(id: string) {
         /* keep optimistic */
       });
   }
+}
+
+export function useChannelNotifications(id: string): boolean {
+  return useSyncExternalStore(subscribe, () => followed.has(id) && notify.get(id) !== false);
+}
+
+export function setChannelNotify(id: string, on: boolean): void {
+  if (!isUUID(id)) return;
+  const was = notify.get(id);
+  notify = new Map(notify).set(id, on);
+  emit();
+  apiSetNotifications(id, on)
+    .then(mergeDTO)
+    .catch(() => {
+      // Back to what the server has: a switch that lies is worse than none.
+      const n = new Map(notify);
+      if (was === undefined) n.delete(id);
+      else n.set(id, was);
+      notify = n;
+      emit();
+    });
 }
 
 export function useIsFollowing(id: string): boolean {

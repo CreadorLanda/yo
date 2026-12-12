@@ -10,6 +10,7 @@ import { canNotifyForChat } from '@/data/chat-lock-policy';
 import { isRevealed } from '@/data/chat-lock';
 import { getCachedChat } from '@/data/chat-store';
 import { recordMention } from '@/data/mention-store';
+import { recordMentionActivity } from '@/data/activity-store';
 import { mentionNotice } from '@/data/mentions';
 import { t } from '@/i18n';
 
@@ -135,6 +136,18 @@ export async function presentMessageNotification(data: MessagePushData): Promise
   let title = sender;
   if (notice === 'mention' || notice === 'mention_in_group') {
     recordMention(data.chat_id, Number(data.message_id ?? 0), data.created_at ?? new Date().toISOString());
+    // A mention in a group is also an entry in the activity tab (#547). Kept
+    // on the device: the server never sees the text.
+    if (notice === 'mention_in_group') {
+      recordMentionActivity({
+        chatId: data.chat_id,
+        messageId: Number(data.message_id ?? 0),
+        senderName: sender,
+        chatTitle: chat?.title ?? '',
+        snippet: body,
+        createdAt: data.created_at ?? new Date().toISOString(),
+      });
+    }
     title = notice === 'mention_in_group'
       ? t('push.mentioned_you_in', { name: sender, chat: chat?.title ?? '' })
       : t('push.mentioned_you', { name: sender });

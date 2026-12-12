@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -30,6 +31,7 @@ var (
 	ErrReactionsOff      = errors.New("reactions_disabled")
 	ErrInvalidGame       = errors.New("invalid_game_payload")
 	ErrInvalidParent     = errors.New("invalid_parent_comment")
+	ErrNotFollowing      = errors.New("not_following")
 	ErrImmutableGame     = errors.New("game_post_immutable")
 	ErrInvalidEmoji      = platformreactions.ErrInvalidEmoji
 	ErrTooManyReactions  = platformreactions.ErrTooMany
@@ -40,6 +42,7 @@ var handleRe = regexp.MustCompile(`^[a-z0-9_]{2,24}$`)
 type Service struct {
 	repo        *Repository
 	broadcaster Broadcaster
+	activity    activityfeed.Recorder
 }
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
@@ -86,6 +89,7 @@ func (s *Service) toChannel(c channelRow) Channel {
 		Members:           c.Members,
 		Following:         c.Following,
 		Role:              role,
+		Notifications:     c.Notify,
 		CreatedAt:         c.CreatedAt,
 	}
 }
@@ -330,11 +334,14 @@ func (s *Service) CreatePost(ctx context.Context, channelID, user uuid.UUID, req
 	for _, p := range posts {
 		if p.ID == id {
 			s.announcePost(ctx, channelID, p)
+			go s.postActivity(context.WithoutCancel(ctx), p)
 			return p, nil
 		}
 	}
 	p := Post{ID: id, ChannelID: channelID, AuthorID: user, Text: text, PostType: ptype, MediaURL: req.MediaURL, GamePayload: req.GamePayload}
 	s.announcePost(ctx, channelID, p)
+	// Off the request: a channel with many followers must not hold up the post.
+	go s.postActivity(context.WithoutCancel(ctx), p)
 	return p, nil
 }
 
@@ -650,6 +657,7 @@ func (s *Service) Comment(ctx context.Context, postID, user uuid.UUID, req Comme
 	if count, err := s.repo.CommentCount(ctx, postID); err == nil {
 		s.announce(ctx, post.ChannelID, "channel.comment.new", CommentEvent{Comment: resp, CommentCount: count})
 	}
+	go s.commentActivity(context.WithoutCancel(ctx), post.ChannelID, resp)
 	return resp, nil
 }
 

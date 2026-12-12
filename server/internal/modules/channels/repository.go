@@ -37,6 +37,8 @@ type channelRow struct {
 	Members           int
 	Following         bool
 	Role              string
+	// Only read by Get: whether the viewer's follow notifies them (#547).
+	Notify *bool
 }
 
 func (r *Repository) Create(
@@ -112,7 +114,8 @@ func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (channelRow,
 		       c.join_mode, c.verified, c.created_at,
 		       (SELECT COUNT(*) FROM channel_members m WHERE m.channel_id = c.id),
 		       EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2),
-		       COALESCE((SELECT m.role FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2), 'none')
+		       COALESCE((SELECT m.role FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2), 'none'),
+		       (SELECT m.notify FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2)
 		FROM channels c WHERE c.id = $1
 	`
 	var c channelRow
@@ -120,7 +123,7 @@ func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (channelRow,
 		&c.ID, &c.OwnerID, &c.Name, &c.Handle, &c.Description, &c.Category,
 		&c.AvatarURL, &c.CoverURL, &c.Visibility, &c.WhoCanPost,
 		&c.CommentsEnabled, &c.AllowAnonComments, &c.ReactionsEnabled,
-		&c.JoinMode, &c.Verified, &c.CreatedAt, &c.Members, &c.Following, &c.Role,
+		&c.JoinMode, &c.Verified, &c.CreatedAt, &c.Members, &c.Following, &c.Role, &c.Notify,
 	)
 	return c, err
 }
@@ -581,4 +584,58 @@ func (r *Repository) DeletePost(ctx context.Context, postID uuid.UUID) error {
 		return pgx.ErrNoRows
 	}
 	return nil
+}
+
+// SetNotify turns a follower's notifications for the channel on or off (#547).
+func (r *Repository) SetNotify(ctx context.Context, channelID, userID uuid.UUID, on bool) (bool, error) {
+	tag, err := r.db.Exec(ctx,
+		`UPDATE channel_members SET notify = $3 WHERE channel_id = $1 AND user_id = $2`, channelID, userID, on)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// NotifiedFollowers is everyone the channel's posts and lives should reach.
+func (r *Repository) NotifiedFollowers(ctx context.Context, channelID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx,
+		`SELECT user_id FROM channel_members WHERE channel_id = $1 AND notify`, channelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// MentionTargets is who a comment on the channel can name: anyone, on a
+// public channel; its members, on a private one.
+func (r *Repository) MentionTargets(ctx context.Context, channelID uuid.UUID, usernames []string) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT u.id FROM users u
+		JOIN channels c ON c.id = $1
+		WHERE lower(u.username) = ANY($2::text[])
+		  AND (c.visibility = 'public'
+		       OR EXISTS (SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = u.id))
+	`, channelID, usernames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }

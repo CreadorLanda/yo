@@ -151,3 +151,18 @@ Conversas diretas e de grupo em que cada participante escolhe, ao entrar, aparec
 Uma mensagem expira `ttl_seconds` (5 min a 24 h, 24 h por defeito) depois de enviada, pelo relógio do servidor. As leituras escondem-na logo e uma limpeza apaga-a a cada minuto; o ficheiro tem o mesmo prazo. Os participantes trazem `id`, `alias_no` e `anonymous`; `user_id`, `username`, `display_name` e `avatar_uri` só aparecem para quem é conhecido. As mensagens trazem `participant_id`, nunca um id de utilizador.
 
 Websocket: `anon.message` (a mensagem), `anon.roster` (recarregar participantes), `anon.invited`, `anon.removed`, `anon.graduated` (`{conversation_id, chat_id}`). O push diz "New anonymous message", sem nome e sem texto.
+
+## Atividade (#547)
+
+O que aconteceu à volta de quem pede e não é uma mensagem de conversa: respostas aos seus comentários e menções em estados e posts de canais, menções em estados, e posts e lives novos nos canais que segue. Cada entrada também chega por push (categoria `stories` ou `channels`) com `data.type = "activity"` e os ids abaixo, para o toque abrir onde aconteceu. As mensagens de conversa continuam só por push. As menções em grupos são encontradas pelo aparelho no texto decifrado e ficam nele: o servidor não as consegue ler.
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `GET` | `/activity?before=&limit=` | Da mais recente, 30 por página (máx. 50); `before` é o último `id` visto. Devolve `{items, unread}`. |
+| `GET` | `/activity/unread` | `{unread}`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Só as entradas de quem pede. `204`. |
+| `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
+
+Uma entrada tem `id`, `kind` (`story_mention`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+
+Websocket: `activity.new` com `{item}`, para quem a recebe.

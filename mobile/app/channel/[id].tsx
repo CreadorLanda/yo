@@ -90,6 +90,8 @@ import {
   setPostReactions,
   toggleFollow,
   useChannel,
+  useChannelNotifications,
+  setChannelNotify,
   useIsFollowing,
   type AddPostInput,
 } from '@/data/channel-store';
@@ -125,10 +127,13 @@ export default function ChannelScreen() {
   const meId = getCurrentUser()?.id;
   const { chats: storeChats } = useChats();
   const myName = profile.name || t('chat.you');
-  const { id, post: focusPostId, search: openSearch } = useLocalSearchParams<{
+  // `comments` with `post` opens that post's comments: a reply or a mention
+  // there, opened from the activity tab or its push (#547).
+  const { id, post: focusPostId, search: openSearch, comments: openComments } = useLocalSearchParams<{
     id: string;
     post?: string;
     search?: string;
+    comments?: string;
   }>();
   const channel = useChannel(id);
   const { colors, isDark, layout, card } = useTheme();
@@ -136,6 +141,12 @@ export default function ChannelScreen() {
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
   const followId = channel?.id ?? id ?? '';
   const isFollowing = useIsFollowing(followId);
+  // Kept by the server, per channel: whether its posts and lives reach you
+  // as activity and push (#547).
+  const notifEnabled = useChannelNotifications(followId);
+  const setNotifEnabled = (on: boolean) => {
+    if (isFollowing) setChannelNotify(followId, on);
+  };
   const publishOk = canPublish(channel);
   const manageOk = canManage(channel);
   const [posts, setPosts] = useState<ChannelPost[]>([]);
@@ -158,7 +169,6 @@ export default function ChannelScreen() {
   const commentInputRef = useRef<TextInputHandle>(null);
   const commentScrollRef = useRef<ScrollView>(null);
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
-  const [notifEnabled, setNotifEnabled] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
@@ -552,6 +562,16 @@ export default function ChannelScreen() {
     }
   };
 
+  const commentsShownFor = useRef<string | null>(null);
+  const openCommentsRef = useRef(openCommentSheet);
+  openCommentsRef.current = openCommentSheet;
+  const hasFocusPost = !!focusPostId && orderedPosts.some((p) => p.id === focusPostId);
+  useEffect(() => {
+    if (openComments !== '1' || !focusPostId || !hasFocusPost || commentsShownFor.current === focusPostId) return;
+    commentsShownFor.current = focusPostId;
+    openCommentsRef.current(focusPostId);
+  }, [openComments, focusPostId, hasFocusPost]);
+
   const closeCommentSheet = () => {
     setCommentEditing(null);
     setCommentPostId(null);
@@ -571,7 +591,6 @@ export default function ChannelScreen() {
   const handleUnfollow = () => {
     if (!followId) return;
     if (isFollowing) toggleFollow(followId);
-    setNotifEnabled(false);
     setShowMoreMenu(false);
   };
 
@@ -1718,6 +1737,21 @@ export default function ChannelScreen() {
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowMoreMenu(false)} />
           <View style={[styles.moreMenu, { borderColor: colors.border }]}>
             <SheetGlass color={colors.surface} />
+            {isFollowing ? (
+              <Pressable
+                onPress={() => {
+                  setNotifEnabled(!notifEnabled);
+                  setShowMoreMenu(false);
+                }}
+                style={[styles.moreItem, { borderBottomColor: colors.divider }]}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: notifEnabled }}
+              >
+                <Text style={[styles.moreItemText, { color: colors.text }]}>
+                  {notifEnabled ? t('channel.notif_turn_off') : t('channel.notif_turn_on')}
+                </Text>
+              </Pressable>
+            ) : null}
             {isFollowing ? (
               <Pressable
                 onPress={handleUnfollow}
