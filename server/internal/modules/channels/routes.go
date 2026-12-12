@@ -39,6 +39,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	p.GET("/:postId/comments", c.GetComments)
 	p.POST("/:postId/comments", c.PostComment)
 	cr := rg.Group("/channel-comments")
+	cr.PATCH("/:commentId", c.PatchComment)
 	cr.POST("/:commentId/react", c.PostCommentReact)
 	cr.DELETE("/:commentId/react", c.DeleteCommentReact)
 }

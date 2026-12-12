@@ -637,6 +637,8 @@ export type ChannelComment = {
   authorName?: string;
   /** For mentioning the author (#374); absent when anonymous. */
   authorUsername?: string;
+  /** When the author last edited it (#555). */
+  editedAt?: string;
   pending?: boolean;
   likes?: number;
   liked?: boolean;

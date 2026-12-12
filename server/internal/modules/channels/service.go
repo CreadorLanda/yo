@@ -653,6 +653,37 @@ func (s *Service) Comment(ctx context.Context, postID, user uuid.UUID, req Comme
 	return resp, nil
 }
 
+// EditComment lets the author change a named comment's text and tells the
+// followers (#555). Anonymous comments have no author on record, so nobody
+// can edit them — the same reason nobody can tell who wrote them.
+func (s *Service) EditComment(ctx context.Context, commentID, user uuid.UUID, req EditCommentRequest) (CommentEdit, error) {
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		return CommentEdit{}, ErrInvalidName
+	}
+	postID, author, err := s.repo.CommentAuthor(ctx, commentID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return CommentEdit{}, ErrNotFound
+		}
+		return CommentEdit{}, fmt.Errorf("comment author: %w", err)
+	}
+	if author == nil || *author != user {
+		return CommentEdit{}, ErrForbidden
+	}
+	post, err := s.repo.GetPost(ctx, postID)
+	if err != nil {
+		return CommentEdit{}, fmt.Errorf("comment post: %w", err)
+	}
+	at, err := s.repo.EditComment(ctx, commentID, text)
+	if err != nil {
+		return CommentEdit{}, fmt.Errorf("edit comment: %w", err)
+	}
+	edit := CommentEdit{ID: commentID, PostID: postID, Text: text, EditedAt: at}
+	s.announce(ctx, post.ChannelID, "channel.comment.edited", edit)
+	return edit, nil
+}
+
 func (s *Service) ListComments(ctx context.Context, postID, user uuid.UUID) ([]Comment, error) {
 	post, err := s.repo.GetPost(ctx, postID)
 	if err != nil {
