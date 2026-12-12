@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
@@ -30,6 +30,8 @@ const MODES: { key: LiveMode; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'solo', icon: 'person' },
   { key: 'guests', icon: 'people' },
   { key: 'voice', icon: 'mic' },
+  // Screen capture is Android-only for now; iOS needs a broadcast extension.
+  ...(Platform.OS === 'android' ? [{ key: 'screen' as const, icon: 'phone-portrait' as const }] : []),
 ];
 
 const POLICIES: { key: SeatPolicy; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -240,7 +242,7 @@ export function LiveSetupForm({
               >
                 <Ionicons name={m.icon} size={26} color={on ? CameraColors.live : CameraColors.onStageMuted} />
                 <Text style={styles.optionLabel}>{t(`live.mode_${m.key}`)}</Text>
-                <Text style={styles.optionHint} numberOfLines={4}>
+                <Text style={styles.optionHint} numberOfLines={3}>
                   {t(`live.mode_${m.key}_hint`)}
                 </Text>
               </Pressable>
@@ -377,9 +379,10 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   optionOn: { borderColor: CameraColors.live, backgroundColor: 'rgba(254,44,85,0.08)' },
-  modes: { flexDirection: 'row', gap: Spacing.sm, marginTop: -Spacing.sm },
+  modes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: -Spacing.sm },
   mode: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: '45%',
     gap: 4,
     padding: Spacing.md,
     borderRadius: Radii.lg,

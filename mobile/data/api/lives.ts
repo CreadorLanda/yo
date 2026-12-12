@@ -54,10 +54,10 @@ export type LiveMode = 'solo' | 'guests' | 'voice' | 'screen';
 export type SeatPolicy = 'request' | 'free' | 'invite';
 
 /** The most seats each mode allows, as the server enforces it. */
-export const MODE_SEATS: Partial<Record<LiveMode, number>> = { solo: 3, guests: 8, voice: 11 };
+export const MODE_SEATS: Partial<Record<LiveMode, number>> = { solo: 3, guests: 8, voice: 11, screen: 3 };
 
 /** Where the seat count starts on the setup screen. */
-export const MODE_DEFAULT_SEATS: Partial<Record<LiveMode, number>> = { guests: 8, voice: 8 };
+export const MODE_DEFAULT_SEATS: Partial<Record<LiveMode, number>> = { guests: 8, voice: 8, screen: 3 };
 
 /**
  * Who may watch, chosen when going live. `place` is the members of the chat,
