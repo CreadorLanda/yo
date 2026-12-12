@@ -47,6 +47,8 @@ export interface ChannelPostDTO {
   post_type: string;
   media_url?: string;
   views: number;
+  /** Comments plus replies (#553). */
+  comment_count?: number;
   created_at: string;
   my_emoji?: string;
   my_emojis?: string[];
@@ -141,6 +143,17 @@ export function addPostComment(postId: string, text: string, anonymous?: boolean
   });
 }
 
+/** The posts that scrolled into view; each person counts once (#553). */
+export function markPostsViewed(channelId: string, postIds: readonly string[]) {
+  return api.post<void>(`/api/channels/${channelId}/views`, { post_ids: postIds });
+}
+
+/** Realtime `channel.post.views`. */
+export type PostViewsDTO = { post_id: string; views: number }[];
+
+/** Realtime `channel.comment.new`. */
+export type CommentEventDTO = { comment: ChannelCommentDTO; comment_count: number };
+
 export function setCommentReactions(commentId: string, emojis: readonly string[]) {
   return api.post<void>(`/api/channel-comments/${commentId}/react`, { reactions: emojis });
 }
@@ -167,6 +180,7 @@ export function mapPostDTO(p: ChannelPostDTO): ChannelPost {
     timestamp: relative(p.created_at),
     createdAt: p.created_at,
     views: p.views,
+    commentCount: p.comment_count,
     reactions,
     myReaction: (p.my_emojis ?? (p.my_emoji ? [p.my_emoji] : []))[0] || null,
     myReactions: p.my_emojis ?? (p.my_emoji ? [p.my_emoji] : []),

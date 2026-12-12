@@ -223,7 +223,8 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 		limit = 30
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload
+		SELECT p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload,
+		       (SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = p.id)
 		FROM channel_posts p
 		WHERE p.channel_id = $1
 		ORDER BY p.created_at DESC, p.id DESC
@@ -239,7 +240,7 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 		var media *string
 		var ptype string
 		var payload []byte
-		if err := rows.Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload); err != nil {
+		if err := rows.Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &p.CommentCount); err != nil {
 			return nil, err
 		}
 		p.PostType = PostType(ptype)
@@ -264,9 +265,10 @@ func (r *Repository) GetPost(ctx context.Context, postID uuid.UUID) (Post, error
 	var ptype string
 	var payload []byte
 	err := r.db.QueryRow(ctx, `
-		SELECT id, channel_id, author_id, text, post_type, media_url, views, created_at, game_payload
+		SELECT id, channel_id, author_id, text, post_type, media_url, views, created_at, game_payload,
+		       (SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = channel_posts.id)
 		FROM channel_posts WHERE id = $1
-	`, postID).Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload)
+	`, postID).Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &p.CommentCount)
 	if err != nil {
 		return p, err
 	}
@@ -285,9 +287,48 @@ func payloadOrNil(payload json.RawMessage) any {
 	return payload
 }
 
-func (r *Repository) IncViews(ctx context.Context, postID uuid.UUID) error {
-	_, err := r.db.Exec(ctx, `UPDATE channel_posts SET views = views + 1 WHERE id = $1`, postID)
-	return err
+// MarkViewed records that user saw each post of channelID in postIDs, once
+// per person (#553). Only posts seen for the first time move their counter;
+// the new counts of those come back, and nothing else does — ids from
+// another channel or already seen are skipped silently.
+func (r *Repository) MarkViewed(ctx context.Context, channelID, userID uuid.UUID, postIDs []uuid.UUID) ([]PostViews, error) {
+	// As text: pgx has no encode plan for []uuid.UUID.
+	ids := make([]string, len(postIDs))
+	for i, id := range postIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.Query(ctx, `
+		WITH fresh AS (
+			INSERT INTO channel_post_views (post_id, user_id)
+			SELECT p.id, $2 FROM channel_posts p
+			WHERE p.channel_id = $1 AND p.id = ANY($3::uuid[])
+			ON CONFLICT DO NOTHING
+			RETURNING post_id
+		)
+		UPDATE channel_posts p SET views = p.views + 1
+		FROM fresh WHERE p.id = fresh.post_id
+		RETURNING p.id, p.views
+	`, channelID, userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PostViews
+	for rows.Next() {
+		var v PostViews
+		if err := rows.Scan(&v.PostID, &v.Views); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// CommentCount is how many comments, replies included, a post has.
+func (r *Repository) CommentCount(ctx context.Context, postID uuid.UUID) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM channel_comments WHERE post_id = $1`, postID).Scan(&n)
+	return n, err
 }
 
 func (r *Repository) SetReaction(ctx context.Context, postID, userID uuid.UUID, emoji string) error {

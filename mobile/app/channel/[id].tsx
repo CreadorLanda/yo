@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import {
   Dimensions,
   FlatList,
+  type ViewToken,
   Modal,
   Platform,
   Pressable,
@@ -38,7 +39,10 @@ import {
   setChannelMemberRole,
   setCommentReactions,
   type ChannelPostDTO,
+  type CommentEventDTO,
+  type PostViewsDTO,
 } from '@/data/api/channels';
+import { countComments } from '@/data/channel-comments';
 import { MemberSheet } from '@/components/mentions/member-sheet';
 import { MentionPopover } from '@/components/mentions/mention-popover';
 import { MentionText } from '@/components/mentions/mention-text';
@@ -70,12 +74,15 @@ import {
 import {
   addChannelPost,
   addCommentToPost,
+  applyCommentEvent,
+  applyPostViews,
   canManage,
   canPublish,
   comparePostsNewestFirst,
   loadPostComments,
   mergeChannelPost,
   publishChannelPost,
+  recordPostViews,
   refreshChannel,
   setPostReactions,
   toggleFollow,
@@ -106,9 +113,6 @@ const ACTION_BAR_HEIGHT = 44;
 
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
-
-const countComments = (list: ChannelComment[]) =>
-  list.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
 
 export default function ChannelScreen() {
   // The signed-in user, not the bundled fixture. CURRENT_USER is a made-up
@@ -193,8 +197,14 @@ export default function ChannelScreen() {
     // channel so posts made while it was down appear (#544).
     return keepRealtime(
       (event) => {
-        if (event.type !== 'channel.post.new' || event.chat_id !== id || !event.payload) return;
-        mergeChannelPost(id, event.payload as ChannelPostDTO);
+        if (event.chat_id !== id || !event.payload) return;
+        if (event.type === 'channel.post.new') {
+          mergeChannelPost(id, event.payload as ChannelPostDTO);
+        } else if (event.type === 'channel.post.views') {
+          applyPostViews(id, event.payload as PostViewsDTO);
+        } else if (event.type === 'channel.comment.new') {
+          applyCommentEvent(id, event.payload as CommentEventDTO);
+        }
       },
       () => {
         refreshChannel(id).catch(() => {});
@@ -445,9 +455,23 @@ export default function ChannelScreen() {
     didLandRef.current = false;
   }, [id, focusPostId]);
   const commentCount = useMemo(
-    () => posts.reduce((sum, p) => sum + countComments(p.comments ?? []), 0),
+    () => posts.reduce((sum, p) => sum + (p.commentCount ?? countComments(p.comments ?? [])), 0),
     [posts],
   );
+  // A post counts as seen once most of it has been on screen for a moment —
+  // not when it merely flicks past (#553). Stable refs: FlatList rejects a
+  // viewability callback that changes between renders.
+  const viewChannelRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    viewChannelRef.current = channel?.id;
+  }, [channel?.id]);
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 600 }).current;
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken<ChannelPost>[] }) => {
+      const seen = viewableItems.filter((v) => v.isViewable && v.item).map((v) => v.item.id);
+      if (seen.length && viewChannelRef.current) recordPostViews(viewChannelRef.current, seen);
+    },
+  ).current;
   const ruleDefaults = [
     t('channel.rules_item_1'),
     t('channel.rules_item_2'),
@@ -564,41 +588,12 @@ export default function ChannelScreen() {
       return;
     }
     const replyTo = commentReplyTo;
-    // Nested replies stay local-only for now; top-level posts hit the API.
+    // Replies are saved like comments, under their parent (#553). The store
+    // updates the post, and the screen follows it.
+    addCommentToPost(channel.id, commentPostId, text, commentAnonymous, myName, replyTo?.id);
     if (replyTo) {
-      const comment: ChannelComment = {
-        id: `c${Date.now()}`,
-        text,
-        timestamp: t('channel.just_now'),
-        anonymous: commentAnonymous,
-        authorName: commentAnonymous ? undefined : myName,
-        pending: true,
-        likes: 0,
-      };
-      updatePost(commentPostId, (post) => {
-        const list = post.comments ?? [];
-        return {
-          ...post,
-          comments: list.map((c) =>
-            c.id === replyTo.id ? { ...c, replies: [...(c.replies ?? []), comment] } : c,
-          ),
-        };
-      });
       setExpandedComments((prev) => new Set(prev).add(replyTo.id));
     } else {
-      const comment = addCommentToPost(
-        channel.id,
-        commentPostId,
-        text,
-        commentAnonymous,
-        myName,
-      );
-      if (comment) {
-        updatePost(commentPostId, (post) => ({
-          ...post,
-          comments: [...(post.comments ?? []), comment],
-        }));
-      }
       setTimeout(() => commentScrollRef.current?.scrollToEnd({ animated: true }), 120);
     }
     setCommentDraft('');
@@ -887,6 +882,8 @@ export default function ChannelScreen() {
         onScrollToIndexFailed={() => {
           listRef.current?.scrollToEnd({ animated: false });
         }}
+        viewabilityConfig={viewabilityConfig}
+        onViewableItemsChanged={onViewableItemsChanged}
         renderItem={({ item }) => (
           <Post
             post={item}
@@ -1866,7 +1863,7 @@ function Post({
   const { colors, card, layout } = useTheme();
   const mentions = useContext(MentionContext);
   const reactions = post.reactions ?? [];
-  const commentCount = post.comments?.length ?? 0;
+  const commentCount = post.commentCount ?? countComments(post.comments ?? []);
   const kind = post.type ?? (post.mediaUri ? 'image' : 'text');
   const mediaUri = post.mediaUri ? mediaFileURL(post.mediaUri) : undefined;
   // What is actually on air for this channel, if anything. Subscribed rather

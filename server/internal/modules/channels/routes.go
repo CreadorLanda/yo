@@ -12,6 +12,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.POST("/:id/follow", c.PostFollow)
 	g.DELETE("/:id/follow", c.DeleteFollow)
 	g.GET("/:id/posts", c.GetPosts)
+	g.POST("/:id/views", c.PostViews)
 
 	// Membership. Readable by anyone who can see the channel; changes are
 	// restricted to owners and admins inside the service.

@@ -248,6 +248,25 @@ func (c *Controller) PostComment(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, cm)
 }
 
+// PostViews records the posts that scrolled into view (#553).
+func (c *Controller) PostViews(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req ViewsRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if err := c.svc.MarkViewed(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req.PostIDs); err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
 func (c *Controller) GetHandleAvailable(ctx *gin.Context) {
 	ok, err := c.svc.CheckHandle(ctx.Request.Context(), ctx.Query("handle"))
 	if err != nil {
