@@ -39,7 +39,7 @@ docker run -d -e BOT_TOKEN=zsb_… -v tasks-data:/data zwosocial-reminders tasks
 
 Each bot has its own account, token and data volume.
 
-To run all three on one host, put `docker-compose.yml` next to `reminders.env`, `moderation.env` and `tasks.env` (mode `600`, each with `BOT_TOKEN`, and optionally `API_URL`, `DEFAULT_TZ` and `DEFAULT_LANG`) and run `docker compose up -d`. Production runs them this way from `/opt/yo-bots`.
+To run all three on one host, put `docker-compose.yml` next to `reminders.env`, `moderation.env` and `tasks.env` (mode `600`, each with `BOT_TOKEN`, `API_URL=http://127.0.0.1:8080` on the API's host, and optionally `DEFAULT_TZ` and `DEFAULT_LANG`) and run `docker compose up -d`. Production runs them this way from `/opt/yo-bots`.
 
 ## Reminders and Scheduler
 
