@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Contactos
+- Partilhar o contacto de qualquer pessoa: na info da conversa, *Enviar contacto numa conversa* manda o cartão dela para outra conversa (cifrado), e *Partilhar link do perfil* manda o link para fora (WhatsApp, copiar, imagem...). Tocar num cartão de contacto abre o perfil da pessoa, com o botão *Mensagem* que abre a conversa com ela. Bots ficam de fora (#563)
+
 #### Stories
 - Pincel de desfocar no desenho das stories: no *Desenhar*, o botão de desfocar faz o pincel desfocar a foto onde se pinta em vez de desenhar uma cor — para esconder uma cara, um nome ou um número. O desfoque é escrito na foto antes de a enviar, por isso o que fica por baixo nunca sai do telemóvel. Só em fotos (#559)
 

@@ -34,6 +34,7 @@ export function ForwardPicker({
   onClose,
   onPick,
   onPickStory,
+  title,
 }: {
   /** How many items are being forwarded. Zero keeps the sheet closed. */
   count: number;
@@ -43,6 +44,8 @@ export function ForwardPicker({
   onPick: (chatId: string) => void;
   /** Absent when the content cannot become a story. */
   onPickStory?: () => void;
+  /** Heading; "Forward" when absent. */
+  title?: string;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -88,7 +91,7 @@ export function ForwardPicker({
             <View style={[styles.header, { borderBottomColor: colors.border }]}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.title, { color: colors.text }]}>
-                  {t('chat.forward_title')}
+                  {title ?? t('chat.forward_title')}
                 </Text>
                 {count > 1 ? (
                   <Text style={[styles.hint, { color: colors.textSecondary, marginTop: 2 }]}>

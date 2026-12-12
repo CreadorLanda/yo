@@ -23,6 +23,7 @@ import { searchUsers, type PublicUser } from '@/data/api/users';
 import { getCurrentUser } from '@/data/auth-store';
 import { displayChatName } from '@/data/chat-identity';
 import { useChats } from '@/data/chat-store';
+import { contactCard } from '@/data/contact-card';
 import { formatCoords, LIVE_DURATIONS, type LatLng } from '@/data/location-share';
 import { type MessageAttachment } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
@@ -422,7 +423,7 @@ function ContactSheet({
           <Pressable
             key={c.id}
             onPress={() =>
-              onSend({ kind: 'contact', name: c.name, detail: c.username, avatarUri: c.avatarUri })
+              onSend(contactCard({ name: c.name, username: c.username, avatarUri: c.avatarUri }))
             }
             style={({ pressed }) => [styles.listRow, pressed && { backgroundColor: colors.surfaceMuted }]}
           >
