@@ -11,6 +11,7 @@
     "tasks": "bun src/tasks/main.ts"
   },
   "dependencies": {
+    "@zwosocial/bot": "^0.1.0",
     "tweetnacl": "^1.0.3"
   },
   "devDependencies": {
