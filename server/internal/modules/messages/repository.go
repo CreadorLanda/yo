@@ -195,6 +195,10 @@ const chatSelectBase = `
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
 		      AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
+		      -- A member added without history must not see, even as a
+		      -- preview, what was said before they arrived. The list and
+		      -- the thread have to agree on where it starts.
+		      AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		    ORDER BY m.id DESC
 		    LIMIT 1
 		) lm ON TRUE
@@ -204,6 +208,7 @@ const chatSelectBase = `
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
 		      AND m.sender_id <> $1
+		      AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		      AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
 		      AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
 		) uc ON TRUE
@@ -1261,6 +1266,7 @@ func (r *Repository) UnreadCount(ctx context.Context, chatID, userID uuid.UUID) 
 		WHERE m.chat_id = $1
 		  AND m.deleted_at IS NULL
 		  AND m.sender_id <> $2
+		  AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		  AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
 	`
 	var n int
