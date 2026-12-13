@@ -141,7 +141,9 @@ func apsPayload(job PushJob) map[string]any {
 	return aps
 }
 
-func (s *FCMSender) sendOne(ctx context.Context, job PushJob, token string) error {
+// fcmRequest is the exact request sent for one token. Shared with the size
+// check in [fitPushJob], so what is measured is what goes out.
+func fcmRequest(job PushJob, token string) fcmMessageRequest {
 	data := map[string]string{}
 	for k, v := range job.Data {
 		data[k] = v
@@ -170,7 +172,7 @@ func (s *FCMSender) sendOne(ctx context.Context, job PushJob, token string) erro
 	if job.Body != "" {
 		notif = &fcmNotification{Title: job.Title, Body: job.Body}
 	}
-	reqBody := fcmMessageRequest{
+	return fcmMessageRequest{
 		Message: fcmMessage{
 			Token:        token,
 			Notification: notif,
@@ -186,6 +188,10 @@ func (s *FCMSender) sendOne(ctx context.Context, job PushJob, token string) erro
 			},
 		},
 	}
+}
+
+func (s *FCMSender) sendOne(ctx context.Context, job PushJob, token string) error {
+	reqBody := fcmRequest(job, token)
 	raw, err := json.Marshal(reqBody)
 	if err != nil {
 		return err

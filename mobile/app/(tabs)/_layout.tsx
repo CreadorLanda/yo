@@ -15,6 +15,7 @@ import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { isLiquidLayout, withAlpha } from '@/data/theme-model';
+import { refreshActivity, useActivity } from '@/data/activity-store';
 import { useProfile } from '@/data/profile-store';
 import { refreshMissedCalls, useUnreadMissedCalls } from '@/data/call-missed-store';
 import { useCurrentUser } from '@/data/auth-store';
@@ -34,11 +35,16 @@ export default function TabLayout() {
   useEffect(() => {
     if (!user?.id) return;
     void refreshMissedCalls(user.id);
+    // The activity tab's badge has to be right before anyone opens it (#547).
+    void refreshActivity();
     const unsubscribeFromCallEnded = subscribeToCallEnded(() => {
       void refreshMissedCalls(user.id);
     });
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void refreshMissedCalls(user.id);
+      if (state === 'active') {
+        void refreshMissedCalls(user.id);
+        void refreshActivity();
+      }
     });
     return () => {
       sub.remove();
@@ -227,8 +233,31 @@ export default function TabLayout() {
             tabBarIcon: ({ color }: { color: string }) => <AppIcon slot="discover" size={20} color={color} />,
           }}
         />
+        <MaterialTopTabs.Screen
+          name="activity"
+          options={{
+            title: t('tabs.activity'),
+            tabBarIcon: ({ color }: { color: string }) => <ActivityTabIcon color={color} />,
+          }}
+        />
       </MaterialTopTabs>
     </SafeAreaView>
+  );
+}
+
+/** The activity tab's bell, with how many entries are unread (#547). */
+function ActivityTabIcon({ color }: { color: string }) {
+  const { colors } = useTheme();
+  const { unread } = useActivity();
+  return (
+    <View>
+      <AppIcon slot="activity" size={20} color={color} />
+      {unread > 0 ? (
+        <View style={[styles.missedBadge, { backgroundColor: colors.danger, borderColor: colors.surface }]}>
+          <Text style={[styles.missedBadgeText, { color: colors.onPrimary }]}>{unread > 9 ? '9+' : unread}</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
 

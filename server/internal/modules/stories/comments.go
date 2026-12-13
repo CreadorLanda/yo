@@ -224,6 +224,9 @@ func (s *Service) AddComment(ctx context.Context, storyID, author uuid.UUID, par
 		return StoryComment{}, ErrAnonNotAllowed
 	}
 
+	// The comment answered, before it is folded into its thread: that is who
+	// gets told about the reply (#547).
+	replyTo := parent
 	if parent != nil {
 		top, err := s.repo.topLevelParent(ctx, storyID, *parent)
 		if err != nil {
@@ -239,6 +242,8 @@ func (s *Service) AddComment(ctx context.Context, storyID, author uuid.UUID, par
 	if err != nil {
 		return StoryComment{}, err
 	}
+	// Off the request: telling people must not slow down or fail the comment.
+	go s.commentActivity(context.WithoutCancel(ctx), story, author, replyTo, id, body, anon)
 
 	all, err := s.repo.listComments(ctx, storyID, author)
 	if err != nil {

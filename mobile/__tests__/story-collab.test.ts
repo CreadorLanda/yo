@@ -71,3 +71,20 @@ test('a story added to a collaborative one sends only what the server accepts', 
   expect(own.collab_id).toBeUndefined();
   expect(own.only_share_with).toEqual(['u1']);
 });
+
+test('music goes with a story whether or not it is added to a collaborative one', () => {
+  const input = {
+    kind: 'text' as const,
+    caption: 'olá',
+    visibility: 'contacts' as const,
+    music: { uri: 'file:///faixa.mp3', name: 'faixa.mp3', mimeType: 'audio/mpeg', title: 'Faixa', startMs: 1500 },
+  };
+  for (const collabId of ['c1', undefined]) {
+    const req = storyRequest({ ...input, collabId }, undefined, '/api/media/m1/file');
+    expect(req.music_url).toBe('/api/media/m1/file');
+    expect(req.music_title).toBe('Faixa');
+    expect(req.music_start_ms).toBe(1500);
+  }
+  // No upload, no track: the title is not sent on its own.
+  expect(storyRequest(input).music_title).toBeUndefined();
+});

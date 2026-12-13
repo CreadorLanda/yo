@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -28,6 +31,7 @@ var (
 	ErrReactionsOff      = errors.New("reactions_disabled")
 	ErrInvalidGame       = errors.New("invalid_game_payload")
 	ErrInvalidParent     = errors.New("invalid_parent_comment")
+	ErrNotFollowing      = errors.New("not_following")
 	ErrImmutableGame     = errors.New("game_post_immutable")
 	ErrInvalidEmoji      = platformreactions.ErrInvalidEmoji
 	ErrTooManyReactions  = platformreactions.ErrTooMany
@@ -38,6 +42,7 @@ var handleRe = regexp.MustCompile(`^[a-z0-9_]{2,24}$`)
 type Service struct {
 	repo        *Repository
 	broadcaster Broadcaster
+	activity    activityfeed.Recorder
 }
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
@@ -84,6 +89,7 @@ func (s *Service) toChannel(c channelRow) Channel {
 		Members:           c.Members,
 		Following:         c.Following,
 		Role:              role,
+		Notifications:     c.Notify,
 		CreatedAt:         c.CreatedAt,
 	}
 }
@@ -328,15 +334,23 @@ func (s *Service) CreatePost(ctx context.Context, channelID, user uuid.UUID, req
 	for _, p := range posts {
 		if p.ID == id {
 			s.announcePost(ctx, channelID, p)
+			go s.postActivity(context.WithoutCancel(ctx), p)
 			return p, nil
 		}
 	}
 	p := Post{ID: id, ChannelID: channelID, AuthorID: user, Text: text, PostType: ptype, MediaURL: req.MediaURL, GamePayload: req.GamePayload}
 	s.announcePost(ctx, channelID, p)
+	// Off the request: a channel with many followers must not hold up the post.
+	go s.postActivity(context.WithoutCancel(ctx), p)
 	return p, nil
 }
 
 func (s *Service) announcePost(ctx context.Context, channelID uuid.UUID, post Post) {
+	s.announce(ctx, channelID, "channel.post.new", post)
+}
+
+// announce sends a realtime event to everyone following channelID.
+func (s *Service) announce(ctx context.Context, channelID uuid.UUID, typ string, payload any) {
 	if s.broadcaster == nil {
 		return
 	}
@@ -344,19 +358,133 @@ func (s *Service) announcePost(ctx context.Context, channelID uuid.UUID, post Po
 	if err != nil || len(users) == 0 {
 		return
 	}
-	s.broadcaster.PublishJSON(users, "channel.post.new", channelID.String(), post)
+	s.broadcaster.PublishJSON(users, typ, channelID.String(), payload)
 }
 
+// maxViewsPerCall bounds one report; a screen never shows more posts.
+const maxViewsPerCall = 50
+
+// MarkViewed counts user's view of the posts that scrolled into view, once
+// per person, and tells followers the new counts (#553).
+func (s *Service) MarkViewed(ctx context.Context, channelID, user uuid.UUID, postIDs []uuid.UUID) error {
+	if len(postIDs) == 0 {
+		return nil
+	}
+	if len(postIDs) > maxViewsPerCall {
+		postIDs = postIDs[:maxViewsPerCall]
+	}
+	if _, err := s.Get(ctx, channelID, user); err != nil {
+		return err
+	}
+	counts, err := s.repo.MarkViewed(ctx, channelID, user, postIDs)
+	if err != nil {
+		return fmt.Errorf("mark viewed: %w", err)
+	}
+	if len(counts) > 0 {
+		s.announce(ctx, channelID, "channel.post.views", counts)
+	}
+	return nil
+}
+
+// gameID is the game new clients emit: Verdade ou mentira (two truths and a
+// lie). legacyGameID is the previous game, Truth or Dare: builds already on the
+// stores still start and join it in channels, so the server keeps accepting its
+// original event shape (validateLegacyGamePayload) until those builds are gone.
+// The current client never emits it and ignores those events on replay.
+const (
+	gameID           = "two-truths"
+	legacyGameID     = "truth-or-dare"
+	gameStatementMax = 140
+	gameMaxRounds    = 5
+)
+
 // validateGamePayload keeps channel events append-only and attributable. The
-// client still replays the stream, but it cannot submit another user's turn
-// or an arbitrary JSON object as a game event.
+// client still replays the stream, but it cannot submit another user's move
+// or an arbitrary JSON object as a game event. The commitment/reveal pair is
+// only shape-checked here: the server never learns the lie, and every client
+// verifies the reveal against the commitment itself.
 func validateGamePayload(raw json.RawMessage, user uuid.UUID) error {
 	if len(raw) == 0 || !json.Valid(raw) {
 		return ErrInvalidGame
 	}
 	var p struct {
-		Kind      string   `json:"kind"`
-		Game      string   `json:"game"`
+		Kind       string   `json:"kind"`
+		Game       string   `json:"game"`
+		Action     string   `json:"action"`
+		Seed       string   `json:"seed"`
+		MaxRounds  int      `json:"maxRounds"`
+		PlayerID   string   `json:"playerId"`
+		PlayerIDs  []string `json:"playerIds"`
+		Round      int      `json:"round"`
+		Statements []string `json:"statements"`
+		Commit     string   `json:"commit"`
+		Index      *int     `json:"index"`
+		LieIndex   *int     `json:"lieIndex"`
+		Nonce      string   `json:"nonce"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil || p.Kind != "game" {
+		return ErrInvalidGame
+	}
+	if p.Game == legacyGameID {
+		return validateLegacyGamePayload(raw, user)
+	}
+	if p.Game != gameID {
+		return ErrInvalidGame
+	}
+	if p.Action == "start" {
+		if p.Seed == "" || len(p.Seed) > 128 || p.MaxRounds < 1 || p.MaxRounds > gameMaxRounds || p.PlayerID != user.String() {
+			return ErrInvalidGame
+		}
+		if len(p.PlayerIDs) > 12 {
+			return ErrInvalidGame
+		}
+		for _, id := range p.PlayerIDs {
+			if _, err := uuid.Parse(id); err != nil {
+				return ErrInvalidGame
+			}
+		}
+		return nil
+	}
+	// Every other move, "end" included, is attributed to the sender: nobody
+	// else in the channel can end the game or play for someone.
+	if p.PlayerID == "" || p.PlayerID != user.String() {
+		return ErrInvalidGame
+	}
+	validRound := p.Round >= 1 && p.Round <= gameMaxRounds
+	switch p.Action {
+	case "join", "end":
+		return nil
+	case "next", "skip":
+		if validRound {
+			return nil
+		}
+	case "vote":
+		if validRound && p.Index != nil && *p.Index >= 0 && *p.Index < 3 {
+			return nil
+		}
+	case "statements":
+		if !validRound || len(p.Statements) != 3 || !validCommit(p.Commit) {
+			return ErrInvalidGame
+		}
+		for _, st := range p.Statements {
+			if n := len([]rune(strings.TrimSpace(st))); n < 1 || n > gameStatementMax {
+				return ErrInvalidGame
+			}
+		}
+		return nil
+	case "reveal":
+		if validRound && p.LieIndex != nil && *p.LieIndex >= 0 && *p.LieIndex < 3 &&
+			len(p.Nonce) >= 1 && len(p.Nonce) <= 128 {
+			return nil
+		}
+	}
+	return ErrInvalidGame
+}
+
+// validateLegacyGamePayload is the Truth or Dare validation, unchanged, for
+// installed builds that have not updated yet.
+func validateLegacyGamePayload(raw json.RawMessage, user uuid.UUID) error {
+	var p struct {
 		Action    string   `json:"action"`
 		Seed      string   `json:"seed"`
 		MaxRounds int      `json:"maxRounds"`
@@ -365,11 +493,11 @@ func validateGamePayload(raw json.RawMessage, user uuid.UUID) error {
 		Choice    string   `json:"choice"`
 		Text      string   `json:"text"`
 	}
-	if err := json.Unmarshal(raw, &p); err != nil || p.Kind != "game" || p.Game != "truth-or-dare" {
+	if err := json.Unmarshal(raw, &p); err != nil {
 		return ErrInvalidGame
 	}
 	if p.Action == "start" {
-		if p.Seed == "" || len(p.Seed) > 128 || p.MaxRounds < 1 || p.MaxRounds > 5 || p.PlayerID != user.String() {
+		if p.Seed == "" || len(p.Seed) > 128 || p.MaxRounds < 1 || p.MaxRounds > gameMaxRounds || p.PlayerID != user.String() {
 			return ErrInvalidGame
 		}
 		if len(p.PlayerIDs) > 12 {
@@ -401,6 +529,20 @@ func validateGamePayload(raw json.RawMessage, user uuid.UUID) error {
 		}
 	}
 	return ErrInvalidGame
+}
+
+// validCommit accepts a lowercase hex digest of 256 bits (the client commits
+// with SHA-512 truncated to 256 bits).
+func validCommit(c string) bool {
+	if len(c) != 64 {
+		return false
+	}
+	for _, r := range c {
+		if !(r >= '0' && r <= '9') && !(r >= 'a' && r <= 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 func (s *Service) ListPosts(ctx context.Context, channelID, user uuid.UUID) ([]Post, error) {
@@ -500,7 +642,54 @@ func (s *Service) Comment(ctx context.Context, postID, user uuid.UUID, req Comme
 	if err != nil {
 		return Comment{}, err
 	}
-	return Comment{ID: id, PostID: postID, ParentID: req.ParentID, AuthorID: author, Text: text, Anonymous: req.Anonymous}, nil
+	resp := Comment{ID: id, PostID: postID, ParentID: req.ParentID, AuthorID: author, Text: text, Anonymous: req.Anonymous}
+	// A named comment is rendered with its author right away; previously the
+	// created response had an empty author_name, so apps showed it as
+	// Anonymous until reloading. Same `anonymous` flag the row was stored
+	// with; anonymous comments stay nameless. (#466)
+	if author != nil && !req.Anonymous {
+		if name, err := s.repo.UserDisplayName(ctx, *author); err == nil {
+			resp.AuthorName = name
+		}
+	}
+	resp.CreatedAt = time.Now().UTC()
+	// Everyone with the channel open sees it land and the count move (#553).
+	if count, err := s.repo.CommentCount(ctx, postID); err == nil {
+		s.announce(ctx, post.ChannelID, "channel.comment.new", CommentEvent{Comment: resp, CommentCount: count})
+	}
+	go s.commentActivity(context.WithoutCancel(ctx), post.ChannelID, resp)
+	return resp, nil
+}
+
+// EditComment lets the author change a named comment's text and tells the
+// followers (#555). Anonymous comments have no author on record, so nobody
+// can edit them — the same reason nobody can tell who wrote them.
+func (s *Service) EditComment(ctx context.Context, commentID, user uuid.UUID, req EditCommentRequest) (CommentEdit, error) {
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		return CommentEdit{}, ErrInvalidName
+	}
+	postID, author, err := s.repo.CommentAuthor(ctx, commentID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return CommentEdit{}, ErrNotFound
+		}
+		return CommentEdit{}, fmt.Errorf("comment author: %w", err)
+	}
+	if author == nil || *author != user {
+		return CommentEdit{}, ErrForbidden
+	}
+	post, err := s.repo.GetPost(ctx, postID)
+	if err != nil {
+		return CommentEdit{}, fmt.Errorf("comment post: %w", err)
+	}
+	at, err := s.repo.EditComment(ctx, commentID, text)
+	if err != nil {
+		return CommentEdit{}, fmt.Errorf("edit comment: %w", err)
+	}
+	edit := CommentEdit{ID: commentID, PostID: postID, Text: text, EditedAt: at}
+	s.announce(ctx, post.ChannelID, "channel.comment.edited", edit)
+	return edit, nil
 }
 
 func (s *Service) ListComments(ctx context.Context, postID, user uuid.UUID) ([]Comment, error) {

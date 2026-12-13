@@ -5,6 +5,7 @@ import { resetChatStore } from './chat-store';
 import { resetIncomingCall } from './incoming-call';
 import { resetBlocks } from './block-store';
 import { resetCloseFriends } from './close-friends-store';
+import { resetActivity } from './activity-store';
 import { resetLives } from './live-store';
 import { resetMentionStore } from './mention-store';
 import { resetNoContact } from './no-contact';
@@ -20,6 +21,7 @@ import { clearMediaCache } from './media-cache';
 import { resetStickerStore } from './sticker-store';
 import { resetPostStore } from './post-store';
 import { resetCollabStore } from './collab-store';
+import { resetStoryDrafts } from './story-drafts';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
 
@@ -55,6 +57,7 @@ export async function resetAllStores(): Promise<void> {
     ['close friends', resetCloseFriends],
     ['chats', resetChatStore],
     ['mentions', resetMentionStore],
+    ['activity', resetActivity],
     ['threads', resetThreads],
     ['chat prefs', resetChatPrefsCache],
     ['locks', relockAll],
@@ -64,6 +67,7 @@ export async function resetAllStores(): Promise<void> {
     ['stickers', resetStickerStore],
     ['stories', resetStoryStore],
     ['story-collabs', resetCollabStore],
+    ['story drafts', resetStoryDrafts],
     ['posts', resetPostStore],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],

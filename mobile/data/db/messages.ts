@@ -203,6 +203,18 @@ export async function deleteCachedMessage(messageId: string): Promise<void> {
   await db.execute(`DELETE FROM messages WHERE id = ?`, [messageId]);
 }
 
+/**
+ * Write the deadlines a read just started. Without it a cached copy has no
+ * clock, and the message comes back from disk after it was meant to go.
+ */
+export async function setCachedExpiry(deadlines: { serverId: number; expiresAt: string }[]): Promise<void> {
+  if (deadlines.length === 0) return;
+  const db = await getDB();
+  for (const d of deadlines) {
+    await db.execute(`UPDATE messages SET expires_at = ? WHERE server_id = ?`, [d.expiresAt, d.serverId]);
+  }
+}
+
 /** Drop messages the server no longer returns. */
 export async function removeCachedMessages(serverIds: number[]): Promise<void> {
   if (serverIds.length === 0) return;

@@ -1,3 +1,4 @@
+import { getCurrentUser } from '@/data/auth-store';
 import { findRunningLive, isAlreadyLive } from '@/data/live-resume';
 
 import { api } from './client';
@@ -39,7 +40,24 @@ export type Live = {
   joint?: boolean;
   comments_enabled?: boolean;
   hearts?: number;
+  /** What kind of live (#575): decides the layout. Older servers send none. */
+  mode?: LiveMode;
+  /** Seats besides the hosts. */
+  seats?: number;
+  seat_policy?: SeatPolicy;
 };
+
+/** solo: host with a few guests in a grid. guests: host plus a column of seats. */
+export type LiveMode = 'solo' | 'guests' | 'voice' | 'screen';
+
+/** How a viewer gets a seat: + asks, + takes it, or only the hosts call people up. */
+export type SeatPolicy = 'request' | 'free' | 'invite';
+
+/** The most seats each mode allows, as the server enforces it. */
+export const MODE_SEATS: Partial<Record<LiveMode, number>> = { solo: 3, guests: 8, voice: 11, screen: 3 };
+
+/** Where the seat count starts on the setup screen. */
+export const MODE_DEFAULT_SEATS: Partial<Record<LiveMode, number>> = { guests: 8, voice: 8, screen: 3 };
 
 /**
  * Who may watch, chosen when going live. `place` is the members of the chat,
@@ -59,6 +77,10 @@ export type LiveMember = {
   cohost_answer?: 'pending' | 'accepted' | 'declined';
   moderator: boolean;
   stage?: StageState;
+  /** The seat held while on stage, 1-based. */
+  seat?: number;
+  /** Hearts sent to this person while on a seat. */
+  hearts?: number;
 };
 
 export type LiveComment = {
@@ -110,6 +132,9 @@ export type StartLiveInput = {
   audience?: LiveAudience;
   /** The guest list, for a `selected` audience. */
   viewerIds?: string[];
+  mode?: LiveMode;
+  seats?: number;
+  seatPolicy?: SeatPolicy;
 };
 
 /** Start broadcasting: from a chat, group or channel, or from Stories with neither. */
@@ -120,6 +145,9 @@ export function startLive(input: StartLiveInput) {
     title: input.title ?? '',
     audience: input.audience,
     viewer_ids: input.viewerIds,
+    mode: input.mode,
+    seats: input.seats,
+    seat_policy: input.seatPolicy,
   });
 }
 
@@ -167,7 +195,7 @@ export async function startOrJoinLive(input: StartLiveInput): Promise<LiveGrant>
     return await startLive(input);
   } catch (err) {
     if (!isAlreadyLive(err)) throw err;
-    const running = findRunningLive(await runningLives(), input);
+    const running = findRunningLive(await runningLives(), input, getCurrentUser()?.id);
     if (!running) throw err;
     return joinLive(running.id);
   }
@@ -189,9 +217,15 @@ export const inviteToLive = (id: string, userIds: string[]) =>
 export const setLiveComments = (id: string, enabled: boolean) =>
   api.patch<void>(`/api/lives/${id}/settings`, { comments_enabled: enabled });
 
-/** Hearts are counted in batches; the animation travels the data channel. */
-export const sendLiveHearts = (id: string, n: number) =>
-  api.post<void>(`/api/lives/${id}/hearts`, { n });
+export const setSeatPolicy = (id: string, policy: SeatPolicy) =>
+  api.patch<void>(`/api/lives/${id}/settings`, { seat_policy: policy });
+
+/**
+ * Hearts are counted in batches; the animation travels the data channel.
+ * `to` sends them to a guest on a seat.
+ */
+export const sendLiveHearts = (id: string, n: number, to?: string) =>
+  api.post<void>(`/api/lives/${id}/hearts`, { n, to });
 
 export const liveComments = (id: string) => api.get<LiveComment[]>(`/api/lives/${id}/comments`);
 export const postLiveComment = (id: string, body: string) =>

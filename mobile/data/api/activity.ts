@@ -1,0 +1,43 @@
+import { api } from './client';
+
+/** Kinds the server records (#547). */
+export type ServerActivityKind =
+  | 'story_mention'
+  | 'story_comment_reply'
+  | 'story_comment_mention'
+  | 'channel_comment_reply'
+  | 'channel_comment_mention'
+  | 'channel_post'
+  | 'channel_live';
+
+export type ActivityActorDTO = { id: string; name: string; username: string; avatar_url: string };
+
+export type ActivityItemDTO = {
+  id: number;
+  kind: ServerActivityKind;
+  created_at: string;
+  read: boolean;
+  /** null when anonymous, or when the channel itself did it. */
+  actor: ActivityActorDTO | null;
+  story_id?: string;
+  story_comment_id?: number;
+  channel_id?: string;
+  channel_title?: string;
+  channel_avatar?: string;
+  post_id?: string;
+  channel_comment_id?: string;
+  live_id?: string;
+  preview: string;
+};
+
+export function listActivity(before = 0, limit = 30) {
+  return api.get<{ items: ActivityItemDTO[]; unread: number }>(`/api/activity?before=${before}&limit=${limit}`);
+}
+
+export function activityUnread() {
+  return api.get<{ unread: number }>('/api/activity/unread');
+}
+
+export function markActivityRead(body: { ids?: number[]; all?: boolean }) {
+  return api.post<void>('/api/activity/read', body);
+}

@@ -1,4 +1,4 @@
--- 0072_story_collabs.down.sql
+-- 0082_story_collabs.down.sql
 -- Contributions are real stories: they go with the collab (ON DELETE CASCADE).
 DELETE FROM stories WHERE collab_id IS NOT NULL;
 ALTER TABLE stories DROP CONSTRAINT IF EXISTS stories_collab_audience;

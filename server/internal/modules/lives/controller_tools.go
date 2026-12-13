@@ -53,6 +53,8 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": ErrInvalid.Error()})
 	case errors.Is(err, ErrNothingPending):
 		ctx.JSON(http.StatusConflict, gin.H{"error": ErrNothingPending.Error()})
+	case errors.Is(err, ErrSeatsFull):
+		ctx.JSON(http.StatusConflict, gin.H{"error": ErrSeatsFull.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal"})
 	}
@@ -145,36 +147,46 @@ func (c *Controller) PostInvite(ctx *gin.Context) {
 	reply(ctx, nil, c.svc.Invite(ctx.Request.Context(), p[0], middleware.UserIDFrom(ctx), req.UserIDs))
 }
 
-// PatchSettings — PATCH /lives/:id/settings {"comments_enabled": bool}
+// PatchSettings — PATCH /lives/:id/settings
+// {"comments_enabled"?: bool, "seat_policy"?: "request"|"free"|"invite"}
 func (c *Controller) PatchSettings(ctx *gin.Context) {
 	p, ok := ids(ctx, "id")
 	if !ok {
 		return
 	}
 	var req struct {
-		CommentsEnabled *bool `json:"comments_enabled"`
+		CommentsEnabled *bool   `json:"comments_enabled"`
+		SeatPolicy      *string `json:"seat_policy"`
 	}
-	if err := ctx.ShouldBindJSON(&req); err != nil || req.CommentsEnabled == nil {
+	if err := ctx.ShouldBindJSON(&req); err != nil || (req.CommentsEnabled == nil && req.SeatPolicy == nil) {
 		writeErr(ctx, ErrInvalid)
 		return
 	}
-	reply(ctx, nil, c.svc.SetComments(ctx.Request.Context(), p[0], middleware.UserIDFrom(ctx), *req.CommentsEnabled))
+	rc, me := ctx.Request.Context(), middleware.UserIDFrom(ctx)
+	if req.SeatPolicy != nil {
+		if err := c.svc.SetSeatPolicy(rc, p[0], me, *req.SeatPolicy); err != nil || req.CommentsEnabled == nil {
+			reply(ctx, nil, err)
+			return
+		}
+	}
+	reply(ctx, nil, c.svc.SetComments(rc, p[0], me, *req.CommentsEnabled))
 }
 
-// PostHearts — POST /lives/:id/hearts {"n": 1..50}
+// PostHearts — POST /lives/:id/hearts {"n": 1..50, "to"?: guest id}
 func (c *Controller) PostHearts(ctx *gin.Context) {
 	p, ok := ids(ctx, "id")
 	if !ok {
 		return
 	}
 	var req struct {
-		N int `json:"n"`
+		N  int        `json:"n"`
+		To *uuid.UUID `json:"to"`
 	}
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		writeErr(ctx, ErrInvalid)
 		return
 	}
-	reply(ctx, nil, c.svc.Hearts(ctx.Request.Context(), p[0], middleware.UserIDFrom(ctx), req.N))
+	reply(ctx, nil, c.svc.Hearts(ctx.Request.Context(), p[0], middleware.UserIDFrom(ctx), req.N, req.To))
 }
 
 // GetComments — GET /lives/:id/comments

@@ -50,6 +50,16 @@ type Role struct {
 	Subscribe bool
 	// Data allows the side channel — reactions, chat, "the host ended it".
 	Data bool
+	// AudioOnly limits publishing to the microphone: a voice room (#576),
+	// where a camera or a shared screen is refused by the SFU, not only
+	// hidden by the app.
+	AudioOnly bool
+}
+
+// Audio is the same role, allowed to publish sound only.
+func (r Role) Audio() Role {
+	r.AudioOnly = true
+	return r
 }
 
 // Broadcaster publishes and hears the others.
@@ -71,17 +81,21 @@ func (s *Signer) URL() string   { return s.cfg.URL }
 // Never grants room administration. A participant who could create rooms or
 // evict others would be an admin of every room they join.
 func (s *Signer) Sign(identity, name, room string, role Role) (string, time.Time, error) {
+	grant := &auth.VideoGrant{
+		Room:           room,
+		RoomJoin:       true,
+		CanPublish:     &role.Publish,
+		CanSubscribe:   &role.Subscribe,
+		CanPublishData: &role.Data,
+	}
+	if role.AudioOnly {
+		grant.SetCanPublishSources(audioSources)
+	}
 	at := auth.NewAccessToken(s.cfg.APIKey, s.cfg.APISecret).
 		SetIdentity(identity).
 		SetName(name).
 		SetValidFor(TTL).
-		SetVideoGrant(&auth.VideoGrant{
-			Room:           room,
-			RoomJoin:       true,
-			CanPublish:     &role.Publish,
-			CanSubscribe:   &role.Subscribe,
-			CanPublishData: &role.Data,
-		})
+		SetVideoGrant(grant)
 	token, err := at.ToJWT()
 	if err != nil {
 		return "", time.Time{}, err

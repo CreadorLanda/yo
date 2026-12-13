@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   AudioSession,
   isTrackReference,
@@ -7,6 +7,8 @@ import {
   registerGlobals,
   useDataChannel,
   useLocalParticipant,
+  useParticipants,
+  useSpeakingParticipants,
   useTracks,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/react-native';
@@ -21,6 +23,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -34,6 +37,9 @@ import {
   type FloatingHeart,
 } from '@/components/live/live-overlay';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
+import { ScreenStage } from '@/components/live/screen-stage';
+import { VoiceRoom } from '@/components/live/voice-room';
+import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -47,11 +53,15 @@ import {
   liveDetails,
   liveStats,
   postLiveComment,
+  removeFromStage,
   requestStage,
   respondLive,
   sendLiveHearts,
   startOrJoinLive,
   type LiveAudience,
+  type LiveMember,
+  type LiveMode,
+  type SeatPolicy,
   type LiveComment,
   type LiveGrant,
   type LiveStats,
@@ -82,16 +92,20 @@ registerGlobals();
  * Reached two ways:
  *   /live/new?chat=<id> | ?channel=<id> | (neither, from Stories)
  *             &audience=…&viewers=a,b&title=…   start one (see /live/setup)
+ *             &mode=…&seat_policy=…&seats=…
  *   /live/<liveId>                              watch or rejoin one
  */
 export default function LiveScreen() {
-  const { id, chat, channel, title, audience, viewers } = useLocalSearchParams<{
+  const { id, chat, channel, title, audience, viewers, mode, seat_policy: seatPolicy, seats } = useLocalSearchParams<{
     id: string;
     chat?: string;
     channel?: string;
     title?: string;
     audience?: string;
     viewers?: string;
+    mode?: string;
+    seat_policy?: string;
+    seats?: string;
   }>();
 
   const [grant, setGrant] = useState<LiveGrant | null>(null);
@@ -110,9 +124,11 @@ export default function LiveScreen() {
     mediaPermission.current = { camera: !!hasCamera, microphone: !!hasMicrophone };
   }, [hasCamera, hasMicrophone]);
 
-  const requestHostMedia = useCallback(async () => {
-    const camera =
-      mediaPermission.current.camera || (await requestCamera().catch(() => false));
+  // A voice room (#576) never asks for the camera.
+  const requestHostMedia = useCallback(async (voice: boolean) => {
+    const camera = voice
+      ? false
+      : mediaPermission.current.camera || (await requestCamera().catch(() => false));
     const microphone =
       mediaPermission.current.microphone || (await requestMicrophone().catch(() => false));
     mediaPermission.current = { camera, microphone };
@@ -133,7 +149,7 @@ export default function LiveScreen() {
         let media = { camera: true, microphone: true };
         // Ask before creating a new broadcast. A denied permission must not
         // leave an orphaned server-side live while the prompt is on screen.
-        if (id === 'new') media = await requestHostMedia();
+        if (id === 'new') media = await requestHostMedia(mode === 'voice');
         if (cancelled) return;
 
         const g =
@@ -144,12 +160,15 @@ export default function LiveScreen() {
                 title,
                 audience: audience as LiveAudience | undefined,
                 viewerIds: viewers ? viewers.split(',').filter(Boolean) : undefined,
+                mode: mode as LiveMode | undefined,
+                seatPolicy: seatPolicy as SeatPolicy | undefined,
+                seats: seats ? Number(seats) || undefined : undefined,
               })
             : await joinLive(id!);
 
         // A host returning to an existing room needs the same media state;
         // viewers never receive either permission prompt.
-        if (g.host && id !== 'new') media = await requestHostMedia();
+        if (g.host && id !== 'new') media = await requestHostMedia(g.live.mode === 'voice');
 
         const details = await liveDetails(g.live.id).catch(() => null);
         if (cancelled) {
@@ -185,7 +204,7 @@ export default function LiveScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, chat, channel, title, audience, viewers, requestHostMedia]);
+  }, [id, chat, channel, title, audience, viewers, mode, seatPolicy, seats, requestHostMedia]);
 
   useEffect(() => () => closeRoom(), []);
 
@@ -282,7 +301,7 @@ function Stage({
   const me = getCurrentUser()?.id;
   const live = grant.live;
   const liveId = live.id;
-  const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
+  const { localParticipant, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled } = useLocalParticipant();
 
   // The count is the server's, counted from rows.
   const viewers = useLiveViewers(liveId, live.viewers);
@@ -301,16 +320,74 @@ function Stage({
   });
   const tiles = tracks.filter((tr) => tr.participant.permissions?.canPublish);
 
+  // ── seats (#575) ──
+  // In the guests mode the hosts fill the screen and everyone else on stage
+  // sits in a numbered seat down the side, so the layout does not shuffle.
+  const guestsMode = live.mode === 'guests';
+  const hostIds = new Set([live.host_id, ...room.members.filter((m) => m.cohost).map((m) => m.user_id)]);
+  const mainTiles = guestsMode ? tiles.filter((tr) => hostIds.has(tr.participant.identity)) : tiles;
+  const seated = room.members.filter((m) => m.stage === 'on' && m.seat);
+
+  // ── screen (#577) ──
+  // The host's shared screen fills the stage; guests keep the seat column.
+  const screenMode = live.mode === 'screen';
+  const screenTracks = useTracks([{ source: Track.Source.ScreenShare, withPlaceholder: false }], {
+    onlySubscribed: false,
+  });
+  const hostScreen = screenTracks.find((tr) => hostIds.has(tr.participant.identity));
+  const hostCamera = tracks.find((tr) => tr.participant.identity === live.host_id);
+  const toggleScreen = () => {
+    void localParticipant
+      .setScreenShareEnabled(!isScreenShareEnabled)
+      .catch(() => appAlert(t('live.screen_failed_title'), t('live.screen_failed_body')));
+  };
+  // Stopping a screen track ends the capture but leaves the native projection
+  // service (and its "ongoing" notification) up until the track is released,
+  // which LiveKit never does. Release it once sharing stops or the live closes;
+  // on unmount, a beat later so the room has unpublished it first.
+  const screenTrack = useRef<{ release?: () => void } | null>(null);
+  useEffect(() => {
+    if (isScreenShareEnabled) {
+      const mst = localParticipant.getTrackPublication(Track.Source.ScreenShare)?.track?.mediaStreamTrack;
+      screenTrack.current = (mst as { release?: () => void } | undefined) ?? null;
+    } else {
+      screenTrack.current?.release?.();
+      screenTrack.current = null;
+    }
+  }, [isScreenShareEnabled, localParticipant]);
+  useEffect(
+    () => () => {
+      const mst = screenTrack.current;
+      if (mst) setTimeout(() => mst.release?.(), 1000);
+    },
+    [],
+  );
+  const canTakeSeat = !isHost && !meMember?.cohost && !room.myStage && room.seatPolicy !== 'invite';
+
+  // ── voice room (#576) ──
+  const voiceMode = live.mode === 'voice';
+  const participants = useParticipants();
+  const speaking = useSpeakingParticipants();
+  const speakingIds = new Set(speaking.map((p) => p.identity));
+  const micOn = new Set(participants.filter((p) => p.isMicrophoneEnabled).map((p) => p.identity));
+  const voiceHosts = [
+    { user_id: live.host_id, name: live.host_name },
+    ...room.members.filter((m) => m.cohost).map((m) => ({ user_id: m.user_id, name: m.name })),
+  ];
+
+
   // ── hearts ──
   const [hearts, setHearts] = useState<FloatingHeart[]>([]);
   const heartSeq = useRef(0);
   const pendingHearts = useRef(0);
+  const pendingSeatHearts = useRef<Record<string, number>>({});
   const floatHeart = useCallback(() => {
     const h = { id: ++heartSeq.current, drift: (Math.random() - 0.5) * 50 };
     setHearts((prev) => [...prev.slice(-24), h]);
   }, []);
   const { send } = useDataChannel('hearts', floatHeart);
   const heart = () => {
+    if (isHost) return; // the host cannot like their own live (#508)
     floatHeart();
     pendingHearts.current += 1;
     void send(new Uint8Array([1]), { reliable: false }).catch(() => {});
@@ -318,6 +395,10 @@ function Stage({
   // The count goes to the server in batches; the animation already travelled.
   useEffect(() => {
     const flush = setInterval(() => {
+      for (const [to, count] of Object.entries(pendingSeatHearts.current)) {
+        delete pendingSeatHearts.current[to];
+        void sendLiveHearts(liveId, Math.min(50, count), to).catch(() => {});
+      }
       const n = Math.min(50, pendingHearts.current);
       if (!n) return;
       pendingHearts.current -= n;
@@ -362,9 +443,42 @@ function Stage({
       patchRoom({ myStage: undefined });
       void leaveStage(liveId).catch(() => {});
     } else {
+      // With free seats the server puts you straight on and says so.
       patchRoom({ myStage: 'requested' });
-      void requestStage(liveId).catch(() => patchRoom({ myStage: undefined }));
+      void requestStage(liveId).catch((err) => {
+        patchRoom({ myStage: undefined });
+        if (err instanceof ApiError && err.code === 'seats_full') appAlert(t('live.seats_full'), '');
+      });
     }
+  };
+
+  const heartTo = (guest: LiveMember) => {
+    floatHeart();
+    pendingSeatHearts.current[guest.user_id] = (pendingSeatHearts.current[guest.user_id] ?? 0) + 1;
+    void send(new Uint8Array([1]), { reliable: false }).catch(() => {});
+  };
+
+  const seatMenu = (guest: LiveMember) => {
+    const mine = guest.user_id === me;
+    appAlert(guest.name || t('call.someone'), '', [
+      ...(mine ? [{ text: t('live.leave_stage'), onPress: toggleHand }] : []),
+      ...(!mine && !isHost ? [{ text: t('live.send_heart'), onPress: () => heartTo(guest) }] : []),
+      ...(moderator && !mine
+        ? [
+            {
+              text: t('live.remove_from_stage'),
+              style: 'destructive' as const,
+              onPress: () => void removeFromStage(liveId, guest.user_id).catch(() => {}),
+            },
+          ]
+        : []),
+      { text: t('common.cancel'), style: 'cancel' as const },
+    ]);
+  };
+
+  const emptySeat = () => {
+    if (canTakeSeat) toggleHand();
+    else if (moderator) setTools(true);
   };
 
   const answerStage = (accept: boolean) => {
@@ -487,6 +601,16 @@ function Stage({
   const [tools, setTools] = useState(false);
   const requests = room.members.filter((m) => m.stage === 'requested').length;
 
+  const over = !!summary || room.ended;
+  // Whoever speaks in a voice room keeps doing so with the screen off: the
+  // same foreground service a call uses. Listeners have no microphone to
+  // keep, and that service type needs one; they play while the app is open.
+  useEffect(() => {
+    if (!voiceMode || !publisher || over) return;
+    startCallKeepAlive({ video: false, title: t('live.voice_ongoing_title'), body: live.title || live.host_name });
+    return () => stopCallKeepAlive();
+  }, [voiceMode, publisher, over, live.title, live.host_name]);
+
   if (summary) return <Summary stats={summary} title={live.title || hosts} />;
 
   if (room.ended && !isHost && !moderator) {
@@ -509,12 +633,29 @@ function Stage({
 
       {/* The video, edge to edge. Double tap sends a heart. */}
       <Pressable style={StyleSheet.absoluteFill} onPress={tapStage}>
-        <Tiles tiles={tiles} hostName={live.host_name} isHost={isHost} />
+        {voiceMode ? (
+          <View style={styles.voiceBackdrop} />
+        ) : screenMode ? (
+          <ScreenStage
+            screen={hostScreen}
+            camera={hostCamera}
+            hostName={live.host_name}
+            isHost={isHost}
+            sharing={isScreenShareEnabled}
+            onShare={toggleScreen}
+          />
+        ) : (
+          <Tiles tiles={mainTiles} hostName={live.host_name} isHost={isHost} />
+        )}
       </Pressable>
 
       {/* Scrims so white text reads over any picture. */}
-      <View style={[styles.scrim, styles.scrimTop]} pointerEvents="none" />
-      <View style={[styles.scrim, styles.scrimBottom]} pointerEvents="none" />
+      {voiceMode ? null : (
+        <>
+          <View style={[styles.scrim, styles.scrimTop]} pointerEvents="none" />
+          <View style={[styles.scrim, styles.scrimBottom]} pointerEvents="none" />
+        </>
+      )}
 
       <SafeAreaView style={styles.chrome} edges={['top', 'bottom']} pointerEvents="box-none">
         <View style={styles.topBar}>
@@ -556,6 +697,14 @@ function Stage({
               <Text style={styles.smallPillText}>{formatDuration(elapsed)}</Text>
             </View>
           ) : null}
+          {isHost && isScreenShareEnabled ? (
+            <Pressable onPress={toggleScreen} style={[styles.smallPill, { backgroundColor: LIVE_RED }]} accessibilityRole="button">
+              <Ionicons name="phone-portrait" size={12} color="#FFF" />
+              <Text style={styles.smallPillText} numberOfLines={1}>
+                {t('live.screen_sharing_pill')}
+              </Text>
+            </Pressable>
+          ) : null}
           {notice ? (
             <View style={styles.smallPill}>
               <Ionicons name="warning-outline" size={12} color="#FBBF24" />
@@ -581,7 +730,37 @@ function Stage({
           </View>
         ) : null}
 
-        <View style={{ flex: 1 }} pointerEvents="none" />
+        {voiceMode ? (
+          <VoiceRoom
+            hosts={voiceHosts}
+            seats={live.seats ?? 0}
+            seated={seated}
+            speaking={speakingIds}
+            micOn={micOn}
+            open={canTakeSeat || moderator}
+            onEmpty={emptySeat}
+            onSeat={seatMenu}
+          />
+        ) : guestsMode || screenMode ? (
+          <View style={styles.seatArea} pointerEvents="box-none">
+            <ScrollView style={styles.seatColumn} contentContainerStyle={styles.seatList} showsVerticalScrollIndicator={false}>
+              {Array.from({ length: live.seats ?? 0 }, (_, i) => i + 1).map((n) => {
+                const guest = seated.find((m) => m.seat === n);
+                return (
+                  <Seat
+                    key={n}
+                    guest={guest}
+                    track={guest ? tracks.find((tr) => tr.participant.identity === guest.user_id) : undefined}
+                    open={!guest && (canTakeSeat || moderator)}
+                    onPress={() => (guest ? seatMenu(guest) : emptySeat())}
+                  />
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : (
+          <View style={{ flex: 1 }} pointerEvents="none" />
+        )}
 
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.lower}>
@@ -604,6 +783,7 @@ function Stage({
                         .catch(() => appAlert(t('live.mic_failed'), t('call.camera_permission')));
                     }}
                   />
+                  {voiceMode ? null : (
                   <RailBtn
                     icon={isCameraEnabled ? 'videocam' : 'videocam-off'}
                     label={t('call.camera')}
@@ -618,9 +798,10 @@ function Stage({
                         .catch(() => appAlert(t('call.camera_failed_title'), t('call.camera_failed_body')));
                     }}
                   />
+                  )}
                 </>
               ) : null}
-              {!isHost ? (
+              {!isHost && (room.myStage === 'requested' || onStage || canTakeSeat) ? (
                 <RailBtn
                   icon={onStage ? 'exit-outline' : room.myStage === 'requested' ? 'hand-left' : 'hand-left-outline'}
                   label={
@@ -628,7 +809,9 @@ function Stage({
                       ? t('live.leave_stage')
                       : room.myStage === 'requested'
                         ? t('live.cancel_request')
-                        : t('live.ask_to_speak')
+                        : room.seatPolicy === 'free'
+                          ? t('live.take_seat')
+                          : t('live.ask_to_speak')
                   }
                   active={room.myStage === 'requested'}
                   onPress={toggleHand}
@@ -652,9 +835,11 @@ function Stage({
             />
             <View>
               <HeartLayer hearts={hearts} onDone={(hid) => setHearts((prev) => prev.filter((h) => h.id !== hid))} />
-              <Pressable onPress={heart} style={styles.heartBtn} accessibilityRole="button" accessibilityLabel="♥">
-                <Ionicons name="heart" size={24} color="#FFF" />
-              </Pressable>
+              {isHost ? null : ( // host cannot like own live; heart button hidden (#508)
+                <Pressable onPress={heart} style={styles.heartBtn} accessibilityRole="button" accessibilityLabel="♥">
+                  <Ionicons name="heart" size={24} color="#FFF" />
+                </Pressable>
+              )}
             </View>
           </View>
         </KeyboardAvoidingView>
@@ -668,6 +853,7 @@ function Stage({
           isHost={isHost}
           members={room.members}
           commentsEnabled={room.commentsEnabled}
+          seatPolicy={room.seatPolicy}
         />
       ) : null}
     </View>
@@ -725,6 +911,60 @@ function Tiles({
         );
       })}
     </View>
+  );
+}
+
+/**
+ * One seat of the guests mode: the guest's camera or initial, their hearts
+ * and whether their microphone is off. An empty seat shows + to whoever can
+ * take it or call someone to it.
+ */
+function Seat({
+  guest,
+  track,
+  open,
+  onPress,
+}: {
+  guest?: LiveMember;
+  track?: TrackReferenceOrPlaceholder;
+  open: boolean;
+  onPress: () => void;
+}) {
+  if (!guest) {
+    return (
+      <Pressable
+        onPress={onPress}
+        disabled={!open}
+        style={[styles.seat, styles.seatEmpty]}
+        accessibilityRole="button"
+        accessibilityLabel={open ? t('live.take_seat') : t('live.seat_empty')}
+      >
+        {open ? <Ionicons name="add" size={26} color="rgba(255,255,255,0.85)" /> : null}
+      </Pressable>
+    );
+  }
+  const video = !!track && isTrackReference(track) && !track.publication.isMuted;
+  const micOff = !!track && !track.participant.isMicrophoneEnabled;
+  return (
+    <Pressable onPress={onPress} style={styles.seat} accessibilityRole="button" accessibilityLabel={guest.name}>
+      {video ? (
+        <VideoTrack trackRef={track} style={StyleSheet.absoluteFillObject} objectFit="cover" />
+      ) : (
+        <View style={styles.center}>
+          <Initial name={guest.name} size={40} />
+        </View>
+      )}
+      <View style={styles.seatHearts}>
+        <Ionicons name="heart" size={10} color="#FFF" />
+        <Text style={styles.seatHeartsText}>{guest.hearts ?? 0}</Text>
+      </View>
+      <View style={styles.seatName}>
+        <Text style={styles.seatNameText} numberOfLines={1}>
+          {guest.name}
+        </Text>
+        {micOff ? <Ionicons name="mic-off" size={11} color="#FFF" /> : null}
+      </View>
+    </Pressable>
   );
 }
 
@@ -791,6 +1031,45 @@ const styles = StyleSheet.create({
   link: { ...Typography.bodyStrong, color: '#FFF' },
 
   tiles: { flex: 1, backgroundColor: '#0B0C10' },
+  voiceBackdrop: { flex: 1, backgroundColor: '#14101F' },
+  seatArea: { flex: 1, alignItems: 'flex-end', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
+  seatColumn: { flexGrow: 0 },
+  seatList: { gap: Spacing.sm },
+  seat: {
+    width: 76,
+    height: 96,
+    borderRadius: Radii.md,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(17,18,24,0.85)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  seatEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.35)' },
+  seatHearts: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 5,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  seatHeartsText: { ...Typography.micro, color: '#FFF' },
+  seatName: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 5,
+    paddingVertical: 3,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  seatNameText: { ...Typography.micro, color: '#FFF', flex: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   tile: { backgroundColor: '#111218', overflow: 'hidden' },
   gridTile: { width: '50%', height: '50%' },

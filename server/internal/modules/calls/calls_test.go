@@ -98,6 +98,37 @@ func TestOnlyParticipantsGetTokens(t *testing.T) {
 	}
 }
 
+type fakeContacts struct{ ready bool }
+
+func (f fakeContacts) ContactReady(context.Context, uuid.UUID) (bool, error) { return f.ready, nil }
+
+// #506: a pending contact request cannot be called; accepted contacts can.
+func TestPendingContactCannotCall(t *testing.T) {
+	alice := uuid.New()
+	ringer := &fakeRinger{}
+	build := func(ready bool) *Service {
+		return NewService(
+			Config{URL: "wss://calls.example", APIKey: testKey, APISecret: testSecret},
+			fakeChats{members: map[uuid.UUID]bool{alice: true}},
+			fakeUsers{name: "Alice"},
+			ringer,
+			nil,
+			nil,
+		).WithContacts(fakeContacts{ready: ready})
+	}
+
+	if _, err := build(false).TokenFor(context.Background(), uuid.New(), alice, true, "voice"); !errors.Is(err, ErrNotContacts) {
+		t.Fatalf("pending contact call = %v, want ErrNotContacts", err)
+	}
+	if ringer.rang != 0 {
+		t.Fatalf("pending contact rang %d times, want 0", ringer.rang)
+	}
+
+	if _, err := build(true).TokenFor(context.Background(), uuid.New(), alice, true, "voice"); err != nil {
+		t.Fatalf("accepted contact call = %v, want ok", err)
+	}
+}
+
 func TestPrivacyBlocksCallTokenBeforeRing(t *testing.T) {
 	alice := uuid.New()
 	ringer := &fakeRinger{}

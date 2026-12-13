@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,9 @@ var (
 	// ErrAnonMoment refuses to keep an anonymous story on a profile, which
 	// would name its author.
 	ErrAnonMoment = errors.New("anonymous_story_cannot_be_moment")
+	// ErrInvalidMusic is a track that is not the author's own audio upload,
+	// starts before zero, or sits on a voice story, which has a sound of its own.
+	ErrInvalidMusic = errors.New("invalid_music")
 	// ErrInvalidAudience is an "only share with" list that is empty, given
 	// without visibility custom, or a list over MaxAudienceList.
 	ErrInvalidAudience = errors.New("invalid_story_audience")
@@ -65,9 +69,10 @@ func uniqueOthers(author uuid.UUID, in []uuid.UUID, skip map[uuid.UUID]bool) []u
 }
 
 type Service struct {
-	repo  *Repository
-	chats DirectChatOpener
-	push  Notifier
+	repo     *Repository
+	chats    DirectChatOpener
+	push     Notifier
+	activity activityfeed.Recorder
 }
 
 // DirectChatOpener finds or creates the one-to-one chat between two people.
@@ -123,8 +128,36 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 		Viewers:               x.Viewers,
 		IsViewed:              x.IsViewed,
 		IsOwn:                 x.AuthorID == me,
+		Music:                 musicOf(x),
 		CollabID:              x.CollabID,
 	}
+}
+
+func musicOf(x row) *Music {
+	if x.MusicURL == nil || *x.MusicURL == "" {
+		return nil
+	}
+	title := ""
+	if x.MusicTitle != nil {
+		title = *x.MusicTitle
+	}
+	return &Music{URL: *x.MusicURL, Title: title, StartMs: x.MusicStartMs}
+}
+
+// requestedMusic is the track a publish asked for, or nil for none.
+func requestedMusic(kind Kind, req CreateRequest) (*Music, error) {
+	url := strings.TrimSpace(req.MusicURL)
+	if url == "" {
+		return nil, nil
+	}
+	if kind == KindAudio || req.MusicStartMs < 0 {
+		return nil, ErrInvalidMusic
+	}
+	title := []rune(strings.TrimSpace(req.MusicTitle))
+	if len(title) > MusicTitleMax {
+		title = title[:MusicTitleMax]
+	}
+	return &Music{URL: url, Title: string(title), StartMs: req.MusicStartMs}, nil
 }
 
 func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateRequest) (Story, error) {
@@ -172,6 +205,10 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	}
 	if (kind == KindImage || kind == KindVideo || kind == KindAudio) && strings.TrimSpace(req.MediaURL) == "" {
 		return Story{}, ErrNeedMedia
+	}
+	music, err := requestedMusic(kind, req)
+	if err != nil {
+		return Story{}, err
 	}
 	accent := req.Accent
 	if accent == "" {
@@ -225,7 +262,7 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		}
 	}
 	id, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
-		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, collab)
+		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music, collab)
 	if err != nil {
 		return Story{}, err
 	}

@@ -83,3 +83,59 @@ func TestCommentParentValidation(t *testing.T) {
 		}
 	})
 }
+
+// #466: a named comment response carries its author; anonymous doesn't.
+func TestCommentAuthorNameOnCreate(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(pool))
+
+	owner := createUser(t, pool, "pedro_"+uuid.NewString()[:8])
+	ch, err := svc.Create(ctx, owner, CreateChannelRequest{
+		Name: "Comments", Handle: "comments_" + uuid.NewString()[:8],
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	post, err := svc.CreatePost(ctx, ch.ID, owner, CreatePostRequest{Text: "post"})
+	if err != nil {
+		t.Fatalf("CreatePost: %v", err)
+	}
+
+	// Pedro selected + anonymous=false
+	named, err := svc.Comment(ctx, post.ID, owner, CommentRequest{Text: "oi", Anonymous: false})
+	if err != nil {
+		t.Fatalf("Comment named: %v", err)
+	}
+	if named.Anonymous {
+		t.Fatalf("named comment marked anonymous")
+	}
+	if named.AuthorID == nil || *named.AuthorID != owner {
+		t.Fatalf("named comment author id = %v, want %v", named.AuthorID, owner)
+	}
+	var want string
+	_ = pool.QueryRow(ctx, `SELECT display_name FROM users WHERE id = $1`, owner).Scan(&want)
+	if named.AuthorName != want {
+		t.Fatalf("named.AuthorName = %q, want %q", named.AuthorName, want)
+	}
+
+	// anonymous=true -> no name, no author id (unless channel requires author? AllowAnonComments)
+	anonCh, err := svc.Create(ctx, owner, CreateChannelRequest{Name: "Anon", Handle: "anon_" + uuid.NewString()[:8]})
+	if err != nil {
+		t.Fatalf("Create anon ch: %v", err)
+	}
+	post2, err := svc.CreatePost(ctx, anonCh.ID, owner, CreatePostRequest{Text: "post"})
+	if err != nil {
+		t.Fatalf("CreatePost2: %v", err)
+	}
+	anon, err := svc.Comment(ctx, post2.ID, owner, CommentRequest{Text: "x", Anonymous: true})
+	if err != nil {
+		t.Fatalf("Comment anon: %v", err)
+	}
+	if anon.AuthorName != "" {
+		t.Fatalf("anonymous comment has author name %q", anon.AuthorName)
+	}
+	if anon.Anonymous != true {
+		t.Fatalf("anonymous comment flag = %v", anon.Anonymous)
+	}
+}

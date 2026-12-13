@@ -21,6 +21,8 @@ import {
   unregisterPushDevice,
   type NotifPlatform,
 } from '@/data/api/notifications';
+import { activityRoute, type ActivityTarget } from '@/data/activity-route';
+import { markServerActivityRead } from '@/data/activity-store';
 
 /**
  * Foreground presentation — show banner/sound when the app is open.
@@ -200,6 +202,20 @@ export function listenForNotificationReplies(): () => void {
     const data = response.notification.request.content.data as
       | { chat_id?: string; message_id?: string; type?: string; mode?: string }
       | undefined;
+    // An activity entry (#547): a reply, a mention, a channel's news. Open
+    // where it happened, and it is read.
+    if (data?.type === 'activity') {
+      const target = data as unknown as ActivityTarget & { activity_id?: string };
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        const id = Number(target.activity_id);
+        if (Number.isFinite(id) && id > 0) markServerActivityRead(id);
+        const route = activityRoute(target);
+        router.push((route ?? '/activity') as never);
+      })();
+      return;
+    }
+
     // Someone mentioned you on a story (#431): open it. The server only sends
     // this to people the story is shown to.
     const storyId = (data as { story_id?: string } | undefined)?.story_id;
@@ -207,6 +223,18 @@ export function listenForNotificationReplies(): () => void {
       void (async () => {
         if (!(await bootstrapAuth())) return;
         router.push(`/story/${storyId}`);
+      })();
+      return;
+    }
+
+    // An anonymous conversation (#514): the push names nobody, the tap opens
+    // it. An invitation opens the screen where the person picks name or alias.
+    const anonId = (data as { conversation_id?: string } | undefined)?.conversation_id;
+    if (data?.type?.startsWith('anon.') && anonId) {
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (data.type === 'anon.invite') router.push({ pathname: '/anon/join', params: { id: anonId } });
+        else router.push(`/anon/${anonId}`);
       })();
       return;
     }

@@ -1,4 +1,4 @@
--- 0072_story_collabs.up.sql
+-- 0082_story_collabs.up.sql
 -- Collaborative stories: one story several people add to (#280).
 --
 --   story_collabs         the shared story: who owns it, its audience and when

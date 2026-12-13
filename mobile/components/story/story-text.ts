@@ -1,6 +1,7 @@
-import { Dimensions, StyleSheet, type TextStyle } from 'react-native';
+import { Dimensions, Platform, StyleSheet, type TextStyle } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
+import { type StoryTextFont } from '@/data/story-text-font';
 
 /**
  * How the words on a story look, shared by the composer and the viewer.
@@ -11,7 +12,12 @@ import { Spacing } from '@/constants/theme';
  * What the author saw was never what was shared. One style, one place.
  */
 
-/** The colours an author can give the text. The first is the default. */
+/**
+ * The colours an author can give the text. The first is the default.
+ *
+ * Only the composer's choices: a caption carries any `#RRGGBB`, so a colour
+ * added here reads the same on an older app.
+ */
 export const STORY_TEXT_COLORS = [
   '#FFFFFF',
   '#111111',
@@ -21,6 +27,16 @@ export const STORY_TEXT_COLORS = [
   '#3B82F6',
   '#A855F7',
   '#FB923C',
+  '#9CA3AF',
+  '#FDE68A',
+  '#FDA4AF',
+  '#EC4899',
+  '#86EFAC',
+  '#14B8A6',
+  '#7DD3FC',
+  '#1E3A8A',
+  '#C4B5FD',
+  '#92400E',
 ] as const;
 
 export const DEFAULT_STORY_TEXT_COLOR = STORY_TEXT_COLORS[0];
@@ -50,6 +66,39 @@ function isDark(hex: string): boolean {
   const g = (n >> 8) & 255;
   const b = n & 255;
   return 0.2126 * r + 0.7152 * g + 0.0722 * b < 96;
+}
+
+/**
+ * The system face for each named typeface. `classic` is no family at all: it
+ * is the app's own bold sans, as before. Weight and spacing go with the face,
+ * because a monospace or a script at the sans's tight tracking collides.
+ */
+const FONT_FACES: Record<Exclude<StoryTextFont, 'classic'>, TextStyle> = {
+  serif: {
+    fontFamily: Platform.select({ ios: 'Georgia', default: 'serif' }),
+    fontWeight: '700',
+    letterSpacing: 0,
+  },
+  mono: {
+    fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }),
+    fontWeight: '700',
+    letterSpacing: 0,
+  },
+  condensed: {
+    fontFamily: Platform.select({ ios: 'AvenirNextCondensed-Bold', default: 'sans-serif-condensed' }),
+    fontWeight: Platform.select({ ios: '400', default: '700' }),
+    letterSpacing: 0.4,
+  },
+  script: {
+    fontFamily: Platform.select({ ios: 'Noteworthy-Bold', default: 'cursive' }),
+    fontWeight: Platform.select({ ios: '400', default: '700' }),
+    letterSpacing: 0,
+  },
+};
+
+/** The face for a typeface name; `classic`, or none, adds nothing. */
+export function storyTextFace(font?: StoryTextFont): TextStyle | undefined {
+  return font && font !== 'classic' ? FONT_FACES[font] : undefined;
 }
 
 export const storyText = StyleSheet.create({
@@ -87,17 +136,23 @@ export const storyText = StyleSheet.create({
  * colour goes to the pill and the words go dark or light against it; on any
  * pill the halo goes, it only smudged the edges.
  */
-export function storyTextStyle(size: 'large' | 'overlay', color?: string, bg?: StoryTextBg): TextStyle[] {
+export function storyTextStyle(
+  size: 'large' | 'overlay',
+  color?: string,
+  bg?: StoryTextBg,
+  font?: StoryTextFont,
+): TextStyle[] {
   const c = isStoryTextColor(color) ? color : DEFAULT_STORY_TEXT_COLOR;
+  const face = storyTextFace(font);
+  const base = face ? [storyText.base, storyText[size], face] : [storyText.base, storyText[size]];
   if (bg === 'solid') {
-    return [storyText.base, storyText[size], { color: storyTextInk(c, bg), textShadowRadius: 0 }];
+    return [...base, { color: storyTextInk(c, bg), textShadowRadius: 0 }];
   }
   if (bg === 'soft') {
-    return [storyText.base, storyText[size], { color: c, textShadowRadius: 0 }];
+    return [...base, { color: c, textShadowRadius: 0 }];
   }
   return [
-    storyText.base,
-    storyText[size],
+    ...base,
     { color: c, textShadowColor: isDark(c) ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.4)' },
   ];
 }

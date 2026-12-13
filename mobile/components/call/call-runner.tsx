@@ -12,6 +12,7 @@ import { AppState } from 'react-native';
 
 import { cameraStep, endCall, patchCall, type ActiveCall } from '@/data/active-call';
 import { callToken, type CallGrant } from '@/data/api/calls';
+import { ApiError } from '@/data/api/client';
 import { listChats } from '@/data/api/messages';
 import { callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
@@ -85,8 +86,16 @@ export function CallRunner({ call }: { call: ActiveCall }) {
           ...(isGroup ? { speaker: true, peerName: chat?.title ?? '' } : {}),
         });
         setGrant(g);
-      } catch {
-        if (!cancelled) patchCall(chatId, { failure: t('call.failed_to_join') });
+      } catch (e) {
+        if (!cancelled) {
+          patchCall(chatId, {
+            failure: t(
+              e instanceof ApiError && e.code === 'not_contacts'
+                ? 'call.not_contacts' // pending contact request (#506)
+                : 'call.failed_to_join',
+            ),
+          });
+        }
       }
     })();
 

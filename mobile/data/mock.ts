@@ -1,5 +1,5 @@
 import type { BotInteractive } from '@/data/bot-message';
-import type { LinkPreview } from '@/data/link-preview';
+import type { LinkPreview, StoryReplyRef } from '@/data/link-preview';
 import type { StoryReactionCount } from '@/data/story-reactions';
 
 const dicebear = (style: string, seed: string, bg: string) =>
@@ -194,16 +194,22 @@ export type MessageAttachment =
       tagline: string;
       color: string;
       icon: string;
-      /** Truth or Dare engine payload — present on real game messages. */
-      game?: 'truth-or-dare';
-      action?: 'start' | 'join' | 'choose' | 'challenge' | 'done' | 'end';
+      /**
+       * Game engine payload — present on real game messages. `truth-or-dare`
+       * is the previous game: its messages still load, as an inert card.
+       */
+      game?: 'two-truths' | 'truth-or-dare';
+      action?: string;
       seed?: string;
       maxRounds?: number;
       playerId?: string;
       playerIds?: string[];
-      choice?: 'truth' | 'dare';
-      text?: string;
-      winnerId?: string;
+      round?: number;
+      statements?: string[];
+      commit?: string;
+      index?: number;
+      lieIndex?: number;
+      nonce?: string;
     };
 
 export type Message = {
@@ -224,6 +230,8 @@ export type Message = {
   ephemeral?: boolean;
   /** A card for the first link, built by the sender and sealed with the text (#353). */
   linkPreview?: LinkPreview;
+  /** A private reply to a story: the story it answers, shown above the text (#522). */
+  storyReply?: StoryReplyRef;
   fromMe: boolean;
   timestamp: string;
   status?: 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
@@ -260,6 +268,7 @@ export type Message = {
         event:
           | 'created'
           | 'members_added'
+          | 'joined_via_link'
           | 'member_removed'
           | 'role_changed'
           | 'admin_handoff'
@@ -478,6 +487,8 @@ export type Story = {
   poll?: StoryPoll;
   /** Every poll on the story, in sticker order. */
   polls?: StoryPoll[];
+  /** The track played under the story. */
+  music?: import('@/data/story-music').StoryMusic;
   isViewed: boolean;
   isOwn?: boolean;
   /** Audience: everyone, contacts only, or close friends. */
@@ -586,9 +597,10 @@ export type ChannelPostType = 'text' | 'image' | 'video' | 'game' | 'live' | 'vo
  * The one game a channel can post.
  *
  * There were five. Four of them drew their state from local random calls, so
- * every phone showed a different question — see data/games.ts.
+ * every phone showed a different question — see data/games.ts. `truth_or_dare`
+ * only survives on old posts.
  */
-export type ChannelGameKind = 'truth_or_dare';
+export type ChannelGameKind = 'two_truths' | 'truth_or_dare';
 
 export type ChannelPost = {
   id: string;
@@ -600,6 +612,8 @@ export type ChannelPost = {
   /** Server timestamp used as the first key when replaying channel events. */
   createdAt?: string;
   views: number;
+  /** Comments plus replies, known before the comments are loaded (#553). */
+  commentCount?: number;
   reactions?: ChannelReaction[];
   myReaction?: string | null;
   myReactions?: string[];
@@ -627,6 +641,8 @@ export type ChannelComment = {
   authorName?: string;
   /** For mentioning the author (#374); absent when anonymous. */
   authorUsername?: string;
+  /** When the author last edited it (#555). */
+  editedAt?: string;
   pending?: boolean;
   likes?: number;
   liked?: boolean;

@@ -1,0 +1,137 @@
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback } from 'react';
+import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+
+import { Avatar } from '@/components/ui/avatar';
+import { EmptyState } from '@/components/ui/empty-state';
+import { TabScene } from '@/components/ui/tab-scene';
+import { Text } from '@/components/ui/text';
+import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import type { ActivityEntry } from '@/data/activity-entries';
+import { activityLabelKey, activityRoute } from '@/data/activity-route';
+import {
+  loadMoreActivity,
+  markAllActivityRead,
+  markEntryRead,
+  refreshActivity,
+  useActivity,
+} from '@/data/activity-store';
+import { listTime } from '@/data/time-labels';
+import { withAlpha } from '@/data/theme-model';
+import { useTheme } from '@/hooks/use-theme';
+import { getLocale, t } from '@/i18n';
+
+/**
+ * The activity tab (#547): what happened around you that is not a chat
+ * message — replies to your comments, mentions, and your channels. Newest
+ * first; an unread entry carries a dot until it is opened.
+ */
+export default function ActivityScreen() {
+  const { colors, canvas } = useTheme();
+  const { entries, unread, loading } = useActivity();
+
+  useFocusEffect(
+    useCallback(() => {
+      void refreshActivity();
+    }, []),
+  );
+
+  const open = (entry: ActivityEntry) => {
+    markEntryRead(entry);
+    const route = activityRoute(entry.target);
+    if (route) router.push(route as never);
+  };
+
+  return (
+    <TabScene>
+      <View style={[styles.container, { backgroundColor: canvas }]}>
+        <FlatList
+          data={entries}
+          keyExtractor={(e) => e.key}
+          onEndReached={() => void loadMoreActivity()}
+          onEndReachedThreshold={0.4}
+          refreshControl={
+            <RefreshControl refreshing={loading && entries.length > 0} onRefresh={() => void refreshActivity()} />
+          }
+          ListHeaderComponent={
+            unread > 0 ? (
+              <View style={styles.header}>
+                <Text style={[Typography.label, { color: colors.textMuted }]}>
+                  {t('activity.unread', { count: unread })}
+                </Text>
+                <Pressable onPress={markAllActivityRead} hitSlop={8} accessibilityRole="button">
+                  <Text style={[Typography.label, { color: colors.primary }]}>{t('activity.mark_all_read')}</Text>
+                </Pressable>
+              </View>
+            ) : null
+          }
+          ListEmptyComponent={
+            loading ? null : (
+              <EmptyState
+                icon="notifications-outline"
+                title={t('activity.empty')}
+                description={t('activity.empty_hint')}
+              />
+            )
+          }
+          contentContainerStyle={entries.length === 0 ? styles.emptyContent : undefined}
+          renderItem={({ item }) => <Row entry={item} onPress={() => open(item)} />}
+        />
+      </View>
+    </TabScene>
+  );
+}
+
+function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) {
+  const { colors } = useTheme();
+  const line = t(activityLabelKey(entry.target.kind), { where: entry.where });
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.row,
+        !entry.read && { backgroundColor: withAlpha(colors.primary, 0.08) },
+        pressed && { opacity: 0.7 },
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`${entry.name}, ${line}${entry.read ? '' : `, ${t('activity.unread_one')}`}`}
+    >
+      <Avatar uri={entry.avatarUri} id={entry.avatarSeed} username={entry.name} size={Sizes.listAvatar} />
+      <View style={styles.body}>
+        <Text style={[Typography.callout, { color: colors.text }]} numberOfLines={2}>
+          <Text style={[Typography.bodyStrong, { color: colors.text }]}>{entry.name}</Text> {line}
+        </Text>
+        {entry.preview ? (
+          <Text style={[Typography.caption, { color: colors.textMuted }]} numberOfLines={2}>
+            {entry.preview}
+          </Text>
+        ) : null}
+        <Text style={[Typography.micro, { color: colors.textMuted }]}>
+          {listTime(entry.createdAt, new Date(), getLocale(), t('chat.yesterday'))}
+        </Text>
+      </View>
+      {entry.read ? null : <View style={[styles.dot, { backgroundColor: colors.primary }]} />}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  emptyContent: { flexGrow: 1, justifyContent: 'center' },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+  },
+  body: { flex: 1, gap: Spacing.xxs },
+  dot: { width: Spacing.sm + Spacing.xxs, height: Spacing.sm + Spacing.xxs, borderRadius: Radii.pill },
+});

@@ -133,6 +133,15 @@ export const CallColors = {
  * Everything over the viewfinder is white at a few fixed strengths; colour is
  * kept for the two states that mean "this is being captured".
  */
+/**
+ * A QR code is dark ink on a light plate in every theme: camera scanners
+ * expect it that way round, and an inverted code fails on many of them.
+ */
+export const QRColors = {
+  plate: Palette.neutral[0],
+  ink: Palette.neutral[1000],
+} as const;
+
 export const CameraColors = {
   stage: '#050609',
   surface: '#12141A',

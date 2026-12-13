@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -22,7 +22,8 @@ import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { stripFormatting } from '@/data/formatting';
-import { connectRealtime, type ChatDTO } from '@/data/api/messages';
+import { type ChatDTO } from '@/data/api/messages';
+import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
 import {
@@ -40,6 +41,7 @@ import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds 
 import { mentionsMe } from '@/data/mentions';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
+import { handleAnonEvent, refreshAnon, useAnonConversations } from '@/data/anon-store';
 import { listChannelInvites } from '@/data/api/channels';
 import { anonInbox, type AnonThread } from '@/data/api/stories';
 import { useRevealedChats } from '@/data/chat-lock';
@@ -60,6 +62,7 @@ import type { ChatPreview } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
+import { handleActivityEvent, refreshActivity } from '@/data/activity-store';
 import { handleNoContactEvent } from '@/data/no-contact';
 import { getLocale, t } from '@/i18n';
 import { listTime } from '@/data/time-labels';
@@ -120,48 +123,36 @@ export default function ChatsScreen() {
   useFocusEffect(
     useCallback(() => {
       void refreshChats();
+      void refreshAnon();
     }, []),
   );
 
   // Realtime: a new message must reorder the list, not wait for a revisit.
   useEffect(() => {
-    let closed = false;
-    let sock: WebSocket | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-
-    const connect = () => {
-      connectRealtime(
-        (evt) => {
-          // A call can arrive while the chat list is on screen; the store
-          // decides what to show, this handler only forwards.
-          if (handleCallEvent(evt?.type, evt?.payload)) return;
-          // A broadcast likewise: it starts, ends and changes size on any screen.
-          if (handleLiveEvent(evt?.type, evt?.payload)) return;
-          // A no-contact period starts for both people wherever they are.
-          if (handleNoContactEvent(evt?.type, evt?.payload)) return;
-          applyRealtimeEvent(evt?.type);
-        },
-        () => {
-          if (closed) return;
-          retry = setTimeout(connect, 2500);
-        },
-      )
-        .then((s) => {
-          if (closed) {
-            s?.close();
-            return;
-          }
-          sock = s;
-        })
-        .catch(() => {});
-    };
-    connect();
-
-    return () => {
-      closed = true;
-      if (retry) clearTimeout(retry);
-      sock?.close();
-    };
+    // Kept alive across drops and the background. A reconnect refetches the
+    // list: a message that arrived while the socket was down must still
+    // reorder it and raise its badge (#544).
+    return keepRealtime(
+      (evt) => {
+        // A call can arrive while the chat list is on screen; the store
+        // decides what to show, this handler only forwards.
+        if (handleCallEvent(evt?.type, evt?.payload)) return;
+        // A broadcast likewise: it starts, ends and changes size on any screen.
+        if (handleLiveEvent(evt?.type, evt?.payload)) return;
+        // A no-contact period starts for both people wherever they are.
+        if (handleNoContactEvent(evt?.type, evt?.payload)) return;
+        // Anonymous conversations keep their own list and badge (#514).
+        if (handleAnonEvent(evt?.type)) return;
+        // Replies, mentions and channels: the activity tab and its badge (#547).
+        if (handleActivityEvent(evt?.type, evt?.payload)) return;
+        applyRealtimeEvent(evt?.type);
+      },
+      () => {
+        void refreshChats();
+        void refreshAnon();
+        void refreshActivity();
+      },
+    );
   }, []);
 
   /**
@@ -201,7 +192,7 @@ export default function ChatsScreen() {
     const noteMention = (c: ChatDTO, text: string) => {
       const lm = c.last_message;
       if (!lm || c.unread_count === 0 || lm.sender_id === me) return;
-      if (mentionsMe(text, myUsername)) recordMention(c.id, 0, lm.created_at);
+      if (mentionsMe(text, myUsername, { group: c.type === 'group' })) recordMention(c.id, 0, lm.created_at);
     };
     (async () => {
       // Decrypt in parallel: awaiting one chat at a time serialised a
@@ -286,6 +277,11 @@ export default function ChatsScreen() {
     loadAnon();
   }, [loadAnon]);
   const anonCount = anonThreads.length;
+  const { conversations: anonConversations } = useAnonConversations();
+  const anonConvUnread = anonConversations.reduce((n, c) => n + (c.me.status === 'invited' ? 1 : c.unread), 0);
+  useEffect(() => {
+    void refreshAnon();
+  }, []);
   const anonUnread = anonThreads.reduce((n, x) => n + (x.unread ?? 0), 0);
 
   const archivedChats = useArchivedChats();
@@ -460,6 +456,33 @@ export default function ChatsScreen() {
                   )}
                 </Pressable>
               ) : null}
+
+              {/* Always shown: it is also the only way in to create an
+                  anonymous group or join one by link (#514). */}
+              <Pressable
+                onPress={() => router.push('/anon')}
+                style={({ pressed }) => [
+                  styles.archivedRow,
+                  pressed && { backgroundColor: colors.surfaceMuted },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t('anon_conv.title')}
+                accessibilityHint={t('anon_conv.row_hint')}
+              >
+                <Ionicons name="glasses-outline" size={20} color={colors.textSecondary} />
+                <Text style={[styles.archivedLabel, { color: colors.text }]}>
+                  {t('anon_conv.title')}
+                </Text>
+                {anonConvUnread > 0 ? (
+                  <View style={[styles.anonBadge, { backgroundColor: colors.primary }]}>
+                    <Text style={[styles.anonBadgeText, { color: colors.onPrimary }]}>
+                      {anonConvUnread}
+                    </Text>
+                  </View>
+                ) : (
+                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                )}
+              </Pressable>
 
               {archivedCount > 0 ? (
                 <Pressable

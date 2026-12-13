@@ -51,11 +51,8 @@ type expoResponse struct {
 	Data []expoTicket `json:"data"`
 }
 
-func (s *ExpoSender) Deliver(ctx context.Context, job PushJob, tokens []string) ([]string, error) {
-	if s == nil || len(tokens) == 0 {
-		return nil, nil
-	}
-	msgs := make([]expoMessage, 0, len(tokens))
+// expoMessageFor is one token's message, also what [fitPushJob] measures.
+func expoMessageFor(job PushJob, token string) expoMessage {
 	data := map[string]string{}
 	for k, v := range job.Data {
 		data[k] = v
@@ -63,16 +60,24 @@ func (s *ExpoSender) Deliver(ctx context.Context, job PushJob, tokens []string) 
 	if job.Category != "" {
 		data["category"] = job.Category
 	}
+	return expoMessage{
+		To:       token,
+		Title:    job.Title,
+		Body:     job.Body,
+		Data:     data,
+		Sound:    "default",
+		Priority: "high",
+		Channel:  "default",
+	}
+}
+
+func (s *ExpoSender) Deliver(ctx context.Context, job PushJob, tokens []string) ([]string, error) {
+	if s == nil || len(tokens) == 0 {
+		return nil, nil
+	}
+	msgs := make([]expoMessage, 0, len(tokens))
 	for _, t := range tokens {
-		msgs = append(msgs, expoMessage{
-			To:       t,
-			Title:    job.Title,
-			Body:     job.Body,
-			Data:     data,
-			Sound:    "default",
-			Priority: "high",
-			Channel:  "default",
-		})
+		msgs = append(msgs, expoMessageFor(job, t))
 	}
 	raw, err := json.Marshal(msgs)
 	if err != nil {

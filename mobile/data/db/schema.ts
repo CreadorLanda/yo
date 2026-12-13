@@ -290,4 +290,21 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    name: '012_mention_activity',
+    sql: `
+      -- Group mentions for the activity tab (#547). Found by this device on
+      -- the decrypted text, so they live here and never reach the server.
+      CREATE TABLE IF NOT EXISTS mention_activity (
+        chat_id     TEXT NOT NULL,
+        message_id  INTEGER NOT NULL,
+        sender_name TEXT NOT NULL DEFAULT '',
+        chat_title  TEXT NOT NULL DEFAULT '',
+        snippet     TEXT NOT NULL DEFAULT '',
+        created_at  TEXT NOT NULL,
+        read        INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (chat_id, message_id)
+      );
+    `,
+  },
 ];

@@ -36,6 +36,14 @@ let loading = false;
 let lastError: string | null = null;
 /** localId → last failed job for retry */
 const failedJobs = new Map<string, StoryPublishInput>();
+/** What a caller wants to hear back about a publish; kept across a retry. */
+type PublishHooks = {
+  /** After the server confirmed it. */
+  onPublished?: () => void;
+  /** After the upload or the POST failed. */
+  onFailed?: (localId: string) => void;
+};
+const publishedHooks = new Map<string, PublishHooks>();
 const listeners = new Set<() => void>();
 
 /**
@@ -111,6 +119,8 @@ export type StoryPublishInput = {
   onlyShareWith?: string[];
   /** User ids the story is hidden from. */
   hideFrom?: string[];
+  /** A track from this device, played under the story. */
+  music?: import('./story-music').StoryMusicDraft;
   /**
    * Add it to a collaborative story. The collab decides who sees it, so the
    * audience, anonymity and moment fields above are not sent.
@@ -297,6 +307,7 @@ export function setOwnStoriesAvatarLocal(avatarUri: string) {
 export function removeStoryLocal(id: string) {
   feed = feed.filter((s) => s.id !== id);
   failedJobs.delete(id);
+  publishedHooks.delete(id);
   emit();
 }
 
@@ -318,7 +329,10 @@ export function useHasUploadingStory(): boolean {
  * 3. Toast reports progress / success / failure
  * Caller should navigate back right after invoking this.
  */
-export function queueStoryPublish(input: StoryPublishInput): string {
+export function queueStoryPublish(
+  input: StoryPublishInput,
+  opts?: PublishHooks,
+): string {
   const localId = `pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const coverUri =
     input.localMediaUri && (input.kind === 'image' || input.kind === 'video' || input.kind === 'text')
@@ -355,6 +369,7 @@ export function queueStoryPublish(input: StoryPublishInput): string {
   emit();
   showToast(t('stories.sending'), 'info', 0);
 
+  if (opts?.onPublished || opts?.onFailed) publishedHooks.set(localId, opts);
   void runPublish(localId, input);
   return localId;
 }
@@ -397,8 +412,18 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       });
       mediaUrl = up.url;
     }
+    // The track is its own upload, never mixed into the picture or video.
+    let musicUrl: string | undefined;
+    if (input.music) {
+      const up = await uploadMedia({
+        uri: input.music.uri,
+        name: input.music.name,
+        mimeType: input.music.mimeType,
+      });
+      musicUrl = up.url;
+    }
 
-    const dto = await createStory(storyRequest(input, mediaUrl));
+    const dto = await createStory(storyRequest(input, mediaUrl, musicUrl));
     if (dto.moment_visibility) void refreshMoments('me');
 
     const mapped = mapStoryDTO(dto);
@@ -411,6 +436,14 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
 
     feed = [mapped, ...feed.filter((x) => x.id !== localId && x.id !== mapped.id)];
     failedJobs.delete(localId);
+    // Only here, after createStory resolved: this is the server's confirmation.
+    const hooks = publishedHooks.get(localId);
+    publishedHooks.delete(localId);
+    try {
+      hooks?.onPublished?.();
+    } catch {
+      /* the story is posted; a hook failing must not report it as failed */
+    }
     emit();
     showToast(t('stories.posted'), 'success', 2600);
   } catch (e) {
@@ -428,6 +461,11 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       'error',
       4200,
     );
+    try {
+      publishedHooks.get(localId)?.onFailed?.(localId);
+    } catch {
+      /* the failure is already shown */
+    }
   }
 }
 
@@ -445,5 +483,6 @@ export function resetStoryStore(): void {
   loading = false;
   lastError = null;
   failedJobs.clear();
+  publishedHooks.clear();
   emit();
 }

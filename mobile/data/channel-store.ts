@@ -2,13 +2,16 @@ import { useSyncExternalStore } from 'react';
 
 import {
   addPostComment as apiAddComment,
+  editPostComment as apiEditComment,
   createChannelApi,
   createChannelPost as apiCreatePost,
   followChannel as apiFollow,
+  setChannelNotifications as apiSetNotifications,
   getChannel as apiGetChannel,
   listChannels,
   listPostComments as apiListComments,
   mapChannelDTO,
+  markPostsViewed,
   mapPostDTO,
   patchChannel as apiPatchChannel,
   setPostReactions as apiSetReactions,
@@ -16,7 +19,18 @@ import {
   type ChannelCommentDTO,
   type ChannelDTO,
   type ChannelPostDTO,
+  type CommentEditDTO,
+  type CommentEventDTO,
+  type PostViewsDTO,
 } from '@/data/api/channels';
+import {
+  countComments,
+  insertComment,
+  nestComments,
+  removeComment,
+  settleComment,
+  updateCommentText,
+} from '@/data/channel-comments';
 import {
   type Channel,
   type ChannelCategory,
@@ -42,6 +56,7 @@ function mapCommentDTO(c: ChannelCommentDTO): ChannelComment {
     anonymous: c.anonymous,
     authorName: c.anonymous ? undefined : c.author_name || undefined,
     ...(!c.anonymous && c.author_username ? { authorUsername: c.author_username } : {}),
+    ...(c.edited_at ? { editedAt: c.edited_at } : {}),
     likes: 0,
     reactions: (c.reactions ?? []).map((r) => ({ emoji: r.emoji, count: r.count })),
     myReactions: c.my_emojis ?? [],
@@ -115,6 +130,11 @@ const DEFAULT_SETTINGS: ChannelSettings = {
 // to an id the server has never heard of.
 let channels: ManagedChannel[] = [];
 let followed = new Set<string>();
+/**
+ * Whether a followed channel's posts and lives notify you (#547). On by
+ * default when you follow; the server keeps it, per channel.
+ */
+let notify = new Map<string, boolean>();
 let apiBooted = false;
 const listeners = new Set<() => void>();
 
@@ -200,6 +220,9 @@ function mergeDTO(dto: ChannelDTO) {
   } else {
     channels = [mapped, ...channels];
   }
+  if (dto.notifications !== undefined) {
+    notify = new Map(notify).set(dto.id, dto.notifications);
+  }
   if (dto.following) {
     followed = new Set(followed).add(dto.id);
   } else {
@@ -240,6 +263,27 @@ export function toggleFollow(id: string) {
         /* keep optimistic */
       });
   }
+}
+
+export function useChannelNotifications(id: string): boolean {
+  return useSyncExternalStore(subscribe, () => followed.has(id) && notify.get(id) !== false);
+}
+
+export function setChannelNotify(id: string, on: boolean): void {
+  if (!isUUID(id)) return;
+  const was = notify.get(id);
+  notify = new Map(notify).set(id, on);
+  emit();
+  apiSetNotifications(id, on)
+    .then(mergeDTO)
+    .catch(() => {
+      // Back to what the server has: a switch that lies is worse than none.
+      const n = new Map(notify);
+      if (was === undefined) n.delete(id);
+      else n.set(id, was);
+      notify = n;
+      emit();
+    });
 }
 
 export function useIsFollowing(id: string): boolean {
@@ -380,7 +424,7 @@ export function updateChannelSettings(
 /** Persist profile + settings fields to the API (UUID channels only). */
 export function persistChannelToApi(
   id: string,
-  profile: Partial<Pick<ManagedChannel, 'name' | 'handle' | 'description' | 'category'>>,
+  profile: Partial<Pick<ManagedChannel, 'name' | 'handle' | 'description' | 'category' | 'avatarUri' | 'coverUri'>>,
   settings: Partial<ChannelSettings>,
 ): void {
   if (!isUUID(id)) return;
@@ -389,6 +433,9 @@ export function persistChannelToApi(
   if (profile.handle != null) body.handle = profile.handle.replace(/^@/, '');
   if (profile.description != null) body.description = profile.description;
   if (profile.category != null) body.category = profile.category;
+  // Server paths of pictures already uploaded (#551).
+  if (profile.avatarUri) body.avatar_url = profile.avatarUri;
+  if (profile.coverUri) body.cover_url = profile.coverUri;
   if (settings.visibility != null) body.visibility = settings.visibility;
   if (settings.whoCanPost != null) body.who_can_post = settings.whoCanPost;
   if (settings.joinMode != null) body.join_mode = settings.joinMode;
@@ -493,7 +540,8 @@ export function addChannelPost(
           if (c.id !== channelId) return c;
           return {
             ...c,
-            posts: [mapped, ...c.posts.filter((p) => p.id !== post.id)],
+            // The realtime echo of this post can land first; keep one copy.
+            posts: [mapped, ...c.posts.filter((p) => p.id !== post.id && p.id !== mapped.id)],
           };
         });
         emit();
@@ -563,31 +611,45 @@ export async function loadPostComments(
   }
   try {
     const list = await apiListComments(postId);
-    const mapped = (list ?? []).map(mapCommentDTO);
-    channels = channels.map((c) => {
-      if (c.id !== channelId) return c;
-      return {
-        ...c,
-        posts: c.posts.map((p) => (p.id === postId ? { ...p, comments: mapped } : p)),
-      };
-    });
-    emit();
-    return mapped;
+    const nested = nestComments((list ?? []).map(mapCommentDTO));
+    updateStorePost(channelId, postId, (p) => ({
+      ...p,
+      comments: nested,
+      commentCount: countComments(nested),
+    }));
+    return nested;
   } catch {
     return getChannel(channelId)?.posts.find((p) => p.id === postId)?.comments ?? [];
   }
 }
 
-/** Optimistic comment; persists for UUID posts. */
+function updateStorePost(
+  channelId: string,
+  postId: string,
+  update: (post: ChannelPost) => ChannelPost,
+): void {
+  channels = channels.map((c) => {
+    if (c.id !== channelId) return c;
+    return { ...c, posts: c.posts.map((p) => (p.id === postId ? update(p) : p)) };
+  });
+  emit();
+}
+
+/**
+ * Optimistic comment, or reply when `parentId` is set; persists for UUID
+ * posts. Replies used to stay on this phone only (#553).
+ */
 export function addCommentToPost(
   channelId: string,
   postId: string,
   text: string,
   anonymous: boolean,
   authorName?: string,
+  parentId?: string,
 ): ChannelComment | undefined {
   const comment: ChannelComment = {
     id: `c_${Date.now().toString(36)}`,
+    ...(parentId ? { parentId } : {}),
     text: text.trim(),
     timestamp: 'now',
     anonymous,
@@ -597,40 +659,144 @@ export function addCommentToPost(
   };
   if (!comment.text) return undefined;
 
+  updateStorePost(channelId, postId, (p) => ({
+    ...p,
+    comments: insertComment(p.comments ?? [], comment),
+    commentCount: (p.commentCount ?? countComments(p.comments ?? [])) + 1,
+  }));
+
+  if (isUUID(postId)) {
+    apiAddComment(postId, comment.text, anonymous, parentId)
+      .then((dto) => {
+        const saved = mapCommentDTO(dto);
+        updateStorePost(channelId, postId, (p) => ({
+          ...p,
+          comments: settleComment(p.comments ?? [], comment.id, saved),
+        }));
+      })
+      .catch(() => {
+        updateStorePost(channelId, postId, (p) => ({
+          ...p,
+          comments: removeComment(p.comments ?? [], comment.id),
+          commentCount: Math.max(0, (p.commentCount ?? 1) - 1),
+        }));
+      });
+  }
+
+  return comment;
+}
+
+/**
+ * Edit your own comment (#555): the new text shows at once, and goes back
+ * if the server refuses it. Resolves false when it was refused.
+ */
+export async function editCommentOnPost(
+  channelId: string,
+  postId: string,
+  commentId: string,
+  text: string,
+): Promise<boolean> {
+  const next = text.trim();
+  const find = (list: readonly ChannelComment[]): ChannelComment | undefined => {
+    for (const c of list) {
+      if (c.id === commentId) return c;
+      const r = c.replies?.find((x) => x.id === commentId);
+      if (r) return r;
+    }
+    return undefined;
+  };
+  const before = find(getChannel(channelId)?.posts.find((p) => p.id === postId)?.comments ?? []);
+  if (!next || !before || next === before.text) return true;
+  updateStorePost(channelId, postId, (p) => ({
+    ...p,
+    comments: updateCommentText(p.comments ?? [], commentId, next, new Date().toISOString()),
+  }));
+  try {
+    const saved = await apiEditComment(commentId, next);
+    applyCommentEdit(channelId, saved);
+    return true;
+  } catch {
+    updateStorePost(channelId, postId, (p) => ({
+      ...p,
+      comments: updateCommentText(p.comments ?? [], commentId, before.text, before.editedAt),
+    }));
+    return false;
+  }
+}
+
+/** Realtime `channel.comment.edited`, and the author's own confirmation. */
+export function applyCommentEdit(channelId: string, edit: CommentEditDTO): void {
+  if (!getChannel(channelId)?.posts.some((p) => p.id === edit.post_id)) return;
+  updateStorePost(channelId, edit.post_id, (p) =>
+    p.comments
+      ? { ...p, comments: updateCommentText(p.comments, edit.id, edit.text, edit.edited_at) }
+      : p,
+  );
+}
+
+/** Realtime `channel.post.views`: new counts for posts someone just saw. */
+export function applyPostViews(channelId: string, counts: PostViewsDTO): void {
+  const byId = new Map(counts.map((v) => [v.post_id, v.views]));
+  if (!getChannel(channelId)?.posts.some((p) => byId.has(p.id))) return;
   channels = channels.map((c) => {
     if (c.id !== channelId) return c;
     return {
       ...c,
-      posts: c.posts.map((p) =>
-        p.id === postId ? { ...p, comments: [...(p.comments ?? []), comment] } : p,
-      ),
+      posts: c.posts.map((p) => {
+        const views = byId.get(p.id);
+        // Never backwards: a late event must not undo a newer count.
+        return views != null && views > p.views ? { ...p, views } : p;
+      }),
     };
   });
   emit();
+}
 
-  if (isUUID(postId)) {
-    apiAddComment(postId, comment.text, anonymous)
-      .then((dto) => {
-        const mapped = mapCommentDTO(dto);
-        channels = channels.map((c) => {
-          if (c.id !== channelId) return c;
-          return {
-            ...c,
-            posts: c.posts.map((p) => {
-              if (p.id !== postId) return p;
-              return {
-                ...p,
-                comments: (p.comments ?? []).map((x) => (x.id === comment.id ? mapped : x)),
-              };
-            }),
-          };
-        });
-        emit();
-      })
-      .catch(() => {});
+/**
+ * Realtime `channel.comment.new`. The thread gets the comment only if it is
+ * loaded — a closed sheet fetches the whole thread when it opens — but the
+ * count moves either way.
+ */
+export function applyCommentEvent(channelId: string, event: CommentEventDTO): void {
+  const postId = event.comment.post_id;
+  if (!getChannel(channelId)?.posts.some((p) => p.id === postId)) return;
+  const comment = mapCommentDTO(event.comment);
+  updateStorePost(channelId, postId, (p) => ({
+    ...p,
+    comments: p.comments ? insertComment(p.comments, comment) : p.comments,
+    commentCount: event.comment_count,
+  }));
+}
+
+// Views go out in small batches, and each post once per app session: the
+// server counts a person once anyway, so repeats would only be traffic.
+const reportedViews = new Set<string>();
+const pendingViews = new Map<string, Set<string>>();
+let viewsTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Note posts that scrolled into view; sent shortly after, together (#553). */
+export function recordPostViews(channelId: string, postIds: readonly string[]): void {
+  if (!isUUID(channelId)) return;
+  const fresh = postIds.filter((id) => isUUID(id) && !reportedViews.has(id));
+  if (fresh.length === 0) return;
+  const set = pendingViews.get(channelId) ?? new Set<string>();
+  for (const id of fresh) {
+    reportedViews.add(id);
+    set.add(id);
   }
-
-  return comment;
+  pendingViews.set(channelId, set);
+  if (viewsTimer) return;
+  viewsTimer = setTimeout(() => {
+    viewsTimer = null;
+    const batches = [...pendingViews.entries()];
+    pendingViews.clear();
+    for (const [channel, ids] of batches) {
+      markPostsViewed(channel, [...ids]).catch(() => {
+        // Let a later scroll try again.
+        for (const id of ids) reportedViews.delete(id);
+      });
+    }
+  }, 800);
 }
 
 export function isHandleAvailable(handle: string, exceptId?: string): boolean {

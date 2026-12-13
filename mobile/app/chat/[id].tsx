@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   RecordingPresets,
   getRecordingPermissionsAsync,
@@ -42,6 +42,7 @@ import Animated, {
   useSharedValue,
   withDelay,
   withRepeat,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
@@ -58,7 +59,9 @@ import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
+import { recordingStart } from '@/data/voice-record-start';
 import { ApiError } from '@/data/api/client';
+import { CALL_ACTIONS } from '@/data/call-actions';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -68,26 +71,37 @@ import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
 import { formatSpeed, nextSpeed } from '@/components/chat/speed-control';
 import { StickerPicker } from '@/components/chat/sticker-picker';
+import { StoryReplyQuote } from '@/components/chat/story-reply-quote';
+import { ensureStory } from '@/data/story-store';
 import { AttachmentComposer } from '@/components/chat/attachment-composer';
 import {
   GameRoom,
   type GameChatMessage,
   type GamePlayer,
 } from '@/components/game/game-room';
-import { extractGamePayloads, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
+import { clearGameBridge, setGameBridge } from '@/data/game-bridge';
+import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
-import { noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
+import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
+import { StickerPrepareError } from '@/data/sticker-from-image';
 import { removeSticker, saveSticker } from '@/data/api/stickers';
 import { showToast } from '@/data/toast-store';
 import { MAX_REACTIONS_PER_ITEM, searchEmojiCatalogue } from '@/data/reactions';
 import { refreshGroup, useGroup } from '@/data/group-store';
 import { groupEventTargetName, groupMemberRemovalLabel } from '@/data/group-membership-policy';
 import { openInApp, prepareLink } from '@/data/browser';
-import { decodeTextBody, encodeTextBody, firstLink, textOfBody, type LinkPreview } from '@/data/link-preview';
+import {
+  decodeTextBody,
+  encodeTextBody,
+  firstLink,
+  textOfBody,
+  type LinkPreview,
+  type StoryReplyRef,
+} from '@/data/link-preview';
 import { fetchLinkPreview } from '@/data/link-preview-fetch';
 import { DraftLinkPreview, LinkPreviewCard } from '@/components/chat/link-preview-card';
 import { BotBadge } from '@/components/bots/bot-badge';
@@ -101,13 +115,11 @@ import {
   encodeMediaContent,
   mediaFileURL,
   uploadEncryptedMedia,
-  uploadMedia,
 } from '@/data/api/media';
 import {
   acceptChat,
   addReaction,
   blockChat,
-  connectRealtime,
   createChat,
   deleteMessage as apiDeleteMessage,
   editMessage as apiEditMessage,
@@ -152,10 +164,19 @@ import {
   markCachedMessageOpened,
   removeCachedMessages,
   saveCachedMessages,
+  setCachedExpiry,
   trimCachedChat,
 } from '@/data/db/messages';
 import { useActiveCall } from '@/data/active-call';
-import { mergeThread, reusableBody, sameThread, staleCachedIds } from '@/data/message-sync';
+import {
+  expiredIds,
+  mergeThread,
+  nextExpiryAt,
+  reusableBody,
+  sameThread,
+  staleCachedIds,
+} from '@/data/message-sync';
+import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
@@ -175,7 +196,15 @@ import {
 import { MemberSheet } from '@/components/mentions/member-sheet';
 import { MentionPopover } from '@/components/mentions/mention-popover';
 import { memberActions, type MemberAction } from '@/data/member-actions';
-import { activeMention, insertMention, matchMentionables, mentionsMe, type Mentionable } from '@/data/mentions';
+import {
+  activeMention,
+  EVERYONE_HANDLES,
+  everyoneSuggestion,
+  insertMention,
+  matchMentionables,
+  mentionsMe,
+  type Mentionable,
+} from '@/data/mentions';
 import { clearMentions } from '@/data/mention-store';
 import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
@@ -213,20 +242,16 @@ const ATTACHMENT_WIRE_TYPE: Record<string, string | undefined> = {
   poll: 'poll',
   event: 'event',
   sticker: 'sticker',
-  game: 'game', // truth-or-dare; server schema accepts it (migration 0033)
+  game: 'game', // two-truths; server schema accepts it (migration 0033)
 };
 
 const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
-  { key: 'document', icon: 'document-text', color: '#8B5CF6' },
   { key: 'gallery', icon: 'images', color: '#EC4899' },
   { key: 'camera', icon: 'camera', color: '#F43F5E' },
-  { key: 'audio', icon: 'musical-notes', color: '#14B8A6' },
-  { key: 'make_sticker', icon: 'happy', color: '#F59E0B' },
-  { key: 'games', icon: 'game-controller', color: '#0EA5E9' },
+  { key: 'document', icon: 'document-text', color: '#8B5CF6' },
   { key: 'location', icon: 'location', color: '#22C55E' },
-  { key: 'contact', icon: 'person', color: '#3B82F6' },
+  { key: 'make_sticker', icon: 'happy', color: '#F59E0B' },
   { key: 'poll', icon: 'stats-chart', color: '#F59E0B' },
-  { key: 'event', icon: 'calendar', color: '#EF4444' },
 ];
 
 /**
@@ -410,7 +435,13 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 }
 
 function ChatScreenContent() {
-  const { id, game: openGame } = useLocalSearchParams<{ id: string; game?: string }>();
+  // `message` scrolls to that message once it is loaded: a mention opened
+  // from the activity tab (#547).
+  const { id, game: openGame, message: focusMessage } = useLocalSearchParams<{
+    id: string;
+    game?: string;
+    message?: string;
+  }>();
   const chatPrefs = useChatPrefs(id);
   // This chat, not the list. Every refresh of the list used to redraw the whole
   // thread, and opening a chat triggers several of them.
@@ -458,6 +489,8 @@ useEffect(() => {
     return [
       'admins',
       'moderators',
+      // Drawn as a mention, like a name (#549).
+      ...EVERYONE_HANDLES,
       ...(group?.members ?? []).map((member) => member.username.replace(/^@/, '')).filter(Boolean),
     ];
   }, [isGroup, group?.members, apiChatInfo?.peer_username, mentionUser?.username]);
@@ -467,6 +500,9 @@ useEffect(() => {
   }, [mentionIdentifiers]);
   // From memory when it can be, so the first frame already has the thread.
   const [messages, setMessages] = useState<Message[]>(() => peekThread(id)?.messages ?? []);
+  // Bumped when the realtime socket comes back after a gap: reloads the
+  // latest page, so nothing sent meanwhile is missing (#544).
+  const [resyncTick, setResyncTick] = useState(0);
   const [draft, setDraft] = useState('');
   // The card for the first link in the draft (#353), and the link whose card
   // the person dismissed, so it does not come back while they keep typing.
@@ -626,6 +662,7 @@ useEffect(() => {
             id: p.id,
             text: body.text,
             ...(body.preview ? { linkPreview: body.preview } : {}),
+            ...(body.story ? { storyReply: body.story } : {}),
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
@@ -823,7 +860,7 @@ useEffect(() => {
     return () => {
       cancelled = true;
     };
-  }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn]);
+  }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn, resyncTick]);
 
   // Load chat info from the API + ensure E2EE keys are ready.
   useEffect(() => {
@@ -854,13 +891,38 @@ useEffect(() => {
     ensurePeerIdentityCurrent(peerId, peerName).catch(() => {});
   }, [apiChatInfo?.peer_user_id, apiChatInfo?.peer_username]);
 
+  // Disappearing messages leave the screen and the disk when their deadline
+  // passes, without a reopen. The server sweeps its copy on its own clock;
+  // until this, an open chat kept showing the message after it was gone.
+  // Wakes at the next deadline, or each minute so the countdown stays true.
+  const [expiryTick, setExpiryTick] = useState(0);
+  useEffect(() => {
+    const next = nextExpiryAt(messages);
+    if (next === null) return;
+    const wait = Math.min(Math.max(next - Date.now(), 0), 60_000);
+    const timer = setTimeout(() => {
+      const gone = expiredIds(messages);
+      if (gone.length > 0) {
+        const goneSet = new Set(gone);
+        setMessages((prev) => prev.filter((m) => !goneSet.has(m.id)));
+        removeCachedMessages(gone.filter((mid) => /^\d+$/.test(mid)).map(Number)).catch(() => {});
+      } else {
+        setExpiryTick((n) => n + 1);
+      }
+    }, wait + 50);
+    return () => clearTimeout(timer);
+  }, [messages, expiryTick]);
+
   // Realtime WebSocket — message / typing / receipt / reaction fan-out.
+  //
+  // The handler and the socket live apart. The handler is rebuilt whenever
+  // what it reads changes — in a group that includes the member list, which
+  // every refresh replaces. When the socket shared those deps it was closed
+  // and reopened each time, and whatever arrived in between was lost until
+  // the chat was opened again.
+  const realtimeHandlerRef = useRef<(ev: RealtimeEvent) => void>(() => {});
   useEffect(() => {
     if (!id || !meId) return;
-    let ws: WebSocket | null = null;
-    let closed = false;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
     const handleEvent = (ev: RealtimeEvent) => {
         // A call can arrive on any screen; the store decides what to show.
         if (handleCallEvent(ev.type, ev.payload)) return;
@@ -1010,6 +1072,23 @@ useEffect(() => {
         return;
       }
 
+      // A read started disappearing clocks: on whichever side, show the
+      // countdown now and keep it on disk, so the message goes on time here
+      // too and not only on the server.
+      if (ev.type === 'message.expiry' && payload) {
+        const list = (payload as { messages?: { message_id?: number; expires_at?: string }[] }).messages ?? [];
+        const due = new Map<string, string>();
+        for (const e of list) {
+          if (e.message_id != null && e.expires_at) due.set(String(e.message_id), e.expires_at);
+        }
+        if (due.size === 0) return;
+        setCachedExpiry([...due].map(([mid, at]) => ({ serverId: Number(mid), expiresAt: at }))).catch(() => {});
+        setMessages((prev) =>
+          prev.map((m) => (due.has(m.id) ? { ...m, expiresAt: due.get(m.id) } : m)),
+        );
+        return;
+      }
+
       if (ev.type === 'message.starred' && payload) {
         const star = payload as { message_id?: number; user_id?: string; is_starred?: boolean };
         if (star.user_id === meId && star.message_id != null) {
@@ -1097,29 +1176,25 @@ useEffect(() => {
       }
     };
 
-    const connect = () => {
-      connectRealtime(handleEvent, () => {
-        if (closed) return;
-        reconnectTimer = setTimeout(connect, 2500);
-      }).then((sock) => {
-        if (closed) {
-          sock?.close();
-          return;
-        }
-        ws = sock;
-      });
-    };
-    connect();
+    realtimeHandlerRef.current = handleEvent;
+  }, [id, meId, isGroup, apiChatInfo?.peer_user_id, mentionsIn]);
 
+  // One socket per open chat, kept alive across drops and the background
+  // (#544). Each reconnect refetches the latest page, which is how a message
+  // sent while the socket was down reaches the screen without a reopen.
+  useEffect(() => {
+    if (!id || !meId) return;
+    const stop = keepRealtime(
+      (ev) => realtimeHandlerRef.current(ev),
+      () => setResyncTick((n) => n + 1),
+    );
     return () => {
-      closed = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
+      stop();
       if (peerTypingClearRef.current) clearTimeout(peerTypingClearRef.current);
-      ws?.close();
       // Stop typing on leave.
       apiSetTyping(id, false).catch(() => {});
     };
-  }, [id, meId, isGroup, apiChatInfo?.peer_user_id, mentionsIn]);
+  }, [id, meId]);
 
   // What the next open of this chat starts from.
   useEffect(() => {
@@ -1190,10 +1265,12 @@ useEffect(() => {
     canMessageByPolicy &&
     (!isPending || (iSentRequest && !hasMyIntro));
   const canCallByPolicy =
-    !apiChatInfo?.privacy ||
-    apiChatInfo.privacy.who_can_call === 'everyone' ||
-    !isGroup ||
-    meIsGroupAdmin;
+    !isPending && // pending contact requests cannot be called (#506)
+    !isBlocked &&
+    (!apiChatInfo?.privacy ||
+      apiChatInfo.privacy.who_can_call === 'everyone' ||
+      !isGroup ||
+      meIsGroupAdmin);
   const isMessageTypeAllowed = (messageType: string) =>
     !apiChatInfo?.privacy?.allowed_message_types?.length ||
     apiChatInfo.privacy.allowed_message_types.includes(messageType);
@@ -1301,9 +1378,15 @@ useEffect(() => {
     ];
   }, [isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.avatar_url, apiChatInfo?.peer_is_bot, chat?.name]);
   const typingMention = editingMsgId || typedSlash !== null ? null : activeMention(draft, composerCursor ?? draft.length);
-  const mentionMatches = typingMention
+  const mentionPeople = typingMention
     ? matchMentionables(mentionables.filter((p) => p.id !== meId), typingMention.query)
     : [];
+  // A group can be mentioned as a whole, offered first (#549).
+  const everyoneMatch =
+    typingMention && isGroup
+      ? everyoneSuggestion(typingMention.query, t('mentions.everyone_handle'), t('mentions.everyone'))
+      : null;
+  const mentionMatches = everyoneMatch ? [everyoneMatch, ...mentionPeople] : mentionPeople;
   const pickMention = (person: Mentionable) => {
     if (!typingMention) return;
     Haptics.selectionAsync().catch(() => {});
@@ -1392,13 +1475,16 @@ useEffect(() => {
   // Apply the group's history settings: hide pre-join messages when history is
   // off, and cap how many of them a new member can see.
   const visible = useMemo<Message[]>(() => {
-    if (!isGroup || !group) return messages;
-    const historical = messages.filter((m) => m.historical);
-    const rest = messages.filter((m) => !m.historical);
+    // Game moves (votes, statements…) are state, not conversation: only the
+    // invite shows up in the thread.
+    const shown = messages.filter((m) => !isHiddenGameEvent(m.attachment));
+    if (!isGroup || !group) return shown;
+    const historical = shown.filter((m) => m.historical);
+    const rest = shown.filter((m) => !m.historical);
     if (!group.historyEnabled) return rest;
-    const shown =
+    const shownHistory =
       group.historyLimit === Infinity ? historical : historical.slice(-group.historyLimit);
-    return [...shown, ...rest];
+    return [...shownHistory, ...rest];
   }, [messages, isGroup, group]);
 
   const trimmedQuery = query.trim();
@@ -1432,9 +1518,11 @@ useEffect(() => {
   const unreadMentionIds = useMemo(
     () =>
       myUsername
-        ? messages.filter((m) => !m.fromMe && m.isUnread && mentionsMe(m.text ?? '', myUsername)).map((m) => m.id)
+        ? messages
+            .filter((m) => !m.fromMe && m.isUnread && mentionsMe(m.text ?? '', myUsername, { group: isGroup }))
+            .map((m) => m.id)
         : [],
-    [messages, myUsername],
+    [messages, myUsername, isGroup],
   );
   const [seenMentions, setSeenMentions] = useState<ReadonlySet<string>>(() => new Set());
   const pendingMentions = useMemo(
@@ -1458,6 +1546,45 @@ useEffect(() => {
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     seeVisibleMentions.current(viewableItems.map((v) => String(v.key)));
   }).current;
+  /**
+   * Tap on a reply's quote: bring the original into view and flash it.
+   *
+   * A quote is only drawn when the message it points at is loaded (see
+   * linkReplies), so the target is normally in the list; if it has gone
+   * meanwhile (deleted, expired) the tap says so instead of doing nothing.
+   */
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+  }, []);
+  const jumpToMessage = (targetId: string) => {
+    const rows = searchMode ? grouped : newestFirst;
+    const index = rows.findIndex((item) => item.id === targetId);
+    if (index === -1) {
+      showToast(t('chat.reply_original_gone'));
+      return;
+    }
+    listRef.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    setFlashId(null);
+    // A frame later, so a second tap on the same quote flashes again.
+    requestAnimationFrame(() => setFlashId(targetId));
+    flashTimer.current = setTimeout(() => setFlashId(null), 1800);
+  };
+
+  const jumpedTo = useRef<string | null>(null);
+  const jumpRef = useRef(jumpToMessage);
+  jumpRef.current = jumpToMessage;
+  const focusLoaded = !!focusMessage && focusMessage !== '0' && newestFirst.some((item) => item.id === focusMessage);
+  useEffect(() => {
+    if (!focusLoaded || !focusMessage || jumpedTo.current === focusMessage) return;
+    jumpedTo.current = focusMessage;
+    // After the first layout, or scrollToIndex has nothing to measure.
+    const timer = setTimeout(() => jumpRef.current(focusMessage), 300);
+    return () => clearTimeout(timer);
+  }, [focusLoaded, focusMessage]);
+
   const jumpToMention = () => {
     const target = pendingMentions[0];
     if (!target) return;
@@ -1520,14 +1647,17 @@ useEffect(() => {
       const current = await getRecordingPermissionsAsync().catch(() => null);
       recordPermRef.current = !!current?.granted;
     }
+    // A press that had to ask cannot be a hold, see recordingStart.
+    let askedNow = false;
     if (!recordPermRef.current) {
-      // This press only asks. The dialog takes the finger off the button, so
-      // carrying on would start the microphone with nobody holding it. The
-      // next press records.
+      // Let go of the gesture before the dialog opens, so the lift it causes
+      // does not finish a recording that has not started.
+      recActive.value = false;
       const r = await requestRecordingPermissionsAsync().catch(() => null);
       recordPermRef.current = !!r?.granted;
-      recActive.value = false;
-      return;
+      const start = recordingStart({ alreadyGranted: false, grantedNow: recordPermRef.current });
+      if (start === 'refused') return;
+      askedNow = start === 'locked';
     }
     try {
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
@@ -1545,6 +1675,12 @@ useEffect(() => {
     if (id) apiSetTyping(id, true, 'recording').catch(() => {});
     micScale.value = withSpring(1.7, { damping: 12 });
     micHalo.value = withRepeat(withTiming(1, { duration: 1100 }), -1, false);
+    // Nobody is holding after the dialog: carry on locked, with send and
+    // cancel in reach, the same state a swipe up reaches.
+    if (askedNow) {
+      recLocked.value = true;
+      lockRecording();
+    }
     stopTimer();
     timerRef.current = setInterval(() => {
       setElapsedSec(Math.floor((Date.now() - recordStartRef.current) / 1000));
@@ -2076,7 +2212,7 @@ useEffect(() => {
   const stripApiBase = (uri: string) =>
     uri.startsWith('http') ? uri.replace(/^https?:\/\/[^/]+/, '') : uri;
 
-  /** Long-press on selected text in the composer (#434). */
+  /** Wraps the selected text from the formatting bar (#434). */
   const applyFormattingMarker = (marker: string) => {
     const fallback = composerCursor ?? draft.length;
     const sel = composerSelection ?? { start: fallback, end: fallback };
@@ -2086,15 +2222,11 @@ useEffect(() => {
     setComposerCursor(wrapped.selectionEnd);
   };
 
-  const openFormattingMenu = () => {
-    appAlert(t('formatting.title'), undefined, [
-      { text: t('formatting.bold'), onPress: () => applyFormattingMarker('*') },
-      { text: t('formatting.italic'), onPress: () => applyFormattingMarker('_') },
-      { text: t('formatting.strikethrough'), onPress: () => applyFormattingMarker('~') },
-      { text: t('formatting.monospace'), onPress: () => applyFormattingMarker('```') },
-      { text: t('common.cancel'), style: 'cancel' },
-    ]);
-  };
+  // Offered while text is selected, so the field keeps the platform's own
+  // long-press (cursor loupe, selection) and edit menu (paste, spelling
+  // replacements) that a long-press menu used to take away on iOS (#543).
+  const hasComposerSelection =
+    canCompose && !!composerSelection && composerSelection.end > composerSelection.start;
 
   const submitText = (text: string) => {
     if (!text) return;
@@ -2122,7 +2254,7 @@ useEffect(() => {
               text,
               target!.media!.key ?? null,
             )
-          : encodeTextBody(text, keptPreview);
+          : encodeTextBody(text, keptPreview, target?.storyReply);
 
         // Sealed like a new message: the server takes only an E2EE envelope,
         // and plaintext came back as a 400 that left the edit on this screen
@@ -2415,17 +2547,11 @@ useEffect(() => {
 
     if (editorMode === 'sticker') {
       try {
-        const ext = res.mime === 'image/webp' ? 'webp' : 'png';
-        const media = await uploadMedia({
-          uri: res.uri,
-          name: `sticker-${Date.now()}.${ext}`,
-          mimeType: res.mime,
-        });
-        await saveSticker({ media_id: media.id });
-        await refreshStickerPacks();
+        await createStickerFromImage(res.uri);
         showToast(t('stickers.saved'));
-      } catch {
-        appAlert(t('stickers.import_failed_title'), t('stickers.import_failed_body'));
+      } catch (err) {
+        const reason = err instanceof StickerPrepareError ? err.reason : 'upload';
+        appAlert(t('stickers.create_failed_title'), t(`stickers.create_failed_${reason}`));
       }
       return;
     }
@@ -2437,40 +2563,6 @@ useEffect(() => {
         res.caption,
         res.viewLimit,
       );
-    }
-  };
-
-  /**
-   * Send an audio file from storage. Voice notes are recorded with the mic
-   * button; this is for music or a clip the user already has.
-   */
-  const pickAudio = async () => {
-    if (refuseMessageType('audio')) return;
-    const result = await DocumentPicker.getDocumentAsync({
-      type: 'audio/*',
-      copyToCacheDirectory: true,
-    });
-    if (result.canceled || !result.assets?.[0]) return;
-    const asset = result.assets[0];
-    if (!id) return;
-    try {
-      const { object: uploaded, key: audioKey } = await uploadEncryptedMedia({
-        uri: asset.uri,
-        name: asset.name,
-        mimeType: asset.mimeType ?? 'audio/mpeg',
-      });
-      const dto = await apiSendMessage(
-        id,
-        await encryptBody(encodeMediaContent(uploaded.url, asset.name, audioKey)),
-        'audio',
-        undefined,
-        undefined,
-        { mediaIds: [uploaded.id] },
-      );
-      setMessages((prev) => [...prev, mapApiMessage(dto, meId)]);
-      await refreshChats();
-    } catch (err) {
-      appAlert(t('chats.action_failed_title'), describeError(err));
     }
   };
 
@@ -2633,8 +2725,6 @@ useEffect(() => {
       setTimeout(pickFromLibrary, 300);
     } else if (key === 'camera') {
       setTimeout(openCamera, 300);
-    } else if (key === 'audio') {
-      setTimeout(pickAudio, 300);
     } else if (key === 'make_sticker') {
       setTimeout(pickForSticker, 300);
     } else if (key === 'document') {
@@ -2735,7 +2825,7 @@ useEffect(() => {
     // once the call ends.
   }, [id, messages.length, callRunning]);
 
-  // ── Truth or Dare room ───────────────────────────────────────────────────
+  // ── Verdade ou mentira room ───────────────────────────────────────────────────
   const [gameOpen, setGameOpen] = useState(false);
 
 
@@ -2844,9 +2934,29 @@ useEffect(() => {
       name: t('game.title'),
       tagline: t('game.round_of', { round: 1, max: MAX_ROUNDS }),
       color: '#6366F1',
-      icon: 'dice',
+      icon: 'help-circle',
     });
   };
+
+  // Lets the call screen play this same game over this chat (see data/game-bridge.ts).
+  const bridgeSend = useStableCallback((payload: GameMessagePayload) => sendGame(payload));
+  const bridgeSendText = useStableCallback((text: string) => submitText(text));
+  useEffect(() => {
+    if (!id) return;
+    setGameBridge({
+      chatId: id,
+      players: gamePlayers,
+      payloads: gamePayloads,
+      chat: gameChat,
+      meId: meId ?? null,
+      send: bridgeSend,
+      sendText: bridgeSendText,
+    });
+  }, [id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText]);
+  useEffect(() => {
+    if (!id) return;
+    return () => clearGameBridge(id);
+  }, [id]);
 
   const handlePlayGame = () => {
     if (gamePlayers.length < 2) {
@@ -3000,6 +3110,26 @@ useEffect(() => {
     </>
   );
 
+  // In the composer row, not above it: the platform's edit menu opens just
+  // above a selection and would cover a bar there (#543).
+  const formatControls = (
+    <View style={styles.formatGroup}>
+      {FORMAT_ACTIONS.map((action) => (
+        <Pressable
+          key={action.marker}
+          onPress={() => applyFormattingMarker(action.marker)}
+          accessibilityRole="button"
+          accessibilityLabel={t(action.labelKey)}
+          hitSlop={4}
+          style={({ pressed }) => [styles.formatBtn, pressed && { backgroundColor: colors.surfaceMuted }]}
+        >
+          <Text style={[styles.formatGlyph, action.glyphStyle, { color: colors.textSecondary }]}>{action.glyph}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+  const sideControls = hasComposerSelection ? formatControls : attachControls;
+
   const threadNotice = (
     <View style={styles.threadHeader}>
       {isGroup && group ? (
@@ -3052,6 +3182,16 @@ useEffect(() => {
   const stableViewOnce = useStableCallback(handleViewOnce);
   const stableRetry = useStableCallback(handleRetry);
   const stableLinkPress = useStableCallback(handleLinkPress);
+  const stableQuotePress = useStableCallback(jumpToMessage);
+  // The story a private reply answers (#522): open it while it is still up.
+  const stableStoryPress = useStableCallback(async (ref: StoryReplyRef) => {
+    const story = await ensureStory(ref.id);
+    if (!story) {
+      showToast(t('chat.story_reply_gone'));
+      return;
+    }
+    router.push({ pathname: '/story/[id]', params: { id: ref.id } });
+  });
   // A click on a bot's button, menu or form goes to that bot alone (#325).
   const stableBotInteract = useStableCallback(
     async (target: Message, componentId: string, values?: InteractValues) => {
@@ -3290,26 +3430,19 @@ useEffect(() => {
               >
                 <Ionicons name="search" size={20} color={colors.text} />
               </Pressable>
-              {canCallByPolicy ? (
-                <Pressable
-                  hitSlop={8}
-                  style={styles.iconBtn}
-                  onPress={() => router.push(`/call/${id!}?mode=voice`)}
-                  accessibilityLabel={t('call.voice_call')}
-                >
-                  <Ionicons name="home" size={20} color={colors.text} />
-                </Pressable>
-              ) : null}
-              {canCallByPolicy && isGroup ? (
-                <Pressable
-                  hitSlop={8}
-                  style={styles.iconBtn}
-                  onPress={() => router.push(`/call/${id!}?mode=voice`)}
-                  accessibilityLabel={t('call.voice_call')}
-                >
-                  <Ionicons name="call-outline" size={20} color={colors.text} />
-                </Pressable>
-              ) : null}
+              {canCallByPolicy
+                ? CALL_ACTIONS.map((action) => (
+                    <Pressable
+                      key={action.mode}
+                      hitSlop={8}
+                      style={styles.iconBtn}
+                      onPress={() => router.push(`/call/${id!}?mode=${action.mode}`)}
+                      accessibilityLabel={t(action.labelKey)}
+                    >
+                      <Ionicons name={action.icon} size={action.mode === 'video' ? 22 : 20} color={colors.text} />
+                    </Pressable>
+                  ))
+                : null}
               {isGroup ? (
                 <Pressable
                   hitSlop={8}
@@ -3319,28 +3452,7 @@ useEffect(() => {
                 >
                   <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
                 </Pressable>
-              ) : (
-                canCallByPolicy ? (
-                <>
-                  <Pressable
-                    hitSlop={8}
-                    style={styles.iconBtn}
-                    onPress={() => router.push(`/call/${id!}?mode=video`)}
-                    accessibilityLabel={t('call.video_call')}
-                  >
-                    <Ionicons name="videocam-outline" size={22} color={colors.text} />
-                  </Pressable>
-                  <Pressable
-                    hitSlop={8}
-                    style={styles.iconBtn}
-                    onPress={() => router.push(`/call/${id!}?mode=voice`)}
-                    accessibilityLabel={t('call.voice_call')}
-                  >
-                    <Ionicons name="call-outline" size={20} color={colors.text} />
-                  </Pressable>
-                </>
-                ) : null
-              )}
+              ) : null}
             </View>
           </View>
         )}
@@ -3439,6 +3551,9 @@ useEffect(() => {
                   interactMembers={interactMembers}
                   onMentionPress={stableMentionPress}
                   onSenderPress={isGroup ? stableSenderPress : undefined}
+                  onQuotePress={stableQuotePress}
+                  flash={flashId === item.id}
+                  onStoryPress={stableStoryPress}
                 />
               )
             }
@@ -3653,13 +3768,9 @@ useEffect(() => {
                       color={canCompose ? colors.textSecondary : colors.textMuted}
                     />
                   </Pressable>
-                  {layout.attachSide === 'left' ? attachControls : null}
-                  {/* Long-press selected text offers Bold / Italic / Strikethrough /
-                      Monospace (#434); native selection menu suppressed to avoid clash. */}
-                  <Pressable
-                    onLongPress={canCompose ? openFormattingMenu : undefined}
-                    style={styles.composerPressable}
-                  >
+                  {layout.attachSide === 'left' ? sideControls : null}
+                  {/* A plain field: selecting text shows the formatting bar above
+                      instead of taking over the long-press (#434, #543). */}
                   <TextInput
                     ref={composerInputRef}
                     value={draft}
@@ -3685,11 +3796,9 @@ useEffect(() => {
                     placeholderTextColor={colors.textMuted}
                     multiline
                     editable={canCompose}
-                    contextMenuHidden={canCompose}
                     style={[styles.composerInput, { color: canCompose ? colors.text : colors.textMuted }]}
                   />
-                  </Pressable>
-                  {layout.attachSide === 'right' ? attachControls : null}
+                  {layout.attachSide === 'right' ? sideControls : null}
                 </View>
               ) : (
                 <RecordingStrip
@@ -3820,9 +3929,8 @@ useEffect(() => {
         />
       ) : null}
 
-      {/* Truth or Dare room — fullscreen game layered over the chat */}
-      {isGroup && (
-        <GameRoom
+      {/* Verdade ou mentira room — fullscreen game layered over the chat */}
+      <GameRoom
           visible={gameOpen}
           onClose={() => setGameOpen(false)}
           players={gamePlayers}
@@ -3834,7 +3942,6 @@ useEffect(() => {
           // encryption — the game adds no way to send anything in the clear.
           onSendText={submitText}
         />
-      )}
 
       {/* Delete confirmation */}
       {deleteOpened ? (
@@ -4008,6 +4115,7 @@ function SystemDivider({
     let label = t('chat.group_changed');
     if (ev.event === 'created') label = t('chat.group_created', { actor });
     if (ev.event === 'members_added') label = t('chat.group_members_added', { actor, members: targets });
+    if (ev.event === 'joined_via_link') label = t('chat.group_joined_via_link', { actor });
     if (ev.event === 'member_removed') {
       label = groupMemberRemovalLabel(ev.actorId, ev.targetId ?? '', actor, target, t);
     }
@@ -4104,8 +4212,9 @@ function HighlightedText({
   const q = (query ?? '').trim().toLowerCase();
   const hasMentions = !!mentions && mentions.length > 0;
 
-  // `www.` links too: openInApp adds the scheme (#348).
-  const linkRe = /(?:https?:\/\/|www\.)[^\s]+/gi;
+  // `www.` links too: openInApp adds the scheme (#348). Our own app-scheme
+  // links (an invite, a profile) open their screen (#565).
+  const linkRe = /(?:https?:\/\/|www\.|zwosocial:\/\/)[^\s]+/gi;
 
   // Mentions first, then search matches, then links, per plain run. Applied
   // inside every formatting run (bold/italic/strike/code…) by renderFormatted.
@@ -4696,6 +4805,8 @@ function BubbleBody({
   interactMembers,
   onMentionPress,
   onSenderPress,
+  onQuotePress,
+  onStoryPress,
 }: {
   msg: GroupedMessage;
   mine: boolean;
@@ -4703,6 +4814,8 @@ function BubbleBody({
   query: string;
   onMentionPress?: (username: string) => void;
   onSenderPress?: (userId: string) => void;
+  onQuotePress?: (msgId: string) => void;
+  onStoryPress?: (story: StoryReplyRef) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
   onViewOnce?: (msgId: string) => void;
@@ -4794,8 +4907,13 @@ function BubbleBody({
 
   return (
     <>
+      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={mine} onPress={onStoryPress} /> : null}
       {msg.replyTo ? (
-        <View
+        <Pressable
+          onPress={onQuotePress ? () => onQuotePress(msg.replyTo!.id) : undefined}
+          disabled={!onQuotePress}
+          accessibilityRole="button"
+          accessibilityHint={t('chat.reply_jump_hint')}
           style={[
             styles.replyQuote,
             {
@@ -4827,7 +4945,7 @@ function BubbleBody({
               ))}
             </Text>
           </View>
-        </View>
+        </Pressable>
       ) : null}
 
       {/* Forwarded marker.
@@ -5020,12 +5138,19 @@ function BubbleView({
   interactMembers,
   onMentionPress,
   onSenderPress,
+  onQuotePress,
+  flash = false,
+  onStoryPress,
 }: {
   msg: GroupedMessage;
   isGroup: boolean;
   query: string;
   onMentionPress?: (username: string) => void;
   onSenderPress?: (userId: string) => void;
+  onQuotePress?: (msgId: string) => void;
+  /** Briefly lit up: the message a tapped quote pointed at. */
+  flash?: boolean;
+  onStoryPress?: (story: StoryReplyRef) => void;
   reactions: ReactionEntry[];
   selectionMode: boolean;
   selected: boolean;
@@ -5082,6 +5207,14 @@ function BubbleView({
   const swipeStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
   }));
+  // The row lights up and fades when a quote brings it into view.
+  const flashLevel = useSharedValue(0);
+  useEffect(() => {
+    if (!flash) return;
+    flashLevel.value = withSequence(withTiming(1, { duration: 180 }), withDelay(700, withTiming(0, { duration: 600 })));
+  }, [flash, flashLevel]);
+  const flashStyle = useAnimatedStyle(() => ({ opacity: flashLevel.value }));
+
   const replyIconStyle = useAnimatedStyle(() => ({
     opacity: interpolate(translateX.value, [12, REPLY_THRESHOLD], [0, 1], Extrapolation.CLAMP),
     transform: [
@@ -5145,6 +5278,10 @@ function BubbleView({
             },
         ]}
       >
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { backgroundColor: `${colors.primary}40` }, flashStyle]}
+        />
         {checkOnLeft ? selectCheck : null}
         {layout.avatarPosition !== 'right' ? avatarNode : null}
 
@@ -5219,6 +5356,8 @@ function BubbleView({
               interactMembers={interactMembers}
               onMentionPress={onMentionPress}
               onSenderPress={onSenderPress}
+              onQuotePress={onQuotePress}
+              onStoryPress={onStoryPress}
             />
           </Pressable>
 
@@ -5636,6 +5775,14 @@ function DeleteMessageModal({
 
 const MENTION_VIEWABILITY = { itemVisiblePercentThreshold: 50 };
 
+/** The formatting bar's buttons, in the order WhatsApp users expect (#434). */
+const FORMAT_ACTIONS = [
+  { marker: '*', glyph: 'B', labelKey: 'formatting.bold', glyphStyle: { fontWeight: '800' } },
+  { marker: '_', glyph: 'I', labelKey: 'formatting.italic', glyphStyle: { fontStyle: 'italic' } },
+  { marker: '~', glyph: 'S', labelKey: 'formatting.strikethrough', glyphStyle: { textDecorationLine: 'line-through' } },
+  { marker: '```', glyph: '</>', labelKey: 'formatting.monospace', glyphStyle: { fontFamily: Fonts.mono } },
+] as const;
+
 const styles = StyleSheet.create({
   mentionFab: {
     position: 'absolute',
@@ -5882,7 +6029,13 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   replyQuoteName: { ...Typography.micro, fontWeight: '700' },
-  replyQuoteText: { ...Typography.micro, lineHeight: 16, flex: 1 },
+  // `flexShrink`, not `flex: 1`. A zero flex basis makes Yoga measure this text
+  // at width 0 while it is sizing the bubble: the quote then reports the
+  // narrowest width it can take (one or two characters per line) and the whole
+  // bubble shrinks to that, clipping the reply and its timestamp (#499). With
+  // an automatic basis the quote keeps its natural width up to the bubble's
+  // max width, and only wraps past it.
+  replyQuoteText: { ...Typography.micro, lineHeight: 16, flexShrink: 1 },
   replySnippetRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 
   reactionPills: {
@@ -6166,9 +6319,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  composerPressable: {
-    flex: 1,
+  formatGroup: { flexDirection: 'row', alignItems: 'center' },
+  formatBtn: {
+    minWidth: 30,
+    height: 38,
+    paddingHorizontal: 2,
+    borderRadius: Radii.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
+  formatGlyph: { ...Typography.bodyStrong },
   composerInput: {
     flex: 1,
     minHeight: 40,
@@ -6324,7 +6484,8 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   attachItem: {
-    width: '25%',
+    // Three to a row: the six tiles fill two rows, no empty cell at the end.
+    width: '33.333%',
     alignItems: 'center',
     gap: Spacing.sm,
     paddingVertical: Spacing.md,

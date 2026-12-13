@@ -1,5 +1,5 @@
 import { DarkTheme, DefaultTheme, ThemeProvider, type Theme } from '@react-navigation/native';
-import { Stack, router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
@@ -24,18 +24,35 @@ import {
   registerNotificationActions,
 } from '@/data/push';
 import { bootstrapAppLock, noteBackgrounded, noteForegrounded } from '@/data/app-lock';
+import * as Linking from 'expo-linking';
 import { bootstrapAuth } from '@/data/auth-store';
+import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
 import { resumeLiveShares } from '@/data/live-location';
+import { enterApp, leaveToOnboarding } from '@/data/navigation';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
 import { bootstrapThemes } from '@/data/theme-store';
-import { warmUpBrowser } from '@/data/browser';
+import { setOfficialLinkHandler, warmUpBrowser } from '@/data/browser';
 import { useTheme } from '@/hooks/use-theme';
 
+// Our own links tapped inside the app (a profile, a group invite) open their
+// screen instead of a browser (#565).
+setOfficialLinkHandler((link) => {
+  const route = officialLinkRoute(link);
+  if (!route) return false;
+  router.push(route as never);
+  return true;
+});
+
+// The chat list is the anchor, not the welcome screen: a screen opened on its
+// own (a deep link, a cold start from a notification) gets the chat list
+// beneath it, so back goes there, and back on the chat list itself leaves the
+// app. The welcome screen as the anchor sat under a signed-in user's chat list
+// (#300). Signed-out users are sent to onboarding explicitly once boot resolves.
 export const unstable_settings = {
-  anchor: 'onboarding',
+  anchor: '(tabs)',
 };
 
 export default function RootLayout() {
@@ -82,7 +99,15 @@ export default function RootLayout() {
       .then(([user]) => {
         if (!mounted) return;
         if (user) {
-          router.replace('/(tabs)');
+          // Through the helper, not router.replace: a cold start from a deep link
+          // or a notification already has that screen in the stack.
+          enterApp();
+          // A cold start from a shared profile or invite link: enterApp()
+          // above would otherwise swallow it.
+          void Linking.getInitialURL().then((url) => {
+            const route = routeForUrl(url);
+            if (mounted && route) router.push(route as never);
+          }).catch(() => {});
           // Register Expo/FCM token once a session is restored.
           registerPushWithServer().catch(() => {});
           // Generate / publish Signal-style pre-key material for E2EE.
@@ -98,15 +123,17 @@ export default function RootLayout() {
           // relying on the anchor to resolve "/". A standalone build opens
           // with no deep link, and an unresolved root renders nothing —
           // which, under the splash backstop, is an indistinguishable
-          // blank screen.
-          router.replace('/onboarding');
+          // blank screen. Through the helper: a cold start from a link leaves
+          // [(tabs), link] in the stack, and back from onboarding must not reach
+          // the chat list without a session.
+          leaveToOnboarding();
         }
       })
       .catch(() => {
         // A rejected bootstrap (unreadable keychain, for instance) must not
         // strand the app: without this the backstop below never lifts and
         // the user stares at a blank screen forever. Treat it as signed out.
-        if (mounted) router.replace('/onboarding');
+        if (mounted) leaveToOnboarding();
       })
       .finally(() => {
         if (mounted) setBooted(true);
@@ -168,6 +195,13 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="chat/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="chat-info/[id]" options={{ headerShown: false }} />
+            {/* The invite screen has its own Not now button (#565). */}
+            <Stack.Screen name="i/[code]" options={{ headerShown: false }} />
+            {/* Unregistered, it got the default header: the raw route name over the photo. */}
+            <Stack.Screen
+              name="profile-photo/[username]"
+              options={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: '#050609' } }}
+            />
             <Stack.Screen
               name="report/[id]"
               options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }}
@@ -185,10 +219,16 @@ export default function RootLayout() {
             <Stack.Screen name="channel/settings/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="search" options={{ headerShown: false, presentation: 'modal' }} />
             <Stack.Screen name="profile" options={{ headerShown: false }} />
+            <Stack.Screen name="u/[username]" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />
             <Stack.Screen name="calls" options={{ headerShown: false }} />
             <Stack.Screen name="archived" options={{ headerShown: false }} />
+            <Stack.Screen name="anon/index" options={{ headerShown: false }} />
+            <Stack.Screen name="anon/new" options={{ headerShown: false }} />
+            <Stack.Screen name="anon/join" options={{ headerShown: false }} />
+            <Stack.Screen name="anon/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="a/[token]" options={{ headerShown: false }} />
             <Stack.Screen name="chat-media/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="channel-members/[id]" options={{ headerShown: false }} />
             <Stack.Screen

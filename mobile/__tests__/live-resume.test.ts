@@ -44,3 +44,14 @@ test('nothing running there gives nothing', () => {
   expect(findRunningLive([], { chatId: 'chat-1' })).toBeUndefined();
   expect(findRunningLive([{ ...base, chat_id: 'chat-1' }], {})).toBeUndefined();
 });
+
+test('with no place, the caller\'s own live from Stories', () => {
+  const lives = [
+    { ...base, id: 'f', host_id: 'someone', chat_id: undefined },
+    { ...base, id: 'g', host_id: 'me', chat_id: 'chat-1' },
+    { ...base, id: 'h', host_id: 'me' },
+  ];
+  expect(findRunningLive(lives, {}, 'me')?.id).toBe('h');
+  expect(findRunningLive(lives, {}, 'nobody')).toBeUndefined();
+  expect(findRunningLive(lives, {})).toBeUndefined();
+});

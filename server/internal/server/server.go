@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +19,8 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/activity"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/anon"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/auth"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/blocks"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/bots"
@@ -35,6 +38,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
@@ -54,6 +58,7 @@ type Server struct {
 	roomSweeper  *rooms.Sweeper
 	mediaSweeper *media.Sweeper
 	msgSweeper   *messages.Sweeper
+	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
@@ -79,6 +84,12 @@ func New(cfg config.Config) (*Server, error) {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
+	// Gin trusts every proxy unless told otherwise, which lets any client pick
+	// its own IP with X-Forwarded-For. Trust only what the deployment names.
+	if err := r.SetTrustedProxies(cfg.HTTP.TrustedProxies); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("trusted proxies: %w", err)
+	}
 	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.CORS(cfg.HTTP.CORSOrigins))
 
 	api := r.Group("/api")
@@ -114,6 +125,13 @@ func New(cfg config.Config) (*Server, error) {
 	usersSvc := users.NewService(usersRepo)
 	usersCtl := users.NewController(usersSvc, onboardingSvc)
 	users.Register(authed, usersCtl)
+	// Public landing page for shared profile links (#285). Outside /api and
+	// unauthenticated: it is what a link opens when the app is not installed.
+	// Anonymous and enumerable by username, so limited per IP.
+	users.RegisterPublicPage(r, middleware.IPRateLimit(30, time.Minute), usersSvc, users.PublicPageConfig{
+		PlayStoreURL: cfg.HTTP.PlayStoreURL,
+		AppStoreURL:  cfg.HTTP.AppStoreURL,
+	})
 
 	keysRepo := keys.NewRepository(pg)
 	keysSvc := keys.NewService(keysRepo, usersRepo)
@@ -194,10 +212,22 @@ func New(cfg config.Config) (*Server, error) {
 	groupsCtl := groups.NewController(groupsSvc)
 	groups.Register(authed, groupsCtl)
 
+	// The activity tab (#547): replies, mentions and channel activity, each
+	// also pushed. Stories and channels record into it.
+	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc)
+	activity.Register(authed, activity.NewController(activitySvc))
+
 	// Ephemeral stories (24h feed + views).
 	storiesRepo := stories.NewRepository(pg)
-	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).WithNotifier(notifSvc))
+	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).
+		WithNotifier(notifSvc).WithActivity(activitySvc))
 	stories.Register(authed, storiesCtl)
+
+	// Anonymous conversations (#211, #513): server-held, not E2EE, so an
+	// alias stays an alias even to a modified client.
+	anonSvc := anon.NewService(anon.NewRepository(pg), anonMedia{mediaSvc}, chatOpener{msgSvc}).
+		WithBroadcaster(hub).WithNotifier(notifSvc)
+	anon.Register(authed, anon.NewController(anonSvc))
 
 	// Profile posts and reels (permanent; bytes live in media_objects).
 	postsCtl := posts.NewController(posts.NewService(posts.NewRepository(pg)))
@@ -241,13 +271,13 @@ func New(cfg config.Config) (*Server, error) {
 		callRinger{repo: msgRepo, hub: hub, push: notifSvc},
 		callsHistory,
 		callTrace{repo: msgRepo, hub: hub},
-	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo))
+	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo))
 	calls.Register(authed, callsCtl)
 	blocks.Register(authed, blocksCtl)
 
 	// Discover channels + posts.
 	channelsRepo := channels.NewRepository(pg)
-	channelsCtl := channels.NewController(channels.NewService(channelsRepo).WithBroadcaster(hub))
+	channelsCtl := channels.NewController(channels.NewService(channelsRepo).WithBroadcaster(hub).WithActivity(activitySvc))
 	channels.Register(authed, channelsCtl)
 
 	// Live broadcasts. One person publishing to an audience that cannot
@@ -265,7 +295,7 @@ func New(cfg config.Config) (*Server, error) {
 		livesRepo,
 		liveAudience{chats: msgRepo, channels: channelsRepo, groups: groupsRepo},
 		userNames{usersRepo},
-		liveAnnouncer{hub: hub},
+		liveAnnouncer{hub: hub, activity: activitySvc, channels: channelsRepo},
 	).WithRoom(liveRoom(lkplatform.NewRoom(lkplatform.Config{
 		URL:       cfg.LiveKit.URL,
 		APIKey:    cfg.LiveKit.APIKey,
@@ -303,6 +333,7 @@ func New(cfg config.Config) (*Server, error) {
 		liveSweeper: liveSweeper,
 		roomSweeper: roomSweeper,
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
+		anonSweeper: anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
 		botWebhooks: botWebhooks,
 		errCh:       make(chan error, 2),
@@ -606,15 +637,47 @@ func liveRoom(r *lkplatform.Room) lives.RoomControl {
 // No push. A broadcast is worth interrupting someone for only if they asked to
 // be interrupted, and there is no such setting yet; waking every follower of
 // every channel is how an app gets muted. The live shows up when they open it.
-type liveAnnouncer struct{ hub *realtime.Hub }
+type liveAnnouncer struct {
+	hub      *realtime.Hub
+	activity activityfeed.Recorder
+	channels *channels.Repository
+}
 
-func (a liveAnnouncer) Started(_ context.Context, users []uuid.UUID, live lives.Live) {
+func (a liveAnnouncer) Started(ctx context.Context, users []uuid.UUID, live lives.Live) {
+	// A channel going live is an entry in its followers' activity tab, for
+	// those who left the channel's notifications on (#547).
+	if live.ChannelID != nil && a.activity != nil && a.channels != nil {
+		go a.channelLive(context.WithoutCancel(ctx), users, live)
+	}
 	if a.hub == nil {
 		return
 	}
 	a.hub.PublishJSON(users, "live.started", live.ID.String(), map[string]any{
 		"type": "live.started", "live": live,
 	})
+}
+
+func (a liveAnnouncer) channelLive(ctx context.Context, audience []uuid.UUID, live lives.Live) {
+	notified, err := a.channels.NotifiedFollowers(ctx, *live.ChannelID)
+	if err != nil {
+		return
+	}
+	in := make(map[uuid.UUID]bool, len(audience))
+	for _, id := range audience {
+		in[id] = true
+	}
+	chID, liveID := *live.ChannelID, live.ID
+	items := make([]activityfeed.Item, 0, len(notified))
+	for _, uid := range notified {
+		if !in[uid] {
+			continue
+		}
+		items = append(items, activityfeed.Item{
+			UserID: uid, Kind: activityfeed.ChannelLive,
+			ChannelID: &chID, LiveID: &liveID, Preview: live.Title,
+		})
+	}
+	a.activity.Record(ctx, items...)
 }
 
 func (a liveAnnouncer) Ended(_ context.Context, users []uuid.UUID, liveID uuid.UUID) {
@@ -744,6 +807,9 @@ func (s *Server) ListenAndServe() {
 	if s.msgSweeper != nil {
 		s.msgSweeper.Start()
 	}
+	if s.anonSweeper != nil {
+		s.anonSweeper.Start()
+	}
 	if s.botWebhooks != nil {
 		s.botWebhooks.Start()
 	}
@@ -779,6 +845,9 @@ func (s *Server) Close() {
 	if s.msgSweeper != nil {
 		s.msgSweeper.Stop()
 	}
+	if s.anonSweeper != nil {
+		s.anonSweeper.Stop()
+	}
 	if s.botWebhooks != nil {
 		s.botWebhooks.Stop()
 	}
@@ -798,6 +867,36 @@ func (s *Server) Close() {
 
 // chatOpener lets a blind story thread graduate into a real conversation
 // without the stories module importing the messages one.
+// anonMedia is the media module as anonymous conversations see it. Errors
+// become anon.ErrNotFound: a missing or swept file is the same to the reader.
+type anonMedia struct{ svc *media.Service }
+
+func (m anonMedia) OwnedKind(ctx context.Context, id, owner uuid.UUID) (string, error) {
+	obj, err := m.svc.Get(ctx, id, owner)
+	if err != nil {
+		return "", err
+	}
+	if obj.OwnerID != owner {
+		return "", anon.ErrInvalidMedia
+	}
+	return string(obj.Kind), nil
+}
+
+func (m anonMedia) ExpireAt(ctx context.Context, id uuid.UUID, at time.Time) error {
+	return m.svc.ExpireAt(ctx, id, at)
+}
+
+func (m anonMedia) Open(ctx context.Context, id uuid.UUID) (string, time.Time, *os.File, error) {
+	obj, f, err := m.svc.OpenGranted(ctx, id)
+	if errors.Is(err, media.ErrNotFound) {
+		return "", time.Time{}, nil, anon.ErrNotFound
+	}
+	if err != nil {
+		return "", time.Time{}, nil, err
+	}
+	return obj.MimeType, obj.CreatedAt, f, nil
+}
+
 type chatOpener struct{ svc *messages.Service }
 
 func (c chatOpener) OpenDirectChat(ctx context.Context, a, b uuid.UUID) (uuid.UUID, error) {

@@ -116,13 +116,15 @@ func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, category, ti
 	if len(tokens) == 0 {
 		return nil
 	}
-	job := PushJob{
+	// Trimmed to the 4 KB every push service enforces before it is queued,
+	// or a long encrypted message is refused and notifies nobody (#480).
+	job := fitPushJob(PushJob{
 		UserID:   userID.String(),
 		Title:    title,
 		Body:     body,
 		Data:     data,
 		Category: category,
-	}
+	})
 	raw, err := json.Marshal(job)
 	if err != nil {
 		return err

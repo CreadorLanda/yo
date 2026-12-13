@@ -313,3 +313,59 @@ func TestCollabLimit(t *testing.T) {
 		t.Fatalf("one over: err = %v, want ErrInvalidCollab", err)
 	}
 }
+
+// TestCollabContributionWithMusic is the meeting of two features: a track
+// under a contribution is the contributor's own upload, and it reaches the
+// owner's audience with the story, not the contributor's contacts.
+func TestCollabContributionWithMusic(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(pool), nil)
+	c := castCollab(t, pool)
+	makerFriend := createUser(t, pool, "co_mm_"+uuid.NewString()[:8])
+	insertStoryTestChat(t, pool, c.maker, makerFriend, "active")
+
+	audio := func(owner uuid.UUID) string {
+		t.Helper()
+		var id uuid.UUID
+		if err := pool.QueryRow(ctx, `
+			INSERT INTO media_objects (owner_id, kind, mime_type, storage_path)
+			VALUES ($1, 'audio', 'audio/mpeg', $2) RETURNING id
+		`, owner, owner.String()+"/"+uuid.NewString()).Scan(&id); err != nil {
+			t.Fatalf("seed audio: %v", err)
+		}
+		return "/api/media/" + id.String() + "/file"
+	}
+
+	collab, err := svc.CreateCollab(ctx, c.owner, CreateCollabRequest{CollaboratorIDs: []uuid.UUID{c.maker}})
+	if err != nil {
+		t.Fatalf("create collab: %v", err)
+	}
+
+	// Someone else's track is refused inside a collab too.
+	if _, err := svc.Create(ctx, c.maker, CreateRequest{
+		Kind: KindText, Caption: "alheia", CollabID: &collab.ID, MusicURL: audio(c.owner),
+	}); !errors.Is(err, ErrInvalidMusic) {
+		t.Fatalf("owner's track under the maker's part: err = %v, want ErrInvalidMusic", err)
+	}
+
+	track := audio(c.maker)
+	part, err := svc.Create(ctx, c.maker, CreateRequest{
+		Kind: KindText, Caption: "com musica", CollabID: &collab.ID,
+		MusicURL: track, MusicTitle: "Faixa", MusicStartMs: 1500,
+	})
+	if err != nil {
+		t.Fatalf("maker posts with music: %v", err)
+	}
+	if part.Music == nil || part.Music.URL != track || part.Music.StartMs != 1500 || part.CollabID == nil {
+		t.Fatalf("contribution = %+v, want the track and the collab", part)
+	}
+
+	st, ok := feedIDs(t, svc, c.fan)[part.ID]
+	if !ok || st.Music == nil || st.Music.Title != "Faixa" || st.Collab == nil {
+		t.Fatalf("fan's feed: present=%v story=%+v, want the music and the roster", ok, st)
+	}
+	if _, ok := feedIDs(t, svc, makerFriend)[part.ID]; ok {
+		t.Fatal("the maker's own contact was shown a part of the owner's story")
+	}
+}

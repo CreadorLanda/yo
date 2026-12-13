@@ -305,7 +305,7 @@ test('a story envia a audiencia escolhida ate ao pedido de publicacao', () => {
   expect(storyComposer).toContain('visibility: share.audience');
   expect(storyRequest).toContain('visibility: input.visibility');
   // O pedido sai sempre de storyRequest, nunca montado a mao na store.
-  expect(storyStore).toContain('createStory(storyRequest(input, mediaUrl))');
+  expect(storyStore).toContain('createStory(storyRequest(input, mediaUrl, musicUrl))');
 });
 
 test('a story guarda-se nos Momentos para todos, salvo escolha em contrario', () => {

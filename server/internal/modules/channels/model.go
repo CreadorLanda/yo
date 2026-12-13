@@ -58,23 +58,29 @@ type Channel struct {
 	Members           int            `json:"members"`
 	Following         bool           `json:"following"`
 	Role              MemberRole     `json:"role"`
-	CreatedAt         time.Time      `json:"created_at"`
-	Posts             []Post         `json:"posts,omitempty"`
+	// Whether this channel's posts and lives notify the viewer; absent when
+	// they do not follow it (#547).
+	Notifications *bool     `json:"notifications,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	Posts         []Post    `json:"posts,omitempty"`
 }
 
 type Post struct {
-	ID          uuid.UUID       `json:"id"`
-	ChannelID   uuid.UUID       `json:"channel_id"`
-	AuthorID    uuid.UUID       `json:"author_id"`
-	Text        string          `json:"text"`
-	PostType    PostType        `json:"post_type"`
-	MediaURL    string          `json:"media_url,omitempty"`
-	Views       int             `json:"views"`
-	CreatedAt   time.Time       `json:"created_at"`
-	MyEmoji     string          `json:"my_emoji,omitempty"`
-	MyEmojis    []string        `json:"my_emojis,omitempty"`
-	Reactions   []React         `json:"reactions,omitempty"`
-	GamePayload json.RawMessage `json:"game_payload,omitempty"`
+	ID        uuid.UUID `json:"id"`
+	ChannelID uuid.UUID `json:"channel_id"`
+	AuthorID  uuid.UUID `json:"author_id"`
+	Text      string    `json:"text"`
+	PostType  PostType  `json:"post_type"`
+	MediaURL  string    `json:"media_url,omitempty"`
+	Views     int       `json:"views"`
+	// CommentCount includes replies, so a post reads right before anyone
+	// opens its comments (#553).
+	CommentCount int             `json:"comment_count"`
+	CreatedAt    time.Time       `json:"created_at"`
+	MyEmoji      string          `json:"my_emoji,omitempty"`
+	MyEmojis     []string        `json:"my_emojis,omitempty"`
+	Reactions    []React         `json:"reactions,omitempty"`
+	GamePayload  json.RawMessage `json:"game_payload,omitempty"`
 }
 
 type React struct {
@@ -93,8 +99,10 @@ type Comment struct {
 	Text           string    `json:"text"`
 	Anonymous      bool      `json:"anonymous"`
 	CreatedAt      time.Time `json:"created_at"`
-	MyEmojis       []string  `json:"my_emojis,omitempty"`
-	Reactions      []React   `json:"reactions,omitempty"`
+	// EditedAt is set once the author has changed the text (#555).
+	EditedAt  *time.Time `json:"edited_at,omitempty"`
+	MyEmojis  []string   `json:"my_emojis,omitempty"`
+	Reactions []React    `json:"reactions,omitempty"`
 }
 
 type CreateChannelRequest struct {
@@ -137,6 +145,38 @@ type CreatePostRequest struct {
 type ReactRequest struct {
 	Emoji     string    `json:"emoji"`
 	Reactions *[]string `json:"reactions"`
+}
+
+// PostViews is a post's view count after a view was recorded (#553).
+type PostViews struct {
+	PostID uuid.UUID `json:"post_id"`
+	Views  int       `json:"views"`
+}
+
+// ViewsRequest names the posts that scrolled into view.
+type ViewsRequest struct {
+	PostIDs []uuid.UUID `json:"post_ids" binding:"required"`
+}
+
+// CommentEvent is what followers receive when a comment lands, with the
+// post's new total so a closed comment sheet can still show it.
+type CommentEvent struct {
+	Comment      Comment `json:"comment"`
+	CommentCount int     `json:"comment_count"`
+}
+
+// EditCommentRequest is the new text of a comment (#555).
+type EditCommentRequest struct {
+	Text string `json:"text" binding:"required"`
+}
+
+// CommentEdit is what changes when a comment is edited: the response to the
+// author and the realtime event everyone else gets.
+type CommentEdit struct {
+	ID       uuid.UUID `json:"id"`
+	PostID   uuid.UUID `json:"post_id"`
+	Text     string    `json:"text"`
+	EditedAt time.Time `json:"edited_at"`
 }
 
 type CommentRequest struct {
