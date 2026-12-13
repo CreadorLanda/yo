@@ -274,6 +274,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Vídeos deixam de crashar a app no Android (editor e visualizador de stories, vídeos nas conversas): o `expo-video` passa a ser compilado a partir do código, para a correção dele chegar à app (#539)
 
 #### Conversas
+- Quem entra num grupo sem o histórico já não vê, na lista de conversas, a última mensagem anterior à entrada (aparecia cifrada) nem as não lidas de antes de entrar: a pré-visualização e o contador passam a começar onde a conversa começa para essa pessoa, como já acontecia dentro do grupo
 - As mensagens temporárias voltam a desaparecer: a limpeza falhava sempre que a mensagem expirada era a última lida de alguém (o que é quase sempre, porque é ao ler que o relógio começa), tinha uma resposta ou servia de prova a uma conquista — e uma falha travava a limpeza toda. A posição de leitura e os não lidos ficam iguais, a resposta perde só a citação (#561)
 
 #### Stories

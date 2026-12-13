@@ -119,3 +119,76 @@ func TestSharedHistoryStaysVisible(t *testing.T) {
 	}
 	t.Fatal("history was shared but the new member cannot see it")
 }
+
+// TestChatListHonoursHistoryStart: the thread hid what was said before a
+// member arrived, but the chat list did not. Its preview showed the newest
+// message regardless — for a group, an envelope the new member has no key for,
+// rendered as "encrypted" — and its unread badge counted everything before
+// they joined.
+func TestChatListHonoursHistoryStart(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := newTestService(pool)
+
+	alice := createTestUser(t, pool, "alice_"+uuid.NewString()[:8])
+	bob := createTestUser(t, pool, "bob_"+uuid.NewString()[:8])
+	carol := createTestUser(t, pool, "carol_"+uuid.NewString()[:8])
+
+	chat, err := svc.CreateDirectChat(ctx, alice, bob)
+	if err != nil {
+		t.Fatalf("CreateDirectChat: %v", err)
+	}
+	if _, err := svc.AcceptChat(ctx, chat.ID, bob); err != nil {
+		t.Fatalf("AcceptChat: %v", err)
+	}
+	oldEnvelope := testDirectEnvelope("before carol")
+	for i := 0; i < 3; i++ {
+		if _, err := svc.SendMessage(ctx, chat.ID, alice, SendMessageRequest{Content: oldEnvelope}); err != nil {
+			t.Fatalf("SendMessage: %v", err)
+		}
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO chat_participants (chat_id, user_id, role, history_from)
+		VALUES ($1, $2, 'member', NOW())
+	`, chat.ID, carol); err != nil {
+		t.Fatalf("add carol: %v", err)
+	}
+
+	preview := func(who uuid.UUID) (*MessagePreview, int) {
+		t.Helper()
+		list, err := svc.ListChats(ctx, who, ListChatsOptions{})
+		if err != nil {
+			t.Fatalf("ListChats: %v", err)
+		}
+		for _, c := range list {
+			if c.ID == chat.ID {
+				return c.LastMessage, c.UnreadCount
+			}
+		}
+		t.Fatalf("chat missing from %s's list", who)
+		return nil, 0
+	}
+
+	// Nothing has been said since carol arrived: no preview and nothing unread.
+	last, unread := preview(carol)
+	if last != nil || unread != 0 {
+		t.Fatalf("carol sees preview=%v unread=%d of what was said before she joined", last, unread)
+	}
+	if n, err := svc.repo.UnreadCount(ctx, chat.ID, carol); err != nil || n != 0 {
+		t.Fatalf("UnreadCount(carol) = %d, %v; want 0", n, err)
+	}
+
+	newEnvelope := testDirectEnvelope("after carol")
+	if _, err := svc.SendMessage(ctx, chat.ID, alice, SendMessageRequest{Content: newEnvelope}); err != nil {
+		t.Fatalf("SendMessage after: %v", err)
+	}
+	last, unread = preview(carol)
+	if last == nil || last.Content != newEnvelope || unread != 1 {
+		t.Fatalf("carol after one new message: preview=%v unread=%d, want the new one and 1", last, unread)
+	}
+
+	// Bob was there all along and keeps the whole count.
+	if _, unread := preview(bob); unread != 4 {
+		t.Fatalf("bob unread = %d, want 4", unread)
+	}
+}
