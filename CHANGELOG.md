@@ -75,6 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A API aceita pedidos de browsers só das origens listadas em `CORS_ALLOWED_ORIGINS`; vazio por omissão, as apps nativas não precisam dela
 
 #### Stories
+- Stories colaborativas (#280): uma story a que até dez pessoas acrescentam. O dono escolhe os colaboradores entre os seus contactos e o público (todos, contactos ou amigos chegados); cada colaborador acrescenta a sua foto, vídeo ou texto, e quem vê reconhece a story pelo avatar e pelo nome de todos os contribuidores, com as partes por ordem. O dono convida e remove (remover tira também o que a pessoa acrescentou), os outros podem sair, e terminar apaga a story inteira. Quem bloqueou um contribuidor não vê as partes dele. Na app: Stories → ícone de pessoas. `POST /api/story-collabs` e `collab_id` em `POST /api/stories`; migração `0072`
 - Reacções múltiplas: uma pessoa pode deixar vários emojis no mesmo story. Cada story passa a trazer as contagens por emoji (`reactions`) e as escolhas de quem lê (`my_reactions`), no feed e no story individual
 - `GET /api/stories/reactions` publica o conjunto de emojis aceites, para o cliente não guardar a sua própria cópia e ficar a divergir da lista
 - Stories aceitam votações com duas ou três opções, stickers de pergunta e menção que se podem posicionar, fundos de imagem para textos e comentários que expandem cinco de cada vez

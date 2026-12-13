@@ -40,6 +40,9 @@ export default function CameraScreen() {
     /** An answer to one of your questions, to share as a sticker. */
     answerQ?: string;
     answerA?: string;
+    /** Adding to a collaborative story, and its name for the composer. */
+    collabId?: string;
+    collabTitle?: string;
   }>();
 
   // A forward arrives with its content already chosen, so it starts in the
@@ -147,6 +150,7 @@ export default function CameraScreen() {
               initialFilter={composing.filter}
               initialCaption={composing.caption}
               initialAnswer={sharedAnswer}
+              collab={params.collabId ? { id: params.collabId, title: params.collabTitle ?? '' } : undefined}
               onDiscard={leaveComposer}
             />
           ) : composing.kind === 'reel' ? (

@@ -44,6 +44,33 @@ export interface StoryDTO {
   poll?: StoryPollDTO;
   /** Every poll on the story, in sticker order; `poll` is the first. */
   polls?: StoryPollDTO[];
+  /** Set on a story added to a collaborative story, with its roster. */
+  collab_id?: string;
+  collab?: StoryCollabDTO;
+}
+
+/** Someone who may add to a collaborative story. */
+export interface CollabContributorDTO {
+  user_id: string;
+  username: string;
+  display_name?: string;
+  avatar_uri?: string;
+  is_owner: boolean;
+  /** How many live stories they added. */
+  stories: number;
+}
+
+/** A collaborative story: one story several contacts add to. */
+export interface StoryCollabDTO {
+  id: string;
+  owner_id: string;
+  title: string;
+  visibility: Exclude<StoryVisibility, 'custom'>;
+  expires_at: string;
+  created_at: string;
+  is_owner: boolean;
+  /** In the order they joined, the owner first. */
+  contributors: CollabContributorDTO[];
 }
 
 export interface StoryPollDTO {
@@ -80,6 +107,11 @@ export function createStory(body: {
   only_share_with?: string[];
   /** Never shown the story, whatever its visibility, nor as a moment. */
   hide_from?: string[];
+  /**
+   * Add it to a collaborative story you are in. The collab decides who sees it
+   * and until when; anonymity, a moment and audience lists are refused.
+   */
+  collab_id?: string;
 }) {
   return api.post<StoryDTO>('/api/stories', body);
 }
@@ -202,6 +234,43 @@ export function storyReactionCatalogue() {
 	return api.get<{ standard: string[]; extended: string[]; all?: string[] }>('/api/stories/reactions');
 }
 
+/** Start a collaborative story. Collaborators are chosen from your contacts, up to nine. */
+export function createCollab(body: {
+  title?: string;
+  visibility?: Exclude<StoryVisibility, 'custom'>;
+  ttl_hours?: number;
+  collaborator_ids: string[];
+}) {
+  return api.post<StoryCollabDTO>('/api/story-collabs', body);
+}
+
+/** The live collaborative stories you may add to, newest first. */
+export function listMyCollabs() {
+  return api.get<StoryCollabDTO[]>('/api/story-collabs');
+}
+
+export function getCollab(id: string) {
+  return api.get<StoryCollabDTO>(`/api/story-collabs/${id}`);
+}
+
+/** Owner only. */
+export function addCollabMembers(id: string, userIds: string[]) {
+  return api.post<StoryCollabDTO>(`/api/story-collabs/${id}/members`, { user_ids: userIds });
+}
+
+/**
+ * The owner removes someone (what they added goes too), or anyone leaves by
+ * passing their own id (what they added stays).
+ */
+export function removeCollabMember(id: string, userId: string) {
+  return api.del<void>(`/api/story-collabs/${id}/members/${userId}`);
+}
+
+/** Owner only: ends the collaborative story and everything added to it. */
+export function deleteCollab(id: string) {
+  return api.del<void>(`/api/story-collabs/${id}`);
+}
+
 export function deleteStory(id: string) {
   return api.del<void>(`/api/stories/${id}`);
 }
@@ -250,6 +319,8 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     closeColor: s.close_color || undefined,
     closeName: s.close_name || undefined,
     closeEmoji: s.close_emoji || undefined,
+    collabId: s.collab_id,
+    collab: s.collab,
     createdAt: s.created_at,
     expiresAt: Number.isFinite(Date.parse(s.expires_at)) ? Date.parse(s.expires_at) : undefined,
   };

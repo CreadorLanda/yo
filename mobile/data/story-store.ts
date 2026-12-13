@@ -18,6 +18,8 @@ import {
 } from '@/data/api/stories';
 import { refreshMoments } from '@/data/moment-store';
 import type { Story } from '@/data/mock';
+import { groupCollabs } from '@/data/story-collab';
+import { storyRequest } from '@/data/story-request';
 import { applyMyReactions } from '@/data/story-reactions';
 import { parseStoryCaption } from '@/data/story-composition';
 import { showToast } from '@/data/toast-store';
@@ -73,6 +75,8 @@ function schedulePrune() {
 
 function emit() {
   dropExpired();
+  // The parts of a collaborative story are watched as one, in order.
+  feed = groupCollabs(feed);
   schedulePrune();
   listeners.forEach((l) => l());
 }
@@ -107,6 +111,11 @@ export type StoryPublishInput = {
   onlyShareWith?: string[];
   /** User ids the story is hidden from. */
   hideFrom?: string[];
+  /**
+   * Add it to a collaborative story. The collab decides who sees it, so the
+   * audience, anonymity and moment fields above are not sent.
+   */
+  collabId?: string;
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -336,6 +345,7 @@ export function queueStoryPublish(input: StoryPublishInput): string {
     isOwn: true,
     visibility: input.visibility,
     isAnonymous: input.isAnonymous,
+    collabId: input.collabId,
     allowComments: true,
     uploadStatus: 'uploading',
     audioSec: input.kind === 'audio' ? Math.round((input.audioDurationMs ?? 0) / 1000) : undefined,
@@ -388,21 +398,7 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       mediaUrl = up.url;
     }
 
-    const dto = await createStory({
-      kind: input.kind,
-      caption: input.caption,
-      media_url: mediaUrl,
-      accent: input.accent,
-      visibility: input.visibility,
-      is_anonymous: input.isAnonymous,
-      duration_sec: input.durationSec,
-      ttl_hours: input.ttlHours,
-      allow_comments: input.allowComments,
-      allow_anonymous_replies: input.allowAnonymousReplies,
-      moment_visibility: input.momentVisibility,
-      only_share_with: input.visibility === 'custom' ? input.onlyShareWith : undefined,
-      hide_from: input.hideFrom?.length ? input.hideFrom : undefined,
-    });
+    const dto = await createStory(storyRequest(input, mediaUrl));
     if (dto.moment_visibility) void refreshMoments('me');
 
     const mapped = mapStoryDTO(dto);

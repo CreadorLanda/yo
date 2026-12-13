@@ -101,6 +101,7 @@ export function StoryComposer({
   initialCaption = '',
   initialFilter = 'none',
   initialAnswer,
+  collab,
   onDiscard,
 }: {
   item: CapturedItem | null;
@@ -110,6 +111,11 @@ export function StoryComposer({
   initialFilter?: FilterId;
   /** An answer to one of your questions, placed as a sticker to share. */
   initialAnswer?: { question: string; answer: string };
+  /**
+   * Adding to a collaborative story. It decides who sees this and until when,
+   * so the share step is skipped and publishing goes straight from here.
+   */
+  collab?: { id: string; title: string };
   /** Back to the camera, dropping what was captured. */
   onDiscard: () => void;
 }) {
@@ -301,6 +307,7 @@ export function StoryComposer({
       momentVisibility: keepsMoment(share) ? share.momentAudience : undefined,
       onlyShareWith: share.audience === 'custom' ? share.onlyShareWith.map((p) => p.id) : undefined,
       hideFrom: share.hideFrom.map((p) => p.id),
+      collabId: collab?.id,
       // Both toggles have been on this screen from the start and neither
       // reached the server, so the choice was discarded on publish.
       allowComments: share.allowComments,
@@ -522,32 +529,43 @@ export function StoryComposer({
         style={[styles.shareBar, { paddingBottom: Math.max(insets.bottom, 14) }]}
         onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
       >
+        {collab ? (
+          <View style={styles.sharePill}>
+            <Ionicons name="people-outline" size={16} color="#FFF" />
+            <Text style={styles.sharePillText} numberOfLines={1}>
+              {collab.title
+                ? t('stories.collab_adding_to', { name: collab.title })
+                : t('stories.collab_adding_untitled')}
+            </Text>
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => setStep('share')}
+            style={({ pressed }) => [styles.sharePill, pressed && { opacity: 0.8 }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('stories.share_step_title')}
+          >
+            <Ionicons
+              name={audienceIcon(share)}
+              size={16}
+              color="#FFF"
+            />
+            <Text style={styles.sharePillText} numberOfLines={1}>
+              {shareSummary(share)}
+            </Text>
+            {keepsMoment(share) ? <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" /> : null}
+            <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
+          </Pressable>
+        )}
         <Pressable
-          onPress={() => setStep('share')}
-          style={({ pressed }) => [styles.sharePill, pressed && { opacity: 0.8 }]}
-          accessibilityRole="button"
-          accessibilityLabel={t('stories.share_step_title')}
-        >
-          <Ionicons
-            name={audienceIcon(share)}
-            size={16}
-            color="#FFF"
-          />
-          <Text style={styles.sharePillText} numberOfLines={1}>
-            {shareSummary(share)}
-          </Text>
-          {keepsMoment(share) ? <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" /> : null}
-          <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
-        </Pressable>
-        <Pressable
-          onPress={() => setStep('share')}
+          onPress={() => (collab ? void publish() : setStep('share'))}
           style={({ pressed }) => [
             styles.nextBtn,
             { backgroundColor: colors.primary },
             pressed && { transform: [{ scale: 0.95 }] },
           ]}
           accessibilityRole="button"
-          accessibilityLabel={t('stories.share_next')}
+          accessibilityLabel={collab ? t('stories.collab_add') : t('stories.share_next')}
         >
           <Ionicons name="arrow-forward" size={22} color={colors.onPrimary} />
         </Pressable>

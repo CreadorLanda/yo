@@ -1,0 +1,73 @@
+import { expect, test } from 'bun:test';
+
+import { collabNames, groupCollabs } from '@/data/story-collab';
+import { storyRequest } from '@/data/story-request';
+
+const s = (id: string, createdAt: string, collabId?: string) => ({ id, createdAt, collabId });
+
+test('the parts of a collaborative story play together, oldest first', () => {
+  const feed = [
+    s('own', '2026-12-13T12:00:00Z'),
+    s('c3', '2026-12-13T11:00:00Z', 'A'),
+    s('x', '2026-12-13T10:30:00Z'),
+    s('c2', '2026-12-13T10:00:00Z', 'A'),
+    s('y', '2026-12-13T09:00:00Z'),
+    s('c1', '2026-12-13T08:00:00Z', 'A'),
+  ];
+  // The group sits where its newest part was.
+  expect(groupCollabs(feed).map((x) => x.id)).toEqual(['own', 'c1', 'c2', 'c3', 'x', 'y']);
+});
+
+test('two collaborative stories stay apart', () => {
+  const feed = [
+    s('b2', '2026-12-13T12:00:00Z', 'B'),
+    s('a2', '2026-12-13T11:00:00Z', 'A'),
+    s('b1', '2026-12-13T10:00:00Z', 'B'),
+    s('a1', '2026-12-13T09:00:00Z', 'A'),
+  ];
+  expect(groupCollabs(feed).map((x) => x.id)).toEqual(['b1', 'b2', 'a1', 'a2']);
+});
+
+test('a feed with no collaborative story is returned as it is', () => {
+  const feed = [s('1', '2026-12-13T12:00:00Z'), s('2', '2026-12-13T11:00:00Z')];
+  expect(groupCollabs(feed)).toBe(feed);
+});
+
+test('a part that is still uploading goes last in its group', () => {
+  const feed = [s('pending', '', 'A'), s('c1', '2026-12-13T08:00:00Z', 'A')];
+  expect(groupCollabs(feed).map((x) => x.id)).toEqual(['c1', 'pending']);
+});
+
+test('the roster names the owner first and counts the rest', () => {
+  const contributors = ['ana', 'rui', 'eva', 'tom', 'ze'].map((u, i) => ({
+    user_id: u,
+    username: u,
+    display_name: i === 0 ? 'Ana' : undefined,
+    is_owner: i === 0,
+    stories: 1,
+  }));
+  const collab = { contributors } as never;
+  expect(collabNames({ collab })).toEqual({ shown: ['Ana', 'rui', 'eva'], more: 2 });
+  expect(collabNames({})).toEqual({ shown: [], more: 0 });
+});
+
+test('a story added to a collaborative one sends only what the server accepts', () => {
+    const input = {
+    kind: 'text' as const,
+    caption: 'olá',
+    visibility: 'custom' as const,
+    onlyShareWith: ['u1'],
+    hideFrom: ['u2'],
+    isAnonymous: true,
+    momentVisibility: 'public' as const,
+    ttlHours: 48,
+  };
+  const req = storyRequest({ ...input, collabId: 'c1' });
+  expect(req.collab_id).toBe('c1');
+  for (const k of ['visibility', 'is_anonymous', 'moment_visibility', 'only_share_with', 'hide_from', 'ttl_hours'] as const) {
+    expect(req[k]).toBeUndefined();
+  }
+  const own = storyRequest(input);
+  expect(own.collab_id).toBeUndefined();
+  expect(own.only_share_with).toEqual(['u1']);
+});

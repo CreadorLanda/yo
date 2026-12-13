@@ -377,3 +377,77 @@ func TestCanReadHonoursStoryAudienceLists(t *testing.T) {
 		t.Fatal("the author lost access to their own picture")
 	}
 }
+
+// TestCanReadFollowsCollabAudience keeps the media rule in step with the
+// stories module for a collaborative story: a contributor's picture loads for
+// the owner's audience and the members, not for the contributor's own
+// contacts, and not for someone who blocked the contributor.
+func TestCanReadFollowsCollabAudience(t *testing.T) {
+	url := os.Getenv("TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("TEST_POSTGRES_URL not set — skipping media access integration test")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	repo := NewRepository(pool)
+	owner := seedAccessUser(t, pool)
+	maker := seedAccessUser(t, pool)
+	ownerFan := seedAccessUser(t, pool)
+	makerFriend := seedAccessUser(t, pool)
+
+	contact := func(a, b uuid.UUID) {
+		t.Helper()
+		var chat uuid.UUID
+		if err := pool.QueryRow(ctx, `INSERT INTO chats (type, created_by, status) VALUES ('direct', $1, 'active') RETURNING id`, a).Scan(&chat); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO chat_participants (chat_id, user_id) VALUES ($1, $2), ($1, $3)`, chat, a, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contact(owner, ownerFan)
+	contact(owner, maker)
+	contact(maker, makerFriend)
+
+	var collab uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO story_collabs (owner_id, visibility, expires_at)
+		VALUES ($1, 'contacts', NOW() + interval '1 hour') RETURNING id
+	`, owner).Scan(&collab); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO story_collab_members (collab_id, user_id) VALUES ($1, $2), ($1, $3)`, collab, owner, maker); err != nil {
+		t.Fatal(err)
+	}
+	media := seedAccessMedia(t, ctx, pool, repo, maker)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO stories (author_id, kind, media_url, visibility, expires_at, collab_id, audience_owner_id)
+		VALUES ($1, 'image', $2, 'contacts', NOW() + interval '1 hour', $3, $4)
+	`, maker, "/api/media/"+media.String()+"/file", collab, owner); err != nil {
+		t.Fatal(err)
+	}
+	can := func(user uuid.UUID) bool {
+		t.Helper()
+		ok, err := repo.CanRead(ctx, media, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !can(ownerFan) || !can(owner) {
+		t.Fatal("the owner's audience cannot load a contribution")
+	}
+	if can(makerFriend) {
+		t.Fatal("the contributor's own contacts loaded a picture in the owner's story")
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)`, ownerFan, maker); err != nil {
+		t.Fatal(err)
+	}
+	if can(ownerFan) {
+		t.Fatal("someone who blocked the contributor loaded their picture")
+	}
+}

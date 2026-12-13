@@ -140,6 +140,44 @@ Fontes Suportadas: Spotify, Apple Music, Deezer, Arquivos Locais
 - Toque Duplo: Like/Reagir
 - Segurar Longo: Mensagem privada
 
+### Stories colaborativas
+
+Uma story a que várias pessoas acrescentam. Cria uma em *Stories → ícone de
+pessoas*, escolhe até nove contactos e acrescenta a tua foto, vídeo ou texto.
+
+- **Um só público.** É o do dono: Todos, Contactos ou Amigos chegados,
+  escolhido ao criar. Cada parte chega ao público do dono e aos outros
+  colaboradores, não aos contactos de quem a acrescentou. Termina com a story
+  colaborativa (1 a 72 horas, por omissão 24), e só se acrescenta enquanto
+  estiver ativa.
+- **Quem aparece.** O avatar e o nome de cada contribuidor surgem por baixo do
+  cabeçalho enquanto passa; a parte que está no ecrã tem um anel.
+- **Vista por ordem.** As partes passam juntas, da mais antiga para a mais
+  recente.
+- **Os colaboradores** são escolhidos entre os contactos do dono (conversa
+  direta ativa, sem bloqueio) e recebem uma notificação. O dono pode convidar
+  mais pessoas e remover qualquer uma; remover alguém também remove o que
+  acrescentou. Os outros podem sair, e o que acrescentaram fica. O dono termina
+  a story inteira, o que remove todas as partes.
+- **O que não se aplica.** As partes não podem ser anónimas, guardadas nos
+  Momentos nem limitadas com *Partilhar só com* / *Esconder de*: o passo de
+  partilha é saltado.
+- **Bloqueios.** Quem bloqueou um contribuidor não vê o que essa pessoa
+  acrescentou, mesmo dentro de uma story que de outro modo veria.
+
+```http
+POST   /api/story-collabs                 {"title", "visibility", "ttl_hours", "collaborator_ids": []}
+GET    /api/story-collabs                 as ativas a que podes acrescentar
+GET    /api/story-collabs/:id
+POST   /api/story-collabs/:id/members     {"user_ids": []}        só o dono
+DELETE /api/story-collabs/:id/members/:uid                         o dono remove; o teu id é sair
+DELETE /api/story-collabs/:id                                      só o dono
+POST   /api/stories                       {..., "collab_id": "<id>"}
+```
+
+Cada parte é uma story normal com `collab_id` e a lista `collab`, por isso
+reações, comentários, votações e visualizações funcionam como em qualquer story.
+
 ---
 
 ## 6. Momentos
