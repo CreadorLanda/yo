@@ -11,11 +11,22 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PinPad } from '@/components/ui/pin-pad';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StepHeader } from '@/components/ui/step-header';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { authEmailVerify, authStart, authVerify, type Platform } from '@/data/api/auth';
+import {
+  authEmailVerify,
+  authPinVerify,
+  authStart,
+  authVerify,
+  type ApiUser,
+  type Platform,
+  type Tokens,
+  type VerificationResponse,
+} from '@/data/api/auth';
+import { appAlert } from '@/data/dialog-store';
 import { enterApp } from '@/data/navigation';
 import { ApiError } from '@/data/api/client';
 import { me } from '@/data/api/users';
@@ -50,6 +61,11 @@ export default function VerifyScreen() {
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // PIN-gated sign-in (#585): the SMS code was accepted but the server is
+  // withholding the session until the account PIN verifies. No tokens exist
+  // on this device yet — only this short-lived pending token, in memory.
+  const [pinPending, setPinPending] = useState<{ token: string; pinLength?: number } | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
   const inputs = useRef<(TextInputHandle | null)[]>([]);
   const { colors, card } = useTheme();
   const e164 = `${data.countryCode}${data.phoneNumber}`;
@@ -79,32 +95,26 @@ export default function VerifyScreen() {
   const code = digits.join('');
   const isValid = code.length === OTP_LENGTH;
 
-  const handleContinue = async () => {
-    set('otp', code);
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await authVerify({
-        phone: e164,
-        code,
-        device: 'mobile',
-        // Without this the server cannot tell this phone from a new one and
-        // registers another device row on every sign-in.
-        device_key: await getInstallId(),
-        platform: devicePlatform(),
-        email: data.email.trim() || undefined,
-      });
-      await setSession(res.user, res.tokens, e164);
+  /**
+   * Everything that happens once a session exists — shared by the plain OTP
+   * path and the PIN-completed path, so the two can never drift apart.
+   */
+  const completeLogin = async (
+    user: ApiUser,
+    tokens: Tokens,
+    emailVerification?: VerificationResponse,
+  ) => {
+    await setSession(user, tokens, e164);
 
-      if (res.email_verification?.sent && data.email.trim()) {
-        if (res.email_verification.dev_code) {
-          await authEmailVerify(res.email_verification.dev_code);
-          await setUser(await me());
-        } else {
-          router.push('/auth/email');
-          return;
-        }
+    if (emailVerification?.sent && data.email.trim()) {
+      if (emailVerification.dev_code) {
+        await authEmailVerify(emailVerification.dev_code);
+        await setUser(await me());
+      } else {
+        router.push('/auth/email');
+        return;
       }
+    }
 
       // Publish keys and register for push the moment a session exists.
       //
@@ -123,20 +133,54 @@ export default function VerifyScreen() {
       // show one at all. Push has three halves that fail independently and
       // silently; this narrows which.
       registerPushWithServer()
-        .then(() => notifyWelcome(res.user.display_name || undefined))
+        .then(() => notifyWelcome(user.display_name || undefined))
         .catch(() => {});
 
       // Returning users land straight in the app. The backend marks a fresh
       // account with an empty display_name + a `u<hash>` placeholder username
       // — so a non-empty display_name is a reliable "already onboarded" flag.
-      if (res.user.display_name.trim().length > 0) {
+      if (user.display_name.trim().length > 0) {
         enterApp();
         return;
       }
       // Seed the registration store so the profile/username steps can prefill.
-      set('username', res.user.username);
-      set('displayName', res.user.display_name);
+      set('username', user.username);
+      set('displayName', user.display_name);
       router.push('/auth/profile');
+  };
+
+  const handleContinue = async () => {
+    set('otp', code);
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await authVerify({
+        phone: e164,
+        code,
+        device: 'mobile',
+        // Without this the server cannot tell this phone from a new one and
+        // registers another device row on every sign-in.
+        device_key: await getInstallId(),
+        platform: devicePlatform(),
+        email: data.email.trim() || undefined,
+      });
+      // Defensive gate (#585): only branch when the server actually asks.
+      // A server that returns plain tokens — today's behaviour — lands
+      // exactly where it always did. With `pin_required` set there is no
+      // session yet, so nothing is stored until the PIN step completes.
+      if (res.pin_required) {
+        if (!res.pin_pending_token) {
+          setError(t('account_pin.pending_missing'));
+          return;
+        }
+        setPinPending({ token: res.pin_pending_token });
+        return;
+      }
+      if (!res.tokens) {
+        setError(t('auth.verify.failed'));
+        return;
+      }
+      await completeLogin(res.user, res.tokens, res.email_verification);
     } catch (err) {
       if (err instanceof ApiError && (err.code === 'invalid_code' || err.code === 'code_expired')) {
         setError(t('auth.verify.invalid'));
@@ -146,6 +190,35 @@ export default function VerifyScreen() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handlePinSubmit = async (pin: string) => {
+    if (!pinPending) return;
+    setPinError(null);
+    try {
+      const res = await authPinVerify(pinPending.token, pin);
+      setPinPending(null);
+      await completeLogin(res.user, res.tokens, res.email_verification);
+    } catch (err) {
+      // The pad clears and shakes on the error changing; rethrowing would
+      // shake it a second time from inside the pad.
+      if (err instanceof ApiError && err.code === 'invalid_pin') {
+        setPinError(t('account_pin.login_wrong'));
+      } else if (
+        err instanceof ApiError &&
+        (err.code === 'rate_limited' || err.code === 'pin_locked')
+      ) {
+        setPinError(t('auth.phone.rate_limited'));
+      } else {
+        setPinError(t('account_pin.login_failed'));
+      }
+    }
+  };
+
+  const handlePinForgot = () => {
+    // No session exists yet on this device, so the in-settings reset (SMS
+    // re-auth) cannot run from here. Say what the paths are, honestly.
+    appAlert(t('account_pin.forgot_title'), t('account_pin.forgot_body'));
   };
 
   const handleResend = async () => {
@@ -160,6 +233,29 @@ export default function VerifyScreen() {
     inputs.current[0]?.focus();
   };
 
+  if (pinPending) {
+    return (
+      <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
+        <ScreenBackdrop />
+        <StatusBar style="dark" />
+        <View style={styles.pinBody}>
+          <PinPad
+            title={t('account_pin.login_title')}
+            subtitle={t('account_pin.login_subtitle')}
+            onSubmit={handlePinSubmit}
+            onCancel={() => {
+              setPinPending(null);
+              setPinError(null);
+            }}
+            onForgot={handlePinForgot}
+            error={pinError}
+            expectedLength={pinPending.pinLength}
+          />
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>
       <ScreenBackdrop />
@@ -172,7 +268,7 @@ export default function VerifyScreen() {
       >
         <StepHeader
           step={2}
-          total={5}
+          total={6}
           title={t('auth.verify.title')}
           subtitle={t('auth.verify.subtitle', {
             phone: `${data.countryCode} ${data.phoneNumber}`,
@@ -257,5 +353,6 @@ const styles = StyleSheet.create({
   },
   timer: { ...Typography.caption },
   resend: { ...Typography.bodyStrong },
+  pinBody: { flex: 1, paddingHorizontal: Spacing.xl, justifyContent: 'center' },
   footer: { paddingHorizontal: Spacing.xl, paddingBottom: Spacing.xl },
 });

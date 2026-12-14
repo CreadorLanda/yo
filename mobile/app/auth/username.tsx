@@ -99,8 +99,8 @@ export default function UsernameScreen() {
         keyboardDismissMode="none"
       >
         <StepHeader
-          step={4}
-          total={5}
+          step={5}
+          total={6}
           title={t('auth.username.title')}
           subtitle={t('auth.username.subtitle')}
         />

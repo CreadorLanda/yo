@@ -28,6 +28,12 @@ var (
 	ErrReauthentication                = errors.New("reauthentication_required")
 	ErrInvalidCredential               = errors.New("invalid_credential")
 	ErrVerificationDeliveryUnavailable = errors.New("verification_delivery_unavailable")
+	ErrInvalidPin                      = errors.New("invalid_pin")
+	ErrPinLocked                       = errors.New("pin_locked")
+	ErrPinAlreadySet                   = errors.New("pin_already_set")
+	ErrNoPinSet                        = errors.New("no_pin_set")
+	ErrPinPendingExpired               = errors.New("pin_pending_expired")
+	ErrSessionNotFound                 = errors.New("session_not_found")
 )
 
 const (
@@ -122,36 +128,46 @@ func (s *Service) Start(ctx context.Context, phone string) (code string, err err
 	return code, nil
 }
 
+// VerifyResult is the outcome of an OTP exchange. When PinRequired is set,
+// no tokens were issued: the caller must complete the login through
+// POST /auth/pin/verify with PinPendingToken.
+type VerifyResult struct {
+	Tokens          *Tokens
+	User            *User
+	EmailCode       string
+	PinRequired     bool
+	PinPendingToken string
+}
+
 // Verify exchanges (phone, code) for a fresh access + refresh token pair,
-// creating the user lazily on first login.
-//
-// Skeleton: this is the canonical happy path; pre-key bundle upload and
-// device-trust events land in backend/auth.
-func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*Tokens, *User, string, error) {
+// creating the user lazily on first login. When the account has a PIN, the
+// OTP alone is not enough: Verify stops before issuing any session tokens
+// and returns a short-lived pending token for the PIN step instead.
+func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, error) {
 	email := normalizeEmail(in.Email)
 	if email != "" {
 		if !validEmail(email) {
-			return nil, nil, "", ErrInvalidCredential
+			return nil, ErrInvalidCredential
 		}
 		if s.emailSender == nil && !s.allowDevCodes {
-			return nil, nil, "", ErrVerificationDeliveryUnavailable
+			return nil, ErrVerificationDeliveryUnavailable
 		}
 	}
 	if err := s.takeBucket(ctx, otpVerifyAttemptsKey(in.Phone), maxOTPVerifyAttempts, time.Minute); err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	result, err := s.rdb.Eval(ctx, consumeOTPScript, []string{otpKey(in.Phone)}, otpDigest(in.Phone, in.Code, s.cfg.OTPPepper)).Int()
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("verify otp: %w", err)
+		return nil, fmt.Errorf("verify otp: %w", err)
 	}
 	switch result {
 	case 0:
-		return nil, nil, "", ErrCodeExpired
+		return nil, ErrCodeExpired
 	case -1:
-		return nil, nil, "", ErrInvalidCode
+		return nil, ErrInvalidCode
 	}
 	if result != 1 {
-		return nil, nil, "", ErrInvalidCode
+		return nil, ErrInvalidCode
 	}
 
 	phoneHash := sha256Bytes(in.Phone)
@@ -161,38 +177,67 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*Tokens, *User,
 	}
 	if err != nil {
 		if isUniqueViolation(err) {
-			return nil, nil, "", ErrCredentialConflict
+			return nil, ErrCredentialConflict
 		}
-		return nil, nil, "", fmt.Errorf("load/create user: %w", err)
+		return nil, fmt.Errorf("load/create user: %w", err)
 	}
 	emailCode := ""
 	if email != "" {
 		emailCode, err = s.startEmailVerification(ctx, user.ID, email)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, err
 		}
 		user, err = s.repo.UserByID(ctx, user.ID)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, err
 		}
+	}
+
+	// Two-step login (#585): with a PIN set, SMS possession alone must not
+	// yield tokens (that is the SIM-swap hole this closes). Park the login
+	// behind an opaque 5-minute pending token; the device is only
+	// registered once the PIN checks out in VerifyPINLogin.
+	pinRec, err := s.repo.PinRecordByUser(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load pin: %w", err)
+	}
+	if pinRec.Hash != nil {
+		pendingToken, err := s.issuePinPending(ctx, user.ID, in.Device, in.Platform, in.DeviceKey)
+		if err != nil {
+			return nil, err
+		}
+		return &VerifyResult{
+			User:            user,
+			EmailCode:       emailCode,
+			PinRequired:     true,
+			PinPendingToken: pendingToken,
+		}, nil
+	}
+
+	hadActiveSession, err := s.repo.HasActiveSession(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("check active sessions: %w", err)
 	}
 
 	// Signal identity is supplied by the device on first registration; for now
 	// the skeleton inserts an empty placeholder so the row exists.
 	deviceID, err := s.repo.RegisterDevice(ctx, user.ID, in.Device, in.Platform, in.DeviceKey, []byte{})
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("register device: %w", err)
+		return nil, fmt.Errorf("register device: %w", err)
 	}
 
 	tokens, err := s.issueTokens(user.ID, deviceID)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	if _, _, err := s.repo.CreateSession(ctx, user.ID, deviceID,
 		sha256Bytes(tokens.AccessToken), sha256Bytes(tokens.RefreshToken)); err != nil {
-		return nil, nil, "", fmt.Errorf("persist session: %w", err)
+		return nil, fmt.Errorf("persist session: %w", err)
 	}
-	return tokens, user, emailCode, nil
+	if hadActiveSession {
+		s.notifyNewLogin(ctx, user.ID, in.Device)
+	}
+	return &VerifyResult{Tokens: tokens, User: user, EmailCode: emailCode}, nil
 }
 
 func (s *Service) StartReauth(ctx context.Context, userID uuid.UUID, phone string) (string, error) {
@@ -320,6 +365,27 @@ func (s *Service) notifyCredentialChange(ctx context.Context, userID uuid.UUID, 
 	_ = s.notifier.NotifyUser(ctx, userID, "security", "ZwoSocial", "Your account credentials changed", map[string]string{
 		"type":   "credential_changed",
 		"change": change,
+	})
+}
+
+// notifyNewLogin warns existing sessions that a new login completed
+// (#585 section 2: "Novo início de sessão ... Foste tu?"). The credential
+// notifier fans out per user, not per device, so the just-created session
+// may also receive it; excluding it needs a per-device notify API that does
+// not exist yet. Callers only invoke this when another live session already
+// existed, so a first login stays silent.
+func (s *Service) notifyNewLogin(ctx context.Context, userID uuid.UUID, device string) {
+	if s.notifier == nil {
+		return
+	}
+	body := "Novo início de sessão. Foste tu?"
+	if device != "" {
+		body = fmt.Sprintf("Novo início de sessão em %s. Foste tu?", device)
+	}
+	_ = s.notifier.NotifyUser(ctx, userID, "security", "Novo início de sessão", body, map[string]string{
+		"type":   "new_login",
+		"change": "new_login",
+		"device": device,
 	})
 }
 
