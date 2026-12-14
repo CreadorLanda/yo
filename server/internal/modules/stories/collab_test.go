@@ -44,6 +44,15 @@ func feedIDs(t *testing.T, svc *Service, viewer uuid.UUID) map[uuid.UUID]Story {
 	return out
 }
 
+// acceptCollab is an invited person saying yes, which they must do before
+// adding to the story.
+func acceptCollab(t *testing.T, svc *Service, collab, who uuid.UUID) {
+	t.Helper()
+	if _, err := svc.AcceptCollab(context.Background(), collab, who); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+}
+
 func TestCollabCreateRules(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
@@ -97,6 +106,7 @@ func TestCollabAudienceIsTheOwners(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create collab: %v", err)
 	}
+	acceptCollab(t, svc, collab.ID, c.maker)
 	first, err := svc.Create(ctx, c.owner, CreateRequest{Kind: KindText, Caption: "um", CollabID: &collab.ID})
 	if err != nil {
 		t.Fatalf("owner posts: %v", err)
@@ -170,6 +180,7 @@ func TestCollabPostingRules(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create collab: %v", err)
 	}
+	acceptCollab(t, svc, collab.ID, c.maker)
 	base := CreateRequest{Kind: KindText, Caption: "x", CollabID: &collab.ID}
 
 	// Not a member: told nothing about whether it exists.
@@ -211,6 +222,7 @@ func TestCollabMembership(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create collab: %v", err)
 	}
+	acceptCollab(t, svc, collab.ID, c.maker)
 	post := func(who uuid.UUID, text string) Story {
 		t.Helper()
 		st, err := svc.Create(ctx, who, CreateRequest{Kind: KindText, Caption: text, CollabID: &collab.ID})
@@ -254,6 +266,7 @@ func TestCollabMembership(t *testing.T) {
 	}
 
 	// Leaving keeps what you added.
+	acceptCollab(t, svc, collab.ID, c.fan)
 	fanStory := post(c.fan, "fan")
 	if err := svc.RemoveCollabMember(ctx, collab.ID, c.fan, c.fan); err != nil {
 		t.Fatalf("fan leaves: %v", err)
@@ -341,6 +354,8 @@ func TestCollabContributionWithMusic(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create collab: %v", err)
 	}
+
+	acceptCollab(t, svc, collab.ID, c.maker)
 
 	// Someone else's track is refused inside a collab too.
 	if _, err := svc.Create(ctx, c.maker, CreateRequest{

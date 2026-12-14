@@ -33,6 +33,9 @@ type Contributor struct {
 	IsOwner     bool      `json:"is_owner"`
 	// Stories is how many live stories they added.
 	Stories int `json:"stories"`
+	// Pending is an invite not yet accepted. Only the owner and the invited
+	// person see such an entry.
+	Pending bool `json:"pending,omitempty"`
 }
 
 // CollabInfo is a collaborative story and who is in it.
@@ -44,6 +47,9 @@ type CollabInfo struct {
 	ExpiresAt  time.Time  `json:"expires_at"`
 	CreatedAt  time.Time  `json:"created_at"`
 	IsOwner    bool       `json:"is_owner"`
+	// Invited is true while the viewer has been asked and has not accepted:
+	// they can accept or decline, not add to it yet.
+	Invited bool `json:"invited,omitempty"`
 	// Contributors in the order they joined, the owner first.
 	Contributors []Contributor `json:"contributors"`
 }
@@ -190,7 +196,10 @@ func (s *Service) ownedCollab(ctx context.Context, id, user uuid.UUID) (collabRo
 	return c, nil
 }
 
-// AddCollabMembers lets the owner invite more of their contacts.
+// AddCollabMembers lets the owner invite more of their contacts. Asking
+// someone already invited or in again changes nothing and is not an error.
+// The limit counts invites as well as people who accepted, and holds when
+// two invites arrive at once.
 func (s *Service) AddCollabMembers(ctx context.Context, id, owner uuid.UUID, ids []uuid.UUID) (CollabInfo, error) {
 	c, err := s.ownedCollab(ctx, id, owner)
 	if err != nil {
@@ -200,19 +209,26 @@ func (s *Service) AddCollabMembers(ctx context.Context, id, owner uuid.UUID, ids
 	if err != nil {
 		return CollabInfo{}, err
 	}
-	have, err := s.repo.CountCollabMembers(ctx, id)
-	if err != nil {
-		return CollabInfo{}, err
-	}
-	if have+len(ids) > MaxCollabMembers {
-		return CollabInfo{}, ErrInvalidCollab
-	}
-	added, err := s.repo.AddCollabMembers(ctx, id, ids)
+	added, err := s.repo.AddCollabMembers(ctx, id, ids, MaxCollabMembers)
 	if err != nil {
 		return CollabInfo{}, err
 	}
 	s.notifyCollabInvite(context.WithoutCancel(ctx), owner, id, c.Title, added)
 	return s.Collab(ctx, id, owner)
+}
+
+// AcceptCollab is the invited person saying yes. From then on they may add to
+// the story, watch all of it, and the audience sees them on the list.
+// Declining is leaving: RemoveCollabMember with their own id.
+func (s *Service) AcceptCollab(ctx context.Context, id, user uuid.UUID) (CollabInfo, error) {
+	err := s.repo.AcceptCollabInvite(ctx, id, user)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CollabInfo{}, ErrCollabNotFound
+	}
+	if err != nil {
+		return CollabInfo{}, err
+	}
+	return s.Collab(ctx, id, user)
 }
 
 // RemoveCollabMember takes someone out. The owner may remove anyone but
@@ -276,7 +292,9 @@ func (s *Service) collabForPost(ctx context.Context, id, author uuid.UUID, req C
 		}
 		return collabRow{}, err
 	}
-	ok, err := s.repo.IsCollabMember(ctx, id, author)
+	// Only someone who accepted, and is not blocked by or blocking the owner,
+	// adds to it.
+	ok, err := s.repo.IsActiveCollabMember(ctx, id, c.OwnerID, author)
 	if err != nil {
 		return collabRow{}, err
 	}

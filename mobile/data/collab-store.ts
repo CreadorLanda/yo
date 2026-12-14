@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import {
+  acceptCollab,
   addCollabMembers,
   createCollab,
   deleteCollab,
@@ -8,85 +9,57 @@ import {
   removeCollabMember,
   type StoryCollabDTO,
 } from '@/data/api/stories';
+import { createCollabList } from '@/data/collab-list';
 import { refreshStories } from '@/data/story-store';
 
 /**
- * The collaborative stories you may add to. Plain module over
+ * The collaborative stories you are in or invited to. Plain module over
  * useSyncExternalStore, like the other stores: the screen reads it, and each
- * action replaces the entry with what the server answers.
+ * action replaces the entry with what the server answers. The list itself,
+ * and how it drops answers meant for an account that has signed out, is in
+ * collab-list.
  */
-let collabs: StoryCollabDTO[] = [];
-let loaded = false;
-const listeners = new Set<() => void>();
-
-function emit() {
-  listeners.forEach((l) => l());
-}
-
-function subscribe(l: () => void) {
-  listeners.add(l);
-  return () => listeners.delete(l);
-}
+const list = createCollabList(
+  {
+    list: listMyCollabs,
+    create: createCollab,
+    addMembers: addCollabMembers,
+    accept: acceptCollab,
+    removeMember: removeCollabMember,
+    end: deleteCollab,
+  },
+  () => void refreshStories().catch(() => {}),
+);
 
 export function useCollabs(): StoryCollabDTO[] {
-  return useSyncExternalStore(subscribe, () => collabs);
+  return useSyncExternalStore(list.subscribe, list.current);
 }
 
 export function collabsLoaded(): boolean {
-  return loaded;
+  return list.loaded();
 }
 
-export async function refreshCollabs(): Promise<void> {
-  collabs = (await listMyCollabs()) ?? [];
-  loaded = true;
-  emit();
-}
+export const refreshCollabs = (): Promise<void> => list.refresh();
 
-function put(c: StoryCollabDTO) {
-  collabs = [c, ...collabs.filter((x) => x.id !== c.id)];
-  emit();
-}
+/** The new collab, or null when the account changed while it was created. */
+export const startCollab = (title: string, collaboratorIds: string[]): Promise<StoryCollabDTO | null> =>
+  list.start(title, collaboratorIds);
 
-export async function startCollab(title: string, collaboratorIds: string[]): Promise<StoryCollabDTO> {
-  const c = await createCollab({ title: title.trim(), collaborator_ids: collaboratorIds });
-  put(c);
-  return c;
-}
+export const inviteToCollab = (id: string, userIds: string[]): Promise<void> => list.invite(id, userIds);
 
-export async function inviteToCollab(id: string, userIds: string[]): Promise<void> {
-  const c = await addCollabMembers(id, userIds);
-  collabs = collabs.map((x) => (x.id === c.id ? c : x));
-  emit();
-}
+/** Say yes to an invite: from then on you can add to the story. */
+export const acceptCollabInvite = (id: string): Promise<boolean> => list.accept(id);
 
 /**
- * The owner removing someone drops what they added from the story, so the feed
- * is read again. Leaving takes the collab off this list, and what you added
- * stays in the story.
+ * The owner removing someone drops what they added from the story; leaving,
+ * or declining an invite, takes the collab off your list.
  */
-export async function removeFromCollab(id: string, userId: string, leaving: boolean): Promise<void> {
-  await removeCollabMember(id, userId);
-  if (leaving) {
-    collabs = collabs.filter((x) => x.id !== id);
-  } else {
-    collabs = collabs.map((x) =>
-      x.id === id ? { ...x, contributors: x.contributors.filter((p) => p.user_id !== userId) } : x,
-    );
-    void refreshStories().catch(() => {});
-  }
-  emit();
-}
+export const removeFromCollab = (id: string, userId: string, leaving: boolean): Promise<void> =>
+  list.remove(id, userId, leaving);
 
-export async function endCollab(id: string): Promise<void> {
-  await deleteCollab(id);
-  collabs = collabs.filter((x) => x.id !== id);
-  emit();
-  void refreshStories().catch(() => {});
-}
+export const endCollab = (id: string): Promise<void> => list.end(id);
 
 /** Drop everything on sign-out: the list belongs to the account that fetched it. */
 export function resetCollabStore(): void {
-  collabs = [];
-  loaded = false;
-  emit();
+  list.reset();
 }

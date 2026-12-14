@@ -78,6 +78,22 @@ func (c *Controller) PostCollabMembers(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, got)
 }
 
+// PostCollabAccept accepts an invite to a collaborative story. Declining is
+// DELETE /story-collabs/:id/members/:uid with the caller's own id.
+func (c *Controller) PostCollabAccept(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	got, err := c.svc.AcceptCollab(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, got)
+}
+
 // DeleteCollabMember removes someone, or leaves when the id is the caller's.
 func (c *Controller) DeleteCollabMember(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))

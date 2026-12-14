@@ -4,8 +4,11 @@
 --   story_collabs         the shared story: who owns it, its audience and when
 --                         it ends. Its audience is the owner's, not the
 --                         contributors'.
---   story_collab_members  who may add to it. The owner is a member too, so
+--   story_collab_members  who is in it. The owner is a member too, so
 --                         "who can post" and "who is shown" are one query.
+--                         An invited person is a member with accepted_at NULL
+--                         until they accept: they cannot add to it, and only
+--                         the owner sees them on the list.
 --
 -- Every contribution is an ordinary row in stories, written by whoever made
 -- it, with collab_id set. That keeps reactions, comments, polls, views and
@@ -27,6 +30,8 @@ CREATE TABLE IF NOT EXISTS story_collab_members (
     collab_id  UUID NOT NULL REFERENCES story_collabs(id) ON DELETE CASCADE,
     user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     added_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    -- NULL while the invite waits for an answer. Set for the owner at once.
+    accepted_at TIMESTAMPTZ,
     PRIMARY KEY (collab_id, user_id)
 );
 
@@ -48,4 +53,4 @@ CREATE INDEX IF NOT EXISTS stories_by_collab
     WHERE collab_id IS NOT NULL;
 
 COMMENT ON TABLE story_collabs IS 'Collaborative stories: a shared story with the owner''s audience.';
-COMMENT ON TABLE story_collab_members IS 'Who may add to a collaborative story; the owner is a member.';
+COMMENT ON TABLE story_collab_members IS 'Who is in a collaborative story; the owner is a member, invites wait in accepted_at.';

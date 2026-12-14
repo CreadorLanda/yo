@@ -45,6 +45,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	cb.GET("/:id", c.GetCollab)
 	cb.DELETE("/:id", c.DeleteCollab)
 	cb.POST("/:id/members", c.PostCollabMembers)
+	cb.POST("/:id/accept", c.PostCollabAccept)
 	cb.DELETE("/:id/members/:uid", c.DeleteCollabMember)
 
 	// Threads live outside /stories/:id: a thread outlives the story it

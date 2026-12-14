@@ -5,7 +5,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { Story } from '@/data/mock';
-import { collabNames } from '@/data/story-collab';
+import { collabMembers, collabNames } from '@/data/story-collab';
 import { t } from '@/i18n';
 
 const MAX_AVATARS = 5;
@@ -15,7 +15,7 @@ const MAX_AVATARS = 5;
  * under the story's header. The one whose part is on screen has a ring.
  */
 export function CollabStrip({ story }: { story: Pick<Story, 'collab' | 'authorId'> }) {
-  const people = story.collab?.contributors ?? [];
+  const people = collabMembers(story.collab?.contributors);
   if (people.length === 0) return null;
   const { shown, more } = collabNames(story);
   const names = shown.join(', ');

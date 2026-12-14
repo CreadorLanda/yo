@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { collabNames, groupCollabs } from '@/data/story-collab';
+import { collabMembers, collabNames, groupCollabs } from '@/data/story-collab';
 import { storyRequest } from '@/data/story-request';
 
 const s = (id: string, createdAt: string, collabId?: string) => ({ id, createdAt, collabId });
@@ -49,6 +49,17 @@ test('the roster names the owner first and counts the rest', () => {
   const collab = { contributors } as never;
   expect(collabNames({ collab })).toEqual({ shown: ['Ana', 'rui', 'eva'], more: 2 });
   expect(collabNames({})).toEqual({ shown: [], more: 0 });
+});
+
+test('someone still deciding on an invite is not named on the story', () => {
+  const contributors = [
+    { user_id: 'ana', username: 'ana', display_name: 'Ana', is_owner: true, stories: 1 },
+    { user_id: 'rui', username: 'rui', is_owner: false, stories: 0, pending: true },
+    { user_id: 'eva', username: 'eva', is_owner: false, stories: 2 },
+  ];
+  expect(collabMembers(contributors).map((c) => c.user_id)).toEqual(['ana', 'eva']);
+  expect(collabNames({ collab: { contributors } as never })).toEqual({ shown: ['Ana', 'eva'], more: 0 });
+  expect(collabMembers(undefined)).toEqual([]);
 });
 
 test('a story added to a collaborative one sends only what the server accepts', () => {

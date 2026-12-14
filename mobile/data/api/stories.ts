@@ -60,6 +60,11 @@ export interface CollabContributorDTO {
   is_owner: boolean;
   /** How many live stories they added. */
   stories: number;
+  /**
+   * Invited and not answered yet. Only the owner and the invited person see
+   * such an entry; nobody else is told about an invite.
+   */
+  pending?: boolean;
 }
 
 /** A collaborative story: one story several contacts add to. */
@@ -71,6 +76,8 @@ export interface StoryCollabDTO {
   expires_at: string;
   created_at: string;
   is_owner: boolean;
+  /** You were invited and have not answered: accept to add to it, or decline. */
+  invited?: boolean;
   /** In the order they joined, the owner first. */
   contributors: CollabContributorDTO[];
 }
@@ -264,9 +271,15 @@ export function addCollabMembers(id: string, userIds: string[]) {
   return api.post<StoryCollabDTO>(`/api/story-collabs/${id}/members`, { user_ids: userIds });
 }
 
+/** Say yes to an invite. Declining is removeCollabMember with your own id. */
+export function acceptCollab(id: string) {
+  return api.post<StoryCollabDTO>(`/api/story-collabs/${id}/accept`, {});
+}
+
 /**
  * The owner removes someone (what they added goes too), or anyone leaves by
- * passing their own id (what they added stays).
+ * passing their own id (what they added stays). Passing your own id while
+ * invited declines the invite.
  */
 export function removeCollabMember(id: string, userId: string) {
   return api.del<void>(`/api/story-collabs/${id}/members/${userId}`);

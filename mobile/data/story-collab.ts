@@ -37,8 +37,16 @@ export function groupCollabs<T extends Pick<Story, 'id' | 'collabId' | 'createdA
   return out;
 }
 
+/**
+ * Who is in a collaborative story: everyone who accepted, the owner first.
+ * Someone still deciding on an invite is not shown as making it.
+ */
+export function collabMembers<T extends { pending?: boolean }>(contributors: T[] | undefined): T[] {
+  return (contributors ?? []).filter((c) => !c.pending);
+}
+
 /** The people to show on a collaborative story: the owner first, then the rest. */
 export function collabNames(story: Pick<Story, 'collab'>, max = 3): { shown: string[]; more: number } {
-  const all = (story.collab?.contributors ?? []).map((c) => c.display_name || c.username);
+  const all = collabMembers(story.collab?.contributors).map((c) => c.display_name || c.username);
   return { shown: all.slice(0, max), more: Math.max(0, all.length - max) };
 }

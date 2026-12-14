@@ -159,12 +159,12 @@ func (r *Repository) Insert(
 const audienceOwner = `COALESCE(s.audience_owner_id, s.author_id)`
 
 // collabMember is true when viewer may add to the collaborative story s
-// belongs to, and so may always watch all of it.
+// belongs to, and so may always watch all of it: they accepted, and no block
+// stands between them and its owner. Someone still deciding on an invite, or
+// whom the owner blocked after they joined, watches only what the owner's
+// audience rules give them.
 func collabMember(viewer string) string {
-	return `(s.collab_id IS NOT NULL AND EXISTS (
-		    SELECT 1 FROM story_collab_members cm
-		    WHERE cm.collab_id = s.collab_id AND cm.user_id = ` + viewer + `
-		  ))`
+	return `(s.collab_id IS NOT NULL AND ` + activeCollabMember("s.collab_id", "s.audience_owner_id", viewer) + `)`
 }
 
 // storyAudience is who may watch a live story; viewer is the placeholder

@@ -151,26 +151,35 @@ pessoas*, escolhe até nove contactos e acrescenta a tua foto, vídeo ou texto.
   colaborativa (1 a 72 horas, por omissão 24), e só se acrescenta enquanto
   estiver ativa.
 - **Quem aparece.** O avatar e o nome de cada contribuidor surgem por baixo do
-  cabeçalho enquanto passa; a parte que está no ecrã tem um anel.
+  cabeçalho enquanto passa; a parte que está no ecrã tem um anel. Quem
+  bloqueaste, ou quem te bloqueou, não aparece na lista que vês.
+- **Os convites esperam por um sim.** Quem é convidado vê o convite no ecrã
+  das stories colaborativas e aceita ou recusa. Até aceitar não pode
+  acrescentar, não vê a story como colaborador, e só o dono o vê na lista,
+  marcado como pendente.
 - **Vista por ordem.** As partes passam juntas, da mais antiga para a mais
   recente.
 - **Os colaboradores** são escolhidos entre os contactos do dono (conversa
   direta ativa, sem bloqueio) e recebem uma notificação. O dono pode convidar
-  mais pessoas e remover qualquer uma; remover alguém também remove o que
-  acrescentou. Os outros podem sair, e o que acrescentaram fica. O dono termina
+  mais pessoas, até dez ao todo contando os convites pendentes, e remover
+  qualquer uma; convidar quem já lá está não muda nada. Remover alguém também
+  remove o que acrescentou. Os outros podem sair, e o que acrescentaram fica. O dono termina
   a story inteira, o que remove todas as partes.
 - **O que não se aplica.** As partes não podem ser anónimas, guardadas nos
   Momentos nem limitadas com *Partilhar só com* / *Esconder de*: o passo de
   partilha é saltado.
 - **Bloqueios.** Quem bloqueou um contribuidor não vê o que essa pessoa
-  acrescentou, mesmo dentro de uma story que de outro modo veria.
+  acrescentou, mesmo dentro de uma story que de outro modo veria. Um bloqueio
+  entre o dono e um colaborador, em qualquer sentido, tira o lugar a esse
+  colaborador: deixa de poder acrescentar e de ver as partes dos outros.
 
 ```http
 POST   /api/story-collabs                 {"title", "visibility", "ttl_hours", "collaborator_ids": []}
-GET    /api/story-collabs                 as ativas a que podes acrescentar
+GET    /api/story-collabs                 as ativas em que estás ou para que foste convidado ("invited": true)
 GET    /api/story-collabs/:id
 POST   /api/story-collabs/:id/members     {"user_ids": []}        só o dono
-DELETE /api/story-collabs/:id/members/:uid                         o dono remove; o teu id é sair
+POST   /api/story-collabs/:id/accept                              aceitar um convite
+DELETE /api/story-collabs/:id/members/:uid                         o dono remove; o teu id é sair ou recusar
 DELETE /api/story-collabs/:id                                      só o dono
 POST   /api/stories                       {..., "collab_id": "<id>"}
 ```

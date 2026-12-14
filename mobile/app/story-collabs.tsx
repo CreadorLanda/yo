@@ -12,6 +12,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { StoryCollabDTO } from '@/data/api/stories';
 import { getCurrentUser } from '@/data/auth-store';
 import {
+  acceptCollabInvite,
   endCollab,
   inviteToCollab,
   refreshCollabs,
@@ -30,7 +31,9 @@ import { t } from '@/i18n';
  *
  * Start one by picking people, add your own part from here, and manage who is
  * in it. The owner can invite and remove people and end the story; anyone else
- * can leave. Watching happens in the story viewer, where the parts play as one.
+ * can leave. Someone invited sees the invite here and accepts or declines it
+ * before they can add to the story. Watching happens in the story viewer,
+ * where the parts play as one.
  */
 export default function StoryCollabsScreen() {
   const { colors, card } = useTheme();
@@ -52,6 +55,7 @@ export default function StoryCollabsScreen() {
     setPicking(null);
     startCollab(title, people.map((p) => p.id))
       .then((c) => {
+        if (!c) return;
         setTitle('');
         showToast(t('stories.collab_created'), 'success', 2200);
         addYours(c);
@@ -77,6 +81,15 @@ export default function StoryCollabsScreen() {
         onPress: () => void removeFromCollab(c.id, userId, false).catch(failed),
       },
     ]);
+
+  const accept = (c: StoryCollabDTO) =>
+    acceptCollabInvite(c.id)
+      .then((ok) => {
+        if (ok) showToast(t('stories.collab_accepted'), 'success', 2200);
+      })
+      .catch(failed);
+
+  const decline = (c: StoryCollabDTO) => me && void removeFromCollab(c.id, me, true).catch(failed);
 
   const confirmLeave = (c: StoryCollabDTO) =>
     appAlert(t('stories.collab_leave'), t('stories.collab_leave_body'), [
@@ -137,6 +150,37 @@ export default function StoryCollabsScreen() {
           collabs.map((c) => {
             const { shown, more } = collabNames({ collab: c });
             const names = shown.join(', ');
+            if (c.invited) {
+              const owner = c.contributors.find((p) => p.is_owner);
+              const ownerName = owner ? owner.display_name || owner.username : '';
+              return (
+                <View key={c.id} style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+                  <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+                    {c.title || t('stories.collab_title')}
+                  </Text>
+                  <Text style={[styles.hint, { color: colors.textSecondary }]} numberOfLines={2}>
+                    {t('stories.collab_invited', { name: ownerName })}
+                  </Text>
+                  <View style={styles.actions}>
+                    <Pressable
+                      onPress={() => accept(c)}
+                      style={[styles.primary, styles.grow, { backgroundColor: colors.primary }]}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="checkmark" size={18} color={colors.onPrimary} />
+                      <Text style={[styles.primaryText, { color: colors.onPrimary }]}>{t('stories.collab_accept')}</Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => decline(c)}
+                      style={[styles.ghost, { borderColor: colors.border }]}
+                      accessibilityRole="button"
+                    >
+                      <Text style={[styles.ghostText, { color: colors.text }]}>{t('stories.collab_decline')}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              );
+            }
             return (
               <View key={c.id} style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
                 <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
@@ -157,7 +201,11 @@ export default function StoryCollabsScreen() {
                           {label}
                         </Text>
                         <Text style={[styles.hint, { color: colors.textSecondary }]}>
-                          {p.is_owner ? t('stories.collab_owner') : `@${p.username}`}
+                          {p.is_owner
+                            ? t('stories.collab_owner')
+                            : p.pending
+                              ? t('stories.collab_pending')
+                              : `@${p.username}`}
                         </Text>
                       </View>
                       {canRemove ? (
