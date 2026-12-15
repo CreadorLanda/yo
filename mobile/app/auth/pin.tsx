@@ -10,6 +10,7 @@ import { StepHeader } from '@/components/ui/step-header';
 import { Text } from '@/components/ui/text';
 import { Sizes, Spacing, Typography } from '@/constants/theme';
 import { authPinSet, authPinStatus, authReauthStart } from '@/data/api/auth';
+import { ApiError } from '@/data/api/client';
 import { getSessionPhone } from '@/data/auth-store';
 import { appAlert, appPrompt } from '@/data/dialog-store';
 import { useTheme } from '@/hooks/use-theme';
@@ -56,16 +57,21 @@ export default function AccountPinSetupScreen() {
   }, []);
 
   const handleCreate = async (pin: string) => {
-    // Server requires proof of the account number for a first PIN: a fresh
-    // SMS re-auth code (#585 §1). In dev the server returns dev_code and we
-    // skip the prompt; in prod the person types the code just texted.
-    const phone = await getSessionPhone();
-    if (!phone) {
-      appAlert(t('account_pin.create_failed_title'), t('account_pin.create_failed_body'));
-      throw new Error('pin_create_failed');
-    }
     setBusy(true);
     try {
+      // Fresh OTP session (<10 min): the server accepts the PIN with no
+      // second SMS (#585 review answer 1). Older sessions get
+      // reauthentication_required and fall through to the SMS code prompt.
+      try {
+        await authPinSet(pin);
+        appAlert(t('account_pin.created_title'), t('account_pin.created_body'));
+        goNext();
+        return;
+      } catch (e) {
+        if (!(e instanceof ApiError) || e.code !== 'reauthentication_required') throw e;
+      }
+      const phone = await getSessionPhone();
+      if (!phone) throw new Error('pin_create_failed');
       const res = await authReauthStart(phone);
       const submit = async (reauthCode: string) => {
         await authPinSet(pin, reauthCode);

@@ -53,14 +53,16 @@ func (c *Controller) PostVerify(ctx *gin.Context) {
 		writeAuthError(ctx, err)
 		return
 	}
-	resp := gin.H{"user": result.User}
+	resp := gin.H{}
 	if result.PinRequired {
-		// No tokens yet: the SMS OTP alone does not open a PIN-protected
-		// account. The client completes the login at POST /auth/pin/verify.
+		// No tokens, and no user record either: before the PIN the caller
+		// has proven only SMS possession, so the response carries just
+		// what the PIN screen needs (#585 review point 2).
 		resp["pin_required"] = true
 		resp["pin_pending_token"] = result.PinPendingToken
 		resp["pin_pending_expires_in_seconds"] = int(pinPendingTTL / time.Second)
 	} else {
+		resp["user"] = result.User
 		resp["pin_required"] = false
 		resp["tokens"] = result.Tokens
 	}
@@ -74,6 +76,21 @@ func (c *Controller) PostVerify(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, resp)
 }
 
+// PostNotMe reports a sign-in the owner did not make: revokes the named
+// session (or every other session) and blocks fresh logins for 24h.
+func (c *Controller) PostNotMe(ctx *gin.Context) {
+	var req NotMeRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if err := c.svc.ReportNotMe(ctx.Request.Context(), middleware.UserIDFrom(ctx), middleware.DeviceIDFrom(ctx), bearerToken(ctx), req); err != nil {
+		writeAuthError(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
 // PostPinVerify completes a PIN-gated login (public; the pending token from
 // /auth/verify plus the account PIN stand in for a session here).
 func (c *Controller) PostPinVerify(ctx *gin.Context) {
@@ -82,12 +99,20 @@ func (c *Controller) PostPinVerify(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
 		return
 	}
-	tokens, user, err := c.svc.VerifyPINLogin(ctx.Request.Context(), req)
+	tokens, user, emailCode, err := c.svc.VerifyPINLogin(ctx.Request.Context(), req)
 	if err != nil {
 		writeAuthError(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{"pin_required": false, "user": user, "tokens": tokens})
+	resp := gin.H{"pin_required": false, "user": user, "tokens": tokens}
+	if emailCode != "" {
+		verification := gin.H{"sent": true}
+		if c.devCodes {
+			verification["dev_code"] = emailCode
+		}
+		resp["email_verification"] = verification
+	}
+	ctx.JSON(http.StatusOK, resp)
 }
 
 func (c *Controller) PostPinSet(ctx *gin.Context) {
@@ -96,7 +121,7 @@ func (c *Controller) PostPinSet(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
 		return
 	}
-	status, err := c.svc.SetPIN(ctx.Request.Context(), middleware.UserIDFrom(ctx), req)
+	status, err := c.svc.SetPIN(ctx.Request.Context(), middleware.UserIDFrom(ctx), bearerToken(ctx), req)
 	if err != nil {
 		writeAuthError(ctx, err)
 		return
@@ -134,22 +159,6 @@ func (c *Controller) PostPinRemove(ctx *gin.Context) {
 
 func (c *Controller) GetPinStatus(ctx *gin.Context) {
 	status, err := c.svc.PinStatus(ctx.Request.Context(), middleware.UserIDFrom(ctx))
-	if err != nil {
-		writeAuthError(ctx, err)
-		return
-	}
-	ctx.JSON(http.StatusOK, status)
-}
-
-// PostPinResetSms resets a forgotten account PIN from a signed-in session
-// via fresh SMS re-authentication (#585 §3, no-email path).
-func (c *Controller) PostPinResetSms(ctx *gin.Context) {
-	var req PinResetSmsRequest
-	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
-		return
-	}
-	status, err := c.svc.ResetPINWithReauth(ctx.Request.Context(), middleware.UserIDFrom(ctx), req)
 	if err != nil {
 		writeAuthError(ctx, err)
 		return
@@ -374,6 +383,9 @@ func writeAuthError(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrPinAlreadySet):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrLoginBlocked):
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
 	case errors.Is(err, ErrSessionNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNoPinSet):

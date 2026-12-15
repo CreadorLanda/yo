@@ -67,14 +67,24 @@ func TestValidAccountPIN(t *testing.T) {
 }
 
 func TestPinLockoutDurationGrows(t *testing.T) {
-	if d := pinLockoutDuration(5); d != 15*time.Minute {
-		t.Fatalf("first lockout = %v, want 15m", d)
+	cases := []struct {
+		attempts int
+		want     time.Duration
+	}{
+		{5, 15 * time.Minute},
+		{10, 30 * time.Minute},
+		{15, 1 * time.Hour},
+		{20, 2 * time.Hour},
+		{25, 4 * time.Hour},
+		{30, 8 * time.Hour},
+		{35, 16 * time.Hour},
+		{40, 24 * time.Hour}, // 32h capped to 24h
+		{500, 24 * time.Hour},
 	}
-	if d := pinLockoutDuration(10); d != 30*time.Minute {
-		t.Fatalf("second lockout = %v, want 30m", d)
-	}
-	if d := pinLockoutDuration(500); d > 24*time.Hour {
-		t.Fatalf("lockout capped at 24h, got %v", d)
+	for _, tc := range cases {
+		if d := pinLockoutDuration(tc.attempts); d != tc.want {
+			t.Fatalf("pinLockoutDuration(%d) = %v, want %v", tc.attempts, d, tc.want)
+		}
 	}
 }
 
@@ -622,31 +632,130 @@ func TestPinLockoutHTTP(t *testing.T) {
 	}
 }
 
-// Forgotten PIN, still signed in: SMS re-auth reset installs a new PIN
-// without the current one, and the session stays alive (#585 §3).
-func TestPinResetSmsHTTP(t *testing.T) {
-	router, _, _ := pinTestRouter(t)
+// Review points 1+2: a gated verify neither leaks the user nor starts the
+// email challenge; both happen only after the PIN.
+func TestPinGateHidesUserAndDefersEmail(t *testing.T) {
+	router, _, pool := pinTestRouter(t)
 	phone := uniqueTestPhone()
+	email := uniqueTestEmail("gated")
+
 	first := otpLogin(t, router, phone, "phone-one")
 	setAccountPIN(t, router, first.AccessToken, phone, testAccountPIN)
 
-	// Bad re-auth code is rejected.
-	bad := doJSON(t, router, http.MethodPost, "/api/auth/pin/reset-sms", first.AccessToken, PinResetSmsRequest{NewPIN: "111222", ReauthCode: "000000"})
-	if bad.Code != http.StatusUnauthorized {
-		t.Fatalf("reset-sms bad code = %d %s, want 401", bad.Code, bad.Body.String())
+	var userID uuid.UUID
+	var displayName string
+	if err := pool.QueryRow(context.Background(), `SELECT id, display_name FROM users WHERE phone_hash = $1`, sha256Bytes(phone)).Scan(&userID, &displayName); err != nil {
+		t.Fatalf("lookup user: %v", err)
 	}
 
-	code := reauthCode(t, router, first.AccessToken, phone)
-	resp := doJSON(t, router, http.MethodPost, "/api/auth/pin/reset-sms", first.AccessToken, PinResetSmsRequest{NewPIN: "111222", ReauthCode: code})
+	// Gated verify naming a new email.
+	resp := doJSON(t, router, http.MethodPost, "/api/auth/verify", "", VerifyRequest{
+		Phone: phone, Code: startOTP(t, router, phone), Device: "phone-two", Platform: "android", Email: email,
+	})
 	if resp.Code != http.StatusOK {
-		t.Fatalf("reset-sms = %d %s", resp.Code, resp.Body.String())
+		t.Fatalf("gated verify = %d %s", resp.Code, resp.Body.String())
+	}
+	var gated verifyResp
+	decodeJSON(t, resp, &gated)
+	if !gated.PinRequired || gated.PinPendingToken == "" {
+		t.Fatalf("expected pin gate: %s", resp.Body.String())
+	}
+	body := resp.Body.String()
+	if strings.Contains(body, displayName) || strings.Contains(body, `"user"`) {
+		t.Fatalf("pin_required response leaks user record: %s", body)
+	}
+	// Email challenge must NOT have started: pending_email untouched.
+	var pending *string
+	if err := pool.QueryRow(context.Background(), `SELECT pending_email FROM users WHERE id = $1`, userID).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending != nil && *pending == email {
+		t.Fatal("pending_email was set before the PIN step")
 	}
 
-	// Old PIN no longer opens a new-device login; the new one does.
-	_, gated := otpLoginGated(t, router, phone, "phone-two")
-	oldTry := doJSON(t, router, http.MethodPost, "/api/auth/pin/verify", "", PinVerifyRequest{PinPendingToken: gated.PinPendingToken, PIN: testAccountPIN})
-	if oldTry.Code != http.StatusUnauthorized {
-		t.Fatalf("old pin after reset = %d %s, want 401", oldTry.Code, oldTry.Body.String())
+	// Correct PIN completes login and only now starts email verification.
+	done := doJSON(t, router, http.MethodPost, "/api/auth/pin/verify", "", PinVerifyRequest{PinPendingToken: gated.PinPendingToken, PIN: testAccountPIN})
+	if done.Code != http.StatusOK {
+		t.Fatalf("pin/verify = %d %s", done.Code, done.Body.String())
 	}
-	otpPinLogin(t, router, phone, "phone-two", "111222")
+	if err := pool.QueryRow(context.Background(), `SELECT pending_email FROM users WHERE id = $1`, userID).Scan(&pending); err != nil {
+		t.Fatal(err)
+	}
+	if pending == nil || *pending != email {
+		t.Fatalf("pending_email after PIN = %v, want %q", pending, email)
+	}
+}
+
+// Review point 1 (answer): a just-created (OTP) session may set the PIN
+// without a second SMS code.
+func TestPinSetFreshSessionSkipsReauth(t *testing.T) {
+	router, _, _ := pinTestRouter(t)
+	phone := uniqueTestPhone()
+	first := otpLogin(t, router, phone, "phone-one")
+
+	resp := doJSON(t, router, http.MethodPost, "/api/auth/pin", first.AccessToken, PinSetRequest{PIN: testAccountPIN})
+	if resp.Code != http.StatusOK {
+		t.Fatalf("pin set on fresh session without code = %d %s, want 200", resp.Code, resp.Body.String())
+	}
+}
+
+// Review point 5: "that was not me" revokes the new session and blocks
+// fresh logins for 24h; existing sessions keep refreshing.
+func TestNotMeBlocksNewLogins(t *testing.T) {
+	router, notifier, pool := pinTestRouter(t)
+	phone := uniqueTestPhone()
+
+	one := otpLogin(t, router, phone, "phone-one")
+	two := otpLogin(t, router, phone, "phone-two")
+
+	sessions := listSessions(t, router, one.AccessToken)
+	if len(sessions) != 2 {
+		t.Fatalf("sessions = %d, want 2", len(sessions))
+	}
+	var otherID uuid.UUID
+	for _, s := range sessions {
+		if !s.Current {
+			otherID = s.ID
+		}
+	}
+	if otherID == uuid.Nil {
+		t.Fatalf("no other session in %+v", sessions)
+	}
+	before := len(notifier.calls)
+	resp := doJSON(t, router, http.MethodPost, "/api/auth/security/not-me", one.AccessToken, NotMeRequest{SessionID: &otherID})
+	if resp.Code != http.StatusNoContent {
+		t.Fatalf("not-me = %d %s, want 204", resp.Code, resp.Body.String())
+	}
+	found := false
+	for _, c := range notifier.calls[before:] {
+		if c.data["change"] == "new_login_rejected" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("credential-change notice for new_login_rejected not sent")
+	}
+	if code := refreshStatus(t, router, two.RefreshToken); code != http.StatusUnauthorized {
+		t.Fatalf("refresh of reported session = %d, want 401", code)
+	}
+	// Fresh login is blocked...
+	blocked := doJSON(t, router, http.MethodPost, "/api/auth/verify", "", VerifyRequest{
+		Phone: phone, Code: startOTP(t, router, phone), Device: "phone-three", Platform: "android",
+	})
+	if blocked.Code != http.StatusForbidden || !strings.Contains(blocked.Body.String(), "login_blocked") {
+		t.Fatalf("login while blocked = %d %s, want 403 login_blocked", blocked.Code, blocked.Body.String())
+	}
+	// ...but the surviving session still refreshes.
+	if code := refreshStatus(t, router, one.RefreshToken); code != http.StatusOK {
+		t.Fatalf("refresh of surviving session = %d, want 200", code)
+	}
+	// Clearing the block (24h passing) lets logins through again.
+	var userID uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM users WHERE phone_hash = $1`, sha256Bytes(phone)).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE users SET login_blocked_until = NOW() - INTERVAL '1 hour' WHERE id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	otpLogin(t, router, phone, "phone-four")
 }

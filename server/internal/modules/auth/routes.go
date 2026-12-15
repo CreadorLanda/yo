@@ -29,9 +29,9 @@ func RegisterAuthed(rg *gin.RouterGroup, c *Controller) {
 	g.POST("/pin", c.PostPinSet)
 	g.POST("/pin/change", c.PostPinChange)
 	g.POST("/pin/remove", c.PostPinRemove)
-	g.POST("/pin/reset-sms", c.PostPinResetSms)
 	g.GET("/pin/status", c.GetPinStatus)
 	// Active sessions (#585): list, terminate one, terminate all others.
+	g.POST("/security/not-me", c.PostNotMe)
 	g.GET("/sessions", c.GetSessions)
 	g.DELETE("/sessions/:id", c.DeleteSession)
 	g.DELETE("/sessions", c.DeleteOtherSessions)

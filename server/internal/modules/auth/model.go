@@ -88,7 +88,7 @@ type RefreshRequest struct {
 // requires a fresh SMS re-authentication code (see POST /auth/reauth/start).
 type PinSetRequest struct {
 	PIN        string `json:"pin" binding:"required,min=6,max=12"`
-	ReauthCode string `json:"reauth_code" binding:"required,len=6"`
+	ReauthCode string `json:"reauth_code" binding:"omitempty,len=6"`
 }
 
 // PinChangeRequest replaces the account PIN after proving the current one.
@@ -129,11 +129,12 @@ type ResetPinRequest struct {
 	PIN   string `json:"pin" binding:"required,min=6,max=12"`
 }
 
-// PinResetSmsRequest resets a forgotten account PIN from a signed-in
-// session using a fresh SMS re-authentication code (no current PIN needed).
-type PinResetSmsRequest struct {
-	NewPIN     string `json:"new_pin" binding:"required,min=6,max=12"`
-	ReauthCode string `json:"reauth_code" binding:"required,len=6"`
+// NotMeRequest reports a sign-in the account owner did not make (#585 §2):
+// revoke the named new session (or every other session) and block fresh
+// logins for 24 hours.
+type NotMeRequest struct {
+	SessionID    *uuid.UUID `json:"session_id"`
+	RevokeOthers bool       `json:"revoke_others"`
 }
 
 // SessionView is one live refresh-token family of the caller, as shown in

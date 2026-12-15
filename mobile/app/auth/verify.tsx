@@ -180,7 +180,7 @@ export default function VerifyScreen() {
         setError(t('auth.verify.failed'));
         return;
       }
-      await completeLogin(res.user, res.tokens, res.email_verification);
+      await completeLogin(res.user as ApiUser, res.tokens, res.email_verification);
     } catch (err) {
       if (err instanceof ApiError && (err.code === 'invalid_code' || err.code === 'code_expired')) {
         setError(t('auth.verify.invalid'));
@@ -198,7 +198,7 @@ export default function VerifyScreen() {
     try {
       const res = await authPinVerify(pinPending.token, pin);
       setPinPending(null);
-      await completeLogin(res.user, res.tokens, res.email_verification);
+      await completeLogin(res.user as ApiUser, res.tokens, res.email_verification);
     } catch (err) {
       // The pad clears and shakes on the error changing; rethrowing would
       // shake it a second time from inside the pad.

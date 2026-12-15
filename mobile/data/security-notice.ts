@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 
-import { authRevokeOtherSessions, authRevokeSession } from '@/data/api/auth';
+import { authReportNotMe } from '@/data/api/auth';
 import { appAlert } from '@/data/dialog-store';
 import { t } from '@/i18n';
 
@@ -94,7 +94,8 @@ function alreadyShown(notice: SecurityNotice, now: number): boolean {
 
 async function revokeNewSession(notice: SecurityNotice): Promise<void> {
   if (notice.sessionId) {
-    await authRevokeSession(notice.sessionId);
+    // Also blocks fresh logins for 24h server-side (#585 review point 5).
+    await authReportNotMe({ sessionId: notice.sessionId });
     appAlert(t('security_notice.not_me_title'), t('security_notice.not_me_body'), [
       { text: t('common.ok'), style: 'cancel' },
       {
@@ -111,7 +112,7 @@ async function revokeNewSession(notice: SecurityNotice): Promise<void> {
       text: t('security_notice.not_me_fallback_action'),
       style: 'destructive',
       onPress: () => {
-        void authRevokeOtherSessions()
+        void authReportNotMe({ revokeOthers: true })
           .then(() => {
             appAlert(t('security_notice.not_me_title'), t('security_notice.not_me_done'));
           })

@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -127,5 +128,38 @@ func (s *Service) RevokeOtherSessions(ctx context.Context, userID, deviceID uuid
 		return fmt.Errorf("revoke other sessions: %w", err)
 	}
 	s.notifyCredentialChange(ctx, userID, "sessions_revoked")
+	return nil
+}
+
+// ReportNotMe handles "that was not me" for a new-login notice: revoke the
+// named session (or every other session when revokeOthers is set) and
+// block fresh logins for 24 hours. Existing sessions keep working except
+// the revoked one. (#585 §2)
+func (s *Service) ReportNotMe(ctx context.Context, userID, deviceID uuid.UUID, accessToken string, in NotMeRequest) error {
+	if in.SessionID != nil {
+		revoked, err := s.repo.RevokeSessionFamily(ctx, userID, *in.SessionID)
+		if err != nil {
+			return fmt.Errorf("revoke reported session: %w", err)
+		}
+		if !revoked {
+			return ErrSessionNotFound
+		}
+	} else if in.RevokeOthers {
+		rows, err := s.repo.ActiveSessions(ctx, userID)
+		if err != nil {
+			return fmt.Errorf("list sessions: %w", err)
+		}
+		current := currentSessionRow(rows, deviceID, accessToken)
+		if current == nil {
+			return ErrSessionNotFound
+		}
+		if err := s.repo.RevokeOtherFamilies(ctx, userID, current.FamilyID); err != nil {
+			return fmt.Errorf("revoke other sessions: %w", err)
+		}
+	}
+	if err := s.repo.SetLoginBlockedUntil(ctx, userID, time.Now().UTC().Add(24*time.Hour)); err != nil {
+		return fmt.Errorf("block logins: %w", err)
+	}
+	s.notifyCredentialChange(ctx, userID, "new_login_rejected")
 	return nil
 }

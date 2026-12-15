@@ -34,6 +34,7 @@ var (
 	ErrNoPinSet                        = errors.New("no_pin_set")
 	ErrPinPendingExpired               = errors.New("pin_pending_expired")
 	ErrSessionNotFound                 = errors.New("session_not_found")
+	ErrLoginBlocked                    = errors.New("login_blocked")
 )
 
 const (
@@ -181,6 +182,35 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, 
 		}
 		return nil, fmt.Errorf("load/create user: %w", err)
 	}
+	// A "that was not me" report blocks fresh logins for 24h (#585 §2).
+	// Existing sessions keep working; only new logins stop here.
+	if blockedUntil, err := s.repo.LoginBlockedUntil(ctx, user.ID); err != nil {
+		return nil, fmt.Errorf("check login block: %w", err)
+	} else if blockedUntil.After(time.Now().UTC()) {
+		return nil, ErrLoginBlocked
+	}
+
+	// Two-step login (#585): with a PIN set, SMS possession alone must not
+	// yield tokens (that is the SIM-swap hole this closes). Park the login
+	// behind an opaque 5-minute pending token; the device is only
+	// registered once the PIN checks out in VerifyPINLogin. The email
+	// challenge is deliberately NOT started here: whoever holds only the
+	// SMS code must not be able to overwrite pending_email before the PIN.
+	pinRec, err := s.repo.PinRecordByUser(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load pin: %w", err)
+	}
+	if pinRec.Hash != nil {
+		pendingToken, err := s.issuePinPending(ctx, user.ID, in.Device, in.Platform, in.DeviceKey, email)
+		if err != nil {
+			return nil, err
+		}
+		return &VerifyResult{
+			PinRequired:     true,
+			PinPendingToken: pendingToken,
+		}, nil
+	}
+
 	emailCode := ""
 	if email != "" {
 		emailCode, err = s.startEmailVerification(ctx, user.ID, email)
@@ -191,27 +221,6 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, 
 		if err != nil {
 			return nil, err
 		}
-	}
-
-	// Two-step login (#585): with a PIN set, SMS possession alone must not
-	// yield tokens (that is the SIM-swap hole this closes). Park the login
-	// behind an opaque 5-minute pending token; the device is only
-	// registered once the PIN checks out in VerifyPINLogin.
-	pinRec, err := s.repo.PinRecordByUser(ctx, user.ID)
-	if err != nil {
-		return nil, fmt.Errorf("load pin: %w", err)
-	}
-	if pinRec.Hash != nil {
-		pendingToken, err := s.issuePinPending(ctx, user.ID, in.Device, in.Platform, in.DeviceKey)
-		if err != nil {
-			return nil, err
-		}
-		return &VerifyResult{
-			User:            user,
-			EmailCode:       emailCode,
-			PinRequired:     true,
-			PinPendingToken: pendingToken,
-		}, nil
 	}
 
 	hadActiveSession, err := s.repo.HasActiveSession(ctx, user.ID)

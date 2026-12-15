@@ -652,6 +652,44 @@ func (r *Repository) RevokeOtherFamilies(ctx context.Context, userID, exceptFami
 	return err
 }
 
+// SessionCreatedAtByTokenHash returns the creation time of the caller's
+// live session identified by its access-token hash. Used to let a session
+// created by OTP minutes ago set an account PIN without a second SMS
+// (#585 review: no second SMS at registration).
+func (r *Repository) SessionCreatedAtByTokenHash(ctx context.Context, userID uuid.UUID, tokenHash []byte) (time.Time, bool, error) {
+	var createdAt time.Time
+	err := r.db.QueryRow(ctx, `
+		SELECT created_at FROM sessions
+		WHERE user_id = $1 AND token_hash = $2 AND revoked_at IS NULL AND expires_at > NOW()
+		ORDER BY created_at DESC LIMIT 1
+	`, userID, tokenHash).Scan(&createdAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return createdAt, true, nil
+}
+
+// LoginBlockedUntil returns when fresh logins are blocked until (zero when
+// not blocked). Set by a "that was not me" report (#585 §2).
+func (r *Repository) LoginBlockedUntil(ctx context.Context, userID uuid.UUID) (time.Time, error) {
+	var until *time.Time
+	if err := r.db.QueryRow(ctx, `SELECT login_blocked_until FROM users WHERE id = $1`, userID).Scan(&until); err != nil {
+		return time.Time{}, err
+	}
+	if until == nil {
+		return time.Time{}, nil
+	}
+	return *until, nil
+}
+
+func (r *Repository) SetLoginBlockedUntil(ctx context.Context, userID uuid.UUID, until time.Time) error {
+	_, err := r.db.Exec(ctx, `UPDATE users SET login_blocked_until = $2 WHERE id = $1`, userID, until)
+	return err
+}
+
 // RevokeAllSessions revokes every live session of the user (used after an
 // email PIN reset: whoever holds an old session loses it).
 func (r *Repository) RevokeAllSessions(ctx context.Context, userID uuid.UUID) error {

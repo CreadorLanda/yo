@@ -43,7 +43,8 @@ export type StartResponse = {
 };
 
 export type VerifyResponse = {
-  user: ApiUser;
+  /** Absent while `pin_required` is set (server returns no user record). */
+  user?: ApiUser;
   /**
    * Absent while `pin_required` is set: the server must not hand out a
    * session until the account PIN has been verified (issue #585 §1).
@@ -143,8 +144,11 @@ export const authPinStatus = async (): Promise<AccountPinStatus> =>
   normalizePinStatus(await api.get<unknown>('/api/auth/pin/status'));
 
 /** Create the account PIN. Server requires a fresh SMS re-auth code. */
-export const authPinSet = (pin: string, reauthCode: string) =>
-  api.post<AccountPinStatus>('/api/auth/pin', { pin, reauth_code: reauthCode });
+export const authPinSet = (pin: string, reauthCode?: string) =>
+  api.post<AccountPinStatus>('/api/auth/pin', {
+    pin,
+    ...(reauthCode ? { reauth_code: reauthCode } : {}),
+  });
 
 export const authPinChange = (currentPin: string, newPin: string) =>
   api.post<AccountPinStatus>('/api/auth/pin/change', { current_pin: currentPin, new_pin: newPin });
@@ -154,9 +158,6 @@ export const authPinRemove = (currentPin: string, reauthCode: string) =>
 
 export const authRecoverRequestEmail = (email: string) =>
   api.post<VerificationResponse>('/api/auth/recover/request-email', { email }, { auth: false });
-
-export const authPinResetSms = (newPin: string, reauthCode: string) =>
-  api.post<AccountPinStatus>('/api/auth/pin/reset-sms', { new_pin: newPin, reauth_code: reauthCode });
 
 export const authPinReset = (email: string, code: string, pin: string) =>
   api.post<{ reset: boolean }>('/api/auth/recover/reset-pin', { email, code, pin }, { auth: false });
@@ -172,6 +173,14 @@ export const authSessions = async (): Promise<AccountSession[]> =>
 export const authRevokeSession = (id: string, pin?: string) =>
   api.del<void>(`/api/auth/sessions/${encodeURIComponent(id)}`, {
     headers: pin ? { 'X-Account-Pin': pin } : undefined,
+  });
+
+/** "That was not me": revoke the named new session (or every other one)
+ *  and block fresh logins for 24h server-side (#585 §2). */
+export const authReportNotMe = (opts: { sessionId?: string; revokeOthers?: boolean }) =>
+  api.post<void>('/api/auth/security/not-me', {
+    ...(opts.sessionId ? { session_id: opts.sessionId } : {}),
+    ...(opts.revokeOthers ? { revoke_others: true } : {}),
   });
 
 export const authRevokeOtherSessions = (pin?: string) =>

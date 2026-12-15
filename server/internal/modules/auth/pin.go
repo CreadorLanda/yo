@@ -70,10 +70,13 @@ func pinLockoutDuration(attempts int) time.Duration {
 	if shift < 0 {
 		shift = 0
 	}
-	if shift > 4 {
-		shift = 4
+	d := 15 * time.Minute
+	for i := 0; i < shift; i++ {
+		d *= 2
+		if d >= 24*time.Hour {
+			return 24 * time.Hour
+		}
 	}
-	d := 15 * time.Minute << shift
 	if d > 24*time.Hour {
 		return 24 * time.Hour
 	}
@@ -181,7 +184,7 @@ func (s *Service) PinStatus(ctx context.Context, userID uuid.UUID) (*PinStatusRe
 // SMS re-authentication code (POST /auth/reauth/start first), because the
 // caller proves possession of the account number, not of a PIN that does
 // not exist yet.
-func (s *Service) SetPIN(ctx context.Context, userID uuid.UUID, in PinSetRequest) (*PinStatusResponse, error) {
+func (s *Service) SetPIN(ctx context.Context, userID uuid.UUID, accessToken string, in PinSetRequest) (*PinStatusResponse, error) {
 	if !validAccountPIN(in.PIN) {
 		return nil, ErrInvalidCredential
 	}
@@ -192,8 +195,19 @@ func (s *Service) SetPIN(ctx context.Context, userID uuid.UUID, in PinSetRequest
 	if status.PinSet {
 		return nil, ErrPinAlreadySet
 	}
-	if err := s.consumeReauth(ctx, userID, in.ReauthCode); err != nil {
-		return nil, err
+	// A session created by OTP moments ago has already proven the number:
+	// no second SMS at registration (#585 review answer 1). Older sessions
+	// still need a fresh SMS re-auth code.
+	fresh := false
+	if accessToken != "" {
+		if createdAt, found, err := s.repo.SessionCreatedAtByTokenHash(ctx, userID, sha256Bytes(accessToken)); err == nil && found && time.Since(createdAt) < 10*time.Minute {
+			fresh = true
+		}
+	}
+	if !fresh {
+		if err := s.consumeReauth(ctx, userID, in.ReauthCode); err != nil {
+			return nil, err
+		}
 	}
 	hash, err := hashAccountPIN(in.PIN, s.cfg.OTPPepper)
 	if err != nil {
@@ -246,30 +260,6 @@ func (s *Service) RemovePIN(ctx context.Context, userID uuid.UUID, in PinRemoveR
 	return s.pinStatus(ctx, userID)
 }
 
-// ResetPINWithReauth installs a new account PIN for a signed-in user who
-// forgot the current one, proving possession with a fresh SMS re-auth code
-// instead. Sessions stay alive (unlike the email reset, which revokes all).
-func (s *Service) ResetPINWithReauth(ctx context.Context, userID uuid.UUID, in PinResetSmsRequest) (*PinStatusResponse, error) {
-	if !validAccountPIN(in.NewPIN) {
-		return nil, ErrInvalidCredential
-	}
-	if err := s.consumeReauth(ctx, userID, in.ReauthCode); err != nil {
-		return nil, err
-	}
-	hash, err := hashAccountPIN(in.NewPIN, s.cfg.OTPPepper)
-	if err != nil {
-		return nil, err
-	}
-	if err := s.repo.SetPinHash(ctx, userID, hash); err != nil {
-		return nil, fmt.Errorf("store pin: %w", err)
-	}
-	if err := s.repo.ResetPinAttempts(ctx, userID); err != nil {
-		return nil, fmt.Errorf("reset pin attempts: %w", err)
-	}
-	s.notifyCredentialChange(ctx, userID, "pin_reset_sms")
-	return s.pinStatus(ctx, userID)
-}
-
 // --- PIN-gated login -------------------------------------------------------
 
 type pinPending struct {
@@ -277,6 +267,9 @@ type pinPending struct {
 	Device    string    `json:"device"`
 	Platform  string    `json:"platform"`
 	DeviceKey string    `json:"device_key,omitempty"`
+	// Email requested at /auth/verify, carried so the verification challenge
+	// starts only after the PIN checks (#585 review point 1).
+	Email string `json:"email,omitempty"`
 }
 
 func pinPendingKey(token string) string { return "pin-pending:" + sha256Hex(token) }
@@ -284,13 +277,13 @@ func pinPendingKey(token string) string { return "pin-pending:" + sha256Hex(toke
 // issuePinPending mints the short-lived opaque token handed back when
 // /auth/verify stops at the PIN step. Only its hash is stored, with a
 // 5-minute TTL, mirroring how OTPs are kept in Redis.
-func (s *Service) issuePinPending(ctx context.Context, userID uuid.UUID, device, platform, deviceKey string) (string, error) {
+func (s *Service) issuePinPending(ctx context.Context, userID uuid.UUID, device, platform, deviceKey, email string) (string, error) {
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
 		return "", fmt.Errorf("pin pending token: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(buf)
-	raw, err := json.Marshal(pinPending{UserID: userID, Device: device, Platform: platform, DeviceKey: deviceKey})
+	raw, err := json.Marshal(pinPending{UserID: userID, Device: device, Platform: platform, DeviceKey: deviceKey, Email: email})
 	if err != nil {
 		return "", fmt.Errorf("pin pending payload: %w", err)
 	}
@@ -319,40 +312,61 @@ func (s *Service) loadPinPending(ctx context.Context, token string) (*pinPending
 // exactly the device-register + session-create tail of Verify. A wrong PIN
 // leaves the pending token alive so the user can retry (until the account
 // lockout or the 5-minute TTL ends it); success consumes it.
-func (s *Service) VerifyPINLogin(ctx context.Context, in PinVerifyRequest) (*Tokens, *User, error) {
+func (s *Service) VerifyPINLogin(ctx context.Context, in PinVerifyRequest) (*Tokens, *User, string, error) {
 	pending, err := s.loadPinPending(ctx, in.PinPendingToken)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	if err := s.verifyAccountPin(ctx, pending.UserID, in.PIN); err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
-	_ = s.rdb.Del(ctx, pinPendingKey(in.PinPendingToken)).Err()
+	// Consume atomically: two concurrent correct-PIN requests must not both
+	// mint sessions from one pending token.
+	if _, err := s.rdb.GetDel(ctx, pinPendingKey(in.PinPendingToken)).Bytes(); err != nil {
+		return nil, nil, "", ErrPinPendingExpired
+	}
+	if blockedUntil, err := s.repo.LoginBlockedUntil(ctx, pending.UserID); err != nil {
+		return nil, nil, "", fmt.Errorf("check login block: %w", err)
+	} else if blockedUntil.After(time.Now().UTC()) {
+		return nil, nil, "", ErrLoginBlocked
+	}
 
 	hadActiveSession, err := s.repo.HasActiveSession(ctx, pending.UserID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("check active sessions: %w", err)
+		return nil, nil, "", fmt.Errorf("check active sessions: %w", err)
 	}
 	deviceID, err := s.repo.RegisterDevice(ctx, pending.UserID, pending.Device, pending.Platform, pending.DeviceKey, []byte{})
 	if err != nil {
-		return nil, nil, fmt.Errorf("register device: %w", err)
+		return nil, nil, "", fmt.Errorf("register device: %w", err)
 	}
 	user, err := s.repo.UserByID(ctx, pending.UserID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("load user: %w", err)
+		return nil, nil, "", fmt.Errorf("load user: %w", err)
+	}
+	// Email challenge starts only now, after the PIN (#585 review point 1).
+	emailCode := ""
+	if pending.Email != "" {
+		emailCode, err = s.startEmailVerification(ctx, user.ID, pending.Email)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		user, err = s.repo.UserByID(ctx, user.ID)
+		if err != nil {
+			return nil, nil, "", fmt.Errorf("load user: %w", err)
+		}
 	}
 	tokens, err := s.issueTokens(user.ID, deviceID)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, "", err
 	}
 	if _, _, err := s.repo.CreateSession(ctx, user.ID, deviceID,
 		sha256Bytes(tokens.AccessToken), sha256Bytes(tokens.RefreshToken)); err != nil {
-		return nil, nil, fmt.Errorf("persist session: %w", err)
+		return nil, nil, "", fmt.Errorf("persist session: %w", err)
 	}
 	if hadActiveSession {
 		s.notifyNewLogin(ctx, user.ID, pending.Device)
 	}
-	return tokens, user, nil
+	return tokens, user, emailCode, nil
 }
 
 // --- Email-based PIN reset (verified email only) ---------------------------
