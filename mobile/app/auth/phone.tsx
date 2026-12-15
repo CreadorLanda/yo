@@ -65,7 +65,7 @@ export default function PhoneScreen() {
       >
         <StepHeader
           step={1}
-          total={5}
+          total={6}
           title={t('auth.phone.title')}
           subtitle={t('auth.phone.subtitle')}
         />

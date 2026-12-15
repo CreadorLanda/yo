@@ -279,8 +279,8 @@ func (r *Repository) CreateSession(ctx context.Context, userID, deviceID uuid.UU
 	id := uuid.New()
 	family := uuid.New()
 	const q = `
-		INSERT INTO sessions (id, user_id, device_id, token_hash, refresh_hash, expires_at, family_id)
-		VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '30 days', $6)
+		INSERT INTO sessions (id, user_id, device_id, token_hash, refresh_hash, expires_at, family_id, last_used_at)
+		VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '30 days', $6, NOW())
 	`
 	_, err := r.db.Exec(ctx, q, id, userID, deviceID, tokenHash, refreshHash, family)
 	if err != nil {
@@ -338,8 +338,8 @@ func (r *Repository) RotateSession(
 	newID := uuid.New()
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO sessions
-		    (id, user_id, device_id, token_hash, refresh_hash, expires_at, family_id, parent_id)
-		VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '30 days', $6, $7)
+		    (id, user_id, device_id, token_hash, refresh_hash, expires_at, family_id, parent_id, last_used_at)
+		VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '30 days', $6, $7, NOW())
 	`, newID, parent.UserID, parent.DeviceID, tokenHash, refreshHash, parent.FamilyID, parent.ID); err != nil {
 		return uuid.Nil, err
 	}
@@ -405,6 +405,359 @@ func (r *Repository) RegisterDevice(ctx context.Context, userID uuid.UUID, name,
 		return uuid.Nil, err
 	}
 	return out, nil
+}
+
+// --- Account PIN (#585) ----------------------------------------------------
+
+// PinRecord is the PIN slice of a user row. Hash is nil when no PIN is set.
+type PinRecord struct {
+	Hash        *string
+	SetAt       *time.Time
+	Attempts    int
+	LockedUntil *time.Time
+}
+
+func (r *Repository) PinRecordByUser(ctx context.Context, id uuid.UUID) (*PinRecord, error) {
+	row := r.db.QueryRow(ctx, `
+		SELECT pin_hash, pin_set_at, pin_attempts, pin_locked_until
+		FROM users WHERE id = $1
+	`, id)
+	var rec PinRecord
+	if err := row.Scan(&rec.Hash, &rec.SetAt, &rec.Attempts, &rec.LockedUntil); err != nil {
+		return nil, err
+	}
+	return &rec, nil
+}
+
+// SetPinHash stores a new PIN hash unconditionally and clears any lockout.
+func (r *Repository) SetPinHash(ctx context.Context, id uuid.UUID, hash string) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE users
+		SET pin_hash = $2, pin_set_at = NOW(), pin_attempts = 0, pin_locked_until = NULL, updated_at = NOW()
+		WHERE id = $1
+	`, id, hash)
+	return err
+}
+
+// SetPinIfAbsent stores the hash only when no PIN is set yet, so two racing
+// "create PIN" requests cannot both succeed. Reports whether it stored.
+func (r *Repository) SetPinIfAbsent(ctx context.Context, id uuid.UUID, hash string) (bool, error) {
+	ct, err := r.db.Exec(ctx, `
+		UPDATE users
+		SET pin_hash = $2, pin_set_at = NOW(), pin_attempts = 0, pin_locked_until = NULL, updated_at = NOW()
+		WHERE id = $1 AND pin_hash IS NULL
+	`, id, hash)
+	if err != nil {
+		return false, err
+	}
+	return ct.RowsAffected() == 1, nil
+}
+
+func (r *Repository) ClearPin(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE users
+		SET pin_hash = NULL, pin_set_at = NULL, pin_attempts = 0, pin_locked_until = NULL, updated_at = NOW()
+		WHERE id = $1
+	`, id)
+	return err
+}
+
+// RecordPinFailure bumps the attempt counter and, every fifth failure,
+// starts a lockout. Returns the lock deadline when this failure started
+// one (nil otherwise) so the caller can answer "locked" instead of "wrong".
+func (r *Repository) RecordPinFailure(ctx context.Context, id uuid.UUID, now time.Time) (*time.Time, error) {
+	// One atomic increment: concurrent failures cannot lose a count.
+	var attempts int
+	if err := r.db.QueryRow(ctx, `
+		UPDATE users SET pin_attempts = pin_attempts + 1, updated_at = NOW()
+		WHERE id = $1
+		RETURNING pin_attempts
+	`, id).Scan(&attempts); err != nil {
+		return nil, err
+	}
+	if attempts%pinLockoutThreshold != 0 {
+		return nil, nil
+	}
+	until := now.Add(pinLockoutDuration(attempts))
+	if _, err := r.db.Exec(ctx, `
+		UPDATE users SET pin_locked_until = $2 WHERE id = $1
+	`, id, until); err != nil {
+		return nil, err
+	}
+	return &until, nil
+}
+
+func (r *Repository) ResetPinAttempts(ctx context.Context, id uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE users SET pin_attempts = 0, pin_locked_until = NULL, updated_at = NOW() WHERE id = $1
+	`, id)
+	return err
+}
+
+// UserByVerifiedEmail returns the id of the account whose *verified* email
+// matches (case-insensitive), or pgx.ErrNoRows.
+func (r *Repository) UserByVerifiedEmail(ctx context.Context, email string) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := r.db.QueryRow(ctx, `
+		SELECT id FROM users
+		WHERE LOWER(email) = LOWER($1) AND email_verified_at IS NOT NULL
+	`, email).Scan(&id)
+	return id, err
+}
+
+func (r *Repository) CreatePinResetChallenge(ctx context.Context, userID uuid.UUID, email string, codeHash []byte, expiresAt time.Time) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `
+		UPDATE pin_reset_challenges SET consumed_at = NOW()
+		WHERE user_id = $1 AND consumed_at IS NULL
+	`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO pin_reset_challenges (user_id, email, code_hash, expires_at)
+		VALUES ($1, $2, $3, $4)
+	`, userID, email, codeHash, expiresAt); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// ConsumePinResetChallenge mirrors VerifyEmail's challenge handling: at
+// most five wrong codes, expiry is closed at the boundary, and a match
+// consumes the challenge exactly once.
+func (r *Repository) ConsumePinResetChallenge(ctx context.Context, userID uuid.UUID, codeHash []byte, now time.Time) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var id uuid.UUID
+	var stored []byte
+	var expiresAt time.Time
+	var attempts int
+	err = tx.QueryRow(ctx, `
+		SELECT id, code_hash, expires_at, attempts
+		FROM pin_reset_challenges
+		WHERE user_id = $1 AND consumed_at IS NULL
+		ORDER BY created_at DESC LIMIT 1 FOR UPDATE
+	`, userID).Scan(&id, &stored, &expiresAt, &attempts)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrVerificationExpired
+	}
+	if err != nil {
+		return err
+	}
+	if !now.Before(expiresAt) {
+		return ErrVerificationExpired
+	}
+	if attempts >= 5 {
+		return ErrVerificationAttempts
+	}
+	if len(stored) != len(codeHash) || subtle.ConstantTimeCompare(stored, codeHash) != 1 {
+		if _, err := tx.Exec(ctx, `UPDATE pin_reset_challenges SET attempts = attempts + 1 WHERE id = $1`, id); err != nil {
+			return err
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return err
+		}
+		return ErrVerificationInvalid
+	}
+	if _, err := tx.Exec(ctx, `UPDATE pin_reset_challenges SET consumed_at = NOW() WHERE id = $1`, id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// --- Active sessions (#585) ------------------------------------------------
+
+// ActiveSessionRow is one live session (the current head row of a refresh
+// family) joined with its device. TokenHash stays server-side only.
+type ActiveSessionRow struct {
+	ID         uuid.UUID
+	FamilyID   uuid.UUID
+	DeviceID   uuid.UUID
+	DeviceName string
+	Platform   string
+	CreatedAt  time.Time
+	LastUsedAt time.Time
+	ExpiresAt  time.Time
+	TokenHash  []byte
+}
+
+func (r *Repository) ActiveSessions(ctx context.Context, userID uuid.UUID) ([]ActiveSessionRow, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT s.id, s.family_id, s.device_id, d.name, d.platform,
+		       (SELECT MIN(root.created_at) FROM sessions root WHERE root.family_id = s.family_id),
+		       s.last_used_at, s.expires_at, s.token_hash
+		FROM sessions s
+		JOIN devices d ON d.id = s.device_id
+		WHERE s.user_id = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()
+		ORDER BY s.last_used_at DESC, s.created_at DESC
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ActiveSessionRow
+	for rows.Next() {
+		var s ActiveSessionRow
+		if err := rows.Scan(&s.ID, &s.FamilyID, &s.DeviceID, &s.DeviceName, &s.Platform,
+			&s.CreatedAt, &s.LastUsedAt, &s.ExpiresAt, &s.TokenHash); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (r *Repository) HasActiveSession(ctx context.Context, userID uuid.UUID) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM sessions
+			WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > NOW()
+		)
+	`, userID).Scan(&ok)
+	return ok, err
+}
+
+// RevokeSessionFamily revokes the family of one of the user's own sessions.
+// Returns false when no such session belongs to the user.
+func (r *Repository) RevokeSessionFamily(ctx context.Context, userID, sessionID uuid.UUID) (bool, error) {
+	var familyID uuid.UUID
+	err := r.db.QueryRow(ctx, `
+		SELECT family_id FROM sessions WHERE id = $1 AND user_id = $2
+	`, sessionID, userID).Scan(&familyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := r.RevokeFamily(ctx, familyID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// RevokeOtherFamilies revokes every live family of the user except one.
+func (r *Repository) RevokeOtherFamilies(ctx context.Context, userID, exceptFamily uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE sessions SET revoked_at = NOW()
+		WHERE user_id = $1 AND revoked_at IS NULL AND family_id <> $2
+	`, userID, exceptFamily)
+	return err
+}
+
+// SessionCreatedAtByTokenHash returns when the caller's session FAMILY
+// began (the root row's created_at), not the head row's: refresh rotation
+// inserts a fresh row, so a long-lived session that refreshed a minute ago
+// is not "fresh" (#585 review point 2). Used to let a session created by
+// OTP minutes ago set an account PIN without a second SMS.
+func (r *Repository) SessionCreatedAtByTokenHash(ctx context.Context, userID uuid.UUID, tokenHash []byte) (time.Time, bool, error) {
+	var createdAt time.Time
+	err := r.db.QueryRow(ctx, `
+		SELECT (SELECT MIN(created_at) FROM sessions root WHERE root.family_id = s.family_id)
+		FROM sessions s
+		WHERE s.user_id = $1 AND s.token_hash = $2 AND s.revoked_at IS NULL AND s.expires_at > NOW()
+		ORDER BY s.created_at DESC LIMIT 1
+	`, userID, tokenHash).Scan(&createdAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return createdAt, true, nil
+}
+
+// FamilyStartedAt returns when a refresh-token family began (its root
+// row's created_at). Used by the not-me report to tell the "new" session
+// from older ones (#585 review point 1).
+func (r *Repository) FamilyStartedAt(ctx context.Context, familyID uuid.UUID) (time.Time, error) {
+	var startedAt time.Time
+	err := r.db.QueryRow(ctx, `
+		SELECT MIN(created_at) FROM sessions WHERE family_id = $1
+	`, familyID).Scan(&startedAt)
+	return startedAt, err
+}
+
+// RevokeSessionFamilyIfNewer revokes one of the user's sessions only when
+// its family began strictly after `after` (the reporter's own family
+// start). Older families are never touched. Returns false when nothing
+// was revoked (unknown, someone else's, or not newer).
+func (r *Repository) RevokeSessionFamilyIfNewer(ctx context.Context, userID, sessionID uuid.UUID, after time.Time) (bool, error) {
+	var familyID uuid.UUID
+	err := r.db.QueryRow(ctx, `
+		SELECT family_id FROM sessions WHERE id = $1 AND user_id = $2
+	`, sessionID, userID).Scan(&familyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	startedAt, err := r.FamilyStartedAt(ctx, familyID)
+	if err != nil {
+		return false, err
+	}
+	if !startedAt.After(after) {
+		return false, nil
+	}
+	if err := r.RevokeFamily(ctx, familyID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// RevokeFamiliesNewerThan revokes every live family of the user that began
+// strictly after `after`, except the given family. Returns rows revoked.
+func (r *Repository) RevokeFamiliesNewerThan(ctx context.Context, userID uuid.UUID, after time.Time, exceptFamily uuid.UUID) (int64, error) {
+	ct, err := r.db.Exec(ctx, `
+		UPDATE sessions SET revoked_at = NOW()
+		WHERE user_id = $1 AND revoked_at IS NULL AND family_id <> $2
+		  AND family_id IN (
+			SELECT family_id FROM sessions
+			GROUP BY family_id
+			HAVING MIN(created_at) > $3
+		  )
+	`, userID, exceptFamily, after)
+	if err != nil {
+		return 0, err
+	}
+	return ct.RowsAffected(), nil
+}
+
+// LoginBlockedUntil returns when fresh logins are blocked until (zero when
+// not blocked). Set by a "that was not me" report (#585 §2).
+func (r *Repository) LoginBlockedUntil(ctx context.Context, userID uuid.UUID) (time.Time, error) {
+	var until *time.Time
+	if err := r.db.QueryRow(ctx, `SELECT login_blocked_until FROM users WHERE id = $1`, userID).Scan(&until); err != nil {
+		return time.Time{}, err
+	}
+	if until == nil {
+		return time.Time{}, nil
+	}
+	return *until, nil
+}
+
+func (r *Repository) SetLoginBlockedUntil(ctx context.Context, userID uuid.UUID, until time.Time) error {
+	_, err := r.db.Exec(ctx, `UPDATE users SET login_blocked_until = $2 WHERE id = $1`, userID, until)
+	return err
+}
+
+// RevokeAllSessions revokes every live session of the user (used after an
+// email PIN reset: whoever holds an old session loses it).
+func (r *Repository) RevokeAllSessions(ctx context.Context, userID uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE sessions SET revoked_at = NOW()
+		WHERE user_id = $1 AND revoked_at IS NULL
+	`, userID)
+	return err
 }
 
 // ErrAlreadyRevoked is returned by RotateSession when the parent row was

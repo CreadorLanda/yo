@@ -52,7 +52,9 @@ export default function OnboardingScreen() {
   };
 
   const handleRestore = () => {
-    router.push('/auth/phone');
+    // Its own screen (#585): phone sign-in, or "I lost my number" leading
+    // to the recovery note. It used to go straight to phone login.
+    router.push('/auth/restore');
   };
 
   return (

@@ -89,3 +89,26 @@ func TestParseMalformedFails(t *testing.T) {
 		t.Fatalf("expected ErrInvalid for garbage, got %v", err)
 	}
 }
+
+func TestSignUniqueWithinSameSecond(t *testing.T) {
+	secret := []byte("test-secret-for-tokens-package")
+	now := time.Now()
+	c := Claims{UserID: uuid.New(), DeviceID: uuid.New(), Type: TypeRefresh, IssuedAt: now, Expires: now.Add(time.Hour)}
+	a, err := Sign(secret, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := Sign(secret, c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a == b {
+		t.Fatal("two tokens minted in the same second are identical; jti missing")
+	}
+	if _, err := Parse(secret, a); err != nil {
+		t.Fatalf("parse a: %v", err)
+	}
+	if _, err := Parse(secret, b); err != nil {
+		t.Fatalf("parse b: %v", err)
+	}
+}
