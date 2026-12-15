@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -780,4 +782,144 @@ func TestNotMeBlocksNewLogins(t *testing.T) {
 		t.Fatal(err)
 	}
 	otpLogin(t, router, phone, "phone-four")
+}
+
+func doJSONPin(t *testing.T, router http.Handler, method, path, access, pin string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	data, err := json.Marshal(body)
+	if err != nil {
+		t.Fatalf("marshal request: %v", err)
+	}
+	req := httptest.NewRequest(method, path, bytes.NewReader(data))
+	req.Header.Set("Content-Type", "application/json")
+	if access != "" {
+		req.Header.Set("Authorization", "Bearer "+access)
+	}
+	if pin != "" {
+		req.Header.Set("X-Account-Pin", pin)
+	}
+	resp := httptest.NewRecorder()
+	router.ServeHTTP(resp, req)
+	return resp
+}
+
+// Review point 1: not-me requires the account PIN when set, and can only
+// revoke sessions NEWER than the reporter's — the newest session cannot
+// expel older ones, and a refused report does not block logins.
+func TestNotMeRequiresPinAndNewerOnly(t *testing.T) {
+	router, _, _ := pinTestRouter(t)
+	phone := uniqueTestPhone()
+
+	one := otpLogin(t, router, phone, "phone-one")
+	setAccountPIN(t, router, one.AccessToken, phone, testAccountPIN)
+	two := otpPinLogin(t, router, phone, "phone-two", testAccountPIN)
+
+	sessions := listSessions(t, router, one.AccessToken)
+	if len(sessions) != 2 {
+		t.Fatalf("sessions = %d, want 2", len(sessions))
+	}
+	var olderID, newerID uuid.UUID
+	for _, s := range sessions {
+		if s.Current {
+			olderID = s.ID
+		} else {
+			newerID = s.ID
+		}
+	}
+	if olderID == uuid.Nil || newerID == uuid.Nil {
+		t.Fatalf("session ids missing: %+v", sessions)
+	}
+
+	// Newest session (attacker) tries to expel the older one:
+	// without PIN -> 401; with PIN -> 404 (not newer); owner survives.
+	resp := doJSONPin(t, router, http.MethodPost, "/api/auth/security/not-me", two.AccessToken, "", NotMeRequest{SessionID: &olderID})
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("not-me without PIN = %d %s, want 401", resp.Code, resp.Body.String())
+	}
+	resp = doJSONPin(t, router, http.MethodPost, "/api/auth/security/not-me", two.AccessToken, testAccountPIN, NotMeRequest{SessionID: &olderID})
+	if resp.Code != http.StatusNotFound {
+		t.Fatalf("not-me against older session = %d %s, want 404", resp.Code, resp.Body.String())
+	}
+	if code := refreshStatus(t, router, one.RefreshToken); code != http.StatusOK {
+		t.Fatalf("older session after refused report refresh = %d, want 200", code)
+	}
+	// And no login block was set by the refused report: a fresh login
+	// still reaches the PIN gate (not 403 login_blocked).
+	probe := doJSON(t, router, http.MethodPost, "/api/auth/verify", "", VerifyRequest{
+		Phone: phone, Code: startOTP(t, router, phone), Device: "phone-probe", Platform: "android",
+	})
+	if probe.Code != http.StatusOK {
+		t.Fatalf("login after refused not-me = %d %s, want 200 (pin gate)", probe.Code, probe.Body.String())
+	}
+
+	// Owner (older session) reports the newer one: PIN required, then works.
+	resp = doJSONPin(t, router, http.MethodPost, "/api/auth/security/not-me", one.AccessToken, "", NotMeRequest{SessionID: &newerID})
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("owner not-me without PIN = %d %s, want 401", resp.Code, resp.Body.String())
+	}
+	resp = doJSONPin(t, router, http.MethodPost, "/api/auth/security/not-me", one.AccessToken, testAccountPIN, NotMeRequest{SessionID: &newerID})
+	if resp.Code != http.StatusNoContent {
+		t.Fatalf("owner not-me with PIN = %d %s, want 204", resp.Code, resp.Body.String())
+	}
+	if code := refreshStatus(t, router, two.RefreshToken); code != http.StatusUnauthorized {
+		t.Fatalf("reported session refresh = %d, want 401", code)
+	}
+	blocked := doJSON(t, router, http.MethodPost, "/api/auth/verify", "", VerifyRequest{
+		Phone: phone, Code: startOTP(t, router, phone), Device: "phone-three", Platform: "android",
+	})
+	if blocked.Code != http.StatusForbidden || !strings.Contains(blocked.Body.String(), "login_blocked") {
+		t.Fatalf("login after valid not-me = %d %s, want 403 login_blocked", blocked.Code, blocked.Body.String())
+	}
+}
+
+// Review point 2: a refresh creates a new head row, but the family start
+// (root created_at) governs freshness — and the sessions list "started"
+// time is the family start, not the last refresh.
+func TestPinSetAfterRefreshStillAged(t *testing.T) {
+	router, _, pool := pinTestRouter(t)
+	phone := uniqueTestPhone()
+
+	first := otpLogin(t, router, phone, "phone-one")
+
+	// Refresh: new head row with created_at = now, same family.
+	refreshResp := doJSON(t, router, http.MethodPost, "/api/auth/refresh", "", RefreshRequest{RefreshToken: first.RefreshToken})
+	if refreshResp.Code != http.StatusOK {
+		t.Fatalf("refresh = %d %s", refreshResp.Code, refreshResp.Body.String())
+	}
+	var rotated struct {
+		Tokens Tokens `json:"tokens"`
+	}
+	decodeJSON(t, refreshResp, &rotated)
+	if rotated.Tokens.AccessToken == "" {
+		t.Fatalf("refresh returned no tokens: %s", refreshResp.Body.String())
+	}
+
+	var userID uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM users WHERE phone_hash = $1`, sha256Bytes(phone)).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	// Age the family root; leave the head row fresh (post-refresh state).
+	if _, err := pool.Exec(context.Background(), `UPDATE sessions SET created_at = NOW() - INTERVAL '1 hour' WHERE user_id = $1 AND parent_id IS NULL`, userID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Without a re-auth code the aged family must be rejected...
+	resp := doJSON(t, router, http.MethodPost, "/api/auth/pin", rotated.Tokens.AccessToken, PinSetRequest{PIN: testAccountPIN})
+	if resp.Code != http.StatusUnauthorized {
+		t.Fatalf("pin set after refresh on aged family, no code = %d %s, want 401", resp.Code, resp.Body.String())
+	}
+	// ...and the sessions list shows the family start, not the refresh.
+	listed := listSessions(t, router, rotated.Tokens.AccessToken)
+	if len(listed) != 1 {
+		t.Fatalf("sessions = %d, want 1", len(listed))
+	}
+	if time.Since(listed[0].CreatedAt) < 30*time.Minute {
+		t.Fatalf("session start = %v, want family root (~1h ago), not last refresh", listed[0].CreatedAt)
+	}
+	// With a valid code it works.
+	code := reauthCode(t, router, rotated.Tokens.AccessToken, phone)
+	resp = doJSON(t, router, http.MethodPost, "/api/auth/pin", rotated.Tokens.AccessToken, PinSetRequest{PIN: testAccountPIN, ReauthCode: code})
+	if resp.Code != http.StatusOK {
+		t.Fatalf("pin set on aged family with code = %d %s, want 200", resp.Code, resp.Body.String())
+	}
 }

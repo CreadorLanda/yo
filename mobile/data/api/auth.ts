@@ -177,11 +177,15 @@ export const authRevokeSession = (id: string, pin?: string) =>
 
 /** "That was not me": revoke the named new session (or every other one)
  *  and block fresh logins for 24h server-side (#585 §2). */
-export const authReportNotMe = (opts: { sessionId?: string; revokeOthers?: boolean }) =>
-  api.post<void>('/api/auth/security/not-me', {
-    ...(opts.sessionId ? { session_id: opts.sessionId } : {}),
-    ...(opts.revokeOthers ? { revoke_others: true } : {}),
-  });
+export const authReportNotMe = (opts: { sessionId?: string; revokeOthers?: boolean; pin?: string }) =>
+  api.post<void>(
+    '/api/auth/security/not-me',
+    {
+      ...(opts.sessionId ? { session_id: opts.sessionId } : {}),
+      ...(opts.revokeOthers ? { revoke_others: true } : {}),
+    },
+    opts.pin ? { headers: { 'X-Account-Pin': opts.pin } } : undefined,
+  );
 
 export const authRevokeOtherSessions = (pin?: string) =>
   api.del<void>('/api/auth/sessions?except=current', {

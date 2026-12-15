@@ -591,7 +591,8 @@ type ActiveSessionRow struct {
 func (r *Repository) ActiveSessions(ctx context.Context, userID uuid.UUID) ([]ActiveSessionRow, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT s.id, s.family_id, s.device_id, d.name, d.platform,
-		       s.created_at, s.last_used_at, s.expires_at, s.token_hash
+		       (SELECT MIN(root.created_at) FROM sessions root WHERE root.family_id = s.family_id),
+		       s.last_used_at, s.expires_at, s.token_hash
 		FROM sessions s
 		JOIN devices d ON d.id = s.device_id
 		WHERE s.user_id = $1 AND s.revoked_at IS NULL AND s.expires_at > NOW()
@@ -652,16 +653,18 @@ func (r *Repository) RevokeOtherFamilies(ctx context.Context, userID, exceptFami
 	return err
 }
 
-// SessionCreatedAtByTokenHash returns the creation time of the caller's
-// live session identified by its access-token hash. Used to let a session
-// created by OTP minutes ago set an account PIN without a second SMS
-// (#585 review: no second SMS at registration).
+// SessionCreatedAtByTokenHash returns when the caller's session FAMILY
+// began (the root row's created_at), not the head row's: refresh rotation
+// inserts a fresh row, so a long-lived session that refreshed a minute ago
+// is not "fresh" (#585 review point 2). Used to let a session created by
+// OTP minutes ago set an account PIN without a second SMS.
 func (r *Repository) SessionCreatedAtByTokenHash(ctx context.Context, userID uuid.UUID, tokenHash []byte) (time.Time, bool, error) {
 	var createdAt time.Time
 	err := r.db.QueryRow(ctx, `
-		SELECT created_at FROM sessions
-		WHERE user_id = $1 AND token_hash = $2 AND revoked_at IS NULL AND expires_at > NOW()
-		ORDER BY created_at DESC LIMIT 1
+		SELECT (SELECT MIN(created_at) FROM sessions root WHERE root.family_id = s.family_id)
+		FROM sessions s
+		WHERE s.user_id = $1 AND s.token_hash = $2 AND s.revoked_at IS NULL AND s.expires_at > NOW()
+		ORDER BY s.created_at DESC LIMIT 1
 	`, userID, tokenHash).Scan(&createdAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return time.Time{}, false, nil
@@ -670,6 +673,63 @@ func (r *Repository) SessionCreatedAtByTokenHash(ctx context.Context, userID uui
 		return time.Time{}, false, err
 	}
 	return createdAt, true, nil
+}
+
+// FamilyStartedAt returns when a refresh-token family began (its root
+// row's created_at). Used by the not-me report to tell the "new" session
+// from older ones (#585 review point 1).
+func (r *Repository) FamilyStartedAt(ctx context.Context, familyID uuid.UUID) (time.Time, error) {
+	var startedAt time.Time
+	err := r.db.QueryRow(ctx, `
+		SELECT MIN(created_at) FROM sessions WHERE family_id = $1
+	`, familyID).Scan(&startedAt)
+	return startedAt, err
+}
+
+// RevokeSessionFamilyIfNewer revokes one of the user's sessions only when
+// its family began strictly after `after` (the reporter's own family
+// start). Older families are never touched. Returns false when nothing
+// was revoked (unknown, someone else's, or not newer).
+func (r *Repository) RevokeSessionFamilyIfNewer(ctx context.Context, userID, sessionID uuid.UUID, after time.Time) (bool, error) {
+	var familyID uuid.UUID
+	err := r.db.QueryRow(ctx, `
+		SELECT family_id FROM sessions WHERE id = $1 AND user_id = $2
+	`, sessionID, userID).Scan(&familyID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	startedAt, err := r.FamilyStartedAt(ctx, familyID)
+	if err != nil {
+		return false, err
+	}
+	if !startedAt.After(after) {
+		return false, nil
+	}
+	if err := r.RevokeFamily(ctx, familyID); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// RevokeFamiliesNewerThan revokes every live family of the user that began
+// strictly after `after`, except the given family. Returns rows revoked.
+func (r *Repository) RevokeFamiliesNewerThan(ctx context.Context, userID uuid.UUID, after time.Time, exceptFamily uuid.UUID) (int64, error) {
+	ct, err := r.db.Exec(ctx, `
+		UPDATE sessions SET revoked_at = NOW()
+		WHERE user_id = $1 AND revoked_at IS NULL AND family_id <> $2
+		  AND family_id IN (
+			SELECT family_id FROM sessions
+			GROUP BY family_id
+			HAVING MIN(created_at) > $3
+		  )
+	`, userID, exceptFamily, after)
+	if err != nil {
+		return 0, err
+	}
+	return ct.RowsAffected(), nil
 }
 
 // LoginBlockedUntil returns when fresh logins are blocked until (zero when

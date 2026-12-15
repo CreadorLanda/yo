@@ -77,14 +77,15 @@ func (c *Controller) PostVerify(ctx *gin.Context) {
 }
 
 // PostNotMe reports a sign-in the owner did not make: revokes the named
-// session (or every other session) and blocks fresh logins for 24h.
+// NEWER session (or every newer session) and blocks fresh logins for 24h.
+// Requires X-Account-Pin when a PIN is set, like session revocation.
 func (c *Controller) PostNotMe(ctx *gin.Context) {
 	var req NotMeRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
 		return
 	}
-	if err := c.svc.ReportNotMe(ctx.Request.Context(), middleware.UserIDFrom(ctx), middleware.DeviceIDFrom(ctx), bearerToken(ctx), req); err != nil {
+	if err := c.svc.ReportNotMe(ctx.Request.Context(), middleware.UserIDFrom(ctx), middleware.DeviceIDFrom(ctx), bearerToken(ctx), ctx.GetHeader("X-Account-Pin"), req); err != nil {
 		writeAuthError(ctx, err)
 		return
 	}

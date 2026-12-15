@@ -132,30 +132,57 @@ func (s *Service) RevokeOtherSessions(ctx context.Context, userID, deviceID uuid
 }
 
 // ReportNotMe handles "that was not me" for a new-login notice: revoke the
-// named session (or every other session when revokeOthers is set) and
-// block fresh logins for 24 hours. Existing sessions keep working except
-// the revoked one. (#585 §2)
-func (s *Service) ReportNotMe(ctx context.Context, userID, deviceID uuid.UUID, accessToken string, in NotMeRequest) error {
+// named session (or every other NEWER session) and block fresh logins for
+// 24 hours. (#585 §2, hardened per review point 1)
+//
+// Guards, because this endpoint is as powerful as ending sessions:
+//   - when an account PIN is set it must be presented (X-Account-Pin),
+//     exactly like DELETE /auth/sessions — an unlocked phone or a
+//     SIM-swapped session must not be able to expel the owner;
+//   - only families that began AFTER the reporter's own family can be
+//     revoked (the "new" sign-in), never older ones — a hijacked new
+//     session cannot kick out the owner's older devices;
+//   - the 24h login block is set only when something was actually
+//     revoked, so a bogus report cannot lock the owner out for a day.
+func (s *Service) ReportNotMe(ctx context.Context, userID, deviceID uuid.UUID, accessToken, pin string, in NotMeRequest) error {
+	if err := s.requirePinWhenSet(ctx, userID, pin); err != nil {
+		return err
+	}
+	rows, err := s.repo.ActiveSessions(ctx, userID)
+	if err != nil {
+		return fmt.Errorf("list sessions: %w", err)
+	}
+	current := currentSessionRow(rows, deviceID, accessToken)
+	if current == nil {
+		return ErrSessionNotFound
+	}
+	reporterStart, err := s.repo.FamilyStartedAt(ctx, current.FamilyID)
+	if err != nil {
+		return fmt.Errorf("reporter family start: %w", err)
+	}
+
+	revoked := false
 	if in.SessionID != nil {
-		revoked, err := s.repo.RevokeSessionFamily(ctx, userID, *in.SessionID)
+		ok, err := s.repo.RevokeSessionFamilyIfNewer(ctx, userID, *in.SessionID, reporterStart)
 		if err != nil {
 			return fmt.Errorf("revoke reported session: %w", err)
 		}
-		if !revoked {
+		if !ok {
 			return ErrSessionNotFound
 		}
+		revoked = true
 	} else if in.RevokeOthers {
-		rows, err := s.repo.ActiveSessions(ctx, userID)
+		n, err := s.repo.RevokeFamiliesNewerThan(ctx, userID, reporterStart, current.FamilyID)
 		if err != nil {
-			return fmt.Errorf("list sessions: %w", err)
+			return fmt.Errorf("revoke newer sessions: %w", err)
 		}
-		current := currentSessionRow(rows, deviceID, accessToken)
-		if current == nil {
+		if n == 0 {
 			return ErrSessionNotFound
 		}
-		if err := s.repo.RevokeOtherFamilies(ctx, userID, current.FamilyID); err != nil {
-			return fmt.Errorf("revoke other sessions: %w", err)
-		}
+		revoked = true
+	}
+	if !revoked {
+		return ErrSessionNotFound
 	}
 	if err := s.repo.SetLoginBlockedUntil(ctx, userID, time.Now().UTC().Add(24*time.Hour)); err != nil {
 		return fmt.Errorf("block logins: %w", err)

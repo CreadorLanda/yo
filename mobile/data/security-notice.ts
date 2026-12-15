@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
 
 import { authReportNotMe } from '@/data/api/auth';
-import { appAlert } from '@/data/dialog-store';
+import { appAlert, appPrompt } from '@/data/dialog-store';
+import { ApiError } from '@/data/api/client';
 import { t } from '@/i18n';
 
 /**
@@ -92,10 +93,44 @@ function alreadyShown(notice: SecurityNotice, now: number): boolean {
   return false;
 }
 
+async function reportNotMe(opts: { sessionId?: string; revokeOthers?: boolean }): Promise<void> {
+  try {
+    await authReportNotMe(opts);
+  } catch (e) {
+    // Server requires the account PIN when one is set (#585 review point 1).
+    if (e instanceof ApiError && e.code === 'invalid_pin') {
+      await new Promise<void>((resolve) => {
+        appPrompt(t('account_pin.pin_gate_title'), {
+          message: t('account_pin.pin_gate_subtitle'),
+          secure: true,
+          keyboard: 'number-pad',
+          cancelLabel: t('common.cancel'),
+          submitLabel: t('common.confirm'),
+          onSubmit: async (value) => {
+            const pin = value.trim();
+            if (!/^\d{6,12}$/.test(pin)) return false;
+            try {
+              await authReportNotMe({ ...opts, pin });
+              resolve();
+              return true;
+            } catch {
+              return false;
+            }
+          },
+        });
+      });
+      // If the prompt was cancelled the promise never resolves; the dialog
+      // store keeps the flow harmless either way (no report sent).
+      return;
+    }
+    throw e;
+  }
+}
+
 async function revokeNewSession(notice: SecurityNotice): Promise<void> {
   if (notice.sessionId) {
     // Also blocks fresh logins for 24h server-side (#585 review point 5).
-    await authReportNotMe({ sessionId: notice.sessionId });
+    await reportNotMe({ sessionId: notice.sessionId });
     appAlert(t('security_notice.not_me_title'), t('security_notice.not_me_body'), [
       { text: t('common.ok'), style: 'cancel' },
       {
@@ -112,7 +147,7 @@ async function revokeNewSession(notice: SecurityNotice): Promise<void> {
       text: t('security_notice.not_me_fallback_action'),
       style: 'destructive',
       onPress: () => {
-        void authReportNotMe({ revokeOthers: true })
+        void reportNotMe({ revokeOthers: true })
           .then(() => {
             appAlert(t('security_notice.not_me_title'), t('security_notice.not_me_done'));
           })
