@@ -301,11 +301,9 @@ func TestAccountPinLoginGatingHTTP(t *testing.T) {
 		t.Fatalf("status before set = %+v, want unset", status)
 	}
 
-	// Setting a PIN requires a valid SMS re-auth code.
-	bad := doJSON(t, router, http.MethodPost, "/api/auth/pin", first.AccessToken, PinSetRequest{PIN: testAccountPIN, ReauthCode: "000000"})
-	if bad.Code != http.StatusUnauthorized {
-		t.Fatalf("pin set with bad reauth code = %d %s, want 401", bad.Code, bad.Body.String())
-	}
+	// A fresh OTP session sets the PIN without a re-auth code (#585 review
+	// answer 1); the aged-session code path is covered by
+	// TestPinSetFreshSessionSkipsReauth below.
 	setAccountPIN(t, router, first.AccessToken, phone, testAccountPIN)
 
 	// Only the hash landed in the database, never the PIN itself.
@@ -661,8 +659,11 @@ func TestPinGateHidesUserAndDefersEmail(t *testing.T) {
 		t.Fatalf("expected pin gate: %s", resp.Body.String())
 	}
 	body := resp.Body.String()
-	if strings.Contains(body, displayName) || strings.Contains(body, `"user"`) {
-		t.Fatalf("pin_required response leaks user record: %s", body)
+	if strings.Contains(body, `"user":`) || strings.Contains(body, `"email_verification"`) {
+		t.Fatalf("pin_required response leaks user/email state: %s", body)
+	}
+	if displayName != "" && strings.Contains(body, displayName) {
+		t.Fatalf("pin_required response leaks display name: %s", body)
 	}
 	// Email challenge must NOT have started: pending_email untouched.
 	var pending *string
@@ -689,13 +690,33 @@ func TestPinGateHidesUserAndDefersEmail(t *testing.T) {
 // Review point 1 (answer): a just-created (OTP) session may set the PIN
 // without a second SMS code.
 func TestPinSetFreshSessionSkipsReauth(t *testing.T) {
-	router, _, _ := pinTestRouter(t)
+	router, _, pool := pinTestRouter(t)
 	phone := uniqueTestPhone()
 	first := otpLogin(t, router, phone, "phone-one")
 
 	resp := doJSON(t, router, http.MethodPost, "/api/auth/pin", first.AccessToken, PinSetRequest{PIN: testAccountPIN})
 	if resp.Code != http.StatusOK {
 		t.Fatalf("pin set on fresh session without code = %d %s, want 200", resp.Code, resp.Body.String())
+	}
+
+	// Aged session (>10 min): a bad re-auth code is rejected, a good one works.
+	phone2 := uniqueTestPhone()
+	second := otpLogin(t, router, phone2, "phone-one")
+	var userID2 uuid.UUID
+	if err := pool.QueryRow(context.Background(), `SELECT id FROM users WHERE phone_hash = $1`, sha256Bytes(phone2)).Scan(&userID2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE sessions SET created_at = NOW() - INTERVAL '1 hour' WHERE user_id = $1`, userID2); err != nil {
+		t.Fatal(err)
+	}
+	bad := doJSON(t, router, http.MethodPost, "/api/auth/pin", second.AccessToken, PinSetRequest{PIN: testAccountPIN, ReauthCode: "000000"})
+	if bad.Code != http.StatusUnauthorized {
+		t.Fatalf("pin set on aged session with bad code = %d %s, want 401", bad.Code, bad.Body.String())
+	}
+	code := reauthCode(t, router, second.AccessToken, phone2)
+	good := doJSON(t, router, http.MethodPost, "/api/auth/pin", second.AccessToken, PinSetRequest{PIN: testAccountPIN, ReauthCode: code})
+	if good.Code != http.StatusOK {
+		t.Fatalf("pin set on aged session with good code = %d %s, want 200", good.Code, good.Body.String())
 	}
 }
 

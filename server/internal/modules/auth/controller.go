@@ -66,7 +66,7 @@ func (c *Controller) PostVerify(ctx *gin.Context) {
 		resp["pin_required"] = false
 		resp["tokens"] = result.Tokens
 	}
-	if req.Email != "" {
+	if req.Email != "" && !result.PinRequired {
 		verification := gin.H{"sent": true}
 		if c.devCodes && result.EmailCode != "" {
 			verification["dev_code"] = result.EmailCode
