@@ -665,13 +665,17 @@ func TestPinGateHidesUserAndDefersEmail(t *testing.T) {
 	if displayName != "" && strings.Contains(body, displayName) {
 		t.Fatalf("pin_required response leaks display name: %s", body)
 	}
-	// Email challenge must NOT have started: pending_email untouched.
-	var pending *string
-	if err := pool.QueryRow(context.Background(), `SELECT pending_email FROM users WHERE id = $1`, userID).Scan(&pending); err != nil {
-		t.Fatal(err)
+	// Email challenge must NOT have started: neither email column holds the
+	// requested address yet. (SetEmailChallenge stores a first email in
+	// `email` and a replacement for a verified one in `pending_email`.)
+	readEmails := func() (emailCol, pendingCol *string) {
+		if err := pool.QueryRow(context.Background(), `SELECT email, pending_email FROM users WHERE id = $1`, userID).Scan(&emailCol, &pendingCol); err != nil {
+			t.Fatal(err)
+		}
+		return emailCol, pendingCol
 	}
-	if pending != nil && *pending == email {
-		t.Fatal("pending_email was set before the PIN step")
+	if ec, pc := readEmails(); (ec != nil && *ec == email) || (pc != nil && *pc == email) {
+		t.Fatal("email was stored before the PIN step")
 	}
 
 	// Correct PIN completes login and only now starts email verification.
@@ -679,11 +683,8 @@ func TestPinGateHidesUserAndDefersEmail(t *testing.T) {
 	if done.Code != http.StatusOK {
 		t.Fatalf("pin/verify = %d %s", done.Code, done.Body.String())
 	}
-	if err := pool.QueryRow(context.Background(), `SELECT pending_email FROM users WHERE id = $1`, userID).Scan(&pending); err != nil {
-		t.Fatal(err)
-	}
-	if pending == nil || *pending != email {
-		t.Fatalf("pending_email after PIN = %v, want %q", pending, email)
+	if ec, pc := readEmails(); !((ec != nil && *ec == email) || (pc != nil && *pc == email)) {
+		t.Fatalf("email not stored after PIN: email=%v pending=%v, want %q in either", ec, pc, email)
 	}
 }
 
