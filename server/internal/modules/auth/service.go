@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -76,6 +78,7 @@ return 1
 type Service struct {
 	repo          *Repository
 	rdb           *redis.Client
+	smsPerHour    int64
 	cfg           config.JWTConfig
 	emailSender   EmailSender
 	phoneSender   PhoneSender
@@ -115,6 +118,20 @@ func (s *Service) Start(ctx context.Context, phone string) (code string, err err
 	rlKey := "rl:auth:start:" + sha256Hex(phone)
 	if err := s.takeBucket(ctx, rlKey, 5, time.Minute); err != nil {
 		return "", err
+	}
+	// Five a minute is three hundred an hour: enough to harass one person.
+	if err := s.takeWindow(ctx, "rl:auth:start-hour:"+sha256Hex(phone), 10, time.Hour); err != nil {
+		return "", err
+	}
+	// The wallet: one account's worth of SMS across every number. A script
+	// walking a list of numbers passes every per-number limit above.
+	if s.smsPerHour > 0 {
+		if err := s.takeWindow(ctx, "rl:auth:sms-global", s.smsPerHour, time.Hour); err != nil {
+			if errors.Is(err, ErrRateLimited) {
+				slog.Warn("sms budget exhausted: refusing sign-in codes until the hour rolls", "per_hour", s.smsPerHour)
+			}
+			return "", err
+		}
 	}
 	code = randomDigits(6)
 	// Never keep the OTP itself in Redis. A read-only Redis compromise must
@@ -537,6 +554,21 @@ func (s *Service) takeBucket(ctx context.Context, key string, max int64, window 
 		return ErrRateLimited
 	}
 	return nil
+}
+
+// takeWindow is takeBucket with a window that actually rolls: the key carries
+// the window number, so the count restarts on the boundary instead of being
+// kept alive by the traffic it is counting.
+func (s *Service) takeWindow(ctx context.Context, key string, max int64, window time.Duration) error {
+	bucket := time.Now().Unix() / int64(window.Seconds())
+	return s.takeBucket(ctx, key+":"+strconv.FormatInt(bucket, 10), max, window)
+}
+
+// WithSMSBudget caps how many codes the server sends per hour, in total.
+// Zero means no cap.
+func (s *Service) WithSMSBudget(perHour int64) *Service {
+	s.smsPerHour = perHour
+	return s
 }
 
 func otpKey(phone string) string               { return "otp:" + sha256Hex(phone) }

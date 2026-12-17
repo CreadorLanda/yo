@@ -129,6 +129,9 @@ type EmailConfig struct {
 type SMSConfig struct {
 	WebhookURL   string
 	WebhookToken string
+	// MaxPerHour caps the sign-in codes sent per hour, in total, so a script
+	// cycling through numbers cannot run up the SMS bill. 0 disables the cap.
+	MaxPerHour int64
 }
 
 func Load() (Config, error) {
@@ -168,6 +171,7 @@ func Load() (Config, error) {
 		SMS: SMSConfig{
 			WebhookURL:   os.Getenv("SMS_WEBHOOK_URL"),
 			WebhookToken: os.Getenv("SMS_WEBHOOK_TOKEN"),
+			MaxPerHour:   getenvInt64("SMS_MAX_PER_HOUR", 500),
 		},
 		Crypto: CryptoConfig{
 			// Encrypts message content at rest (see internal/crypto).
