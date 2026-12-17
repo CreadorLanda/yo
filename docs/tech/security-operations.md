@@ -54,7 +54,7 @@ sudo systemctl restart yo-api && sleep 3 && curl -fsS https://api.zwosocial.com/
 systemd-analyze security yo-api --no-pager | tail -3
 ```
 
-If it fails, `cp yo-api.service.bak yo-api.service`, `daemon-reload`, `restart`. Running as a dedicated user instead of root is a separate step with its own commands, written in the unit's comments.
+If it fails, `cp yo-api.service.bak yo-api.service`, `daemon-reload`, `restart`. The unit runs as the dedicated user `yo`; the one-time host setup (create the user, `chgrp`/`chown` of `/opt/yo`, `/opt/yo/data` and the FCM credential file) is written in the unit's comments and must be done before installing it. On 2026-12-17 exposure went from 8.7 to 3.1.
 
 ## Migrations
 

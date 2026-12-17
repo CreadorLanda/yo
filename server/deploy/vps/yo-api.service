@@ -54,17 +54,19 @@ SystemCallArchitectures=native
 ReadWritePaths=/opt/yo/data
 StateDirectory=yo
 
-# ── Run as a dedicated user (do this as its own step, see docs) ──────────────
-# The unit still runs as root today. Switching needs the data directory to
-# belong to the new user first, or uploads stop working:
+# ── Dedicated user ───────────────────────────────────────────────────────────
+# One-time setup on the host before this unit is installed (the user must own
+# what it writes and read the one secret the service opens itself):
 #
-#   sudo useradd -r -s /usr/sbin/nologin -d /opt/yo yo
+#   sudo useradd -r -s /usr/sbin/nologin -d /opt/yo -M yo
+#   sudo chgrp yo /opt/yo && sudo chmod 750 /opt/yo     # lets yo enter the directory, nobody else
 #   sudo chown -R yo:yo /opt/yo/data
-#   sudo chmod 600 /opt/yo/.env      # systemd reads EnvironmentFile as root, so it need not be readable by yo
+#   sudo chown yo:yo /opt/yo/fcm-service-account.json && sudo chmod 600 /opt/yo/fcm-service-account.json
 #
-# then uncomment, daemon-reload and restart. Roll back by commenting them out.
-#User=yo
-#Group=yo
+# .env and .secrets stay 600 root: systemd reads EnvironmentFile as root.
+# Roll back by commenting out User= and Group=, daemon-reload, restart.
+User=yo
+Group=yo
 
 [Install]
 WantedBy=multi-user.target
