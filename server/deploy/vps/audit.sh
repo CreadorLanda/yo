@@ -80,7 +80,7 @@ for f in /opt/yo/.env /opt/yo-bots/*.env /opt/socialize/*.json /opt/yo/*.json; d
   case "$perm" in 600|400) ok "$f  mode $perm  owner $own" ;; *) warn "$f  mode $perm  owner $own (want 600)" ;; esac
 done
 if [ -d /opt/yo ]; then
-  find /opt/yo /opt/yo-bots -maxdepth 2 -type f \( -name '*.pem' -o -name '*.key' -o -name '*credentials*' -o -name '*service*account*' \) 2>/dev/null | while read -r f; do
+  find /opt/yo /opt/yo-bots -maxdepth 2 -type f \( -name '*.pem' -o -name '*.key' -o -name '*credentials*' -o -name '*service*account*' \) ! -name '*.sql' ! -path '*/migrations/*' 2>/dev/null | while read -r f; do
     perm=$(stat -c '%a' "$f"); case "$perm" in 600|400) ok "$f mode $perm" ;; *) warn "$f mode $perm (want 600)" ;; esac
   done
 fi
