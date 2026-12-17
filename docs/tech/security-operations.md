@@ -56,6 +56,18 @@ systemd-analyze security yo-api --no-pager | tail -3
 
 If it fails, `cp yo-api.service.bak yo-api.service`, `daemon-reload`, `restart`. Running as a dedicated user instead of root is a separate step with its own commands, written in the unit's comments.
 
+## Migrations
+
+The database listens on loopback only and the host has no `migrate` binary, so `make migrate-up` cannot reach it. `server/deploy/vps/migrate.sh` applies pending migrations through the Postgres container: it prints a plan first, refuses a dirty database, takes a compressed backup to `/opt/yo/backups`, and runs each file in its own transaction together with the `schema_migrations` update, so a failure leaves the database at the last migration that worked.
+
+```bash
+scp -r server/migrations root@<vps>:/root/migrations-new
+ssh root@<vps> 'bash -s -- /root/migrations-new' < server/deploy/vps/migrate.sh           # plan only
+ssh root@<vps> 'bash -s -- /root/migrations-new --apply' < server/deploy/vps/migrate.sh   # apply
+```
+
+Check the version before and after (`select * from schema_migrations`), and watch `journalctl -u yo-api` for foreign-key or missing-column errors: a database behind the code shows up there (on 2026-12-17 the disappearing-message sweep had been failing every five minutes on a constraint that migration 0077 removes).
+
 ## Pending kernel
 
 A newer kernel is installed than the one running. Reboot in a quiet hour: it drops calls and WebSockets for a few minutes. Afterwards run the audit, check `healthz`, and confirm `ufw status` is still active.

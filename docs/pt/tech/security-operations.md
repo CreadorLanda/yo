@@ -56,6 +56,18 @@ systemd-analyze security yo-api --no-pager | tail -3
 
 Se falhar, `cp yo-api.service.bak yo-api.service`, `daemon-reload`, `restart`. Correr com um utilizador dedicado em vez de root é um passo à parte, com os seus comandos nos comentários da unit.
 
+## Migrações
+
+A base de dados só escuta em loopback e o servidor não tem o binário `migrate`, por isso o `make migrate-up` não a alcança. O `server/deploy/vps/migrate.sh` aplica as migrações pendentes através do contentor do Postgres: mostra primeiro um plano, recusa uma base de dados suja, faz um backup comprimido para `/opt/yo/backups` e corre cada ficheiro na sua própria transação, juntamente com a atualização do `schema_migrations`, por isso uma falha deixa a base de dados na última migração que funcionou.
+
+```bash
+scp -r server/migrations root@<vps>:/root/migrations-new
+ssh root@<vps> 'bash -s -- /root/migrations-new' < server/deploy/vps/migrate.sh           # só o plano
+ssh root@<vps> 'bash -s -- /root/migrations-new --apply' < server/deploy/vps/migrate.sh   # aplicar
+```
+
+Confere a versão antes e depois (`select * from schema_migrations`) e vê o `journalctl -u yo-api` à procura de erros de chave estrangeira ou colunas em falta: uma base de dados atrás do código aparece aí (a 2026-12-17 a limpeza das mensagens temporárias falhava de 5 em 5 minutos numa restrição que a migração 0077 remove).
+
 ## Kernel pendente
 
 Está instalado um kernel mais novo do que o que corre. Reinicia numa hora calma: corta chamadas e WebSockets durante uns minutos. Depois corre a auditoria, verifica o `healthz` e confirma que o `ufw status` continua ativo.
