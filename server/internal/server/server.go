@@ -34,6 +34,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
@@ -60,6 +61,7 @@ type Server struct {
 	msgSweeper   *messages.Sweeper
 	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
+	retention    *retention.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
 	errCh        chan error
@@ -335,6 +337,7 @@ func New(cfg config.Config) (*Server, error) {
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
 		anonSweeper: anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
+		retention:   retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
 		botWebhooks: botWebhooks,
 		errCh:       make(chan error, 2),
 	}, nil
@@ -816,6 +819,9 @@ func (s *Server) ListenAndServe() {
 	if s.botSweeper != nil {
 		s.botSweeper.Start()
 	}
+	if s.retention != nil {
+		s.retention.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -853,6 +859,9 @@ func (s *Server) Close() {
 	}
 	if s.botSweeper != nil {
 		s.botSweeper.Stop()
+	}
+	if s.retention != nil {
+		s.retention.Stop()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()
