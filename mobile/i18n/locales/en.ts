@@ -1869,6 +1869,7 @@ export default {
     live_badge: 'Live',
     effects: 'Effects',
     filters: 'Filters',
+    tools: 'Tools',
     draw: 'Draw',
     draw_blur: 'Blur',
     draw_blur_failed: 'The blur could not be applied to the photo, so it was not published.',

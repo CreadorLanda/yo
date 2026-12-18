@@ -1869,6 +1869,7 @@ export default {
     live_badge: 'Live',
     effects: 'Efeitos',
     filters: 'Filtros',
+    tools: 'Ferramentas',
     draw: 'Desenhar',
     draw_blur: 'Desfocar',
     draw_blur_failed: 'Não foi possível desfocar a foto, por isso não foi publicada.',
