@@ -15,14 +15,3 @@ export function toggleForwardTarget(
   if (selected.length >= max) return { selected, full: true };
   return { selected: [...selected, id], full: false };
 }
-
-/**
- * The caption a story starts with when something is forwarded to it: the
- * forwarded sign first, then what was there. It is ordinary caption text, so
- * the person can edit or delete it before publishing, and whoever watches sees
- * that the story was passed along.
- */
-export function forwardedStoryCaption(label: string, text?: string): string {
-  const body = (text ?? '').trim();
-  return body ? `↪ ${label}\n${body}` : `↪ ${label}`;
-}

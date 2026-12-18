@@ -84,6 +84,8 @@ export type ParsedStoryCaption = {
   textPosition?: StoryPosition;
   textScale?: number;
   textRotation?: number;
+  /** Passed along from somewhere else: the story shows a sign at the top (#602). */
+  forwarded?: boolean;
 };
 
 /** Keep interactive elements inside the story's safe canvas. */
@@ -241,6 +243,7 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
     textBg: readTextBg(caption),
     textFont: readTextFont(caption),
     ...(strokes.length > 0 ? { drawing: strokes } : {}),
+    ...(readForwarded(caption) ? { forwarded: true } : {}),
     ...(readTextPosition(caption) ? { textPosition: readTextPosition(caption) } : {}),
     ...(readTextTransform(caption, 'text_scale') === undefined ? {} : { textScale: readTextTransform(caption, 'text_scale') }),
     ...(readTextTransform(caption, 'text_rotation') === undefined ? {} : { textRotation: readTextTransform(caption, 'text_rotation') }),
@@ -283,6 +286,31 @@ function readTextBg(caption: string): 'solid' | 'soft' | undefined {
     return bg === 'solid' || bg === 'soft' ? bg : undefined;
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Marks a caption as forwarded. A field of its own, apart from the words, so
+ * the sign sits at the top of the story and the caption can be edited or
+ * deleted without it. Older apps read the same JSON and ignore the field.
+ */
+export function withForwarded(caption: string): string {
+  const raw = caption.trim();
+  if (!raw.startsWith('{')) return JSON.stringify({ v: 1, text: raw, forwarded: true });
+  try {
+    return JSON.stringify({ ...(JSON.parse(raw) as object), forwarded: true });
+  } catch {
+    return caption;
+  }
+}
+
+export function readForwarded(caption: string): boolean {
+  const raw = (caption || '').trim();
+  if (!raw.startsWith('{')) return false;
+  try {
+    return (JSON.parse(raw) as { forwarded?: unknown }).forwarded === true;
+  } catch {
+    return false;
   }
 }
 

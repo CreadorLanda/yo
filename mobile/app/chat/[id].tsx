@@ -66,7 +66,7 @@ import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
-import { FORWARD_MAX_TARGETS, forwardedStoryCaption } from '@/data/forward-targets';
+import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
@@ -2133,14 +2133,14 @@ useEffect(() => {
 
     const media = msg.media;
     const params = new URLSearchParams();
-    // The story says it was forwarded; the sign is caption text the person can
-    // edit or remove before publishing.
-    const caption = forwardedStoryCaption(t('chat.forwarded'), msg.text);
     if (media?.uri) {
       params.set('forwardMedia', media.uri);
       params.set('forwardKind', media.type === 'video' ? 'video' : 'image');
     }
-    params.set('forwardText', caption);
+    if (msg.text) params.set('forwardText', msg.text);
+    // The story carries a "forwarded" sign at the top, apart from the caption;
+    // the person can take it off before publishing.
+    params.set('forwarded', '1');
     router.push(`/camera?${params.toString()}`);
   };
 

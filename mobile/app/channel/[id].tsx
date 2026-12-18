@@ -51,7 +51,7 @@ import { memberActions, type MemberAction } from '@/data/member-actions';
 import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
 
 import { ForwardPicker } from '@/components/chat/forward-picker';
-import { FORWARD_MAX_TARGETS, forwardedStoryCaption } from '@/data/forward-targets';
+import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
@@ -461,8 +461,9 @@ export default function ChannelScreen() {
       params.set('forwardMedia', post.mediaUri);
       params.set('forwardKind', post.type === 'video' ? 'video' : 'image');
     }
-    // Editable caption text, so the person can drop the sign before publishing.
-    params.set('forwardText', forwardedStoryCaption(t('chat.forwarded'), post.text));
+    if (post.text) params.set('forwardText', post.text);
+    // The sign at the top of the story, removable before publishing.
+    params.set('forwarded', '1');
     router.push(`/camera?${params.toString()}`);
   };
 

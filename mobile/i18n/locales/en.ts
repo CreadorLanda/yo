@@ -1983,6 +1983,7 @@ export default {
     allow_comments_hint: 'People can leave public replies on this story',
     allow_anon_replies: 'Anonymous replies',
     allow_anon_replies_hint: 'Viewers may comment without a name',
+    forwarded_remove: 'Remove the forwarded sign',
     stickers: 'Stickers',
     recents: 'Recents',
     slide_cancel: 'Slide to cancel',

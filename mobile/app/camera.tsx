@@ -26,7 +26,7 @@ import type { FilterId } from '@/data/photo-filters';
  * to shoot again does not rebuild the camera.
  */
 type Composing =
-  | { kind: 'story'; item: CapturedItem | null; filter: FilterId; caption: string }
+  | { kind: 'story'; item: CapturedItem | null; filter: FilterId; caption: string; forwarded?: boolean }
   | { kind: 'post' }
   | { kind: 'reel'; item: CapturedItem };
 
@@ -37,6 +37,7 @@ export default function CameraScreen() {
     forwardText?: string;
     forwardMedia?: string;
     forwardKind?: string;
+    forwarded?: string;
     /** An answer to one of your questions, to share as a sticker. */
     answerQ?: string;
     answerA?: string;
@@ -64,6 +65,7 @@ export default function CameraScreen() {
             : null,
           filter: 'none',
           caption: params.forwardText ?? '',
+          forwarded: params.forwarded === '1',
         }
       : null,
   );
@@ -149,6 +151,7 @@ export default function CameraScreen() {
               item={composing.item}
               initialFilter={composing.filter}
               initialCaption={composing.caption}
+              initialForwarded={composing.forwarded}
               initialAnswer={sharedAnswer}
               collab={params.collabId ? { id: params.collabId, title: params.collabTitle ?? '' } : undefined}
               onDiscard={leaveComposer}

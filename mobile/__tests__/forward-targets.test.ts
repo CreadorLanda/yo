@@ -1,10 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import {
-  FORWARD_MAX_TARGETS,
-  forwardedStoryCaption,
-  toggleForwardTarget,
-} from '@/data/forward-targets';
+import { FORWARD_MAX_TARGETS, toggleForwardTarget } from '@/data/forward-targets';
 
 describe('forward to several chats (#602)', () => {
   test('selects and unselects', () => {
@@ -21,16 +17,5 @@ describe('forward to several chats (#602)', () => {
     expect(over.full).toBe(true);
     expect(over.selected).toEqual(sel);
     expect(toggleForwardTarget(sel, '3').selected).toEqual(['1', '2', '4', '5']);
-  });
-});
-
-describe('story forwarded sign (#602)', () => {
-  test('leads the caption, then what was there', () => {
-    expect(forwardedStoryCaption('Forwarded', 'hello')).toBe('↪ Forwarded\nhello');
-  });
-
-  test('stands alone when there is no text', () => {
-    expect(forwardedStoryCaption('Forwarded')).toBe('↪ Forwarded');
-    expect(forwardedStoryCaption('Forwarded', '   ')).toBe('↪ Forwarded');
   });
 });

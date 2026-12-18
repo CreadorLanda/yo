@@ -71,6 +71,7 @@ import {
   type StoryPosition,
   type StoryStickerType,
   storyRotationToRadians,
+  withForwarded,
   withTextStyle,
   withTextTransform,
 } from '@/data/story-composition';
@@ -133,6 +134,7 @@ const ACCENTS = ['#4F46E5', '#111827', '#10B981', '#FF6FB5', '#F59E0B', '#2D5BFF
 export function StoryComposer({
   item,
   initialCaption = '',
+  initialForwarded = false,
   initialFilter = 'none',
   initialAnswer,
   collab,
@@ -141,6 +143,8 @@ export function StoryComposer({
   item: CapturedItem | null;
   /** A forwarded message's text, or what was typed before going to the editor. */
   initialCaption?: string;
+  /** Starts with the forwarded sign on; the person may take it off (#602). */
+  initialForwarded?: boolean;
   /** The filter that was on the viewfinder when the photo was taken. */
   initialFilter?: FilterId;
   /** An answer to one of your questions, placed as a sticker to share. */
@@ -170,6 +174,7 @@ export function StoryComposer({
   const textOnly = !item;
 
   const [caption, setCaption] = useState(initialCaption);
+  const [forwardedSign, setForwardedSign] = useState(initialForwarded);
   const [accent, setAccent] = useState(ACCENTS[0]);
   const [textColor, setTextColor] = useState<string>(DEFAULT_STORY_TEXT_COLOR);
   const [textBg, setTextBg] = useState<StoryTextBg | undefined>(undefined);
@@ -417,13 +422,14 @@ export function StoryComposer({
       }
     }
 
-    const bodyCaption = withDrawing(
+    const withSign = (c: string) => (forwardedSign ? withForwarded(c) : c);
+    const bodyCaption = withSign(withDrawing(
       withTextTransform(
         withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg, font: textFont }),
         { scale: textScale, rotation: textRotation }, textPosition,
       ),
       strokes,
-    );
+    ));
 
     return {
       kind,
@@ -640,6 +646,25 @@ export function StoryComposer({
             ) : null}
           </View>
         </View>
+
+        {/* The forwarded sign, at the top and apart from the caption. The
+            cross takes it off before publishing. */}
+        {forwardedSign ? (
+          <View style={styles.forwardedChipRow} pointerEvents="box-none">
+            <View style={styles.forwardedChip}>
+              <Ionicons name="arrow-redo-outline" size={13} color="#FFF" />
+              <Text style={styles.forwardedChipText}>{t('chat.forwarded')}</Text>
+              <Pressable
+                onPress={() => setForwardedSign(false)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t('stories.forwarded_remove')}
+              >
+                <Ionicons name="close" size={14} color="#FFF" />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
         {/* Colour, brush and undo, while drawing. */}
         {activeTool === 'draw' ? (
@@ -1423,6 +1448,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   topRightCluster: { flexDirection: 'row', gap: Spacing.sm },
+  forwardedChipRow: { alignItems: 'center', marginTop: Spacing.sm },
+  forwardedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  forwardedChipText: { ...Typography.caption, color: '#FFF', fontStyle: 'italic' },
   colorRow: {
     flexDirection: 'row',
     // Undo, three brush sizes and eight colours are about 400 px: on a 360 dp

@@ -1983,6 +1983,7 @@ export default {
     allow_comments_hint: 'As pessoas podem responder em público neste story',
     allow_anon_replies: 'Respostas anónimas',
     allow_anon_replies_hint: 'Quem vê pode comentar sem nome',
+    forwarded_remove: 'Tirar o sinal de reencaminhado',
     stickers: 'Stickers',
     recents: 'Recentes',
     slide_cancel: 'Deslize para cancelar',
