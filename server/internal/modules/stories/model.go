@@ -76,14 +76,16 @@ type Story struct {
 	CloseName  string `json:"close_name,omitempty"`
 	CloseEmoji string `json:"close_emoji,omitempty"`
 	// Comment policy, chosen at publish time.
-	AllowComments         bool      `json:"allow_comments"`
-	AllowAnonymousReplies bool      `json:"allow_anonymous_replies"`
-	DurationSec           int       `json:"duration_sec"`
-	ExpiresAt             time.Time `json:"expires_at"`
-	CreatedAt             time.Time `json:"created_at"`
-	Viewers               int       `json:"viewers"`
-	IsViewed              bool      `json:"is_viewed"`
-	IsOwn                 bool      `json:"is_own"`
+	AllowComments         bool `json:"allow_comments"`
+	AllowAnonymousReplies bool `json:"allow_anonymous_replies"`
+	// Only the author reads the comments; each commenter sees their own thread.
+	CommentsPrivate bool      `json:"comments_private"`
+	DurationSec     int       `json:"duration_sec"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	CreatedAt       time.Time `json:"created_at"`
+	Viewers         int       `json:"viewers"`
+	IsViewed        bool      `json:"is_viewed"`
+	IsOwn           bool      `json:"is_own"`
 	// Every emoji left on the story with how many people left it, busiest
 	// first. Always present, empty when nobody has reacted.
 	Reactions []Reaction `json:"reactions"`
@@ -144,6 +146,7 @@ type CreateRequest struct {
 	// comments off for every story it publishes.
 	AllowComments         *bool `json:"allow_comments"`
 	AllowAnonymousReplies *bool `json:"allow_anonymous_replies"`
+	CommentsPrivate       *bool `json:"comments_private"`
 	DurationSec           int   `json:"duration_sec"`
 	// MomentVisibility keeps the story on the author's profile after it
 	// expires. Empty means it is not kept, which is what a client that
@@ -224,4 +227,11 @@ const (
 // takes it off the profile when Visibility is empty.
 type MomentRequest struct {
 	Visibility MomentVisibility `json:"visibility"`
+}
+
+// CommentSettingsRequest changes a published story's comment policy. A field
+// left out is left alone.
+type CommentSettingsRequest struct {
+	AllowComments   *bool `json:"allow_comments"`
+	CommentsPrivate *bool `json:"comments_private"`
 }

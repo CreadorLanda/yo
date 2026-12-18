@@ -201,6 +201,7 @@ export function StoryComposer({
     anonymous: false,
     allowComments: true,
     allowAnonReplies: true,
+    commentsPrivate: false,
     keepMoment: true,
     momentAudience: 'public',
     onlyShareWith: [],
@@ -450,6 +451,7 @@ export function StoryComposer({
       // reached the server, so the choice was discarded on publish.
       allowComments: share.allowComments,
       allowAnonymousReplies: share.allowComments && share.allowAnonReplies,
+      commentsPrivate: share.allowComments && share.commentsPrivate,
       // A still with a song lasts long enough to hear it; a video keeps its own length.
       durationSec:
         music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, item?.durationMs),

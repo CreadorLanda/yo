@@ -39,6 +39,7 @@ type row struct {
 	IsViewed              bool
 	AllowComments         bool
 	AllowAnonymousReplies bool
+	CommentsPrivate       bool
 	MomentVisibility      string
 	CloseColor            string
 	CloseName             string
@@ -291,7 +292,7 @@ func momentAudience(viewer string) string {
 func storyColumns(viewer string) string {
 	return `s.id, s.author_id, s.kind, s.caption, s.media_url, s.accent, s.visibility,
 		       s.is_anonymous, s.duration_sec, s.expires_at, s.created_at,
-		       s.allow_comments, s.allow_anonymous_replies,
+		       s.allow_comments, s.allow_anonymous_replies, s.comments_private,
 		       COALESCE(u.display_name,''), COALESCE(u.username,''), COALESCE(u.avatar_uri,''),
 		       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id),
 		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ` + viewer + `),
@@ -314,7 +315,7 @@ func scanStory(sc pgx.Row) (row, error) {
 	err := sc.Scan(
 		&x.ID, &x.AuthorID, &x.Kind, &x.Caption, &x.MediaURL, &x.Accent, &x.Visibility,
 		&x.IsAnonymous, &x.DurationSec, &x.ExpiresAt, &x.CreatedAt,
-		&x.AllowComments, &x.AllowAnonymousReplies,
+		&x.AllowComments, &x.AllowAnonymousReplies, &x.CommentsPrivate,
 		&x.AuthorName, &x.AuthorUser, &x.AuthorAvatar, &x.Viewers, &x.IsViewed,
 		&x.MomentVisibility,
 		&x.CloseColor, &x.CloseName, &x.CloseEmoji,
@@ -820,4 +821,18 @@ func (r *Repository) Answers(ctx context.Context, storyID uuid.UUID) ([]Answer, 
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// SetCommentSettings changes a story's comment policy. Only its author may, and
+// an absent field is left as it is. The same "not found" answers for someone
+// else's story as for none, so it confirms nothing.
+func (r *Repository) SetCommentSettings(ctx context.Context, id, author uuid.UUID, allow, private *bool) error {
+	var got uuid.UUID
+	return r.db.QueryRow(ctx, `
+		UPDATE stories SET
+		    allow_comments   = COALESCE($3, allow_comments),
+		    comments_private = COALESCE($4, comments_private)
+		WHERE id = $1 AND author_id = $2
+		RETURNING id
+	`, id, author, allow, private).Scan(&got)
 }

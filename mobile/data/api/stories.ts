@@ -36,6 +36,8 @@ export interface StoryDTO {
   is_own: boolean;
   allow_comments?: boolean;
   allow_anonymous_replies?: boolean;
+  /** Only the author reads the comments; a commenter sees their own thread. */
+  comments_private?: boolean;
   /** Every emoji on the story with how many people left it, busiest first. */
   reactions?: StoryReactionCount[];
   /** What the reader themselves left, in the order they picked it. */
@@ -111,6 +113,7 @@ export function createStory(body: {
   ttl_hours?: number;
   allow_comments?: boolean;
   allow_anonymous_replies?: boolean;
+  comments_private?: boolean;
   moment_visibility?: MomentVisibility;
   /** With visibility custom: the only people who get the story. */
   only_share_with?: string[];
@@ -138,6 +141,14 @@ export function listMoments(author: string, before?: string) {
   const q = new URLSearchParams({ author });
   if (before) q.set('before', before);
   return api.get<StoryDTO[]>(`/api/stories/moments?${q.toString()}`);
+}
+
+/** The author blocks or reopens comments on a published story, or makes them private. */
+export function setCommentSettings(
+  id: string,
+  settings: { allow_comments?: boolean; comments_private?: boolean },
+) {
+  return api.patch<StoryDTO>(`/api/stories/${id}/comment-settings`, settings);
 }
 
 /** Keep a story on the profile, change who sees it there, or take it off with `''`. */
@@ -322,6 +333,7 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     // not read as "everything switched off".
     allowComments: s.allow_comments !== false,
     allowAnonymousReplies: s.allow_anonymous_replies !== false,
+    commentsPrivate: s.comments_private === true,
     viewers: s.viewers,
     // Absent on a server that predates multi-emoji reactions; empty reads
     // the same as "nobody reacted", which is what that server means.

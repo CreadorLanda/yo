@@ -90,6 +90,7 @@ import {
   markStoryViewedLocal,
   removeStoryLocal,
   setStoryReactions,
+  updateStoryComments,
   useStories,
   voteStoryPollLocal,
 } from '@/data/story-store';
@@ -454,6 +455,27 @@ export default function StoryViewerScreen() {
       // On a moment, taking it off the profile is the gentler choice and
       // comes first.
       actions.push({ text: t('moments.remove'), onPress: unkeepMoment });
+    }
+    if (isOwnStory && !story.isAnonymous) {
+      // Comments are the author's to close or hide, any time after publishing.
+      const open = story.allowComments !== false;
+      actions.push({
+        text: open ? t('stories.comments_blocked_action') : t('stories.comments_allow_action'),
+        onPress: () => {
+          void updateStoryComments(story.id, { allowComments: !open });
+          resume();
+        },
+      });
+      if (open) {
+        const priv = story.commentsPrivate === true;
+        actions.push({
+          text: priv ? t('stories.comments_make_public') : t('stories.comments_make_private'),
+          onPress: () => {
+            void updateStoryComments(story.id, { commentsPrivate: !priv });
+            resume();
+          },
+        });
+      }
     }
     if (isOwnStory) {
       actions.push({
@@ -1577,6 +1599,9 @@ function CommentsSheet({
               }
             />
 
+            {story.commentsPrivate && !story.isOwn ? (
+              <Text style={styles.privateNote}>{t('stories.comments_private_note')}</Text>
+            ) : null}
             {story.allowComments !== false ? (
               <View style={styles.sheetComposer}>
                 <ScrollView
@@ -2118,6 +2143,7 @@ const styles = StyleSheet.create({
   commentListContent: { paddingBottom: Spacing.sm, gap: 2 },
   moreComments: { alignSelf: 'center', padding: Spacing.md },
   moreCommentsText: { ...Typography.caption, color: 'rgba(255,255,255,0.72)', fontWeight: '700' },
+  privateNote: { ...Typography.caption, color: 'rgba(255,255,255,0.6)', textAlign: 'center', paddingVertical: Spacing.xs },
   commentEmptyWrap: { flexGrow: 1, justifyContent: 'center', paddingVertical: Spacing.xxl },
   commentEmptyCard: { alignItems: 'center', gap: Spacing.sm },
   commentEmpty: { ...Typography.body, color: 'rgba(255,255,255,0.45)', textAlign: 'center' },
