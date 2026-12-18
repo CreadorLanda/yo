@@ -30,6 +30,8 @@ A ringing call cannot wait for JavaScript, which takes seconds to start with the
 - From Android 14 the full-screen permission can be switched off by the person; `canUseFullScreenCallScreen()` tells, and the call is then a heads-up notification with the same buttons. Google Play grants it by default to apps whose core purpose is calls and asks for a declaration in the Play Console.
 - A debug build can be rung from `adb` without a push: `run-as app.yo.messenger am broadcast -n app.yo.messenger/expo.modules.incomingcall.DebugRingReceiver --es chat_id c1 --es caller_name Ana --es mode voice`.
 
+`expo-notifications` is in `expo.autolinking.android.buildFromSource` in `package.json`: from SDK 54 it ships as a precompiled AAR, which is not a Gradle project, and the module needs `project(':expo-notifications')` to extend its service.
+
 iOS goes through Expo and shows a normal notification (with the same 45 s TTL); CallKit and PushKit are a separate piece of work.
 
 ### The entry file and tasks with no screen

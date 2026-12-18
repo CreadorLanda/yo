@@ -112,7 +112,8 @@
     "autolinking": {
       "android": {
         "buildFromSource": [
-          "expo-video"
+          "expo-video",
+          "expo-notifications"
         ]
       }
     }

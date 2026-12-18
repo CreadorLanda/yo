@@ -83,7 +83,7 @@ class IncomingCallActivity : Activity() {
   }
 
   private fun answer() {
-    val open = {
+    val proceed = {
       IncomingCallNotifier.cancel(applicationContext, chatId)
       startActivity(IncomingCallNotifier.answerIntent(this, chatId, mode))
       finish()
@@ -96,13 +96,13 @@ class IncomingCallActivity : Activity() {
       keyguard.requestDismissKeyguard(
         this,
         object : KeyguardManager.KeyguardDismissCallback() {
-          override fun onDismissSucceeded() = open()
-          override fun onDismissCancelled() = open()
-          override fun onDismissError() = open()
+          override fun onDismissSucceeded() = proceed()
+          override fun onDismissCancelled() = proceed()
+          override fun onDismissError() = proceed()
         },
       )
     } else {
-      open()
+      proceed()
     }
   }
 

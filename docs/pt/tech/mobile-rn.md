@@ -30,6 +30,8 @@ Uma chamada a tocar não pode esperar pelo JavaScript, que demora segundos a arr
 - A partir do Android 14 a pessoa pode desligar a permissão de ecrã completo; `canUseFullScreenCallScreen()` diz se está desligada, e a chamada passa a ser uma notificação flutuante com os mesmos botões. A Google Play concede-a por omissão a apps cujo propósito principal são chamadas e pede uma declaração na Play Console.
 - Uma build de debug pode tocar a partir do `adb` sem push: `run-as app.yo.messenger am broadcast -n app.yo.messenger/expo.modules.incomingcall.DebugRingReceiver --es chat_id c1 --es caller_name Ana --es mode voice`.
 
+O `expo-notifications` está em `expo.autolinking.android.buildFromSource` no `package.json`: desde o SDK 54 vem como AAR pré-compilado, que não é um projeto Gradle, e o módulo precisa de `project(':expo-notifications')` para estender o serviço dele.
+
 O iOS passa pelo Expo e mostra uma notificação normal (com o mesmo TTL de 45 s); CallKit e PushKit são outro trabalho.
 
 ### O ficheiro de entrada e as tarefas sem ecrã
