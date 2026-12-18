@@ -6,6 +6,10 @@ on:
       - 'official-bots/**'
       - '.github/workflows/official-bots.yml'
 
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest

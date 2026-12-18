@@ -43,6 +43,10 @@ Só divulgamos dados às autoridades quando a lei o obriga, e só podemos divulg
 - **Stories**: até expirarem.
 - **Cópias de denúncias**: apagadas ao fim de 90 dias.
 - **Registos do servidor**: rodados e substituídos, normalmente em poucas semanas.
+- **Sessões de login**: removidas 30 dias depois de terminarem ou de terminares sessão.
+- **Códigos de verificação e de reposição** (e o email ou número para onde foram enviados): removidos um dia depois de expirarem ou serem usados.
+- **Entradas do separador Atividade**: removidas ao fim de 90 dias.
+- **Tokens de notificação**: removidos se a app não for aberta nesse telemóvel durante seis meses.
 - **A tua conta**: até a apagares.
 
 ## As tuas escolhas e direitos

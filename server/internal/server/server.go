@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -34,6 +35,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
@@ -60,6 +62,7 @@ type Server struct {
 	msgSweeper   *messages.Sweeper
 	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
+	retention    *retention.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
 	errCh        chan error
@@ -67,6 +70,14 @@ type Server struct {
 
 // New constructs the Server: opens the platform connections, builds each
 // module, and registers routes.
+const (
+	// maxJSONBody caps JSON request bodies. Chat text, reactions and settings
+	// are bytes to a few KB; uploads are not JSON and have their own limit.
+	maxJSONBody = 1 << 20
+	// maxWritesPerMinute is per account, over every POST/PUT/PATCH/DELETE.
+	maxWritesPerMinute = 300
+)
+
 func New(cfg config.Config) (*Server, error) {
 	ctx := context.Background()
 
@@ -90,7 +101,12 @@ func New(cfg config.Config) (*Server, error) {
 		pg.Close()
 		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
-	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.CORS(cfg.HTTP.CORSOrigins))
+	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.SecureHeaders(),
+		middleware.CORS(cfg.HTTP.CORSOrigins), middleware.JSONBodyLimit(maxJSONBody))
+	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
+		// Every per-IP limit would see the reverse proxy as the only client.
+		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
+	}
 
 	api := r.Group("/api")
 
@@ -110,13 +126,22 @@ func New(cfg config.Config) (*Server, error) {
 	if cfg.SMS.WebhookURL != "" {
 		authSvc.WithPhoneSender(auth.NewHTTPPhoneSender(cfg.SMS.WebhookURL, cfg.SMS.WebhookToken))
 	}
+	authSvc.WithSMSBudget(cfg.SMS.MaxPerHour)
 	authCtl := auth.NewController(authSvc, cfg)
+	// Sending a text and trying codes are the two paths an attacker wants:
+	// the per-number limits do not stop one address walking many numbers.
+	api.Use(
+		middleware.OnPaths(middleware.IPRateLimit(10, 10*time.Minute), "/api/auth/start"),
+		middleware.OnPaths(middleware.IPRateLimit(30, 10*time.Minute), "/api/auth/verify"),
+	)
 	auth.Register(api, authCtl)
 
 	// Protected routes — every endpoint past this point needs a valid
 	// access token. Mounted as a sub-group so /auth/* stays open.
 	authed := api.Group("")
 	authed.Use(middleware.Auth([]byte(cfg.JWT.Secret)))
+	// A backstop on writes per account (see middleware.UserRateLimit); generous on purpose.
+	authed.Use(middleware.UserRateLimit(middleware.NewRedisCounter(rdb), maxWritesPerMinute, time.Minute))
 	auth.RegisterAuthed(authed, authCtl)
 
 	usersRepo := users.NewRepository(pg)
@@ -335,6 +360,7 @@ func New(cfg config.Config) (*Server, error) {
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
 		anonSweeper: anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
+		retention:   retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
 		botWebhooks: botWebhooks,
 		errCh:       make(chan error, 2),
 	}, nil
@@ -816,6 +842,9 @@ func (s *Server) ListenAndServe() {
 	if s.botSweeper != nil {
 		s.botSweeper.Start()
 	}
+	if s.retention != nil {
+		s.retention.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -853,6 +882,9 @@ func (s *Server) Close() {
 	}
 	if s.botSweeper != nil {
 		s.botSweeper.Stop()
+	}
+	if s.retention != nil {
+		s.retention.Stop()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()

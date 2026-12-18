@@ -15,8 +15,12 @@ test('a failure keeps the picture so trying again is one tap, and speaks of stic
   const src = await Bun.file('app/stickers/index.tsx').text();
   expect(src).toMatch(/onPress: \(\) => void createFromImage\(uri, size, edit\)/);
   expect(src).toContain("t('stickers.create_failed_title')");
-  const pt = await Bun.file('i18n/locales/pt.ts').text();
-  const failures = pt.match(/create_failed_\w+: '[^']*'/g) ?? [];
+  const ptAll = await Bun.file('i18n/locales/pt.ts').text();
+  // Scope to the stickers namespace: other features (e.g. account_pin)
+  // have their own create_failed_* keys and must not inflate this count.
+  const stickersStart = ptAll.indexOf('  stickers: {');
+  const stickersBlock = ptAll.slice(stickersStart, ptAll.indexOf('\n  },', stickersStart));
+  const failures = stickersBlock.match(/create_failed_\w+: '[^']*'/g) ?? [];
   expect(failures.length).toBe(5);
   for (const f of failures) expect(f.toLowerCase()).not.toContain('emoji');
 });

@@ -23,6 +23,7 @@ import {
 } from '@/data/api/notifications';
 import { activityRoute, type ActivityTarget } from '@/data/activity-route';
 import { markServerActivityRead } from '@/data/activity-store';
+import { handleSecurityNoticeEvent } from '@/data/security-notice';
 
 /**
  * Foreground presentation — show banner/sound when the app is open.
@@ -353,6 +354,8 @@ export function listenForForegroundMessages(): () => void {
   const sub = Notifications.addNotificationReceivedListener((n) => {
     const payload = n.request.content.data as MessagePushData | undefined;
     if (payload?.type === 'message.new') void presentMessageNotification(payload);
+    // A new sign-in elsewhere (#585 §2) arrives as security push data.
+    else if (payload && handleSecurityNoticeEvent(payload.type, payload)) return;
   });
   return () => sub.remove();
 }

@@ -35,6 +35,19 @@ Authorization: Bearer <jwt_token>
 
 ### 1. Authentication
 
+#### Rate limits and request size
+
+Abuse protection, all answering `429` (with `Retry-After`) unless noted:
+
+- `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 10 per 10 minutes per IP address, and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
+- `POST /auth/verify`: 30 attempts per 10 minutes per IP address, on top of the per-number attempt limit.
+- Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited.
+- JSON request bodies are capped at 1 MiB (`413 payload_too_large`); uploads keep their own limit.
+
+Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit (the server logs a warning at start-up in prod when it is empty).
+
+---
+
 #### POST /auth/register
 
 Register a new user.

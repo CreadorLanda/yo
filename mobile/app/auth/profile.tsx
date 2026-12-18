@@ -70,7 +70,9 @@ export default function ProfileScreen() {
       await updateProfile({ name: display, avatarUri: avatar ?? undefined });
       const updated = await me();
       await setUser(updated);
-      router.push('/auth/username');
+      // Account PIN setup (#585) sits between profile and username. It is
+      // skippable, so this push changes nothing for someone who declines.
+      router.push('/auth/pin');
     } catch {
       // Upload/API errors must be visible and must not silently discard the
       // selected photo: keep the user on this screen with their pick intact
@@ -94,7 +96,7 @@ export default function ProfileScreen() {
       >
         <StepHeader
           step={3}
-          total={5}
+          total={6}
           title={t('auth.profile.title')}
           subtitle={t('auth.profile.subtitle')}
         />
