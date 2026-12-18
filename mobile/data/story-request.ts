@@ -20,6 +20,7 @@ export function storyRequest(
     duration_sec: input.durationSec,
     allow_comments: input.allowComments,
     allow_anonymous_replies: input.allowAnonymousReplies,
+    comments_private: input.commentsPrivate || undefined,
     music_url: musicUrl,
     music_title: musicUrl ? input.music?.title : undefined,
     music_start_ms: musicUrl ? input.music?.startMs : undefined,

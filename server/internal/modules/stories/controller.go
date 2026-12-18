@@ -290,7 +290,8 @@ func writeErr(ctx *gin.Context, err error) {
 		errors.Is(err, ErrInvalidEmoji), errors.Is(err, ErrTooManyReactions),
 		errors.Is(err, ErrCommentsDisabled), errors.Is(err, ErrAnonNotAllowed),
 		errors.Is(err, ErrNotQuestion), errors.Is(err, ErrAnswerTooLong),
-		errors.Is(err, ErrInvalidCloseFriends), errors.Is(err, ErrInvalidCollab):
+		errors.Is(err, ErrInvalidCloseFriends), errors.Is(err, ErrInvalidCollab),
+		errors.Is(err, ErrNoCommentChange):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
@@ -499,4 +500,23 @@ func (c *Controller) DeleteCommentReact(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+func (c *Controller) PatchCommentSettings(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req CommentSettingsRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	st, err := c.svc.SetCommentSettings(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, st)
 }
