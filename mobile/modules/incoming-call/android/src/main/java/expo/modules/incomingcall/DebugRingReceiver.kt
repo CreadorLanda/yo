@@ -7,11 +7,12 @@ import android.content.pm.ApplicationInfo
 
 /**
  * Rings a debug build from `adb`, so the notification can be checked without a
- * push: `run-as app.yo.messenger am broadcast -n
+ * push: `adb shell am broadcast -n
  * app.yo.messenger/expo.modules.incomingcall.DebugRingReceiver --es chat_id c1
  * --es caller_name Ana --es mode voice`.
  *
- * Not exported, and a no-op unless the app is debuggable.
+ * Exported only to holders of the DUMP permission (declared in the manifest),
+ * and a no-op unless the app is debuggable.
  */
 class DebugRingReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {

@@ -43,9 +43,14 @@
         android:name=".DeclineCallService"
         android:exported="false" />
 
-    <!-- Lets `adb` ring a debug build. Does nothing in a release build. -->
+    <!--
+      Lets `adb` ring a debug build. Exported only to holders of the DUMP
+      permission, which `adb shell` and the system have and no other app does,
+      and it does nothing in a release build.
+    -->
     <receiver
         android:name=".DebugRingReceiver"
-        android:exported="false" />
+        android:exported="true"
+        android:permission="android.permission.DUMP" />
   </application>
 </manifest>
