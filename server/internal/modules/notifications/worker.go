@@ -128,7 +128,7 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 		return
 	}
 
-	expoToks, fcmToks, other := splitTokens(tokens)
+	expoToks, fcmToks, other := routeTokens(job, tokens)
 
 	log.Info().
 		Str("user", job.UserID).
