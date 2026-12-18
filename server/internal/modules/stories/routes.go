@@ -37,6 +37,17 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.POST("/story-comments/:cid/react", c.PostCommentReact)
 	rg.DELETE("/story-comments/:cid/react", c.DeleteCommentReact)
 
+	// Collaborative stories: one story several contacts add to. Each
+	// contribution is posted with POST /stories and its collab_id.
+	cb := rg.Group("/story-collabs")
+	cb.POST("", c.PostCollab)
+	cb.GET("", c.GetMyCollabs)
+	cb.GET("/:id", c.GetCollab)
+	cb.DELETE("/:id", c.DeleteCollab)
+	cb.POST("/:id/members", c.PostCollabMembers)
+	cb.POST("/:id/accept", c.PostCollabAccept)
+	cb.DELETE("/:id/members/:uid", c.DeleteCollabMember)
+
 	// Threads live outside /stories/:id: a thread outlives the story it
 	// started from, and both parties reach it by thread id alone.
 	th := rg.Group("/anon-threads")

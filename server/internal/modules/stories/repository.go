@@ -43,6 +43,7 @@ type row struct {
 	CloseColor            string
 	CloseName             string
 	CloseEmoji            string
+	CollabID              *uuid.UUID
 	MusicURL              *string
 	MusicTitle            *string
 	MusicStartMs          int
@@ -62,6 +63,7 @@ func (r *Repository) Insert(
 	moment MomentVisibility,
 	audience Audience,
 	music *Music,
+	collab *collabRef,
 ) (uuid.UUID, error) {
 	var media *string
 	if mediaURL != "" {
@@ -78,6 +80,10 @@ func (r *Repository) Insert(
 	}
 	defer tx.Rollback(ctx)
 
+	var collabID, collabOwner *uuid.UUID
+	if collab != nil {
+		collabID, collabOwner = &collab.ID, &collab.Owner
+	}
 	// The track must be the author's own audio upload: everyone who may see
 	// the story may read the file, so naming someone else's would hand it out.
 	var musicURL, musicTitle *string
@@ -104,11 +110,13 @@ func (r *Repository) Insert(
 			author_id, kind, caption, media_url, accent, visibility,
 			is_anonymous, duration_sec, expires_at,
 			allow_comments, allow_anonymous_replies, moment_visibility,
-			music_url, music_title, music_start_ms
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+			music_url, music_title, music_start_ms,
+			collab_id, audience_owner_id
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		RETURNING id
 	`, author, string(kind), caption, media, accent, string(vis), anon, durationSec, expires,
-		allowComments, allowAnonReplies, momentVis, musicURL, musicTitle, musicStart).Scan(&id); err != nil {
+		allowComments, allowAnonReplies, momentVis, musicURL, musicTitle, musicStart,
+		collabID, collabOwner).Scan(&id); err != nil {
 		return uuid.Nil, fmt.Errorf("insert story: %w", err)
 	}
 	// In the same transaction as the story: committed apart, there would be a
@@ -146,6 +154,19 @@ func (r *Repository) Insert(
 	return id, nil
 }
 
+// audienceOwner is whose audience a story follows: the owner of the
+// collaborative story it belongs to, otherwise its own author.
+const audienceOwner = `COALESCE(s.audience_owner_id, s.author_id)`
+
+// collabMember is true when viewer may add to the collaborative story s
+// belongs to, and so may always watch all of it: they accepted, and no block
+// stands between them and its owner. Someone still deciding on an invite, or
+// whom the owner blocked after they joined, watches only what the owner's
+// audience rules give them.
+func collabMember(viewer string) string {
+	return `(s.collab_id IS NOT NULL AND ` + activeCollabMember("s.collab_id", "s.audience_owner_id", viewer) + `)`
+}
+
 // storyAudience is who may watch a live story; viewer is the placeholder
 // holding the reader's id. Contacts require an active, unblocked direct chat.
 // Close-friends stories reach the author's close_friends list as it stands
@@ -154,6 +175,10 @@ func storyAudience(viewer string) string {
 	return `(
 		s.author_id = ` + viewer + `
 		OR (
+		  ` + notBlockedContributor(viewer) + `
+		  AND (
+		  ` + collabMember(viewer) + `
+		  OR (
 		  ` + notHidden(viewer) + `
 		  AND (
 		s.visibility = 'public'
@@ -165,20 +190,20 @@ func storyAudience(viewer string) string {
 		  )
 		  AND NOT EXISTS (
 		    SELECT 1 FROM blocks b
-		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
-		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = ` + audienceOwner + `)
+		       OR (b.blocker_id = ` + audienceOwner + ` AND b.blocked_id = ` + viewer + `)
 		  )
 		)
 		OR (
 		  s.visibility = 'close'
 		  AND EXISTS (
 		    SELECT 1 FROM close_friends cf
-		    WHERE cf.owner_id = s.author_id AND cf.friend_id = ` + viewer + `
+		    WHERE cf.owner_id = ` + audienceOwner + ` AND cf.friend_id = ` + viewer + `
 		  )
 		  AND NOT EXISTS (
 		    SELECT 1 FROM blocks b
-		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
-		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = ` + audienceOwner + `)
+		       OR (b.blocker_id = ` + audienceOwner + ` AND b.blocked_id = ` + viewer + `)
 		  )
 		)
 		OR (
@@ -190,17 +215,31 @@ func storyAudience(viewer string) string {
 		    JOIN chats c ON c.id = mine.chat_id AND c.type = 'direct'
 		    WHERE c.status = 'active'
 		      AND mine.user_id = ` + viewer + `
-		      AND theirs.user_id = s.author_id
+		      AND theirs.user_id = ` + audienceOwner + `
 		      AND NOT EXISTS (
 		        SELECT 1 FROM blocks b
-		        WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
-		           OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		        WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = ` + audienceOwner + `)
+		           OR (b.blocker_id = ` + audienceOwner + ` AND b.blocked_id = ` + viewer + `)
 		      )
 		  )
 		)
 		  )
+		  )
+		  )
 		)
 	)`
+}
+
+// notBlockedContributor keeps someone from watching, inside a collaborative
+// story, what a person they blocked (or who blocked them) added to it. It
+// holds for the story's members too. Stories that are not collaborative are
+// unaffected: they follow their own audience rules.
+func notBlockedContributor(viewer string) string {
+	return `(s.collab_id IS NULL OR NOT EXISTS (
+		    SELECT 1 FROM blocks b
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
+		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		  ))`
 }
 
 // notHidden is false when the author put viewer on the story's "hide from"
@@ -258,14 +297,15 @@ func storyColumns(viewer string) string {
 		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ` + viewer + `),
 		       COALESCE(s.moment_visibility,''),
 		       ` + closeLook("color") + `, ` + closeLook("name") + `, ` + closeLook("emoji") + `,
-		       s.music_url, s.music_title, s.music_start_ms`
+		       s.music_url, s.music_title, s.music_start_ms,
+		       s.collab_id`
 }
 
 // closeLook is one field of the author's close-friends list look, on a
 // close-friends story only.
 func closeLook(field string) string {
 	return `CASE WHEN s.visibility = 'close' THEN COALESCE(
-		         (SELECT cl.` + field + ` FROM close_friend_lists cl WHERE cl.owner_id = s.author_id), '')
+		         (SELECT cl.` + field + ` FROM close_friend_lists cl WHERE cl.owner_id = ` + audienceOwner + `), '')
 		       ELSE '' END`
 }
 
@@ -279,6 +319,7 @@ func scanStory(sc pgx.Row) (row, error) {
 		&x.MomentVisibility,
 		&x.CloseColor, &x.CloseName, &x.CloseEmoji,
 		&x.MusicURL, &x.MusicTitle, &x.MusicStartMs,
+		&x.CollabID,
 	)
 	return x, err
 }

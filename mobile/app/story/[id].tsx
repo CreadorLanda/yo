@@ -17,6 +17,7 @@ import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
 import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
+import { CollabStrip } from '@/components/story/collab-strip';
 import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -973,6 +974,8 @@ export default function StoryViewerScreen() {
               <Ionicons name="close" size={26} color="#FFFFFF" />
             </Pressable>
           </View>
+
+          {story.collab ? <CollabStrip story={story} /> : null}
 
           <GestureDetector gesture={storyGestures}>
             <View style={styles.tapLayer}>

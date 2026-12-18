@@ -179,6 +179,52 @@ Long Press: Message privately
 - Forward to story
 - Save to gallery
 
+### Collaborative stories
+
+One story several people add to. Start one from *Stories → the people icon*,
+pick up to nine contacts, and add your own photo, video or text to it.
+
+- **One audience.** It is the owner's: Everyone, Contacts or Close friends,
+  chosen when it is started. A part reaches the owner's audience and the other
+  collaborators, not the contacts of whoever added it. It ends with the
+  collaborative story (1 to 72 hours, default 24), and parts can only be added
+  while it is live.
+- **Who is shown.** Every contributor's avatar and name appear under the
+  header while it plays; the part on screen has a ring. Someone you blocked,
+  or who blocked you, is left off the list you see.
+- **Invites wait for a yes.** An invited person sees the invite on the
+  collaborative stories screen and accepts or declines it. Until they accept
+  they cannot add to it, do not watch it as a collaborator, and only the owner
+  sees them on the list, marked as pending.
+- **Watched in order.** The parts play together, oldest first.
+- **Collaborators** are chosen from the owner's contacts (an active direct
+  chat, no block either way) and are told with a push. The owner can invite
+  more, up to ten people in all counting pending invites, and remove anyone;
+  inviting someone already there changes nothing. Removing someone also
+  removes what they added.
+  Anyone else can leave, and what they added stays. The owner ends the whole
+  story, which removes every part.
+- **What does not apply.** Parts cannot be anonymous, kept as a Moment, or
+  limited with *Only share with* / *Hide from*: the share step is skipped.
+- **Blocks.** Someone who blocked a contributor does not see what that person
+  added, even inside a story they would otherwise watch. A block between the
+  owner and a collaborator, either way, ends that collaborator's place: they
+  can no longer add to it or watch the others' parts.
+
+```http
+POST   /api/story-collabs                 {"title", "visibility", "ttl_hours", "collaborator_ids": []}
+GET    /api/story-collabs                 live ones you are in or invited to ("invited": true)
+GET    /api/story-collabs/:id
+POST   /api/story-collabs/:id/members     {"user_ids": []}        owner only
+POST   /api/story-collabs/:id/accept                              accept an invite
+DELETE /api/story-collabs/:id/members/:uid                         owner removes; your own id leaves or declines
+DELETE /api/story-collabs/:id                                      owner only
+POST   /api/stories                       {..., "collab_id": "<id>"}
+```
+
+Each part is an ordinary story with `collab_id` and a `collab` roster, so
+reactions, comments, polls and views work as on any story.
+
 ---
 
 ## 6. Story Analytics

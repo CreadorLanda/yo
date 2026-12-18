@@ -276,7 +276,9 @@ func writeErr(ctx *gin.Context, err error) {
 		// A thread the caller is not part of is reported as missing, not as
 		// forbidden: "you may not read this" confirms it exists.
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrNotAuthor):
+	case errors.Is(err, ErrCollabNotFound):
+		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrNotAuthor), errors.Is(err, ErrNotCollabOwner):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrRateLimited):
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
@@ -288,7 +290,7 @@ func writeErr(ctx *gin.Context, err error) {
 		errors.Is(err, ErrInvalidEmoji), errors.Is(err, ErrTooManyReactions),
 		errors.Is(err, ErrCommentsDisabled), errors.Is(err, ErrAnonNotAllowed),
 		errors.Is(err, ErrNotQuestion), errors.Is(err, ErrAnswerTooLong),
-		errors.Is(err, ErrInvalidCloseFriends):
+		errors.Is(err, ErrInvalidCloseFriends), errors.Is(err, ErrInvalidCollab):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})

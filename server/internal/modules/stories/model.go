@@ -93,6 +93,11 @@ type Story struct {
 	MyReactions []string `json:"my_reactions"`
 	// Poll is how a poll story has been answered; absent on every other kind.
 	Poll *PollResults `json:"poll,omitempty"`
+	// CollabID and Collab are set on a story added to a collaborative story:
+	// its roster, with every contributor's name and avatar. Watch the
+	// stories with the same CollabID as one, oldest first.
+	CollabID *uuid.UUID  `json:"collab_id,omitempty"`
+	Collab   *CollabInfo `json:"collab,omitempty"`
 	// Polls has the results of every poll on the story, in sticker order.
 	// Poll is the first of them, for clients from before several stickers.
 	Polls []PollResults `json:"polls,omitempty"`
@@ -149,6 +154,10 @@ type CreateRequest struct {
 	// OnlyShareWith limits the story to these people. Required with
 	// visibility "custom", refused with any other.
 	OnlyShareWith []uuid.UUID `json:"only_share_with"`
+	// CollabID adds the story to a collaborative story the author is in. The
+	// collab decides who watches and until when, so visibility and TTL are
+	// ignored, and visibility lists, anonymity or a moment are refused.
+	CollabID *uuid.UUID `json:"collab_id"`
 	// HideFrom keeps the story from these people whatever its visibility,
 	// and keeps it off their view of the author's moments.
 	HideFrom []uuid.UUID `json:"hide_from"`
