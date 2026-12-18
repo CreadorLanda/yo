@@ -26,6 +26,29 @@ export type IncomingCall = {
  */
 export const RING_TIMEOUT_MS = 45_000;
 
+/**
+ * Stops the native ring for a conversation (Android's full-screen call
+ * notification). Injected by the app at startup rather than imported, so this
+ * store stays plain TypeScript and testable without React Native.
+ */
+let ringCanceller: ((chatId: string) => void) | null = null;
+
+export function setRingCanceller(fn: ((chatId: string) => void) | null): void {
+  ringCanceller = fn;
+}
+
+/**
+ * The call was answered, declined or ended: silence the notification that may
+ * still be ringing on the lock screen. Safe when nothing is ringing.
+ */
+export function cancelRing(chatId: string): void {
+  try {
+    ringCanceller?.(chatId);
+  } catch {
+    // a ring that cannot be cancelled times out by itself after 45 s
+  }
+}
+
 let current: IncomingCall | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
@@ -100,6 +123,7 @@ export function handleCallEvent(type: string, payload: unknown): boolean {
   // because the ring outlived the call by up to 45 seconds.
   if (type === 'call.ended') {
     if (p?.chat_id && current?.chatId === p.chat_id) dismissIncoming();
+    if (p?.chat_id) cancelRing(p.chat_id);
     callEndedListeners.forEach((listener) => listener());
     return true;
   }

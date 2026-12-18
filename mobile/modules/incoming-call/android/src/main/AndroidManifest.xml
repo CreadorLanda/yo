@@ -1,0 +1,51 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+  <!--
+    Full-screen call notification over the lock screen. From Android 14 this is
+    a special permission that Google Play grants by default only to apps whose
+    core purpose is calls; the Play Console asks for a declaration.
+  -->
+  <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+  <uses-permission android:name="android.permission.VIBRATE" />
+
+  <application>
+    <!--
+      Receives every push. Declared with a higher priority than the one
+      expo-notifications registers (-1), so the system hands messages here
+      first: a ringing call is handled natively, at once, with no JavaScript;
+      everything else is passed on to the Expo service untouched.
+    -->
+    <service
+        android:name=".CallMessagingService"
+        android:exported="false">
+      <intent-filter android:priority="1">
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
+
+    <!--
+      The ringing screen. Shown by the full-screen intent when the phone is
+      locked; when it is in use the system shows a heads-up notification with
+      the same Answer and Decline buttons instead.
+    -->
+    <activity
+        android:name=".IncomingCallActivity"
+        android:exported="false"
+        android:excludeFromRecents="true"
+        android:taskAffinity=""
+        android:launchMode="singleTask"
+        android:showWhenLocked="true"
+        android:turnScreenOn="true"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+    <!-- Declines a call with the app closed, by running a small JS task. -->
+    <service
+        android:name=".DeclineCallService"
+        android:exported="false" />
+
+    <!-- Lets `adb` ring a debug build. Does nothing in a release build. -->
+    <receiver
+        android:name=".DebugRingReceiver"
+        android:exported="false" />
+  </application>
+</manifest>

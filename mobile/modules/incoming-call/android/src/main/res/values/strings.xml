@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="incoming_call_channel">Incoming calls</string>
+  <string name="incoming_call_channel_description">Rings when someone calls you</string>
+  <string name="incoming_voice">Incoming voice call</string>
+  <string name="incoming_video">Incoming video call</string>
+  <string name="answer">Answer</string>
+  <string name="decline">Decline</string>
+  <string name="unknown_caller">Someone</string>
+</resources>

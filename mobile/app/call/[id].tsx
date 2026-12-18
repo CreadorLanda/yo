@@ -38,6 +38,7 @@ import {
 } from '@/data/active-call';
 import { inviteToCall } from '@/data/api/calls';
 import { getGameBridge } from '@/data/game-bridge';
+import { cancelRing, dismissIncoming } from '@/data/incoming-call';
 import { getCallSecurityState } from '@/data/call-security';
 import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
@@ -64,6 +65,12 @@ export default function CallScreen() {
 
   useEffect(() => {
     if (!id) return;
+    // Opened by answering the ring notification (or the in-app screen): the
+    // phone must stop ringing, here and on the lock screen.
+    if (incoming === '1') {
+      dismissIncoming();
+      cancelRing(id);
+    }
     beginCall({ chatId: id, mode: callMode, incoming: incoming === '1' });
     patchCall(id, { onScreen: true });
     return () => patchCall(id, { onScreen: false });
