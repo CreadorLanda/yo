@@ -131,7 +131,7 @@ object IncomingCallNotifier {
     if (nm.getNotificationChannel(CHANNEL_ID) != null) return
     val attrs = AudioAttributes.Builder()
       .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-      .setContentType(AudioAttributes.CONTENT_TYPE_SONIC)
+      .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
       .build()
     val channel = NotificationChannel(
       CHANNEL_ID,
