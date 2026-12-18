@@ -26,6 +26,8 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.GET("/:id/answers", c.GetAnswers)
 	g.DELETE("/:id", c.Delete)
 	g.PUT("/:id/moment", c.PutMoment)
+	// Author only: block or reopen comments, or make them private.
+	g.PATCH("/:id/comment-settings", c.PatchCommentSettings)
 
 	// Blind channel — private replies that never name either party.
 	g.POST("/:id/anon", c.PostAnonWrite)
