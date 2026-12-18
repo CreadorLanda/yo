@@ -17,6 +17,7 @@ Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `compone
 - Voltar ou sair da app mantém a chamada. A barra volta a ela e pode terminá-la.
 - O Android mantém-na viva com o serviço em primeiro plano de `modules/call-keepalive`, que precisa da permissão do microfone, por isso esta é pedida antes de a chamada começar.
 - A câmara desliga-se ao sair do ecrã da chamada ou da app, e volta ao regressar. Uma câmara desligada pela pessoa fica desligada.
+- Numa chamada de vídeo feita por mim, a câmara arranca sozinha enquanto toca (`data/ringing-preview.ts`), uma só vez, para me preparar; o ecrã mostra-a grande até a outra pessoa entrar e depois como imagem pequena. Se falhar, explica-se e a chamada segue só com áudio. Sair da sala pára a pista.
 - O WebRTC só é carregado quando há uma chamada. A web mantém o seu próprio ecrã de chamada.
 - Uma chamada com três ou mais pessoas, e qualquer chamada de grupo, usa `components/call/group-stage.tsx`: um cartão por pessoa, um anel em quem está a falar e toque para focar. A divisão do palco está em `data/call-grid.ts`. As chamadas a dois mantêm o seu layout.
 
