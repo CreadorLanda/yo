@@ -51,6 +51,7 @@ import { memberActions, type MemberAction } from '@/data/member-actions';
 import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
 
 import { ForwardPicker } from '@/components/chat/forward-picker';
+import { FORWARD_MAX_TARGETS, forwardedStoryCaption } from '@/data/forward-targets';
 import { createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
@@ -387,10 +388,15 @@ export default function ChannelScreen() {
     return orderedPosts.filter((p) => (p.text ?? '').toLowerCase().includes(q));
   }, [orderedPosts, postQuery]);
 
-  const forwardToChat = async (destChatId: string) => {
+  const forwardToChats = async (destChatIds: string[]) => {
     const post = forwardPost;
     setForwardPost(null);
     if (!post || !channel) return;
+    for (const id of destChatIds.slice(0, FORWARD_MAX_TARGETS)) await forwardToChat(id, post);
+  };
+
+  const forwardToChat = async (destChatId: string, post: ChannelPost) => {
+    if (!channel) return;
 
     const dest = storeChats.find((c) => c.id === destChatId);
 
@@ -454,10 +460,9 @@ export default function ChannelScreen() {
     if (post.mediaUri) {
       params.set('forwardMedia', post.mediaUri);
       params.set('forwardKind', post.type === 'video' ? 'video' : 'image');
-      if (post.text) params.set('forwardText', post.text);
-    } else {
-      params.set('forwardText', post.text ?? '');
     }
+    // Editable caption text, so the person can drop the sign before publishing.
+    params.set('forwardText', forwardedStoryCaption(t('chat.forwarded'), post.text));
     router.push(`/camera?${params.toString()}`);
   };
 
@@ -1873,7 +1878,8 @@ export default function ChannelScreen() {
       <ForwardPicker
         count={forwardPost ? 1 : 0}
         onClose={() => setForwardPost(null)}
-        onPick={forwardToChat}
+        onPick={(destId) => void forwardToChats([destId])}
+        onPickMany={(ids) => void forwardToChats(ids)}
         onPickStory={forwardPostToStory}
       />
 
