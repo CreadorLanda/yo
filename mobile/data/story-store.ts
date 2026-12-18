@@ -10,6 +10,7 @@ import {
   mapPolls,
   mapStoryDTO,
   reactStory,
+  setCommentSettings,
   voteStoryPoll,
   type StoryDTO,
   type StoryKind,
@@ -113,6 +114,7 @@ export type StoryPublishInput = {
   ttlHours?: number;
   allowComments?: boolean;
   allowAnonymousReplies?: boolean;
+  commentsPrivate?: boolean;
   /** Keep it on the profile as a moment, for this audience. */
   momentVisibility?: MomentVisibility;
   /** User ids: with visibility custom, the whole audience. */
@@ -213,6 +215,32 @@ export function prependStoryFromDTO(dto: StoryDTO) {
 export function markStoryViewedLocal(id: string) {
   feed = feed.map((s) => (s.id === id ? { ...s, isViewed: true } : s));
   emit();
+}
+
+/**
+ * The author blocks or reopens comments, or makes them private, after
+ * publishing (#601). The feed moves first so the switch answers the tap, and
+ * a refusal puts it back and says so.
+ */
+export async function updateStoryComments(
+  id: string,
+  change: { allowComments?: boolean; commentsPrivate?: boolean },
+): Promise<void> {
+  const before = feed.find((s) => s.id === id);
+  if (!before) return;
+  patchStoryLocal(id, change);
+  try {
+    await setCommentSettings(id, {
+      allow_comments: change.allowComments,
+      comments_private: change.commentsPrivate,
+    });
+  } catch {
+    patchStoryLocal(id, {
+      allowComments: before.allowComments,
+      commentsPrivate: before.commentsPrivate,
+    });
+    showToast(t('chats.action_failed_title'));
+  }
 }
 
 function patchStoryLocal(id: string, patch: Partial<Story>) {

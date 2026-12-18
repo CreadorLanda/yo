@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -122,6 +123,7 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 		CloseEmoji:            closeEmoji,
 		AllowComments:         x.AllowComments,
 		AllowAnonymousReplies: x.AllowAnonymousReplies,
+		CommentsPrivate:       x.CommentsPrivate,
 		DurationSec:           x.DurationSec,
 		ExpiresAt:             x.ExpiresAt,
 		CreatedAt:             x.CreatedAt,
@@ -265,6 +267,11 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music, collab)
 	if err != nil {
 		return Story{}, err
+	}
+	if req.CommentsPrivate != nil && *req.CommentsPrivate {
+		if err := s.repo.SetCommentSettings(ctx, id, author, nil, req.CommentsPrivate); err != nil {
+			return Story{}, fmt.Errorf("set comments private: %w", err)
+		}
 	}
 	st, err := s.Get(ctx, id, author)
 	if err != nil {
@@ -496,4 +503,19 @@ func (s *Service) Viewers(ctx context.Context, id, user uuid.UUID) ([]Viewer, er
 		}
 	}
 	return viewers, nil
+}
+
+// SetCommentSettings lets a story's author block or reopen its comments and
+// make them private, after publishing. Anyone else gets "not found".
+func (s *Service) SetCommentSettings(ctx context.Context, id, author uuid.UUID, req CommentSettingsRequest) (Story, error) {
+	if req.AllowComments == nil && req.CommentsPrivate == nil {
+		return Story{}, ErrNoCommentChange
+	}
+	if err := s.repo.SetCommentSettings(ctx, id, author, req.AllowComments, req.CommentsPrivate); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Story{}, ErrNotFound
+		}
+		return Story{}, err
+	}
+	return s.Get(ctx, id, author)
 }

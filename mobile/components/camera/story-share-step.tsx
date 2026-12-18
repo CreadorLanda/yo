@@ -26,6 +26,8 @@ export type StoryShareOptions = {
   anonymous: boolean;
   allowComments: boolean;
   allowAnonReplies: boolean;
+  /** Only you read the comments. */
+  commentsPrivate: boolean;
   /** Keep it on the profile as a moment after it expires. */
   keepMoment: boolean;
   momentAudience: MomentVisibility;
@@ -306,6 +308,14 @@ export function StoryShareStep({
                   hint={t('stories.allow_anon_replies_hint')}
                   value={options.allowAnonReplies}
                   onChange={(v) => set({ allowAnonReplies: v })}
+                />
+                <View style={styles.divider} />
+                <ToggleRow
+                  icon="lock-closed-outline"
+                  title={t('stories.private_comments')}
+                  hint={t('stories.private_comments_hint')}
+                  value={options.commentsPrivate}
+                  onChange={(v) => set({ commentsPrivate: v })}
                 />
               </>
             ) : null}

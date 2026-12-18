@@ -511,6 +511,8 @@ export type Story = {
   allowComments?: boolean;
   /** Viewers may reply as anonymous on the public thread. */
   allowAnonymousReplies?: boolean;
+  /** Only the author reads the comments (#601). */
+  commentsPrivate?: boolean;
   comments?: StoryComment[];
   /** Optional audio duration for voice stories (seconds). */
   audioSec?: number;
