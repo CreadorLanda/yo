@@ -41,6 +41,9 @@ import {
   useChats,
 } from '@/data/chat-store';
 import { bootstrapChatPrefs, getChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
+import { useMissedCallsByCaller } from '@/data/call-missed-store';
+import { personCounts, unseenStoriesByAuthor } from '@/data/person-counts';
+import { bootstrapStories, useStories } from '@/data/story-store';
 import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds } from '@/data/mention-store';
 import { mentionsMe } from '@/data/mentions';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
@@ -132,9 +135,14 @@ export default function ChatsScreen() {
 
   const lockedIds = useLockedChatIds();
   const mentionChatIds = useMentionChatIds();
+  const stories = useStories();
+  const missedByCaller = useMissedCallsByCaller();
+  const storiesByAuthor = useMemo(() => unseenStoriesByAuthor(stories), [stories]);
   useEffect(() => {
     void bootstrapFilters();
     void bootstrapMentions();
+    // The row counts stories you have not watched (#503).
+    bootstrapStories().catch(() => {});
   }, []);
   // Read on another device: the server's zero unread takes the @ away too.
   useEffect(() => {
@@ -340,6 +348,17 @@ export default function ChatsScreen() {
         ? listTime(c.last_message.created_at, new Date(), getLocale(), t('chat.yesterday'))
         : '',
       unreadCount: c.unread_count,
+      ...(() => {
+        const n = personCounts({
+          messages: c.unread_count,
+          peerUserId: c.peer_user_id,
+          isGroup: c.type === 'group',
+          isSelf: c.is_self,
+          stories: storiesByAuthor,
+          calls: missedByCaller,
+        });
+        return { unseenStories: n.stories, missedCalls: n.calls };
+      })(),
       online: false,
       isPending: c.status === 'pending',
       isSelf: c.is_self,
@@ -362,7 +381,7 @@ export default function ChatsScreen() {
     const custom = customFilters.find((f) => f.id === activeFilter);
     if (custom) return visible.filter((c) => custom.chatIds.includes(c.id));
     return visible;
-  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds]);
+  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds, storiesByAuthor, missedByCaller]);
 
   // Long-press management. Every action hits the API through the store,
   // so the state survives leaving the screen.
@@ -1013,6 +1032,8 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
   // The theme creator has always offered this knob; the list never read it.
   const avatar = layout.listAvatarSize || Sizes.listAvatar;
   const unread = chat.unreadCount > 0;
+  // One number per person: messages, stories not watched and missed calls (#503).
+  const total = chat.unreadCount + (chat.unseenStories ?? 0) + (chat.missedCalls ?? 0);
   return (
     <Pressable
       onPress={() => router.push(`/chat/${chat.id}`)}
@@ -1097,10 +1118,17 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
                 <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>@</Text>
               </View>
             ) : null}
-            {unread ? (
-              <View style={[styles.unreadBadge, { backgroundColor: colors.primary }]}>
+            {total > 0 ? (
+              <View
+                style={[styles.unreadBadge, { backgroundColor: colors.primary }]}
+                accessibilityLabel={t('chats.unread_breakdown', {
+                  messages: chat.unreadCount,
+                  stories: chat.unseenStories ?? 0,
+                  calls: chat.missedCalls ?? 0,
+                })}
+              >
                 <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>
-                  {chat.unreadCount}
+                  {total}
                 </Text>
               </View>
             ) : null}

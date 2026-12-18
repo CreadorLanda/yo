@@ -401,6 +401,7 @@ export default {
   chats: {
     delete_confirm_title: 'Delete {{name}}?',
     delete_confirm_body: 'Deletes the chat and its history from this account. The others keep their copy.',
+    unread_breakdown: '{{messages}} messages, {{stories}} stories, {{calls}} missed calls',
     mentioned_you: 'You were mentioned',
     group: 'Group',
     locked_section: 'Locked chats',

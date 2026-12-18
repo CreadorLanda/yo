@@ -16,6 +16,9 @@ export type ChatPreview = {
   lastMessage: string;
   timestamp: string;
   unreadCount: number;
+  /** Stories not yet watched and missed calls from this person (#503). */
+  unseenStories?: number;
+  missedCalls?: number;
   online: boolean;
   /**
    * The peer's user id, for a direct chat.

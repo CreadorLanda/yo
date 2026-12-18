@@ -401,6 +401,7 @@ export default {
   chats: {
     delete_confirm_title: 'Apagar {{name}}?',
     delete_confirm_body: 'Apaga a conversa e o histórico desta conta. Os outros ficam com a cópia deles.',
+    unread_breakdown: '{{messages}} mensagens, {{stories}} stories, {{calls}} chamadas perdidas',
     mentioned_you: 'Mencionaram-te',
     group: 'Grupo',
     locked_section: 'Conversas trancadas',
