@@ -947,6 +947,12 @@ export default function StoryViewerScreen() {
               {/* The song, on the line under the name: read with who posted it,
                   over nothing in the picture, clear of the tap zones. Tapping it
                   mutes. Keyed by story so each starts its own track. */}
+              {interactive.forwarded ? (
+                <View style={styles.forwardedSign}>
+                  <Ionicons name="arrow-redo-outline" size={12} color="rgba(255,255,255,0.85)" />
+                  <Text style={styles.forwardedSignText}>{t('chat.forwarded')}</Text>
+                </View>
+              ) : null}
               {story.music ? (
                 <StoryMusicPlayer
                   key={`music-${story.id}`}
@@ -1891,6 +1897,8 @@ const styles = StyleSheet.create({
   },
   avatar: { width: '100%', height: '100%', borderRadius: Radii.pill },
   identityCol: { flex: 1, minWidth: 0, gap: 1 },
+  forwardedSign: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  forwardedSignText: { ...Typography.caption, color: 'rgba(255,255,255,0.85)', fontStyle: 'italic' },
   identity: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },
   name: { ...Typography.bodyStrong, color: '#FFFFFF', flexShrink: 1 },
   livePill: {

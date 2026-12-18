@@ -15,6 +15,7 @@ import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { displayChatName } from '@/data/chat-identity';
 import { useChats } from '@/data/chat-store';
+import { FORWARD_MAX_TARGETS, toggleForwardTarget } from '@/data/forward-targets';
 import { Avatar } from '@/components/ui/avatar';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -33,6 +34,7 @@ export function ForwardPicker({
   excludeChatId,
   onClose,
   onPick,
+  onPickMany,
   onPickStory,
   title,
 }: {
@@ -42,6 +44,11 @@ export function ForwardPicker({
   excludeChatId?: string;
   onClose: () => void;
   onPick: (chatId: string) => void;
+  /**
+   * When given, the list selects up to five conversations and sends once,
+   * instead of sending to the first one tapped (#602).
+   */
+  onPickMany?: (chatIds: string[]) => void;
   /** Absent when the content cannot become a story. */
   onPickStory?: () => void;
   /** Heading; "Forward" when absent. */
@@ -51,9 +58,15 @@ export function ForwardPicker({
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const { chats } = useChats();
+  const [picked, setPicked] = useState<string[]>([]);
+  const [full, setFull] = useState(false);
 
   useEffect(() => {
-    if (count === 0) setQuery('');
+    if (count === 0) {
+      setQuery('');
+      setPicked([]);
+      setFull(false);
+    }
   }, [count]);
 
   // Real chats from the store — forwarding to a fixture went nowhere.
@@ -152,7 +165,17 @@ export function ForwardPicker({
               {list.map((c) => (
                 <Pressable
                   key={c.id}
-                  onPress={() => onPick(c.id)}
+                  onPress={() => {
+                    if (!onPickMany) {
+                      onPick(c.id);
+                      return;
+                    }
+                    const next = toggleForwardTarget(picked, c.id);
+                    setPicked(next.selected);
+                    setFull(next.full);
+                  }}
+                  accessibilityRole={onPickMany ? 'checkbox' : 'button'}
+                  accessibilityState={onPickMany ? { checked: picked.includes(c.id) } : undefined}
                   style={({ pressed }) => [
                     styles.row,
                     pressed && { backgroundColor: colors.surfaceMuted },
@@ -167,9 +190,43 @@ export function ForwardPicker({
                       {c.isGroup ? t('chats.group') : c.username}
                     </Text>
                   </View>
+                  {onPickMany ? (
+                    <Ionicons
+                      name={picked.includes(c.id) ? 'checkmark-circle' : 'ellipse-outline'}
+                      size={24}
+                      color={picked.includes(c.id) ? colors.primary : colors.textMuted}
+                    />
+                  ) : null}
                 </Pressable>
               ))}
             </ScrollView>
+
+            {onPickMany ? (
+              <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}>
+                {full ? (
+                  <Text style={[styles.hint, { color: colors.warning }]}>
+                    {t('chat.forward_limit', { count: FORWARD_MAX_TARGETS })}
+                  </Text>
+                ) : null}
+                <Pressable
+                  disabled={picked.length === 0}
+                  onPress={() => onPickMany(picked)}
+                  accessibilityRole="button"
+                  style={[
+                    styles.sendBtn,
+                    { backgroundColor: colors.primary },
+                    picked.length === 0 && { opacity: 0.4 },
+                  ]}
+                >
+                  <Ionicons name="arrow-redo" size={18} color={colors.onPrimary} />
+                  <Text style={[styles.sendText, { color: colors.onPrimary }]}>
+                    {picked.length > 0
+                      ? t('chat.forward_send_count', { count: picked.length })
+                      : t('chat.forward_send')}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
@@ -214,4 +271,14 @@ const styles = StyleSheet.create({
   text: { flex: 1, gap: 2 },
   name: { ...Typography.body, fontSize: 15, fontWeight: '600' },
   hint: { ...Typography.caption },
+  footer: { gap: Spacing.sm, paddingTop: Spacing.sm },
+  sendBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    height: 48,
+    borderRadius: Radii.pill,
+  },
+  sendText: { ...Typography.body, fontWeight: '700' },
 });

@@ -66,6 +66,7 @@ import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
+import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
@@ -2135,20 +2136,20 @@ useEffect(() => {
     if (media?.uri) {
       params.set('forwardMedia', media.uri);
       params.set('forwardKind', media.type === 'video' ? 'video' : 'image');
-      if (msg.text) params.set('forwardText', msg.text);
-    } else {
-      params.set('forwardText', msg.text);
     }
+    if (msg.text) params.set('forwardText', msg.text);
+    // The story carries a "forwarded" sign at the top, apart from the caption;
+    // the person can take it off before publishing.
+    params.set('forwarded', '1');
     router.push(`/camera?${params.toString()}`);
   };
 
-  const forwardTo = async (destChatId: string) => {
-    if (forwardTargets.length === 0) return;
+  const forwardTo = async (destChatIds: string[]) => {
+    if (forwardTargets.length === 0 || destChatIds.length === 0) return;
     if (apiChatInfo?.privacy?.forwarding_disabled) {
       appAlert(t('chat.privacy_restricted_title'), t('chat.privacy_forwarding_body'));
       return;
     }
-    const dest = getCachedChat(destChatId);
     const toSend = [...forwardTargets];
 
     Haptics.selectionAsync().catch(() => {});
@@ -2156,31 +2157,34 @@ useEffect(() => {
     clearSelection();
 
     try {
-      for (const msg of toSend) {
-        const attachmentUri = msg.attachment && 'uri' in msg.attachment ? msg.attachment.uri : '';
-        const mediaId = (msg.media?.uri ?? attachmentUri).match(/media\/([0-9a-f-]{36})\/file/i)?.[1];
-        // Forwarding is not exempt: a message that was encrypted in one
-        // conversation must not leave in the clear from another, and an
-        // unknown destination is not a licence to send in the clear.
-        let payload: string;
-        try {
-          payload = await encryptForChat(destChatId, dest, msg.text);
-        } catch (err) {
-          reportE2EEBlocked(err);
-          return;
+      for (const destChatId of destChatIds.slice(0, FORWARD_MAX_TARGETS)) {
+      const dest = getCachedChat(destChatId);
+        for (const msg of toSend) {
+          const attachmentUri = msg.attachment && 'uri' in msg.attachment ? msg.attachment.uri : '';
+          const mediaId = (msg.media?.uri ?? attachmentUri).match(/media\/([0-9a-f-]{36})\/file/i)?.[1];
+          // Forwarding is not exempt: a message that was encrypted in one
+          // conversation must not leave in the clear from another, and an
+          // unknown destination is not a licence to send in the clear.
+          let payload: string;
+          try {
+            payload = await encryptForChat(destChatId, dest, msg.text);
+          } catch (err) {
+            reportE2EEBlocked(err);
+            return;
+          }
+          // Carry the hop count and, for a forwarded channel post, the way
+          // back to it. Without this the label never appears, because the
+          // server only ever saw a first-hand message.
+          await apiSendMessage(destChatId, payload, 'text', undefined, null, {
+            // The count this message already carried; the server adds the hop.
+            forwardCount: msg.forwardCount ?? 0,
+            sourceChannelId: msg.sourceChannelId,
+            sourcePostId: msg.sourcePostId,
+            sourceChatId: msg.sourceChatId ?? id,
+            sourceMessageId: msg.sourceMessageId ?? serverMessageId(msg.id) ?? undefined,
+            mediaIds: mediaId ? [mediaId] : [],
+          });
         }
-        // Carry the hop count and, for a forwarded channel post, the way
-        // back to it. Without this the label never appears, because the
-        // server only ever saw a first-hand message.
-        await apiSendMessage(destChatId, payload, 'text', undefined, null, {
-          // The count this message already carried; the server adds the hop.
-          forwardCount: msg.forwardCount ?? 0,
-          sourceChannelId: msg.sourceChannelId,
-          sourcePostId: msg.sourcePostId,
-          sourceChatId: msg.sourceChatId ?? id,
-          sourceMessageId: msg.sourceMessageId ?? serverMessageId(msg.id) ?? undefined,
-          mediaIds: mediaId ? [mediaId] : [],
-        });
       }
       await refreshChats();
     } catch {
@@ -3978,7 +3982,8 @@ useEffect(() => {
           count={forwardTargets.length}
           excludeChatId={id}
           onClose={() => setForwardTargets([])}
-          onPick={forwardTo}
+          onPick={(destId) => void forwardTo([destId])}
+          onPickMany={(ids) => void forwardTo(ids)}
           onPickStory={forwardTargets.length === 1 ? forwardToStory : undefined}
         />
       ) : null}
@@ -4955,27 +4960,29 @@ function BubbleBody({
           that it has been round the block is. */}
       {msg.forwardCount && msg.forwardCount > 0 ? (
         <View style={styles.forwardedRow}>
+          {/* One arrow, or two once it has been round the block, in the same
+              quiet grey and italic as other messengers: a fact about the
+              message, not a warning. */}
           <Ionicons
             name="arrow-redo-outline"
             size={12}
-            color={msg.forwardCount >= FORWARD_MANY ? colors.warning : (mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted)}
+            color={mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted}
           />
+          {msg.forwardCount >= FORWARD_MANY ? (
+            <Ionicons
+              name="arrow-redo-outline"
+              size={12}
+              style={{ marginLeft: -7 }}
+              color={mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted}
+            />
+          ) : null}
           <Text
             style={[
               styles.forwardedText,
-              {
-                color:
-                  msg.forwardCount >= FORWARD_MANY
-                    ? colors.warning
-                    : mine
-                      ? chat.metaMine || 'rgba(255,255,255,0.7)'
-                      : colors.textMuted,
-              },
+              { color: mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted },
             ]}
           >
-            {msg.forwardCount >= FORWARD_MANY
-              ? t('chat.forwarded_many')
-              : t('chat.forwarded')}
+            {msg.forwardCount >= FORWARD_MANY ? t('chat.forwarded_many') : t('chat.forwarded')}
           </Text>
         </View>
       ) : null}
