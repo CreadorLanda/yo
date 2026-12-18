@@ -10,7 +10,12 @@ import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
-import { StoryMusicPlayer, toggleStoryMusicMuted, useStoryMusicMuted } from '@/components/story/story-music';
+import {
+  setStoryMusicMuted,
+  StoryMusicPlayer,
+  toggleStoryMusicMuted,
+  useStoryMusicMuted,
+} from '@/components/story/story-music';
 import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
@@ -60,6 +65,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { useVolumeUp } from '@/hooks/use-volume-up';
 import {
   addComment,
   deleteStory,
@@ -204,6 +210,11 @@ export default function StoryViewerScreen() {
   }, [id, visibleStories]);
 
   const story = visibleStories[index];
+  // Volume up turns the sound on, as on other apps (#535). Only on a story that
+  // has a sound to turn on.
+  const unmute = useCallback(() => setStoryMusicMuted(false), []);
+  const storyHasSound = !!story && (story.kind === 'video' || !!story.music);
+  useVolumeUp(soundMuted && storyHasSound, unmute);
   const commentsShownFor = useRef<string | null>(null);
   useEffect(() => {
     if (openComments !== '1' || !story || story.id !== id || commentsShownFor.current === id) return;

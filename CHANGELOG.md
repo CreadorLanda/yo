@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Stories
 - Comentários dos stories: o criador pode bloquear ou reabrir os comentários depois de publicar (menu do story) e torná-los privados, ao publicar ou depois: só o criador os lê, e cada pessoa vê apenas a sua conversa e as respostas do criador (#601)
+- Ao ver um story com som que está silenciado, carregar no volume para cima liga o som, como noutras apps. Precisa de uma build nova da app (módulo nativo de volume); numa build antiga o botão de som continua a funcionar (#535)
 - Pincel de desfocar no desenho das stories: no *Desenhar*, o botão de desfocar faz o pincel desfocar a foto onde se pinta em vez de desenhar uma cor — para esconder uma cara, um nome ou um número. O desfoque é escrito na foto antes de a enviar, por isso o que fica por baixo nunca sai do telemóvel. Só em fotos (#559)
 
 #### Canais
