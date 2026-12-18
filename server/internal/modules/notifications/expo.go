@@ -36,6 +36,8 @@ type expoMessage struct {
 	Sound    string            `json:"sound,omitempty"`
 	Priority string            `json:"priority,omitempty"`
 	Channel  string            `json:"channelId,omitempty"`
+	// TTL is in seconds. Zero leaves Expo's default, which is four weeks.
+	TTL int `json:"ttl,omitempty"`
 }
 
 type expoTicket struct {
@@ -60,7 +62,7 @@ func expoMessageFor(job PushJob, token string) expoMessage {
 	if job.Category != "" {
 		data["category"] = job.Category
 	}
-	return expoMessage{
+	msg := expoMessage{
 		To:       token,
 		Title:    job.Title,
 		Body:     job.Body,
@@ -69,6 +71,11 @@ func expoMessageFor(job PushJob, token string) expoMessage {
 		Priority: "high",
 		Channel:  "default",
 	}
+	// A ring that arrives after the caller gave up is worth nothing.
+	if isIncomingCall(job) {
+		msg.TTL = 45
+	}
+	return msg
 }
 
 func (s *ExpoSender) Deliver(ctx context.Context, job PushJob, tokens []string) ([]string, error) {

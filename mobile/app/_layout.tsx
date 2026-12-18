@@ -30,7 +30,9 @@ import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
 import { resumeLiveShares } from '@/data/live-location';
+import { setRingCanceller } from '@/data/incoming-call';
 import { enterApp, leaveToOnboarding } from '@/data/navigation';
+import { cancelIncomingCallRing, ensureIncomingCallChannel } from '@/modules/incoming-call';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
 import { bootstrapThemes } from '@/data/theme-store';
@@ -72,6 +74,10 @@ export default function RootLayout() {
     // Message pushes arrive with no text: the server cannot read an encrypted
     // message, so the notification is built here, after decrypting.
     registerBackgroundMessageHandler();
+    // Android rings an incoming call natively. The channel is created now, so
+    // the first call already rings as a call, and the store can silence it.
+    ensureIncomingCallChannel();
+    setRingCanceller(cancelIncomingCallRing);
     const stopReplies = listenForNotificationReplies();
     const stopForeground = listenForForegroundMessages();
     return () => {

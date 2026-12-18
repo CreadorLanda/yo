@@ -1,0 +1,26 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.zwosocial'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.incomingcall"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  implementation 'androidx.core:core-ktx:1.13.1'
+  // The call service extends the one expo-notifications registers, so it has to
+  // see its class. Same Firebase version as expo-notifications, which keeps it
+  // `implementation` and therefore invisible to us.
+  implementation project(':expo-notifications')
+  implementation 'com.google.firebase:firebase-messaging:24.0.1'
+  // HeadlessJsTaskService, used to decline a call with no screen open.
+  compileOnly 'com.facebook.react:react-android'
+}
