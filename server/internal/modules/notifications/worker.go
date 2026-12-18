@@ -116,6 +116,8 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 		log.Warn().Str("user_id", job.UserID).Msg("push job bad user")
 		return
 	}
+	// Jobs queued before the size check existed, or by another producer.
+	job = fitPushJob(job)
 	tokens, err := w.repo.ListTokens(ctx, uid)
 	if err != nil {
 		log.Warn().Err(err).Msg("list tokens")

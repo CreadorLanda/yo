@@ -35,6 +35,19 @@ Authorization: Bearer <jwt_token>
 
 ### 1. Authentication
 
+#### Rate limits and request size
+
+Abuse protection, all answering `429` (with `Retry-After`) unless noted:
+
+- `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 10 per 10 minutes per IP address, and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
+- `POST /auth/verify`: 30 attempts per 10 minutes per IP address, on top of the per-number attempt limit.
+- Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited.
+- JSON request bodies are capped at 1 MiB (`413 payload_too_large`); uploads keep their own limit.
+
+Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit (the server logs a warning at start-up in prod when it is empty).
+
+---
+
 #### POST /auth/register
 
 Register a new user.
@@ -714,6 +727,20 @@ A bot whose installation has `members.manage` can moderate. Admins grant it with
 
 Every action is recorded in the group's bot activity (`mod.*`). `GET /api/bot/v1/chats/:id` also returns a group's `title` and the bot's `scopes` there, so a bot can say what it has not been allowed to do.
 
+#### Group invite links (#565)
+
+The code is 16 random URL-safe characters, never the group's name. A link works while it is not revoked, not expired, and its maker is still an admin; unknown, expired and revoked links all answer `404 invite_not_found`. Joining is as a plain member who reads from the moment they join, advances the key epoch and posts `group:joined_via_link:<uid>`. A banned user gets `409 member_banned`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/groups/:id/invites` | Admins. `{expires_in_seconds}`: `3600`, `86400`, `604800`, or `0` for never. `201 {code, group_id, created_by, created_at, expires_at, uses}`. |
+| `GET` | `/groups/:id/invites` | Admins: `{invites: [...]}`, the links that still work. |
+| `DELETE` | `/groups/:id/invites/:code` | Admins revoke a link. `204`. |
+| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. |
+| `POST` | `/group-invites/:code/join` | `{group_id, joined}`; `joined` is false for someone already in. |
+
+Links are `https://<link host>/i/<code>` or `zwosocial://i/<code>`.
+
 #### Safety
 
 | Method | Path | Notes |
@@ -834,6 +861,33 @@ Direct and group conversations where each participant chooses, on joining, to ap
 A message expires `ttl_seconds` (5 min to 24 h, default 24 h) after it is sent, by the server's clock. Reads hide it at once and a sweep deletes it every minute; its file has the same deadline. Participants carry `id`, `alias_no` and `anonymous`; `user_id`, `username`, `display_name` and `avatar_uri` appear only for someone known. Messages carry `participant_id`, never a user id.
 
 Websocket: `anon.message` (the message), `anon.roster` (reload participants), `anon.invited`, `anon.removed`, `anon.graduated` (`{conversation_id, chat_id}`). Push says "New anonymous message" with no name and no text.
+
+### 10. Activity (#547)
+
+What happened around the caller that is not a chat message: replies to their comments and mentions on stories and channel posts, mentions in stories, and new posts and lives in channels they follow. Each entry is also pushed (category `stories` or `channels`) with `data.type = "activity"` and the ids below, so a tap opens where it happened. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/activity?before=&limit=` | Newest first, 30 a page (max 50); `before` is the last `id` seen. Returns `{items, unread}`. |
+| `GET` | `/activity/unread` | `{unread}`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Only the caller's own entries. `204`. |
+| `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |
+
+An item has `id`, `kind` (`story_mention`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+
+Websocket: `activity.new` with `{item}`, to the recipient.
+
+### 11. Live modes and seats (#575)
+
+`POST /lives` takes optional `mode`, `seats` and `seat_policy`; every live carries them back.
+
+- `mode`: `solo` (default; the host with up to 3 guests sharing the screen), `guests` (the host on screen and a column of up to 8 seats) `voice` (#576: audio only, up to 11 round seats) or `screen` (#577: the host shares their screen with the camera on top, up to 3 guest seats; Android only in the app).
+- `seats`: people on stage besides the hosts, `1` to the mode's most; defaults to the most (8 for `voice`).
+
+In a `voice` live every publishing token and stage permission is limited to the microphone (`canPublishSources: ["microphone"]`), so the SFU itself refuses a camera or a shared screen.
+- `seat_policy`: `request` (default — `POST /lives/:id/stage/request` asks and a moderator accepts with `POST /lives/:id/stage/:uid`), `free` (the request takes a free seat at once) or `invite` (`403 forbidden`; only moderators call people up). Moderators change it mid-live with `PATCH /lives/:id/settings {"seat_policy"}`, announced as `live.settings`.
+
+Someone going on stage gets the lowest free seat and keeps it until they leave, so the layout does not shuffle; members carry `seat` and `hearts`, and `live.stage` events carry `seat`. A full house is `409 seats_full` and leaves a request as it was. `POST /lives/:id/hearts {"n", "to"?}` with `to` set to a guest on a seat counts the hearts for the live and for that guest, and the room gets `live.seat_hearts {user_id, hearts}`.
 
 ## Error Handling
 

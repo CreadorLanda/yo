@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -639,6 +640,9 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 		return err
 	}
 	isDirect := chat.Type == ChatDirect
+	// What happened, before the receipt is downgraded for show: hiding that
+	// you read a message must not keep it from disappearing.
+	actuallyRead := req.Status == ReceiptRead
 	if req.Status == ReceiptRead {
 		if isDirect {
 			u, err := s.users.ByID(ctx, userID)
@@ -669,9 +673,15 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 	}
 	// Reading is what starts a disappearing message's clock. Done here
 	// rather than in the client so it cannot be skipped by not asking.
-	if req.Status == ReceiptRead {
-		if sec, err := s.repo.DisappearSeconds(ctx, chatID); err == nil && sec > 0 {
-			_ = s.repo.StartExpiryClock(ctx, ids, sec)
+	// Everyone in the chat is told the deadlines, so both sides count down
+	// and drop the message without reopening the chat.
+	if actuallyRead && len(ids) > 0 {
+		upTo := slices.Max(ids)
+		if stamped, err := s.repo.StartExpiryClock(ctx, chatID, userID, upTo); err == nil && len(stamped) > 0 {
+			s.broadcast(ctx, chatID, "message.expiry", map[string]any{
+				"chat_id":  chatID.String(),
+				"messages": stamped,
+			})
 		}
 	}
 

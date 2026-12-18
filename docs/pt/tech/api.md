@@ -2,6 +2,16 @@
 
 ## Autenticação
 
+### Limites de pedidos e tamanho
+Proteção contra abuso; as recusas respondem `429` (com `Retry-After`), salvo indicação:
+
+- `POST /auth/start`: 5 códigos por minuto e 10 por hora por número, 10 por 10 minutos por endereço IP, e um orçamento global de `SMS_MAX_PER_HOUR` códigos (500 por omissão, `0` desliga) para um script que percorra muitos números não fazer subir a fatura de SMS.
+- `POST /auth/verify`: 30 tentativas por 10 minutos por IP, além do limite de tentativas por número.
+- Escritas autenticadas (`POST`, `PUT`, `PATCH`, `DELETE`): 300 por minuto por conta. As leituras não têm limite.
+- Os corpos JSON têm no máximo 1 MiB (`413 payload_too_large`); os uploads mantêm o seu limite.
+
+Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só confia vindo de `TRUSTED_PROXIES`. Atrás do Caddy, define `TRUSTED_PROXIES=127.0.0.1,::1`, senão todos os clientes parecem o proxy e partilham um só limite (em prod o servidor avisa no arranque se estiver vazio).
+
 ### POST /auth/register
 ```json
 {"phone": "+5511999999999", "password": "123", "display_name": "João"}
@@ -74,6 +84,18 @@ Rotas, em `/api/bot/v1/chats/:id/moderation`:
 
 Cada acção fica como aviso no grupo (`group:member_muted`, `member_unmuted`, `member_removed`, `member_banned`, `member_unbanned`) e na actividade de bots (`mod.*`). Os admins vêem os bans em `GET /groups/:id/bans` e levantam-nos com `DELETE /groups/:id/bans/:userId`. O `GET /api/bot/v1/chats/:id` passa a devolver também o `title` do grupo e as `scopes` do bot nesse grupo.
 
+#### Links de convite de grupo (#565)
+
+O código tem 16 caracteres aleatórios seguros para URL, nunca o nome do grupo. Um link funciona enquanto não for revogado, não tiver expirado e quem o criou ainda for admin; links desconhecidos, expirados ou revogados respondem todos `404 invite_not_found`. Quem entra fica como membro normal que lê a partir do momento em que entra; a época das chaves avança e fica o aviso `group:joined_via_link:<uid>`. Um utilizador banido recebe `409 member_banned`.
+
+- `POST /groups/:id/invites` (admins): `{expires_in_seconds}` com `3600`, `86400`, `604800` ou `0` (não expira). Devolve `201 {code, group_id, created_by, created_at, expires_at, uses}`.
+- `GET /groups/:id/invites` (admins): `{invites: [...]}`, os links que ainda funcionam.
+- `DELETE /groups/:id/invites/:code` (admins): revoga o link. `204`.
+- `GET /group-invites/:code` (qualquer pessoa com sessão): `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Nunca a lista de membros.
+- `POST /group-invites/:code/join`: `{group_id, joined}`; `joined` é falso para quem já está no grupo.
+
+Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
+
 ### Segurança
 `GET /chats/:id/bots/audit` (admins) devolve a actividade dos bots do grupo; `POST /bots/:id/reactivate` (dono) levanta uma suspensão automática; `POST /bots/:id/forget-me` pede ao bot que apague os dados de quem pede. Um bot suspenso recebe `403 bot_suspended` e `BOTS_DISABLED=true` faz a Bot API responder `503 bots_disabled`. Detalhes e regras para quem desenvolve bots: [Bots: abuso, limites e dados](../security/bots.md).
 
@@ -139,3 +161,30 @@ Conversas diretas e de grupo em que cada participante escolhe, ao entrar, aparec
 Uma mensagem expira `ttl_seconds` (5 min a 24 h, 24 h por defeito) depois de enviada, pelo relógio do servidor. As leituras escondem-na logo e uma limpeza apaga-a a cada minuto; o ficheiro tem o mesmo prazo. Os participantes trazem `id`, `alias_no` e `anonymous`; `user_id`, `username`, `display_name` e `avatar_uri` só aparecem para quem é conhecido. As mensagens trazem `participant_id`, nunca um id de utilizador.
 
 Websocket: `anon.message` (a mensagem), `anon.roster` (recarregar participantes), `anon.invited`, `anon.removed`, `anon.graduated` (`{conversation_id, chat_id}`). O push diz "New anonymous message", sem nome e sem texto.
+
+## Atividade (#547)
+
+O que aconteceu à volta de quem pede e não é uma mensagem de conversa: respostas aos seus comentários e menções em estados e posts de canais, menções em estados, e posts e lives novos nos canais que segue. Cada entrada também chega por push (categoria `stories` ou `channels`) com `data.type = "activity"` e os ids abaixo, para o toque abrir onde aconteceu. As mensagens de conversa continuam só por push. As menções em grupos são encontradas pelo aparelho no texto decifrado e ficam nele: o servidor não as consegue ler.
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `GET` | `/activity?before=&limit=` | Da mais recente, 30 por página (máx. 50); `before` é o último `id` visto. Devolve `{items, unread}`. |
+| `GET` | `/activity/unread` | `{unread}`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Só as entradas de quem pede. `204`. |
+| `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
+
+Uma entrada tem `id`, `kind` (`story_mention`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+
+Websocket: `activity.new` com `{item}`, para quem a recebe.
+
+## Modos de live e lugares (#575)
+
+`POST /lives` aceita `mode`, `seats` e `seat_policy`, todos opcionais; cada live devolve-os.
+
+- `mode`: `solo` (padrão; o anfitrião com até 3 convidados a partilhar o ecrã), `guests` (o anfitrião no ecrã e uma coluna de até 8 lugares) `voice` (#576: só áudio, até 11 lugares redondos) ou `screen` (#577: o anfitrião partilha o ecrã com a câmara por cima, até 3 lugares de convidados; na app só em Android).
+- `seats`: pessoas no palco além dos anfitriões, de `1` ao máximo do modo; por omissão o máximo (8 para `voice`).
+
+Numa live `voice`, cada token de quem publica e cada permissão de palco só deixa publicar o microfone (`canPublishSources: ["microphone"]`), por isso é o próprio SFU que recusa uma câmara ou um ecrã partilhado.
+- `seat_policy`: `request` (padrão — `POST /lives/:id/stage/request` pede e um moderador aceita com `POST /lives/:id/stage/:uid`), `free` (o pedido ocupa logo um lugar livre) ou `invite` (`403 forbidden`; só os moderadores chamam pessoas). Os moderadores mudam-na a meio com `PATCH /lives/:id/settings {"seat_policy"}`, anunciado como `live.settings`.
+
+Quem sobe ao palco fica com o lugar livre mais baixo até sair, para a disposição não mudar; os membros trazem `seat` e `hearts`, e os eventos `live.stage` trazem `seat`. Sem lugares é `409 seats_full` e o pedido fica como estava. `POST /lives/:id/hearts {"n", "to"?}` com `to` igual a um convidado sentado conta os corações para a live e para esse convidado, e a sala recebe `live.seat_hearts {user_id, hearts}`.

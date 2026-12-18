@@ -195,6 +195,10 @@ const chatSelectBase = `
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
 		      AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
+		      -- A member added without history must not see, even as a
+		      -- preview, what was said before they arrived. The list and
+		      -- the thread have to agree on where it starts.
+		      AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		    ORDER BY m.id DESC
 		    LIMIT 1
 		) lm ON TRUE
@@ -204,6 +208,7 @@ const chatSelectBase = `
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
 		      AND m.sender_id <> $1
+		      AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		      AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
 		      AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
 		) uc ON TRUE
@@ -625,8 +630,8 @@ func (r *Repository) InsertMessage(ctx context.Context, chatID, senderID uuid.UU
 	const q = `
 		INSERT INTO messages (chat_id, sender_id, content, message_type, reply_to_id, view_limit,
 		                      forward_count, source_channel_id, source_post_id, source_chat_id,
-		                      source_message_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		                      source_message_id, disappear_seconds)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		RETURNING id
 	`
 	tx, err := r.db.Begin(ctx)
@@ -641,9 +646,10 @@ func (r *Repository) InsertMessage(ctx context.Context, chatID, senderID uuid.UU
 	// this write.
 	var chatType ChatType
 	var keyEpoch int64
+	var disappearSeconds int
 	if err := tx.QueryRow(ctx, `
-		SELECT type, key_epoch FROM chats WHERE id = $1 FOR UPDATE
-	`, chatID).Scan(&chatType, &keyEpoch); err != nil {
+		SELECT type, key_epoch, disappear_seconds FROM chats WHERE id = $1 FOR UPDATE
+	`, chatID).Scan(&chatType, &keyEpoch, &disappearSeconds); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return 0, ErrChatNotFound
 		}
@@ -674,10 +680,16 @@ func (r *Repository) InsertMessage(ctx context.Context, chatID, senderID uuid.UU
 		seen[mediaID] = struct{}{}
 		ids = append(ids, mediaID.String())
 	}
+	// The timer the message is written under travels with it. Notices stay:
+	// the one announcing the timer is the record of when it changed.
+	if msgType == MsgSystem {
+		disappearSeconds = 0
+	}
 	encrypted := r.encrypt(content)
 	var id int64
 	err = tx.QueryRow(ctx, q, chatID, senderID, encrypted, string(msgType), replyToID, viewLimit,
-		origin.ForwardCount, origin.ChannelID, origin.PostID, origin.ChatID, origin.MessageID).Scan(&id)
+		origin.ForwardCount, origin.ChannelID, origin.PostID, origin.ChatID, origin.MessageID,
+		disappearSeconds).Scan(&id)
 	if err != nil {
 		return 0, err
 	}
@@ -1254,6 +1266,7 @@ func (r *Repository) UnreadCount(ctx context.Context, chatID, userID uuid.UUID) 
 		WHERE m.chat_id = $1
 		  AND m.deleted_at IS NULL
 		  AND m.sender_id <> $2
+		  AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		  AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
 	`
 	var n int

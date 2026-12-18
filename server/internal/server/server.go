@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -19,6 +20,7 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/activity"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/anon"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/auth"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/blocks"
@@ -33,10 +35,12 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
@@ -58,6 +62,7 @@ type Server struct {
 	msgSweeper   *messages.Sweeper
 	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
+	retention    *retention.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
 	errCh        chan error
@@ -65,6 +70,14 @@ type Server struct {
 
 // New constructs the Server: opens the platform connections, builds each
 // module, and registers routes.
+const (
+	// maxJSONBody caps JSON request bodies. Chat text, reactions and settings
+	// are bytes to a few KB; uploads are not JSON and have their own limit.
+	maxJSONBody = 1 << 20
+	// maxWritesPerMinute is per account, over every POST/PUT/PATCH/DELETE.
+	maxWritesPerMinute = 300
+)
+
 func New(cfg config.Config) (*Server, error) {
 	ctx := context.Background()
 
@@ -88,7 +101,12 @@ func New(cfg config.Config) (*Server, error) {
 		pg.Close()
 		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
-	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.CORS(cfg.HTTP.CORSOrigins))
+	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.SecureHeaders(),
+		middleware.CORS(cfg.HTTP.CORSOrigins), middleware.JSONBodyLimit(maxJSONBody))
+	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
+		// Every per-IP limit would see the reverse proxy as the only client.
+		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
+	}
 
 	api := r.Group("/api")
 
@@ -108,13 +126,22 @@ func New(cfg config.Config) (*Server, error) {
 	if cfg.SMS.WebhookURL != "" {
 		authSvc.WithPhoneSender(auth.NewHTTPPhoneSender(cfg.SMS.WebhookURL, cfg.SMS.WebhookToken))
 	}
+	authSvc.WithSMSBudget(cfg.SMS.MaxPerHour)
 	authCtl := auth.NewController(authSvc, cfg)
+	// Sending a text and trying codes are the two paths an attacker wants:
+	// the per-number limits do not stop one address walking many numbers.
+	api.Use(
+		middleware.OnPaths(middleware.IPRateLimit(10, 10*time.Minute), "/api/auth/start"),
+		middleware.OnPaths(middleware.IPRateLimit(30, 10*time.Minute), "/api/auth/verify"),
+	)
 	auth.Register(api, authCtl)
 
 	// Protected routes — every endpoint past this point needs a valid
 	// access token. Mounted as a sub-group so /auth/* stays open.
 	authed := api.Group("")
 	authed.Use(middleware.Auth([]byte(cfg.JWT.Secret)))
+	// A backstop on writes per account (see middleware.UserRateLimit); generous on purpose.
+	authed.Use(middleware.UserRateLimit(middleware.NewRedisCounter(rdb), maxWritesPerMinute, time.Minute))
 	auth.RegisterAuthed(authed, authCtl)
 
 	usersRepo := users.NewRepository(pg)
@@ -210,9 +237,15 @@ func New(cfg config.Config) (*Server, error) {
 	groupsCtl := groups.NewController(groupsSvc)
 	groups.Register(authed, groupsCtl)
 
+	// The activity tab (#547): replies, mentions and channel activity, each
+	// also pushed. Stories and channels record into it.
+	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc)
+	activity.Register(authed, activity.NewController(activitySvc))
+
 	// Ephemeral stories (24h feed + views).
 	storiesRepo := stories.NewRepository(pg)
-	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).WithNotifier(notifSvc))
+	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).
+		WithNotifier(notifSvc).WithActivity(activitySvc))
 	stories.Register(authed, storiesCtl)
 
 	// Anonymous conversations (#211, #513): server-held, not E2EE, so an
@@ -269,7 +302,7 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Discover channels + posts.
 	channelsRepo := channels.NewRepository(pg)
-	channelsCtl := channels.NewController(channels.NewService(channelsRepo).WithBroadcaster(hub))
+	channelsCtl := channels.NewController(channels.NewService(channelsRepo).WithBroadcaster(hub).WithActivity(activitySvc))
 	channels.Register(authed, channelsCtl)
 
 	// Live broadcasts. One person publishing to an audience that cannot
@@ -287,7 +320,7 @@ func New(cfg config.Config) (*Server, error) {
 		livesRepo,
 		liveAudience{chats: msgRepo, channels: channelsRepo, groups: groupsRepo},
 		userNames{usersRepo},
-		liveAnnouncer{hub: hub},
+		liveAnnouncer{hub: hub, activity: activitySvc, channels: channelsRepo},
 	).WithRoom(liveRoom(lkplatform.NewRoom(lkplatform.Config{
 		URL:       cfg.LiveKit.URL,
 		APIKey:    cfg.LiveKit.APIKey,
@@ -327,6 +360,7 @@ func New(cfg config.Config) (*Server, error) {
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
 		anonSweeper: anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
+		retention:   retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
 		botWebhooks: botWebhooks,
 		errCh:       make(chan error, 2),
 	}, nil
@@ -629,15 +663,47 @@ func liveRoom(r *lkplatform.Room) lives.RoomControl {
 // No push. A broadcast is worth interrupting someone for only if they asked to
 // be interrupted, and there is no such setting yet; waking every follower of
 // every channel is how an app gets muted. The live shows up when they open it.
-type liveAnnouncer struct{ hub *realtime.Hub }
+type liveAnnouncer struct {
+	hub      *realtime.Hub
+	activity activityfeed.Recorder
+	channels *channels.Repository
+}
 
-func (a liveAnnouncer) Started(_ context.Context, users []uuid.UUID, live lives.Live) {
+func (a liveAnnouncer) Started(ctx context.Context, users []uuid.UUID, live lives.Live) {
+	// A channel going live is an entry in its followers' activity tab, for
+	// those who left the channel's notifications on (#547).
+	if live.ChannelID != nil && a.activity != nil && a.channels != nil {
+		go a.channelLive(context.WithoutCancel(ctx), users, live)
+	}
 	if a.hub == nil {
 		return
 	}
 	a.hub.PublishJSON(users, "live.started", live.ID.String(), map[string]any{
 		"type": "live.started", "live": live,
 	})
+}
+
+func (a liveAnnouncer) channelLive(ctx context.Context, audience []uuid.UUID, live lives.Live) {
+	notified, err := a.channels.NotifiedFollowers(ctx, *live.ChannelID)
+	if err != nil {
+		return
+	}
+	in := make(map[uuid.UUID]bool, len(audience))
+	for _, id := range audience {
+		in[id] = true
+	}
+	chID, liveID := *live.ChannelID, live.ID
+	items := make([]activityfeed.Item, 0, len(notified))
+	for _, uid := range notified {
+		if !in[uid] {
+			continue
+		}
+		items = append(items, activityfeed.Item{
+			UserID: uid, Kind: activityfeed.ChannelLive,
+			ChannelID: &chID, LiveID: &liveID, Preview: live.Title,
+		})
+	}
+	a.activity.Record(ctx, items...)
 }
 
 func (a liveAnnouncer) Ended(_ context.Context, users []uuid.UUID, liveID uuid.UUID) {
@@ -776,6 +842,9 @@ func (s *Server) ListenAndServe() {
 	if s.botSweeper != nil {
 		s.botSweeper.Start()
 	}
+	if s.retention != nil {
+		s.retention.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -813,6 +882,9 @@ func (s *Server) Close() {
 	}
 	if s.botSweeper != nil {
 		s.botSweeper.Stop()
+	}
+	if s.retention != nil {
+		s.retention.Stop()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()

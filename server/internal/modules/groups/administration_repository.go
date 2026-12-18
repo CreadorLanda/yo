@@ -343,7 +343,7 @@ func (r *Repository) ListAchievements(ctx context.Context, chatID uuid.UUID) ([]
 
 func (r *Repository) listAchievementAwards(ctx context.Context, achievementID uuid.UUID) ([]AchievementAward, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT achievement_id, user_id, awarded_by, evidence_message_id, awarded_at
+		SELECT achievement_id, user_id, awarded_by, COALESCE(evidence_message_id, 0), awarded_at
 		FROM group_achievement_awards WHERE achievement_id = $1 ORDER BY awarded_at ASC, user_id ASC
 	`, achievementID)
 	if err != nil {

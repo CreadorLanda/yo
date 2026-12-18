@@ -114,9 +114,10 @@ type Achievement struct {
 }
 
 type AchievementAward struct {
-	AchievementID     uuid.UUID `json:"achievement_id"`
-	UserID            uuid.UUID `json:"user_id"`
-	AwardedBy         uuid.UUID `json:"awarded_by"`
+	AchievementID uuid.UUID `json:"achievement_id"`
+	UserID        uuid.UUID `json:"user_id"`
+	AwardedBy     uuid.UUID `json:"awarded_by"`
+	// EvidenceMessageID is 0 once the message is gone (a disappearing one, #561).
 	EvidenceMessageID int64     `json:"evidence_message_id"`
 	AwardedAt         time.Time `json:"awarded_at"`
 }

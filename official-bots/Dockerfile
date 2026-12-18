@@ -1,17 +1,14 @@
-# Build from the repository root: the bots use the SDK source in sdk/typescript.
+# The bots use the published SDK (@zwosocial/bot), so the image needs only
+# official-bots/. Build from the repository root or from official-bots/.
 FROM oven/bun:1.3-alpine
 WORKDIR /app
-COPY sdk/typescript/package.json sdk/typescript/bun.lock sdk/typescript/
-RUN cd sdk/typescript && bun install --frozen-lockfile --production
-COPY sdk/typescript/src sdk/typescript/src
-COPY official-bots/package.json official-bots/bun.lock official-bots/tsconfig.json official-bots/
-RUN cd official-bots && bun install --frozen-lockfile --production
-COPY official-bots/src official-bots/src
-WORKDIR /app/official-bots
+COPY official-bots/package.json official-bots/bun.lock official-bots/tsconfig.json ./
+RUN bun install --frozen-lockfile --production
+COPY official-bots/src src
 ENV DATA_DIR=/data
 RUN mkdir -p /data && chown bun:bun /data
 VOLUME /data
 USER bun
-# The bot to run is the argument: reminders or moderation.
+# The bot to run is the argument: reminders, moderation or tasks.
 ENTRYPOINT ["bun", "run"]
 CMD ["reminders"]

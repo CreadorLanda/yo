@@ -29,6 +29,7 @@ import {
   type ChatPrivacy,
 } from '@/data/api/messages';
 import { appAlert, appPrompt } from '@/data/dialog-store';
+import { CALL_ACTIONS } from '@/data/call-actions';
 import {
   addGroupMembers,
   bulkGroupMembers,
@@ -39,6 +40,14 @@ import {
   type GroupDTO,
 } from '@/data/api/groups';
 import { GroupPickerSheet } from '@/components/chat/group-picker-sheet';
+import { ForwardPicker } from '@/components/chat/forward-picker';
+import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
+import { contactCard } from '@/data/contact-card';
+import { profileShareUrl } from '@/data/profile-share';
+import { sendContactCard, sendTextToChat } from '@/data/send-contact';
+import { InviteLinkSheet } from '@/components/groups/invite-link-sheet';
+import { E2EEUnavailable } from '@/data/crypto/session';
+import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { groupsInCommon, groupsToAddTo } from '@/data/contact-groups';
 import { showToast } from '@/data/toast-store';
 import { getCurrentUser } from '@/data/auth-store';
@@ -523,6 +532,43 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     isGroup && (group?.members ?? []).some((m) => m.id === meId && m.role === 'admin');
   const [addingMembers, setAddingMembers] = useState(false);
   const [pickingGroup, setPickingGroup] = useState(false);
+  // Sharing this person (#563): their card into a chat, or their link out.
+  const [sendingCard, setSendingCard] = useState(false);
+  // The group's invite link (#565), and the link on its way into a chat.
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [sendingLink, setSendingLink] = useState<string | null>(null);
+  const [sharingLink, setSharingLink] = useState(false);
+  // Bots have their own links; a person without a username has none to share.
+  const shareUsername =
+    peerId && !apiChat?.peer_is_bot ? (apiChat?.peer_username ?? '').replace(/^@/, '') : '';
+  // Their own name, never the nickname only I see.
+  const shareName = apiChat ? displayChatName(apiChat, '', shareUsername) : shareUsername;
+  const shareUrl = shareUsername ? profileShareUrl(shareUsername) : null;
+
+  const sendLinkTo = async (target: string, url: string) => {
+    setSendingLink(null);
+    try {
+      await sendTextToChat(target, t('group_invite.share_message', { group: chat?.name ?? '', link: url }));
+      showToast(t('group_invite.sent'), 'success');
+    } catch (err) {
+      if (err instanceof E2EEUnavailable) reportE2EEBlocked(err);
+      else appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
+  };
+
+  const sendCardTo = async (target: string) => {
+    setSendingCard(false);
+    try {
+      await sendContactCard(
+        target,
+        contactCard({ name: shareName, username: shareUsername, avatarUri: chat?.avatarUri || undefined }),
+      );
+      showToast(t('chat_info.contact_sent'), 'success');
+    } catch (err) {
+      if (err instanceof E2EEUnavailable) reportE2EEBlocked(err);
+      else appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
+  };
   const [memberQuery, setMemberQuery] = useState('');
   const [showAllMembers, setShowAllMembers] = useState(false);
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
@@ -843,51 +889,19 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             onPress={() => router.replace(`/chat/${chat.id}`)}
           />
           {canCall ? ( // pending contacts can't be called (#506)
-            <>
+            CALL_ACTIONS.map((action) => (
               <ActionButton
-                icon="home"
-                label={t('call.voice_call')}
-                onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
+                key={action.mode}
+                icon={action.icon}
+                label={t(action.labelKey)}
+                onPress={() => router.push(`/call/${chat.id}?mode=${action.mode}`)}
               />
-              {!isGroup ? (
-                <>
-                  <ActionButton
-                    icon="call-outline"
-                    label={t('call.voice_call')}
-                    onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
-                  />
-                  <ActionButton
-                    icon="videocam-outline"
-                    label={t('call.video_call')}
-                    onPress={() => router.push(`/call/${chat.id}?mode=video`)}
-                  />
-                </>
-              ) : (
-                <>
-                  <ActionButton
-                    icon="videocam-outline"
-                    label={t('call.video_call')}
-                    onPress={() => router.push(`/call/${chat.id}?mode=video`)}
-                  />
-                </>
-              )}
-            </>
+            ))
           ) : null}
         </View>
 
-        {/* Voice call, games and live */}
+        {/* Games and live */}
         <Section colors={colors}>
-          {canCall ? ( // pending contacts can't be called (#506)
-            <>
-              <Row
-                icon="call-outline"
-                label={t('call.voice_call')}
-                colors={colors}
-                onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
-              />
-              <Divider colors={colors} />
-            </>
-          ) : null}
           <Row
             icon="game-controller-outline"
             label={t('game.row')}
@@ -1167,6 +1181,28 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
                 </View>
               ))}
             </Section>
+            {/* Share this person (#563): their card into a chat, or their link out. */}
+            {shareUsername ? (
+              <>
+                <SectionTitle colors={colors}>{t('chat_info.share_contact_section')}</SectionTitle>
+                <Section colors={colors}>
+                  <Row
+                    icon="person-add-outline"
+                    label={t('chat_info.send_contact')}
+                    subtitle={t('chat_info.send_contact_hint')}
+                    colors={colors}
+                    onPress={() => setSendingCard(true)}
+                  />
+                  <Divider colors={colors} />
+                  <Row
+                    icon="share-social-outline"
+                    label={t('chat_info.share_profile_link')}
+                    colors={colors}
+                    onPress={() => setSharingLink(true)}
+                  />
+                </Section>
+              </>
+            ) : null}
           </>
         ) : null}
 
@@ -1180,12 +1216,21 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               {/* Only for admins: the server refuses anyone else, and a row
                   that opens onto a refusal is worse than one that is absent. */}
               {isGroupAdmin ? (
-                <Row
-                  icon="person-add-outline"
-                  label={t('chat_info.add_members')}
-                  colors={colors}
-                  onPress={() => setAddingMembers(true)}
-                />
+                <>
+                  <Row
+                    icon="person-add-outline"
+                    label={t('chat_info.add_members')}
+                    colors={colors}
+                    onPress={() => setAddingMembers(true)}
+                  />
+                  <Divider colors={colors} />
+                  <Row
+                    icon="link-outline"
+                    label={t('group_invite.row')}
+                    colors={colors}
+                    onPress={() => setInviteOpen(true)}
+                  />
+                </>
               ) : null}
               {/*
                 Someone here is someone you blocked.
@@ -1436,6 +1481,46 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             }}
           />
           <ListPicker visible={showLists} chatId={id} onClose={() => setShowLists(false)} />
+          {isGroup && id ? (
+            <InviteLinkSheet
+              visible={inviteOpen}
+              groupId={id}
+              groupTitle={chat?.name ?? ''}
+              onClose={() => setInviteOpen(false)}
+              onSendInChat={(url) => {
+                setInviteOpen(false);
+                setSendingLink(url);
+              }}
+            />
+          ) : null}
+          <ForwardPicker
+            count={sendingLink ? 1 : 0}
+            title={t('group_invite.send_in_chat')}
+            excludeChatId={id}
+            onClose={() => setSendingLink(null)}
+            onPick={(target) => {
+              if (sendingLink) void sendLinkTo(target, sendingLink);
+            }}
+          />
+          <ForwardPicker
+            count={sendingCard ? 1 : 0}
+            title={t('chat_info.send_contact')}
+            excludeChatId={id}
+            onClose={() => setSendingCard(false)}
+            onPick={(target) => void sendCardTo(target)}
+          />
+          {shareUsername ? (
+            <ProfileShareSheet
+              visible={sharingLink}
+              name={shareName}
+              username={shareUsername}
+              link=""
+              shareUrl={shareUrl}
+              title={t('chat_info.share_contact_title', { name: shareName })}
+              message={t('chat_info.share_contact_message', { name: shareName, link: shareUrl ?? `@${shareUsername}` })}
+              onClose={() => setSharingLink(false)}
+            />
+          ) : null}
           <GroupPickerSheet
             visible={pickingGroup}
             name={chat?.name ?? ''}
@@ -1489,7 +1574,7 @@ function ActionButton({
       ]}
     >
       <Ionicons name={icon} size={20} color={colors.text} />
-      <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={1}>
+      <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={2}>
         {label}
       </Text>
     </Pressable>
@@ -1681,7 +1766,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.lg,
     borderWidth: 1,
   },
-  actionLabel: { ...Typography.micro, fontWeight: '700' },
+  actionLabel: { ...Typography.micro, fontWeight: '700', textAlign: 'center', paddingHorizontal: 4 },
 
   sectionTitle: {
     ...Typography.micro,

@@ -12,7 +12,9 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ChannelArtPicker, pickChannelArt, type ChannelArtKind } from '@/components/channels/channel-art-picker';
 import { Text, TextInput } from '@/components/ui/text';
+import { uploadMedia } from '@/data/api/media';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
   canManage,
@@ -68,6 +70,17 @@ export default function ChannelSettingsScreen() {
   const [showMemberList, setShowMemberList] = useState(true);
   const [showHistoryToNew, setShowHistoryToNew] = useState(true);
   const [rulesText, setRulesText] = useState('');
+  // Picked, not uploaded: the upload happens on save, so backing out leaves
+  // no orphaned file on the server (#551).
+  const [logoLocal, setLogoLocal] = useState<string | null>(null);
+  const [coverLocal, setCoverLocal] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const pickArt = async (which: ChannelArtKind) => {
+    const uri = await pickChannelArt(which);
+    if (!uri) return;
+    if (which === 'logo') setLogoLocal(uri);
+    else setCoverLocal(uri);
+  };
 
   useEffect(() => {
     if (id) refreshChannel(id).catch(() => {});
@@ -127,7 +140,8 @@ export default function ChannelSettingsScreen() {
     );
   }
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return;
     const h = normalizeHandle(handle);
     if (name.trim().length < 2) {
       appAlert(t('channel_settings.title'), t('channel_create.fill_required'));
@@ -138,9 +152,28 @@ export default function ChannelSettingsScreen() {
       return;
     }
 
+    // Upload what was picked before anything is saved: a channel saved with
+    // half its pictures would look done and not be.
+    let avatarUri: string | undefined;
+    let coverUri: string | undefined;
+    if (logoLocal || coverLocal) {
+      setSaving(true);
+      try {
+        if (logoLocal) avatarUri = (await uploadMedia({ uri: logoLocal, mimeType: 'image/jpeg' })).url;
+        if (coverLocal) coverUri = (await uploadMedia({ uri: coverLocal, mimeType: 'image/jpeg' })).url;
+      } catch {
+        setSaving(false);
+        appAlert(t('chats.action_failed_title'), t('channel_create.image_failed'));
+        return;
+      }
+      setSaving(false);
+    }
+
     const profile = {
       name,
       handle: h,
+      ...(avatarUri ? { avatarUri } : {}),
+      ...(coverUri ? { coverUri } : {}),
       description,
       category,
       rules: rulesText
@@ -182,7 +215,8 @@ export default function ChannelSettingsScreen() {
         </Text>
         <Pressable
           onPress={save}
-          style={[styles.saveBtn, { backgroundColor: colors.primary }]}
+          disabled={saving}
+          style={[styles.saveBtn, { backgroundColor: colors.primary, opacity: saving ? 0.6 : 1 }]}
         >
           <Text style={[styles.saveText, { color: colors.onPrimary }]}>
             {t('channel_settings.save')}
@@ -192,6 +226,15 @@ export default function ChannelSettingsScreen() {
 
       <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Section title={t('channel_settings.section_profile')} color={colors.textSecondary}>
+          <ChannelArtPicker
+            name={name}
+            handle={handle}
+            logoUrl={channel.avatarUri}
+            coverUrl={channel.coverUri}
+            logoLocal={logoLocal}
+            coverLocal={coverLocal}
+            onPick={pickArt}
+          />
           <Label color={colors.textSecondary}>{t('channel_create.name')}</Label>
           <TextInput
             value={name}

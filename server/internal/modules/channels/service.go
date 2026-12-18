@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -28,6 +31,7 @@ var (
 	ErrReactionsOff      = errors.New("reactions_disabled")
 	ErrInvalidGame       = errors.New("invalid_game_payload")
 	ErrInvalidParent     = errors.New("invalid_parent_comment")
+	ErrNotFollowing      = errors.New("not_following")
 	ErrImmutableGame     = errors.New("game_post_immutable")
 	ErrInvalidEmoji      = platformreactions.ErrInvalidEmoji
 	ErrTooManyReactions  = platformreactions.ErrTooMany
@@ -38,6 +42,7 @@ var handleRe = regexp.MustCompile(`^[a-z0-9_]{2,24}$`)
 type Service struct {
 	repo        *Repository
 	broadcaster Broadcaster
+	activity    activityfeed.Recorder
 }
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
@@ -84,6 +89,7 @@ func (s *Service) toChannel(c channelRow) Channel {
 		Members:           c.Members,
 		Following:         c.Following,
 		Role:              role,
+		Notifications:     c.Notify,
 		CreatedAt:         c.CreatedAt,
 	}
 }
@@ -328,15 +334,23 @@ func (s *Service) CreatePost(ctx context.Context, channelID, user uuid.UUID, req
 	for _, p := range posts {
 		if p.ID == id {
 			s.announcePost(ctx, channelID, p)
+			go s.postActivity(context.WithoutCancel(ctx), p)
 			return p, nil
 		}
 	}
 	p := Post{ID: id, ChannelID: channelID, AuthorID: user, Text: text, PostType: ptype, MediaURL: req.MediaURL, GamePayload: req.GamePayload}
 	s.announcePost(ctx, channelID, p)
+	// Off the request: a channel with many followers must not hold up the post.
+	go s.postActivity(context.WithoutCancel(ctx), p)
 	return p, nil
 }
 
 func (s *Service) announcePost(ctx context.Context, channelID uuid.UUID, post Post) {
+	s.announce(ctx, channelID, "channel.post.new", post)
+}
+
+// announce sends a realtime event to everyone following channelID.
+func (s *Service) announce(ctx context.Context, channelID uuid.UUID, typ string, payload any) {
 	if s.broadcaster == nil {
 		return
 	}
@@ -344,7 +358,32 @@ func (s *Service) announcePost(ctx context.Context, channelID uuid.UUID, post Po
 	if err != nil || len(users) == 0 {
 		return
 	}
-	s.broadcaster.PublishJSON(users, "channel.post.new", channelID.String(), post)
+	s.broadcaster.PublishJSON(users, typ, channelID.String(), payload)
+}
+
+// maxViewsPerCall bounds one report; a screen never shows more posts.
+const maxViewsPerCall = 50
+
+// MarkViewed counts user's view of the posts that scrolled into view, once
+// per person, and tells followers the new counts (#553).
+func (s *Service) MarkViewed(ctx context.Context, channelID, user uuid.UUID, postIDs []uuid.UUID) error {
+	if len(postIDs) == 0 {
+		return nil
+	}
+	if len(postIDs) > maxViewsPerCall {
+		postIDs = postIDs[:maxViewsPerCall]
+	}
+	if _, err := s.Get(ctx, channelID, user); err != nil {
+		return err
+	}
+	counts, err := s.repo.MarkViewed(ctx, channelID, user, postIDs)
+	if err != nil {
+		return fmt.Errorf("mark viewed: %w", err)
+	}
+	if len(counts) > 0 {
+		s.announce(ctx, channelID, "channel.post.views", counts)
+	}
+	return nil
 }
 
 // gameID is the game new clients emit: Verdade ou mentira (two truths and a
@@ -613,7 +652,44 @@ func (s *Service) Comment(ctx context.Context, postID, user uuid.UUID, req Comme
 			resp.AuthorName = name
 		}
 	}
+	resp.CreatedAt = time.Now().UTC()
+	// Everyone with the channel open sees it land and the count move (#553).
+	if count, err := s.repo.CommentCount(ctx, postID); err == nil {
+		s.announce(ctx, post.ChannelID, "channel.comment.new", CommentEvent{Comment: resp, CommentCount: count})
+	}
+	go s.commentActivity(context.WithoutCancel(ctx), post.ChannelID, resp)
 	return resp, nil
+}
+
+// EditComment lets the author change a named comment's text and tells the
+// followers (#555). Anonymous comments have no author on record, so nobody
+// can edit them — the same reason nobody can tell who wrote them.
+func (s *Service) EditComment(ctx context.Context, commentID, user uuid.UUID, req EditCommentRequest) (CommentEdit, error) {
+	text := strings.TrimSpace(req.Text)
+	if text == "" {
+		return CommentEdit{}, ErrInvalidName
+	}
+	postID, author, err := s.repo.CommentAuthor(ctx, commentID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return CommentEdit{}, ErrNotFound
+		}
+		return CommentEdit{}, fmt.Errorf("comment author: %w", err)
+	}
+	if author == nil || *author != user {
+		return CommentEdit{}, ErrForbidden
+	}
+	post, err := s.repo.GetPost(ctx, postID)
+	if err != nil {
+		return CommentEdit{}, fmt.Errorf("comment post: %w", err)
+	}
+	at, err := s.repo.EditComment(ctx, commentID, text)
+	if err != nil {
+		return CommentEdit{}, fmt.Errorf("edit comment: %w", err)
+	}
+	edit := CommentEdit{ID: commentID, PostID: postID, Text: text, EditedAt: at}
+	s.announce(ctx, post.ChannelID, "channel.comment.edited", edit)
+	return edit, nil
 }
 
 func (s *Service) ListComments(ctx context.Context, postID, user uuid.UUID) ([]Comment, error) {

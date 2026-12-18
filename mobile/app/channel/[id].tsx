@@ -5,6 +5,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import {
   Dimensions,
   FlatList,
+  type ViewToken,
   Modal,
   Platform,
   Pressable,
@@ -38,7 +39,11 @@ import {
   setChannelMemberRole,
   setCommentReactions,
   type ChannelPostDTO,
+  type CommentEditDTO,
+  type CommentEventDTO,
+  type PostViewsDTO,
 } from '@/data/api/channels';
+import { countComments } from '@/data/channel-comments';
 import { MemberSheet } from '@/components/mentions/member-sheet';
 import { MentionPopover } from '@/components/mentions/mention-popover';
 import { MentionText } from '@/components/mentions/mention-text';
@@ -46,7 +51,8 @@ import { memberActions, type MemberAction } from '@/data/member-actions';
 import { activeMention, insertMention, matchMentionables, type Mentionable } from '@/data/mentions';
 
 import { ForwardPicker } from '@/components/chat/forward-picker';
-import { connectRealtime, createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
+import { createChat, sendMessage as apiSendMessage } from '@/data/api/messages';
+import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { refreshChats, upsertChat, useChats } from '@/data/chat-store';
 import { getGroup, type GroupMemberDTO } from '@/data/api/groups';
@@ -69,16 +75,23 @@ import {
 import {
   addChannelPost,
   addCommentToPost,
+  applyCommentEdit,
+  applyCommentEvent,
+  applyPostViews,
   canManage,
   canPublish,
   comparePostsNewestFirst,
+  editCommentOnPost,
   loadPostComments,
   mergeChannelPost,
   publishChannelPost,
+  recordPostViews,
   refreshChannel,
   setPostReactions,
   toggleFollow,
   useChannel,
+  useChannelNotifications,
+  setChannelNotify,
   useIsFollowing,
   type AddPostInput,
 } from '@/data/channel-store';
@@ -106,9 +119,6 @@ const ACTION_BAR_HEIGHT = 44;
 const clamp = (value: number, min: number, max: number) =>
   Math.min(Math.max(value, min), max);
 
-const countComments = (list: ChannelComment[]) =>
-  list.reduce((n, c) => n + 1 + (c.replies?.length ?? 0), 0);
-
 export default function ChannelScreen() {
   // The signed-in user, not the bundled fixture. CURRENT_USER is a made-up
   // profile, so the comment composer showed someone else's name and initial
@@ -117,10 +127,13 @@ export default function ChannelScreen() {
   const meId = getCurrentUser()?.id;
   const { chats: storeChats } = useChats();
   const myName = profile.name || t('chat.you');
-  const { id, post: focusPostId, search: openSearch } = useLocalSearchParams<{
+  // `comments` with `post` opens that post's comments: a reply or a mention
+  // there, opened from the activity tab or its push (#547).
+  const { id, post: focusPostId, search: openSearch, comments: openComments } = useLocalSearchParams<{
     id: string;
     post?: string;
     search?: string;
+    comments?: string;
   }>();
   const channel = useChannel(id);
   const { colors, isDark, layout, card } = useTheme();
@@ -128,6 +141,12 @@ export default function ChannelScreen() {
   const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
   const followId = channel?.id ?? id ?? '';
   const isFollowing = useIsFollowing(followId);
+  // Kept by the server, per channel: whether its posts and lives reach you
+  // as activity and push (#547).
+  const notifEnabled = useChannelNotifications(followId);
+  const setNotifEnabled = (on: boolean) => {
+    if (isFollowing) setChannelNotify(followId, on);
+  };
   const publishOk = canPublish(channel);
   const manageOk = canManage(channel);
   const [posts, setPosts] = useState<ChannelPost[]>([]);
@@ -142,13 +161,14 @@ export default function ChannelScreen() {
   const [commentDraft, setCommentDraft] = useState('');
   const [commentAnonymous, setCommentAnonymous] = useState(false);
   const [commentReplyTo, setCommentReplyTo] = useState<{ id: string; author: string } | null>(null);
+  // The comment whose text the composer is changing (#555).
+  const [commentEditing, setCommentEditing] = useState<{ id: string } | null>(null);
   const [privateReplyTo, setPrivateReplyTo] = useState<{ userId: string; author: string } | null>(null);
   const [expandedComments, setExpandedComments] = useState<Set<string>>(new Set());
   const [commentFocused, setCommentFocused] = useState(false);
   const commentInputRef = useRef<TextInputHandle>(null);
   const commentScrollRef = useRef<ScrollView>(null);
   const [showNotifPrompt, setShowNotifPrompt] = useState(false);
-  const [notifEnabled, setNotifEnabled] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
@@ -188,32 +208,25 @@ export default function ChannelScreen() {
   // replays the same append-only game stream instead of relying on a reload.
   useEffect(() => {
     if (!id || !meId) return;
-    let closed = false;
-    let socket: WebSocket | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-
-    const connect = () => {
-      connectRealtime((event) => {
-        if (event.type !== 'channel.post.new' || event.chat_id !== id || !event.payload) return;
-        mergeChannelPost(id, event.payload as ChannelPostDTO);
-      }, () => {
-        if (!closed) retry = setTimeout(connect, 2500);
-      }).then((next) => {
-        if (closed) {
-          next?.close();
-          return;
+    // Kept alive across drops and the background; a reconnect refetches the
+    // channel so posts made while it was down appear (#544).
+    return keepRealtime(
+      (event) => {
+        if (event.chat_id !== id || !event.payload) return;
+        if (event.type === 'channel.post.new') {
+          mergeChannelPost(id, event.payload as ChannelPostDTO);
+        } else if (event.type === 'channel.post.views') {
+          applyPostViews(id, event.payload as PostViewsDTO);
+        } else if (event.type === 'channel.comment.new') {
+          applyCommentEvent(id, event.payload as CommentEventDTO);
+        } else if (event.type === 'channel.comment.edited') {
+          applyCommentEdit(id, event.payload as CommentEditDTO);
         }
-        socket = next;
-      }).catch(() => {
-        if (!closed) retry = setTimeout(connect, 2500);
-      });
-    };
-    connect();
-    return () => {
-      closed = true;
-      if (retry) clearTimeout(retry);
-      socket?.close();
-    };
+      },
+      () => {
+        refreshChannel(id).catch(() => {});
+      },
+    );
   }, [id, meId]);
 
   useEffect(() => {
@@ -459,9 +472,23 @@ export default function ChannelScreen() {
     didLandRef.current = false;
   }, [id, focusPostId]);
   const commentCount = useMemo(
-    () => posts.reduce((sum, p) => sum + countComments(p.comments ?? []), 0),
+    () => posts.reduce((sum, p) => sum + (p.commentCount ?? countComments(p.comments ?? [])), 0),
     [posts],
   );
+  // A post counts as seen once most of it has been on screen for a moment —
+  // not when it merely flicks past (#553). Stable refs: FlatList rejects a
+  // viewability callback that changes between renders.
+  const viewChannelRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    viewChannelRef.current = channel?.id;
+  }, [channel?.id]);
+  const viewabilityConfig = useRef({ itemVisiblePercentThreshold: 60, minimumViewTime: 600 }).current;
+  const onViewableItemsChanged = useRef(
+    ({ viewableItems }: { viewableItems: ViewToken<ChannelPost>[] }) => {
+      const seen = viewableItems.filter((v) => v.isViewable && v.item).map((v) => v.item.id);
+      if (seen.length && viewChannelRef.current) recordPostViews(viewChannelRef.current, seen);
+    },
+  ).current;
   const ruleDefaults = [
     t('channel.rules_item_1'),
     t('channel.rules_item_2'),
@@ -535,7 +562,18 @@ export default function ChannelScreen() {
     }
   };
 
+  const commentsShownFor = useRef<string | null>(null);
+  const openCommentsRef = useRef(openCommentSheet);
+  openCommentsRef.current = openCommentSheet;
+  const hasFocusPost = !!focusPostId && orderedPosts.some((p) => p.id === focusPostId);
+  useEffect(() => {
+    if (openComments !== '1' || !focusPostId || !hasFocusPost || commentsShownFor.current === focusPostId) return;
+    commentsShownFor.current = focusPostId;
+    openCommentsRef.current(focusPostId);
+  }, [openComments, focusPostId, hasFocusPost]);
+
   const closeCommentSheet = () => {
+    setCommentEditing(null);
     setCommentPostId(null);
     setCommentDraft('');
     setCommentAnonymous(false);
@@ -553,7 +591,6 @@ export default function ChannelScreen() {
   const handleUnfollow = () => {
     if (!followId) return;
     if (isFollowing) toggleFollow(followId);
-    setNotifEnabled(false);
     setShowMoreMenu(false);
   };
 
@@ -577,42 +614,21 @@ export default function ChannelScreen() {
       }
       return;
     }
+    if (commentEditing) {
+      const editingId = commentEditing.id;
+      setCommentDraft('');
+      setCommentEditing(null);
+      const ok = await editCommentOnPost(channel.id, commentPostId, editingId, text);
+      if (!ok) appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      return;
+    }
     const replyTo = commentReplyTo;
-    // Nested replies stay local-only for now; top-level posts hit the API.
+    // Replies are saved like comments, under their parent (#553). The store
+    // updates the post, and the screen follows it.
+    addCommentToPost(channel.id, commentPostId, text, commentAnonymous, myName, replyTo?.id);
     if (replyTo) {
-      const comment: ChannelComment = {
-        id: `c${Date.now()}`,
-        text,
-        timestamp: t('channel.just_now'),
-        anonymous: commentAnonymous,
-        authorName: commentAnonymous ? undefined : myName,
-        pending: true,
-        likes: 0,
-      };
-      updatePost(commentPostId, (post) => {
-        const list = post.comments ?? [];
-        return {
-          ...post,
-          comments: list.map((c) =>
-            c.id === replyTo.id ? { ...c, replies: [...(c.replies ?? []), comment] } : c,
-          ),
-        };
-      });
       setExpandedComments((prev) => new Set(prev).add(replyTo.id));
     } else {
-      const comment = addCommentToPost(
-        channel.id,
-        commentPostId,
-        text,
-        commentAnonymous,
-        myName,
-      );
-      if (comment) {
-        updatePost(commentPostId, (post) => ({
-          ...post,
-          comments: [...(post.comments ?? []), comment],
-        }));
-      }
       setTimeout(() => commentScrollRef.current?.scrollToEnd({ animated: true }), 120);
     }
     setCommentDraft('');
@@ -653,13 +669,23 @@ export default function ChannelScreen() {
     });
   };
 
+  const openEditComment = (comment: ChannelComment) => {
+    setPrivateReplyTo(null);
+    setCommentReplyTo(null);
+    setCommentEditing({ id: comment.id });
+    setCommentDraft(comment.text);
+    setTimeout(() => commentInputRef.current?.focus(), 80);
+  };
+
   const openReplyTo = (target: { id: string; author: string }) => {
+    setCommentEditing(null);
     setPrivateReplyTo(null);
     setCommentReplyTo(target);
     setTimeout(() => commentInputRef.current?.focus(), 80);
   };
 
   const openPrivateReplyTo = (target: { userId: string; author: string }) => {
+    setCommentEditing(null);
     setCommentReplyTo(null);
     setPrivateReplyTo(target);
     setTimeout(() => commentInputRef.current?.focus(), 80);
@@ -901,6 +927,8 @@ export default function ChannelScreen() {
         onScrollToIndexFailed={() => {
           listRef.current?.scrollToEnd({ animated: false });
         }}
+        viewabilityConfig={viewabilityConfig}
+        onViewableItemsChanged={onViewableItemsChanged}
         renderItem={({ item }) => (
           <Post
             post={item}
@@ -1410,6 +1438,8 @@ export default function ChannelScreen() {
                       onPrivateReply={openPrivateReplyTo}
                       onReact={toggleCommentReaction}
                       onToggleReplies={toggleReplies}
+                      meId={meId}
+                      onEdit={openEditComment}
                     />
                   ))
                 ) : (
@@ -1477,7 +1507,7 @@ export default function ChannelScreen() {
                   </ScrollView>
                 ) : null}
 
-                {commentReplyTo || privateReplyTo ? (
+                {commentReplyTo || privateReplyTo || commentEditing ? (
                   <View
                     style={[
                       styles.replyingBar,
@@ -1488,17 +1518,21 @@ export default function ChannelScreen() {
                     ]}
                   >
                     <Ionicons
-                      name={privateReplyTo ? 'lock-closed' : 'return-down-forward'}
+                      name={commentEditing ? 'create-outline' : privateReplyTo ? 'lock-closed' : 'return-down-forward'}
                       size={14}
                       color={colors.primary}
                     />
                     <Text style={[styles.replyingText, { color: colors.text }]} numberOfLines={1}>
-                      {privateReplyTo
-                        ? `${t('channel.reply_private')} · ${privateReplyTo.author}`
-                        : t('channel.replying_to', { name: commentReplyTo?.author ?? '' })}
+                      {commentEditing
+                        ? t('channel.editing_comment')
+                        : privateReplyTo
+                          ? `${t('channel.reply_private')} · ${privateReplyTo.author}`
+                          : t('channel.replying_to', { name: commentReplyTo?.author ?? '' })}
                     </Text>
                     <Pressable
                       onPress={() => {
+                        if (commentEditing) setCommentDraft('');
+                        setCommentEditing(null);
                         setCommentReplyTo(null);
                         setPrivateReplyTo(null);
                       }}
@@ -1705,6 +1739,21 @@ export default function ChannelScreen() {
             <SheetGlass color={colors.surface} />
             {isFollowing ? (
               <Pressable
+                onPress={() => {
+                  setNotifEnabled(!notifEnabled);
+                  setShowMoreMenu(false);
+                }}
+                style={[styles.moreItem, { borderBottomColor: colors.divider }]}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: notifEnabled }}
+              >
+                <Text style={[styles.moreItemText, { color: colors.text }]}>
+                  {notifEnabled ? t('channel.notif_turn_off') : t('channel.notif_turn_on')}
+                </Text>
+              </Pressable>
+            ) : null}
+            {isFollowing ? (
+              <Pressable
                 onPress={handleUnfollow}
                 style={[styles.moreItem, { borderBottomColor: colors.divider }]}
               >
@@ -1880,7 +1929,7 @@ function Post({
   const { colors, card, layout } = useTheme();
   const mentions = useContext(MentionContext);
   const reactions = post.reactions ?? [];
-  const commentCount = post.comments?.length ?? 0;
+  const commentCount = post.commentCount ?? countComments(post.comments ?? []);
   const kind = post.type ?? (post.mediaUri ? 'image' : 'text');
   const mediaUri = post.mediaUri ? mediaFileURL(post.mediaUri) : undefined;
   // What is actually on air for this channel, if anything. Subscribed rather
@@ -2095,6 +2144,8 @@ function CommentRow({
   onPrivateReply,
   onReact,
   onToggleReplies,
+  meId,
+  onEdit,
 }: {
   comment: ChannelComment;
   expanded?: boolean;
@@ -2104,10 +2155,14 @@ function CommentRow({
   onPrivateReply: (target: { userId: string; author: string }) => void;
   onReact: (id: string, emoji: string) => void;
   onToggleReplies?: (id: string) => void;
+  meId?: string;
+  onEdit?: (comment: ChannelComment) => void;
 }) {
   const { colors } = useTheme();
   const mentions = useContext(MentionContext);
   const isAnon = comment.anonymous;
+  // Only the author, and only a named comment the server has saved (#555).
+  const canEdit = !!onEdit && !isAnon && !comment.pending && !!meId && comment.authorId === meId;
   const author = isAnon ? t('channel.anonymous') : comment.authorName || t('channel.anonymous');
   const initial = isAnon ? '?' : author.charAt(0).toUpperCase();
   const likes = comment.likes ?? 0;
@@ -2202,7 +2257,7 @@ function CommentRow({
 
         <View style={styles.commentMeta}>
           <Text style={[styles.commentTime, { color: colors.textSecondary }]}>
-            {comment.timestamp}
+            {comment.editedAt ? `${comment.timestamp} · ${t('channel.edited')}` : comment.timestamp}
           </Text>
           <Pressable onPress={handleReply} hitSlop={8} style={styles.metaAction}>
             <Text style={[styles.commentReply, { color: colors.textSecondary }]}>
@@ -2219,6 +2274,19 @@ function CommentRow({
             >
               <Text style={[styles.commentReply, { color: colors.primary }]}>
                 {t('channel.reply_private')}
+              </Text>
+            </Pressable>
+          ) : null}
+          {canEdit ? (
+            <Pressable
+              onPress={() => onEdit!(comment)}
+              hitSlop={8}
+              style={styles.metaAction}
+              accessibilityRole="button"
+              accessibilityLabel={t('channel.edit_comment')}
+            >
+              <Text style={[styles.commentReply, { color: colors.textSecondary }]}>
+                {t('channel.edit_comment')}
               </Text>
             </Pressable>
           ) : null}
@@ -2277,6 +2345,8 @@ function CommentRow({
                     onReply={onReply}
                     onPrivateReply={onPrivateReply}
                     onReact={onReact}
+                    meId={meId}
+                    onEdit={onEdit}
                   />
                 ))
               : null}

@@ -17,6 +17,12 @@ export type StoryStroke = {
   width: number;
   /** Points on the line, each `[x, y]` as a fraction of the frame. */
   points: [number, number][];
+  /**
+   * Blurs the photo where it runs instead of drawing a colour (#559). It is
+   * written into the photo before upload and never travels in the caption,
+   * so what it hides is gone from the file, not covered by a layer.
+   */
+  blur?: true;
 };
 
 export const STORY_DRAW_COLORS = [
@@ -59,7 +65,18 @@ function cleanStroke(stroke: StoryStroke): StoryStroke | undefined {
     color: stroke.color.toUpperCase(),
     width: round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, stroke.width))),
     points,
+    ...(stroke.blur ? { blur: true as const } : {}),
   };
+}
+
+/** The strokes that blur the photo; they are baked into it, not sent. */
+export function blurStrokes(strokes: readonly StoryStroke[]): StoryStroke[] {
+  return strokes.filter((s) => s.blur);
+}
+
+/** The strokes drawn in colour, the only ones the caption carries. */
+export function inkStrokes(strokes: readonly StoryStroke[]): StoryStroke[] {
+  return strokes.filter((s) => !s.blur);
 }
 
 /**
@@ -117,7 +134,8 @@ export function undoStroke(strokes: readonly StoryStroke[]): StoryStroke[] {
  */
 export function withDrawing(caption: string, strokes: readonly StoryStroke[]): string {
   const clean: StoryStroke[] = [];
-  for (const s of strokes) {
+  // Blur strokes never leave the phone as lines: they are already in the photo.
+  for (const s of inkStrokes(strokes)) {
     const next = cleanStroke(s);
     if (next && canAddStroke(clean, next)) clean.push(next);
   }

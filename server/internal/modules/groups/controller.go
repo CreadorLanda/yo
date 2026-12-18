@@ -232,13 +232,13 @@ func (c *Controller) PostLeave(ctx *gin.Context) {
 
 func writeErr(ctx *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, ErrNotFound), errors.Is(err, ErrInviteNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNotMember), errors.Is(err, ErrNotAdmin), errors.Is(err, ErrCannotModerate):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrMemberBanned):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidMute):
+	case errors.Is(err, ErrInvalidMute), errors.Is(err, ErrInvalidInviteTTL):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrLastAdmin), errors.Is(err, ErrNoEligibleAdmin), errors.Is(err, ErrInvalidTitle),
 		errors.Is(err, ErrInvalidRole), errors.Is(err, ErrInvalidHistory), errors.Is(err, ErrInvalidPermission),

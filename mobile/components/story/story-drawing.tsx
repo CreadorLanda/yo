@@ -34,7 +34,16 @@ const frame = {
  * size, and the whole layer is skipped while a new line is being drawn: the
  * live line is its own layer, so a drag redraws one path, not all of them.
  */
-const Lines = memo(function Lines({ strokes, size }: { strokes: readonly StoryStroke[]; size: Size }) {
+const Lines = memo(function Lines({
+  strokes,
+  size,
+  live = false,
+}: {
+  strokes: readonly StoryStroke[];
+  size: Size;
+  /** The stroke still under the finger: a blur one shows as a guide. */
+  live?: boolean;
+}) {
   const paths = useMemo(
     () => strokes.map((s) => strokePath(s, size.width, size.height)),
     [strokes, size.width, size.height],
@@ -42,17 +51,21 @@ const Lines = memo(function Lines({ strokes, size }: { strokes: readonly StorySt
   if (size.width === 0 || size.height === 0) return null;
   return (
     <Svg width={size.width} height={size.height} pointerEvents="none" style={layer}>
-      {strokes.map((s, i) => (
-        <Path
-          key={i}
-          d={paths[i]}
-          stroke={s.color}
-          strokeWidth={Math.max(1, s.width * size.width)}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          fill="none"
-        />
-      ))}
+      {strokes.map((s, i) =>
+        // A blur stroke is drawn by blurring the photo, not as a line (#559).
+        // The one being painted shows as a faint guide until the finger lifts.
+        s.blur && !live ? null : (
+          <Path
+            key={i}
+            d={paths[i]}
+            stroke={s.blur ? 'rgba(255,255,255,0.35)' : s.color}
+            strokeWidth={Math.max(1, s.width * size.width)}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            fill="none"
+          />
+        ),
+      )}
     </Svg>
   );
 });
@@ -82,12 +95,15 @@ export function DrawingCanvas({
   strokes,
   color,
   width,
+  blur = false,
   enabled,
   onChange,
 }: {
   strokes: readonly StoryStroke[];
   color: string;
   width: number;
+  /** Paint with the blur brush (#559). */
+  blur?: boolean;
   /** Off, the lines still show but the canvas lets touches through. */
   enabled: boolean;
   onChange: (next: StoryStroke[]) => void;
@@ -108,9 +124,9 @@ export function DrawingCanvas({
       // Nothing more fits: say nothing, draw nothing, rather than a line that vanishes.
       if (drawingIsFull(strokes)) return;
       points.current = [point(x, y)];
-      setLive({ color, width, points: points.current });
+      setLive({ color, width, points: points.current, ...(blur ? { blur: true as const } : {}) });
     },
-    [color, point, strokes, width],
+    [blur, color, point, strokes, width],
   );
 
   const move = useCallback(
@@ -122,18 +138,18 @@ export function DrawingCanvas({
       // change, and the point would only be thinned away on lift.
       if (Math.hypot(next[0] - last[0], next[1] - last[1]) < 0.002) return;
       points.current.push(next);
-      setLive({ color, width, points: points.current });
+      setLive({ color, width, points: points.current, ...(blur ? { blur: true as const } : {}) });
     },
-    [color, point, width],
+    [blur, color, point, width],
   );
 
   const end = useCallback(() => {
     if (points.current.length === 0) return;
-    const done: StoryStroke = { color, width, points: points.current };
+    const done: StoryStroke = { color, width, points: points.current, ...(blur ? { blur: true as const } : {}) };
     points.current = [];
     setLive(null);
     onChange(addStroke(strokes, done));
-  }, [color, onChange, strokes, width]);
+  }, [blur, color, onChange, strokes, width]);
 
   const pan = Gesture.Pan()
     .enabled(enabled)
@@ -150,7 +166,7 @@ export function DrawingCanvas({
         pointerEvents={enabled ? 'auto' : 'none'}
         onLayout={(e) => setSize(e.nativeEvent.layout)}>
         <Lines strokes={strokes} size={size} />
-        {live ? <Lines strokes={[live]} size={size} /> : null}
+        {live ? <Lines strokes={[live]} size={size} live /> : null}
       </View>
     </GestureDetector>
   );

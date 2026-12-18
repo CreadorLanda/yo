@@ -4,7 +4,9 @@ import {
   MAX_DRAW_POINTS,
   MAX_DRAW_STROKES,
   addStroke,
+  blurStrokes,
   drawingIsFull,
+  inkStrokes,
   readDrawing,
   simplifyStroke,
   strokePath,
@@ -150,4 +152,21 @@ test('points are carried as one flat list of thousandths', () => {
 test('an odd trailing number is ignored, not read as half a point', () => {
   const back = readDrawing(JSON.stringify({ draw: [{ c: '#FF3B30', w: 0.02, p: [100, 200, 300] }] }));
   expect(back[0].points).toEqual([[0.1, 0.2]]);
+});
+
+test('blur strokes survive simplifying but never reach the caption (#559)', () => {
+  const blur: StoryStroke = { ...line('#FFFFFF'), blur: true };
+  const strokes = addStroke(addStroke([], line()), blur);
+  expect(strokes).toHaveLength(2);
+  expect(strokes[1].blur).toBe(true);
+  expect(blurStrokes(strokes)).toHaveLength(1);
+  expect(inkStrokes(strokes)).toHaveLength(1);
+
+  const caption = withDrawing('hi', strokes);
+  const back = readDrawing(caption);
+  expect(back).toHaveLength(1);
+  expect(back[0].color).toBe('#FF3B30');
+  expect(back[0].blur).toBeUndefined();
+  // Only blur: the caption stays exactly as it was.
+  expect(withDrawing('hi', [strokes[1]])).toBe('hi');
 });

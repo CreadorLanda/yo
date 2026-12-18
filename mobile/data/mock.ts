@@ -268,6 +268,7 @@ export type Message = {
         event:
           | 'created'
           | 'members_added'
+          | 'joined_via_link'
           | 'member_removed'
           | 'role_changed'
           | 'admin_handoff'
@@ -608,6 +609,8 @@ export type ChannelPost = {
   /** Server timestamp used as the first key when replaying channel events. */
   createdAt?: string;
   views: number;
+  /** Comments plus replies, known before the comments are loaded (#553). */
+  commentCount?: number;
   reactions?: ChannelReaction[];
   myReaction?: string | null;
   myReactions?: string[];
@@ -635,6 +638,8 @@ export type ChannelComment = {
   authorName?: string;
   /** For mentioning the author (#374); absent when anonymous. */
   authorUsername?: string;
+  /** When the author last edited it (#555). */
+  editedAt?: string;
   pending?: boolean;
   likes?: number;
   liked?: boolean;

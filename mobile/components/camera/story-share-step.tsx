@@ -1,9 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 
+import { SlideThumb } from '@/components/post/slide-thumb';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
@@ -108,6 +108,7 @@ export function StoryShareStep({
   onShare,
   onSaveDraft,
   previewUri,
+  previewKind = 'image',
   previewAccent,
 }: {
   options: StoryShareOptions;
@@ -118,6 +119,8 @@ export function StoryShareStep({
   onSaveDraft?: () => void;
   /** The photo or video frame being shared; absent for a plain text story. */
   previewUri?: string | null;
+  /** A video's thumbnail is its first frame, taken on the device. */
+  previewKind?: 'image' | 'video';
   previewAccent: string;
 }) {
   const { colors } = useTheme();
@@ -152,7 +155,7 @@ export function StoryShareStep({
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <View style={styles.preview}>
             <View style={[styles.thumb, { backgroundColor: previewAccent }]}>
-              {previewUri ? <Image source={{ uri: previewUri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+              {previewUri ? <SlideThumb uri={previewUri} kind={previewKind} style={StyleSheet.absoluteFill} /> : null}
             </View>
             <View style={styles.previewText}>
               <Text style={styles.previewTitle}>{t('stories.share_step_preview')}</Text>

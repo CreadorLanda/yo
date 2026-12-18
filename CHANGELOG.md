@@ -13,10 +13,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Conta e segurança
+- Limpeza automática de dados que já não servem (LGPD, necessidade): sessões 30 dias depois de terminarem, códigos de verificação e de reposição um dia depois de expirarem, entradas de Atividade com mais de 90 dias e tokens de notificação sem uso há seis meses, de 6 em 6 horas. Não apaga conteúdo das pessoas (mensagens, stories, posts). A política de privacidade foi atualizada em EN e PT
+- Proteção contra abuso no servidor: limite por IP no pedido e na verificação do código SMS, limite de 10 códigos por hora por número, orçamento global de SMS por hora (`SMS_MAX_PER_HOUR`, 500 por omissão) para um script não fazer subir a fatura, 300 escritas por minuto por conta, corpos JSON até 1 MiB e cabeçalhos de segurança nas respostas da API. Em prod, `TRUSTED_PROXIES` tem de estar definido atrás do Caddy
+- Operações de segurança: script de auditoria só de leitura do servidor (`server/deploy/vps/audit.sh`), serviço da API em sandbox (sem capacidades, syscalls e famílias de endereços restritas), procura de segredos em todo o histórico no CI, `refs/` e chaves no `.gitignore`, e um guia de rotação de segredos e de alterações ao firewall com rollback (`docs/tech/security-operations.md`)
+- Recuperação de conta sem depender só do SMS (#585): PIN da conta opcional (6+ dígitos, só hash Argon2id com pepper no servidor; nunca guardar no telemóvel), pedido depois do OTP num dispositivo novo (`pin_required` + token pendente de 5 min, `POST /auth/pin/verify`), criar/mudar/remover em Definições › Privacidade com reautenticação SMS, reset por email verificado (revoga todas as sessões), bloqueio progressivo após falhas até 24h; criar o PIN numa sessão cuja família começou há menos de 10 minutos dispensa o segundo SMS (refresh não rejuvenesce a sessão); aviso de novo início de sessão nos outros dispositivos ("Foste tu?" / "Não fui eu" exige o PIN da conta quando existe, só revoga sessões mais novas que a sua e bloqueia novos logins por 24h); sessões ativas em Definições › Privacidade com terminar sessão/todas as outras (exige PIN quando existe) e `last_used_at` por sessão; ecrã "Restaurar" próprio (telefone / "Perdi o meu número"); lembretes de PIN aos 3/14 dias; `PinPad` partilhado (PIN da conta + código de bloqueio, tokens semânticos, 60fps, acessível) #585
+
+#### Notificações
+- Novo separador *Atividade*, com o que acontece à tua volta e não é uma mensagem de conversa: respostas aos teus comentários e menções em stories e canais, menções em stories, menções em grupos, e posts e lives novos nos canais que segues. Mais recente primeiro, com ponto de não lido, contador no separador e *Marcar tudo como lido*. Cada entrada chega também por push e o toque abre onde aconteceu (a story com os comentários, o post do canal com os comentários, a mensagem no grupo). As menções em grupos são encontradas no telemóvel e nunca vão para o servidor. Cada canal tem *Ativar/Desativar notificações* no menu (#547)
+
+#### Lives
+- Novo tipo de live *Ecrã* (Android): partilhas o ecrã do telemóvel — um jogo, uma app — e a tua câmara fica por cima numa janela pequena que quem vê pode arrastar ou esconder. Enquanto partilhas aparece sempre *A partilhar o ecrã · Parar*; os convidados ficam na coluna de lugares (#577)
+- Novo tipo de live *Sala de voz*: só áudio, com uma grelha de lugares redondos — o apresentador primeiro e até 11 lugares, cada um com anel de quem está a falar, microfone desligado e corações. Sem câmara (o servidor só deixa publicar o microfone), gasta poucos dados e quem fala continua a ser ouvido com o ecrã desligado. Corrigido também: voltar a *Entrar em direto* depois de a app fechar a meio de uma live dos estados já volta para ela em vez de dizer que alguém já está em direto (#576)
+- Ao entrar em direto escolhes o tipo de live: *Sozinho* ou *Convidados*, com o anfitrião no ecrã e uma coluna de até 8 lugares ao lado, como no TikTok. Cada lugar mostra a câmara ou a inicial, o microfone desligado e os corações recebidos; um lugar vazio mostra +. Escolhes também como se entra no palco — *Com pedido*, *Livre* ou *Só convite* — e quantos lugares há, e podes mudar a regra a meio nas ferramentas da live. Tocar num convidado envia-lhe corações ou, para moderadores, tira-o do lugar (#575)
+
+#### Perfil
+- O cartão de partilha do perfil passa a ter um código QR do link, como no Instagram, com a foto ou a inicial no meio: quem estiver ao lado lê-o com a câmara e abre o perfil. Vai também na imagem exportada (#570)
+
+#### Grupos
+- Links de convite para grupos: na info do grupo, os admins criam um link com código aleatório (nunca o nome do grupo) que expira em 1 hora, 1 dia, 7 dias ou nunca, e podem copiá-lo, partilhá-lo para fora, enviá-lo numa conversa, trocá-lo por um novo ou revogá-lo. Quem abre o link vê o grupo e entra com *Entrar no grupo*, sem ver mensagens de antes. Banidos ficam de fora, e o link deixa de funcionar se quem o criou deixar de ser admin. Links `zwosocial://` dentro das mensagens passam a abrir na app (#565)
+
+#### Contactos
+- Partilhar o contacto de qualquer pessoa: na info da conversa, *Enviar contacto numa conversa* manda o cartão dela para outra conversa (cifrado), e *Partilhar link do perfil* manda o link para fora (WhatsApp, copiar, imagem...). Tocar num cartão de contacto abre o perfil da pessoa, com o botão *Mensagem* que abre a conversa com ela. Bots ficam de fora (#563)
+
+#### Stories
+- Pincel de desfocar no desenho das stories: no *Desenhar*, o botão de desfocar faz o pincel desfocar a foto onde se pinta em vez de desenhar uma cor — para esconder uma cara, um nome ou um número. O desfoque é escrito na foto antes de a enviar, por isso o que fica por baixo nunca sai do telemóvel. Só em fotos (#559)
+
+#### Canais
+- Editar os teus comentários num canal: os teus comentários e respostas mostram *Editar*, a caixa abre com o texto e gravar troca-o. Fica marcado como editado e a mudança chega em tempo real a quem tem os comentários abertos. Os comentários anónimos não guardam autor, por isso ficam como foram escritos (#555)
+
+#### Grupos
+- Mencionar o grupo todo com `@todos` (também `@everyone` e `@all`): aparece em primeiro nas sugestões do `@` num grupo e conta como menção para cada membro — notificação de menção mesmo com o grupo silenciado, o `@` na lista e o botão de saltar para a menção. Os bots não entram: só recebem o que é dirigido ao seu próprio nome (#549)
+
 #### Conversas anónimas
 - Grupos anónimos e mensagens anónimas: ao entrar, cada pessoa escolhe aparecer com o nome ou como Anónimo#N, e ninguém vê quem é um Anónimo, nem os admins. Texto, fotos, vídeos e áudio, que desaparecem ao fim de 1 a 24 h pelo relógio do servidor. Entra-se por link ou convite; dá para revelar o nome (sem volta), bloquear, denunciar, e os admins removem ou banem um Anónimo sem saber quem é. Não são cifradas ponta a ponta, e a app diz isso (#211, #513, #514)
 
 #### Stories
+- Recortar e rodar uma foto no editor de stories: botão Recortar com proporção livre, 9:16, 1:1 e 4:5, rodar e repor. O recorte é gravado no ficheiro que se publica, e pode recortar-se outra vez a partir do resultado (#538)
 - Rail de ferramentas do editor recolhida num botão Ferramentas com chevron; texto, stickers, desenho, música e filtros aplicáveis continuam acessíveis ao expandir (#428)
 - Uma resposta privada a um story aparece na conversa como resposta a esse story, com miniatura; tocar abre o story, ou avisa que já não está disponível. A referência ao story vai cifrada com a mensagem (#522)
 - Música nos stories: o botão Música escolhe uma música do próprio telemóvel e abre um editor onde se arrasta a onda para escolher a parte que toca, com a duração do story (15 s numa foto ou texto). A música toca enquanto se faz o story, aparece num chip no topo e, no visualizador, numa linha do cabeçalho por baixo do nome, que a silencia ao tocar. O cartão vazio "Adicionar música" desapareceu (#119)
@@ -244,11 +277,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Android
+- Vídeos deixam de crashar a app no Android (editor e visualizador de stories, vídeos nas conversas): o `expo-video` passa a ser compilado a partir do código, para a correção dele chegar à app (#539)
+
+#### Conversas
+- Quem entra num grupo sem o histórico já não vê, na lista de conversas, a última mensagem anterior à entrada (aparecia cifrada) nem as não lidas de antes de entrar: a pré-visualização e o contador passam a começar onde a conversa começa para essa pessoa, como já acontecia dentro do grupo
+- As mensagens temporárias voltam a desaparecer: a limpeza falhava sempre que a mensagem expirada era a última lida de alguém (o que é quase sempre, porque é ao ler que o relógio começa), tinha uma resposta ou servia de prova a uma conquista — e uma falha travava a limpeza toda. A posição de leitura e os não lidos ficam iguais, a resposta perde só a citação (#561)
+
+#### Stories
+- Vídeo numa story já não aparece preto no editor: o clip toca em loop por trás do texto, dos stickers e do desenho, e o passo de partilha mostra um frame dele (#536)
+- Stories em vídeo tocam com som, com um botão para silenciar que se mantém de uma story para a seguinte, e no iPhone tocam mesmo com o modo silencioso (#537)
+- O teclado já não tapa a caixa de comentários de uma story: com os comentários abertos, a folha sobe e a caixa fica logo acima do teclado (#557)
+
+#### Canais
+- As visualizações dos posts de um canal contam: cada pessoa conta uma vez, quando o post fica à vista, e o número muda em tempo real para quem tem o canal aberto. O número de comentários já aparece antes de abrir os comentários e também muda em tempo real, e um comentário novo aparece logo na folha aberta. As respostas a comentários são guardadas e ficam por baixo do comentário a que respondem — antes ficavam só no telemóvel de quem respondeu. Um post publicado já não aparece duas vezes (#553)
+- A foto e a capa de um canal já se mudam depois de o criar: as definições do canal mostram a capa com a foto por cima, como na criação, e tocar em cada uma escolhe outra imagem, que só é enviada ao gravar (#551)
+
+#### Conversas
+- Mensagens longas voltam a gerar notificação: o push levava a mensagem cifrada e passava do limite de 4 KB do FCM/APNs/Expo, que o recusava. Quando não cabe, o push leva só os identificadores e o telemóvel vai buscar a mensagem e decifra-a antes de notificar (#480)
+- No iOS, a caixa de mensagem volta a comportar-se como um campo de texto normal: colar, substituir uma palavra pela sugestão do corretor e segurar para mover o cursor ou selecionar voltam a funcionar. A formatação (negrito, itálico, riscado, mono) aparece em botões dentro da caixa enquanto há texto selecionado, em vez de um menu ao segurar. No editor de stories, o texto e os campos dos stickers deixam de se mexer enquanto se escreve neles (#543)
+- As mensagens dos grupos voltam a chegar em tempo real, sem sair e voltar a entrar na conversa. A ligação em tempo real de cada conversa já não se fecha quando o grupo se atualiza, volta a ligar-se sozinha quando cai (rede, ou a app em segundo plano no iOS) e, ao voltar, vai buscar o que chegou entretanto. O mesmo vale para a lista de conversas, canais e conversas anónimas (#544)
+- Mensagens temporárias passam a desaparecer: o relógio só começava na última mensagem lida, por isso quase todas ficavam para sempre, e com os recibos de leitura desligados nenhuma desaparecia. Ler um chat arranca o relógio de todas as mensagens temporárias até ali; cada mensagem guarda o temporizador com que foi enviada (as escritas antes de o ligar não desaparecem); os dois lados veem a contagem e a mensagem sai do ecrã e do telemóvel na hora, sem reabrir a conversa (#540)
+
 #### Live
 - O host já não pode gostar do próprio live: botão de coração escondido + `heart()` no-op; servidor rejeita `Hearts` quando `userID == live.HostID` com `ErrForbidden`, antes de incrementar `hearts`; teste `TestHeartsRejectsHost` (host rejeitado, viewer conta, só +1); stats só somam hearts novos; copy "Broadcast to the room TikTok-style"→"Broadcast to the room", "Emite para a sala estilo TikTok"→"Emite para a sala"; EN+PT; sem schema (#508)
 
 #### Chamadas
 - ...(#506)
+- A gaveta de adicionar pessoas a uma chamada deixa de ficar por baixo da barra de estado: mede o próprio ecrã e respeita as margens de todas as bordas, incluindo o notch em horizontal e a barra de gestos (#505)
+- A informação do perfil de uma pessoa e o cabeçalho da conversa mostram uma única ação de voz e uma de vídeo, com ícones corretos; as etiquetas nas ações do perfil podem quebrar linha em vez de truncar (#502)
 
 #### Grupos
 - Na info de um contacto, "Criar grupo com…" abre a criação de grupo com essa pessoa já escolhida, e "Adicionar a grupos" mostra os grupos onde és admin e de que ela ainda não faz parte. "Grupos em comum" passa a mostrar só os grupos que partilham (#512)
@@ -270,6 +327,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Conversas
 - A primeira nota de voz já funciona num só gesto: o toque que pede o microfone passa a gravar em modo bloqueado, com enviar e cancelar à mão, em vez de só mostrar o pedido (#301)
+- Uma resposta citada já não encolhe o balão: a citação mantém largura suficiente para se ler, em vez de partir o texto ao meio e cortar a resposta e a hora (#499)
 
 - Recarregar a app no dev client (Fast Refresh ou Reload) já não a faz crashar com `audioRecordSamplesDispatcher is not initialized`: o LiveKit passa a ser iniciado no arranque nativo em Android. Precisa de nova build (#299)
 - Abrir em ecrã inteiro uma foto recebida já não fecha a app, e os vídeos nas stories e nas conversas já não crasham no Android (precisa de nova build) (#471)

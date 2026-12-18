@@ -11,7 +11,9 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.PATCH("/:id", c.Patch)
 	g.POST("/:id/follow", c.PostFollow)
 	g.DELETE("/:id/follow", c.DeleteFollow)
+	g.PUT("/:id/notifications", c.PutNotifications)
 	g.GET("/:id/posts", c.GetPosts)
+	g.POST("/:id/views", c.PostViews)
 
 	// Membership. Readable by anyone who can see the channel; changes are
 	// restricted to owners and admins inside the service.
@@ -38,6 +40,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	p.GET("/:postId/comments", c.GetComments)
 	p.POST("/:postId/comments", c.PostComment)
 	cr := rg.Group("/channel-comments")
+	cr.PATCH("/:commentId", c.PatchComment)
 	cr.POST("/:commentId/react", c.PostCommentReact)
 	cr.DELETE("/:commentId/react", c.DeleteCommentReact)
 }

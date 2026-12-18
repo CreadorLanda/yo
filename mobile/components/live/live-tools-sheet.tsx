@@ -16,6 +16,8 @@ import {
   liveStats,
   removeFromStage,
   setLiveComments,
+  setSeatPolicy,
+  type SeatPolicy,
   setLiveModerator,
   unbanFromLive,
   type LiveMember,
@@ -41,6 +43,7 @@ export function LiveToolsSheet({
   isHost,
   members,
   commentsEnabled,
+  seatPolicy,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -49,6 +52,7 @@ export function LiveToolsSheet({
   isHost: boolean;
   members: LiveMember[];
   commentsEnabled: boolean;
+  seatPolicy?: SeatPolicy;
 }) {
   const requests = members.filter((m) => m.stage === 'requested');
   const [tab, setTab] = useState<Tab>(requests.length ? 'stage' : 'people');
@@ -201,6 +205,20 @@ export function LiveToolsSheet({
                   onValueChange={(on) => act(setLiveComments(liveId, on))}
                   trackColor={{ true: LIVE_RED, false: 'rgba(255,255,255,0.2)' }}
                 />
+              </View>
+              <View style={[styles.setting, { flexDirection: 'column', alignItems: 'stretch' }]}>
+                <Text style={styles.settingLabel}>{t('live.seats_title')}</Text>
+                <Text style={styles.hint}>{t(`live.seats_${seatPolicy ?? 'request'}_hint`)}</Text>
+                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                  {(['request', 'free', 'invite'] as const).map((p) => (
+                    <Pill
+                      key={p}
+                      label={t(`live.seats_${p}`)}
+                      strong={(seatPolicy ?? 'request') === p}
+                      onPress={() => act(setSeatPolicy(liveId, p))}
+                    />
+                  ))}
+                </View>
               </View>
               <Pressable style={styles.setting} onPress={() => setInviting(true)}>
                 <Ionicons name="person-add" size={20} color="#FFF" />

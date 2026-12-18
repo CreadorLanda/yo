@@ -37,6 +37,8 @@ type channelRow struct {
 	Members           int
 	Following         bool
 	Role              string
+	// Only read by Get: whether the viewer's follow notifies them (#547).
+	Notify *bool
 }
 
 func (r *Repository) Create(
@@ -112,7 +114,8 @@ func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (channelRow,
 		       c.join_mode, c.verified, c.created_at,
 		       (SELECT COUNT(*) FROM channel_members m WHERE m.channel_id = c.id),
 		       EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2),
-		       COALESCE((SELECT m.role FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2), 'none')
+		       COALESCE((SELECT m.role FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2), 'none'),
+		       (SELECT m.notify FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2)
 		FROM channels c WHERE c.id = $1
 	`
 	var c channelRow
@@ -120,7 +123,7 @@ func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (channelRow,
 		&c.ID, &c.OwnerID, &c.Name, &c.Handle, &c.Description, &c.Category,
 		&c.AvatarURL, &c.CoverURL, &c.Visibility, &c.WhoCanPost,
 		&c.CommentsEnabled, &c.AllowAnonComments, &c.ReactionsEnabled,
-		&c.JoinMode, &c.Verified, &c.CreatedAt, &c.Members, &c.Following, &c.Role,
+		&c.JoinMode, &c.Verified, &c.CreatedAt, &c.Members, &c.Following, &c.Role, &c.Notify,
 	)
 	return c, err
 }
@@ -223,7 +226,8 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 		limit = 30
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload
+		SELECT p.id, p.channel_id, p.author_id, p.text, p.post_type, p.media_url, p.views, p.created_at, p.game_payload,
+		       (SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = p.id)
 		FROM channel_posts p
 		WHERE p.channel_id = $1
 		ORDER BY p.created_at DESC, p.id DESC
@@ -239,7 +243,7 @@ func (r *Repository) ListPosts(ctx context.Context, channelID, viewer uuid.UUID,
 		var media *string
 		var ptype string
 		var payload []byte
-		if err := rows.Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload); err != nil {
+		if err := rows.Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &p.CommentCount); err != nil {
 			return nil, err
 		}
 		p.PostType = PostType(ptype)
@@ -264,9 +268,10 @@ func (r *Repository) GetPost(ctx context.Context, postID uuid.UUID) (Post, error
 	var ptype string
 	var payload []byte
 	err := r.db.QueryRow(ctx, `
-		SELECT id, channel_id, author_id, text, post_type, media_url, views, created_at, game_payload
+		SELECT id, channel_id, author_id, text, post_type, media_url, views, created_at, game_payload,
+		       (SELECT COUNT(*) FROM channel_comments c WHERE c.post_id = channel_posts.id)
 		FROM channel_posts WHERE id = $1
-	`, postID).Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload)
+	`, postID).Scan(&p.ID, &p.ChannelID, &p.AuthorID, &p.Text, &ptype, &media, &p.Views, &p.CreatedAt, &payload, &p.CommentCount)
 	if err != nil {
 		return p, err
 	}
@@ -285,9 +290,48 @@ func payloadOrNil(payload json.RawMessage) any {
 	return payload
 }
 
-func (r *Repository) IncViews(ctx context.Context, postID uuid.UUID) error {
-	_, err := r.db.Exec(ctx, `UPDATE channel_posts SET views = views + 1 WHERE id = $1`, postID)
-	return err
+// MarkViewed records that user saw each post of channelID in postIDs, once
+// per person (#553). Only posts seen for the first time move their counter;
+// the new counts of those come back, and nothing else does — ids from
+// another channel or already seen are skipped silently.
+func (r *Repository) MarkViewed(ctx context.Context, channelID, userID uuid.UUID, postIDs []uuid.UUID) ([]PostViews, error) {
+	// As text: pgx has no encode plan for []uuid.UUID.
+	ids := make([]string, len(postIDs))
+	for i, id := range postIDs {
+		ids[i] = id.String()
+	}
+	rows, err := r.db.Query(ctx, `
+		WITH fresh AS (
+			INSERT INTO channel_post_views (post_id, user_id)
+			SELECT p.id, $2 FROM channel_posts p
+			WHERE p.channel_id = $1 AND p.id = ANY($3::uuid[])
+			ON CONFLICT DO NOTHING
+			RETURNING post_id
+		)
+		UPDATE channel_posts p SET views = p.views + 1
+		FROM fresh WHERE p.id = fresh.post_id
+		RETURNING p.id, p.views
+	`, channelID, userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []PostViews
+	for rows.Next() {
+		var v PostViews
+		if err := rows.Scan(&v.PostID, &v.Views); err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
+// CommentCount is how many comments, replies included, a post has.
+func (r *Repository) CommentCount(ctx context.Context, postID uuid.UUID) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM channel_comments WHERE post_id = $1`, postID).Scan(&n)
+	return n, err
 }
 
 func (r *Repository) SetReaction(ctx context.Context, postID, userID uuid.UUID, emoji string) error {
@@ -392,9 +436,27 @@ func (r *Repository) GetComment(ctx context.Context, id uuid.UUID) (uuid.UUID, *
 	return postID, parentID, err
 }
 
+// CommentAuthor is a comment's post and author; the author is nil for an
+// anonymous comment, which keeps no record of who wrote it.
+func (r *Repository) CommentAuthor(ctx context.Context, id uuid.UUID) (uuid.UUID, *uuid.UUID, error) {
+	var postID uuid.UUID
+	var author *uuid.UUID
+	err := r.db.QueryRow(ctx, `SELECT post_id, author_id FROM channel_comments WHERE id = $1`, id).Scan(&postID, &author)
+	return postID, author, err
+}
+
+// EditComment replaces a comment's text and stamps when (#555).
+func (r *Repository) EditComment(ctx context.Context, id uuid.UUID, text string) (time.Time, error) {
+	var at time.Time
+	err := r.db.QueryRow(ctx,
+		`UPDATE channel_comments SET text = $2, edited_at = NOW() WHERE id = $1 RETURNING edited_at`,
+		id, text).Scan(&at)
+	return at.UTC(), err
+}
+
 func (r *Repository) ListComments(ctx context.Context, postID, viewer uuid.UUID) ([]Comment, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT c.id, c.post_id, c.parent_id, c.author_id, c.text, c.anonymous, c.created_at,
+		SELECT c.id, c.post_id, c.parent_id, c.author_id, c.text, c.anonymous, c.created_at, c.edited_at,
 		       COALESCE(u.display_name, ''), COALESCE(u.username, '')
 		FROM channel_comments c
 		LEFT JOIN users u ON u.id = c.author_id
@@ -410,7 +472,7 @@ func (r *Repository) ListComments(ctx context.Context, postID, viewer uuid.UUID)
 	for rows.Next() {
 		var c Comment
 		var name, username string
-		if err := rows.Scan(&c.ID, &c.PostID, &c.ParentID, &c.AuthorID, &c.Text, &c.Anonymous, &c.CreatedAt, &name, &username); err != nil {
+		if err := rows.Scan(&c.ID, &c.PostID, &c.ParentID, &c.AuthorID, &c.Text, &c.Anonymous, &c.CreatedAt, &c.EditedAt, &name, &username); err != nil {
 			return nil, err
 		}
 		if !c.Anonymous {
@@ -522,4 +584,58 @@ func (r *Repository) DeletePost(ctx context.Context, postID uuid.UUID) error {
 		return pgx.ErrNoRows
 	}
 	return nil
+}
+
+// SetNotify turns a follower's notifications for the channel on or off (#547).
+func (r *Repository) SetNotify(ctx context.Context, channelID, userID uuid.UUID, on bool) (bool, error) {
+	tag, err := r.db.Exec(ctx,
+		`UPDATE channel_members SET notify = $3 WHERE channel_id = $1 AND user_id = $2`, channelID, userID, on)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// NotifiedFollowers is everyone the channel's posts and lives should reach.
+func (r *Repository) NotifiedFollowers(ctx context.Context, channelID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx,
+		`SELECT user_id FROM channel_members WHERE channel_id = $1 AND notify`, channelID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// MentionTargets is who a comment on the channel can name: anyone, on a
+// public channel; its members, on a private one.
+func (r *Repository) MentionTargets(ctx context.Context, channelID uuid.UUID, usernames []string) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT u.id FROM users u
+		JOIN channels c ON c.id = $1
+		WHERE lower(u.username) = ANY($2::text[])
+		  AND (c.visibility = 'public'
+		       OR EXISTS (SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = u.id))
+	`, channelID, usernames)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }

@@ -4,8 +4,9 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { AppState, Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   FadeIn,
@@ -26,11 +27,13 @@ import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import {
   STORY_DRAW_COLORS,
   STORY_DRAW_SIZES,
+  blurStrokes,
   undoStroke,
   withDrawing,
   type StoryStroke,
 } from '@/data/story-drawing';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
+import { StoryCrop } from '@/components/camera/story-crop';
 import { StoryMusicEditor } from '@/components/camera/story-music-editor';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
@@ -45,13 +48,16 @@ import {
   storyTextStyle,
   type StoryTextBg,
 } from '@/components/story/story-text';
-import { Text, TextInput } from '@/components/ui/text';
+import { Text, TextInput, type ThemedTextInputProps } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
-import type { FilterId } from '@/data/photo-filters';
+import { filterById, type FilterId } from '@/data/photo-filters';
+import { bakeBlur } from '@/data/bake-blur';
+import { BLUR_WIDTH_FACTOR } from '@/data/blur-geometry';
+import { BlurPreview } from '@/components/story/blur-preview';
 import { useProfile } from '@/data/profile-store';
 import {
   buildMentionCaption,
@@ -148,7 +154,10 @@ export function StoryComposer({
   // A text story may carry a picture behind the words; it is still a text
   // story, so it never gets the photo tools (filter, caption tap zone).
   const [textBackgroundUri, setTextBackgroundUri] = useState<string | null>(null);
-  const mediaUri = item?.uri ?? textBackgroundUri;
+  // A photo cut or turned in the crop tool; the capture itself is kept for Reset.
+  const [croppedUri, setCroppedUri] = useState<string | null>(null);
+  const [cropOpen, setCropOpen] = useState(false);
+  const mediaUri = (item?.kind === 'image' ? croppedUri : null) ?? item?.uri ?? textBackgroundUri;
   const isVideo = item?.kind === 'video';
   const isAudio = item?.kind === 'audio';
   const audioSec = Math.round((item?.durationMs ?? 0) / 1000);
@@ -163,6 +172,10 @@ export function StoryComposer({
   const [strokes, setStrokes] = useState<StoryStroke[]>([]);
   const [drawColor, setDrawColor] = useState<string>(STORY_DRAW_COLORS[2]);
   const [drawSize, setDrawSize] = useState<number>(STORY_DRAW_SIZES[1]);
+  // The blur brush (#559): photos only, the bake is a still-image pass.
+  const [drawBlur, setDrawBlur] = useState(false);
+  // The box the photo is shown `cover` in, which the bake maps strokes through.
+  const [stage, setStage] = useState({ width: 0, height: 0 });
   const [textPosition, setTextPosition] = useState<StoryPosition>({ x: 0.5, y: 0.5 });
   const [textScale, setTextScale] = useState(1);
   const [textRotation, setTextRotation] = useState(0);
@@ -219,6 +232,10 @@ export function StoryComposer({
     setActiveTool((cur) => (cur === 'music' ? null : 'music'));
   };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
+  // While the caption is being typed the move/pinch/rotate gesture stands
+  // down: its long-press pan would take the hold iOS uses to place the cursor
+  // and select (#543). With the keyboard down the text moves as before.
+  const [captionEditing, setCaptionEditing] = useState(false);
   const [toolsExpanded, setToolsExpanded] = useState(false);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
@@ -293,6 +310,8 @@ export function StoryComposer({
   const publishLock = useRef(false);
   // A filter never survives onto a video: the bake is a still-image pass.
   const [filter, setFilter] = useState<FilterId>(isVideo || isAudio ? 'none' : initialFilter);
+  // Blur needs a photo under it to blur (#559).
+  const canBlur = !!mediaUri && !isVideo && !isAudio && !textOnly;
 
   const chooseTextBackground = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
@@ -377,8 +396,20 @@ export function StoryComposer({
     // The filter is written into the file here, once, on the way out. Video
     // is left alone: a colour matrix over a moving picture is per-frame work
     // this does not do yet, and the strip is hidden for it.
-    const outUri =
+    const filtered =
       mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
+    // The blur goes into the file after the filter, so the colours under it
+    // match the rest. If it can't be written, nothing is published: the
+    // person believes that part is hidden (#559).
+    let outUri = filtered;
+    if (filtered && !isVideo && !isAudio && blurStrokes(strokes).length > 0) {
+      try {
+        outUri = await bakeBlur(filtered, strokes, { width: W, height: H }, stage);
+      } catch {
+        appAlert(t('chats.action_failed_title'), t('stories.draw_blur_failed'));
+        return null;
+      }
+    }
 
     const bodyCaption = withDrawing(
       withTextTransform(
@@ -461,6 +492,7 @@ export function StoryComposer({
   const solidBg = isAudio || hasPoll || hasQuestion || (textOnly && !mediaUri);
   return (
     <View
+      onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
       style={[
         styles.root,
         solidBg && {
@@ -474,11 +506,17 @@ export function StoryComposer({
           the file will contain. An <Image> with a tint over it would look the
           same here and lose the colour on save. */}
       {!solidBg && mediaUri ? (
-        isVideo || filter === 'none' ? (
+        isVideo ? (
+          // An <Image> cannot draw a video file: on iOS the editor was black.
+          <EditorVideo uri={mediaUri} playing={step === 'edit'} muted={!!music} />
+        ) : filter === 'none' ? (
           <Image source={{ uri: mediaUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
         ) : (
           <FilteredPhoto uri={mediaUri} filter={filter} style={StyleSheet.absoluteFill} />
         )
+      ) : null}
+      {!solidBg && mediaUri && !isVideo && blurStrokes(strokes).length > 0 ? (
+        <BlurPreview uri={mediaUri} strokes={strokes} stage={stage} matrix={filterById(filter).matrix} />
       ) : null}
       {!solidBg && mediaUri ? <View style={styles.editScrim} /> : null}
       {!solidBg && textOnly && mediaUri ? <View style={styles.textImageScrim} /> : null}
@@ -507,6 +545,7 @@ export function StoryComposer({
         {(textOnly || activeTool === 'text' || isAudio) && !hasPoll && !hasQuestion ? (
           <>
             <StoryOverlayGesture
+              enabled={!captionEditing}
               position={textPosition}
               transform={{ scale: textScale, rotation: textRotation }}
               onPositionChange={setTextPosition}
@@ -514,6 +553,8 @@ export function StoryComposer({
             ><TextInput
               value={caption}
               onChangeText={setCaption}
+              onFocus={() => setCaptionEditing(true)}
+              onBlur={() => setCaptionEditing(false)}
               placeholder={t('stories.caption_placeholder')}
               placeholderTextColor="rgba(255,255,255,0.45)"
               multiline
@@ -560,8 +601,9 @@ export function StoryComposer({
           only takes touches while the Draw tool is open. */}
       <DrawingCanvas
         strokes={strokes}
-        color={drawColor}
-        width={drawSize}
+        color={canBlur && drawBlur ? '#FFFFFF' : drawColor}
+        width={canBlur && drawBlur ? drawSize * BLUR_WIDTH_FACTOR : drawSize}
+        blur={canBlur && drawBlur}
         enabled={activeTool === 'draw'}
         onChange={setStrokes}
       />
@@ -604,6 +646,17 @@ export function StoryComposer({
               style={[styles.textBgToggle, strokes.length === 0 && { opacity: 0.35 }]}>
               <Ionicons name="arrow-undo" size={16} color={CameraColors.onStage} />
             </Pressable>
+            {canBlur ? (
+              <Pressable
+                onPress={() => setDrawBlur((b) => !b)}
+                hitSlop={6}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: drawBlur }}
+                accessibilityLabel={t('stories.draw_blur')}
+                style={[styles.textBgToggle, drawBlur && styles.colorDotActive]}>
+                <Ionicons name="water" size={16} color={CameraColors.onStage} />
+              </Pressable>
+            ) : null}
             {STORY_DRAW_SIZES.map((w) => (
               <Pressable
                 key={w}
@@ -626,7 +679,11 @@ export function StoryComposer({
             {STORY_DRAW_COLORS.map((c) => (
               <Pressable
                 key={c}
-                onPress={() => setDrawColor(c)}
+                onPress={() => {
+                  setDrawColor(c);
+                  // Picking a colour means drawing in it again.
+                  setDrawBlur(false);
+                }}
                 hitSlop={6}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: drawColor === c }}
@@ -663,49 +720,63 @@ export function StoryComposer({
             <Text style={styles.toolsToggleLabel}>{t('stories.tools')}</Text>
             <Ionicons name={toolsExpanded ? 'chevron-up' : 'chevron-down'} size={16} color="#FFF" />
           </Pressable>
-          {toolsExpanded ? <>
-            <SideTool
-              icon="text"
-              label="Aa"
-              active={activeTool === 'text'}
-              onPress={() => {
-                setTextPanel(null);
-                setActiveTool((cur) => (cur === 'text' ? null : 'text'));
-              }}
-            />
-            <SideTool
-              icon="happy-outline"
-              label={t('stories.stickers')}
-              active={activeTool === 'sticker'}
-              onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
-            />
-            <SideTool
-              icon="brush-outline"
-              label={t('stories.draw')}
-              active={activeTool === 'draw'}
-              onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
-            />
-            {/* A voice story has a sound of its own. */}
-            {!isAudio ? (
+          {toolsExpanded ? (
+            <>
               <SideTool
-                icon={music ? 'musical-notes' : 'musical-notes-outline'}
-                label={t('stories.music')}
-                active={activeTool === 'music' || !!music}
-                onPress={openMusic}
+                icon="text"
+                label="Aa"
+                active={activeTool === 'text'}
+                onPress={() => {
+                  setTextPanel(null);
+                  setActiveTool((cur) => (cur === 'text' ? null : 'text'));
+                }}
               />
-            ) : null}
-            {/* Photos only. A colour matrix over a moving picture is per-frame
-                work this does not do yet, and offering the tool on a video would
-                promise a filter that never reaches the file. */}
-            {!isVideo && !isAudio && !textOnly && mediaUri ? (
               <SideTool
-                icon="color-filter-outline"
-                label={t('filters.title')}
-                active={activeTool === 'filter'}
-                onPress={() => setActiveTool((cur) => (cur === 'filter' ? null : 'filter'))}
+                icon="happy-outline"
+                label={t('stories.stickers')}
+                active={activeTool === 'sticker'}
+                onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
               />
-            ) : null}
-          </> : null}
+              <SideTool
+                icon="brush-outline"
+                label={t('stories.draw')}
+                active={activeTool === 'draw'}
+                onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
+              />
+              {/* A voice story has a sound of its own. */}
+              {!isAudio ? (
+                <SideTool
+                  icon={music ? 'musical-notes' : 'musical-notes-outline'}
+                  label={t('stories.music')}
+                  active={activeTool === 'music' || !!music}
+                  onPress={openMusic}
+                />
+              ) : null}
+              {item?.kind === 'image' ? (
+                <SideTool
+                  icon="crop-outline"
+                  label={t('stories.crop')}
+                  active={cropOpen || !!croppedUri}
+                  onPress={() => {
+                    setActiveTool(null);
+                    setCropOpen(true);
+                  }}
+                />
+              ) : null}
+              {/* Photos only. A colour matrix over a moving picture is per-frame
+                  work this does not do yet, and offering the tool on a video would
+                  promise a filter that never reaches the file. */}
+              {!isVideo && !isAudio && !textOnly && mediaUri ? (
+                <SideTool
+                  icon="color-filter-outline"
+                  label={t('filters.title')}
+                  active={activeTool === 'filter'}
+                  onPress={() => setActiveTool((cur) => (cur === 'filter' ? null : 'filter'))}
+                />
+              ) : null}
+        
+            </>
+          ) : null}
         </View>
 
         {activeTool === 'filter' && mediaUri ? (
@@ -847,6 +918,18 @@ export function StoryComposer({
         </Animated.View>
       ) : null}
 
+      {cropOpen && item?.kind === 'image' && mediaUri ? (
+        <StoryCrop
+          uri={mediaUri}
+          original={item.uri}
+          onCancel={() => setCropOpen(false)}
+          onDone={(next) => {
+            if (next) setCroppedUri(next === item.uri ? null : next);
+            setCropOpen(false);
+          }}
+        />
+      ) : null}
+
       {step === 'share' ? (
         <StoryShareStep
           options={share}
@@ -855,6 +938,7 @@ export function StoryComposer({
           onShare={publish}
           onSaveDraft={saveForLater}
           previewUri={mediaUri}
+          previewKind={isVideo ? 'video' : 'image'}
           previewAccent={isAudio ? '#12141A' : accent}
         />
       ) : null}
@@ -863,6 +947,44 @@ export function StoryComposer({
 }
 
 // ── Subcomponents ───────────────────────────────────────────────────────────
+
+/**
+ * The clip being made into a story, looping behind the tools so the person
+ * sees what they picked. It has its own sound unless a song was put on it:
+ * then the song is what the story sounds like, as in the viewer. Quiet on the
+ * share step and while the app is behind something else.
+ */
+function EditorVideo({ uri, playing, muted }: { uri: string; playing: boolean; muted: boolean }) {
+  const player = useVideoPlayer(uri, (p) => {
+    p.loop = true;
+  });
+  const [foreground, setForeground] = useState(AppState.currentState === 'active');
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'));
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    player.muted = muted;
+  }, [muted, player]);
+
+  useEffect(() => {
+    if (playing && foreground) player.play();
+    else player.pause();
+  }, [playing, foreground, player]);
+
+  return (
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFill}
+      contentFit="cover"
+      nativeControls={false}
+      allowsFullscreen={false}
+      allowsPictureInPicture={false}
+      pointerEvents="none"
+    />
+  );
+}
 
 function StickerChip({
   label,
@@ -934,7 +1056,7 @@ function DraftStickerView({
           {remove}
           <DragHint />
           <Text style={[styles.stickerEyebrow, { color: colors.textSecondary }]}>{t('stories.poll_mode')}</Text>
-          <TextInput
+          <StickerTextInput
             value={sticker.question}
             onChangeText={(question) => set({ question })}
             placeholder={t('stories.poll_placeholder')}
@@ -979,7 +1101,7 @@ function DraftStickerView({
           {remove}
           <DragHint />
           <Text style={[styles.stickerEyebrow, { color: colors.textSecondary }]}>{t('stories.question_mode')}</Text>
-          <TextInput
+          <StickerTextInput
             value={sticker.question}
             onChangeText={(question) => set({ question })}
             placeholder={t('stories.question_placeholder')}
@@ -1004,7 +1126,7 @@ function DraftStickerView({
             {remove}
             <DragHint />
             <Text style={[styles.mentionPrefix, { color: colors.primary }]}>@</Text>
-            <TextInput
+            <StickerTextInput
               value={sticker.username}
               onChangeText={(username) => set({ username })}
               placeholder={t('stories.mention_handle')}
@@ -1041,7 +1163,7 @@ function PollOption({
   const { colors } = useTheme();
   return (
     <View style={[styles.pollOption, { backgroundColor: colors.surfaceMuted }]}>
-      <TextInput
+      <StickerTextInput
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
@@ -1068,6 +1190,20 @@ function DragHint() {
  * screen, so the viewer places it the same way on a phone of another size —
  * see clampStoryPosition in data/story-composition.
  */
+/** Lets a sticker's text field stand its sticker's gestures down while typed in. */
+const StickerFieldEditing = createContext<(editing: boolean) => void>(() => {});
+
+function StickerTextInput({ onFocus, onBlur, ...rest }: ThemedTextInputProps) {
+  const setEditing = useContext(StickerFieldEditing);
+  return (
+    <TextInput
+      {...rest}
+      onFocus={(e) => { setEditing(true); onFocus?.(e); }}
+      onBlur={(e) => { setEditing(false); onBlur?.(e); }}
+    />
+  );
+}
+
 function DraggableStoryElement({
   position,
   scale,
@@ -1147,7 +1283,10 @@ function DraggableStoryElement({
     const fitted = fit(x.value, y.value, scaleValue.value, startRotation.value + e.rotation);
     rotationValue.value = storyRotationToRadians(fitted.transform.rotation); scaleValue.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY;
   }).onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scaleValue.value, rotation: gestureRotationToDegrees(rotationValue.value) }); });
-  const gestures = Gesture.Simultaneous(drag, pinch, twist);
+  // A field inside (poll, question, @mention) is being typed in: the drag
+  // would take the finger that places the cursor or selects (#543).
+  const [fieldEditing, setFieldEditing] = useState(false);
+  const gestures = Gesture.Simultaneous(drag.enabled(!fieldEditing), pinch.enabled(!fieldEditing), twist.enabled(!fieldEditing));
 
   const animatedPosition = useAnimatedStyle(() => ({
     transform: [
@@ -1162,7 +1301,7 @@ function DraggableStoryElement({
         style={[styles.draggableOverlay, animatedPosition]}
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       >
-        {children}
+        <StickerFieldEditing.Provider value={setFieldEditing}>{children}</StickerFieldEditing.Provider>
       </Animated.View>
     </GestureDetector>
   );
@@ -1170,8 +1309,10 @@ function DraggableStoryElement({
 
 /** Caption and emoji text can be moved with a long press and transformed with two fingers. */
 function StoryOverlayGesture({
-  position, transform, onPositionChange, onTransformChange, children,
+  position, transform, onPositionChange, onTransformChange, children, enabled = true,
 }: {
+  /** Off while a field inside is being edited, so it keeps its own touches. */
+  enabled?: boolean;
   position: StoryPosition;
   transform: { scale: number; rotation: number };
   onPositionChange: (position: StoryPosition) => void;
@@ -1210,7 +1351,7 @@ function StoryOverlayGesture({
     .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
   const twist = Gesture.Rotation().onBegin(() => { startRotation.value = rotation.value; }).onUpdate((e) => { const fitted = fit(x.value, y.value, scale.value, startRotation.value + e.rotation); rotation.value = storyRotationToRadians(fitted.transform.rotation); scale.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY; })
     .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
-  const gesture = Gesture.Simultaneous(pan, pinch, twist);
+  const gesture = Gesture.Simultaneous(pan.enabled(enabled), pinch.enabled(enabled), twist.enabled(enabled));
   const style = useAnimatedStyle(() => ({ transform: [
     { translateX: x.value - W / 2 }, { translateY: y.value - H / 2 },
     { rotate: `${rotation.value}rad` }, { scale: scale.value },

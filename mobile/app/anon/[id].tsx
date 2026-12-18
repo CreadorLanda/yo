@@ -47,7 +47,7 @@ import {
   type AnonMessage,
   type AnonParticipant,
 } from '@/data/api/anon';
-import { connectRealtime } from '@/data/api/messages';
+import { keepRealtime } from '@/data/realtime-socket';
 import { anonInviteLink } from '@/data/anon-link';
 import {
   ANON_TTL_OPTIONS,
@@ -120,35 +120,20 @@ export default function AnonConversationScreen() {
   // Live updates on this conversation only.
   useEffect(() => {
     if (!id) return;
-    let closed = false;
-    let sock: WebSocket | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-    const connect = () => {
-      connectRealtime(
-        (ev) => {
-          if (!ev?.type?.startsWith('anon.') || ev.chat_id !== id) return;
-          if (ev.type === 'anon.message') void loadMessages();
-          else if (ev.type === 'anon.removed') router.back();
-          else void loadConv();
-        },
-        () => {
-          if (!closed) retry = setTimeout(connect, 2500);
-        },
-      )
-        .then((s) => {
-          if (closed) s?.close();
-          else sock = s;
-        })
-        .catch(() => {
-          if (!closed) retry = setTimeout(connect, 2500);
-        });
-    };
-    connect();
-    return () => {
-      closed = true;
-      if (retry) clearTimeout(retry);
-      sock?.close();
-    };
+    // Kept alive across drops and the background; a reconnect reloads what
+    // may have arrived while it was down (#544).
+    return keepRealtime(
+      (ev) => {
+        if (!ev?.type?.startsWith('anon.') || ev.chat_id !== id) return;
+        if (ev.type === 'anon.message') void loadMessages();
+        else if (ev.type === 'anon.removed') router.back();
+        else void loadConv();
+      },
+      () => {
+        void loadConv();
+        void loadMessages();
+      },
+    );
   }, [id, loadConv, loadMessages]);
 
   // A message left on screen goes when it expires, and so does its file.

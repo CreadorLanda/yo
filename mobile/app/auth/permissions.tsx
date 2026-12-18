@@ -85,8 +85,8 @@ export default function PermissionsScreen() {
       <StatusBar style="dark" />
 
       <StepHeader
-        step={5}
-        total={5}
+        step={6}
+        total={6}
         title={t('auth.permissions.title')}
         subtitle={t('auth.permissions.subtitle')}
       />

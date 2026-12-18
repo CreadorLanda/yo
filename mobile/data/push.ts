@@ -21,6 +21,9 @@ import {
   unregisterPushDevice,
   type NotifPlatform,
 } from '@/data/api/notifications';
+import { activityRoute, type ActivityTarget } from '@/data/activity-route';
+import { markServerActivityRead } from '@/data/activity-store';
+import { handleSecurityNoticeEvent } from '@/data/security-notice';
 
 /**
  * Foreground presentation — show banner/sound when the app is open.
@@ -200,6 +203,20 @@ export function listenForNotificationReplies(): () => void {
     const data = response.notification.request.content.data as
       | { chat_id?: string; message_id?: string; type?: string; mode?: string }
       | undefined;
+    // An activity entry (#547): a reply, a mention, a channel's news. Open
+    // where it happened, and it is read.
+    if (data?.type === 'activity') {
+      const target = data as unknown as ActivityTarget & { activity_id?: string };
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        const id = Number(target.activity_id);
+        if (Number.isFinite(id) && id > 0) markServerActivityRead(id);
+        const route = activityRoute(target);
+        router.push((route ?? '/activity') as never);
+      })();
+      return;
+    }
+
     // Someone mentioned you on a story (#431): open it. The server only sends
     // this to people the story is shown to.
     const storyId = (data as { story_id?: string } | undefined)?.story_id;
@@ -337,6 +354,8 @@ export function listenForForegroundMessages(): () => void {
   const sub = Notifications.addNotificationReceivedListener((n) => {
     const payload = n.request.content.data as MessagePushData | undefined;
     if (payload?.type === 'message.new') void presentMessageNotification(payload);
+    // A new sign-in elsewhere (#585 §2) arrives as security push data.
+    else if (payload && handleSecurityNoticeEvent(payload.type, payload)) return;
   });
   return () => sub.remove();
 }

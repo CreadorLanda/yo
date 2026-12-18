@@ -13,13 +13,16 @@ import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
  * blank, but the badge is gone: nothing here is tappable, because a story
  * plays on its own.
  *
- * Muted by default, like every other feed: sound that starts without being
- * asked for is the fastest way to make someone close an app.
+ * Plays with its sound unless `muted`. It used to be forced silent with no
+ * way to turn the sound on, so on iOS a video story never made a sound.
+ * expo-video moves the iOS audio session to playback while it outputs sound,
+ * so the ring/silent switch does not mute it.
  */
 export function StoryVideo({
   url,
   active,
   paused,
+  muted = false,
   style,
   onReady,
 }: {
@@ -28,6 +31,8 @@ export function StoryVideo({
   active: boolean;
   /** Held by a long press or an open sheet. */
   paused: boolean;
+  /** The viewer's mute, or a song on the story that stands in for the clip's sound. */
+  muted?: boolean;
   style?: StyleProp<ViewStyle>;
   /** Fired once the file is local and playback can start. */
   onReady?: () => void;
@@ -44,8 +49,12 @@ export function StoryVideo({
 
   const player = useVideoPlayer(localUri, (p) => {
     p.loop = true;
-    p.muted = true;
+    p.muted = muted;
   });
+
+  useEffect(() => {
+    player.muted = muted;
+  }, [muted, player]);
 
   useEffect(() => {
     if (!localUri) return;
