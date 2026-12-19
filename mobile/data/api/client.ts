@@ -36,6 +36,8 @@ type RequestOpts = Omit<RequestInit, 'body'> & {
   json?: unknown;
   /** Multipart body. Fetch supplies the boundary; callers must not set it. */
   form?: FormData;
+  /** Raw bytes, for a block of a resumable upload. */
+  body?: BodyInit;
   /** Defaults to true; set false for /auth/* endpoints. */
   auth?: boolean;
 };

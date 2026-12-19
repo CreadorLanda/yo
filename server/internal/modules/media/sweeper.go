@@ -23,7 +23,12 @@ type Sweeper struct {
 	every   time.Duration
 	batch   int
 	cancel  context.CancelFunc
+	// extra runs on every pass, for housekeeping that is not about due blobs.
+	extra func(context.Context)
 }
+
+// OnSweep adds housekeeping to every pass (unfinished uploads, #535).
+func (s *Sweeper) OnSweep(fn func(context.Context)) { s.extra = fn }
 
 // DefaultMediaTTL is how long a blob may sit on the server untouched.
 const DefaultMediaTTL = 30 * 24 * time.Hour
@@ -62,6 +67,9 @@ func (s *Sweeper) Stop() {
 }
 
 func (s *Sweeper) sweep(ctx context.Context) {
+	if s.extra != nil {
+		s.extra(ctx)
+	}
 	due, err := s.repo.DuePurge(ctx, s.batch)
 	if err != nil {
 		log.Error().Err(err).Msg("media sweep: list due")

@@ -246,6 +246,8 @@ func New(cfg config.Config) (*Server, error) {
 	// The server is a relay for media, not a store: bytes are swept once
 	// every recipient has them, or when the deadline passes.
 	mediaSweeper := media.NewSweeper(mediaRepo, cfg.Media.Dir, cfg.Media.SweepEvery)
+	// Uploads started and never finished are cleared with the rest (#535).
+	mediaSweeper.OnSweep(func(ctx context.Context) { mediaSvc.PurgeExpiredUploads(ctx) })
 
 	// Group chats (roles + history settings on chats type=group).
 	groupsCtl := groups.NewController(groupsSvc)

@@ -95,6 +95,21 @@ export async function uploadMedia(opts: UploadOpts): Promise<MediaObject> {
   const name = opts.name ?? guessName(opts.uri, opts.mimeType);
   const type = opts.mimeType ?? guessMime(name);
 
+  // A large file goes in blocks that continue after a break (#535). A small
+  // one, a `content://` one, or a server without the endpoint takes the
+  // single request below.
+  // Loaded on use: the native file module is only needed for a large file.
+  if (opts.uri.startsWith('file://')) {
+    let blocks: typeof import('../resumable-upload') | null = null;
+    try {
+      blocks = await import('../resumable-upload');
+    } catch {
+      blocks = null;
+    }
+    const done = blocks ? await blocks.uploadIfLarge({ ...opts, name, type }) : null;
+    if (done) return done;
+  }
+
   const form = new FormData();
   form.append('file', {
     uri: opts.uri,

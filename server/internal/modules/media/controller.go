@@ -77,6 +77,104 @@ func (c *Controller) PostUpload(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, obj)
 }
 
+// StartUploadRequest opens a resumable upload.
+type StartUploadRequest struct {
+	Filename    string `json:"filename" binding:"required"`
+	ContentType string `json:"content_type"`
+	SizeBytes   int64  `json:"size_bytes" binding:"required"`
+	Width       *int   `json:"width"`
+	Height      *int   `json:"height"`
+	DurationMs  *int   `json:"duration_ms"`
+}
+
+// PostUploadStart — POST /media/uploads
+func (c *Controller) PostUploadStart(ctx *gin.Context) {
+	var req StartUploadRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	s, err := c.svc.StartUpload(ctx.Request.Context(), middleware.UserIDFrom(ctx),
+		req.Filename, req.ContentType, req.SizeBytes, req.Width, req.Height, req.DurationMs)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, s)
+}
+
+// GetUploadStatus — GET /media/uploads/:id: how far it got, to continue from.
+func (c *Controller) GetUploadStatus(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	s, err := c.svc.UploadStatus(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, s)
+}
+
+// PutUploadChunk — PUT /media/uploads/:id?offset=N, the block as the raw body.
+func (c *Controller) PutUploadChunk(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	offset, err := strconv.ParseInt(ctx.Query("offset"), 10, 64)
+	if err != nil || offset < 0 {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_offset"})
+		return
+	}
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, MaxChunkBytes)
+	s, err := c.svc.AppendUpload(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), offset, ctx.Request.Body)
+	switch {
+	case errors.Is(err, ErrOffsetMismatch):
+		// The body carries where to continue.
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error(), "offset": s.Offset, "size_bytes": s.SizeBytes})
+	case err != nil && s.ID != uuid.Nil:
+		// Cut short in transit: say how much arrived.
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "chunk_interrupted", "offset": s.Offset})
+	case err != nil:
+		writeErr(ctx, err)
+	default:
+		ctx.JSON(http.StatusOK, s)
+	}
+}
+
+// PostUploadComplete — POST /media/uploads/:id/complete
+func (c *Controller) PostUploadComplete(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	obj, err := c.svc.CompleteUpload(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusCreated, obj)
+}
+
+// DeleteUpload — DELETE /media/uploads/:id
+func (c *Controller) DeleteUpload(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	if err := c.svc.CancelUpload(ctx.Request.Context(), id, middleware.UserIDFrom(ctx)); err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
 // GetMeta — GET /media/:id
 func (c *Controller) GetMeta(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))
@@ -154,6 +252,12 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrTooLarge):
 		ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrUploadNotFound):
+		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrIncomplete):
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrTooManyUploads):
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrInvalidFile):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrNotOwner):
