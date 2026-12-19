@@ -170,6 +170,29 @@ export async function ensureLocal(
   return job;
 }
 
+/**
+ * Delete the local copy of one media object and forget it, so it cannot be
+ * played again from the device. Used for view-once audio (#498), whose server
+ * file closes after the view and whose copy here must not outlive it.
+ */
+export function forgetLocal(mediaId: string): void {
+  const known = states.get(mediaId);
+  if (known?.status === 'ready') {
+    try {
+      const file = new File(known.uri);
+      if (file.exists) file.delete();
+    } catch {
+      /* best effort: the state is dropped either way */
+    }
+  }
+  if (states.has(mediaId)) {
+    const next = new Map(states);
+    next.delete(mediaId);
+    states = next;
+    emit();
+  }
+}
+
 /** Media id out of an /api/media/<uuid>/file URL. */
 export function mediaIdFromURL(url: string): string | null {
   return url.match(/media\/([0-9a-f-]{36})\/file/i)?.[1] ?? null;

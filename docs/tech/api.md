@@ -434,6 +434,10 @@ Optional `client_msg_id` (up to 64 characters): the id the device gave the messa
 
 ---
 
+#### View once and limited views
+
+A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. When a recipient has used every view, the message's file (`GET /api/media/:id/file`) closes to them too, two minutes after their last open (time for the app to fetch what it just opened). The sender keeps access, and so does every recipient with views left.
+
 #### GET /chats/:id/messages
 
 Get messages from a chat.

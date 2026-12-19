@@ -104,6 +104,20 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			        AND msg.deleted_at IS NULL
 			        AND (msg.expires_at IS NULL OR msg.expires_at > NOW())
 			        AND (cp.history_from IS NULL OR msg.created_at >= cp.history_from)
+			        -- A limited-view message (view once, #498): once this person
+			        -- has used every view, the file is closed to them. Not at the
+			        -- instant of the last open, because the app opens the message
+			        -- and then fetches the file to play it; the window lets that
+			        -- fetch (and a slow download that began in it) finish.
+			        AND (
+			          msg.view_limit IS NULL
+			          OR NOT EXISTS (
+			            SELECT 1 FROM message_views mv
+			            WHERE mv.message_id = msg.id AND mv.user_id = $2
+			              AND mv.views >= msg.view_limit
+			              AND mv.last_at < NOW() - interval '2 minutes'
+			          )
+			        )
 			    )
 			    OR EXISTS (
 			      SELECT 1 FROM stories s
