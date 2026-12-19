@@ -27,6 +27,7 @@ import { pinReminderStage, type PinReminderStage } from '@/data/pin-pad-policy';
 import { getShownPinReminders, markPinReminderShown } from '@/data/pin-reminder';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
 import { type ChatDTO } from '@/data/api/messages';
+import { answerKeyRequest } from '@/data/crypto';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
@@ -182,6 +183,13 @@ export default function ChatsScreen() {
         // Arrived on this phone, whichever screen is up: the sender's ticks
         // should not wait for this chat to be opened.
         if (evt?.type === 'message.new') ackIncomingEvent(evt, getCurrentUser()?.id);
+        // A member cannot open what we wrote in a group: seal our key to them
+        // now, whichever screen is up (#584).
+        if (evt?.type === 'group.key_requested') {
+          const p = evt.payload as { group_id?: string; requester_id?: string } | undefined;
+          if (p?.group_id && p.requester_id) void answerKeyRequest(p.group_id, p.requester_id);
+          return;
+        }
         if (evt?.type === 'presence') {
           const p = evt.payload as { user_id?: string; online?: boolean; last_seen_at?: string } | undefined;
           if (p?.user_id) applyPresence(p.user_id, !!p.online, p.last_seen_at);

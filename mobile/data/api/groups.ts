@@ -174,6 +174,14 @@ export function publishSenderKeys(
   return api.post<void>(`/api/groups/${id}/sender-keys`, { epoch, entries });
 }
 
+/**
+ * Ask other members to seal their key to us again (#584). A nudge: the server
+ * tells each sender who is asking, and their app answers when it can.
+ */
+export function requestSenderKeys(id: string, senderIds: string[]) {
+  return api.post<{ requested: number }>(`/api/groups/${id}/sender-keys/request`, { sender_ids: senderIds });
+}
+
 export function fetchSenderKeys(id: string) {
   return api.get<{ epoch: number; keys: SenderKeyEntry[] }>(`/api/groups/${id}/sender-keys`);
 }

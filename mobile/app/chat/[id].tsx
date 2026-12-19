@@ -197,6 +197,7 @@ import {
   groupEpoch,
   invalidateGroupEpoch,
   isGroupEnvelope,
+  offerOwnKey,
   syncGroupKeys,
 } from '@/data/crypto';
 import { MemberSheet } from '@/components/mentions/member-sheet';
@@ -1362,12 +1363,23 @@ useEffect(() => {
 
   useEffect(() => {
     if (!isGroup || !id) return;
-    refreshGroup(id).catch(() => {});
     // Pull the sender keys other members sealed for us, and the current
     // epoch, before anything needs them. The decrypt path can fetch on
     // demand, but doing it here means the first message of a session opens
     // immediately instead of after a round trip.
     syncGroupKeys(id).catch(() => {});
+    // And hand ours to anyone who still lacks it, for the case where they
+    // asked while this device was offline (#584).
+    refreshGroup(id)
+      .then((g) =>
+        g
+          ? offerOwnKey(
+              id,
+              g.members.map((m) => ({ user_id: m.id, username: m.username.replace(/^@/, '') })),
+            )
+          : undefined,
+      )
+      .catch(() => {});
   }, [isGroup, id]);
   const isPending = apiChatInfo?.status === 'pending';
   const isBlocked = apiChatInfo?.status === 'blocked';

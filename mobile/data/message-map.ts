@@ -6,6 +6,7 @@ import {
   decryptFromPeer,
   isEnvelope,
   isGroupEnvelope,
+  requestMissingGroupKey,
   syncGroupKeys,
 } from '@/data/crypto';
 import type { MediaAttachment, Message, MessageAttachment } from '@/data/mock';
@@ -290,7 +291,12 @@ export async function decryptMessageContent(
     } catch {
       return '[encrypted]';
     }
-    return (await decryptFromGroup(chatId, m.content)) ?? '[encrypted]';
+    const second = await decryptFromGroup(chatId, m.content);
+    if (second != null) return second;
+    // Still sealed after syncing: the sender may not have been able to reach
+    // us when the key went out. Ask them for it (#584).
+    requestMissingGroupKey(chatId, m.content);
+    return '[encrypted]';
   }
 
   if (!isEnvelope(m.content)) return m.content;
