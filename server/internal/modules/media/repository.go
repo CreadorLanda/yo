@@ -3,11 +3,14 @@ package media
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
 var ErrMediaNotFound = errors.New("media_not_found")
@@ -93,7 +96,7 @@ func (r *Repository) IsLive(ctx context.Context, id uuid.UUID) (bool, error) {
 // at messages rather than users so membership, history cutoffs, deletion and
 // disappearing-message expiry are evaluated live on every request.
 func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, error) {
-	const q = `
+	q := `
 		SELECT EXISTS (
 			SELECT 1 FROM media_objects m
 			WHERE m.id = $1
@@ -324,13 +327,7 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			      WHERE split_part(regexp_replace(u.avatar_uri, '^https?://[^/]+', ''), '?', 1)
 			              IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
 			        AND (
-			          u.id = $2 OR u.photo_visibility = 'everyone'
-			          OR (u.photo_visibility = 'contacts' AND EXISTS (
-			            SELECT 1 FROM chats c
-			            JOIN chat_participants own ON own.chat_id = c.id AND own.user_id = u.id
-			            JOIN chat_participants viewer ON viewer.chat_id = c.id AND viewer.user_id = $2
-			            WHERE c.type = 'direct' AND c.status = 'active'
-			          ))
+			          /*PHOTO*/
 			        )
 			    )
 			    OR EXISTS (
@@ -339,6 +336,8 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			  )
 		)
 	`
+	// The photo rule is shared with every screen that returns an avatar (#626).
+	q = strings.Replace(q, "/*PHOTO*/", contacts.CanSeePhoto("u", "$2"), 1)
 	var allowed bool
 	err := r.db.QueryRow(ctx, q, id, userID).Scan(&allowed)
 	return allowed, err

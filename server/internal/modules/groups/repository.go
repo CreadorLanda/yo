@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/mediakeep"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -149,17 +150,29 @@ func (r *Repository) ListForUser(ctx context.Context, userID uuid.UUID) ([]group
 	return out, rows.Err()
 }
 
+// ListMembers is the member list for internal use (who to notify, who gets a
+// key); only photos anyone may see are filled in. What a person sees is ListMembersFor.
 func (r *Repository) ListMembers(ctx context.Context, chatID uuid.UUID) ([]Member, error) {
-	const q = `
+	return r.listMembers(ctx, chatID, uuid.Nil)
+}
+
+// ListMembersFor is the member list as the viewer may see it: a photo only
+// where the shared photo rule allows (#626).
+func (r *Repository) ListMembersFor(ctx context.Context, chatID, viewer uuid.UUID) ([]Member, error) {
+	return r.listMembers(ctx, chatID, viewer)
+}
+
+func (r *Repository) listMembers(ctx context.Context, chatID, viewer uuid.UUID) ([]Member, error) {
+	q := `
 		SELECT cp.user_id, COALESCE(u.username,''), COALESCE(u.display_name,''),
-		       COALESCE(u.avatar_uri,''), COALESCE(cp.role,'member'), cp.joined_at,
+		       ` + contacts.Avatar("u", "$2") + `, COALESCE(cp.role,'member'), cp.joined_at,
 		       u.kind = 'bot'
 		FROM chat_participants cp
 		JOIN users u ON u.id = cp.user_id
 		WHERE cp.chat_id = $1
 		ORDER BY cp.role DESC, cp.joined_at ASC
 	`
-	rows, err := r.db.Query(ctx, q, chatID)
+	rows, err := r.db.Query(ctx, q, chatID, viewer)
 	if err != nil {
 		return nil, err
 	}

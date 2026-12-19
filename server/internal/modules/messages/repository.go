@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -13,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/crypto"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 )
 
@@ -174,7 +176,7 @@ func (r *Repository) FindDirectChat(ctx context.Context, userID, peerID uuid.UUI
 // message, the caller's unread count, their per-chat settings and (for
 // direct chats) the peer — all in one pass. $1 is always the caller.
 // Both ListChats and ChatForUser build on it so the two can never drift.
-const chatSelectBase = `
+const chatSelectBaseSQL = `
 		SELECT
 		    c.id, c.type, c.is_self, c.title, c.avatar_url, c.created_by, c.status, c.created_at,
 		    c.disappear_seconds,
@@ -214,7 +216,7 @@ const chatSelectBase = `
 		) uc ON TRUE
 		-- Direct chats show the other participant, not a stored title.
 		LEFT JOIN LATERAL (
-		    SELECT u.id, u.username, u.display_name, COALESCE(u.avatar_uri, '') AS avatar_uri,
+		    SELECT u.id, u.username, u.display_name, /*AVATAR*/ AS avatar_uri,
 		           u.kind = 'bot' AS is_bot
 		    FROM chat_participants cp2
 		    JOIN users u ON u.id = cp2.user_id
@@ -222,6 +224,10 @@ const chatSelectBase = `
 		    LIMIT 1
 		) pu ON c.type = 'direct'
 `
+
+// chatSelectBase is chatSelectBaseSQL with the peer's photo behind the shared
+// photo rule (#626): $1 is the viewer.
+var chatSelectBase = strings.Replace(chatSelectBaseSQL, "/*AVATAR*/", contacts.Avatar("u", "$1"), 1)
 
 // ListChats returns one page of the user's chats, pinned first and then
 // most-recently-active. Ordering by last activity — not chat creation —
@@ -550,8 +556,9 @@ type PeerUser struct {
 }
 
 func (r *Repository) PeerUser(ctx context.Context, chatID, userID uuid.UUID) (*PeerUser, error) {
-	const q = `
-		SELECT u.id, u.username, u.display_name, COALESCE(u.avatar_uri, '')
+	// $2 is the viewer, so the photo follows the shared rule (#626).
+	q := `
+		SELECT u.id, u.username, u.display_name, ` + contacts.Avatar("u", "$2") + `
 		FROM chat_participants cp
 		JOIN users u ON u.id = cp.user_id
 		WHERE cp.chat_id = $1 AND cp.user_id <> $2
@@ -799,10 +806,10 @@ func (r *Repository) RegisterView(ctx context.Context, chatID uuid.UUID, message
 // to one tick if the delivered receipt never arrived on its own.
 // $1 is the reader. Views are per-person, so a limited message cannot be
 // described without knowing who is asking.
-const messageSelectBase = `
+const messageSelectBaseSQL = `
 	SELECT m.id, m.chat_id, m.sender_id, m.content, m.message_type, m.reply_to_id,
 	       m.created_at, m.edited_at, m.deleted_at,
-	       COALESCE(u.display_name, ''), COALESCE(u.avatar_uri, ''), COALESCE(u.kind = 'bot', FALSE),
+	       COALESCE(u.display_name, ''), /*AVATAR*/, COALESCE(u.kind = 'bot', FALSE),
 	       rc.delivered_to, rc.read_by, rc.recipients,
 	       COALESCE(m.sender_id <> $1 AND (cpv.last_read_message_id IS NULL OR m.id > cpv.last_read_message_id), FALSE) AS is_unread,
 	       (ms.message_id IS NOT NULL) AS is_starred,
@@ -850,6 +857,10 @@ const messageSelectBase = `
 	    WHERE mr.message_id = m.id AND mr.user_id <> m.sender_id
 	) rc ON TRUE
 `
+
+// messageSelectBase is messageSelectBaseSQL with the sender's photo behind the
+// shared photo rule (#626): $1 is the reader.
+var messageSelectBase = strings.Replace(messageSelectBaseSQL, "/*AVATAR*/", contacts.Avatar("u", "$1"), 1)
 
 // NonGhostParticipantIDs is ParticipantIDs minus anyone in ghost mode.
 //
@@ -910,7 +921,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 	if after > 0 {
 		// The oldest page past the cursor, then flipped below: LIMIT on the
 		// newest-first order would keep the wrong end.
-		const q = messageSelectBase + `
+		q := messageSelectBase + `
 			WHERE m.chat_id = $2 AND m.id > $3 AND m.deleted_at IS NULL
 			  AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
 			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
@@ -919,7 +930,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 		`
 		rows, err = r.db.Query(ctx, q, viewerID, chatID, after, limit)
 	} else if before > 0 {
-		const q = messageSelectBase + `
+		q := messageSelectBase + `
 			WHERE m.chat_id = $2 AND m.id < $3 AND m.deleted_at IS NULL
 			  AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
 			  -- Past its deadline but not yet swept: hide it now rather
@@ -930,7 +941,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 		`
 		rows, err = r.db.Query(ctx, q, viewerID, chatID, before, limit)
 	} else {
-		const q = messageSelectBase + `
+		q := messageSelectBase + `
 			WHERE m.chat_id = $2 AND m.deleted_at IS NULL
 			  AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
 			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
@@ -1090,10 +1101,10 @@ func (r *Repository) DirectPeerIDs(ctx context.Context, userID uuid.UUID) ([]uui
 
 // GetMessage fetches a single message (including soft-deleted for tombstones).
 func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int64) (*Message, error) {
-	const q = `
+	q := `
 		SELECT m.id, m.chat_id, m.sender_id, m.content, m.message_type, m.reply_to_id,
 		       m.created_at, m.edited_at, m.deleted_at,
-		       COALESCE(u.display_name, ''), COALESCE(u.avatar_uri, ''), COALESCE(u.kind = 'bot', FALSE),
+		       COALESCE(u.display_name, ''), ` + contacts.PublicAvatar("u") + `, COALESCE(u.kind = 'bot', FALSE),
 		       m.source_chat_id, m.source_message_id,
 		       m.view_limit, m.forward_count, m.source_channel_id::text, m.source_post_id::text
 		FROM messages m

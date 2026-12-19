@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
 type Repository struct {
@@ -29,9 +30,10 @@ func (r *Repository) Insert(ctx context.Context, it activityfeed.Item) (int64, e
 	return id, err
 }
 
-const selectItems = `
+// The actor's photo follows the shared photo rule, seen by the entry's owner (#626).
+var selectItems = `
 	SELECT a.id, a.kind, a.created_at, a.read_at IS NOT NULL,
-	       u.id, COALESCE(u.display_name, ''), COALESCE(u.username, ''), CASE WHEN u.photo_visibility = 'everyone' THEN COALESCE(u.avatar_uri, '') ELSE '' END,
+	       u.id, COALESCE(u.display_name, ''), COALESCE(u.username, ''), ` + contacts.Avatar("u", "a.user_id") + `,
 	       a.story_id, a.story_comment_id, a.channel_id,
 	       COALESCE(c.name, ''), COALESCE(c.avatar_url, ''),
 	       a.post_id, a.channel_comment_id, a.live_id, a.preview
