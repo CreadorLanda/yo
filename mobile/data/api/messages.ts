@@ -16,6 +16,7 @@ export interface ChatDTO {
   status?: ChatStatus;
   created_at: string;
   last_message?: {
+    id?: number;
     content: string;
     /** Lets the list label non-text messages instead of showing the payload. */
     message_type?: string;
@@ -105,6 +106,8 @@ export interface MessageDTO {
   sender_is_bot?: boolean;
   delivered_to?: number;
   read_by?: number;
+  /** How many people the message is for (group ticks mean everyone). */
+  recipients?: number;
   /** Whether this inbound message was beyond the caller's read cursor at history load. */
   is_unread?: boolean;
   /** Whether this message is starred by the current participant. */

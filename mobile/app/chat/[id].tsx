@@ -214,6 +214,8 @@ import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { setOpenChat } from '@/data/notification-builder';
 import { createReadGate } from '@/data/read-gate';
+import { noteDelivered } from '@/data/delivery-ack';
+import { applyReceipt } from '@/data/receipts';
 import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
 import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-prefs';
@@ -919,7 +921,10 @@ useEffect(() => {
           .map((m) => m.id);
         if (inboundIds.length > 0) {
           const unacked = inboundIds.filter((mid) => !cachedById.has(mid));
-          if (unacked.length > 0) postReceipts(id, unacked, 'delivered').catch(() => {});
+          if (unacked.length > 0) {
+            noteDelivered(id, unacked);
+            postReceipts(id, unacked, 'delivered').catch(() => {});
+          }
           const last = inboundIds[inboundIds.length - 1];
           readGate.readOrDefer(id, last);
         }
@@ -1071,6 +1076,7 @@ useEffect(() => {
           if (!mapped.fromMe && !mapped.deletedAt) {
             const mid = Number(mapped.id);
             if (Number.isFinite(mid)) {
+              noteDelivered(id, [mid]);
               postReceipts(id, [mid], 'delivered').catch(() => {});
               readGate.readOrDefer(id, mid);
             }
@@ -1176,11 +1182,7 @@ useEffect(() => {
         const r = payload as { message_id?: number; status?: string };
         if (r.message_id && r.status) {
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === String(r.message_id)
-                ? { ...m, status: r.status === 'read' ? 'read' : 'delivered' }
-                : m,
-            ),
+            prev.map((m) => (m.id === String(r.message_id) ? applyReceipt(m, r) : m)),
           );
         }
         return;
@@ -1214,21 +1216,6 @@ useEffect(() => {
             kind === 'recording' ? 12000 : 4000,
           );
         }
-        return;
-      }
-
-      if (ev.type === 'receipt' && payload) {
-        const mid = String(payload.message_id ?? '');
-        const status = payload.status === 'read' ? 'read' : 'delivered';
-        if (!mid) return;
-        setMessages((prev) =>
-          prev.map((m) => {
-            if (m.id !== mid || !m.fromMe) return m;
-            // Don't downgrade read → delivered.
-            if (m.status === 'read') return m;
-            return { ...m, status };
-          }),
-        );
         return;
       }
 
