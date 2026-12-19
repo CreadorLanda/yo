@@ -887,6 +887,19 @@ func (r *Repository) NonGhostParticipantIDs(ctx context.Context, chatID uuid.UUI
 // off: the reciprocity is applied here so it cannot be skipped by a client
 // that would rather not.
 func (r *Repository) ListMessages(ctx context.Context, chatID, viewerID uuid.UUID, limit int, before int64, hideRead bool) ([]Message, error) {
+	return r.listMessages(ctx, chatID, viewerID, limit, before, 0, hideRead)
+}
+
+// ListMessagesAfter returns the messages newer than `after`, the oldest
+// `limit` of them, newest first like every other page. A client catching up
+// after being offline walks forward from the highest id it has: asking for
+// the newest page instead would leave a hole just after that id whenever
+// more than a page was missed.
+func (r *Repository) ListMessagesAfter(ctx context.Context, chatID, viewerID uuid.UUID, limit int, after int64, hideRead bool) ([]Message, error) {
+	return r.listMessages(ctx, chatID, viewerID, limit, 0, after, hideRead)
+}
+
+func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUID, limit int, before, after int64, hideRead bool) ([]Message, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
@@ -894,7 +907,18 @@ func (r *Repository) ListMessages(ctx context.Context, chatID, viewerID uuid.UUI
 	var rows pgx.Rows
 	var err error
 
-	if before > 0 {
+	if after > 0 {
+		// The oldest page past the cursor, then flipped below: LIMIT on the
+		// newest-first order would keep the wrong end.
+		const q = messageSelectBase + `
+			WHERE m.chat_id = $2 AND m.id > $3 AND m.deleted_at IS NULL
+			  AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
+			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
+			ORDER BY m.id ASC
+			LIMIT $4
+		`
+		rows, err = r.db.Query(ctx, q, viewerID, chatID, after, limit)
+	} else if before > 0 {
 		const q = messageSelectBase + `
 			WHERE m.chat_id = $2 AND m.id < $3 AND m.deleted_at IS NULL
 			  AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
@@ -985,7 +1009,15 @@ func (r *Repository) ListMessages(ctx context.Context, chatID, viewerID uuid.UUI
 			ExpiresAt:       expiresAt,
 		})
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if after > 0 {
+		for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+			out[i], out[j] = out[j], out[i]
+		}
+	}
+	return out, nil
 }
 
 // LastMessage returns the most-recent non-deleted message with

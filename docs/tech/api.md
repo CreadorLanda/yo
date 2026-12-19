@@ -473,6 +473,8 @@ Authorization: Bearer <token>
 }
 ```
 
+`before=<id>` returns the page of older messages; `after=<id>` returns the oldest page of messages newer than that id (newest first inside the page), for a client catching up after being offline: repeat with the highest id received until the page comes back empty.
+
 Each message carries `delivered_to`, `read_by` and `recipients` (the other members, bots not counted); in a group the ticks mean everyone only when the counts reach `recipients`. The `receipt` realtime event carries the same three counts in a group.
 
 ---

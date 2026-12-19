@@ -111,3 +111,44 @@ export function expiredIds(list: { id: string; expiresAt?: string }[], now = Dat
 export function withoutExpired<T extends { expires_at?: string }>(list: T[], now = Date.now()): T[] {
   return list.filter((m) => !m.expires_at || new Date(m.expires_at).getTime() > now);
 }
+
+/**
+ * The newest page, plus whatever lies between it and what the device already
+ * holds.
+ *
+ * A reconnect used to ask for the newest page only. If more than a page was
+ * missed while the socket was down, the page and the cache did not touch and
+ * the messages between them were never fetched. When they do not touch, walk
+ * forward from the newest id held, a page at a time, until the page is
+ * reached. Newest first, like a page. A failure while walking leaves the
+ * page alone: a gap is better than an empty chat.
+ */
+export async function fetchWithGapFill(
+  deps: {
+    newest: () => Promise<MessageDTO[]>;
+    after: (id: number) => Promise<MessageDTO[]>;
+  },
+  knownNewest: number,
+  pageSize: number,
+  maxPages = 10,
+): Promise<MessageDTO[]> {
+  const page = await deps.newest();
+  if (!knownNewest || page.length < pageSize) return page;
+  const pageOldest = Math.min(...page.map((m) => m.id));
+  if (pageOldest <= knownNewest) return page;
+
+  const all = new Map<number, MessageDTO>(page.map((m) => [m.id, m]));
+  try {
+    let cursor = knownNewest;
+    for (let i = 0; i < maxPages; i++) {
+      const next = await deps.after(cursor);
+      if (next.length === 0) break;
+      for (const m of next) all.set(m.id, m);
+      cursor = Math.max(...next.map((m) => m.id));
+      if (cursor >= pageOldest) break;
+    }
+  } catch {
+    /* keep what was gathered */
+  }
+  return [...all.values()].sort((a, b) => b.id - a.id);
+}

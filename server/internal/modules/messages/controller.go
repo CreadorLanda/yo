@@ -371,7 +371,7 @@ func (c *Controller) PostAcceptChat(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, chat)
 }
 
-// GetMessages — GET /chats/:id/messages?limit=50&before=<id>
+// GetMessages — GET /chats/:id/messages?limit=50&before=<id>|after=<id>
 func (c *Controller) GetMessages(ctx *gin.Context) {
 	chatID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -390,7 +390,18 @@ func (c *Controller) GetMessages(ctx *gin.Context) {
 			before = parsed
 		}
 	}
-	msgs, err := c.svc.ListMessages(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), limit, before)
+	after := int64(0)
+	if a := ctx.Query("after"); a != "" {
+		if parsed, err := strconv.ParseInt(a, 10, 64); err == nil && parsed > 0 {
+			after = parsed
+		}
+	}
+	var msgs []Message
+	if after > 0 {
+		msgs, err = c.svc.ListMessagesAfter(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), limit, after)
+	} else {
+		msgs, err = c.svc.ListMessages(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), limit, before)
+	}
 	if err != nil {
 		writeErr(ctx, err)
 		return
