@@ -8,6 +8,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.GET("", c.GetList)
 	g.GET("/handle-available", c.GetHandleAvailable)
 	g.GET("/:id", c.GetOne)
+	g.GET("/:id/preview", c.GetPreview)
 	g.PATCH("/:id", c.Patch)
 	g.POST("/:id/follow", c.PostFollow)
 	g.DELETE("/:id/follow", c.DeleteFollow)

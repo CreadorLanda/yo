@@ -755,6 +755,10 @@ The code is 16 random URL-safe characters, never the group's name. A link works 
 
 Links are `https://<link host>/i/<code>` or `zwosocial://i/<code>`.
 
+#### Previewing a shared channel link (#349)
+
+`GET /api/channels/:id/preview` returns the channel without its posts, with the description cut to 280 characters. It follows the same visibility rule as `GET /api/channels/:id`: a private channel the caller is not in is `404`, the same as one that does not exist. The app shows it on `/channel-link/:id` and follows only on the button; approval-only and invite-only channels show a note instead of a button.
+
 #### Opening our links from outside the app (#349)
 
 Served at the root of the link host, not under `/api`, so the reverse proxy must send these paths to the server:
