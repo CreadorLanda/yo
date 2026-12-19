@@ -26,7 +26,14 @@ type Event struct {
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[uuid.UUID]map[*client]struct{}
+	// onPresence is told when a user's first socket opens and when their
+	// last one closes. Called outside the lock, in its own goroutine.
+	onPresence func(userID uuid.UUID, online bool)
 }
+
+// SetPresenceHook registers the function told when someone comes online or
+// goes offline. Set it before serving.
+func (h *Hub) SetPresenceHook(fn func(userID uuid.UUID, online bool)) { h.onPresence = fn }
 
 type client struct {
 	userID uuid.UUID
@@ -124,24 +131,34 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID uuid.UUID) 
 
 func (h *Hub) register(c *client) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.clients[c.userID] == nil {
+	first := h.clients[c.userID] == nil
+	if first {
 		h.clients[c.userID] = make(map[*client]struct{})
 	}
 	h.clients[c.userID][c] = struct{}{}
+	h.mu.Unlock()
+	if first && h.onPresence != nil {
+		go h.onPresence(c.userID, true)
+	}
 }
 
 func (h *Hub) unregister(c *client) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	last := false
 	if set, ok := h.clients[c.userID]; ok {
 		if _, present := set[c]; !present {
+			h.mu.Unlock()
 			return
 		}
 		delete(set, c)
 		if len(set) == 0 {
 			delete(h.clients, c.userID)
+			last = true
 		}
+	}
+	h.mu.Unlock()
+	if last && h.onPresence != nil {
+		go h.onPresence(c.userID, false)
 	}
 	// Channel may already be closed if called twice; recover from panic.
 	func() {

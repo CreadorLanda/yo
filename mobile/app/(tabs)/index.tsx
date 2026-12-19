@@ -32,6 +32,7 @@ import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
 import { ackIncomingEvent } from '@/data/delivery-ack';
 import {
+  applyPresence,
   applyRealtimeEvent,
   getCachedPreview,
   refreshChats,
@@ -181,6 +182,11 @@ export default function ChatsScreen() {
         // Arrived on this phone, whichever screen is up: the sender's ticks
         // should not wait for this chat to be opened.
         if (evt?.type === 'message.new') ackIncomingEvent(evt, getCurrentUser()?.id);
+        if (evt?.type === 'presence') {
+          const p = evt.payload as { user_id?: string; online?: boolean; last_seen_at?: string } | undefined;
+          if (p?.user_id) applyPresence(p.user_id, !!p.online, p.last_seen_at);
+          return;
+        }
         applyRealtimeEvent(evt?.type);
       },
       () => {

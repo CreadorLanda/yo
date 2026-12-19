@@ -226,7 +226,12 @@ func (s *Service) notifyChatAccepted(ctx context.Context, chatID, requester uuid
 // round trips.
 func (s *Service) ListChats(ctx context.Context, userID uuid.UUID, opts ListChatsOptions) ([]Chat, error) {
 	opts.Normalize()
-	return s.repo.ListChats(ctx, userID, opts)
+	chats, err := s.repo.ListChats(ctx, userID, opts)
+	if err != nil {
+		return nil, err
+	}
+	s.fillPresence(ctx, userID, chats)
+	return chats, nil
 }
 
 // UpdateChatSettings toggles pin / mute / archive for the caller only.

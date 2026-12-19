@@ -477,6 +477,8 @@ Authorization: Bearer <token>
 
 Each message carries `delivered_to`, `read_by` and `recipients` (the other members, bots not counted); in a group the ticks mean everyone only when the counts reach `recipients`. The `receipt` realtime event carries the same three counts in a group.
 
+In the chat list, a direct chat carries `peer_online` and `peer_last_seen_at` (only while offline) when the viewer may see them; both are absent when either person hides last seen or is in ghost mode. The realtime event `presence` (`{user_id, online, last_seen_at?}`) is sent to contacts when someone's first socket opens, and eight seconds after their last one closes.
+
 ---
 
 #### DELETE /chats/:id/messages/:message_id

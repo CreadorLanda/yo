@@ -86,7 +86,7 @@ import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePay
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
 import { Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
-import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
+import { applyPresence, getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
 import { StickerPrepareError } from '@/data/sticker-from-image';
@@ -216,6 +216,7 @@ import { setOpenChat } from '@/data/notification-builder';
 import { createReadGate } from '@/data/read-gate';
 import { noteDelivered } from '@/data/delivery-ack';
 import { applyReceipt } from '@/data/receipts';
+import { lastSeenWhen } from '@/data/last-seen';
 import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
 import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-prefs';
@@ -545,7 +546,7 @@ useEffect(() => {
       lastMessage: '',
       timestamp: '',
       unreadCount: apiChatInfo.unread_count,
-      online: false,
+      online: !!apiChatInfo.peer_online,
       isGroup: apiChatInfo.type === 'group',
       isPending: apiChatInfo.status === 'pending',
       isSelf: apiChatInfo.is_self,
@@ -1178,6 +1179,12 @@ useEffect(() => {
 
       // Delivery ticks used to need a reopen — the server published these
       // all along, the chat just never listened.
+      if (ev.type === 'presence' && payload) {
+        const p = payload as { user_id?: string; online?: boolean; last_seen_at?: string };
+        if (p.user_id) applyPresence(p.user_id, !!p.online, p.last_seen_at);
+        return;
+      }
+
       if (ev.type === 'receipt' && payload) {
         const r = payload as { message_id?: number; status?: string };
         if (r.message_id && r.status) {
@@ -3162,6 +3169,20 @@ useEffect(() => {
 
   const hasDraft = draft.trim().length > 0;
   const memberCount = group?.members.length ?? (chat?.memberCount ?? 0);
+  // The line under the name. For a person it is real presence or nothing:
+  // "last seen recently" used to show for everyone, always, whether or not
+  // they had opened the app in days, so it said something false.
+  const presenceLine = (() => {
+    if (!apiChatInfo) return null;
+    if (apiChatInfo.is_self) return t('chats.saved_messages_hint');
+    if (apiChatInfo.type === 'group') return t('group.members_count', { count: memberCount });
+    if (apiChatInfo.peer_online) return t('chats.online');
+    const when = apiChatInfo.peer_last_seen_at ? lastSeenWhen(apiChatInfo.peer_last_seen_at) : null;
+    if (!when) return null;
+    if (when.kind === 'today') return t('chats.last_seen_today', { time: when.time });
+    if (when.kind === 'yesterday') return t('chats.last_seen_yesterday', { time: when.time });
+    return t('chats.last_seen_on', { date: when.date });
+  })();
 
   const closeSearch = () => {
     setSearchMode(false);
@@ -3496,17 +3517,13 @@ useEffect(() => {
                   </Text>
                   {apiChatInfo?.peer_is_bot ? <BotBadge /> : null}
                 </View>
-                <View style={styles.peerStatusRow}>
-                  <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {isSelf
-                      ? t('chats.saved_messages_hint')
-                      : isGroup
-                        ? t('group.members_count', { count: memberCount })
-                        : chat?.online
-                          ? t('chats.online')
-                          : t('chats.last_seen')}
-                  </Text>
-                </View>
+                {presenceLine != null ? (
+                  <View style={styles.peerStatusRow}>
+                    <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {presenceLine}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </Pressable>
 
