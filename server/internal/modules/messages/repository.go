@@ -1449,3 +1449,39 @@ func (r *Repository) ModerateDelete(ctx context.Context, chatID uuid.UUID, msgID
 	}
 	return tag.RowsAffected() > 0, nil
 }
+
+// TouchLastSeen records when the person's last connection closed.
+func (r *Repository) TouchLastSeen(ctx context.Context, userID uuid.UUID, at time.Time) error {
+	_, err := r.db.Exec(ctx, `UPDATE users SET last_seen_at = $2 WHERE id = $1`, userID, at)
+	return err
+}
+
+// PresenceFacts reads, for each person, what decides who may see their
+// presence. Ghost mode counts only while it is running.
+func (r *Repository) PresenceFacts(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]presenceFacts, error) {
+	text := make([]string, len(ids))
+	for i, id := range ids {
+		text[i] = id.String()
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT id, last_seen_at, last_seen_visibility,
+		       (ghost_mode AND ghost_mode_expires_at > NOW())
+		FROM users WHERE id = ANY($1::uuid[])
+	`, text)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[uuid.UUID]presenceFacts, len(ids))
+	for rows.Next() {
+		var id uuid.UUID
+		var f presenceFacts
+		var ghost *bool
+		if err := rows.Scan(&id, &f.LastSeenAt, &f.Visibility, &ghost); err != nil {
+			return nil, err
+		}
+		f.Ghost = ghost != nil && *ghost
+		out[id] = f
+	}
+	return out, rows.Err()
+}

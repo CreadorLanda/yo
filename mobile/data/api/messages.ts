@@ -28,6 +28,9 @@ export interface ChatDTO {
   peer_username?: string;
   /** The other side of this direct chat is a bot (#326). */
   peer_is_bot?: boolean;
+  /** Presence of the other person; both absent when it is hidden from you. */
+  peer_online?: boolean;
+  peer_last_seen_at?: string;
   /** Per-user settings. Present only when set; two participants can differ. */
   pinned_at?: string;
   muted_until?: string;

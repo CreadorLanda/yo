@@ -144,6 +144,26 @@ export function applyRealtimeEvent(type: string): void {
   }
 }
 
+/**
+ * A contact came online or went offline. Applied to the chats held here, so
+ * every screen showing the person agrees without refetching the list.
+ */
+export function applyPresence(userId: string, online: boolean, lastSeenAt?: string): void {
+  let changed = false;
+  const patch = (c: ChatDTO): ChatDTO => {
+    if (c.peer_user_id !== userId) return c;
+    changed = true;
+    return {
+      ...c,
+      peer_online: online,
+      peer_last_seen_at: online ? undefined : (lastSeenAt ?? c.peer_last_seen_at),
+    };
+  };
+  chats = chats.map(patch);
+  archived = archived.map(patch);
+  if (changed) emit();
+}
+
 /** Optimistically clear a chat's unread badge (called when opening it). */
 export function markChatRead(chatId: string): void {
   const i = chats.findIndex((c) => c.id === chatId);

@@ -220,6 +220,8 @@ func New(cfg config.Config) (*Server, error) {
 		WithGroupPolicy(groupsSvc).
 		WithNicknameNoticeRateLimiter(messages.NewNicknameNoticeRateLimiter(redisNicknameNoticeCounter{client: rdb}))
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
+	// Online and last seen for contacts, from the sockets the hub already counts.
+	hub.SetPresenceHook(msgSvc.HandlePresence)
 	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret))
 	messages.Register(authed, msgCtl)
 	// WS lives on the public /api group — token is validated inside the handler.
