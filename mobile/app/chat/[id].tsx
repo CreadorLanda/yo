@@ -1014,7 +1014,7 @@ useEffect(() => {
       if (ev.chat_id && ev.chat_id !== id) return;
       const payload = ev.payload as Record<string, unknown> | null | undefined;
 
-      if (ev.type === 'group.members.changed' && isGroup) {
+      if ((ev.type === 'group.members.changed' || ev.type === 'group.updated') && isGroup) {
         // A bot added, removed or re-scoped changes who is sent what (#322).
         invalidateChatBots(id);
         refreshGroup(id).catch(() => {});
@@ -4256,6 +4256,11 @@ function SystemDivider({
     if (ev.event === 'member_unmuted') label = t('chat.group_member_unmuted', { actor, member: target });
     if (ev.event === 'member_banned') label = t('chat.group_member_banned', { actor, member: target });
     if (ev.event === 'member_unbanned') label = t('chat.group_member_unbanned', { actor, member: target });
+    // The group's name, photo, description or rules changed (#587).
+    if (ev.event === 'renamed') label = t('chat.group_renamed', { actor });
+    if (ev.event === 'description_changed') label = t('chat.group_description_changed', { actor });
+    if (ev.event === 'photo_changed') label = t('chat.group_photo_changed', { actor });
+    if (ev.event === 'permissions_changed') label = t('chat.group_permissions_changed', { actor });
     return (
       <View style={styles.systemRow}>
         <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>

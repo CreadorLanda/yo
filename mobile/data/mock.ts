@@ -277,7 +277,12 @@ export type Message = {
           | 'member_muted'
           | 'member_unmuted'
           | 'member_banned'
-          | 'member_unbanned';
+          | 'member_unbanned'
+          // Group settings changed (#587).
+          | 'renamed'
+          | 'description_changed'
+          | 'photo_changed'
+          | 'permissions_changed';
         actorId: string;
         targetIds?: string[];
         targetId?: string;
@@ -362,6 +367,7 @@ export type GroupInfo = {
     audio: GroupMember['role'];
     media: GroupMember['role'];
     posting: GroupMember['role'];
+    edit_info?: GroupMember['role'];
     posting_until?: string;
   };
 };

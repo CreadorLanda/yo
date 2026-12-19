@@ -113,7 +113,9 @@ export function updateGroup(id: string, patch: Partial<GroupInfo>) {
           emit();
         })
         .catch(() => {
-          /* keep optimistic */
+          // The server refused (no longer allowed, or offline): show what it
+          // actually has, not what was tapped.
+          void refreshGroup(id);
         });
     }
   }

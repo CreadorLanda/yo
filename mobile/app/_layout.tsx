@@ -295,7 +295,7 @@ export default function RootLayout() {
                 animation: 'slide_from_bottom',
               }}
             />
-            <Stack.Screen name="modal" options={{ presentation: 'modal', headerShown: false }} />
+            <Stack.Screen name="group/settings" options={{ headerShown: false }} />
           </Stack>
           </SafeAreaProvider>
           <CallHost />

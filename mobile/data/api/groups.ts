@@ -10,6 +10,8 @@ export interface GroupPermissionsDTO {
   audio: PermissionLevel;
   media: PermissionLevel;
   posting: PermissionLevel;
+  /** Who may change the name, photo and description (#587). */
+  edit_info?: PermissionLevel;
   posting_until?: string;
 }
 
