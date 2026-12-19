@@ -401,9 +401,11 @@ export function blockChat(chatId: string) {
 }
 
 /** List messages in a chat (newest first, paginated) */
-export function listMessages(chatId: string, limit = 50, before?: number) {
+export function listMessages(chatId: string, limit = 50, before?: number, after?: number) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (before) params.set('before', String(before));
+  // The oldest page past this id, for catching up after being offline.
+  if (after) params.set('after', String(after));
   return api.get<MessageDTO[]>(`/api/chats/${chatId}/messages?${params}`);
 }
 

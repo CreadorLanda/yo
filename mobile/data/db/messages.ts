@@ -104,6 +104,31 @@ export async function loadCachedMessages(
 }
 
 /**
+ * The `limit` cached messages just older than `beforeServerId`, oldest-first,
+ * for scrolling back through what is already on disk before asking the server.
+ */
+export async function loadCachedMessagesBefore(
+  chatId: string,
+  beforeServerId: number,
+  limit = 50,
+): Promise<MessageDTO[]> {
+  const db = await getDB();
+  const res = await db.execute(
+    `SELECT server_id, chat_id, sender_id, sender_name, sender_avatar, body,
+            message_type, reply_to_id, created_at, edited_at, deleted_at, status,
+            forward_count, source_channel_id, source_post_id, expires_at,
+            view_limit, views_left, reactions, is_starred
+       FROM messages
+      WHERE chat_id = ? AND server_id IS NOT NULL AND server_id < ?
+      ORDER BY server_id DESC
+      LIMIT ?`,
+    [chatId, beforeServerId, limit],
+  );
+  const rows = (res.rows ?? []) as unknown as Row[];
+  return withoutExpired(rows.map(rowToDTO)).reverse();
+}
+
+/**
  * Write decrypted messages through to the cache.
  *
  * `body` must already be plaintext: storing an envelope would defeat the

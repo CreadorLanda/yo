@@ -473,6 +473,8 @@ Authorization: Bearer <token>
 }
 ```
 
+`before=<id>` returns the page of older messages; `after=<id>` returns the oldest page of messages newer than that id (newest first inside the page), for a client catching up after being offline: repeat with the highest id received until the page comes back empty.
+
 ---
 
 #### DELETE /chats/:id/messages/:message_id
