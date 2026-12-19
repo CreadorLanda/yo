@@ -30,4 +30,5 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.POST("/group-invites/:code/join", c.PostJoinInvite)
 	g.POST("/:id/sender-keys", c.PostSenderKeys)
 	g.GET("/:id/sender-keys", c.GetSenderKeys)
+	g.POST("/:id/sender-keys/request", c.PostKeyRequest)
 }

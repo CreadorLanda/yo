@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -211,6 +212,80 @@ func (s *Service) DistributeSenderKey(ctx context.Context, chatID, sender uuid.U
 	return s.repo.SaveSenderKeys(ctx, chatID, sender, req.Epoch, entries)
 }
 
+// KeyRequestEvery is how often one member may ask the same sender for a key
+// in the same group. The request is a nudge, not a queue: the sender's app
+// answers if it is online, and otherwise at its next send or when it opens the
+// group.
+const KeyRequestEvery = 30 * time.Second
+
+type keyRequestLimiter struct {
+	mu   sync.Mutex
+	last map[string]time.Time
+}
+
+// allow says whether a request may go out now, and records it if so.
+func (l *keyRequestLimiter) allow(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.last == nil {
+		l.last = map[string]time.Time{}
+	}
+	if t, ok := l.last[key]; ok && now.Sub(t) < KeyRequestEvery {
+		return false
+	}
+	// Bounded: forget what is old enough not to matter before it grows.
+	if len(l.last) > 10000 {
+		for k, t := range l.last {
+			if now.Sub(t) >= KeyRequestEvery {
+				delete(l.last, k)
+			}
+		}
+	}
+	l.last[key] = now
+	return true
+}
+
+// RequestSenderKeys asks other members to seal their key to the caller again.
+//
+// A member who cannot open a message (the sender could not reach them when
+// the key went out, for instance because they had not published their keys
+// yet) used to wait until that sender next wrote, and then up to five
+// minutes more. This lets them ask. The server learns nothing it could not
+// before: it only tells each sender that this member is asking, and the key
+// itself still travels sealed. Returns how many senders were told.
+func (s *Service) RequestSenderKeys(ctx context.Context, chatID, me uuid.UUID, senders []uuid.UUID) (int, error) {
+	if err := s.requireMember(ctx, chatID, me); err != nil {
+		return 0, err
+	}
+	if s.broadcaster == nil {
+		return 0, nil
+	}
+	members, err := s.repo.ListMembers(ctx, chatID)
+	if err != nil {
+		return 0, err
+	}
+	isMember := make(map[uuid.UUID]bool, len(members))
+	for _, m := range members {
+		isMember[m.UserID] = true
+	}
+	told := 0
+	now := time.Now()
+	for _, sender := range uniqueUUIDs(senders) {
+		if sender == me || !isMember[sender] {
+			continue
+		}
+		if !s.keyRequests.allow(chatID.String()+"."+me.String()+"."+sender.String(), now) {
+			continue
+		}
+		s.broadcaster.PublishJSON([]uuid.UUID{sender}, "group.key_requested", chatID.String(), map[string]string{
+			"group_id":     chatID.String(),
+			"requester_id": me.String(),
+		})
+		told++
+	}
+	return told, nil
+}
+
 // MySenderKeys returns the keys other members sealed for the caller.
 func (s *Service) MySenderKeys(ctx context.Context, chatID, me uuid.UUID) ([]SenderKeyEntry, int, error) {
 	if err := s.requireMember(ctx, chatID, me); err != nil {
@@ -246,6 +321,28 @@ func (c *Controller) PostSenderKeys(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+// PostKeyRequest — POST /groups/:id/sender-keys/request
+func (c *Controller) PostKeyRequest(ctx *gin.Context) {
+	chatID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req struct {
+		SenderIDs []uuid.UUID `json:"sender_ids" binding:"required,min=1,max=64"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "detail": err.Error()})
+		return
+	}
+	told, err := c.svc.RequestSenderKeys(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), req.SenderIDs)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"requested": told})
 }
 
 // GetSenderKeys — GET /groups/:id/sender-keys

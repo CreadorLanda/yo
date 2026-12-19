@@ -29,6 +29,7 @@ var (
 type Service struct {
 	repo        *Repository
 	broadcaster Broadcaster
+	keyRequests keyRequestLimiter
 }
 
 type Broadcaster interface {

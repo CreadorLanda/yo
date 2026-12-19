@@ -297,6 +297,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 #### Perfil e grupos
+- Em grupos, um membro novo que ficava com mensagens cifradas que não conseguia abrir (porque quem as enviou não lhe conseguiu entregar a chave na altura) passa a pedir a chave ao remetente, que a entrega logo, em vez de esperar pelo próximo envio dele. Se o remetente estiver sem rede, entrega-a ao abrir o grupo (#584)
 - As fotos de grupos e de canais (foto e capa) deixam de ser apagadas ao fim de 30 dias, e as que ainda não tinham sido apagadas ficam guardadas. Se um download da foto falhar por falta de rede, volta a tentar quando a app regressa ou a ligação volta, em vez de ficar a cara gerada (#593)
 
 #### Mensagens

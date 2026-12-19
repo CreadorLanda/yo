@@ -27,12 +27,15 @@ export {
 } from './session';
 
 export {
+  answerKeyRequest,
   clearGroupKeyCache,
   decryptFromGroup,
   encryptForGroup,
   groupEpoch,
   invalidateGroupEpoch,
   isGroupEnvelope,
+  offerOwnKey,
+  requestMissingGroupKey,
   syncGroupKeys,
 } from './group-session';
 
