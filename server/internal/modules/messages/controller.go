@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -19,10 +20,20 @@ type Controller struct {
 	svc    *Service
 	hub    *realtime.Hub
 	secret []byte
+	// sessionActive says whether a device still holds a live session. A revoked
+	// session's access token stays valid until it expires, so a socket is also
+	// refused here (#590). Nil allows every valid token.
+	sessionActive func(ctx context.Context, userID, deviceID uuid.UUID) (bool, error)
 }
 
 func NewController(svc *Service, hub *realtime.Hub, jwtSecret []byte) *Controller {
 	return &Controller{svc: svc, hub: hub, secret: jwtSecret}
+}
+
+// WithSessionCheck makes the socket refuse devices whose session was revoked.
+func (c *Controller) WithSessionCheck(fn func(ctx context.Context, userID, deviceID uuid.UUID) (bool, error)) *Controller {
+	c.sessionActive = fn
+	return c
 }
 
 // PostChat — POST /chats
@@ -444,7 +455,15 @@ func (c *Controller) GetWS(ctx *gin.Context) {
 		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_token"})
 		return
 	}
-	c.hub.ServeWS(ctx.Writer, ctx.Request, claims.UserID)
+	if c.sessionActive != nil {
+		// A failed lookup lets the socket in: the token is valid, and a
+		// database blip must not lock everyone out of realtime.
+		if ok, err := c.sessionActive(ctx.Request.Context(), claims.UserID, claims.DeviceID); err == nil && !ok {
+			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "session_revoked"})
+			return
+		}
+	}
+	c.hub.ServeWS(ctx.Writer, ctx.Request, claims.UserID, claims.DeviceID)
 }
 
 func parseChatMsg(ctx *gin.Context) (uuid.UUID, int64, bool) {

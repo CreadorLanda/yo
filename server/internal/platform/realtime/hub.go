@@ -37,9 +37,12 @@ func (h *Hub) SetPresenceHook(fn func(userID uuid.UUID, online bool)) { h.onPres
 
 type client struct {
 	userID uuid.UUID
-	conn   *websocket.Conn
-	send   chan []byte
-	hub    *Hub
+	// deviceID is the device the connection's access token was issued to, so a
+	// revoked session can close exactly its own sockets (#590).
+	deviceID uuid.UUID
+	conn     *websocket.Conn
+	send     chan []byte
+	hub      *Hub
 }
 
 var upgrader = websocket.Upgrader{
@@ -110,23 +113,52 @@ func (h *Hub) Online(userID uuid.UUID) bool {
 	return len(h.clients[userID]) > 0
 }
 
-// ServeWS upgrades the HTTP connection and registers the user.
-func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID uuid.UUID) {
+// ServeWS upgrades the HTTP connection and registers the user's device.
+func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID, deviceID uuid.UUID) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Warn().Err(err).Msg("ws upgrade failed")
 		return
 	}
 	c := &client{
-		userID: userID,
-		conn:   conn,
-		send:   make(chan []byte, 64),
-		hub:    h,
+		userID:   userID,
+		deviceID: deviceID,
+		conn:     conn,
+		send:     make(chan []byte, 64),
+		hub:      h,
 	}
 	h.register(c)
 
 	go c.writePump()
 	c.readPump()
+}
+
+// CloseCodeSessionRevoked is the WebSocket close code sent to a device whose
+// session was revoked. The app signs out on it rather than reconnecting.
+const CloseCodeSessionRevoked = 4001
+
+// KeepOnly closes the user's connections that belong to a device not in
+// `devices`, the devices that still hold a live session. Revoking a session
+// kills its refresh family, but its access token stays valid until it
+// expires, so without this a revoked device kept receiving events (#590).
+// It returns how many connections were closed.
+func (h *Hub) KeepOnly(userID uuid.UUID, devices map[uuid.UUID]bool) int {
+	h.mu.RLock()
+	var stale []*client
+	for c := range h.clients[userID] {
+		if !devices[c.deviceID] {
+			stale = append(stale, c)
+		}
+	}
+	h.mu.RUnlock()
+	for _, c := range stale {
+		if c.conn != nil {
+			_ = c.conn.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(CloseCodeSessionRevoked, "session_revoked"), time.Now().Add(time.Second))
+		}
+		h.unregister(c)
+	}
+	return len(stale)
 }
 
 func (h *Hub) register(c *client) {
