@@ -26,6 +26,10 @@ export interface StickerDTO {
   emojis?: string;
   name?: string;
   position: number;
+  /** The sticker's sound, when it has one (#462). */
+  audio_media_id?: string;
+  audio_url?: string;
+  audio_duration_ms?: number;
 }
 
 export interface StickerPackDTO {
@@ -76,7 +80,7 @@ export function createStickerPack(body: CreatePackBody) {
 }
 
 /** Save one sticker to the caller's favourites pack (created on demand). */
-export function saveSticker(body: { media_id: string; emojis?: string }) {
+export function saveSticker(body: { media_id: string; emojis?: string; audio_media_id?: string }) {
   return api.post<StickerPackDTO>('/api/stickers/favorites', body);
 }
 
@@ -88,6 +92,16 @@ export function saveCustomEmoji(body: { media_id: string; name: string }) {
 /** Remove a single sticker from one of the caller's packs. */
 export function removeSticker(stickerId: string) {
   return api.del<void>(`/api/stickers/${stickerId}`);
+}
+
+/** Give one of your stickers a sound you uploaded (a short audio clip). */
+export function setStickerAudio(stickerId: string, mediaId: string) {
+  return api.put<StickerPackDTO>(`/api/stickers/${stickerId}/audio`, { media_id: mediaId });
+}
+
+/** Take the sound off one of your stickers. */
+export function clearStickerAudio(stickerId: string) {
+  return api.del<StickerPackDTO>(`/api/stickers/${stickerId}/audio`);
 }
 
 export function deleteStickerPack(id: string) {

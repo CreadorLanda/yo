@@ -90,6 +90,41 @@ func (c *Controller) DeleteSticker(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
+// PutAudio — PUT /stickers/:stickerId/audio
+func (c *Controller) PutAudio(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("stickerId"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_sticker_id"})
+		return
+	}
+	var req SetAudioRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		return
+	}
+	pack, err := c.svc.SetAudio(ctx.Request.Context(), middleware.UserIDFrom(ctx), id, req.MediaID)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, pack)
+}
+
+// DeleteAudio — DELETE /stickers/:stickerId/audio
+func (c *Controller) DeleteAudio(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("stickerId"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_sticker_id"})
+		return
+	}
+	pack, err := c.svc.ClearAudio(ctx.Request.Context(), middleware.UserIDFrom(ctx), id)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, pack)
+}
+
 // GetPacks — GET /stickers/packs
 func (c *Controller) GetPacks(ctx *gin.Context) {
 	packs, err := c.svc.ListPacks(ctx.Request.Context(), middleware.UserIDFrom(ctx))
@@ -136,7 +171,7 @@ func writeErr(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrPackNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrBadFormat):
+	case errors.Is(err, ErrBadFormat), errors.Is(err, ErrBadAudio):
 		ctx.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrInvalidName):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})

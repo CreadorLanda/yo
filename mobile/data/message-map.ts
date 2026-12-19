@@ -1,3 +1,4 @@
+import { stickerAudioOf } from './sticker-audio';
 import { tickStatus } from '@/data/receipts';
 import { decodeMediaContent, mediaFileURL } from '@/data/api/media';
 import type { MessageDTO, ReactionDTO } from '@/data/api/messages';
@@ -198,6 +199,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
         attachment: {
           kind: 'sticker',
           uri: mediaFileURL(decoded.url),
+          ...stickerSound(m.content),
           width: STICKER_BUBBLE_SIZE,
           height: STICKER_BUBBLE_SIZE,
         },
@@ -311,6 +313,12 @@ export async function decryptMessageContent(
   } catch {
     return '[encrypted]';
   }
+}
+
+/** The sound a sticker message carries, as an attachment field, or nothing. */
+function stickerSound(content: string): { audioUri?: string } {
+  const audio = stickerAudioOf(content);
+  return audio ? { audioUri: mediaFileURL(audio) } : {};
 }
 
 export function formatMsgTime(iso: string): string {

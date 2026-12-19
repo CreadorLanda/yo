@@ -20,12 +20,13 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 // mediaMeta is what we need from an uploaded blob to validate it as a
 // sticker before committing the pack.
 type mediaMeta struct {
-	ID     uuid.UUID
-	Owner  uuid.UUID
-	Mime   string
-	Size   int64
-	Width  *int
-	Height *int
+	ID         uuid.UUID
+	Owner      uuid.UUID
+	Mime       string
+	Size       int64
+	Width      *int
+	Height     *int
+	DurationMs *int
 }
 
 // MediaForOwner loads the given media rows, but only those the caller
@@ -39,9 +40,9 @@ func (r *Repository) MediaForOwner(ctx context.Context, ids []uuid.UUID, owner u
 	}
 
 	const q = `
-		SELECT id, owner_id, mime_type, size_bytes, width, height
+		SELECT id, owner_id, mime_type, size_bytes, width, height, duration_ms
 		FROM media_objects
-		WHERE id = ANY($1::uuid[]) AND owner_id = $2
+		WHERE id = ANY($1::uuid[]) AND owner_id = $2 AND purged_at IS NULL
 	`
 	rows, err := r.db.Query(ctx, q, list, owner)
 	if err != nil {
@@ -52,7 +53,7 @@ func (r *Repository) MediaForOwner(ctx context.Context, ids []uuid.UUID, owner u
 	out := make(map[uuid.UUID]mediaMeta, len(ids))
 	for rows.Next() {
 		var m mediaMeta
-		if err := rows.Scan(&m.ID, &m.Owner, &m.Mime, &m.Size, &m.Width, &m.Height); err != nil {
+		if err := rows.Scan(&m.ID, &m.Owner, &m.Mime, &m.Size, &m.Width, &m.Height, &m.DurationMs); err != nil {
 			return nil, err
 		}
 		out[m.ID] = m
@@ -92,9 +93,9 @@ func (r *Repository) CreatePack(ctx context.Context, owner uuid.UUID, req Create
 
 	for i, s := range req.Stickers {
 		if _, err := tx.Exec(ctx, `
-			INSERT INTO stickers (pack_id, media_id, emojis, position)
-			VALUES ($1, $2, $3, $4)
-		`, packID, s.MediaID, s.Emojis, i); err != nil {
+			INSERT INTO stickers (pack_id, media_id, emojis, position, audio_media_id)
+			VALUES ($1, $2, $3, $4, $5)
+		`, packID, s.MediaID, s.Emojis, i, s.AudioMediaID); err != nil {
 			return uuid.Nil, fmt.Errorf("insert sticker %d: %w", i, err)
 		}
 	}
@@ -149,8 +150,9 @@ func (r *Repository) GetPack(ctx context.Context, packID, owner uuid.UUID) (*Pac
 	p.TrayURL = mediaURL(trayID)
 
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.media_id, s.emojis, s.name, s.position
+		SELECT s.id, s.media_id, s.emojis, s.name, s.position, a.id, a.duration_ms
 		FROM stickers s
+		LEFT JOIN media_objects a ON a.id = s.audio_media_id AND a.purged_at IS NULL
 		WHERE s.pack_id = $1
 		ORDER BY s.position
 	`, packID)
@@ -161,10 +163,11 @@ func (r *Repository) GetPack(ctx context.Context, packID, owner uuid.UUID) (*Pac
 
 	for rows.Next() {
 		var s Sticker
-		if err := rows.Scan(&s.ID, &s.MediaID, &s.Emojis, &s.Name, &s.Position); err != nil {
+		if err := rows.Scan(&s.ID, &s.MediaID, &s.Emojis, &s.Name, &s.Position, &s.AudioMediaID, &s.AudioDurationMs); err != nil {
 			return nil, err
 		}
 		s.URL = "/api/media/" + s.MediaID.String() + "/file"
+		s.AudioURL = mediaURL(s.AudioMediaID)
 		p.Stickers = append(p.Stickers, s)
 	}
 	p.Count = len(p.Stickers)
@@ -229,7 +232,7 @@ func mediaURL(id *uuid.UUID) *string {
 // SaveToFavorites appends one sticker to the caller's favourites pack,
 // creating the pack on first use. Re-saving the same sticker is a no-op
 // rather than a duplicate row.
-func (r *Repository) SaveToFavorites(ctx context.Context, owner, mediaID uuid.UUID, emojis, packName string) (uuid.UUID, error) {
+func (r *Repository) SaveToFavorites(ctx context.Context, owner, mediaID uuid.UUID, audioID *uuid.UUID, emojis, packName string) (uuid.UUID, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, err
@@ -253,13 +256,13 @@ func (r *Repository) SaveToFavorites(ctx context.Context, owner, mediaID uuid.UU
 	// sticker — so dedupe explicitly rather than relying on ON CONFLICT,
 	// which silently did nothing and inserted a duplicate.
 	_, err = tx.Exec(ctx, `
-		INSERT INTO stickers (pack_id, media_id, emojis, position)
-		SELECT $1, $2, $3, COALESCE(MAX(position) + 1, 0)
+		INSERT INTO stickers (pack_id, media_id, emojis, position, audio_media_id)
+		SELECT $1, $2, $3, COALESCE(MAX(position) + 1, 0), $4
 		FROM stickers WHERE pack_id = $1
 		HAVING NOT EXISTS (
 			SELECT 1 FROM stickers WHERE pack_id = $1 AND media_id = $2
 		)
-	`, packID, mediaID, emojis)
+	`, packID, mediaID, emojis, audioID)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("append sticker: %w", err)
 	}
@@ -292,4 +295,30 @@ func (r *Repository) RemoveSticker(ctx context.Context, stickerID, owner uuid.UU
 		return fmt.Errorf("remove empty custom emoji pack: %w", err)
 	}
 	return tx.Commit(ctx)
+}
+
+// SetAudio links a sound to one of the caller's stickers, or removes it with a
+// nil id. It returns the id of the pack the sticker is in, and pgx.ErrNoRows
+// when the sticker is not the caller's.
+func (r *Repository) SetAudio(ctx context.Context, stickerID, owner uuid.UUID, audioID *uuid.UUID) (uuid.UUID, error) {
+	var packID uuid.UUID
+	err := r.db.QueryRow(ctx, `
+		UPDATE stickers s SET audio_media_id = $3
+		FROM sticker_packs p
+		WHERE s.id = $1 AND s.pack_id = p.id AND p.owner_id = $2
+		RETURNING p.id
+	`, stickerID, owner, audioID).Scan(&packID)
+	return packID, err
+}
+
+// StickerKind says whether a sticker is the caller's, and whether it is a
+// custom emoji (named), which does not carry a sound.
+func (r *Repository) StickerKind(ctx context.Context, stickerID, owner uuid.UUID) (named bool, err error) {
+	var name string
+	err = r.db.QueryRow(ctx, `
+		SELECT COALESCE(s.name, '')
+		FROM stickers s JOIN sticker_packs p ON p.id = s.pack_id
+		WHERE s.id = $1 AND p.owner_id = $2
+	`, stickerID, owner).Scan(&name)
+	return name != "", err
 }
