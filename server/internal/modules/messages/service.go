@@ -541,6 +541,16 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 }
 
 func (s *Service) ListMessages(ctx context.Context, chatID, userID uuid.UUID, limit int, before int64) ([]Message, error) {
+	return s.listMessages(ctx, chatID, userID, limit, before, 0)
+}
+
+// ListMessagesAfter is the catch-up read: what came after `after`, oldest
+// page first, for a client that was offline.
+func (s *Service) ListMessagesAfter(ctx context.Context, chatID, userID uuid.UUID, limit int, after int64) ([]Message, error) {
+	return s.listMessages(ctx, chatID, userID, limit, 0, after)
+}
+
+func (s *Service) listMessages(ctx context.Context, chatID, userID uuid.UUID, limit int, before, after int64) ([]Message, error) {
 	if err := s.requireParticipant(ctx, chatID, userID); err != nil {
 		return nil, err
 	}
@@ -555,7 +565,13 @@ func (s *Service) ListMessages(ctx context.Context, chatID, userID uuid.UUID, li
 		}
 	}
 
-	msgs, err := s.repo.ListMessages(ctx, chatID, userID, limit, before, hideRead)
+	var msgs []Message
+	var err error
+	if after > 0 {
+		msgs, err = s.repo.ListMessagesAfter(ctx, chatID, userID, limit, after, hideRead)
+	} else {
+		msgs, err = s.repo.ListMessages(ctx, chatID, userID, limit, before, hideRead)
+	}
 	if err != nil {
 		return nil, err
 	}

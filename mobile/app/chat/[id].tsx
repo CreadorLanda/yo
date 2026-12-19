@@ -162,6 +162,7 @@ import {
   deleteCachedMessage,
   listPendingSends,
   loadCachedMessages,
+  loadCachedMessagesBefore,
   markCachedMessageOpened,
   removeCachedMessages,
   saveCachedMessages,
@@ -171,6 +172,7 @@ import {
 import { useActiveCall } from '@/data/active-call';
 import {
   expiredIds,
+  fetchWithGapFill,
   mergeThread,
   nextExpiryAt,
   reusableBody,
@@ -340,6 +342,56 @@ const readGate = createReadGate(
     postReceipts(chatId, [messageId], 'read').catch(() => {});
   },
 );
+
+/**
+ * Open a page of messages, oldest first. Sequential, not Promise.all.
+ * Decryption is not independent per message: the first envelope carrying a
+ * handshake is what creates the session the rest need. Run in parallel, every
+ * message races that one and loses, so an entire thread comes back
+ * undecryptable even though the material to read it was right there.
+ */
+async function decryptOrdered(
+  ordered: MessageDTO[],
+  cachedById: Map<number, MessageDTO>,
+  meId: string,
+  peerId: string | undefined,
+  mentionsIn: (text: string) => string[],
+): Promise<{ dto: MessageDTO; body: string; msg: Message }[]> {
+  const decrypted: { dto: MessageDTO; body: string; msg: Message }[] = [];
+        for (const m of ordered) {
+          // Already opened once: the page is only here for what changed around
+          // it (receipts, reactions), so the body comes from disk and only new
+          // or edited messages pay for a decrypt.
+          const known = reusableBody(m, cachedById.get(m.id));
+          if (known != null) {
+            const plainDTO = { ...m, content: known };
+            const mapped = mapApiMessage(plainDTO, meId);
+            const mentions = mentionsIn(textOfBody(known));
+            decrypted.push({
+              dto: plainDTO,
+              body: known,
+              msg: mentions.length > 0 ? { ...mapped, mentions } : mapped,
+            });
+            continue;
+          }
+          const base = mapApiMessage(m, meId);
+          if (base.text === '🔒 …' || needsDecrypt(m.content)) {
+            const plain = await decryptMessageContent(m, meId, peerId);
+            // Re-map from the decrypted body rather than patching `text`.
+            // The cache replays mapApiMessage over exactly this plaintext,
+            // so mapping it any other way here would make a reloaded
+            // thread render differently from a freshly fetched one — and
+            // an encrypted media envelope would surface as raw JSON.
+            const plainDTO = { ...m, content: plain };
+            const mapped = mapApiMessage(plainDTO, meId);
+            decrypted.push({ dto: plainDTO, body: plain, msg: { ...mapped, mentions: mentionsIn(textOfBody(plain)) } });
+          } else {
+            decrypted.push({ dto: m, body: m.content, msg: base });
+          }
+        }
+
+  return decrypted;
+}
 
 /** The bubble fields a queued media send shows while it waits. */
 function jobBubble(job: MediaJob): Partial<Message> {
@@ -795,7 +847,20 @@ useEffect(() => {
     if (!chatType) return;
     if (chatType === 'direct' && !apiChatInfo?.peer_user_id) return;
 
-    Promise.all([listMessages(id, HISTORY_PAGE), loadCachedMessages(id, HISTORY_PAGE * 2).catch(() => [])])
+    // The page, plus anything between it and the newest message already on
+    // disk: more than a page can arrive while the socket is down.
+    loadCachedMessages(id, HISTORY_PAGE * 2)
+      .catch(() => [] as MessageDTO[])
+      .then((cached) =>
+        fetchWithGapFill(
+          {
+            newest: () => listMessages(id, HISTORY_PAGE),
+            after: (afterId) => listMessages(id, HISTORY_PAGE, undefined, afterId),
+          },
+          cached.length > 0 ? cached[cached.length - 1].id : 0,
+          HISTORY_PAGE,
+        ).then((apiMsgs) => [apiMsgs, cached] as const),
+      )
       .then(async ([apiMsgs, cached]) => {
         if (cancelled || !apiMsgs) return;
         // Whatever the server stopped returning goes from disk and screen, or
@@ -816,38 +881,7 @@ useEffect(() => {
         // the session the rest need. Run in parallel, every message races
         // that one and loses, so an entire thread comes back undecryptable
         // even though the material to read it was right there.
-        const decrypted: { dto: MessageDTO; body: string; msg: Message }[] = [];
-        for (const m of ordered) {
-          // Already opened once: the page is only here for what changed around
-          // it (receipts, reactions), so the body comes from disk and only new
-          // or edited messages pay for a decrypt.
-          const known = reusableBody(m, cachedById.get(m.id));
-          if (known != null) {
-            const plainDTO = { ...m, content: known };
-            const mapped = mapApiMessage(plainDTO, meId);
-            const mentions = mentionsIn(textOfBody(known));
-            decrypted.push({
-              dto: plainDTO,
-              body: known,
-              msg: mentions.length > 0 ? { ...mapped, mentions } : mapped,
-            });
-            continue;
-          }
-          const base = mapApiMessage(m, meId);
-          if (base.text === '🔒 …' || needsDecrypt(m.content)) {
-            const plain = await decryptMessageContent(m, meId, peerId);
-            // Re-map from the decrypted body rather than patching `text`.
-            // The cache replays mapApiMessage over exactly this plaintext,
-            // so mapping it any other way here would make a reloaded
-            // thread render differently from a freshly fetched one — and
-            // an encrypted media envelope would surface as raw JSON.
-            const plainDTO = { ...m, content: plain };
-            const mapped = mapApiMessage(plainDTO, meId);
-            decrypted.push({ dto: plainDTO, body: plain, msg: { ...mapped, mentions: mentionsIn(textOfBody(plain)) } });
-          } else {
-            decrypted.push({ dto: m, body: m.content, msg: base });
-          }
-        }
+        const decrypted = await decryptOrdered(ordered, cachedById, meId, peerId, mentionsIn);
 
         // Reactions come with the history now. Without this the map started
         // empty on every open and only a live websocket event could fill it,
@@ -1220,6 +1254,50 @@ useEffect(() => {
 
     realtimeHandlerRef.current = handleEvent;
   }, [id, meId, isGroup, apiChatInfo?.peer_user_id, mentionsIn]);
+
+  // Scrolling back. What is already on disk comes first, then the server a page
+  // at a time; the list ends when the server has nothing older.
+  const olderRef = useRef({ loading: false, done: false });
+  const loadOlder = async () => {
+    const state = olderRef.current;
+    if (!id || !meId || searchMode || state.loading || state.done) return;
+    const oldestId = messages.reduce(
+      (min, m) => (/^\d+$/.test(m.id) ? Math.min(min, Number(m.id)) : min),
+      Infinity,
+    );
+    if (!Number.isFinite(oldestId)) return;
+    state.loading = true;
+    try {
+      let older: Message[] = [];
+      const cached = await loadCachedMessagesBefore(id, oldestId, HISTORY_PAGE).catch(() => []);
+      if (cached.length > 0) {
+        older = cached.map((m) => mapApiMessage(m, meId));
+      } else {
+        const page = await listMessages(id, HISTORY_PAGE, oldestId);
+        if (page.length < HISTORY_PAGE) state.done = true;
+        if (page.length > 0) {
+          const decrypted = await decryptOrdered(
+            [...page].reverse(),
+            new Map(),
+            meId,
+            apiChatInfo?.peer_user_id,
+            mentionsIn,
+          );
+          older = decrypted.map((d) => d.msg);
+          saveCachedMessages(id, decrypted.map(({ dto, body }) => ({ dto, body }))).catch(() => {});
+        }
+      }
+      if (older.length === 0) return;
+      setMessages((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        return linkReplies([...older.filter((m) => !have.has(m.id)), ...prev]);
+      });
+    } catch {
+      /* offline: the next scroll to the top tries again */
+    } finally {
+      state.loading = false;
+    }
+  };
 
   // One socket per open chat, kept alive across drops and the background
   // (#544). Each reconnect refetches the latest page, which is how a message
@@ -3548,6 +3626,8 @@ useEffect(() => {
             updateCellsBatchingPeriod={120}
             windowSize={5}
             keyExtractor={(item) => item.id}
+            onEndReached={searchMode ? undefined : loadOlder}
+            onEndReachedThreshold={0.5}
             renderItem={({ item }) =>
               item.call ? (
                 // A call is neither a bubble nor a divider: it is a row you

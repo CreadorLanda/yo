@@ -269,6 +269,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - O botão redundante e sem ação para adicionar membros foi removido; administradores continuam a usar a opção funcional na secção de membros
 
 #### Mensagens
+- Dá para recuar no histórico da conversa (primeiro o que está no telemóvel, depois o servidor) e, ao reconectar, o que chegou enquanto estavas offline é sincronizado por inteiro, mesmo com mais de 50 mensagens (#613)
 - A conversa mostra "online" ou "visto hoje às HH:MM" de verdade, respeitando "Visto por último e online" e o modo fantasma (quem esconde não vê o dos outros); quando não há nada para mostrar, a linha desaparece em vez de dizer sempre "visto há pouco" (#615)
 - Mensagens de texto sem rede deixam de falhar ao fim de 20 s: continuam a tentar com intervalo de 2 s até 60 s e saem quando o socket volta a ligar; só um erro definitivo do servidor as marca como falhadas. O sticker mostra o relógio e, se falhar, fica com a opção de reenviar (#609)
 - Fotos, vídeos, mensagens de voz e documentos entram na mesma fila: o ficheiro fica guardado na app, sobe uma só vez e sai sozinho quando há rede, mesmo depois de sair da conversa ou fechar a app (#609)
