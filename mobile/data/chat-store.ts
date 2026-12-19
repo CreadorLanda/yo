@@ -146,6 +146,8 @@ export function applyRealtimeEvent(type: string): void {
     case 'message.deleted':
     case 'message.edited':
     case 'receipt.read':
+    // A group's name or photo changed (#587): the list shows the new ones.
+    case 'group.updated':
       void refreshChats();
       break;
     default:

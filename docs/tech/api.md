@@ -730,6 +730,7 @@ A bot whose installation has `members.manage` can moderate. Admins grant it with
 | `POST` | `…/members/:uid/ban` | `{reason?}`. Removes the member if they are one, and records a ban: adding them back is `409 member_banned`. Posts `group:member_banned`. |
 | `DELETE` | `…/members/:uid/ban` | Lifts the ban. Posts `group:member_unbanned`. |
 | `DELETE` | `…/moderation/messages/:mid` | Deletes a member's message for everyone. Never a system notice, and never an admin's or moderator's message (`404`). |
+| `PATCH` | `/groups/:id` | `{title?, description?, avatar_url?, history_enabled?, history_mode?, history_limit?, permissions?}`. The name, photo and description (`avatar_url: ""` removes the photo) follow `permissions.edit_info` (`admin` by default, or `moderator` / `member`); history and `permissions` are admins only (`403 not_group_admin`). `permissions` has `text`, `stickers`, `audio`, `media`, `posting` and `edit_info`; an empty or missing `edit_info` leaves it as it is. Each real change posts a notice (`group:renamed`, `group:description_changed`, `group:photo_changed`, `group:permissions_changed`, with the actor) and sends `group.updated` to every member. |
 | `GET` | `/groups/:id/bans` | Group admins: `[{user_id, name, reason, created_at}]`. |
 | `DELETE` | `/groups/:id/bans/:userId` | Group admins lift a ban. |
 

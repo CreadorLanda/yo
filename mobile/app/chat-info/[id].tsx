@@ -1213,6 +1213,15 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               {t('chat_info.members_count', { count: memberCount })}
             </SectionTitle>
             <Section colors={colors}>
+              {/* Everyone can open the settings; what they may change in them
+                  follows the group's rules (#587). */}
+              <Row
+                icon="settings-outline"
+                label={t('group.settings_title')}
+                colors={colors}
+                onPress={() => router.push({ pathname: '/group/settings', params: { groupId: id } })}
+              />
+              <Divider colors={colors} />
               {/* Only for admins: the server refuses anyone else, and a row
                   that opens onto a refusal is worse than one that is absent. */}
               {isGroupAdmin ? (
