@@ -2,7 +2,7 @@ import { File } from 'expo-file-system';
 
 import { api } from '@/data/api/client';
 import type { MediaObject, UploadOpts } from '@/data/api/media';
-import { MAX_ATTEMPTS, judgeChunk, nextChunkLength, retryDelayMs } from '@/data/resumable-plan';
+import { MAX_ATTEMPTS, judgeChunk, nextChunkLength, retryDelayMs, shouldResume } from '@/data/resumable-plan';
 
 /**
  * Send a large local file in blocks, continuing after any break (#535).
@@ -11,6 +11,23 @@ import { MAX_ATTEMPTS, judgeChunk, nextChunkLength, retryDelayMs } from '@/data/
  * caller falls back to the single request it always used.
  */
 type Session = { id: string; offset: number; size_bytes: number; chunk_bytes: number };
+
+/**
+ * Blocks for a large local file; null for anything that goes in one request
+ * (a small file, a `content://` one, a server without the routes).
+ */
+export async function uploadIfLarge(
+  opts: UploadOpts & { name: string; type: string },
+): Promise<MediaObject | null> {
+  let size: number | null = null;
+  try {
+    size = new File(opts.uri).size;
+  } catch {
+    size = null;
+  }
+  if (!shouldResume(opts.uri, size)) return null;
+  return uploadResumable(opts, size as number);
+}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
