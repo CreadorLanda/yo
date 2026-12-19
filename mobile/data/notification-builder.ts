@@ -1,3 +1,4 @@
+import { ackDelivered } from '@/data/delivery-ack';
 import * as Notifications from 'expo-notifications';
 
 import { listMessages } from '@/data/api/messages';
@@ -73,6 +74,9 @@ export async function presentMessageNotification(data: MessagePushData): Promise
   const user = getCurrentUser() ?? await bootstrapAuth();
   const me = user?.id;
   if (!me) return false;
+
+  // It reached this phone, whatever happens to the notification below.
+  if (data.sender_id !== me) ackDelivered(data.chat_id, Number(data.message_id ?? 0));
 
   // Read device-local lock settings before decrypting or scheduling a push.
   // If secure storage cannot be read, stay silent rather than risk exposing a

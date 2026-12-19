@@ -121,6 +121,9 @@ type ChatPrivacySettingsRequest struct {
 }
 
 type MessagePreview struct {
+	// ID lets a device that learns of a message from the list, with the chat
+	// closed, tell the sender it arrived.
+	ID      int64  `json:"id,omitempty"`
 	Content string `json:"content"`
 	// MessageType lets the chat list label non-text messages ("Sticker",
 	// "Photo") instead of rendering their encoded payload.
@@ -190,6 +193,10 @@ type Message struct {
 	SourceMessageID *int64     `json:"source_message_id,omitempty"`
 	DeliveredTo     int        `json:"delivered_to,omitempty"`
 	ReadBy          int        `json:"read_by,omitempty"`
+	// Recipients is how many people besides the sender the message is for:
+	// the other members of the chat, bots not counted since they never read.
+	// A group's ticks mean "everyone" only when the counts reach it.
+	Recipients int `json:"recipients,omitempty"`
 	// IsUnread is relative to the requesting participant's read cursor.
 	// It lets clients filter unread messages even after opening the chat
 	// advances that cursor.
@@ -231,6 +238,12 @@ type Receipt struct {
 	UserID    uuid.UUID     `json:"user_id"`
 	Status    ReceiptStatus `json:"status"`
 	UpdatedAt time.Time     `json:"updated_at"`
+	// In a group the event carries where the message now stands, so a
+	// device can show "everyone" without counting events. Absent in a
+	// direct chat, where one receipt is the whole story.
+	DeliveredTo int `json:"delivered_to,omitempty"`
+	ReadBy      int `json:"read_by,omitempty"`
+	Recipients  int `json:"recipients,omitempty"`
 }
 
 type Reaction struct {

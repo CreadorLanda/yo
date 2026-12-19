@@ -1,6 +1,7 @@
 import type { MessageDTO } from '@/data/api/messages';
 import { withoutExpired } from '@/data/message-sync';
 import { parsePayload, type MediaJob } from '@/data/outbox-media';
+import { tickStatus } from '@/data/receipts';
 
 import { getDB } from './index';
 
@@ -74,9 +75,7 @@ function rowToDTO(r: Row): MessageDTO {
 }
 
 function statusOf(m: MessageDTO): string {
-  if (m.read_by && m.read_by > 0) return 'read';
-  if (m.delivered_to && m.delivered_to > 0) return 'delivered';
-  return 'sent';
+  return tickStatus(m.delivered_to, m.read_by, m.recipients);
 }
 
 /**

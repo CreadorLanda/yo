@@ -72,16 +72,25 @@ func (h *Hub) Publish(userIDs []uuid.UUID, ev Event) {
 	if err != nil {
 		return
 	}
+	var slow []*client
 	h.mu.RLock()
-	defer h.mu.RUnlock()
 	for _, uid := range userIDs {
 		for c := range h.clients[uid] {
 			select {
 			case c.send <- raw:
 			default:
-				// Slow client — drop rather than block the hub.
+				slow = append(slow, c)
 			}
 		}
+	}
+	h.mu.RUnlock()
+	// A client whose buffer is full has missed this event, and nothing would
+	// tell it so: its socket stays open and looks fine. Closing it makes the
+	// app reconnect and fetch what it missed. unregister needs the write lock,
+	// so it runs after the read lock above is released.
+	for _, c := range slow {
+		log.Warn().Str("user", c.userID.String()).Msg("ws client too slow, closing so it resyncs")
+		h.unregister(c)
 	}
 }
 
@@ -171,9 +180,26 @@ func (c *client) readPump() {
 	for {
 		// Client→server frames are optional (typing can also be REST).
 		// Drain to detect disconnects / pings.
-		if _, _, err := c.conn.ReadMessage(); err != nil {
+		_, data, err := c.conn.ReadMessage()
+		if err != nil {
 			return
 		}
+		// The app's own heartbeat. The protocol pings above cannot be seen
+		// from a React Native socket, so the app asks for an answer instead
+		// and treats silence as a dead connection.
+		if len(data) < 64 && strings.Contains(string(data), `"ping"`) {
+			c.trySend([]byte(`{"type":"pong"}`))
+		}
+	}
+}
+
+// trySend queues a frame unless the buffer is full or the client was just
+// closed by another goroutine, which closes the channel under us.
+func (c *client) trySend(b []byte) {
+	defer func() { _ = recover() }()
+	select {
+	case c.send <- b:
+	default:
 	}
 }
 

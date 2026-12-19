@@ -724,11 +724,13 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 			maxID = id
 		}
 		if len(receiptRecipients) > 0 {
-			s.hub.PublishJSON(receiptRecipients, "receipt", chatID.String(), Receipt{
-				MessageID: id,
-				UserID:    userID,
-				Status:    req.Status,
-			})
+			ev := Receipt{MessageID: id, UserID: userID, Status: req.Status}
+			if !isDirect {
+				if d, rd, n, err := s.repo.ReceiptCounts(ctx, id); err == nil {
+					ev.DeliveredTo, ev.ReadBy, ev.Recipients = d, rd, n
+				}
+			}
+			s.hub.PublishJSON(receiptRecipients, "receipt", chatID.String(), ev)
 		}
 	}
 	if req.Status == ReceiptRead && maxID > 0 {
