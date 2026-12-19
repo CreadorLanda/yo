@@ -1,7 +1,8 @@
 import { unzipSync } from 'fflate';
 
-import { MAX_STICKERS } from './sticker-format';
-import { validateSticker, validateTray, type WebPInfo } from './sticker-format';
+import { type WebPInfo } from './sticker-format';
+import { planSticker, planTray, sniffImage } from './sticker-intake';
+import { TRAY_DIMENSION } from './sticker-format';
 
 /**
  * Reading a .wastickers bundle.
@@ -19,6 +20,10 @@ export type ImportCandidate = {
   /** Set when the file was rejected; carries a reason key for i18n. */
   rejected?: string;
   emojis?: string;
+  /** Set once the picture was redrawn to fit the format (#586). */
+  adjusted?: boolean;
+  /** Where it goes among the others; bundles list their stickers in a deliberate order. */
+  rank?: number;
 };
 
 export type ImportPreview = {
@@ -28,12 +33,17 @@ export type ImportPreview = {
   animated: boolean;
   stickers: ImportCandidate[];
   tray?: ImportCandidate;
+  /** Still pictures that need redrawing to 512 x 512 before they can go up (see settlePreview). */
+  toFit?: ImportCandidate[];
+  /** An icon that is not 96 x 96 yet; settlePreview fits it, or makes one. */
+  trayRaw?: ImportCandidate;
   /** Files we could not use, kept so the UI can explain what was skipped. */
   rejected: ImportCandidate[];
 };
 
 export const isWebP = (n: string) => n.toLowerCase().endsWith('.webp');
 export const isPNG = (n: string) => n.toLowerCase().endsWith('.png');
+export const isImageName = (n: string) => /\.(webp|png|jpe?g)$/i.test(n);
 export const baseName = (p: string) => p.split('/').pop() ?? p;
 
 export function previewFromBundleBytes(zipped: Uint8Array, fileName: string): ImportPreview {
@@ -41,48 +51,53 @@ export function previewFromBundleBytes(zipped: Uint8Array, fileName: string): Im
 
   const meta = readBundleMetadata(entries);
   const stickers: ImportCandidate[] = [];
+  const toFit: ImportCandidate[] = [];
   const rejected: ImportCandidate[] = [];
   let tray: ImportCandidate | undefined;
+  let trayRaw: ImportCandidate | undefined;
+  const rank = new Map(meta.order.map((n, i) => [baseName(n), i]));
+  let seq = 0;
 
   for (const [path, bytes] of Object.entries(entries)) {
     const name = baseName(path);
-    if (!isWebP(name) && !isPNG(name)) continue;
+    if (!isImageName(name) || name.startsWith('.') || path.includes('__MACOSX/')) continue;
 
     // The declared tray, or any 96x96 image when metadata is missing.
-    if (meta.trayFile && name === baseName(meta.trayFile)) {
-      const t = validateTray(bytes);
-      if (t.ok) tray = { name, bytes, info: null };
+    const declared = !!meta.trayFile && name === baseName(meta.trayFile);
+    const looksLikeTray = (() => {
+      const info = sniffImage(bytes);
+      return !!info && info.width === TRAY_DIMENSION && info.height === TRAY_DIMENSION;
+    })();
+    if (declared || (!tray && !trayRaw && looksLikeTray)) {
+      const plan = planTray(bytes);
+      if (plan?.action === 'keep') tray = { name, bytes, info: null };
+      else if (plan?.action === 'fit') trayRaw = { name, bytes, info: null };
+      // Unusable icon: the pack gets one made from its first sticker.
       continue;
     }
 
-    const res = validateSticker(bytes);
-    if (res.ok) {
-      stickers.push({
-        name,
-        bytes,
-        info: res.info,
-        emojis: meta.emojisByFile[name] ?? '',
-      });
-    } else if (!tray && validateTray(bytes).ok) {
-      tray = { name, bytes, info: null };
+    const plan = planSticker(bytes);
+    const at = rank.get(name) ?? 1000 + seq++;
+    if (plan.action === 'keep') {
+      stickers.push({ name, bytes, info: plan.info.format === 'webp' ? plan.info : null, emojis: meta.emojisByFile[name] ?? '', rank: at });
+    } else if (plan.action === 'fit') {
+      toFit.push({ name, bytes, info: null, emojis: meta.emojisByFile[name] ?? '', rank: at });
     } else {
-      rejected.push({ name, bytes, info: null, rejected: res.reason });
+      rejected.push({ name, bytes: new Uint8Array(), info: null, rejected: plan.reason });
     }
   }
 
-  // Bundles usually list stickers in a deliberate order; honour it.
-  if (meta.order.length) {
-    const rank = new Map(meta.order.map((n, i) => [baseName(n), i]));
-    stickers.sort((a, b) => (rank.get(a.name) ?? 999) - (rank.get(b.name) ?? 999));
-  }
+  stickers.sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
 
   return {
     packName: meta.name || fileName.replace(/\.(wastickers|zip)$/i, ''),
     author: meta.publisher,
     sourceId: meta.identifier,
     animated: meta.animated || stickers.some((s) => s.info?.animated),
-    stickers: stickers.slice(0, MAX_STICKERS),
+    stickers,
     tray,
+    trayRaw,
+    toFit,
     rejected,
   };
 }

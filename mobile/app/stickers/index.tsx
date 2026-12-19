@@ -2,9 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -23,11 +23,15 @@ import { appAlert } from '@/data/dialog-store';
 import { uploadMedia } from '@/data/api/media';
 import { MAX_STATIC_BYTES, MIN_STICKERS, type StickerPackDTO } from '@/data/api/stickers';
 import { stickerMimeType, validateSticker } from '@/data/sticker-format';
+import { takeIncomingStickerFiles } from '@/data/incoming-sticker-files';
+import { rejectKey, rejectSummary } from '@/data/sticker-intake';
 import { readFileBytes, writeTempFile, deleteTempFile } from '@/data/file-bytes';
 import {
   commitImport,
   previewFromBundle,
   previewFromFiles,
+  mergePreviews,
+  settlePreview,
   type ImportPreview,
 } from '@/data/sticker-import';
 import {
@@ -73,12 +77,22 @@ export default function StickersScreen() {
         type: ['image/webp', 'application/zip', 'application/octet-stream', '*/*'],
       });
       if (res.canceled || !res.assets?.length) return;
+      await importFiles(res.assets.map((a) => ({ uri: a.uri, name: a.name })));
+    } catch {
+      appAlert(t('stickers.import_failed_title'), t('stickers.import_failed_body'));
+    }
+  };
 
-      setBusy(true);
-      const bundle = res.assets.find((a) => /\.(wastickers|zip)$/i.test(a.name));
-      const next = bundle
-        ? await previewFromBundle(bundle.uri, bundle.name)
-        : await previewFromFiles(res.assets.map((a) => ({ uri: a.uri, name: a.name })));
+  /** Any mix: several packs, a pack and loose pictures, any size (#586). */
+  const importFiles = async (files: { uri: string; name: string }[]) => {
+    setBusy(true);
+    try {
+      const bundles = files.filter((a) => /\.(wastickers|zip)$/i.test(a.name));
+      const loose = files.filter((a) => !/\.(wastickers|zip)$/i.test(a.name));
+      const parts: ImportPreview[] = [];
+      for (const b of bundles) parts.push(await previewFromBundle(b.uri, b.name));
+      if (loose.length > 0) parts.push(await previewFromFiles(loose));
+      const next = await settlePreview(mergePreviews(parts));
 
       setPreview(next);
       setPackName(next.packName);
@@ -88,6 +102,14 @@ export default function StickersScreen() {
       setBusy(false);
     }
   };
+
+  // Files the system opened the app with ("Open in" from Files or Safari).
+  useFocusEffect(
+    useCallback(() => {
+      const waiting = takeIncomingStickerFiles();
+      if (waiting.length > 0) void importFiles(waiting);
+    }, []),
+  );
 
   // One picture from the gallery, one sticker. The picture stays in hand when
   // it fails, so trying again is a tap and not another trip to the gallery.
@@ -206,7 +228,10 @@ export default function StickersScreen() {
       if (!dir) return;
 
       setProgress({ done: 0, total: 0 });
-      const scanned = await scanFolder(dir, (done, total) => setProgress({ done, total }));
+      const scanned = await settlePreview(
+        await scanFolder(dir, (done, total) => setProgress({ done, total })),
+        Infinity,
+      );
       if (scanned.stickers.length < MIN_STICKERS) {
         appAlert(t('stickers.import_failed_title'), t('stickers.too_few', { min: MIN_STICKERS }));
         return;
@@ -490,6 +515,9 @@ function ImportSheet({
       <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
         {t('stickers.will_import', { count: preview.stickers.length })}
         {preview.animated ? ` · ${t('stickers.animated')}` : ''}
+        {preview.stickers.some((s) => s.adjusted)
+          ? ` · ${t('stickers.adjusted', { count: preview.stickers.filter((s) => s.adjusted).length })}`
+          : ''}
       </Text>
       <View style={styles.previewGrid}>
         {preview.stickers.map((s, i) => (
@@ -509,9 +537,16 @@ function ImportSheet({
       {preview.rejected.length > 0 ? (
         <View style={[styles.rejected, { backgroundColor: colors.surfaceMuted }]}>
           <Ionicons name="alert-circle-outline" size={18} color={colors.warning} />
-          <Text style={[styles.rejectedText, { color: colors.textSecondary }]}>
-            {t('stickers.skipped', { count: preview.rejected.length })}
-          </Text>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[styles.rejectedText, { color: colors.textSecondary }]}>
+              {t('stickers.skipped', { count: preview.rejected.length })}
+            </Text>
+            {rejectSummary(preview.rejected).map((r) => (
+              <Text key={r.reason} style={[styles.rejectedText, { color: colors.textSecondary }]}>
+                {`${r.count} · ${t(rejectKey(r.reason))}`}
+              </Text>
+            ))}
+          </View>
         </View>
       ) : null}
 
