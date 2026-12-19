@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+---
+
+## [1.1.0] - 2026-12-19
+
 ### ❌️ Added (Adicionado)
 
 #### Conta e segurança
