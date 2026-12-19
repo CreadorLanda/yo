@@ -11,6 +11,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.yo.messenger",
+      "appleTeamId": "YVNU4SKRUT",
       "bitcode": false,
       "entitlements": {
         "com.apple.security.application-groups": [
