@@ -83,7 +83,14 @@ type Service struct {
 	emailSender   EmailSender
 	phoneSender   PhoneSender
 	notifier      CredentialNotifier
+	sockets       SocketCloser
 	allowDevCodes bool
+}
+
+// SocketCloser closes the live connections of devices that no longer hold a
+// session (the realtime hub). Optional.
+type SocketCloser interface {
+	KeepOnly(userID uuid.UUID, devices map[uuid.UUID]bool) int
 }
 
 func NewService(repo *Repository, rdb *redis.Client, cfg config.JWTConfig) *Service {
@@ -97,6 +104,12 @@ func (s *Service) WithEmailSender(sender EmailSender) *Service {
 
 func (s *Service) WithPhoneSender(sender PhoneSender) *Service {
 	s.phoneSender = sender
+	return s
+}
+
+// WithSocketCloser closes a revoked session's WebSocket at once (#590).
+func (s *Service) WithSocketCloser(c SocketCloser) *Service {
+	s.sockets = c
 	return s
 }
 
@@ -377,7 +390,41 @@ func (s *Service) deliverPhoneCode(ctx context.Context, phone, code string) erro
 	return nil
 }
 
+// closeStaleSockets drops the user's connections whose device no longer holds
+// a live session. Every revocation path ends here, directly or through
+// notifyCredentialChange.
+func (s *Service) closeStaleSockets(ctx context.Context, userID uuid.UUID) {
+	if s.sockets == nil {
+		return
+	}
+	rows, err := s.repo.ActiveSessions(ctx, userID)
+	if err != nil {
+		return
+	}
+	live := make(map[uuid.UUID]bool, len(rows))
+	for _, r := range rows {
+		live[r.DeviceID] = true
+	}
+	s.sockets.KeepOnly(userID, live)
+}
+
+// DeviceHasSession says whether a device still holds a live session: what the
+// realtime socket asks when a device connects (#590).
+func (s *Service) DeviceHasSession(ctx context.Context, userID, deviceID uuid.UUID) (bool, error) {
+	rows, err := s.repo.ActiveSessions(ctx, userID)
+	if err != nil {
+		return false, err
+	}
+	for _, r := range rows {
+		if r.DeviceID == deviceID {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 func (s *Service) notifyCredentialChange(ctx context.Context, userID uuid.UUID, change string) {
+	s.closeStaleSockets(ctx, userID)
 	if s.notifier == nil {
 		return
 	}
@@ -462,6 +509,7 @@ func (s *Service) Refresh(ctx context.Context, refresh string) (*Tokens, error) 
 		// Replay! Burn the whole family. The legitimate device will
 		// notice next time it tries to refresh.
 		_ = s.repo.RevokeFamily(ctx, session.FamilyID)
+		s.closeStaleSockets(ctx, session.UserID)
 		return nil, ErrInvalidRefresh
 	}
 	if session.ExpiresAt.Before(time.Now()) {
@@ -478,6 +526,7 @@ func (s *Service) Refresh(ctx context.Context, refresh string) (*Tokens, error) 
 			// Lost the race against another rotation/replay — same
 			// signal as a reuse. Kill the family and refuse.
 			_ = s.repo.RevokeFamily(ctx, session.FamilyID)
+			s.closeStaleSockets(ctx, session.UserID)
 			return nil, ErrInvalidRefresh
 		}
 		return nil, fmt.Errorf("rotate session: %w", err)
@@ -502,6 +551,7 @@ func (s *Service) Logout(ctx context.Context, refresh string) error {
 	if err := s.repo.RevokeFamily(ctx, session.FamilyID); err != nil {
 		return fmt.Errorf("revoke family: %w", err)
 	}
+	s.closeStaleSockets(ctx, session.UserID)
 	return nil
 }
 

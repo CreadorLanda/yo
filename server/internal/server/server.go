@@ -132,10 +132,7 @@ func New(cfg config.Config) (*Server, error) {
 	authCtl := auth.NewController(authSvc, cfg)
 	// Sending a text and trying codes are the two paths an attacker wants:
 	// the per-number limits do not stop one address walking many numbers.
-	api.Use(
-		middleware.OnPaths(middleware.IPRateLimit(10, 10*time.Minute), "/api/auth/start"),
-		middleware.OnPaths(middleware.IPRateLimit(30, 10*time.Minute), "/api/auth/verify"),
-	)
+	api.Use(authRateLimits()...)
 	auth.Register(api, authCtl)
 
 	// Protected routes — every endpoint past this point needs a valid
@@ -236,7 +233,9 @@ func New(cfg config.Config) (*Server, error) {
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
 	// Online and last seen for contacts, from the sockets the hub already counts.
 	hub.SetPresenceHook(msgSvc.HandlePresence)
-	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret))
+	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret)).WithSessionCheck(authSvc.DeviceHasSession)
+	// A revoked session loses its socket at once, not when its token expires (#590).
+	authSvc.WithSocketCloser(hub)
 	messages.Register(authed, msgCtl)
 	// WS lives on the public /api group — token is validated inside the handler.
 	messages.RegisterWS(api, msgCtl)
@@ -1032,4 +1031,18 @@ func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, 
 	grp := g.Group("/groups/:id")
 	grp.POST("/sender-keys", send, h.groups.PostSenderKeys)
 	grp.GET("/sender-keys", bots.RequireInstalled(svc), h.groups.GetSenderKeys)
+}
+
+// authRateLimits are the per-address limits in front of the public auth
+// routes. Sending a text, trying codes and trying account PINs are what an
+// attacker wants, and the per-number and per-account limits do not stop one
+// address walking many of them (#590).
+func authRateLimits() []gin.HandlerFunc {
+	return []gin.HandlerFunc{
+		middleware.OnPaths(middleware.IPRateLimit(10, 10*time.Minute), "/api/auth/start"),
+		middleware.OnPaths(middleware.IPRateLimit(30, 10*time.Minute), "/api/auth/verify"),
+		// Account lockout already follows the PIN per account; this is the
+		// bucket in front of it, against guessing spread across accounts.
+		middleware.OnPaths(middleware.IPRateLimit(20, 10*time.Minute), "/api/auth/pin/verify"),
+	}
 }
