@@ -123,15 +123,8 @@ func (s *Service) Start(ctx context.Context, phone string) (code string, err err
 	if err := s.takeWindow(ctx, "rl:auth:start-hour:"+sha256Hex(phone), 10, time.Hour); err != nil {
 		return "", err
 	}
-	// The wallet: one account's worth of SMS across every number. A script
-	// walking a list of numbers passes every per-number limit above.
-	if s.smsPerHour > 0 {
-		if err := s.takeWindow(ctx, "rl:auth:sms-global", s.smsPerHour, time.Hour); err != nil {
-			if errors.Is(err, ErrRateLimited) {
-				slog.Warn("sms budget exhausted: refusing sign-in codes until the hour rolls", "per_hour", s.smsPerHour)
-			}
-			return "", err
-		}
+	if err := s.takeSMSBudget(ctx, phone); err != nil {
+		return "", err
 	}
 	code = randomDigits(6)
 	// Never keep the OTP itself in Redis. A read-only Redis compromise must
@@ -562,6 +555,56 @@ func (s *Service) takeBucket(ctx context.Context, key string, max int64, window 
 func (s *Service) takeWindow(ctx context.Context, key string, max int64, window time.Duration) error {
 	bucket := time.Now().Unix() / int64(window.Seconds())
 	return s.takeBucket(ctx, key+":"+strconv.FormatInt(bucket, 10), max, window)
+}
+
+// takeSMSBudget spends one code from the global hourly wallet: one account's
+// worth of SMS across every number, so a script walking a list of numbers
+// cannot pass the per-number limits and run up the bill.
+//
+// Two things keep an empty wallet from locking everyone out. It raises an
+// alert at 80% and when it trips (once per hour each), so someone can react
+// before sign-ins stop. And a number that already has an account may draw on
+// a reserve of a fifth of the budget, so existing users can still sign in
+// while a flood of new numbers has used the rest.
+func (s *Service) takeSMSBudget(ctx context.Context, phone string) error {
+	if s.smsPerHour <= 0 {
+		return nil
+	}
+	window := int64(time.Hour.Seconds())
+	bucket := strconv.FormatInt(time.Now().Unix()/window, 10)
+	key := "rl:auth:sms-global:" + bucket
+	pipe := s.rdb.TxPipeline()
+	incr := pipe.Incr(ctx, key)
+	pipe.Expire(ctx, key, time.Hour)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return fmt.Errorf("rate-limit: %w", err)
+	}
+	used := incr.Val()
+	if used*5 >= s.smsPerHour*4 && used <= s.smsPerHour {
+		s.alertOnce(ctx, "rl:auth:sms-alert-80:"+bucket, "sms budget at 80%", used)
+	}
+	if used <= s.smsPerHour {
+		return nil
+	}
+	s.alertOnce(ctx, "rl:auth:sms-alert-trip:"+bucket, "sms budget exhausted: refusing codes to new numbers until the hour rolls", used)
+	if s.repo != nil {
+		if _, err := s.repo.UserByPhoneHash(ctx, sha256Bytes(phone)); err == nil {
+			reserve := s.smsPerHour / 5
+			if reserve < 1 {
+				reserve = 1
+			}
+			return s.takeBucket(ctx, "rl:auth:sms-reserve:"+bucket, reserve, time.Hour)
+		}
+	}
+	return ErrRateLimited
+}
+
+// alertOnce logs at error level the first time per hour it is called for key,
+// which is what the log shipper and uptime alerts watch for.
+func (s *Service) alertOnce(ctx context.Context, key, msg string, used int64) {
+	if ok, err := s.rdb.SetNX(ctx, key, 1, time.Hour).Result(); err == nil && ok {
+		slog.Error(msg, "used", used, "per_hour", s.smsPerHour)
+	}
 }
 
 // WithSMSBudget caps how many codes the server sends per hour, in total.

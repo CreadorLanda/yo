@@ -67,6 +67,12 @@ func TestJSONBodyLimit(t *testing.T) {
 	if got := post(r, "application/json", big, true); got != http.StatusBadRequest {
 		t.Fatalf("undeclared oversize body: %d, want the bind to fail", got)
 	}
+	// The cap must not depend on what the client calls the body.
+	for _, ct := range []string{"text/plain", ""} {
+		if got := post(r, ct, big, false); got != http.StatusRequestEntityTooLarge {
+			t.Fatalf("oversize body as %q: %d, want 413", ct, got)
+		}
+	}
 	if got := post(r, "multipart/form-data; boundary=x", big, false); got != 200 && got != 400 {
 		t.Fatalf("uploads are not this limiter's business: %d", got)
 	}

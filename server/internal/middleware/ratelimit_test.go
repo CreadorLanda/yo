@@ -90,11 +90,36 @@ func TestIPRateLimitMapIsBounded(t *testing.T) {
 	for i := 0; i < maxTrackedIPs; i++ {
 		hit(fmt.Sprintf("10.%d.%d.%d", i>>16&255, i>>8&255, i&255))
 	}
-	if hit("11.0.0.1") != 429 {
-		t.Fatal("full table must refuse new addresses")
+	if hit("11.0.0.1") != 200 {
+		t.Fatal("a full table must make room, not lock out newcomers")
 	}
 	clock = clock.Add(2 * time.Minute)
-	if hit("11.0.0.1") != 200 {
+	if hit("11.0.0.2") != 200 {
 		t.Fatal("expired entries must be swept")
+	}
+}
+
+func TestIPRateLimitGroupsIPv6ByPrefix(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	if err := r.SetTrustedProxies([]string{"9.9.9.9"}); err != nil {
+		t.Fatal(err)
+	}
+	r.GET("/x", ipRateLimit(2, time.Minute, time.Now), func(c *gin.Context) { c.Status(200) })
+	hit := func(ip string) int {
+		req := httptest.NewRequest(http.MethodGet, "/x", nil)
+		req.RemoteAddr = "9.9.9.9:1"
+		req.Header.Set("X-Forwarded-For", ip)
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		return w.Code
+	}
+	hit("2001:db8:1:2::1")
+	hit("2001:db8:1:2::2")
+	if hit("2001:db8:1:2:ffff::3") != 429 {
+		t.Fatal("addresses in one /64 must share an allowance")
+	}
+	if hit("2001:db8:1:3::1") != 200 {
+		t.Fatal("another /64 is another client")
 	}
 }

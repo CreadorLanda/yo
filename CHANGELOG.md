@@ -284,6 +284,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Segurança
+- O limite de tamanho dos pedidos passa a aplicar-se a qualquer corpo que não seja upload, seja qual for o `Content-Type` (#606)
+- O limite por IP agrupa IPv6 por /64 e, com a tabela cheia, deixa de recusar IPs novos: descarta o mais antigo (#607)
+- O orçamento de SMS avisa a 80% e ao esgotar (uma vez por hora) e guarda uma quinta parte para números que já têm conta (#608)
+
 #### Android
 - Vídeos deixam de crashar a app no Android (editor e visualizador de stories, vídeos nas conversas): o `expo-video` passa a ser compilado a partir do código, para a correção dele chegar à app (#539)
 

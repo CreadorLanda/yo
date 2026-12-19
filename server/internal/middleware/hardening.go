@@ -25,12 +25,15 @@ func SecureHeaders() gin.HandlerFunc {
 	}
 }
 
-// JSONBodyLimit caps JSON request bodies. Without it a client can stream
-// gigabytes into ShouldBindJSON and the process buffers all of it. Uploads
-// (multipart, octet-stream) are not JSON and keep their own, larger limit.
+// JSONBodyLimit caps every request body except uploads. The handlers bind
+// with ShouldBindJSON, which decodes whatever the Content-Type says, so the
+// cap cannot depend on the header: a client sending JSON as text/plain, or
+// with no type at all, would otherwise skip it. Uploads (multipart,
+// octet-stream) keep their own, larger limit.
 func JSONBodyLimit(max int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if !strings.HasPrefix(strings.ToLower(c.GetHeader("Content-Type")), "application/json") {
+		ct := strings.ToLower(c.GetHeader("Content-Type"))
+		if strings.HasPrefix(ct, "multipart/") || strings.HasPrefix(ct, "application/octet-stream") {
 			c.Next()
 			return
 		}
