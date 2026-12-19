@@ -288,6 +288,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Mensagens
 - Reenviar uma mensagem depois de uma resposta perdida já não a duplica: cada envio leva o id do aparelho e o servidor devolve a mensagem que já guardou (#610)
+- Com a conversa aberta e a app em segundo plano, as mensagens já não ficam lidas sem ninguém as ver e a notificação volta a aparecer; ao regressar, a conversa marca como lida a mais recente (#612)
 
 #### Segurança
 - O limite de tamanho dos pedidos passa a aplicar-se a qualquer corpo que não seja upload, seja qual for o `Content-Type` (#606)
