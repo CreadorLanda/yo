@@ -32,6 +32,7 @@ var (
 	ErrInvalidEnvelopeChat   = errors.New("invalid_e2ee_envelope_for_chat")
 	ErrStaleGroupEpoch       = errors.New("stale_group_epoch")
 	ErrInvalidMediaReference = errors.New("invalid_media_reference")
+	ErrInvalidClientMsgID    = errors.New("invalid_client_msg_id")
 	ErrGroupPermission       = errors.New("group_permission_denied")
 	ErrInvalidEmoji          = platformreactions.ErrInvalidEmoji
 	ErrTooManyReactions      = platformreactions.ErrTooMany
@@ -512,7 +513,10 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	origin.ChatID = req.SourceChatID
 	origin.MessageID = req.SourceMessageID
 
-	id, err := s.repo.InsertMessage(ctx, chatID, senderID, req.Content, msgType,
+	if len(req.ClientMsgID) > 64 {
+		return Message{}, ErrInvalidClientMsgID
+	}
+	id, duplicate, err := s.repo.InsertClientMessage(ctx, chatID, senderID, req.ClientMsgID, req.Content, msgType,
 		req.ReplyToID, req.ViewLimit, origin, req.MediaIDs)
 	if err != nil {
 		return Message{}, err
@@ -520,6 +524,11 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	msg, err := s.getMessage(ctx, chatID, id)
 	if err != nil {
 		return Message{}, err
+	}
+	if duplicate {
+		// A retry of something already stored and announced: hand it back
+		// without a second message.new or push.
+		return msg, nil
 	}
 	s.broadcast(ctx, chatID, "message.new", msg)
 	s.notifyOffline(ctx, chatID, senderID, msg)

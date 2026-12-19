@@ -1729,6 +1729,7 @@ useEffect(() => {
             const body = encodeMediaContent(uploaded.url, '', voiceKey);
             const dto = await apiSendMessage(chatId, await encryptBody(body), 'audio', undefined, undefined, {
               mediaIds: [uploaded.id],
+              clientMsgId: tempId,
             });
             const mapped = mapApiMessage(dto, meId);
             setMessages((prev) => {
@@ -2372,7 +2373,7 @@ useEffect(() => {
         'sticker',
         undefined,
         undefined,
-        { mediaIds: [sticker.media_id] },
+        { mediaIds: [sticker.media_id], clientMsgId: tempId },
       );
       setMessages((prev) => {
         const mapped = mapApiMessage(dto, meId);
@@ -2447,7 +2448,7 @@ useEffect(() => {
         kind,
         undefined,
         viewLimit,
-        { mediaIds: [uploaded.id] },
+        { mediaIds: [uploaded.id], clientMsgId: tempId },
       );
       const mapped = mapApiMessage(dto, meId);
       setMessages((prev) => {
@@ -2645,6 +2646,8 @@ useEffect(() => {
           await encryptBody(JSON.stringify(attachment)),
           wireType,
           reply ? serverMessageId(reply.id) ?? undefined : undefined,
+          undefined,
+          { clientMsgId: tempId },
         );
         // The bubble becomes the server's message. It used to stay a temp
         // bubble, waiting for the realtime echo to clear it by matching empty
