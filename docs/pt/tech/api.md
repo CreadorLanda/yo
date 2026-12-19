@@ -102,6 +102,16 @@ Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 
 Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. Quando um destinatário gastou todas, o ficheiro da mensagem (`GET /api/media/:id/file`) também se fecha para ele, dois minutos depois da última abertura (o tempo de a app ir buscar o que acabou de abrir). Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
 
+### Abrir os nossos links de fora da app (#349)
+
+Servidos na raiz do host dos links, não em `/api`, por isso o proxy tem de mandar estes caminhos para o servidor:
+
+- `/.well-known/assetlinks.json`: App Links do Android. Só existe com `ANDROID_CERT_SHA256` definido (o SHA-256 da chave de assinatura, separado por vírgulas); `ANDROID_PACKAGE` por omissão é `app.yo.messenger`.
+- `/.well-known/apple-app-site-association`: Universal Links do iOS para `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*` e `/s/*`. Só existe com `IOS_APP_ID` definido (`<team id>.<bundle id>`).
+- `/i/:code`, `/c/:id`, `/b/:id`, `/l/:id`, `/p/:id`, `/s/:id`: uma página pequena para quem não tem a app, com *Abrir na app* (`zwosocial://…`) e as lojas (`PLAY_STORE_URL`, `APP_STORE_URL`, só https). Não consulta nada: a mesma página serve qualquer código bem formado e não revela o que há por trás. Códigos fora de `[A-Za-z0-9_-]{2,64}` dão `404`. Os perfis (`/u/:username`) têm a página deles.
+
+Do lado da app, liga-se compilando com `EXPO_PUBLIC_LINK_HOST` definido: o plugin `with-link-host` acrescenta o filtro de intents do Android (`autoVerify`) e o domínio associado do iOS. Sem isso a app fica só com o esquema `zwosocial://`.
+
 ### Segurança
 `GET /chats/:id/bots/audit` (admins) devolve a actividade dos bots do grupo; `POST /bots/:id/reactivate` (dono) levanta uma suspensão automática; `POST /bots/:id/forget-me` pede ao bot que apague os dados de quem pede. Um bot suspenso recebe `403 bot_suspended` e `BOTS_DISABLED=true` faz a Bot API responder `503 bots_disabled`. Detalhes e regras para quem desenvolve bots: [Bots: abuso, limites e dados](../security/bots.md).
 

@@ -105,7 +105,10 @@ import { useProfile } from '@/data/profile-store';
 import { refreshRunningLives, useRunningLives } from '@/data/live-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
+import { officialLinkUrl } from '@/data/link-policy';
+import { showToast } from '@/data/toast-store';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { isLiquidLayout } from '@/data/theme-model';
 
@@ -1743,6 +1746,21 @@ export default function ChannelScreen() {
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setShowMoreMenu(false)} />
           <View style={[styles.moreMenu, { borderColor: colors.border }]}>
             <SheetGlass color={colors.surface} />
+            {channel ? (
+              <Pressable
+                onPress={() => {
+                  setShowMoreMenu(false);
+                  // Our own link: it opens this channel in the app, never a browser (#349).
+                  void Clipboard.setStringAsync(officialLinkUrl({ type: 'channel', id: channel.id })).then(() =>
+                    showToast(t('channel.link_copied'), 'success'),
+                  );
+                }}
+                style={[styles.moreItem, { borderBottomColor: colors.divider }]}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.moreItemText, { color: colors.text }]}>{t('channel.copy_link')}</Text>
+              </Pressable>
+            ) : null}
             {isFollowing ? (
               <Pressable
                 onPress={() => {

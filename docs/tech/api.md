@@ -755,6 +755,18 @@ The code is 16 random URL-safe characters, never the group's name. A link works 
 
 Links are `https://<link host>/i/<code>` or `zwosocial://i/<code>`.
 
+#### Opening our links from outside the app (#349)
+
+Served at the root of the link host, not under `/api`, so the reverse proxy must send these paths to the server:
+
+| Path | What |
+|---|---|
+| `/.well-known/assetlinks.json` | Android App Links. Present only when `ANDROID_CERT_SHA256` (the signing key's SHA-256, comma separated) is set; `ANDROID_PACKAGE` defaults to `app.yo.messenger`. |
+| `/.well-known/apple-app-site-association` | iOS Universal Links for `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`. Present only when `IOS_APP_ID` (`<team id>.<bundle id>`) is set. |
+| `/i/:code`, `/c/:id`, `/b/:id`, `/l/:id`, `/p/:id`, `/s/:id` | A small page for when the app is not installed: an *Open in the app* button (`zwosocial://…`) and the store links (`PLAY_STORE_URL`, `APP_STORE_URL`, https only). It looks nothing up, so the same page answers any well-formed code and reveals nothing about what is behind it. Codes outside `[A-Za-z0-9_-]{2,64}` are `404`. Profiles (`/u/:username`) have their own page. |
+
+The app side is switched on by building with `EXPO_PUBLIC_LINK_HOST` set: the `with-link-host` config plugin adds the Android intent filter (`autoVerify`) and the iOS associated domain. Without it the app keeps only its `zwosocial://` scheme.
+
 #### Safety
 
 | Method | Path | Notes |

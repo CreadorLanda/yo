@@ -34,6 +34,7 @@ import {
 } from '@/data/story-drawing';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
 import { StoryCrop } from '@/components/camera/story-crop';
+import { StoryTrim } from '@/components/camera/story-trim';
 import { StoryMusicEditor } from '@/components/camera/story-music-editor';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
@@ -53,6 +54,8 @@ import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
+import { isWholeClip, type TrimRange } from '@/data/story-trim';
+import { trimVideoFile } from '@/data/story-trim-native';
 import { showToast } from '@/data/toast-store';
 import { filterById, type FilterId } from '@/data/photo-filters';
 import { bakeBlur } from '@/data/bake-blur';
@@ -167,7 +170,15 @@ export function StoryComposer({
   // A photo cut or turned in the crop tool; the capture itself is kept for Reset.
   const [croppedUri, setCroppedUri] = useState<string | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
-  const mediaUri = (item?.kind === 'image' ? croppedUri : null) ?? item?.uri ?? textBackgroundUri;
+  // A video cut to the stretch that becomes the story (#535). The capture is
+  // kept, so the cut can be redone from the whole clip.
+  const [trimmed, setTrimmed] = useState<{ uri: string; durationMs: number; range: TrimRange } | null>(null);
+  const [trimOpen, setTrimOpen] = useState(false);
+  const [trimBusy, setTrimBusy] = useState(false);
+  const mediaUri =
+    (item?.kind === 'image' ? croppedUri : null) ?? (item?.kind === 'video' ? trimmed?.uri : null) ?? item?.uri ?? textBackgroundUri;
+  /** The length of what will be published: the cut when there is one. */
+  const clipMs = item?.kind === 'video' ? (trimmed?.durationMs ?? item.durationMs) : item?.durationMs;
   const isVideo = item?.kind === 'video';
   const isAudio = item?.kind === 'audio';
   const audioSec = Math.round((item?.durationMs ?? 0) / 1000);
@@ -214,7 +225,7 @@ export function StoryComposer({
   // viewers will; the share step is quiet.
   const [music, setMusic] = useState<StoryMusicDraft | null>(null);
   const [musicPaused, setMusicPaused] = useState(false);
-  const musicWindow = musicWindowMs(isVideo ? 'video' : 'still', item?.durationMs);
+  const musicWindow = musicWindowMs(isVideo ? 'video' : 'still', clipMs);
   const { status: musicStatus } = useMusicLoop(
     music?.uri ?? null,
     music?.startMs ?? 0,
@@ -454,7 +465,7 @@ export function StoryComposer({
       commentsPrivate: share.allowComments && share.commentsPrivate,
       // A still with a song lasts long enough to hear it; a video keeps its own length.
       durationSec:
-        music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, item?.durationMs),
+        music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, clipMs),
       music: music
         ? { ...music, startMs: clampMusicStart(music.startMs, musicWindow, trackMs) }
         : undefined,
@@ -797,6 +808,18 @@ export function StoryComposer({
                   }}
                 />
               ) : null}
+              {/* A video can be cut to the stretch that becomes the story (#535). */}
+              {isVideo && item?.durationMs ? (
+                <SideTool
+                  icon="cut-outline"
+                  label={t('stories.trim')}
+                  active={trimOpen || !!trimmed}
+                  onPress={() => {
+                    setActiveTool(null);
+                    setTrimOpen(true);
+                  }}
+                />
+              ) : null}
               {/* Photos only. A colour matrix over a moving picture is per-frame
                   work this does not do yet, and offering the tool on a video would
                   promise a filter that never reaches the file. */}
@@ -971,6 +994,32 @@ export function StoryComposer({
           onDone={(next) => {
             if (next) setCroppedUri(next === item.uri ? null : next);
             setCropOpen(false);
+          }}
+        />
+      ) : null}
+
+      {trimOpen && isVideo && item?.durationMs ? (
+        <StoryTrim
+          durationMs={item.durationMs}
+          initial={trimmed?.range ?? null}
+          busy={trimBusy}
+          onCancel={() => setTrimOpen(false)}
+          onApply={async (range) => {
+            // Nothing to cut: keep the capture as it is.
+            if (isWholeClip(range, item.durationMs ?? 0)) {
+              setTrimmed(null);
+              setTrimOpen(false);
+              return;
+            }
+            setTrimBusy(true);
+            const out = await trimVideoFile(item.uri, range.startMs, range.endMs);
+            setTrimBusy(false);
+            if (!out) {
+              appAlert(t('chats.action_failed_title'), t('stories.trim_failed'));
+              return;
+            }
+            setTrimmed({ ...out, range });
+            setTrimOpen(false);
           }}
         />
       ) : null}

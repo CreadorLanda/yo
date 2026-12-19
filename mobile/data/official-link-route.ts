@@ -11,6 +11,15 @@ export function officialLinkRoute(link: OfficialLink | null): string | null {
   if (link.type === 'profile') return profileLinkRoute(link.id.toLowerCase());
   // Codes are case-sensitive: they are random, not names.
   if (link.type === 'invite') return `/i/${encodeURIComponent(link.id)}`;
+  // The rest open their own screens (#349). Ids are the ones the server
+  // uses, and each screen asks the server for what it shows, so a link to
+  // something the person may not see says so there rather than leaking here.
+  const id = encodeURIComponent(link.id);
+  if (link.type === 'channel') return `/channel/${id}`;
+  if (link.type === 'bot') return `/bots/${id}`;
+  if (link.type === 'live') return `/live/${id}`;
+  if (link.type === 'post') return `/post/${id}`;
+  if (link.type === 'story') return `/story/${id}`;
   return null;
 }
 

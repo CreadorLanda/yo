@@ -22,6 +22,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/activity"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/anon"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/applinks"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/auth"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/blocks"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/bots"
@@ -156,6 +157,16 @@ func New(cfg config.Config) (*Server, error) {
 	users.RegisterPublicPage(r, middleware.IPRateLimit(30, time.Minute), usersSvc, users.PublicPageConfig{
 		PlayStoreURL: cfg.HTTP.PlayStoreURL,
 		AppStoreURL:  cfg.HTTP.AppStoreURL,
+	})
+
+	// The files and landing pages that let our links open the app from outside
+	// it (#349). Nothing is looked up: the same page for any code.
+	applinks.Register(r, middleware.IPRateLimit(60, time.Minute), applinks.Config{
+		AndroidPackage:    cfg.HTTP.AndroidPackage,
+		AndroidCertSHA256: cfg.HTTP.AndroidCertSHA256,
+		IOSAppID:          cfg.HTTP.IOSAppID,
+		PlayStoreURL:      cfg.HTTP.PlayStoreURL,
+		AppStoreURL:       cfg.HTTP.AppStoreURL,
 	})
 
 	keysRepo := keys.NewRepository(pg)
