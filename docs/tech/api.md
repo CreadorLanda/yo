@@ -759,6 +759,8 @@ Links are `https://<link host>/i/<code>` or `zwosocial://i/<code>`.
 
 `GET /api/channels/:id/preview` returns the channel without its posts, with the description cut to 280 characters. It follows the same visibility rule as `GET /api/channels/:id`: a private channel the caller is not in is `404`, the same as one that does not exist. The app shows it on `/channel-link/:id` and follows only on the button; approval-only and invite-only channels show a note instead of a button.
 
+`GET /api/lives/:id/preview` answers a shared live link without joining: host, title, start time, viewer count, mode and `ended_at`. It applies the rules of `POST /lives/:id/join` and answers `404 no_live` to anyone who may not watch (banned, outside the audience) exactly as for a live that does not exist. Bot links show the public `GET /api/bots/:id` on `/bot-link/:id`; `/bots/:id` stays the owner's management screen (an owner opening their own link is sent there). Post links open `/post/:id`, which only reads and already follows the post's visibility.
+
 #### Opening our links from outside the app (#349)
 
 Served at the root of the link host, not under `/api`, so the reverse proxy must send these paths to the server:
