@@ -803,7 +803,7 @@ const messageSelectBase = `
 	SELECT m.id, m.chat_id, m.sender_id, m.content, m.message_type, m.reply_to_id,
 	       m.created_at, m.edited_at, m.deleted_at,
 	       COALESCE(u.display_name, ''), COALESCE(u.avatar_uri, ''), COALESCE(u.kind = 'bot', FALSE),
-	       rc.delivered_to, rc.read_by,
+	       rc.delivered_to, rc.read_by, rc.recipients,
 	       COALESCE(m.sender_id <> $1 AND (cpv.last_read_message_id IS NULL OR m.id > cpv.last_read_message_id), FALSE) AS is_unread,
 	       (ms.message_id IS NOT NULL) AS is_starred,
 	       m.forward_count, m.source_channel_id::text, m.source_post_id::text,
@@ -841,7 +841,11 @@ const messageSelectBase = `
 	) rx ON TRUE
 	LEFT JOIN LATERAL (
 	    SELECT count(*) FILTER (WHERE mr.status IN ('delivered', 'read')) AS delivered_to,
-	           count(*) FILTER (WHERE mr.status = 'read')                 AS read_by
+	           count(*) FILTER (WHERE mr.status = 'read')                 AS read_by,
+	           (SELECT count(*) FROM chat_participants rcp
+	              JOIN users ru ON ru.id = rcp.user_id
+	             WHERE rcp.chat_id = m.chat_id AND rcp.user_id <> m.sender_id
+	               AND ru.kind <> 'bot') AS recipients
 	    FROM message_receipts mr
 	    WHERE mr.message_id = m.id AND mr.user_id <> m.sender_id
 	) rc ON TRUE
@@ -921,7 +925,7 @@ func (r *Repository) ListMessages(ctx context.Context, chatID, viewerID uuid.UUI
 		var m messageRow
 		var senderName, senderAvatar string
 		var senderBot bool
-		var deliveredTo, readBy, forwardCount int
+		var deliveredTo, readBy, recipients, forwardCount int
 		var isUnread, isStarred bool
 		var srcChannel, srcPost *string
 		var srcChat *uuid.UUID
@@ -931,7 +935,7 @@ func (r *Repository) ListMessages(ctx context.Context, chatID, viewerID uuid.UUI
 		var reactionsJSON string
 		if err := rows.Scan(&m.ID, &m.ChatID, &m.SenderID, &m.Content,
 			&m.MessageType, &m.ReplyToID, &m.CreatedAt, &m.EditedAt, &m.DeletedAt,
-			&senderName, &senderAvatar, &senderBot, &deliveredTo, &readBy, &isUnread, &isStarred,
+			&senderName, &senderAvatar, &senderBot, &deliveredTo, &readBy, &recipients, &isUnread, &isStarred,
 			&forwardCount, &srcChannel, &srcPost, &srcChat, &m.SourceMessageID, &expiresAt,
 			&viewLimit, &viewsUsed, &reactionsJSON); err != nil {
 			return nil, err
@@ -966,6 +970,7 @@ func (r *Repository) ListMessages(ctx context.Context, chatID, viewerID uuid.UUI
 			SenderAvatar:    senderAvatar,
 			SenderIsBot:     senderBot,
 			DeliveredTo:     deliveredTo,
+			Recipients:      recipients,
 			ReadBy:          readByFor(readBy, hideRead),
 			IsUnread:        isUnread,
 			IsStarred:       isStarred,
@@ -987,7 +992,7 @@ func (r *Repository) ListMessages(ctx context.Context, chatID, viewerID uuid.UUI
 // decrypted content for chat list previews.
 func (r *Repository) LastMessage(ctx context.Context, chatID uuid.UUID) (*MessagePreview, error) {
 	const q = `
-		SELECT content, message_type, sender_id, created_at
+		SELECT id, content, message_type, sender_id, created_at
 		FROM messages
 		WHERE chat_id = $1 AND deleted_at IS NULL
 		ORDER BY id DESC
@@ -995,7 +1000,7 @@ func (r *Repository) LastMessage(ctx context.Context, chatID uuid.UUID) (*Messag
 	`
 	var preview MessagePreview
 	var ciphertext string
-	if err := r.db.QueryRow(ctx, q, chatID).Scan(&ciphertext, &preview.MessageType, &preview.SenderID, &preview.CreatedAt); err != nil {
+	if err := r.db.QueryRow(ctx, q, chatID).Scan(&preview.ID, &ciphertext, &preview.MessageType, &preview.SenderID, &preview.CreatedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
@@ -1154,6 +1159,25 @@ func (r *Repository) UpsertReceipt(ctx context.Context, messageID int64, userID 
 		updated_at = NOW()
 	`, messageID, userID, string(status))
 	return err
+}
+
+// ReceiptCounts says where one message stands: how many have received it,
+// how many have read it, and how many it is for. Same definitions as the
+// history read, so a live event and a reload agree.
+func (r *Repository) ReceiptCounts(ctx context.Context, messageID int64) (delivered, read, recipients int, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT count(*) FILTER (WHERE mr.status IN ('delivered', 'read')),
+		       count(*) FILTER (WHERE mr.status = 'read'),
+		       (SELECT count(*) FROM chat_participants rcp
+		          JOIN users ru ON ru.id = rcp.user_id
+		         WHERE rcp.chat_id = m.chat_id AND rcp.user_id <> m.sender_id
+		           AND ru.kind <> 'bot')
+		FROM messages m
+		LEFT JOIN message_receipts mr ON mr.message_id = m.id AND mr.user_id <> m.sender_id
+		WHERE m.id = $1
+		GROUP BY m.chat_id, m.sender_id
+	`, messageID).Scan(&delivered, &read, &recipients)
+	return
 }
 
 func (r *Repository) SetLastRead(ctx context.Context, chatID, userID uuid.UUID, messageID int64) error {

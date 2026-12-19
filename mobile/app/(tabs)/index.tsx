@@ -30,6 +30,7 @@ import { type ChatDTO } from '@/data/api/messages';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
+import { ackIncomingEvent } from '@/data/delivery-ack';
 import {
   applyRealtimeEvent,
   getCachedPreview,
@@ -177,6 +178,9 @@ export default function ChatsScreen() {
         if (handleActivityEvent(evt?.type, evt?.payload)) return;
         // A new sign-in elsewhere warns this device (#585 §2).
         if (handleSecurityNoticeEvent(evt?.type, evt?.payload)) return;
+        // Arrived on this phone, whichever screen is up: the sender's ticks
+        // should not wait for this chat to be opened.
+        if (evt?.type === 'message.new') ackIncomingEvent(evt, getCurrentUser()?.id);
         applyRealtimeEvent(evt?.type);
       },
       () => {

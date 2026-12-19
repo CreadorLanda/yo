@@ -1,3 +1,4 @@
+import { tickStatus } from '@/data/receipts';
 import { decodeMediaContent, mediaFileURL } from '@/data/api/media';
 import type { MessageDTO, ReactionDTO } from '@/data/api/messages';
 import {
@@ -44,7 +45,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
     ...(m.sender_is_bot ? { senderIsBot: true } : {}),
     edited: !!m.edited_at,
     deletedAt: m.deleted_at,
-    status: m.read_by && m.read_by > 0 ? 'read' : m.delivered_to && m.delivered_to > 0 ? 'delivered' : 'sent',
+    status: tickStatus(m.delivered_to, m.read_by, m.recipients),
     isUnread: m.is_unread,
     isStarred: m.is_starred,
     expiresAt: m.expires_at,

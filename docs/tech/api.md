@@ -473,6 +473,8 @@ Authorization: Bearer <token>
 }
 ```
 
+Each message carries `delivered_to`, `read_by` and `recipients` (the other members, bots not counted); in a group the ticks mean everyone only when the counts reach `recipients`. The `receipt` realtime event carries the same three counts in a group.
+
 ---
 
 #### DELETE /chats/:id/messages/:message_id

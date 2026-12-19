@@ -17,6 +17,8 @@ import {
   type CachedPreview,
 } from './db/chats';
 import { clearCachedChat } from './db/messages';
+import { getCurrentUser } from './auth-store';
+import { ackDelivered } from './delivery-ack';
 import { forgetThread } from './thread-cache';
 
 /**
@@ -111,6 +113,13 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
       const list = await listChats();
       if (started !== session) return;
       chats = list;
+      // What arrived while the app was closed: tell the senders. Only chats
+      // with something unread, and the newest message of each.
+      const me = getCurrentUser()?.id;
+      for (const c of list) {
+        const last = c.last_message;
+        if (c.unread_count > 0 && last?.id && last.sender_id !== me) ackDelivered(c.id, last.id);
+      }
       fetched.active = true;
       loaded = true;
       persist(list, false);
