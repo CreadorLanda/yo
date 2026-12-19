@@ -267,7 +267,7 @@ export default {
   },
   security_notice: {
     title: 'New sign-in',
-    body: 'Someone signed in{{device}}. Was that you?',
+    body: 'Someone signed in{{device}}. Was that you?\n\nIf it was, note that new messages are readable on only one device: the one you used most recently. This one will show them as encrypted until you use it again.',
     body_device: ' on {{device}}',
     it_was_me: 'That was me',
     not_me: 'That was not me',

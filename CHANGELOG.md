@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Mensagens
 - Mensagens de voz de ouvir uma vez: ao gravar, com a gravação bloqueada, o botão do olho liga *Ouvir uma vez*. Quem recebe vê o cartão de ver uma vez, toca o áudio uma única vez e a mensagem fica fechada para sempre, também depois de reiniciar a app, e em grupos conta por pessoa. Passados 2 minutos da abertura o servidor deixa de dar o ficheiro a quem já o ouviu, e a cópia no telemóvel apaga-se ao fechar (#498)
+- O aviso de novo início de sessão passa a dizer que as mensagens novas só se leem num aparelho, o usado por último, e que no outro aparecem como cifradas até voltares a usá-lo. Vários aparelhos a receber ao mesmo tempo continua por fazer (#616)
 
 #### Notificações
 - Chamadas a tocar com a app fechada no Android: toque de chamada que repete, ecrã completo por cima do bloqueio com *Atender* e *Recusar*, e o push expira ao fim de 45 s (antes chegava como uma notificação normal, sem tocar, e podia chegar horas depois). Se a app estiver em segundo plano com a ligação aberta, também toca
