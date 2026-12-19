@@ -10,7 +10,9 @@ test('o modo live da câmara é a preparação, sobre a lente e sem destino', ()
   // Live is a mode of the camera, not a screen it hands off to: the same form
   // a chat or a channel uses, drawn over the viewfinder with no place set.
   expect(camera).not.toContain('live_coming_soon');
-  expect(camera).toContain('<LiveSetupForm compact initialTitle={liveTitle} />');
+  expect(camera).toMatch(/<LiveSetupForm\s+compact\s+initialTitle=\{liveTitle\}/);
+  // The camera behind the form can give its still as the live's cover (#349).
+  expect(camera).toContain('snapshot={async () => {');
   expect(camera).not.toContain('/live/setup');
   expect(setupScreen).toContain('<LiveSetupForm chat={params.chat} channel={params.channel}');
 });

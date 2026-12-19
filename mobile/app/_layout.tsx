@@ -11,6 +11,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CallHost } from '@/components/call/call-host';
 import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
+import { OfflineBanner } from '@/components/ui/offline-banner';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
@@ -320,6 +321,8 @@ export default function RootLayout() {
           <ScreenPrivacy />
           {/* Global toast for background story publish, etc. */}
           <AppToast />
+          {/* "No internet" strip, from the requests and the realtime socket (#349). */}
+          <OfflineBanner />
           {/* One dialog host for the whole app — see data/dialog-store. */}
           <DialogHost />
           {/*

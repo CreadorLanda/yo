@@ -797,6 +797,12 @@ export default {
     back: 'Back',
     untitled: 'Live',
   },
+  connection: {
+    offline: 'No internet connection',
+    offline_hint: 'Showing what is saved. Messages send when you are back online.',
+    offline_live: 'No internet connection. Connect and try again.',
+    retry: 'Try again',
+  },
   group_invite: {
     row: 'Invite via link',
     title: 'Invite link',
@@ -1354,6 +1360,11 @@ export default {
     camera_denied: 'Camera access was denied. The live continues without video.',
     microphone_denied: 'Microphone access was denied. The live continues without audio.',
     backgrounded: 'The app is in the background. Video may pause until you return.',
+    cover: 'Cover (optional)',
+    cover_pick: 'Choose picture',
+    cover_snap: 'Photo now',
+    cover_remove: 'Remove cover',
+    cover_failed: 'The cover could not be uploaded. You can still go live without it.',
     reconnecting: 'The connection dropped. Trying to reconnect…',
   },
   bots: {
