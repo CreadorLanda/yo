@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -122,6 +123,7 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 		CloseEmoji:            closeEmoji,
 		AllowComments:         x.AllowComments,
 		AllowAnonymousReplies: x.AllowAnonymousReplies,
+		CommentsPrivate:       x.CommentsPrivate,
 		DurationSec:           x.DurationSec,
 		ExpiresAt:             x.ExpiresAt,
 		CreatedAt:             x.CreatedAt,
@@ -129,6 +131,7 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 		IsViewed:              x.IsViewed,
 		IsOwn:                 x.AuthorID == me,
 		Music:                 musicOf(x),
+		CollabID:              x.CollabID,
 	}
 }
 
@@ -174,6 +177,18 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	case VisPublic, VisContacts, VisClose, VisCustom:
 	default:
 		return Story{}, ErrInvalidVis
+	}
+	// A story added to a collaborative one takes its audience and its end
+	// from the collab.
+	var collab *collabRef
+	var collabEnds time.Time
+	if req.CollabID != nil {
+		c, err := s.collabForPost(ctx, *req.CollabID, author, req)
+		if err != nil {
+			return Story{}, err
+		}
+		vis, collabEnds = c.Visibility, c.ExpiresAt
+		collab = &collabRef{ID: c.ID, Owner: c.OwnerID}
 	}
 	audience, err := requestedAudience(author, vis, req)
 	if err != nil {
@@ -225,6 +240,9 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		ttl = StoryTTLMaxHours
 	}
 	expires := time.Now().UTC().Add(time.Duration(ttl) * time.Hour)
+	if collab != nil {
+		expires = collabEnds
+	}
 
 	// Absent means "leave it on": a client that predates these fields must
 	// not silently publish every story with comments disabled.
@@ -240,15 +258,20 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 
 	// The list's colour is picked the first time it is used, so its stories
 	// have a ring from the start.
-	if vis == VisClose {
+	if vis == VisClose && collab == nil {
 		if err := s.repo.EnsureCloseList(ctx, author, randomCloseColor()); err != nil {
 			return Story{}, err
 		}
 	}
 	id, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
-		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music)
+		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music, collab)
 	if err != nil {
 		return Story{}, err
+	}
+	if req.CommentsPrivate != nil && *req.CommentsPrivate {
+		if err := s.repo.SetCommentSettings(ctx, id, author, nil, req.CommentsPrivate); err != nil {
+			return Story{}, fmt.Errorf("set comments private: %w", err)
+		}
 	}
 	st, err := s.Get(ctx, id, author)
 	if err != nil {
@@ -335,6 +358,9 @@ func (s *Service) Get(ctx context.Context, id, viewer uuid.UUID) (Story, error) 
 // poll, its results.
 func (s *Service) attach(ctx context.Context, list []Story, viewer uuid.UUID) error {
 	if err := s.attachReactions(ctx, list, viewer); err != nil {
+		return err
+	}
+	if err := s.attachCollabs(ctx, list, viewer); err != nil {
 		return err
 	}
 	return s.attachPolls(ctx, list, viewer)
@@ -477,4 +503,19 @@ func (s *Service) Viewers(ctx context.Context, id, user uuid.UUID) ([]Viewer, er
 		}
 	}
 	return viewers, nil
+}
+
+// SetCommentSettings lets a story's author block or reopen its comments and
+// make them private, after publishing. Anyone else gets "not found".
+func (s *Service) SetCommentSettings(ctx context.Context, id, author uuid.UUID, req CommentSettingsRequest) (Story, error) {
+	if req.AllowComments == nil && req.CommentsPrivate == nil {
+		return Story{}, ErrNoCommentChange
+	}
+	if err := s.repo.SetCommentSettings(ctx, id, author, req.AllowComments, req.CommentsPrivate); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Story{}, ErrNotFound
+		}
+		return Story{}, err
+	}
+	return s.Get(ctx, id, author)
 }

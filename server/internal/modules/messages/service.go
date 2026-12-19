@@ -32,6 +32,7 @@ var (
 	ErrInvalidEnvelopeChat   = errors.New("invalid_e2ee_envelope_for_chat")
 	ErrStaleGroupEpoch       = errors.New("stale_group_epoch")
 	ErrInvalidMediaReference = errors.New("invalid_media_reference")
+	ErrInvalidClientMsgID    = errors.New("invalid_client_msg_id")
 	ErrGroupPermission       = errors.New("group_permission_denied")
 	ErrInvalidEmoji          = platformreactions.ErrInvalidEmoji
 	ErrTooManyReactions      = platformreactions.ErrTooMany
@@ -225,7 +226,12 @@ func (s *Service) notifyChatAccepted(ctx context.Context, chatID, requester uuid
 // round trips.
 func (s *Service) ListChats(ctx context.Context, userID uuid.UUID, opts ListChatsOptions) ([]Chat, error) {
 	opts.Normalize()
-	return s.repo.ListChats(ctx, userID, opts)
+	chats, err := s.repo.ListChats(ctx, userID, opts)
+	if err != nil {
+		return nil, err
+	}
+	s.fillPresence(ctx, userID, chats)
+	return chats, nil
 }
 
 // UpdateChatSettings toggles pin / mute / archive for the caller only.
@@ -512,7 +518,10 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	origin.ChatID = req.SourceChatID
 	origin.MessageID = req.SourceMessageID
 
-	id, err := s.repo.InsertMessage(ctx, chatID, senderID, req.Content, msgType,
+	if len(req.ClientMsgID) > 64 {
+		return Message{}, ErrInvalidClientMsgID
+	}
+	id, duplicate, err := s.repo.InsertClientMessage(ctx, chatID, senderID, req.ClientMsgID, req.Content, msgType,
 		req.ReplyToID, req.ViewLimit, origin, req.MediaIDs)
 	if err != nil {
 		return Message{}, err
@@ -521,12 +530,27 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	if err != nil {
 		return Message{}, err
 	}
+	if duplicate {
+		// A retry of something already stored and announced: hand it back
+		// without a second message.new or push.
+		return msg, nil
+	}
 	s.broadcast(ctx, chatID, "message.new", msg)
 	s.notifyOffline(ctx, chatID, senderID, msg)
 	return msg, nil
 }
 
 func (s *Service) ListMessages(ctx context.Context, chatID, userID uuid.UUID, limit int, before int64) ([]Message, error) {
+	return s.listMessages(ctx, chatID, userID, limit, before, 0)
+}
+
+// ListMessagesAfter is the catch-up read: what came after `after`, oldest
+// page first, for a client that was offline.
+func (s *Service) ListMessagesAfter(ctx context.Context, chatID, userID uuid.UUID, limit int, after int64) ([]Message, error) {
+	return s.listMessages(ctx, chatID, userID, limit, 0, after)
+}
+
+func (s *Service) listMessages(ctx context.Context, chatID, userID uuid.UUID, limit int, before, after int64) ([]Message, error) {
 	if err := s.requireParticipant(ctx, chatID, userID); err != nil {
 		return nil, err
 	}
@@ -541,7 +565,13 @@ func (s *Service) ListMessages(ctx context.Context, chatID, userID uuid.UUID, li
 		}
 	}
 
-	msgs, err := s.repo.ListMessages(ctx, chatID, userID, limit, before, hideRead)
+	var msgs []Message
+	var err error
+	if after > 0 {
+		msgs, err = s.repo.ListMessagesAfter(ctx, chatID, userID, limit, after, hideRead)
+	} else {
+		msgs, err = s.repo.ListMessages(ctx, chatID, userID, limit, before, hideRead)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -694,11 +724,13 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 			maxID = id
 		}
 		if len(receiptRecipients) > 0 {
-			s.hub.PublishJSON(receiptRecipients, "receipt", chatID.String(), Receipt{
-				MessageID: id,
-				UserID:    userID,
-				Status:    req.Status,
-			})
+			ev := Receipt{MessageID: id, UserID: userID, Status: req.Status}
+			if !isDirect {
+				if d, rd, n, err := s.repo.ReceiptCounts(ctx, id); err == nil {
+					ev.DeliveredTo, ev.ReadBy, ev.Recipients = d, rd, n
+				}
+			}
+			s.hub.PublishJSON(receiptRecipients, "receipt", chatID.String(), ev)
 		}
 	}
 	if req.Status == ReceiptRead && maxID > 0 {

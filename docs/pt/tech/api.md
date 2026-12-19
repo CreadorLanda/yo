@@ -2,6 +2,16 @@
 
 ## Autenticação
 
+### Limites de pedidos e tamanho
+Proteção contra abuso; as recusas respondem `429` (com `Retry-After`), salvo indicação:
+
+- `POST /auth/start`: 5 códigos por minuto e 10 por hora por número, 10 por 10 minutos por endereço IP, e um orçamento global de `SMS_MAX_PER_HOUR` códigos (500 por omissão, `0` desliga) para um script que percorra muitos números não fazer subir a fatura de SMS.
+- `POST /auth/verify`: 30 tentativas por 10 minutos por IP, além do limite de tentativas por número.
+- Escritas autenticadas (`POST`, `PUT`, `PATCH`, `DELETE`): 300 por minuto por conta. As leituras não têm limite.
+- Os corpos JSON têm no máximo 1 MiB (`413 payload_too_large`); os uploads mantêm o seu limite.
+
+Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só confia vindo de `TRUSTED_PROXIES`. Atrás do Caddy, define `TRUSTED_PROXIES=127.0.0.1,::1`, senão todos os clientes parecem o proxy e partilham um só limite (em prod o servidor avisa no arranque se estiver vazio).
+
 ### POST /auth/register
 ```json
 {"phone": "+5511999999999", "password": "123", "display_name": "João"}

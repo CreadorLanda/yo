@@ -2,7 +2,6 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 
 import { Palette } from '@/constants/theme';
@@ -23,6 +22,8 @@ import {
 } from '@/data/api/notifications';
 import { activityRoute, type ActivityTarget } from '@/data/activity-route';
 import { markServerActivityRead } from '@/data/activity-store';
+import { MESSAGE_TASK } from '@/data/background-tasks';
+import { handleSecurityNoticeEvent } from '@/data/security-notice';
 
 /**
  * Foreground presentation — show banner/sound when the app is open.
@@ -316,24 +317,15 @@ export async function notifyWelcome(displayName?: string): Promise<void> {
   }
 }
 
-/** Background task name — must match what registerTaskAsync is given. */
-const MESSAGE_TASK = 'yo.notifications.message';
-
 /**
- * Handle message pushes that arrive while the app is not in front.
+ * Register the background message task with the OS.
  *
- * These are data-only: the server has no text to send, because it cannot read
- * an encrypted message. Without this task the push arrives and nothing is
- * shown at all — which is quieter than showing the ciphertext, and just as
- * useless.
+ * The task itself is defined in `data/background-tasks`, which the app's entry
+ * imports: it has to exist in the global scope of the bundle, not be created
+ * here in an effect. This only tells expo-notifications to run it.
  */
 export function registerBackgroundMessageHandler(): void {
   try {
-    TaskManager.defineTask(MESSAGE_TASK, async ({ data, error }) => {
-      if (error) return;
-      const payload = (data as { notification?: { data?: MessagePushData } })?.notification?.data;
-      if (payload) await presentMessageNotification(payload);
-    });
     void Notifications.registerTaskAsync(MESSAGE_TASK);
   } catch (err) {
     // Older Android versions and some launchers refuse the task. The app still
@@ -353,6 +345,8 @@ export function listenForForegroundMessages(): () => void {
   const sub = Notifications.addNotificationReceivedListener((n) => {
     const payload = n.request.content.data as MessagePushData | undefined;
     if (payload?.type === 'message.new') void presentMessageNotification(payload);
+    // A new sign-in elsewhere (#585 §2) arrives as security push data.
+    else if (payload && handleSecurityNoticeEvent(payload.type, payload)) return;
   });
   return () => sub.remove();
 }

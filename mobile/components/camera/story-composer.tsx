@@ -71,6 +71,7 @@ import {
   type StoryPosition,
   type StoryStickerType,
   storyRotationToRadians,
+  withForwarded,
   withTextStyle,
   withTextTransform,
 } from '@/data/story-composition';
@@ -133,17 +134,26 @@ const ACCENTS = ['#4F46E5', '#111827', '#10B981', '#FF6FB5', '#F59E0B', '#2D5BFF
 export function StoryComposer({
   item,
   initialCaption = '',
+  initialForwarded = false,
   initialFilter = 'none',
   initialAnswer,
+  collab,
   onDiscard,
 }: {
   item: CapturedItem | null;
   /** A forwarded message's text, or what was typed before going to the editor. */
   initialCaption?: string;
+  /** Starts with the forwarded sign on; the person may take it off (#602). */
+  initialForwarded?: boolean;
   /** The filter that was on the viewfinder when the photo was taken. */
   initialFilter?: FilterId;
   /** An answer to one of your questions, placed as a sticker to share. */
   initialAnswer?: { question: string; answer: string };
+  /**
+   * Adding to a collaborative story. It decides who sees this and until when,
+   * so the share step is skipped and publishing goes straight from here.
+   */
+  collab?: { id: string; title: string };
   /** Back to the camera, dropping what was captured. */
   onDiscard: () => void;
 }) {
@@ -164,6 +174,7 @@ export function StoryComposer({
   const textOnly = !item;
 
   const [caption, setCaption] = useState(initialCaption);
+  const [forwardedSign, setForwardedSign] = useState(initialForwarded);
   const [accent, setAccent] = useState(ACCENTS[0]);
   const [textColor, setTextColor] = useState<string>(DEFAULT_STORY_TEXT_COLOR);
   const [textBg, setTextBg] = useState<StoryTextBg | undefined>(undefined);
@@ -190,6 +201,7 @@ export function StoryComposer({
     anonymous: false,
     allowComments: true,
     allowAnonReplies: true,
+    commentsPrivate: false,
     keepMoment: true,
     momentAudience: 'public',
     onlyShareWith: [],
@@ -236,6 +248,7 @@ export function StoryComposer({
   // down: its long-press pan would take the hold iOS uses to place the cursor
   // and select (#543). With the keyboard down the text moves as before.
   const [captionEditing, setCaptionEditing] = useState(false);
+  const [toolsExpanded, setToolsExpanded] = useState(false);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
     initialAnswer
@@ -410,13 +423,14 @@ export function StoryComposer({
       }
     }
 
-    const bodyCaption = withDrawing(
+    const withSign = (c: string) => (forwardedSign ? withForwarded(c) : c);
+    const bodyCaption = withSign(withDrawing(
       withTextTransform(
         withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg, font: textFont }),
         { scale: textScale, rotation: textRotation }, textPosition,
       ),
       strokes,
-    );
+    ));
 
     return {
       kind,
@@ -432,10 +446,12 @@ export function StoryComposer({
       momentVisibility: keepsMoment(share) ? share.momentAudience : undefined,
       onlyShareWith: share.audience === 'custom' ? share.onlyShareWith.map((p) => p.id) : undefined,
       hideFrom: share.hideFrom.map((p) => p.id),
+      collabId: collab?.id,
       // Both toggles have been on this screen from the start and neither
       // reached the server, so the choice was discarded on publish.
       allowComments: share.allowComments,
       allowAnonymousReplies: share.allowComments && share.allowAnonReplies,
+      commentsPrivate: share.allowComments && share.commentsPrivate,
       // A still with a song lasts long enough to hear it; a video keeps its own length.
       durationSec:
         music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, item?.durationMs),
@@ -633,6 +649,25 @@ export function StoryComposer({
           </View>
         </View>
 
+        {/* The forwarded sign, at the top and apart from the caption. The
+            cross takes it off before publishing. */}
+        {forwardedSign ? (
+          <View style={styles.forwardedChipRow} pointerEvents="box-none">
+            <View style={styles.forwardedChip}>
+              <Ionicons name="arrow-redo-outline" size={13} color="#FFF" />
+              <Text style={styles.forwardedChipText}>{t('chat.forwarded')}</Text>
+              <Pressable
+                onPress={() => setForwardedSign(false)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={t('stories.forwarded_remove')}
+              >
+                <Ionicons name="close" size={14} color="#FFF" />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
+
         {/* Colour, brush and undo, while drawing. */}
         {activeTool === 'draw' ? (
           <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
@@ -708,57 +743,73 @@ export function StoryComposer({
         ) : null}
 
         <View style={[styles.sideRail, { top: railTop }]}>
-          <SideTool
-            icon="text"
-            label="Aa"
-            active={activeTool === 'text'}
-            onPress={() => {
-              setTextPanel(null);
-              setActiveTool((cur) => (cur === 'text' ? null : 'text'));
-            }}
-          />
-          <SideTool
-            icon="happy-outline"
-            label={t('stories.stickers')}
-            active={activeTool === 'sticker'}
-            onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
-          />
-          <SideTool
-            icon="brush-outline"
-            label={t('stories.draw')}
-            active={activeTool === 'draw'}
-            onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
-          />
-          {/* A voice story has a sound of its own. */}
-          {!isAudio ? (
-            <SideTool
-              icon={music ? 'musical-notes' : 'musical-notes-outline'}
-              label={t('stories.music')}
-              active={activeTool === 'music' || !!music}
-              onPress={openMusic}
-            />
-          ) : null}
-          {item?.kind === 'image' ? (
-            <SideTool
-              icon="crop-outline"
-              label={t('stories.crop')}
-              active={cropOpen || !!croppedUri}
-              onPress={() => {
-                setActiveTool(null);
-                setCropOpen(true);
-              }}
-            />
-          ) : null}
-          {/* Photos only. A colour matrix over a moving picture is per-frame
-              work this does not do yet, and offering the tool on a video would
-              promise a filter that never reaches the file. */}
-          {!isVideo && !isAudio && !textOnly && mediaUri ? (
-            <SideTool
-              icon="color-filter-outline"
-              label={t('filters.title')}
-              active={activeTool === 'filter'}
-              onPress={() => setActiveTool((cur) => (cur === 'filter' ? null : 'filter'))}
-            />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={t('stories.tools')}
+            accessibilityState={{ expanded: toolsExpanded }}
+            onPress={() => setToolsExpanded((expanded) => !expanded)}
+            style={styles.toolsToggle}
+            hitSlop={4}
+          >
+            <Text style={styles.toolsToggleLabel}>{t('stories.tools')}</Text>
+            <Ionicons name={toolsExpanded ? 'chevron-up' : 'chevron-down'} size={16} color="#FFF" />
+          </Pressable>
+          {toolsExpanded ? (
+            <>
+              <SideTool
+                icon="text"
+                label="Aa"
+                active={activeTool === 'text'}
+                onPress={() => {
+                  setTextPanel(null);
+                  setActiveTool((cur) => (cur === 'text' ? null : 'text'));
+                }}
+              />
+              <SideTool
+                icon="happy-outline"
+                label={t('stories.stickers')}
+                active={activeTool === 'sticker'}
+                onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
+              />
+              <SideTool
+                icon="brush-outline"
+                label={t('stories.draw')}
+                active={activeTool === 'draw'}
+                onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
+              />
+              {/* A voice story has a sound of its own. */}
+              {!isAudio ? (
+                <SideTool
+                  icon={music ? 'musical-notes' : 'musical-notes-outline'}
+                  label={t('stories.music')}
+                  active={activeTool === 'music' || !!music}
+                  onPress={openMusic}
+                />
+              ) : null}
+              {item?.kind === 'image' ? (
+                <SideTool
+                  icon="crop-outline"
+                  label={t('stories.crop')}
+                  active={cropOpen || !!croppedUri}
+                  onPress={() => {
+                    setActiveTool(null);
+                    setCropOpen(true);
+                  }}
+                />
+              ) : null}
+              {/* Photos only. A colour matrix over a moving picture is per-frame
+                  work this does not do yet, and offering the tool on a video would
+                  promise a filter that never reaches the file. */}
+              {!isVideo && !isAudio && !textOnly && mediaUri ? (
+                <SideTool
+                  icon="color-filter-outline"
+                  label={t('filters.title')}
+                  active={activeTool === 'filter'}
+                  onPress={() => setActiveTool((cur) => (cur === 'filter' ? null : 'filter'))}
+                />
+              ) : null}
+        
+            </>
           ) : null}
         </View>
 
@@ -815,32 +866,43 @@ export function StoryComposer({
         style={[styles.shareBar, { paddingBottom: Math.max(insets.bottom, 14) }]}
         onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
       >
+        {collab ? (
+          <View style={styles.sharePill}>
+            <Ionicons name="people-outline" size={16} color="#FFF" />
+            <Text style={styles.sharePillText} numberOfLines={1}>
+              {collab.title
+                ? t('stories.collab_adding_to', { name: collab.title })
+                : t('stories.collab_adding_untitled')}
+            </Text>
+          </View>
+        ) : (
+          <Pressable
+            onPress={() => setStep('share')}
+            style={({ pressed }) => [styles.sharePill, pressed && { opacity: 0.8 }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('stories.share_step_title')}
+          >
+            <Ionicons
+              name={audienceIcon(share)}
+              size={16}
+              color="#FFF"
+            />
+            <Text style={styles.sharePillText} numberOfLines={1}>
+              {shareSummary(share)}
+            </Text>
+            {keepsMoment(share) ? <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" /> : null}
+            <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
+          </Pressable>
+        )}
         <Pressable
-          onPress={() => setStep('share')}
-          style={({ pressed }) => [styles.sharePill, pressed && { opacity: 0.8 }]}
-          accessibilityRole="button"
-          accessibilityLabel={t('stories.share_step_title')}
-        >
-          <Ionicons
-            name={audienceIcon(share)}
-            size={16}
-            color="#FFF"
-          />
-          <Text style={styles.sharePillText} numberOfLines={1}>
-            {shareSummary(share)}
-          </Text>
-          {keepsMoment(share) ? <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" /> : null}
-          <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
-        </Pressable>
-        <Pressable
-          onPress={() => setStep('share')}
+          onPress={() => (collab ? void publish() : setStep('share'))}
           style={({ pressed }) => [
             styles.nextBtn,
             { backgroundColor: colors.primary },
             pressed && { transform: [{ scale: 0.95 }] },
           ]}
           accessibilityRole="button"
-          accessibilityLabel={t('stories.share_next')}
+          accessibilityLabel={collab ? t('stories.collab_add') : t('stories.share_next')}
         >
           <Ionicons name="arrow-forward" size={22} color={colors.onPrimary} />
         </Pressable>
@@ -1388,6 +1450,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   topRightCluster: { flexDirection: 'row', gap: Spacing.sm },
+  forwardedChipRow: { alignItems: 'center', marginTop: Spacing.sm },
+  forwardedChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  forwardedChipText: { ...Typography.caption, color: '#FFF', fontStyle: 'italic' },
   colorRow: {
     flexDirection: 'row',
     // Undo, three brush sizes and eight colours are about 400 px: on a 360 dp
@@ -1407,6 +1480,16 @@ const styles = StyleSheet.create({
   brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
   colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
   sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
+  toolsToggle: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  toolsToggleLabel: { ...Typography.caption, color: '#FFF', fontWeight: '700' },
   // Level with the Aa button, just left of the rail it grows out of.
   styler: { position: 'absolute', right: Spacing.md + 52 + Spacing.sm },
   editChrome: { flex: 1 },

@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"time"
@@ -34,6 +35,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
@@ -60,6 +62,7 @@ type Server struct {
 	msgSweeper   *messages.Sweeper
 	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
+	retention    *retention.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
 	errCh        chan error
@@ -67,6 +70,14 @@ type Server struct {
 
 // New constructs the Server: opens the platform connections, builds each
 // module, and registers routes.
+const (
+	// maxJSONBody caps JSON request bodies. Chat text, reactions and settings
+	// are bytes to a few KB; uploads are not JSON and have their own limit.
+	maxJSONBody = 1 << 20
+	// maxWritesPerMinute is per account, over every POST/PUT/PATCH/DELETE.
+	maxWritesPerMinute = 300
+)
+
 func New(cfg config.Config) (*Server, error) {
 	ctx := context.Background()
 
@@ -90,7 +101,12 @@ func New(cfg config.Config) (*Server, error) {
 		pg.Close()
 		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
-	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.CORS(cfg.HTTP.CORSOrigins))
+	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.SecureHeaders(),
+		middleware.CORS(cfg.HTTP.CORSOrigins), middleware.JSONBodyLimit(maxJSONBody))
+	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
+		// Every per-IP limit would see the reverse proxy as the only client.
+		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
+	}
 
 	api := r.Group("/api")
 
@@ -110,13 +126,22 @@ func New(cfg config.Config) (*Server, error) {
 	if cfg.SMS.WebhookURL != "" {
 		authSvc.WithPhoneSender(auth.NewHTTPPhoneSender(cfg.SMS.WebhookURL, cfg.SMS.WebhookToken))
 	}
+	authSvc.WithSMSBudget(cfg.SMS.MaxPerHour)
 	authCtl := auth.NewController(authSvc, cfg)
+	// Sending a text and trying codes are the two paths an attacker wants:
+	// the per-number limits do not stop one address walking many numbers.
+	api.Use(
+		middleware.OnPaths(middleware.IPRateLimit(10, 10*time.Minute), "/api/auth/start"),
+		middleware.OnPaths(middleware.IPRateLimit(30, 10*time.Minute), "/api/auth/verify"),
+	)
 	auth.Register(api, authCtl)
 
 	// Protected routes — every endpoint past this point needs a valid
 	// access token. Mounted as a sub-group so /auth/* stays open.
 	authed := api.Group("")
 	authed.Use(middleware.Auth([]byte(cfg.JWT.Secret)))
+	// A backstop on writes per account (see middleware.UserRateLimit); generous on purpose.
+	authed.Use(middleware.UserRateLimit(middleware.NewRedisCounter(rdb), maxWritesPerMinute, time.Minute))
 	auth.RegisterAuthed(authed, authCtl)
 
 	usersRepo := users.NewRepository(pg)
@@ -195,6 +220,8 @@ func New(cfg config.Config) (*Server, error) {
 		WithGroupPolicy(groupsSvc).
 		WithNicknameNoticeRateLimiter(messages.NewNicknameNoticeRateLimiter(redisNicknameNoticeCounter{client: rdb}))
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
+	// Online and last seen for contacts, from the sockets the hub already counts.
+	hub.SetPresenceHook(msgSvc.HandlePresence)
 	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret))
 	messages.Register(authed, msgCtl)
 	// WS lives on the public /api group — token is validated inside the handler.
@@ -335,6 +362,7 @@ func New(cfg config.Config) (*Server, error) {
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
 		anonSweeper: anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
+		retention:   retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
 		botWebhooks: botWebhooks,
 		errCh:       make(chan error, 2),
 	}, nil
@@ -381,14 +409,28 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 		if uid == caller {
 			continue
 		}
-		if c.hub != nil && c.hub.Online(uid) {
-			// Already on the wire — a push as well would ring twice.
-			c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
-			continue
-		}
+		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+	}
+}
+
+// ringOne rings one person.
+//
+// Online, they get the websocket event, which the app turns into the
+// incoming-call screen. That is not enough on Android: the app can be in the
+// background with its socket still open, and then nothing on screen rings. So
+// an online person also gets the push, for Android devices only (the app on
+// the phone ignores it when it is already in front). Offline, every device
+// gets it.
+func (c callRinger) ringOne(ctx context.Context, uid uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
+	if c.hub != nil && c.hub.Online(uid) {
+		c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
 		if c.push != nil {
-			_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), data)
+			_ = c.push.NotifyUserNative(ctx, uid, "calls", callerName, callBody(mode), data)
 		}
+		return
+	}
+	if c.push != nil {
+		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), data)
 	}
 }
 
@@ -405,13 +447,7 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 		"mode":        mode,
 	}
 	for _, uid := range users {
-		if c.hub != nil && c.hub.Online(uid) {
-			c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
-			continue
-		}
-		if c.push != nil {
-			_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), data)
-		}
+		c.ringOne(ctx, uid, callerName, mode, chatID, data)
 	}
 }
 
@@ -816,6 +852,9 @@ func (s *Server) ListenAndServe() {
 	if s.botSweeper != nil {
 		s.botSweeper.Start()
 	}
+	if s.retention != nil {
+		s.retention.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -853,6 +892,9 @@ func (s *Server) Close() {
 	}
 	if s.botSweeper != nil {
 		s.botSweeper.Stop()
+	}
+	if s.retention != nil {
+		s.retention.Stop()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()

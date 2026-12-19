@@ -106,3 +106,35 @@ test('call.ended notifica a lista para atualizar resultados e o indicador', () =
 test('o tempo de toque e exportado para os dois lados usarem o mesmo', () => {
   expect(RING_TIMEOUT_MS).toBe(45_000);
 });
+
+// ── the native ring (Android's full-screen call notification) ─────────────────
+
+import { cancelRing, setRingCanceller } from '../data/incoming-call';
+
+test('o fim da chamada silencia o toque nativo da conversa certa', () => {
+  const cancelled: string[] = [];
+  setRingCanceller((id) => cancelled.push(id));
+  try {
+    handleCallEvent('call.ended', { chat_id: 'c9' });
+    expect(cancelled).toEqual(['c9']);
+  } finally {
+    setRingCanceller(null);
+  }
+});
+
+test('cancelRing nao faz nada sem toque nativo registado (iOS, testes)', () => {
+  setRingCanceller(null);
+  expect(() => cancelRing('c1')).not.toThrow();
+});
+
+test('um toque que nao se consegue cancelar nao rebenta o ecra', () => {
+  setRingCanceller(() => {
+    throw new Error('native module missing');
+  });
+  try {
+    expect(() => cancelRing('c1')).not.toThrow();
+    expect(() => handleCallEvent('call.ended', { chat_id: 'c1' })).not.toThrow();
+  } finally {
+    setRingCanceller(null);
+  }
+});

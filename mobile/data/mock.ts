@@ -501,6 +501,9 @@ export type Story = {
   closeColor?: string;
   closeName?: string;
   closeEmoji?: string;
+  /** Added to a collaborative story: its id and who is in it. */
+  collabId?: string;
+  collab?: import('@/data/api/stories').StoryCollabDTO;
   /** RFC 3339, when it was posted. Absent on mock and pending stories. */
   createdAt?: string;
   /** Epoch ms when it goes. Absent on pending stories, which have not started. */
@@ -508,6 +511,8 @@ export type Story = {
   allowComments?: boolean;
   /** Viewers may reply as anonymous on the public thread. */
   allowAnonymousReplies?: boolean;
+  /** Only the author reads the comments (#601). */
+  commentsPrivate?: boolean;
   comments?: StoryComment[];
   /** Optional audio duration for voice stories (seconds). */
   audioSec?: number;

@@ -13,7 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+#### Conta e segurança
+- Limpeza automática de dados que já não servem (LGPD, necessidade): sessões 30 dias depois de terminarem, códigos de verificação e de reposição um dia depois de expirarem, entradas de Atividade com mais de 90 dias e tokens de notificação sem uso há seis meses, de 6 em 6 horas. Não apaga conteúdo das pessoas (mensagens, stories, posts). A política de privacidade foi atualizada em EN e PT
+- Proteção contra abuso no servidor: limite por IP no pedido e na verificação do código SMS, limite de 10 códigos por hora por número, orçamento global de SMS por hora (`SMS_MAX_PER_HOUR`, 500 por omissão) para um script não fazer subir a fatura, 300 escritas por minuto por conta, corpos JSON até 1 MiB e cabeçalhos de segurança nas respostas da API. Em prod, `TRUSTED_PROXIES` tem de estar definido atrás do Caddy
+- Operações de segurança: script de auditoria só de leitura do servidor (`server/deploy/vps/audit.sh`), serviço da API em sandbox (sem capacidades, syscalls e famílias de endereços restritas), procura de segredos em todo o histórico no CI, `refs/` e chaves no `.gitignore`, e um guia de rotação de segredos e de alterações ao firewall com rollback (`docs/tech/security-operations.md`)
+- Recuperação de conta sem depender só do SMS (#585): PIN da conta opcional (6+ dígitos, só hash Argon2id com pepper no servidor; nunca guardar no telemóvel), pedido depois do OTP num dispositivo novo (`pin_required` + token pendente de 5 min, `POST /auth/pin/verify`), criar/mudar/remover em Definições › Privacidade com reautenticação SMS, reset por email verificado (revoga todas as sessões), bloqueio progressivo após falhas até 24h; criar o PIN numa sessão cuja família começou há menos de 10 minutos dispensa o segundo SMS (refresh não rejuvenesce a sessão); aviso de novo início de sessão nos outros dispositivos ("Foste tu?" / "Não fui eu" exige o PIN da conta quando existe, só revoga sessões mais novas que a sua e bloqueia novos logins por 24h); sessões ativas em Definições › Privacidade com terminar sessão/todas as outras (exige PIN quando existe) e `last_used_at` por sessão; ecrã "Restaurar" próprio (telefone / "Perdi o meu número"); lembretes de PIN aos 3/14 dias; `PinPad` partilhado (PIN da conta + código de bloqueio, tokens semânticos, 60fps, acessível) #585
+
 #### Notificações
+- Chamadas a tocar com a app fechada no Android: toque de chamada que repete, ecrã completo por cima do bloqueio com *Atender* e *Recusar*, e o push expira ao fim de 45 s (antes chegava como uma notificação normal, sem tocar, e podia chegar horas depois). Se a app estiver em segundo plano com a ligação aberta, também toca
+- Mensagens com a app fechada no Android: a tarefa que as mostra passou a registar-se no arranque da app, em vez de no layout, por isso a app já a encontra quando o Android a arranca só para receber o push
 - Novo separador *Atividade*, com o que acontece à tua volta e não é uma mensagem de conversa: respostas aos teus comentários e menções em stories e canais, menções em stories, menções em grupos, e posts e lives novos nos canais que segues. Mais recente primeiro, com ponto de não lido, contador no separador e *Marcar tudo como lido*. Cada entrada chega também por push e o toque abre onde aconteceu (a story com os comentários, o post do canal com os comentários, a mensagem no grupo). As menções em grupos são encontradas no telemóvel e nunca vão para o servidor. Cada canal tem *Ativar/Desativar notificações* no menu (#547)
 
 #### Lives
@@ -29,9 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Links de convite para grupos: na info do grupo, os admins criam um link com código aleatório (nunca o nome do grupo) que expira em 1 hora, 1 dia, 7 dias ou nunca, e podem copiá-lo, partilhá-lo para fora, enviá-lo numa conversa, trocá-lo por um novo ou revogá-lo. Quem abre o link vê o grupo e entra com *Entrar no grupo*, sem ver mensagens de antes. Banidos ficam de fora, e o link deixa de funcionar se quem o criou deixar de ser admin. Links `zwosocial://` dentro das mensagens passam a abrir na app (#565)
 
 #### Contactos
+- Reencaminhar passa a poder ir para até 5 conversas de cada vez (escolhe-se e toca-se em Enviar). O rótulo *Reencaminhada* usa o estilo habitual: itálico cinzento, com seta dupla quando já foi reencaminhada muitas vezes. Reencaminhar para o meu story põe um sinal *Reencaminhado* no topo do story, à parte da legenda, para quem vê saber; antes de publicar dá para o tirar, e a legenda apaga-se sem o afetar (#602)
 - Partilhar o contacto de qualquer pessoa: na info da conversa, *Enviar contacto numa conversa* manda o cartão dela para outra conversa (cifrado), e *Partilhar link do perfil* manda o link para fora (WhatsApp, copiar, imagem...). Tocar num cartão de contacto abre o perfil da pessoa, com o botão *Mensagem* que abre a conversa com ela. Bots ficam de fora (#563)
 
 #### Stories
+- Comentários dos stories: o criador pode bloquear ou reabrir os comentários depois de publicar (menu do story) e torná-los privados, ao publicar ou depois: só o criador os lê, e cada pessoa vê apenas a sua conversa e as respostas do criador (#601)
+- Ao ver um story com som que está silenciado, carregar no volume para cima liga o som, como noutras apps. Precisa de uma build nova da app (módulo nativo de volume); numa build antiga o botão de som continua a funcionar (#535)
 - Pincel de desfocar no desenho das stories: no *Desenhar*, o botão de desfocar faz o pincel desfocar a foto onde se pinta em vez de desenhar uma cor — para esconder uma cara, um nome ou um número. O desfoque é escrito na foto antes de a enviar, por isso o que fica por baixo nunca sai do telemóvel. Só em fotos (#559)
 
 #### Canais
@@ -45,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Stories
 - Recortar e rodar uma foto no editor de stories: botão Recortar com proporção livre, 9:16, 1:1 e 4:5, rodar e repor. O recorte é gravado no ficheiro que se publica, e pode recortar-se outra vez a partir do resultado (#538)
+- Rail de ferramentas do editor recolhida num botão Ferramentas com chevron; texto, stickers, desenho, música e filtros aplicáveis continuam acessíveis ao expandir (#428)
 - Uma resposta privada a um story aparece na conversa como resposta a esse story, com miniatura; tocar abre o story, ou avisa que já não está disponível. A referência ao story vai cifrada com a mensagem (#522)
 - Música nos stories: o botão Música escolhe uma música do próprio telemóvel e abre um editor onde se arrasta a onda para escolher a parte que toca, com a duração do story (15 s numa foto ou texto). A música toca enquanto se faz o story, aparece num chip no topo e, no visualizador, numa linha do cabeçalho por baixo do nome, que a silencia ao tocar. O cartão vazio "Adicionar música" desapareceu (#119)
 - Ferramentas de texto dos stories refeitas: o botão Aa abre e fecha o editor de texto, que sai do próprio botão com uma animação; tipo de letra, cor e fundo têm cada um o seu botão, e as opções abrem numa faixa por cima do teclado em vez de ficarem sempre abertas por cima do texto; os tipos de letra aparecem pelo nome, cada um na sua letra, e há mais cores. Um texto comprido passa a rolar dentro da sua caixa e já não fica por baixo da barra de publicar nem por cima das ferramentas (#523)
@@ -56,6 +68,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Criar uma figurinha a partir de uma imagem da galeria: o + abre o seletor de fotos, uma imagem basta e a figurinha fica na biblioteca sem pacote nem mínimo de três. A app prepara tudo sozinha em WebP 512×512 até 100 KiB, com a imagem inteira dentro do quadrado (sem cortar), transparência preservada e compressão ajustada até caber; também em iPhone, onde antes saía PNG. Se falhar, a mensagem fala de figurinhas e o toque seguinte tenta de novo com a mesma imagem. Importar um pacote `.wastickers` passa a ter o seu próprio botão (#275)
 
 #### Chamadas e notificações
+- Numa chamada de vídeo, quem liga vê a sua própria câmara enquanto toca, e ela passa a imagem pequena quando a outra pessoa atende. Se a câmara não puder ligar (por exemplo sem permissão) diz porquê e a chamada continua só com áudio; a câmara larga-se quando a chamada é cancelada, recusada ou termina (#507)
 - Chamadas perdidas mostram um contador por ler no ícone de chamadas; abrir o histórico marca as chamadas perdidas recebidas como vistas. As preferências de chamadas também são respeitadas quando a chamada chega por websocket, e as opções de notificações aguardam a leitura das preferências guardadas antes de aceitar alterações (#215)
 
 #### Conversas
@@ -124,6 +137,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A API aceita pedidos de browsers só das origens listadas em `CORS_ALLOWED_ORIGINS`; vazio por omissão, as apps nativas não precisam dela
 
 #### Stories
+- Stories colaborativas (#280): uma story a que até dez pessoas acrescentam. O dono escolhe os colaboradores entre os seus contactos e o público (todos, contactos ou amigos chegados); cada colaborador acrescenta a sua foto, vídeo ou texto, e quem vê reconhece a story pelo avatar e pelo nome de todos os contribuidores, com as partes por ordem. O dono convida e remove (remover tira também o que a pessoa acrescentou), os outros podem sair, e terminar apaga a story inteira. Os convidados aceitam ou recusam antes de acrescentar, e até lá só o dono os vê na lista. Quem bloqueou um contribuidor não vê as partes dele nem o nome dele na lista, e um bloqueio entre o dono e um colaborador tira-lhe o lugar. Na app: Stories → ícone de pessoas. `POST /api/story-collabs` e `collab_id` em `POST /api/stories`; migração `0082`
 - Reacções múltiplas: uma pessoa pode deixar vários emojis no mesmo story. Cada story passa a trazer as contagens por emoji (`reactions`) e as escolhas de quem lê (`my_reactions`), no feed e no story individual
 - `GET /api/stories/reactions` publica o conjunto de emojis aceites, para o cliente não guardar a sua própria cópia e ficar a divergir da lista
 - Stories aceitam votações com duas ou três opções, stickers de pergunta e menção que se podem posicionar, fundos de imagem para textos e comentários que expandem cinco de cada vez
@@ -256,6 +270,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - O botão redundante e sem ação para adicionar membros foi removido; administradores continuam a usar a opção funcional na secção de membros
 
 #### Mensagens
+- Dá para recuar no histórico da conversa (primeiro o que está no telemóvel, depois o servidor) e, ao reconectar, o que chegou enquanto estavas offline é sincronizado por inteiro, mesmo com mais de 50 mensagens (#613)
+- O chat deixa de ficar "vivo" sem receber nada: o servidor fecha a ligação de quem perdeu um evento (para a app reconectar e sincronizar) e a app deteta um socket morto em cerca de 35 s, por exemplo ao trocar de Wi-Fi para dados móveis (#614)
+- Os dois ticks aparecem quando a mensagem chega ao telemóvel, mesmo com a lista aberta, por push ou com a app fechada, e não só ao abrir a conversa. Nos grupos os ticks só ficam azuis quando todos leram (#611)
+- A conversa mostra "online" ou "visto hoje às HH:MM" de verdade, respeitando "Visto por último e online" e o modo fantasma (quem esconde não vê o dos outros); quando não há nada para mostrar, a linha desaparece em vez de dizer sempre "visto há pouco" (#615)
+- Mensagens de texto sem rede deixam de falhar ao fim de 20 s: continuam a tentar com intervalo de 2 s até 60 s e saem quando o socket volta a ligar; só um erro definitivo do servidor as marca como falhadas. O sticker mostra o relógio e, se falhar, fica com a opção de reenviar (#609)
+- Fotos, vídeos, mensagens de voz e documentos entram na mesma fila: o ficheiro fica guardado na app, sobe uma só vez e sai sozinho quando há rede, mesmo depois de sair da conversa ou fechar a app (#609)
 - Nomes pessoais por conversa ficam apenas no dispositivo; o outro participante vê só um aviso no chat, sem o nome escolhido (#199)
 - A pesquisa dentro da conversa permite filtrar por não lidas, favoritas, multimédia, documentos, links e áudio, além de combinar cada filtro com texto de pesquisa
 - Mensagens podem ser adicionadas/removidas das favoritas no menu de pressão longa; esta escolha é privada por utilizador e sincronizada entre dispositivos
@@ -271,10 +291,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Mensagens
+- Reenviar uma mensagem depois de uma resposta perdida já não a duplica: cada envio leva o id do aparelho e o servidor devolve a mensagem que já guardou (#610)
+- Com a conversa aberta e a app em segundo plano, as mensagens já não ficam lidas sem ninguém as ver e a notificação volta a aparecer; ao regressar, a conversa marca como lida a mais recente (#612)
+
+#### Segurança
+- O limite de tamanho dos pedidos passa a aplicar-se a qualquer corpo que não seja upload, seja qual for o `Content-Type` (#606)
+- O limite por IP agrupa IPv6 por /64 e, com a tabela cheia, deixa de recusar IPs novos: descarta o mais antigo (#607)
+- O orçamento de SMS avisa a 80% e ao esgotar (uma vez por hora) e guarda uma quinta parte para números que já têm conta (#608)
+
 #### Android
 - Vídeos deixam de crashar a app no Android (editor e visualizador de stories, vídeos nas conversas): o `expo-video` passa a ser compilado a partir do código, para a correção dele chegar à app (#539)
 
 #### Conversas
+- Quem entra num grupo sem o histórico já não vê, na lista de conversas, a última mensagem anterior à entrada (aparecia cifrada) nem as não lidas de antes de entrar: a pré-visualização e o contador passam a começar onde a conversa começa para essa pessoa, como já acontecia dentro do grupo
 - As mensagens temporárias voltam a desaparecer: a limpeza falhava sempre que a mensagem expirada era a última lida de alguém (o que é quase sempre, porque é ao ler que o relógio começa), tinha uma resposta ou servia de prova a uma conquista — e uma falha travava a limpeza toda. A posição de leitura e os não lidos ficam iguais, a resposta perde só a citação (#561)
 
 #### Stories

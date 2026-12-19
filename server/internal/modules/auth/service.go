@@ -8,6 +8,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 
@@ -28,6 +30,13 @@ var (
 	ErrReauthentication                = errors.New("reauthentication_required")
 	ErrInvalidCredential               = errors.New("invalid_credential")
 	ErrVerificationDeliveryUnavailable = errors.New("verification_delivery_unavailable")
+	ErrInvalidPin                      = errors.New("invalid_pin")
+	ErrPinLocked                       = errors.New("pin_locked")
+	ErrPinAlreadySet                   = errors.New("pin_already_set")
+	ErrNoPinSet                        = errors.New("no_pin_set")
+	ErrPinPendingExpired               = errors.New("pin_pending_expired")
+	ErrSessionNotFound                 = errors.New("session_not_found")
+	ErrLoginBlocked                    = errors.New("login_blocked")
 )
 
 const (
@@ -69,6 +78,7 @@ return 1
 type Service struct {
 	repo          *Repository
 	rdb           *redis.Client
+	smsPerHour    int64
 	cfg           config.JWTConfig
 	emailSender   EmailSender
 	phoneSender   PhoneSender
@@ -109,6 +119,13 @@ func (s *Service) Start(ctx context.Context, phone string) (code string, err err
 	if err := s.takeBucket(ctx, rlKey, 5, time.Minute); err != nil {
 		return "", err
 	}
+	// Five a minute is three hundred an hour: enough to harass one person.
+	if err := s.takeWindow(ctx, "rl:auth:start-hour:"+sha256Hex(phone), 10, time.Hour); err != nil {
+		return "", err
+	}
+	if err := s.takeSMSBudget(ctx, phone); err != nil {
+		return "", err
+	}
 	code = randomDigits(6)
 	// Never keep the OTP itself in Redis. A read-only Redis compromise must
 	// not immediately become an account takeover.
@@ -122,36 +139,46 @@ func (s *Service) Start(ctx context.Context, phone string) (code string, err err
 	return code, nil
 }
 
+// VerifyResult is the outcome of an OTP exchange. When PinRequired is set,
+// no tokens were issued: the caller must complete the login through
+// POST /auth/pin/verify with PinPendingToken.
+type VerifyResult struct {
+	Tokens          *Tokens
+	User            *User
+	EmailCode       string
+	PinRequired     bool
+	PinPendingToken string
+}
+
 // Verify exchanges (phone, code) for a fresh access + refresh token pair,
-// creating the user lazily on first login.
-//
-// Skeleton: this is the canonical happy path; pre-key bundle upload and
-// device-trust events land in backend/auth.
-func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*Tokens, *User, string, error) {
+// creating the user lazily on first login. When the account has a PIN, the
+// OTP alone is not enough: Verify stops before issuing any session tokens
+// and returns a short-lived pending token for the PIN step instead.
+func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*VerifyResult, error) {
 	email := normalizeEmail(in.Email)
 	if email != "" {
 		if !validEmail(email) {
-			return nil, nil, "", ErrInvalidCredential
+			return nil, ErrInvalidCredential
 		}
 		if s.emailSender == nil && !s.allowDevCodes {
-			return nil, nil, "", ErrVerificationDeliveryUnavailable
+			return nil, ErrVerificationDeliveryUnavailable
 		}
 	}
 	if err := s.takeBucket(ctx, otpVerifyAttemptsKey(in.Phone), maxOTPVerifyAttempts, time.Minute); err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	result, err := s.rdb.Eval(ctx, consumeOTPScript, []string{otpKey(in.Phone)}, otpDigest(in.Phone, in.Code, s.cfg.OTPPepper)).Int()
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("verify otp: %w", err)
+		return nil, fmt.Errorf("verify otp: %w", err)
 	}
 	switch result {
 	case 0:
-		return nil, nil, "", ErrCodeExpired
+		return nil, ErrCodeExpired
 	case -1:
-		return nil, nil, "", ErrInvalidCode
+		return nil, ErrInvalidCode
 	}
 	if result != 1 {
-		return nil, nil, "", ErrInvalidCode
+		return nil, ErrInvalidCode
 	}
 
 	phoneHash := sha256Bytes(in.Phone)
@@ -161,38 +188,75 @@ func (s *Service) Verify(ctx context.Context, in VerifyRequest) (*Tokens, *User,
 	}
 	if err != nil {
 		if isUniqueViolation(err) {
-			return nil, nil, "", ErrCredentialConflict
+			return nil, ErrCredentialConflict
 		}
-		return nil, nil, "", fmt.Errorf("load/create user: %w", err)
+		return nil, fmt.Errorf("load/create user: %w", err)
 	}
+	// A "that was not me" report blocks fresh logins for 24h (#585 §2).
+	// Existing sessions keep working; only new logins stop here.
+	if blockedUntil, err := s.repo.LoginBlockedUntil(ctx, user.ID); err != nil {
+		return nil, fmt.Errorf("check login block: %w", err)
+	} else if blockedUntil.After(time.Now().UTC()) {
+		return nil, ErrLoginBlocked
+	}
+
+	// Two-step login (#585): with a PIN set, SMS possession alone must not
+	// yield tokens (that is the SIM-swap hole this closes). Park the login
+	// behind an opaque 5-minute pending token; the device is only
+	// registered once the PIN checks out in VerifyPINLogin. The email
+	// challenge is deliberately NOT started here: whoever holds only the
+	// SMS code must not be able to overwrite pending_email before the PIN.
+	pinRec, err := s.repo.PinRecordByUser(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("load pin: %w", err)
+	}
+	if pinRec.Hash != nil {
+		pendingToken, err := s.issuePinPending(ctx, user.ID, in.Device, in.Platform, in.DeviceKey, email)
+		if err != nil {
+			return nil, err
+		}
+		return &VerifyResult{
+			PinRequired:     true,
+			PinPendingToken: pendingToken,
+		}, nil
+	}
+
 	emailCode := ""
 	if email != "" {
 		emailCode, err = s.startEmailVerification(ctx, user.ID, email)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, err
 		}
 		user, err = s.repo.UserByID(ctx, user.ID)
 		if err != nil {
-			return nil, nil, "", err
+			return nil, err
 		}
+	}
+
+	hadActiveSession, err := s.repo.HasActiveSession(ctx, user.ID)
+	if err != nil {
+		return nil, fmt.Errorf("check active sessions: %w", err)
 	}
 
 	// Signal identity is supplied by the device on first registration; for now
 	// the skeleton inserts an empty placeholder so the row exists.
 	deviceID, err := s.repo.RegisterDevice(ctx, user.ID, in.Device, in.Platform, in.DeviceKey, []byte{})
 	if err != nil {
-		return nil, nil, "", fmt.Errorf("register device: %w", err)
+		return nil, fmt.Errorf("register device: %w", err)
 	}
 
 	tokens, err := s.issueTokens(user.ID, deviceID)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, err
 	}
 	if _, _, err := s.repo.CreateSession(ctx, user.ID, deviceID,
 		sha256Bytes(tokens.AccessToken), sha256Bytes(tokens.RefreshToken)); err != nil {
-		return nil, nil, "", fmt.Errorf("persist session: %w", err)
+		return nil, fmt.Errorf("persist session: %w", err)
 	}
-	return tokens, user, emailCode, nil
+	if hadActiveSession {
+		s.notifyNewLogin(ctx, user.ID, in.Device)
+	}
+	return &VerifyResult{Tokens: tokens, User: user, EmailCode: emailCode}, nil
 }
 
 func (s *Service) StartReauth(ctx context.Context, userID uuid.UUID, phone string) (string, error) {
@@ -320,6 +384,27 @@ func (s *Service) notifyCredentialChange(ctx context.Context, userID uuid.UUID, 
 	_ = s.notifier.NotifyUser(ctx, userID, "security", "ZwoSocial", "Your account credentials changed", map[string]string{
 		"type":   "credential_changed",
 		"change": change,
+	})
+}
+
+// notifyNewLogin warns existing sessions that a new login completed
+// (#585 section 2: "Novo início de sessão ... Foste tu?"). The credential
+// notifier fans out per user, not per device, so the just-created session
+// may also receive it; excluding it needs a per-device notify API that does
+// not exist yet. Callers only invoke this when another live session already
+// existed, so a first login stays silent.
+func (s *Service) notifyNewLogin(ctx context.Context, userID uuid.UUID, device string) {
+	if s.notifier == nil {
+		return
+	}
+	body := "Novo início de sessão. Foste tu?"
+	if device != "" {
+		body = fmt.Sprintf("Novo início de sessão em %s. Foste tu?", device)
+	}
+	_ = s.notifier.NotifyUser(ctx, userID, "security", "Novo início de sessão", body, map[string]string{
+		"type":   "new_login",
+		"change": "new_login",
+		"device": device,
 	})
 }
 
@@ -462,6 +547,71 @@ func (s *Service) takeBucket(ctx context.Context, key string, max int64, window 
 		return ErrRateLimited
 	}
 	return nil
+}
+
+// takeWindow is takeBucket with a window that actually rolls: the key carries
+// the window number, so the count restarts on the boundary instead of being
+// kept alive by the traffic it is counting.
+func (s *Service) takeWindow(ctx context.Context, key string, max int64, window time.Duration) error {
+	bucket := time.Now().Unix() / int64(window.Seconds())
+	return s.takeBucket(ctx, key+":"+strconv.FormatInt(bucket, 10), max, window)
+}
+
+// takeSMSBudget spends one code from the global hourly wallet: one account's
+// worth of SMS across every number, so a script walking a list of numbers
+// cannot pass the per-number limits and run up the bill.
+//
+// Two things keep an empty wallet from locking everyone out. It raises an
+// alert at 80% and when it trips (once per hour each), so someone can react
+// before sign-ins stop. And a number that already has an account may draw on
+// a reserve of a fifth of the budget, so existing users can still sign in
+// while a flood of new numbers has used the rest.
+func (s *Service) takeSMSBudget(ctx context.Context, phone string) error {
+	if s.smsPerHour <= 0 {
+		return nil
+	}
+	window := int64(time.Hour.Seconds())
+	bucket := strconv.FormatInt(time.Now().Unix()/window, 10)
+	key := "rl:auth:sms-global:" + bucket
+	pipe := s.rdb.TxPipeline()
+	incr := pipe.Incr(ctx, key)
+	pipe.Expire(ctx, key, time.Hour)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return fmt.Errorf("rate-limit: %w", err)
+	}
+	used := incr.Val()
+	if used*5 >= s.smsPerHour*4 && used <= s.smsPerHour {
+		s.alertOnce(ctx, "rl:auth:sms-alert-80:"+bucket, "sms budget at 80%", used)
+	}
+	if used <= s.smsPerHour {
+		return nil
+	}
+	s.alertOnce(ctx, "rl:auth:sms-alert-trip:"+bucket, "sms budget exhausted: refusing codes to new numbers until the hour rolls", used)
+	if s.repo != nil {
+		if _, err := s.repo.UserByPhoneHash(ctx, sha256Bytes(phone)); err == nil {
+			reserve := s.smsPerHour / 5
+			if reserve < 1 {
+				reserve = 1
+			}
+			return s.takeBucket(ctx, "rl:auth:sms-reserve:"+bucket, reserve, time.Hour)
+		}
+	}
+	return ErrRateLimited
+}
+
+// alertOnce logs at error level the first time per hour it is called for key,
+// which is what the log shipper and uptime alerts watch for.
+func (s *Service) alertOnce(ctx context.Context, key, msg string, used int64) {
+	if ok, err := s.rdb.SetNX(ctx, key, 1, time.Hour).Result(); err == nil && ok {
+		slog.Error(msg, "used", used, "per_hour", s.smsPerHour)
+	}
+}
+
+// WithSMSBudget caps how many codes the server sends per hour, in total.
+// Zero means no cap.
+func (s *Service) WithSMSBudget(perHour int64) *Service {
+	s.smsPerHour = perHour
+	return s
 }
 
 func otpKey(phone string) string               { return "otp:" + sha256Hex(phone) }

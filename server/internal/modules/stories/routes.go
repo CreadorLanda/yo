@@ -26,6 +26,8 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.GET("/:id/answers", c.GetAnswers)
 	g.DELETE("/:id", c.Delete)
 	g.PUT("/:id/moment", c.PutMoment)
+	// Author only: block or reopen comments, or make them private.
+	g.PATCH("/:id/comment-settings", c.PatchCommentSettings)
 
 	// Blind channel — private replies that never name either party.
 	g.POST("/:id/anon", c.PostAnonWrite)
@@ -36,6 +38,17 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.DELETE("/story-comments/:cid", c.DeleteComment)
 	rg.POST("/story-comments/:cid/react", c.PostCommentReact)
 	rg.DELETE("/story-comments/:cid/react", c.DeleteCommentReact)
+
+	// Collaborative stories: one story several contacts add to. Each
+	// contribution is posted with POST /stories and its collab_id.
+	cb := rg.Group("/story-collabs")
+	cb.POST("", c.PostCollab)
+	cb.GET("", c.GetMyCollabs)
+	cb.GET("/:id", c.GetCollab)
+	cb.DELETE("/:id", c.DeleteCollab)
+	cb.POST("/:id/members", c.PostCollabMembers)
+	cb.POST("/:id/accept", c.PostCollabAccept)
+	cb.DELETE("/:id/members/:uid", c.DeleteCollabMember)
 
 	// Threads live outside /stories/:id: a thread outlives the story it
 	// started from, and both parties reach it by thread id alone.

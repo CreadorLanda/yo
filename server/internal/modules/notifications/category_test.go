@@ -57,3 +57,63 @@ func TestCategoryEnabledUsesSavedCategorySwitches(t *testing.T) {
 		})
 	}
 }
+
+func callJob() PushJob {
+	return PushJob{
+		UserID:   "u1",
+		Title:    "Ana",
+		Body:     "Incoming call",
+		Category: "calls",
+		Data:     map[string]string{"type": "call.incoming", "chat_id": "c1", "caller_name": "Ana", "mode": "voice"},
+	}
+}
+
+func TestIncomingCallIsDataOnlyWithShortTTL(t *testing.T) {
+	req := fcmRequest(callJob(), "tok")
+	if req.Message.Notification != nil {
+		t.Fatalf("a ringing call must not carry a notification block, or Android draws it and the app never rings: %+v", req.Message.Notification)
+	}
+	a := req.Message.Android
+	if a == nil || a.Priority != "HIGH" {
+		t.Fatalf("a call must be high priority, got %+v", a)
+	}
+	if a.TTL != "45s" {
+		t.Fatalf("ttl = %q, want 45s (a stale ring sends the person into an empty room)", a.TTL)
+	}
+	if a.CollapseKey != "call-c1" {
+		t.Fatalf("collapse key = %q, want call-c1", a.CollapseKey)
+	}
+	if req.Message.Data["type"] != "call.incoming" || req.Message.Data["caller_name"] != "Ana" || req.Message.Data["mode"] != "voice" {
+		t.Fatalf("the app needs the call fields in data: %+v", req.Message.Data)
+	}
+	aps := req.Message.APNS.Payload["aps"].(map[string]any)
+	if aps["alert"] == nil {
+		t.Fatal("an iOS device gets no alert from a data-only call push; the aps alert must carry it")
+	}
+}
+
+func TestOtherNotificationsKeepTheirBlockAndDefaultTTL(t *testing.T) {
+	for _, job := range []PushJob{
+		{Category: "stories", Title: "Ana", Body: "posted a story", Data: map[string]string{"type": "story.new"}},
+		{Category: "calls", Title: "Ana", Body: "Missed call", Data: map[string]string{"type": "call.missed", "chat_id": "c1"}},
+		{Category: "messages", Title: "Ana", Body: "hi", Data: map[string]string{"type": "message.new"}},
+	} {
+		req := fcmRequest(job, "tok")
+		if req.Message.Notification == nil {
+			t.Fatalf("%s/%s lost its notification block", job.Category, job.Data["type"])
+		}
+		if req.Message.Android.TTL != "" || req.Message.Android.CollapseKey != "" {
+			t.Fatalf("%s/%s must keep the default ttl and no collapse key: %+v", job.Category, job.Data["type"], req.Message.Android)
+		}
+	}
+}
+
+func TestExpoCallPushExpiresWithTheRing(t *testing.T) {
+	if got := expoMessageFor(callJob(), "ExponentPushToken[x]").TTL; got != 45 {
+		t.Fatalf("ttl = %d, want 45", got)
+	}
+	other := PushJob{Category: "messages", Title: "Ana", Body: "hi", Data: map[string]string{"type": "message.new"}}
+	if got := expoMessageFor(other, "ExponentPushToken[x]").TTL; got != 0 {
+		t.Fatalf("other pushes keep the default ttl, got %d", got)
+	}
+}

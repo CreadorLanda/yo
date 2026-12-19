@@ -78,3 +78,74 @@ type VerificationResponse struct {
 type RefreshRequest struct {
 	RefreshToken string `json:"refresh_token" binding:"required"`
 }
+
+// --- Account PIN (#585) ----------------------------------------------------
+// The account PIN is a second factor checked server-side after the SMS OTP
+// on a new device. The User type deliberately has no PIN fields: the hash
+// must never leave the server.
+
+// PinSetRequest sets the account PIN for the first time. Creating a PIN
+// requires a fresh SMS re-authentication code (see POST /auth/reauth/start).
+type PinSetRequest struct {
+	PIN        string `json:"pin" binding:"required,min=6,max=12"`
+	ReauthCode string `json:"reauth_code" binding:"omitempty,len=6"`
+}
+
+// PinChangeRequest replaces the account PIN after proving the current one.
+type PinChangeRequest struct {
+	CurrentPIN string `json:"current_pin" binding:"required,min=6,max=12"`
+	NewPIN     string `json:"new_pin" binding:"required,min=6,max=12"`
+}
+
+// PinRemoveRequest removes the account PIN. Requires both the current PIN
+// and a fresh SMS re-authentication code.
+type PinRemoveRequest struct {
+	CurrentPIN string `json:"current_pin" binding:"required,min=6,max=12"`
+	ReauthCode string `json:"reauth_code" binding:"required,len=6"`
+}
+
+// PinVerifyRequest completes a login that /auth/verify left at the PIN step.
+type PinVerifyRequest struct {
+	PinPendingToken string `json:"pin_pending_token" binding:"required"`
+	PIN             string `json:"pin" binding:"required,min=6,max=12"`
+}
+
+// PinStatusResponse reports only whether a PIN exists and since when --
+// never any verifier material.
+type PinStatusResponse struct {
+	PinSet   bool       `json:"pin_set"`
+	PinSetAt *time.Time `json:"pin_set_at,omitempty"`
+}
+
+// RecoverRequestEmailRequest asks for a PIN-reset code at a verified email.
+type RecoverRequestEmailRequest struct {
+	Email string `json:"email" binding:"required,email,max=254"`
+}
+
+// ResetPinRequest completes an email-based PIN reset.
+type ResetPinRequest struct {
+	Email string `json:"email" binding:"required,email,max=254"`
+	Code  string `json:"code" binding:"required,len=6"`
+	PIN   string `json:"pin" binding:"required,min=6,max=12"`
+}
+
+// NotMeRequest reports a sign-in the account owner did not make (#585 §2):
+// revoke the named new session (or every other session) and block fresh
+// logins for 24 hours.
+type NotMeRequest struct {
+	SessionID    *uuid.UUID `json:"session_id"`
+	RevokeOthers bool       `json:"revoke_others"`
+}
+
+// SessionView is one live refresh-token family of the caller, as shown in
+// the "active sessions" list. Token hashes are never exposed.
+type SessionView struct {
+	ID         uuid.UUID `json:"id"`
+	DeviceID   uuid.UUID `json:"device_id"`
+	DeviceName string    `json:"device_name"`
+	Platform   string    `json:"platform"`
+	CreatedAt  time.Time `json:"created_at"`
+	LastUsedAt time.Time `json:"last_used_at"`
+	ExpiresAt  time.Time `json:"expires_at"`
+	Current    bool      `json:"current"`
+}

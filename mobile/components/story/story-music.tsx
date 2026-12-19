@@ -82,6 +82,11 @@ export function useMusicLoop(
 // start blaring again. On by default; nothing persists across launches.
 let musicMuted = false;
 const mutedListeners = new Set<() => void>();
+export function setStoryMusicMuted(muted: boolean): void {
+  if (musicMuted === muted) return;
+  musicMuted = muted;
+  mutedListeners.forEach((l) => l());
+}
 export function toggleStoryMusicMuted(): void {
   musicMuted = !musicMuted;
   mutedListeners.forEach((l) => l());

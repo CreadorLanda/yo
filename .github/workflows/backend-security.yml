@@ -12,6 +12,10 @@ on:
       - 'server/**'
       - '.github/workflows/backend-security.yml'
 
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
+
 jobs:
   backend:
     runs-on: ubuntu-latest

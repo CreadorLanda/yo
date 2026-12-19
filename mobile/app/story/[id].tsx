@@ -10,13 +10,19 @@ import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
-import { StoryMusicPlayer, toggleStoryMusicMuted, useStoryMusicMuted } from '@/components/story/story-music';
+import {
+  setStoryMusicMuted,
+  StoryMusicPlayer,
+  toggleStoryMusicMuted,
+  useStoryMusicMuted,
+} from '@/components/story/story-music';
 import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
 import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
+import { CollabStrip } from '@/components/story/collab-strip';
 import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -59,6 +65,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { useVolumeUp } from '@/hooks/use-volume-up';
 import {
   addComment,
   deleteStory,
@@ -89,6 +96,7 @@ import {
   markStoryViewedLocal,
   removeStoryLocal,
   setStoryReactions,
+  updateStoryComments,
   useStories,
   voteStoryPollLocal,
 } from '@/data/story-store';
@@ -202,6 +210,11 @@ export default function StoryViewerScreen() {
   }, [id, visibleStories]);
 
   const story = visibleStories[index];
+  // Volume up turns the sound on, as on other apps (#535). Only on a story that
+  // has a sound to turn on.
+  const unmute = useCallback(() => setStoryMusicMuted(false), []);
+  const storyHasSound = !!story && (story.kind === 'video' || !!story.music);
+  useVolumeUp(soundMuted && storyHasSound, unmute);
   const commentsShownFor = useRef<string | null>(null);
   useEffect(() => {
     if (openComments !== '1' || !story || story.id !== id || commentsShownFor.current === id) return;
@@ -453,6 +466,27 @@ export default function StoryViewerScreen() {
       // On a moment, taking it off the profile is the gentler choice and
       // comes first.
       actions.push({ text: t('moments.remove'), onPress: unkeepMoment });
+    }
+    if (isOwnStory && !story.isAnonymous) {
+      // Comments are the author's to close or hide, any time after publishing.
+      const open = story.allowComments !== false;
+      actions.push({
+        text: open ? t('stories.comments_blocked_action') : t('stories.comments_allow_action'),
+        onPress: () => {
+          void updateStoryComments(story.id, { allowComments: !open });
+          resume();
+        },
+      });
+      if (open) {
+        const priv = story.commentsPrivate === true;
+        actions.push({
+          text: priv ? t('stories.comments_make_public') : t('stories.comments_make_private'),
+          onPress: () => {
+            void updateStoryComments(story.id, { commentsPrivate: !priv });
+            resume();
+          },
+        });
+      }
     }
     if (isOwnStory) {
       actions.push({
@@ -924,6 +958,12 @@ export default function StoryViewerScreen() {
               {/* The song, on the line under the name: read with who posted it,
                   over nothing in the picture, clear of the tap zones. Tapping it
                   mutes. Keyed by story so each starts its own track. */}
+              {interactive.forwarded ? (
+                <View style={styles.forwardedSign}>
+                  <Ionicons name="arrow-redo-outline" size={12} color="rgba(255,255,255,0.85)" />
+                  <Text style={styles.forwardedSignText}>{t('chat.forwarded')}</Text>
+                </View>
+              ) : null}
               {story.music ? (
                 <StoryMusicPlayer
                   key={`music-${story.id}`}
@@ -973,6 +1013,8 @@ export default function StoryViewerScreen() {
               <Ionicons name="close" size={26} color="#FFFFFF" />
             </Pressable>
           </View>
+
+          {story.collab ? <CollabStrip story={story} /> : null}
 
           <GestureDetector gesture={storyGestures}>
             <View style={styles.tapLayer}>
@@ -1568,6 +1610,9 @@ function CommentsSheet({
               }
             />
 
+            {story.commentsPrivate && !story.isOwn ? (
+              <Text style={styles.privateNote}>{t('stories.comments_private_note')}</Text>
+            ) : null}
             {story.allowComments !== false ? (
               <View style={styles.sheetComposer}>
                 <ScrollView
@@ -1863,6 +1908,8 @@ const styles = StyleSheet.create({
   },
   avatar: { width: '100%', height: '100%', borderRadius: Radii.pill },
   identityCol: { flex: 1, minWidth: 0, gap: 1 },
+  forwardedSign: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  forwardedSignText: { ...Typography.caption, color: 'rgba(255,255,255,0.85)', fontStyle: 'italic' },
   identity: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },
   name: { ...Typography.bodyStrong, color: '#FFFFFF', flexShrink: 1 },
   livePill: {
@@ -2107,6 +2154,7 @@ const styles = StyleSheet.create({
   commentListContent: { paddingBottom: Spacing.sm, gap: 2 },
   moreComments: { alignSelf: 'center', padding: Spacing.md },
   moreCommentsText: { ...Typography.caption, color: 'rgba(255,255,255,0.72)', fontWeight: '700' },
+  privateNote: { ...Typography.caption, color: 'rgba(255,255,255,0.6)', textAlign: 'center', paddingVertical: Spacing.xs },
   commentEmptyWrap: { flexGrow: 1, justifyContent: 'center', paddingVertical: Spacing.xxl },
   commentEmptyCard: { alignItems: 'center', gap: Spacing.sm },
   commentEmpty: { ...Typography.body, color: 'rgba(255,255,255,0.45)', textAlign: 'center' },

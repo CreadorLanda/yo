@@ -35,6 +35,19 @@ Authorization: Bearer <jwt_token>
 
 ### 1. Authentication
 
+#### Rate limits and request size
+
+Abuse protection, all answering `429` (with `Retry-After`) unless noted:
+
+- `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 10 per 10 minutes per IP address, and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
+- `POST /auth/verify`: 30 attempts per 10 minutes per IP address, on top of the per-number attempt limit.
+- Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited.
+- JSON request bodies are capped at 1 MiB (`413 payload_too_large`); uploads keep their own limit.
+
+Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit (the server logs a warning at start-up in prod when it is empty).
+
+---
+
 #### POST /auth/register
 
 Register a new user.
@@ -417,6 +430,8 @@ Content-Type: application/json
 }
 ```
 
+Optional `client_msg_id` (up to 64 characters): the id the device gave the message. Sending the same one again from the same sender in the same chat returns the stored message, with no second `message.new` or push, so a retry after a lost response cannot duplicate it. Longer ids are `400 invalid_client_msg_id`.
+
 ---
 
 #### GET /chats/:id/messages
@@ -457,6 +472,12 @@ Authorization: Bearer <token>
   }
 }
 ```
+
+`before=<id>` returns the page of older messages; `after=<id>` returns the oldest page of messages newer than that id (newest first inside the page), for a client catching up after being offline: repeat with the highest id received until the page comes back empty.
+
+Each message carries `delivered_to`, `read_by` and `recipients` (the other members, bots not counted); in a group the ticks mean everyone only when the counts reach `recipients`. The `receipt` realtime event carries the same three counts in a group.
+
+In the chat list, a direct chat carries `peer_online` and `peer_last_seen_at` (only while offline) when the viewer may see them; both are absent when either person hides last seen or is in ghost mode. The realtime event `presence` (`{user_id, online, last_seen_at?}`) is sent to contacts when someone's first socket opens, and eight seconds after their last one closes.
 
 ---
 

@@ -19,6 +19,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  AppState,
   Dimensions,
   FlatList,
   Modal,
@@ -66,6 +67,7 @@ import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
+import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
@@ -84,7 +86,7 @@ import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePay
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
 import { Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
-import { getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
+import { applyPresence, getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
 import { StickerPrepareError } from '@/data/sticker-from-image';
@@ -116,7 +118,6 @@ import { chatCommands, invalidateChatBots } from '@/data/bot-store';
 import {
   encodeMediaContent,
   mediaFileURL,
-  uploadEncryptedMedia,
 } from '@/data/api/media';
 import {
   acceptChat,
@@ -163,6 +164,7 @@ import {
   deleteCachedMessage,
   listPendingSends,
   loadCachedMessages,
+  loadCachedMessagesBefore,
   markCachedMessageOpened,
   removeCachedMessages,
   saveCachedMessages,
@@ -172,6 +174,7 @@ import {
 import { useActiveCall } from '@/data/active-call';
 import {
   expiredIds,
+  fetchWithGapFill,
   mergeThread,
   nextExpiryAt,
   reusableBody,
@@ -182,7 +185,8 @@ import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
-import { queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
+import { queueMediaMessage, queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
+import type { MediaJob } from '@/data/outbox-media';
 import {
   decryptFromPeer,
   E2EEUnavailable,
@@ -211,7 +215,11 @@ import { clearMentions } from '@/data/mention-store';
 import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { setOpenChat } from '@/data/notification-builder';
-import { describeE2EEBlocked, reportE2EEBlocked } from '@/data/e2ee-blocked';
+import { createReadGate } from '@/data/read-gate';
+import { noteDelivered } from '@/data/delivery-ack';
+import { applyReceipt } from '@/data/receipts';
+import { lastSeenWhen } from '@/data/last-seen';
+import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
 import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-prefs';
 import { canOpenChat } from '@/data/chat-lock-policy';
@@ -276,18 +284,6 @@ function needsDecrypt(content?: string | null): boolean {
   return !!content && (content.startsWith('soc1.') || isGroupEnvelope(content));
 }
 
-function describeError(err: unknown): string {
-  // Checked first: a refusal to encrypt is the one failure here that the
-  // reader can act on, and it would otherwise surface as a bare error name.
-  const blocked = describeE2EEBlocked(err);
-  if (blocked) return blocked;
-  // Neutral, like the banner: it names no one and gives no reason.
-  if (err instanceof ApiError && err.code === 'no_contact_period') return t('report.paused_body');
-  if (err instanceof ApiError) return `${err.code}${err.message ? ` — ${err.message}` : ''}`;
-  if (err instanceof Error) return err.message;
-  return t('chats.action_failed_body');
-}
-
 function formatDuration(totalSec: number): string {
   const safe = Math.max(0, Math.floor(totalSec));
   const m = Math.floor(safe / 60);
@@ -342,6 +338,88 @@ function nowTime(): string {
  * stops being neutral and starts being a warning.
  */
 const FORWARD_MANY = 5;
+
+const readGate = createReadGate(
+  () => AppState.currentState === 'active',
+  (chatId, messageId) => {
+    markRead(chatId, messageId).catch(() => {});
+    postReceipts(chatId, [messageId], 'read').catch(() => {});
+  },
+);
+
+/**
+ * Open a page of messages, oldest first. Sequential, not Promise.all.
+ * Decryption is not independent per message: the first envelope carrying a
+ * handshake is what creates the session the rest need. Run in parallel, every
+ * message races that one and loses, so an entire thread comes back
+ * undecryptable even though the material to read it was right there.
+ */
+async function decryptOrdered(
+  ordered: MessageDTO[],
+  cachedById: Map<number, MessageDTO>,
+  meId: string,
+  peerId: string | undefined,
+  mentionsIn: (text: string) => string[],
+): Promise<{ dto: MessageDTO; body: string; msg: Message }[]> {
+  const decrypted: { dto: MessageDTO; body: string; msg: Message }[] = [];
+        for (const m of ordered) {
+          // Already opened once: the page is only here for what changed around
+          // it (receipts, reactions), so the body comes from disk and only new
+          // or edited messages pay for a decrypt.
+          const known = reusableBody(m, cachedById.get(m.id));
+          if (known != null) {
+            const plainDTO = { ...m, content: known };
+            const mapped = mapApiMessage(plainDTO, meId);
+            const mentions = mentionsIn(textOfBody(known));
+            decrypted.push({
+              dto: plainDTO,
+              body: known,
+              msg: mentions.length > 0 ? { ...mapped, mentions } : mapped,
+            });
+            continue;
+          }
+          const base = mapApiMessage(m, meId);
+          if (base.text === '🔒 …' || needsDecrypt(m.content)) {
+            const plain = await decryptMessageContent(m, meId, peerId);
+            // Re-map from the decrypted body rather than patching `text`.
+            // The cache replays mapApiMessage over exactly this plaintext,
+            // so mapping it any other way here would make a reloaded
+            // thread render differently from a freshly fetched one — and
+            // an encrypted media envelope would surface as raw JSON.
+            const plainDTO = { ...m, content: plain };
+            const mapped = mapApiMessage(plainDTO, meId);
+            decrypted.push({ dto: plainDTO, body: plain, msg: { ...mapped, mentions: mentionsIn(textOfBody(plain)) } });
+          } else {
+            decrypted.push({ dto: m, body: m.content, msg: base });
+          }
+        }
+
+  return decrypted;
+}
+
+/** The bubble fields a queued media send shows while it waits. */
+function jobBubble(job: MediaJob): Partial<Message> {
+  if (job.kind === 'document') {
+    return {
+      attachment: {
+        kind: 'document',
+        name: job.name ?? '',
+        ext: job.doc?.ext ?? '',
+        sizeLabel: job.doc?.sizeLabel ?? '',
+      },
+    };
+  }
+  return {
+    media: {
+      type: job.kind,
+      uri: job.uploaded ? mediaFileURL(job.uploaded.url) : job.uri,
+      durationSec: job.durationMs ? Math.round(job.durationMs / 1000) : undefined,
+      ...(job.uploaded
+        ? { key: job.uploaded.key, mime: job.mimeType, sizeBytes: job.uploaded.sizeBytes }
+        : {}),
+    },
+  };
+}
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string; game?: string }>();
@@ -470,7 +548,7 @@ useEffect(() => {
       lastMessage: '',
       timestamp: '',
       unreadCount: apiChatInfo.unread_count,
-      online: false,
+      online: !!apiChatInfo.peer_online,
       isGroup: apiChatInfo.type === 'group',
       isPending: apiChatInfo.status === 'pending',
       isSelf: apiChatInfo.is_self,
@@ -665,6 +743,7 @@ useEffect(() => {
             text: body.text,
             ...(body.preview ? { linkPreview: body.preview } : {}),
             ...(body.story ? { storyReply: body.story } : {}),
+            ...(p.job ? jobBubble(p.job) : {}),
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
@@ -728,6 +807,19 @@ useEffect(() => {
         // bubble that has been sitting on screen since submit.
         if (existing?.text) mapped.text = existing.text;
         if (existing?.replyTo) mapped.replyTo = existing.replyTo;
+        // Same for a photo, voice note or document: what the bubble shows is
+        // already on it, and the file now lives on the server.
+        if (existing?.attachment) mapped.attachment = existing.attachment;
+        if (existing?.media) {
+          mapped.media = event.uploaded
+            ? {
+                ...existing.media,
+                uri: mediaFileURL(event.uploaded.url),
+                key: event.uploaded.key,
+                sizeBytes: event.uploaded.sizeBytes,
+              }
+            : existing.media;
+        }
         if (prev.some((m) => m.id === mapped.id)) {
           return prev.filter((m) => m.id !== event.messageId);
         }
@@ -759,7 +851,20 @@ useEffect(() => {
     if (!chatType) return;
     if (chatType === 'direct' && !apiChatInfo?.peer_user_id) return;
 
-    Promise.all([listMessages(id, HISTORY_PAGE), loadCachedMessages(id, HISTORY_PAGE * 2).catch(() => [])])
+    // The page, plus anything between it and the newest message already on
+    // disk: more than a page can arrive while the socket is down.
+    loadCachedMessages(id, HISTORY_PAGE * 2)
+      .catch(() => [] as MessageDTO[])
+      .then((cached) =>
+        fetchWithGapFill(
+          {
+            newest: () => listMessages(id, HISTORY_PAGE),
+            after: (afterId) => listMessages(id, HISTORY_PAGE, undefined, afterId),
+          },
+          cached.length > 0 ? cached[cached.length - 1].id : 0,
+          HISTORY_PAGE,
+        ).then((apiMsgs) => [apiMsgs, cached] as const),
+      )
       .then(async ([apiMsgs, cached]) => {
         if (cancelled || !apiMsgs) return;
         // Whatever the server stopped returning goes from disk and screen, or
@@ -780,38 +885,7 @@ useEffect(() => {
         // the session the rest need. Run in parallel, every message races
         // that one and loses, so an entire thread comes back undecryptable
         // even though the material to read it was right there.
-        const decrypted: { dto: MessageDTO; body: string; msg: Message }[] = [];
-        for (const m of ordered) {
-          // Already opened once: the page is only here for what changed around
-          // it (receipts, reactions), so the body comes from disk and only new
-          // or edited messages pay for a decrypt.
-          const known = reusableBody(m, cachedById.get(m.id));
-          if (known != null) {
-            const plainDTO = { ...m, content: known };
-            const mapped = mapApiMessage(plainDTO, meId);
-            const mentions = mentionsIn(textOfBody(known));
-            decrypted.push({
-              dto: plainDTO,
-              body: known,
-              msg: mentions.length > 0 ? { ...mapped, mentions } : mapped,
-            });
-            continue;
-          }
-          const base = mapApiMessage(m, meId);
-          if (base.text === '🔒 …' || needsDecrypt(m.content)) {
-            const plain = await decryptMessageContent(m, meId, peerId);
-            // Re-map from the decrypted body rather than patching `text`.
-            // The cache replays mapApiMessage over exactly this plaintext,
-            // so mapping it any other way here would make a reloaded
-            // thread render differently from a freshly fetched one — and
-            // an encrypted media envelope would surface as raw JSON.
-            const plainDTO = { ...m, content: plain };
-            const mapped = mapApiMessage(plainDTO, meId);
-            decrypted.push({ dto: plainDTO, body: plain, msg: { ...mapped, mentions: mentionsIn(textOfBody(plain)) } });
-          } else {
-            decrypted.push({ dto: m, body: m.content, msg: base });
-          }
-        }
+        const decrypted = await decryptOrdered(ordered, cachedById, meId, peerId, mentionsIn);
 
         // Reactions come with the history now. Without this the map started
         // empty on every open and only a live websocket event could fill it,
@@ -850,10 +924,12 @@ useEffect(() => {
           .map((m) => m.id);
         if (inboundIds.length > 0) {
           const unacked = inboundIds.filter((mid) => !cachedById.has(mid));
-          if (unacked.length > 0) postReceipts(id, unacked, 'delivered').catch(() => {});
+          if (unacked.length > 0) {
+            noteDelivered(id, unacked);
+            postReceipts(id, unacked, 'delivered').catch(() => {});
+          }
           const last = inboundIds[inboundIds.length - 1];
-          markRead(id, last).catch(() => {});
-          postReceipts(id, [last], 'read').catch(() => {});
+          readGate.readOrDefer(id, last);
         }
       })
       .catch(() => {
@@ -1003,9 +1079,9 @@ useEffect(() => {
           if (!mapped.fromMe && !mapped.deletedAt) {
             const mid = Number(mapped.id);
             if (Number.isFinite(mid)) {
+              noteDelivered(id, [mid]);
               postReceipts(id, [mid], 'delivered').catch(() => {});
-              markRead(id, mid).catch(() => {});
-              postReceipts(id, [mid], 'read').catch(() => {});
+              readGate.readOrDefer(id, mid);
             }
           }
         })();
@@ -1105,15 +1181,17 @@ useEffect(() => {
 
       // Delivery ticks used to need a reopen — the server published these
       // all along, the chat just never listened.
+      if (ev.type === 'presence' && payload) {
+        const p = payload as { user_id?: string; online?: boolean; last_seen_at?: string };
+        if (p.user_id) applyPresence(p.user_id, !!p.online, p.last_seen_at);
+        return;
+      }
+
       if (ev.type === 'receipt' && payload) {
         const r = payload as { message_id?: number; status?: string };
         if (r.message_id && r.status) {
           setMessages((prev) =>
-            prev.map((m) =>
-              m.id === String(r.message_id)
-                ? { ...m, status: r.status === 'read' ? 'read' : 'delivered' }
-                : m,
-            ),
+            prev.map((m) => (m.id === String(r.message_id) ? applyReceipt(m, r) : m)),
           );
         }
         return;
@@ -1150,21 +1228,6 @@ useEffect(() => {
         return;
       }
 
-      if (ev.type === 'receipt' && payload) {
-        const mid = String(payload.message_id ?? '');
-        const status = payload.status === 'read' ? 'read' : 'delivered';
-        if (!mid) return;
-        setMessages((prev) =>
-          prev.map((m) => {
-            if (m.id !== mid || !m.fromMe) return m;
-            // Don't downgrade read → delivered.
-            if (m.status === 'read') return m;
-            return { ...m, status };
-          }),
-        );
-        return;
-      }
-
       if (ev.type === 'message.reaction' && payload) {
         const mid = String(payload.message_id ?? '');
         const reactions = payload.reactions as
@@ -1180,6 +1243,50 @@ useEffect(() => {
 
     realtimeHandlerRef.current = handleEvent;
   }, [id, meId, isGroup, apiChatInfo?.peer_user_id, mentionsIn]);
+
+  // Scrolling back. What is already on disk comes first, then the server a page
+  // at a time; the list ends when the server has nothing older.
+  const olderRef = useRef({ loading: false, done: false });
+  const loadOlder = async () => {
+    const state = olderRef.current;
+    if (!id || !meId || searchMode || state.loading || state.done) return;
+    const oldestId = messages.reduce(
+      (min, m) => (/^\d+$/.test(m.id) ? Math.min(min, Number(m.id)) : min),
+      Infinity,
+    );
+    if (!Number.isFinite(oldestId)) return;
+    state.loading = true;
+    try {
+      let older: Message[] = [];
+      const cached = await loadCachedMessagesBefore(id, oldestId, HISTORY_PAGE).catch(() => []);
+      if (cached.length > 0) {
+        older = cached.map((m) => mapApiMessage(m, meId));
+      } else {
+        const page = await listMessages(id, HISTORY_PAGE, oldestId);
+        if (page.length < HISTORY_PAGE) state.done = true;
+        if (page.length > 0) {
+          const decrypted = await decryptOrdered(
+            [...page].reverse(),
+            new Map(),
+            meId,
+            apiChatInfo?.peer_user_id,
+            mentionsIn,
+          );
+          older = decrypted.map((d) => d.msg);
+          saveCachedMessages(id, decrypted.map(({ dto, body }) => ({ dto, body }))).catch(() => {});
+        }
+      }
+      if (older.length === 0) return;
+      setMessages((prev) => {
+        const have = new Set(prev.map((m) => m.id));
+        return linkReplies([...older.filter((m) => !have.has(m.id)), ...prev]);
+      });
+    } catch {
+      /* offline: the next scroll to the top tries again */
+    } finally {
+      state.loading = false;
+    }
+  };
 
   // One socket per open chat, kept alive across drops and the background
   // (#544). Each reconnect refetches the latest page, which is how a message
@@ -1230,9 +1337,24 @@ useEffect(() => {
   // Tell the notification builder which conversation is on screen, so it stays
   // quiet about this one. The server pushes to connected clients now; only the
   // client knows what the reader is actually looking at.
+  //
+  // Only while the app is in front. In the background the socket can stay up on
+  // Android, and a chat that still counted as open swallowed its notification
+  // and had its messages marked read unseen. Coming back marks what waited.
   useEffect(() => {
-    setOpenChat(id ?? null);
-    return () => setOpenChat(null);
+    const show = () => {
+      setOpenChat(id ?? null);
+      if (id) readGate.flush(id);
+    };
+    if (AppState.currentState === 'active') show();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') show();
+      else setOpenChat(null);
+    });
+    return () => {
+      sub.remove();
+      setOpenChat(null);
+    };
   }, [id]);
 
   useEffect(() => {
@@ -1718,35 +1840,21 @@ useEffect(() => {
             ? { id: replyTarget.id, text: replySnippet(replyTarget), fromMe: replyTarget.fromMe, senderName: replyTarget.senderName, icon: replyIcon(replyTarget) }
             : undefined,
         });
-        const chatId = id;
-        const sendVoice = async () => {
-          try {
-            const { object: uploaded, key: voiceKey } = await uploadEncryptedMedia({
+        if (id && meId) {
+          queueMediaMessage({
+            id: tempId,
+            chatId: id,
+            senderId: meId,
+            job: {
+              kind: 'audio',
               uri,
-              name: `voice-${Date.now()}.m4a`,
               mimeType: 'audio/mp4',
+              name: `voice-${Date.now()}.m4a`,
               durationMs: duration * 1000,
-            });
-            const body = encodeMediaContent(uploaded.url, '', voiceKey);
-            const dto = await apiSendMessage(chatId, await encryptBody(body), 'audio', undefined, undefined, {
-              mediaIds: [uploaded.id],
-            });
-            const mapped = mapApiMessage(dto, meId);
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === mapped.id)) {
-                return prev.filter((m) => m.id !== tempId);
-              }
-              return prev.map((m) => (m.id === tempId ? mapped : m));
-            });
-          } catch (err) {
-            // Silently keeping the bubble made a failed send look like a
-            // successful one that vanished on reload. Say what broke, and
-            // leave it marked failed so a tap tries again.
-            markSendFailed(tempId, () => void sendVoice());
-            appAlert(t('chats.action_failed_title'), describeError(err));
-          }
-        };
-        if (chatId) void sendVoice();
+              caption: '',
+            },
+          });
+        }
       }
     } catch {
       /* discard on failure */
@@ -2137,20 +2245,20 @@ useEffect(() => {
     if (media?.uri) {
       params.set('forwardMedia', media.uri);
       params.set('forwardKind', media.type === 'video' ? 'video' : 'image');
-      if (msg.text) params.set('forwardText', msg.text);
-    } else {
-      params.set('forwardText', msg.text);
     }
+    if (msg.text) params.set('forwardText', msg.text);
+    // The story carries a "forwarded" sign at the top, apart from the caption;
+    // the person can take it off before publishing.
+    params.set('forwarded', '1');
     router.push(`/camera?${params.toString()}`);
   };
 
-  const forwardTo = async (destChatId: string) => {
-    if (forwardTargets.length === 0) return;
+  const forwardTo = async (destChatIds: string[]) => {
+    if (forwardTargets.length === 0 || destChatIds.length === 0) return;
     if (apiChatInfo?.privacy?.forwarding_disabled) {
       appAlert(t('chat.privacy_restricted_title'), t('chat.privacy_forwarding_body'));
       return;
     }
-    const dest = getCachedChat(destChatId);
     const toSend = [...forwardTargets];
 
     Haptics.selectionAsync().catch(() => {});
@@ -2158,31 +2266,34 @@ useEffect(() => {
     clearSelection();
 
     try {
-      for (const msg of toSend) {
-        const attachmentUri = msg.attachment && 'uri' in msg.attachment ? msg.attachment.uri : '';
-        const mediaId = (msg.media?.uri ?? attachmentUri).match(/media\/([0-9a-f-]{36})\/file/i)?.[1];
-        // Forwarding is not exempt: a message that was encrypted in one
-        // conversation must not leave in the clear from another, and an
-        // unknown destination is not a licence to send in the clear.
-        let payload: string;
-        try {
-          payload = await encryptForChat(destChatId, dest, msg.text);
-        } catch (err) {
-          reportE2EEBlocked(err);
-          return;
+      for (const destChatId of destChatIds.slice(0, FORWARD_MAX_TARGETS)) {
+      const dest = getCachedChat(destChatId);
+        for (const msg of toSend) {
+          const attachmentUri = msg.attachment && 'uri' in msg.attachment ? msg.attachment.uri : '';
+          const mediaId = (msg.media?.uri ?? attachmentUri).match(/media\/([0-9a-f-]{36})\/file/i)?.[1];
+          // Forwarding is not exempt: a message that was encrypted in one
+          // conversation must not leave in the clear from another, and an
+          // unknown destination is not a licence to send in the clear.
+          let payload: string;
+          try {
+            payload = await encryptForChat(destChatId, dest, msg.text);
+          } catch (err) {
+            reportE2EEBlocked(err);
+            return;
+          }
+          // Carry the hop count and, for a forwarded channel post, the way
+          // back to it. Without this the label never appears, because the
+          // server only ever saw a first-hand message.
+          await apiSendMessage(destChatId, payload, 'text', undefined, null, {
+            // The count this message already carried; the server adds the hop.
+            forwardCount: msg.forwardCount ?? 0,
+            sourceChannelId: msg.sourceChannelId,
+            sourcePostId: msg.sourcePostId,
+            sourceChatId: msg.sourceChatId ?? id,
+            sourceMessageId: msg.sourceMessageId ?? serverMessageId(msg.id) ?? undefined,
+            mediaIds: mediaId ? [mediaId] : [],
+          });
         }
-        // Carry the hop count and, for a forwarded channel post, the way
-        // back to it. Without this the label never appears, because the
-        // server only ever saw a first-hand message.
-        await apiSendMessage(destChatId, payload, 'text', undefined, null, {
-          // The count this message already carried; the server adds the hop.
-          forwardCount: msg.forwardCount ?? 0,
-          sourceChannelId: msg.sourceChannelId,
-          sourcePostId: msg.sourcePostId,
-          sourceChatId: msg.sourceChatId ?? id,
-          sourceMessageId: msg.sourceMessageId ?? serverMessageId(msg.id) ?? undefined,
-          mediaIds: mediaId ? [mediaId] : [],
-        });
       }
       await refreshChats();
     } catch {
@@ -2358,7 +2469,7 @@ useEffect(() => {
         text: '',
         fromMe: true,
         timestamp: nowTime(),
-        status: 'sent',
+        status: 'sending',
         attachment: { kind: 'sticker', uri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE },
       },
     ]);
@@ -2370,7 +2481,7 @@ useEffect(() => {
         'sticker',
         undefined,
         undefined,
-        { mediaIds: [sticker.media_id] },
+        { mediaIds: [sticker.media_id], clientMsgId: tempId },
       );
       setMessages((prev) => {
         const mapped = mapApiMessage(dto, meId);
@@ -2380,8 +2491,12 @@ useEffect(() => {
       });
       await refreshChats();
     } catch {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      // Kept as a failed bubble with a retry, as every other send is. The
+      // retry reuses the id, so a send that did land is not written twice.
+      markSendFailed(tempId, () => {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        void sendSticker(sticker);
+      });
     }
   };
 
@@ -2403,6 +2518,7 @@ useEffect(() => {
       durationSec: asset.duration ? Math.round(asset.duration / 1000) : undefined,
     };
     const tempId = `tmp_${Date.now()}`;
+    const replyTo = replyTarget ? serverMessageId(replyTarget.id) : null;
     appendMessage({
       id: tempId,
       text: caption,
@@ -2414,54 +2530,23 @@ useEffect(() => {
     setDraft('');
     setReplyTarget(null);
     if (!id) return;
-    const chatId = id;
-
-    const sendMedia = async () => {
-    try {
-      const mime = asset.mimeType ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg');
-      const { object: uploaded, key: mediaKey } = await uploadEncryptedMedia({
+    if (!meId) return;
+    queueMediaMessage({
+      id: tempId,
+      chatId: id,
+      senderId: meId,
+      replyToId: replyTo ?? undefined,
+      job: {
+        kind,
         uri: localUri,
-        mimeType: mime,
+        mimeType: asset.mimeType ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg'),
         width: asset.width,
         height: asset.height,
         durationMs: asset.duration ? Math.round(asset.duration) : undefined,
-      });
-      const remoteUri = mediaFileURL(uploaded.url);
-      // Swap local preview for remote URL.
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === tempId && m.media
-            ? { ...m, media: { ...m.media, uri: remoteUri, key: mediaKey, mime, sizeBytes: uploaded.size_bytes } }
-            : m,
-        ),
-      );
-      // The key travels inside the message body, which encryptBody then
-      // encrypts for the peer. It used to say the same thing and send the
-      // body in the clear, which handed the server the file key.
-      const body = encodeMediaContent(uploaded.url, caption, mediaKey);
-      const dto = await apiSendMessage(
-        chatId,
-        await encryptBody(body),
-        kind,
-        undefined,
+        caption,
         viewLimit,
-        { mediaIds: [uploaded.id] },
-      );
-      const mapped = mapApiMessage(dto, meId);
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === mapped.id)) {
-          return prev.filter((m) => m.id !== tempId);
-        }
-        return prev.map((m) => (m.id === tempId ? mapped : m));
-      });
-    } catch (err) {
-      // Kept on screen, marked failed: left as it was it showed a tick for a
-      // message the server never got, and was gone on the next open.
-      markSendFailed(tempId, () => void sendMedia());
-      appAlert(t('chats.action_failed_title'), describeError(err));
-    }
-    };
-    await sendMedia();
+      },
+    });
   };
 
   const handleAcceptRequest = async () => {
@@ -2643,6 +2728,8 @@ useEffect(() => {
           await encryptBody(JSON.stringify(attachment)),
           wireType,
           reply ? serverMessageId(reply.id) ?? undefined : undefined,
+          undefined,
+          { clientMsgId: tempId },
         );
         // The bubble becomes the server's message. It used to stay a temp
         // bubble, waiting for the realtime echo to clear it by matching empty
@@ -2700,24 +2787,33 @@ useEffect(() => {
         : bytes > 0
           ? `${Math.max(1, Math.round(bytes / 1024))} KB`
           : '—';
-    // url/key are filled in after the upload below.
-    sendAttachment({ kind: 'document', name: asset.name, ext, sizeLabel });
-    // Also upload + send as document message when online.
-    if (id && asset.uri) {
-      try {
-        const { object: uploaded, key: docKey } = await uploadEncryptedMedia({
-          uri: asset.uri,
-          name: asset.name,
-          mimeType: asset.mimeType ?? 'application/octet-stream',
-        });
-        const body = encodeMediaContent(uploaded.url, asset.name, docKey);
-        await apiSendMessage(id, await encryptBody(body), 'document', undefined, undefined, {
-          mediaIds: [uploaded.id],
-        });
-      } catch (err) {
-        appAlert(t('chats.action_failed_title'), describeError(err));
-      }
-    }
+    if (!id || !meId || !asset.uri) return;
+    const tempId = `tmp_${Date.now()}`;
+    const reply = replyTarget;
+    const job: MediaJob = {
+      kind: 'document',
+      uri: asset.uri,
+      mimeType: asset.mimeType ?? 'application/octet-stream',
+      name: asset.name,
+      caption: '',
+      doc: { ext, sizeLabel },
+    };
+    appendMessage({
+      id: tempId,
+      text: '',
+      ...jobBubble(job),
+      replyTo: reply
+        ? { id: reply.id, text: replySnippet(reply), fromMe: reply.fromMe, senderName: reply.senderName, icon: replyIcon(reply) }
+        : undefined,
+    });
+    setReplyTarget(null);
+    queueMediaMessage({
+      id: tempId,
+      chatId: id,
+      senderId: meId,
+      replyToId: reply ? serverMessageId(reply.id) ?? undefined : undefined,
+      job,
+    });
   };
 
   const handleAttachPick = (key: string) => {
@@ -3075,6 +3171,20 @@ useEffect(() => {
 
   const hasDraft = draft.trim().length > 0;
   const memberCount = group?.members.length ?? (chat?.memberCount ?? 0);
+  // The line under the name. For a person it is real presence or nothing:
+  // "last seen recently" used to show for everyone, always, whether or not
+  // they had opened the app in days, so it said something false.
+  const presenceLine = (() => {
+    if (!apiChatInfo) return null;
+    if (apiChatInfo.is_self) return t('chats.saved_messages_hint');
+    if (apiChatInfo.type === 'group') return t('group.members_count', { count: memberCount });
+    if (apiChatInfo.peer_online) return t('chats.online');
+    const when = apiChatInfo.peer_last_seen_at ? lastSeenWhen(apiChatInfo.peer_last_seen_at) : null;
+    if (!when) return null;
+    if (when.kind === 'today') return t('chats.last_seen_today', { time: when.time });
+    if (when.kind === 'yesterday') return t('chats.last_seen_yesterday', { time: when.time });
+    return t('chats.last_seen_on', { date: when.date });
+  })();
 
   const closeSearch = () => {
     setSearchMode(false);
@@ -3409,17 +3519,13 @@ useEffect(() => {
                   </Text>
                   {apiChatInfo?.peer_is_bot ? <BotBadge /> : null}
                 </View>
-                <View style={styles.peerStatusRow}>
-                  <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {isSelf
-                      ? t('chats.saved_messages_hint')
-                      : isGroup
-                        ? t('group.members_count', { count: memberCount })
-                        : chat?.online
-                          ? t('chats.online')
-                          : t('chats.last_seen')}
-                  </Text>
-                </View>
+                {presenceLine != null ? (
+                  <View style={styles.peerStatusRow}>
+                    <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {presenceLine}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </Pressable>
 
@@ -3509,6 +3615,8 @@ useEffect(() => {
             updateCellsBatchingPeriod={120}
             windowSize={5}
             keyExtractor={(item) => item.id}
+            onEndReached={searchMode ? undefined : loadOlder}
+            onEndReachedThreshold={0.5}
             renderItem={({ item }) =>
               item.call ? (
                 // A call is neither a bubble nor a divider: it is a row you
@@ -3980,7 +4088,8 @@ useEffect(() => {
           count={forwardTargets.length}
           excludeChatId={id}
           onClose={() => setForwardTargets([])}
-          onPick={forwardTo}
+          onPick={(destId) => void forwardTo([destId])}
+          onPickMany={(ids) => void forwardTo(ids)}
           onPickStory={forwardTargets.length === 1 ? forwardToStory : undefined}
         />
       ) : null}
@@ -4959,27 +5068,29 @@ function BubbleBody({
           that it has been round the block is. */}
       {msg.forwardCount && msg.forwardCount > 0 ? (
         <View style={styles.forwardedRow}>
+          {/* One arrow, or two once it has been round the block, in the same
+              quiet grey and italic as other messengers: a fact about the
+              message, not a warning. */}
           <Ionicons
             name="arrow-redo-outline"
             size={12}
-            color={msg.forwardCount >= FORWARD_MANY ? colors.warning : (mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted)}
+            color={mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted}
           />
+          {msg.forwardCount >= FORWARD_MANY ? (
+            <Ionicons
+              name="arrow-redo-outline"
+              size={12}
+              style={{ marginLeft: -7 }}
+              color={mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted}
+            />
+          ) : null}
           <Text
             style={[
               styles.forwardedText,
-              {
-                color:
-                  msg.forwardCount >= FORWARD_MANY
-                    ? colors.warning
-                    : mine
-                      ? chat.metaMine || 'rgba(255,255,255,0.7)'
-                      : colors.textMuted,
-              },
+              { color: mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted },
             ]}
           >
-            {msg.forwardCount >= FORWARD_MANY
-              ? t('chat.forwarded_many')
-              : t('chat.forwarded')}
+            {msg.forwardCount >= FORWARD_MANY ? t('chat.forwarded_many') : t('chat.forwarded')}
           </Text>
         </View>
       ) : null}

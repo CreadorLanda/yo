@@ -50,6 +50,10 @@ func Sign(secret []byte, c Claims) (string, error) {
 		"typ": string(c.Type),
 		"iat": c.IssuedAt.Unix(),
 		"exp": c.Expires.Unix(),
+		// Unique per issuance: without a jti, tokens minted in the same
+		// second for the same user/device are byte-identical, and refresh
+		// rotation then violates sessions.refresh_hash UNIQUE (#585 CI).
+		"jti": uuid.NewString(),
 	})
 	return t.SignedString(secret)
 }

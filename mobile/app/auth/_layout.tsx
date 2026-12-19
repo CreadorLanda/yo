@@ -17,6 +17,8 @@ export default function AuthLayout() {
         <Stack.Screen name="phone" />
         <Stack.Screen name="verify" />
         <Stack.Screen name="profile" />
+        <Stack.Screen name="pin" />
+        <Stack.Screen name="restore" />
         <Stack.Screen name="username" />
         <Stack.Screen name="permissions" />
       </Stack>
