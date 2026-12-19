@@ -111,7 +111,9 @@ func (s *Service) toGroup(row groupRow, members []Member) Group {
 	}
 }
 
-func (s *Service) load(ctx context.Context, id uuid.UUID) (Group, error) {
+// load is the group as `viewer` may see it: member photos follow the shared
+// photo rule (#626).
+func (s *Service) load(ctx context.Context, id, viewer uuid.UUID) (Group, error) {
 	row, err := s.repo.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -119,7 +121,7 @@ func (s *Service) load(ctx context.Context, id uuid.UUID) (Group, error) {
 		}
 		return Group{}, err
 	}
-	members, err := s.repo.ListMembers(ctx, id)
+	members, err := s.repo.ListMembersFor(ctx, id, viewer)
 	if err != nil {
 		return Group{}, err
 	}
@@ -160,7 +162,7 @@ func (s *Service) Create(ctx context.Context, creator uuid.UUID, req CreateGroup
 	if err != nil {
 		return Group{}, err
 	}
-	return s.load(ctx, id)
+	return s.load(ctx, id, creator)
 }
 
 func (s *Service) Get(ctx context.Context, groupID, userID uuid.UUID) (Group, error) {
@@ -171,7 +173,7 @@ func (s *Service) Get(ctx context.Context, groupID, userID uuid.UUID) (Group, er
 		}
 		return Group{}, err
 	}
-	return s.load(ctx, groupID)
+	return s.load(ctx, groupID, userID)
 }
 
 func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Group, error) {
@@ -181,7 +183,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Group, error) {
 	}
 	out := make([]Group, 0, len(rows))
 	for _, row := range rows {
-		members, err := s.repo.ListMembers(ctx, row.ID)
+		members, err := s.repo.ListMembersFor(ctx, row.ID, userID)
 		if err != nil {
 			return nil, err
 		}
@@ -234,7 +236,7 @@ func (s *Service) Patch(ctx context.Context, groupID, userID uuid.UUID, req Patc
 	if len(changed) > 0 {
 		s.announceGroupUpdated(ctx, groupID)
 	}
-	return s.load(ctx, groupID)
+	return s.load(ctx, groupID, userID)
 }
 
 func validPermissions(p GroupPermissions) bool {
@@ -340,9 +342,9 @@ func (s *Service) AddMembers(ctx context.Context, groupID, actor uuid.UUID, user
 	// thread and still retired everyone's sender key. A group notice should
 	// describe something that occurred.
 	if len(addedIDs) == 0 {
-		return s.load(ctx, groupID)
+		return s.load(ctx, groupID, actor)
 	}
-	group, err := s.load(ctx, groupID)
+	group, err := s.load(ctx, groupID, actor)
 	if err == nil {
 		s.announceMemberChange(ctx, groupID)
 	}
@@ -383,7 +385,7 @@ func (s *Service) RemoveMember(ctx context.Context, groupID, actor, target uuid.
 	if actor == target {
 		return Group{ID: groupID}, nil
 	}
-	return s.load(ctx, groupID)
+	return s.load(ctx, groupID, actor)
 }
 
 func (s *Service) SetRole(ctx context.Context, groupID, actor, target uuid.UUID, role MemberRole) (Group, error) {
@@ -405,7 +407,7 @@ func (s *Service) SetRole(ctx context.Context, groupID, actor, target uuid.UUID,
 	}(); err != nil {
 		return Group{}, err
 	}
-	return s.load(ctx, groupID)
+	return s.load(ctx, groupID, actor)
 }
 
 func (s *Service) BulkMemberChanges(ctx context.Context, groupID, actor uuid.UUID, req BulkMemberRequest) (Group, error) {
@@ -430,7 +432,7 @@ func (s *Service) BulkMemberChanges(ctx context.Context, groupID, actor uuid.UUI
 		}
 		return Group{}, err
 	}
-	group, err := s.load(ctx, groupID)
+	group, err := s.load(ctx, groupID, actor)
 	if err == nil && req.Action == "remove" {
 		s.announceMemberChange(ctx, groupID, req.UserIDs...)
 	}

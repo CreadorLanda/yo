@@ -42,6 +42,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ao entrar em direto escolhes o tipo de live: *Sozinho* ou *Convidados*, com o anfitrião no ecrã e uma coluna de até 8 lugares ao lado, como no TikTok. Cada lugar mostra a câmara ou a inicial, o microfone desligado e os corações recebidos; um lugar vazio mostra +. Escolhes também como se entra no palco — *Com pedido*, *Livre* ou *Só convite* — e quantos lugares há, e podes mudar a regra a meio nas ferramentas da live. Tocar num convidado envia-lhe corações ou, para moderadores, tira-o do lugar (#575)
 
 #### Perfil
+- A foto de perfil segue a mesma regra em todo o lado: com «só contactos», vê-a quem partilha contigo uma conversa ativa (direta ou de grupo) e não te bloqueou nem foi bloqueado. Antes havia foto num ecrã e não noutro, e desaparecia com a conversa pendente ou bloqueada. Vale para o perfil, a pesquisa, a lista de conversas, os membros do grupo, as mensagens, a atividade e o próprio ficheiro (#626)
 - O cartão de partilha do perfil passa a ter um código QR do link, como no Instagram, com a foto ou a inicial no meio: quem estiver ao lado lê-o com a câmara e abre o perfil. Vai também na imagem exportada (#570)
 
 #### Grupos
