@@ -212,6 +212,14 @@ func New(cfg config.Config) (*Server, error) {
 			CredentialsFile: cfg.Push.FCMCredentialsFile,
 			CredentialsJSON: []byte(cfg.Push.FCMCredentialsJSON),
 		},
+		APNs: notifications.APNsConfig{
+			KeyID:   cfg.Push.APNSKeyID,
+			TeamID:  cfg.Push.APNSTeamID,
+			KeyFile: cfg.Push.APNSKeyFile,
+			KeyPEM:  cfg.Push.APNSKeyPEM,
+			Bundle:  cfg.Push.APNSBundle,
+			Sandbox: cfg.Push.APNSSandbox,
+		},
 	})
 
 	// Native E2E-encrypted messaging (push for offline peers via notifSvc).
@@ -437,6 +445,16 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 // the phone ignores it when it is already in front). Offline, every device
 // gets it.
 func (c callRinger) ringOne(ctx context.Context, uid uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
+	// An iPhone with a PushKit token rings through CallKit, so the app on it
+	// must not also ring itself when the websocket event arrives (#402).
+	if c.push != nil && c.push.HasVoipDevice(ctx, uid) {
+		own := make(map[string]string, len(data)+1)
+		for k, v := range data {
+			own[k] = v
+		}
+		own["voip"] = "1"
+		data = own
+	}
 	if c.hub != nil && c.hub.Online(uid) {
 		c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
 		if c.push != nil {
@@ -472,16 +490,18 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 // never told about has ended" is worse than silence. A phone that was asleep
 // gets the missed call in the log, which is where it belongs.
 func (c callRinger) Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.UUID) {
-	if c.hub == nil {
-		return
-	}
 	data := map[string]string{
 		"type":    "call.ended",
 		"chat_id": chatID.String(),
 	}
 	for _, uid := range users {
-		if c.hub.Online(uid) {
+		if c.hub != nil && c.hub.Online(uid) {
 			c.hub.PublishJSON([]uuid.UUID{uid}, "call.ended", chatID.String(), data)
+		}
+		// A phone that is asleep and ringing through CallKit hears about it
+		// only this way; the push is for that and nothing else.
+		if c.push != nil {
+			c.push.EndCallVoip(ctx, uid, data)
 		}
 	}
 }

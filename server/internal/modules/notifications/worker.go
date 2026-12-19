@@ -28,6 +28,7 @@ type Worker struct {
 	http       *http.Client
 	fcm        *FCMSender
 	expo       *ExpoSender
+	apns       *APNsSender
 	cancel     context.CancelFunc
 }
 
@@ -35,6 +36,7 @@ type Worker struct {
 type WorkerOpts struct {
 	WebhookURL string
 	FCM        FCMConfig
+	APNs       APNsConfig
 }
 
 func NewWorker(repo *Repository, rdb *redis.Client, opts WorkerOpts) *Worker {
@@ -50,6 +52,12 @@ func NewWorker(repo *Repository, rdb *redis.Client, opts WorkerOpts) *Worker {
 	} else if fcm != nil {
 		w.fcm = fcm
 		log.Info().Str("project", opts.FCM.ProjectID).Msg("push worker: fcm http v1 enabled")
+	}
+	if a, err := NewAPNsSender(opts.APNs); err != nil {
+		log.Warn().Err(err).Msg("push worker: apns voip disabled (bad key)")
+	} else if a != nil {
+		w.apns = a
+		log.Info().Str("topic", a.Topic()).Bool("sandbox", opts.APNs.Sandbox).Msg("push worker: apns voip enabled")
 	}
 	return w
 }
@@ -149,6 +157,15 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 	}
 	if len(tokens) == 0 {
 		log.Debug().Str("user", job.UserID).Msg("push skipped: no devices")
+		return
+	}
+
+	// An iPhone that rings through CallKit gets the VoIP push, and not also a
+	// banner for the same call (#402).
+	if job.VoipOnly || isIncomingCall(job) {
+		tokens = w.ringVoip(ctx, uid, job, tokens)
+	}
+	if job.VoipOnly {
 		return
 	}
 
@@ -252,4 +269,57 @@ func (w *Worker) postWebhook(ctx context.Context, job PushJob, tokens []string) 
 		log.Warn().Int("status", res.StatusCode).Msg("push webhook non-2xx")
 	}
 	return nil
+}
+
+// ringVoip sends the VoIP push for a call to every iPhone of the user that has
+// a PushKit token, and returns the tokens left for the ordinary push: the
+// iPhones that were rung this way are taken out of it. When APNs is not
+// configured nothing is sent and nothing is taken out, so the call still
+// arrives as a banner.
+func (w *Worker) ringVoip(ctx context.Context, uid uuid.UUID, job PushJob, tokens []string) []string {
+	if w.apns == nil {
+		return tokens
+	}
+	devs, err := w.repo.ListVoipDevices(ctx, uid)
+	if err != nil {
+		log.Warn().Err(err).Msg("list voip devices")
+		return tokens
+	}
+	if len(devs) == 0 {
+		return tokens
+	}
+	data := map[string]string{}
+	for k, v := range job.Data {
+		data[k] = v
+	}
+	reached := map[string]bool{}
+	for _, d := range devs {
+		out, err := w.apns.SendVoIP(ctx, d.VoipToken, data)
+		if err != nil {
+			log.Warn().Err(err).Msg("voip push failed")
+		}
+		switch out {
+		case VoIPSent:
+			reached[d.PushToken] = true
+		case VoIPDropToken:
+			if err := w.repo.ClearVoipToken(ctx, uid, d.VoipToken); err != nil {
+				log.Warn().Err(err).Msg("clear voip token")
+			}
+		}
+	}
+	return withoutTokens(tokens, reached)
+}
+
+// withoutTokens is tokens minus the ones in drop.
+func withoutTokens(tokens []string, drop map[string]bool) []string {
+	if len(drop) == 0 {
+		return tokens
+	}
+	out := make([]string, 0, len(tokens))
+	for _, t := range tokens {
+		if !drop[t] {
+			out = append(out, t)
+		}
+	}
+	return out
 }

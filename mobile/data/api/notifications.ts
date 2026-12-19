@@ -45,6 +45,11 @@ export function registerPushDevice(token: string, platform?: NotifPlatform) {
   });
 }
 
+/** This iPhone's PushKit token, for calls that ring with the app closed (#402). */
+export function registerVoipToken(token: string) {
+  return api.put<void>('/api/notifications/voip-token', { token });
+}
+
 export function unregisterPushDevice() {
   return api.del<void>('/api/notifications/devices');
 }

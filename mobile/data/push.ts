@@ -24,6 +24,7 @@ import { activityRoute, type ActivityTarget } from '@/data/activity-route';
 import { markServerActivityRead } from '@/data/activity-store';
 import { MESSAGE_TASK } from '@/data/background-tasks';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
+import { syncVoipToken } from '@/data/voip-calls';
 
 /**
  * Foreground presentation — show banner/sound when the app is open.
@@ -126,6 +127,9 @@ export async function registerPushWithServer(): Promise<string | null> {
   const token = await getDevicePushToken();
   if (!token) return null;
   await registerPushDevice(token, platformForDevice());
+  // The server keeps the PushKit token on the same device row, so it can only
+  // be given once that row exists.
+  void syncVoipToken();
   return token;
 }
 

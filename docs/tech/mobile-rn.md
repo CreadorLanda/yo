@@ -33,7 +33,18 @@ A ringing call cannot wait for JavaScript, which takes seconds to start with the
 
 `expo-notifications` is in `expo.autolinking.android.buildFromSource` in `package.json`: from SDK 54 it ships as a precompiled AAR, which is not a Gradle project, and the module needs `project(':expo-notifications')` to extend its service.
 
-iOS goes through Expo and shows a normal notification (with the same 45 s TTL); CallKit and PushKit are a separate piece of work.
+### A call that rings with the app closed (iPhone)
+
+An iPhone is rung through CallKit with a VoIP push (#402), in `modules/voip-calls` (Swift, iOS only):
+
+- **Token.** `PKPushRegistry` gives a PushKit token. The app sends it to `PUT /notifications/voip-token`, once the push token is registered (the server keeps it on the same device row, as `voip_token`). It is not the token Expo uses and not interchangeable with it.
+- **Push.** For a ringing call the server sends, straight to APNs (HTTP/2, the same `.p8` key as any push, topic `<bundle>.voip`, `apns-push-type: voip`, priority 10, `apns-expiration: 0` since a late ring is worthless), to every iPhone with a PushKit token. An iPhone rung this way gets no banner for the same call, and the websocket event carries `voip: "1"`, so the app does not ring itself a second time. Without APNs configured nothing changes: the call is still a banner.
+- **CallKit.** `VoipCallCenter` is created when the process starts (an app-delegate subscriber), because a VoIP push that wakes a killed app arrives before any JavaScript. Every push **must** report a call to CallKit inside the delivery, or iOS kills the app and, after a few, stops delivering them. A "call ended" push (sent when the caller gives up) ends the ringing call; if none is ringing it reports one and ends it at once.
+- **Answer and decline.** Answer is reported to JavaScript, which opens `/call/<chat>?mode=…&incoming=1` like the Android notification does. Declining a ring tells the server (`declineCall`). Events that happen before JavaScript listens wait in the native module (`takePendingEvents`). A ring that nobody answers ends by itself after 45 s.
+- **Ending.** When the call screen sees the call end, it tells CallKit (`endCall`), so it leaves the system's call list.
+- **Server config.** `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_FILE` (or `APNS_KEY_P8`), `APNS_BUNDLE_ID`, and `APNS_SANDBOX=1` only for builds signed for development. A token Apple calls dead (`BadDeviceToken`, `Unregistered`, 410) is forgotten; any other failure keeps it.
+
+None of the Swift has been compiled or run on a device yet. To check on an iPhone: kill the app, lock the phone, call it from another account; answer from the lock screen (audio both ways), decline (the caller sees it refused), let it ring out (ends after 45 s), and hang up from the caller before answering (the ring stops).
 
 ### The entry file and tasks with no screen
 
