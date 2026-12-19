@@ -241,6 +241,10 @@ Revogar uma sessão (`DELETE /auth/sessions/:id`, terminar as outras, «não fui
 
 Uma só regra para todos os sítios onde se devolve uma foto (`internal/platform/contacts`): `everyone` é visível a qualquer pessoa, `nobody` só a si, e `contacts` a quem partilha consigo uma conversa **ativa**, direta ou de grupo, sem bloqueio em nenhum dos sentidos. Uma conversa pendente ou bloqueada não conta. Aplica-se ao perfil público e à pesquisa, à lista de conversas, aos membros do grupo, ao remetente das mensagens, à atividade e ao ficheiro de media (`CanRead`), por isso a foto nunca aparece num ecrã e falta noutro. Um evento em direto enviado a várias pessoas (mensagem nova) leva só as fotos `everyone`. Ainda por cobrir: gestores de canais, posts e stories, que continuam a devolver a foto sem a regra.
 
+## Chamadas no iPhone com a app fechada (#402)
+
+`PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`404 device_not_found` antes de o aparelho estar registado, `400 invalid_token` para algo que não é um token). Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`.
+
 ## Sons de figurinhas (#462)
 
 Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até 300 KB, `duration_ms` até 6000) e liga-se:

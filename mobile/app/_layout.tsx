@@ -31,9 +31,10 @@ import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
 import { resumeLiveShares } from '@/data/live-location';
-import { setRingCanceller } from '@/data/incoming-call';
+import { setRingCanceller, setVoipEnder } from '@/data/incoming-call';
 import { enterApp, leaveToOnboarding } from '@/data/navigation';
 import { cancelIncomingCallRing, ensureIncomingCallChannel } from '@/modules/incoming-call';
+import { dismissVoipRinging, endVoipCall } from '@/modules/voip-calls';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
 import { bootstrapThemes } from '@/data/theme-store';
@@ -78,7 +79,12 @@ export default function RootLayout() {
     // Android rings an incoming call natively. The channel is created now, so
     // the first call already rings as a call, and the store can silence it.
     ensureIncomingCallChannel();
-    setRingCanceller(cancelIncomingCallRing);
+    setRingCanceller((chatId) => {
+      cancelIncomingCallRing(chatId);
+      // On an iPhone: stop the system call screen if it is still ringing.
+      dismissVoipRinging(chatId);
+    });
+    setVoipEnder(endVoipCall);
     const stopReplies = listenForNotificationReplies();
     const stopForeground = listenForForegroundMessages();
     return () => {

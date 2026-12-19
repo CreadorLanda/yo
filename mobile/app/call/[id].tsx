@@ -38,7 +38,7 @@ import {
 } from '@/data/active-call';
 import { inviteToCall } from '@/data/api/calls';
 import { getGameBridge } from '@/data/game-bridge';
-import { cancelRing, dismissIncoming } from '@/data/incoming-call';
+import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-call';
 import { getCallSecurityState } from '@/data/call-security';
 import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
@@ -80,8 +80,13 @@ export default function CallScreen() {
   const seen = useRef(false);
   useEffect(() => {
     if (call) seen.current = true;
-    else if (seen.current) leaveCallScreen();
-  }, [call]);
+    else if (seen.current) {
+      // An iPhone that answered through CallKit has the call on the system's
+      // list until it is told it is over.
+      if (id) endCallEverywhere(id);
+      leaveCallScreen();
+    }
+  }, [call, id]);
 
   if (call?.failure) {
     return (

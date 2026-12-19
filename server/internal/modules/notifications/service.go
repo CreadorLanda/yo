@@ -52,6 +52,41 @@ func (s *Service) RegisterDevice(ctx context.Context, userID, jwtDeviceID uuid.U
 	return s.repo.UpsertDevice(ctx, userID, deviceID, plat, token)
 }
 
+// SetVoipToken stores the PushKit token of the calling device.
+func (s *Service) SetVoipToken(ctx context.Context, userID, deviceID uuid.UUID, token string) error {
+	token = strings.TrimSpace(token)
+	// A PushKit token is 32 bytes, written as hex.
+	if len(token) < 32 || len(token) > 200 {
+		return ErrInvalidToken
+	}
+	err := s.repo.SetVoipToken(ctx, userID, deviceID, token)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// HasVoipDevice says whether this person has an iPhone that rings through
+// CallKit, so the other ways of ringing it can stand down.
+func (s *Service) HasVoipDevice(ctx context.Context, userID uuid.UUID) bool {
+	devs, err := s.repo.ListVoipDevices(ctx, userID)
+	return err == nil && len(devs) > 0
+}
+
+// EndCallVoip tells a phone still ringing through CallKit that the call is over.
+func (s *Service) EndCallVoip(ctx context.Context, userID uuid.UUID, data map[string]string) {
+	if s.rdb == nil || !s.HasVoipDevice(ctx, userID) {
+		return
+	}
+	raw, err := json.Marshal(PushJob{UserID: userID.String(), Category: "calls", Data: data, VoipOnly: true})
+	if err != nil {
+		return
+	}
+	if err := s.rdb.LPush(ctx, pushQueueKey, raw).Err(); err != nil {
+		log.Warn().Err(err).Msg("voip end enqueue failed")
+	}
+}
+
 func (s *Service) UnregisterDevice(ctx context.Context, userID, deviceID uuid.UUID) error {
 	err := s.repo.DeleteDevice(ctx, userID, deviceID)
 	if errors.Is(err, pgx.ErrNoRows) {

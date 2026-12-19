@@ -40,6 +40,11 @@ type RegisterDeviceRequest struct {
 	Token    string   `json:"token" binding:"required"`
 }
 
+// SetVoipTokenRequest is the PushKit token of this device.
+type SetVoipTokenRequest struct {
+	Token string `json:"token" binding:"required"`
+}
+
 type PatchPrefsRequest struct {
 	Messages *bool `json:"messages"`
 	Groups   *bool `json:"groups"`
@@ -58,4 +63,7 @@ type PushJob struct {
 	// a native FCM token (Android) and to nobody else. Used for a ringing call
 	// to a person who is online, where the app already rings by itself on iOS.
 	NativeOnly bool `json:"native_only,omitempty"`
+	// VoipOnly sends nothing but the VoIP push that tells a ringing iPhone the
+	// call is over (#402). Everything else is skipped.
+	VoipOnly bool `json:"voip_only,omitempty"`
 }

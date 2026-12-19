@@ -64,6 +64,16 @@ type PushConfig struct {
 	FCMCredentialsFile string
 	// FCMCredentialsJSON raw service-account JSON body (takes precedence over file).
 	FCMCredentialsJSON string
+
+	// APNs, for the VoIP push that rings an iPhone through CallKit (#402).
+	// APNSKeyID and APNSTeamID are shown on the Apple Developer page of the
+	// .p8 key; give the key as a file or as its contents.
+	APNSKeyID   string
+	APNSTeamID  string
+	APNSKeyFile string
+	APNSKeyPEM  string
+	APNSBundle  string
+	APNSSandbox bool
 }
 
 // MediaConfig controls on-disk upload storage (S3/R2 later).
@@ -216,6 +226,12 @@ func Load() (Config, error) {
 			FCMProjectID:       os.Getenv("FCM_PROJECT_ID"),
 			FCMCredentialsFile: os.Getenv("FCM_CREDENTIALS_FILE"),
 			FCMCredentialsJSON: os.Getenv("FCM_CREDENTIALS_JSON"),
+			APNSKeyID:          os.Getenv("APNS_KEY_ID"),
+			APNSTeamID:         os.Getenv("APNS_TEAM_ID"),
+			APNSKeyFile:        os.Getenv("APNS_KEY_FILE"),
+			APNSKeyPEM:         os.Getenv("APNS_KEY_P8"),
+			APNSBundle:         os.Getenv("APNS_BUNDLE_ID"),
+			APNSSandbox:        os.Getenv("APNS_SANDBOX") == "1",
 		},
 	}
 

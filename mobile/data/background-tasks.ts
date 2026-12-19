@@ -5,6 +5,7 @@ import { declineCall } from '@/data/api/calls';
 import { bootstrapAuth } from '@/data/auth-store';
 import { declineFromNotification } from '@/data/decline-from-notification';
 import { presentMessageNotification, type MessagePushData } from '@/data/notification-builder';
+import { startVoipCalls } from '@/data/voip-calls';
 
 /**
  * Work that runs with no screen: a push arriving while the app is closed.
@@ -18,6 +19,10 @@ import { presentMessageNotification, type MessagePushData } from '@/data/notific
  * handler used to be defined in the root layout's effect, so a message that
  * arrived while the app was closed found no handler and showed nothing.
  */
+
+// iPhone calls that ring with the app closed: listen from the moment the bundle
+// loads, since an answer from the lock screen can arrive before any screen.
+startVoipCalls();
 
 /** Must match what `registerTaskAsync` is given. */
 export const MESSAGE_TASK = 'yo.notifications.message';

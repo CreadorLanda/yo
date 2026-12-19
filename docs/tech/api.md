@@ -1010,6 +1010,10 @@ Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", 
 
 One rule for every place a photo is returned (`internal/platform/contacts`): `everyone` is visible to anyone, `nobody` to no one but you, and `contacts` to someone who shares an **active** chat with you, direct or group, with no block in either direction. A pending or blocked chat does not count. It is applied to the public profile and search, the chat list, group members, message senders, the activity feed and the media file (`CanRead`), so a photo is never on one screen and missing on another. A live event sent to several people at once (a new message) carries only photos that are `everyone`. Not yet covered: channel managers, posts and stories, which still return the photo without the rule.
 
+## iPhone calls with the app closed (#402)
+
+`PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`404 device_not_found` before the device is registered, `400 invalid_token` for something that is not a token). For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`.
+
 ## Sticker sounds (#462)
 
 A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at most 300 KB, `duration_ms` at most 6000), then link it:
