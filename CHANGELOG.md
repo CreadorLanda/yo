@@ -284,6 +284,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Mensagens
+- Com a conversa aberta e a app em segundo plano, as mensagens já não ficam lidas sem ninguém as ver e a notificação volta a aparecer; ao regressar, a conversa marca como lida a mais recente (#612)
+
 #### Segurança
 - O limite de tamanho dos pedidos passa a aplicar-se a qualquer corpo que não seja upload, seja qual for o `Content-Type` (#606)
 - O limite por IP agrupa IPv6 por /64 e, com a tabela cheia, deixa de recusar IPs novos: descarta o mais antigo (#607)

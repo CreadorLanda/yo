@@ -19,6 +19,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  AppState,
   Dimensions,
   FlatList,
   Modal,
@@ -210,6 +211,7 @@ import { clearMentions } from '@/data/mention-store';
 import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { setOpenChat } from '@/data/notification-builder';
+import { createReadGate } from '@/data/read-gate';
 import { describeE2EEBlocked, reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
 import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-prefs';
@@ -341,6 +343,14 @@ function nowTime(): string {
  * stops being neutral and starts being a warning.
  */
 const FORWARD_MANY = 5;
+
+const readGate = createReadGate(
+  () => AppState.currentState === 'active',
+  (chatId, messageId) => {
+    markRead(chatId, messageId).catch(() => {});
+    postReceipts(chatId, [messageId], 'read').catch(() => {});
+  },
+);
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string; game?: string }>();
@@ -851,8 +861,7 @@ useEffect(() => {
           const unacked = inboundIds.filter((mid) => !cachedById.has(mid));
           if (unacked.length > 0) postReceipts(id, unacked, 'delivered').catch(() => {});
           const last = inboundIds[inboundIds.length - 1];
-          markRead(id, last).catch(() => {});
-          postReceipts(id, [last], 'read').catch(() => {});
+          readGate.readOrDefer(id, last);
         }
       })
       .catch(() => {
@@ -1003,8 +1012,7 @@ useEffect(() => {
             const mid = Number(mapped.id);
             if (Number.isFinite(mid)) {
               postReceipts(id, [mid], 'delivered').catch(() => {});
-              markRead(id, mid).catch(() => {});
-              postReceipts(id, [mid], 'read').catch(() => {});
+              readGate.readOrDefer(id, mid);
             }
           }
         })();
@@ -1229,9 +1237,24 @@ useEffect(() => {
   // Tell the notification builder which conversation is on screen, so it stays
   // quiet about this one. The server pushes to connected clients now; only the
   // client knows what the reader is actually looking at.
+  //
+  // Only while the app is in front. In the background the socket can stay up on
+  // Android, and a chat that still counted as open swallowed its notification
+  // and had its messages marked read unseen. Coming back marks what waited.
   useEffect(() => {
-    setOpenChat(id ?? null);
-    return () => setOpenChat(null);
+    const show = () => {
+      setOpenChat(id ?? null);
+      if (id) readGate.flush(id);
+    };
+    if (AppState.currentState === 'active') show();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') show();
+      else setOpenChat(null);
+    });
+    return () => {
+      sub.remove();
+      setOpenChat(null);
+    };
   }, [id]);
 
   useEffect(() => {
