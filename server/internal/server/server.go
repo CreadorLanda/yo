@@ -197,7 +197,8 @@ func New(cfg config.Config) (*Server, error) {
 	bus := bots.NewTee(hub, botsSvc)
 	botsSvc.WithBroadcaster(bus)
 	mediaRepo := media.NewRepository(pg)
-	mediaSvc := media.NewService(mediaRepo, cfg.Media.Dir, cfg.Media.MaxUploadBytes, cfg.Media.TTL)
+	mediaSvc := media.NewService(mediaRepo, cfg.Media.Dir, cfg.Media.MaxUploadBytes, cfg.Media.TTL).
+		WithVideoLimit(cfg.Media.MaxVideoBytes)
 
 	// Notifications — device tokens, prefs, Redis push queue + worker.
 	notifRepo := notifications.NewRepository(pg)

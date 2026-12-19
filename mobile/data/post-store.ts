@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { t } from '@/i18n';
 
 import { uploadMedia } from './api/media';
+import { prepareVideo } from './video-upload';
 import {
   createPost,
   deletePost,
@@ -180,7 +181,7 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
     for (const item of input.items) {
       const video = item.kind === 'video';
       const up = await uploadMedia({
-        uri: item.uri,
+        uri: video ? (await prepareVideo(item.uri, { spanMs: item.durationMs ?? 60_000 })).uri : item.uri,
         mimeType: item.mimeType ?? (video ? 'video/mp4' : 'image/jpeg'),
         width: item.width,
         height: item.height,

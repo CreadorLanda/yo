@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { mediaFileURL, uploadMedia } from '@/data/api/media';
+import { prepareVideo } from '@/data/video-upload';
 import {
   createStory,
   getStory,
@@ -423,8 +424,15 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       input.localMediaUri &&
       (input.kind === 'image' || input.kind === 'video' || input.kind === 'audio' || input.kind === 'text')
     ) {
+      // A video goes out encoded down to a size that is quick to send and to
+      // fetch; one already small enough, or already cut by the trim tool, is
+      // sent as it is (#535).
+      const uri =
+        input.kind === 'video'
+          ? (await prepareVideo(input.localMediaUri, { spanMs: (input.durationSec ?? 30) * 1000 })).uri
+          : input.localMediaUri;
       const up = await uploadMedia({
-        uri: input.localMediaUri,
+        uri,
         name:
           input.kind === 'audio'
             ? `story-audio-${Date.now()}.m4a`

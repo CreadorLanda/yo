@@ -32,7 +32,11 @@ type Service struct {
 	repo    *Repository
 	rootDir string
 	maxSize int64
-	ttl     time.Duration
+	// maxVideo is the larger limit for a file that is plainly a video (#535).
+	// Everything else, including the encrypted attachments of chats (opaque
+	// bytes, so never a video here), stays at maxSize.
+	maxVideo int64
+	ttl      time.Duration
 }
 
 func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Duration) *Service {
@@ -42,12 +46,29 @@ func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Durati
 	if ttl <= 0 {
 		ttl = DefaultMediaTTL
 	}
-	return &Service{repo: repo, rootDir: rootDir, maxSize: maxSize, ttl: ttl}
+	return &Service{repo: repo, rootDir: rootDir, maxSize: maxSize, maxVideo: maxSize, ttl: ttl}
+}
+
+// WithVideoLimit lets video files be larger than the general limit. A value
+// below the general limit is ignored.
+func (s *Service) WithVideoLimit(n int64) *Service {
+	if n > s.maxSize {
+		s.maxVideo = n
+	}
+	return s
+}
+
+// limitFor is the largest file of this kind.
+func (s *Service) limitFor(k Kind) int64 {
+	if k == KindVideo {
+		return s.maxVideo
+	}
+	return s.maxSize
 }
 
 // MaxRequestBytes includes a small multipart envelope allowance. The HTTP
 // layer must reject oversized bodies before multipart parsing allocates them.
-func (s *Service) MaxRequestBytes() int64 { return s.maxSize + 1<<20 }
+func (s *Service) MaxRequestBytes() int64 { return s.maxVideo + 1<<20 }
 
 func (s *Service) toObject(row objectRow) Object {
 	name := ""
@@ -79,13 +100,13 @@ func (s *Service) Upload(
 	sizeHint int64,
 	width, height, durationMs *int,
 ) (Object, error) {
-	if sizeHint > 0 && sizeHint > s.maxSize {
-		return Object{}, ErrTooLarge
-	}
-
 	kind, mimeType, ext := classify(filename, contentType)
 	if kind == "" {
 		return Object{}, ErrUnsupported
+	}
+	limit := s.limitFor(kind)
+	if sizeHint > 0 && sizeHint > limit {
+		return Object{}, ErrTooLarge
 	}
 
 	if err := os.MkdirAll(s.userDir(ownerID), 0o750); err != nil {
@@ -113,13 +134,13 @@ func (s *Service) Upload(
 	}
 	r = io.MultiReader(bytes.NewReader(head), r)
 
-	limited := io.LimitReader(r, s.maxSize+1)
+	limited := io.LimitReader(r, limit+1)
 	written, err := io.Copy(f, limited)
 	if err != nil {
 		_ = os.Remove(abs)
 		return Object{}, fmt.Errorf("write: %w", err)
 	}
-	if written > s.maxSize {
+	if written > limit {
 		_ = os.Remove(abs)
 		return Object{}, ErrTooLarge
 	}

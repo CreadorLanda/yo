@@ -77,6 +77,9 @@ type MediaConfig struct {
 	SweepEvery time.Duration
 	// MaxUploadBytes caps a single upload (0 = default 25 MiB).
 	MaxUploadBytes int64
+	// MaxVideoBytes caps a single video upload, which is larger than the rest
+	// because a five-minute story is (0 = same as MaxUploadBytes).
+	MaxVideoBytes int64
 }
 
 // CryptoConfig holds keys for at-rest encryption of message content.
@@ -195,6 +198,7 @@ func Load() (Config, error) {
 		Media: MediaConfig{
 			Dir:            getenv("MEDIA_DIR", "./data/media"),
 			MaxUploadBytes: getenvInt64("MEDIA_MAX_BYTES", 25<<20),
+			MaxVideoBytes:  getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
 			TTL:            getenvDuration("MEDIA_TTL", 30*24*time.Hour),
 			SweepEvery:     getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
 		},
