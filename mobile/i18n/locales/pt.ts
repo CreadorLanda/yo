@@ -760,6 +760,18 @@ export default {
     none_yet: 'Sem nota',
     section: 'Nas tuas notas',
   },
+  channel_link: {
+    followers: '{{count}} seguidores',
+    follow: 'Seguir',
+    open: 'Abrir canal',
+    request: 'Entrar precisa da aprovação do canal.',
+    invite: 'Este canal é só por convite.',
+    invalid: 'Este canal não está disponível',
+    hint: 'O link pode estar errado, ou o canal é privado.',
+    failed: 'Não foi possível seguir o canal. Tenta outra vez.',
+    loading: 'A carregar o canal',
+    back: 'Voltar',
+  },
   group_invite: {
     row: 'Convidar por link',
     title: 'Link de convite',

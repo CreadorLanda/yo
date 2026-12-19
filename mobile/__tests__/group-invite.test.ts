@@ -36,7 +36,7 @@ describe('group invite links (#565)', () => {
     expect(routeForUrl('zwosocial://u/Bia_Poll', hosts)).toBe('/u/bia_poll');
     expect(routeForUrl('https://other.example/i/abc', hosts)).toBeNull();
     // A channel link has its own screen since #349.
-    expect(routeForUrl('zwosocial://c/news', hosts)).toBe('/channel/news');
+    expect(routeForUrl('zwosocial://c/news', hosts)).toBe('/channel-link/news');
     expect(routeForUrl('zwosocial://zz/news', hosts)).toBeNull();
     expect(routeForUrl(null, hosts)).toBeNull();
   });

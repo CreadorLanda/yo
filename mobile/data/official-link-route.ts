@@ -15,7 +15,8 @@ export function officialLinkRoute(link: OfficialLink | null): string | null {
   // uses, and each screen asks the server for what it shows, so a link to
   // something the person may not see says so there rather than leaking here.
   const id = encodeURIComponent(link.id);
-  if (link.type === 'channel') return `/channel/${id}`;
+  // The channel link shows what it is first; it does not join or open it.
+  if (link.type === 'channel') return `/channel-link/${id}`;
   if (link.type === 'bot') return `/bots/${id}`;
   if (link.type === 'live') return `/live/${id}`;
   if (link.type === 'post') return `/post/${id}`;

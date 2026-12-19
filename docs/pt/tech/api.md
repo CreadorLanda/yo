@@ -102,6 +102,10 @@ Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 
 Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. Quando um destinatário gastou todas, o ficheiro da mensagem (`GET /api/media/:id/file`) também se fecha para ele, dois minutos depois da última abertura (o tempo de a app ir buscar o que acabou de abrir). Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
 
+### Pré-visualizar um link de canal (#349)
+
+`GET /api/channels/:id/preview` devolve o canal sem os posts, com a descrição cortada aos 280 caracteres. Segue a mesma regra de visibilidade de `GET /api/channels/:id`: um canal privado onde quem pede não está dá `404`, igual a um que não existe. A app mostra-o em `/channel-link/:id` e só segue no botão; canais por aprovação ou por convite mostram uma nota em vez de um botão.
+
 ### Abrir os nossos links de fora da app (#349)
 
 Servidos na raiz do host dos links, não em `/api`, por isso o proxy tem de mandar estes caminhos para o servidor:

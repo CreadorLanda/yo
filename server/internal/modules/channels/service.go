@@ -200,6 +200,33 @@ func (s *Service) Get(ctx context.Context, id, viewer uuid.UUID) (Channel, error
 	return ch, nil
 }
 
+// PreviewDescriptionMax is how much of a channel's description a link preview
+// carries: enough to say what it is, not the page.
+const PreviewDescriptionMax = 280
+
+// Preview is what a shared link to a channel shows (#349): the channel without
+// its posts. The same visibility rule as Get, so a private channel is not
+// found by someone outside it, and nothing here is more than Get would give
+// the same person.
+func (s *Service) Preview(ctx context.Context, id, viewer uuid.UUID) (Channel, error) {
+	row, err := s.repo.Get(ctx, id, viewer)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Channel{}, ErrNotFound
+		}
+		return Channel{}, err
+	}
+	ch := s.toChannel(row)
+	if ch.Visibility == VisPrivate && !ch.Following && ch.OwnerID != viewer {
+		return Channel{}, ErrNotFound
+	}
+	if r := []rune(ch.Description); len(r) > PreviewDescriptionMax {
+		ch.Description = string(r[:PreviewDescriptionMax]) + "…"
+	}
+	ch.Posts = nil
+	return ch, nil
+}
+
 func (s *Service) canManage(ch Channel, user uuid.UUID) bool {
 	return ch.OwnerID == user || ch.Role == RoleOwner || ch.Role == RoleAdmin
 }
