@@ -267,7 +267,7 @@ export default {
   },
   security_notice: {
     title: 'Novo início de sessão',
-    body: 'Alguém entrou{{device}}. Foste tu?',
+    body: 'Alguém entrou{{device}}. Foste tu?\n\nSe foste, as mensagens novas só se leem num aparelho: o que usaste por último. Neste vão aparecer como cifradas até voltares a usá-lo.',
     body_device: ' em {{device}}',
     it_was_me: 'Fui eu',
     not_me: 'Não fui eu',
