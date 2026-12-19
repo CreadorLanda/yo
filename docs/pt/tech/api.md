@@ -34,6 +34,12 @@ Atualizar configurabilidade do username
 
 Posts permanentes no perfil. Um `post` é um carrossel de 1 a 10 fotos ou vídeos; um `reel` é exatamente um vídeo. A media é enviada primeiro com `POST /media/upload` e o post refere-a pelo id.
 
+#### Uploads retomáveis (#535)
+
+Um ficheiro grande vai em blocos que continuam depois de uma quebra. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` abre uma sessão (recusada logo com `413` se o ficheiro nunca seria aceite, `429` com 3 sessões abertas) e responde `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` com o bloco em bruto no corpo acrescenta-o exatamente em `N`: `200 {offset}` se correu bem, `409 {offset}` se o servidor está noutro ponto (por isso um bloco cuja resposta se perdeu pode ser reenviado sem problema), `400 {offset}` se o bloco ficou a meio (o que chegou fica). `GET /media/uploads/:id` diz até onde chegou. `POST /media/uploads/:id/complete` entrega o ficheiro ao upload normal (mesma verificação de tipo, limite de tamanho, registo e expiração) e responde o objeto de media, `409` se faltarem bytes. `DELETE /media/uploads/:id` cancela. As sessões são só de quem as abriu (o id de outra pessoa dá `404`), duram 24 horas e são limpas com o resto da media.
+
+Limites: `MEDIA_MAX_BYTES` (25 MiB) para tudo, `MEDIA_MAX_VIDEO_BYTES` (150 MiB) para ficheiros de vídeo. Os anexos cifrados dos chats são bytes opacos, por isso ficam no primeiro. A app usa blocos para ficheiros acima de 6 MiB e volta ao pedido único num servidor sem estas rotas.
+
 ### POST /posts
 Corpo: `kind` (`post` ou `reel`), `caption` (até 2200 caracteres), `visibility` (`contacts`, por omissão, ou `public`), `media_ids` (pela ordem dos slides; têm de ser imagens ou vídeos enviados por quem publica). Devolve `201` com o post e a sua `media`. Publicar retira a media do prazo de expiração dos uploads; apagar o último post que a mostra volta a libertá-la.
 

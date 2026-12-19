@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,6 +38,8 @@ type Service struct {
 	// bytes, so never a video here), stays at maxSize.
 	maxVideo int64
 	ttl      time.Duration
+	// locks holds one mutex per resumable upload (#535).
+	locks sync.Map
 }
 
 func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Duration) *Service {

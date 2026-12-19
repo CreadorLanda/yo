@@ -4,7 +4,11 @@ import {
   generateMediaKey,
   type MediaKey,
 } from '../crypto/media-crypto';
+import { File } from 'expo-file-system';
+
 import { deleteTempFile, readFileBytes, writeTempFile } from '../file-bytes';
+import { shouldResume } from '../resumable-plan';
+import { uploadResumable } from '../resumable-upload';
 
 export type MediaKind = 'image' | 'video' | 'audio' | 'document' | 'other';
 
@@ -95,6 +99,15 @@ export async function uploadMedia(opts: UploadOpts): Promise<MediaObject> {
   const name = opts.name ?? guessName(opts.uri, opts.mimeType);
   const type = opts.mimeType ?? guessMime(name);
 
+  // A large file goes in blocks that continue after a break (#535). A small
+  // one, a `content://` one, or a server without the endpoint takes the
+  // single request below.
+  const size = localSize(opts.uri);
+  if (shouldResume(opts.uri, size)) {
+    const done = await uploadResumable({ ...opts, name, type }, size as number);
+    if (done) return done;
+  }
+
   const form = new FormData();
   form.append('file', {
     uri: opts.uri,
@@ -107,6 +120,14 @@ export async function uploadMedia(opts: UploadOpts): Promise<MediaObject> {
 
   // Do NOT set Content-Type — the shared client/fetch supplies the multipart boundary.
   return api.upload<MediaObject>('/api/media/upload', form);
+}
+
+function localSize(uri: string): number | null {
+  try {
+    return uri.startsWith('file://') ? new File(uri).size : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteMedia(id: string): Promise<void> {
