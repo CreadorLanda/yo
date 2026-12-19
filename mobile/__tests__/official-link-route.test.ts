@@ -7,8 +7,8 @@ const hosts = ['zwo.example'];
 test('cada tipo de link oficial abre o seu ecrã', () => {
   expect(officialLinkRoute({ type: 'invite', id: 'Ab3_x9' })).toBe('/i/Ab3_x9');
   expect(officialLinkRoute({ type: 'channel', id: 'c0ffee00' })).toBe('/channel-link/c0ffee00');
-  expect(officialLinkRoute({ type: 'bot', id: 'b0t12345' })).toBe('/bots/b0t12345');
-  expect(officialLinkRoute({ type: 'live', id: 'live-1234' })).toBe('/live/live-1234');
+  expect(officialLinkRoute({ type: 'bot', id: 'b0t12345' })).toBe('/bot-link/b0t12345');
+  expect(officialLinkRoute({ type: 'live', id: 'live-1234' })).toBe('/live-link/live-1234');
   expect(officialLinkRoute({ type: 'post', id: 'post-1234' })).toBe('/post/post-1234');
   expect(officialLinkRoute({ type: 'story', id: 'story-1234' })).toBe('/story/story-1234');
 });

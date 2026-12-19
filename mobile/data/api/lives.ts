@@ -151,6 +151,23 @@ export function startLive(input: StartLiveInput) {
   });
 }
 
+export type LivePreviewDTO = {
+  id: string;
+  host_id: string;
+  host_name: string;
+  title: string;
+  started_at: string;
+  ended_at?: string | null;
+  viewers: number;
+  mode: string;
+  comments_enabled: boolean;
+};
+
+/** Who and what a shared live link points at, without joining it (#349). */
+export function previewLive(liveId: string) {
+  return api.get<LivePreviewDTO>(`/api/lives/${encodeURIComponent(liveId)}/preview`);
+}
+
 /** Join as audience. The host rejoining their own gets broadcaster rights. */
 export function joinLive(liveId: string) {
   return api.post<LiveGrant>(`/api/lives/${liveId}/join`, {});

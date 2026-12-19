@@ -17,8 +17,10 @@ export function officialLinkRoute(link: OfficialLink | null): string | null {
   const id = encodeURIComponent(link.id);
   // The channel link shows what it is first; it does not join or open it.
   if (link.type === 'channel') return `/channel-link/${id}`;
-  if (link.type === 'bot') return `/bots/${id}`;
-  if (link.type === 'live') return `/live/${id}`;
+  // Bot and live links show what they are first: `/bots/:id` is the owner's
+  // management screen, and `/live/:id` joins the broadcast the moment it opens.
+  if (link.type === 'bot') return `/bot-link/${id}`;
+  if (link.type === 'live') return `/live-link/${id}`;
   if (link.type === 'post') return `/post/${id}`;
   if (link.type === 'story') return `/story/${id}`;
   return null;

@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -346,6 +347,44 @@ func (s *Service) Join(ctx context.Context, liveID, userID uuid.UUID) (Grant, er
 	}, nil
 }
 
+// Preview is what a shared link to a live shows (#349): who, what, how long
+// and how many, with no grant and without joining. It applies the same rule
+// as Join, and answers "no such live" to anyone Join would turn away, so a
+// link never confirms that a live they may not watch exists.
+type Preview struct {
+	ID              uuid.UUID  `json:"id"`
+	HostID          uuid.UUID  `json:"host_id"`
+	HostName        string     `json:"host_name"`
+	Title           string     `json:"title"`
+	StartedAt       time.Time  `json:"started_at"`
+	EndedAt         *time.Time `json:"ended_at,omitempty"`
+	Viewers         int        `json:"viewers"`
+	Mode            string     `json:"mode"`
+	CommentsEnabled bool       `json:"comments_enabled"`
+}
+
+func (s *Service) Preview(ctx context.Context, liveID, userID uuid.UUID) (Preview, error) {
+	live, err := s.repo.Get(ctx, liveID)
+	if err != nil {
+		return Preview{}, ErrNoLive
+	}
+	acc, err := s.access(ctx, live, userID)
+	if err != nil {
+		return Preview{}, err
+	}
+	if err := s.mayWatch(ctx, live, userID, acc); err != nil {
+		if errors.Is(err, ErrBanned) || errors.Is(err, ErrNotAllowed) {
+			return Preview{}, ErrNoLive
+		}
+		return Preview{}, err
+	}
+	return Preview{
+		ID: live.ID, HostID: live.HostID, HostName: live.HostName, Title: live.Title,
+		StartedAt: live.StartedAt, EndedAt: live.EndedAt, Viewers: live.Viewers,
+		Mode: live.Mode, CommentsEnabled: live.CommentsEnabled,
+	}, nil
+}
+
 // Leave takes someone out of the audience.
 func (s *Service) Leave(ctx context.Context, liveID, userID uuid.UUID) error {
 	live, err := s.repo.Get(ctx, liveID)
@@ -600,6 +639,24 @@ func (c *Controller) PostJoin(ctx *gin.Context) {
 	writeGrant(ctx, grant, err)
 }
 
+// GetPreview — GET /lives/:id/preview
+func (c *Controller) GetPreview(ctx *gin.Context) {
+	liveID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	p, err := c.svc.Preview(ctx.Request.Context(), liveID, middleware.UserIDFrom(ctx))
+	switch {
+	case errors.Is(err, ErrNoLive), errors.Is(err, ErrNotAllowed), errors.Is(err, ErrBanned):
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "no_live"})
+	case err != nil:
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal"})
+	default:
+		ctx.JSON(http.StatusOK, p)
+	}
+}
+
 // PostLeave — POST /lives/:id/leave
 func (c *Controller) PostLeave(ctx *gin.Context) {
 	liveID, err := uuid.Parse(ctx.Param("id"))
@@ -683,6 +740,7 @@ func writeGrant(ctx *gin.Context, grant Grant, err error) {
 func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.POST("/lives", c.PostStart)
 	rg.GET("/lives", c.GetRunning)
+	rg.GET("/lives/:id/preview", c.GetPreview)
 	rg.POST("/lives/:id/join", c.PostJoin)
 	rg.POST("/lives/:id/leave", c.PostLeave)
 	rg.POST("/lives/:id/heartbeat", c.PostHeartbeat)
