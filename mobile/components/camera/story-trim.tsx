@@ -90,7 +90,7 @@ export function StoryTrim({
       <Text style={styles.title}>{t('stories.trim')}</Text>
       <Text style={styles.hint}>
         {needsTrim(durationMs)
-          ? t('stories.trim_hint_long', { seconds: MAX_TRIM_MS / 1000 })
+          ? t('stories.trim_hint_long', { minutes: MAX_TRIM_MS / 60_000 })
           : t('stories.trim_hint', { seconds: MIN_TRIM_MS / 1000 })}
       </Text>
 

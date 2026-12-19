@@ -54,7 +54,7 @@ import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
-import { isWholeClip, type TrimRange } from '@/data/story-trim';
+import { MAX_TRIM_MS, autoCuts, isWholeClip, type TrimRange } from '@/data/story-trim';
 import { trimVideoFile } from '@/data/story-trim-native';
 import { showToast } from '@/data/toast-store';
 import { filterById, type FilterId } from '@/data/photo-filters';
@@ -485,6 +485,34 @@ export function StoryComposer({
     const input = await buildInput();
     if (!input) {
       publishLock.current = false;
+      return;
+    }
+    // A video longer than a story, with no stretch chosen, is cut into five-minute
+    // parts and each goes out as its own story, in order (#535). All the
+    // parts are cut before any is sent, so a failure leaves nothing half done.
+    const whole = item?.kind === 'video' && !trimmed ? (item.durationMs ?? 0) : 0;
+    if (input.kind === 'video' && whole > MAX_TRIM_MS && item) {
+      showToast(t('stories.trim_cutting'), 'info', 2600);
+      const parts = autoCuts(whole);
+      const files: { uri: string; durationMs: number }[] = [];
+      for (const range of parts) {
+        const out = await trimVideoFile(item.uri, range.startMs, range.endMs);
+        if (!out) {
+          appAlert(t('chats.action_failed_title'), t('stories.trim_failed'));
+          publishLock.current = false;
+          return;
+        }
+        files.push(out);
+      }
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      files.forEach((f) =>
+        queueStoryPublish({
+          ...input,
+          localMediaUri: f.uri,
+          durationSec: storyDurationSec('video', f.durationMs),
+        }),
+      );
+      router.back();
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

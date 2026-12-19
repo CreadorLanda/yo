@@ -37,6 +37,9 @@ var (
 // requestedAudience checks the two lists against the visibility and drops
 // the author and repeats. Someone on both lists is hidden: when the author
 // has said both, the safer reading wins.
+// MaxStorySeconds is the longest a single story plays (#535).
+const MaxStorySeconds = 300
+
 func requestedAudience(author uuid.UUID, vis Visibility, req CreateRequest) (Audience, error) {
 	if len(req.OnlyShareWith) > MaxAudienceList || len(req.HideFrom) > MaxAudienceList {
 		return Audience{}, ErrInvalidAudience
@@ -220,8 +223,9 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	if dur <= 0 {
 		dur = 5
 	}
-	if dur > 30 {
-		dur = 30
+	// A story is at most five minutes; the app cuts longer videos into parts.
+	if dur > MaxStorySeconds {
+		dur = MaxStorySeconds
 	}
 	// 1h to 72h, defaulting to a day.
 	//

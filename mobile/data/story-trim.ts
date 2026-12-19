@@ -1,16 +1,16 @@
 /**
  * Choosing which part of a video becomes the story (#535).
  *
- * A story plays for at most 30 seconds, and a longer clip used to be
- * published whole while the viewer cut it off. Now the person picks the
- * stretch, and the file that is uploaded is that stretch.
+ * A story plays for at most five minutes. The person picks the stretch and
+ * the file that is uploaded is that stretch; a longer clip with no stretch
+ * chosen is cut into five-minute parts, one story each (`autoCuts`).
  *
  * Pure, so the rules (never shorter than a second, never longer than the
  * story, the handles never crossing) are tested without a device.
  */
 
 export const MIN_TRIM_MS = 1000;
-export const MAX_TRIM_MS = 30_000;
+export const MAX_TRIM_MS = 300_000;
 
 export type TrimRange = { startMs: number; endMs: number };
 
@@ -51,6 +51,23 @@ export function isWholeClip(range: TrimRange, totalMs: number): boolean {
 /** Whether a clip is longer than a story can hold, so cutting is not optional. */
 export function needsTrim(totalMs: number): boolean {
   return totalMs > MAX_TRIM_MS;
+}
+
+/**
+ * The consecutive parts a clip longer than a story is cut into: full
+ * five-minute parts, then what is left (10 min is 5 + 5, 11 min is 5 + 5 + 1).
+ * A leftover under a second is too short to be a story and is dropped. A clip
+ * that fits is one part.
+ */
+export function autoCuts(totalMs: number): TrimRange[] {
+  const total = Math.max(0, Math.round(totalMs));
+  if (total <= MAX_TRIM_MS) return [{ startMs: 0, endMs: total }];
+  const out: TrimRange[] = [];
+  for (let start = 0; start < total; start += MAX_TRIM_MS) {
+    const end = Math.min(total, start + MAX_TRIM_MS);
+    if (end - start >= MIN_TRIM_MS) out.push({ startMs: start, endMs: end });
+  }
+  return out;
 }
 
 /** `0:07.5` for the handles' labels. */
