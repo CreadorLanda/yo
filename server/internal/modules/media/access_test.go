@@ -86,6 +86,29 @@ func TestCanReadUsesCurrentAudience(t *testing.T) {
 	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || allowed {
 		t.Fatalf("group avatar access for non-member = %v, err %v; want denied", allowed, err)
 	}
+	// An invite link holder sees the photo on the invite card (#581), only
+	// while a link is live.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO group_invites (code, chat_id, created_by, expires_at)
+		VALUES ('old-' || $1::text, $1::uuid, $2, NOW() - interval '1 minute')
+	`, chatID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || allowed {
+		t.Fatalf("group avatar access with only an expired invite = %v, err %v; want denied", allowed, err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO group_invites (code, chat_id, created_by) VALUES ('live-' || $1::text, $1::uuid, $2)`, chatID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || !allowed {
+		t.Fatalf("group avatar access with a live invite = %v, err %v; want allowed", allowed, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE group_invites SET revoked_at = NOW() WHERE chat_id = $1`, chatID); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || allowed {
+		t.Fatalf("group avatar access after revoking the invite = %v, err %v; want denied", allowed, err)
+	}
 	if _, err := pool.Exec(ctx, `INSERT INTO chat_participants (chat_id, user_id) VALUES ($1, $2)`, chatID, member); err != nil {
 		t.Fatal(err)
 	}

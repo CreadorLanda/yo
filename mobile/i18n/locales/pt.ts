@@ -637,6 +637,7 @@ export default {
     never_expires: 'Não expira',
     uses: 'Entraram: {{count}}',
     members: '{{count}} membros',
+    members_one: '{{count}} membro',
     history_note: 'Vais ver as mensagens enviadas a partir de quando entrares.',
     join: 'Entrar no grupo',
     not_now: 'Agora não',
@@ -644,6 +645,9 @@ export default {
     invalid: 'Este link de convite já não funciona',
     invalid_hint: 'Pode ter expirado ou sido revogado. Pede um novo.',
     banned: 'Não podes entrar neste grupo',
+    card_label: 'Convite para grupo',
+    card_view: 'Ver grupo',
+    card_open: 'Abrir grupo',
   },
   chat_info: {
     nickname_notice_failed_title: 'Nome guardado neste dispositivo',

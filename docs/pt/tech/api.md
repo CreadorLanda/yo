@@ -81,7 +81,7 @@ O código tem 16 caracteres aleatórios seguros para URL, nunca o nome do grupo.
 - `POST /groups/:id/invites` (admins): `{expires_in_seconds}` com `3600`, `86400`, `604800` ou `0` (não expira). Devolve `201 {code, group_id, created_by, created_at, expires_at, uses}`.
 - `GET /groups/:id/invites` (admins): `{invites: [...]}`, os links que ainda funcionam.
 - `DELETE /groups/:id/invites/:code` (admins): revoga o link. `204`.
-- `GET /group-invites/:code` (qualquer pessoa com sessão): `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Nunca a lista de membros.
+- `GET /group-invites/:code` (qualquer pessoa com sessão): `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Nunca a lista de membros. Enquanto o grupo tiver um link ativo, a foto (`/api/media/:id/file`) pode ser lida por qualquer pessoa com sessão, não só pelos membros, para o cartão e o ecrã do convite a mostrarem.
 - `POST /group-invites/:code/join`: `{group_id, joined}`; `joined` é falso para quem já está no grupo.
 
 Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.

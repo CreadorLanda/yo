@@ -99,3 +99,22 @@ export function officialLinkUrl(link: OfficialLink, host = officialHosts()[0]): 
   const prefix = Object.entries(PREFIXES).find(([, t]) => t === link.type)?.[0] ?? 'u';
   return host ? `https://${host}/${prefix}/${encodeURIComponent(link.id)}` : `zwosocial://${prefix}/${encodeURIComponent(link.id)}`;
 }
+
+const OFFICIAL_IN_TEXT = /(?:https?:\/\/|zwosocial:\/\/)[^\s<>"']+|\b[a-z0-9.-]+\.[a-z]{2,}\/[a-z]\/[A-Za-z0-9_-]+/gi;
+
+/**
+ * The first official link of one type in a message's text, with the raw URL
+ * as written, or null. Trailing punctuation is not part of it.
+ */
+export function findOfficialLink(
+  text: string,
+  type: OfficialLinkType,
+  hosts: string[] = officialHosts(),
+): (OfficialLink & { url: string }) | null {
+  for (const m of text.matchAll(OFFICIAL_IN_TEXT)) {
+    const url = m[0].replace(/[.,;:!?)\]}'"»]+$/, '');
+    const link = parseOfficialLink(url, hosts);
+    if (link?.type === type) return { ...link, url };
+  }
+  return null;
+}

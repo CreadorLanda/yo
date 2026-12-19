@@ -10,6 +10,7 @@ import { ApiError } from '@/data/api/client';
 import { joinGroupInvite, previewGroupInvite, type GroupInvitePreviewDTO } from '@/data/api/groups';
 import { getCurrentUser } from '@/data/auth-store';
 import { refreshChats } from '@/data/chat-store';
+import { refreshInvitePreview } from '@/data/invite-preview-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -54,6 +55,7 @@ export default function GroupInviteScreen() {
     setBusy(true);
     try {
       const res = await joinGroupInvite(String(code ?? ''));
+      refreshInvitePreview(String(code ?? ''));
       await refreshChats().catch(() => {});
       router.replace(`/chat/${res.group_id}`);
     } catch (err) {
@@ -73,7 +75,7 @@ export default function GroupInviteScreen() {
             <Avatar uri={group.avatar_url} id={group.group_id} username={group.title} size={96} />
             <Text style={[styles.title, { color: colors.text }]}>{group.title}</Text>
             <Text style={{ color: colors.textSecondary }}>
-              {t('group_invite.members', { count: group.member_count })}
+              {t(group.member_count === 1 ? 'group_invite.members_one' : 'group_invite.members', { count: group.member_count })}
             </Text>
             {group.description ? (
               <Text style={{ color: colors.textSecondary, textAlign: 'center' }} numberOfLines={4}>

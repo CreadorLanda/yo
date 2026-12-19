@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - O cartão de partilha do perfil passa a ter um código QR do link, como no Instagram, com a foto ou a inicial no meio: quem estiver ao lado lê-o com a câmara e abre o perfil. Vai também na imagem exportada (#570)
 
 #### Grupos
+- Um link de convite para um grupo numa conversa passa a aparecer como um cartão com a foto do grupo (se tiver), o nome, o número de membros e *Ver grupo*, ou *Abrir grupo* se já estás lá dentro; um link expirado ou revogado diz que já não funciona. Também nas mensagens antigas. A foto do grupo passa a ver-se no cartão e no ecrã do convite antes de entrares (#581)
 - Links de convite para grupos: na info do grupo, os admins criam um link com código aleatório (nunca o nome do grupo) que expira em 1 hora, 1 dia, 7 dias ou nunca, e podem copiá-lo, partilhá-lo para fora, enviá-lo numa conversa, trocá-lo por um novo ou revogá-lo. Quem abre o link vê o grupo e entra com *Entrar no grupo*, sem ver mensagens de antes. Banidos ficam de fora, e o link deixa de funcionar se quem o criou deixar de ser admin. Links `zwosocial://` dentro das mensagens passam a abrir na app (#565)
 
 #### Contactos
