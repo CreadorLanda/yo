@@ -430,6 +430,8 @@ Content-Type: application/json
 }
 ```
 
+Optional `client_msg_id` (up to 64 characters): the id the device gave the message. Sending the same one again from the same sender in the same chat returns the stored message, with no second `message.new` or push, so a retry after a lost response cannot duplicate it. Longer ids are `400 invalid_client_msg_id`.
+
 ---
 
 #### GET /chats/:id/messages

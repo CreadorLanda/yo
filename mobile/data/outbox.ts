@@ -150,7 +150,9 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
     try {
       const payload = await encryptForChat(next.chatId, next.text);
       const replyTo = next.replyToId != null ? Number(next.replyToId) : undefined;
-      const dto = await apiSendMessage(next.chatId, payload, 'text', replyTo);
+      const dto = await apiSendMessage(next.chatId, payload, 'text', replyTo, undefined, {
+        clientMsgId: next.id,
+      });
       await markSendSucceeded(next.id, dto);
       if (getCachedChat(next.chatId)?.type === 'group') {
         // Bots in privacy mode only see what is addressed to them (#322).

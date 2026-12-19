@@ -627,16 +627,26 @@ type Origin struct {
 }
 
 func (r *Repository) InsertMessage(ctx context.Context, chatID, senderID uuid.UUID, content string, msgType MessageType, replyToID *int64, viewLimit *int, origin Origin, mediaIDs []uuid.UUID) (int64, error) {
+	id, _, err := r.InsertClientMessage(ctx, chatID, senderID, "", content, msgType, replyToID, viewLimit, origin, mediaIDs)
+	return id, err
+}
+
+// InsertClientMessage is InsertMessage for a message the sender's device
+// already named. When that name was used before, nothing is written and the
+// stored message's id comes back with duplicate set. The chat row lock taken
+// below serialises senders in one chat, so two simultaneous retries cannot
+// both miss; the unique index is the backstop.
+func (r *Repository) InsertClientMessage(ctx context.Context, chatID, senderID uuid.UUID, clientMsgID, content string, msgType MessageType, replyToID *int64, viewLimit *int, origin Origin, mediaIDs []uuid.UUID) (id int64, duplicate bool, err error) {
 	const q = `
 		INSERT INTO messages (chat_id, sender_id, content, message_type, reply_to_id, view_limit,
 		                      forward_count, source_channel_id, source_post_id, source_chat_id,
-		                      source_message_id, disappear_seconds)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+		                      source_message_id, disappear_seconds, client_msg_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, NULLIF($13, ''))
 		RETURNING id
 	`
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	defer tx.Rollback(ctx)
 
@@ -651,23 +661,35 @@ func (r *Repository) InsertMessage(ctx context.Context, chatID, senderID uuid.UU
 		SELECT type, key_epoch, disappear_seconds FROM chats WHERE id = $1 FOR UPDATE
 	`, chatID).Scan(&chatType, &keyEpoch, &disappearSeconds); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrChatNotFound
+			return 0, false, ErrChatNotFound
 		}
-		return 0, err
+		return 0, false, err
+	}
+	if clientMsgID != "" {
+		var existing int64
+		err := tx.QueryRow(ctx, `
+			SELECT id FROM messages WHERE chat_id = $1 AND sender_id = $2 AND client_msg_id = $3
+		`, chatID, senderID, clientMsgID).Scan(&existing)
+		if err == nil {
+			return existing, true, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return 0, false, err
+		}
 	}
 	var participant bool
 	if err := tx.QueryRow(ctx, `
 		SELECT EXISTS (SELECT 1 FROM chat_participants WHERE chat_id = $1 AND user_id = $2)
 	`, chatID, senderID).Scan(&participant); err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	if !participant {
-		return 0, ErrNotParticipant
+		return 0, false, ErrNotParticipant
 	}
 	if chatType == ChatGroup && msgType != MsgSystem && msgType != MsgCall {
 		header, ok := groupEnvelopeHeaderOf(content)
 		if !ok || header.Epoch != keyEpoch {
-			return 0, ErrStaleGroupEpoch
+			return 0, false, ErrStaleGroupEpoch
 		}
 	}
 
@@ -686,26 +708,25 @@ func (r *Repository) InsertMessage(ctx context.Context, chatID, senderID uuid.UU
 		disappearSeconds = 0
 	}
 	encrypted := r.encrypt(content)
-	var id int64
 	err = tx.QueryRow(ctx, q, chatID, senderID, encrypted, string(msgType), replyToID, viewLimit,
 		origin.ForwardCount, origin.ChannelID, origin.PostID, origin.ChatID, origin.MessageID,
-		disappearSeconds).Scan(&id)
+		disappearSeconds, clientMsgID).Scan(&id)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
 	for _, mediaID := range ids {
 		parsed, err := uuid.Parse(mediaID)
 		if err != nil {
-			return 0, ErrInvalidMediaReference
+			return 0, false, ErrInvalidMediaReference
 		}
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO chat_media_access (message_id, media_id)
 			VALUES ($1, $2) ON CONFLICT DO NOTHING
 		`, id, parsed); err != nil {
-			return 0, err
+			return 0, false, err
 		}
 	}
-	return id, tx.Commit(ctx)
+	return id, false, tx.Commit(ctx)
 }
 
 // RegisterView records one open and reports how many remain.

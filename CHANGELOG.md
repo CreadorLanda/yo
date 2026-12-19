@@ -284,6 +284,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+#### Mensagens
+- Reenviar uma mensagem depois de uma resposta perdida já não a duplica: cada envio leva o id do aparelho e o servidor devolve a mensagem que já guardou (#610)
+
 #### Segurança
 - O limite de tamanho dos pedidos passa a aplicar-se a qualquer corpo que não seja upload, seja qual for o `Content-Type` (#606)
 - O limite por IP agrupa IPv6 por /64 e, com a tabela cheia, deixa de recusar IPs novos: descarta o mais antigo (#607)

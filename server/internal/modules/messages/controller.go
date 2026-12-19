@@ -472,7 +472,7 @@ func writeErr(ctx *gin.Context, err error) {
 	case errors.Is(err, ErrInvalidReceipt), errors.Is(err, ErrInvalidReport),
 		errors.Is(err, ErrInvalidTTL), errors.Is(err, ErrUnencryptedMessage),
 		errors.Is(err, ErrInvalidMessageType), errors.Is(err, ErrInvalidEnvelopeChat),
-		errors.Is(err, ErrInvalidMediaReference), errors.Is(err, ErrStaleGroupEpoch), errors.Is(err, ErrInvalidEmoji),
+		errors.Is(err, ErrInvalidMediaReference), errors.Is(err, ErrInvalidClientMsgID), errors.Is(err, ErrStaleGroupEpoch), errors.Is(err, ErrInvalidEmoji),
 		errors.Is(err, ErrTooManyReactions), errors.Is(err, ErrInvalidPrivacy),
 		errors.Is(err, ErrConsentRequired):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
