@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"net/http"
+	"net/netip"
 	"strconv"
 	"sync"
 	"time"
@@ -23,15 +24,31 @@ type ipWindow struct {
 }
 
 // maxTrackedIPs bounds the map: past it, expired entries are swept and, if
-// the table is still full, new addresses are refused rather than stored.
+// the table is still full, the oldest entry makes room. Refusing newcomers
+// instead would let one client fill the table and lock everyone else out.
 const maxTrackedIPs = 10000
+
+// clientKey is what the limiter counts. An IPv6 user owns a whole /64, so
+// counting full addresses would hand a fresh allowance to every request of
+// someone rotating inside it. IPv4 and unparseable values are used as they are.
+func clientKey(ip string) string {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Is4() || addr.Is4In6() {
+		return ip
+	}
+	prefix, err := addr.Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return prefix.String()
+}
 
 func ipRateLimit(max int, window time.Duration, now func() time.Time) gin.HandlerFunc {
 	var mu sync.Mutex
 	seen := map[string]*ipWindow{}
 	return func(c *gin.Context) {
 		t := now()
-		ip := c.ClientIP()
+		ip := clientKey(c.ClientIP())
 		mu.Lock()
 		if len(seen) >= maxTrackedIPs {
 			for k, w := range seen {
@@ -42,10 +59,14 @@ func ipRateLimit(max int, window time.Duration, now func() time.Time) gin.Handle
 		}
 		w := seen[ip]
 		if w == nil && len(seen) >= maxTrackedIPs {
-			mu.Unlock()
-			c.Header("Retry-After", strconv.Itoa(int(window.Seconds())))
-			c.AbortWithStatus(http.StatusTooManyRequests)
-			return
+			var oldest string
+			var oldestStart time.Time
+			for k, e := range seen {
+				if oldest == "" || e.start.Before(oldestStart) {
+					oldest, oldestStart = k, e.start
+				}
+			}
+			delete(seen, oldest)
 		}
 		if w == nil || t.Sub(w.start) >= window {
 			w = &ipWindow{start: t}

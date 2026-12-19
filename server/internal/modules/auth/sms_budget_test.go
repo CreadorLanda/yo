@@ -47,6 +47,25 @@ func TestSMSBudgetStopsAScriptWalkingManyNumbers(t *testing.T) {
 	}
 }
 
+func TestSMSBudgetRaisesItsAlertOncePerHour(t *testing.T) {
+	s, client := budgetService(t)
+	s.WithSMSBudget(5)
+	ctx := context.Background()
+	// Exhaust the wallet with new numbers.
+	for i := 0; i < 5; i++ {
+		if _, err := s.Start(ctx, "+5511999003"+strconv.Itoa(100+i)); err != nil {
+			t.Fatalf("code %d: %v", i, err)
+		}
+	}
+	if _, err := s.Start(ctx, "+5511999003200"); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("new number over budget: %v, want ErrRateLimited", err)
+	}
+	// The trip raised its alert once for the hour.
+	if n, _ := client.Keys(ctx, "rl:auth:sms-alert-trip:*").Result(); len(n) != 1 {
+		t.Fatalf("trip alert keys: %v", n)
+	}
+}
+
 func TestSMSBudgetZeroMeansNoCap(t *testing.T) {
 	s, _ := budgetService(t)
 	s.WithSMSBudget(0)
