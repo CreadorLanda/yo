@@ -744,7 +744,7 @@ The code is 16 random URL-safe characters, never the group's name. A link works 
 | `POST` | `/groups/:id/invites` | Admins. `{expires_in_seconds}`: `3600`, `86400`, `604800`, or `0` for never. `201 {code, group_id, created_by, created_at, expires_at, uses}`. |
 | `GET` | `/groups/:id/invites` | Admins: `{invites: [...]}`, the links that still work. |
 | `DELETE` | `/groups/:id/invites/:code` | Admins revoke a link. `204`. |
-| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. |
+| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. While the group has a live link, its photo (`/api/media/:id/file`) is readable by anyone signed in, not only members, so the invite card and screen can show it. |
 | `POST` | `/group-invites/:code/join` | `{group_id, joined}`; `joined` is false for someone already in. |
 
 Links are `https://<link host>/i/<code>` or `zwosocial://i/<code>`.

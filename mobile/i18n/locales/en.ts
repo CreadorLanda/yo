@@ -774,6 +774,7 @@ export default {
     never_expires: 'Never expires',
     uses: 'Joined: {{count}}',
     members: '{{count}} members',
+    members_one: '{{count}} member',
     history_note: 'You will see messages sent from when you join.',
     join: 'Join group',
     not_now: 'Not now',
@@ -781,6 +782,9 @@ export default {
     invalid: 'This invite link no longer works',
     invalid_hint: 'It may have expired or been revoked. Ask for a new one.',
     banned: 'You can’t join this group',
+    card_label: 'Group invite',
+    card_view: 'View group',
+    card_open: 'Open group',
   },
   chat_info: {
     nickname_notice_failed_title: 'Saved on this device',

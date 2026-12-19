@@ -275,11 +275,21 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			      )
 			    )
 			    OR EXISTS (
+			      -- A group's photo: for its members, and while the group has a
+			      -- live invite link for whoever holds one, whose card (#581)
+			      -- and invite screen already show the name and member count.
 			      SELECT 1 FROM chats c
-			      JOIN chat_participants cp ON cp.chat_id = c.id AND cp.user_id = $2
 			      WHERE c.type = 'group'
 			        AND split_part(regexp_replace(c.avatar_url, '^https?://[^/]+', ''), '?', 1)
 			            IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			        AND (
+			          EXISTS (SELECT 1 FROM chat_participants cp WHERE cp.chat_id = c.id AND cp.user_id = $2)
+			          OR EXISTS (
+			            SELECT 1 FROM group_invites gi
+			            WHERE gi.chat_id = c.id AND gi.revoked_at IS NULL
+			              AND (gi.expires_at IS NULL OR gi.expires_at > NOW())
+			          )
+			        )
 			    )
 			    OR EXISTS (
 			      SELECT 1 FROM users u
