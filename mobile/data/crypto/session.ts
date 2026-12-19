@@ -19,6 +19,8 @@ import {
   takeOtkSecret,
 } from './device-keys';
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
+import { mirrorDirectSession } from '@/data/push-keys';
+
 import { messageKey, nonceFromCounter } from './primitives';
 
 export { messageKey, nonceFromCounter } from './primitives';
@@ -170,6 +172,7 @@ export function clearSessionCache(): void {
 async function saveSession(s: SessionRecord): Promise<void> {
   const k = sessionKey(s.peerUserId);
   await SecureStore.setItemAsync(k, JSON.stringify(s));
+  mirrorDirectSession(s.peerUserId, s.rootKey, s.pastRoots);
   // Keep the cache honest: a stale entry here would decrypt with the old
   // key and silently fail every message after a rekey.
   sessionCache.set(k, s);
@@ -556,6 +559,9 @@ async function decryptFromPeerLocked(
     assertActive();
     await saveSession(session);
   }
+  // Sessions saved before the notification extension existed are copied for it
+  // the first time their thread is read (#477).
+  mirrorDirectSession(peerUserId, session.rootKey, session.pastRoots);
   return utf8Decode(opened);
 }
 
