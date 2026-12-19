@@ -95,6 +95,14 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
 			  AND (
 			    m.owner_id = $2
+			    -- The cover of a live that is still running. The id reaches a person
+			    -- only in a live's preview or join answer, which have already
+			    -- checked they may watch; a ban closes it, and so does the end.
+			    OR EXISTS (
+			      SELECT 1 FROM lives lv
+			      WHERE lv.cover_media_id = m.id AND lv.ended_at IS NULL
+			        AND NOT EXISTS (SELECT 1 FROM live_bans lb WHERE lb.live_id = lv.id AND lb.user_id = $2)
+			    )
 			    OR EXISTS (
 			      SELECT 1
 			      FROM chat_media_access a

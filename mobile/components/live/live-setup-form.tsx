@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import { LiveCoverPicker } from '@/components/live/live-cover-picker';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text, TextInput } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
@@ -45,11 +46,14 @@ export function LiveSetupForm({
   channel,
   initialTitle,
   compact,
+  snapshot,
 }: {
   chat?: string;
   channel?: string;
   initialTitle?: string;
   compact?: boolean;
+  /** A still from the camera behind the form (the camera's LIVE mode). */
+  snapshot?: () => Promise<string | null>;
 }) {
   const { chats } = useChats();
   const chat = chatId ? chats.find((c) => c.id === chatId) : undefined;
@@ -57,6 +61,7 @@ export function LiveSetupForm({
   const partner = chat?.title || chat?.peer_username || t('call.someone');
 
   const [title, setTitle] = useState(initialTitle ?? '');
+  const [coverId, setCoverId] = useState<string | null>(null);
   const hasPlace = !!chatId || !!channel;
   const [audience, setAudience] = useState<LiveAudience>(hasPlace ? 'place' : 'contacts');
   const [picked, setPicked] = useState<PickablePerson[]>([]);
@@ -112,6 +117,7 @@ export function LiveSetupForm({
     if (chatId) q.set('chat', chatId);
     if (channel) q.set('channel', channel);
     if (title.trim()) q.set('title', title.trim());
+    if (coverId) q.set('cover_id', coverId);
     q.set('audience', audience);
     q.set('mode', mode);
     q.set('seat_policy', policy);
@@ -133,6 +139,8 @@ export function LiveSetupForm({
       style={compact ? styles.titleCompact : styles.title}
     />
   );
+
+  const coverPicker = <LiveCoverPicker onChange={setCoverId} snapshot={snapshot} />;
 
   const goLive = (
     <Pressable
@@ -168,6 +176,7 @@ export function LiveSetupForm({
     return (
       <View style={styles.compact}>
         {titleInput}
+        {coverPicker}
         <View style={styles.chips}>
           {MODES.map((m) => {
             const on = mode === m.key;
@@ -220,6 +229,7 @@ export function LiveSetupForm({
     <>
       <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {titleInput}
+        {coverPicker}
 
         {joint ? (
           <View style={styles.joint}>

@@ -30,6 +30,8 @@ export type Live = {
   title: string;
   started_at: string;
   ended_at?: string;
+  /** The cover picture shown while it loads, when the host chose one. */
+  cover_url?: string;
   /** Watching right now, host excluded. Counted from rows, not guessed. */
   viewers: number;
   /** The most it ever had. What is left once the live count goes to zero. */
@@ -135,6 +137,8 @@ export type StartLiveInput = {
   mode?: LiveMode;
   seats?: number;
   seatPolicy?: SeatPolicy;
+  /** An uploaded image shown while the live loads (optional). */
+  coverMediaId?: string;
 };
 
 /** Start broadcasting: from a chat, group or channel, or from Stories with neither. */
@@ -148,6 +152,7 @@ export function startLive(input: StartLiveInput) {
     mode: input.mode,
     seats: input.seats,
     seat_policy: input.seatPolicy,
+    cover_media_id: input.coverMediaId,
   });
 }
 
@@ -161,6 +166,7 @@ export type LivePreviewDTO = {
   viewers: number;
   mode: string;
   comments_enabled: boolean;
+  cover_url?: string;
 };
 
 /** Who and what a shared live link points at, without joining it (#349). */

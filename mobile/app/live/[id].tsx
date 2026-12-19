@@ -40,6 +40,8 @@ import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-too
 import { ScreenStage } from '@/components/live/screen-stage';
 import { VoiceRoom } from '@/components/live/voice-room';
 import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
+import { CachedImage } from '@/components/ui/cached-image';
+import { isOfflineError, useOnline } from '@/data/connection';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -96,11 +98,15 @@ registerGlobals();
  *   /live/<liveId>                              watch or rejoin one
  */
 export default function LiveScreen() {
-  const { id, chat, channel, title, audience, viewers, mode, seat_policy: seatPolicy, seats } = useLocalSearchParams<{
+  const { id, chat, channel, title, audience, viewers, mode, seat_policy: seatPolicy, seats, cover_id: coverId, cover } = useLocalSearchParams<{
     id: string;
     chat?: string;
     channel?: string;
     title?: string;
+    /** A cover just uploaded by the host (going live). */
+    cover_id?: string;
+    /** The cover of a live being joined, from its preview. */
+    cover?: string;
     audience?: string;
     viewers?: string;
     mode?: string;
@@ -112,6 +118,7 @@ export default function LiveScreen() {
   const [failure, setFailure] = useState<string | null>(null);
   const [hostMedia, setHostMedia] = useState({ camera: true, microphone: true });
   const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
+  const online = useOnline();
   const [backgrounded, setBackgrounded] = useState(
     AppState.currentState === 'background' || AppState.currentState === 'inactive',
   );
@@ -163,6 +170,7 @@ export default function LiveScreen() {
                 mode: mode as LiveMode | undefined,
                 seatPolicy: seatPolicy as SeatPolicy | undefined,
                 seats: seats ? Number(seats) || undefined : undefined,
+                coverMediaId: coverId || undefined,
               })
             : await joinLive(id!);
 
@@ -192,6 +200,11 @@ export default function LiveScreen() {
       } catch (err) {
         if (cancelled) return;
         const msg = err instanceof Error ? err.message : '';
+        if (isOfflineError(err)) {
+          // No answer at all: say so instead of a generic failure (#349).
+          setFailure(t('connection.offline_live'));
+          return;
+        }
         setFailure(
           /banned/.test(msg)
             ? t('live.you_were_banned')
@@ -204,7 +217,7 @@ export default function LiveScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, chat, channel, title, audience, viewers, mode, seatPolicy, seats, requestHostMedia]);
+  }, [id, chat, channel, title, audience, viewers, mode, seatPolicy, seats, coverId, requestHostMedia]);
 
   useEffect(() => () => closeRoom(), []);
 
@@ -238,9 +251,18 @@ export default function LiveScreen() {
   }
 
   if (!grant) {
+    // The cover of the live being joined (from its preview) or just chosen by
+    // the host, so the wait is a picture and not a blank (#349).
+    const waitingCover = cover || (coverId ? `/api/media/${coverId}/file` : undefined);
     return (
       <SafeAreaView style={styles.screen}>
         <StatusBar style="light" />
+        {waitingCover ? (
+          <>
+            <CachedImage url={waitingCover} style={StyleSheet.absoluteFillObject} />
+            <View style={[StyleSheet.absoluteFillObject, styles.coverScrim]} />
+          </>
+        ) : null}
         <View style={styles.center}>
           <ActivityIndicator color="#FFF" size="large" />
           <Text style={styles.status}>
@@ -272,7 +294,9 @@ export default function LiveScreen() {
         hostMedia={hostMedia}
         askMicrophone={askMicrophone}
         notice={
-          backgrounded
+          !online
+            ? t('connection.offline')
+            : backgrounded
             ? t('live.backgrounded')
             : connectionNotice ??
               (grant.host && !hostMedia.microphone ? t('live.microphone_denied') : null)
@@ -645,7 +669,7 @@ function Stage({
             onShare={toggleScreen}
           />
         ) : (
-          <Tiles tiles={mainTiles} hostName={live.host_name} isHost={isHost} />
+          <Tiles tiles={mainTiles} hostName={live.host_name} isHost={isHost} cover={live.cover_url} />
         )}
       </Pressable>
 
@@ -868,14 +892,23 @@ function Tiles({
   tiles,
   hostName,
   isHost,
+  cover,
 }: {
   tiles: TrackReferenceOrPlaceholder[];
   hostName: string;
   isHost: boolean;
+  /** The host's cover, shown until their video arrives (#349). */
+  cover?: string;
 }) {
   if (tiles.length === 0) {
     return (
       <View style={[styles.tile, styles.center]}>
+        {cover ? (
+          <>
+            <CachedImage url={cover} style={StyleSheet.absoluteFillObject} />
+            <View style={[StyleSheet.absoluteFillObject, styles.coverScrim]} />
+          </>
+        ) : null}
         <Initial name={hostName} size={96} />
         <Text style={styles.status}>{isHost ? t('live.your_camera_is_off') : t('live.waiting_for_host')}</Text>
       </View>
@@ -1028,6 +1061,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#000' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
   status: { ...Typography.body, color: 'rgba(255,255,255,0.75)', textAlign: 'center' },
+  coverScrim: { backgroundColor: 'rgba(0,0,0,0.45)' },
   link: { ...Typography.bodyStrong, color: '#FFF' },
 
   tiles: { flex: 1, backgroundColor: '#0B0C10' },

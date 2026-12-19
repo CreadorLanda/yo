@@ -10,6 +10,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import { getBot, openBotDirect, type BotDTO } from '@/data/api/bots';
 import { getCurrentUser } from '@/data/auth-store';
 import { botLinkAction } from '@/data/shared-link-actions';
+import { isOfflineError } from '@/data/connection';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -21,9 +22,10 @@ import { t } from '@/i18n';
 export default function BotLinkScreen() {
   const { colors } = useTheme();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const [state, setState] = useState<'loading' | 'missing' | 'found'>('loading');
+  const [state, setState] = useState<'loading' | 'missing' | 'offline' | 'found'>('loading');
   const [bot, setBot] = useState<BotDTO | null>(null);
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -43,14 +45,14 @@ export default function BotLinkScreen() {
         }
         setBot(found);
         setState('found');
-      } catch {
-        if (alive) setState('missing');
+      } catch (e) {
+        if (alive) setState(isOfflineError(e) ? 'offline' : 'missing');
       }
     })();
     return () => {
       alive = false;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
   const action = bot ? botLinkAction(bot, getCurrentUser()?.id ?? null) : null;
@@ -109,6 +111,21 @@ export default function BotLinkScreen() {
           </>
         ) : state === 'loading' ? (
           <ActivityIndicator color={colors.primary} accessibilityLabel={t('bot_link.loading')} />
+        ) : state === 'offline' ? (
+          <>
+            <Text style={[styles.title, { color: colors.text }]}>{t('connection.offline')}</Text>
+            <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{t('connection.offline_live')}</Text>
+            <Pressable
+              onPress={() => {
+                setState('loading');
+                setAttempt((n) => n + 1);
+              }}
+              accessibilityRole="button"
+              style={[styles.button, { backgroundColor: colors.primary }]}
+            >
+              <Text style={[styles.buttonLabel, { color: colors.onPrimary }]}>{t('connection.retry')}</Text>
+            </Pressable>
+          </>
         ) : (
           <>
             <Text style={[styles.title, { color: colors.text }]}>{t('bot_link.unavailable')}</Text>

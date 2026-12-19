@@ -361,6 +361,7 @@ type Preview struct {
 	Viewers         int        `json:"viewers"`
 	Mode            string     `json:"mode"`
 	CommentsEnabled bool       `json:"comments_enabled"`
+	CoverURL        string     `json:"cover_url,omitempty"`
 }
 
 func (s *Service) Preview(ctx context.Context, liveID, userID uuid.UUID) (Preview, error) {
@@ -381,7 +382,7 @@ func (s *Service) Preview(ctx context.Context, liveID, userID uuid.UUID) (Previe
 	return Preview{
 		ID: live.ID, HostID: live.HostID, HostName: live.HostName, Title: live.Title,
 		StartedAt: live.StartedAt, EndedAt: live.EndedAt, Viewers: live.Viewers,
-		Mode: live.Mode, CommentsEnabled: live.CommentsEnabled,
+		Mode: live.Mode, CommentsEnabled: live.CommentsEnabled, CoverURL: live.CoverURL,
 	}, nil
 }
 
@@ -600,6 +601,8 @@ type startRequest struct {
 	Mode       string `json:"mode"`
 	Seats      int    `json:"seats"`
 	SeatPolicy string `json:"seat_policy"`
+	// CoverMediaID is an uploaded image to show while the live loads (optional).
+	CoverMediaID *uuid.UUID `json:"cover_media_id"`
 }
 
 // PostStart — POST /lives
@@ -624,6 +627,7 @@ func (c *Controller) PostStart(ctx *gin.Context) {
 		ChannelID: req.ChannelID, ChatID: req.ChatID, Title: req.Title,
 		Audience: req.Audience, Viewers: req.ViewerIDs,
 		Mode: req.Mode, Seats: req.Seats, SeatPolicy: req.SeatPolicy,
+		CoverMediaID: req.CoverMediaID,
 	}, middleware.UserIDFrom(ctx))
 	writeGrant(ctx, grant, err)
 }

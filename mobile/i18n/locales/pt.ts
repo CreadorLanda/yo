@@ -797,6 +797,12 @@ export default {
     back: 'Voltar',
     untitled: 'Direto',
   },
+  connection: {
+    offline: 'Sem ligação à internet',
+    offline_hint: 'A mostrar o que está guardado. As mensagens seguem quando voltares a ter rede.',
+    offline_live: 'Sem ligação à internet. Liga-te e tenta outra vez.',
+    retry: 'Tentar outra vez',
+  },
   group_invite: {
     row: 'Convidar por link',
     title: 'Link de convite',
@@ -1354,6 +1360,11 @@ export default {
     camera_denied: 'A câmara não foi autorizada. A live continua sem vídeo.',
     microphone_denied: 'O microfone não foi autorizado. A live continua sem áudio.',
     backgrounded: 'A app está em segundo plano. O vídeo pode pausar até voltares.',
+    cover: 'Capa (opcional)',
+    cover_pick: 'Escolher imagem',
+    cover_snap: 'Foto agora',
+    cover_remove: 'Remover a capa',
+    cover_failed: 'Não foi possível enviar a capa. Podes entrar em direto sem ela.',
     reconnecting: 'A ligação caiu. A tentar reconectar…',
   },
   bots: {
