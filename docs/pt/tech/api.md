@@ -222,3 +222,11 @@ Numa live `voice`, cada token de quem publica e cada permissão de palco só dei
 - `seat_policy`: `request` (padrão — `POST /lives/:id/stage/request` pede e um moderador aceita com `POST /lives/:id/stage/:uid`), `free` (o pedido ocupa logo um lugar livre) ou `invite` (`403 forbidden`; só os moderadores chamam pessoas). Os moderadores mudam-na a meio com `PATCH /lives/:id/settings {"seat_policy"}`, anunciado como `live.settings`.
 
 Quem sobe ao palco fica com o lugar livre mais baixo até sair, para a disposição não mudar; os membros trazem `seat` e `hearts`, e os eventos `live.stage` trazem `seat`. Sem lugares é `409 seats_full` e o pedido fica como estava. `POST /lives/:id/hearts {"n", "to"?}` com `to` igual a um convidado sentado conta os corações para a live e para esse convidado, e a sala recebe `live.seat_hearts {user_id, hearts}`.
+
+## Entrega de push nos iPhones (#477, #478, #479)
+
+Todos os tokens de iPhone passam pelo serviço de push do Expo. O que o servidor faz:
+
+- **Ações (#478).** Os pushes de mensagens e grupos levam `categoryId: "yo.message"`, a categoria que a app regista no arranque, e por isso a notificação oferece Responder e Marcar como lida. Levam também `mutableContent`, que deixa uma extensão de serviço de notificações reescrever a notificação (ainda não existe nenhuma).
+- **Texto (#477).** Uma mensagem cifrada chega ao servidor sem texto. Um iPhone não tem tarefa em segundo plano que o preencha, por isso, nos dispositivos registados como `ios`, o servidor envia a linha genérica `New message` em vez de nada; o Android mantém o alerta vazio porque é a app que escreve o verdadeiro. Mostrar o texto decifrado no iPhone precisa de uma extensão nativa de serviço de notificações capaz de decifrar, e essa não existe.
+- **Tickets e recibos (#479).** Um ticket só diz que o Expo aceitou o push. O servidor guarda cada ticket aceite e, 15 minutos ou mais depois, pede os recibos a `getReceipts` em lotes de 300 (de 5 em 5 minutos, em memória, por isso um reinício esquece o que estava pendente). Os erros ficam no `journalctl -u yo-api` com o código. Só `DeviceNotRegistered` remove um token. `InvalidCredentials` quer dizer que as credenciais APNs/FCM na EAS estão erradas, não que o telemóvel desapareceu, por isso regista-se como erro e o token fica.

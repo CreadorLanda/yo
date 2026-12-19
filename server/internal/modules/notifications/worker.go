@@ -63,6 +63,7 @@ func (w *Worker) Start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
 	go w.loop(ctx)
+	go w.receiptLoop(ctx)
 	log.Info().
 		Str("queue", pushQueueKey).
 		Bool("fcm", w.fcm != nil).
@@ -75,6 +76,29 @@ func (w *Worker) Start() {
 func (w *Worker) Stop() {
 	if w.cancel != nil {
 		w.cancel()
+	}
+}
+
+// receiptLoop collects Expo's delivery receipts, where APNs and FCM failures
+// show up, and drops the tokens of devices that are gone (#479).
+func (w *Worker) receiptLoop(ctx context.Context) {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			w.expo.CheckReceipts(ctx, now, func(user, token string) {
+				uid, err := uuid.Parse(user)
+				if err != nil {
+					return
+				}
+				if err := w.repo.DeleteByToken(ctx, uid, token); err != nil {
+					log.Warn().Err(err).Msg("prune invalid push token")
+				}
+			})
+		}
 	}
 }
 
@@ -143,11 +167,29 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 	var invalid []string
 
 	if w.expo != nil && len(expoToks) > 0 {
-		inv, err := w.expo.Deliver(ctx, job, expoToks)
+		// An encrypted message reaches the server with no text, and an iPhone
+		// has no background task to fill it in, so it would show the sender or
+		// nothing at all. iPhones get a generic line instead (#477); Android
+		// keeps the empty alert, because there the app writes the real one.
+		ios, err := w.repo.ListIOSTokens(ctx, uid)
 		if err != nil {
-			log.Warn().Err(err).Msg("expo push failed")
+			log.Warn().Err(err).Msg("list ios tokens")
 		}
-		invalid = append(invalid, inv...)
+		phone, rest := splitByPlatform(expoToks, ios)
+		if len(rest) > 0 {
+			inv, err := w.expo.Deliver(ctx, job, rest)
+			if err != nil {
+				log.Warn().Err(err).Msg("expo push failed")
+			}
+			invalid = append(invalid, inv...)
+		}
+		if len(phone) > 0 {
+			inv, err := w.expo.Deliver(ctx, withGenericBody(job), phone)
+			if err != nil {
+				log.Warn().Err(err).Msg("expo push (ios) failed")
+			}
+			invalid = append(invalid, inv...)
+		}
 	}
 
 	if w.fcm != nil && len(fcmToks) > 0 {
