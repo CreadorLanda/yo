@@ -108,6 +108,11 @@ export function patchChannel(id: string, patch: Record<string, unknown>) {
   return api.patch<ChannelDTO>(`/api/channels/${id}`, patch);
 }
 
+/** The channel without its posts, for the preview a shared link opens (#349). */
+export function previewChannel(id: string) {
+  return api.get<ChannelDTO>(`/api/channels/${encodeURIComponent(id)}/preview`);
+}
+
 export function followChannel(id: string) {
   return api.post<ChannelDTO>(`/api/channels/${id}/follow`);
 }

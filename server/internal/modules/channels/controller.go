@@ -56,6 +56,21 @@ func (c *Controller) GetOne(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, ch)
 }
 
+// GetPreview — GET /channels/:id/preview
+func (c *Controller) GetPreview(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	ch, err := c.svc.Preview(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, ch)
+}
+
 func (c *Controller) Patch(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {

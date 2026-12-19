@@ -760,6 +760,18 @@ export default {
     none_yet: 'No note',
     section: 'In your notes',
   },
+  channel_link: {
+    followers: '{{count}} followers',
+    follow: 'Follow',
+    open: 'Open channel',
+    request: 'Joining needs approval from the channel.',
+    invite: 'This channel is by invitation only.',
+    invalid: 'This channel is not available',
+    hint: 'The link may be wrong, or the channel is private.',
+    failed: 'Could not follow the channel. Try again.',
+    loading: 'Loading channel',
+    back: 'Back',
+  },
   group_invite: {
     row: 'Invite via link',
     title: 'Invite link',
