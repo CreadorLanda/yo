@@ -2,6 +2,7 @@ package groups
 
 import (
 	"context"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/mediakeep"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,6 +37,10 @@ func (r *Repository) Create(
 		RETURNING id
 	`, title, description, avatar, creator).Scan(&id)
 	if err != nil {
+		return uuid.Nil, err
+	}
+	// The photo stays as long as it is the group's, not for thirty days.
+	if err := mediakeep.Keep(ctx, tx, creator, avatar); err != nil {
 		return uuid.Nil, err
 	}
 
@@ -232,6 +237,11 @@ func (r *Repository) Patch(
 		permissionValue(permissions, func(p GroupPermissions) PermissionLevel { return p.Posting }),
 		permissions != nil, permissionUntil(permissions)); err != nil {
 		return err
+	}
+	if avatar != nil {
+		if err := mediakeep.Keep(ctx, tx, actor, *avatar); err != nil {
+			return err
+		}
 	}
 	return tx.Commit(ctx)
 }

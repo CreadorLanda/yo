@@ -2,6 +2,10 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { useSyncExternalStore } from 'react';
 
 import { api } from './api/client';
+import { AppState } from 'react-native';
+
+import { dropNetworkFailures } from './media-cache-policy';
+import { onRealtimeOpen } from './realtime-keeper';
 import { decryptMediaBytes, hasMediaKey, type MediaKey } from './crypto/media-crypto';
 
 /**
@@ -47,6 +51,25 @@ function setState(id: string, s: CacheState) {
   states = new Map(states).set(id, s);
   emit();
 }
+
+/**
+ * Forget the downloads that failed for want of a network, so whatever shows
+ * them asks again. Without this a photo that failed once stayed a generated
+ * face on every screen until the screen was reopened.
+ */
+export function retryNetworkFailures(): void {
+  const next = dropNetworkFailures(states);
+  if (!next) return;
+  states = next;
+  emit();
+}
+
+// The app coming back, and the realtime socket opening, are the signs that
+// the connection is back.
+AppState.addEventListener('change', (state) => {
+  if (state === 'active') retryNetworkFailures();
+});
+onRealtimeOpen(retryNetworkFailures);
 
 /** Where a decrypted blob lives once fetched. */
 function localFile(id: string, ext: string): File {

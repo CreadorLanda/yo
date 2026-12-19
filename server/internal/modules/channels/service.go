@@ -258,7 +258,7 @@ func (s *Service) Patch(ctx context.Context, id, user uuid.UUID, req PatchChanne
 		}
 		name = &n
 	}
-	if err := s.repo.Patch(ctx, id, name, handle, req.Description, req.Category,
+	if err := s.repo.Patch(ctx, id, user, name, handle, req.Description, req.Category,
 		req.AvatarURL, req.CoverURL, req.Visibility, req.WhoCanPost, req.JoinMode,
 		req.CommentsEnabled, req.AllowAnonComments, req.ReactionsEnabled); err != nil {
 		return Channel{}, err
