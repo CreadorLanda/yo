@@ -81,6 +81,24 @@ func (r *Repository) ListTokens(ctx context.Context, userID uuid.UUID) ([]string
 	return out, rows.Err()
 }
 
+// ListIOSTokens is the subset of a user's tokens that belong to iPhones.
+func (r *Repository) ListIOSTokens(ctx context.Context, userID uuid.UUID) (map[string]bool, error) {
+	rows, err := r.db.Query(ctx, `SELECT token FROM push_devices WHERE user_id = $1 AND platform = 'ios'`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		out[t] = true
+	}
+	return out, rows.Err()
+}
+
 func (r *Repository) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error) {
 	const q = `
 		SELECT user_id, messages, groups, calls, stories
