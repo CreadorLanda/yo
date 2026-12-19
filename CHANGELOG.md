@@ -47,7 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Partilhar o contacto de qualquer pessoa: na info da conversa, *Enviar contacto numa conversa* manda o cartão dela para outra conversa (cifrado), e *Partilhar link do perfil* manda o link para fora (WhatsApp, copiar, imagem...). Tocar num cartão de contacto abre o perfil da pessoa, com o botão *Mensagem* que abre a conversa com ela. Bots ficam de fora (#563)
 
 #### Stories
-- Cortar um vídeo na story: no compositor há *Cortar*, com duas pegas para escolher a parte a partilhar (entre 1 e 30 segundos), e o que se publica é um ficheiro mais curto, não o vídeo inteiro. Precisa de um build novo (módulo nativo) (#535)
+- Cortar um vídeo na story: no compositor há *Cortar*, com duas pegas para escolher a parte a partilhar (entre 1 segundo e 5 minutos), e o que se publica é um ficheiro mais curto, não o vídeo inteiro. Precisa de um build novo (módulo nativo) (#535)
+- Stories de vídeo até 5 minutos; um vídeo mais longo, sem parte escolhida, é cortado automaticamente em partes iguais e cada uma sai como a sua story, por ordem (#535)
 - Comentários dos stories: o criador pode bloquear ou reabrir os comentários depois de publicar (menu do story) e torná-los privados, ao publicar ou depois: só o criador os lê, e cada pessoa vê apenas a sua conversa e as respostas do criador (#601)
 - Ao ver um story com som que está silenciado, carregar no volume para cima liga o som, como noutras apps. Precisa de uma build nova da app (módulo nativo de volume); numa build antiga o botão de som continua a funcionar (#535)
 - Pincel de desfocar no desenho das stories: no *Desenhar*, o botão de desfocar faz o pincel desfocar a foto onde se pinta em vez de desenhar uma cor — para esconder uma cara, um nome ou um número. O desfoque é escrito na foto antes de a enviar, por isso o que fica por baixo nunca sai do telemóvel. Só em fotos (#559)

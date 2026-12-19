@@ -84,7 +84,8 @@ test('um reel so aceita um video da galeria', () => {
 
 test('a duracao da story e a do clip, dentro do que o servidor aceita', () => {
   expect(storyDurationSec('video', 7200)).toBe(8);
-  expect(storyDurationSec('video', 95_000)).toBe(30);
+  expect(storyDurationSec('video', 95_000)).toBe(95);
+  expect(storyDurationSec('video', 700_000)).toBe(300);
   expect(storyDurationSec('video', 200)).toBe(1);
   // Unknown length (a library video that did not report one).
   expect(storyDurationSec('video')).toBe(10);
