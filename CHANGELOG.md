@@ -269,6 +269,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - O botão redundante e sem ação para adicionar membros foi removido; administradores continuam a usar a opção funcional na secção de membros
 
 #### Mensagens
+- Mensagens de texto sem rede deixam de falhar ao fim de 20 s: continuam a tentar com intervalo de 2 s até 60 s e saem quando o socket volta a ligar; só um erro definitivo do servidor as marca como falhadas. O sticker mostra o relógio e, se falhar, fica com a opção de reenviar (#609)
 - Nomes pessoais por conversa ficam apenas no dispositivo; o outro participante vê só um aviso no chat, sem o nome escolhido (#199)
 - A pesquisa dentro da conversa permite filtrar por não lidas, favoritas, multimédia, documentos, links e áudio, além de combinar cada filtro com texto de pesquisa
 - Mensagens podem ser adicionadas/removidas das favoritas no menu de pressão longa; esta escolha é privada por utilizador e sincronizada entre dispositivos

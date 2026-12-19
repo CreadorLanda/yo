@@ -2361,7 +2361,7 @@ useEffect(() => {
         text: '',
         fromMe: true,
         timestamp: nowTime(),
-        status: 'sent',
+        status: 'sending',
         attachment: { kind: 'sticker', uri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE },
       },
     ]);
@@ -2383,8 +2383,12 @@ useEffect(() => {
       });
       await refreshChats();
     } catch {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      // Kept as a failed bubble with a retry, as every other send is. The
+      // retry reuses the id, so a send that did land is not written twice.
+      markSendFailed(tempId, () => {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        void sendSticker(sticker);
+      });
     }
   };
 

@@ -25,9 +25,8 @@ import {
   senderOfServerMessage,
   type PendingSend,
 } from '@/data/db/messages';
-import { hasExhaustedRetries, nextToSend } from '@/data/outbox-policy';
-
-export { hasExhaustedRetries, MAX_SEND_ATTEMPTS } from '@/data/outbox-policy';
+import { isDefinitiveFailure, nextToSend, retryDelayMs } from '@/data/outbox-policy';
+import { onRealtimeOpen } from '@/data/realtime-keeper';
 
 /**
  * The offline outbox for chat messages.
@@ -45,14 +44,12 @@ export { hasExhaustedRetries, MAX_SEND_ATTEMPTS } from '@/data/outbox-policy';
  * try again.
  */
 
-/** Delay before the next automatic retry after a failed attempt. */
-const RETRY_DELAY_MS = 4000;
-
 /** What a subscriber needs to reconcile one optimistic bubble — the id it
  * was rendered under, and either the confirmed message or the new status. */
 export type OutboxEvent =
   | { messageId: string; outcome: 'sent'; dto: MessageDTO }
-  | { messageId: string; outcome: 'retry' | 'gave_up' };
+  | { messageId: string; outcome: 'gave_up' }
+  | { messageId: string; outcome: 'retry'; attempts: number };
 
 const draining = new Set<string>();
 const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -135,12 +132,12 @@ export async function encryptForChat(chatId: string, text: string): Promise<stri
   return payload;
 }
 
-function scheduleRetry(chatId: string) {
+function scheduleRetry(chatId: string, attempts: number) {
   if (retryTimers.has(chatId)) return;
   const timer = setTimeout(() => {
     retryTimers.delete(chatId);
     void drainOutbox(chatId);
-  }, RETRY_DELAY_MS);
+  }, retryDelayMs(attempts));
   retryTimers.set(chatId, timer);
 }
 
@@ -187,11 +184,11 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
 
 async function recordFailure(next: PendingSend, err: unknown): Promise<OutboxEvent> {
   const attempts = await recordSendAttemptFailed(next.id, String(err));
-  if (hasExhaustedRetries(attempts)) {
+  if (isDefinitiveFailure(err)) {
     await markSendGivenUp(next.id);
     return { messageId: next.id, outcome: 'gave_up' };
   }
-  return { messageId: next.id, outcome: 'retry' };
+  return { messageId: next.id, outcome: 'retry', attempts };
 }
 
 /**
@@ -214,7 +211,7 @@ export async function drainOutbox(chatId: string): Promise<void> {
       const event = await attemptSend(next);
       emit(chatId, event);
       if (event.outcome === 'sent') continue;
-      if (event.outcome === 'retry') scheduleRetry(chatId);
+      if (event.outcome === 'retry') scheduleRetry(chatId, event.attempts);
       break;
     }
   } finally {
@@ -250,5 +247,12 @@ export function ensureOutboxRunning(): void {
   drainAll();
   AppState.addEventListener('change', (state) => {
     if (state === 'active') drainAll();
+  });
+  // The socket opening again is the app's own sign that the network is back,
+  // so waiting messages go out then instead of at the end of their backoff.
+  onRealtimeOpen(() => {
+    for (const timer of retryTimers.values()) clearTimeout(timer);
+    retryTimers.clear();
+    drainAll();
   });
 }
