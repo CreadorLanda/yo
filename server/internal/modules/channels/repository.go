@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/mediakeep"
 	"time"
 
 	"github.com/google/uuid"
@@ -66,6 +67,10 @@ func (r *Repository) Create(
 		string(vis), string(who), comments, anon, reacts, string(join),
 	).Scan(&id)
 	if err != nil {
+		return uuid.Nil, err
+	}
+	// Photo and cover stay as long as they are the channel's.
+	if err := mediakeep.Keep(ctx, tx, owner, avatar, cover); err != nil {
 		return uuid.Nil, err
 	}
 	if _, err := tx.Exec(ctx, `
@@ -180,7 +185,7 @@ func (r *Repository) Unfollow(ctx context.Context, channelID, userID uuid.UUID) 
 }
 
 func (r *Repository) Patch(
-	ctx context.Context, id uuid.UUID,
+	ctx context.Context, id, actor uuid.UUID,
 	name, handle, desc, cat, avatar, cover *string,
 	vis *Visibility, who *PostPermission, join *JoinMode,
 	comments, anon, reacts *bool,
@@ -201,7 +206,17 @@ func (r *Repository) Patch(
 			reactions_enabled = COALESCE($13, reactions_enabled)
 		WHERE id = $1
 	`, id, name, handle, desc, cat, avatar, cover, vis, who, join, comments, anon, reacts)
-	return err
+	if err != nil {
+		return err
+	}
+	for _, u := range []*string{avatar, cover} {
+		if u != nil {
+			if err := mediakeep.Keep(ctx, r.db, actor, *u); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (r *Repository) InsertPost(

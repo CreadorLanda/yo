@@ -44,9 +44,12 @@ export function Avatar({
   const isLocal = !!uri && /^(file|data|content):/.test(uri);
   const mediaId = uri && !isLocal ? mediaIdFromURL(uri) : null;
   const cached = useCacheState(mediaId ?? undefined);
+  // Asked again whenever the state goes back to idle, which is what a failed
+  // download does once the network is back (see retryNetworkFailures).
+  const idle = cached.status === 'idle';
   useEffect(() => {
     if (mediaId) void ensureLocal(mediaId, { mime: 'image/jpeg' });
-  }, [mediaId]);
+  }, [mediaId, idle]);
   const shown = mediaId ? (cached.status === 'ready' ? cached.uri : null) : uri || null;
 
   // Rounded to a few sizes rather than the exact pixel value: a list, a header
