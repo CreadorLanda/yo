@@ -73,6 +73,7 @@
     "react-native": "0.81.5",
     "react-native-gesture-handler": "~2.28.0",
     "react-native-keyboard-controller": "1.18.5",
+    "react-native-media-toolkit": "^2.4.4",
     "react-native-nitro-image": "^0.15.2",
     "react-native-nitro-modules": "^0.37.1",
     "react-native-pager-view": "6.9.1",
@@ -106,7 +107,8 @@
     "doctor": {
       "reactNativeDirectoryCheck": {
         "exclude": [
-          "react-native-nitro-image"
+          "react-native-nitro-image",
+          "react-native-media-toolkit"
         ]
       }
     },

@@ -157,6 +157,7 @@
       ],
       "./plugins/with-vision-camera-worklets-headers",
       "./plugins/with-no-boot-task-restore",
+      "./plugins/with-link-host",
       "./plugins/with-livekit-setup"
     ],
     "experiments": {

@@ -98,6 +98,14 @@ type HTTPConfig struct {
 	TrustedProxies []string
 	PlayStoreURL   string
 	AppStoreURL    string
+	// The two things that let a link on our domain open the app (#349).
+	// Empty leaves the matching file out.
+	//
+	// AndroidCertSHA256 is the SHA-256 fingerprint(s) of the key the Play
+	// build is signed with, comma separated. IOSAppID is "<team id>.<bundle id>".
+	AndroidPackage    string
+	AndroidCertSHA256 []string
+	IOSAppID          string
 }
 
 type PostgresConfig struct {
@@ -148,6 +156,10 @@ func Load() (Config, error) {
 			TrustedProxies: splitList(os.Getenv("TRUSTED_PROXIES")),
 			PlayStoreURL:   os.Getenv("PLAY_STORE_URL"),
 			AppStoreURL:    os.Getenv("APP_STORE_URL"),
+
+			AndroidPackage:    getenv("ANDROID_PACKAGE", "app.yo.messenger"),
+			AndroidCertSHA256: splitList(os.Getenv("ANDROID_CERT_SHA256")),
+			IOSAppID:          os.Getenv("IOS_APP_ID"),
 		},
 		Postgres: PostgresConfig{
 			URL: os.Getenv("POSTGRES_URL"),

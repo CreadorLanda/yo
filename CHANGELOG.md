@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Mensagens
 - Mensagens de voz de ouvir uma vez: ao gravar, com a gravação bloqueada, o botão do olho liga *Ouvir uma vez*. Quem recebe vê o cartão de ver uma vez, toca o áudio uma única vez e a mensagem fica fechada para sempre, também depois de reiniciar a app, e em grupos conta por pessoa. Passados 2 minutos da abertura o servidor deixa de dar o ficheiro a quem já o ouviu, e a cópia no telemóvel apaga-se ao fechar (#498)
 - O aviso de novo início de sessão passa a dizer que as mensagens novas só se leem num aparelho, o usado por último, e que no outro aparecem como cifradas até voltares a usá-lo. Vários aparelhos a receber ao mesmo tempo continua por fazer (#616)
+- Links da ZwoSocial (canal, bot, live, post e story, além de convites e perfis) abrem sempre o ecrã certo na app e nunca o navegador. Nos canais há *Copiar link* no menu. Fora da app, o servidor serve as páginas de «Abrir na app» e os ficheiros dos App Links do Android e Universal Links do iOS, e a app passa a responder a eles quando é compilada com o domínio dos links (#349)
 
 #### Notificações
 - Chamadas a tocar com a app fechada no Android: toque de chamada que repete, ecrã completo por cima do bloqueio com *Atender* e *Recusar*, e o push expira ao fim de 45 s (antes chegava como uma notificação normal, sem tocar, e podia chegar horas depois). Se a app estiver em segundo plano com a ligação aberta, também toca
@@ -46,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Partilhar o contacto de qualquer pessoa: na info da conversa, *Enviar contacto numa conversa* manda o cartão dela para outra conversa (cifrado), e *Partilhar link do perfil* manda o link para fora (WhatsApp, copiar, imagem...). Tocar num cartão de contacto abre o perfil da pessoa, com o botão *Mensagem* que abre a conversa com ela. Bots ficam de fora (#563)
 
 #### Stories
+- Cortar um vídeo na story: no compositor há *Cortar*, com duas pegas para escolher a parte a partilhar (entre 1 e 30 segundos), e o que se publica é um ficheiro mais curto, não o vídeo inteiro. Precisa de um build novo (módulo nativo) (#535)
 - Comentários dos stories: o criador pode bloquear ou reabrir os comentários depois de publicar (menu do story) e torná-los privados, ao publicar ou depois: só o criador os lê, e cada pessoa vê apenas a sua conversa e as respostas do criador (#601)
 - Ao ver um story com som que está silenciado, carregar no volume para cima liga o som, como noutras apps. Precisa de uma build nova da app (módulo nativo de volume); numa build antiga o botão de som continua a funcionar (#535)
 - Pincel de desfocar no desenho das stories: no *Desenhar*, o botão de desfocar faz o pincel desfocar a foto onde se pinta em vez de desenhar uma cor — para esconder uma cara, um nome ou um número. O desfoque é escrito na foto antes de a enviar, por isso o que fica por baixo nunca sai do telemóvel. Só em fotos (#559)
