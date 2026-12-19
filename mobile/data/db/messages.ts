@@ -1,5 +1,6 @@
 import type { MessageDTO } from '@/data/api/messages';
 import { withoutExpired } from '@/data/message-sync';
+import { parsePayload, type MediaJob } from '@/data/outbox-media';
 
 import { getDB } from './index';
 
@@ -263,6 +264,9 @@ export async function trimCachedChat(chatId: string): Promise<void> {
 // unit tested without a database.
 
 export type PendingSend = {
+  messageType: string;
+  /** Set for a photo, video, voice note or document; text sends have none. */
+  job: MediaJob | null;
   /** The optimistic local id — also messages.id until the send succeeds. */
   id: string;
   chatId: string;
@@ -282,6 +286,9 @@ export async function insertPendingMessage(input: {
   text: string;
   replyToId: string | null;
   createdAt: string;
+  /** 'text' unless a media job rides along. */
+  messageType?: string;
+  job?: MediaJob;
 }): Promise<void> {
   const db = await getDB();
   await db.transaction(async (tx) => {
@@ -289,13 +296,13 @@ export async function insertPendingMessage(input: {
       `INSERT INTO messages
          (id, server_id, chat_id, sender_id, body, message_type, reply_to_id,
           created_at, status, pending)
-       VALUES (?, NULL, ?, ?, ?, 'text', ?, ?, 'sending', 1)`,
-      [input.id, input.chatId, input.senderId, input.text, input.replyToId, input.createdAt],
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 'sending', 1)`,
+      [input.id, input.chatId, input.senderId, input.text, input.messageType ?? 'text', input.replyToId, input.createdAt],
     );
     await tx.execute(
       `INSERT INTO outbox (kind, chat_id, message_id, payload, attempts, created_at)
        VALUES ('send_message', ?, ?, ?, 0, ?)`,
-      [input.chatId, input.id, JSON.stringify({ text: input.text }), input.createdAt],
+      [input.chatId, input.id, JSON.stringify({ text: input.text, job: input.job }), input.createdAt],
     );
   });
 }
@@ -309,6 +316,8 @@ type OutboxRow = {
   reply_to_id: string | null;
   created_at: string;
   status: string;
+  message_type: string;
+  payload: string;
 };
 
 function toPendingSend(r: OutboxRow): PendingSend {
@@ -321,6 +330,8 @@ function toPendingSend(r: OutboxRow): PendingSend {
     createdAt: r.created_at,
     attempts: r.attempts,
     status: r.status === 'failed' ? 'failed' : 'sending',
+    messageType: r.message_type,
+    job: parsePayload(r.payload).job ?? null,
   };
 }
 
@@ -332,7 +343,8 @@ export async function listPendingSends(chatId: string): Promise<PendingSend[]> {
   const db = await getDB();
   const res = await db.execute(
     `SELECT o.id as outbox_id, o.message_id, o.chat_id, o.attempts,
-            m.sender_id, m.body, m.reply_to_id, m.created_at, m.status
+            m.sender_id, m.body, m.reply_to_id, m.created_at, m.status,
+            m.message_type, o.payload
        FROM outbox o
        JOIN messages m ON m.id = o.message_id
       WHERE o.kind = 'send_message' AND o.chat_id = ?
@@ -370,7 +382,27 @@ export async function senderOfServerMessage(serverId: number): Promise<string | 
   }
 }
 
-export async function markSendSucceeded(tempId: string, dto: MessageDTO): Promise<void> {
+/** Remember the encrypted upload of a queued media send, so a retry skips it. */
+export async function saveUploadedMedia(
+  tempId: string,
+  uploaded: NonNullable<MediaJob['uploaded']>,
+): Promise<void> {
+  const db = await getDB();
+  const res = await db.execute(
+    `SELECT payload FROM outbox WHERE kind = 'send_message' AND message_id = ?`,
+    [tempId],
+  );
+  const raw = ((res.rows ?? []) as unknown as { payload: string }[])[0]?.payload;
+  const payload = parsePayload(raw);
+  if (!payload.job) return;
+  payload.job.uploaded = uploaded;
+  await db.execute(
+    `UPDATE outbox SET payload = ? WHERE kind = 'send_message' AND message_id = ?`,
+    [JSON.stringify(payload), tempId],
+  );
+}
+
+export async function markSendSucceeded(tempId: string, dto: MessageDTO, body?: string): Promise<void> {
   const db = await getDB();
   await db.transaction(async (tx) => {
     // The server's echo can be cached before this runs. Moving the local row
@@ -382,9 +414,10 @@ export async function markSendSucceeded(tempId: string, dto: MessageDTO): Promis
     );
     await tx.execute(
       `UPDATE messages SET
-         id = ?, server_id = ?, status = ?, pending = 0, created_at = ?
+         id = ?, server_id = ?, status = ?, pending = 0, created_at = ?,
+         body = COALESCE(?, body)
        WHERE id = ?`,
-      [String(dto.id), dto.id, statusOf(dto), dto.created_at, tempId],
+      [String(dto.id), dto.id, statusOf(dto), dto.created_at, body ?? null, tempId],
     );
     await tx.execute(
       `DELETE FROM outbox WHERE kind = 'send_message' AND message_id = ?`,

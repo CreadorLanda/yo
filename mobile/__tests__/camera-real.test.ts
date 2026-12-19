@@ -16,6 +16,7 @@ const storyComposer = await Bun.file('components/camera/story-composer.tsx').tex
 const modes = await Bun.file('data/camera-modes.ts').text();
 const camera = await Bun.file('components/media/filtered-camera.tsx').text();
 const chat = await Bun.file('app/chat/[id].tsx').text();
+const outbox = await Bun.file('data/outbox.ts').text();
 const storyStore = await Bun.file('data/story-store.ts').text();
 const storyRequest = await Bun.file('data/story-request.ts').text();
 
@@ -284,9 +285,11 @@ test('a captura do chat preserva o caminho de media cifrada', () => {
   const start = chat.indexOf('const addAsset = async (');
   const end = chat.indexOf('\n  };', start) + 5;
   const send = chat.slice(start, end);
-  expect(send).toContain('uploadEncryptedMedia');
-  expect(send).toContain('await encryptBody(body)');
-  expect(send).toContain('mediaIds: [uploaded.id]');
+  // The chat only queues it; the outbox encrypts, uploads and sends it.
+  expect(send).toContain('queueMediaMessage');
+  expect(outbox).toContain('uploadEncryptedMedia');
+  expect(outbox).toContain('await encryptForChat(next.chatId, storedBody)');
+  expect(outbox).toContain('mediaIds: [uploaded.id]');
 });
 
 test('o filtro do visor e selecionavel e nao e oferecido para video', () => {
