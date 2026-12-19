@@ -10,6 +10,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
 type Repository struct {
@@ -326,11 +328,8 @@ func (r *Repository) SharedChatIDs(
 		return shared, nil
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT DISTINCT theirs.user_id
-		FROM chat_participants mine
-		JOIN chat_participants theirs ON theirs.chat_id = mine.chat_id
-		WHERE mine.user_id = $1 AND theirs.user_id = ANY($2)
-	`, viewerID, candidates)
+		SELECT u.id FROM users u
+		WHERE u.id = ANY($2) AND `+contacts.SharesActiveChat("u.id", "$1"), viewerID, candidates)
 	if err != nil {
 		return nil, err
 	}
