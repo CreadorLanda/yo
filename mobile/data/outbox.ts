@@ -1,6 +1,9 @@
 import { AppState } from 'react-native';
 
 import { sendMessage as apiSendMessage, type MessageDTO } from '@/data/api/messages';
+import { encodeMediaContent, uploadEncryptedMedia } from '@/data/api/media';
+import { bodyCaption, type MediaJob } from '@/data/outbox-media';
+import { forgetOutboxFile, keepForOutbox } from '@/data/outbox-files';
 import { getGroup } from '@/data/api/groups';
 import { deliverToBots } from '@/data/bot-delivery';
 import { textOfBody } from '@/data/link-preview';
@@ -21,6 +24,7 @@ import {
   markSendGivenUp,
   markSendSucceeded,
   recordSendAttemptFailed,
+  saveUploadedMedia,
   resetFailedSend,
   senderOfServerMessage,
   type PendingSend,
@@ -47,7 +51,7 @@ import { onRealtimeOpen } from '@/data/realtime-keeper';
 /** What a subscriber needs to reconcile one optimistic bubble — the id it
  * was rendered under, and either the confirmed message or the new status. */
 export type OutboxEvent =
-  | { messageId: string; outcome: 'sent'; dto: MessageDTO }
+  | { messageId: string; outcome: 'sent'; dto: MessageDTO; uploaded?: MediaJob['uploaded'] }
   | { messageId: string; outcome: 'gave_up' }
   | { messageId: string; outcome: 'retry'; attempts: number };
 
@@ -106,6 +110,34 @@ export function queueTextMessage(input: {
   });
 }
 
+/**
+ * Queue a photo, video, voice note or document. Like a text it is written to
+ * disk first and sent on the outbox's own schedule, so it still goes out when
+ * the person leaves the chat or closes the app. The file is copied into the
+ * app's storage here, before anything else can happen to the original.
+ */
+export function queueMediaMessage(input: {
+  id: string;
+  chatId: string;
+  senderId: string;
+  job: MediaJob;
+  replyToId?: number;
+}): void {
+  const job: MediaJob = { ...input.job, uri: keepForOutbox(input.job.uri, input.id) };
+  void insertPendingMessage({
+    id: input.id,
+    chatId: input.chatId,
+    senderId: input.senderId,
+    text: job.caption,
+    messageType: job.kind,
+    job,
+    replyToId: input.replyToId != null ? String(input.replyToId) : null,
+    createdAt: new Date().toISOString(),
+  }).then(() => {
+    void drainOutbox(input.chatId);
+  });
+}
+
 /** Resolve a chat's identity from the in-memory chat list — no fetch, so a
  * cold drain while offline fails fast instead of stalling on a request that
  * cannot succeed anyway. */
@@ -145,13 +177,43 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
   let retriedEpoch = false;
   for (;;) {
     try {
-      const payload = await encryptForChat(next.chatId, next.text);
       const replyTo = next.replyToId != null ? Number(next.replyToId) : undefined;
-      const dto = await apiSendMessage(next.chatId, payload, 'text', replyTo, undefined, {
-        clientMsgId: next.id,
-      });
-      await markSendSucceeded(next.id, dto);
-      if (getCachedChat(next.chatId)?.type === 'group') {
+      let dto: MessageDTO;
+      let uploaded: MediaJob['uploaded'];
+      let storedBody: string | undefined;
+      const job = next.job;
+      if (job) {
+        // Upload once. The key is made with the upload, so keep both: a
+        // retry that uploaded again would need a new key and orphan the file.
+        uploaded = job.uploaded;
+        if (!uploaded) {
+          const up = await uploadEncryptedMedia({
+            uri: job.uri,
+            name: job.name,
+            mimeType: job.mimeType,
+            width: job.width,
+            height: job.height,
+            durationMs: job.durationMs,
+          });
+          uploaded = { id: up.object.id, url: up.object.url, sizeBytes: up.object.size_bytes, key: up.key };
+          await saveUploadedMedia(next.id, uploaded);
+        }
+        // The key travels inside the body, which is then encrypted for the chat.
+        storedBody = encodeMediaContent(uploaded.url, bodyCaption(job), uploaded.key);
+        const payload = await encryptForChat(next.chatId, storedBody);
+        dto = await apiSendMessage(next.chatId, payload, job.kind, replyTo, job.viewLimit, {
+          mediaIds: [uploaded.id],
+          clientMsgId: next.id,
+        });
+      } else {
+        const payload = await encryptForChat(next.chatId, next.text);
+        dto = await apiSendMessage(next.chatId, payload, 'text', replyTo, undefined, {
+          clientMsgId: next.id,
+        });
+      }
+      await markSendSucceeded(next.id, dto, storedBody);
+      if (job) forgetOutboxFile(job.uri);
+      if (!job && getCachedChat(next.chatId)?.type === 'group') {
         // Bots in privacy mode only see what is addressed to them (#322).
         // After the send, and not awaited: a bot must never hold up or fail
         // the person's message.
@@ -167,7 +229,7 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
           });
         })();
       }
-      return { messageId: next.id, outcome: 'sent', dto };
+      return { messageId: next.id, outcome: 'sent', dto, uploaded };
     } catch (err) {
       const staleEpoch = getCachedChat(next.chatId)?.type === 'group' &&
         err instanceof ApiError &&
