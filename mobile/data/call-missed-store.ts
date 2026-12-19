@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 
 import { callHistory, type CallLogEntry } from './api/calls';
 import { missedIncomingIds, unreadMissedCallCount } from './missed-call-state';
+import { missedCallsByCaller } from './person-counts';
 
 const KEY = 'calls.acknowledged-missed.v1';
 // The history endpoint returns 50 rows; keeping its complete visible window
@@ -12,6 +13,8 @@ const MAX_ACKNOWLEDGED = 50;
 let userId: string | null = null;
 let acknowledged = new Set<string>();
 let unread = 0;
+// Missed calls not yet seen, by who called (#503).
+let unreadByCaller: Record<string, number> = {};
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
 
@@ -30,6 +33,7 @@ async function loadAcknowledged(nextUserId: string): Promise<void> {
     userId = nextUserId;
     acknowledged = new Set();
     unread = 0;
+    unreadByCaller = {};
     emit();
   }
   if (loading) await loading;
@@ -53,6 +57,7 @@ async function loadAcknowledged(nextUserId: string): Promise<void> {
 function applyHistory(nextUserId: string, calls: CallLogEntry[]) {
   if (userId !== nextUserId) return;
   unread = unreadMissedCallCount(calls, acknowledged);
+  unreadByCaller = missedCallsByCaller(calls, acknowledged);
   emit();
 }
 
@@ -86,4 +91,9 @@ export async function acknowledgeMissedCalls(
 
 export function useUnreadMissedCalls(): number {
   return useSyncExternalStore(subscribe, () => unread, () => unread);
+}
+
+/** Missed calls not yet seen, by who called: the calls part of a person's count (#503). */
+export function useUnreadMissedByCaller(): Record<string, number> {
+  return useSyncExternalStore(subscribe, () => unreadByCaller, () => unreadByCaller);
 }

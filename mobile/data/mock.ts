@@ -37,6 +37,8 @@ export type ChatPreview = {
   isPending?: boolean;
   /** Saved-messages chat owned by the current user. */
   isSelf?: boolean;
+  /** What is waiting from this person: messages, stories and missed calls, kept apart (#503). */
+  counts?: import('@/data/person-counts').PersonCounts;
 };
 
 export const CHATS: ChatPreview[] = [

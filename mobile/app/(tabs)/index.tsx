@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/ui/empty-state';
 import { TabScene } from '@/components/ui/tab-scene';
 import { Avatar } from '@/components/ui/avatar';
+import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
@@ -31,6 +32,10 @@ import { answerKeyRequest } from '@/data/crypto';
 import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
+import { useUnreadMissedByCaller } from '@/data/call-missed-store';
+import { canPeek } from '@/data/chat-peek';
+import { countParts, personCountsByChat, unseenStoriesByAuthor } from '@/data/person-counts';
+import { useStories } from '@/data/story-store';
 import { ackIncomingEvent } from '@/data/delivery-ack';
 import {
   applyPresence,
@@ -102,6 +107,11 @@ export default function ChatsScreen() {
   const [deleteTarget, setDeleteTarget] = useState<CustomFilter | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [manageTarget, setManageTarget] = useState<ChatPreview | null>(null);
+  const [peekTarget, setPeekTarget] = useState<PeekTarget | null>(null);
+  // What waits for you from each person: stories and missed calls join the
+  // messages in one count per chat (#503).
+  const feedStories = useStories();
+  const missedByCaller = useUnreadMissedByCaller();
   // Account-PIN reminders on day 3 / day 14 (#585 §1): shown at most once
   // per stage per account on this device, never when a PIN is set.
   const [pinReminder, setPinReminder] = useState<PinReminderStage | null>(null);
@@ -343,6 +353,17 @@ export default function ChatsScreen() {
   // Map API chats to the local ChatPreview type.
   const chats = useMemo(() => {
     if (!apiLoaded) return [] as ChatPreview[];
+    const counts = personCountsByChat(
+      apiChats.map((c) => ({
+        id: c.id,
+        peerUserId: c.peer_user_id,
+        unreadCount: c.unread_count,
+        isGroup: c.type === 'group',
+        isSelf: !!c.is_self,
+      })),
+      unseenStoriesByAuthor(feedStories),
+      missedByCaller,
+    );
     const combined: ChatPreview[] = apiChats.map((c) => ({
       id: c.id,
       name: (c.type === 'direct' && !c.is_self && getChatPrefs(c.id).nickname) ||
@@ -365,6 +386,7 @@ export default function ChatsScreen() {
       pinned: !!c.pinned_at,
       muted: !!c.muted_until,
       hasMention: mentionChatIds.has(c.id),
+      counts: counts[c.id],
     }));
 
     // Locked chats leave the list entirely rather than showing a dimmed
@@ -380,15 +402,27 @@ export default function ChatsScreen() {
     const custom = customFilters.find((f) => f.id === activeFilter);
     if (custom) return visible.filter((c) => custom.chatIds.includes(c.id));
     return visible;
-  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds]);
+  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds, feedStories, missedByCaller]);
 
   // Long-press management. Every action hits the API through the store,
   // so the state survives leaving the screen.
   const runManage = useCallback(
-    async (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete') => {
+    async (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete' | 'peek') => {
       setManageTarget(null);
       try {
         switch (action) {
+          case 'peek':
+            // Only for a chat the list itself shows; a locked one has no peek (#500).
+            if (canPeek({ locked: lockedIds.has(chat.id), revealed: revealed.has(chat.id) })) {
+              setPeekTarget({
+                id: chat.id,
+                name: chat.name,
+                peerUserId: chat.peerUserId,
+                isGroup: !!chat.isGroup,
+                counts: chat.counts,
+              });
+            }
+            break;
           case 'pin':
             await setChatSettings(chat.id, { pinned: !chat.pinned });
             break;
@@ -418,7 +452,7 @@ export default function ChatsScreen() {
         appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       }
     },
-    [],
+    [lockedIds, revealed],
   );
 
   const handleSaveFilter = (name: string, chatIds: string[]) => {
@@ -644,6 +678,14 @@ export default function ChatsScreen() {
         onClose={() => setManageTarget(null)}
         onAction={runManage}
       />
+      <ChatPeekSheet
+        target={peekTarget}
+        onClose={() => setPeekTarget(null)}
+        onOpen={(id) => {
+          setPeekTarget(null);
+          router.push(`/chat/${id}`);
+        }}
+      />
       <ChannelInvitesSheet
         visible={invitesOpen}
         onClose={() => setInvitesOpen(false)}
@@ -669,18 +711,19 @@ function ManageChatSheet({
 }: {
   chat: ChatPreview | null;
   onClose: () => void;
-  onAction: (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete') => void;
+  onAction: (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete' | 'peek') => void;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   if (!chat) return null;
 
   const items: {
-    key: 'pin' | 'mute' | 'archive' | 'delete';
+    key: 'pin' | 'mute' | 'archive' | 'delete' | 'peek';
     icon: keyof typeof Ionicons.glyphMap;
     label: string;
     danger?: boolean;
   }[] = [
+    { key: 'peek', icon: 'eye-outline', label: t('chats.peek') },
     {
       key: 'pin',
       icon: chat.pinned ? 'pin' : 'pin-outline',
@@ -1031,6 +1074,8 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
   // The theme creator has always offered this knob; the list never read it.
   const avatar = layout.listAvatarSize || Sizes.listAvatar;
   const unread = chat.unreadCount > 0;
+  // One count per person: messages, unseen stories and missed calls together (#503).
+  const waiting = chat.counts?.total ?? chat.unreadCount;
   return (
     <Pressable
       onPress={() => router.push(`/chat/${chat.id}`)}
@@ -1115,11 +1160,14 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
                 <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>@</Text>
               </View>
             ) : null}
-            {unread ? (
-              <View style={[styles.unreadBadge, { backgroundColor: colors.primary }]}>
-                <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>
-                  {chat.unreadCount}
-                </Text>
+            {waiting > 0 ? (
+              <View
+                style={[styles.unreadBadge, { backgroundColor: colors.primary }]}
+                accessibilityLabel={countParts(chat.counts ?? { messages: chat.unreadCount, stories: 0, calls: 0, total: waiting })
+                  .map((p) => t(p.key, { n: p.n }))
+                  .join(', ')}
+              >
+                <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>{waiting}</Text>
               </View>
             ) : null}
           </View>
