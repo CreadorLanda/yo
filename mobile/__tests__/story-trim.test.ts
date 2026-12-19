@@ -71,18 +71,19 @@ test('um vídeo que cabe numa story fica numa parte só', () => {
   expect(autoCuts(MAX_TRIM_MS)).toEqual([{ startMs: 0, endMs: MAX_TRIM_MS }]);
 });
 
-test('um vídeo mais longo corta-se em partes iguais, seguidas e sem sobras', () => {
-  const parts = autoCuts(650_000);
-  expect(parts.length).toBe(3);
-  expect(parts[0].startMs).toBe(0);
-  expect(parts[parts.length - 1].endMs).toBe(650_000);
-  for (let i = 0; i < parts.length; i++) {
-    expect(parts[i].endMs - parts[i].startMs).toBeLessThanOrEqual(MAX_TRIM_MS);
-    expect(parts[i].endMs - parts[i].startMs).toBeGreaterThanOrEqual(MIN_TRIM_MS);
-    if (i > 0) expect(parts[i].startMs).toBe(parts[i - 1].endMs);
-  }
-  // Um segundo a mais do que o limite não deixa um bocado de um segundo.
-  const edge = autoCuts(MAX_TRIM_MS + 1000);
-  expect(edge.length).toBe(2);
-  expect(edge[1].endMs - edge[1].startMs).toBeGreaterThan(100_000);
+test('um vídeo mais longo corta-se em partes de 5 min e o resto no fim', () => {
+  expect(autoCuts(600_000)).toEqual([
+    { startMs: 0, endMs: 300_000 },
+    { startMs: 300_000, endMs: 600_000 },
+  ]);
+  expect(autoCuts(660_000)).toEqual([
+    { startMs: 0, endMs: 300_000 },
+    { startMs: 300_000, endMs: 600_000 },
+    { startMs: 600_000, endMs: 660_000 },
+  ]);
+});
+
+test('uma sobra de menos de um segundo não vira story', () => {
+  expect(autoCuts(MAX_TRIM_MS + 500)).toEqual([{ startMs: 0, endMs: MAX_TRIM_MS }]);
+  expect(autoCuts(MAX_TRIM_MS + 1000)).toHaveLength(2);
 });

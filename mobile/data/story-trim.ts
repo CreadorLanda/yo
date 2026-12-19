@@ -3,7 +3,7 @@
  *
  * A story plays for at most five minutes. The person picks the stretch and
  * the file that is uploaded is that stretch; a longer clip with no stretch
- * chosen is cut into equal parts, one story each (`autoCuts`).
+ * chosen is cut into five-minute parts, one story each (`autoCuts`).
  *
  * Pure, so the rules (never shorter than a second, never longer than the
  * story, the handles never crossing) are tested without a device.
@@ -54,17 +54,18 @@ export function needsTrim(totalMs: number): boolean {
 }
 
 /**
- * The consecutive parts a clip longer than a story is cut into: as few as
- * will do, all the same length, so there is never a stub of a second at the
- * end. A clip that fits is one part.
+ * The consecutive parts a clip longer than a story is cut into: full
+ * five-minute parts, then what is left (10 min is 5 + 5, 11 min is 5 + 5 + 1).
+ * A leftover under a second is too short to be a story and is dropped. A clip
+ * that fits is one part.
  */
 export function autoCuts(totalMs: number): TrimRange[] {
   const total = Math.max(0, Math.round(totalMs));
   if (total <= MAX_TRIM_MS) return [{ startMs: 0, endMs: total }];
-  const n = Math.ceil(total / MAX_TRIM_MS);
   const out: TrimRange[] = [];
-  for (let i = 0; i < n; i++) {
-    out.push({ startMs: Math.round((total * i) / n), endMs: Math.round((total * (i + 1)) / n) });
+  for (let start = 0; start < total; start += MAX_TRIM_MS) {
+    const end = Math.min(total, start + MAX_TRIM_MS);
+    if (end - start >= MIN_TRIM_MS) out.push({ startMs: start, endMs: end });
   }
   return out;
 }

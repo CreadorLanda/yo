@@ -487,7 +487,7 @@ export function StoryComposer({
       publishLock.current = false;
       return;
     }
-    // A video longer than a story, with no stretch chosen, is cut into equal
+    // A video longer than a story, with no stretch chosen, is cut into five-minute
     // parts and each goes out as its own story, in order (#535). All the
     // parts are cut before any is sent, so a failure leaves nothing half done.
     const whole = item?.kind === 'video' && !trimmed ? (item.durationMs ?? 0) : 0;
