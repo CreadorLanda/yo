@@ -213,6 +213,11 @@ export type MessageOrigin = {
   sourceMessageId?: number;
   /** Plaintext attachment ids needed for server-side access grants. */
   mediaIds?: string[];
+  /**
+   * The local id of the bubble. Sent again on a retry, it makes the server
+   * return the message it already stored instead of writing a second one.
+   */
+  clientMsgId?: string;
 };
 
 export function sendMessage(
@@ -234,6 +239,7 @@ export function sendMessage(
     source_chat_id: origin?.sourceChatId,
     source_message_id: origin?.sourceMessageId,
     media_ids: origin?.mediaIds,
+    client_msg_id: origin?.clientMsgId,
   });
 }
 

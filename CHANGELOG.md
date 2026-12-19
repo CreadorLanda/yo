@@ -269,6 +269,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - O botão redundante e sem ação para adicionar membros foi removido; administradores continuam a usar a opção funcional na secção de membros
 
 #### Mensagens
+- Mensagens de texto sem rede deixam de falhar ao fim de 20 s: continuam a tentar com intervalo de 2 s até 60 s e saem quando o socket volta a ligar; só um erro definitivo do servidor as marca como falhadas. O sticker mostra o relógio e, se falhar, fica com a opção de reenviar (#609)
+- Fotos, vídeos, mensagens de voz e documentos entram na mesma fila: o ficheiro fica guardado na app, sobe uma só vez e sai sozinho quando há rede, mesmo depois de sair da conversa ou fechar a app (#609)
 - Nomes pessoais por conversa ficam apenas no dispositivo; o outro participante vê só um aviso no chat, sem o nome escolhido (#199)
 - A pesquisa dentro da conversa permite filtrar por não lidas, favoritas, multimédia, documentos, links e áudio, além de combinar cada filtro com texto de pesquisa
 - Mensagens podem ser adicionadas/removidas das favoritas no menu de pressão longa; esta escolha é privada por utilizador e sincronizada entre dispositivos
@@ -285,6 +287,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### 🐛 Fixed (Corrigido)
 
 #### Mensagens
+- Reenviar uma mensagem depois de uma resposta perdida já não a duplica: cada envio leva o id do aparelho e o servidor devolve a mensagem que já guardou (#610)
 - Com a conversa aberta e a app em segundo plano, as mensagens já não ficam lidas sem ninguém as ver e a notificação volta a aparecer; ao regressar, a conversa marca como lida a mais recente (#612)
 
 #### Segurança

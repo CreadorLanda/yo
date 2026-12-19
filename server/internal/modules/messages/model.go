@@ -266,6 +266,10 @@ type SendMessageRequest struct {
 	SourcePostID    *string    `json:"source_post_id,omitempty"`
 	SourceChatID    *uuid.UUID `json:"source_chat_id,omitempty"`
 	SourceMessageID *int64     `json:"source_message_id,omitempty"`
+	// ClientMsgID is the id the device gave this message before the server
+	// did. Sending the same one again returns the stored message instead of
+	// writing a second, so a retry after a lost response cannot duplicate.
+	ClientMsgID string `json:"client_msg_id,omitempty"`
 }
 
 type EditMessageRequest struct {

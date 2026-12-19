@@ -116,7 +116,6 @@ import { chatCommands, invalidateChatBots } from '@/data/bot-store';
 import {
   encodeMediaContent,
   mediaFileURL,
-  uploadEncryptedMedia,
 } from '@/data/api/media';
 import {
   acceptChat,
@@ -182,7 +181,8 @@ import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
-import { queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
+import { queueMediaMessage, queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
+import type { MediaJob } from '@/data/outbox-media';
 import {
   decryptFromPeer,
   E2EEUnavailable,
@@ -212,7 +212,7 @@ import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { setOpenChat } from '@/data/notification-builder';
 import { createReadGate } from '@/data/read-gate';
-import { describeE2EEBlocked, reportE2EEBlocked } from '@/data/e2ee-blocked';
+import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
 import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-prefs';
 import { canOpenChat } from '@/data/chat-lock-policy';
@@ -277,18 +277,6 @@ function needsDecrypt(content?: string | null): boolean {
   return !!content && (content.startsWith('soc1.') || isGroupEnvelope(content));
 }
 
-function describeError(err: unknown): string {
-  // Checked first: a refusal to encrypt is the one failure here that the
-  // reader can act on, and it would otherwise surface as a bare error name.
-  const blocked = describeE2EEBlocked(err);
-  if (blocked) return blocked;
-  // Neutral, like the banner: it names no one and gives no reason.
-  if (err instanceof ApiError && err.code === 'no_contact_period') return t('report.paused_body');
-  if (err instanceof ApiError) return `${err.code}${err.message ? ` — ${err.message}` : ''}`;
-  if (err instanceof Error) return err.message;
-  return t('chats.action_failed_body');
-}
-
 function formatDuration(totalSec: number): string {
   const safe = Math.max(0, Math.floor(totalSec));
   const m = Math.floor(safe / 60);
@@ -351,6 +339,30 @@ const readGate = createReadGate(
     postReceipts(chatId, [messageId], 'read').catch(() => {});
   },
 );
+
+/** The bubble fields a queued media send shows while it waits. */
+function jobBubble(job: MediaJob): Partial<Message> {
+  if (job.kind === 'document') {
+    return {
+      attachment: {
+        kind: 'document',
+        name: job.name ?? '',
+        ext: job.doc?.ext ?? '',
+        sizeLabel: job.doc?.sizeLabel ?? '',
+      },
+    };
+  }
+  return {
+    media: {
+      type: job.kind,
+      uri: job.uploaded ? mediaFileURL(job.uploaded.url) : job.uri,
+      durationSec: job.durationMs ? Math.round(job.durationMs / 1000) : undefined,
+      ...(job.uploaded
+        ? { key: job.uploaded.key, mime: job.mimeType, sizeBytes: job.uploaded.sizeBytes }
+        : {}),
+    },
+  };
+}
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams<{ id: string; game?: string }>();
@@ -674,6 +686,7 @@ useEffect(() => {
             text: body.text,
             ...(body.preview ? { linkPreview: body.preview } : {}),
             ...(body.story ? { storyReply: body.story } : {}),
+            ...(p.job ? jobBubble(p.job) : {}),
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
@@ -737,6 +750,19 @@ useEffect(() => {
         // bubble that has been sitting on screen since submit.
         if (existing?.text) mapped.text = existing.text;
         if (existing?.replyTo) mapped.replyTo = existing.replyTo;
+        // Same for a photo, voice note or document: what the bubble shows is
+        // already on it, and the file now lives on the server.
+        if (existing?.attachment) mapped.attachment = existing.attachment;
+        if (existing?.media) {
+          mapped.media = event.uploaded
+            ? {
+                ...existing.media,
+                uri: mediaFileURL(event.uploaded.url),
+                key: event.uploaded.key,
+                sizeBytes: event.uploaded.sizeBytes,
+              }
+            : existing.media;
+        }
         if (prev.some((m) => m.id === mapped.id)) {
           return prev.filter((m) => m.id !== event.messageId);
         }
@@ -1740,35 +1766,21 @@ useEffect(() => {
             ? { id: replyTarget.id, text: replySnippet(replyTarget), fromMe: replyTarget.fromMe, senderName: replyTarget.senderName, icon: replyIcon(replyTarget) }
             : undefined,
         });
-        const chatId = id;
-        const sendVoice = async () => {
-          try {
-            const { object: uploaded, key: voiceKey } = await uploadEncryptedMedia({
+        if (id && meId) {
+          queueMediaMessage({
+            id: tempId,
+            chatId: id,
+            senderId: meId,
+            job: {
+              kind: 'audio',
               uri,
-              name: `voice-${Date.now()}.m4a`,
               mimeType: 'audio/mp4',
+              name: `voice-${Date.now()}.m4a`,
               durationMs: duration * 1000,
-            });
-            const body = encodeMediaContent(uploaded.url, '', voiceKey);
-            const dto = await apiSendMessage(chatId, await encryptBody(body), 'audio', undefined, undefined, {
-              mediaIds: [uploaded.id],
-            });
-            const mapped = mapApiMessage(dto, meId);
-            setMessages((prev) => {
-              if (prev.some((m) => m.id === mapped.id)) {
-                return prev.filter((m) => m.id !== tempId);
-              }
-              return prev.map((m) => (m.id === tempId ? mapped : m));
-            });
-          } catch (err) {
-            // Silently keeping the bubble made a failed send look like a
-            // successful one that vanished on reload. Say what broke, and
-            // leave it marked failed so a tap tries again.
-            markSendFailed(tempId, () => void sendVoice());
-            appAlert(t('chats.action_failed_title'), describeError(err));
-          }
-        };
-        if (chatId) void sendVoice();
+              caption: '',
+            },
+          });
+        }
       }
     } catch {
       /* discard on failure */
@@ -2383,7 +2395,7 @@ useEffect(() => {
         text: '',
         fromMe: true,
         timestamp: nowTime(),
-        status: 'sent',
+        status: 'sending',
         attachment: { kind: 'sticker', uri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE },
       },
     ]);
@@ -2395,7 +2407,7 @@ useEffect(() => {
         'sticker',
         undefined,
         undefined,
-        { mediaIds: [sticker.media_id] },
+        { mediaIds: [sticker.media_id], clientMsgId: tempId },
       );
       setMessages((prev) => {
         const mapped = mapApiMessage(dto, meId);
@@ -2405,8 +2417,12 @@ useEffect(() => {
       });
       await refreshChats();
     } catch {
-      setMessages((prev) => prev.filter((m) => m.id !== tempId));
-      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      // Kept as a failed bubble with a retry, as every other send is. The
+      // retry reuses the id, so a send that did land is not written twice.
+      markSendFailed(tempId, () => {
+        setMessages((prev) => prev.filter((m) => m.id !== tempId));
+        void sendSticker(sticker);
+      });
     }
   };
 
@@ -2428,6 +2444,7 @@ useEffect(() => {
       durationSec: asset.duration ? Math.round(asset.duration / 1000) : undefined,
     };
     const tempId = `tmp_${Date.now()}`;
+    const replyTo = replyTarget ? serverMessageId(replyTarget.id) : null;
     appendMessage({
       id: tempId,
       text: caption,
@@ -2439,54 +2456,23 @@ useEffect(() => {
     setDraft('');
     setReplyTarget(null);
     if (!id) return;
-    const chatId = id;
-
-    const sendMedia = async () => {
-    try {
-      const mime = asset.mimeType ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg');
-      const { object: uploaded, key: mediaKey } = await uploadEncryptedMedia({
+    if (!meId) return;
+    queueMediaMessage({
+      id: tempId,
+      chatId: id,
+      senderId: meId,
+      replyToId: replyTo ?? undefined,
+      job: {
+        kind,
         uri: localUri,
-        mimeType: mime,
+        mimeType: asset.mimeType ?? (kind === 'video' ? 'video/mp4' : 'image/jpeg'),
         width: asset.width,
         height: asset.height,
         durationMs: asset.duration ? Math.round(asset.duration) : undefined,
-      });
-      const remoteUri = mediaFileURL(uploaded.url);
-      // Swap local preview for remote URL.
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === tempId && m.media
-            ? { ...m, media: { ...m.media, uri: remoteUri, key: mediaKey, mime, sizeBytes: uploaded.size_bytes } }
-            : m,
-        ),
-      );
-      // The key travels inside the message body, which encryptBody then
-      // encrypts for the peer. It used to say the same thing and send the
-      // body in the clear, which handed the server the file key.
-      const body = encodeMediaContent(uploaded.url, caption, mediaKey);
-      const dto = await apiSendMessage(
-        chatId,
-        await encryptBody(body),
-        kind,
-        undefined,
+        caption,
         viewLimit,
-        { mediaIds: [uploaded.id] },
-      );
-      const mapped = mapApiMessage(dto, meId);
-      setMessages((prev) => {
-        if (prev.some((m) => m.id === mapped.id)) {
-          return prev.filter((m) => m.id !== tempId);
-        }
-        return prev.map((m) => (m.id === tempId ? mapped : m));
-      });
-    } catch (err) {
-      // Kept on screen, marked failed: left as it was it showed a tick for a
-      // message the server never got, and was gone on the next open.
-      markSendFailed(tempId, () => void sendMedia());
-      appAlert(t('chats.action_failed_title'), describeError(err));
-    }
-    };
-    await sendMedia();
+      },
+    });
   };
 
   const handleAcceptRequest = async () => {
@@ -2668,6 +2654,8 @@ useEffect(() => {
           await encryptBody(JSON.stringify(attachment)),
           wireType,
           reply ? serverMessageId(reply.id) ?? undefined : undefined,
+          undefined,
+          { clientMsgId: tempId },
         );
         // The bubble becomes the server's message. It used to stay a temp
         // bubble, waiting for the realtime echo to clear it by matching empty
@@ -2725,24 +2713,33 @@ useEffect(() => {
         : bytes > 0
           ? `${Math.max(1, Math.round(bytes / 1024))} KB`
           : '—';
-    // url/key are filled in after the upload below.
-    sendAttachment({ kind: 'document', name: asset.name, ext, sizeLabel });
-    // Also upload + send as document message when online.
-    if (id && asset.uri) {
-      try {
-        const { object: uploaded, key: docKey } = await uploadEncryptedMedia({
-          uri: asset.uri,
-          name: asset.name,
-          mimeType: asset.mimeType ?? 'application/octet-stream',
-        });
-        const body = encodeMediaContent(uploaded.url, asset.name, docKey);
-        await apiSendMessage(id, await encryptBody(body), 'document', undefined, undefined, {
-          mediaIds: [uploaded.id],
-        });
-      } catch (err) {
-        appAlert(t('chats.action_failed_title'), describeError(err));
-      }
-    }
+    if (!id || !meId || !asset.uri) return;
+    const tempId = `tmp_${Date.now()}`;
+    const reply = replyTarget;
+    const job: MediaJob = {
+      kind: 'document',
+      uri: asset.uri,
+      mimeType: asset.mimeType ?? 'application/octet-stream',
+      name: asset.name,
+      caption: '',
+      doc: { ext, sizeLabel },
+    };
+    appendMessage({
+      id: tempId,
+      text: '',
+      ...jobBubble(job),
+      replyTo: reply
+        ? { id: reply.id, text: replySnippet(reply), fromMe: reply.fromMe, senderName: reply.senderName, icon: replyIcon(reply) }
+        : undefined,
+    });
+    setReplyTarget(null);
+    queueMediaMessage({
+      id: tempId,
+      chatId: id,
+      senderId: meId,
+      replyToId: reply ? serverMessageId(reply.id) ?? undefined : undefined,
+      job,
+    });
   };
 
   const handleAttachPick = (key: string) => {

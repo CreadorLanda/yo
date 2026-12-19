@@ -38,6 +38,16 @@ export type RealtimeKeeperDeps<E> = {
   clearTimer?: (handle: unknown) => void;
 };
 
+const openListeners = new Set<() => void>();
+
+/** Run `fn` every time any realtime socket opens, first open included. */
+export function onRealtimeOpen(fn: () => void): () => void {
+  openListeners.add(fn);
+  return () => {
+    openListeners.delete(fn);
+  };
+}
+
 /** 1 s, 2 s, 4 s … up to 30 s between attempts. */
 export function retryDelay(attempt: number): number {
   return Math.min(30_000, 1000 * 2 ** Math.min(attempt, 5));
@@ -97,6 +107,7 @@ export function keepRealtimeWith<E>(
         s.onopen = () => {
           if (stopped || mine !== generation) return;
           attempt = 0;
+          openListeners.forEach((fn) => fn());
           if (everOpened) onReconnect?.();
           everOpened = true;
         };
