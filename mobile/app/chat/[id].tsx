@@ -678,6 +678,9 @@ useEffect(() => {
   const topInset = useSafeAreaInsets().top;
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recordPhase, setRecordPhase] = useState<'idle' | 'recording' | 'locked'>('idle');
+  // A voice message the other side can play only once (#498). Chosen while the
+  // recording is locked, before sending; every recording starts without it.
+  const [voiceOnce, setVoiceOnce] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const recordStartRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -1821,6 +1824,8 @@ useEffect(() => {
   const finishRecording = async () => {
     stopTimer();
     const duration = Math.round((Date.now() - recordStartRef.current) / 1000);
+    const once = voiceOnce;
+    setVoiceOnce(false);
     setRecordPhase('idle');
     resetRecordingValues();
     // Cleared on every way out — sent, cancelled or abandoned. A recording
@@ -1836,6 +1841,7 @@ useEffect(() => {
           id: tempId,
           text: '',
           media: { type: 'audio', uri, durationSec: duration },
+          ...(once ? { viewOnce: true } : {}),
           replyTo: replyTarget
             ? { id: replyTarget.id, text: replySnippet(replyTarget), fromMe: replyTarget.fromMe, senderName: replyTarget.senderName, icon: replyIcon(replyTarget) }
             : undefined,
@@ -1852,6 +1858,8 @@ useEffect(() => {
               name: `voice-${Date.now()}.m4a`,
               durationMs: duration * 1000,
               caption: '',
+              // One view per recipient, counted by the server (#498).
+              viewLimit: once ? 1 : null,
             },
           });
         }
@@ -1864,6 +1872,7 @@ useEffect(() => {
 
   const cancelRecording = async () => {
     stopTimer();
+    setVoiceOnce(false);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid).catch(() => {});
     recExit.value = withTiming(1, { duration: 260 });
     dragX.value = withTiming(0, { duration: 200 });
@@ -3917,6 +3926,11 @@ useEffect(() => {
                   dragX={dragX}
                   recExit={recExit}
                   onTrashPress={cancelRecording}
+                  once={voiceOnce}
+                  onToggleOnce={() => {
+                    Haptics.selectionAsync().catch(() => {});
+                    setVoiceOnce((v) => !v);
+                  }}
                 />
               )}
 
@@ -4734,12 +4748,16 @@ function RecordingStrip({
   dragX,
   recExit,
   onTrashPress,
+  once,
+  onToggleOnce,
 }: {
   phase: 'recording' | 'locked';
   elapsedSec: number;
   dragX: SharedValue<number>;
   recExit: SharedValue<number>;
   onTrashPress: () => void;
+  once: boolean;
+  onToggleOnce: () => void;
 }) {
   const { colors } = useTheme();
   const dot = useSharedValue(1);
@@ -4779,6 +4797,19 @@ function RecordingStrip({
           {t('chat.recording')}
         </Text>
       )}
+      {phase === 'locked' ? (
+        <Pressable
+          onPress={onToggleOnce}
+          hitSlop={10}
+          style={[styles.recOnce, { backgroundColor: once ? colors.primary : colors.surfaceMuted }]}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: once }}
+          accessibilityLabel={t('chat.voice_once')}
+        >
+          <Ionicons name={once ? 'eye' : 'eye-outline'} size={16} color={once ? colors.onPrimary : colors.textSecondary} />
+          {once ? <Text style={[styles.recOnceText, { color: colors.onPrimary }]}>1</Text> : null}
+        </Pressable>
+      ) : null}
     </Animated.View>
   );
 }
@@ -6300,6 +6331,16 @@ const styles = StyleSheet.create({
   deletedText: { ...Typography.caption, fontStyle: 'italic', flexShrink: 1 },
 
   // View-once sealed UI.
+  recOnce: {
+    marginLeft: 'auto',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
+    borderRadius: Radii.pill,
+  },
+  recOnceText: { ...Typography.micro, fontWeight: '700' },
   viewOnceRow: {
     flexDirection: 'row',
     alignItems: 'center',
