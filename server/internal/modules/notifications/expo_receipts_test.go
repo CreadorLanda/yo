@@ -186,6 +186,10 @@ func TestIPhonesGetAGenericBodyOnlyForEmptyMessages(t *testing.T) {
 			t.Fatalf("category %q got a body %q", c, got)
 		}
 	}
+	muted := PushJob{Category: "messages", Data: map[string]string{"muted": "1"}}
+	if got := withGenericBody(muted).Body; got != "" {
+		t.Fatalf("a muted chat's silent push got a body %q", got)
+	}
 	phone, rest := splitByPlatform([]string{"a", "b", "c"}, map[string]bool{"b": true})
 	if len(phone) != 1 || phone[0] != "b" || len(rest) != 2 {
 		t.Fatalf("split = %v / %v", phone, rest)

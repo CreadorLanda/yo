@@ -6,6 +6,7 @@ import { fetchSenderKeys, publishSenderKeys, requestSenderKeys } from '@/data/ap
 import { getCurrentUser } from '@/data/auth-store';
 import { excludedFromGroupKey } from '@/data/bot-store';
 import { getSecret, setSecret } from '@/data/db/secrets';
+import { mirrorGroupKey } from '@/data/push-keys';
 
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
 import { takeRequestSlot } from './key-request-policy';
@@ -136,6 +137,7 @@ async function loadKey(
 
 async function saveKey(senderId: string, rec: GroupKeyRecord): Promise<void> {
   await setSecret(storeKey(rec.chatId, senderId, rec.epoch), JSON.stringify(rec));
+  mirrorGroupKey(rec.chatId, senderId, rec.epoch, rec.key);
 }
 
 /**
@@ -441,5 +443,9 @@ export async function decryptFromGroup(
     nonceFromCounter(header.n),
     messageKey(b64urlToBytes(rec.key), header.n),
   );
-  return opened ? utf8Decode(opened) : null;
+  if (!opened) return null;
+  // Keys saved before the notification extension existed are copied for it the
+  // first time a message under them is read (#477).
+  mirrorGroupKey(chatId, header.s, header.e, rec.key);
+  return utf8Decode(opened);
 }

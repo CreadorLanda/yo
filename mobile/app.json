@@ -12,6 +12,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "app.yo.messenger",
       "bitcode": false,
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.app.yo.messenger"
+        ]
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "ZwoSocial uses Face ID so only you can unlock the app and your locked chats.",
@@ -90,6 +95,7 @@
       ],
       "expo-audio",
       "expo-secure-store",
+      "@bacons/apple-targets",
       [
         "expo-notifications",
         {
