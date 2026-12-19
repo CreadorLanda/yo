@@ -3,7 +3,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
-import { MAX_STICKERS, validateSticker } from './sticker-format';
+import { MAX_STICKERS } from './sticker-format';
+import { planSticker } from './sticker-intake';
 import type { ImportCandidate, ImportPreview } from './sticker-bundle';
 
 /**
@@ -84,9 +85,10 @@ export async function scanFolder(
   onProgress?: (done: number, total: number) => void,
 ): Promise<ImportPreview> {
   const entries = await SAF.readDirectoryAsync(directoryUri);
-  const webps = entries.filter((u) => u.toLowerCase().includes('.webp'));
+  const webps = entries.filter((u) => /\.(webp|png|jpe?g)/i.test(u));
 
   const stickers: ImportCandidate[] = [];
+  const toFit: ImportCandidate[] = [];
   const rejected: ImportCandidate[] = [];
 
   for (let i = 0; i < webps.length; i++) {
@@ -98,12 +100,10 @@ export async function scanFolder(
       });
       const bytes = base64ToBytes(b64);
       const name = decodeURIComponent(uri.split('%2F').pop() ?? uri.split('/').pop() ?? 'sticker.webp');
-      const res = validateSticker(bytes);
-      if (res.ok) {
-        stickers.push({ name, bytes, info: res.info });
-      } else {
-        rejected.push({ name, bytes: new Uint8Array(), info: null, rejected: res.reason });
-      }
+      const plan = planSticker(bytes);
+      if (plan.action === 'keep') stickers.push({ name, bytes, info: plan.info, rank: i });
+      else if (plan.action === 'fit') toFit.push({ name, bytes, info: null, rank: i });
+      else rejected.push({ name, bytes: new Uint8Array(), info: null, rejected: plan.reason });
     } catch {
       /* unreadable entry — skip rather than abort the whole scan */
     }
@@ -116,6 +116,7 @@ export async function scanFolder(
     author: '',
     animated: stickers.some((s) => s.info?.animated),
     stickers,
+    toFit,
     rejected,
   };
 }

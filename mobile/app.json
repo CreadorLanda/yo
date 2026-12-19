@@ -28,6 +28,38 @@
           "audio",
           "voip",
           "remote-notification"
+        ],
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Sticker pack",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "app.zwosocial.wastickers",
+              "public.zip-archive",
+              "org.webmproject.webp",
+              "public.png",
+              "public.jpeg"
+            ]
+          }
+        ],
+        "UTImportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "app.zwosocial.wastickers",
+            "UTTypeDescription": "WhatsApp sticker pack",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.zip-archive"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "wastickers"
+              ],
+              "public.mime-type": [
+                "application/octet-stream"
+              ]
+            }
+          }
         ]
       }
     },
