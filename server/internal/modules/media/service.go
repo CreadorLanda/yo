@@ -11,11 +11,14 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
 )
 
 var (
@@ -40,6 +43,11 @@ type Service struct {
 	ttl      time.Duration
 	// locks holds one mutex per resumable upload (#535).
 	locks sync.Map
+	// prep gets uploaded videos ready to watch, when ffmpeg is there (#535).
+	prep    videoprep.Tool
+	prepSem chan struct{}
+	prepN   atomic.Int32
+	prepWG  sync.WaitGroup
 }
 
 func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Duration) *Service {
@@ -49,7 +57,13 @@ func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Durati
 	if ttl <= 0 {
 		ttl = DefaultMediaTTL
 	}
-	return &Service{repo: repo, rootDir: rootDir, maxSize: maxSize, maxVideo: maxSize, ttl: ttl}
+	return &Service{repo: repo, rootDir: rootDir, maxSize: maxSize, maxVideo: maxSize, ttl: ttl, prepSem: make(chan struct{}, 1)}
+}
+
+// WithVideoPrep turns on preparing uploaded videos (faststart and a poster).
+func (s *Service) WithVideoPrep(t videoprep.Tool) *Service {
+	s.prep = t
+	return s
 }
 
 // WithVideoLimit lets video files be larger than the general limit. A value
@@ -162,6 +176,7 @@ func (s *Service) Upload(
 	if err := s.repo.SetExpiry(ctx, row.ID, time.Now().Add(s.ttl), 0); err != nil {
 		log.Warn().Err(err).Msg("media: set expiry")
 	}
+	s.queuePrep(row.ID, abs, mimeType)
 	return s.toObject(row), nil
 }
 

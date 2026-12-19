@@ -21,6 +21,12 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db}
 }
 
+// UpdateSize records the size after the file was rewritten in place.
+func (r *Repository) UpdateSize(ctx context.Context, id uuid.UUID, size int64) error {
+	_, err := r.db.Exec(ctx, `UPDATE media_objects SET size_bytes = $2 WHERE id = $1`, id, size)
+	return err
+}
+
 func (r *Repository) Insert(
 	ctx context.Context,
 	ownerID uuid.UUID,
