@@ -51,6 +51,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Stories
 - Cortar um vídeo na story: no compositor há *Cortar*, com duas pegas para escolher a parte a partilhar (entre 1 segundo e 5 minutos), e o que se publica é um ficheiro mais curto, não o vídeo inteiro. Precisa de um build novo (módulo nativo) (#535)
 - Stories de vídeo até 5 minutos; um vídeo mais longo, sem parte escolhida, é cortado automaticamente em partes de 5 minutos (10 min dão 5 + 5) e cada uma sai como a sua story, por ordem (#535)
+- O servidor, se tiver `ffmpeg`, prepara os vídeos enviados em segundo plano: põe o índice do MP4 à frente (sem recodificar) e gera uma imagem de capa em `GET /media/:id/poster`. Ainda não é usado pela app, que descarrega o vídeo todo antes de o tocar (#535)
 - Os vídeos de stories, posts e reels são comprimidos no telemóvel antes de subir (cerca de 2,8 Mbps; 5 minutos ficam por volta de 100 MB em vez de centenas), no mesmo passo do corte, e um vídeo já pequeno segue como está. O servidor aceita vídeos até 150 MB (`MEDIA_MAX_VIDEO_BYTES`); o resto dos ficheiros mantém os 25 MB (#535)
 - O upload de vídeos grandes é feito em blocos e continua de onde ficou se a rede cair, em vez de recomeçar do zero; o servidor guarda o que já chegou durante 24 horas (#535)
 - Comentários dos stories: o criador pode bloquear ou reabrir os comentários depois de publicar (menu do story) e torná-los privados, ao publicar ou depois: só o criador os lê, e cada pessoa vê apenas a sua conversa e as respostas do criador (#601)

@@ -80,6 +80,9 @@ type MediaConfig struct {
 	// MaxVideoBytes caps a single video upload, which is larger than the rest
 	// because a five-minute story is (0 = same as MaxUploadBytes).
 	MaxVideoBytes int64
+	// FFmpegPath is the ffmpeg binary used to prepare videos; empty looks in
+	// the PATH, and without one videos are served as uploaded.
+	FFmpegPath string
 }
 
 // CryptoConfig holds keys for at-rest encryption of message content.
@@ -199,6 +202,7 @@ func Load() (Config, error) {
 			Dir:            getenv("MEDIA_DIR", "./data/media"),
 			MaxUploadBytes: getenvInt64("MEDIA_MAX_BYTES", 25<<20),
 			MaxVideoBytes:  getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
+			FFmpegPath:     getenv("FFMPEG_PATH", ""),
 			TTL:            getenvDuration("MEDIA_TTL", 30*24*time.Hour),
 			SweepEvery:     getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
 		},

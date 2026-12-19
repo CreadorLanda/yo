@@ -190,6 +190,30 @@ func (c *Controller) GetMeta(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, obj)
 }
 
+// GetPoster — GET /media/:id/poster: the still of a video, once it exists.
+func (c *Controller) GetPoster(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	f, err := c.svc.OpenPoster(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Header("Content-Type", "image/jpeg")
+	ctx.Header("Cache-Control", "private, max-age=86400")
+	ctx.Header("X-Content-Type-Options", "nosniff")
+	http.ServeContent(ctx.Writer, ctx.Request, "poster.jpg", st.ModTime(), f)
+}
+
 // GetFile — GET /media/:id/file  (auth required; streams bytes)
 func (c *Controller) GetFile(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))

@@ -14,6 +14,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.DELETE("/uploads/:id", c.DeleteUpload)
 	g.GET("/:id", c.GetMeta)
 	g.GET("/:id/file", c.GetFile)
+	g.GET("/:id/poster", c.GetPoster)
 	g.DELETE("/:id", c.Delete)
 }
 

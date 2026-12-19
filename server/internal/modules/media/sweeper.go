@@ -87,6 +87,9 @@ func (s *Sweeper) sweep(ctx context.Context) {
 			log.Warn().Str("path", c.StoragePath).Msg("media sweep: path escapes root, skipping")
 			continue
 		}
+		// What was made from a video goes with it.
+		_ = os.Remove(abs + posterSuffix)
+		_ = os.Remove(abs + ".fs.mp4")
 		if err := os.Remove(abs); err != nil && !os.IsNotExist(err) {
 			log.Error().Err(err).Str("id", c.ID.String()).Msg("media sweep: remove file")
 			continue

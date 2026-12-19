@@ -46,6 +46,7 @@ import (
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
 	rdplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/redis"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
 )
 
 // Server is the running API process — owns the routers and the platform
@@ -198,7 +199,8 @@ func New(cfg config.Config) (*Server, error) {
 	botsSvc.WithBroadcaster(bus)
 	mediaRepo := media.NewRepository(pg)
 	mediaSvc := media.NewService(mediaRepo, cfg.Media.Dir, cfg.Media.MaxUploadBytes, cfg.Media.TTL).
-		WithVideoLimit(cfg.Media.MaxVideoBytes)
+		WithVideoLimit(cfg.Media.MaxVideoBytes).
+		WithVideoPrep(videoprep.Find(cfg.Media.FFmpegPath))
 
 	// Notifications — device tokens, prefs, Redis push queue + worker.
 	notifRepo := notifications.NewRepository(pg)
