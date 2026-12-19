@@ -7,6 +7,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { contactCardRoute } from '@/data/contact-card';
+import { StickerSoundButton } from '@/components/chat/sticker-sound-button';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
 import * as Sharing from 'expo-sharing';
@@ -91,6 +92,7 @@ export function AttachmentBubble({
     const h = attachment.height ?? STICKER_BUBBLE_SIZE;
     return (
       <View style={styles.stickerWrap}>
+        {attachment.audioUri ? <StickerSoundButton uri={attachment.audioUri} /> : null}
         <CachedImage
           url={attachment.uri}
           style={[styles.sticker, { width: w, height: h }]}
@@ -325,7 +327,7 @@ const styles = StyleSheet.create({
 
   // Sticker — sits inside the bubble with transparent background; the bubble
   // wrapping is invisible because we strip its padding/bg in Bubble itself.
-  stickerWrap: { alignItems: 'flex-start' },
+  stickerWrap: { alignItems: 'flex-start', position: 'relative' },
   sticker: { backgroundColor: 'transparent' },
 
   // Contact

@@ -171,6 +171,8 @@ export type MessageAttachment =
   | {
       kind: 'sticker';
       uri: string;
+      /** Address of the sticker's sound; played only when its button is pressed (#462). */
+      audioUri?: string;
       animated?: boolean;
       width?: number;
       height?: number;

@@ -16,6 +16,7 @@ var (
 	ErrTooManyStickers = errors.New("too_many_stickers")
 	ErrMediaNotFound   = errors.New("sticker_media_not_found")
 	ErrBadFormat       = errors.New("invalid_sticker_format")
+	ErrBadAudio        = errors.New("invalid_sticker_audio")
 	ErrInvalidName     = errors.New("invalid_custom_emoji_name")
 )
 
@@ -52,6 +53,9 @@ func (s *Service) CreatePack(ctx context.Context, owner uuid.UUID, req CreatePac
 	ids := make([]uuid.UUID, 0, len(req.Stickers)+1)
 	for _, st := range req.Stickers {
 		ids = append(ids, st.MediaID)
+		if st.AudioMediaID != nil {
+			ids = append(ids, *st.AudioMediaID)
+		}
 	}
 	if req.TrayID != nil {
 		ids = append(ids, *req.TrayID)
@@ -71,6 +75,15 @@ func (s *Service) CreatePack(ctx context.Context, owner uuid.UUID, req CreatePac
 		}
 		if reason := validateSticker(m, req.Animated); reason != "" {
 			issues = append(issues, FormatIssue{MediaID: st.MediaID, Reason: reason})
+		}
+		if st.AudioMediaID != nil {
+			a, ok := metas[*st.AudioMediaID]
+			if !ok {
+				return nil, nil, ErrMediaNotFound
+			}
+			if reason := validateAudio(a); reason != "" {
+				issues = append(issues, FormatIssue{MediaID: *st.AudioMediaID, Reason: reason})
+			}
 		}
 	}
 	if req.TrayID != nil {
@@ -128,6 +141,38 @@ func (s *Service) SaveToFavorites(ctx context.Context, owner uuid.UUID, req Save
 		}
 	}
 
+	// The sound that came with it is copied the same way, so it is ours too.
+	var audioID *uuid.UUID
+	if req.AudioMediaID != nil {
+		id := *req.AudioMediaID
+		am, err := s.repo.MediaForOwner(ctx, []uuid.UUID{id}, owner)
+		if err != nil {
+			return nil, err
+		}
+		if _, mine := am[id]; !mine {
+			if s.media == nil {
+				return nil, ErrMediaNotFound
+			}
+			copied, err := s.media.Duplicate(ctx, id, owner)
+			if err != nil {
+				return nil, ErrMediaNotFound
+			}
+			id = copied
+			am, err = s.repo.MediaForOwner(ctx, []uuid.UUID{id}, owner)
+			if err != nil {
+				return nil, err
+			}
+		}
+		meta, ok := am[id]
+		if !ok {
+			return nil, ErrMediaNotFound
+		}
+		if validateAudio(meta) != "" {
+			return nil, ErrBadAudio
+		}
+		audioID = &id
+	}
+
 	m, ok := metas[mediaID]
 	if !ok {
 		return nil, ErrMediaNotFound
@@ -139,7 +184,7 @@ func (s *Service) SaveToFavorites(ctx context.Context, owner uuid.UUID, req Save
 			return nil, ErrBadFormat
 		}
 	}
-	packID, err := s.repo.SaveToFavorites(ctx, owner, mediaID, req.Emojis, packName)
+	packID, err := s.repo.SaveToFavorites(ctx, owner, mediaID, audioID, req.Emojis, packName)
 	if err != nil {
 		return nil, err
 	}
@@ -251,4 +296,67 @@ func validateTray(m mediaMeta) string {
 func isStickerImage(mime string) bool {
 	m := strings.ToLower(strings.TrimSpace(mime))
 	return m == "image/webp" || m == "image/png"
+}
+
+// SetAudio gives one of the caller's stickers a sound. The sticker and the file
+// both have to be the caller's, and the file a short, small audio clip.
+func (s *Service) SetAudio(ctx context.Context, owner, stickerID, audioID uuid.UUID) (*Pack, error) {
+	named, err := s.repo.StickerKind(ctx, stickerID, owner)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrPackNotFound
+		}
+		return nil, err
+	}
+	// A custom emoji is text-sized and inline: no sound.
+	if named {
+		return nil, ErrBadAudio
+	}
+	metas, err := s.repo.MediaForOwner(ctx, []uuid.UUID{audioID}, owner)
+	if err != nil {
+		return nil, err
+	}
+	m, ok := metas[audioID]
+	if !ok {
+		return nil, ErrMediaNotFound
+	}
+	if validateAudio(m) != "" {
+		return nil, ErrBadAudio
+	}
+	return s.updateAudio(ctx, owner, stickerID, &audioID)
+}
+
+// ClearAudio takes the sound off one of the caller's stickers.
+func (s *Service) ClearAudio(ctx context.Context, owner, stickerID uuid.UUID) (*Pack, error) {
+	return s.updateAudio(ctx, owner, stickerID, nil)
+}
+
+func (s *Service) updateAudio(ctx context.Context, owner, stickerID uuid.UUID, audioID *uuid.UUID) (*Pack, error) {
+	packID, err := s.repo.SetAudio(ctx, stickerID, owner, audioID)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrPackNotFound
+		}
+		return nil, err
+	}
+	return s.repo.GetPack(ctx, packID, owner)
+}
+
+// validateAudio checks a sticker's sound: a real audio file, short and small.
+// The length is what the app measured when it recorded the clip; the size cap
+// is what actually bounds it, since a long clip cannot fit.
+func validateAudio(m mediaMeta) string {
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(m.Mime)), "audio/") {
+		return "sound must be an audio file"
+	}
+	if m.Size > MaxAudioBytes {
+		return fmt.Sprintf("sound over %d KB", MaxAudioBytes/1024)
+	}
+	if m.DurationMs == nil || *m.DurationMs <= 0 {
+		return "sound has no length"
+	}
+	if *m.DurationMs > MaxAudioMs {
+		return fmt.Sprintf("sound over %d s", MaxAudioMs/1000)
+	}
+	return ""
 }

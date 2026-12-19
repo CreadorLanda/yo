@@ -12,4 +12,6 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.POST("/favorites", c.PostFavorite)
 	g.POST("/custom-emojis", c.PostCustomEmoji)
 	g.DELETE("/:stickerId", c.DeleteSticker)
+	g.PUT("/:stickerId/audio", c.PutAudio)
+	g.DELETE("/:stickerId/audio", c.DeleteAudio)
 }

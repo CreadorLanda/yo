@@ -240,3 +240,12 @@ Revogar uma sessão (`DELETE /auth/sessions/:id`, terminar as outras, «não fui
 ## Quem pode ver uma foto de perfil (#626)
 
 Uma só regra para todos os sítios onde se devolve uma foto (`internal/platform/contacts`): `everyone` é visível a qualquer pessoa, `nobody` só a si, e `contacts` a quem partilha consigo uma conversa **ativa**, direta ou de grupo, sem bloqueio em nenhum dos sentidos. Uma conversa pendente ou bloqueada não conta. Aplica-se ao perfil público e à pesquisa, à lista de conversas, aos membros do grupo, ao remetente das mensagens, à atividade e ao ficheiro de media (`CanRead`), por isso a foto nunca aparece num ecrã e falta noutro. Um evento em direto enviado a várias pessoas (mensagem nova) leva só as fotos `everyone`. Ainda por cobrir: gestores de canais, posts e stories, que continuam a devolver a foto sem a regra.
+
+## Sons de figurinhas (#462)
+
+Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até 300 KB, `duration_ms` até 6000) e liga-se:
+
+- `PUT /stickers/:id/audio` `{media_id}` liga um som teu a uma figurinha tua; `DELETE /stickers/:id/audio` tira-o. Ambos devolvem o pack. Uma figurinha que não é tua dá `404 pack_not_found`, um ficheiro que não é teu `400 sticker_media_not_found`, e um ficheiro que não seja um áudio curto e leve (ou um custom emoji) `422 invalid_sticker_audio`.
+- A figurinha traz `audio_media_id`, `audio_url` e `audio_duration_ms` quando tem som. Os packs aceitam `audio_media_id` por figurinha, e `POST /stickers/favorites` aceita `audio_media_id` para guardar o som de uma figurinha que te enviaram (é copiado, como a imagem).
+- Para a enviar, liga os dois ficheiros à mensagem (`media_ids: [imagem, som]`) e põe o endereço do som no corpo ao lado do da imagem (`{"url": ..., "caption": "", "audio": ...}`). Só quem está na conversa pode obter qualquer um dos ficheiros, e ambos fecham com a mensagem (apagada ou expirada). Uma app que não conheça `audio` mostra a figurinha como antes.
+- Copiar um ficheiro para a tua biblioteca (`Duplicate`) passa a exigir que já o possas ler; antes qualquer id de media podia ser copiado.

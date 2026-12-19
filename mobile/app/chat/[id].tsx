@@ -73,6 +73,7 @@ import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
 import { formatSpeed, nextSpeed } from '@/components/chat/speed-control';
 import { StickerPicker } from '@/components/chat/sticker-picker';
+import { encodeStickerContent, stickerMediaIds } from '@/data/sticker-audio';
 import { StoryReplyQuote } from '@/components/chat/story-reply-quote';
 import { ensureStory } from '@/data/story-store';
 import { AttachmentComposer } from '@/components/chat/attachment-composer';
@@ -2084,7 +2085,8 @@ useEffect(() => {
         // The message carries a media URL; recover the id from it.
         const mediaId = msg.attachment.uri.match(/media\/([0-9a-f-]{36})\/file/i)?.[1];
         if (!mediaId) return;
-        await saveSticker({ media_id: mediaId });
+        const audioId = msg.attachment.audioUri ? mediaIdFromURL(msg.attachment.audioUri) : null;
+        await saveSticker({ media_id: mediaId, ...(audioId ? { audio_media_id: audioId } : {}) });
         showToast(t('stickers.saved'));
       }
       await refreshStickerPacks();
@@ -2483,6 +2485,7 @@ useEffect(() => {
 
     const tempId = `tmp-${Date.now()}`;
     const uri = mediaFileURL(sticker.url);
+    const audioUri = sticker.audio_url ? mediaFileURL(sticker.audio_url) : undefined;
     setMessages((prev) => [
       ...prev,
       {
@@ -2491,22 +2494,24 @@ useEffect(() => {
         fromMe: true,
         timestamp: nowTime(),
         status: 'sending',
-        attachment: { kind: 'sticker', uri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE },
+        attachment: { kind: 'sticker', uri, audioUri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE },
       },
     ]);
 
     try {
       const dto = await apiSendMessage(
         id,
-        await encryptBody(encodeMediaContent(sticker.url)),
+        await encryptBody(encodeStickerContent(sticker.url, sticker.audio_url)),
         'sticker',
         undefined,
         undefined,
-        { mediaIds: [sticker.media_id], clientMsgId: tempId },
+        // Both files are linked to the message: that is what lets the people in
+        // this chat fetch them, and nobody else.
+        { mediaIds: stickerMediaIds(sticker), clientMsgId: tempId },
       );
       setMessages((prev) => {
         const mapped = mapApiMessage(dto, meId);
-        mapped.attachment = { kind: 'sticker', uri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE };
+        mapped.attachment = { kind: 'sticker', uri, audioUri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE };
         const without = prev.filter((m) => m.id !== tempId);
         return without.some((m) => m.id === mapped.id) ? without : [...without, mapped];
       });

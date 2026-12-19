@@ -1009,3 +1009,12 @@ Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", 
 ## Who may see a profile photo (#626)
 
 One rule for every place a photo is returned (`internal/platform/contacts`): `everyone` is visible to anyone, `nobody` to no one but you, and `contacts` to someone who shares an **active** chat with you, direct or group, with no block in either direction. A pending or blocked chat does not count. It is applied to the public profile and search, the chat list, group members, message senders, the activity feed and the media file (`CanRead`), so a photo is never on one screen and missing on another. A live event sent to several people at once (a new message) carries only photos that are `everyone`. Not yet covered: channel managers, posts and stories, which still return the photo without the rule.
+
+## Sticker sounds (#462)
+
+A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at most 300 KB, `duration_ms` at most 6000), then link it:
+
+- `PUT /stickers/:id/audio` `{media_id}` links a sound you uploaded to one of your own stickers; `DELETE /stickers/:id/audio` removes it. Both return the pack. A sticker that is not yours is `404 pack_not_found`, a file that is not yours `400 sticker_media_not_found`, a file that is not a short small audio clip (or a custom emoji) `422 invalid_sticker_audio`.
+- A sticker carries `audio_media_id`, `audio_url` and `audio_duration_ms` when it has a sound. Packs may take `audio_media_id` per sticker, and `POST /stickers/favorites` takes `audio_media_id` to keep the sound of a sticker someone sent (it is copied, like the image).
+- To send it, link both files to the message (`media_ids: [image, sound]`) and put the sound's address in the body beside the image's (`{"url": ..., "caption": "", "audio": ...}`). Only the people in the chat can fetch either file, and both close with the message (deleted or expired). An app that does not know `audio` shows the sticker as before.
+- Copying a file to your own library (`Duplicate`) now requires that you can already read it; before, any media id could be copied.

@@ -813,6 +813,15 @@ func (u userNames) DisplayName(ctx context.Context, userID uuid.UUID) (string, e
 type mediaCopier struct{ svc *media.Service }
 
 func (m mediaCopier) Duplicate(ctx context.Context, srcID, newOwner uuid.UUID) (uuid.UUID, error) {
+	// Only what the new owner may already read can be copied to them: a sticker
+	// or its sound that came to them in a chat, never a file picked by its id.
+	allowed, err := m.svc.CanRead(ctx, srcID, newOwner)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if !allowed {
+		return uuid.Nil, media.ErrNotFound
+	}
 	obj, err := m.svc.Duplicate(ctx, srcID, newOwner)
 	if err != nil {
 		return uuid.Nil, err

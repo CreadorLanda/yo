@@ -22,6 +22,10 @@ const (
 	MaxTrayBytes      = 50 * 1024
 	MinStickersInPack = 3
 	MaxStickersInPack = 30
+
+	// A sticker's optional sound (#462): short, small, and a real audio file.
+	MaxAudioMs    = 6000
+	MaxAudioBytes = 300 * 1024
 )
 
 type Pack struct {
@@ -48,6 +52,11 @@ type Sticker struct {
 	Emojis   string    `json:"emojis,omitempty"`
 	Name     string    `json:"name,omitempty"`
 	Position int       `json:"position"`
+	// The sticker's sound, when it has one. Old clients ignore these fields and
+	// show the sticker as before.
+	AudioMediaID    *uuid.UUID `json:"audio_media_id,omitempty"`
+	AudioURL        *string    `json:"audio_url,omitempty"`
+	AudioDurationMs *int       `json:"audio_duration_ms,omitempty"`
 }
 
 // CreatePackRequest is what the client sends after uploading each sticker
@@ -67,6 +76,13 @@ type CreatePackRequest struct {
 type SaveStickerRequest struct {
 	MediaID uuid.UUID `json:"media_id" binding:"required"`
 	Emojis  string    `json:"emojis"`
+	// The sound that came with a sticker someone sent; copied along with it.
+	AudioMediaID *uuid.UUID `json:"audio_media_id"`
+}
+
+// SetAudioRequest attaches a sound the caller uploaded to one of their stickers.
+type SetAudioRequest struct {
+	MediaID uuid.UUID `json:"media_id" binding:"required"`
 }
 
 // SaveCustomEmojiRequest stores a single supported image in the caller's
@@ -77,6 +93,7 @@ type SaveCustomEmojiRequest struct {
 }
 
 type StickerInput struct {
-	MediaID uuid.UUID `json:"media_id" binding:"required"`
-	Emojis  string    `json:"emojis"`
+	MediaID      uuid.UUID  `json:"media_id" binding:"required"`
+	Emojis       string     `json:"emojis"`
+	AudioMediaID *uuid.UUID `json:"audio_media_id"`
 }
