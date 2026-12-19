@@ -270,6 +270,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 #### Mensagens
 - Dá para recuar no histórico da conversa (primeiro o que está no telemóvel, depois o servidor) e, ao reconectar, o que chegou enquanto estavas offline é sincronizado por inteiro, mesmo com mais de 50 mensagens (#613)
+- O chat deixa de ficar "vivo" sem receber nada: o servidor fecha a ligação de quem perdeu um evento (para a app reconectar e sincronizar) e a app deteta um socket morto em cerca de 35 s, por exemplo ao trocar de Wi-Fi para dados móveis (#614)
 - Os dois ticks aparecem quando a mensagem chega ao telemóvel, mesmo com a lista aberta, por push ou com a app fechada, e não só ao abrir a conversa. Nos grupos os ticks só ficam azuis quando todos leram (#611)
 - Mensagens de texto sem rede deixam de falhar ao fim de 20 s: continuam a tentar com intervalo de 2 s até 60 s e saem quando o socket volta a ligar; só um erro definitivo do servidor as marca como falhadas. O sticker mostra o relógio e, se falhar, fica com a opção de reenviar (#609)
 - Fotos, vídeos, mensagens de voz e documentos entram na mesma fila: o ficheiro fica guardado na app, sobe uma só vez e sai sozinho quando há rede, mesmo depois de sair da conversa ou fechar a app (#609)

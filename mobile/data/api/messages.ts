@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { ACCESS_KEY, api, getBaseUrl } from './client';
+import { startHeartbeat } from '../realtime-heartbeat';
 
 export type ChatStatus = 'active' | 'pending' | 'blocked';
 
@@ -435,13 +436,41 @@ export function openRealtimeWithToken(
   // URL. Query parameters are routinely captured by reverse-proxy and access
   // logs. The server accepts `yo-bearer.<jwt>` and never echoes it back.
   const ws = new WebSocket(`${base}/api/ws`, [`yo-bearer.${token}`]);
+  // A socket that stops hearing from the server is dead even if it never says
+  // so (a network change leaves it open on this side). Declared dead, it is
+  // closed and reported, so the keeper reconnects and the screen resyncs.
+  let closed = false;
+  const heartbeat = startHeartbeat({
+    send: () => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
+    },
+    onDead: () => {
+      if (closed) return;
+      closed = true;
+      ws.onmessage = null;
+      ws.onclose = null;
+      try {
+        ws.close();
+      } catch {
+        /* already gone */
+      }
+      onClose?.();
+    },
+  });
   ws.onmessage = (e) => {
+    heartbeat.alive();
     try {
-      onEvent(JSON.parse(String(e.data)) as RealtimeEvent);
+      const ev = JSON.parse(String(e.data)) as RealtimeEvent;
+      if ((ev as { type?: string }).type === 'pong') return;
+      onEvent(ev);
     } catch {
       /* ignore malformed */
     }
   };
-  ws.onclose = () => onClose?.();
+  ws.onclose = () => {
+    closed = true;
+    heartbeat.stop();
+    onClose?.();
+  };
   return ws;
 }
