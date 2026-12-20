@@ -1,3 +1,4 @@
+import * as Device from 'expo-device';
 import { router } from 'expo-router';
 import {
   Platform as RNPlatform,
@@ -157,7 +158,9 @@ export default function VerifyScreen() {
       const res = await authVerify({
         phone: e164,
         code,
-        device: 'mobile',
+        // The model, so Active sessions can say which phone this is; the
+        // literal "mobile" told the person nothing (#653).
+        device: Device.modelName?.trim() || 'mobile',
         // Without this the server cannot tell this phone from a new one and
         // registers another device row on every sign-in.
         device_key: await getInstallId(),

@@ -348,6 +348,10 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     };
   }, [id]);
   const [safetyDigits, setSafetyDigits] = useState<string | null>(null);
+  // Where the identity block (avatar and name) ends, and whether it has
+  // scrolled out from under the header: then the header shows the name.
+  const [identityBottom, setIdentityBottom] = useState(0);
+  const [scrolledPastIdentity, setScrolledPastIdentity] = useState(false);
   useEffect(() => {
     if (!apiChat?.peer_user_id) return;
     let cancelled = false;
@@ -809,8 +813,15 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <ScreenBackdrop />
 
-      {/* Header */}
-      <View style={styles.header}>
+      {/* Header. The name joins it once the identity block has scrolled
+          away, with a hairline under it, so a card scrolling up meets an edge
+          instead of being cut under the buttons (#653). */}
+      <View
+        style={[
+          styles.header,
+          scrolledPastIdentity && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+        ]}
+      >
         <Pressable
           onPress={() => router.back()}
           hitSlop={12}
@@ -821,7 +832,14 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
         >
           <Ionicons name="chevron-back" size={24} color={colors.text} />
         </Pressable>
-        <View style={{ flex: 1 }} />
+        <Text
+          style={[styles.headerTitle, { color: colors.text, opacity: scrolledPastIdentity ? 1 : 0 }]}
+          numberOfLines={1}
+          accessibilityElementsHidden={!scrolledPastIdentity}
+          importantForAccessibility={scrolledPastIdentity ? 'auto' : 'no-hide-descendants'}
+        >
+          {chat.name}
+        </Text>
         <Pressable
           hitSlop={12}
           style={styles.iconBtn}
@@ -845,9 +863,17 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
         contentContainerStyle={styles.body}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        scrollEventThrottle={32}
+        onScroll={(e) => {
+          const past = identityBottom > 0 && e.nativeEvent.contentOffset.y >= identityBottom;
+          if (past !== scrolledPastIdentity) setScrolledPastIdentity(past);
+        }}
       >
         {/* Identity */}
-        <View style={styles.identity}>
+        <View
+          style={styles.identity}
+          onLayout={(e) => setIdentityBottom(e.nativeEvent.layout.y + e.nativeEvent.layout.height * 0.6)}
+        >
           {!isGroup && chat.avatarUri && apiChat?.peer_username && !apiChat.peer_is_bot ? (
             <Pressable
               onPress={() => router.push(`/profile-photo/${encodeURIComponent(apiChat.peer_username!.replace(/^@/, ''))}`)}
@@ -1737,6 +1763,7 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     gap: Spacing.xs,
   },
+  headerTitle: { ...Typography.bodyStrong, flex: 1, textAlign: 'center' },
   iconBtn: {
     width: 36,
     height: 36,
