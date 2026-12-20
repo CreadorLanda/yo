@@ -239,6 +239,13 @@ export default function RootLayout() {
             <Stack.Screen name="bot-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="live-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
+            {/* Each draws its own header with a back button. Unregistered, they
+                also got the default one: "(tabs)" and the raw route name, and
+                two back arrows (#653). */}
+            <Stack.Screen name="story-collabs" options={{ headerShown: false }} />
+            <Stack.Screen name="account-pin" options={{ headerShown: false }} />
+            <Stack.Screen name="sessions" options={{ headerShown: false }} />
+            <Stack.Screen name="blocked" options={{ headerShown: false }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />
             <Stack.Screen name="calls" options={{ headerShown: false }} />
             <Stack.Screen name="archived" options={{ headerShown: false }} />

@@ -8,6 +8,8 @@ import {
   pinDotCount,
   pinReminderStage,
   removePinDigit,
+  sessionDevice,
+  shortAgo,
   sortSessionsCurrentFirst,
 } from '../data/pin-pad-policy';
 
@@ -62,4 +64,21 @@ test('reminders: day3/day14 once each, never when PIN set or unknown', () => {
   expect(pinReminderStage(created, true, new Set(), day20)).toBeNull();
   expect(pinReminderStage(created, null, new Set(), day20)).toBeNull();
   expect(pinReminderStage('junk', false, new Set(), day20)).toBeNull();
+});
+
+test('session device: the model with its system, never the bare "mobile" (#653)', () => {
+  expect(sessionDevice({ label: 'SM-S911B', platform: 'android' })).toEqual({ system: 'Android', model: 'SM-S911B' });
+  expect(sessionDevice({ label: 'mobile', platform: 'ios' })).toEqual({ system: 'iOS', model: null });
+  expect(sessionDevice({ label: 'android', platform: 'android' })).toEqual({ system: 'Android', model: null });
+  expect(sessionDevice({ label: '', platform: undefined })).toEqual({ system: null, model: null });
+});
+
+test('short ago: minutes, hours, days, then a date (#653)', () => {
+  const now = new Date('2026-12-20T12:00:00Z');
+  expect(shortAgo('2026-12-20T11:59:40Z', now)).toEqual({ kind: 'now' });
+  expect(shortAgo('2026-12-20T11:55:00Z', now)).toEqual({ kind: 'minutes', count: 5 });
+  expect(shortAgo('2026-12-20T10:00:00Z', now)).toEqual({ kind: 'hours', count: 2 });
+  expect(shortAgo('2026-12-17T12:00:00Z', now)).toEqual({ kind: 'days', count: 3 });
+  expect(shortAgo('2026-12-01T12:00:00Z', now)).toEqual({ kind: 'date', iso: '2026-12-01T12:00:00Z' });
+  expect(shortAgo('nope', now)).toBeNull();
 });

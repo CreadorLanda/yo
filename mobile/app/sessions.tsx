@@ -11,7 +11,13 @@ import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { authPinStatus, authRevokeOtherSessions, authRevokeSession, authSessions } from '@/data/api/auth';
 import { appAlert, appPrompt } from '@/data/dialog-store';
-import { formatPinSetAt, sortSessionsCurrentFirst, type AccountSession } from '@/data/pin-pad-policy';
+import {
+  formatPinSetAt,
+  sessionDevice,
+  shortAgo,
+  sortSessionsCurrentFirst,
+  type AccountSession,
+} from '@/data/pin-pad-policy';
 import { getLocale, t } from '@/i18n';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -21,7 +27,7 @@ import { useTheme } from '@/hooks/use-theme';
  * account PIN is set the server also requires it (X-Account-Pin header).
  */
 export default function ActiveSessionsScreen() {
-  const { colors, card } = useTheme();
+  const { colors, card, isDark } = useTheme();
   const [sessions, setSessions] = useState<AccountSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -44,6 +50,22 @@ export default function ActiveSessionsScreen() {
   useEffect(() => { void load(); }, [load]);
 
   const when = (iso?: string) => (iso ? formatPinSetAt(iso, getLocale()) : '');
+
+  // "há 2 h", short enough for its own line: the long date sat beside the
+  // start date and was cut to "Último ace…" (#653).
+  const ago = (iso: string) => {
+    const a = shortAgo(iso);
+    if (!a) return '';
+    if (a.kind === 'now') return t('sessions.ago_now');
+    if (a.kind === 'date') return when(a.iso);
+    return t(`sessions.ago_${a.kind}`, { count: a.count });
+  };
+
+  const deviceName = (s: AccountSession) => {
+    const { system, model } = sessionDevice(s);
+    if (system && model) return t('sessions.device_model', { system, model });
+    return model ?? system ?? t('sessions.device_unknown');
+  };
 
   const askPinThen = (action: (pin?: string) => Promise<void>) => {
     if (!pinSet) {
@@ -105,7 +127,7 @@ export default function ActiveSessionsScreen() {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <ScreenBackdrop />
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
           <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('auth.back')}>
@@ -142,16 +164,25 @@ export default function ActiveSessionsScreen() {
                 />
                 <View style={styles.rowText}>
                   <Text style={[styles.rowLabel, { color: colors.text }]} numberOfLines={1}>
-                    {s.isCurrent ? t('sessions.this_device') : s.label || t('sessions.device_unknown')}
+                    {deviceName(s)}
                   </Text>
+                  {s.isCurrent ? (
+                    <View style={[styles.currentPill, { backgroundColor: colors.primary }]}>
+                      <Text style={[styles.currentPillText, { color: colors.onPrimary }]}>{t('sessions.this_device')}</Text>
+                    </View>
+                  ) : null}
                   <Text style={[styles.rowSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                    {[
-                      s.createdAt ? t('sessions.started', { when: when(s.createdAt) }) : '',
-                      s.lastUsedAt ? t('sessions.last_used', { when: when(s.lastUsedAt) }) : t('sessions.never_used'),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {s.isCurrent
+                      ? t('sessions.active_now')
+                      : s.lastUsedAt
+                        ? t('sessions.last_used', { when: ago(s.lastUsedAt) })
+                        : t('sessions.never_used')}
                   </Text>
+                  {s.createdAt ? (
+                    <Text style={[styles.rowSub, { color: colors.textMuted }]} numberOfLines={1}>
+                      {t('sessions.started', { when: when(s.createdAt) })}
+                    </Text>
+                  ) : null}
                 </View>
                 {!s.isCurrent ? <Ionicons name="chevron-forward" size={16} color={colors.textMuted} /> : null}
               </Pressable>
@@ -160,7 +191,7 @@ export default function ActiveSessionsScreen() {
         )}
 
         {sessions.length > 1 ? (
-          <PrimaryButton label={t('sessions.terminate_others')} onPress={endOthers} />
+          <PrimaryButton variant="danger" label={t('sessions.terminate_others')} onPress={endOthers} />
         ) : null}
       </ScrollView>
     </SafeAreaView>
@@ -179,4 +210,6 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowLabel: { ...Typography.bodyStrong },
   rowSub: { ...Typography.caption },
+  currentPill: { alignSelf: 'flex-start', borderRadius: Radii.pill, paddingHorizontal: Spacing.sm, paddingVertical: 2 },
+  currentPillText: { ...Typography.micro, fontWeight: '700' },
 });
