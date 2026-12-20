@@ -115,6 +115,29 @@ export function createCollabList(api: CollabRequests, feedChanged: () => void) {
     },
 
     /**
+     * Take off the collabs that have ended. The list is fetched, then only
+     * patched, so one that ran out stayed on the page, on the Stories tab and
+     * in the invites badge until the next fetch. True when it changed.
+     */
+    dropExpired(now = Date.now()): boolean {
+      const live = collabs.filter((c) => !(Date.parse(c.expires_at) <= now));
+      if (live.length === collabs.length) return false;
+      collabs = live;
+      emit();
+      return true;
+    },
+
+    /** When the next collab on the list ends, or null if none will. */
+    nextExpiry(): number | null {
+      let next: number | null = null;
+      for (const c of collabs) {
+        const at = Date.parse(c.expires_at);
+        if (Number.isFinite(at) && (next === null || at < next)) next = at;
+      }
+      return next;
+    },
+
+    /**
      * Drop everything on sign-out or an account switch, and end the session
      * so answers to requests still in flight are thrown away.
      */

@@ -102,3 +102,28 @@ test('within one session the answers are applied', async () => {
   await declining;
   expect(list.current()).toEqual([]);
 });
+
+test('a collab leaves the list when it ends, with its invite badge', async () => {
+  const load = list.refresh();
+  await settle([
+    collab('ends-first', { expires_at: '2026-12-20T10:00:00Z', invited: true }),
+    collab('ends-later', { expires_at: '2026-12-20T18:00:00Z' }),
+  ]);
+  await load;
+  expect(list.nextExpiry()).toBe(Date.parse('2026-12-20T10:00:00Z'));
+
+  let changes = 0;
+  list.subscribe(() => changes++);
+  expect(list.dropExpired(Date.parse('2026-12-20T09:59:00Z'))).toBe(false);
+  expect(changes).toBe(0);
+
+  expect(list.dropExpired(Date.parse('2026-12-20T10:00:00Z'))).toBe(true);
+  expect(list.current().map((c) => c.id)).toEqual(['ends-later']);
+  expect(list.current().filter((c) => c.invited)).toEqual([]);
+  expect(changes).toBe(1);
+  expect(list.nextExpiry()).toBe(Date.parse('2026-12-20T18:00:00Z'));
+
+  list.dropExpired(Date.parse('2026-12-21T00:00:00Z'));
+  expect(list.current()).toEqual([]);
+  expect(list.nextExpiry()).toBeNull();
+});
