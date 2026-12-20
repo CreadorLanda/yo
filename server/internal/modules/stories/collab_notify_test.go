@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -133,9 +134,14 @@ func TestCollabEventsReachTheRightPeople(t *testing.T) {
 	}
 	expectOne(t, rec, activityfeed.StoryCollabEnded, c.maker, c.owner, third.ID, true)
 
-	// The open apps heard about the end too.
-	if live.count(c.maker) <= before {
-		t.Fatal("no realtime event for the end of the collab")
+	// The open apps heard about the end too. The event goes out just after
+	// the activity entry, from the same goroutine, so it is waited for.
+	deadline := time.Now().Add(2 * time.Second)
+	for live.count(c.maker) <= before {
+		if time.Now().After(deadline) {
+			t.Fatal("no realtime event for the end of the collab")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	if live.count(c.stranger) != 0 {
 		t.Fatal("a stranger got a collab event")
