@@ -19,6 +19,11 @@ on:
         type: choice
         options: [preview, production]
         default: preview
+      platform:
+        description: Which apps get it. Each platform has its own runtime version.
+        type: choice
+        options: [android, ios, all]
+        default: android
       message:
         description: What changed (defaults to the last commit message)
         type: string
@@ -65,16 +70,25 @@ jobs:
             | tee -a "$GITHUB_ENV"
 
       - name: Runtime version
+        env:
+          PLATFORM: ${{ github.event.inputs.platform || 'android' }}
         run: |
-          RUNTIME=$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform android | jq -r .runtimeVersion)
-          echo "Publishing for runtime $RUNTIME. Only binaries built with this runtime receive the update." \
-            | tee -a "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          # The fingerprint is worked out per platform: an iPhone build and an
+          # Android build of the same commit can have different runtimes.
+          if [ "$PLATFORM" = all ]; then platforms="android ios"; else platforms="$PLATFORM"; fi
+          for p in $platforms; do
+            RUNTIME=$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform "$p" | jq -r .runtimeVersion)
+            echo "Publishing for $p runtime $RUNTIME. Only $p binaries built with this runtime receive the update." \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Publish
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
           CHANNEL: ${{ github.event.inputs.channel }}
           MESSAGE: ${{ github.event.inputs.message }}
+          PLATFORM: ${{ github.event.inputs.platform || 'android' }}
         run: |
           set -euo pipefail
           if [ -z "$EXPO_TOKEN" ]; then
@@ -83,6 +97,6 @@ jobs:
           fi
           bunx eas-cli update \
             --channel "$CHANNEL" \
-            --platform android \
+            --platform "$PLATFORM" \
             --message "${MESSAGE:-$(git log -1 --format=%s)}" \
             --non-interactive
