@@ -23,6 +23,7 @@ import { resetPostStore } from './post-store';
 import { resetCollabStore } from './collab-store';
 import { resetInAppBanner } from './in-app-banner';
 import { resetStoryDrafts } from './story-drafts';
+import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
 
@@ -70,6 +71,7 @@ export async function resetAllStores(): Promise<void> {
     ['story-collabs', resetCollabStore],
     ['in-app-banner', resetInAppBanner],
     ['story drafts', resetStoryDrafts],
+    ['story reshare', resetStoryReshare],
     ['posts', resetPostStore],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],

@@ -24,6 +24,8 @@ export type UserPatch = Partial<{
    * simply does not send is defeated by a client that would rather.
    */
   ghost_mode: boolean;
+  /** Default for new stories: the people they mention may add them to their own (#655). */
+  story_mention_reshare: boolean;
 }>;
 
 export const me = () => api.get<ApiUser>('/api/users/me');

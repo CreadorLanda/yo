@@ -142,6 +142,29 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			        (s.expires_at > NOW() AND (
 			          s.author_id = $2
 			          OR (
+			          -- A reshare of a mention (#655): never to anyone the
+			          -- original's author blocked, was blocked by or hid the
+			          -- original from, and always to that author. The same
+			          -- rules as the stories module's reshareAllowed and
+			          -- reshareOrigin.
+			          (s.reshared_author_id IS NULL OR (
+			            NOT EXISTS (
+			              SELECT 1 FROM blocks b
+			              WHERE (b.blocker_id = $2 AND b.blocked_id = s.reshared_author_id)
+			                 OR (b.blocker_id = s.reshared_author_id AND b.blocked_id = $2)
+			            )
+			            AND NOT EXISTS (
+			              SELECT 1 FROM story_reshare_hidden rh
+			              WHERE rh.story_id = s.id AND rh.user_id = $2
+			            )
+			          ))
+			          AND (
+			          (s.reshared_author_id = $2 AND NOT EXISTS (
+			            SELECT 1 FROM blocks b
+			            WHERE (b.blocker_id = $2 AND b.blocked_id = s.author_id)
+			               OR (b.blocker_id = s.author_id AND b.blocked_id = $2)
+			          ))
+			          OR (
 			          -- Inside a collaborative story, nobody watches what a
 			          -- person they blocked added, and its members watch all of
 			          -- it. The same rules as the stories module.
@@ -207,6 +230,8 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			            )
 			          )
 			          ))
+			          )
+			          )
 			          )
 			          )
 			        ))

@@ -46,6 +46,8 @@ func pushText(it Item, locale string) (title, body string) {
 	switch activityfeed.Kind(it.Kind) {
 	case activityfeed.StoryMention:
 		return who, pick("Mentioned you in their story", "Mencionou-te numa story")
+	case activityfeed.StoryReshared:
+		return who, pick("Added your story to their status", "Adicionou a tua story ao estado")
 	case activityfeed.StoryCommentReply, activityfeed.ChannelCommentReply:
 		return who, quote(pick("Replied to your comment", "Respondeu ao teu comentário"))
 	case activityfeed.StoryCommentMention, activityfeed.ChannelCommentMention:

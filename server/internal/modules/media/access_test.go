@@ -537,3 +537,64 @@ func TestProfilePhotoFileFollowsTheContactRule(t *testing.T) {
 		t.Fatal("a block either way must close the photo")
 	}
 }
+
+// TestCanReadFollowsReshare keeps the media rule in step with the stories
+// module for a reshare of a mention (#655): the shared picture loads for the
+// resharer's audience, never for anyone the original's author blocked or hid
+// the original from, and always for that author.
+func TestCanReadFollowsReshare(t *testing.T) {
+	url := os.Getenv("TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("TEST_POSTGRES_URL not set — skipping media access integration test")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	repo := NewRepository(pool)
+	original := seedAccessUser(t, pool)
+	resharer := seedAccessUser(t, pool)
+	friend := seedAccessUser(t, pool)
+	hidden := seedAccessUser(t, pool)
+	blocked := seedAccessUser(t, pool)
+
+	media := seedAccessMedia(t, ctx, pool, repo, original)
+	file := "/api/media/" + media.String() + "/file"
+	var origID, reshareID uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO stories (author_id, kind, media_url, visibility, expires_at)
+		VALUES ($1, 'image', $2, 'custom', NOW() + interval '1 hour') RETURNING id
+	`, original, file).Scan(&origID); err != nil {
+		t.Fatal(err)
+	}
+	// The resharer shares with everyone; the original's author kept two out.
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO stories (author_id, kind, media_url, visibility, expires_at,
+		                     reshared_from_story_id, reshared_author_id)
+		VALUES ($1, 'image', $2, 'public', NOW() + interval '1 hour', $3, $4) RETURNING id
+	`, resharer, file, origID, original).Scan(&reshareID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO story_reshare_hidden (story_id, user_id) VALUES ($1, $2)`, reshareID, hidden); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)`, original, blocked); err != nil {
+		t.Fatal(err)
+	}
+	can := func(user uuid.UUID) bool {
+		t.Helper()
+		ok, err := repo.CanRead(ctx, media, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !can(friend) || !can(resharer) || !can(original) {
+		t.Fatal("the reshare's audience cannot load its picture")
+	}
+	if can(hidden) || can(blocked) {
+		t.Fatal("the reshare handed the picture to someone the original's author kept out")
+	}
+}

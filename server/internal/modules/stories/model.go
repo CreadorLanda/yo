@@ -105,6 +105,20 @@ type Story struct {
 	Polls []PollResults `json:"polls,omitempty"`
 	// Music is the track played under the story; absent when there is none.
 	Music *Music `json:"music,omitempty"`
+	// MentionsMe is set when the story names the reader (#655), and
+	// MentionKind says where: "sticker", "caption" or "comment". Never on
+	// the reader's own story.
+	MentionsMe  bool   `json:"mentions_me,omitempty"`
+	MentionKind string `json:"mention_kind,omitempty"`
+	// AllowMentionReshare is the author's "let the people I mention add this
+	// to their status". CanReshare is whether the reader may, now: they are
+	// named in the caption or a sticker, the author allows it, and the story
+	// is a live, signed picture or video that is not itself a reshare.
+	AllowMentionReshare bool `json:"allow_mention_reshare"`
+	CanReshare          bool `json:"can_reshare,omitempty"`
+	// ResharedFrom is set on a reshare: whose story it was, and the
+	// original's id while the reader may still watch it.
+	ResharedFrom *ResharedFrom `json:"reshared_from,omitempty"`
 }
 
 // Music is a track from the author's device, played under a story from
@@ -169,6 +183,14 @@ type CreateRequest struct {
 	MusicURL     string `json:"music_url"`
 	MusicTitle   string `json:"music_title"`
 	MusicStartMs int    `json:"music_start_ms"`
+	// ResharedFromStoryID adds a story the author was mentioned in to their
+	// own (#655). Only a picture or video story that names them in its
+	// caption or a sticker, whose author allows it. The reshare starts
+	// without the original's comments, reactions or views.
+	ResharedFromStoryID *uuid.UUID `json:"reshared_from_story_id"`
+	// AllowMentionReshare lets the people this story mentions reshare it.
+	// Absent takes the author's default (users.story_mention_reshare).
+	AllowMentionReshare *bool `json:"allow_mention_reshare"`
 }
 
 // ReactRequest sets the whole set of reactions the caller leaves on a story,

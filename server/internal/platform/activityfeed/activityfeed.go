@@ -14,7 +14,10 @@ import (
 type Kind string
 
 const (
-	StoryMention          Kind = "story_mention"
+	StoryMention Kind = "story_mention"
+	// StoryReshared: someone the author mentioned added the story to their
+	// own (#655). StoryID is the reshare.
+	StoryReshared         Kind = "story_reshared"
 	StoryCommentReply     Kind = "story_comment_reply"
 	StoryCommentMention   Kind = "story_comment_mention"
 	ChannelCommentReply   Kind = "channel_comment_reply"

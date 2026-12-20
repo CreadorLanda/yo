@@ -44,6 +44,9 @@ export default function CameraScreen() {
     /** Adding to a collaborative story, and its name for the composer. */
     collabId?: string;
     collabTitle?: string;
+    /** Adding a story you were mentioned in to your own (#655), and whose it is. */
+    reshareId?: string;
+    reshareName?: string;
   }>();
 
   // A forward arrives with its content already chosen, so it starts in the
@@ -154,6 +157,7 @@ export default function CameraScreen() {
               initialForwarded={composing.forwarded}
               initialAnswer={sharedAnswer}
               collab={params.collabId ? { id: params.collabId, title: params.collabTitle ?? '' } : undefined}
+              reshare={params.reshareId ? { storyId: params.reshareId, name: params.reshareName ?? '' } : undefined}
               onDiscard={leaveComposer}
             />
           ) : composing.kind === 'reel' ? (

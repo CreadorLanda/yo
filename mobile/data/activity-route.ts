@@ -24,6 +24,7 @@ export function activityRoute(t: ActivityTarget): string | null {
   const enc = encodeURIComponent;
   switch (t.kind) {
     case 'story_mention':
+    case 'story_reshared':
       return t.story_id ? `/story/${enc(t.story_id)}` : null;
     case 'story_comment_reply':
     case 'story_comment_mention':
@@ -66,6 +67,8 @@ export function activityLabelKey(kind: ActivityKind | string): string {
   switch (kind) {
     case 'story_mention':
       return 'activity.story_mention';
+    case 'story_reshared':
+      return 'activity.story_reshared';
     case 'story_comment_reply':
     case 'channel_comment_reply':
       return 'activity.comment_reply';

@@ -3,6 +3,8 @@ import { api } from './client';
 /** Kinds the server records (#547). */
 export type ServerActivityKind =
   | 'story_mention'
+  /** Someone you mentioned added your story to theirs (#655); story_id is the reshare. */
+  | 'story_reshared'
   | 'story_comment_reply'
   | 'story_comment_mention'
   | 'channel_comment_reply'

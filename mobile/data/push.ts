@@ -247,7 +247,7 @@ export function listenForNotificationReplies(): () => void {
     // Someone mentioned you on a story (#431): open it. The server only sends
     // this to people the story is shown to.
     const storyId = (data as { story_id?: string } | undefined)?.story_id;
-    if (data?.type === 'story.mention' && storyId) {
+    if ((data?.type === 'story.mention' || data?.type === 'story.reshared') && storyId) {
       void (async () => {
         if (!(await bootstrapAuth())) return;
         router.push(`/story/${storyId}`);

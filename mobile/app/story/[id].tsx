@@ -22,6 +22,8 @@ import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
 import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
+import { MentionSheet } from '@/components/story/mention-sheet';
+import { reshareMediaId, reshareRoute } from '@/data/story-reshare-policy';
 import { CollabStrip } from '@/components/story/collab-strip';
 import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
@@ -33,6 +35,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
+  ActivityIndicator,
   Dimensions,
   FlatList,
   Keyboard,
@@ -157,6 +160,9 @@ export default function StoryViewerScreen() {
   const [answersOpen, setAnswersOpen] = useState(false);
   // The close-friends badge's explanation, and (own story) the list editor.
   const [closeInfo, setCloseInfo] = useState<'badge' | 'list' | null>(null);
+  // "You were mentioned…" (#655), and the file being fetched to reshare it.
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const [reshareBusy, setReshareBusy] = useState(false);
   const [answer, setAnswer] = useState('');
   const [reactBurst, setReactBurst] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -706,6 +712,35 @@ export default function StoryViewerScreen() {
     setTimeout(() => setToast(null), 1400);
   };
 
+  /**
+   * Add a story you were mentioned in to your own (#655): its picture or video
+   * is fetched to this device and the editor opens on it, the caption ready to
+   * change. The server checks again on publish.
+   */
+  const startReshare = async () => {
+    if (!story || reshareBusy) return;
+    const mediaId = reshareMediaId(story);
+    const fail = () => {
+      setToast(t('stories.reshare_failed'));
+      setTimeout(() => setToast(null), 1800);
+    };
+    if (!mediaId) {
+      fail();
+      return;
+    }
+    setPaused(true);
+    setReshareBusy(true);
+    const local = await ensureLocal(mediaId, { mime: story.kind === 'video' ? 'video/mp4' : 'image/jpeg' });
+    setReshareBusy(false);
+    if (!local) {
+      setPaused(false);
+      fail();
+      return;
+    }
+    setMentionOpen(false);
+    router.push(reshareRoute(story, local));
+  };
+
   /** Put an answer on a new story: the composer opens with it as a sticker. */
   const shareAnswer = (a: StoryAnswer) => {
     setAnswersOpen(false);
@@ -969,7 +1004,46 @@ export default function StoryViewerScreen() {
                     </Text>
                   </Pressable>
                 ) : null}
+                {/* A reshare of a mention (#655): where it came from, cut short
+                    when the line is full. The sheet has the rest. */}
+                {story.resharedFrom ? (
+                  <Pressable
+                    onPress={() => {
+                      setPaused(true);
+                      setCloseInfo('badge');
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    style={styles.reshareLine}
+                  >
+                    <Ionicons name="repeat" size={12} color="rgba(255,255,255,0.85)" />
+                    <Text style={styles.reshareLineText} numberOfLines={1}>
+                      {isOwnStory || !story.resharedFrom.name
+                        ? t('stories.reshare_mark')
+                        : t('stories.reshare_of', { name: story.resharedFrom.name })}
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
+              {/* The story names you (#655): who, where, and whether you may
+                  add it to your own status, a tap away. */}
+              {story.mentionsMe && !isOwnStory ? (
+                <Pressable
+                  onPress={() => {
+                    setPaused(true);
+                    setMentionOpen(true);
+                  }}
+                  hitSlop={6}
+                  accessibilityRole="button"
+                  style={styles.mentionLine}
+                >
+                  <Ionicons name="at" size={12} color="rgba(255,255,255,0.85)" />
+                  <Text style={styles.mentionLineText} numberOfLines={1}>
+                    {t('stories.mentioned_in')}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={12} color="rgba(255,255,255,0.7)" />
+                </Pressable>
+              ) : null}
               {/* The song, on the line under the name: read with who posted it,
                   over nothing in the picture, clear of the tap zones. Tapping it
                   mutes. Keyed by story so each starts its own track. */}
@@ -1207,11 +1281,15 @@ export default function StoryViewerScreen() {
         }}
       />
 
-      {story.closeColor ? (
+      {story.closeColor || story.resharedFrom ? (
         <CloseBadgeSheet
           visible={closeInfo === 'badge'}
           story={story}
           onEditList={() => setCloseInfo('list')}
+          onOpenOriginal={(id) => {
+            setCloseInfo(null);
+            router.push(`/story/${encodeURIComponent(id)}`);
+          }}
           onClose={() => {
             setCloseInfo(null);
             setPaused(false);
@@ -1223,6 +1301,19 @@ export default function StoryViewerScreen() {
           visible={closeInfo === 'list'}
           onClose={() => {
             setCloseInfo(null);
+            setPaused(false);
+          }}
+        />
+      ) : null}
+
+      {story.mentionsMe && !isOwnStory ? (
+        <MentionSheet
+          visible={mentionOpen}
+          story={story}
+          busy={reshareBusy}
+          onReshare={() => void startReshare()}
+          onClose={() => {
+            setMentionOpen(false);
             setPaused(false);
           }}
         />
@@ -1324,6 +1415,29 @@ export default function StoryViewerScreen() {
                   ) : null}
                 </View>
               </Animated.View>
+            ) : null}
+
+            {/* Only to someone the story names, while its author allows it (#655). */}
+            {story.canReshare && !composing ? (
+              <Pressable
+                onPress={() => void startReshare()}
+                disabled={reshareBusy}
+                style={({ pressed }) => [styles.resharePill, pressed && { opacity: 0.85 }]}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: reshareBusy }}
+              >
+                {reshareBusy ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <View style={styles.resharePillIcon}>
+                    <Ionicons name="ellipse-outline" size={18} color="#FFFFFF" />
+                    <Ionicons name="add" size={11} color="#FFFFFF" style={styles.resharePillPlus} />
+                  </View>
+                )}
+                <Text style={styles.resharePillText}>
+                  {reshareBusy ? t('stories.reshare_opening') : t('stories.reshare_add')}
+                </Text>
+              </Pressable>
             ) : null}
 
             <View style={styles.replyRow}>
@@ -1958,6 +2072,26 @@ const styles = StyleSheet.create({
     maxWidth: 160,
   },
   closeEmoji: { fontSize: 11 },
+  reshareLine: { flexDirection: 'row', alignItems: 'center', gap: 3, flexShrink: 1, minWidth: 0, alignSelf: 'center' },
+  reshareLineText: { ...Typography.caption, color: 'rgba(255,255,255,0.85)', flexShrink: 1 },
+  mentionLine: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 2, alignSelf: 'flex-start' },
+  mentionLineText: { ...Typography.caption, color: 'rgba(255,255,255,0.85)' },
+  resharePill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    marginBottom: Spacing.sm,
+    borderRadius: Radii.pill,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+  },
+  resharePillIcon: { width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
+  resharePillPlus: { position: 'absolute' },
+  resharePillText: { ...Typography.bodyStrong, color: '#FFFFFF' },
   closeLabel: { ...Typography.caption, fontSize: 11, lineHeight: 14, fontWeight: '700', color: '#FFFFFF' },
   pausePill: {
     flexDirection: 'row',

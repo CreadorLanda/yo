@@ -131,6 +131,15 @@ export type StoryPublishInput = {
   collabId?: string;
   /** The collaborative story's name, for the status toast. */
   collabTitle?: string;
+  /**
+   * A story you were mentioned in, added to your own (#655). The server
+   * refuses anonymity, a moment or a collab with it, so none is sent.
+   */
+  resharedFromStoryId?: string;
+  /** Its author's name, for the card while it uploads. */
+  resharedFromName?: string;
+  /** Let the people this story mentions reshare it. Absent: the account default. */
+  allowMentionReshare?: boolean;
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -391,6 +400,9 @@ export function queueStoryPublish(
     visibility: input.visibility,
     isAnonymous: input.isAnonymous,
     collabId: input.collabId,
+    resharedFrom: input.resharedFromStoryId
+      ? { authorId: '', name: input.resharedFromName ?? '', username: '', avatarUri: '' }
+      : undefined,
     allowComments: true,
     uploadStatus: 'uploading',
     audioSec: input.kind === 'audio' ? Math.round((input.audioDurationMs ?? 0) / 1000) : undefined,
