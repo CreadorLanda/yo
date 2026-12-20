@@ -21,3 +21,24 @@ describe('activity entries (#547)', () => {
     expect(activityLabelKey('something_new')).toBe('activity.generic');
   });
 });
+
+describe('collaborative stories (#654)', () => {
+  test('a new part plays from that part; the rest open the collab', () => {
+    expect(activityRoute({ kind: 'story_collab_contribution', story_id: 's1', collab_id: 'c1' })).toBe('/story/s1');
+    expect(activityRoute({ kind: 'story_collab_contribution', collab_id: 'c1' })).toBe('/story-collabs?collab=c1');
+    for (const kind of ['story_collab_invite', 'story_collab_accepted', 'story_collab_declined', 'story_collab_left']) {
+      expect(activityRoute({ kind, collab_id: 'c1' })).toBe('/story-collabs?collab=c1');
+    }
+  });
+
+  test('removed and ended say why the story is gone', () => {
+    expect(activityRoute({ kind: 'story_collab_removed', collab_id: 'c1' })).toBe('/story-collabs?collab=c1&gone=removed');
+    expect(activityRoute({ kind: 'story_collab_ended', collab_id: 'c1' })).toBe('/story-collabs?collab=c1&gone=ended');
+    expect(activityRoute({ kind: 'story_collab_invite' })).toBeNull();
+  });
+
+  test('each kind has its own line', () => {
+    expect(activityLabelKey('story_collab_invite')).toBe('activity.collab_invite');
+    expect(activityLabelKey('story_collab_ended')).toBe('activity.collab_ended');
+  });
+});

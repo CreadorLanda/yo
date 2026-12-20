@@ -14,6 +14,7 @@ export type ActivityTarget = {
   channel_id?: string;
   post_id?: string;
   live_id?: string;
+  collab_id?: string;
   chat_id?: string;
   message_id?: number | string;
 };
@@ -36,8 +37,28 @@ export function activityRoute(t: ActivityTarget): string | null {
       return t.live_id ? `/live/${enc(t.live_id)}` : t.channel_id ? `/channel/${enc(t.channel_id)}` : null;
     case 'group_mention':
       return t.chat_id ? `/chat/${enc(t.chat_id)}${t.message_id ? `?message=${enc(String(t.message_id))}` : ''}` : null;
+    // A new part plays from that part; the rest open the collab's card.
+    case 'story_collab_contribution':
+      return t.story_id ? `/story/${enc(t.story_id)}` : collabRoute(t.collab_id);
+    case 'story_collab_invite':
+    case 'story_collab_accepted':
+    case 'story_collab_declined':
+    case 'story_collab_left':
+      return collabRoute(t.collab_id);
+    // Gone from the list: the screen says why.
+    case 'story_collab_removed':
+      return collabRoute(t.collab_id, 'removed');
+    case 'story_collab_ended':
+      return collabRoute(t.collab_id, 'ended');
   }
   return null;
+}
+
+/** The collaborative stories screen, scrolled to one, or saying why it is gone. */
+export function collabRoute(collabId: string | undefined, gone?: 'removed' | 'ended'): string | null {
+  if (!collabId) return null;
+  const q = `collab=${encodeURIComponent(collabId)}`;
+  return `/story-collabs?${q}${gone ? `&gone=${gone}` : ''}`;
 }
 
 /** i18n key for the line under the name. */
@@ -57,6 +78,20 @@ export function activityLabelKey(kind: ActivityKind | string): string {
       return 'activity.channel_live';
     case 'group_mention':
       return 'activity.group_mention';
+    case 'story_collab_invite':
+      return 'activity.collab_invite';
+    case 'story_collab_accepted':
+      return 'activity.collab_accepted';
+    case 'story_collab_declined':
+      return 'activity.collab_declined';
+    case 'story_collab_contribution':
+      return 'activity.collab_contribution';
+    case 'story_collab_left':
+      return 'activity.collab_left';
+    case 'story_collab_removed':
+      return 'activity.collab_removed';
+    case 'story_collab_ended':
+      return 'activity.collab_ended';
   }
   return 'activity.generic';
 }

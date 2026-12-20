@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -43,6 +43,12 @@ export default function StoryCollabsScreen() {
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
   const [picking, setPicking] = useState<'new' | StoryCollabDTO | null>(null);
+  // Opened from a push or the activity tab (#654): scroll to that story and
+  // mark it, or say why it is no longer here.
+  const { collab: focusId, gone } = useLocalSearchParams<{ collab?: string; gone?: string }>();
+  const scrollRef = useRef<ScrollView>(null);
+  const cardY = useRef<Record<string, number>>({});
+  const scrolled = useRef(false);
   // With stories already listed, the create form folds into one row until
   // asked for: it took the top of the page every time (#653).
   const [composing, setComposing] = useState(false);
@@ -114,6 +120,24 @@ export default function StoryCollabsScreen() {
 
   const pickingCollab = picking && picking !== 'new' ? picking : null;
 
+  const focusMissing = !!focusId && !loading && !collabs.some((c) => c.id === focusId);
+  const goneLine =
+    gone === 'removed'
+      ? t('stories.collab_gone_removed')
+      : gone === 'ended'
+        ? t('stories.collab_gone_ended')
+        : t('stories.collab_gone');
+
+  // Each card says where it sits; the one asked for is scrolled to once.
+  const placeCard = (id: string, y: number) => {
+    cardY.current[id] = y;
+    if (id === focusId && !scrolled.current) {
+      scrolled.current = true;
+      requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - Spacing.lg), animated: true }));
+    }
+  };
+  const cardBorder = (id: string) => (id === focusId ? colors.primary : colors.border);
+
   const cardTitle = (c: StoryCollabDTO) => {
     const n = collabCardTitle(c);
     if (n.kind === 'named') return n.title;
@@ -146,7 +170,13 @@ export default function StoryCollabsScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.body}>
+        {focusMissing ? (
+          <View style={[styles.notice, { backgroundColor: card, borderColor: colors.border }]}>
+            <Ionicons name="information-circle-outline" size={18} color={colors.textSecondary} />
+            <Text style={[styles.hint, styles.noticeText, { color: colors.textSecondary }]}>{goneLine}</Text>
+          </View>
+        ) : null}
         {showForm ? (
           <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
             <TextInput
@@ -195,7 +225,11 @@ export default function StoryCollabsScreen() {
               const owner = c.contributors.find((p) => p.is_owner);
               const ownerName = owner ? owner.display_name || owner.username : '';
               return (
-                <View key={c.id} style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+                <View
+                  key={c.id}
+                  onLayout={(e) => placeCard(c.id, e.nativeEvent.layout.y)}
+                  style={[styles.card, { backgroundColor: card, borderColor: cardBorder(c.id) }, c.id === focusId && styles.focused]}
+                >
                   <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
                     {cardTitle(c)}
                   </Text>
@@ -223,7 +257,11 @@ export default function StoryCollabsScreen() {
               );
             }
             return (
-              <View key={c.id} style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+              <View
+                key={c.id}
+                onLayout={(e) => placeCard(c.id, e.nativeEvent.layout.y)}
+                style={[styles.card, { backgroundColor: card, borderColor: cardBorder(c.id) }, c.id === focusId && styles.focused]}
+              >
                 <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
                   {cardTitle(c)}
                 </Text>
@@ -387,4 +425,14 @@ const styles = StyleSheet.create({
   },
   newRowText: { ...Typography.bodyStrong, flex: 1 },
   empty: { ...Typography.body, textAlign: 'center', marginTop: Spacing.xl },
+  focused: { borderWidth: 2 },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+    padding: Spacing.md,
+  },
+  noticeText: { flex: 1 },
 });

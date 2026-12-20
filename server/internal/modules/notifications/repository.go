@@ -23,19 +23,21 @@ func (r *Repository) UpsertDevice(
 	userID, deviceID uuid.UUID,
 	platform Platform,
 	token string,
+	locale string,
 ) (Device, error) {
 	const q = `
-		INSERT INTO push_devices (user_id, device_id, platform, token)
-		VALUES ($1, $2, $3, $4)
+		INSERT INTO push_devices (user_id, device_id, platform, token, locale)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT (user_id, device_id) DO UPDATE
 		SET token = EXCLUDED.token,
 		    platform = EXCLUDED.platform,
+		    locale = CASE WHEN EXCLUDED.locale = '' THEN push_devices.locale ELSE EXCLUDED.locale END,
 		    updated_at = NOW()
 		RETURNING id, user_id, device_id, platform, token, created_at, updated_at
 	`
 	var d Device
 	var plat string
-	err := r.db.QueryRow(ctx, q, userID, deviceID, string(platform), token).Scan(
+	err := r.db.QueryRow(ctx, q, userID, deviceID, string(platform), token, locale).Scan(
 		&d.ID, &d.UserID, &d.DeviceID, &plat, &d.Token, &d.CreatedAt, &d.UpdatedAt,
 	)
 	d.Platform = Platform(plat)
@@ -202,3 +204,19 @@ func (r *Repository) EnsurePrefs(ctx context.Context, userID uuid.UUID) (Prefs, 
 }
 
 var _ = time.Now
+
+// UserLocale is the language of the person's most recently registered app
+// that said one, or "" when none did.
+func (r *Repository) UserLocale(ctx context.Context, userID uuid.UUID) (string, error) {
+	var locale string
+	err := r.db.QueryRow(ctx, `
+		SELECT locale FROM push_devices
+		WHERE user_id = $1 AND locale <> ''
+		ORDER BY updated_at DESC
+		LIMIT 1
+	`, userID).Scan(&locale)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return locale, err
+}

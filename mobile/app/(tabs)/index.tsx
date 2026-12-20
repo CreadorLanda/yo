@@ -75,6 +75,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { handleActivityEvent, refreshActivity } from '@/data/activity-store';
+import { handleCollabEvent } from '@/data/collab-store';
 import { handleNoContactEvent } from '@/data/no-contact';
 import { getLocale, t } from '@/i18n';
 import { listTime } from '@/data/time-labels';
@@ -188,6 +189,8 @@ export default function ChatsScreen() {
         if (handleAnonEvent(evt?.type)) return;
         // Replies, mentions and channels: the activity tab and its badge (#547).
         if (handleActivityEvent(evt?.type, evt?.payload)) return;
+        // Collaborative stories refresh their list and invite badge (#654).
+        if (handleCollabEvent(evt?.type)) return;
         // A new sign-in elsewhere warns this device (#585 §2).
         if (handleSecurityNoticeEvent(evt?.type, evt?.payload)) return;
         // Arrived on this phone, whichever screen is up: the sender's ticks

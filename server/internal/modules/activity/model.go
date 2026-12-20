@@ -29,6 +29,7 @@ type Item struct {
 	PostID           *uuid.UUID `json:"post_id,omitempty"`
 	ChannelCommentID *uuid.UUID `json:"channel_comment_id,omitempty"`
 	LiveID           *uuid.UUID `json:"live_id,omitempty"`
+	CollabID         *uuid.UUID `json:"collab_id,omitempty"`
 	Preview          string     `json:"preview"`
 }
 
