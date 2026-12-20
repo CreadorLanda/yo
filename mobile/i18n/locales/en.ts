@@ -295,6 +295,14 @@ export default {
     discover: 'Discover',
     activity: 'Activity',
   },
+  mini_chat: {
+    banner_hint: 'Tap to reply without leaving this screen',
+    in_group: '{{name}} in {{group}}',
+    open: 'Open chat',
+    close: 'Close',
+    placeholder: 'Reply…',
+    send: 'Send',
+  },
   activity: {
     anonymous: 'Anonymous',
     story_mention: 'mentioned you in their story',

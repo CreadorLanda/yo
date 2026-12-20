@@ -11,6 +11,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CallHost } from '@/components/call/call-host';
 import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
+import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
+import { MiniChatHost } from '@/components/chat/mini-chat';
 import { OfflineBanner } from '@/components/ui/offline-banner';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
@@ -334,6 +336,10 @@ export default function RootLayout() {
           <ScreenPrivacy />
           {/* Global toast for background story publish, etc. */}
           <AppToast />
+          {/* A message from another chat while the app is open, and the mini
+              chat it opens over the current screen (#656). */}
+          <InAppMessageBanner />
+          <MiniChatHost />
           {/* "No internet" strip, from the requests and the realtime socket (#349). */}
           <OfflineBanner />
           {/* One dialog host for the whole app — see data/dialog-store. */}

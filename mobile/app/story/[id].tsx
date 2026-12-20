@@ -101,6 +101,7 @@ import {
   voteStoryPollLocal,
 } from '@/data/story-store';
 import { getMomentsLoaded, refreshMoments, removeMyMoment, useMoments } from '@/data/moment-store';
+import { useMiniChatOpen } from '@/data/in-app-banner';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -438,6 +439,20 @@ export default function StoryViewerScreen() {
     if (!neighbourMedia) return;
     for (const mediaId of neighbourMedia.split(',')) void ensureLocal(mediaId);
   }, [neighbourMedia]);
+
+  // The mini chat opened from a message banner covers the story (#656):
+  // hold it while it is up, carry on when it closes.
+  const miniChatOpen = useMiniChatOpen();
+  const pausedForMini = useRef(false);
+  useEffect(() => {
+    if (miniChatOpen) {
+      pausedForMini.current = true;
+      setPaused(true);
+    } else if (pausedForMini.current) {
+      pausedForMini.current = false;
+      setPaused(false);
+    }
+  }, [miniChatOpen]);
 
   // Pause auto-advance while comments sheet is open.
   useEffect(() => {
