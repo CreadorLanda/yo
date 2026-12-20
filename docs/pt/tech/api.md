@@ -207,7 +207,7 @@ O que aconteceu à volta de quem pede e não é uma mensagem de conversa: respos
 | `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Só as entradas de quem pede. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
 
-Uma entrada tem `id`, `kind` (`story_mention`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
 
 Websocket: `activity.new` com `{item}`, para quem a recebe.
 

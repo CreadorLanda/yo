@@ -48,6 +48,20 @@ type row struct {
 	MusicURL              *string
 	MusicTitle            *string
 	MusicStartMs          int
+	// A reshare of a mention (#655): the original while it exists, its
+	// author for good, and the author's name as it reads now.
+	ResharedFromStoryID *uuid.UUID
+	ResharedAuthorID    *uuid.UUID
+	ResharedName        string
+	ResharedUser        string
+	ResharedAvatar      string
+	AllowMentionReshare bool
+}
+
+// reshareRef is the story a reshare comes from.
+type reshareRef struct {
+	StoryID  uuid.UUID
+	AuthorID uuid.UUID
 }
 
 func (r *Repository) Insert(
@@ -65,6 +79,8 @@ func (r *Repository) Insert(
 	audience Audience,
 	music *Music,
 	collab *collabRef,
+	reshare *reshareRef,
+	allowReshare bool,
 ) (uuid.UUID, error) {
 	var media *string
 	if mediaURL != "" {
@@ -84,6 +100,10 @@ func (r *Repository) Insert(
 	var collabID, collabOwner *uuid.UUID
 	if collab != nil {
 		collabID, collabOwner = &collab.ID, &collab.Owner
+	}
+	var reshareFrom, reshareAuthor *uuid.UUID
+	if reshare != nil {
+		reshareFrom, reshareAuthor = &reshare.StoryID, &reshare.AuthorID
 	}
 	// The track must be the author's own audio upload: everyone who may see
 	// the story may read the file, so naming someone else's would hand it out.
@@ -112,13 +132,27 @@ func (r *Repository) Insert(
 			is_anonymous, duration_sec, expires_at,
 			allow_comments, allow_anonymous_replies, moment_visibility,
 			music_url, music_title, music_start_ms,
-			collab_id, audience_owner_id
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+			collab_id, audience_owner_id,
+			reshared_from_story_id, reshared_author_id, allow_mention_reshare
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
 		RETURNING id
 	`, author, string(kind), caption, media, accent, string(vis), anon, durationSec, expires,
 		allowComments, allowAnonReplies, momentVis, musicURL, musicTitle, musicStart,
-		collabID, collabOwner).Scan(&id); err != nil {
+		collabID, collabOwner, reshareFrom, reshareAuthor, allowReshare).Scan(&id); err != nil {
 		return uuid.Nil, fmt.Errorf("insert story: %w", err)
+	}
+	// Whom the original's author hid it from stay hidden from the reshare,
+	// also after the original is gone. In this transaction for the same
+	// reason as the audience below.
+	if reshare != nil {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO story_reshare_hidden (story_id, user_id)
+			SELECT $1, hd.user_id FROM story_audience hd
+			WHERE hd.story_id = $2 AND hd.rule = 'hide' AND hd.user_id <> $3
+			ON CONFLICT DO NOTHING
+		`, id, reshare.StoryID, author); err != nil {
+			return uuid.Nil, fmt.Errorf("insert story reshare hidden: %w", err)
+		}
 	}
 	// In the same transaction as the story: committed apart, there would be a
 	// moment when the story exists and someone on "hide from" can read it.
@@ -176,6 +210,10 @@ func storyAudience(viewer string) string {
 	return `(
 		s.author_id = ` + viewer + `
 		OR (
+		  ` + reshareAllowed(viewer) + `
+		  AND (
+		  ` + reshareOrigin(viewer) + `
+		  OR (
 		  ` + notBlockedContributor(viewer) + `
 		  AND (
 		  ` + collabMember(viewer) + `
@@ -227,8 +265,38 @@ func storyAudience(viewer string) string {
 		  )
 		  )
 		  )
+		  )
+		  )
 		)
 	)`
+}
+
+// reshareAllowed keeps a reshare (#655) from anyone the original story's
+// author blocked or was blocked by, and from anyone the author hid the
+// original from. It is true for every other story.
+func reshareAllowed(viewer string) string {
+	return `(s.reshared_author_id IS NULL OR (
+		    NOT EXISTS (
+		      SELECT 1 FROM blocks b
+		      WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.reshared_author_id)
+		         OR (b.blocker_id = s.reshared_author_id AND b.blocked_id = ` + viewer + `)
+		    )
+		    AND NOT EXISTS (
+		      SELECT 1 FROM story_reshare_hidden rh
+		      WHERE rh.story_id = s.id AND rh.user_id = ` + viewer + `
+		    )
+		  ))`
+}
+
+// reshareOrigin lets the author of the original story watch a reshare of it,
+// whoever the resharer shares it with: it is their story, and the activity
+// entry that tells them of it opens it. Not across a block.
+func reshareOrigin(viewer string) string {
+	return `(s.reshared_author_id = ` + viewer + ` AND NOT EXISTS (
+		    SELECT 1 FROM blocks b
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
+		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		  ))`
 }
 
 // notBlockedContributor keeps someone from watching, inside a collaborative
@@ -299,7 +367,12 @@ func storyColumns(viewer string) string {
 		       COALESCE(s.moment_visibility,''),
 		       ` + closeLook("color") + `, ` + closeLook("name") + `, ` + closeLook("emoji") + `,
 		       s.music_url, s.music_title, s.music_start_ms,
-		       s.collab_id`
+		       s.collab_id,
+		       s.reshared_from_story_id, s.reshared_author_id,
+		       COALESCE((SELECT ru.display_name FROM users ru WHERE ru.id = s.reshared_author_id), ''),
+		       COALESCE((SELECT ru.username FROM users ru WHERE ru.id = s.reshared_author_id), ''),
+		       COALESCE((SELECT ru.avatar_uri FROM users ru WHERE ru.id = s.reshared_author_id), ''),
+		       s.allow_mention_reshare`
 }
 
 // closeLook is one field of the author's close-friends list look, on a
@@ -321,6 +394,9 @@ func scanStory(sc pgx.Row) (row, error) {
 		&x.CloseColor, &x.CloseName, &x.CloseEmoji,
 		&x.MusicURL, &x.MusicTitle, &x.MusicStartMs,
 		&x.CollabID,
+		&x.ResharedFromStoryID, &x.ResharedAuthorID,
+		&x.ResharedName, &x.ResharedUser, &x.ResharedAvatar,
+		&x.AllowMentionReshare,
 	)
 	return x, err
 }
@@ -432,6 +508,8 @@ func (r *Repository) SetMoment(ctx context.Context, id, author uuid.UUID, vis Mo
 	err = tx.QueryRow(ctx, `
 		UPDATE stories SET moment_visibility = NULLIF($3, '')
 		WHERE id = $1 AND author_id = $2 AND NOT is_anonymous
+		  -- A reshare is someone else's picture: it lasts as long as a story.
+		  AND (reshared_author_id IS NULL OR $3 = '')
 		RETURNING media_url, music_url, expires_at
 	`, id, author, string(vis)).Scan(&media, &music, &expires)
 	if err != nil {

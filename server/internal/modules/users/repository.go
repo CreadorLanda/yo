@@ -36,7 +36,7 @@ const userColumns = `id, username, display_name,
 	username_public, created_at, email, (email_verified_at IS NOT NULL) AS email_verified,
 	last_seen_visibility, photo_visibility, read_receipts,
 	ghost_mode, ghost_mode_started_at, ghost_mode_expires_at,
-	ghost_mode_last_activated_at`
+	ghost_mode_last_activated_at, story_mention_reshare`
 
 func scanUser(row pgx.Row) (*User, error) {
 	return scanUserAt(row, time.Now().UTC())
@@ -51,7 +51,7 @@ func scanUserAt(row pgx.Row, now time.Time) (*User, error) {
 		&u.Email, &u.EmailVerified,
 		&u.LastSeenVisibility, &u.PhotoVisibility, &u.ReadReceipts,
 		&u.GhostMode, &u.GhostModeStartedAt, &u.GhostModeExpiresAt,
-		&u.GhostModeLastActivatedAt,
+		&u.GhostModeLastActivatedAt, &u.StoryMentionReshare,
 	); err != nil {
 		return nil, err
 	}
@@ -121,6 +121,9 @@ func (r *Repository) Patch(ctx context.Context, id uuid.UUID, p PatchRequest) (*
 	}
 	if p.GhostMode != nil {
 		add("ghost_mode", *p.GhostMode)
+	}
+	if p.StoryMentionReshare != nil {
+		add("story_mention_reshare", *p.StoryMentionReshare)
 	}
 	if len(setters) == 0 {
 		return r.ByID(ctx, id)

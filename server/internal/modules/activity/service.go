@@ -126,6 +126,8 @@ func pushText(it Item) (title, body string) {
 	switch activityfeed.Kind(it.Kind) {
 	case activityfeed.StoryMention:
 		return who, "Mentioned you in their story"
+	case activityfeed.StoryReshared:
+		return who, "Added your story to their status"
 	case activityfeed.StoryCommentReply, activityfeed.ChannelCommentReply:
 		return who, quote("Replied to your comment")
 	case activityfeed.StoryCommentMention, activityfeed.ChannelCommentMention:

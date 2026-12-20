@@ -51,6 +51,27 @@ export interface StoryDTO {
   /** Set on a story added to a collaborative story, with its roster. */
   collab_id?: string;
   collab?: StoryCollabDTO;
+  /** The story names the reader (#655), and where. Never on your own story. */
+  mentions_me?: boolean;
+  mention_kind?: StoryMentionKind;
+  /** The author lets the people it mentions add it to their own. */
+  allow_mention_reshare?: boolean;
+  /** The reader may add it to their own status now. */
+  can_reshare?: boolean;
+  /** On a reshare: whose story it was, and the original while you may still watch it. */
+  reshared_from?: StoryResharedFromDTO;
+}
+
+/** Where a story names the reader: a mention sticker, a typed @handle, or a comment. */
+export type StoryMentionKind = 'sticker' | 'caption' | 'comment';
+
+export interface StoryResharedFromDTO {
+  /** Absent once the original is deleted, ended or no longer shown to you. */
+  story_id?: string;
+  author_id: string;
+  author_name?: string;
+  author_username?: string;
+  author_avatar?: string;
 }
 
 /** Someone who may add to a collaborative story. */
@@ -128,6 +149,14 @@ export function createStory(body: {
    * and until when; anonymity, a moment and audience lists are refused.
    */
   collab_id?: string;
+  /**
+   * Add a story you were mentioned in to your own (#655). Refused unless it
+   * names you in its caption or a sticker and its author allows it; a reshare
+   * cannot be anonymous, a moment or part of a collaborative story.
+   */
+  reshared_from_story_id?: string;
+  /** Let the people this story mentions reshare it. Absent: your account default. */
+  allow_mention_reshare?: boolean;
 }) {
   return api.post<StoryDTO>('/api/stories', body);
 }
@@ -352,6 +381,18 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     closeEmoji: s.close_emoji || undefined,
     collabId: s.collab_id,
     collab: s.collab,
+    mentionsMe: s.mentions_me === true,
+    mentionKind: s.mention_kind,
+    canReshare: s.can_reshare === true,
+    resharedFrom: s.reshared_from
+      ? {
+          storyId: s.reshared_from.story_id,
+          authorId: s.reshared_from.author_id,
+          name: s.reshared_from.author_name || '',
+          username: s.reshared_from.author_username || '',
+          avatarUri: s.reshared_from.author_avatar || '',
+        }
+      : undefined,
     createdAt: s.created_at,
     expiresAt: Number.isFinite(Date.parse(s.expires_at)) ? Date.parse(s.expires_at) : undefined,
     music: s.music?.url

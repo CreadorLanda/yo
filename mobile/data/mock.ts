@@ -473,6 +473,15 @@ export type StoryPoll = {
   myVote?: number;
 };
 
+/** Where a reshared story came from (#655). */
+export type StoryResharedFrom = {
+  storyId?: string;
+  authorId: string;
+  name: string;
+  username: string;
+  avatarUri: string;
+};
+
 export type Story = {
   id: string;
   user: string;
@@ -514,6 +523,13 @@ export type Story = {
   /** Added to a collaborative story: its id and who is in it. */
   collabId?: string;
   collab?: import('@/data/api/stories').StoryCollabDTO;
+  /** The story names you (#655), and where. */
+  mentionsMe?: boolean;
+  mentionKind?: import('@/data/api/stories').StoryMentionKind;
+  /** You may add it to your own status now. */
+  canReshare?: boolean;
+  /** On a reshare: whose story it was; storyId while you may still watch the original. */
+  resharedFrom?: StoryResharedFrom;
   /** RFC 3339, when it was posted. Absent on mock and pending stories. */
   createdAt?: string;
   /** Epoch ms when it goes. Absent on pending stories, which have not started. */

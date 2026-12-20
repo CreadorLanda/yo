@@ -52,6 +52,7 @@ import {
 } from '@/data/api/notifications';
 import { registerPushWithServer } from '@/data/push';
 import { useProfile } from '@/data/profile-store';
+import { noteStoryReshareDefault, setStoryReshareDefault, useStoryReshareDefault } from '@/data/story-reshare';
 import { openInApp } from '@/data/browser';
 import {
   getActivePack,
@@ -89,6 +90,7 @@ export default function SettingsScreen() {
   const [email, setEmail] = useState('');
   const [emailVerified, setEmailVerified] = useState(false);
   const [privacyLoaded, setPrivacyLoaded] = useState(false);
+  const storyReshare = useStoryReshareDefault();
   const privacyRequestId = useRef(0);
 
   useFocusEffect(
@@ -101,6 +103,7 @@ export default function SettingsScreen() {
           setLastSeen(u.last_seen_visibility ?? 'everyone');
           setProfilePhoto(u.photo_visibility ?? 'everyone');
           setReadReceipts(u.read_receipts !== false);
+          noteStoryReshareDefault(u.story_mention_reshare !== false);
           setGhostMode(u.ghost_mode === true);
           setGhostModeExpiresAt(u.ghost_mode_expires_at);
           setEmail(u.email ?? '');
@@ -768,6 +771,25 @@ export default function SettingsScreen() {
             icon="ban-outline"
             label={t('settings.blocked')}
             onPress={() => router.push('/blocked')}
+          />
+          {/* The default for new stories (#655); each story can still say otherwise. */}
+          <Row
+            icon="repeat"
+            label={t('settings.story_mention_reshare')}
+            below={<Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('settings.story_mention_reshare_hint')}</Text>}
+            control={
+              <Switch
+                value={storyReshare}
+                disabled={!privacyLoaded}
+                onValueChange={(v) => {
+                  setStoryReshareDefault(v).catch(() =>
+                    appAlert(t('settings.privacy_failed_title'), t('settings.privacy_failed_body')),
+                  );
+                }}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
+            }
           />
           <Row
             icon="checkmark-done-outline"

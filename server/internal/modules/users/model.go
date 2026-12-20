@@ -35,6 +35,10 @@ type User struct {
 	// Last activation is used for the server-side daily quota and is never
 	// exposed as a user profile field.
 	GhostModeLastActivatedAt *time.Time `json:"-"`
+	// StoryMentionReshare is the default for a new story's "let the people
+	// I mention add it to their status" (#655). A publish may still say
+	// otherwise.
+	StoryMentionReshare bool `json:"story_mention_reshare"`
 }
 
 const GhostModeDuration = 2 * time.Hour
@@ -82,6 +86,8 @@ type PatchRequest struct {
 	PhotoVisibility    *Visibility `json:"photo_visibility,omitempty"`
 	ReadReceipts       *bool       `json:"read_receipts,omitempty"`
 	GhostMode          *bool       `json:"ghost_mode,omitempty"`
+	// StoryMentionReshare changes the default for new stories only.
+	StoryMentionReshare *bool `json:"story_mention_reshare,omitempty"`
 }
 
 type AvailabilityResponse struct {

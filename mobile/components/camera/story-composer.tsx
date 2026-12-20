@@ -87,6 +87,7 @@ import {
   type StoryMusicDraft,
 } from '@/data/story-music';
 import { queueStoryPublish, type StoryPublishInput } from '@/data/story-store';
+import { getStoryReshareDefault, loadStoryReshareDefault } from '@/data/story-reshare';
 import { fitStoryOverlay } from '@/data/story-overlay-geometry';
 import {
   audienceIcon,
@@ -141,6 +142,7 @@ export function StoryComposer({
   initialFilter = 'none',
   initialAnswer,
   collab,
+  reshare,
   onDiscard,
 }: {
   item: CapturedItem | null;
@@ -157,6 +159,11 @@ export function StoryComposer({
    * so the share step is skipped and publishing goes straight from here.
    */
   collab?: { id: string; title: string };
+  /**
+   * Adding a story you were mentioned in to your own (#655): its id and its
+   * author's name. It cannot be anonymous or kept as a moment.
+   */
+  reshare?: { storyId: string; name: string };
   /** Back to the camera, dropping what was captured. */
   onDiscard: () => void;
 }) {
@@ -217,7 +224,20 @@ export function StoryComposer({
     momentAudience: 'public',
     onlyShareWith: [],
     hideFrom: [],
+    allowMentionReshare: getStoryReshareDefault(),
   });
+  // The account default, sent only when the person changed it here: a
+  // story published before the default is read still gets the right one.
+  const reshareTouched = useRef(false);
+  useEffect(() => {
+    void loadStoryReshareDefault().then((on) => {
+      if (!reshareTouched.current) setShare((cur) => ({ ...cur, allowMentionReshare: on }));
+    });
+  }, []);
+  const changeShare = (next: StoryShareOptions) => {
+    if (next.allowMentionReshare !== share.allowMentionReshare) reshareTouched.current = true;
+    setShare(next);
+  };
   const [step, setStep] = useState<'edit' | 'share'>('edit');
 
   // A song from this device under the story, and the part of it that plays.
@@ -455,6 +475,14 @@ export function StoryComposer({
       ttlHours: share.ttlHours,
       isAnonymous: share.anonymous,
       momentVisibility: keepsMoment(share) ? share.momentAudience : undefined,
+      // On a reshare the request leaves out anonymity and the moment, which
+      // the server refuses with it (storyRequest).
+      resharedFromStoryId: reshare?.storyId,
+      resharedFromName: reshare?.name,
+      // A reshare cannot itself be reshared, and an anonymous story names
+      // nobody's consent: neither carries the choice.
+      allowMentionReshare:
+        reshare || share.anonymous || !reshareTouched.current ? undefined : share.allowMentionReshare,
       onlyShareWith: share.audience === 'custom' ? share.onlyShareWith.map((p) => p.id) : undefined,
       hideFrom: share.hideFrom.map((p) => p.id),
       collabId: collab?.id,
@@ -941,7 +969,16 @@ export function StoryComposer({
             <Text style={styles.sharePillText} numberOfLines={1}>
               {shareSummary(share)}
             </Text>
-            {keepsMoment(share) ? <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" /> : null}
+            {reshare ? (
+              <Ionicons
+                name="repeat"
+                size={15}
+                color="rgba(255,255,255,0.8)"
+                accessibilityLabel={t('stories.reshare_mark')}
+              />
+            ) : keepsMoment(share) ? (
+              <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" />
+            ) : null}
             <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
           </Pressable>
         )}
@@ -1055,10 +1092,12 @@ export function StoryComposer({
       {step === 'share' ? (
         <StoryShareStep
           options={share}
-          onChange={setShare}
+          onChange={changeShare}
+          reshareOf={reshare?.name}
           onBack={() => setStep('edit')}
           onShare={publish}
-          onSaveDraft={saveForLater}
+          // A reshare is of a story that ends: posted later, it may be gone.
+          onSaveDraft={reshare ? undefined : saveForLater}
           previewUri={mediaUri}
           previewKind={isVideo ? 'video' : 'image'}
           previewAccent={isAudio ? '#12141A' : accent}

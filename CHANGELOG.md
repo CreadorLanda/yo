@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### ❌️ Added (Adicionado)
+
+#### Stories
+- Repartilhar uma menção (#655): quem é mencionado numa story (autocolante ou @ na legenda) vê "Mencionado/a em…" no cabeçalho, com quem o mencionou e onde, e um botão "Adicionar ao estado" que abre o editor com a mesma foto ou vídeo. A repartilha mostra "Repartilhado da menção" no cabeçalho e na folha do público, com ligação para a original enquanto ela existir. O autor original recebe um aviso na Atividade e um push, e a repartilha nunca chega a quem ele bloqueou ou escondeu a original, mesmo depois de a apagar. O autor pode desligar a repartilha em cada story ("Permitir que quem menciono repartilhe") e escolher o valor por omissão em Definições › Privacidade. Precisa da migração 0095
+
 ---
 
 ## [1.1.0] - 2026-12-19

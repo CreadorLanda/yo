@@ -22,6 +22,7 @@ import { resetStickerStore } from './sticker-store';
 import { resetPostStore } from './post-store';
 import { resetCollabStore } from './collab-store';
 import { resetStoryDrafts } from './story-drafts';
+import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
 
@@ -68,6 +69,7 @@ export async function resetAllStores(): Promise<void> {
     ['stories', resetStoryStore],
     ['story-collabs', resetCollabStore],
     ['story drafts', resetStoryDrafts],
+    ['story reshare', resetStoryReshare],
     ['posts', resetPostStore],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],

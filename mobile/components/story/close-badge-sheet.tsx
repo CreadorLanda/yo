@@ -18,17 +18,24 @@ import { t } from '@/i18n';
  * On your own story: who it went to, with a way to the list. On someone
  * else's: they put you on their list, and you can put them on yours from here
  * in one tap.
+ *
+ * A reshare of a mention (#655) opens it too, from the "Reshared from a
+ * mention" line: then it has two rows, the audience and where the story came
+ * from, which opens the original while it can still be watched.
  */
 export function CloseBadgeSheet({
   visible,
   story,
   onEditList,
+  onOpenOriginal,
   onClose,
 }: {
   visible: boolean;
   story: Story;
   /** Own story only: open the list editor. */
   onEditList: () => void;
+  /** On a reshare: open the original story. */
+  onOpenOriginal?: (storyId: string) => void;
   onClose: () => void;
 }) {
   const { colors } = useTheme();
@@ -60,6 +67,90 @@ export function CloseBadgeSheet({
     }
     setAdding(false);
   };
+
+  if (story.resharedFrom) {
+    const from = story.resharedFrom;
+    const originalId = from.storyId;
+    const fromName = from.name || (from.username ? `@${from.username.replace(/^@/, '')}` : '');
+    return (
+      <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
+        <ScreenSafeArea edges={['bottom']} style={styles.sheet}>
+          <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')}>
+            <Ionicons name="close" size={22} color={CameraColors.onStage} />
+          </Pressable>
+
+          <View style={styles.hero}>
+            <View style={[styles.ring, { borderColor: ring }]}>
+              <Avatar uri={from.avatarUri} id={from.authorId} username={from.username} size={104} />
+            </View>
+            <View style={[styles.chip, { borderColor: ring }]}>
+              <Ionicons name="repeat" size={14} color={ring} />
+              <Text style={styles.chipLabel} numberOfLines={1}>
+                {t('stories.reshare_mark')}
+              </Text>
+            </View>
+          </View>
+
+          <Text style={styles.title}>
+            {story.isOwn ? t('stories.reshare_sheet_own_title') : t('stories.reshare_sheet_other_title', { name })}
+          </Text>
+          {fromName ? <Text style={styles.body}>{t('stories.reshare_sheet_body', { name: fromName })}</Text> : null}
+
+          <View style={styles.rows}>
+            {story.closeColor ? (
+              <>
+                <Pressable
+                  onPress={story.isOwn ? onEditList : undefined}
+                  disabled={!story.isOwn}
+                  style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+                  accessibilityRole={story.isOwn ? 'button' : undefined}
+                >
+                  {story.closeEmoji ? (
+                    <Text style={styles.chipEmoji}>{story.closeEmoji}</Text>
+                  ) : (
+                    <Ionicons name="star" size={16} color={ring} />
+                  )}
+                  <Text style={[styles.rowText, styles.rowGrow, { color: ring }]} numberOfLines={1}>
+                    {label}
+                  </Text>
+                  {story.isOwn ? <Ionicons name="chevron-forward" size={18} color={CameraColors.onStageFaint} /> : null}
+                </Pressable>
+                <View style={styles.rowDivider} />
+              </>
+            ) : null}
+            <Pressable
+              onPress={originalId && onOpenOriginal ? () => onOpenOriginal(originalId) : undefined}
+              disabled={!originalId || !onOpenOriginal}
+              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+              accessibilityRole={originalId ? 'button' : undefined}
+            >
+              <Ionicons name="repeat" size={18} color={CameraColors.onStage} />
+              <View style={styles.rowTextCol}>
+                <Text style={styles.rowText} numberOfLines={1}>
+                  {story.isOwn || !fromName ? t('stories.reshare_mark') : t('stories.reshare_of', { name: fromName })}
+                </Text>
+                {originalId ? null : (
+                  <Text style={styles.rowHint} numberOfLines={1}>
+                    {t('stories.reshare_original_gone')}
+                  </Text>
+                )}
+              </View>
+              {originalId ? <Ionicons name="chevron-forward" size={18} color={CameraColors.onStageFaint} /> : null}
+            </Pressable>
+          </View>
+
+          <Pressable
+            onPress={onClose}
+            style={[styles.primary, { backgroundColor: ring }]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.primaryText}>{t('common.ok')}</Text>
+          </Pressable>
+        </ScreenSafeArea>
+      </Modal>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -194,5 +285,25 @@ const styles = StyleSheet.create({
   primaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, maxWidth: '100%' },
   primaryText: { ...Typography.bodyStrong, color: '#FFF', flexShrink: 1 },
   secondary: { alignItems: 'center', paddingVertical: Spacing.md },
+  rows: {
+    marginTop: Spacing.xl,
+    borderRadius: Radii.xl,
+    backgroundColor: CameraColors.controlActive,
+    overflow: 'hidden',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    minHeight: 52,
+  },
+  rowPressed: { opacity: 0.7 },
+  rowTextCol: { flex: 1, gap: 2 },
+  rowGrow: { flex: 1 },
+  rowText: { ...Typography.bodyStrong, color: CameraColors.onStage, flexShrink: 1 },
+  rowHint: { ...Typography.caption, color: CameraColors.onStageMuted },
+  rowDivider: { height: StyleSheet.hairlineWidth, backgroundColor: CameraColors.hairline, marginLeft: Spacing.lg },
   secondaryText: { ...Typography.bodyStrong },
 });
