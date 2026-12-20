@@ -1,6 +1,13 @@
 import { expect, test } from 'bun:test';
 
-import { connection, createConnection, isDeviceOffline, isNetworkError, isOfflineError } from '@/data/connection';
+import {
+  connection,
+  createConnection,
+  createInternetCheck,
+  isDeviceOffline,
+  isNetworkError,
+  isOfflineError,
+} from '@/data/connection';
 
 function fake() {
   let fn: (() => void) | null = null;
@@ -14,7 +21,12 @@ function fake() {
         fn = null;
       },
     },
-    fire: () => fn?.(),
+    fire: () => {
+      // A timer that went off is no longer armed, like a real one.
+      const g = fn;
+      fn = null;
+      g?.();
+    },
     armed: () => fn != null,
   };
 }
@@ -83,4 +95,96 @@ test('um erro de rede só conta como "sem internet" se o aparelho está offline'
   expect(isOfflineError(err)).toBe(false);
   expect(isOfflineError({ status: 500 })).toBe(false);
   void connection;
+});
+
+/** A check whose probe answers as told, with a clock the test moves by hand. */
+function checker(retryMs = [3000, 5000]) {
+  const f = fake();
+  let now = 0;
+  let answers = true;
+  let probes = 0;
+  const changes: boolean[] = [];
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+  const c = createInternetCheck({
+    probe: async () => {
+      probes++;
+      return answers;
+    },
+    clock: f.clock,
+    now: () => now,
+    onChange: (offline) => changes.push(offline),
+    retryMs,
+    quietMs: 10_000,
+  });
+  return {
+    c,
+    f,
+    changes,
+    settle,
+    probes: () => probes,
+    answer: (v: boolean) => {
+      answers = v;
+    },
+    advance: (ms: number) => {
+      now += ms;
+    },
+  };
+}
+
+test('dados ligados mas a internet não responde: fica sem internet (#349)', async () => {
+  const k = checker();
+  k.answer(false);
+  k.c.failed();
+  await k.settle();
+  expect(k.c.offline).toBe(true);
+  expect(k.changes).toEqual([true]);
+  // E continua a verificar até a internet responder.
+  expect(k.f.armed()).toBe(true);
+  k.answer(true);
+  k.f.fire();
+  await k.settle();
+  expect(k.c.offline).toBe(false);
+  expect(k.changes).toEqual([true, false]);
+  expect(k.f.armed()).toBe(false);
+});
+
+test('o servidor em baixo não é falta de internet', async () => {
+  const k = checker();
+  k.c.failed();
+  await k.settle();
+  expect(k.c.offline).toBe(false);
+  expect(k.changes).toEqual([]);
+  // Mais pedidos falhados logo a seguir não voltam a verificar.
+  k.advance(2000);
+  k.c.failed();
+  k.c.failed();
+  await k.settle();
+  expect(k.probes()).toBe(1);
+  // Passado o intervalo, verifica outra vez.
+  k.advance(10_000);
+  k.c.failed();
+  await k.settle();
+  expect(k.probes()).toBe(2);
+});
+
+test('enquanto está sem internet, falhas não lançam verificações a mais', async () => {
+  const k = checker();
+  k.answer(false);
+  k.c.failed();
+  await k.settle();
+  k.c.failed();
+  k.c.failed();
+  await k.settle();
+  expect(k.probes()).toBe(1);
+});
+
+test('uma resposta do servidor tira logo o aviso', async () => {
+  const k = checker();
+  k.answer(false);
+  k.c.failed();
+  await k.settle();
+  k.c.answered();
+  expect(k.c.offline).toBe(false);
+  expect(k.f.armed()).toBe(false);
+  expect(k.changes).toEqual([true, false]);
 });

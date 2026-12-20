@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { ACCESS_KEY, api, getBaseUrl } from './client';
 import { startHeartbeat } from '../realtime-heartbeat';
+import { reportAnswer, reportNoAnswer } from '../connection';
 
 export type ChatStatus = 'active' | 'pending' | 'blocked';
 
@@ -450,6 +451,7 @@ export function openRealtimeWithToken(
     onDead: () => {
       if (closed) return;
       closed = true;
+      reportNoAnswer();
       ws.onmessage = null;
       ws.onclose = null;
       try {
@@ -462,6 +464,7 @@ export function openRealtimeWithToken(
   });
   ws.onmessage = (e) => {
     heartbeat.alive();
+    reportAnswer();
     try {
       const ev = JSON.parse(String(e.data)) as RealtimeEvent;
       if ((ev as { type?: string }).type === 'pong') return;
@@ -473,6 +476,7 @@ export function openRealtimeWithToken(
   ws.onclose = () => {
     closed = true;
     heartbeat.stop();
+    reportNoAnswer();
     onClose?.();
   };
   return ws;
