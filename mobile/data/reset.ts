@@ -21,6 +21,7 @@ import { clearMediaCache } from './media-cache';
 import { resetStickerStore } from './sticker-store';
 import { resetPostStore } from './post-store';
 import { resetCollabStore } from './collab-store';
+import { resetInAppBanner } from './in-app-banner';
 import { resetStoryDrafts } from './story-drafts';
 import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
@@ -68,6 +69,7 @@ export async function resetAllStores(): Promise<void> {
     ['stickers', resetStickerStore],
     ['stories', resetStoryStore],
     ['story-collabs', resetCollabStore],
+    ['in-app-banner', resetInAppBanner],
     ['story drafts', resetStoryDrafts],
     ['story reshare', resetStoryReshare],
     ['posts', resetPostStore],

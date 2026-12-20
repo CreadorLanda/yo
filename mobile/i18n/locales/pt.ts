@@ -295,6 +295,14 @@ export default {
     discover: 'Descobrir',
     activity: 'Atividade',
   },
+  mini_chat: {
+    banner_hint: 'Toca para responder sem sair deste ecrã',
+    in_group: '{{name}} em {{group}}',
+    open: 'Abrir conversa',
+    close: 'Fechar',
+    placeholder: 'Responder…',
+    send: 'Enviar',
+  },
   activity: {
     story_reshared: 'adicionou a tua story ao estado',
     anonymous: 'Anónimo',
