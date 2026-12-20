@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### 🐛 Fixed (Corrigido)
+
+- Ecrãs recentes alinhados com o resto da app (#653): Stories colaborativas, PIN da conta, Sessões ativas e Bloqueados deixam de mostrar o cabeçalho nativo com o nome da rota e duas setas de voltar; a barra de estado segue o tema; terminar sessões e remover o PIN passam a ser ações destrutivas (contorno vermelho). Nas Stories colaborativas os botões cabem em 375 pt (ação principal numa linha, Convidar e Terminar por baixo), uma story sem nome chama-se "Story de [dono]", "À espera de…" enquanto ninguém aceitou, o cartão de criar recolhe quando já há stories e o aviso de envio diz a que story a parte vai. O PIN da conta tem título conforme o passo, sem repetição, voltar dentro da página e "Esqueci o PIN?" como link só para quem tem PIN. As Sessões mostram o sistema e o modelo do aparelho (novos inícios de sessão enviam o modelo), "Este dispositivo" em destaque e o último acesso curto ("há 2 h"). A grelha de Momentos mostra três colunas na info do contacto, o nome aparece no topo ao fazer scroll, e o aviso do PIN na lista de chats é um cartão com o texto inteiro
+
 ---
 
 ## [1.1.0] - 2026-12-19
