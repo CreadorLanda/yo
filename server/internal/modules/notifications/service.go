@@ -49,7 +49,32 @@ func (s *Service) RegisterDevice(ctx context.Context, userID, jwtDeviceID uuid.U
 			deviceID = parsed
 		}
 	}
-	return s.repo.UpsertDevice(ctx, userID, deviceID, plat, token)
+	return s.repo.UpsertDevice(ctx, userID, deviceID, plat, token, cleanLocale(req.Locale))
+}
+
+// cleanLocale keeps a short language tag ("pt", "pt-BR", "en") and drops
+// anything else, so the column never holds what a client made up.
+func cleanLocale(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if len(raw) < 2 || len(raw) > 16 {
+		return ""
+	}
+	for _, r := range raw {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-' || r == '_') {
+			return ""
+		}
+	}
+	return raw
+}
+
+// UserLocale is the language the person's app last said it is in, "" when
+// unknown. A failure reads as unknown: a push in English beats no push.
+func (s *Service) UserLocale(ctx context.Context, userID uuid.UUID) string {
+	locale, err := s.repo.UserLocale(ctx, userID)
+	if err != nil {
+		return ""
+	}
+	return locale
 }
 
 // SetVoipToken stores the PushKit token of the calling device.

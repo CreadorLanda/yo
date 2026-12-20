@@ -1,5 +1,7 @@
 import { Platform } from 'react-native';
 
+import { getLocale } from '@/i18n';
+
 import { api } from './client';
 
 export type NotifPlatform = 'ios' | 'android' | 'web' | 'unknown';
@@ -42,6 +44,9 @@ export function registerPushDevice(token: string, platform?: NotifPlatform) {
   return api.put<PushDevice>('/api/notifications/devices', {
     token,
     platform: plat,
+    // Pushes written on the server (activity, collaborative stories) read
+    // in the app's language (#654).
+    locale: getLocale(),
   });
 }
 

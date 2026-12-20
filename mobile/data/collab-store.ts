@@ -63,3 +63,19 @@ export const endCollab = (id: string): Promise<void> => list.end(id);
 export function resetCollabStore(): void {
   list.reset();
 }
+
+/**
+ * Someone changed a collaborative story you are in (an invite, an answer, a
+ * new part, its end): refetch, so the screen and the badge follow without a
+ * pull (#654). Returns true when the event was ours, like the other handlers.
+ */
+export function handleCollabEvent(type: string | undefined): boolean {
+  if (type !== 'story.collab') return false;
+  void list.refresh().catch(() => {});
+  return true;
+}
+
+/** Invites waiting for an answer: the badge on the Stories tab's button. */
+export function usePendingCollabInvites(): number {
+  return useSyncExternalStore(list.subscribe, () => list.current().filter((c) => c.invited).length);
+}

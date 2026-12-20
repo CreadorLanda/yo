@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### ❌️ Added (Adicionado)
+
+- Stories colaborativas avisam quem participa (#654): convite, convite aceite, nova parte (com push agrupado, "3 pessoas acrescentaram") e remoção chegam por push e ficam no separador Atividade; recusa, saída e fim da story aparecem só na Atividade. Quem aceitou e ainda não acrescentou recebe um aviso 2 horas antes de a story terminar, que abre a câmara. Tocar num aviso abre a story ou as Stories colaborativas com essa story em destaque (ou uma linha a dizer porque já não está lá). O ecrã e o novo badge de convites pendentes no separador Stories atualizam-se sozinhos. Os pushes do servidor (Atividade e stories colaborativas) passam a vir no idioma da app (português ou inglês)
+
 ---
 
 ## [1.1.0] - 2026-12-19
