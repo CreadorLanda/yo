@@ -6,7 +6,7 @@ import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
 import { storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
 import { PollCard } from '@/components/story/poll-card';
-import { openMentionedUser } from '@/components/story/story-mention-suggest';
+import { openMentionedUser, StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
@@ -1784,6 +1784,10 @@ function CommentsSheet({
                     </Pressable>
                   </View>
                 ) : null}
+                {/* @ suggests people, as in the story editor (#431). */}
+                <View style={styles.sheetMentionSuggest}>
+                  <StoryMentionSuggest text={draft} onChange={setDraft} />
+                </View>
                 <View style={styles.sheetInputRow}>
                   <TextInput
                     value={draft}
@@ -2264,6 +2268,7 @@ const styles = StyleSheet.create({
   },
   sheetLift: { flex: 1 },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
+  sheetMentionSuggest: { borderRadius: Radii.lg, overflow: 'hidden', marginBottom: Spacing.xs },
   commentsSheet: {
     maxHeight: '78%',
     borderTopLeftRadius: 28,
