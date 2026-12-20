@@ -149,7 +149,9 @@ pessoas*, escolhe até nove contactos e acrescenta a tua foto, vídeo ou texto.
   escolhido ao criar. Cada parte chega ao público do dono e aos outros
   colaboradores, não aos contactos de quem a acrescentou. Termina com a story
   colaborativa (1 a 72 horas, por omissão 24), e só se acrescenta enquanto
-  estiver ativa.
+  estiver ativa. O cartão diz quanto falta ("Termina daqui a 5h") e, quando
+  termina, sai logo da página Stories colaborativas e do badge de convites, sem
+  ser preciso atualizar.
 - **Quem aparece.** O avatar e o nome de cada contribuidor surgem por baixo do
   cabeçalho enquanto passa; a parte que está no ecrã tem um anel. Quem
   bloqueaste, ou quem te bloqueou, não aparece na lista que vês.

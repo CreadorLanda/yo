@@ -2185,6 +2185,7 @@ export default {
     collab_posted_named: 'A tua parte foi acrescentada a “{{name}}”',
     collab_with: 'Com {{names}}',
     collab_with_more: 'Com {{names}} e mais {{count}}',
+    collab_ends_in: 'Termina daqui a {{time}}',
     collab_invite: 'Convidar',
     collab_remove: 'Remover {{name}}',
     collab_remove_body: 'O que acrescentou também é removido.',

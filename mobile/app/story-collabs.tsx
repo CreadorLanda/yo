@@ -21,6 +21,7 @@ import {
   startCollab,
   useCollabs,
 } from '@/data/collab-store';
+import { remainingLabel } from '@/data/anon-model';
 import { appAlert } from '@/data/dialog-store';
 import { collabCardTitle, collabMemberLine } from '@/data/story-collab';
 import { showToast } from '@/data/toast-store';
@@ -52,6 +53,12 @@ export default function StoryCollabsScreen() {
   // With stories already listed, the create form folds into one row until
   // asked for: it took the top of the page every time (#653).
   const [composing, setComposing] = useState(false);
+  // "Ends in 3h" counts down while the page is open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(tick);
+  }, []);
 
   useEffect(() => {
     refreshCollabs()
@@ -267,6 +274,9 @@ export default function StoryCollabsScreen() {
                 </Text>
                 <Text style={[styles.hint, { color: colors.textSecondary }]} numberOfLines={2}>
                   {memberLine(c)}
+                  {remainingLabel(c.expires_at, now)
+                    ? ` · ${t('stories.collab_ends_in', { time: remainingLabel(c.expires_at, now) })}`
+                    : ''}
                 </Text>
 
                 {c.contributors.map((p) => {

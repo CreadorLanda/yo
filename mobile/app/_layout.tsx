@@ -13,7 +13,7 @@ import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
-import { OfflineBanner } from '@/components/ui/offline-banner';
+import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
@@ -193,7 +193,11 @@ export default function RootLayout() {
         {/* Opaque app-coloured backstop behind every native screen — if a
             transition ever exposes a gap, this shows, never the white window. */}
         <View style={{ flex: 1, backgroundColor: palette.background }}>
-          <OngoingCallBar />
+          {/* Above the call bar and, like it, in the flow, so neither covers a header. */}
+          <OfflineBanner />
+          <BelowOfflineBanner>
+            <OngoingCallBar />
+          </BelowOfflineBanner>
           {/* Its own provider so the insets are measured from below the bar:
               screens would otherwise add the status bar a second time. */}
           <SafeAreaProvider style={{ flex: 1 }}>
@@ -340,8 +344,6 @@ export default function RootLayout() {
               chat it opens over the current screen (#656). */}
           <InAppMessageBanner />
           <MiniChatHost />
-          {/* "No internet" strip, from the requests and the realtime socket (#349). */}
-          <OfflineBanner />
           {/* One dialog host for the whole app — see data/dialog-store. */}
           <DialogHost />
           {/*

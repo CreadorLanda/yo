@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import {
   acceptCollab,
@@ -30,6 +31,32 @@ const list = createCollabList(
   },
   () => void refreshStories().catch(() => {}),
 );
+
+/**
+ * A collab leaves the list when it ends, like a story leaves the feed: a timer
+ * set for the next one to end, and a check when the app comes back to the
+ * front, since timers stop in the background.
+ */
+let expiryTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleExpiry() {
+  if (expiryTimer) clearTimeout(expiryTimer);
+  expiryTimer = null;
+  const next = list.nextExpiry();
+  if (next === null) return;
+  // A timer this long is held back on Android; an hour is enough to notice.
+  const wait = Math.min(Math.max(0, next - Date.now()) + 500, 60 * 60 * 1000);
+  expiryTimer = setTimeout(() => {
+    expiryTimer = null;
+    list.dropExpired();
+    scheduleExpiry();
+  }, wait);
+}
+
+list.subscribe(scheduleExpiry);
+AppState.addEventListener('change', (state) => {
+  if (state === 'active') list.dropExpired();
+});
 
 export function useCollabs(): StoryCollabDTO[] {
   return useSyncExternalStore(list.subscribe, list.current);
