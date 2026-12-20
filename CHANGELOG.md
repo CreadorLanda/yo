@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### ✏️ Changed (Alterado)
 
 - Caixa de mensagem do chat ao estilo do Instagram: uma só cápsula com a câmara num círculo à esquerda, o campo de texto e, à direita, stickers, anexar e o microfone. Ao escrever, os ícones dão lugar ao botão de enviar dentro da cápsula. A gravação de voz acontece dentro da mesma cápsula (deslizar para cancelar e para cima para bloquear como antes), e a cor da caixa segue a do tema
+- Enviar uma mensagem tem animação: a bolha sobe da caixa de mensagem, cresce a partir do canto e a conversa desliza para cima, em vez de aparecer de repente. Vale para texto, stickers, fotos, vídeos, voz e os outros tipos, só para o que se acabou de enviar e uma vez (fazer scroll não a repete). Com "reduzir movimento" ligado no sistema, aparece sem animação
 
 ### 🐛 Fixed (Corrigido)
 
