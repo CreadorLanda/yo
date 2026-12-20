@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### ❌️ Added (Adicionado)
+
+- Banner de mensagem dentro da app e mini chat (#656): com a app aberta, uma mensagem de outra conversa aparece num banner do Zwo (foto, nome ou grupo e quem escreveu, uma linha da mensagem), em vez da notificação do sistema. Fecha sozinho ou ao deslizar para cima, e mais mensagens da mesma conversa atualizam o mesmo banner. Tocar ou puxar para baixo abre um mini chat por cima do ecrã atual, com as últimas mensagens (scroll para trás, miniaturas de fotos e vídeos), a caixa de resposta já com o teclado e "Abrir conversa". As respostas vão cifradas pelo mesmo caminho da resposta rápida, ler marca a conversa como lida e uma story por baixo fica em pausa. As regras de sempre mantêm-se: nada para a conversa aberta, para as próprias mensagens, para conversas bloqueadas não reveladas nem para conversas silenciadas, salvo menção
+
 ---
 
 ## [1.1.0] - 2026-12-19
