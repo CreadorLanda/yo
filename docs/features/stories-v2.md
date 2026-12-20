@@ -188,7 +188,9 @@ pick up to nine contacts, and add your own photo, video or text to it.
   chosen when it is started. A part reaches the owner's audience and the other
   collaborators, not the contacts of whoever added it. It ends with the
   collaborative story (1 to 72 hours, default 24), and parts can only be added
-  while it is live.
+  while it is live. Its card says how long is left ("Ends in 5h"), and when it
+  ends it leaves the Collaborative stories page and the invites badge at once,
+  without a refresh.
 - **Who is shown.** Every contributor's avatar and name appear under the
   header while it plays; the part on screen has a ring. Someone you blocked,
   or who blocked you, is left off the list you see.
@@ -224,6 +226,44 @@ POST   /api/stories                       {..., "collab_id": "<id>"}
 
 Each part is an ordinary story with `collab_id` and a `collab` roster, so
 reactions, comments, polls and views work as on any story.
+
+### Resharing a mention (#655)
+
+When a story names you, in a mention sticker or as an @handle in its
+caption, the viewer says so under the header (*You were mentioned…*, which
+opens who did it and where; a mention in a comment shows there too). If its
+author allows it, an **Add to status** button above the reply box opens the
+editor on the same photo or video, with its caption ready to change. The
+story you publish is yours, with its own audience, and starts without the
+original's comments, reactions or views.
+
+- **The author decides.** *Let people I mention reshare* is on each story's
+  share step, and its default is under *Settings → Privacy → Mention
+  resharing*. Switched off, the people mentioned still see *You were
+  mentioned…* but not the button, and the server refuses the reshare.
+- **The original's protections hold.** A reshare never reaches anyone the
+  original's author blocked, was blocked by, or hid the original from, even
+  after the original is deleted. The original's author can always watch it.
+- **What cannot be reshared.** Anonymous stories, text and voice stories,
+  stories that ended, and reshares themselves. A reshare cannot be anonymous,
+  kept as a Moment or saved as a draft.
+- **Where it came from.** The reshare's header says *Reshared from a mention*;
+  tapping it opens a sheet with the audience and a row that opens the
+  original while you may still watch it. The original's author gets an
+  activity entry (*added your story to their status*) and a push in the
+  `stories` category.
+
+```http
+POST   /api/stories     {..., "reshared_from_story_id": "<id>"}     403 reshare_not_allowed when refused
+POST   /api/stories     {..., "allow_mention_reshare": false}       absent: the account default
+PATCH  /api/users/me    {"story_mention_reshare": false}
+```
+
+A story read back carries `mentions_me` and `mention_kind` (`sticker`,
+`caption` or `comment`), `allow_mention_reshare`, `can_reshare`, and on a
+reshare `reshared_from` (`author_id`, `author_name`, `author_username`,
+`author_avatar`, and `story_id` only while the original exists and you may
+watch it).
 
 ---
 

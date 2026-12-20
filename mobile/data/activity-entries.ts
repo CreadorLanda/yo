@@ -45,6 +45,7 @@ export function fromServer(it: ActivityItemDTO, anonymous: string): ActivityEntr
       channel_id: it.channel_id,
       post_id: it.post_id,
       live_id: it.live_id,
+      collab_id: it.collab_id,
     },
     server: it.id,
   };

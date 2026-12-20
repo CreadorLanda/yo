@@ -11,7 +11,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { CallHost } from '@/components/call/call-host';
 import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
-import { OfflineBanner } from '@/components/ui/offline-banner';
+import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
+import { MiniChatHost } from '@/components/chat/mini-chat';
+import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
@@ -191,7 +193,11 @@ export default function RootLayout() {
         {/* Opaque app-coloured backstop behind every native screen — if a
             transition ever exposes a gap, this shows, never the white window. */}
         <View style={{ flex: 1, backgroundColor: palette.background }}>
-          <OngoingCallBar />
+          {/* Above the call bar and, like it, in the flow, so neither covers a header. */}
+          <OfflineBanner />
+          <BelowOfflineBanner>
+            <OngoingCallBar />
+          </BelowOfflineBanner>
           {/* Its own provider so the insets are measured from below the bar:
               screens would otherwise add the status bar a second time. */}
           <SafeAreaProvider style={{ flex: 1 }}>
@@ -237,6 +243,13 @@ export default function RootLayout() {
             <Stack.Screen name="bot-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="live-link/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="settings" options={{ headerShown: false }} />
+            {/* Each draws its own header with a back button. Unregistered, they
+                also got the default one: "(tabs)" and the raw route name, and
+                two back arrows (#653). */}
+            <Stack.Screen name="story-collabs" options={{ headerShown: false }} />
+            <Stack.Screen name="account-pin" options={{ headerShown: false }} />
+            <Stack.Screen name="sessions" options={{ headerShown: false }} />
+            <Stack.Screen name="blocked" options={{ headerShown: false }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />
             <Stack.Screen name="calls" options={{ headerShown: false }} />
             <Stack.Screen name="archived" options={{ headerShown: false }} />
@@ -327,8 +340,10 @@ export default function RootLayout() {
           <ScreenPrivacy />
           {/* Global toast for background story publish, etc. */}
           <AppToast />
-          {/* "No internet" strip, from the requests and the realtime socket (#349). */}
-          <OfflineBanner />
+          {/* A message from another chat while the app is open, and the mini
+              chat it opens over the current screen (#656). */}
+          <InAppMessageBanner />
+          <MiniChatHost />
           {/* One dialog host for the whole app — see data/dialog-store. */}
           <DialogHost />
           {/*

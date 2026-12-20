@@ -35,6 +35,8 @@ export type StoryShareOptions = {
   onlyShareWith: PickablePerson[];
   /** Never get the story, whatever the audience, nor see it as a moment. */
   hideFrom: PickablePerson[];
+  /** The people the story mentions may add it to their own status (#655). */
+  allowMentionReshare: boolean;
 };
 
 /** Must stay inside the server's 1..72 bound (StoryTTLMinHours..Max). */
@@ -109,6 +111,7 @@ export function StoryShareStep({
   onBack,
   onShare,
   onSaveDraft,
+  reshareOf,
   previewUri,
   previewKind = 'image',
   previewAccent,
@@ -119,6 +122,11 @@ export function StoryShareStep({
   onShare: () => void;
   /** Keep the story on this device and post it later. */
   onSaveDraft?: () => void;
+  /**
+   * Set on a reshare of a mention (#655): whose story it is. Such a story is
+   * neither anonymous nor a moment, so those choices are not offered.
+   */
+  reshareOf?: string;
   /** The photo or video frame being shared; absent for a plain text story. */
   previewUri?: string | null;
   /** A video's thumbnail is its first frame, taken on the device. */
@@ -223,6 +231,18 @@ export function StoryShareStep({
             })}
           </Section>
 
+          {reshareOf != null ? (
+            <View style={styles.reshareNote}>
+              <Ionicons name="repeat" size={18} color={CameraColors.onStageMuted} />
+              <Text style={styles.reshareNoteText} numberOfLines={2}>
+                {reshareOf
+                  ? t('stories.reshare_of', { name: reshareOf })
+                  : t('stories.reshare_mark')}
+              </Text>
+            </View>
+          ) : null}
+
+          {reshareOf != null ? null : (
           <Section title={t('stories.moments_section')}>
             <ToggleRow
               icon="albums-outline"
@@ -258,6 +278,7 @@ export function StoryShareStep({
               </View>
             ) : null}
           </Section>
+          )}
 
           <Section title={t('stories.duration_label')}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.ttlRow}>
@@ -284,14 +305,31 @@ export function StoryShareStep({
           </Section>
 
           <Section title={t('stories.more_options')}>
-            <ToggleRow
-              icon="eye-off-outline"
-              title={t('stories.post_anonymous')}
-              hint={t('stories.post_anonymous_hint')}
-              value={options.anonymous}
-              onChange={(v) => set({ anonymous: v })}
-            />
-            <View style={styles.divider} />
+            {reshareOf != null ? null : (
+              <>
+                <ToggleRow
+                  icon="eye-off-outline"
+                  title={t('stories.post_anonymous')}
+                  hint={t('stories.post_anonymous_hint')}
+                  value={options.anonymous}
+                  onChange={(v) => set({ anonymous: v })}
+                />
+                <View style={styles.divider} />
+                {/* An anonymous story is never reshared: it would say whose it is. */}
+                {options.anonymous ? null : (
+                  <>
+                    <ToggleRow
+                      icon="repeat"
+                      title={t('stories.allow_mention_reshare')}
+                      hint={t('stories.allow_mention_reshare_hint')}
+                      value={options.allowMentionReshare}
+                      onChange={(v) => set({ allowMentionReshare: v })}
+                    />
+                    <View style={styles.divider} />
+                  </>
+                )}
+              </>
+            )}
             <ToggleRow
               icon="chatbubbles-outline"
               title={t('stories.allow_comments')}
@@ -475,6 +513,18 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowTitle: { ...Typography.bodyStrong, color: CameraColors.onStage },
   rowHint: { ...Typography.caption, color: CameraColors.onStageMuted },
+  reshareNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radii.xl,
+    backgroundColor: CameraColors.surface,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: CameraColors.hairline,
+  },
+  reshareNoteText: { ...Typography.caption, color: CameraColors.onStageMuted, flex: 1 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: CameraColors.hairline, marginLeft: 34 + Spacing.md * 2 },
   segment: {
     flexDirection: 'row',

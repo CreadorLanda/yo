@@ -38,6 +38,10 @@ type RegisterDeviceRequest struct {
 	DeviceID string   `json:"device_id"`
 	Platform Platform `json:"platform"`
 	Token    string   `json:"token" binding:"required"`
+	// Locale is the app's language on this device ("pt", "en"), so pushes
+	// written on the server read in it (#654). Optional: older apps send
+	// none and keep the last one stored.
+	Locale string `json:"locale"`
 }
 
 // SetVoipTokenRequest is the PushKit token of this device.

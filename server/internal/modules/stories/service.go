@@ -77,6 +77,9 @@ type Service struct {
 	chats    DirectChatOpener
 	push     Notifier
 	activity activityfeed.Recorder
+
+	broadcaster Broadcaster
+	locales     Locales
 }
 
 // DirectChatOpener finds or creates the one-to-one chat between two people.
@@ -135,6 +138,23 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 		IsOwn:                 x.AuthorID == me,
 		Music:                 musicOf(x),
 		CollabID:              x.CollabID,
+		AllowMentionReshare:   x.AllowMentionReshare,
+		ResharedFrom:          resharedFromOf(x),
+	}
+}
+
+// resharedFromOf is where a reshare came from, with the original's id as
+// stored; attachMentions drops the id when the reader may not watch it.
+func resharedFromOf(x row) *ResharedFrom {
+	if x.ResharedAuthorID == nil {
+		return nil
+	}
+	return &ResharedFrom{
+		StoryID:        x.ResharedFromStoryID,
+		AuthorID:       *x.ResharedAuthorID,
+		AuthorName:     x.ResharedName,
+		AuthorUsername: x.ResharedUser,
+		AuthorAvatar:   x.ResharedAvatar,
 	}
 }
 
@@ -260,6 +280,20 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		return Story{}, ErrAnonMoment
 	}
 
+	// Checked last of all: these read the database.
+	var reshare *reshareRef
+	if req.ResharedFromStoryID != nil {
+		if reshare, err = s.reshareSource(ctx, author, *req.ResharedFromStoryID, req); err != nil {
+			return Story{}, err
+		}
+	}
+	allowReshare := true
+	if req.AllowMentionReshare != nil {
+		allowReshare = *req.AllowMentionReshare
+	} else if allowReshare, err = s.repo.MentionReshareDefault(ctx, author); err != nil {
+		return Story{}, err
+	}
+
 	// The list's colour is picked the first time it is used, so its stories
 	// have a ring from the start.
 	if vis == VisClose && collab == nil {
@@ -268,7 +302,8 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		}
 	}
 	id, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
-		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music, collab)
+		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music, collab,
+		reshare, allowReshare)
 	if err != nil {
 		return Story{}, err
 	}
@@ -284,6 +319,12 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	// After the response is decided, off the request: a slow push must not
 	// hold up publishing, nor fail it.
 	go s.notifyMentions(context.WithoutCancel(ctx), st, caption)
+	if collab != nil {
+		s.collabContributed(ctx, collab.ID, author, id)
+	}
+	if reshare != nil {
+		go s.notifyReshare(context.WithoutCancel(ctx), st, *reshare)
+	}
 	return st, nil
 }
 
@@ -365,6 +406,9 @@ func (s *Service) attach(ctx context.Context, list []Story, viewer uuid.UUID) er
 		return err
 	}
 	if err := s.attachCollabs(ctx, list, viewer); err != nil {
+		return err
+	}
+	if err := s.attachMentions(ctx, list, viewer); err != nil {
 		return err
 	}
 	return s.attachPolls(ctx, list, viewer)

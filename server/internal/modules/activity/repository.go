@@ -22,11 +22,11 @@ func (r *Repository) Insert(ctx context.Context, it activityfeed.Item) (int64, e
 	var id int64
 	err := r.db.QueryRow(ctx, `
 		INSERT INTO activity_items (user_id, actor_id, kind, story_id, story_comment_id,
-		                            channel_id, post_id, channel_comment_id, live_id, preview)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		                            channel_id, post_id, channel_comment_id, live_id, collab_id, preview)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
 		RETURNING id
 	`, it.UserID, it.ActorID, string(it.Kind), it.StoryID, it.StoryCommentID,
-		it.ChannelID, it.PostID, it.ChannelCommentID, it.LiveID, it.Preview).Scan(&id)
+		it.ChannelID, it.PostID, it.ChannelCommentID, it.LiveID, it.CollabID, it.Preview).Scan(&id)
 	return id, err
 }
 
@@ -36,7 +36,7 @@ var selectItems = `
 	       u.id, COALESCE(u.display_name, ''), COALESCE(u.username, ''), ` + contacts.Avatar("u", "a.user_id") + `,
 	       a.story_id, a.story_comment_id, a.channel_id,
 	       COALESCE(c.name, ''), COALESCE(c.avatar_url, ''),
-	       a.post_id, a.channel_comment_id, a.live_id, a.preview
+	       a.post_id, a.channel_comment_id, a.live_id, a.collab_id, a.preview
 	FROM activity_items a
 	LEFT JOIN users u ON u.id = a.actor_id
 	LEFT JOIN channels c ON c.id = a.channel_id
@@ -80,7 +80,7 @@ func scanItem(row scanner) (Item, error) {
 	if err := row.Scan(&it.ID, &it.Kind, &it.CreatedAt, &it.Read,
 		&actorID, &name, &username, &avatar,
 		&it.StoryID, &it.StoryCommentID, &it.ChannelID, &it.ChannelTitle, &it.ChannelAvatar,
-		&it.PostID, &it.ChannelCommentID, &it.LiveID, &it.Preview); err != nil {
+		&it.PostID, &it.ChannelCommentID, &it.LiveID, &it.CollabID, &it.Preview); err != nil {
 		return Item{}, err
 	}
 	if actorID != nil {
@@ -112,4 +112,16 @@ func (r *Repository) MarkRead(ctx context.Context, userID uuid.UUID, ids []int64
 		WHERE user_id = $1 AND id = ANY($2) AND read_at IS NULL
 	`, userID, ids)
 	return err
+}
+
+// CollabActorsAfter counts the different people who added to a collab, as
+// entries for userID newer than entry `after`: how a grouped push says
+// "3 people added".
+func (r *Repository) CollabActorsAfter(ctx context.Context, userID, collab uuid.UUID, after int64) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx, `
+		SELECT COUNT(DISTINCT actor_id) FROM activity_items
+		WHERE user_id = $1 AND collab_id = $2 AND kind = $3 AND id > $4
+	`, userID, collab, string(activityfeed.StoryCollabContribution), after).Scan(&n)
+	return n, err
 }

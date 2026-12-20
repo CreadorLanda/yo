@@ -278,7 +278,8 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrCollabNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrNotAuthor), errors.Is(err, ErrNotCollabOwner):
+	case errors.Is(err, ErrNotAuthor), errors.Is(err, ErrNotCollabOwner),
+		errors.Is(err, ErrReshareNotAllowed):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrRateLimited):
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})

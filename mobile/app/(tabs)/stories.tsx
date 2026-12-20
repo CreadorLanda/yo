@@ -25,6 +25,7 @@ import { TabScene } from '@/components/ui/tab-scene';
 import { Text } from '@/components/ui/text';
 import { Palette, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
+import { refreshCollabs, usePendingCollabInvites } from '@/data/collab-store';
 import type { Story } from '@/data/mock';
 import { refreshRunningLives, useRunningLives } from '@/data/live-store';
 import type { Live } from '@/data/api/lives';
@@ -53,6 +54,7 @@ export default function StoriesScreen() {
   const loading = useStoriesLoading();
   const lives = useRunningLives();
   const meId = useCurrentUser()?.id;
+  const pendingInvites = usePendingCollabInvites();
 
   // Keyed on the account: the tab mounts before sign-in, so the first load
   // has no session and has to run again once there is one.
@@ -60,6 +62,8 @@ export default function StoriesScreen() {
     if (!meId) return;
     bootstrapStories().catch(() => {});
     refreshRunningLives().catch(() => {});
+    // For the invite badge; the realtime event keeps it current after this.
+    refreshCollabs().catch(() => {});
   }, [meId]);
 
   const mine = useMemo(() => stories.filter((s) => s.isOwn), [stories]);
@@ -96,9 +100,21 @@ export default function StoriesScreen() {
                       onPress={() => router.push('/story-collabs')}
                       hitSlop={10}
                       accessibilityRole="button"
-                      accessibilityLabel={t('stories.collab_title')}
+                      accessibilityLabel={
+                        pendingInvites > 0
+                          ? `${t('stories.collab_title')}, ${t('stories.collab_pending_badge', { count: pendingInvites })}`
+                          : t('stories.collab_title')
+                      }
                     >
                       <Ionicons name="people-outline" size={22} color={colors.text} />
+                      {/* Invites waiting for an answer (#654). */}
+                      {pendingInvites > 0 ? (
+                        <View style={[styles.collabBadge, { backgroundColor: colors.danger, borderColor: colors.background }]}>
+                          <Text style={[styles.collabBadgeText, { color: colors.onPrimary }]}>
+                            {pendingInvites > 9 ? '9+' : pendingInvites}
+                          </Text>
+                        </View>
+                      ) : null}
                     </Pressable>
                   </View>
                   <Text style={[styles.pulseHint, { color: colors.textSecondary }]}>
@@ -606,6 +622,19 @@ function SeenRow({ story }: { story: Story }) {
 }
 
 const styles = StyleSheet.create({
+  collabBadge: {
+    position: 'absolute',
+    top: -Spacing.xs,
+    right: -Spacing.sm,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: Radii.pill,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collabBadgeText: { ...Typography.micro, fontSize: 10, lineHeight: 12, fontWeight: '700' },
   safe: { flex: 1 },
   list: {
     paddingBottom: 110,

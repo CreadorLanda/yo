@@ -63,6 +63,29 @@ export function setOpenChat(chatId: string | null): void {
   openChatId = chatId;
 }
 
+/** The chat on screen, so a mini chat over it can give it back on close. */
+export function getOpenChat(): string | null {
+  return openChatId;
+}
+
+/**
+ * What a message push becomes once every rule has had its say: who, where,
+ * and the words to show. The same for the system notification and for the
+ * in-app banner (#656).
+ */
+export type MessageNotice = {
+  chatId: string;
+  messageId: number;
+  /** The notification's title: the sender, or "X mentioned you in Y". */
+  title: string;
+  body: string;
+  senderName: string;
+  senderAvatar?: string;
+  senderId?: string;
+  /** The group's name, for a group message. */
+  groupTitle?: string;
+};
+
 /**
  * Turn a data-only message push into a notification someone can read.
  *
@@ -70,10 +93,31 @@ export function setOpenChat(chatId: string | null): void {
  * "not mine to handle".
  */
 export async function presentMessageNotification(data: MessagePushData): Promise<boolean> {
-  if (data?.type !== 'message.new' || !data.chat_id) return false;
+  const notice = await buildMessageNotice(data);
+  if (!notice) return false;
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: notice.title,
+      body: notice.body.length > 140 ? `${notice.body.slice(0, 137)}…` : notice.body,
+      data: { type: 'message.new', chat_id: notice.chatId, message_id: String(notice.messageId) },
+      categoryIdentifier: 'yo.message',
+    },
+    trigger: null,
+  });
+  return true;
+}
+
+/**
+ * Every rule a message notification follows: nothing for the chat on screen,
+ * your own messages, a locked chat not revealed, or a muted chat that does
+ * not mention you; the text decrypted here or a generic line. Null when
+ * nothing should be shown.
+ */
+export async function buildMessageNotice(data: MessagePushData): Promise<MessageNotice | null> {
+  if (data?.type !== 'message.new' || !data.chat_id) return null;
   const user = getCurrentUser() ?? await bootstrapAuth();
   const me = user?.id;
-  if (!me) return false;
+  if (!me) return null;
 
   // It reached this phone, whatever happens to the notification below.
   if (data.sender_id !== me) ackDelivered(data.chat_id, Number(data.message_id ?? 0));
@@ -81,14 +125,14 @@ export async function presentMessageNotification(data: MessagePushData): Promise
   // Read device-local lock settings before decrypting or scheduling a push.
   // If secure storage cannot be read, stay silent rather than risk exposing a
   // locked conversation through the sender name or message body.
-  if (!(await bootstrapChatPrefs())) return false;
-  if (!canNotifyForChat(getChatPrefs(data.chat_id).locked, isRevealed(data.chat_id))) return false;
+  if (!(await bootstrapChatPrefs())) return null;
+  if (!canNotifyForChat(getChatPrefs(data.chat_id).locked, isRevealed(data.chat_id))) return null;
 
   // Never notify about the conversation the reader is looking at.
-  if (openChatId && openChatId === data.chat_id) return false;
+  if (openChatId && openChatId === data.chat_id) return null;
 
   // Nor about your own message, which arrives on your other devices.
-  if (data.sender_id === me) return false;
+  if (data.sender_id === me) return null;
 
   let content = data.content;
   if (!content && data.content_omitted === '1' && data.message_id) {
@@ -135,7 +179,7 @@ export async function presentMessageNotification(data: MessagePushData): Promise
     muted: data.muted === '1',
     groupTitle: chat?.type === 'group' ? chat.title : undefined,
   });
-  if (notice === 'hide') return false;
+  if (notice === 'hide') return null;
   const sender = data.sender_name || t('call.someone');
   let title = sender;
   if (notice === 'mention' || notice === 'mention_in_group') {
@@ -157,14 +201,14 @@ export async function presentMessageNotification(data: MessagePushData): Promise
       : t('push.mentioned_you', { name: sender });
   }
 
-  await Notifications.scheduleNotificationAsync({
-    content: {
-      title,
-      body: body.length > 140 ? `${body.slice(0, 137)}…` : body,
-      data: { type: 'message.new', chat_id: data.chat_id, message_id: data.message_id },
-      categoryIdentifier: 'yo.message',
-    },
-    trigger: null,
-  });
-  return true;
+  return {
+    chatId: data.chat_id,
+    messageId: Number(data.message_id ?? 0),
+    title,
+    body,
+    senderName: sender,
+    senderAvatar: data.sender_avatar,
+    senderId: data.sender_id,
+    groupTitle: chat?.type === 'group' ? chat.title : undefined,
+  };
 }

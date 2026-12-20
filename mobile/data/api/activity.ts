@@ -3,12 +3,23 @@ import { api } from './client';
 /** Kinds the server records (#547). */
 export type ServerActivityKind =
   | 'story_mention'
+  /** Someone you mentioned added your story to theirs (#655); story_id is the reshare. */
+  | 'story_reshared'
   | 'story_comment_reply'
   | 'story_comment_mention'
   | 'channel_comment_reply'
   | 'channel_comment_mention'
   | 'channel_post'
-  | 'channel_live';
+  | 'channel_live'
+  // Collaborative stories (#654): the entry carries collab_id, and the
+  // collab's name as its preview.
+  | 'story_collab_invite'
+  | 'story_collab_accepted'
+  | 'story_collab_declined'
+  | 'story_collab_contribution'
+  | 'story_collab_left'
+  | 'story_collab_removed'
+  | 'story_collab_ended';
 
 export type ActivityActorDTO = { id: string; name: string; username: string; avatar_url: string };
 
@@ -27,6 +38,7 @@ export type ActivityItemDTO = {
   post_id?: string;
   channel_comment_id?: string;
   live_id?: string;
+  collab_id?: string;
   preview: string;
 };
 

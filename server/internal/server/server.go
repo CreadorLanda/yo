@@ -65,6 +65,7 @@ type Server struct {
 	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
 	retention    *retention.Sweeper
+	collabRemind *stories.CollabReminders
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
 	errCh        chan error
@@ -264,13 +265,17 @@ func New(cfg config.Config) (*Server, error) {
 
 	// The activity tab (#547): replies, mentions and channel activity, each
 	// also pushed. Stories and channels record into it.
-	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc)
+	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc).
+		WithLocales(notifSvc)
 	activity.Register(authed, activity.NewController(activitySvc))
 
 	// Ephemeral stories (24h feed + views).
 	storiesRepo := stories.NewRepository(pg)
-	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).
-		WithNotifier(notifSvc).WithActivity(activitySvc))
+	// Collaborative stories also tell their people live, and remind whoever
+	// joined and added nothing before one ends (#654).
+	storiesSvc := stories.NewService(storiesRepo, chatOpener{msgSvc}).
+		WithNotifier(notifSvc).WithActivity(activitySvc).WithBroadcaster(hub).WithLocales(notifSvc)
+	storiesCtl := stories.NewController(storiesSvc)
 	stories.Register(authed, storiesCtl)
 
 	// Anonymous conversations (#211, #513): server-held, not E2EE, so an
@@ -380,14 +385,15 @@ func New(cfg config.Config) (*Server, error) {
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
 		pushWorker: pushWorker, mediaSweeper: mediaSweeper, callSweeper: callSweeper,
-		liveSweeper: liveSweeper,
-		roomSweeper: roomSweeper,
-		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
-		anonSweeper: anon.NewSweeper(anonSvc, time.Minute),
-		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
-		retention:   retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
-		botWebhooks: botWebhooks,
-		errCh:       make(chan error, 2),
+		liveSweeper:  liveSweeper,
+		roomSweeper:  roomSweeper,
+		msgSweeper:   messages.NewSweeper(msgSvc, 5*time.Minute),
+		anonSweeper:  anon.NewSweeper(anonSvc, time.Minute),
+		botSweeper:   bots.NewSweeper(botsSvc, time.Hour),
+		retention:    retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
+		collabRemind: stories.NewCollabReminders(storiesSvc, 10*time.Minute),
+		botWebhooks:  botWebhooks,
+		errCh:        make(chan error, 2),
 	}, nil
 }
 
@@ -899,6 +905,9 @@ func (s *Server) ListenAndServe() {
 	if s.retention != nil {
 		s.retention.Start()
 	}
+	if s.collabRemind != nil {
+		s.collabRemind.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -939,6 +948,9 @@ func (s *Server) Close() {
 	}
 	if s.retention != nil {
 		s.retention.Stop()
+	}
+	if s.collabRemind != nil {
+		s.collabRemind.Stop()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()

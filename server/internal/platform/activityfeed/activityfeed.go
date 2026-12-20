@@ -14,13 +14,26 @@ import (
 type Kind string
 
 const (
-	StoryMention          Kind = "story_mention"
+	StoryMention Kind = "story_mention"
+	// StoryReshared: someone the author mentioned added the story to their
+	// own (#655). StoryID is the reshare.
+	StoryReshared         Kind = "story_reshared"
 	StoryCommentReply     Kind = "story_comment_reply"
 	StoryCommentMention   Kind = "story_comment_mention"
 	ChannelCommentReply   Kind = "channel_comment_reply"
 	ChannelCommentMention Kind = "channel_comment_mention"
 	ChannelPost           Kind = "channel_post"
 	ChannelLive           Kind = "channel_live"
+
+	// Collaborative stories (#654). The entry carries the collab's id, and
+	// its name as the preview.
+	StoryCollabInvite       Kind = "story_collab_invite"
+	StoryCollabAccepted     Kind = "story_collab_accepted"
+	StoryCollabDeclined     Kind = "story_collab_declined"
+	StoryCollabContribution Kind = "story_collab_contribution"
+	StoryCollabLeft         Kind = "story_collab_left"
+	StoryCollabRemoved      Kind = "story_collab_removed"
+	StoryCollabEnded        Kind = "story_collab_ended"
 )
 
 // Item is one entry for one person. Only the target that applies is set.
@@ -36,6 +49,11 @@ type Item struct {
 	PostID           *uuid.UUID
 	ChannelCommentID *uuid.UUID
 	LiveID           *uuid.UUID
+	CollabID         *uuid.UUID
+
+	// Silent entries go to the activity tab and the open apps, never to a
+	// push: news worth seeing, not worth a buzz.
+	Silent bool
 
 	// Plain text the server already holds (a comment, a post). Never an
 	// end-to-end encrypted message: the server cannot read those.

@@ -2,7 +2,7 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { Palette } from '@/constants/theme';
 import { markRead } from '@/data/api/messages';
@@ -10,9 +10,11 @@ import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { isRevealed } from '@/data/chat-lock';
 import { bootstrapAuth } from '@/data/auth-store';
 import {
+  buildMessageNotice,
   presentMessageNotification,
   type MessagePushData,
 } from '@/data/notification-builder';
+import { noteMiniChatMessage, showMessageBanner } from '@/data/in-app-banner';
 import { sendQuickReply } from '@/data/quick-reply';
 import { t } from '@/i18n';
 import {
@@ -20,7 +22,7 @@ import {
   unregisterPushDevice,
   type NotifPlatform,
 } from '@/data/api/notifications';
-import { activityRoute, type ActivityTarget } from '@/data/activity-route';
+import { activityRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
 import { markServerActivityRead } from '@/data/activity-store';
 import { MESSAGE_TASK } from '@/data/background-tasks';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
@@ -31,12 +33,16 @@ import { syncVoipToken } from '@/data/voip-calls';
  * Must run once at module load (before any notification is received).
  */
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
+  handleNotification: async (n) => {
+    // With the app open, a message shows the app's own banner (#656), never
+    // the system's: a message notification that still reaches here (built
+    // elsewhere just as the app came forward) stays in the list, quietly.
+    const type = (n.request.content.data as { type?: string } | undefined)?.type;
+    if (type === 'message.new' && AppState.currentState === 'active') {
+      return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
+    }
+    return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true };
+  },
 });
 
 function platformForDevice(): NotifPlatform {
@@ -221,10 +227,27 @@ export function listenForNotificationReplies(): () => void {
       return;
     }
 
+    // Collaborative stories (#654). The invite and the reminder are pushes of
+    // their own; everything else comes as an activity entry, above.
+    const collabId = (data as { collab_id?: string } | undefined)?.collab_id;
+    if ((data?.type === 'story.collab_invite' || data?.type === 'story.collab_expiring') && collabId) {
+      const collabTitle = (data as { collab_title?: string }).collab_title ?? '';
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (data.type === 'story.collab_expiring') {
+          // Ending soon and nothing added yet: straight to the camera.
+          router.push({ pathname: '/camera', params: { collabId, collabTitle } });
+        } else {
+          router.push((collabRoute(collabId) ?? '/story-collabs') as never);
+        }
+      })();
+      return;
+    }
+
     // Someone mentioned you on a story (#431): open it. The server only sends
     // this to people the story is shown to.
     const storyId = (data as { story_id?: string } | undefined)?.story_id;
-    if (data?.type === 'story.mention' && storyId) {
+    if ((data?.type === 'story.mention' || data?.type === 'story.reshared') && storyId) {
       void (async () => {
         if (!(await bootstrapAuth())) return;
         router.push(`/story/${storyId}`);
@@ -348,9 +371,30 @@ export function registerBackgroundMessageHandler(): void {
 export function listenForForegroundMessages(): () => void {
   const sub = Notifications.addNotificationReceivedListener((n) => {
     const payload = n.request.content.data as MessagePushData | undefined;
-    if (payload?.type === 'message.new') void presentMessageNotification(payload);
+    if (payload?.type === 'message.new') {
+      // Only what the server sent: a notification this app scheduled itself
+      // has no trigger and was already handled.
+      if (n.request.trigger == null) return;
+      void presentInApp(payload);
+    }
     // A new sign-in elsewhere (#585 §2) arrives as security push data.
     else if (payload && handleSecurityNoticeEvent(payload.type, payload)) return;
   });
   return () => sub.remove();
+}
+
+/**
+ * A message while the app is open (#656): the conversation in the mini chat
+ * reloads it, any other shows the app's banner under the same rules as the
+ * system notification. In the background (a race on the way out), the system
+ * notification as before.
+ */
+async function presentInApp(payload: MessagePushData): Promise<void> {
+  if (AppState.currentState !== 'active') {
+    await presentMessageNotification(payload);
+    return;
+  }
+  if (payload.chat_id && noteMiniChatMessage(payload.chat_id)) return;
+  const notice = await buildMessageNotice(payload);
+  if (notice) showMessageBanner(notice);
 }

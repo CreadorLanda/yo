@@ -8,7 +8,12 @@ type Props = Omit<PressableProps, 'style' | 'children'> & {
   label: string;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary';
+  /**
+   * `danger` is for destructive actions (end sessions, remove a PIN, end a
+   * story): outlined in the danger colour, so it never carries the weight of
+   * the screen's main action (#653).
+   */
+  variant?: 'primary' | 'secondary' | 'danger';
 };
 
 export function PrimaryButton({ label, loading, disabled, variant = 'primary', ...rest }: Props) {
@@ -25,19 +30,21 @@ export function PrimaryButton({ label, loading, disabled, variant = 'primary', .
         styles.base,
         isPrimary
           ? { backgroundColor: colors.primary }
-          : [styles.secondary, { borderColor: colors.border }],
+          : [styles.secondary, { borderColor: variant === 'danger' ? colors.danger : colors.border }],
         pressed && (isPrimary ? styles.primaryPressed : { backgroundColor: colors.surfaceMuted }),
         disabled && styles.disabled,
       ]}
       {...rest}
     >
       {loading ? (
-        <ActivityIndicator color={isPrimary ? colors.onPrimary : colors.primary} />
+        <ActivityIndicator color={isPrimary ? colors.onPrimary : variant === 'danger' ? colors.danger : colors.primary} />
       ) : (
         <Text
           style={[
             styles.label,
-            isPrimary ? { color: colors.onPrimary } : { color: colors.text },
+            isPrimary
+              ? { color: colors.onPrimary }
+              : { color: variant === 'danger' ? colors.danger : colors.text },
           ]}
         >
           {label}

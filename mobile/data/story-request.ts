@@ -24,8 +24,21 @@ export function storyRequest(
     music_url: musicUrl,
     music_title: musicUrl ? input.music?.title : undefined,
     music_start_ms: musicUrl ? input.music?.startMs : undefined,
+    allow_mention_reshare: input.allowMentionReshare,
   };
   if (input.collabId) return { ...base, collab_id: input.collabId };
+  // A reshare of a mention (#655) is never anonymous nor kept as a moment:
+  // the server refuses both.
+  if (input.resharedFromStoryId) {
+    return {
+      ...base,
+      reshared_from_story_id: input.resharedFromStoryId,
+      visibility: input.visibility,
+      ttl_hours: input.ttlHours,
+      only_share_with: input.visibility === 'custom' ? input.onlyShareWith : undefined,
+      hide_from: input.hideFrom?.length ? input.hideFrom : undefined,
+    };
+  }
   return {
     ...base,
     visibility: input.visibility,

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { collabMembers, collabNames, groupCollabs } from '@/data/story-collab';
+import { collabCardTitle, collabMemberLine, collabMembers, collabNames, groupCollabs } from '@/data/story-collab';
 import { storyRequest } from '@/data/story-request';
 
 const s = (id: string, createdAt: string, collabId?: string) => ({ id, createdAt, collabId });
@@ -98,4 +98,25 @@ test('music goes with a story whether or not it is added to a collaborative one'
   }
   // No upload, no track: the title is not sent on its own.
   expect(storyRequest(input).music_title).toBeUndefined();
+});
+
+const person = (username: string, extra: { is_owner?: boolean; pending?: boolean } = {}) => ({
+  username,
+  is_owner: false,
+  ...extra,
+});
+
+test('an untitled collab is named after its owner, not the page (#653)', () => {
+  const contributors = [person('ana', { is_owner: true }), person('rui')];
+  expect(collabCardTitle({ title: ' Praia ', is_owner: false, contributors })).toEqual({ kind: 'named', title: 'Praia' });
+  expect(collabCardTitle({ title: '', is_owner: true, contributors })).toEqual({ kind: 'mine' });
+  expect(collabCardTitle({ title: '', is_owner: false, contributors })).toEqual({ kind: 'owner', name: 'ana' });
+});
+
+test('while only the owner has accepted, the line says who it waits for (#653)', () => {
+  const waiting = [person('ana', { is_owner: true }), person('rui', { pending: true })];
+  expect(collabMemberLine(waiting)).toEqual({ kind: 'waiting', names: ['rui'], more: 0 });
+  const joined = [person('ana', { is_owner: true }), person('rui'), person('eva', { pending: true })];
+  expect(collabMemberLine(joined)).toEqual({ kind: 'with', names: ['ana', 'rui'], more: 0 });
+  expect(collabMemberLine([person('ana', { is_owner: true })])).toEqual({ kind: 'with', names: ['ana'], more: 0 });
 });

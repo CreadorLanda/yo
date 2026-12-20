@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -20,8 +21,9 @@ import {
   startCollab,
   useCollabs,
 } from '@/data/collab-store';
+import { remainingLabel } from '@/data/anon-model';
 import { appAlert } from '@/data/dialog-store';
-import { collabNames } from '@/data/story-collab';
+import { collabCardTitle, collabMemberLine } from '@/data/story-collab';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -36,12 +38,27 @@ import { t } from '@/i18n';
  * where the parts play as one.
  */
 export default function StoryCollabsScreen() {
-  const { colors, card } = useTheme();
+  const { colors, card, isDark } = useTheme();
   const collabs = useCollabs();
   const me = getCurrentUser()?.id;
   const [loading, setLoading] = useState(true);
   const [title, setTitle] = useState('');
   const [picking, setPicking] = useState<'new' | StoryCollabDTO | null>(null);
+  // Opened from a push or the activity tab (#654): scroll to that story and
+  // mark it, or say why it is no longer here.
+  const { collab: focusId, gone } = useLocalSearchParams<{ collab?: string; gone?: string }>();
+  const scrollRef = useRef<ScrollView>(null);
+  const cardY = useRef<Record<string, number>>({});
+  const scrolled = useRef(false);
+  // With stories already listed, the create form folds into one row until
+  // asked for: it took the top of the page every time (#653).
+  const [composing, setComposing] = useState(false);
+  // "Ends in 3h" counts down while the page is open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(tick);
+  }, []);
 
   useEffect(() => {
     refreshCollabs()
@@ -57,6 +74,7 @@ export default function StoryCollabsScreen() {
       .then((c) => {
         if (!c) return;
         setTitle('');
+        setComposing(false);
         showToast(t('stories.collab_created'), 'success', 2200);
         addYours(c);
       })
@@ -109,9 +127,46 @@ export default function StoryCollabsScreen() {
 
   const pickingCollab = picking && picking !== 'new' ? picking : null;
 
+  const focusMissing = !!focusId && !loading && !collabs.some((c) => c.id === focusId);
+  const goneLine =
+    gone === 'removed'
+      ? t('stories.collab_gone_removed')
+      : gone === 'ended'
+        ? t('stories.collab_gone_ended')
+        : t('stories.collab_gone');
+
+  // Each card says where it sits; the one asked for is scrolled to once.
+  const placeCard = (id: string, y: number) => {
+    cardY.current[id] = y;
+    if (id === focusId && !scrolled.current) {
+      scrolled.current = true;
+      requestAnimationFrame(() => scrollRef.current?.scrollTo({ y: Math.max(0, y - Spacing.lg), animated: true }));
+    }
+  };
+  const cardBorder = (id: string) => (id === focusId ? colors.primary : colors.border);
+
+  const cardTitle = (c: StoryCollabDTO) => {
+    const n = collabCardTitle(c);
+    if (n.kind === 'named') return n.title;
+    if (n.kind === 'owner') return t('stories.collab_untitled_owner', { name: n.name });
+    return t('stories.collab_untitled_mine');
+  };
+
+  const memberLine = (c: StoryCollabDTO) => {
+    const { kind, names, more } = collabMemberLine(c.contributors);
+    const list = names.join(', ');
+    if (kind === 'waiting') {
+      return more > 0 ? t('stories.collab_waiting_more', { names: list, count: more }) : t('stories.collab_waiting', { names: list });
+    }
+    return more > 0 ? t('stories.collab_with_more', { names: list, count: more }) : t('stories.collab_with', { names: list });
+  };
+
+  const showForm = composing || (!loading && collabs.length === 0);
+
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top']}>
       <ScreenBackdrop />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={[styles.header, { borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10} accessibilityRole="button">
           <Ionicons name="chevron-back" size={26} color={colors.text} />
@@ -122,25 +177,50 @@ export default function StoryCollabsScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
-        <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            maxLength={60}
-            placeholder={t('stories.collab_name_placeholder')}
-            placeholderTextColor={colors.textMuted}
-            style={[styles.input, { color: colors.text, borderColor: colors.border }]}
-          />
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.body}>
+        {focusMissing ? (
+          <View style={[styles.notice, { backgroundColor: card, borderColor: colors.border }]}>
+            <Ionicons name="information-circle-outline" size={18} color={colors.textSecondary} />
+            <Text style={[styles.hint, styles.noticeText, { color: colors.textSecondary }]}>{goneLine}</Text>
+          </View>
+        ) : null}
+        {showForm ? (
+          <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              maxLength={60}
+              placeholder={t('stories.collab_name_placeholder')}
+              placeholderTextColor={colors.textMuted}
+              style={[styles.input, { color: colors.text, borderColor: colors.border }]}
+            />
+            <Pressable
+              onPress={() => setPicking('new')}
+              style={[styles.primary, { backgroundColor: colors.primary }]}
+              accessibilityRole="button"
+            >
+              <Ionicons name="people-outline" size={18} color={colors.onPrimary} />
+              <Text style={[styles.primaryText, { color: colors.onPrimary }]} numberOfLines={1}>
+                {t('stories.collab_new')}
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
           <Pressable
-            onPress={() => setPicking('new')}
-            style={[styles.primary, { backgroundColor: colors.primary }]}
+            onPress={() => setComposing(true)}
+            style={({ pressed }) => [
+              styles.newRow,
+              { borderColor: colors.border },
+              pressed && { backgroundColor: colors.surfaceMuted },
+            ]}
             accessibilityRole="button"
           >
-            <Ionicons name="people-outline" size={18} color={colors.onPrimary} />
-            <Text style={[styles.primaryText, { color: colors.onPrimary }]}>{t('stories.collab_new')}</Text>
+            <Ionicons name="add-circle-outline" size={20} color={colors.primary} />
+            <Text style={[styles.newRowText, { color: colors.primary }]} numberOfLines={1}>
+              {t('stories.collab_new')}
+            </Text>
           </Pressable>
-        </View>
+        )}
 
         {loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: Spacing.xl }} />
@@ -148,15 +228,17 @@ export default function StoryCollabsScreen() {
           <Text style={[styles.empty, { color: colors.textSecondary }]}>{t('stories.collab_empty')}</Text>
         ) : (
           collabs.map((c) => {
-            const { shown, more } = collabNames({ collab: c });
-            const names = shown.join(', ');
             if (c.invited) {
               const owner = c.contributors.find((p) => p.is_owner);
               const ownerName = owner ? owner.display_name || owner.username : '';
               return (
-                <View key={c.id} style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+                <View
+                  key={c.id}
+                  onLayout={(e) => placeCard(c.id, e.nativeEvent.layout.y)}
+                  style={[styles.card, { backgroundColor: card, borderColor: cardBorder(c.id) }, c.id === focusId && styles.focused]}
+                >
                   <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                    {c.title || t('stories.collab_title')}
+                    {cardTitle(c)}
                   </Text>
                   <Text style={[styles.hint, { color: colors.textSecondary }]} numberOfLines={2}>
                     {t('stories.collab_invited', { name: ownerName })}
@@ -172,7 +254,7 @@ export default function StoryCollabsScreen() {
                     </Pressable>
                     <Pressable
                       onPress={() => decline(c)}
-                      style={[styles.ghost, { borderColor: colors.border }]}
+                      style={[styles.ghost, styles.grow, { borderColor: colors.border }]}
                       accessibilityRole="button"
                     >
                       <Text style={[styles.ghostText, { color: colors.text }]}>{t('stories.collab_decline')}</Text>
@@ -182,12 +264,19 @@ export default function StoryCollabsScreen() {
               );
             }
             return (
-              <View key={c.id} style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+              <View
+                key={c.id}
+                onLayout={(e) => placeCard(c.id, e.nativeEvent.layout.y)}
+                style={[styles.card, { backgroundColor: card, borderColor: cardBorder(c.id) }, c.id === focusId && styles.focused]}
+              >
                 <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                  {c.title || t('stories.collab_title')}
+                  {cardTitle(c)}
                 </Text>
                 <Text style={[styles.hint, { color: colors.textSecondary }]} numberOfLines={2}>
-                  {more > 0 ? t('stories.collab_with_more', { names, count: more }) : t('stories.collab_with', { names })}
+                  {memberLine(c)}
+                  {remainingLabel(c.expires_at, now)
+                    ? ` · ${t('stories.collab_ends_in', { time: remainingLabel(c.expires_at, now) })}`
+                    : ''}
                 </Text>
 
                 {c.contributors.map((p) => {
@@ -222,41 +311,55 @@ export default function StoryCollabsScreen() {
                   );
                 })}
 
-                <View style={styles.actions}>
+                {/* The main action on its own line, the rest below at equal
+                    width: three in one row squeezed it into a circle of
+                    broken text on a 375 pt screen (#653). */}
+                <View style={styles.stack}>
                   <Pressable
                     onPress={() => addYours(c)}
-                    style={[styles.primary, styles.grow, { backgroundColor: colors.primary }]}
+                    style={[styles.primary, { backgroundColor: colors.primary }]}
                     accessibilityRole="button"
                   >
                     <Ionicons name="add" size={18} color={colors.onPrimary} />
-                    <Text style={[styles.primaryText, { color: colors.onPrimary }]}>{t('stories.collab_add')}</Text>
+                    <Text style={[styles.primaryText, { color: colors.onPrimary }]} numberOfLines={1}>
+                      {t('stories.collab_add')}
+                    </Text>
                   </Pressable>
-                  {c.is_owner ? (
-                    <>
+                  <View style={styles.row}>
+                    {c.is_owner ? (
+                      <>
+                        <Pressable
+                          onPress={() => setPicking(c)}
+                          style={[styles.ghost, styles.grow, { borderColor: colors.border }]}
+                          accessibilityRole="button"
+                        >
+                          <Ionicons name="person-add-outline" size={16} color={colors.text} />
+                          <Text style={[styles.ghostText, { color: colors.text }]} numberOfLines={1}>
+                            {t('stories.collab_invite')}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => confirmEnd(c)}
+                          style={[styles.ghost, styles.grow, { borderColor: colors.danger }]}
+                          accessibilityRole="button"
+                        >
+                          <Text style={[styles.ghostText, { color: colors.danger }]} numberOfLines={1}>
+                            {t('stories.collab_end')}
+                          </Text>
+                        </Pressable>
+                      </>
+                    ) : (
                       <Pressable
-                        onPress={() => setPicking(c)}
-                        style={[styles.ghost, { borderColor: colors.border }]}
+                        onPress={() => confirmLeave(c)}
+                        style={[styles.ghost, styles.grow, { borderColor: colors.danger }]}
                         accessibilityRole="button"
                       >
-                        <Text style={[styles.ghostText, { color: colors.text }]}>{t('stories.collab_invite')}</Text>
+                        <Text style={[styles.ghostText, { color: colors.danger }]} numberOfLines={1}>
+                          {t('stories.collab_leave')}
+                        </Text>
                       </Pressable>
-                      <Pressable
-                        onPress={() => confirmEnd(c)}
-                        style={[styles.ghost, { borderColor: colors.danger }]}
-                        accessibilityRole="button"
-                      >
-                        <Text style={[styles.ghostText, { color: colors.danger }]}>{t('stories.collab_end')}</Text>
-                      </Pressable>
-                    </>
-                  ) : (
-                    <Pressable
-                      onPress={() => confirmLeave(c)}
-                      style={[styles.ghost, { borderColor: colors.danger }]}
-                      accessibilityRole="button"
-                    >
-                      <Text style={[styles.ghostText, { color: colors.danger }]}>{t('stories.collab_leave')}</Text>
-                    </Pressable>
-                  )}
+                    )}
+                  </View>
                 </View>
               </View>
             );
@@ -307,7 +410,39 @@ const styles = StyleSheet.create({
   personName: { ...Typography.body },
   actions: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.sm },
   grow: { flex: 1 },
-  ghost: { paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: Radii.pill, borderWidth: 1 },
+  stack: { gap: Spacing.sm, marginTop: Spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  ghost: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+  },
   ghostText: { ...Typography.caption, fontWeight: '600' },
+  newRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.md,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+  },
+  newRowText: { ...Typography.bodyStrong, flex: 1 },
   empty: { ...Typography.body, textAlign: 'center', marginTop: Spacing.xl },
+  focused: { borderWidth: 2 },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+    padding: Spacing.md,
+  },
+  noticeText: { flex: 1 },
 });

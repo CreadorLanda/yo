@@ -129,6 +129,17 @@ export type StoryPublishInput = {
    * audience, anonymity and moment fields above are not sent.
    */
   collabId?: string;
+  /** The collaborative story's name, for the status toast. */
+  collabTitle?: string;
+  /**
+   * A story you were mentioned in, added to your own (#655). The server
+   * refuses anonymity, a moment or a collab with it, so none is sent.
+   */
+  resharedFromStoryId?: string;
+  /** Its author's name, for the card while it uploads. */
+  resharedFromName?: string;
+  /** Let the people this story mentions reshare it. Absent: the account default. */
+  allowMentionReshare?: boolean;
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -389,6 +400,9 @@ export function queueStoryPublish(
     visibility: input.visibility,
     isAnonymous: input.isAnonymous,
     collabId: input.collabId,
+    resharedFrom: input.resharedFromStoryId
+      ? { authorId: '', name: input.resharedFromName ?? '', username: '', avatarUri: '' }
+      : undefined,
     allowComments: true,
     uploadStatus: 'uploading',
     audioSec: input.kind === 'audio' ? Math.round((input.audioDurationMs ?? 0) / 1000) : undefined,
@@ -396,11 +410,27 @@ export function queueStoryPublish(
 
   feed = [optimistic, ...feed.filter((x) => x.id !== localId)];
   emit();
-  showToast(t('stories.sending'), 'info', 0);
+  showToast(sendingLabel(input), 'info', 0);
 
   if (opts?.onPublished || opts?.onFailed) publishedHooks.set(localId, opts);
   void runPublish(localId, input);
   return localId;
+}
+
+/**
+ * The status toast names the collaborative story a part goes to, from sending
+ * to done: "Sending story…" alone said nothing about where it went (#653).
+ */
+function sendingLabel(input: StoryPublishInput): string {
+  if (!input.collabId) return t('stories.sending');
+  const name = input.collabTitle?.trim();
+  return name ? t('stories.collab_sending_named', { name }) : t('stories.collab_sending');
+}
+
+function postedLabel(input: StoryPublishInput): string {
+  if (!input.collabId) return t('stories.posted');
+  const name = input.collabTitle?.trim();
+  return name ? t('stories.collab_posted_named', { name }) : t('stories.collab_posted');
 }
 
 /** Retry a failed background publish. */
@@ -412,7 +442,7 @@ export function retryStoryPublish(localId: string): boolean {
     s.id === localId ? { ...s, uploadStatus: 'uploading' as const } : s,
   );
   emit();
-  showToast(t('stories.sending'), 'info', 0);
+  showToast(sendingLabel(job), 'info', 0);
   void runPublish(localId, job);
   return true;
 }
@@ -481,7 +511,7 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       /* the story is posted; a hook failing must not report it as failed */
     }
     emit();
-    showToast(t('stories.posted'), 'success', 2600);
+    showToast(postedLabel(input), 'success', 2600);
   } catch (e) {
     const detail =
       e && typeof e === 'object' && 'message' in e

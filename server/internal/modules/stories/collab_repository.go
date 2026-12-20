@@ -410,3 +410,76 @@ func (r *Repository) DisplayName(ctx context.Context, id uuid.UUID) (string, err
 	}
 	return name, err
 }
+
+// rosterMember is someone in a collab and whether they have accepted.
+type rosterMember struct {
+	UserID   uuid.UUID
+	Accepted bool
+}
+
+// CollabMembers lists everyone in a collab, invites included, the owner too.
+func (r *Repository) CollabMembers(ctx context.Context, collab uuid.UUID) ([]rosterMember, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT user_id, accepted_at IS NOT NULL
+		FROM story_collab_members
+		WHERE collab_id = $1
+		ORDER BY added_at
+	`, collab)
+	if err != nil {
+		return nil, fmt.Errorf("collab members: %w", err)
+	}
+	defer rows.Close()
+	var out []rosterMember
+	for rows.Next() {
+		var m rosterMember
+		if err := rows.Scan(&m.UserID, &m.Accepted); err != nil {
+			return nil, fmt.Errorf("collab members: %w", err)
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// collabReminder is one person to tell that a collab they joined is ending
+// and they have not added to it.
+type collabReminder struct {
+	UserID    uuid.UUID
+	CollabID  uuid.UUID
+	Title     string
+	ExpiresAt time.Time
+}
+
+// ClaimCollabReminders marks, and returns, everyone who accepted a collab
+// that ends within `within`, has added nothing to it and has not been
+// reminded. Claiming and marking are one statement, so two sweeps never
+// remind the same person twice.
+func (r *Repository) ClaimCollabReminders(ctx context.Context, within time.Duration) ([]collabReminder, error) {
+	rows, err := r.db.Query(ctx, `
+		UPDATE story_collab_members m
+		SET reminded_at = NOW()
+		FROM story_collabs c
+		WHERE c.id = m.collab_id
+		  AND m.accepted_at IS NOT NULL
+		  AND m.user_id <> c.owner_id
+		  AND m.reminded_at IS NULL
+		  AND c.expires_at > NOW()
+		  AND c.expires_at <= NOW() + make_interval(secs => $1)
+		  AND NOT EXISTS (
+		      SELECT 1 FROM stories s WHERE s.collab_id = c.id AND s.author_id = m.user_id
+		  )
+		RETURNING m.user_id, c.id, c.title, c.expires_at
+	`, within.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("claim collab reminders: %w", err)
+	}
+	defer rows.Close()
+	var out []collabReminder
+	for rows.Next() {
+		var c collabReminder
+		if err := rows.Scan(&c.UserID, &c.CollabID, &c.Title, &c.ExpiresAt); err != nil {
+			return nil, fmt.Errorf("claim collab reminders: %w", err)
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}

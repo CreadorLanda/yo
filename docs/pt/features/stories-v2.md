@@ -149,7 +149,9 @@ pessoas*, escolhe até nove contactos e acrescenta a tua foto, vídeo ou texto.
   escolhido ao criar. Cada parte chega ao público do dono e aos outros
   colaboradores, não aos contactos de quem a acrescentou. Termina com a story
   colaborativa (1 a 72 horas, por omissão 24), e só se acrescenta enquanto
-  estiver ativa.
+  estiver ativa. O cartão diz quanto falta ("Termina daqui a 5h") e, quando
+  termina, sai logo da página Stories colaborativas e do badge de convites, sem
+  ser preciso atualizar.
 - **Quem aparece.** O avatar e o nome de cada contribuidor surgem por baixo do
   cabeçalho enquanto passa; a parte que está no ecrã tem um anel. Quem
   bloqueaste, ou quem te bloqueou, não aparece na lista que vês.
@@ -186,6 +188,43 @@ POST   /api/stories                       {..., "collab_id": "<id>"}
 
 Cada parte é uma story normal com `collab_id` e a lista `collab`, por isso
 reações, comentários, votações e visualizações funcionam como em qualquer story.
+
+### Repartilhar uma menção (#655)
+
+Quando uma story te nomeia, num autocolante de menção ou com um @utilizador
+na legenda, o viewer di-lo por baixo do cabeçalho (*Mencionado/a em…*, que
+abre quem te mencionou e onde; uma menção num comentário também aparece
+aí). Se o autor o permitir, um botão **Adicionar ao estado** por cima da
+caixa de resposta abre o editor com a mesma foto ou vídeo e a legenda pronta
+a mudar. A story que publicas é tua, com o teu público, e começa sem os
+comentários, reações e visualizações da original.
+
+- **Quem decide é o autor.** *Permitir que quem menciono repartilhe* está no
+  passo de partilha de cada story, e o valor por omissão em *Definições →
+  Privacidade → Repartilha de menções*. Desligado, quem é mencionado continua
+  a ver *Mencionado/a em…*, mas não o botão, e o servidor recusa a repartilha.
+- **As proteções da original mantêm-se.** Uma repartilha nunca chega a quem o
+  autor original bloqueou, o bloqueou ou de quem escondeu a original, mesmo
+  depois de a original ser apagada. O autor original pode sempre vê-la.
+- **O que não se repartilha.** Stories anónimas, de texto ou de voz, stories
+  que já acabaram e as próprias repartilhas. Uma repartilha não pode ser
+  anónima, ficar como Momento nem ser guardada como rascunho.
+- **De onde veio.** O cabeçalho da repartilha diz *Repartilhado da menção*;
+  tocar abre uma folha com o público e uma linha que abre a original enquanto
+  ainda a puderes ver. O autor original recebe um item na Atividade
+  (*adicionou a tua story ao estado*) e um push na categoria `stories`.
+
+```http
+POST   /api/stories     {..., "reshared_from_story_id": "<id>"}     403 reshare_not_allowed quando recusada
+POST   /api/stories     {..., "allow_mention_reshare": false}       ausente: o valor da conta
+PATCH  /api/users/me    {"story_mention_reshare": false}
+```
+
+Uma story lida traz `mentions_me` e `mention_kind` (`sticker`, `caption` ou
+`comment`), `allow_mention_reshare`, `can_reshare` e, numa repartilha,
+`reshared_from` (`author_id`, `author_name`, `author_username`,
+`author_avatar`, e `story_id` só enquanto a original existir e a puderes
+ver).
 
 ---
 

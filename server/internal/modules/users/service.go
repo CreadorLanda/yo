@@ -263,7 +263,7 @@ func (s *Service) DeactivateGhostMode(ctx context.Context, userID uuid.UUID) (*U
 func hasPatchFields(p PatchRequest) bool {
 	return p.Username != nil || p.DisplayName != nil || p.Bio != nil || p.AvatarURI != nil ||
 		p.UsernamePublic != nil || p.LastSeenVisibility != nil || p.PhotoVisibility != nil ||
-		p.ReadReceipts != nil
+		p.ReadReceipts != nil || p.StoryMentionReshare != nil
 }
 
 // Delete removes the account for good.

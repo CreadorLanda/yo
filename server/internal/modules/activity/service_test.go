@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -118,5 +119,68 @@ func TestRecordListAndRead(t *testing.T) {
 	}
 	if n, _ := svc.Unread(ctx, me); n != 0 {
 		t.Fatalf("unread = %d, want 0", n)
+	}
+}
+
+type fixedLocale string
+
+func (l fixedLocale) UserLocale(context.Context, uuid.UUID) string { return string(l) }
+
+// Collab entries carry the collab, quiet ones reach the tab and the open app
+// but not a push, pushes read in the person's language, and new parts of
+// one collab are pushed once per window, then as a count (#654).
+func TestCollabEntries(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	out := &sent{}
+	svc := NewService(NewRepository(pool)).WithBroadcaster(out).WithNotifier(out).WithLocales(fixedLocale("pt-PT"))
+	clock := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	svc.now = func() time.Time { return clock }
+
+	owner := createUser(t, pool, "act_co_"+uuid.NewString()[:8])
+	ana := createUser(t, pool, "act_ana_"+uuid.NewString()[:8])
+	rui := createUser(t, pool, "act_rui_"+uuid.NewString()[:8])
+	collab := uuid.New()
+
+	svc.Record(ctx, activityfeed.Item{UserID: owner, ActorID: &ana, Kind: activityfeed.StoryCollabLeft,
+		CollabID: &collab, Silent: true, Preview: "Praia"})
+	if len(out.live) != 1 || len(out.push) != 0 {
+		t.Fatalf("silent entry: live=%v push=%v", out.live, out.push)
+	}
+	page, _ := svc.List(ctx, owner, 0, 10)
+	if len(page.Items) != 1 || page.Items[0].CollabID == nil || *page.Items[0].CollabID != collab {
+		t.Fatalf("collab entry = %+v", page.Items)
+	}
+
+	part := func(actor *uuid.UUID) {
+		svc.Record(ctx, activityfeed.Item{UserID: owner, ActorID: actor, Kind: activityfeed.StoryCollabContribution,
+			CollabID: &collab, Preview: "Praia"})
+	}
+	part(&ana)
+	if len(out.push) != 1 || out.body != "Acrescentou a “Praia”" {
+		t.Fatalf("first part: push=%v body=%q", out.push, out.body)
+	}
+	part(&rui)
+	if len(out.push) != 1 {
+		t.Fatalf("second part inside the window pushed: %v", out.push)
+	}
+	clock = clock.Add(CollabPushWindow + time.Second)
+	part(&ana)
+	if len(out.push) != 2 || out.title != "Praia" || out.body != "2 pessoas acrescentaram à story" {
+		t.Fatalf("grouped push: %v %q / %q", out.push, out.title, out.body)
+	}
+}
+
+func TestPushTextLanguage(t *testing.T) {
+	it := Item{Kind: string(activityfeed.StoryCollabInvite), Actor: &Actor{Name: "Ana"}}
+	if _, body := pushText(it, "en"); body != "Invited you to add to a collaborative story" {
+		t.Fatalf("en = %q", body)
+	}
+	if _, body := pushText(it, "pt-BR"); body != "Convidou-te para acrescentar a uma story colaborativa" {
+		t.Fatalf("pt = %q", body)
+	}
+	it.Preview = "Praia"
+	if _, body := pushText(it, ""); body != "Invited you to add to the story “Praia”" {
+		t.Fatalf("default = %q", body)
 	}
 }

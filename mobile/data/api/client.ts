@@ -1,5 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
+import { isNetworkError, reportAnswer, reportNoAnswer } from '@/data/connection';
+
 /**
  * Tiny typed HTTP wrapper around the Socialize API.
  *
@@ -77,13 +79,22 @@ async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Re
     if (access) h.Authorization = `Bearer ${access}`;
   }
 
-  const send = async () =>
-    fetch(`${getBaseUrl()}${path}`, {
-      ...rest,
-      method,
-      headers: h,
-      body: json !== undefined ? JSON.stringify(json) : form ?? (rest as RequestInit).body,
-    });
+  // Whether anything answered feeds the "no internet" strip (data/connection).
+  const send = async () => {
+    try {
+      const res = await fetch(`${getBaseUrl()}${path}`, {
+        ...rest,
+        method,
+        headers: h,
+        body: json !== undefined ? JSON.stringify(json) : form ?? (rest as RequestInit).body,
+      });
+      reportAnswer();
+      return res;
+    } catch (e) {
+      if (isNetworkError(e)) reportNoAnswer();
+      throw e;
+    }
+  };
 
   let res = await send();
   if (res.status === 401 && auth) {
