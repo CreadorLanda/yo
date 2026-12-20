@@ -188,7 +188,9 @@ pick up to nine contacts, and add your own photo, video or text to it.
   chosen when it is started. A part reaches the owner's audience and the other
   collaborators, not the contacts of whoever added it. It ends with the
   collaborative story (1 to 72 hours, default 24), and parts can only be added
-  while it is live.
+  while it is live. Its card says how long is left ("Ends in 5h"), and when it
+  ends it leaves the Collaborative stories page and the invites badge at once,
+  without a refresh.
 - **Who is shown.** Every contributor's avatar and name appear under the
   header while it plays; the part on screen has a ring. Someone you blocked,
   or who blocked you, is left off the list you see.
