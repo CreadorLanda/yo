@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -18,6 +20,9 @@ import (
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/activity"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/anon"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/applinks"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/auth"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/blocks"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/bots"
@@ -31,14 +36,17 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
 	rdplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/redis"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
 )
 
 // Server is the running API process — owns the routers and the platform
@@ -54,7 +62,9 @@ type Server struct {
 	roomSweeper  *rooms.Sweeper
 	mediaSweeper *media.Sweeper
 	msgSweeper   *messages.Sweeper
+	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
+	retention    *retention.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
 	errCh        chan error
@@ -62,6 +72,14 @@ type Server struct {
 
 // New constructs the Server: opens the platform connections, builds each
 // module, and registers routes.
+const (
+	// maxJSONBody caps JSON request bodies. Chat text, reactions and settings
+	// are bytes to a few KB; uploads are not JSON and have their own limit.
+	maxJSONBody = 1 << 20
+	// maxWritesPerMinute is per account, over every POST/PUT/PATCH/DELETE.
+	maxWritesPerMinute = 300
+)
+
 func New(cfg config.Config) (*Server, error) {
 	ctx := context.Background()
 
@@ -79,7 +97,18 @@ func New(cfg config.Config) (*Server, error) {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.CORS(cfg.HTTP.CORSOrigins))
+	// Gin trusts every proxy unless told otherwise, which lets any client pick
+	// its own IP with X-Forwarded-For. Trust only what the deployment names.
+	if err := r.SetTrustedProxies(cfg.HTTP.TrustedProxies); err != nil {
+		pg.Close()
+		return nil, fmt.Errorf("trusted proxies: %w", err)
+	}
+	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.SecureHeaders(),
+		middleware.CORS(cfg.HTTP.CORSOrigins), middleware.JSONBodyLimit(maxJSONBody))
+	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
+		// Every per-IP limit would see the reverse proxy as the only client.
+		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
+	}
 
 	api := r.Group("/api")
 
@@ -99,13 +128,19 @@ func New(cfg config.Config) (*Server, error) {
 	if cfg.SMS.WebhookURL != "" {
 		authSvc.WithPhoneSender(auth.NewHTTPPhoneSender(cfg.SMS.WebhookURL, cfg.SMS.WebhookToken))
 	}
+	authSvc.WithSMSBudget(cfg.SMS.MaxPerHour)
 	authCtl := auth.NewController(authSvc, cfg)
+	// Sending a text and trying codes are the two paths an attacker wants:
+	// the per-number limits do not stop one address walking many numbers.
+	api.Use(authRateLimits()...)
 	auth.Register(api, authCtl)
 
 	// Protected routes — every endpoint past this point needs a valid
 	// access token. Mounted as a sub-group so /auth/* stays open.
 	authed := api.Group("")
 	authed.Use(middleware.Auth([]byte(cfg.JWT.Secret)))
+	// A backstop on writes per account (see middleware.UserRateLimit); generous on purpose.
+	authed.Use(middleware.UserRateLimit(middleware.NewRedisCounter(rdb), maxWritesPerMinute, time.Minute))
 	auth.RegisterAuthed(authed, authCtl)
 
 	usersRepo := users.NewRepository(pg)
@@ -114,6 +149,23 @@ func New(cfg config.Config) (*Server, error) {
 	usersSvc := users.NewService(usersRepo)
 	usersCtl := users.NewController(usersSvc, onboardingSvc)
 	users.Register(authed, usersCtl)
+	// Public landing page for shared profile links (#285). Outside /api and
+	// unauthenticated: it is what a link opens when the app is not installed.
+	// Anonymous and enumerable by username, so limited per IP.
+	users.RegisterPublicPage(r, middleware.IPRateLimit(30, time.Minute), usersSvc, users.PublicPageConfig{
+		PlayStoreURL: cfg.HTTP.PlayStoreURL,
+		AppStoreURL:  cfg.HTTP.AppStoreURL,
+	})
+
+	// The files and landing pages that let our links open the app from outside
+	// it (#349). Nothing is looked up: the same page for any code.
+	applinks.Register(r, middleware.IPRateLimit(60, time.Minute), applinks.Config{
+		AndroidPackage:    cfg.HTTP.AndroidPackage,
+		AndroidCertSHA256: cfg.HTTP.AndroidCertSHA256,
+		IOSAppID:          cfg.HTTP.IOSAppID,
+		PlayStoreURL:      cfg.HTTP.PlayStoreURL,
+		AppStoreURL:       cfg.HTTP.AppStoreURL,
+	})
 
 	keysRepo := keys.NewRepository(pg)
 	keysSvc := keys.NewService(keysRepo, usersRepo)
@@ -143,7 +195,9 @@ func New(cfg config.Config) (*Server, error) {
 	bus := bots.NewTee(hub, botsSvc)
 	botsSvc.WithBroadcaster(bus)
 	mediaRepo := media.NewRepository(pg)
-	mediaSvc := media.NewService(mediaRepo, cfg.Media.Dir, cfg.Media.MaxUploadBytes, cfg.Media.TTL)
+	mediaSvc := media.NewService(mediaRepo, cfg.Media.Dir, cfg.Media.MaxUploadBytes, cfg.Media.TTL).
+		WithVideoLimit(cfg.Media.MaxVideoBytes).
+		WithVideoPrep(videoprep.Find(cfg.Media.FFmpegPath))
 
 	// Notifications — device tokens, prefs, Redis push queue + worker.
 	notifRepo := notifications.NewRepository(pg)
@@ -157,6 +211,14 @@ func New(cfg config.Config) (*Server, error) {
 			ProjectID:       cfg.Push.FCMProjectID,
 			CredentialsFile: cfg.Push.FCMCredentialsFile,
 			CredentialsJSON: []byte(cfg.Push.FCMCredentialsJSON),
+		},
+		APNs: notifications.APNsConfig{
+			KeyID:   cfg.Push.APNSKeyID,
+			TeamID:  cfg.Push.APNSTeamID,
+			KeyFile: cfg.Push.APNSKeyFile,
+			KeyPEM:  cfg.Push.APNSKeyPEM,
+			Bundle:  cfg.Push.APNSBundle,
+			Sandbox: cfg.Push.APNSSandbox,
 		},
 	})
 
@@ -177,7 +239,11 @@ func New(cfg config.Config) (*Server, error) {
 		WithGroupPolicy(groupsSvc).
 		WithNicknameNoticeRateLimiter(messages.NewNicknameNoticeRateLimiter(redisNicknameNoticeCounter{client: rdb}))
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
-	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret))
+	// Online and last seen for contacts, from the sockets the hub already counts.
+	hub.SetPresenceHook(msgSvc.HandlePresence)
+	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret)).WithSessionCheck(authSvc.DeviceHasSession)
+	// A revoked session loses its socket at once, not when its token expires (#590).
+	authSvc.WithSocketCloser(hub)
 	messages.Register(authed, msgCtl)
 	// WS lives on the public /api group — token is validated inside the handler.
 	messages.RegisterWS(api, msgCtl)
@@ -189,15 +255,29 @@ func New(cfg config.Config) (*Server, error) {
 	// The server is a relay for media, not a store: bytes are swept once
 	// every recipient has them, or when the deadline passes.
 	mediaSweeper := media.NewSweeper(mediaRepo, cfg.Media.Dir, cfg.Media.SweepEvery)
+	// Uploads started and never finished are cleared with the rest (#535).
+	mediaSweeper.OnSweep(func(ctx context.Context) { mediaSvc.PurgeExpiredUploads(ctx) })
 
 	// Group chats (roles + history settings on chats type=group).
 	groupsCtl := groups.NewController(groupsSvc)
 	groups.Register(authed, groupsCtl)
 
+	// The activity tab (#547): replies, mentions and channel activity, each
+	// also pushed. Stories and channels record into it.
+	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc)
+	activity.Register(authed, activity.NewController(activitySvc))
+
 	// Ephemeral stories (24h feed + views).
 	storiesRepo := stories.NewRepository(pg)
-	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).WithNotifier(notifSvc))
+	storiesCtl := stories.NewController(stories.NewService(storiesRepo, chatOpener{msgSvc}).
+		WithNotifier(notifSvc).WithActivity(activitySvc))
 	stories.Register(authed, storiesCtl)
+
+	// Anonymous conversations (#211, #513): server-held, not E2EE, so an
+	// alias stays an alias even to a modified client.
+	anonSvc := anon.NewService(anon.NewRepository(pg), anonMedia{mediaSvc}, chatOpener{msgSvc}).
+		WithBroadcaster(hub).WithNotifier(notifSvc)
+	anon.Register(authed, anon.NewController(anonSvc))
 
 	// Profile posts and reels (permanent; bytes live in media_objects).
 	postsCtl := posts.NewController(posts.NewService(posts.NewRepository(pg)))
@@ -241,13 +321,13 @@ func New(cfg config.Config) (*Server, error) {
 		callRinger{repo: msgRepo, hub: hub, push: notifSvc},
 		callsHistory,
 		callTrace{repo: msgRepo, hub: hub},
-	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo))
+	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo))
 	calls.Register(authed, callsCtl)
 	blocks.Register(authed, blocksCtl)
 
 	// Discover channels + posts.
 	channelsRepo := channels.NewRepository(pg)
-	channelsCtl := channels.NewController(channels.NewService(channelsRepo).WithBroadcaster(hub))
+	channelsCtl := channels.NewController(channels.NewService(channelsRepo).WithBroadcaster(hub).WithActivity(activitySvc))
 	channels.Register(authed, channelsCtl)
 
 	// Live broadcasts. One person publishing to an audience that cannot
@@ -265,7 +345,7 @@ func New(cfg config.Config) (*Server, error) {
 		livesRepo,
 		liveAudience{chats: msgRepo, channels: channelsRepo, groups: groupsRepo},
 		userNames{usersRepo},
-		liveAnnouncer{hub: hub},
+		liveAnnouncer{hub: hub, activity: activitySvc, channels: channelsRepo},
 	).WithRoom(liveRoom(lkplatform.NewRoom(lkplatform.Config{
 		URL:       cfg.LiveKit.URL,
 		APIKey:    cfg.LiveKit.APIKey,
@@ -303,7 +383,9 @@ func New(cfg config.Config) (*Server, error) {
 		liveSweeper: liveSweeper,
 		roomSweeper: roomSweeper,
 		msgSweeper:  messages.NewSweeper(msgSvc, 5*time.Minute),
+		anonSweeper: anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:  bots.NewSweeper(botsSvc, time.Hour),
+		retention:   retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
 		botWebhooks: botWebhooks,
 		errCh:       make(chan error, 2),
 	}, nil
@@ -350,14 +432,38 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 		if uid == caller {
 			continue
 		}
-		if c.hub != nil && c.hub.Online(uid) {
-			// Already on the wire — a push as well would ring twice.
-			c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
-			continue
+		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+	}
+}
+
+// ringOne rings one person.
+//
+// Online, they get the websocket event, which the app turns into the
+// incoming-call screen. That is not enough on Android: the app can be in the
+// background with its socket still open, and then nothing on screen rings. So
+// an online person also gets the push, for Android devices only (the app on
+// the phone ignores it when it is already in front). Offline, every device
+// gets it.
+func (c callRinger) ringOne(ctx context.Context, uid uuid.UUID, callerName, mode string, chatID uuid.UUID, data map[string]string) {
+	// An iPhone with a PushKit token rings through CallKit, so the app on it
+	// must not also ring itself when the websocket event arrives (#402).
+	if c.push != nil && c.push.HasVoipDevice(ctx, uid) {
+		own := make(map[string]string, len(data)+1)
+		for k, v := range data {
+			own[k] = v
 		}
+		own["voip"] = "1"
+		data = own
+	}
+	if c.hub != nil && c.hub.Online(uid) {
+		c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
 		if c.push != nil {
-			_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), data)
+			_ = c.push.NotifyUserNative(ctx, uid, "calls", callerName, callBody(mode), data)
 		}
+		return
+	}
+	if c.push != nil {
+		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), data)
 	}
 }
 
@@ -374,13 +480,7 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 		"mode":        mode,
 	}
 	for _, uid := range users {
-		if c.hub != nil && c.hub.Online(uid) {
-			c.hub.PublishJSON([]uuid.UUID{uid}, "call.incoming", chatID.String(), data)
-			continue
-		}
-		if c.push != nil {
-			_ = c.push.NotifyUser(ctx, uid, "calls", callerName, callBody(mode), data)
-		}
+		c.ringOne(ctx, uid, callerName, mode, chatID, data)
 	}
 }
 
@@ -390,16 +490,18 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 // never told about has ended" is worse than silence. A phone that was asleep
 // gets the missed call in the log, which is where it belongs.
 func (c callRinger) Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.UUID) {
-	if c.hub == nil {
-		return
-	}
 	data := map[string]string{
 		"type":    "call.ended",
 		"chat_id": chatID.String(),
 	}
 	for _, uid := range users {
-		if c.hub.Online(uid) {
+		if c.hub != nil && c.hub.Online(uid) {
 			c.hub.PublishJSON([]uuid.UUID{uid}, "call.ended", chatID.String(), data)
+		}
+		// A phone that is asleep and ringing through CallKit hears about it
+		// only this way; the push is for that and nothing else.
+		if c.push != nil {
+			c.push.EndCallVoip(ctx, uid, data)
 		}
 	}
 }
@@ -606,15 +708,47 @@ func liveRoom(r *lkplatform.Room) lives.RoomControl {
 // No push. A broadcast is worth interrupting someone for only if they asked to
 // be interrupted, and there is no such setting yet; waking every follower of
 // every channel is how an app gets muted. The live shows up when they open it.
-type liveAnnouncer struct{ hub *realtime.Hub }
+type liveAnnouncer struct {
+	hub      *realtime.Hub
+	activity activityfeed.Recorder
+	channels *channels.Repository
+}
 
-func (a liveAnnouncer) Started(_ context.Context, users []uuid.UUID, live lives.Live) {
+func (a liveAnnouncer) Started(ctx context.Context, users []uuid.UUID, live lives.Live) {
+	// A channel going live is an entry in its followers' activity tab, for
+	// those who left the channel's notifications on (#547).
+	if live.ChannelID != nil && a.activity != nil && a.channels != nil {
+		go a.channelLive(context.WithoutCancel(ctx), users, live)
+	}
 	if a.hub == nil {
 		return
 	}
 	a.hub.PublishJSON(users, "live.started", live.ID.String(), map[string]any{
 		"type": "live.started", "live": live,
 	})
+}
+
+func (a liveAnnouncer) channelLive(ctx context.Context, audience []uuid.UUID, live lives.Live) {
+	notified, err := a.channels.NotifiedFollowers(ctx, *live.ChannelID)
+	if err != nil {
+		return
+	}
+	in := make(map[uuid.UUID]bool, len(audience))
+	for _, id := range audience {
+		in[id] = true
+	}
+	chID, liveID := *live.ChannelID, live.ID
+	items := make([]activityfeed.Item, 0, len(notified))
+	for _, uid := range notified {
+		if !in[uid] {
+			continue
+		}
+		items = append(items, activityfeed.Item{
+			UserID: uid, Kind: activityfeed.ChannelLive,
+			ChannelID: &chID, LiveID: &liveID, Preview: live.Title,
+		})
+	}
+	a.activity.Record(ctx, items...)
 }
 
 func (a liveAnnouncer) Ended(_ context.Context, users []uuid.UUID, liveID uuid.UUID) {
@@ -699,6 +833,15 @@ func (u userNames) DisplayName(ctx context.Context, userID uuid.UUID) (string, e
 type mediaCopier struct{ svc *media.Service }
 
 func (m mediaCopier) Duplicate(ctx context.Context, srcID, newOwner uuid.UUID) (uuid.UUID, error) {
+	// Only what the new owner may already read can be copied to them: a sticker
+	// or its sound that came to them in a chat, never a file picked by its id.
+	allowed, err := m.svc.CanRead(ctx, srcID, newOwner)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if !allowed {
+		return uuid.Nil, media.ErrNotFound
+	}
 	obj, err := m.svc.Duplicate(ctx, srcID, newOwner)
 	if err != nil {
 		return uuid.Nil, err
@@ -744,11 +887,17 @@ func (s *Server) ListenAndServe() {
 	if s.msgSweeper != nil {
 		s.msgSweeper.Start()
 	}
+	if s.anonSweeper != nil {
+		s.anonSweeper.Start()
+	}
 	if s.botWebhooks != nil {
 		s.botWebhooks.Start()
 	}
 	if s.botSweeper != nil {
 		s.botSweeper.Start()
+	}
+	if s.retention != nil {
+		s.retention.Start()
 	}
 }
 
@@ -779,11 +928,17 @@ func (s *Server) Close() {
 	if s.msgSweeper != nil {
 		s.msgSweeper.Stop()
 	}
+	if s.anonSweeper != nil {
+		s.anonSweeper.Stop()
+	}
 	if s.botWebhooks != nil {
 		s.botWebhooks.Stop()
 	}
 	if s.botSweeper != nil {
 		s.botSweeper.Stop()
+	}
+	if s.retention != nil {
+		s.retention.Stop()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()
@@ -798,6 +953,36 @@ func (s *Server) Close() {
 
 // chatOpener lets a blind story thread graduate into a real conversation
 // without the stories module importing the messages one.
+// anonMedia is the media module as anonymous conversations see it. Errors
+// become anon.ErrNotFound: a missing or swept file is the same to the reader.
+type anonMedia struct{ svc *media.Service }
+
+func (m anonMedia) OwnedKind(ctx context.Context, id, owner uuid.UUID) (string, error) {
+	obj, err := m.svc.Get(ctx, id, owner)
+	if err != nil {
+		return "", err
+	}
+	if obj.OwnerID != owner {
+		return "", anon.ErrInvalidMedia
+	}
+	return string(obj.Kind), nil
+}
+
+func (m anonMedia) ExpireAt(ctx context.Context, id uuid.UUID, at time.Time) error {
+	return m.svc.ExpireAt(ctx, id, at)
+}
+
+func (m anonMedia) Open(ctx context.Context, id uuid.UUID) (string, time.Time, *os.File, error) {
+	obj, f, err := m.svc.OpenGranted(ctx, id)
+	if errors.Is(err, media.ErrNotFound) {
+		return "", time.Time{}, nil, anon.ErrNotFound
+	}
+	if err != nil {
+		return "", time.Time{}, nil, err
+	}
+	return obj.MimeType, obj.CreatedAt, f, nil
+}
+
 type chatOpener struct{ svc *messages.Service }
 
 func (c chatOpener) OpenDirectChat(ctx context.Context, a, b uuid.UUID) (uuid.UUID, error) {
@@ -875,4 +1060,18 @@ func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, 
 	grp := g.Group("/groups/:id")
 	grp.POST("/sender-keys", send, h.groups.PostSenderKeys)
 	grp.GET("/sender-keys", bots.RequireInstalled(svc), h.groups.GetSenderKeys)
+}
+
+// authRateLimits are the per-address limits in front of the public auth
+// routes. Sending a text, trying codes and trying account PINs are what an
+// attacker wants, and the per-number and per-account limits do not stop one
+// address walking many of them (#590).
+func authRateLimits() []gin.HandlerFunc {
+	return []gin.HandlerFunc{
+		middleware.OnPaths(middleware.IPRateLimit(10, 10*time.Minute), "/api/auth/start"),
+		middleware.OnPaths(middleware.IPRateLimit(30, 10*time.Minute), "/api/auth/verify"),
+		// Account lockout already follows the PIN per account; this is the
+		// bucket in front of it, against guessing spread across accounts.
+		middleware.OnPaths(middleware.IPRateLimit(20, 10*time.Minute), "/api/auth/pin/verify"),
+	}
 }

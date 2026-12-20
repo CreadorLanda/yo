@@ -24,13 +24,49 @@ ExecStart=/opt/yo/yo-api
 Restart=always
 RestartSec=3
 
+# ── Sandbox ──────────────────────────────────────────────────────────────────
+# Everything below only takes things away from a Go binary that needs a
+# loopback/Internet socket and one writable directory. If the API is ever
+# compromised, this is what the attacker is left with.
 NoNewPrivileges=true
 PrivateTmp=true
+PrivateDevices=true
 ProtectSystem=strict
 ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+# It listens on :8080 (unprivileged) and needs no capability at all.
+CapabilityBoundingSet=
+AmbientCapabilities=
+# IP to Postgres/Redis/LiveKit/SMTP/FCM; unix for the local resolver; netlink
+# because Go's net package asks the kernel for interfaces and routes.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+SystemCallArchitectures=native
 # Uploaded media lives here, so it is the one path the service may write to.
 ReadWritePaths=/opt/yo/data
 StateDirectory=yo
+
+# ── Dedicated user ───────────────────────────────────────────────────────────
+# One-time setup on the host before this unit is installed (the user must own
+# what it writes and read the one secret the service opens itself):
+#
+#   sudo useradd -r -s /usr/sbin/nologin -d /opt/yo -M yo
+#   sudo chgrp yo /opt/yo && sudo chmod 750 /opt/yo     # lets yo enter the directory, nobody else
+#   sudo chown -R yo:yo /opt/yo/data
+#   sudo chown yo:yo /opt/yo/fcm-service-account.json && sudo chmod 600 /opt/yo/fcm-service-account.json
+#
+# .env and .secrets stay 600 root: systemd reads EnvironmentFile as root.
+# Roll back by commenting out User= and Group=, daemon-reload, restart.
+User=yo
+Group=yo
 
 [Install]
 WantedBy=multi-user.target

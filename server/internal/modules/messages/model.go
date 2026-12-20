@@ -43,6 +43,10 @@ type Chat struct {
 	PeerUsername *string    `json:"peer_username,omitempty"`
 	// PeerIsBot: the other side of a direct chat is a bot (#326).
 	PeerIsBot bool `json:"peer_is_bot,omitempty"`
+	// Presence of the other person in a direct chat. Both absent when the
+	// viewer may not see it: either side hides it, or is in ghost mode.
+	PeerOnline     *bool      `json:"peer_online,omitempty"`
+	PeerLastSeenAt *time.Time `json:"peer_last_seen_at,omitempty"`
 	// Per-user settings. Two participants can disagree on all three.
 	PinnedAt   *time.Time `json:"pinned_at,omitempty"`
 	MutedUntil *time.Time `json:"muted_until,omitempty"`
@@ -117,6 +121,9 @@ type ChatPrivacySettingsRequest struct {
 }
 
 type MessagePreview struct {
+	// ID lets a device that learns of a message from the list, with the chat
+	// closed, tell the sender it arrived.
+	ID      int64  `json:"id,omitempty"`
 	Content string `json:"content"`
 	// MessageType lets the chat list label non-text messages ("Sticker",
 	// "Photo") instead of rendering their encoded payload.
@@ -186,6 +193,10 @@ type Message struct {
 	SourceMessageID *int64     `json:"source_message_id,omitempty"`
 	DeliveredTo     int        `json:"delivered_to,omitempty"`
 	ReadBy          int        `json:"read_by,omitempty"`
+	// Recipients is how many people besides the sender the message is for:
+	// the other members of the chat, bots not counted since they never read.
+	// A group's ticks mean "everyone" only when the counts reach it.
+	Recipients int `json:"recipients,omitempty"`
 	// IsUnread is relative to the requesting participant's read cursor.
 	// It lets clients filter unread messages even after opening the chat
 	// advances that cursor.
@@ -227,6 +238,12 @@ type Receipt struct {
 	UserID    uuid.UUID     `json:"user_id"`
 	Status    ReceiptStatus `json:"status"`
 	UpdatedAt time.Time     `json:"updated_at"`
+	// In a group the event carries where the message now stands, so a
+	// device can show "everyone" without counting events. Absent in a
+	// direct chat, where one receipt is the whole story.
+	DeliveredTo int `json:"delivered_to,omitempty"`
+	ReadBy      int `json:"read_by,omitempty"`
+	Recipients  int `json:"recipients,omitempty"`
 }
 
 type Reaction struct {
@@ -266,6 +283,10 @@ type SendMessageRequest struct {
 	SourcePostID    *string    `json:"source_post_id,omitempty"`
 	SourceChatID    *uuid.UUID `json:"source_chat_id,omitempty"`
 	SourceMessageID *int64     `json:"source_message_id,omitempty"`
+	// ClientMsgID is the id the device gave this message before the server
+	// did. Sending the same one again returns the stored message instead of
+	// writing a second, so a retry after a lost response cannot duplicate.
+	ClientMsgID string `json:"client_msg_id,omitempty"`
 }
 
 type EditMessageRequest struct {

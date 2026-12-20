@@ -119,7 +119,8 @@ export function libraryRequest(
       videoMaxSeconds: POST_VIDEO_SECONDS,
     };
   }
-  return { mediaTypes: ['images', 'videos'], limit: 1, videoMaxSeconds: 60 };
+  // Up to five minutes, as long as a story; longer clips are cut in parts (#535).
+  return { mediaTypes: ['images', 'videos'], limit: 1, videoMaxSeconds: 300 };
 }
 
 /**
@@ -132,7 +133,7 @@ export function storyDurationSec(kind: 'image' | 'video' | 'audio' | 'text' | 'p
   if (kind === 'video' || kind === 'audio') {
     const sec = Math.ceil((durationMs ?? 0) / 1000);
     const floor = kind === 'audio' ? 5 : 1;
-    return Math.min(30, Math.max(floor, sec || (kind === 'audio' ? 5 : 10)));
+    return Math.min(300, Math.max(floor, sec || (kind === 'audio' ? 5 : 10)));
   }
   if (kind === 'poll' || kind === 'question') return 8;
   if (kind === 'text') return 6;

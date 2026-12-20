@@ -27,12 +27,15 @@ export {
 } from './session';
 
 export {
+  answerKeyRequest,
   clearGroupKeyCache,
   decryptFromGroup,
   encryptForGroup,
   groupEpoch,
   invalidateGroupEpoch,
   isGroupEnvelope,
+  offerOwnKey,
+  requestMissingGroupKey,
   syncGroupKeys,
 } from './group-session';
 
@@ -41,6 +44,7 @@ export { assertPRNG, installPRNG } from './prng';
 import { clearDeviceKeys } from './device-keys';
 import { clearGroupKeyCache } from './group-session';
 import { clearSessionCache } from './session';
+import { clearPushKeys } from '@/data/push-keys';
 
 /**
  * Drop every scrap of E2EE state belonging to the account signing out.
@@ -58,4 +62,5 @@ export async function clearE2EEState(): Promise<void> {
   // unreadable. Use clearDeviceKeys directly to erase an account for good.
   clearSessionCache();
   clearGroupKeyCache();
+  clearPushKeys();
 }

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
@@ -505,7 +505,18 @@ export function CameraCapture({
           {filterOpen && filterOffered && !busy ? <FilterChips value={filter} onChange={setFilter} /> : null}
 
           {mode === 'live' ? (
-            <LiveSetupForm compact initialTitle={liveTitle} />
+            <LiveSetupForm
+              compact
+              initialTitle={liveTitle}
+              snapshot={async () => {
+                // A still of what the lens sees now, for the live's cover (#349).
+                try {
+                  return (await cameraRef.current?.takePhoto()) ?? null;
+                } catch {
+                  return null;
+                }
+              }}
+            />
           ) : (
             <>
               {mode === 'post' && tray.length > 0 && !busy ? (

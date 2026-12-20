@@ -1,9 +1,9 @@
-import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 
+import { SlideThumb } from '@/components/post/slide-thumb';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
@@ -26,6 +26,8 @@ export type StoryShareOptions = {
   anonymous: boolean;
   allowComments: boolean;
   allowAnonReplies: boolean;
+  /** Only you read the comments. */
+  commentsPrivate: boolean;
   /** Keep it on the profile as a moment after it expires. */
   keepMoment: boolean;
   momentAudience: MomentVisibility;
@@ -106,15 +108,21 @@ export function StoryShareStep({
   onChange,
   onBack,
   onShare,
+  onSaveDraft,
   previewUri,
+  previewKind = 'image',
   previewAccent,
 }: {
   options: StoryShareOptions;
   onChange: (next: StoryShareOptions) => void;
   onBack: () => void;
   onShare: () => void;
+  /** Keep the story on this device and post it later. */
+  onSaveDraft?: () => void;
   /** The photo or video frame being shared; absent for a plain text story. */
   previewUri?: string | null;
+  /** A video's thumbnail is its first frame, taken on the device. */
+  previewKind?: 'image' | 'video';
   previewAccent: string;
 }) {
   const { colors } = useTheme();
@@ -149,7 +157,7 @@ export function StoryShareStep({
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <View style={styles.preview}>
             <View style={[styles.thumb, { backgroundColor: previewAccent }]}>
-              {previewUri ? <Image source={{ uri: previewUri }} style={StyleSheet.absoluteFill} contentFit="cover" /> : null}
+              {previewUri ? <SlideThumb uri={previewUri} kind={previewKind} style={StyleSheet.absoluteFill} /> : null}
             </View>
             <View style={styles.previewText}>
               <Text style={styles.previewTitle}>{t('stories.share_step_preview')}</Text>
@@ -301,6 +309,14 @@ export function StoryShareStep({
                   value={options.allowAnonReplies}
                   onChange={(v) => set({ allowAnonReplies: v })}
                 />
+                <View style={styles.divider} />
+                <ToggleRow
+                  icon="lock-closed-outline"
+                  title={t('stories.private_comments')}
+                  hint={t('stories.private_comments_hint')}
+                  value={options.commentsPrivate}
+                  onChange={(v) => set({ commentsPrivate: v })}
+                />
               </>
             ) : null}
           </Section>
@@ -322,6 +338,16 @@ export function StoryShareStep({
             <Ionicons name="paper-plane" size={18} color={colors.onPrimary} />
             <Text style={[styles.shareText, { color: colors.onPrimary }]}>{t('stories.share_story')}</Text>
           </Pressable>
+          {onSaveDraft ? (
+            <Pressable
+              onPress={onSaveDraft}
+              style={({ pressed }) => [styles.draftBtn, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button"
+            >
+              <Ionicons name="download-outline" size={17} color={colors.text} />
+              <Text style={[styles.draftText, { color: colors.text }]}>{t('stories.save_draft')}</Text>
+            </Pressable>
+          ) : null}
         </View>
       </ScreenSafeArea>
 
@@ -488,4 +514,13 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   shareText: { ...Typography.bodyStrong, fontSize: 16 },
+  draftBtn: {
+    minHeight: 44,
+    marginTop: Spacing.xs,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.xs,
+  },
+  draftText: { ...Typography.bodyStrong },
 });

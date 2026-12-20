@@ -32,6 +32,15 @@ type Live struct {
 	Joint           bool  `json:"joint"`
 	CommentsEnabled bool  `json:"comments_enabled"`
 	Hearts          int64 `json:"hearts"`
+	// Mode is solo, guests, voice or screen (#575).
+	Mode string `json:"mode"`
+	// Seats is how many people besides the hosts can be on at once.
+	Seats int `json:"seats"`
+	// SeatPolicy is how a viewer gets a seat: request, free or invite.
+	SeatPolicy string `json:"seat_policy"`
+	// CoverMediaID is the optional cover picture; CoverURL is where it is read.
+	CoverMediaID *uuid.UUID `json:"-"`
+	CoverURL     string     `json:"cover_url,omitempty"`
 }
 
 // AudienceKind is who may watch a live.
@@ -71,6 +80,13 @@ type StartInput struct {
 	// Cohost is the other person in a direct chat. Set by the service, never
 	// taken from the request.
 	Cohost *uuid.UUID
+	// Mode, Seats and SeatPolicy are normalised by the service (#575).
+	Mode       string
+	Seats      int
+	SeatPolicy string
+	// CoverMediaID is a picture the host uploaded for the live; it must be
+	// theirs and an image.
+	CoverMediaID *uuid.UUID
 }
 
 type Repo struct{ db *pgxpool.Pool }
@@ -81,14 +97,19 @@ const liveColumns = `
 	l.id, l.channel_id, l.chat_id, l.host_id, COALESCE(u.display_name, ''),
 	l.title, l.started_at, l.ended_at, l.peak_viewers,
 	(SELECT count(*) FROM live_viewers v WHERE v.live_id = l.id AND v.left_at IS NULL),
-	l.audience, l.joint, l.comments_enabled, l.hearts
+	l.audience, l.joint, l.comments_enabled, l.hearts,
+	l.mode, l.seats, l.seat_policy, l.cover_media_id
 `
 
 func scanLive(row pgx.Row) (Live, error) {
 	var l Live
 	err := row.Scan(&l.ID, &l.ChannelID, &l.ChatID, &l.HostID, &l.HostName,
 		&l.Title, &l.StartedAt, &l.EndedAt, &l.PeakViewers, &l.Viewers,
-		&l.Audience, &l.Joint, &l.CommentsEnabled, &l.Hearts)
+		&l.Audience, &l.Joint, &l.CommentsEnabled, &l.Hearts,
+		&l.Mode, &l.Seats, &l.SeatPolicy, &l.CoverMediaID)
+	if l.CoverMediaID != nil {
+		l.CoverURL = "/api/media/" + l.CoverMediaID.String() + "/file"
+	}
 	return l, err
 }
 
@@ -111,11 +132,30 @@ func (r *Repo) Start(ctx context.Context, in StartInput, host uuid.UUID) (Live, 
 		}
 	}
 
+	if in.Mode == "" {
+		in.Mode, in.Seats, in.SeatPolicy = ModeSolo, modeSeats[ModeSolo], SeatsRequest
+	}
+
+	// The cover must be the host's own picture, still on the server.
+	if in.CoverMediaID != nil {
+		var ok bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (SELECT 1 FROM media_objects
+			               WHERE id = $1 AND owner_id = $2 AND kind = 'image' AND purged_at IS NULL)
+		`, *in.CoverMediaID, host).Scan(&ok); err != nil {
+			return Live{}, err
+		}
+		if !ok {
+			return Live{}, ErrInvalid
+		}
+	}
+
 	var id uuid.UUID
 	err = tx.QueryRow(ctx, `
-		INSERT INTO lives (channel_id, chat_id, host_id, title, audience, joint)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
-	`, in.ChannelID, in.ChatID, host, in.Title, in.Audience, in.Cohost != nil).Scan(&id)
+		INSERT INTO lives (channel_id, chat_id, host_id, title, audience, joint, mode, seats, seat_policy, cover_media_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id
+	`, in.ChannelID, in.ChatID, host, in.Title, in.Audience, in.Cohost != nil,
+		in.Mode, in.Seats, in.SeatPolicy, in.CoverMediaID).Scan(&id)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return Live{}, ErrAlreadyLive

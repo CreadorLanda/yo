@@ -1,13 +1,13 @@
 import { BotBadge } from '@/components/bots/bot-badge';
 import { ChatBotsSection } from '@/components/bots/chat-bots-section';
 import { MomentGrid } from '@/components/profile/moment-grid';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -29,14 +29,29 @@ import {
   type ChatPrivacy,
 } from '@/data/api/messages';
 import { appAlert, appPrompt } from '@/data/dialog-store';
+import { CALL_ACTIONS } from '@/data/call-actions';
 import {
   addGroupMembers,
   bulkGroupMembers,
   leaveGroup,
+  listGroups,
   removeGroupMember,
   setGroupMemberRole,
+  type GroupDTO,
 } from '@/data/api/groups';
+import { GroupPickerSheet } from '@/components/chat/group-picker-sheet';
+import { ForwardPicker } from '@/components/chat/forward-picker';
+import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
+import { contactCard } from '@/data/contact-card';
+import { profileShareUrl } from '@/data/profile-share';
+import { sendContactCard, sendTextToChat } from '@/data/send-contact';
+import { InviteLinkSheet } from '@/components/groups/invite-link-sheet';
+import { E2EEUnavailable } from '@/data/crypto/session';
+import { reportE2EEBlocked } from '@/data/e2ee-blocked';
+import { groupsInCommon, groupsToAddTo } from '@/data/contact-groups';
+import { showToast } from '@/data/toast-store';
 import { getCurrentUser } from '@/data/auth-store';
+import { confirmAnonDM } from '@/data/anon-start';
 import {
   hasLockCode,
   isValidCode,
@@ -108,14 +123,30 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   }, [chats.length]);
 
   const isGroup = apiChat?.type === 'group';
+  const canCall = apiChat?.status !== 'pending' && apiChat?.status !== 'blocked'; // #506 pending contacts can't be called
   const isSelf = !!apiChat?.is_self;
+  const peerId = !isGroup && !isSelf ? apiChat?.peer_user_id ?? null : null;
+  const [myGroups, setMyGroups] = useState<GroupDTO[] | null>(null);
+  const loadMyGroups = async () => {
+    try {
+      setMyGroups(await listGroups());
+    } catch {
+      setMyGroups((cur) => cur ?? []);
+    }
+  };
+  // On focus, not once: coming back from creating a group with them, or from
+  // a group where they were added, has to show it.
+  useFocusEffect(
+    useCallback(() => {
+      if (peerId) void loadMyGroups();
+    }, [peerId]),
+  );
   const group = useGroup(isGroup ? id : undefined);
   const allBlocked = useBlocked();
   // Recomputed as the roster or the block list changes — someone can be added
   // to the group, or unblocked, while this screen is open.
   const blockedHere = useMemo(
     () => blockedAmong((group?.members ?? []).map((m) => m.id)),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- blockedAmong reads the store
     [group?.members, allBlocked],
   );
 
@@ -500,6 +531,44 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
   const isGroupAdmin =
     isGroup && (group?.members ?? []).some((m) => m.id === meId && m.role === 'admin');
   const [addingMembers, setAddingMembers] = useState(false);
+  const [pickingGroup, setPickingGroup] = useState(false);
+  // Sharing this person (#563): their card into a chat, or their link out.
+  const [sendingCard, setSendingCard] = useState(false);
+  // The group's invite link (#565), and the link on its way into a chat.
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [sendingLink, setSendingLink] = useState<string | null>(null);
+  const [sharingLink, setSharingLink] = useState(false);
+  // Bots have their own links; a person without a username has none to share.
+  const shareUsername =
+    peerId && !apiChat?.peer_is_bot ? (apiChat?.peer_username ?? '').replace(/^@/, '') : '';
+  // Their own name, never the nickname only I see.
+  const shareName = apiChat ? displayChatName(apiChat, '', shareUsername) : shareUsername;
+  const shareUrl = shareUsername ? profileShareUrl(shareUsername) : null;
+
+  const sendLinkTo = async (target: string, url: string) => {
+    setSendingLink(null);
+    try {
+      await sendTextToChat(target, t('group_invite.share_message', { group: chat?.name ?? '', link: url }));
+      showToast(t('group_invite.sent'), 'success');
+    } catch (err) {
+      if (err instanceof E2EEUnavailable) reportE2EEBlocked(err);
+      else appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
+  };
+
+  const sendCardTo = async (target: string) => {
+    setSendingCard(false);
+    try {
+      await sendContactCard(
+        target,
+        contactCard({ name: shareName, username: shareUsername, avatarUri: chat?.avatarUri || undefined }),
+      );
+      showToast(t('chat_info.contact_sent'), 'success');
+    } catch (err) {
+      if (err instanceof E2EEUnavailable) reportE2EEBlocked(err);
+      else appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
+  };
   const [memberQuery, setMemberQuery] = useState('');
   const [showAllMembers, setShowAllMembers] = useState(false);
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
@@ -693,18 +762,44 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
     .filter((m) => m.media?.uri || m.attachment?.kind === 'sticker')
     .slice(-MAX_MEDIA_PREVIEW)
     .reverse();
-  // Groups the caller is actually in, from the same store the list uses.
-  const commonGroups = !isGroup
-    ? chats
-        .filter((c) => c.type === 'group')
-        .slice(0, 3)
-        .map((c) => ({
-          id: c.id,
-          name: c.title ?? 'Group',
-          avatarUri: c.avatar_url ?? '',
-          memberCount: undefined as number | undefined,
+  // The caller's groups with their members and roles, to work out which ones
+  // are shared with this contact and which ones they can be added to (#512).
+  // Plain computations, not hooks: this runs after the early return above.
+  const commonGroups =
+    peerId && myGroups
+      ? groupsInCommon(myGroups, peerId).map((g) => ({
+          id: g.id,
+          name: g.title,
+          avatarUri: g.avatar_url ?? '',
+          memberCount: g.member_count as number | undefined,
         }))
-    : [];
+      : [];
+  const addableGroups = peerId && meId && myGroups ? groupsToAddTo(myGroups, meId, peerId) : [];
+
+  const createGroupWithPeer = () => {
+    if (!peerId || !chat) return;
+    router.push({
+      pathname: '/group/create',
+      params: {
+        withId: peerId,
+        withName: chat.name,
+        withUsername: (apiChat?.peer_username ?? '').replace(/^@/, ''),
+        withAvatar: chat.avatarUri ?? '',
+      },
+    });
+  };
+
+  const addPeerToGroup = (target: GroupDTO, shareHistory: boolean) => {
+    if (!peerId) return;
+    setPickingGroup(false);
+    addGroupMembers(target.id, [peerId], shareHistory)
+      .then(() => {
+        showToast(t('chat_info.added_to_group', { group: target.title }), 'success');
+        void loadMyGroups();
+        void refreshGroup(target.id);
+      })
+      .catch(() => appAlert(t('chat_info.add_members'), t('chat_info.add_to_group_failed')));
+  };
 
   return (
     <SafeAreaView
@@ -793,44 +888,20 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             label={t('chat_info.message')}
             onPress={() => router.replace(`/chat/${chat.id}`)}
           />
-          <ActionButton
-            icon="home"
-            label={t('call.voice_call')}
-            onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
-          />
-          {!isGroup ? (
-            <>
+          {canCall ? ( // pending contacts can't be called (#506)
+            CALL_ACTIONS.map((action) => (
               <ActionButton
-                icon="call-outline"
-                label={t('call.voice_call')}
-                onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
+                key={action.mode}
+                icon={action.icon}
+                label={t(action.labelKey)}
+                onPress={() => router.push(`/call/${chat.id}?mode=${action.mode}`)}
               />
-              <ActionButton
-                icon="videocam-outline"
-                label={t('call.video_call')}
-                onPress={() => router.push(`/call/${chat.id}?mode=video`)}
-              />
-            </>
-          ) : (
-            <>
-              <ActionButton
-                icon="videocam-outline"
-                label={t('call.video_call')}
-                onPress={() => router.push(`/call/${chat.id}?mode=video`)}
-              />
-            </>
-          )}
+            ))
+          ) : null}
         </View>
 
-        {/* Voice call, games and live */}
+        {/* Games and live */}
         <Section colors={colors}>
-          <Row
-            icon="call-outline"
-            label={t('call.voice_call')}
-            colors={colors}
-            onPress={() => router.push(`/call/${chat.id}?mode=voice`)}
-          />
-          <Divider colors={colors} />
           <Row
             icon="game-controller-outline"
             label={t('game.row')}
@@ -1064,17 +1135,20 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           ) : null}
         </Section>
 
-        {/* 1:1 — common groups */}
-        {!isGroup && commonGroups.length > 0 ? (
+        {/* 1:1 — create a group with them, add them to one, groups in common */}
+        {peerId ? (
           <>
             <SectionTitle colors={colors}>
-              {t('chat_info.common_groups_count', { count: commonGroups.length })}
+              {commonGroups.length > 0
+                ? t('chat_info.common_groups_count', { count: commonGroups.length })
+                : t('chat_info.groups_section')}
             </SectionTitle>
             <Section colors={colors}>
               <Row
                 icon="people-circle-outline"
                 label={t('chat_info.create_group_with', { name: chat.name })}
                 colors={colors}
+                onPress={createGroupWithPeer}
               />
               <Divider colors={colors} />
               <Row
@@ -1082,6 +1156,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
                 label={t('chat_info.add_to_groups')}
                 subtitle={t('chat_info.add_to_groups_hint')}
                 colors={colors}
+                onPress={() => setPickingGroup(true)}
               />
               {commonGroups.map((g) => (
                 <View key={g.id}>
@@ -1106,6 +1181,28 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
                 </View>
               ))}
             </Section>
+            {/* Share this person (#563): their card into a chat, or their link out. */}
+            {shareUsername ? (
+              <>
+                <SectionTitle colors={colors}>{t('chat_info.share_contact_section')}</SectionTitle>
+                <Section colors={colors}>
+                  <Row
+                    icon="person-add-outline"
+                    label={t('chat_info.send_contact')}
+                    subtitle={t('chat_info.send_contact_hint')}
+                    colors={colors}
+                    onPress={() => setSendingCard(true)}
+                  />
+                  <Divider colors={colors} />
+                  <Row
+                    icon="share-social-outline"
+                    label={t('chat_info.share_profile_link')}
+                    colors={colors}
+                    onPress={() => setSharingLink(true)}
+                  />
+                </Section>
+              </>
+            ) : null}
           </>
         ) : null}
 
@@ -1116,15 +1213,33 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               {t('chat_info.members_count', { count: memberCount })}
             </SectionTitle>
             <Section colors={colors}>
+              {/* Everyone can open the settings; what they may change in them
+                  follows the group's rules (#587). */}
+              <Row
+                icon="settings-outline"
+                label={t('group.settings_title')}
+                colors={colors}
+                onPress={() => router.push({ pathname: '/group/settings', params: { groupId: id } })}
+              />
+              <Divider colors={colors} />
               {/* Only for admins: the server refuses anyone else, and a row
                   that opens onto a refusal is worse than one that is absent. */}
               {isGroupAdmin ? (
-                <Row
-                  icon="person-add-outline"
-                  label={t('chat_info.add_members')}
-                  colors={colors}
-                  onPress={() => setAddingMembers(true)}
-                />
+                <>
+                  <Row
+                    icon="person-add-outline"
+                    label={t('chat_info.add_members')}
+                    colors={colors}
+                    onPress={() => setAddingMembers(true)}
+                  />
+                  <Divider colors={colors} />
+                  <Row
+                    icon="link-outline"
+                    label={t('group_invite.row')}
+                    colors={colors}
+                    onPress={() => setInviteOpen(true)}
+                  />
+                </>
               ) : null}
               {/*
                 Someone here is someone you blocked.
@@ -1275,6 +1390,18 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           />
         </Section>
 
+        {/* 1:1 — write to them without your name (#514) */}
+        {!isGroup && !isSelf && apiChat?.peer_user_id ? (
+          <Section colors={colors}>
+            <Row
+              icon="glasses-outline"
+              label={t('anon_conv.start_dm')}
+              colors={colors}
+              onPress={() => confirmAnonDM(apiChat.peer_user_id!, chat.name)}
+            />
+          </Section>
+        ) : null}
+
         {/* Destructive actions */}
         <Section colors={colors}>
           {isGroup ? (
@@ -1363,6 +1490,60 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             }}
           />
           <ListPicker visible={showLists} chatId={id} onClose={() => setShowLists(false)} />
+          {isGroup && id ? (
+            <InviteLinkSheet
+              visible={inviteOpen}
+              groupId={id}
+              groupTitle={chat?.name ?? ''}
+              onClose={() => setInviteOpen(false)}
+              onSendInChat={(url) => {
+                setInviteOpen(false);
+                setSendingLink(url);
+              }}
+            />
+          ) : null}
+          <ForwardPicker
+            count={sendingLink ? 1 : 0}
+            title={t('group_invite.send_in_chat')}
+            excludeChatId={id}
+            onClose={() => setSendingLink(null)}
+            onPick={(target) => {
+              if (sendingLink) void sendLinkTo(target, sendingLink);
+            }}
+          />
+          <ForwardPicker
+            count={sendingCard ? 1 : 0}
+            title={t('chat_info.send_contact')}
+            excludeChatId={id}
+            onClose={() => setSendingCard(false)}
+            onPick={(target) => void sendCardTo(target)}
+          />
+          {shareUsername ? (
+            <ProfileShareSheet
+              visible={sharingLink}
+              name={shareName}
+              username={shareUsername}
+              link=""
+              shareUrl={shareUrl}
+              title={t('chat_info.share_contact_title', { name: shareName })}
+              message={t('chat_info.share_contact_message', { name: shareName, link: shareUrl ?? `@${shareUsername}` })}
+              onClose={() => setSharingLink(false)}
+            />
+          ) : null}
+          <GroupPickerSheet
+            visible={pickingGroup}
+            name={chat?.name ?? ''}
+            groups={addableGroups}
+            onClose={() => setPickingGroup(false)}
+            onPick={(target) =>
+              // Same choice as adding members from the group itself: past
+              // messages are shared only if the admin says so, now.
+              appAlert(t('chat_info.share_history_title'), t('chat_info.share_history_body'), [
+                { text: t('chat_info.share_history_no'), onPress: () => addPeerToGroup(target, false) },
+                { text: t('chat_info.share_history_yes'), onPress: () => addPeerToGroup(target, true) },
+              ])
+            }
+          />
           <NoteEditor
             visible={showNote}
             chatId={id}
@@ -1402,7 +1583,7 @@ function ActionButton({
       ]}
     >
       <Ionicons name={icon} size={20} color={colors.text} />
-      <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={1}>
+      <Text style={[styles.actionLabel, { color: colors.text }]} numberOfLines={2}>
         {label}
       </Text>
     </Pressable>
@@ -1594,7 +1775,7 @@ const styles = StyleSheet.create({
     borderRadius: Radii.lg,
     borderWidth: 1,
   },
-  actionLabel: { ...Typography.micro, fontWeight: '700' },
+  actionLabel: { ...Typography.micro, fontWeight: '700', textAlign: 'center', paddingHorizontal: 4 },
 
   sectionTitle: {
     ...Typography.micro,

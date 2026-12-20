@@ -56,6 +56,21 @@ func (c *Controller) GetOne(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, ch)
 }
 
+// GetPreview — GET /channels/:id/preview
+func (c *Controller) GetPreview(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	ch, err := c.svc.Preview(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, ch)
+}
+
 func (c *Controller) Patch(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -248,6 +263,45 @@ func (c *Controller) PostComment(ctx *gin.Context) {
 	ctx.JSON(http.StatusCreated, cm)
 }
 
+// PatchComment edits the caller's own comment (#555).
+func (c *Controller) PatchComment(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("commentId"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req EditCommentRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	edit, err := c.svc.EditComment(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, edit)
+}
+
+// PostViews records the posts that scrolled into view (#553).
+func (c *Controller) PostViews(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req ViewsRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if err := c.svc.MarkViewed(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), req.PostIDs); err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
 func (c *Controller) GetHandleAvailable(ctx *gin.Context) {
 	ok, err := c.svc.CheckHandle(ctx.Request.Context(), ctx.Query("handle"))
 	if err != nil {
@@ -264,6 +318,8 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrForbidden), errors.Is(err, ErrCannotPost), errors.Is(err, ErrJoinApproval), errors.Is(err, ErrInviteOnly):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrNotFollowing):
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrHandleTaken):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrImmutableGame):
@@ -448,4 +504,26 @@ func (c *Controller) PostDeclineInvite(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+// PutNotifications: PUT /channels/:id/notifications {enabled} (#547).
+func (c *Controller) PutNotifications(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	var req struct {
+		Enabled *bool `json:"enabled" binding:"required"`
+	}
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	ch, err := c.svc.SetNotifications(ctx.Request.Context(), id, middleware.UserIDFrom(ctx), *req.Enabled)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, ch)
 }

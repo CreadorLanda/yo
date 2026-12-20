@@ -43,6 +43,10 @@ We disclose data to authorities only when the law requires it, and we can only d
 - **Stories**: until they expire.
 - **Report copies**: deleted after 90 days.
 - **Server logs**: rotated and overwritten, typically within weeks.
+- **Sign-in sessions**: removed 30 days after they end or are signed out.
+- **Verification and reset codes** (and the email or number they were sent to): removed a day after they expire or are used.
+- **Activity tab entries**: removed after 90 days.
+- **Notification tokens**: removed if the app has not reopened on that phone for six months.
 - **Your account**: until you delete it.
 
 ## Your choices and rights

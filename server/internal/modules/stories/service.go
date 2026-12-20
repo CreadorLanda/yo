@@ -3,9 +3,11 @@ package stories
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,6 +26,9 @@ var (
 	// ErrAnonMoment refuses to keep an anonymous story on a profile, which
 	// would name its author.
 	ErrAnonMoment = errors.New("anonymous_story_cannot_be_moment")
+	// ErrInvalidMusic is a track that is not the author's own audio upload,
+	// starts before zero, or sits on a voice story, which has a sound of its own.
+	ErrInvalidMusic = errors.New("invalid_music")
 	// ErrInvalidAudience is an "only share with" list that is empty, given
 	// without visibility custom, or a list over MaxAudienceList.
 	ErrInvalidAudience = errors.New("invalid_story_audience")
@@ -32,6 +37,9 @@ var (
 // requestedAudience checks the two lists against the visibility and drops
 // the author and repeats. Someone on both lists is hidden: when the author
 // has said both, the safer reading wins.
+// MaxStorySeconds is the longest a single story plays (#535).
+const MaxStorySeconds = 300
+
 func requestedAudience(author uuid.UUID, vis Visibility, req CreateRequest) (Audience, error) {
 	if len(req.OnlyShareWith) > MaxAudienceList || len(req.HideFrom) > MaxAudienceList {
 		return Audience{}, ErrInvalidAudience
@@ -65,9 +73,10 @@ func uniqueOthers(author uuid.UUID, in []uuid.UUID, skip map[uuid.UUID]bool) []u
 }
 
 type Service struct {
-	repo  *Repository
-	chats DirectChatOpener
-	push  Notifier
+	repo     *Repository
+	chats    DirectChatOpener
+	push     Notifier
+	activity activityfeed.Recorder
 }
 
 // DirectChatOpener finds or creates the one-to-one chat between two people.
@@ -117,13 +126,43 @@ func (s *Service) toStory(x row, me uuid.UUID) Story {
 		CloseEmoji:            closeEmoji,
 		AllowComments:         x.AllowComments,
 		AllowAnonymousReplies: x.AllowAnonymousReplies,
+		CommentsPrivate:       x.CommentsPrivate,
 		DurationSec:           x.DurationSec,
 		ExpiresAt:             x.ExpiresAt,
 		CreatedAt:             x.CreatedAt,
 		Viewers:               x.Viewers,
 		IsViewed:              x.IsViewed,
 		IsOwn:                 x.AuthorID == me,
+		Music:                 musicOf(x),
+		CollabID:              x.CollabID,
 	}
+}
+
+func musicOf(x row) *Music {
+	if x.MusicURL == nil || *x.MusicURL == "" {
+		return nil
+	}
+	title := ""
+	if x.MusicTitle != nil {
+		title = *x.MusicTitle
+	}
+	return &Music{URL: *x.MusicURL, Title: title, StartMs: x.MusicStartMs}
+}
+
+// requestedMusic is the track a publish asked for, or nil for none.
+func requestedMusic(kind Kind, req CreateRequest) (*Music, error) {
+	url := strings.TrimSpace(req.MusicURL)
+	if url == "" {
+		return nil, nil
+	}
+	if kind == KindAudio || req.MusicStartMs < 0 {
+		return nil, ErrInvalidMusic
+	}
+	title := []rune(strings.TrimSpace(req.MusicTitle))
+	if len(title) > MusicTitleMax {
+		title = title[:MusicTitleMax]
+	}
+	return &Music{URL: url, Title: string(title), StartMs: req.MusicStartMs}, nil
 }
 
 func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateRequest) (Story, error) {
@@ -141,6 +180,18 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	case VisPublic, VisContacts, VisClose, VisCustom:
 	default:
 		return Story{}, ErrInvalidVis
+	}
+	// A story added to a collaborative one takes its audience and its end
+	// from the collab.
+	var collab *collabRef
+	var collabEnds time.Time
+	if req.CollabID != nil {
+		c, err := s.collabForPost(ctx, *req.CollabID, author, req)
+		if err != nil {
+			return Story{}, err
+		}
+		vis, collabEnds = c.Visibility, c.ExpiresAt
+		collab = &collabRef{ID: c.ID, Owner: c.OwnerID}
 	}
 	audience, err := requestedAudience(author, vis, req)
 	if err != nil {
@@ -160,6 +211,10 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	if (kind == KindImage || kind == KindVideo || kind == KindAudio) && strings.TrimSpace(req.MediaURL) == "" {
 		return Story{}, ErrNeedMedia
 	}
+	music, err := requestedMusic(kind, req)
+	if err != nil {
+		return Story{}, err
+	}
 	accent := req.Accent
 	if accent == "" {
 		accent = "#2D5BFF"
@@ -168,8 +223,9 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	if dur <= 0 {
 		dur = 5
 	}
-	if dur > 30 {
-		dur = 30
+	// A story is at most five minutes; the app cuts longer videos into parts.
+	if dur > MaxStorySeconds {
+		dur = MaxStorySeconds
 	}
 	// 1h to 72h, defaulting to a day.
 	//
@@ -188,6 +244,9 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 		ttl = StoryTTLMaxHours
 	}
 	expires := time.Now().UTC().Add(time.Duration(ttl) * time.Hour)
+	if collab != nil {
+		expires = collabEnds
+	}
 
 	// Absent means "leave it on": a client that predates these fields must
 	// not silently publish every story with comments disabled.
@@ -203,15 +262,20 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 
 	// The list's colour is picked the first time it is used, so its stories
 	// have a ring from the start.
-	if vis == VisClose {
+	if vis == VisClose && collab == nil {
 		if err := s.repo.EnsureCloseList(ctx, author, randomCloseColor()); err != nil {
 			return Story{}, err
 		}
 	}
 	id, err := s.repo.Insert(ctx, author, kind, caption, strings.TrimSpace(req.MediaURL),
-		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience)
+		accent, vis, req.IsAnonymous, dur, expires, allowComments, allowAnon, req.MomentVisibility, audience, music, collab)
 	if err != nil {
 		return Story{}, err
+	}
+	if req.CommentsPrivate != nil && *req.CommentsPrivate {
+		if err := s.repo.SetCommentSettings(ctx, id, author, nil, req.CommentsPrivate); err != nil {
+			return Story{}, fmt.Errorf("set comments private: %w", err)
+		}
 	}
 	st, err := s.Get(ctx, id, author)
 	if err != nil {
@@ -298,6 +362,9 @@ func (s *Service) Get(ctx context.Context, id, viewer uuid.UUID) (Story, error) 
 // poll, its results.
 func (s *Service) attach(ctx context.Context, list []Story, viewer uuid.UUID) error {
 	if err := s.attachReactions(ctx, list, viewer); err != nil {
+		return err
+	}
+	if err := s.attachCollabs(ctx, list, viewer); err != nil {
 		return err
 	}
 	return s.attachPolls(ctx, list, viewer)
@@ -440,4 +507,19 @@ func (s *Service) Viewers(ctx context.Context, id, user uuid.UUID) ([]Viewer, er
 		}
 	}
 	return viewers, nil
+}
+
+// SetCommentSettings lets a story's author block or reopen its comments and
+// make them private, after publishing. Anyone else gets "not found".
+func (s *Service) SetCommentSettings(ctx context.Context, id, author uuid.UUID, req CommentSettingsRequest) (Story, error) {
+	if req.AllowComments == nil && req.CommentsPrivate == nil {
+		return Story{}, ErrNoCommentChange
+	}
+	if err := s.repo.SetCommentSettings(ctx, id, author, req.AllowComments, req.CommentsPrivate); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Story{}, ErrNotFound
+		}
+		return Story{}, err
+	}
+	return s.Get(ctx, id, author)
 }

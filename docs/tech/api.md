@@ -35,6 +35,19 @@ Authorization: Bearer <jwt_token>
 
 ### 1. Authentication
 
+#### Rate limits and request size
+
+Abuse protection, all answering `429` (with `Retry-After`) unless noted:
+
+- `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 10 per 10 minutes per IP address, and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
+- `POST /auth/verify`: 30 attempts per 10 minutes per IP address, on top of the per-number attempt limit.
+- Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited.
+- JSON request bodies are capped at 1 MiB (`413 payload_too_large`); uploads keep their own limit.
+
+Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit (the server logs a warning at start-up in prod when it is empty).
+
+---
+
 #### POST /auth/register
 
 Register a new user.
@@ -417,7 +430,13 @@ Content-Type: application/json
 }
 ```
 
+Optional `client_msg_id` (up to 64 characters): the id the device gave the message. Sending the same one again from the same sender in the same chat returns the stored message, with no second `message.new` or push, so a retry after a lost response cannot duplicate it. Longer ids are `400 invalid_client_msg_id`.
+
 ---
+
+#### View once and limited views
+
+A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. When a recipient has used every view, the message's file (`GET /api/media/:id/file`) closes to them too, two minutes after their last open (time for the app to fetch what it just opened). The sender keeps access, and so does every recipient with views left.
 
 #### GET /chats/:id/messages
 
@@ -457,6 +476,12 @@ Authorization: Bearer <token>
   }
 }
 ```
+
+`before=<id>` returns the page of older messages; `after=<id>` returns the oldest page of messages newer than that id (newest first inside the page), for a client catching up after being offline: repeat with the highest id received until the page comes back empty.
+
+Each message carries `delivered_to`, `read_by` and `recipients` (the other members, bots not counted); in a group the ticks mean everyone only when the counts reach `recipients`. The `receipt` realtime event carries the same three counts in a group.
+
+In the chat list, a direct chat carries `peer_online` and `peer_last_seen_at` (only while offline) when the viewer may see them; both are absent when either person hides last seen or is in ghost mode. The realtime event `presence` (`{user_id, online, last_seen_at?}`) is sent to contacts when someone's first socket opens, and eight seconds after their last one closes.
 
 ---
 
@@ -554,6 +579,16 @@ ws.send(JSON.stringify({
 Permanent posts on a profile. A `post` is a carousel of 1 to 10 photos or
 videos; a `reel` is exactly one video. Media is uploaded first with
 `POST /media/upload`, and the post refers to it by id.
+
+#### Preparing videos (#535)
+
+With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the background and one video at a time, rewrites an uploaded MP4 or QuickTime file with its index first (`-c copy -movflags +faststart`: nothing is re-encoded, only the layout changes, and `size_bytes` is updated) and writes a poster, served by `GET /media/:id/poster` to whoever may read the video (`404` until it exists, or for anyone else). Without ffmpeg nothing changes. Only MP4/QuickTime is processed, never the opaque bytes of encrypted chat attachments. The input is held to one local MP4 demuxer with every network protocol off and a time limit, because it is a file a stranger sent. The poster and the rewritten file are removed with the video.
+
+#### Resumable uploads (#535)
+
+A large file is sent in blocks that continue after a break. `POST /media/uploads` `{filename, content_type, size_bytes, width?, height?, duration_ms?}` opens a session (refused up front with `413` if the file could never be accepted, `429` after 3 open sessions) and answers `{id, offset: 0, size_bytes, chunk_bytes}` (8 MiB). `PUT /media/uploads/:id?offset=N` with the raw block as the body appends it at exactly `N`: `200 {offset}` on success, `409 {offset}` if the server is somewhere else (so a block whose answer was lost is harmless to send again), `400 {offset}` if the block was cut short (what arrived is kept). `GET /media/uploads/:id` answers where it got. `POST /media/uploads/:id/complete` hands the file to the ordinary upload (same type check, size limit, record and expiry) and answers the media object, `409` if bytes are missing. `DELETE /media/uploads/:id` cancels. Sessions are the caller's alone (another person's id is `404`), last 24 hours and are swept with the rest of the media.
+
+Size limits: `MEDIA_MAX_BYTES` (25 MiB) for everything, `MEDIA_MAX_VIDEO_BYTES` (150 MiB) for video files. Encrypted chat attachments are opaque bytes, so they keep the first. The app uses blocks for files over 6 MiB and falls back to the single request on a server without these routes.
 
 #### POST /posts
 
@@ -709,10 +744,46 @@ A bot whose installation has `members.manage` can moderate. Admins grant it with
 | `POST` | `…/members/:uid/ban` | `{reason?}`. Removes the member if they are one, and records a ban: adding them back is `409 member_banned`. Posts `group:member_banned`. |
 | `DELETE` | `…/members/:uid/ban` | Lifts the ban. Posts `group:member_unbanned`. |
 | `DELETE` | `…/moderation/messages/:mid` | Deletes a member's message for everyone. Never a system notice, and never an admin's or moderator's message (`404`). |
+| `PATCH` | `/groups/:id` | `{title?, description?, avatar_url?, history_enabled?, history_mode?, history_limit?, permissions?}`. The name, photo and description (`avatar_url: ""` removes the photo) follow `permissions.edit_info` (`admin` by default, or `moderator` / `member`); history and `permissions` are admins only (`403 not_group_admin`). `permissions` has `text`, `stickers`, `audio`, `media`, `posting` and `edit_info`; an empty or missing `edit_info` leaves it as it is. Each real change posts a notice (`group:renamed`, `group:description_changed`, `group:photo_changed`, `group:permissions_changed`, with the actor) and sends `group.updated` to every member. |
 | `GET` | `/groups/:id/bans` | Group admins: `[{user_id, name, reason, created_at}]`. |
 | `DELETE` | `/groups/:id/bans/:userId` | Group admins lift a ban. |
 
 Every action is recorded in the group's bot activity (`mod.*`). `GET /api/bot/v1/chats/:id` also returns a group's `title` and the bot's `scopes` there, so a bot can say what it has not been allowed to do.
+
+#### Group invite links (#565)
+
+The code is 16 random URL-safe characters, never the group's name. A link works while it is not revoked, not expired, and its maker is still an admin; unknown, expired and revoked links all answer `404 invite_not_found`. Joining is as a plain member who reads from the moment they join, advances the key epoch and posts `group:joined_via_link:<uid>`. A banned user gets `409 member_banned`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `POST` | `/groups/:id/invites` | Admins. `{expires_in_seconds}`: `3600`, `86400`, `604800`, or `0` for never. `201 {code, group_id, created_by, created_at, expires_at, uses}`. |
+| `GET` | `/groups/:id/invites` | Admins: `{invites: [...]}`, the links that still work. |
+| `DELETE` | `/groups/:id/invites/:code` | Admins revoke a link. `204`. |
+| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. While the group has a live link, its photo (`/api/media/:id/file`) is readable by anyone signed in, not only members, so the invite card and screen can show it. |
+| `POST` | `/groups/:id/sender-keys/request` | Members. `{sender_ids: [uuid]}` (max 64): asks those members to seal their sender key to the caller again, for a message the caller cannot open. Non-members, the caller and duplicates are dropped; the same pair is accepted once every 30 s. Sends `group.key_requested` `{group_id, requester_id}` to each sender and answers `{requested: n}`. Nothing is stored. |
+| `POST` | `/group-invites/:code/join` | `{group_id, joined}`; `joined` is false for someone already in. |
+
+Links are `https://<link host>/i/<code>` or `zwosocial://i/<code>`.
+
+#### Previewing a shared channel link (#349)
+
+`GET /api/channels/:id/preview` returns the channel without its posts, with the description cut to 280 characters. It follows the same visibility rule as `GET /api/channels/:id`: a private channel the caller is not in is `404`, the same as one that does not exist. The app shows it on `/channel-link/:id` and follows only on the button; approval-only and invite-only channels show a note instead of a button.
+
+A live may carry an optional cover: `POST /lives` takes `cover_media_id`, an image the host uploaded with `POST /media/upload` (it must be theirs and an image, else `400 invalid_request`). `cover_url` then appears on the live, in its preview and in the join answer, and the app shows it while the live loads. The cover is readable (`GET /media/:id/file`) by anyone signed in who holds its id while the live is running and they are not banned; the id only reaches people through a preview or join answer, which have already checked they may watch. It closes when the live ends.
+
+`GET /api/lives/:id/preview` answers a shared live link without joining: host, title, start time, viewer count, mode and `ended_at`. It applies the rules of `POST /lives/:id/join` and answers `404 no_live` to anyone who may not watch (banned, outside the audience) exactly as for a live that does not exist. Bot links show the public `GET /api/bots/:id` on `/bot-link/:id`; `/bots/:id` stays the owner's management screen (an owner opening their own link is sent there). Post links open `/post/:id`, which only reads and already follows the post's visibility.
+
+#### Opening our links from outside the app (#349)
+
+Served at the root of the link host, not under `/api`, so the reverse proxy must send these paths to the server:
+
+| Path | What |
+|---|---|
+| `/.well-known/assetlinks.json` | Android App Links. Present only when `ANDROID_CERT_SHA256` (the signing key's SHA-256, comma separated) is set; `ANDROID_PACKAGE` defaults to `app.yo.messenger`. |
+| `/.well-known/apple-app-site-association` | iOS Universal Links for `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`. Present only when `IOS_APP_ID` (`<team id>.<bundle id>`) is set. |
+| `/i/:code`, `/c/:id`, `/b/:id`, `/l/:id`, `/p/:id`, `/s/:id` | A small page for when the app is not installed: an *Open in the app* button (`zwosocial://…`) and the store links (`PLAY_STORE_URL`, `APP_STORE_URL`, https only). It looks nothing up, so the same page answers any well-formed code and reveals nothing about what is behind it. Codes outside `[A-Za-z0-9_-]{2,64}` are `404`. Profiles (`/u/:username`) have their own page. |
+
+The app side is switched on by building with `EXPO_PUBLIC_LINK_HOST` set: the `with-link-host` config plugin adds the Android intent filter (`autoVerify`) and the iOS associated domain. Without it the app keeps only its `zwosocial://` scheme.
 
 #### Safety
 
@@ -806,6 +877,62 @@ Errors: `404 no_room` (no such room, or not yours to enter: the same answer, so 
 
 Websocket events go to the chat's members: `room.opened`, `room.joined`, `room.left` (with `user_id`, and `kicked: true` for a removal), `room.updated` (lock) and `room.ended` (`room_id`). Each carries `chat_id`, and every one but `room.ended` carries the `room` as it is now, so a client replaces what it has. Opening a room sends no push.
 
+### 9. Anonymous conversations (#211, #513)
+
+Direct and group conversations where each participant chooses, on joining, to appear by name or as `Anónimo#N`. They are **not end-to-end encrypted** (`e2ee: false` on every conversation): group E2EE binds a sender's key to their identity, so a modified client could unmask an alias. The server stores who is who and never serialises it for an alias, not even to admins. Moderation reports keep the real sender.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/anon/conversations` | The caller's conversations and invitations. A DM blocked by the caller is left out. |
+| `POST` | `/anon/groups` | `{title, ttl_seconds?, anonymous}`. The creator is admin and receives `invite_token`. |
+| `POST` | `/anon/dms` | `{user_id, ttl_seconds?, anonymous}`. Anyone can start one; starting again returns the same one. 10 per hour. The recipient appears by name: the starter chose them. |
+| `POST` | `/anon/join` | `{token, anonymous}`, the group invite link. `403 banned`. |
+| `GET` | `/anon/conversations/:id` | One conversation. An invitation shows no participants. |
+| `PATCH` | `/anon/conversations/:id` | `{title?, ttl_seconds?}`. Groups: admins. DMs: either side, expiry only. Applies to new messages. |
+| `POST` | `…/:id/invite-link` | Admins: a new link; the old one stops working. |
+| `POST` | `…/:id/invite` | Admins: `{user_ids}`. Each invitee picks name or alias on `accept`. |
+| `POST` | `…/:id/accept` · `…/:id/decline` | `{anonymous}` on accept. |
+| `POST` | `…/:id/leave` | Coming back later is a new seat, never the old alias. |
+| `POST` | `…/:id/reveal` | One-way: the caller becomes known. In a DM, once both have revealed, returns `{chat_id}` of the normal chat. |
+| `POST` | `…/:id/block` | DMs only. Silent: the other side keeps sending without error, nothing arrives. |
+| `POST` | `…/:id/report` | `{reason, participant_id?, message_ids?}`. Keeps a copy of the messages with their real sender. |
+| `POST` | `…/:id/participants/:pid/remove` | Admins: `{ban?}`. Not other admins. |
+| `GET` | `…/:id/messages?after=` | Oldest first, 200 a page. |
+| `POST` | `…/:id/messages` | `{body?, media_id?}`. Media is an image, video or audio the caller uploaded. 30 a minute (`429`). |
+| `POST` | `…/:id/read` | `{message_id}`. |
+| `GET` | `/anon/messages/:mid/media` | The attachment's bytes, with no owner and no file name. |
+
+A message expires `ttl_seconds` (5 min to 24 h, default 24 h) after it is sent, by the server's clock. Reads hide it at once and a sweep deletes it every minute; its file has the same deadline. Participants carry `id`, `alias_no` and `anonymous`; `user_id`, `username`, `display_name` and `avatar_uri` appear only for someone known. Messages carry `participant_id`, never a user id.
+
+Websocket: `anon.message` (the message), `anon.roster` (reload participants), `anon.invited`, `anon.removed`, `anon.graduated` (`{conversation_id, chat_id}`). Push says "New anonymous message" with no name and no text.
+
+### 10. Activity (#547)
+
+What happened around the caller that is not a chat message: replies to their comments and mentions on stories and channel posts, mentions in stories, and new posts and lives in channels they follow. Each entry is also pushed (category `stories` or `channels`) with `data.type = "activity"` and the ids below, so a tap opens where it happened. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/activity?before=&limit=` | Newest first, 30 a page (max 50); `before` is the last `id` seen. Returns `{items, unread}`. |
+| `GET` | `/activity/unread` | `{unread}`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Only the caller's own entries. `204`. |
+| `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |
+
+An item has `id`, `kind` (`story_mention`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+
+Websocket: `activity.new` with `{item}`, to the recipient.
+
+### 11. Live modes and seats (#575)
+
+`POST /lives` takes optional `mode`, `seats` and `seat_policy`; every live carries them back.
+
+- `mode`: `solo` (default; the host with up to 3 guests sharing the screen), `guests` (the host on screen and a column of up to 8 seats) `voice` (#576: audio only, up to 11 round seats) or `screen` (#577: the host shares their screen with the camera on top, up to 3 guest seats; Android only in the app).
+- `seats`: people on stage besides the hosts, `1` to the mode's most; defaults to the most (8 for `voice`).
+
+In a `voice` live every publishing token and stage permission is limited to the microphone (`canPublishSources: ["microphone"]`), so the SFU itself refuses a camera or a shared screen.
+- `seat_policy`: `request` (default — `POST /lives/:id/stage/request` asks and a moderator accepts with `POST /lives/:id/stage/:uid`), `free` (the request takes a free seat at once) or `invite` (`403 forbidden`; only moderators call people up). Moderators change it mid-live with `PATCH /lives/:id/settings {"seat_policy"}`, announced as `live.settings`.
+
+Someone going on stage gets the lowest free seat and keeps it until they leave, so the layout does not shuffle; members carry `seat` and `hearts`, and `live.stage` events carry `seat`. A full house is `409 seats_full` and leaves a request as it was. `POST /lives/:id/hearts {"n", "to"?}` with `to` set to a guest on a seat counts the hearts for the live and for that guest, and the room gets `live.seat_hearts {user_id, hearts}`.
+
 ## Error Handling
 
 ### Error Response
@@ -864,3 +991,34 @@ X-RateLimit-Limit: 100
 X-RateLimit-Remaining: 99
 X-RateLimit-Reset: 1620000000
 ```
+
+## Push delivery on iPhones (#477, #478, #479)
+
+Every iPhone token goes through Expo's push service. What the server does with it:
+
+- **Actions (#478).** Message and group pushes carry `categoryId: "yo.message"`, the category the app registers at start-up, so the notification offers Reply and Mark as read. They also set `mutableContent`, which lets a notification service extension rewrite the notification (none exists yet).
+- **Text (#477).** An encrypted message reaches the server with no text. An iPhone has no background task to fill it in, so for devices registered as `ios` the server sends the generic line `New message` instead of nothing; Android keeps the empty alert because the app writes the real one. A muted chat's silent push gets no line. The decrypted text comes from a Notification Service Extension (`mobile/targets/notification-service/`, Swift): it opens the ciphertext with a copy of the keys the app keeps in a keychain group shared with it (`mobile/data/push-keys.ts`), readable after the first unlock and never leaving the device, because the extension runs with the phone locked. Locked chats have a marker instead of text, muted chats are left alone, and anything it cannot open stays the generic line. Sign-out deletes the copy. The extension needs `ios.appleTeamId` in `app.json` and the `group.app.yo.messenger` app group on the app and the extension ids. If a build fails on the extension's signing, build with `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): no extension and no app group, and iPhones show the generic line.
+- **Tickets and receipts (#479).** A ticket only says Expo took the push. The server records each accepted ticket and, 15 minutes or more later, asks `getReceipts` in batches of 300 (every 5 minutes, in memory, so a restart forgets what was pending). Errors are logged with their code in `journalctl -u yo-api`. Only `DeviceNotRegistered` removes a token. `InvalidCredentials` means the APNs/FCM credentials on EAS are wrong, not that the phone is gone, so it is logged at error level and the token is kept.
+
+## Revoked sessions and the realtime socket (#590)
+
+Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", a PIN reset, a phone change, or logging out) kills its refresh family, but the device's access token stays valid until it expires. So the hub now tracks the device of every WebSocket: after a revocation the server asks which devices still hold a live session and closes the sockets of the rest with close code `4001` (`session_revoked`), and `GET /ws` refuses a device with no live session (`401 session_revoked`). A failed lookup lets the socket in, so a database blip does not take realtime down. HTTP calls with the old access token still work until it expires.
+
+`POST /auth/pin/verify` has a per-address limit of 20 requests per 10 minutes, in front of the per-account lockout, against guessing spread across accounts.
+
+## Who may see a profile photo (#626)
+
+One rule for every place a photo is returned (`internal/platform/contacts`): `everyone` is visible to anyone, `nobody` to no one but you, and `contacts` to someone who shares an **active** chat with you, direct or group, with no block in either direction. A pending or blocked chat does not count. It is applied to the public profile and search, the chat list, group members, message senders, the activity feed and the media file (`CanRead`), so a photo is never on one screen and missing on another. A live event sent to several people at once (a new message) carries only photos that are `everyone`. Not yet covered: channel managers, posts and stories, which still return the photo without the rule.
+
+## iPhone calls with the app closed (#402)
+
+`PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`404 device_not_found` before the device is registered, `400 invalid_token` for something that is not a token). For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`.
+
+## Sticker sounds (#462)
+
+A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at most 300 KB, `duration_ms` at most 6000), then link it:
+
+- `PUT /stickers/:id/audio` `{media_id}` links a sound you uploaded to one of your own stickers; `DELETE /stickers/:id/audio` removes it. Both return the pack. A sticker that is not yours is `404 pack_not_found`, a file that is not yours `400 sticker_media_not_found`, a file that is not a short small audio clip (or a custom emoji) `422 invalid_sticker_audio`.
+- A sticker carries `audio_media_id`, `audio_url` and `audio_duration_ms` when it has a sound. Packs may take `audio_media_id` per sticker, and `POST /stickers/favorites` takes `audio_media_id` to keep the sound of a sticker someone sent (it is copied, like the image).
+- To send it, link both files to the message (`media_ids: [image, sound]`) and put the sound's address in the body beside the image's (`{"url": ..., "caption": "", "audio": ...}`). Only the people in the chat can fetch either file, and both close with the message (deleted or expired). An app that does not know `audio` shows the sticker as before.
+- Copying a file to your own library (`Duplicate`) now requires that you can already read it; before, any media id could be copied.

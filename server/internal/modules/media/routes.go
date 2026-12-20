@@ -6,8 +6,15 @@ import "github.com/gin-gonic/gin"
 func Register(rg *gin.RouterGroup, c *Controller) {
 	g := rg.Group("/media")
 	g.POST("/upload", c.PostUpload)
+	// Resumable: a session, blocks at an exact offset, then complete (#535).
+	g.POST("/uploads", c.PostUploadStart)
+	g.GET("/uploads/:id", c.GetUploadStatus)
+	g.PUT("/uploads/:id", c.PutUploadChunk)
+	g.POST("/uploads/:id/complete", c.PostUploadComplete)
+	g.DELETE("/uploads/:id", c.DeleteUpload)
 	g.GET("/:id", c.GetMeta)
 	g.GET("/:id/file", c.GetFile)
+	g.GET("/:id/poster", c.GetPoster)
 	g.DELETE("/:id", c.Delete)
 }
 

@@ -1,6 +1,9 @@
+import { ackDelivered } from '@/data/delivery-ack';
 import * as Notifications from 'expo-notifications';
 
+import { listMessages } from '@/data/api/messages';
 import { textOfBody } from '@/data/link-preview';
+import { fetchOmittedContent } from '@/data/push-omitted';
 import { decryptMessageContent } from '@/data/message-map';
 import { bootstrapAuth, getCurrentUser } from '@/data/auth-store';
 import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
@@ -8,6 +11,7 @@ import { canNotifyForChat } from '@/data/chat-lock-policy';
 import { isRevealed } from '@/data/chat-lock';
 import { getCachedChat } from '@/data/chat-store';
 import { recordMention } from '@/data/mention-store';
+import { recordMentionActivity } from '@/data/activity-store';
 import { mentionNotice } from '@/data/mentions';
 import { t } from '@/i18n';
 
@@ -36,7 +40,13 @@ export type MessagePushData = {
   created_at?: string;
   /** "1" when the reader muted this chat: show it only if it mentions them (#385). */
   muted?: string;
+  /**
+   * "1" when the ciphertext did not fit in the push (every push service caps
+   * it at 4 KB) and was left out: fetch the message by id (#480).
+   */
+  content_omitted?: string;
 };
+
 
 /**
  * The chat currently on screen, if any.
@@ -65,6 +75,9 @@ export async function presentMessageNotification(data: MessagePushData): Promise
   const me = user?.id;
   if (!me) return false;
 
+  // It reached this phone, whatever happens to the notification below.
+  if (data.sender_id !== me) ackDelivered(data.chat_id, Number(data.message_id ?? 0));
+
   // Read device-local lock settings before decrypting or scheduling a push.
   // If secure storage cannot be read, stay silent rather than risk exposing a
   // locked conversation through the sender name or message body.
@@ -77,15 +90,21 @@ export async function presentMessageNotification(data: MessagePushData): Promise
   // Nor about your own message, which arrives on your other devices.
   if (data.sender_id === me) return false;
 
-  let body = data.content ?? '';
-  if (data.encrypted === '1' && data.content) {
+  let content = data.content;
+  if (!content && data.content_omitted === '1' && data.message_id) {
+    // Too long to ride in the push; the network is the only way to it. A
+    // failure still announces the message, just without its words.
+    content = (await fetchOmittedContent(data.chat_id, Number(data.message_id), listMessages).catch(() => null)) ?? undefined;
+  }
+  let body = content ?? '';
+  if (data.encrypted === '1' && content) {
     try {
       body = await decryptMessageContent(
         {
           id: Number(data.message_id ?? 0),
           chat_id: data.chat_id,
           sender_id: data.sender_id ?? '',
-          content: data.content,
+          content,
           message_type: 'text',
           created_at: new Date().toISOString(),
         } as never,
@@ -121,6 +140,18 @@ export async function presentMessageNotification(data: MessagePushData): Promise
   let title = sender;
   if (notice === 'mention' || notice === 'mention_in_group') {
     recordMention(data.chat_id, Number(data.message_id ?? 0), data.created_at ?? new Date().toISOString());
+    // A mention in a group is also an entry in the activity tab (#547). Kept
+    // on the device: the server never sees the text.
+    if (notice === 'mention_in_group') {
+      recordMentionActivity({
+        chatId: data.chat_id,
+        messageId: Number(data.message_id ?? 0),
+        senderName: sender,
+        chatTitle: chat?.title ?? '',
+        snippet: body,
+        createdAt: data.created_at ?? new Date().toISOString(),
+      });
+    }
     title = notice === 'mention_in_group'
       ? t('push.mentioned_you_in', { name: sender, chat: chat?.title ?? '' })
       : t('push.mentioned_you', { name: sender });

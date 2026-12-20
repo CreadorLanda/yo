@@ -23,6 +23,11 @@ export function getBaseUrl(): string {
 }
 
 export const ACCESS_KEY = 'auth.access';
+
+/** The current access token, for a player or image loader that makes its own requests. */
+export function getAccessToken(): Promise<string | null> {
+  return SecureStore.getItemAsync(ACCESS_KEY);
+}
 export const REFRESH_KEY = 'auth.refresh';
 
 export class ApiError extends Error {
@@ -36,6 +41,8 @@ type RequestOpts = Omit<RequestInit, 'body'> & {
   json?: unknown;
   /** Multipart body. Fetch supplies the boundary; callers must not set it. */
   form?: FormData;
+  /** Raw bytes, for a block of a resumable upload. */
+  body?: BodyInit;
   /** Defaults to true; set false for /auth/* endpoints. */
   auth?: boolean;
 };

@@ -11,7 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
-const alex = require('@/assets/images/alex.png');
+const alex = require('@/assets/images/alex.webp');
 
 const dicebear = (style: string, seed: string, bg: string) =>
   `https://api.dicebear.com/9.x/${style}/png?seed=${encodeURIComponent(seed)}&backgroundColor=${bg.replace('#', '')}&size=240`;
@@ -52,7 +52,9 @@ export default function OnboardingScreen() {
   };
 
   const handleRestore = () => {
-    router.push('/auth/phone');
+    // Its own screen (#585): phone sign-in, or "I lost my number" leading
+    // to the recovery note. It used to go straight to phone login.
+    router.push('/auth/restore');
   };
 
   return (

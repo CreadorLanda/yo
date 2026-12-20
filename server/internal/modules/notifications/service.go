@@ -52,6 +52,41 @@ func (s *Service) RegisterDevice(ctx context.Context, userID, jwtDeviceID uuid.U
 	return s.repo.UpsertDevice(ctx, userID, deviceID, plat, token)
 }
 
+// SetVoipToken stores the PushKit token of the calling device.
+func (s *Service) SetVoipToken(ctx context.Context, userID, deviceID uuid.UUID, token string) error {
+	token = strings.TrimSpace(token)
+	// A PushKit token is 32 bytes, written as hex.
+	if len(token) < 32 || len(token) > 200 {
+		return ErrInvalidToken
+	}
+	err := s.repo.SetVoipToken(ctx, userID, deviceID, token)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// HasVoipDevice says whether this person has an iPhone that rings through
+// CallKit, so the other ways of ringing it can stand down.
+func (s *Service) HasVoipDevice(ctx context.Context, userID uuid.UUID) bool {
+	devs, err := s.repo.ListVoipDevices(ctx, userID)
+	return err == nil && len(devs) > 0
+}
+
+// EndCallVoip tells a phone still ringing through CallKit that the call is over.
+func (s *Service) EndCallVoip(ctx context.Context, userID uuid.UUID, data map[string]string) {
+	if s.rdb == nil || !s.HasVoipDevice(ctx, userID) {
+		return
+	}
+	raw, err := json.Marshal(PushJob{UserID: userID.String(), Category: "calls", Data: data, VoipOnly: true})
+	if err != nil {
+		return
+	}
+	if err := s.rdb.LPush(ctx, pushQueueKey, raw).Err(); err != nil {
+		log.Warn().Err(err).Msg("voip end enqueue failed")
+	}
+}
+
 func (s *Service) UnregisterDevice(ctx context.Context, userID, deviceID uuid.UUID) error {
 	err := s.repo.DeleteDevice(ctx, userID, deviceID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -102,6 +137,20 @@ func categoryEnabled(prefs Prefs, category string) bool {
 // NotifyUser enqueues a push job if the user has the category enabled and
 // at least one device token. Actual FCM/APNs delivery is a worker concern.
 func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error {
+	return s.notify(ctx, userID, category, title, body, data, false)
+}
+
+// NotifyUserNative is NotifyUser for devices with a native FCM token only.
+//
+// A person who is online already gets the call over the websocket, and on iOS
+// that is enough: the app is in front and rings. On Android the app may be in
+// the background with the socket still open, where nothing would ring, so the
+// phone gets the push too — and ignores it when the app is already on screen.
+func (s *Service) NotifyUserNative(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error {
+	return s.notify(ctx, userID, category, title, body, data, true)
+}
+
+func (s *Service) notify(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string, nativeOnly bool) error {
 	prefs, err := s.repo.EnsurePrefs(ctx, userID)
 	if err != nil {
 		return err
@@ -116,13 +165,16 @@ func (s *Service) NotifyUser(ctx context.Context, userID uuid.UUID, category, ti
 	if len(tokens) == 0 {
 		return nil
 	}
-	job := PushJob{
-		UserID:   userID.String(),
-		Title:    title,
-		Body:     body,
-		Data:     data,
-		Category: category,
-	}
+	// Trimmed to the 4 KB every push service enforces before it is queued,
+	// or a long encrypted message is refused and notifies nobody (#480).
+	job := fitPushJob(PushJob{
+		UserID:     userID.String(),
+		Title:      title,
+		Body:       body,
+		Data:       data,
+		Category:   category,
+		NativeOnly: nativeOnly,
+	})
 	raw, err := json.Marshal(job)
 	if err != nil {
 		return err

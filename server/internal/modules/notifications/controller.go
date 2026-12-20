@@ -37,6 +37,20 @@ func (c *Controller) PutDevice(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, d)
 }
 
+// PutVoipToken — PUT /notifications/voip-token
+func (c *Controller) PutVoipToken(ctx *gin.Context) {
+	var req SetVoipTokenRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	if err := c.svc.SetVoipToken(ctx.Request.Context(), middleware.UserIDFrom(ctx), middleware.DeviceIDFrom(ctx), req.Token); err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
 // DeleteDevice — DELETE /notifications/devices
 func (c *Controller) DeleteDevice(ctx *gin.Context) {
 	err := c.svc.UnregisterDevice(

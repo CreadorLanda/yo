@@ -2,7 +2,6 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
 
 import { Palette } from '@/constants/theme';
@@ -21,6 +20,11 @@ import {
   unregisterPushDevice,
   type NotifPlatform,
 } from '@/data/api/notifications';
+import { activityRoute, type ActivityTarget } from '@/data/activity-route';
+import { markServerActivityRead } from '@/data/activity-store';
+import { MESSAGE_TASK } from '@/data/background-tasks';
+import { handleSecurityNoticeEvent } from '@/data/security-notice';
+import { syncVoipToken } from '@/data/voip-calls';
 
 /**
  * Foreground presentation — show banner/sound when the app is open.
@@ -123,6 +127,9 @@ export async function registerPushWithServer(): Promise<string | null> {
   const token = await getDevicePushToken();
   if (!token) return null;
   await registerPushDevice(token, platformForDevice());
+  // The server keeps the PushKit token on the same device row, so it can only
+  // be given once that row exists.
+  void syncVoipToken();
   return token;
 }
 
@@ -200,6 +207,20 @@ export function listenForNotificationReplies(): () => void {
     const data = response.notification.request.content.data as
       | { chat_id?: string; message_id?: string; type?: string; mode?: string }
       | undefined;
+    // An activity entry (#547): a reply, a mention, a channel's news. Open
+    // where it happened, and it is read.
+    if (data?.type === 'activity') {
+      const target = data as unknown as ActivityTarget & { activity_id?: string };
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        const id = Number(target.activity_id);
+        if (Number.isFinite(id) && id > 0) markServerActivityRead(id);
+        const route = activityRoute(target);
+        router.push((route ?? '/activity') as never);
+      })();
+      return;
+    }
+
     // Someone mentioned you on a story (#431): open it. The server only sends
     // this to people the story is shown to.
     const storyId = (data as { story_id?: string } | undefined)?.story_id;
@@ -207,6 +228,18 @@ export function listenForNotificationReplies(): () => void {
       void (async () => {
         if (!(await bootstrapAuth())) return;
         router.push(`/story/${storyId}`);
+      })();
+      return;
+    }
+
+    // An anonymous conversation (#514): the push names nobody, the tap opens
+    // it. An invitation opens the screen where the person picks name or alias.
+    const anonId = (data as { conversation_id?: string } | undefined)?.conversation_id;
+    if (data?.type?.startsWith('anon.') && anonId) {
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (data.type === 'anon.invite') router.push({ pathname: '/anon/join', params: { id: anonId } });
+        else router.push(`/anon/${anonId}`);
       })();
       return;
     }
@@ -288,24 +321,15 @@ export async function notifyWelcome(displayName?: string): Promise<void> {
   }
 }
 
-/** Background task name — must match what registerTaskAsync is given. */
-const MESSAGE_TASK = 'yo.notifications.message';
-
 /**
- * Handle message pushes that arrive while the app is not in front.
+ * Register the background message task with the OS.
  *
- * These are data-only: the server has no text to send, because it cannot read
- * an encrypted message. Without this task the push arrives and nothing is
- * shown at all — which is quieter than showing the ciphertext, and just as
- * useless.
+ * The task itself is defined in `data/background-tasks`, which the app's entry
+ * imports: it has to exist in the global scope of the bundle, not be created
+ * here in an effect. This only tells expo-notifications to run it.
  */
 export function registerBackgroundMessageHandler(): void {
   try {
-    TaskManager.defineTask(MESSAGE_TASK, async ({ data, error }) => {
-      if (error) return;
-      const payload = (data as { notification?: { data?: MessagePushData } })?.notification?.data;
-      if (payload) await presentMessageNotification(payload);
-    });
     void Notifications.registerTaskAsync(MESSAGE_TASK);
   } catch (err) {
     // Older Android versions and some launchers refuse the task. The app still
@@ -325,6 +349,8 @@ export function listenForForegroundMessages(): () => void {
   const sub = Notifications.addNotificationReceivedListener((n) => {
     const payload = n.request.content.data as MessagePushData | undefined;
     if (payload?.type === 'message.new') void presentMessageNotification(payload);
+    // A new sign-in elsewhere (#585 §2) arrives as security push data.
+    else if (payload && handleSecurityNoticeEvent(payload.type, payload)) return;
   });
   return () => sub.remove();
 }

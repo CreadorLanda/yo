@@ -26,13 +26,23 @@ type Event struct {
 type Hub struct {
 	mu      sync.RWMutex
 	clients map[uuid.UUID]map[*client]struct{}
+	// onPresence is told when a user's first socket opens and when their
+	// last one closes. Called outside the lock, in its own goroutine.
+	onPresence func(userID uuid.UUID, online bool)
 }
+
+// SetPresenceHook registers the function told when someone comes online or
+// goes offline. Set it before serving.
+func (h *Hub) SetPresenceHook(fn func(userID uuid.UUID, online bool)) { h.onPresence = fn }
 
 type client struct {
 	userID uuid.UUID
-	conn   *websocket.Conn
-	send   chan []byte
-	hub    *Hub
+	// deviceID is the device the connection's access token was issued to, so a
+	// revoked session can close exactly its own sockets (#590).
+	deviceID uuid.UUID
+	conn     *websocket.Conn
+	send     chan []byte
+	hub      *Hub
 }
 
 var upgrader = websocket.Upgrader{
@@ -65,16 +75,25 @@ func (h *Hub) Publish(userIDs []uuid.UUID, ev Event) {
 	if err != nil {
 		return
 	}
+	var slow []*client
 	h.mu.RLock()
-	defer h.mu.RUnlock()
 	for _, uid := range userIDs {
 		for c := range h.clients[uid] {
 			select {
 			case c.send <- raw:
 			default:
-				// Slow client — drop rather than block the hub.
+				slow = append(slow, c)
 			}
 		}
+	}
+	h.mu.RUnlock()
+	// A client whose buffer is full has missed this event, and nothing would
+	// tell it so: its socket stays open and looks fine. Closing it makes the
+	// app reconnect and fetch what it missed. unregister needs the write lock,
+	// so it runs after the read lock above is released.
+	for _, c := range slow {
+		log.Warn().Str("user", c.userID.String()).Msg("ws client too slow, closing so it resyncs")
+		h.unregister(c)
 	}
 }
 
@@ -94,18 +113,19 @@ func (h *Hub) Online(userID uuid.UUID) bool {
 	return len(h.clients[userID]) > 0
 }
 
-// ServeWS upgrades the HTTP connection and registers the user.
-func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID uuid.UUID) {
+// ServeWS upgrades the HTTP connection and registers the user's device.
+func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID, deviceID uuid.UUID) {
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
 		log.Warn().Err(err).Msg("ws upgrade failed")
 		return
 	}
 	c := &client{
-		userID: userID,
-		conn:   conn,
-		send:   make(chan []byte, 64),
-		hub:    h,
+		userID:   userID,
+		deviceID: deviceID,
+		conn:     conn,
+		send:     make(chan []byte, 64),
+		hub:      h,
 	}
 	h.register(c)
 
@@ -113,26 +133,64 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request, userID uuid.UUID) 
 	c.readPump()
 }
 
+// CloseCodeSessionRevoked is the WebSocket close code sent to a device whose
+// session was revoked. The app signs out on it rather than reconnecting.
+const CloseCodeSessionRevoked = 4001
+
+// KeepOnly closes the user's connections that belong to a device not in
+// `devices`, the devices that still hold a live session. Revoking a session
+// kills its refresh family, but its access token stays valid until it
+// expires, so without this a revoked device kept receiving events (#590).
+// It returns how many connections were closed.
+func (h *Hub) KeepOnly(userID uuid.UUID, devices map[uuid.UUID]bool) int {
+	h.mu.RLock()
+	var stale []*client
+	for c := range h.clients[userID] {
+		if !devices[c.deviceID] {
+			stale = append(stale, c)
+		}
+	}
+	h.mu.RUnlock()
+	for _, c := range stale {
+		if c.conn != nil {
+			_ = c.conn.WriteControl(websocket.CloseMessage,
+				websocket.FormatCloseMessage(CloseCodeSessionRevoked, "session_revoked"), time.Now().Add(time.Second))
+		}
+		h.unregister(c)
+	}
+	return len(stale)
+}
+
 func (h *Hub) register(c *client) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.clients[c.userID] == nil {
+	first := h.clients[c.userID] == nil
+	if first {
 		h.clients[c.userID] = make(map[*client]struct{})
 	}
 	h.clients[c.userID][c] = struct{}{}
+	h.mu.Unlock()
+	if first && h.onPresence != nil {
+		go h.onPresence(c.userID, true)
+	}
 }
 
 func (h *Hub) unregister(c *client) {
 	h.mu.Lock()
-	defer h.mu.Unlock()
+	last := false
 	if set, ok := h.clients[c.userID]; ok {
 		if _, present := set[c]; !present {
+			h.mu.Unlock()
 			return
 		}
 		delete(set, c)
 		if len(set) == 0 {
 			delete(h.clients, c.userID)
+			last = true
 		}
+	}
+	h.mu.Unlock()
+	if last && h.onPresence != nil {
+		go h.onPresence(c.userID, false)
 	}
 	// Channel may already be closed if called twice; recover from panic.
 	func() {
@@ -154,9 +212,26 @@ func (c *client) readPump() {
 	for {
 		// Client→server frames are optional (typing can also be REST).
 		// Drain to detect disconnects / pings.
-		if _, _, err := c.conn.ReadMessage(); err != nil {
+		_, data, err := c.conn.ReadMessage()
+		if err != nil {
 			return
 		}
+		// The app's own heartbeat. The protocol pings above cannot be seen
+		// from a React Native socket, so the app asks for an answer instead
+		// and treats silence as a dead connection.
+		if len(data) < 64 && strings.Contains(string(data), `"ping"`) {
+			c.trySend([]byte(`{"type":"pong"}`))
+		}
+	}
+}
+
+// trySend queues a frame unless the buffer is full or the client was just
+// closed by another goroutine, which closes the channel under us.
+func (c *client) trySend(b []byte) {
+	defer func() { _ = recover() }()
+	select {
+	case c.send <- b:
+	default:
 	}
 }
 

@@ -6,6 +6,7 @@ import "github.com/gin-gonic/gin"
 func Register(rg *gin.RouterGroup, c *Controller) {
 	g := rg.Group("/notifications")
 	g.PUT("/devices", c.PutDevice)
+	g.PUT("/voip-token", c.PutVoipToken)
 	g.DELETE("/devices", c.DeleteDevice)
 	g.GET("/prefs", c.GetPrefs)
 	g.PATCH("/prefs", c.PatchPrefs)

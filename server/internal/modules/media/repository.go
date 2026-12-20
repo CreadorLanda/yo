@@ -3,11 +3,14 @@ package media
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
 var ErrMediaNotFound = errors.New("media_not_found")
@@ -19,6 +22,12 @@ type Repository struct {
 
 func NewRepository(db *pgxpool.Pool) *Repository {
 	return &Repository{db: db}
+}
+
+// UpdateSize records the size after the file was rewritten in place.
+func (r *Repository) UpdateSize(ctx context.Context, id uuid.UUID, size int64) error {
+	_, err := r.db.Exec(ctx, `UPDATE media_objects SET size_bytes = $2 WHERE id = $1`, id, size)
+	return err
 }
 
 func (r *Repository) Insert(
@@ -69,11 +78,25 @@ func (r *Repository) Get(ctx context.Context, id uuid.UUID) (objectRow, error) {
 	return row, err
 }
 
+// IsLive reports whether the bytes are still served: not swept, not past
+// their deadline.
+func (r *Repository) IsLive(ctx context.Context, id uuid.UUID) (bool, error) {
+	var live bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM media_objects
+			WHERE id = $1 AND purged_at IS NULL
+			  AND (expires_at IS NULL OR expires_at > NOW())
+		)
+	`, id).Scan(&live)
+	return live, err
+}
+
 // CanRead checks every currently supported media audience. Chat grants point
 // at messages rather than users so membership, history cutoffs, deletion and
 // disappearing-message expiry are evaluated live on every request.
 func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, error) {
-	const q = `
+	q := `
 		SELECT EXISTS (
 			SELECT 1 FROM media_objects m
 			WHERE m.id = $1
@@ -81,6 +104,14 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
 			  AND (
 			    m.owner_id = $2
+			    -- The cover of a live that is still running. The id reaches a person
+			    -- only in a live's preview or join answer, which have already
+			    -- checked they may watch; a ban closes it, and so does the end.
+			    OR EXISTS (
+			      SELECT 1 FROM lives lv
+			      WHERE lv.cover_media_id = m.id AND lv.ended_at IS NULL
+			        AND NOT EXISTS (SELECT 1 FROM live_bans lb WHERE lb.live_id = lv.id AND lb.user_id = $2)
+			    )
 			    OR EXISTS (
 			      SELECT 1
 			      FROM chat_media_access a
@@ -90,12 +121,40 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			        AND msg.deleted_at IS NULL
 			        AND (msg.expires_at IS NULL OR msg.expires_at > NOW())
 			        AND (cp.history_from IS NULL OR msg.created_at >= cp.history_from)
+			        -- A limited-view message (view once, #498): once this person
+			        -- has used every view, the file is closed to them. Not at the
+			        -- instant of the last open, because the app opens the message
+			        -- and then fetches the file to play it; the window lets that
+			        -- fetch (and a slow download that began in it) finish.
+			        AND (
+			          msg.view_limit IS NULL
+			          OR NOT EXISTS (
+			            SELECT 1 FROM message_views mv
+			            WHERE mv.message_id = msg.id AND mv.user_id = $2
+			              AND mv.views >= msg.view_limit
+			              AND mv.last_at < NOW() - interval '2 minutes'
+			          )
+			        )
 			    )
 			    OR EXISTS (
 			      SELECT 1 FROM stories s
 			      WHERE (
 			        (s.expires_at > NOW() AND (
 			          s.author_id = $2
+			          OR (
+			          -- Inside a collaborative story, nobody watches what a
+			          -- person they blocked added, and its members watch all of
+			          -- it. The same rules as the stories module.
+			          (s.collab_id IS NULL OR NOT EXISTS (
+			            SELECT 1 FROM blocks b
+			            WHERE (b.blocker_id = $2 AND b.blocked_id = s.author_id)
+			               OR (b.blocker_id = s.author_id AND b.blocked_id = $2)
+			          ))
+			          AND (
+			          (s.collab_id IS NOT NULL AND EXISTS (
+			            SELECT 1 FROM story_collab_members cm
+			            WHERE cm.collab_id = s.collab_id AND cm.user_id = $2
+			          ))
 			          OR (
 			          -- "Hide from" holds for every audience. The same rules
 			          -- as the stories module's storyAudience.
@@ -113,8 +172,8 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			            )
 			            AND NOT EXISTS (
 			              SELECT 1 FROM blocks b
-			              WHERE (b.blocker_id = s.author_id AND b.blocked_id = $2)
-			                 OR (b.blocker_id = $2 AND b.blocked_id = s.author_id)
+			              WHERE (b.blocker_id = COALESCE(s.audience_owner_id, s.author_id) AND b.blocked_id = $2)
+			                 OR (b.blocker_id = $2 AND b.blocked_id = COALESCE(s.audience_owner_id, s.author_id))
 			            )
 			          )
 			          OR (
@@ -123,15 +182,15 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			              SELECT 1
 			              FROM chats c
 			              JOIN chat_participants author_cp
-			                ON author_cp.chat_id = c.id AND author_cp.user_id = s.author_id
+			                ON author_cp.chat_id = c.id AND author_cp.user_id = COALESCE(s.audience_owner_id, s.author_id)
 			              JOIN chat_participants viewer_cp
 			                ON viewer_cp.chat_id = c.id AND viewer_cp.user_id = $2
 			              WHERE c.type = 'direct'
 			                AND c.status = 'active'
 			                AND NOT EXISTS (
 			                  SELECT 1 FROM blocks b
-			                  WHERE (b.blocker_id = s.author_id AND b.blocked_id = $2)
-			                     OR (b.blocker_id = $2 AND b.blocked_id = s.author_id)
+			                  WHERE (b.blocker_id = COALESCE(s.audience_owner_id, s.author_id) AND b.blocked_id = $2)
+			                     OR (b.blocker_id = $2 AND b.blocked_id = COALESCE(s.audience_owner_id, s.author_id))
 			                )
 			            )
 			          )
@@ -139,15 +198,17 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			            s.visibility = 'close'
 			            AND EXISTS (
 			              SELECT 1 FROM close_friends cf
-			              WHERE cf.owner_id = s.author_id AND cf.friend_id = $2
+			              WHERE cf.owner_id = COALESCE(s.audience_owner_id, s.author_id) AND cf.friend_id = $2
 			            )
 			            AND NOT EXISTS (
 			              SELECT 1 FROM blocks b
-			              WHERE (b.blocker_id = s.author_id AND b.blocked_id = $2)
-			                 OR (b.blocker_id = $2 AND b.blocked_id = s.author_id)
+			              WHERE (b.blocker_id = COALESCE(s.audience_owner_id, s.author_id) AND b.blocked_id = $2)
+			                 OR (b.blocker_id = $2 AND b.blocked_id = COALESCE(s.audience_owner_id, s.author_id))
 			            )
 			          )
 			          ))
+			          )
+			          )
 			        ))
 			        -- A moment: kept on the author's profile at any age, for the
 			        -- audience the author chose there. The same rule as the
@@ -185,8 +246,13 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			          )
 			        )
 			      )
-			        AND split_part(regexp_replace(s.media_url, '^https?://[^/]+', ''), '?', 1)
+			        -- The story's picture or video, or the track played under it.
+			        AND (
+			          split_part(regexp_replace(s.media_url, '^https?://[^/]+', ''), '?', 1)
 			            IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			          OR split_part(regexp_replace(s.music_url, '^https?://[^/]+', ''), '?', 1)
+			            IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			        )
 			    )
 			    OR EXISTS (
 			      -- Profile posts and reels. The same audience rule as the
@@ -240,24 +306,28 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			      )
 			    )
 			    OR EXISTS (
+			      -- A group's photo: for its members, and while the group has a
+			      -- live invite link for whoever holds one, whose card (#581)
+			      -- and invite screen already show the name and member count.
 			      SELECT 1 FROM chats c
-			      JOIN chat_participants cp ON cp.chat_id = c.id AND cp.user_id = $2
 			      WHERE c.type = 'group'
 			        AND split_part(regexp_replace(c.avatar_url, '^https?://[^/]+', ''), '?', 1)
 			            IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
+			        AND (
+			          EXISTS (SELECT 1 FROM chat_participants cp WHERE cp.chat_id = c.id AND cp.user_id = $2)
+			          OR EXISTS (
+			            SELECT 1 FROM group_invites gi
+			            WHERE gi.chat_id = c.id AND gi.revoked_at IS NULL
+			              AND (gi.expires_at IS NULL OR gi.expires_at > NOW())
+			          )
+			        )
 			    )
 			    OR EXISTS (
 			      SELECT 1 FROM users u
 			      WHERE split_part(regexp_replace(u.avatar_uri, '^https?://[^/]+', ''), '?', 1)
 			              IN ('/api/media/' || $1::text, '/api/media/' || $1::text || '/file')
 			        AND (
-			          u.id = $2 OR u.photo_visibility = 'everyone'
-			          OR (u.photo_visibility = 'contacts' AND EXISTS (
-			            SELECT 1 FROM chats c
-			            JOIN chat_participants own ON own.chat_id = c.id AND own.user_id = u.id
-			            JOIN chat_participants viewer ON viewer.chat_id = c.id AND viewer.user_id = $2
-			            WHERE c.type = 'direct' AND c.status = 'active'
-			          ))
+			          /*PHOTO*/
 			        )
 			    )
 			    OR EXISTS (
@@ -266,6 +336,8 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			  )
 		)
 	`
+	// The photo rule is shared with every screen that returns an avatar (#626).
+	q = strings.Replace(q, "/*PHOTO*/", contacts.CanSeePhoto("u", "$2"), 1)
 	var allowed bool
 	err := r.db.QueryRow(ctx, q, id, userID).Scan(&allowed)
 	return allowed, err

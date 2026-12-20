@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -8,7 +8,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { MomentGrid } from '@/components/profile/moment-grid';
+import { profileShareUrl } from '@/data/profile-share';
 import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
+import { SavedStories } from '@/components/profile/saved-stories';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StateTransition } from '@/components/ui/state-transition';
 import { Text } from '@/components/ui/text';
@@ -179,6 +181,8 @@ export default function ProfileScreen() {
               </Pressable>
             </View>
 
+            <SavedStories />
+
             <MomentGrid author="me" />
           </>
         )}
@@ -189,8 +193,8 @@ export default function ProfileScreen() {
         visible={shareVisible}
         name={profile.name}
         username={profile.username.replace(/^@/, '')}
-        bio={profile.bio}
         link={profile.link}
+        shareUrl={profileShareUrl(profile.username)}
         photoUri={profile.photoVisibility === 'everyone' ? profile.avatarUri : undefined}
         onClose={() => setShareVisible(false)}
       />

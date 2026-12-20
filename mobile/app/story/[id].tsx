@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui/avatar';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
@@ -10,16 +10,24 @@ import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
+import {
+  setStoryMusicMuted,
+  StoryMusicPlayer,
+  toggleStoryMusicMuted,
+  useStoryMusicMuted,
+} from '@/components/story/story-music';
 import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
 import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
+import { CollabStrip } from '@/components/story/collab-strip';
 import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
+import { encodeTextBody } from '@/data/link-preview';
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -49,11 +57,15 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import { KeyboardStickyView } from 'react-native-keyboard-controller';
+import {
+  KeyboardAvoidingView as KeyboardLiftView,
+  KeyboardStickyView,
+} from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { useVolumeUp } from '@/hooks/use-volume-up';
 import {
   addComment,
   deleteStory,
@@ -75,7 +87,8 @@ import { encryptForPeerOrFail, ensureKeysPublished } from '@/data/crypto';
 import type { Story, StoryComment } from '@/data/mock';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { nextVisibleCommentCount, visibleCommentBatch } from '@/data/story-comment-pagination';
-import { parseStoryCaption } from '@/data/story-composition';
+import { StoryDrawing } from '@/components/story/story-drawing';
+import { parseStoryCaption, storyPositionTranslation } from '@/data/story-composition';
 import { toggleReaction } from '@/data/story-reactions';
 import {
   bootstrapStories,
@@ -83,6 +96,7 @@ import {
   markStoryViewedLocal,
   removeStoryLocal,
   setStoryReactions,
+  updateStoryComments,
   useStories,
   voteStoryPollLocal,
 } from '@/data/story-store';
@@ -97,7 +111,13 @@ const { width: STORY_WIDTH, height: STORY_HEIGHT } = Dimensions.get('window');
 export default function StoryViewerScreen() {
   // `moments` is set when opened from a profile's moments: the viewer then
   // plays that author's moments, of any age, instead of the stories feed.
-  const { id, moments: momentsOf } = useLocalSearchParams<{ id: string; moments?: string }>();
+  // `comments` opens the comments straight away: a reply or a mention in
+  // them, opened from the activity tab or its push (#547).
+  const { id, moments: momentsOf, comments: openComments } = useLocalSearchParams<{
+    id: string;
+    moments?: string;
+    comments?: string;
+  }>();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
   const allStories = useStories();
@@ -127,6 +147,8 @@ export default function StoryViewerScreen() {
     found >= 0 ? found : Math.max(0, Math.min(lastIndex.current, visibleStories.length - 1));
   lastIndex.current = index;
   const [paused, setPaused] = useState(false);
+  // Shared by every story, music and video alike; on until the viewer mutes it.
+  const soundMuted = useStoryMusicMuted();
   const [reply, setReply] = useState('');
   /** The question sticker being answered, while its answer box is open. */
   const [answering, setAnswering] = useState<{ question: string; sticker: number } | null>(null);
@@ -188,6 +210,17 @@ export default function StoryViewerScreen() {
   }, [id, visibleStories]);
 
   const story = visibleStories[index];
+  // Volume up turns the sound on, as on other apps (#535). Only on a story that
+  // has a sound to turn on.
+  const unmute = useCallback(() => setStoryMusicMuted(false), []);
+  const storyHasSound = !!story && (story.kind === 'video' || !!story.music);
+  useVolumeUp(soundMuted && storyHasSound, unmute);
+  const commentsShownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (openComments !== '1' || !story || story.id !== id || commentsShownFor.current === id) return;
+    commentsShownFor.current = id;
+    setCommentsOpen(true);
+  }, [openComments, story, id]);
   // Anchor on whatever is showing once the story it followed is gone, so the
   // next change to the list is followed from here.
   const storyIdNow = story?.id;
@@ -434,6 +467,27 @@ export default function StoryViewerScreen() {
       // comes first.
       actions.push({ text: t('moments.remove'), onPress: unkeepMoment });
     }
+    if (isOwnStory && !story.isAnonymous) {
+      // Comments are the author's to close or hide, any time after publishing.
+      const open = story.allowComments !== false;
+      actions.push({
+        text: open ? t('stories.comments_blocked_action') : t('stories.comments_allow_action'),
+        onPress: () => {
+          void updateStoryComments(story.id, { allowComments: !open });
+          resume();
+        },
+      });
+      if (open) {
+        const priv = story.commentsPrivate === true;
+        actions.push({
+          text: priv ? t('stories.comments_make_public') : t('stories.comments_make_private'),
+          onPress: () => {
+            void updateStoryComments(story.id, { commentsPrivate: !priv });
+            resume();
+          },
+        });
+      }
+    }
     if (isOwnStory) {
       actions.push({
         text: t('stories.delete'),
@@ -594,7 +648,12 @@ export default function StoryViewerScreen() {
         const { chat_id, chat } = await createChat(story.authorId);
         upsertChat(chat);
         await ensureKeysPublished();
-        const payload = await encryptForPeerOrFail(story.authorId, text, {
+        // Sealed with the story it answers, so the chat shows the reply
+        // under that story and can open it again (#522).
+        const kind = story.kind === 'image' || story.kind === 'video' || story.kind === 'text' ? story.kind : 'other';
+        const media = story.coverUri ? mediaIdFromURL(story.coverUri) : null;
+        const body = encodeTextBody(text, null, { id: story.id, kind, ...(media ? { media } : {}) });
+        const payload = await encryptForPeerOrFail(story.authorId, body, {
           peerUsername: story.username.replace(/^@/, ''),
         });
         await apiSendMessage(chat_id, payload, 'text');
@@ -765,6 +824,12 @@ export default function StoryViewerScreen() {
     !story.coverUri;
   const isAudio = story.kind === 'audio';
   const interactive = story.composition ?? parseStoryCaption(story.kind, story.caption);
+  const safeAreaCanvasOffset = insets.top + Spacing.sm;
+  const captionTranslation = storyPositionTranslation(
+    interactive.textPosition ?? { x: 0.5, y: 0.5 },
+    STORY_WIDTH,
+    STORY_HEIGHT,
+  );
   // Every @handle in the caption. On a story anyone can be named; the server
   // decides who is told, so there is no list of known people to check.
   const captionMentions = Array.from(
@@ -805,7 +870,8 @@ export default function StoryViewerScreen() {
             {/* Plays on top of its own cover, so the frame is never blank
                 while the file downloads. */}
             {story.kind === 'video' ? (
-              <StoryVideo url={story.coverUri} active paused={paused} />
+              // A song on the story is its sound, as the author heard it in the editor.
+              <StoryVideo url={story.coverUri} active paused={paused} muted={soundMuted || !!story.music} />
             ) : null}
             <StoryVignette />
             {story.kind === 'text' ? <View style={styles.textStoryImageContrast} /> : null}
@@ -858,34 +924,54 @@ export default function StoryViewerScreen() {
             {/* One line, like the reference: who and when. The audience
                 and the expiry are still there, a tap away in the menu, so
                 they no longer take a second line over the picture. */}
-            <View style={styles.identity}>
-              <Text style={styles.name} numberOfLines={1}>
-                {displayName}
-              </Text>
-              <Text style={styles.meta} numberOfLines={1}>
-                {story.postedAt}
-              </Text>
-              {/* A close-friends story says so, in the list's colour, with
-                  the name and emoji its author gave the list. */}
-              {story.closeColor ? (
-                <Pressable
-                  onPress={() => {
-                    setPaused(true);
-                    setCloseInfo('badge');
-                  }}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  style={[styles.closeChip, { borderColor: story.closeColor }]}
-                >
-                  {story.closeEmoji ? (
-                    <Text style={styles.closeEmoji}>{story.closeEmoji}</Text>
-                  ) : (
-                    <Ionicons name="star" size={10} color={story.closeColor} />
-                  )}
-                  <Text style={styles.closeLabel} numberOfLines={1}>
-                    {story.closeName || t('stories.privacy_close')}
-                  </Text>
-                </Pressable>
+            <View style={styles.identityCol}>
+              <View style={styles.identity}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {displayName}
+                </Text>
+                <Text style={styles.meta} numberOfLines={1}>
+                  {story.postedAt}
+                </Text>
+                {/* A close-friends story says so, in the list's colour, with
+                    the name and emoji its author gave the list. */}
+                {story.closeColor ? (
+                  <Pressable
+                    onPress={() => {
+                      setPaused(true);
+                      setCloseInfo('badge');
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    style={[styles.closeChip, { borderColor: story.closeColor }]}
+                  >
+                    {story.closeEmoji ? (
+                      <Text style={styles.closeEmoji}>{story.closeEmoji}</Text>
+                    ) : (
+                      <Ionicons name="star" size={10} color={story.closeColor} />
+                    )}
+                    <Text style={styles.closeLabel} numberOfLines={1}>
+                      {story.closeName || t('stories.privacy_close')}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              {/* The song, on the line under the name: read with who posted it,
+                  over nothing in the picture, clear of the tap zones. Tapping it
+                  mutes. Keyed by story so each starts its own track. */}
+              {interactive.forwarded ? (
+                <View style={styles.forwardedSign}>
+                  <Ionicons name="arrow-redo-outline" size={12} color="rgba(255,255,255,0.85)" />
+                  <Text style={styles.forwardedSignText}>{t('chat.forwarded')}</Text>
+                </View>
+              ) : null}
+              {story.music ? (
+                <StoryMusicPlayer
+                  key={`music-${story.id}`}
+                  music={story.music}
+                  durationSec={story.durationSec}
+                  active
+                  paused={paused}
+                />
               ) : null}
             </View>
 
@@ -894,6 +980,19 @@ export default function StoryViewerScreen() {
                 <Ionicons name="pause" size={12} color="#FFF" />
                 <Text style={styles.pauseText}>{t('stories.hold_to_pause')}</Text>
               </Animated.View>
+            ) : null}
+
+            {/* A video's own sound. A story with a song mutes from the song's line instead. */}
+            {story.kind === 'video' && !story.music ? (
+              <Pressable
+                onPress={toggleStoryMusicMuted}
+                hitSlop={12}
+                style={styles.iconButton}
+                accessibilityRole="button"
+                accessibilityLabel={t(soundMuted ? 'stories.sound_unmute' : 'stories.sound_mute')}
+              >
+                <Ionicons name={soundMuted ? 'volume-mute' : 'volume-high'} size={22} color="#FFFFFF" />
+              </Pressable>
             ) : null}
 
             <Pressable
@@ -915,6 +1014,8 @@ export default function StoryViewerScreen() {
             </Pressable>
           </View>
 
+          {story.collab ? <CollabStrip story={story} /> : null}
+
           <GestureDetector gesture={storyGestures}>
             <View style={styles.tapLayer}>
               <Pressable onPress={goPrev} style={styles.tapZone} accessibilityLabel={t('stories.previous')} />
@@ -929,9 +1030,13 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={story.id}
             entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
-            style={styles.storyBody}
+            // Text positions are normalized against the full window, like in
+            // the composer. Counter ScreenSafeArea's top padding so both
+            // screens share the same origin.
+            style={[styles.storyBody, { top: -safeAreaCanvasOffset }]}
             pointerEvents="box-none"
           >
+            {interactive.drawing ? <StoryDrawing strokes={interactive.drawing} /> : null}
 
             {isAudio ? (
               <View style={styles.audioCard} pointerEvents="none">
@@ -948,7 +1053,15 @@ export default function StoryViewerScreen() {
               // can be tapped; any other lets taps through to the zones.
               <View
                 pointerEvents={captionMentions.length ? 'auto' : 'none'}
-                style={storyTextBoxStyle(interactive.textColor, interactive.textBg)}>
+                style={[storyTextBoxStyle(interactive.textColor, interactive.textBg), {
+                  transform: [
+                    { translateX: captionTranslation.x },
+                    { translateY: captionTranslation.y },
+                    { rotate: `${interactive.textRotation ?? 0}deg` },
+                    { scale: interactive.textScale ?? 1 },
+                  ],
+                }]}
+              >
                 <MentionText
                   text={story.caption}
                   usernames={captionMentions}
@@ -966,6 +1079,7 @@ export default function StoryViewerScreen() {
                     story.kind === 'text' ? 'large' : 'overlay',
                     interactive.textColor,
                     interactive.textBg,
+                    interactive.textFont,
                   )}
                 />
               </View>
@@ -978,7 +1092,7 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={`stickers-${story.id}`}
             entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
-            style={StyleSheet.absoluteFill}
+            style={[StyleSheet.absoluteFill, { top: -safeAreaCanvasOffset }]}
             pointerEvents="box-none"
           >
             {interactive.stickers.map((sticker, index) => (
@@ -995,6 +1109,8 @@ export default function StoryViewerScreen() {
                       transform: [
                         { translateX: ((sticker.position?.x ?? 0.5) - 0.5) * STORY_WIDTH },
                         { translateY: ((sticker.position?.y ?? 0.42) - 0.5) * STORY_HEIGHT },
+                        { rotate: `${sticker.rotation ?? 0}deg` },
+                        { scale: sticker.scale ?? 1 },
                       ],
                     },
                   ]}
@@ -1430,146 +1546,154 @@ function CommentsSheet({
   }, [visible, story.id]);
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-        <Pressable
-          style={[styles.commentsSheet, { paddingBottom: Math.max(bottomInset, 16) }]}
-          onPress={(e) => e.stopPropagation()}
-        >
-          <View style={styles.sheetGrip} />
-          <View style={styles.sheetHeader}>
-            <View>
-              <View style={styles.sheetTitleRow}>
-                <Text style={styles.sheetTitle}>{t('stories.comments')}</Text>
+    // The keyboard used to open over the comment box: a Modal is its own
+    // window, so nothing outside it moved the sheet. Lifted from inside, the
+    // way the channel comment sheet does it.
+    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardLiftView behavior="padding" style={styles.sheetLift}>
+        <Pressable style={styles.sheetBackdrop} onPress={onClose}>
+          <Pressable
+            style={[styles.commentsSheet, { paddingBottom: Math.max(bottomInset, 16) }]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <View style={styles.sheetGrip} />
+            <View style={styles.sheetHeader}>
+              <View>
+                <View style={styles.sheetTitleRow}>
+                  <Text style={styles.sheetTitle}>{t('stories.comments')}</Text>
+                </View>
+                <Text style={styles.sheetCount}>
+                  {t('stories.comments_count', {
+                    count: comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0),
+                  })}
+                </Text>
               </View>
-              <Text style={styles.sheetCount}>
-                {t('stories.comments_count', {
-                  count: comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0),
-                })}
-              </Text>
+              <Pressable onPress={onClose} style={styles.sheetClose} hitSlop={10}>
+                <Ionicons name="close" size={18} color="#FFF" />
+              </Pressable>
             </View>
-            <Pressable onPress={onClose} style={styles.sheetClose} hitSlop={10}>
-              <Ionicons name="close" size={18} color="#FFF" />
-            </Pressable>
-          </View>
 
-          <FlatList
-            data={displayedComments}
-            keyExtractor={(item) => item.id}
-            style={styles.commentList}
-            contentContainerStyle={
-              comments.length === 0 ? styles.commentEmptyWrap : styles.commentListContent
-            }
-            ListEmptyComponent={
-              <View style={styles.commentEmptyCard}>
-                <Ionicons name="chatbubbles-outline" size={36} color="rgba(255,255,255,0.35)" />
-                <Text style={styles.commentEmpty}>{t('stories.no_comments')}</Text>
-              </View>
-            }
-            renderItem={({ item }) => (
-              <CommentRow
-                comment={item}
-                onReplyTo={onReplyTo}
-                canModerate={canModerate}
-                onDelete={onDeleteComment}
-                onReact={onReact}
-              />
-            )}
-            ListFooterComponent={
-              displayedComments.length < comments.length ? (
-                <Pressable
-                  onPress={() => setVisibleCount((current) => nextVisibleCommentCount(comments.length, current))}
-                  style={styles.moreComments}
-                  accessibilityRole="button"
-                >
-                  <Text style={styles.moreCommentsText}>
-                    {t('stories.view_more_comments', { count: comments.length - displayedComments.length })}
-                  </Text>
-                </Pressable>
-              ) : null
-            }
-          />
-
-          {story.allowComments !== false ? (
-            <View style={styles.sheetComposer}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.sheetEmojiRow}
-              >
-                {SHEET_EMOJIS.map((e) => (
+            <FlatList
+              data={displayedComments}
+              keyExtractor={(item) => item.id}
+              style={styles.commentList}
+              contentContainerStyle={
+                comments.length === 0 ? styles.commentEmptyWrap : styles.commentListContent
+              }
+              ListEmptyComponent={
+                <View style={styles.commentEmptyCard}>
+                  <Ionicons name="chatbubbles-outline" size={36} color="rgba(255,255,255,0.35)" />
+                  <Text style={styles.commentEmpty}>{t('stories.no_comments')}</Text>
+                </View>
+              }
+              renderItem={({ item }) => (
+                <CommentRow
+                  comment={item}
+                  onReplyTo={onReplyTo}
+                  canModerate={canModerate}
+                  onDelete={onDeleteComment}
+                  onReact={onReact}
+                />
+              )}
+              ListFooterComponent={
+                displayedComments.length < comments.length ? (
                   <Pressable
-                    key={e}
-                    onPress={() => setDraft((d) => d + e)}
-                    style={styles.sheetEmojiBtn}
+                    onPress={() => setVisibleCount((current) => nextVisibleCommentCount(comments.length, current))}
+                    style={styles.moreComments}
+                    accessibilityRole="button"
                   >
-                    <Text style={styles.sheetEmoji}>{e}</Text>
+                    <Text style={styles.moreCommentsText}>
+                      {t('stories.view_more_comments', { count: comments.length - displayedComments.length })}
+                    </Text>
                   </Pressable>
-                ))}
-              </ScrollView>
-              {canAnon ? (
-                <Pressable onPress={() => setAnon((v) => !v)} style={styles.anonToggle}>
-                  <Ionicons
-                    name={anon ? 'checkbox' : 'square-outline'}
-                    size={16}
-                    color="rgba(255,255,255,0.85)"
+                ) : null
+              }
+            />
+
+            {story.commentsPrivate && !story.isOwn ? (
+              <Text style={styles.privateNote}>{t('stories.comments_private_note')}</Text>
+            ) : null}
+            {story.allowComments !== false ? (
+              <View style={styles.sheetComposer}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.sheetEmojiRow}
+                >
+                  {SHEET_EMOJIS.map((e) => (
+                    <Pressable
+                      key={e}
+                      onPress={() => setDraft((d) => d + e)}
+                      style={styles.sheetEmojiBtn}
+                    >
+                      <Text style={styles.sheetEmoji}>{e}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+                {canAnon ? (
+                  <Pressable onPress={() => setAnon((v) => !v)} style={styles.anonToggle}>
+                    <Ionicons
+                      name={anon ? 'checkbox' : 'square-outline'}
+                      size={16}
+                      color="rgba(255,255,255,0.85)"
+                    />
+                    <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
+                  </Pressable>
+                ) : null}
+                {/* Who the reply is aimed at, with a way out. Without it the
+                    composer looks identical whether you are starting a thread
+                    or answering one, and the message lands in the wrong place
+                    with no warning. */}
+                {replyTo ? (
+                  <View style={styles.replyBanner}>
+                    <Ionicons name="return-down-forward" size={14} color="rgba(255,255,255,0.7)" />
+                    <Text style={styles.replyBannerText} numberOfLines={1}>
+                      {t('stories.replying_to', { name: replyTo.author })}
+                    </Text>
+                    <Pressable onPress={onCancelReplyTo} hitSlop={8}>
+                      <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
+                    </Pressable>
+                  </View>
+                ) : null}
+                <View style={styles.sheetInputRow}>
+                  <TextInput
+                    value={draft}
+                    onChangeText={setDraft}
+                    placeholder={
+                      replyTo
+                        ? t('stories.replying_to', { name: replyTo.author })
+                        : t('stories.comment_placeholder')
+                    }
+                    placeholderTextColor="rgba(255,255,255,0.45)"
+                    style={styles.sheetInput}
+                    returnKeyType="send"
+                    onSubmitEditing={() => {
+                      onReply(draft, anon);
+                      setDraft('');
+                    }}
                   />
-                  <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
-                </Pressable>
-              ) : null}
-              {/* Who the reply is aimed at, with a way out. Without it the
-                  composer looks identical whether you are starting a thread
-                  or answering one, and the message lands in the wrong place
-                  with no warning. */}
-              {replyTo ? (
-                <View style={styles.replyBanner}>
-                  <Ionicons name="return-down-forward" size={14} color="rgba(255,255,255,0.7)" />
-                  <Text style={styles.replyBannerText} numberOfLines={1}>
-                    {t('stories.replying_to', { name: replyTo.author })}
-                  </Text>
-                  <Pressable onPress={onCancelReplyTo} hitSlop={8}>
-                    <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
+                  <Pressable
+                    onPress={() => {
+                      onReply(draft, anon);
+                      setDraft('');
+                    }}
+                    style={[
+                      styles.sheetSend,
+                      {
+                        backgroundColor: draft.trim() ? story.accent : 'rgba(255,255,255,0.15)',
+                      },
+                    ]}
+                  >
+                    <Ionicons name="send" size={16} color="#FFF" />
                   </Pressable>
                 </View>
-              ) : null}
-              <View style={styles.sheetInputRow}>
-                <TextInput
-                  value={draft}
-                  onChangeText={setDraft}
-                  placeholder={
-                    replyTo
-                      ? t('stories.replying_to', { name: replyTo.author })
-                      : t('stories.comment_placeholder')
-                  }
-                  placeholderTextColor="rgba(255,255,255,0.45)"
-                  style={styles.sheetInput}
-                  returnKeyType="send"
-                  onSubmitEditing={() => {
-                    onReply(draft, anon);
-                    setDraft('');
-                  }}
-                />
-                <Pressable
-                  onPress={() => {
-                    onReply(draft, anon);
-                    setDraft('');
-                  }}
-                  style={[
-                    styles.sheetSend,
-                    {
-                      backgroundColor: draft.trim() ? story.accent : 'rgba(255,255,255,0.15)',
-                    },
-                  ]}
-                >
-                  <Ionicons name="send" size={16} color="#FFF" />
-                </Pressable>
               </View>
-            </View>
-          ) : (
-            <Text style={styles.commentsOff}>{t('stories.comments_off')}</Text>
-          )}
+            ) : (
+              <Text style={styles.commentsOff}>{t('stories.comments_off')}</Text>
+            )}
+          </Pressable>
         </Pressable>
-      </Pressable>
+      </KeyboardLiftView>
     </Modal>
   );
 }
@@ -1783,7 +1907,10 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   avatar: { width: '100%', height: '100%', borderRadius: Radii.pill },
-  identity: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },
+  identityCol: { flex: 1, minWidth: 0, gap: 1 },
+  forwardedSign: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  forwardedSignText: { ...Typography.caption, color: 'rgba(255,255,255,0.85)', fontStyle: 'italic' },
+  identity: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm },
   name: { ...Typography.bodyStrong, color: '#FFFFFF', flexShrink: 1 },
   livePill: {
     flexDirection: 'row',
@@ -1986,6 +2113,7 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     paddingVertical: Platform.OS === 'ios' ? 12 : 8,
   },
+  sheetLift: { flex: 1 },
   sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
   commentsSheet: {
     maxHeight: '78%',
@@ -2026,6 +2154,7 @@ const styles = StyleSheet.create({
   commentListContent: { paddingBottom: Spacing.sm, gap: 2 },
   moreComments: { alignSelf: 'center', padding: Spacing.md },
   moreCommentsText: { ...Typography.caption, color: 'rgba(255,255,255,0.72)', fontWeight: '700' },
+  privateNote: { ...Typography.caption, color: 'rgba(255,255,255,0.6)', textAlign: 'center', paddingVertical: Spacing.xs },
   commentEmptyWrap: { flexGrow: 1, justifyContent: 'center', paddingVertical: Spacing.xxl },
   commentEmptyCard: { alignItems: 'center', gap: Spacing.sm },
   commentEmpty: { ...Typography.body, color: 'rgba(255,255,255,0.45)', textAlign: 'center' },

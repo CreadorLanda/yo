@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui/avatar';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -89,9 +89,17 @@ export default function StoriesScreen() {
                 <View style={styles.pulseHead}>
                   <View style={styles.pulseTitleRow}>
                     <View style={[styles.liveDot, { backgroundColor: colors.primary }]} />
-                    <Text style={[styles.pulseTitle, { color: colors.text }]}>
+                    <Text style={[styles.pulseTitle, { color: colors.text, flex: 1 }]}>
                       {t('stories.pulse')}
                     </Text>
+                    <Pressable
+                      onPress={() => router.push('/story-collabs')}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('stories.collab_title')}
+                    >
+                      <Ionicons name="people-outline" size={22} color={colors.text} />
+                    </Pressable>
                   </View>
                   <Text style={[styles.pulseHint, { color: colors.textSecondary }]}>
                     {t('stories.pulse_hint', { count: fresh.length })}

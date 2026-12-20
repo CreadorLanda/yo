@@ -1,5 +1,7 @@
 import type { MessageDTO } from '@/data/api/messages';
 import { withoutExpired } from '@/data/message-sync';
+import { parsePayload, type MediaJob } from '@/data/outbox-media';
+import { tickStatus } from '@/data/receipts';
 
 import { getDB } from './index';
 
@@ -73,9 +75,7 @@ function rowToDTO(r: Row): MessageDTO {
 }
 
 function statusOf(m: MessageDTO): string {
-  if (m.read_by && m.read_by > 0) return 'read';
-  if (m.delivered_to && m.delivered_to > 0) return 'delivered';
-  return 'sent';
+  return tickStatus(m.delivered_to, m.read_by, m.recipients);
 }
 
 /**
@@ -97,6 +97,31 @@ export async function loadCachedMessages(
       ORDER BY server_id DESC
       LIMIT ?`,
     [chatId, limit],
+  );
+  const rows = (res.rows ?? []) as unknown as Row[];
+  return withoutExpired(rows.map(rowToDTO)).reverse();
+}
+
+/**
+ * The `limit` cached messages just older than `beforeServerId`, oldest-first,
+ * for scrolling back through what is already on disk before asking the server.
+ */
+export async function loadCachedMessagesBefore(
+  chatId: string,
+  beforeServerId: number,
+  limit = 50,
+): Promise<MessageDTO[]> {
+  const db = await getDB();
+  const res = await db.execute(
+    `SELECT server_id, chat_id, sender_id, sender_name, sender_avatar, body,
+            message_type, reply_to_id, created_at, edited_at, deleted_at, status,
+            forward_count, source_channel_id, source_post_id, expires_at,
+            view_limit, views_left, reactions, is_starred
+       FROM messages
+      WHERE chat_id = ? AND server_id IS NOT NULL AND server_id < ?
+      ORDER BY server_id DESC
+      LIMIT ?`,
+    [chatId, beforeServerId, limit],
   );
   const rows = (res.rows ?? []) as unknown as Row[];
   return withoutExpired(rows.map(rowToDTO)).reverse();
@@ -203,6 +228,18 @@ export async function deleteCachedMessage(messageId: string): Promise<void> {
   await db.execute(`DELETE FROM messages WHERE id = ?`, [messageId]);
 }
 
+/**
+ * Write the deadlines a read just started. Without it a cached copy has no
+ * clock, and the message comes back from disk after it was meant to go.
+ */
+export async function setCachedExpiry(deadlines: { serverId: number; expiresAt: string }[]): Promise<void> {
+  if (deadlines.length === 0) return;
+  const db = await getDB();
+  for (const d of deadlines) {
+    await db.execute(`UPDATE messages SET expires_at = ? WHERE server_id = ?`, [d.expiresAt, d.serverId]);
+  }
+}
+
 /** Drop messages the server no longer returns. */
 export async function removeCachedMessages(serverIds: number[]): Promise<void> {
   if (serverIds.length === 0) return;
@@ -251,6 +288,9 @@ export async function trimCachedChat(chatId: string): Promise<void> {
 // unit tested without a database.
 
 export type PendingSend = {
+  messageType: string;
+  /** Set for a photo, video, voice note or document; text sends have none. */
+  job: MediaJob | null;
   /** The optimistic local id — also messages.id until the send succeeds. */
   id: string;
   chatId: string;
@@ -270,6 +310,9 @@ export async function insertPendingMessage(input: {
   text: string;
   replyToId: string | null;
   createdAt: string;
+  /** 'text' unless a media job rides along. */
+  messageType?: string;
+  job?: MediaJob;
 }): Promise<void> {
   const db = await getDB();
   await db.transaction(async (tx) => {
@@ -277,13 +320,13 @@ export async function insertPendingMessage(input: {
       `INSERT INTO messages
          (id, server_id, chat_id, sender_id, body, message_type, reply_to_id,
           created_at, status, pending)
-       VALUES (?, NULL, ?, ?, ?, 'text', ?, ?, 'sending', 1)`,
-      [input.id, input.chatId, input.senderId, input.text, input.replyToId, input.createdAt],
+       VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 'sending', 1)`,
+      [input.id, input.chatId, input.senderId, input.text, input.messageType ?? 'text', input.replyToId, input.createdAt],
     );
     await tx.execute(
       `INSERT INTO outbox (kind, chat_id, message_id, payload, attempts, created_at)
        VALUES ('send_message', ?, ?, ?, 0, ?)`,
-      [input.chatId, input.id, JSON.stringify({ text: input.text }), input.createdAt],
+      [input.chatId, input.id, JSON.stringify({ text: input.text, job: input.job }), input.createdAt],
     );
   });
 }
@@ -297,6 +340,8 @@ type OutboxRow = {
   reply_to_id: string | null;
   created_at: string;
   status: string;
+  message_type: string;
+  payload: string;
 };
 
 function toPendingSend(r: OutboxRow): PendingSend {
@@ -309,6 +354,8 @@ function toPendingSend(r: OutboxRow): PendingSend {
     createdAt: r.created_at,
     attempts: r.attempts,
     status: r.status === 'failed' ? 'failed' : 'sending',
+    messageType: r.message_type,
+    job: parsePayload(r.payload).job ?? null,
   };
 }
 
@@ -320,7 +367,8 @@ export async function listPendingSends(chatId: string): Promise<PendingSend[]> {
   const db = await getDB();
   const res = await db.execute(
     `SELECT o.id as outbox_id, o.message_id, o.chat_id, o.attempts,
-            m.sender_id, m.body, m.reply_to_id, m.created_at, m.status
+            m.sender_id, m.body, m.reply_to_id, m.created_at, m.status,
+            m.message_type, o.payload
        FROM outbox o
        JOIN messages m ON m.id = o.message_id
       WHERE o.kind = 'send_message' AND o.chat_id = ?
@@ -358,7 +406,27 @@ export async function senderOfServerMessage(serverId: number): Promise<string | 
   }
 }
 
-export async function markSendSucceeded(tempId: string, dto: MessageDTO): Promise<void> {
+/** Remember the encrypted upload of a queued media send, so a retry skips it. */
+export async function saveUploadedMedia(
+  tempId: string,
+  uploaded: NonNullable<MediaJob['uploaded']>,
+): Promise<void> {
+  const db = await getDB();
+  const res = await db.execute(
+    `SELECT payload FROM outbox WHERE kind = 'send_message' AND message_id = ?`,
+    [tempId],
+  );
+  const raw = ((res.rows ?? []) as unknown as { payload: string }[])[0]?.payload;
+  const payload = parsePayload(raw);
+  if (!payload.job) return;
+  payload.job.uploaded = uploaded;
+  await db.execute(
+    `UPDATE outbox SET payload = ? WHERE kind = 'send_message' AND message_id = ?`,
+    [JSON.stringify(payload), tempId],
+  );
+}
+
+export async function markSendSucceeded(tempId: string, dto: MessageDTO, body?: string): Promise<void> {
   const db = await getDB();
   await db.transaction(async (tx) => {
     // The server's echo can be cached before this runs. Moving the local row
@@ -370,9 +438,10 @@ export async function markSendSucceeded(tempId: string, dto: MessageDTO): Promis
     );
     await tx.execute(
       `UPDATE messages SET
-         id = ?, server_id = ?, status = ?, pending = 0, created_at = ?
+         id = ?, server_id = ?, status = ?, pending = 0, created_at = ?,
+         body = COALESCE(?, body)
        WHERE id = ?`,
-      [String(dto.id), dto.id, statusOf(dto), dto.created_at, tempId],
+      [String(dto.id), dto.id, statusOf(dto), dto.created_at, body ?? null, tempId],
     );
     await tx.execute(
       `DELETE FROM outbox WHERE kind = 'send_message' AND message_id = ?`,

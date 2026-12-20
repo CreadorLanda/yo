@@ -1,5 +1,6 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ScreenCapture from 'expo-screen-capture';
+import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Modal, Pressable, StatusBar, StyleSheet, View } from 'react-native';
@@ -8,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CachedImage } from '@/components/ui/cached-image';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
+import { ensureLocal, forgetLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import type { Message } from '@/data/mock';
 import { t } from '@/i18n';
 
@@ -48,6 +49,7 @@ export function ViewOnceViewer({ message, onClose }: { message: Message | null; 
   }, [open]);
 
   if (!message) return null;
+  const audio = message.media?.type === 'audio' ? message.media : null;
   const media = message.media && message.media.type !== 'audio' ? message.media : null;
 
   return (
@@ -64,7 +66,9 @@ export function ViewOnceViewer({ message, onClose }: { message: Message | null; 
           />
         ) : (
           <>
-            {media?.type === 'video' ? (
+            {audio ? (
+              <OnceAudio uri={audio.uri} mediaKey={audio.key} durationSec={audio.durationSec} />
+            ) : media?.type === 'video' ? (
               <OnceVideo uri={media.uri} mediaKey={media.key} mime={media.mime} />
             ) : media ? (
               <CachedImage
@@ -132,6 +136,70 @@ function Notice({
           <Text style={styles.noticeButtonText}>{action}</Text>
         </Pressable>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * A voice message played once (#498): from a decrypted local copy, started as
+ * soon as it is ready. When it ends it says so and cannot be played again,
+ * and the copy on this device is deleted when the viewer closes: the file on
+ * the server closes to this person once the view is used, so the cache must
+ * not be a way to keep playing it.
+ */
+function OnceAudio({
+  uri,
+  mediaKey,
+  durationSec,
+}: {
+  uri: string;
+  mediaKey?: { key: string; nonce: string } | null;
+  durationSec?: number;
+}) {
+  const id = mediaIdFromURL(uri);
+  const cache = useCacheState(id ?? undefined);
+  const isLocal = uri.startsWith('file:');
+  const source = isLocal ? uri : cache.status === 'ready' ? cache.uri : null;
+  const [played, setPlayed] = useState(false);
+
+  useEffect(() => {
+    if (id && !isLocal) void ensureLocal(id, { key: mediaKey, mime: 'audio/mp4' });
+    // Whatever way this closes, the downloaded copy goes with it. The sender's
+    // own recording (a file: URI) is theirs and stays.
+    return () => {
+      if (id && !isLocal) forgetLocal(id);
+    };
+    // mediaKey is a fresh object every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, isLocal]);
+
+  useEffect(() => {
+    void setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {});
+  }, []);
+
+  const player = useAudioPlayer(source, { updateInterval: 200 });
+  const status = useAudioPlayerStatus(player);
+  useEffect(() => {
+    if (source && !played) player.play();
+  }, [source, player, played]);
+  useEffect(() => {
+    if (status.didJustFinish) setPlayed(true);
+  }, [status.didJustFinish]);
+
+  if (!source) return <ActivityIndicator style={StyleSheet.absoluteFill} color={CameraColors.onStage} />;
+  const total = Math.round(status.duration || durationSec || 0);
+  const shown = played ? total : Math.round(status.currentTime || 0);
+  const fraction = total > 0 ? Math.min(1, (status.currentTime || 0) / total) : 0;
+  return (
+    <View style={styles.audio}>
+      <View style={styles.noticeIcon}>
+        <Ionicons name={played ? 'checkmark' : status.playing ? 'volume-high' : 'mic'} size={30} color={CameraColors.onStage} />
+      </View>
+      <Text style={styles.noticeTitle}>{played ? t('chat.voice_once_played') : t('chat.voice_once_title')}</Text>
+      <Text style={styles.noticeBody}>{`${Math.floor(shown / 60)}:${String(shown % 60).padStart(2, '0')}`}</Text>
+      <View style={styles.audioTrack}>
+        <View style={[styles.audioFill, { width: `${(played ? 1 : fraction) * 100}%` }]} />
+      </View>
     </View>
   );
 }
@@ -212,6 +280,22 @@ const styles = StyleSheet.create({
   },
   captionText: { ...Typography.body, color: CameraColors.onStage, textAlign: 'center' },
   textOnly: { ...Typography.h2 },
+  audio: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.xl,
+  },
+  audioTrack: {
+    alignSelf: 'stretch',
+    height: 4,
+    borderRadius: Radii.pill,
+    backgroundColor: CameraColors.control,
+    overflow: 'hidden',
+    marginTop: Spacing.md,
+  },
+  audioFill: { height: 4, backgroundColor: CameraColors.controlActive },
   notice: {
     flex: 1,
     alignItems: 'center',

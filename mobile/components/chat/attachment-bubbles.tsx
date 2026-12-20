@@ -1,10 +1,13 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { contactCardRoute } from '@/data/contact-card';
+import { StickerSoundButton } from '@/components/chat/sticker-sound-button';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
 import * as Sharing from 'expo-sharing';
@@ -89,6 +92,7 @@ export function AttachmentBubble({
     const h = attachment.height ?? STICKER_BUBBLE_SIZE;
     return (
       <View style={styles.stickerWrap}>
+        {attachment.audioUri ? <StickerSoundButton uri={attachment.audioUri} /> : null}
         <CachedImage
           url={attachment.uri}
           style={[styles.sticker, { width: w, height: h }]}
@@ -103,8 +107,16 @@ export function AttachmentBubble({
 
   if (attachment.kind === 'contact') {
     const initial = attachment.name.charAt(0).toUpperCase();
+    // The card leads to the person, whose profile has the Message button (#563).
+    const route = contactCardRoute(attachment);
     return (
-      <View style={styles.card}>
+      <Pressable
+        onPress={route ? () => router.push(route as never) : undefined}
+        onLongPress={onLongPress}
+        disabled={!route && !onLongPress}
+        accessibilityRole={route ? 'button' : undefined}
+        accessibilityLabel={route ? `${t('chat.contact_view')}: ${attachment.name}` : undefined}
+        style={styles.card}>
         <View style={styles.contactRow}>
           {attachment.avatarUri ? (
             <Avatar uri={attachment.avatarUri} username={attachment.name} size={46} style={styles.contactAvatar} />
@@ -118,7 +130,7 @@ export function AttachmentBubble({
               {attachment.name}
             </Text>
             <Text style={[styles.contactDetail, { color: subtle }]} numberOfLines={1}>
-              {attachment.detail}
+              {route ? `@${attachment.detail.replace(/^@/, '')}` : attachment.detail}
             </Text>
           </View>
         </View>
@@ -129,7 +141,7 @@ export function AttachmentBubble({
             {t('chat.contact_view')}
           </Text>
         </View>
-      </View>
+      </Pressable>
     );
   }
 
@@ -227,7 +239,9 @@ export function AttachmentBubble({
     );
   }
 
-  // game
+  // game — messages of the previous game (Truth or Dare) stay readable but
+  // cannot be played any more.
+  const legacyGame = attachment.game === 'truth-or-dare';
   return (
     <View style={styles.card}>
       <View style={styles.gameRow}>
@@ -240,10 +254,11 @@ export function AttachmentBubble({
             {attachment.name}
           </Text>
           <Text style={[styles.gameTagline, { color: subtle }]} numberOfLines={1}>
-            {attachment.tagline}
+            {legacyGame ? t('game.legacy') : attachment.tagline}
           </Text>
         </View>
       </View>
+      {legacyGame ? null : (
       <Pressable
         style={[
           styles.gamePlay,
@@ -257,6 +272,7 @@ export function AttachmentBubble({
         <Ionicons name="play" size={14} color={colors.onPrimary} />
         <Text style={[styles.gamePlayText, { color: colors.onPrimary }]}>{t('chat.game_play')}</Text>
       </Pressable>
+      )}
     </View>
   );
 }
@@ -311,7 +327,7 @@ const styles = StyleSheet.create({
 
   // Sticker — sits inside the bubble with transparent background; the bubble
   // wrapping is invisible because we strip its padding/bg in Bubble itself.
-  stickerWrap: { alignItems: 'flex-start' },
+  stickerWrap: { alignItems: 'flex-start', position: 'relative' },
   sticker: { backgroundColor: 'transparent' },
 
   // Contact

@@ -2,7 +2,7 @@
   "expo": {
     "name": "ZwoSocial",
     "slug": "yo",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "zwosocial",
@@ -11,7 +11,13 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.yo.messenger",
+      "appleTeamId": "YVNU4SKRUT",
       "bitcode": false,
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.app.yo.messenger"
+        ]
+      },
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "ZwoSocial uses Face ID so only you can unlock the app and your locked chats.",
@@ -22,6 +28,38 @@
           "audio",
           "voip",
           "remote-notification"
+        ],
+        "CFBundleDocumentTypes": [
+          {
+            "CFBundleTypeName": "Sticker pack",
+            "CFBundleTypeRole": "Viewer",
+            "LSHandlerRank": "Alternate",
+            "LSItemContentTypes": [
+              "app.zwosocial.wastickers",
+              "public.zip-archive",
+              "org.webmproject.webp",
+              "public.png",
+              "public.jpeg"
+            ]
+          }
+        ],
+        "UTImportedTypeDeclarations": [
+          {
+            "UTTypeIdentifier": "app.zwosocial.wastickers",
+            "UTTypeDescription": "WhatsApp sticker pack",
+            "UTTypeConformsTo": [
+              "public.data",
+              "public.zip-archive"
+            ],
+            "UTTypeTagSpecification": {
+              "public.filename-extension": [
+                "wastickers"
+              ],
+              "public.mime-type": [
+                "application/octet-stream"
+              ]
+            }
+          }
         ]
       }
     },
@@ -42,7 +80,8 @@
         "android.permission.CAMERA",
         "android.permission.INTERNET",
         "android.permission.WAKE_LOCK",
-        "android.permission.BLUETOOTH"
+        "android.permission.BLUETOOTH",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
       ],
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -57,6 +96,16 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "extraProguardRules": "# Libraries reached from C++ (JNI, fbjni, Nitro) or by reflection, without consumer rules of their own.\n-keep class com.margelo.nitro.** { *; }\n-keep class com.op.sqlite.** { *; }\n-keep class com.shopify.reactnative.skia.** { *; }\n-keep class com.swmansion.** { *; }\n-keep class com.reactnativekeyboardcontroller.** { *; }\n-keep class com.th3rdwave.safeareacontext.** { *; }\n-keep class com.reactnativepagerview.** { *; }\n-keep class fr.greweb.reactnativeviewshot.** { *; }\n-keep class org.webrtc.** { *; }\n-keep class com.oney.WebRTCModule.** { *; }\n-keep class io.livekit.** { *; }\n-keep class com.livekit.** { *; }\n-keep class com.facebook.jni.** { *; }\n-keep class com.facebook.react.turbomodule.** { *; }\n-dontwarn org.webrtc.**\n# Expo modules that ship these rules but do not declare them as consumer rules, so R8 never sees them.\n# expo-notifications serializes notifications with Java serialization and stores them by class name;\n# expo-task-manager builds task consumers by name with a fixed constructor.\n-keep class expo.modules.notifications.** { *; }\n-keep class expo.modules.taskManager.** { *; }\n-keep class * extends expo.modules.interfaces.taskManager.TaskConsumer { *; }\n# Named in the manifest and loaded with Class.forName.\n-keep class * implements expo.modules.apploader.HeadlessAppLoader { <init>(android.content.Context); }\n# React Native classes other libraries reach by reflection.\n-keep class com.facebook.react.modules.statusbar.StatusBarModule { public *; }\n-keep class com.facebook.react.views.view.WindowUtilKt { *; }\n# Java serialization looks these members up by name.\n-keepclassmembers class * implements java.io.Serializable { static final long serialVersionUID; private static final java.io.ObjectStreamField[] serialPersistentFields; private void writeObject(java.io.ObjectOutputStream); private void readObject(java.io.ObjectInputStream); java.lang.Object writeReplace(); java.lang.Object readResolve(); }"
+          }
+        }
+      ],
       [
         "expo-splash-screen",
         {
@@ -79,6 +128,7 @@
       ],
       "expo-audio",
       "expo-secure-store",
+      "@bacons/apple-targets",
       [
         "expo-notifications",
         {
@@ -144,7 +194,10 @@
           "jvmargs": "-Xmx6g -XX:MaxMetaspaceSize=1g"
         }
       ],
-      "./plugins/with-vision-camera-worklets-headers"
+      "./plugins/with-vision-camera-worklets-headers",
+      "./plugins/with-no-boot-task-restore",
+      "./plugins/with-link-host",
+      "./plugins/with-livekit-setup"
     ],
     "experiments": {
       "typedRoutes": true,

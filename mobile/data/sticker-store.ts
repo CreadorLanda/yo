@@ -1,7 +1,13 @@
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
+import { uploadMedia } from './api/media';
 import { getCurrentUser } from './auth-store';
+import { createSticker, type StickerCreateResult } from './sticker-create';
+import type { StickerEdit } from './sticker-edit';
+import { flushStickerOutbox, queueSticker, watchStickerOutbox } from './sticker-outbox';
+import { isRetryable } from './sticker-outbox-model';
+import { prepareStickerFromImage } from './sticker-from-image';
 import {
   createStickerPack,
   deleteStickerPack,
@@ -9,6 +15,7 @@ import {
   listStickerPacks,
   removeSticker as deleteSticker,
   saveCustomEmoji,
+  saveSticker,
   type CreatePackBody,
   type StickerDTO,
   type StickerPackDTO,
@@ -70,6 +77,8 @@ export async function refreshStickerPacks(): Promise<void> {
 }
 
 export async function bootstrapStickers(): Promise<void> {
+  watchStickerOutbox(refreshStickerPacks);
+  void flushStickerOutbox(refreshStickerPacks);
   try {
     const key = recentsKey();
     const raw = await SecureStore.getItemAsync(key);
@@ -90,6 +99,36 @@ export function noteStickerUsed(sticker: StickerDTO): void {
   recents = [sticker, ...recents.filter((s) => s.id !== sticker.id)].slice(0, MAX_RECENTS);
   emit();
   void SecureStore.setItemAsync(recentsKey(), JSON.stringify(recents)).catch(() => {});
+}
+
+/**
+ * One picture from the gallery becomes one sticker in the person's own
+ * library. They choose nothing: format, size and compression are fitted here
+ * (sticker-from-image), and no pack is made, so the three-item minimum for a
+ * pack does not apply. Throws StickerPrepareError for a picture that cannot
+ * be turned into a sticker; any other error is the upload or the save.
+ */
+export async function createStickerFromImage(
+  uri: string,
+  size?: { width: number; height: number },
+  edit?: StickerEdit,
+): Promise<StickerCreateResult> {
+  return createSticker(
+    {
+      prepare: (u, sz, e) => prepareStickerFromImage(u, sz, e as StickerEdit | undefined),
+      upload: uploadMedia,
+      save: (media_id) => saveSticker({ media_id }),
+      refresh: refreshStickerPacks,
+      queue: async (prepared) => {
+        await queueSticker(prepared);
+        void flushStickerOutbox(refreshStickerPacks);
+      },
+      retryable: (err) => isRetryable(err as { status?: number }),
+    },
+    uri,
+    size,
+    edit,
+  );
 }
 
 export async function importPack(body: CreatePackBody): Promise<StickerPackDTO> {

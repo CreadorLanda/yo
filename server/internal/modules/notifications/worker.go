@@ -28,6 +28,7 @@ type Worker struct {
 	http       *http.Client
 	fcm        *FCMSender
 	expo       *ExpoSender
+	apns       *APNsSender
 	cancel     context.CancelFunc
 }
 
@@ -35,6 +36,7 @@ type Worker struct {
 type WorkerOpts struct {
 	WebhookURL string
 	FCM        FCMConfig
+	APNs       APNsConfig
 }
 
 func NewWorker(repo *Repository, rdb *redis.Client, opts WorkerOpts) *Worker {
@@ -51,6 +53,12 @@ func NewWorker(repo *Repository, rdb *redis.Client, opts WorkerOpts) *Worker {
 		w.fcm = fcm
 		log.Info().Str("project", opts.FCM.ProjectID).Msg("push worker: fcm http v1 enabled")
 	}
+	if a, err := NewAPNsSender(opts.APNs); err != nil {
+		log.Warn().Err(err).Msg("push worker: apns voip disabled (bad key)")
+	} else if a != nil {
+		w.apns = a
+		log.Info().Str("topic", a.Topic()).Bool("sandbox", opts.APNs.Sandbox).Msg("push worker: apns voip enabled")
+	}
 	return w
 }
 
@@ -63,6 +71,7 @@ func (w *Worker) Start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	w.cancel = cancel
 	go w.loop(ctx)
+	go w.receiptLoop(ctx)
 	log.Info().
 		Str("queue", pushQueueKey).
 		Bool("fcm", w.fcm != nil).
@@ -75,6 +84,29 @@ func (w *Worker) Start() {
 func (w *Worker) Stop() {
 	if w.cancel != nil {
 		w.cancel()
+	}
+}
+
+// receiptLoop collects Expo's delivery receipts, where APNs and FCM failures
+// show up, and drops the tokens of devices that are gone (#479).
+func (w *Worker) receiptLoop(ctx context.Context) {
+	t := time.NewTicker(5 * time.Minute)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			w.expo.CheckReceipts(ctx, now, func(user, token string) {
+				uid, err := uuid.Parse(user)
+				if err != nil {
+					return
+				}
+				if err := w.repo.DeleteByToken(ctx, uid, token); err != nil {
+					log.Warn().Err(err).Msg("prune invalid push token")
+				}
+			})
+		}
 	}
 }
 
@@ -116,6 +148,8 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 		log.Warn().Str("user_id", job.UserID).Msg("push job bad user")
 		return
 	}
+	// Jobs queued before the size check existed, or by another producer.
+	job = fitPushJob(job)
 	tokens, err := w.repo.ListTokens(ctx, uid)
 	if err != nil {
 		log.Warn().Err(err).Msg("list tokens")
@@ -126,7 +160,16 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 		return
 	}
 
-	expoToks, fcmToks, other := splitTokens(tokens)
+	// An iPhone that rings through CallKit gets the VoIP push, and not also a
+	// banner for the same call (#402).
+	if job.VoipOnly || isIncomingCall(job) {
+		tokens = w.ringVoip(ctx, uid, job, tokens)
+	}
+	if job.VoipOnly {
+		return
+	}
+
+	expoToks, fcmToks, other := routeTokens(job, tokens)
 
 	log.Info().
 		Str("user", job.UserID).
@@ -141,11 +184,29 @@ func (w *Worker) handle(ctx context.Context, raw string) {
 	var invalid []string
 
 	if w.expo != nil && len(expoToks) > 0 {
-		inv, err := w.expo.Deliver(ctx, job, expoToks)
+		// An encrypted message reaches the server with no text, and an iPhone
+		// has no background task to fill it in, so it would show the sender or
+		// nothing at all. iPhones get a generic line instead (#477); Android
+		// keeps the empty alert, because there the app writes the real one.
+		ios, err := w.repo.ListIOSTokens(ctx, uid)
 		if err != nil {
-			log.Warn().Err(err).Msg("expo push failed")
+			log.Warn().Err(err).Msg("list ios tokens")
 		}
-		invalid = append(invalid, inv...)
+		phone, rest := splitByPlatform(expoToks, ios)
+		if len(rest) > 0 {
+			inv, err := w.expo.Deliver(ctx, job, rest)
+			if err != nil {
+				log.Warn().Err(err).Msg("expo push failed")
+			}
+			invalid = append(invalid, inv...)
+		}
+		if len(phone) > 0 {
+			inv, err := w.expo.Deliver(ctx, withGenericBody(job), phone)
+			if err != nil {
+				log.Warn().Err(err).Msg("expo push (ios) failed")
+			}
+			invalid = append(invalid, inv...)
+		}
 	}
 
 	if w.fcm != nil && len(fcmToks) > 0 {
@@ -208,4 +269,57 @@ func (w *Worker) postWebhook(ctx context.Context, job PushJob, tokens []string) 
 		log.Warn().Int("status", res.StatusCode).Msg("push webhook non-2xx")
 	}
 	return nil
+}
+
+// ringVoip sends the VoIP push for a call to every iPhone of the user that has
+// a PushKit token, and returns the tokens left for the ordinary push: the
+// iPhones that were rung this way are taken out of it. When APNs is not
+// configured nothing is sent and nothing is taken out, so the call still
+// arrives as a banner.
+func (w *Worker) ringVoip(ctx context.Context, uid uuid.UUID, job PushJob, tokens []string) []string {
+	if w.apns == nil {
+		return tokens
+	}
+	devs, err := w.repo.ListVoipDevices(ctx, uid)
+	if err != nil {
+		log.Warn().Err(err).Msg("list voip devices")
+		return tokens
+	}
+	if len(devs) == 0 {
+		return tokens
+	}
+	data := map[string]string{}
+	for k, v := range job.Data {
+		data[k] = v
+	}
+	reached := map[string]bool{}
+	for _, d := range devs {
+		out, err := w.apns.SendVoIP(ctx, d.VoipToken, data)
+		if err != nil {
+			log.Warn().Err(err).Msg("voip push failed")
+		}
+		switch out {
+		case VoIPSent:
+			reached[d.PushToken] = true
+		case VoIPDropToken:
+			if err := w.repo.ClearVoipToken(ctx, uid, d.VoipToken); err != nil {
+				log.Warn().Err(err).Msg("clear voip token")
+			}
+		}
+	}
+	return withoutTokens(tokens, reached)
+}
+
+// withoutTokens is tokens minus the ones in drop.
+func withoutTokens(tokens []string, drop map[string]bool) []string {
+	if len(drop) == 0 {
+		return tokens
+	}
+	out := make([]string, 0, len(tokens))
+	for _, t := range tokens {
+		if !drop[t] {
+			out = append(out, t)
+		}
+	}
+	return out
 }

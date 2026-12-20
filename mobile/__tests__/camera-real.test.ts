@@ -16,7 +16,9 @@ const storyComposer = await Bun.file('components/camera/story-composer.tsx').tex
 const modes = await Bun.file('data/camera-modes.ts').text();
 const camera = await Bun.file('components/media/filtered-camera.tsx').text();
 const chat = await Bun.file('app/chat/[id].tsx').text();
+const outbox = await Bun.file('data/outbox.ts').text();
 const storyStore = await Bun.file('data/story-store.ts').text();
+const storyRequest = await Bun.file('data/story-request.ts').text();
 
 test('o visor mostra a camara, nao um retangulo', () => {
   // Asserted as a property rather than as a library: the camera moved from
@@ -283,9 +285,11 @@ test('a captura do chat preserva o caminho de media cifrada', () => {
   const start = chat.indexOf('const addAsset = async (');
   const end = chat.indexOf('\n  };', start) + 5;
   const send = chat.slice(start, end);
-  expect(send).toContain('uploadEncryptedMedia');
-  expect(send).toContain('await encryptBody(body)');
-  expect(send).toContain('mediaIds: [uploaded.id]');
+  // The chat only queues it; the outbox encrypts, uploads and sends it.
+  expect(send).toContain('queueMediaMessage');
+  expect(outbox).toContain('uploadEncryptedMedia');
+  expect(outbox).toContain('await encryptForChat(next.chatId, storedBody)');
+  expect(outbox).toContain('mediaIds: [uploaded.id]');
 });
 
 test('o filtro do visor e selecionavel e nao e oferecido para video', () => {
@@ -302,8 +306,9 @@ test('o filtro do visor e selecionavel e nao e oferecido para video', () => {
 
 test('a story envia a audiencia escolhida ate ao pedido de publicacao', () => {
   expect(storyComposer).toContain('visibility: share.audience');
-  expect(storyStore).toContain('visibility: input.visibility');
-  expect(storyStore).toContain('createStory({');
+  expect(storyRequest).toContain('visibility: input.visibility');
+  // O pedido sai sempre de storyRequest, nunca montado a mao na store.
+  expect(storyStore).toContain('createStory(storyRequest(input, mediaUrl, musicUrl))');
 });
 
 test('a story guarda-se nos Momentos para todos, salvo escolha em contrario', () => {
@@ -311,7 +316,7 @@ test('a story guarda-se nos Momentos para todos, salvo escolha em contrario', ()
   expect(storyComposer).toContain('keepMoment: true');
   expect(storyComposer).toContain("momentAudience: 'public'");
   expect(storyComposer).toContain('momentVisibility: keepsMoment(share) ? share.momentAudience : undefined');
-  expect(storyStore).toContain('moment_visibility: input.momentVisibility');
+  expect(storyRequest).toContain('moment_visibility: input.momentVisibility');
 });
 
 test('o handle nao tenta capturar sem dispositivo nativo', () => {

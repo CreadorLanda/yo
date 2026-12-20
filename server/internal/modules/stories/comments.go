@@ -55,7 +55,7 @@ type StoryComment struct {
 // `is_mine` is computed against the caller and stays true even for their own
 // anonymous comments — you always know what you wrote, and it is what lets
 // the delete affordance appear without telling anyone else who wrote it.
-func (r *Repository) listComments(ctx context.Context, storyID, viewer uuid.UUID) ([]StoryComment, error) {
+func (r *Repository) listComments(ctx context.Context, storyID, viewer uuid.UUID, ownThreadsOnly bool) ([]StoryComment, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT c.id, c.story_id, c.parent_id, c.body, c.is_anonymous, c.created_at,
 		       CASE WHEN c.is_anonymous THEN '' ELSE c.author_id::text END,
@@ -65,9 +65,11 @@ func (r *Repository) listComments(ctx context.Context, storyID, viewer uuid.UUID
 		       c.author_id = $2
 		FROM story_comments c
 		JOIN users u ON u.id = c.author_id
+		LEFT JOIN story_comments pc ON pc.id = c.parent_id
 		WHERE c.story_id = $1
+		  AND (NOT $3::bool OR c.author_id = $2 OR pc.author_id = $2)
 		ORDER BY COALESCE(c.parent_id, c.id), c.id
-	`, storyID, viewer)
+	`, storyID, viewer, ownThreadsOnly)
 	if err != nil {
 		return nil, err
 	}
@@ -193,10 +195,12 @@ func (r *Repository) deleteComment(ctx context.Context, id int64) error {
 
 // Comments lists a story's comments for anyone who may see the story.
 func (s *Service) Comments(ctx context.Context, storyID, viewer uuid.UUID) ([]StoryComment, error) {
-	if _, err := s.Get(ctx, storyID, viewer); err != nil {
+	story, err := s.Get(ctx, storyID, viewer)
+	if err != nil {
 		return nil, err
 	}
-	return s.repo.listComments(ctx, storyID, viewer)
+	// On a private story everyone but its author reads only their own threads.
+	return s.repo.listComments(ctx, storyID, viewer, story.CommentsPrivate && !story.IsOwn)
 }
 
 // AddComment posts a comment or a reply.
@@ -224,6 +228,10 @@ func (s *Service) AddComment(ctx context.Context, storyID, author uuid.UUID, par
 		return StoryComment{}, ErrAnonNotAllowed
 	}
 
+	// The comment answered, before it is folded into its thread: that is who
+	// gets told about the reply (#547).
+	replyTo := parent
+	private := story.CommentsPrivate && !story.IsOwn
 	if parent != nil {
 		top, err := s.repo.topLevelParent(ctx, storyID, *parent)
 		if err != nil {
@@ -233,14 +241,25 @@ func (s *Service) AddComment(ctx context.Context, storyID, author uuid.UUID, par
 			return StoryComment{}, err
 		}
 		parent = &top
+		// A thread the commenter cannot read is not one they may join: it
+		// would answer "does this comment exist?".
+		if private {
+			if ok, err := s.repo.visibleToCommenter(ctx, top, author); err != nil {
+				return StoryComment{}, err
+			} else if !ok {
+				return StoryComment{}, ErrCommentNotFound
+			}
+		}
 	}
 
 	id, err := s.repo.insertComment(ctx, storyID, author, parent, body, anon)
 	if err != nil {
 		return StoryComment{}, err
 	}
+	// Off the request: telling people must not slow down or fail the comment.
+	go s.commentActivity(context.WithoutCancel(ctx), story, author, replyTo, id, body, anon)
 
-	all, err := s.repo.listComments(ctx, storyID, author)
+	all, err := s.repo.listComments(ctx, storyID, author, private)
 	if err != nil {
 		return StoryComment{}, err
 	}
@@ -278,8 +297,16 @@ func (s *Service) ReactComment(ctx context.Context, commentID int64, user uuid.U
 		}
 		return err
 	}
-	if _, err := s.Get(ctx, storyID, user); err != nil {
+	story, err := s.Get(ctx, storyID, user)
+	if err != nil {
 		return err
+	}
+	if story.CommentsPrivate && !story.IsOwn {
+		if ok, err := s.repo.visibleToCommenter(ctx, commentID, user); err != nil {
+			return err
+		} else if !ok {
+			return ErrCommentNotFound
+		}
 	}
 	if clear {
 		return s.repo.clearCommentReactions(ctx, commentID, user)
@@ -289,4 +316,20 @@ func (s *Service) ReactComment(ctx context.Context, commentID int64, user uuid.U
 		return err
 	}
 	return s.repo.setCommentReactions(ctx, commentID, user, normalized)
+}
+
+// ErrNoCommentChange is a settings request that changes nothing.
+var ErrNoCommentChange = errors.New("no_comment_change")
+
+// visibleToCommenter says whether a comment belongs to a thread this person
+// may read on a private story: one they started, or a reply under one.
+func (r *Repository) visibleToCommenter(ctx context.Context, commentID int64, viewer uuid.UUID) (bool, error) {
+	var ok bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+		    SELECT 1 FROM story_comments c
+		    LEFT JOIN story_comments p ON p.id = c.parent_id
+		    WHERE c.id = $1 AND (c.author_id = $2 OR p.author_id = $2)
+		)`, commentID, viewer).Scan(&ok)
+	return ok, err
 }

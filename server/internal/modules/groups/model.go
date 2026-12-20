@@ -24,11 +24,15 @@ const (
 )
 
 type GroupPermissions struct {
-	Text         PermissionLevel `json:"text"`
-	Stickers     PermissionLevel `json:"stickers"`
-	Audio        PermissionLevel `json:"audio"`
-	Media        PermissionLevel `json:"media"`
-	Posting      PermissionLevel `json:"posting"`
+	Text     PermissionLevel `json:"text"`
+	Stickers PermissionLevel `json:"stickers"`
+	Audio    PermissionLevel `json:"audio"`
+	Media    PermissionLevel `json:"media"`
+	Posting  PermissionLevel `json:"posting"`
+	// EditInfo is who may change the group's name, photo and description
+	// (#587). Empty in a request means "leave as it is", so a client that
+	// predates it does not reset it.
+	EditInfo     PermissionLevel `json:"edit_info,omitempty"`
 	PostingUntil *time.Time      `json:"posting_until,omitempty"`
 }
 
@@ -114,9 +118,10 @@ type Achievement struct {
 }
 
 type AchievementAward struct {
-	AchievementID     uuid.UUID `json:"achievement_id"`
-	UserID            uuid.UUID `json:"user_id"`
-	AwardedBy         uuid.UUID `json:"awarded_by"`
+	AchievementID uuid.UUID `json:"achievement_id"`
+	UserID        uuid.UUID `json:"user_id"`
+	AwardedBy     uuid.UUID `json:"awarded_by"`
+	// EvidenceMessageID is 0 once the message is gone (a disappearing one, #561).
 	EvidenceMessageID int64     `json:"evidence_message_id"`
 	AwardedAt         time.Time `json:"awarded_at"`
 }

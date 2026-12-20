@@ -10,11 +10,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
 )
 
 var (
@@ -32,7 +36,18 @@ type Service struct {
 	repo    *Repository
 	rootDir string
 	maxSize int64
-	ttl     time.Duration
+	// maxVideo is the larger limit for a file that is plainly a video (#535).
+	// Everything else, including the encrypted attachments of chats (opaque
+	// bytes, so never a video here), stays at maxSize.
+	maxVideo int64
+	ttl      time.Duration
+	// locks holds one mutex per resumable upload (#535).
+	locks sync.Map
+	// prep gets uploaded videos ready to watch, when ffmpeg is there (#535).
+	prep    videoprep.Tool
+	prepSem chan struct{}
+	prepN   atomic.Int32
+	prepWG  sync.WaitGroup
 }
 
 func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Duration) *Service {
@@ -42,12 +57,35 @@ func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Durati
 	if ttl <= 0 {
 		ttl = DefaultMediaTTL
 	}
-	return &Service{repo: repo, rootDir: rootDir, maxSize: maxSize, ttl: ttl}
+	return &Service{repo: repo, rootDir: rootDir, maxSize: maxSize, maxVideo: maxSize, ttl: ttl, prepSem: make(chan struct{}, 1)}
+}
+
+// WithVideoPrep turns on preparing uploaded videos (faststart and a poster).
+func (s *Service) WithVideoPrep(t videoprep.Tool) *Service {
+	s.prep = t
+	return s
+}
+
+// WithVideoLimit lets video files be larger than the general limit. A value
+// below the general limit is ignored.
+func (s *Service) WithVideoLimit(n int64) *Service {
+	if n > s.maxSize {
+		s.maxVideo = n
+	}
+	return s
+}
+
+// limitFor is the largest file of this kind.
+func (s *Service) limitFor(k Kind) int64 {
+	if k == KindVideo {
+		return s.maxVideo
+	}
+	return s.maxSize
 }
 
 // MaxRequestBytes includes a small multipart envelope allowance. The HTTP
 // layer must reject oversized bodies before multipart parsing allocates them.
-func (s *Service) MaxRequestBytes() int64 { return s.maxSize + 1<<20 }
+func (s *Service) MaxRequestBytes() int64 { return s.maxVideo + 1<<20 }
 
 func (s *Service) toObject(row objectRow) Object {
 	name := ""
@@ -79,13 +117,13 @@ func (s *Service) Upload(
 	sizeHint int64,
 	width, height, durationMs *int,
 ) (Object, error) {
-	if sizeHint > 0 && sizeHint > s.maxSize {
-		return Object{}, ErrTooLarge
-	}
-
 	kind, mimeType, ext := classify(filename, contentType)
 	if kind == "" {
 		return Object{}, ErrUnsupported
+	}
+	limit := s.limitFor(kind)
+	if sizeHint > 0 && sizeHint > limit {
+		return Object{}, ErrTooLarge
 	}
 
 	if err := os.MkdirAll(s.userDir(ownerID), 0o750); err != nil {
@@ -113,13 +151,13 @@ func (s *Service) Upload(
 	}
 	r = io.MultiReader(bytes.NewReader(head), r)
 
-	limited := io.LimitReader(r, s.maxSize+1)
+	limited := io.LimitReader(r, limit+1)
 	written, err := io.Copy(f, limited)
 	if err != nil {
 		_ = os.Remove(abs)
 		return Object{}, fmt.Errorf("write: %w", err)
 	}
-	if written > s.maxSize {
+	if written > limit {
 		_ = os.Remove(abs)
 		return Object{}, ErrTooLarge
 	}
@@ -138,6 +176,7 @@ func (s *Service) Upload(
 	if err := s.repo.SetExpiry(ctx, row.ID, time.Now().Add(s.ttl), 0); err != nil {
 		log.Warn().Err(err).Msg("media: set expiry")
 	}
+	s.queuePrep(row.ID, abs, mimeType)
 	return s.toObject(row), nil
 }
 
@@ -146,6 +185,44 @@ func (s *Service) Upload(
 // the full TTL.
 func (s *Service) AttachToMessage(ctx context.Context, id uuid.UUID, recipients int) error {
 	return s.repo.SetExpiry(ctx, id, time.Now().Add(s.ttl), recipients)
+}
+
+// ExpireAt sets a hard deadline for the bytes, with no early release on
+// fetch. Anonymous conversations (#513) use it so a file goes when the
+// message it belongs to does.
+func (s *Service) ExpireAt(ctx context.Context, id uuid.UUID, at time.Time) error {
+	return s.repo.SetExpiry(ctx, id, at, 0)
+}
+
+// OpenGranted opens the bytes without an access check. Only for a caller
+// that has already decided the reader may see them, and that must not route
+// the reader through Get: an anonymous conversation streams a file without
+// handing out the object, whose owner_id would name the sender.
+func (s *Service) OpenGranted(ctx context.Context, id uuid.UUID) (Object, *os.File, error) {
+	if live, err := s.repo.IsLive(ctx, id); err != nil {
+		return Object{}, nil, err
+	} else if !live {
+		return Object{}, nil, ErrNotFound
+	}
+	row, err := s.repo.Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return Object{}, nil, ErrNotFound
+		}
+		return Object{}, nil, err
+	}
+	abs, ok := mediaPath(s.rootDir, row.StoragePath)
+	if !ok {
+		return Object{}, nil, ErrNotFound
+	}
+	f, err := os.Open(abs)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return Object{}, nil, ErrNotFound
+		}
+		return Object{}, nil, err
+	}
+	return s.toObject(row), f, nil
 }
 
 // NoteFetched records a recipient's download so the blob can be released.

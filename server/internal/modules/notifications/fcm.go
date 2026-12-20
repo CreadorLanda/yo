@@ -117,6 +117,23 @@ type fcmNotification struct {
 
 type fcmAndroidConfig struct {
 	Priority string `json:"priority,omitempty"`
+	// TTL is how long FCM keeps the message for a phone it cannot reach, as a
+	// duration string ("45s"). Without it the default is four weeks.
+	TTL string `json:"ttl,omitempty"`
+	// CollapseKey makes a newer message replace an older one still waiting.
+	CollapseKey string `json:"collapse_key,omitempty"`
+}
+
+// callRingTTL is how long a ringing call is worth delivering. It matches the
+// 45 seconds the app rings for: a call push that reaches the phone after that
+// is a call nobody can answer, and showing it sends the person into an empty
+// room.
+const callRingTTL = "45s"
+
+// isIncomingCall reports whether the job is a phone ringing, as opposed to any
+// other notification in the "calls" category.
+func isIncomingCall(job PushJob) bool {
+	return job.Category == "calls" && job.Data["type"] == "call.incoming"
 }
 
 type fcmAPNSConfig struct {
@@ -135,13 +152,20 @@ const messageCategory = "yo.message"
 // so the same identifier has to be stated in both places.
 func apsPayload(job PushJob) map[string]any {
 	aps := map[string]any{"sound": "default"}
+	// An incoming call carries no notification block (see fcmRequest), so the
+	// alert has to be spelled out here or an iOS device would stay silent.
+	if isIncomingCall(job) {
+		aps["alert"] = map[string]string{"title": job.Title, "body": job.Body}
+	}
 	if job.Category == "messages" || job.Category == "groups" {
 		aps["category"] = messageCategory
 	}
 	return aps
 }
 
-func (s *FCMSender) sendOne(ctx context.Context, job PushJob, token string) error {
+// fcmRequest is the exact request sent for one token. Shared with the size
+// check in [fitPushJob], so what is measured is what goes out.
+func fcmRequest(job PushJob, token string) fcmMessageRequest {
 	data := map[string]string{}
 	for k, v := range job.Data {
 		data[k] = v
@@ -166,18 +190,28 @@ func (s *FCMSender) sendOne(ctx context.Context, job PushJob, token string) erro
 	// builds the notification after decrypting. Including an empty
 	// notification block would make the system display a blank one and the
 	// app would have no chance to replace it.
+	//
+	// A ringing call is the same: no notification block, on purpose. With one,
+	// Android draws the notification itself and the app never sees the message
+	// while it is closed, so it could not ring, take over the lock screen or
+	// offer Answer and Decline. As data, the app's own service gets it at once
+	// and builds a call notification natively.
 	var notif *fcmNotification
-	if job.Body != "" {
+	if job.Body != "" && !isIncomingCall(job) {
 		notif = &fcmNotification{Title: job.Title, Body: job.Body}
 	}
-	reqBody := fcmMessageRequest{
+	android := &fcmAndroidConfig{Priority: "HIGH"}
+	if isIncomingCall(job) {
+		android.TTL = callRingTTL
+		// One ring per conversation: a retry replaces the one still queued.
+		android.CollapseKey = "call-" + job.Data["chat_id"]
+	}
+	return fcmMessageRequest{
 		Message: fcmMessage{
 			Token:        token,
 			Notification: notif,
 			Data:         data,
-			Android: &fcmAndroidConfig{
-				Priority: "HIGH",
-			},
+			Android:      android,
 			APNS: &fcmAPNSConfig{
 				Headers: map[string]string{"apns-priority": "10"},
 				Payload: map[string]any{
@@ -186,6 +220,10 @@ func (s *FCMSender) sendOne(ctx context.Context, job PushJob, token string) erro
 			},
 		},
 	}
+}
+
+func (s *FCMSender) sendOne(ctx context.Context, job PushJob, token string) error {
+	reqBody := fcmRequest(job, token)
 	raw, err := json.Marshal(reqBody)
 	if err != nil {
 		return err

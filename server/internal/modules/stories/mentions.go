@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 )
 
 // MaxStoryMentions bounds who one story can notify. Past this a story is a
@@ -80,7 +82,7 @@ func mentionedUsernames(kind Kind, caption string) []string {
 // may see it: a mention does not widen the audience, and someone hidden
 // from the story is not told it exists.
 func (s *Service) notifyMentions(ctx context.Context, st Story, caption string) {
-	if s.push == nil {
+	if s.push == nil && s.activity == nil {
 		return
 	}
 	names := mentionedUsernames(st.Kind, caption)
@@ -90,6 +92,22 @@ func (s *Service) notifyMentions(ctx context.Context, st Story, caption string) 
 	targets, err := s.repo.MentionTargets(ctx, st.ID, names)
 	if err != nil {
 		log.Warn().Err(err).Str("story", st.ID.String()).Msg("story mentions not resolved")
+		return
+	}
+	// With the activity tab (#547), the mention is an entry there, and that
+	// sends the push.
+	if s.activity != nil {
+		var actor *uuid.UUID
+		if !st.IsAnonymous {
+			a := st.AuthorID
+			actor = &a
+		}
+		id := st.ID
+		items := make([]activityfeed.Item, 0, len(targets))
+		for _, uid := range targets {
+			items = append(items, activityfeed.Item{UserID: uid, ActorID: actor, Kind: activityfeed.StoryMention, StoryID: &id})
+		}
+		s.activity.Record(ctx, items...)
 		return
 	}
 	title := st.AuthorName

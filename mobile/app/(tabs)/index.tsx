@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -16,16 +16,29 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { EmptyState } from '@/components/ui/empty-state';
 import { TabScene } from '@/components/ui/tab-scene';
 import { Avatar } from '@/components/ui/avatar';
+import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { stripFormatting } from '@/data/formatting';
-import { connectRealtime, type ChatDTO } from '@/data/api/messages';
+import { authPinStatus } from '@/data/api/auth';
+import { pinReminderStage, type PinReminderStage } from '@/data/pin-pad-policy';
+import { getShownPinReminders, markPinReminderShown } from '@/data/pin-reminder';
+import { handleSecurityNoticeEvent } from '@/data/security-notice';
+import { type ChatDTO } from '@/data/api/messages';
+import { answerKeyRequest } from '@/data/crypto';
+import { keepRealtime } from '@/data/realtime-socket';
 import { displayChatName } from '@/data/chat-identity';
 import { getCurrentUser } from '@/data/auth-store';
+import { useUnreadMissedByCaller } from '@/data/call-missed-store';
+import { canPeek } from '@/data/chat-peek';
+import { countParts, personCountsByChat, unseenStoriesByAuthor } from '@/data/person-counts';
+import { useStories } from '@/data/story-store';
+import { ackIncomingEvent } from '@/data/delivery-ack';
 import {
+  applyPresence,
   applyRealtimeEvent,
   getCachedPreview,
   refreshChats,
@@ -40,6 +53,7 @@ import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds 
 import { mentionsMe } from '@/data/mentions';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
+import { handleAnonEvent, refreshAnon, useAnonConversations } from '@/data/anon-store';
 import { listChannelInvites } from '@/data/api/channels';
 import { anonInbox, type AnonThread } from '@/data/api/stories';
 import { useRevealedChats } from '@/data/chat-lock';
@@ -60,6 +74,7 @@ import type { ChatPreview } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
+import { handleActivityEvent, refreshActivity } from '@/data/activity-store';
 import { handleNoContactEvent } from '@/data/no-contact';
 import { getLocale, t } from '@/i18n';
 import { listTime } from '@/data/time-labels';
@@ -92,6 +107,37 @@ export default function ChatsScreen() {
   const [deleteTarget, setDeleteTarget] = useState<CustomFilter | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [manageTarget, setManageTarget] = useState<ChatPreview | null>(null);
+  const [peekTarget, setPeekTarget] = useState<PeekTarget | null>(null);
+  // What waits for you from each person: stories and missed calls join the
+  // messages in one count per chat (#503).
+  const feedStories = useStories();
+  const missedByCaller = useUnreadMissedByCaller();
+  // Account-PIN reminders on day 3 / day 14 (#585 §1): shown at most once
+  // per stage per account on this device, never when a PIN is set.
+  const [pinReminder, setPinReminder] = useState<PinReminderStage | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    const user = getCurrentUser();
+    if (!user?.id || !user.created_at) return;
+    void (async () => {
+      try {
+        const [status, shown] = await Promise.all([
+          authPinStatus().catch(() => null),
+          getShownPinReminders(user.id),
+        ]);
+        if (cancelled) return;
+        const stage = pinReminderStage(user.created_at, status ? status.pinSet : null, shown);
+        if (stage) setPinReminder(stage);
+      } catch { /* reminders never block the chat list */ }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+  const dismissPinReminder = useCallback(() => {
+    const user = getCurrentUser();
+    const stage = pinReminder;
+    setPinReminder(null);
+    if (user?.id && stage) void markPinReminderShown(user.id, stage);
+  }, [pinReminder]);
   // Message previews arrive as E2EE envelopes; decrypt them off the render path.
   const [previews, setPreviews] = useState<Record<string, string>>({});
 
@@ -120,48 +166,53 @@ export default function ChatsScreen() {
   useFocusEffect(
     useCallback(() => {
       void refreshChats();
+      void refreshAnon();
     }, []),
   );
 
   // Realtime: a new message must reorder the list, not wait for a revisit.
   useEffect(() => {
-    let closed = false;
-    let sock: WebSocket | null = null;
-    let retry: ReturnType<typeof setTimeout> | null = null;
-
-    const connect = () => {
-      connectRealtime(
-        (evt) => {
-          // A call can arrive while the chat list is on screen; the store
-          // decides what to show, this handler only forwards.
-          if (handleCallEvent(evt?.type, evt?.payload)) return;
-          // A broadcast likewise: it starts, ends and changes size on any screen.
-          if (handleLiveEvent(evt?.type, evt?.payload)) return;
-          // A no-contact period starts for both people wherever they are.
-          if (handleNoContactEvent(evt?.type, evt?.payload)) return;
-          applyRealtimeEvent(evt?.type);
-        },
-        () => {
-          if (closed) return;
-          retry = setTimeout(connect, 2500);
-        },
-      )
-        .then((s) => {
-          if (closed) {
-            s?.close();
-            return;
-          }
-          sock = s;
-        })
-        .catch(() => {});
-    };
-    connect();
-
-    return () => {
-      closed = true;
-      if (retry) clearTimeout(retry);
-      sock?.close();
-    };
+    // Kept alive across drops and the background. A reconnect refetches the
+    // list: a message that arrived while the socket was down must still
+    // reorder it and raise its badge (#544).
+    return keepRealtime(
+      (evt) => {
+        // A call can arrive while the chat list is on screen; the store
+        // decides what to show, this handler only forwards.
+        if (handleCallEvent(evt?.type, evt?.payload)) return;
+        // A broadcast likewise: it starts, ends and changes size on any screen.
+        if (handleLiveEvent(evt?.type, evt?.payload)) return;
+        // A no-contact period starts for both people wherever they are.
+        if (handleNoContactEvent(evt?.type, evt?.payload)) return;
+        // Anonymous conversations keep their own list and badge (#514).
+        if (handleAnonEvent(evt?.type)) return;
+        // Replies, mentions and channels: the activity tab and its badge (#547).
+        if (handleActivityEvent(evt?.type, evt?.payload)) return;
+        // A new sign-in elsewhere warns this device (#585 §2).
+        if (handleSecurityNoticeEvent(evt?.type, evt?.payload)) return;
+        // Arrived on this phone, whichever screen is up: the sender's ticks
+        // should not wait for this chat to be opened.
+        if (evt?.type === 'message.new') ackIncomingEvent(evt, getCurrentUser()?.id);
+        // A member cannot open what we wrote in a group: seal our key to them
+        // now, whichever screen is up (#584).
+        if (evt?.type === 'group.key_requested') {
+          const p = evt.payload as { group_id?: string; requester_id?: string } | undefined;
+          if (p?.group_id && p.requester_id) void answerKeyRequest(p.group_id, p.requester_id);
+          return;
+        }
+        if (evt?.type === 'presence') {
+          const p = evt.payload as { user_id?: string; online?: boolean; last_seen_at?: string } | undefined;
+          if (p?.user_id) applyPresence(p.user_id, !!p.online, p.last_seen_at);
+          return;
+        }
+        applyRealtimeEvent(evt?.type);
+      },
+      () => {
+        void refreshChats();
+        void refreshAnon();
+        void refreshActivity();
+      },
+    );
   }, []);
 
   /**
@@ -201,7 +252,7 @@ export default function ChatsScreen() {
     const noteMention = (c: ChatDTO, text: string) => {
       const lm = c.last_message;
       if (!lm || c.unread_count === 0 || lm.sender_id === me) return;
-      if (mentionsMe(text, myUsername)) recordMention(c.id, 0, lm.created_at);
+      if (mentionsMe(text, myUsername, { group: c.type === 'group' })) recordMention(c.id, 0, lm.created_at);
     };
     (async () => {
       // Decrypt in parallel: awaiting one chat at a time serialised a
@@ -286,6 +337,11 @@ export default function ChatsScreen() {
     loadAnon();
   }, [loadAnon]);
   const anonCount = anonThreads.length;
+  const { conversations: anonConversations } = useAnonConversations();
+  const anonConvUnread = anonConversations.reduce((n, c) => n + (c.me.status === 'invited' ? 1 : c.unread), 0);
+  useEffect(() => {
+    void refreshAnon();
+  }, []);
   const anonUnread = anonThreads.reduce((n, x) => n + (x.unread ?? 0), 0);
 
   const archivedChats = useArchivedChats();
@@ -297,6 +353,17 @@ export default function ChatsScreen() {
   // Map API chats to the local ChatPreview type.
   const chats = useMemo(() => {
     if (!apiLoaded) return [] as ChatPreview[];
+    const counts = personCountsByChat(
+      apiChats.map((c) => ({
+        id: c.id,
+        peerUserId: c.peer_user_id,
+        unreadCount: c.unread_count,
+        isGroup: c.type === 'group',
+        isSelf: !!c.is_self,
+      })),
+      unseenStoriesByAuthor(feedStories),
+      missedByCaller,
+    );
     const combined: ChatPreview[] = apiChats.map((c) => ({
       id: c.id,
       name: (c.type === 'direct' && !c.is_self && getChatPrefs(c.id).nickname) ||
@@ -319,6 +386,7 @@ export default function ChatsScreen() {
       pinned: !!c.pinned_at,
       muted: !!c.muted_until,
       hasMention: mentionChatIds.has(c.id),
+      counts: counts[c.id],
     }));
 
     // Locked chats leave the list entirely rather than showing a dimmed
@@ -334,15 +402,27 @@ export default function ChatsScreen() {
     const custom = customFilters.find((f) => f.id === activeFilter);
     if (custom) return visible.filter((c) => custom.chatIds.includes(c.id));
     return visible;
-  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds]);
+  }, [activeFilter, customFilters, apiChats, apiLoaded, previews, lockedIds, revealed, mentionChatIds, feedStories, missedByCaller]);
 
   // Long-press management. Every action hits the API through the store,
   // so the state survives leaving the screen.
   const runManage = useCallback(
-    async (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete') => {
+    async (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete' | 'peek') => {
       setManageTarget(null);
       try {
         switch (action) {
+          case 'peek':
+            // Only for a chat the list itself shows; a locked one has no peek (#500).
+            if (canPeek({ locked: lockedIds.has(chat.id), revealed: revealed.has(chat.id) })) {
+              setPeekTarget({
+                id: chat.id,
+                name: chat.name,
+                peerUserId: chat.peerUserId,
+                isGroup: !!chat.isGroup,
+                counts: chat.counts,
+              });
+            }
+            break;
           case 'pin':
             await setChatSettings(chat.id, { pinned: !chat.pinned });
             break;
@@ -372,7 +452,7 @@ export default function ChatsScreen() {
         appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       }
     },
-    [],
+    [lockedIds, revealed],
   );
 
   const handleSaveFilter = (name: string, chatIds: string[]) => {
@@ -461,6 +541,59 @@ export default function ChatsScreen() {
                 </Pressable>
               ) : null}
 
+              {/* Always shown: it is also the only way in to create an
+                  anonymous group or join one by link (#514). */}
+              <Pressable
+                onPress={() => router.push('/anon')}
+                style={({ pressed }) => [
+                  styles.archivedRow,
+                  pressed && { backgroundColor: colors.surfaceMuted },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t('anon_conv.title')}
+                accessibilityHint={t('anon_conv.row_hint')}
+              >
+                <Ionicons name="glasses-outline" size={20} color={colors.textSecondary} />
+                <Text style={[styles.archivedLabel, { color: colors.text }]}>
+                  {t('anon_conv.title')}
+                </Text>
+                {anonConvUnread > 0 ? (
+                  <View style={[styles.anonBadge, { backgroundColor: colors.primary }]}>
+                    <Text style={[styles.anonBadgeText, { color: colors.onPrimary }]}>
+                      {anonConvUnread}
+                    </Text>
+                  </View>
+                ) : (
+                  <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+                )}
+              </Pressable>
+
+              {pinReminder ? (
+                <View style={[styles.archivedRow, { backgroundColor: colors.surfaceMuted }]}>
+                  <Ionicons name="keypad-outline" size={20} color={colors.primary} />
+                  <View style={styles.pinReminderText}>
+                    <Text style={[styles.archivedLabel, { color: colors.text }]}>{t('account_pin.reminder_title')}</Text>
+                    <Text style={[styles.archivedCount, { color: colors.textSecondary }]} numberOfLines={2}>
+                      {t('account_pin.reminder_body')}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() => {
+                      dismissPinReminder();
+                      router.push('/account-pin');
+                    }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('account_pin.reminder_action')}
+                  >
+                    <Text style={[styles.pinReminderAction, { color: colors.primary }]}>{t('account_pin.reminder_action')}</Text>
+                  </Pressable>
+                  <Pressable onPress={dismissPinReminder} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('account_pin.reminder_dismiss')}>
+                    <Ionicons name="close" size={16} color={colors.textMuted} />
+                  </Pressable>
+                </View>
+              ) : null}
+
               {archivedCount > 0 ? (
                 <Pressable
                   onPress={() => router.push('/archived')}
@@ -545,6 +678,14 @@ export default function ChatsScreen() {
         onClose={() => setManageTarget(null)}
         onAction={runManage}
       />
+      <ChatPeekSheet
+        target={peekTarget}
+        onClose={() => setPeekTarget(null)}
+        onOpen={(id) => {
+          setPeekTarget(null);
+          router.push(`/chat/${id}`);
+        }}
+      />
       <ChannelInvitesSheet
         visible={invitesOpen}
         onClose={() => setInvitesOpen(false)}
@@ -570,18 +711,19 @@ function ManageChatSheet({
 }: {
   chat: ChatPreview | null;
   onClose: () => void;
-  onAction: (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete') => void;
+  onAction: (chat: ChatPreview, action: 'pin' | 'mute' | 'archive' | 'delete' | 'peek') => void;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   if (!chat) return null;
 
   const items: {
-    key: 'pin' | 'mute' | 'archive' | 'delete';
+    key: 'pin' | 'mute' | 'archive' | 'delete' | 'peek';
     icon: keyof typeof Ionicons.glyphMap;
     label: string;
     danger?: boolean;
   }[] = [
+    { key: 'peek', icon: 'eye-outline', label: t('chats.peek') },
     {
       key: 'pin',
       icon: chat.pinned ? 'pin' : 'pin-outline',
@@ -932,6 +1074,8 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
   // The theme creator has always offered this knob; the list never read it.
   const avatar = layout.listAvatarSize || Sizes.listAvatar;
   const unread = chat.unreadCount > 0;
+  // One count per person: messages, unseen stories and missed calls together (#503).
+  const waiting = chat.counts?.total ?? chat.unreadCount;
   return (
     <Pressable
       onPress={() => router.push(`/chat/${chat.id}`)}
@@ -1016,11 +1160,14 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
                 <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>@</Text>
               </View>
             ) : null}
-            {unread ? (
-              <View style={[styles.unreadBadge, { backgroundColor: colors.primary }]}>
-                <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>
-                  {chat.unreadCount}
-                </Text>
+            {waiting > 0 ? (
+              <View
+                style={[styles.unreadBadge, { backgroundColor: colors.primary }]}
+                accessibilityLabel={countParts(chat.counts ?? { messages: chat.unreadCount, stories: 0, calls: 0, total: waiting })
+                  .map((p) => t(p.key, { n: p.n }))
+                  .join(', ')}
+              >
+                <Text style={[styles.unreadBadgeText, { color: colors.onPrimary }]}>{waiting}</Text>
               </View>
             ) : null}
           </View>
@@ -1134,6 +1281,8 @@ const styles = StyleSheet.create({
     minHeight: Sizes.control,
   },
   archivedLabel: { ...Typography.bodyStrong, flex: 1 },
+  pinReminderText: { flex: 1, gap: 2 },
+  pinReminderAction: { ...Typography.bodyStrong },
   archivedCount: { ...Typography.micro, fontWeight: '600' },
   anonBadge: {
     minWidth: 22,

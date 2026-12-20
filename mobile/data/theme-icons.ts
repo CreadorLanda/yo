@@ -21,6 +21,7 @@ export type IconSlot =
   | 'chats'
   | 'stories'
   | 'discover'
+  | 'activity'
   | 'search'
   | 'calls'
   | 'settings'
@@ -36,6 +37,7 @@ export const ICON_SLOTS: IconSlot[] = [
   'chats',
   'stories',
   'discover',
+  'activity',
   'search',
   'calls',
   'settings',
@@ -64,6 +66,7 @@ const IONICON_BASE: Record<IconSlot, string> = {
   chats: 'chatbubble',
   stories: 'aperture',
   discover: 'compass',
+  activity: 'notifications',
   search: 'search',
   calls: 'call',
   settings: 'settings',
@@ -80,6 +83,7 @@ const MATERIAL_NAME: Record<IconSlot, string> = {
   chats: 'chat-bubble',
   stories: 'auto-awesome',
   discover: 'explore',
+  activity: 'notifications',
   search: 'search',
   calls: 'call',
   settings: 'settings',

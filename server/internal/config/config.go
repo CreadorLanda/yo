@@ -64,6 +64,16 @@ type PushConfig struct {
 	FCMCredentialsFile string
 	// FCMCredentialsJSON raw service-account JSON body (takes precedence over file).
 	FCMCredentialsJSON string
+
+	// APNs, for the VoIP push that rings an iPhone through CallKit (#402).
+	// APNSKeyID and APNSTeamID are shown on the Apple Developer page of the
+	// .p8 key; give the key as a file or as its contents.
+	APNSKeyID   string
+	APNSTeamID  string
+	APNSKeyFile string
+	APNSKeyPEM  string
+	APNSBundle  string
+	APNSSandbox bool
 }
 
 // MediaConfig controls on-disk upload storage (S3/R2 later).
@@ -77,6 +87,12 @@ type MediaConfig struct {
 	SweepEvery time.Duration
 	// MaxUploadBytes caps a single upload (0 = default 25 MiB).
 	MaxUploadBytes int64
+	// MaxVideoBytes caps a single video upload, which is larger than the rest
+	// because a five-minute story is (0 = same as MaxUploadBytes).
+	MaxVideoBytes int64
+	// FFmpegPath is the ffmpeg binary used to prepare videos; empty looks in
+	// the PATH, and without one videos are served as uploaded.
+	FFmpegPath string
 }
 
 // CryptoConfig holds keys for at-rest encryption of message content.
@@ -89,6 +105,23 @@ type HTTPConfig struct {
 	// CORSOrigins lists the browser origins allowed to call the API. Empty
 	// means none: native apps do not need CORS, only the web client does.
 	CORSOrigins []string
+	// PlayStoreURL and AppStoreURL are the store pages the public profile
+	// page (/u/:username) links to. Empty hides the button.
+	// TrustedProxies are the addresses/CIDRs whose X-Forwarded-For is believed
+	// (TRUSTED_PROXIES, comma separated). Empty trusts none: the client IP is
+	// the socket peer and a forged header is ignored. Behind Caddy on the same
+	// host set 127.0.0.1,::1.
+	TrustedProxies []string
+	PlayStoreURL   string
+	AppStoreURL    string
+	// The two things that let a link on our domain open the app (#349).
+	// Empty leaves the matching file out.
+	//
+	// AndroidCertSHA256 is the SHA-256 fingerprint(s) of the key the Play
+	// build is signed with, comma separated. IOSAppID is "<team id>.<bundle id>".
+	AndroidPackage    string
+	AndroidCertSHA256 []string
+	IOSAppID          string
 }
 
 type PostgresConfig struct {
@@ -120,6 +153,9 @@ type EmailConfig struct {
 type SMSConfig struct {
 	WebhookURL   string
 	WebhookToken string
+	// MaxPerHour caps the sign-in codes sent per hour, in total, so a script
+	// cycling through numbers cannot run up the SMS bill. 0 disables the cap.
+	MaxPerHour int64
 }
 
 func Load() (Config, error) {
@@ -131,8 +167,15 @@ func Load() (Config, error) {
 		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
 		Bots:     BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		HTTP: HTTPConfig{
-			Addr:        getenv("HTTP_ADDR", ":8080"),
-			CORSOrigins: splitList(os.Getenv("CORS_ALLOWED_ORIGINS")),
+			Addr:           getenv("HTTP_ADDR", ":8080"),
+			CORSOrigins:    splitList(os.Getenv("CORS_ALLOWED_ORIGINS")),
+			TrustedProxies: splitList(os.Getenv("TRUSTED_PROXIES")),
+			PlayStoreURL:   os.Getenv("PLAY_STORE_URL"),
+			AppStoreURL:    os.Getenv("APP_STORE_URL"),
+
+			AndroidPackage:    getenv("ANDROID_PACKAGE", "app.yo.messenger"),
+			AndroidCertSHA256: splitList(os.Getenv("ANDROID_CERT_SHA256")),
+			IOSAppID:          os.Getenv("IOS_APP_ID"),
 		},
 		Postgres: PostgresConfig{
 			URL: os.Getenv("POSTGRES_URL"),
@@ -156,6 +199,7 @@ func Load() (Config, error) {
 		SMS: SMSConfig{
 			WebhookURL:   os.Getenv("SMS_WEBHOOK_URL"),
 			WebhookToken: os.Getenv("SMS_WEBHOOK_TOKEN"),
+			MaxPerHour:   getenvInt64("SMS_MAX_PER_HOUR", 500),
 		},
 		Crypto: CryptoConfig{
 			// Encrypts message content at rest (see internal/crypto).
@@ -167,6 +211,8 @@ func Load() (Config, error) {
 		Media: MediaConfig{
 			Dir:            getenv("MEDIA_DIR", "./data/media"),
 			MaxUploadBytes: getenvInt64("MEDIA_MAX_BYTES", 25<<20),
+			MaxVideoBytes:  getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
+			FFmpegPath:     getenv("FFMPEG_PATH", ""),
 			TTL:            getenvDuration("MEDIA_TTL", 30*24*time.Hour),
 			SweepEvery:     getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
 		},
@@ -180,6 +226,12 @@ func Load() (Config, error) {
 			FCMProjectID:       os.Getenv("FCM_PROJECT_ID"),
 			FCMCredentialsFile: os.Getenv("FCM_CREDENTIALS_FILE"),
 			FCMCredentialsJSON: os.Getenv("FCM_CREDENTIALS_JSON"),
+			APNSKeyID:          os.Getenv("APNS_KEY_ID"),
+			APNSTeamID:         os.Getenv("APNS_TEAM_ID"),
+			APNSKeyFile:        os.Getenv("APNS_KEY_FILE"),
+			APNSKeyPEM:         os.Getenv("APNS_KEY_P8"),
+			APNSBundle:         os.Getenv("APNS_BUNDLE_ID"),
+			APNSSandbox:        os.Getenv("APNS_SANDBOX") == "1",
 		},
 	}
 

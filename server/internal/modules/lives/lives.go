@@ -16,6 +16,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -50,7 +51,71 @@ var (
 	ErrNothingPending = errors.New("nothing_pending")
 	// ErrCommentsOff means the hosts turned comments off.
 	ErrCommentsOff = errors.New("comments_off")
+	// ErrSeatsFull means every seat of the live is taken.
+	ErrSeatsFull = errors.New("seats_full")
 )
+
+// Modes (#575) and how many seats each can have besides the hosts. A mode
+// missing here is not available yet.
+const (
+	ModeSolo   = "solo"
+	ModeGuests = "guests"
+	ModeVoice  = "voice"
+	ModeScreen = "screen"
+)
+
+var modeSeats = map[string]int{ModeSolo: 3, ModeGuests: 8, ModeVoice: 11, ModeScreen: 3}
+
+// modeDefaultSeats is the starting number when the host does not choose;
+// a voice room offers 8 of its 11 by default, the rest are for a big room.
+var modeDefaultSeats = map[string]int{ModeVoice: 8}
+
+// roleFor narrows a publishing role to the microphone in a voice room.
+func roleFor(live Live, r livekit.Role) livekit.Role {
+	if live.Mode == ModeVoice && r.Publish {
+		return r.Audio()
+	}
+	return r
+}
+
+// Seat policies: how a viewer gets on stage.
+const (
+	SeatsRequest = "request"
+	SeatsFree    = "free"
+	SeatsInvite  = "invite"
+)
+
+func validPolicy(p string) bool {
+	return p == SeatsRequest || p == SeatsFree || p == SeatsInvite
+}
+
+// normalizeMode fills in the defaults: solo, every seat the mode allows,
+// joining by request.
+func normalizeMode(in *StartInput) error {
+	if in.Mode == "" {
+		in.Mode = ModeSolo
+	}
+	most, ok := modeSeats[in.Mode]
+	if !ok {
+		return ErrInvalid
+	}
+	if in.Seats == 0 {
+		in.Seats = most
+		if d, ok := modeDefaultSeats[in.Mode]; ok {
+			in.Seats = d
+		}
+	}
+	if in.Seats < 1 || in.Seats > most {
+		return ErrInvalid
+	}
+	if in.SeatPolicy == "" {
+		in.SeatPolicy = SeatsRequest
+	}
+	if !validPolicy(in.SeatPolicy) {
+		return ErrInvalid
+	}
+	return nil
+}
 
 // Audience is what this module asks of the rest of the app.
 //
@@ -88,7 +153,7 @@ type Audience interface {
 // only read on connect, so promoting, demoting and removing have to reach the
 // SFU directly.
 type RoomControl interface {
-	SetPublish(ctx context.Context, room, identity string, publish bool) error
+	SetPublish(ctx context.Context, room, identity string, publish, audioOnly bool) error
 	Remove(ctx context.Context, room, identity string) error
 }
 
@@ -163,6 +228,9 @@ func (s *Service) Start(ctx context.Context, in StartInput, host uuid.UUID) (Gra
 	if in.ChannelID != nil && in.ChatID != nil {
 		return Grant{}, ErrInvalid
 	}
+	if err := normalizeMode(&in); err != nil {
+		return Grant{}, err
+	}
 	if err := s.mayBroadcast(ctx, in, host); err != nil {
 		return Grant{}, err
 	}
@@ -193,7 +261,7 @@ func (s *Service) Start(ctx context.Context, in StartInput, host uuid.UUID) (Gra
 	}
 
 	name := s.nameOf(ctx, host)
-	token, _, err := s.signer.Sign(host.String(), name, live.ID.String(), livekit.Broadcaster)
+	token, _, err := s.signer.Sign(host.String(), name, live.ID.String(), roleFor(live, livekit.Broadcaster))
 	if err != nil {
 		// The DB row is only useful while the host has a grant. Compensate the
 		// durable insert so a signer outage cannot publish an orphaned live.
@@ -243,7 +311,7 @@ func (s *Service) Join(ctx context.Context, liveID, userID uuid.UUID) (Grant, er
 	broadcaster := acc.host || acc.cohost
 	role := livekit.Viewer
 	if broadcaster || acc.onStage() {
-		role = livekit.Broadcaster
+		role = roleFor(live, livekit.Broadcaster)
 	}
 
 	token, _, err := s.signer.Sign(userID.String(), s.nameOf(ctx, userID), live.ID.String(), role)
@@ -276,6 +344,45 @@ func (s *Service) Join(ctx context.Context, liveID, userID uuid.UUID) (Grant, er
 		Live: live, URL: s.signer.URL(), Room: live.ID.String(),
 		Token: token, Identity: userID.String(), Host: broadcaster,
 		Role: acc.role(), Moderator: acc.moderator,
+	}, nil
+}
+
+// Preview is what a shared link to a live shows (#349): who, what, how long
+// and how many, with no grant and without joining. It applies the same rule
+// as Join, and answers "no such live" to anyone Join would turn away, so a
+// link never confirms that a live they may not watch exists.
+type Preview struct {
+	ID              uuid.UUID  `json:"id"`
+	HostID          uuid.UUID  `json:"host_id"`
+	HostName        string     `json:"host_name"`
+	Title           string     `json:"title"`
+	StartedAt       time.Time  `json:"started_at"`
+	EndedAt         *time.Time `json:"ended_at,omitempty"`
+	Viewers         int        `json:"viewers"`
+	Mode            string     `json:"mode"`
+	CommentsEnabled bool       `json:"comments_enabled"`
+	CoverURL        string     `json:"cover_url,omitempty"`
+}
+
+func (s *Service) Preview(ctx context.Context, liveID, userID uuid.UUID) (Preview, error) {
+	live, err := s.repo.Get(ctx, liveID)
+	if err != nil {
+		return Preview{}, ErrNoLive
+	}
+	acc, err := s.access(ctx, live, userID)
+	if err != nil {
+		return Preview{}, err
+	}
+	if err := s.mayWatch(ctx, live, userID, acc); err != nil {
+		if errors.Is(err, ErrBanned) || errors.Is(err, ErrNotAllowed) {
+			return Preview{}, ErrNoLive
+		}
+		return Preview{}, err
+	}
+	return Preview{
+		ID: live.ID, HostID: live.HostID, HostName: live.HostName, Title: live.Title,
+		StartedAt: live.StartedAt, EndedAt: live.EndedAt, Viewers: live.Viewers,
+		Mode: live.Mode, CommentsEnabled: live.CommentsEnabled, CoverURL: live.CoverURL,
 	}, nil
 }
 
@@ -490,6 +597,12 @@ type startRequest struct {
 	Title     string       `json:"title"`
 	Audience  AudienceKind `json:"audience"`
 	ViewerIDs []uuid.UUID  `json:"viewer_ids"`
+	// Mode, seats and seat_policy are optional: solo, the mode's most, request.
+	Mode       string `json:"mode"`
+	Seats      int    `json:"seats"`
+	SeatPolicy string `json:"seat_policy"`
+	// CoverMediaID is an uploaded image to show while the live loads (optional).
+	CoverMediaID *uuid.UUID `json:"cover_media_id"`
 }
 
 // PostStart — POST /lives
@@ -513,6 +626,8 @@ func (c *Controller) PostStart(ctx *gin.Context) {
 	grant, err := c.svc.Start(ctx.Request.Context(), StartInput{
 		ChannelID: req.ChannelID, ChatID: req.ChatID, Title: req.Title,
 		Audience: req.Audience, Viewers: req.ViewerIDs,
+		Mode: req.Mode, Seats: req.Seats, SeatPolicy: req.SeatPolicy,
+		CoverMediaID: req.CoverMediaID,
 	}, middleware.UserIDFrom(ctx))
 	writeGrant(ctx, grant, err)
 }
@@ -526,6 +641,24 @@ func (c *Controller) PostJoin(ctx *gin.Context) {
 	}
 	grant, err := c.svc.Join(ctx.Request.Context(), liveID, middleware.UserIDFrom(ctx))
 	writeGrant(ctx, grant, err)
+}
+
+// GetPreview — GET /lives/:id/preview
+func (c *Controller) GetPreview(ctx *gin.Context) {
+	liveID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	p, err := c.svc.Preview(ctx.Request.Context(), liveID, middleware.UserIDFrom(ctx))
+	switch {
+	case errors.Is(err, ErrNoLive), errors.Is(err, ErrNotAllowed), errors.Is(err, ErrBanned):
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "no_live"})
+	case err != nil:
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal"})
+	default:
+		ctx.JSON(http.StatusOK, p)
+	}
 }
 
 // PostLeave — POST /lives/:id/leave
@@ -611,6 +744,7 @@ func writeGrant(ctx *gin.Context, grant Grant, err error) {
 func Register(rg *gin.RouterGroup, c *Controller) {
 	rg.POST("/lives", c.PostStart)
 	rg.GET("/lives", c.GetRunning)
+	rg.GET("/lives/:id/preview", c.GetPreview)
 	rg.POST("/lives/:id/join", c.PostJoin)
 	rg.POST("/lives/:id/leave", c.PostLeave)
 	rg.POST("/lives/:id/heartbeat", c.PostHeartbeat)

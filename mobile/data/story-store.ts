@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { mediaFileURL, uploadMedia } from '@/data/api/media';
+import { prepareVideo } from '@/data/video-upload';
 import {
   createStory,
   getStory,
@@ -10,6 +11,7 @@ import {
   mapPolls,
   mapStoryDTO,
   reactStory,
+  setCommentSettings,
   voteStoryPoll,
   type StoryDTO,
   type StoryKind,
@@ -18,6 +20,8 @@ import {
 } from '@/data/api/stories';
 import { refreshMoments } from '@/data/moment-store';
 import type { Story } from '@/data/mock';
+import { groupCollabs } from '@/data/story-collab';
+import { storyRequest } from '@/data/story-request';
 import { applyMyReactions } from '@/data/story-reactions';
 import { parseStoryCaption } from '@/data/story-composition';
 import { showToast } from '@/data/toast-store';
@@ -34,6 +38,14 @@ let loading = false;
 let lastError: string | null = null;
 /** localId → last failed job for retry */
 const failedJobs = new Map<string, StoryPublishInput>();
+/** What a caller wants to hear back about a publish; kept across a retry. */
+type PublishHooks = {
+  /** After the server confirmed it. */
+  onPublished?: () => void;
+  /** After the upload or the POST failed. */
+  onFailed?: (localId: string) => void;
+};
+const publishedHooks = new Map<string, PublishHooks>();
 const listeners = new Set<() => void>();
 
 /**
@@ -73,6 +85,8 @@ function schedulePrune() {
 
 function emit() {
   dropExpired();
+  // The parts of a collaborative story are watched as one, in order.
+  feed = groupCollabs(feed);
   schedulePrune();
   listeners.forEach((l) => l());
 }
@@ -101,12 +115,20 @@ export type StoryPublishInput = {
   ttlHours?: number;
   allowComments?: boolean;
   allowAnonymousReplies?: boolean;
+  commentsPrivate?: boolean;
   /** Keep it on the profile as a moment, for this audience. */
   momentVisibility?: MomentVisibility;
   /** User ids: with visibility custom, the whole audience. */
   onlyShareWith?: string[];
   /** User ids the story is hidden from. */
   hideFrom?: string[];
+  /** A track from this device, played under the story. */
+  music?: import('./story-music').StoryMusicDraft;
+  /**
+   * Add it to a collaborative story. The collab decides who sees it, so the
+   * audience, anonymity and moment fields above are not sent.
+   */
+  collabId?: string;
   /** Display fields for optimistic card. */
   authorName?: string;
   authorUsername?: string;
@@ -194,6 +216,32 @@ export function prependStoryFromDTO(dto: StoryDTO) {
 export function markStoryViewedLocal(id: string) {
   feed = feed.map((s) => (s.id === id ? { ...s, isViewed: true } : s));
   emit();
+}
+
+/**
+ * The author blocks or reopens comments, or makes them private, after
+ * publishing (#601). The feed moves first so the switch answers the tap, and
+ * a refusal puts it back and says so.
+ */
+export async function updateStoryComments(
+  id: string,
+  change: { allowComments?: boolean; commentsPrivate?: boolean },
+): Promise<void> {
+  const before = feed.find((s) => s.id === id);
+  if (!before) return;
+  patchStoryLocal(id, change);
+  try {
+    await setCommentSettings(id, {
+      allow_comments: change.allowComments,
+      comments_private: change.commentsPrivate,
+    });
+  } catch {
+    patchStoryLocal(id, {
+      allowComments: before.allowComments,
+      commentsPrivate: before.commentsPrivate,
+    });
+    showToast(t('chats.action_failed_title'));
+  }
 }
 
 function patchStoryLocal(id: string, patch: Partial<Story>) {
@@ -288,6 +336,7 @@ export function setOwnStoriesAvatarLocal(avatarUri: string) {
 export function removeStoryLocal(id: string) {
   feed = feed.filter((s) => s.id !== id);
   failedJobs.delete(id);
+  publishedHooks.delete(id);
   emit();
 }
 
@@ -309,7 +358,10 @@ export function useHasUploadingStory(): boolean {
  * 3. Toast reports progress / success / failure
  * Caller should navigate back right after invoking this.
  */
-export function queueStoryPublish(input: StoryPublishInput): string {
+export function queueStoryPublish(
+  input: StoryPublishInput,
+  opts?: PublishHooks,
+): string {
   const localId = `pending_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   const coverUri =
     input.localMediaUri && (input.kind === 'image' || input.kind === 'video' || input.kind === 'text')
@@ -336,6 +388,7 @@ export function queueStoryPublish(input: StoryPublishInput): string {
     isOwn: true,
     visibility: input.visibility,
     isAnonymous: input.isAnonymous,
+    collabId: input.collabId,
     allowComments: true,
     uploadStatus: 'uploading',
     audioSec: input.kind === 'audio' ? Math.round((input.audioDurationMs ?? 0) / 1000) : undefined,
@@ -345,6 +398,7 @@ export function queueStoryPublish(input: StoryPublishInput): string {
   emit();
   showToast(t('stories.sending'), 'info', 0);
 
+  if (opts?.onPublished || opts?.onFailed) publishedHooks.set(localId, opts);
   void runPublish(localId, input);
   return localId;
 }
@@ -370,8 +424,15 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       input.localMediaUri &&
       (input.kind === 'image' || input.kind === 'video' || input.kind === 'audio' || input.kind === 'text')
     ) {
+      // A video goes out encoded down to a size that is quick to send and to
+      // fetch; one already small enough, or already cut by the trim tool, is
+      // sent as it is (#535).
+      const uri =
+        input.kind === 'video'
+          ? (await prepareVideo(input.localMediaUri, { spanMs: (input.durationSec ?? 30) * 1000 })).uri
+          : input.localMediaUri;
       const up = await uploadMedia({
-        uri: input.localMediaUri,
+        uri,
         name:
           input.kind === 'audio'
             ? `story-audio-${Date.now()}.m4a`
@@ -387,22 +448,18 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       });
       mediaUrl = up.url;
     }
+    // The track is its own upload, never mixed into the picture or video.
+    let musicUrl: string | undefined;
+    if (input.music) {
+      const up = await uploadMedia({
+        uri: input.music.uri,
+        name: input.music.name,
+        mimeType: input.music.mimeType,
+      });
+      musicUrl = up.url;
+    }
 
-    const dto = await createStory({
-      kind: input.kind,
-      caption: input.caption,
-      media_url: mediaUrl,
-      accent: input.accent,
-      visibility: input.visibility,
-      is_anonymous: input.isAnonymous,
-      duration_sec: input.durationSec,
-      ttl_hours: input.ttlHours,
-      allow_comments: input.allowComments,
-      allow_anonymous_replies: input.allowAnonymousReplies,
-      moment_visibility: input.momentVisibility,
-      only_share_with: input.visibility === 'custom' ? input.onlyShareWith : undefined,
-      hide_from: input.hideFrom?.length ? input.hideFrom : undefined,
-    });
+    const dto = await createStory(storyRequest(input, mediaUrl, musicUrl));
     if (dto.moment_visibility) void refreshMoments('me');
 
     const mapped = mapStoryDTO(dto);
@@ -415,6 +472,14 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
 
     feed = [mapped, ...feed.filter((x) => x.id !== localId && x.id !== mapped.id)];
     failedJobs.delete(localId);
+    // Only here, after createStory resolved: this is the server's confirmation.
+    const hooks = publishedHooks.get(localId);
+    publishedHooks.delete(localId);
+    try {
+      hooks?.onPublished?.();
+    } catch {
+      /* the story is posted; a hook failing must not report it as failed */
+    }
     emit();
     showToast(t('stories.posted'), 'success', 2600);
   } catch (e) {
@@ -432,6 +497,11 @@ async function runPublish(localId: string, input: StoryPublishInput): Promise<vo
       'error',
       4200,
     );
+    try {
+      publishedHooks.get(localId)?.onFailed?.(localId);
+    } catch {
+      /* the failure is already shown */
+    }
   }
 }
 
@@ -449,5 +519,6 @@ export function resetStoryStore(): void {
   loading = false;
   lastError = null;
   failedJobs.clear();
+  publishedHooks.clear();
   emit();
 }

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
@@ -10,14 +10,17 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { appAlert, appPrompt, type DialogButton } from '@/data/dialog-store';
+import { leaveToOnboarding } from '@/data/navigation';
 import {
   authEmailRemove,
   authEmailRequest,
   authEmailVerify,
   authPhoneChangeConfirm,
   authPhoneChangeStart,
+  authPinStatus,
   authReauthStart,
 } from '@/data/api/auth';
+import { formatPinSetAt } from '@/data/pin-pad-policy';
 import { ApiError } from '@/data/api/client';
 import {
   activateGhostMode,
@@ -57,7 +60,7 @@ import {
   useActiveThemeId,
 } from '@/data/theme-store';
 import { useTheme } from '@/hooks/use-theme';
-import { t } from '@/i18n';
+import { getLocale, t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
 type Visibility = 'everyone' | 'contacts' | 'nobody';
@@ -328,7 +331,7 @@ export default function SettingsScreen() {
             await authPhoneChangeConfirm(code);
             await resetAllStores();
             await clearSession();
-            router.replace('/onboarding');
+            leaveToOnboarding();
           };
           if (res.dev_code) {
             await confirm(res.dev_code);
@@ -382,6 +385,21 @@ export default function SettingsScreen() {
       setGhostModeBusy(false);
     }
   };
+
+  // Account PIN status (#585 §1): shown, never the PIN itself.
+  const [accountPinSet, setAccountPinSet] = useState<boolean | null>(null);
+  const [accountPinSetAt, setAccountPinSetAt] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    let cancelled = false;
+    authPinStatus()
+      .then((st) => {
+        if (cancelled) return;
+        setAccountPinSet(st.pinSet);
+        setAccountPinSetAt(st.pinSetAt);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   const [notifMessages, setNotifMessages] = useState(true);
   const [notifGroups, setNotifGroups] = useState(true);
@@ -619,7 +637,7 @@ export default function SettingsScreen() {
                     // leaving its history on the device would outlive it.
                     await resetAllStores();
                     await clearSession();
-                    router.replace('/onboarding');
+                    leaveToOnboarding();
                   })
                   .catch(() => {
                     // Stay put. The account is still there, and so is the
@@ -654,7 +672,7 @@ export default function SettingsScreen() {
             await clearSession();
             // Replace only after teardown, so a new session cannot race a
             // pending reset of this account's local stores.
-            router.replace('/onboarding');
+            leaveToOnboarding();
           })();
         },
       },
@@ -858,6 +876,33 @@ export default function SettingsScreen() {
               ) : null}
             </>
           ) : null}
+          <Row
+            icon="keypad-outline"
+            label={t('account_pin.create_title')}
+            value={
+              accountPinSet == null
+                ? undefined
+                : accountPinSet
+                  ? accountPinSetAt
+                    ? t('account_pin.active_since', { date: formatPinSetAt(accountPinSetAt, getLocale()) })
+                    : t('account_pin.active_since_plain')
+                  : t('account_pin.none')
+            }
+            below={
+              accountPinSet === false ? (
+                <Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('account_pin.none_hint')}</Text>
+              ) : (
+                <Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('account_pin.section_hint')}</Text>
+              )
+            }
+            onPress={() => router.push('/account-pin')}
+          />
+          <Row
+            icon="phone-portrait-outline"
+            label={t('sessions.title')}
+            onPress={() => router.push('/sessions')}
+            last
+          />
         </Group>
 
         <Group title={t('settings.section_notifications')}>

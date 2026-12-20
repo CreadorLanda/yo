@@ -46,3 +46,13 @@ func splitTokens(tokens []string) (expo, fcm, other []string) {
 	}
 	return expo, fcm, other
 }
+
+// routeTokens is splitTokens with the job's routing applied: a NativeOnly job
+// never goes to an Expo token.
+func routeTokens(job PushJob, tokens []string) (expo, fcm, other []string) {
+	expo, fcm, other = splitTokens(tokens)
+	if job.NativeOnly {
+		expo = nil
+	}
+	return expo, fcm, other
+}

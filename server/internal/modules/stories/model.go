@@ -76,14 +76,16 @@ type Story struct {
 	CloseName  string `json:"close_name,omitempty"`
 	CloseEmoji string `json:"close_emoji,omitempty"`
 	// Comment policy, chosen at publish time.
-	AllowComments         bool      `json:"allow_comments"`
-	AllowAnonymousReplies bool      `json:"allow_anonymous_replies"`
-	DurationSec           int       `json:"duration_sec"`
-	ExpiresAt             time.Time `json:"expires_at"`
-	CreatedAt             time.Time `json:"created_at"`
-	Viewers               int       `json:"viewers"`
-	IsViewed              bool      `json:"is_viewed"`
-	IsOwn                 bool      `json:"is_own"`
+	AllowComments         bool `json:"allow_comments"`
+	AllowAnonymousReplies bool `json:"allow_anonymous_replies"`
+	// Only the author reads the comments; each commenter sees their own thread.
+	CommentsPrivate bool      `json:"comments_private"`
+	DurationSec     int       `json:"duration_sec"`
+	ExpiresAt       time.Time `json:"expires_at"`
+	CreatedAt       time.Time `json:"created_at"`
+	Viewers         int       `json:"viewers"`
+	IsViewed        bool      `json:"is_viewed"`
+	IsOwn           bool      `json:"is_own"`
 	// Every emoji left on the story with how many people left it, busiest
 	// first. Always present, empty when nobody has reacted.
 	Reactions []Reaction `json:"reactions"`
@@ -93,10 +95,28 @@ type Story struct {
 	MyReactions []string `json:"my_reactions"`
 	// Poll is how a poll story has been answered; absent on every other kind.
 	Poll *PollResults `json:"poll,omitempty"`
+	// CollabID and Collab are set on a story added to a collaborative story:
+	// its roster, with every contributor's name and avatar. Watch the
+	// stories with the same CollabID as one, oldest first.
+	CollabID *uuid.UUID  `json:"collab_id,omitempty"`
+	Collab   *CollabInfo `json:"collab,omitempty"`
 	// Polls has the results of every poll on the story, in sticker order.
 	// Poll is the first of them, for clients from before several stickers.
 	Polls []PollResults `json:"polls,omitempty"`
+	// Music is the track played under the story; absent when there is none.
+	Music *Music `json:"music,omitempty"`
 }
+
+// Music is a track from the author's device, played under a story from
+// StartMs for as long as the story lasts.
+type Music struct {
+	URL     string `json:"url"`
+	Title   string `json:"title"`
+	StartMs int    `json:"start_ms"`
+}
+
+// MusicTitleMax caps the track name, in characters.
+const MusicTitleMax = 120
 
 // Reaction is one emoji on a story and how many people left it.
 type Reaction struct {
@@ -126,6 +146,7 @@ type CreateRequest struct {
 	// comments off for every story it publishes.
 	AllowComments         *bool `json:"allow_comments"`
 	AllowAnonymousReplies *bool `json:"allow_anonymous_replies"`
+	CommentsPrivate       *bool `json:"comments_private"`
 	DurationSec           int   `json:"duration_sec"`
 	// MomentVisibility keeps the story on the author's profile after it
 	// expires. Empty means it is not kept, which is what a client that
@@ -136,9 +157,18 @@ type CreateRequest struct {
 	// OnlyShareWith limits the story to these people. Required with
 	// visibility "custom", refused with any other.
 	OnlyShareWith []uuid.UUID `json:"only_share_with"`
+	// CollabID adds the story to a collaborative story the author is in. The
+	// collab decides who watches and until when, so visibility and TTL are
+	// ignored, and visibility lists, anonymity or a moment are refused.
+	CollabID *uuid.UUID `json:"collab_id"`
 	// HideFrom keeps the story from these people whatever its visibility,
 	// and keeps it off their view of the author's moments.
 	HideFrom []uuid.UUID `json:"hide_from"`
+	// MusicURL is one of the author's own audio uploads, played under the
+	// story from MusicStartMs. Empty for a story without music.
+	MusicURL     string `json:"music_url"`
+	MusicTitle   string `json:"music_title"`
+	MusicStartMs int    `json:"music_start_ms"`
 }
 
 // ReactRequest sets the whole set of reactions the caller leaves on a story,
@@ -197,4 +227,11 @@ const (
 // takes it off the profile when Visibility is empty.
 type MomentRequest struct {
 	Visibility MomentVisibility `json:"visibility"`
+}
+
+// CommentSettingsRequest changes a published story's comment policy. A field
+// left out is left alone.
+type CommentSettingsRequest struct {
+	AllowComments   *bool `json:"allow_comments"`
+	CommentsPrivate *bool `json:"comments_private"`
 }

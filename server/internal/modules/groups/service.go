@@ -29,6 +29,7 @@ var (
 type Service struct {
 	repo        *Repository
 	broadcaster Broadcaster
+	keyRequests keyRequestLimiter
 }
 
 type Broadcaster interface {
@@ -104,12 +105,15 @@ func (s *Service) toGroup(row groupRow, members []Member) Group {
 			Audio:        PermissionLevel(row.AudioPermission),
 			Media:        PermissionLevel(row.MediaPermission),
 			Posting:      PermissionLevel(row.PostingPermission),
+			EditInfo:     PermissionLevel(row.InfoPermission),
 			PostingUntil: row.PostingUntil,
 		},
 	}
 }
 
-func (s *Service) load(ctx context.Context, id uuid.UUID) (Group, error) {
+// load is the group as `viewer` may see it: member photos follow the shared
+// photo rule (#626).
+func (s *Service) load(ctx context.Context, id, viewer uuid.UUID) (Group, error) {
 	row, err := s.repo.Get(ctx, id)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -117,7 +121,7 @@ func (s *Service) load(ctx context.Context, id uuid.UUID) (Group, error) {
 		}
 		return Group{}, err
 	}
-	members, err := s.repo.ListMembers(ctx, id)
+	members, err := s.repo.ListMembersFor(ctx, id, viewer)
 	if err != nil {
 		return Group{}, err
 	}
@@ -158,7 +162,7 @@ func (s *Service) Create(ctx context.Context, creator uuid.UUID, req CreateGroup
 	if err != nil {
 		return Group{}, err
 	}
-	return s.load(ctx, id)
+	return s.load(ctx, id, creator)
 }
 
 func (s *Service) Get(ctx context.Context, groupID, userID uuid.UUID) (Group, error) {
@@ -169,7 +173,7 @@ func (s *Service) Get(ctx context.Context, groupID, userID uuid.UUID) (Group, er
 		}
 		return Group{}, err
 	}
-	return s.load(ctx, groupID)
+	return s.load(ctx, groupID, userID)
 }
 
 func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Group, error) {
@@ -179,7 +183,7 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Group, error) {
 	}
 	out := make([]Group, 0, len(rows))
 	for _, row := range rows {
-		members, err := s.repo.ListMembers(ctx, row.ID)
+		members, err := s.repo.ListMembersFor(ctx, row.ID, userID)
 		if err != nil {
 			return nil, err
 		}
@@ -188,8 +192,12 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]Group, error) {
 	return out, nil
 }
 
+// Patch changes a group. Its name, photo and description follow the group's
+// edit_info permission (admins unless opened up, #587); history and the
+// permissions themselves are always the admins'. The repository decides
+// under the group lock, so a role change cannot slip between check and write.
 func (s *Service) Patch(ctx context.Context, groupID, userID uuid.UUID, req PatchGroupRequest) (Group, error) {
-	if err := s.requireAdmin(ctx, groupID, userID); err != nil {
+	if err := s.requireMember(ctx, groupID, userID); err != nil {
 		return Group{}, err
 	}
 	var title, desc, avatar *string
@@ -221,15 +229,39 @@ func (s *Service) Patch(ctx context.Context, groupID, userID uuid.UUID, req Patc
 	if req.Permissions != nil && !validPermissions(*req.Permissions) {
 		return Group{}, ErrInvalidPermission
 	}
-	if err := s.repo.Patch(ctx, groupID, userID, title, desc, avatar, req.HistoryEnabled, req.HistoryMode, req.HistoryLimit, req.Permissions); err != nil {
+	changed, err := s.repo.Patch(ctx, groupID, userID, title, desc, avatar, req.HistoryEnabled, req.HistoryMode, req.HistoryLimit, req.Permissions)
+	if err != nil {
 		return Group{}, err
 	}
-	return s.load(ctx, groupID)
+	if len(changed) > 0 {
+		s.announceGroupUpdated(ctx, groupID)
+	}
+	return s.load(ctx, groupID, userID)
 }
 
 func validPermissions(p GroupPermissions) bool {
 	return validPermission(p.Text) && validPermission(p.Stickers) && validPermission(p.Audio) &&
-		validPermission(p.Media) && validPermission(p.Posting)
+		validPermission(p.Media) && validPermission(p.Posting) &&
+		(p.EditInfo == "" || validPermission(p.EditInfo))
+}
+
+// announceGroupUpdated tells every member the group's name, photo,
+// description or rules changed, so their screens update without a reload.
+func (s *Service) announceGroupUpdated(ctx context.Context, groupID uuid.UUID) {
+	if s.broadcaster == nil {
+		return
+	}
+	members, err := s.repo.ListMembers(ctx, groupID)
+	if err != nil {
+		return
+	}
+	ids := make([]uuid.UUID, 0, len(members))
+	for _, m := range members {
+		ids = append(ids, m.UserID)
+	}
+	s.broadcaster.PublishJSON(ids, "group.updated", groupID.String(), map[string]string{
+		"group_id": groupID.String(),
+	})
 }
 
 func validPermission(p PermissionLevel) bool {
@@ -310,9 +342,9 @@ func (s *Service) AddMembers(ctx context.Context, groupID, actor uuid.UUID, user
 	// thread and still retired everyone's sender key. A group notice should
 	// describe something that occurred.
 	if len(addedIDs) == 0 {
-		return s.load(ctx, groupID)
+		return s.load(ctx, groupID, actor)
 	}
-	group, err := s.load(ctx, groupID)
+	group, err := s.load(ctx, groupID, actor)
 	if err == nil {
 		s.announceMemberChange(ctx, groupID)
 	}
@@ -353,7 +385,7 @@ func (s *Service) RemoveMember(ctx context.Context, groupID, actor, target uuid.
 	if actor == target {
 		return Group{ID: groupID}, nil
 	}
-	return s.load(ctx, groupID)
+	return s.load(ctx, groupID, actor)
 }
 
 func (s *Service) SetRole(ctx context.Context, groupID, actor, target uuid.UUID, role MemberRole) (Group, error) {
@@ -375,7 +407,7 @@ func (s *Service) SetRole(ctx context.Context, groupID, actor, target uuid.UUID,
 	}(); err != nil {
 		return Group{}, err
 	}
-	return s.load(ctx, groupID)
+	return s.load(ctx, groupID, actor)
 }
 
 func (s *Service) BulkMemberChanges(ctx context.Context, groupID, actor uuid.UUID, req BulkMemberRequest) (Group, error) {
@@ -400,7 +432,7 @@ func (s *Service) BulkMemberChanges(ctx context.Context, groupID, actor uuid.UUI
 		}
 		return Group{}, err
 	}
-	group, err := s.load(ctx, groupID)
+	group, err := s.load(ctx, groupID, actor)
 	if err == nil && req.Action == "remove" {
 		s.announceMemberChange(ctx, groupID, req.UserIDs...)
 	}

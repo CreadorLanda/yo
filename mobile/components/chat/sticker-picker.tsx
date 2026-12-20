@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -15,6 +15,7 @@ import { Text } from '@/components/ui/text';
 import { CustomEmojiPickerItem } from '@/components/chat/custom-emoji-picker-item';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
+import { StickerSoundSheet } from '@/components/chat/sticker-sound-sheet';
 import type { StickerDTO } from '@/data/api/stickers';
 import { buildStickerPickerSections } from '@/data/sticker-picker-sections';
 import { bootstrapStickers, useRecentStickers, useStickerPacks } from '@/data/sticker-store';
@@ -50,6 +51,8 @@ export function StickerPicker({
   const recents = useRecentStickers();
   const [activeTab, setActiveTab] = useState<string>(RECENTS_TAB);
   const pagerRef = useRef<FlatList>(null);
+  // The sticker whose sound is being added, listened to or removed (#462).
+  const [soundFor, setSoundFor] = useState<StickerDTO | null>(null);
 
   useEffect(() => {
     if (visible) void bootstrapStickers();
@@ -118,7 +121,7 @@ export function StickerPicker({
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
                   renderItem={({ item }) => (
-                    <StickerCell sticker={item} size={size} onPick={onPick} />
+                    <StickerCell sticker={item} size={size} onPick={onPick} onSound={setSoundFor} />
                   )}
                 />
               )}
@@ -200,6 +203,7 @@ export function StickerPicker({
           <Ionicons name="add" size={22} color={colors.textSecondary} />
         </Pressable>
       </View>
+      <StickerSoundSheet sticker={soundFor} onClose={() => setSoundFor(null)} />
     </Animated.View>
   );
 }
@@ -209,10 +213,12 @@ function StickerCell({
   sticker,
   size,
   onPick,
+  onSound,
 }: {
   sticker: StickerDTO;
   size: number;
   onPick: (s: StickerDTO) => void;
+  onSound: (s: StickerDTO) => void;
 }) {
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
@@ -229,6 +235,10 @@ function StickerCell({
       onPress={() => {
         Haptics.selectionAsync().catch(() => {});
         onPick(sticker);
+      }}
+      onLongPress={() => {
+        Haptics.selectionAsync().catch(() => {});
+        onSound(sticker);
       }}
       style={[{ width: size, height: size, padding: Spacing.xs }, style]}
       accessibilityRole="button"

@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
 import { useEffect } from 'react';
@@ -8,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { declineCall } from '@/data/api/calls';
-import { dismissIncoming, useIncomingCall } from '@/data/incoming-call';
+import { cancelRing, dismissIncoming, useIncomingCall } from '@/data/incoming-call';
 import { t } from '@/i18n';
 
 /**
@@ -41,6 +41,7 @@ export function IncomingCallHost() {
   const answer = () => {
     const { chatId, mode } = call;
     dismissIncoming();
+    cancelRing(chatId);
     router.push(`/call/${chatId}?mode=${mode}&incoming=1`);
   };
 
@@ -57,6 +58,7 @@ export function IncomingCallHost() {
    */
   const decline = () => {
     const { chatId } = call;
+    cancelRing(chatId);
     void declineCall(chatId).catch(() => {});
     dismissIncoming();
   };

@@ -34,6 +34,8 @@ export interface ChannelDTO {
   verified: boolean;
   members: number;
   following: boolean;
+  /** Whether its posts and lives notify you; absent when you do not follow it (#547). */
+  notifications?: boolean;
   role: ChannelRole | 'none';
   created_at: string;
   posts?: ChannelPostDTO[];
@@ -47,6 +49,8 @@ export interface ChannelPostDTO {
   post_type: string;
   media_url?: string;
   views: number;
+  /** Comments plus replies (#553). */
+  comment_count?: number;
   created_at: string;
   my_emoji?: string;
   my_emojis?: string[];
@@ -65,6 +69,8 @@ export interface ChannelCommentDTO {
   text: string;
   anonymous: boolean;
   created_at: string;
+  /** Set once the author edited it (#555). */
+  edited_at?: string;
   my_emojis?: string[];
   reactions?: { emoji: string; count: number }[];
 }
@@ -102,12 +108,21 @@ export function patchChannel(id: string, patch: Record<string, unknown>) {
   return api.patch<ChannelDTO>(`/api/channels/${id}`, patch);
 }
 
+/** The channel without its posts, for the preview a shared link opens (#349). */
+export function previewChannel(id: string) {
+  return api.get<ChannelDTO>(`/api/channels/${encodeURIComponent(id)}/preview`);
+}
+
 export function followChannel(id: string) {
   return api.post<ChannelDTO>(`/api/channels/${id}/follow`);
 }
 
 export function unfollowChannel(id: string) {
   return api.del<ChannelDTO>(`/api/channels/${id}/follow`);
+}
+
+export function setChannelNotifications(id: string, enabled: boolean) {
+  return api.put<ChannelDTO>(`/api/channels/${id}/notifications`, { enabled });
 }
 
 export function createChannelPost(
@@ -141,6 +156,25 @@ export function addPostComment(postId: string, text: string, anonymous?: boolean
   });
 }
 
+/** The posts that scrolled into view; each person counts once (#553). */
+export function markPostsViewed(channelId: string, postIds: readonly string[]) {
+  return api.post<void>(`/api/channels/${channelId}/views`, { post_ids: postIds });
+}
+
+/** Realtime `channel.post.views`. */
+export type PostViewsDTO = { post_id: string; views: number }[];
+
+/** Response to an edit, and the realtime `channel.comment.edited` (#555). */
+export type CommentEditDTO = { id: string; post_id: string; text: string; edited_at: string };
+
+/** Change your own comment's text. */
+export function editPostComment(commentId: string, text: string) {
+  return api.patch<CommentEditDTO>(`/api/channel-comments/${commentId}`, { text });
+}
+
+/** Realtime `channel.comment.new`. */
+export type CommentEventDTO = { comment: ChannelCommentDTO; comment_count: number };
+
 export function setCommentReactions(commentId: string, emojis: readonly string[]) {
   return api.post<void>(`/api/channel-comments/${commentId}/react`, { reactions: emojis });
 }
@@ -167,6 +201,7 @@ export function mapPostDTO(p: ChannelPostDTO): ChannelPost {
     timestamp: relative(p.created_at),
     createdAt: p.created_at,
     views: p.views,
+    commentCount: p.comment_count,
     reactions,
     myReaction: (p.my_emojis ?? (p.my_emoji ? [p.my_emoji] : []))[0] || null,
     myReactions: p.my_emojis ?? (p.my_emoji ? [p.my_emoji] : []),

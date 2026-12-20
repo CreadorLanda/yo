@@ -1,17 +1,19 @@
 {
   "name": "mobile",
-  "main": "expo-router/entry",
-  "version": "1.0.0",
+  "main": "index.js",
+  "version": "1.1.0",
   "scripts": {
     "start": "expo start",
     "dev": "./scripts/dev.sh",
     "reset-project": "node ./scripts/reset-project.js",
-    "android": "expo start --android",
+    "android": "expo run:android",
     "ios": "expo start --ios --dev-client",
     "web": "node scripts/copy-livekit-worker.js && expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "eas-build-pre-install": "node scripts/exclude-dev-client.js"
   },
   "dependencies": {
+    "@bacons/apple-targets": "^5.0.0",
     "@dicebear/core": "^9",
     "@dicebear/lorelei": "^9",
     "@expo-google-fonts/inter": "^0.4.2",
@@ -51,6 +53,7 @@
     "expo-local-authentication": "~17.0.9",
     "expo-localization": "~17.0.9",
     "expo-location": "~19.0.8",
+    "expo-network": "~8.0.8",
     "expo-notifications": "^0.32.17",
     "expo-router": "~6.0.24",
     "expo-screen-capture": "~8.0.10",
@@ -72,9 +75,11 @@
     "react-native": "0.81.5",
     "react-native-gesture-handler": "~2.28.0",
     "react-native-keyboard-controller": "1.18.5",
+    "react-native-media-toolkit": "^2.4.4",
     "react-native-nitro-image": "^0.15.2",
     "react-native-nitro-modules": "^0.37.1",
     "react-native-pager-view": "6.9.1",
+    "react-native-qrcode-svg": "^6.3.59",
     "react-native-reanimated": "~4.1.1",
     "react-native-safe-area-context": "~5.6.0",
     "react-native-screens": "~4.16.0",
@@ -82,6 +87,7 @@
     "react-native-view-shot": "4.0.3",
     "react-native-vision-camera": "^5.2.3",
     "react-native-vision-camera-worklets": "^5.2.3",
+    "react-native-volume-manager": "^2.2.0",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "^0.7.4",
     "tweetnacl": "^1.0.3"
@@ -103,12 +109,22 @@
     "doctor": {
       "reactNativeDirectoryCheck": {
         "exclude": [
-          "react-native-nitro-image"
+          "react-native-nitro-image",
+          "react-native-media-toolkit"
+        ]
+      }
+    },
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-video",
+          "expo-notifications"
         ]
       }
     }
   },
   "patchedDependencies": {
-    "expo-video@3.0.16": "patches/expo-video@3.0.16.patch"
+    "expo-video@3.0.16": "patches/expo-video@3.0.16.patch",
+    "@livekit/react-native-webrtc@144.1.2": "patches/@livekit%2Freact-native-webrtc@144.1.2.patch"
   }
 }

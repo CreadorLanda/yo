@@ -4,8 +4,11 @@ on:
   pull_request:
     paths:
       - 'official-bots/**'
-      - 'sdk/typescript/**'
       - '.github/workflows/official-bots.yml'
+
+# Least privilege: these jobs only read the repository.
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -15,8 +18,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-      - run: bun install --frozen-lockfile
-        working-directory: sdk/typescript
       - run: bun install --frozen-lockfile
         working-directory: official-bots
       - run: bun run typecheck

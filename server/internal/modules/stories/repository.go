@@ -39,10 +39,15 @@ type row struct {
 	IsViewed              bool
 	AllowComments         bool
 	AllowAnonymousReplies bool
+	CommentsPrivate       bool
 	MomentVisibility      string
 	CloseColor            string
 	CloseName             string
 	CloseEmoji            string
+	CollabID              *uuid.UUID
+	MusicURL              *string
+	MusicTitle            *string
+	MusicStartMs          int
 }
 
 func (r *Repository) Insert(
@@ -58,6 +63,8 @@ func (r *Repository) Insert(
 	allowAnonReplies bool,
 	moment MomentVisibility,
 	audience Audience,
+	music *Music,
+	collab *collabRef,
 ) (uuid.UUID, error) {
 	var media *string
 	if mediaURL != "" {
@@ -74,16 +81,43 @@ func (r *Repository) Insert(
 	}
 	defer tx.Rollback(ctx)
 
+	var collabID, collabOwner *uuid.UUID
+	if collab != nil {
+		collabID, collabOwner = &collab.ID, &collab.Owner
+	}
+	// The track must be the author's own audio upload: everyone who may see
+	// the story may read the file, so naming someone else's would hand it out.
+	var musicURL, musicTitle *string
+	musicStart := 0
+	if music != nil {
+		var ok bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM media_objects m
+				WHERE m.owner_id = $2 AND m.kind = 'audio' AND m.purged_at IS NULL
+				  AND `+mediaMatches("$1::text")+`
+			)`, music.URL, author).Scan(&ok); err != nil {
+			return uuid.Nil, fmt.Errorf("insert story music: %w", err)
+		}
+		if !ok {
+			return uuid.Nil, ErrInvalidMusic
+		}
+		musicURL, musicTitle, musicStart = &music.URL, &music.Title, music.StartMs
+	}
+
 	var id uuid.UUID
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO stories (
 			author_id, kind, caption, media_url, accent, visibility,
 			is_anonymous, duration_sec, expires_at,
-			allow_comments, allow_anonymous_replies, moment_visibility
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+			allow_comments, allow_anonymous_replies, moment_visibility,
+			music_url, music_title, music_start_ms,
+			collab_id, audience_owner_id
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
 		RETURNING id
 	`, author, string(kind), caption, media, accent, string(vis), anon, durationSec, expires,
-		allowComments, allowAnonReplies, momentVis).Scan(&id); err != nil {
+		allowComments, allowAnonReplies, momentVis, musicURL, musicTitle, musicStart,
+		collabID, collabOwner).Scan(&id); err != nil {
 		return uuid.Nil, fmt.Errorf("insert story: %w", err)
 	}
 	// In the same transaction as the story: committed apart, there would be a
@@ -105,6 +139,11 @@ func (r *Repository) Insert(
 			return uuid.Nil, fmt.Errorf("insert story audience: %w", err)
 		}
 	}
+	if momentVis != nil && musicURL != nil {
+		if err := pinMomentMedia(ctx, tx, *musicURL, author); err != nil {
+			return uuid.Nil, err
+		}
+	}
 	if momentVis != nil && media != nil {
 		if err := pinMomentMedia(ctx, tx, *media, author); err != nil {
 			return uuid.Nil, err
@@ -116,6 +155,19 @@ func (r *Repository) Insert(
 	return id, nil
 }
 
+// audienceOwner is whose audience a story follows: the owner of the
+// collaborative story it belongs to, otherwise its own author.
+const audienceOwner = `COALESCE(s.audience_owner_id, s.author_id)`
+
+// collabMember is true when viewer may add to the collaborative story s
+// belongs to, and so may always watch all of it: they accepted, and no block
+// stands between them and its owner. Someone still deciding on an invite, or
+// whom the owner blocked after they joined, watches only what the owner's
+// audience rules give them.
+func collabMember(viewer string) string {
+	return `(s.collab_id IS NOT NULL AND ` + activeCollabMember("s.collab_id", "s.audience_owner_id", viewer) + `)`
+}
+
 // storyAudience is who may watch a live story; viewer is the placeholder
 // holding the reader's id. Contacts require an active, unblocked direct chat.
 // Close-friends stories reach the author's close_friends list as it stands
@@ -124,6 +176,10 @@ func storyAudience(viewer string) string {
 	return `(
 		s.author_id = ` + viewer + `
 		OR (
+		  ` + notBlockedContributor(viewer) + `
+		  AND (
+		  ` + collabMember(viewer) + `
+		  OR (
 		  ` + notHidden(viewer) + `
 		  AND (
 		s.visibility = 'public'
@@ -135,20 +191,20 @@ func storyAudience(viewer string) string {
 		  )
 		  AND NOT EXISTS (
 		    SELECT 1 FROM blocks b
-		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
-		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = ` + audienceOwner + `)
+		       OR (b.blocker_id = ` + audienceOwner + ` AND b.blocked_id = ` + viewer + `)
 		  )
 		)
 		OR (
 		  s.visibility = 'close'
 		  AND EXISTS (
 		    SELECT 1 FROM close_friends cf
-		    WHERE cf.owner_id = s.author_id AND cf.friend_id = ` + viewer + `
+		    WHERE cf.owner_id = ` + audienceOwner + ` AND cf.friend_id = ` + viewer + `
 		  )
 		  AND NOT EXISTS (
 		    SELECT 1 FROM blocks b
-		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
-		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = ` + audienceOwner + `)
+		       OR (b.blocker_id = ` + audienceOwner + ` AND b.blocked_id = ` + viewer + `)
 		  )
 		)
 		OR (
@@ -160,17 +216,31 @@ func storyAudience(viewer string) string {
 		    JOIN chats c ON c.id = mine.chat_id AND c.type = 'direct'
 		    WHERE c.status = 'active'
 		      AND mine.user_id = ` + viewer + `
-		      AND theirs.user_id = s.author_id
+		      AND theirs.user_id = ` + audienceOwner + `
 		      AND NOT EXISTS (
 		        SELECT 1 FROM blocks b
-		        WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
-		           OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		        WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = ` + audienceOwner + `)
+		           OR (b.blocker_id = ` + audienceOwner + ` AND b.blocked_id = ` + viewer + `)
 		      )
 		  )
 		)
 		  )
+		  )
+		  )
 		)
 	)`
+}
+
+// notBlockedContributor keeps someone from watching, inside a collaborative
+// story, what a person they blocked (or who blocked them) added to it. It
+// holds for the story's members too. Stories that are not collaborative are
+// unaffected: they follow their own audience rules.
+func notBlockedContributor(viewer string) string {
+	return `(s.collab_id IS NULL OR NOT EXISTS (
+		    SELECT 1 FROM blocks b
+		    WHERE (b.blocker_id = ` + viewer + ` AND b.blocked_id = s.author_id)
+		       OR (b.blocker_id = s.author_id AND b.blocked_id = ` + viewer + `)
+		  ))`
 }
 
 // notHidden is false when the author put viewer on the story's "hide from"
@@ -222,19 +292,21 @@ func momentAudience(viewer string) string {
 func storyColumns(viewer string) string {
 	return `s.id, s.author_id, s.kind, s.caption, s.media_url, s.accent, s.visibility,
 		       s.is_anonymous, s.duration_sec, s.expires_at, s.created_at,
-		       s.allow_comments, s.allow_anonymous_replies,
+		       s.allow_comments, s.allow_anonymous_replies, s.comments_private,
 		       COALESCE(u.display_name,''), COALESCE(u.username,''), COALESCE(u.avatar_uri,''),
 		       (SELECT COUNT(*) FROM story_views v WHERE v.story_id = s.id),
 		       EXISTS(SELECT 1 FROM story_views v WHERE v.story_id = s.id AND v.viewer_id = ` + viewer + `),
 		       COALESCE(s.moment_visibility,''),
-		       ` + closeLook("color") + `, ` + closeLook("name") + `, ` + closeLook("emoji")
+		       ` + closeLook("color") + `, ` + closeLook("name") + `, ` + closeLook("emoji") + `,
+		       s.music_url, s.music_title, s.music_start_ms,
+		       s.collab_id`
 }
 
 // closeLook is one field of the author's close-friends list look, on a
 // close-friends story only.
 func closeLook(field string) string {
 	return `CASE WHEN s.visibility = 'close' THEN COALESCE(
-		         (SELECT cl.` + field + ` FROM close_friend_lists cl WHERE cl.owner_id = s.author_id), '')
+		         (SELECT cl.` + field + ` FROM close_friend_lists cl WHERE cl.owner_id = ` + audienceOwner + `), '')
 		       ELSE '' END`
 }
 
@@ -243,10 +315,12 @@ func scanStory(sc pgx.Row) (row, error) {
 	err := sc.Scan(
 		&x.ID, &x.AuthorID, &x.Kind, &x.Caption, &x.MediaURL, &x.Accent, &x.Visibility,
 		&x.IsAnonymous, &x.DurationSec, &x.ExpiresAt, &x.CreatedAt,
-		&x.AllowComments, &x.AllowAnonymousReplies,
+		&x.AllowComments, &x.AllowAnonymousReplies, &x.CommentsPrivate,
 		&x.AuthorName, &x.AuthorUser, &x.AuthorAvatar, &x.Viewers, &x.IsViewed,
 		&x.MomentVisibility,
 		&x.CloseColor, &x.CloseName, &x.CloseEmoji,
+		&x.MusicURL, &x.MusicTitle, &x.MusicStartMs,
+		&x.CollabID,
 	)
 	return x, err
 }
@@ -288,7 +362,8 @@ func releaseMomentMedia(ctx context.Context, tx pgx.Tx, storyID uuid.UUID, media
 		  AND NOT EXISTS (SELECT 1 FROM post_media pm WHERE pm.media_id = m.id)
 		  AND NOT EXISTS (
 		      SELECT 1 FROM stories o
-		      WHERE o.id <> $4 AND o.moment_visibility IS NOT NULL AND o.media_url = $1::text
+		      WHERE o.id <> $4 AND o.moment_visibility IS NOT NULL
+		        AND (o.media_url = $1::text OR o.music_url = $1::text)
 		  )
 	`, mediaURL, author, until, storyID); err != nil {
 		return fmt.Errorf("release moment media: %w", err)
@@ -352,21 +427,24 @@ func (r *Repository) SetMoment(ctx context.Context, id, author uuid.UUID, vis Mo
 	}
 	defer tx.Rollback(ctx)
 
-	var media *string
+	var media, music *string
 	var expires time.Time
 	err = tx.QueryRow(ctx, `
 		UPDATE stories SET moment_visibility = NULLIF($3, '')
 		WHERE id = $1 AND author_id = $2 AND NOT is_anonymous
-		RETURNING media_url, expires_at
-	`, id, author, string(vis)).Scan(&media, &expires)
+		RETURNING media_url, music_url, expires_at
+	`, id, author, string(vis)).Scan(&media, &music, &expires)
 	if err != nil {
 		return err
 	}
-	if media != nil {
+	for _, url := range []*string{media, music} {
+		if url == nil {
+			continue
+		}
 		if vis != "" {
-			err = pinMomentMedia(ctx, tx, *media, author)
+			err = pinMomentMedia(ctx, tx, *url, author)
 		} else {
-			err = releaseMomentMedia(ctx, tx, id, *media, author, expires)
+			err = releaseMomentMedia(ctx, tx, id, *url, author, expires)
 		}
 		if err != nil {
 			return err
@@ -421,17 +499,20 @@ func (r *Repository) Delete(ctx context.Context, id, author uuid.UUID) error {
 	}
 	defer tx.Rollback(ctx)
 
-	var media, moment *string
+	var media, music, moment *string
 	err = tx.QueryRow(ctx, `
 		DELETE FROM stories WHERE id = $1 AND author_id = $2
-		RETURNING media_url, moment_visibility
-	`, id, author).Scan(&media, &moment)
+		RETURNING media_url, music_url, moment_visibility
+	`, id, author).Scan(&media, &music, &moment)
 	if err != nil {
 		return err
 	}
 	// A moment's media was pinned; a deleted one has nothing left to show.
-	if moment != nil && media != nil {
-		if err := releaseMomentMedia(ctx, tx, id, *media, author, time.Time{}); err != nil {
+	for _, url := range []*string{media, music} {
+		if moment == nil || url == nil {
+			continue
+		}
+		if err := releaseMomentMedia(ctx, tx, id, *url, author, time.Time{}); err != nil {
 			return err
 		}
 	}
@@ -740,4 +821,18 @@ func (r *Repository) Answers(ctx context.Context, storyID uuid.UUID) ([]Answer, 
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// SetCommentSettings changes a story's comment policy. Only its author may, and
+// an absent field is left as it is. The same "not found" answers for someone
+// else's story as for none, so it confirms nothing.
+func (r *Repository) SetCommentSettings(ctx context.Context, id, author uuid.UUID, allow, private *bool) error {
+	var got uuid.UUID
+	return r.db.QueryRow(ctx, `
+		UPDATE stories SET
+		    allow_comments   = COALESCE($3, allow_comments),
+		    comments_private = COALESCE($4, comments_private)
+		WHERE id = $1 AND author_id = $2
+		RETURNING id
+	`, id, author, allow, private).Scan(&got)
 }

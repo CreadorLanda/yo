@@ -9,15 +9,18 @@ import (
 )
 
 type fakeRoom struct {
-	publish map[uuid.UUID]bool
-	removed []uuid.UUID
+	publish   map[uuid.UUID]bool
+	audioOnly map[uuid.UUID]bool
+	removed   []uuid.UUID
 }
 
-func (f *fakeRoom) SetPublish(_ context.Context, _, identity string, publish bool) error {
+func (f *fakeRoom) SetPublish(_ context.Context, _, identity string, publish, audioOnly bool) error {
 	if f.publish == nil {
 		f.publish = map[uuid.UUID]bool{}
+		f.audioOnly = map[uuid.UUID]bool{}
 	}
 	f.publish[uuid.MustParse(identity)] = publish
+	f.audioOnly[uuid.MustParse(identity)] = audioOnly
 	return nil
 }
 
@@ -357,6 +360,42 @@ func TestGroupModeratorsModerate(t *testing.T) {
 	}
 }
 
+// #508: the host cannot like their own live; viewers' likes count, host's don't.
+func TestHeartsRejectsHost(t *testing.T) {
+	pool := liveDB(t)
+	ctx := context.Background()
+
+	host, viewer := mkUser(t, pool), mkUser(t, pool)
+	svc := newSvc(pool, fakeAudience{}, &fakeAnnouncer{})
+
+	g, err := svc.Start(ctx, StartInput{Audience: AudiencePublic}, host)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	id := g.Live.ID
+	if _, err := svc.Join(ctx, id, viewer); err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+
+	if err := svc.Hearts(ctx, id, host, 1, nil); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("host liked own live: %v", err)
+	}
+	if err := svc.Hearts(ctx, id, host, 50, nil); !errors.Is(err, ErrForbidden) {
+		t.Fatalf("host liked own live (batch): %v", err)
+	}
+	if err := svc.Hearts(ctx, id, viewer, 1, nil); err != nil {
+		t.Fatalf("viewer heart: %v", err)
+	}
+
+	var hearts int64
+	if err := pool.QueryRow(ctx, `SELECT hearts FROM lives WHERE id=$1`, id).Scan(&hearts); err != nil {
+		t.Fatal(err)
+	}
+	if hearts != 1 {
+		t.Fatalf("hearts = %d, want 1 (host likes rejected, viewer counted)", hearts)
+	}
+}
+
 func TestStatsCountAndAreForModerators(t *testing.T) {
 	pool := liveDB(t)
 	ctx := context.Background()
@@ -372,10 +411,10 @@ func TestStatsCountAndAreForModerators(t *testing.T) {
 	if _, err := svc.Join(ctx, id, viewer); err != nil {
 		t.Fatalf("Join: %v", err)
 	}
-	if err := svc.Hearts(ctx, id, viewer, 7); err != nil {
+	if err := svc.Hearts(ctx, id, viewer, 7, nil); err != nil {
 		t.Fatalf("Hearts: %v", err)
 	}
-	if err := svc.Hearts(ctx, id, viewer, 500); !errors.Is(err, ErrInvalid) {
+	if err := svc.Hearts(ctx, id, viewer, 500, nil); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("an oversized batch of hearts: %v", err)
 	}
 	if _, err := svc.Comment(ctx, id, viewer, "nice"); err != nil {

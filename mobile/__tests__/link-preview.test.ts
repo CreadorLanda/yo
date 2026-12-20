@@ -70,3 +70,24 @@ test('page metadata prefers Open Graph and resolves relative images', () => {
     parsePageMeta('<head><title>t</title><meta property="og:image" content="javascript:x"></head>', 'https://x.test'),
   ).toEqual({ title: 't' });
 });
+
+const STORY = '0b5f3c2e-8a1d-4f6b-9c3e-2d7a1b4c5e6f';
+const MEDIA = '7c1e2d3f-4a5b-4c6d-8e9f-0a1b2c3d4e5f';
+
+test('a story reply round-trips with the text', () => {
+  const body = encodeTextBody('lindo!', null, { id: STORY, kind: 'image', media: MEDIA });
+  expect(decodeTextBody(body)).toEqual({ text: 'lindo!', story: { id: STORY, kind: 'image', media: MEDIA } });
+});
+
+test('a story reply and a link card travel together', () => {
+  const preview = { url: 'https://example.com/a', title: 'A', site: 'example.com' };
+  const body = encodeTextBody('see https://example.com/a', preview, { id: STORY, kind: 'video' });
+  expect(decodeTextBody(body)).toEqual({ text: 'see https://example.com/a', preview, story: { id: STORY, kind: 'video' } });
+});
+
+test('a malformed story reference is dropped, the text kept', () => {
+  expect(encodeTextBody('oi', null, { id: 'nope', kind: 'image' })).toBe('oi');
+  const raw = JSON.stringify({ zl1: { text: 'oi', story: { id: STORY, kind: 'poll', media: '../etc' } } });
+  expect(decodeTextBody(raw)).toEqual({ text: 'oi', story: { id: STORY, kind: 'other' } });
+  expect(decodeTextBody(JSON.stringify({ zl1: { text: 'oi', story: { id: 42 } } }))).toEqual({ text: 'oi' });
+});

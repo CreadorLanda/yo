@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { normalizeUrl, officialHosts, officialLinkUrl, parseOfficialLink } from '@/data/link-policy';
+import { findOfficialLink, normalizeUrl, officialHosts, officialLinkUrl, parseOfficialLink } from '@/data/link-policy';
 
 const hosts = officialHosts({ linkHost: 'zwo.example', apiUrl: 'https://api.zwo.example' });
 
@@ -47,4 +47,16 @@ test('share URLs round-trip through the parser', () => {
   const url = officialLinkUrl({ type: 'invite', id: 'Ab3_x9' }, 'zwo.example');
   expect(url).toBe('https://zwo.example/i/Ab3_x9');
   expect(parseOfficialLink(url, hosts)).toEqual({ type: 'invite', id: 'Ab3_x9' });
+});
+
+test('the first invite link is found in a message, punctuation aside', () => {
+  const share = 'Join "T512 tres" on ZwoSocial: zwosocial://i/tfqOx-uJ9a.';
+  expect(findOfficialLink(share, 'invite', hosts)).toEqual({ type: 'invite', id: 'tfqOx-uJ9a', url: 'zwosocial://i/tfqOx-uJ9a' });
+  expect(findOfficialLink('see https://zwo.example/u/ana then https://zwo.example/i/Ab3_x9!', 'invite', hosts)).toEqual({
+    type: 'invite',
+    id: 'Ab3_x9',
+    url: 'https://zwo.example/i/Ab3_x9',
+  });
+  expect(findOfficialLink('https://evil.example/i/Ab3_x9', 'invite', hosts)).toBeNull();
+  expect(findOfficialLink('no links here', 'invite', hosts)).toBeNull();
 });

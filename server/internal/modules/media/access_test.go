@@ -86,6 +86,29 @@ func TestCanReadUsesCurrentAudience(t *testing.T) {
 	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || allowed {
 		t.Fatalf("group avatar access for non-member = %v, err %v; want denied", allowed, err)
 	}
+	// An invite link holder sees the photo on the invite card (#581), only
+	// while a link is live.
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO group_invites (code, chat_id, created_by, expires_at)
+		VALUES ('old-' || $1::text, $1::uuid, $2, NOW() - interval '1 minute')
+	`, chatID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || allowed {
+		t.Fatalf("group avatar access with only an expired invite = %v, err %v; want denied", allowed, err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO group_invites (code, chat_id, created_by) VALUES ('live-' || $1::text, $1::uuid, $2)`, chatID, owner); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || !allowed {
+		t.Fatalf("group avatar access with a live invite = %v, err %v; want allowed", allowed, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE group_invites SET revoked_at = NOW() WHERE chat_id = $1`, chatID); err != nil {
+		t.Fatal(err)
+	}
+	if allowed, err := repo.CanRead(ctx, groupAvatar, stranger); err != nil || allowed {
+		t.Fatalf("group avatar access after revoking the invite = %v, err %v; want denied", allowed, err)
+	}
 	if _, err := pool.Exec(ctx, `INSERT INTO chat_participants (chat_id, user_id) VALUES ($1, $2)`, chatID, member); err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +212,11 @@ func TestCanReadUsesCurrentAudience(t *testing.T) {
 	if _, err := pool.Exec(ctx, `UPDATE users SET photo_visibility = 'contacts' WHERE id = $1`, owner); err != nil {
 		t.Fatal(err)
 	}
-	if allowed, err := repo.CanRead(ctx, profileMedia, member); err != nil || allowed {
+	// member shares the group with the owner (#626: a group makes a contact), and
+	// the stranger has a direct chat with them by now, so an outsider with no
+	// chat at all is the one to be refused.
+	outsider := seedAccessUser(t, pool)
+	if allowed, err := repo.CanRead(ctx, profileMedia, outsider); err != nil || allowed {
 		t.Fatalf("contacts-only profile photo without shared chat = %v, err %v; want denied", allowed, err)
 	}
 	directID := uuid.New()
@@ -375,5 +402,138 @@ func TestCanReadHonoursStoryAudienceLists(t *testing.T) {
 	}
 	if !can(customMedia, owner) {
 		t.Fatal("the author lost access to their own picture")
+	}
+}
+
+// TestCanReadFollowsCollabAudience keeps the media rule in step with the
+// stories module for a collaborative story: a contributor's picture loads for
+// the owner's audience and the members, not for the contributor's own
+// contacts, and not for someone who blocked the contributor.
+func TestCanReadFollowsCollabAudience(t *testing.T) {
+	url := os.Getenv("TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("TEST_POSTGRES_URL not set — skipping media access integration test")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	repo := NewRepository(pool)
+	owner := seedAccessUser(t, pool)
+	maker := seedAccessUser(t, pool)
+	ownerFan := seedAccessUser(t, pool)
+	makerFriend := seedAccessUser(t, pool)
+
+	contact := func(a, b uuid.UUID) {
+		t.Helper()
+		var chat uuid.UUID
+		if err := pool.QueryRow(ctx, `INSERT INTO chats (type, created_by, status) VALUES ('direct', $1, 'active') RETURNING id`, a).Scan(&chat); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO chat_participants (chat_id, user_id) VALUES ($1, $2), ($1, $3)`, chat, a, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contact(owner, ownerFan)
+	contact(owner, maker)
+	contact(maker, makerFriend)
+
+	var collab uuid.UUID
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO story_collabs (owner_id, visibility, expires_at)
+		VALUES ($1, 'contacts', NOW() + interval '1 hour') RETURNING id
+	`, owner).Scan(&collab); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO story_collab_members (collab_id, user_id) VALUES ($1, $2), ($1, $3)`, collab, owner, maker); err != nil {
+		t.Fatal(err)
+	}
+	media := seedAccessMedia(t, ctx, pool, repo, maker)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO stories (author_id, kind, media_url, visibility, expires_at, collab_id, audience_owner_id)
+		VALUES ($1, 'image', $2, 'contacts', NOW() + interval '1 hour', $3, $4)
+	`, maker, "/api/media/"+media.String()+"/file", collab, owner); err != nil {
+		t.Fatal(err)
+	}
+	can := func(user uuid.UUID) bool {
+		t.Helper()
+		ok, err := repo.CanRead(ctx, media, user)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if !can(ownerFan) || !can(owner) {
+		t.Fatal("the owner's audience cannot load a contribution")
+	}
+	if can(makerFriend) {
+		t.Fatal("the contributor's own contacts loaded a picture in the owner's story")
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)`, ownerFan, maker); err != nil {
+		t.Fatal(err)
+	}
+	if can(ownerFan) {
+		t.Fatal("someone who blocked the contributor loaded their picture")
+	}
+}
+
+// #626: the profile photo file follows the one contact rule the screens use:
+// an active chat (direct or group), no block either way.
+func TestProfilePhotoFileFollowsTheContactRule(t *testing.T) {
+	url := os.Getenv("TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("TEST_POSTGRES_URL not set — skipping media access integration test")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	repo := NewRepository(pool)
+	owner := seedAccessUser(t, pool)
+	viewer := seedAccessUser(t, pool)
+	photo := seedAccessMedia(t, ctx, pool, repo, owner)
+	if _, err := pool.Exec(ctx, `UPDATE users SET avatar_uri = $2, photo_visibility = 'contacts' WHERE id = $1`, owner, "/api/media/"+photo.String()+"/file"); err != nil {
+		t.Fatal(err)
+	}
+	can := func() bool {
+		ok, err := repo.CanRead(ctx, photo, viewer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	chat := func(typ, status string) uuid.UUID {
+		id := uuid.New()
+		if _, err := pool.Exec(ctx, `INSERT INTO chats (id, type, created_by, status) VALUES ($1, $2, $3, $4)`, id, typ, owner, status); err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range []uuid.UUID{owner, viewer} {
+			if _, err := pool.Exec(ctx, `INSERT INTO chat_participants (chat_id, user_id) VALUES ($1, $2)`, id, u); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return id
+	}
+
+	pending := chat("direct", "pending")
+	if can() {
+		t.Fatal("a pending chat must not open the photo")
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM chats WHERE id = $1`, pending); err != nil {
+		t.Fatal(err)
+	}
+	chat("group", "active")
+	if !can() {
+		t.Fatal("a shared active group must open the photo, as the profile screen already showed it")
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)`, viewer, owner); err != nil {
+		t.Fatal(err)
+	}
+	if can() {
+		t.Fatal("a block either way must close the photo")
 	}
 }

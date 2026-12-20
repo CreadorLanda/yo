@@ -44,25 +44,51 @@ func (r *Repository) DisappearSeconds(ctx context.Context, chatID uuid.UUID) (in
 	return n, err
 }
 
-// StartExpiryClock stamps a deadline on messages being read for the first
-// time.
+// Expiry is a deadline just stamped on a message, for the live event.
+type Expiry struct {
+	MessageID int64     `json:"message_id"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// StartExpiryClock stamps a deadline on every timed message, up to and
+// including upTo, that someone other than the reader wrote and that has none
+// yet. Returns what it stamped.
+//
+// Up to, not only the ids named: the app marks a chat read by its last
+// message, and naming ids left every earlier message without a clock.
 //
 // `expires_at IS NULL` is what makes it first-read-only: a later reader must
 // not push the deadline out, or in a group the last person to open the chat
 // would decide how long everyone else keeps it.
 //
-// The sender's own messages are included: a disappearing conversation that
-// survives in full on one side is not a disappearing conversation.
-func (r *Repository) StartExpiryClock(ctx context.Context, ids []int64, seconds int) error {
-	if len(ids) == 0 || seconds <= 0 {
-		return nil
-	}
-	_, err := r.db.Exec(ctx, `
+// The sender's own messages go too, once someone else reads them: a
+// disappearing conversation that survives in full on one side is not a
+// disappearing conversation.
+func (r *Repository) StartExpiryClock(ctx context.Context, chatID, readerID uuid.UUID, upTo int64) ([]Expiry, error) {
+	rows, err := r.db.Query(ctx, `
 		UPDATE messages
-		   SET expires_at = NOW() + ($2 || ' seconds')::interval
-		 WHERE id = ANY($1) AND expires_at IS NULL
-	`, ids, seconds)
-	return err
+		   SET expires_at = NOW() + make_interval(secs => disappear_seconds)
+		 WHERE chat_id = $1
+		   AND id <= $3
+		   AND sender_id <> $2
+		   AND disappear_seconds > 0
+		   AND expires_at IS NULL
+		   AND deleted_at IS NULL
+		RETURNING id, expires_at
+	`, chatID, readerID, upTo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Expiry
+	for rows.Next() {
+		var e Expiry
+		if err := rows.Scan(&e.MessageID, &e.ExpiresAt); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }
 
 // SweepExpired removes messages whose deadline has passed.

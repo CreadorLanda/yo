@@ -15,7 +15,8 @@ import { getResolvedColors, getSchemePreference } from '@/data/theme-store';
  * OAuth inside one, and a WebView would let the app read what people type.
  */
 
-type OfficialLinkHandler = (link: OfficialLink) => void;
+/** Returns false for a link it has no screen for. */
+type OfficialLinkHandler = (link: OfficialLink) => boolean;
 
 let officialHandler: OfficialLinkHandler | null = null;
 
@@ -57,9 +58,10 @@ export type OpenResult = 'official' | 'browser' | 'refused';
  */
 export async function openInApp(raw: string): Promise<OpenResult> {
   const official = parseOfficialLink(raw);
-  if (official && officialHandler) {
-    officialHandler(official);
-    return 'official';
+  if (official) {
+    // Ours never reach a browser (#349): if nothing can show it, it is
+    // refused rather than handed to a page that cannot open it either.
+    return officialHandler?.(official) ? 'official' : 'refused';
   }
   const url = normalizeUrl(raw);
   if (!url) return 'refused';

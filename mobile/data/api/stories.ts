@@ -36,6 +36,8 @@ export interface StoryDTO {
   is_own: boolean;
   allow_comments?: boolean;
   allow_anonymous_replies?: boolean;
+  /** Only the author reads the comments; a commenter sees their own thread. */
+  comments_private?: boolean;
   /** Every emoji on the story with how many people left it, busiest first. */
   reactions?: StoryReactionCount[];
   /** What the reader themselves left, in the order they picked it. */
@@ -44,6 +46,42 @@ export interface StoryDTO {
   poll?: StoryPollDTO;
   /** Every poll on the story, in sticker order; `poll` is the first. */
   polls?: StoryPollDTO[];
+  /** The track played under the story. Absent when there is none. */
+  music?: { url: string; title: string; start_ms: number };
+  /** Set on a story added to a collaborative story, with its roster. */
+  collab_id?: string;
+  collab?: StoryCollabDTO;
+}
+
+/** Someone who may add to a collaborative story. */
+export interface CollabContributorDTO {
+  user_id: string;
+  username: string;
+  display_name?: string;
+  avatar_uri?: string;
+  is_owner: boolean;
+  /** How many live stories they added. */
+  stories: number;
+  /**
+   * Invited and not answered yet. Only the owner and the invited person see
+   * such an entry; nobody else is told about an invite.
+   */
+  pending?: boolean;
+}
+
+/** A collaborative story: one story several contacts add to. */
+export interface StoryCollabDTO {
+  id: string;
+  owner_id: string;
+  title: string;
+  visibility: Exclude<StoryVisibility, 'custom'>;
+  expires_at: string;
+  created_at: string;
+  is_owner: boolean;
+  /** You were invited and have not answered: accept to add to it, or decline. */
+  invited?: boolean;
+  /** In the order they joined, the owner first. */
+  contributors: CollabContributorDTO[];
 }
 
 export interface StoryPollDTO {
@@ -75,11 +113,21 @@ export function createStory(body: {
   ttl_hours?: number;
   allow_comments?: boolean;
   allow_anonymous_replies?: boolean;
+  comments_private?: boolean;
   moment_visibility?: MomentVisibility;
   /** With visibility custom: the only people who get the story. */
   only_share_with?: string[];
   /** Never shown the story, whatever its visibility, nor as a moment. */
   hide_from?: string[];
+  /** One of the author's own audio uploads, played under the story from music_start_ms. */
+  music_url?: string;
+  music_title?: string;
+  music_start_ms?: number;
+  /**
+   * Add it to a collaborative story you are in. The collab decides who sees it
+   * and until when; anonymity, a moment and audience lists are refused.
+   */
+  collab_id?: string;
 }) {
   return api.post<StoryDTO>('/api/stories', body);
 }
@@ -93,6 +141,14 @@ export function listMoments(author: string, before?: string) {
   const q = new URLSearchParams({ author });
   if (before) q.set('before', before);
   return api.get<StoryDTO[]>(`/api/stories/moments?${q.toString()}`);
+}
+
+/** The author blocks or reopens comments on a published story, or makes them private. */
+export function setCommentSettings(
+  id: string,
+  settings: { allow_comments?: boolean; comments_private?: boolean },
+) {
+  return api.patch<StoryDTO>(`/api/stories/${id}/comment-settings`, settings);
 }
 
 /** Keep a story on the profile, change who sees it there, or take it off with `''`. */
@@ -202,6 +258,49 @@ export function storyReactionCatalogue() {
 	return api.get<{ standard: string[]; extended: string[]; all?: string[] }>('/api/stories/reactions');
 }
 
+/** Start a collaborative story. Collaborators are chosen from your contacts, up to nine. */
+export function createCollab(body: {
+  title?: string;
+  visibility?: Exclude<StoryVisibility, 'custom'>;
+  ttl_hours?: number;
+  collaborator_ids: string[];
+}) {
+  return api.post<StoryCollabDTO>('/api/story-collabs', body);
+}
+
+/** The live collaborative stories you may add to, newest first. */
+export function listMyCollabs() {
+  return api.get<StoryCollabDTO[]>('/api/story-collabs');
+}
+
+export function getCollab(id: string) {
+  return api.get<StoryCollabDTO>(`/api/story-collabs/${id}`);
+}
+
+/** Owner only. */
+export function addCollabMembers(id: string, userIds: string[]) {
+  return api.post<StoryCollabDTO>(`/api/story-collabs/${id}/members`, { user_ids: userIds });
+}
+
+/** Say yes to an invite. Declining is removeCollabMember with your own id. */
+export function acceptCollab(id: string) {
+  return api.post<StoryCollabDTO>(`/api/story-collabs/${id}/accept`, {});
+}
+
+/**
+ * The owner removes someone (what they added goes too), or anyone leaves by
+ * passing their own id (what they added stays). Passing your own id while
+ * invited declines the invite.
+ */
+export function removeCollabMember(id: string, userId: string) {
+  return api.del<void>(`/api/story-collabs/${id}/members/${userId}`);
+}
+
+/** Owner only: ends the collaborative story and everything added to it. */
+export function deleteCollab(id: string) {
+  return api.del<void>(`/api/story-collabs/${id}`);
+}
+
 export function deleteStory(id: string) {
   return api.del<void>(`/api/stories/${id}`);
 }
@@ -234,6 +333,7 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     // not read as "everything switched off".
     allowComments: s.allow_comments !== false,
     allowAnonymousReplies: s.allow_anonymous_replies !== false,
+    commentsPrivate: s.comments_private === true,
     viewers: s.viewers,
     // Absent on a server that predates multi-emoji reactions; empty reads
     // the same as "nobody reacted", which is what that server means.
@@ -250,8 +350,13 @@ export function mapStoryDTO(s: StoryDTO): import('@/data/mock').Story {
     closeColor: s.close_color || undefined,
     closeName: s.close_name || undefined,
     closeEmoji: s.close_emoji || undefined,
+    collabId: s.collab_id,
+    collab: s.collab,
     createdAt: s.created_at,
     expiresAt: Number.isFinite(Date.parse(s.expires_at)) ? Date.parse(s.expires_at) : undefined,
+    music: s.music?.url
+      ? { url: s.music.url, title: s.music.title ?? '', startMs: Math.max(0, s.music.start_ms ?? 0) }
+      : undefined,
   };
 }
 

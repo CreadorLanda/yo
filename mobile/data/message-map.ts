@@ -1,3 +1,5 @@
+import { stickerAudioOf } from './sticker-audio';
+import { tickStatus } from '@/data/receipts';
 import { decodeMediaContent, mediaFileURL } from '@/data/api/media';
 import type { MessageDTO, ReactionDTO } from '@/data/api/messages';
 import {
@@ -5,6 +7,7 @@ import {
   decryptFromPeer,
   isEnvelope,
   isGroupEnvelope,
+  requestMissingGroupKey,
   syncGroupKeys,
 } from '@/data/crypto';
 import type { MediaAttachment, Message, MessageAttachment } from '@/data/mock';
@@ -44,7 +47,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
     ...(m.sender_is_bot ? { senderIsBot: true } : {}),
     edited: !!m.edited_at,
     deletedAt: m.deleted_at,
-    status: m.read_by && m.read_by > 0 ? 'read' : m.delivered_to && m.delivered_to > 0 ? 'delivered' : 'sent',
+    status: tickStatus(m.delivered_to, m.read_by, m.recipients),
     isUnread: m.is_unread,
     isStarred: m.is_starred,
     expiresAt: m.expires_at,
@@ -196,6 +199,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
         attachment: {
           kind: 'sticker',
           uri: mediaFileURL(decoded.url),
+          ...stickerSound(m.content),
           width: STICKER_BUBBLE_SIZE,
           height: STICKER_BUBBLE_SIZE,
         },
@@ -262,8 +266,8 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
       const { text, interactive } = decodeBotBody(m.content);
       return interactive ? { ...base, text, interactive } : { ...base, text };
     }
-    const { text, preview } = decodeTextBody(m.content);
-    return preview ? { ...base, text, linkPreview: preview } : { ...base, text };
+    const { text, preview, story } = decodeTextBody(m.content);
+    return { ...base, text, ...(preview ? { linkPreview: preview } : {}), ...(story ? { storyReply: story } : {}) };
   }
   return base;
 }
@@ -289,7 +293,12 @@ export async function decryptMessageContent(
     } catch {
       return '[encrypted]';
     }
-    return (await decryptFromGroup(chatId, m.content)) ?? '[encrypted]';
+    const second = await decryptFromGroup(chatId, m.content);
+    if (second != null) return second;
+    // Still sealed after syncing: the sender may not have been able to reach
+    // us when the key went out. Ask them for it (#584).
+    requestMissingGroupKey(chatId, m.content);
+    return '[encrypted]';
   }
 
   if (!isEnvelope(m.content)) return m.content;
@@ -304,6 +313,12 @@ export async function decryptMessageContent(
   } catch {
     return '[encrypted]';
   }
+}
+
+/** The sound a sticker message carries, as an attachment field, or nothing. */
+function stickerSound(content: string): { audioUri?: string } {
+  const audio = stickerAudioOf(content);
+  return audio ? { audioUri: mediaFileURL(audio) } : {};
 }
 
 export function formatMsgTime(iso: string): string {

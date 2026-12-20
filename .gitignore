@@ -1,5 +1,5 @@
 # Dependencies
-node_modules/
+node_modules
 
 # Build output
 dist/
@@ -76,3 +76,16 @@ server/coverage.txt
 # OS files
 .DS_Store
 Thumbs.db
+
+# Secrets and reference material that must never be committed by accident.
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.jks
+*.keystore
+*service-account*.json
+*credentials*.json
+# Scratch folder of reference images and exports (WhatsApp screenshots, zips).
+/refs/

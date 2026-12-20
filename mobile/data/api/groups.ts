@@ -10,6 +10,8 @@ export interface GroupPermissionsDTO {
   audio: PermissionLevel;
   media: PermissionLevel;
   posting: PermissionLevel;
+  /** Who may change the name, photo and description (#587). */
+  edit_info?: PermissionLevel;
   posting_until?: string;
 }
 
@@ -172,6 +174,56 @@ export function publishSenderKeys(
   return api.post<void>(`/api/groups/${id}/sender-keys`, { epoch, entries });
 }
 
+/**
+ * Ask other members to seal their key to us again (#584). A nudge: the server
+ * tells each sender who is asking, and their app answers when it can.
+ */
+export function requestSenderKeys(id: string, senderIds: string[]) {
+  return api.post<{ requested: number }>(`/api/groups/${id}/sender-keys/request`, { sender_ids: senderIds });
+}
+
 export function fetchSenderKeys(id: string) {
   return api.get<{ epoch: number; keys: SenderKeyEntry[] }>(`/api/groups/${id}/sender-keys`);
+}
+
+// ── Invite links (#565) ──────────────────────────────────────────────────────
+
+export type GroupInviteDTO = {
+  code: string;
+  group_id: string;
+  created_by: string;
+  created_at: string;
+  /** null: never expires. */
+  expires_at: string | null;
+  uses: number;
+};
+
+export type GroupInvitePreviewDTO = {
+  group_id: string;
+  title: string;
+  avatar_url: string;
+  description: string;
+  member_count: number;
+  is_member: boolean;
+  expires_at: string | null;
+};
+
+export function createGroupInvite(id: string, expiresInSeconds: number) {
+  return api.post<GroupInviteDTO>(`/api/groups/${id}/invites`, { expires_in_seconds: expiresInSeconds });
+}
+
+export function listGroupInvites(id: string) {
+  return api.get<{ invites: GroupInviteDTO[] }>(`/api/groups/${id}/invites`);
+}
+
+export function revokeGroupInvite(id: string, code: string) {
+  return api.del<void>(`/api/groups/${id}/invites/${encodeURIComponent(code)}`);
+}
+
+export function previewGroupInvite(code: string) {
+  return api.get<GroupInvitePreviewDTO>(`/api/group-invites/${encodeURIComponent(code)}`);
+}
+
+export function joinGroupInvite(code: string) {
+  return api.post<{ group_id: string; joined: boolean }>(`/api/group-invites/${encodeURIComponent(code)}/join`, {});
 }

@@ -1,8 +1,12 @@
+import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { getAccessToken } from '@/data/api/client';
+import { mediaFileURL } from '@/data/api/media';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
+import { chooseVideoMode, posterPath, streamHeaders } from '@/data/video-stream-policy';
 
 /**
  * Video playback inside the story viewer.
@@ -13,13 +17,16 @@ import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
  * blank, but the badge is gone: nothing here is tappable, because a story
  * plays on its own.
  *
- * Muted by default, like every other feed: sound that starts without being
- * asked for is the fastest way to make someone close an app.
+ * Plays with its sound unless `muted`. It used to be forced silent with no
+ * way to turn the sound on, so on iOS a video story never made a sound.
+ * expo-video moves the iOS audio session to playback while it outputs sound,
+ * so the ring/silent switch does not mute it.
  */
 export function StoryVideo({
   url,
   active,
   paused,
+  muted = false,
   style,
   onReady,
 }: {
@@ -28,53 +35,112 @@ export function StoryVideo({
   active: boolean;
   /** Held by a long press or an open sheet. */
   paused: boolean;
+  /** The viewer's mute, or a song on the story that stands in for the clip's sound. */
+  muted?: boolean;
   style?: StyleProp<ViewStyle>;
   /** Fired once the file is local and playback can start. */
   onReady?: () => void;
 }) {
-  // Server bytes are authenticated, so nothing can be handed to VideoView as
-  // a URL — it has to be resolved to a local file first.
+  // Server bytes are authenticated, so the player cannot be handed a bare URL:
+  // either the cached local file, or the server URL with the login in the
+  // headers (see video-stream-policy). The cover while it loads is the poster
+  // the server made, when there is one.
   const mediaId = mediaIdFromURL(url);
   const cache = useCacheState(mediaId ?? undefined);
-  const localUri = cache.status === 'ready' ? cache.uri : null;
+  const [token, setToken] = useState<string | null>(null);
+  const [streamFailed, setStreamFailed] = useState(false);
+  const [firstFrame, setFirstFrame] = useState(false);
 
   useEffect(() => {
-    if (mediaId) void ensureLocal(mediaId);
+    let alive = true;
+    void getAccessToken().then((t) => alive && setToken(t));
+    return () => {
+      alive = false;
+    };
   }, [mediaId]);
 
-  const player = useVideoPlayer(localUri, (p) => {
+  // A new video starts without a first frame.
+  useEffect(() => {
+    setFirstFrame(false);
+    setStreamFailed(false);
+  }, [url]);
+
+  const mode = chooseVideoMode({ cacheReady: cache.status === 'ready', hasToken: !!token, streamFailed });
+  // Only a failed stream goes to the cache; streaming itself downloads nothing.
+  useEffect(() => {
+    if (mediaId && mode === 'cache') void ensureLocal(mediaId);
+  }, [mediaId, mode]);
+
+  const source = useMemo(() => {
+    if (mode === 'local' && cache.status === 'ready') return cache.uri;
+    if (mode === 'stream' && token) return { uri: mediaFileURL(url), headers: streamHeaders(token) };
+    return null;
+  }, [mode, cache, token, url]);
+  const poster = posterPath(url);
+
+  const player = useVideoPlayer(source, (p) => {
     p.loop = true;
-    p.muted = true;
+    p.muted = muted;
   });
 
   useEffect(() => {
-    if (!localUri) return;
-    onReady?.();
+    player.muted = muted;
+  }, [muted, player]);
+
+  // A stream that cannot be read (the login ran out, the network dropped):
+  // fall back to downloading the file.
+  useEffect(() => {
+    if (mode !== 'stream') return;
+    const sub = player.addListener('statusChange', ({ status }) => {
+      if (status === 'error') setStreamFailed(true);
+    });
+    return () => sub.remove();
+  }, [player, mode]);
+
+  // Ready once the picture is there: at once for a cached file, at the first
+  // frame for a stream, so a story's timer does not run over a black screen.
+  const ready = source != null && (mode === 'local' || firstFrame);
+  useEffect(() => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
+
+  useEffect(() => {
+    if (!source) return;
     if (active && !paused) player.play();
     else player.pause();
-  }, [localUri, active, paused, player, onReady]);
+  }, [source, active, paused, player]);
 
   // Rewind when the story leaves the screen, so coming back to it starts at
   // the beginning rather than wherever it happened to stop.
   useEffect(() => {
-    if (!active && localUri) {
+    if (!active && source) {
       player.pause();
       player.currentTime = 0;
     }
-  }, [active, localUri, player]);
+  }, [active, source, player]);
 
-  if (!localUri) return null;
+  if (!source && !(poster && token)) return null;
 
   return (
     <View style={[StyleSheet.absoluteFill, style]} pointerEvents="none">
-      <VideoView
-        player={player}
-        style={StyleSheet.absoluteFill}
-        contentFit="cover"
-        nativeControls={false}
-        allowsFullscreen={false}
-        allowsPictureInPicture={false}
-      />
+      {!firstFrame && mode !== 'local' && poster && token ? (
+        <Image
+          source={{ uri: mediaFileURL(poster), headers: streamHeaders(token) }}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+        />
+      ) : null}
+      {source ? (
+        <VideoView
+          player={player}
+          style={StyleSheet.absoluteFill}
+          contentFit="cover"
+          nativeControls={false}
+          allowsFullscreen={false}
+          allowsPictureInPicture={false}
+          onFirstFrameRender={() => setFirstFrame(true)}
+        />
+      ) : null}
     </View>
   );
 }

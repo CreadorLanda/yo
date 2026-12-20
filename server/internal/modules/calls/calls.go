@@ -30,6 +30,9 @@ var (
 	// call right up until the moment it silently fails to connect.
 	ErrCallsDisabled = errors.New("calls_disabled")
 	ErrNotAllowed    = errors.New("not_a_participant")
+	// ErrNotContacts means a direct contact request has not been accepted yet:
+	// you cannot call someone who is not yet a contact.
+	ErrNotContacts = errors.New("not_contacts")
 )
 
 // TokenTTL is how long a join token stays valid.
@@ -78,6 +81,17 @@ type BlockList interface {
 	PeerOf(ctx context.Context, chatID, userID uuid.UUID) (uuid.UUID, error)
 }
 
+// Contacts checks contact-level call readiness independently of chat
+// membership: in a pending contact request, both sides are in the chat but
+// not yet contacts. Optional: a server wired without it enforces no contact
+// check.
+type Contacts interface {
+	// ContactReady reports whether a call may happen in chatID: a pending
+	// direct contact request returns false; accepted contacts, groups and
+	// channels return true.
+	ContactReady(ctx context.Context, chatID uuid.UUID) (bool, error)
+}
+
 // Trace writes the row a call leaves in the conversation.
 //
 // Separate from Ringer because ringing is transient and this is permanent:
@@ -112,11 +126,12 @@ func (c Config) enabled() bool {
 }
 
 type Service struct {
-	cfg    Config
-	chats  Participation
-	users  Identity
-	ring   Ringer
-	blocks BlockList
+	cfg      Config
+	chats    Participation
+	users    Identity
+	ring     Ringer
+	blocks   BlockList
+	contacts Contacts
 	// log records what happened. Optional: without it calls still work, they
 	// simply leave no trace.
 	log     *HistoryRepo
@@ -132,6 +147,14 @@ func NewService(cfg Config, chats Participation, users Identity, ring Ringer, lo
 // call sites and tests keep working unchanged.
 func (s *Service) WithBlocks(b BlockList) *Service {
 	s.blocks = b
+	return s
+}
+
+// WithContacts wires contact readiness (pending contact requests cannot be
+// called). Separate from NewService so existing call sites and tests keep
+// working unchanged.
+func (s *Service) WithContacts(c Contacts) *Service {
+	s.contacts = c
 	return s
 }
 
@@ -219,6 +242,18 @@ func (s *Service) TokenFor(ctx context.Context, chatID, userID uuid.UUID, ring b
 		}
 		if !allowed {
 			return Grant{}, ErrNotAllowed
+		}
+	}
+
+	// A pending contact request is not a contact yet: no voice/video calls to
+	// someone who has not accepted. Server-side, not just hidden buttons.
+	if s.contacts != nil {
+		ready, err := s.contacts.ContactReady(ctx, chatID)
+		if err != nil {
+			return Grant{}, err
+		}
+		if !ready {
+			return Grant{}, ErrNotContacts
 		}
 	}
 
@@ -374,6 +409,9 @@ func (c *Controller) PostToken(ctx *gin.Context) {
 		// Reported as not-found, not forbidden: "you may not join this" also
 		// confirms the room exists.
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "chat_not_found"})
+		return
+	case errors.Is(err, ErrNotContacts):
+		ctx.JSON(http.StatusForbidden, gin.H{"error": ErrNotContacts.Error()})
 		return
 	case err != nil:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal"})

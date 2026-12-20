@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="incoming_call_channel">Chamadas recebidas</string>
+  <string name="incoming_call_channel_description">Toca quando alguém te liga</string>
+  <string name="incoming_voice">Chamada de voz</string>
+  <string name="incoming_video">Chamada de vídeo</string>
+  <string name="answer">Atender</string>
+  <string name="decline">Recusar</string>
+  <string name="unknown_caller">Alguém</string>
+</resources>

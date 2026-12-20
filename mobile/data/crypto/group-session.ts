@@ -2,12 +2,14 @@ import nacl from 'tweetnacl';
 
 import './prng';
 
-import { fetchSenderKeys, publishSenderKeys } from '@/data/api/groups';
+import { fetchSenderKeys, publishSenderKeys, requestSenderKeys } from '@/data/api/groups';
 import { getCurrentUser } from '@/data/auth-store';
 import { excludedFromGroupKey } from '@/data/bot-store';
 import { getSecret, setSecret } from '@/data/db/secrets';
+import { mirrorGroupKey } from '@/data/push-keys';
 
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
+import { takeRequestSlot } from './key-request-policy';
 import {
   E2EEUnavailable,
   asE2EEUnavailable,
@@ -135,6 +137,7 @@ async function loadKey(
 
 async function saveKey(senderId: string, rec: GroupKeyRecord): Promise<void> {
   await setSecret(storeKey(rec.chatId, senderId, rec.epoch), JSON.stringify(rec));
+  mirrorGroupKey(rec.chatId, senderId, rec.epoch, rec.key);
 }
 
 /**
@@ -225,11 +228,17 @@ async function deliverToMissing(
   me: string,
   rec: GroupKeyRecord,
   members: { user_id: string; username?: string }[],
+  /** Someone asked for it: answer now, whatever the last attempt was (#584). */
+  force = false,
 ): Promise<void> {
-  const have = new Set(rec.sentTo ?? []);
+  // A member who asked has said they do not have it, whatever we recorded:
+  // they may have reinstalled since we sealed it to them.
+  const have = new Set(force ? [] : (rec.sentTo ?? []));
   const now = Date.now();
   const due = members.filter((m) => {
-    if (m.user_id === me || have.has(m.user_id)) return false;
+    if (m.user_id === me) return false;
+    if (force) return true;
+    if (have.has(m.user_id)) return false;
     const last = lastOffer.get(`${chatId}.${m.user_id}`) ?? 0;
     return now - last >= OFFER_EVERY_MS;
   });
@@ -251,11 +260,78 @@ async function deliverToMissing(
     }
     if (entries.length === 0) return;
     await publishSenderKeys(chatId, rec.epoch, entries);
-    rec.sentTo = [...have, ...entries.map((e) => e.user_id)];
+    rec.sentTo = [...new Set([...(rec.sentTo ?? []), ...entries.map((e) => e.user_id)])];
     await saveKey(me, rec);
   } catch {
     // Next send tries again once the interval has passed.
   }
+}
+
+/**
+ * Someone in the group said they cannot open what we wrote (#584): seal our
+ * key to them now. Does nothing when we have no key for the current epoch
+ * yet, because the first send makes one and gives it to every member.
+ */
+export async function answerKeyRequest(chatId: string, requesterId: string): Promise<void> {
+  const me = getCurrentUser()?.id;
+  if (!me || requesterId === me) return;
+  try {
+    const epoch = await groupEpoch(chatId);
+    const rec = await loadKey(chatId, me, epoch);
+    if (!rec) return;
+    await withSendLock(chatId, () => deliverToMissing(chatId, me, rec, [{ user_id: requesterId }], true));
+  } catch {
+    // Best effort: they ask again, or get it at our next send.
+  }
+}
+
+/**
+ * On opening a group: hand our key to members who still lack it, for senders
+ * who were offline when they asked. Throttled like every other offer.
+ */
+export async function offerOwnKey(
+  chatId: string,
+  members: { user_id: string; username?: string }[],
+): Promise<void> {
+  const me = getCurrentUser()?.id;
+  if (!me) return;
+  try {
+    const epoch = await groupEpoch(chatId);
+    const rec = await loadKey(chatId, me, epoch);
+    if (!rec) return;
+    await withSendLock(chatId, () => deliverToMissing(chatId, me, rec, members));
+  } catch {
+    // Next open tries again.
+  }
+}
+
+const lastRequest = new Map<string, number>();
+
+/**
+ * A group message is still unreadable after syncing: ask its sender for the
+ * key (#584). Their app answers if it is online; otherwise they see the
+ * request the next time they open the group. Never throws, never waits.
+ */
+export function requestMissingGroupKey(chatId: string, content: string): void {
+  const me = getCurrentUser()?.id;
+  if (!me || !isGroupEnvelope(content)) return;
+  const rest = content.slice(GROUP_PREFIX.length);
+  const dot = rest.indexOf('.');
+  if (dot < 0) return;
+  let header: GroupEnvelopeHeader;
+  try {
+    header = JSON.parse(utf8Decode(b64urlToBytes(rest.slice(0, dot)))) as GroupEnvelopeHeader;
+  } catch {
+    return;
+  }
+  // Our own messages after a reinstall are not something a member can send us.
+  if (!header.s || header.s === me) return;
+  // Only this generation can be answered: a key from before the last
+  // membership change was never meant for someone who joined after it.
+  const current = epochCache.get(chatId);
+  if (current != null && header.e !== current) return;
+  if (!takeRequestSlot(lastRequest, `${chatId}.${header.s}`, Date.now())) return;
+  requestSenderKeys(chatId, [header.s]).catch(() => {});
 }
 
 /**
@@ -367,5 +443,9 @@ export async function decryptFromGroup(
     nonceFromCounter(header.n),
     messageKey(b64urlToBytes(rec.key), header.n),
   );
-  return opened ? utf8Decode(opened) : null;
+  if (!opened) return null;
+  // Keys saved before the notification extension existed are copied for it the
+  // first time a message under them is read (#477).
+  mirrorGroupKey(chatId, header.s, header.e, rec.key);
+  return utf8Decode(opened);
 }

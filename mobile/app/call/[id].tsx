@@ -1,4 +1,4 @@
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -22,6 +22,7 @@ import {
   RoundControl,
   type Corner,
 } from '@/components/call/call-ui';
+import { CallGameSheet } from '@/components/call/call-game';
 import { GroupStage } from '@/components/call/group-stage';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
@@ -36,6 +37,8 @@ import {
   type CallMode,
 } from '@/data/active-call';
 import { inviteToCall } from '@/data/api/calls';
+import { getGameBridge } from '@/data/game-bridge';
+import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-call';
 import { getCallSecurityState } from '@/data/call-security';
 import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
@@ -62,6 +65,12 @@ export default function CallScreen() {
 
   useEffect(() => {
     if (!id) return;
+    // Opened by answering the ring notification (or the in-app screen): the
+    // phone must stop ringing, here and on the lock screen.
+    if (incoming === '1') {
+      dismissIncoming();
+      cancelRing(id);
+    }
     beginCall({ chatId: id, mode: callMode, incoming: incoming === '1' });
     patchCall(id, { onScreen: true });
     return () => patchCall(id, { onScreen: false });
@@ -71,8 +80,13 @@ export default function CallScreen() {
   const seen = useRef(false);
   useEffect(() => {
     if (call) seen.current = true;
-    else if (seen.current) leaveCallScreen();
-  }, [call]);
+    else if (seen.current) {
+      // An iPhone that answered through CallKit has the call on the system's
+      // list until it is told it is over.
+      if (id) endCallEverywhere(id);
+      leaveCallScreen();
+    }
+  }, [call, id]);
 
   if (call?.failure) {
     return (
@@ -172,6 +186,19 @@ function CallStage({
   const seconds = useCallSeconds(connectedAt);
   const connected = !!connectedAt;
   const [adding, setAdding] = useState(false);
+  const [gameOpen, setGameOpen] = useState(false);
+
+  // The game is for two: both people must be in the call, and it is offered
+  // only then. Group calls are one-to-one only for now (the game's turn order
+  // and chat are per conversation, and a call's guest list is not the chat's).
+  const canPlayGame = !isGroup && connected && others.length === 1;
+  const openGame = () => {
+    // The chat underneath holds the game's messages. Without it (a call
+    // answered from a notification) open the chat: the call keeps running and
+    // the green bar leads back.
+    if (getGameBridge(chatId)) setGameOpen(true);
+    else router.push(`/chat/${chatId}?game=1`);
+  };
 
   // Looks: who fills the screen, where the small picture rests, whether the
   // controls are showing, and the speaker and lens choices.
@@ -340,6 +367,9 @@ function CallStage({
         label={t('call.mute')}
         onPress={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
       />
+      {canPlayGame ? (
+        <RoundControl icon="game-controller" label={t('game.tt_open')} onPress={openGame} />
+      ) : null}
       {isCameraEnabled ? (
         <RoundControl icon="camera-reverse" label={t('call.flip_camera')} onPress={() => void flipCamera()} />
       ) : null}
@@ -398,6 +428,12 @@ function CallStage({
   return (
     <View style={[styles.screen, { backgroundColor: '#0B0C10' }]}>
       <StatusBar style="light" />
+      <CallGameSheet
+        chatId={chatId}
+        visible={gameOpen}
+        onClose={() => setGameOpen(false)}
+        peerPresent={others.length === 1}
+      />
 
       {/* The picture. Everything else floats over it. */}
       <Pressable

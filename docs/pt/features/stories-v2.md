@@ -140,6 +140,53 @@ Fontes Suportadas: Spotify, Apple Music, Deezer, Arquivos Locais
 - Toque Duplo: Like/Reagir
 - Segurar Longo: Mensagem privada
 
+### Stories colaborativas
+
+Uma story a que várias pessoas acrescentam. Cria uma em *Stories → ícone de
+pessoas*, escolhe até nove contactos e acrescenta a tua foto, vídeo ou texto.
+
+- **Um só público.** É o do dono: Todos, Contactos ou Amigos chegados,
+  escolhido ao criar. Cada parte chega ao público do dono e aos outros
+  colaboradores, não aos contactos de quem a acrescentou. Termina com a story
+  colaborativa (1 a 72 horas, por omissão 24), e só se acrescenta enquanto
+  estiver ativa.
+- **Quem aparece.** O avatar e o nome de cada contribuidor surgem por baixo do
+  cabeçalho enquanto passa; a parte que está no ecrã tem um anel. Quem
+  bloqueaste, ou quem te bloqueou, não aparece na lista que vês.
+- **Os convites esperam por um sim.** Quem é convidado vê o convite no ecrã
+  das stories colaborativas e aceita ou recusa. Até aceitar não pode
+  acrescentar, não vê a story como colaborador, e só o dono o vê na lista,
+  marcado como pendente.
+- **Vista por ordem.** As partes passam juntas, da mais antiga para a mais
+  recente.
+- **Os colaboradores** são escolhidos entre os contactos do dono (conversa
+  direta ativa, sem bloqueio) e recebem uma notificação. O dono pode convidar
+  mais pessoas, até dez ao todo contando os convites pendentes, e remover
+  qualquer uma; convidar quem já lá está não muda nada. Remover alguém também
+  remove o que acrescentou. Os outros podem sair, e o que acrescentaram fica. O dono termina
+  a story inteira, o que remove todas as partes.
+- **O que não se aplica.** As partes não podem ser anónimas, guardadas nos
+  Momentos nem limitadas com *Partilhar só com* / *Esconder de*: o passo de
+  partilha é saltado.
+- **Bloqueios.** Quem bloqueou um contribuidor não vê o que essa pessoa
+  acrescentou, mesmo dentro de uma story que de outro modo veria. Um bloqueio
+  entre o dono e um colaborador, em qualquer sentido, tira o lugar a esse
+  colaborador: deixa de poder acrescentar e de ver as partes dos outros.
+
+```http
+POST   /api/story-collabs                 {"title", "visibility", "ttl_hours", "collaborator_ids": []}
+GET    /api/story-collabs                 as ativas em que estás ou para que foste convidado ("invited": true)
+GET    /api/story-collabs/:id
+POST   /api/story-collabs/:id/members     {"user_ids": []}        só o dono
+POST   /api/story-collabs/:id/accept                              aceitar um convite
+DELETE /api/story-collabs/:id/members/:uid                         o dono remove; o teu id é sair ou recusar
+DELETE /api/story-collabs/:id                                      só o dono
+POST   /api/stories                       {..., "collab_id": "<id>"}
+```
+
+Cada parte é uma story normal com `collab_id` e a lista `collab`, por isso
+reações, comentários, votações e visualizações funcionam como em qualquer story.
+
 ---
 
 ## 6. Momentos
@@ -172,7 +219,36 @@ ausente quer dizer que a story não fica guardada.
 
 ---
 
-## 7. API
+## 7. Música
+
+Uma story de foto, vídeo ou texto pode levar uma música do próprio dispositivo
+do autor. As stories de voz não podem: já têm som próprio.
+
+- **Escolher**: *Música*, na barra lateral, abre o seletor de ficheiros do
+  sistema, só com ficheiros de áudio, até 25 MB. O título é o nome do ficheiro
+  sem a extensão.
+- **A parte que toca** é uma janela com a duração da story: a do vídeo, ou 15 s
+  numa story de foto ou texto (que passa a ficar 15 s no ecrã). A onda desliza
+  por baixo da janela; o que lá estiver quando o dedo sai é o que toca, em
+  repetição.
+- **No compositor** a música toca enquanto a story é feita. Um chip no topo
+  mostra-a e volta a abrir o editor, onde se pode trocar ou tirar.
+- **No visualizador** a música é uma linha do cabeçalho, por baixo do nome do
+  autor e da hora; tocar nela silencia-a, e a escolha passa para as stories seguintes. Os vídeos
+  continuam sem som, por isso nada é misturado.
+- **O ficheiro** é um envio próprio, ao lado da foto ou do vídeo, nunca
+  misturado com eles. Quem pode ver a story pode descarregá-lo, e um momento
+  guarda-o como guarda os outros ficheiros. O servidor recusa uma faixa que não
+  seja um envio de áudio do próprio autor.
+
+`POST /api/stories` aceita `music_url` (um envio de áudio do autor),
+`music_title` (até 120 caracteres) e `music_start_ms`. Uma story com música
+vem com `"music": {"url", "title", "start_ms"}`; uma sem música não tem o campo
+`music`.
+
+---
+
+## 8. API
 
 ```http
 POST /api/stories/photo
@@ -194,7 +270,7 @@ POST /api/stories/music
 
 ---
 
-## 8. Ações Rápidas
+## 9. Ações Rápidas
 
 | Ação | Como |
 |--------|-----|

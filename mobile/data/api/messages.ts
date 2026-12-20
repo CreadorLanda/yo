@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { ACCESS_KEY, api, getBaseUrl } from './client';
+import { startHeartbeat } from '../realtime-heartbeat';
 
 export type ChatStatus = 'active' | 'pending' | 'blocked';
 
@@ -15,6 +16,7 @@ export interface ChatDTO {
   status?: ChatStatus;
   created_at: string;
   last_message?: {
+    id?: number;
     content: string;
     /** Lets the list label non-text messages instead of showing the payload. */
     message_type?: string;
@@ -28,6 +30,9 @@ export interface ChatDTO {
   peer_username?: string;
   /** The other side of this direct chat is a bot (#326). */
   peer_is_bot?: boolean;
+  /** Presence of the other person; both absent when it is hidden from you. */
+  peer_online?: boolean;
+  peer_last_seen_at?: string;
   /** Per-user settings. Present only when set; two participants can differ. */
   pinned_at?: string;
   muted_until?: string;
@@ -104,6 +109,8 @@ export interface MessageDTO {
   sender_is_bot?: boolean;
   delivered_to?: number;
   read_by?: number;
+  /** How many people the message is for (group ticks mean everyone). */
+  recipients?: number;
   /** Whether this inbound message was beyond the caller's read cursor at history load. */
   is_unread?: boolean;
   /** Whether this message is starred by the current participant. */
@@ -213,6 +220,11 @@ export type MessageOrigin = {
   sourceMessageId?: number;
   /** Plaintext attachment ids needed for server-side access grants. */
   mediaIds?: string[];
+  /**
+   * The local id of the bubble. Sent again on a retry, it makes the server
+   * return the message it already stored instead of writing a second one.
+   */
+  clientMsgId?: string;
 };
 
 export function sendMessage(
@@ -234,6 +246,7 @@ export function sendMessage(
     source_chat_id: origin?.sourceChatId,
     source_message_id: origin?.sourceMessageId,
     media_ids: origin?.mediaIds,
+    client_msg_id: origin?.clientMsgId,
   });
 }
 
@@ -395,9 +408,11 @@ export function blockChat(chatId: string) {
 }
 
 /** List messages in a chat (newest first, paginated) */
-export function listMessages(chatId: string, limit = 50, before?: number) {
+export function listMessages(chatId: string, limit = 50, before?: number, after?: number) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (before) params.set('before', String(before));
+  // The oldest page past this id, for catching up after being offline.
+  if (after) params.set('after', String(after));
   return api.get<MessageDTO[]>(`/api/chats/${chatId}/messages?${params}`);
 }
 
@@ -424,13 +439,41 @@ export function openRealtimeWithToken(
   // URL. Query parameters are routinely captured by reverse-proxy and access
   // logs. The server accepts `yo-bearer.<jwt>` and never echoes it back.
   const ws = new WebSocket(`${base}/api/ws`, [`yo-bearer.${token}`]);
+  // A socket that stops hearing from the server is dead even if it never says
+  // so (a network change leaves it open on this side). Declared dead, it is
+  // closed and reported, so the keeper reconnects and the screen resyncs.
+  let closed = false;
+  const heartbeat = startHeartbeat({
+    send: () => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'ping' }));
+    },
+    onDead: () => {
+      if (closed) return;
+      closed = true;
+      ws.onmessage = null;
+      ws.onclose = null;
+      try {
+        ws.close();
+      } catch {
+        /* already gone */
+      }
+      onClose?.();
+    },
+  });
   ws.onmessage = (e) => {
+    heartbeat.alive();
     try {
-      onEvent(JSON.parse(String(e.data)) as RealtimeEvent);
+      const ev = JSON.parse(String(e.data)) as RealtimeEvent;
+      if ((ev as { type?: string }).type === 'pong') return;
+      onEvent(ev);
     } catch {
       /* ignore malformed */
     }
   };
-  ws.onclose = () => onClose?.();
+  ws.onclose = () => {
+    closed = true;
+    heartbeat.stop();
+    onClose?.();
+  };
   return ws;
 }

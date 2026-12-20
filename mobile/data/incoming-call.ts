@@ -1,5 +1,17 @@
 import { useSyncExternalStore } from 'react';
 
+import { ringsInApp } from '@/data/voip-policy';
+
+/** The platform, read lazily so the store stays loadable without React Native. */
+function osName(): string {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require('react-native') as { Platform: { OS: string } }).Platform.OS;
+  } catch {
+    return 'test';
+  }
+}
+
 /**
  * The call that is ringing right now, if any.
  *
@@ -25,6 +37,48 @@ export type IncomingCall = {
  * backgrounded would ring on return, for a call that ended minutes ago.
  */
 export const RING_TIMEOUT_MS = 45_000;
+
+/**
+ * Stops the native ring for a conversation (Android's full-screen call
+ * notification). Injected by the app at startup rather than imported, so this
+ * store stays plain TypeScript and testable without React Native.
+ */
+let ringCanceller: ((chatId: string) => void) | null = null;
+
+/**
+ * The call is over for good (it ended, or this phone hung up): take it off the
+ * system call list on an iPhone. Injected like the ring canceller.
+ */
+let voipEnded: ((chatId: string) => void) | null = null;
+
+export function setVoipEnder(fn: ((chatId: string) => void) | null): void {
+  voipEnded = fn;
+}
+
+/** The call is over for good on this phone. */
+export function endCallEverywhere(chatId: string): void {
+  try {
+    voipEnded?.(chatId);
+  } catch {
+    // the system drops a call nobody reports as active
+  }
+}
+
+export function setRingCanceller(fn: ((chatId: string) => void) | null): void {
+  ringCanceller = fn;
+}
+
+/**
+ * The call was answered, declined or ended: silence the notification that may
+ * still be ringing on the lock screen. Safe when nothing is ringing.
+ */
+export function cancelRing(chatId: string): void {
+  try {
+    ringCanceller?.(chatId);
+  } catch {
+    // a ring that cannot be cancelled times out by itself after 45 s
+  }
+}
 
 let current: IncomingCall | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -100,12 +154,16 @@ export function handleCallEvent(type: string, payload: unknown): boolean {
   // because the ring outlived the call by up to 45 seconds.
   if (type === 'call.ended') {
     if (p?.chat_id && current?.chatId === p.chat_id) dismissIncoming();
+    if (p?.chat_id) cancelRing(p.chat_id);
+    if (p?.chat_id) voipEnded?.(p.chat_id);
     callEndedListeners.forEach((listener) => listener());
     return true;
   }
 
   if (type !== 'call.incoming') return false;
   if (!p?.chat_id || !p?.caller_id) return false;
+  // Rung through CallKit already: a second ring here would be the same call twice.
+  if (!ringsInApp(p, osName())) return true;
   ringIncoming({
     chatId: p.chat_id,
     callerId: p.caller_id,

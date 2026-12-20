@@ -81,6 +81,74 @@ func (r *Repository) ListTokens(ctx context.Context, userID uuid.UUID) ([]string
 	return out, rows.Err()
 }
 
+// VoipDevice is an iPhone that can be rung with a VoIP push: its PushKit token,
+// and the ordinary push token of the same device (so the banner can be skipped).
+type VoipDevice struct {
+	VoipToken string
+	PushToken string
+}
+
+// SetVoipToken stores this device's PushKit token. Nothing happens when the
+// device has not registered yet; the app registers it right after.
+func (r *Repository) SetVoipToken(ctx context.Context, userID, deviceID uuid.UUID, token string) error {
+	tag, err := r.db.Exec(ctx, `
+		UPDATE push_devices SET voip_token = $3, updated_at = NOW()
+		WHERE user_id = $1 AND device_id = $2
+	`, userID, deviceID, token)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
+// ListVoipDevices returns the user's iPhones that have a PushKit token.
+func (r *Repository) ListVoipDevices(ctx context.Context, userID uuid.UUID) ([]VoipDevice, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT voip_token, token FROM push_devices
+		WHERE user_id = $1 AND platform = 'ios' AND voip_token IS NOT NULL AND voip_token <> ''
+	`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []VoipDevice
+	for rows.Next() {
+		var d VoipDevice
+		if err := rows.Scan(&d.VoipToken, &d.PushToken); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// ClearVoipToken forgets a PushKit token Apple says is dead.
+func (r *Repository) ClearVoipToken(ctx context.Context, userID uuid.UUID, token string) error {
+	_, err := r.db.Exec(ctx, `UPDATE push_devices SET voip_token = NULL WHERE user_id = $1 AND voip_token = $2`, userID, token)
+	return err
+}
+
+// ListIOSTokens is the subset of a user's tokens that belong to iPhones.
+func (r *Repository) ListIOSTokens(ctx context.Context, userID uuid.UUID) (map[string]bool, error) {
+	rows, err := r.db.Query(ctx, `SELECT token FROM push_devices WHERE user_id = $1 AND platform = 'ios'`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var t string
+		if err := rows.Scan(&t); err != nil {
+			return nil, err
+		}
+		out[t] = true
+	}
+	return out, rows.Err()
+}
+
 func (r *Repository) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error) {
 	const q = `
 		SELECT user_id, messages, groups, calls, stories

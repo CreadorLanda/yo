@@ -2,6 +2,7 @@ import {
   AudioSession,
   LiveKitRoom,
   registerGlobals,
+  useConnectionState,
   useLocalParticipant,
   useParticipants,
   useRoomContext,
@@ -12,11 +13,13 @@ import { AppState } from 'react-native';
 
 import { cameraStep, endCall, patchCall, type ActiveCall } from '@/data/active-call';
 import { callToken, type CallGrant } from '@/data/api/calls';
+import { ApiError } from '@/data/api/client';
 import { listChats } from '@/data/api/messages';
 import { callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
 import { RING_TIMEOUT_MS } from '@/data/incoming-call';
 import { availableMedia, type AvailableMedia } from '@/data/media-devices';
+import { shouldPreviewWhileRinging } from '@/data/ringing-preview';
 import { t } from '@/i18n';
 import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
 
@@ -85,8 +88,16 @@ export function CallRunner({ call }: { call: ActiveCall }) {
           ...(isGroup ? { speaker: true, peerName: chat?.title ?? '' } : {}),
         });
         setGrant(g);
-      } catch {
-        if (!cancelled) patchCall(chatId, { failure: t('call.failed_to_join') });
+      } catch (e) {
+        if (!cancelled) {
+          patchCall(chatId, {
+            failure: t(
+              e instanceof ApiError && e.code === 'not_contacts'
+                ? 'call.not_contacts' // pending contact request (#506)
+                : 'call.failed_to_join',
+            ),
+          });
+        }
       }
     })();
 
@@ -132,7 +143,7 @@ export function CallRunner({ call }: { call: ActiveCall }) {
         : {})}
       onError={() => patchCall(chatId, { failure: t('call.failed_to_join') })}
     >
-      <CallWatcher call={call} />
+      <CallWatcher call={call} cameraAvailable={media.camera} />
     </LiveKitRoom>
   );
 }
@@ -141,8 +152,8 @@ export function CallRunner({ call }: { call: ActiveCall }) {
  * The rules of a call, which hold whether or not anyone is looking at it.
  * Split out because the LiveKit hooks only work under the provider.
  */
-function CallWatcher({ call }: { call: ActiveCall }) {
-  const { chatId, connectedAt, isGroup, onScreen } = call;
+function CallWatcher({ call, cameraAvailable }: { call: ActiveCall; cameraAvailable: boolean }) {
+  const { chatId, connectedAt, isGroup, onScreen, mode, incoming } = call;
   const room = useRoomContext();
   const participants = useParticipants();
   const { localParticipant, isCameraEnabled } = useLocalParticipant();
@@ -197,6 +208,39 @@ function CallWatcher({ call }: { call: ActiveCall }) {
     pausedByUs.current = step === 'pause';
     void localParticipant.setCameraEnabled(step === 'resume').catch(() => {});
   }, [away, isCameraEnabled, localParticipant]);
+
+  // A video call shows the caller their own camera while it rings (#507). The
+  // screen draws it full size until the other person joins, then as the small
+  // picture. Leaving the room, on cancel, decline or hang-up, stops the track,
+  // so the camera is released with the call. A refusal (permission) leaves the
+  // call running as audio only, with the reason said once.
+  const connectionState = useConnectionState();
+  const triedPreview = useRef(false);
+  useEffect(() => {
+    if (
+      !shouldPreviewWhileRinging({
+        mode,
+        incoming,
+        isGroup,
+        cameraAvailable,
+        roomConnected: connectionState === 'connected',
+        connected: !!connectedAt,
+        away,
+        alreadyTried: triedPreview.current,
+      })
+    ) {
+      return;
+    }
+    triedPreview.current = true;
+    localParticipant.setCameraEnabled(true).catch((err: unknown) => {
+      appAlert(
+        t('call.camera_failed_title'),
+        err instanceof Error && /permission|denied/i.test(err.message)
+          ? t('call.camera_permission')
+          : t('call.camera_failed_body'),
+      );
+    });
+  }, [mode, incoming, isGroup, cameraAvailable, connectionState, connectedAt, away, localParticipant]);
 
   return null;
 }

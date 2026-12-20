@@ -1,11 +1,10 @@
-import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
+import { PinPad } from '@/components/ui/pin-pad';
+import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
   unlockWithAppCode,
@@ -14,13 +13,14 @@ import {
   useAppLocked,
 } from '@/data/app-lock';
 import { canUseDeviceAuthentication } from '@/data/app-lock-policy';
+import { LOCK_CODE_MIN_LENGTH } from '@/data/chat-lock';
 import { useCurrentUser } from '@/data/auth-store';
-import { isValidCode } from '@/data/chat-lock';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /**
- * The screen between a locked app and everything in it.
+ * The screen between a locked app and everything in it (#585 §5: shared
+ * PinPad with the account PIN, but the two PINs stay separate).
  *
  * Rendered above the navigator rather than as a route, so there is no
  * transition to watch and no back gesture to slip past. While it is up the
@@ -43,23 +43,19 @@ export function AppLockGate() {
    */
   const user = useCurrentUser();
 
-  const [code, setCode] = useState('');
   const [wrong, setWrong] = useState(false);
-  const inputRef = useRef<TextInputHandle>(null);
   // Offer the prompt once per lock, not on every re-render: `authenticateAsync`
   // queues, so a second call stacks a second system sheet behind the first.
   const askedRef = useRef(false);
 
   const tryDeviceAuthentication = useCallback(async () => {
     if (!canUseDeviceAuthentication(prefs)) return;
-    const ok = await unlockWithDeviceAuthentication(t('app_lock.biometric_prompt'));
-    if (ok) setCode('');
+    await unlockWithDeviceAuthentication(t('app_lock.biometric_prompt'));
   }, [prefs.biometrics, prefs.devicePasscode]);
 
   useEffect(() => {
     if (!locked || !user) {
       askedRef.current = false;
-      setCode('');
       setWrong(false);
       return;
     }
@@ -68,29 +64,22 @@ export function AppLockGate() {
     void tryDeviceAuthentication();
   }, [locked, user, tryDeviceAuthentication]);
 
-  const submit = useCallback(
-    async (value: string) => {
-      if (!isValidCode(value)) return;
-      const ok = await unlockWithAppCode(value);
-      if (ok) {
-        setWrong(false);
-        setCode('');
-        return;
-      }
-      setWrong(true);
-      setCode('');
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-      inputRef.current?.focus();
-    },
-    [],
-  );
+  const submit = useCallback(async (value: string) => {
+    const ok = await unlockWithAppCode(value);
+    if (ok) {
+      setWrong(false);
+      return;
+    }
+    setWrong(true);
+    throw new Error('wrong_code');
+  }, []);
 
   if (!locked || !user) return null;
 
   return (
     <View style={StyleSheet.absoluteFill}>
       <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
-        <KeyboardAvoidingView behavior="padding" style={styles.body}>
+        <View style={styles.body}>
           <View style={[styles.badge, { backgroundColor: colors.surfaceMuted }]}>
             <Ionicons name="lock-closed" size={34} color={colors.primary} />
           </View>
@@ -100,64 +89,16 @@ export function AppLockGate() {
             {t('app_lock.subtitle')}
           </Text>
 
-          <TextInput
-            ref={inputRef}
-            value={code}
-            onChangeText={(v) => {
-              setCode(v);
-              setWrong(false);
-            }}
-            onSubmitEditing={() => submit(code)}
-            autoFocus={!canUseDeviceAuthentication(prefs)}
-            secureTextEntry
-            keyboardType="number-pad"
-            returnKeyType="go"
-            placeholder={t('app_lock.code_placeholder')}
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.input,
-              {
-                backgroundColor: colors.surface,
-                color: colors.text,
-                borderColor: wrong ? colors.danger : colors.border,
-              },
-            ]}
+          <PinPad
+            title={t('app_lock.title')}
+            onSubmit={submit}
+            minLength={LOCK_CODE_MIN_LENGTH}
+            error={wrong ? t('app_lock.wrong') : null}
+            onBiometric={
+              canUseDeviceAuthentication(prefs) ? () => void tryDeviceAuthentication() : undefined
+            }
           />
-
-          {wrong ? (
-            <Text style={[styles.error, { color: colors.danger }]}>{t('app_lock.wrong')}</Text>
-          ) : null}
-
-          <Pressable
-            onPress={() => submit(code)}
-            disabled={!isValidCode(code)}
-            style={({ pressed }) => [
-              styles.cta,
-              {
-                backgroundColor: isValidCode(code) ? colors.primary : colors.surfaceMuted,
-                opacity: pressed ? 0.85 : 1,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.ctaText,
-                { color: isValidCode(code) ? colors.onPrimary : colors.textMuted },
-              ]}
-            >
-              {t('app_lock.unlock')}
-            </Text>
-          </Pressable>
-
-          {canUseDeviceAuthentication(prefs) ? (
-            <Pressable onPress={tryDeviceAuthentication} style={styles.biometric} hitSlop={8}>
-              <Ionicons name="keypad-outline" size={18} color={colors.primary} />
-              <Text style={[styles.biometricText, { color: colors.primary }]}>
-                {t('app_lock.use_device_authentication')}
-              </Text>
-            </Pressable>
-          ) : null}
-        </KeyboardAvoidingView>
+        </View>
       </SafeAreaView>
     </View>
   );
@@ -182,32 +123,4 @@ const styles = StyleSheet.create({
   },
   title: { ...Typography.h2 },
   subtitle: { ...Typography.caption, textAlign: 'center' },
-  input: {
-    width: '100%',
-    maxWidth: 280,
-    borderWidth: 1,
-    borderRadius: Radii.lg,
-    paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
-    textAlign: 'center',
-    letterSpacing: 6,
-    ...Typography.bodyStrong,
-    marginTop: Spacing.sm,
-  },
-  error: { ...Typography.caption },
-  cta: {
-    width: '100%',
-    maxWidth: 280,
-    borderRadius: Radii.lg,
-    paddingVertical: Spacing.md,
-    alignItems: 'center',
-  },
-  ctaText: { ...Typography.bodyStrong },
-  biometric: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    paddingVertical: Spacing.sm,
-  },
-  biometricText: { ...Typography.bodyStrong },
 });

@@ -1,6 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
+import { mirrorLockedChats } from './push-keys';
 import { deleteThemeImage } from './theme-assets';
 import { bootstrapAuth, getCurrentUser } from './auth-store';
 import type { WallpaperAnimation } from './theme-model';
@@ -122,6 +123,7 @@ function bootstrapChatPrefsForAccount(): Promise<boolean> {
         }
       }
       bootedFor = account;
+      mirrorLockedChats(lockedIds());
       return true;
     } catch {
       /* unreadable or malformed — fail closed for callers that expose data */
@@ -157,6 +159,7 @@ export function setChatPref<K extends keyof ChatPrefs>(
   prefs[chatId] = { ...getChatPrefs(chatId), [key]: value };
   emit();
   void persist(accountKey());
+  if (key === 'locked') mirrorLockedChats(lockedIds());
 }
 
 export function setChatWallpaper(chatId: string, wallpaper?: ChatWallpaper): void {
@@ -195,6 +198,11 @@ export function useChatPrefs(chatId: string | undefined): ChatPrefs {
     () => prefs,
   );
   return chatId ? { ...DEFAULTS, ...(all[chatId] ?? {}) } : DEFAULTS;
+}
+
+/** The chats locked on this device, for the notification extension to leave blank (#477). */
+function lockedIds(): string[] {
+  return Object.keys(prefs).filter((id) => prefs[id]?.locked);
 }
 
 /** Locked chats hide their preview in the list. */
