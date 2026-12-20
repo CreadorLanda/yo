@@ -1,6 +1,7 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
@@ -42,7 +43,7 @@ type Stage =
   | 'forgot-email';
 
 export default function AccountPinScreen() {
-  const { colors } = useTheme();
+  const { colors, card, isDark } = useTheme();
   const [pinSet, setPinSet] = useState<boolean | null>(null);
   const [pinSetAt, setPinSetAt] = useState<string | undefined>(undefined);
   const [stage, setStage] = useState<Stage>('menu');
@@ -232,34 +233,92 @@ export default function AccountPinScreen() {
           : t('account_pin.active_since_plain')
         : t('account_pin.none');
 
+  // The header says where the person is, and only the pad below says what to
+  // type: the create title used to stand both here and in the pad, and stayed
+  // "Create" for someone changing or removing a PIN (#653).
+  const headerTitle =
+    stage === 'create'
+      ? t('account_pin.create_action')
+      : stage === 'change-current' || stage === 'change-new'
+        ? t('account_pin.change_action')
+        : stage === 'remove-current'
+          ? t('account_pin.remove_action')
+          : stage === 'forgot-email'
+            ? t('account_pin.reset_title')
+            : t('account_pin.title');
+
+  // Back inside a step returns to the menu; on the menu it leaves the screen.
+  const back = () => {
+    if (stage !== 'menu') {
+      setError(null);
+      setStage('menu');
+      return;
+    }
+    router.back();
+  };
+
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]}>
       <ScreenBackdrop />
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <View style={[styles.header, { borderBottomColor: colors.border }]}>
+        <Pressable onPress={back} hitSlop={12} accessibilityRole="button" accessibilityLabel={t('auth.back')}>
+          <Ionicons name="chevron-back" size={26} color={colors.text} />
+        </Pressable>
+        <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1} accessibilityRole="header">
+          {headerTitle}
+        </Text>
+      </View>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <Text style={[styles.title, { color: colors.text }]}>{t('account_pin.create_title')}</Text>
-        <Text style={[styles.status, { color: colors.textSecondary }]}>{statusLine}</Text>
-        {!pinSet ? (
-          <Text style={[styles.hint, { color: colors.textMuted }]}>{t('account_pin.none_hint')}</Text>
-        ) : null}
-
         {stage === 'menu' ? (
-          <View style={styles.actions}>
-            {pinSet === false ? (
-              <PrimaryButton label={t('account_pin.create_action')} onPress={() => setStage('create')} />
-            ) : null}
-            {pinSet ? (
-              <>
-                <PrimaryButton label={t('account_pin.change_action')} onPress={() => setStage('change-current')} />
-                <PrimaryButton label={t('account_pin.remove_action')} onPress={() => setStage('remove-current')} />
-              </>
-            ) : null}
-            <PrimaryButton label={t('account_pin.forgot_action')} onPress={() => startEmailReset()} />
-          </View>
+          <>
+            <View style={[styles.card, { backgroundColor: card, borderColor: colors.border }]}>
+              <View style={styles.statusRow}>
+                <Ionicons
+                  name={pinSet ? 'shield-checkmark-outline' : 'shield-outline'}
+                  size={22}
+                  color={pinSet ? colors.success : colors.textSecondary}
+                />
+                <Text style={[styles.status, { color: colors.text }]}>{statusLine}</Text>
+              </View>
+              <Text style={[styles.hint, { color: colors.textSecondary }]}>
+                {pinSet === false ? t('account_pin.none_hint') : t('account_pin.section_hint')}
+              </Text>
+            </View>
+
+            <View style={styles.actions}>
+              {pinSet === false ? (
+                <PrimaryButton label={t('account_pin.create_action')} onPress={() => setStage('create')} />
+              ) : null}
+              {pinSet ? (
+                <>
+                  <PrimaryButton label={t('account_pin.change_action')} onPress={() => setStage('change-current')} />
+                  <PrimaryButton
+                    variant="danger"
+                    label={t('account_pin.remove_action')}
+                    onPress={() => setStage('remove-current')}
+                  />
+                  {/* Only someone with a PIN can forget it: a quiet link, not a third button. */}
+                  <Pressable
+                    onPress={() => startEmailReset()}
+                    hitSlop={8}
+                    style={styles.link}
+                    accessibilityRole="button"
+                  >
+                    <Text style={[styles.linkText, { color: colors.primary }]}>{t('account_pin.forgot_action')}</Text>
+                  </Pressable>
+                </>
+              ) : null}
+            </View>
+          </>
         ) : null}
 
         {stage === 'create' ? (
-          <PinCreateFlow onSubmit={createPin} onCancel={() => setStage('menu')} busy={busy} />
+          <PinCreateFlow
+            onSubmit={createPin}
+            onCancel={() => setStage('menu')}
+            busy={busy}
+          />
         ) : null}
 
         {stage === 'change-current' ? (
@@ -309,9 +368,22 @@ export default function AccountPinScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  scroll: { paddingHorizontal: Spacing.xl, paddingVertical: Spacing.xl, gap: Spacing.lg },
-  title: { ...Typography.h1 },
-  status: { ...Typography.bodyStrong },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerTitle: { ...Typography.h3, flex: 1 },
+  // Room at the bottom so the pad's Continue button is never cut off.
+  scroll: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.lg, paddingBottom: Spacing.xxxl, gap: Spacing.lg },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radii.lg, padding: Spacing.lg, gap: Spacing.sm },
+  statusRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  status: { ...Typography.bodyStrong, flex: 1 },
   hint: { ...Typography.caption },
   actions: { gap: Spacing.md },
+  link: { alignSelf: 'center', paddingVertical: Spacing.sm },
+  linkText: { ...Typography.bodyStrong },
 });

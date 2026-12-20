@@ -154,6 +154,54 @@ export function sortSessionsCurrentFirst(sessions: readonly AccountSession[]): A
   });
 }
 
+/** How a session's device is named in the list. */
+export type SessionDevice = {
+  /** The system: "iOS", "Android", "Web", "Desktop", or null when unknown. */
+  system: string | null;
+  /** The model the device reported ("iPhone 15", "SM-S911B"), or null. */
+  model: string | null;
+};
+
+const SYSTEM_NAMES: Record<string, string> = {
+  ios: 'iOS',
+  android: 'Android',
+  web: 'Web',
+  desktop: 'Desktop',
+};
+
+/**
+ * Older clients signed in with the literal device name "mobile", which said
+ * nothing: such a label, or one that only repeats the platform, is not a
+ * model and is left out (#653).
+ */
+export function sessionDevice(session: Pick<AccountSession, 'label' | 'platform'>): SessionDevice {
+  const platform = (session.platform ?? '').trim().toLowerCase();
+  const system = SYSTEM_NAMES[platform] ?? null;
+  const raw = (session.label ?? '').trim();
+  const generic = raw === '' || ['mobile', 'device', 'phone'].includes(raw.toLowerCase()) || raw.toLowerCase() === platform;
+  return { system, model: generic ? null : raw };
+}
+
+/** "há 5 min" / "há 2 h" / "há 3 d" / a date, as a key and its count. */
+export type ShortAgo =
+  | { kind: 'now' }
+  | { kind: 'minutes' | 'hours' | 'days'; count: number }
+  | { kind: 'date'; iso: string };
+
+/** A short relative time for a last-used line. Pure: the clock is passed in. */
+export function shortAgo(iso: string, now: Date = new Date()): ShortAgo | null {
+  const at = new Date(iso);
+  if (Number.isNaN(at.getTime())) return null;
+  const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000);
+  if (minutes < 1) return { kind: 'now' };
+  if (minutes < 60) return { kind: 'minutes', count: minutes };
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return { kind: 'hours', count: hours };
+  const days = Math.floor(hours / 24);
+  if (days < 7) return { kind: 'days', count: days };
+  return { kind: 'date', iso };
+}
+
 // ── PIN-creation reminders (chat list, day 3 / day 14) ───────────────────────
 
 export type PinReminderStage = 'day3' | 'day14';
