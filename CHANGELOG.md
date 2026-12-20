@@ -13,8 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
-#### Stories
+- Stories colaborativas avisam quem participa (#654): convite, convite aceite, nova parte (com push agrupado, "3 pessoas acrescentaram") e remoção chegam por push e ficam no separador Atividade; recusa, saída e fim da story aparecem só na Atividade. Quem aceitou e ainda não acrescentou recebe um aviso 2 horas antes de a story terminar, que abre a câmara. Tocar num aviso abre a story ou as Stories colaborativas com essa story em destaque (ou uma linha a dizer porque já não está lá). O ecrã e o novo badge de convites pendentes no separador Stories atualizam-se sozinhos. Os pushes do servidor (Atividade e stories colaborativas) passam a vir no idioma da app (português ou inglês)
 - Repartilhar uma menção (#655): quem é mencionado numa story (autocolante ou @ na legenda) vê "Mencionado/a em…" no cabeçalho, com quem o mencionou e onde, e um botão "Adicionar ao estado" que abre o editor com a mesma foto ou vídeo. A repartilha mostra "Repartilhado da menção" no cabeçalho e na folha do público, com ligação para a original enquanto ela existir. O autor original recebe um aviso na Atividade e um push, e a repartilha nunca chega a quem ele bloqueou ou escondeu a original, mesmo depois de a apagar. O autor pode desligar a repartilha em cada story ("Permitir que quem menciono repartilhe") e escolher o valor por omissão em Definições › Privacidade. Precisa da migração 0095
+
+### 🐛 Fixed (Corrigido)
+
+- Ecrãs recentes alinhados com o resto da app (#653): Stories colaborativas, PIN da conta, Sessões ativas e Bloqueados deixam de mostrar o cabeçalho nativo com o nome da rota e duas setas de voltar; a barra de estado segue o tema; terminar sessões e remover o PIN passam a ser ações destrutivas (contorno vermelho). Nas Stories colaborativas os botões cabem em 375 pt (ação principal numa linha, Convidar e Terminar por baixo), uma story sem nome chama-se "Story de [dono]", "À espera de…" enquanto ninguém aceitou, o cartão de criar recolhe quando já há stories e o aviso de envio diz a que story a parte vai. O PIN da conta tem título conforme o passo, sem repetição, voltar dentro da página e "Esqueci o PIN?" como link só para quem tem PIN. As Sessões mostram o sistema e o modelo do aparelho (novos inícios de sessão enviam o modelo), "Este dispositivo" em destaque e o último acesso curto ("há 2 h"). A grelha de Momentos mostra três colunas na info do contacto, o nome aparece no topo ao fazer scroll, e o aviso do PIN na lista de chats é um cartão com o texto inteiro
 
 ---
 

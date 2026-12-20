@@ -158,10 +158,10 @@ func TestVoipTokensArePerDeviceAndPersist(t *testing.T) {
 	repo := NewRepository(pool)
 	svc := NewService(repo, nil)
 	phone, android := uuid.New(), uuid.New()
-	if _, err := repo.UpsertDevice(ctx, userID, phone, PlatformIOS, "ExponentPushToken[phone]"); err != nil {
+	if _, err := repo.UpsertDevice(ctx, userID, phone, PlatformIOS, "ExponentPushToken[phone]", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.UpsertDevice(ctx, userID, android, PlatformAndroid, "fcm-token-android-1"); err != nil {
+	if _, err := repo.UpsertDevice(ctx, userID, android, PlatformAndroid, "fcm-token-android-1", ""); err != nil {
 		t.Fatal(err)
 	}
 	if svc.HasVoipDevice(ctx, userID) {
@@ -186,7 +186,7 @@ func TestVoipTokensArePerDeviceAndPersist(t *testing.T) {
 		t.Fatalf("voip devices = %+v", devs)
 	}
 	// A re-registration of the push token keeps the PushKit one.
-	if _, err := repo.UpsertDevice(ctx, userID, phone, PlatformIOS, "ExponentPushToken[phone2]"); err != nil {
+	if _, err := repo.UpsertDevice(ctx, userID, phone, PlatformIOS, "ExponentPushToken[phone2]", ""); err != nil {
 		t.Fatal(err)
 	}
 	if devs, _ = repo.ListVoipDevices(ctx, userID); len(devs) != 1 {

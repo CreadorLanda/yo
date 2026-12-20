@@ -86,6 +86,7 @@ import {
   pickDeviceMusic,
   type StoryMusicDraft,
 } from '@/data/story-music';
+import { refreshCollabs } from '@/data/collab-store';
 import { queueStoryPublish, type StoryPublishInput } from '@/data/story-store';
 import { getStoryReshareDefault, loadStoryReshareDefault } from '@/data/story-reshare';
 import { fitStoryOverlay } from '@/data/story-overlay-geometry';
@@ -486,6 +487,7 @@ export function StoryComposer({
       onlyShareWith: share.audience === 'custom' ? share.onlyShareWith.map((p) => p.id) : undefined,
       hideFrom: share.hideFrom.map((p) => p.id),
       collabId: collab?.id,
+      collabTitle: collab?.title,
       // Both toggles have been on this screen from the start and neither
       // reached the server, so the choice was discarded on publish.
       allowComments: share.allowComments,
@@ -544,7 +546,8 @@ export function StoryComposer({
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    queueStoryPublish(input);
+    // A part of a collaborative story: the list's counts follow once it is in.
+    queueStoryPublish(input, input.collabId ? { onPublished: () => void refreshCollabs().catch(() => {}) } : undefined);
 
     // Leave immediately — status continues on the toast + your story ring.
     router.back();

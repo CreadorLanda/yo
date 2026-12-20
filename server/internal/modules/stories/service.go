@@ -77,6 +77,9 @@ type Service struct {
 	chats    DirectChatOpener
 	push     Notifier
 	activity activityfeed.Recorder
+
+	broadcaster Broadcaster
+	locales     Locales
 }
 
 // DirectChatOpener finds or creates the one-to-one chat between two people.
@@ -316,6 +319,9 @@ func (s *Service) Create(ctx context.Context, author uuid.UUID, req CreateReques
 	// After the response is decided, off the request: a slow push must not
 	// hold up publishing, nor fail it.
 	go s.notifyMentions(context.WithoutCancel(ctx), st, caption)
+	if collab != nil {
+		s.collabContributed(ctx, collab.ID, author, id)
+	}
 	if reshare != nil {
 		go s.notifyReshare(context.WithoutCancel(ctx), st, *reshare)
 	}

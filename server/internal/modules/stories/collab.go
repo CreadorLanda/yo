@@ -9,6 +9,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 )
 
 // MaxCollabMembers bounds one collaborative story, owner included. Past this
@@ -117,7 +119,11 @@ func (s *Service) CreateCollab(ctx context.Context, owner uuid.UUID, req CreateC
 	if err != nil {
 		return CollabInfo{}, err
 	}
-	s.notifyCollabInvite(context.WithoutCancel(ctx), owner, id, title, members)
+	s.collabTold(ctx, func(ctx context.Context) {
+		s.collabInvited(ctx, owner, id, title, members)
+		roster, _ := s.repo.CollabMembers(ctx, id)
+		s.collabChanged(id, "invited", roster)
+	})
 	return s.Collab(ctx, id, owner)
 }
 
@@ -213,7 +219,11 @@ func (s *Service) AddCollabMembers(ctx context.Context, id, owner uuid.UUID, ids
 	if err != nil {
 		return CollabInfo{}, err
 	}
-	s.notifyCollabInvite(context.WithoutCancel(ctx), owner, id, c.Title, added)
+	s.collabTold(ctx, func(ctx context.Context) {
+		s.collabInvited(ctx, owner, id, c.Title, added)
+		roster, _ := s.repo.CollabMembers(ctx, id)
+		s.collabChanged(id, "invited", roster)
+	})
 	return s.Collab(ctx, id, owner)
 }
 
@@ -221,12 +231,32 @@ func (s *Service) AddCollabMembers(ctx context.Context, id, owner uuid.UUID, ids
 // the story, watch all of it, and the audience sees them on the list.
 // Declining is leaving: RemoveCollabMember with their own id.
 func (s *Service) AcceptCollab(ctx context.Context, id, user uuid.UUID) (CollabInfo, error) {
-	err := s.repo.AcceptCollabInvite(ctx, id, user)
+	before, err := s.repo.CollabMembers(ctx, id)
+	if err != nil {
+		return CollabInfo{}, err
+	}
+	_, already := memberState(before, user)
+	err = s.repo.AcceptCollabInvite(ctx, id, user)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return CollabInfo{}, ErrCollabNotFound
 	}
 	if err != nil {
 		return CollabInfo{}, err
+	}
+	// Accepting twice tells the owner once.
+	if !already {
+		s.collabTold(ctx, func(ctx context.Context) {
+			c, err := s.repo.LiveCollab(ctx, id)
+			if err != nil {
+				return
+			}
+			s.tellCollab(ctx, collabNotice{
+				Kind: activityfeed.StoryCollabAccepted, Actor: user, Collab: id, Title: c.Title,
+				To: []uuid.UUID{c.OwnerID},
+			})
+			roster, _ := s.repo.CollabMembers(ctx, id)
+			s.collabChanged(id, "accepted", roster)
+		})
 	}
 	return s.Collab(ctx, id, user)
 }
@@ -245,6 +275,13 @@ func (s *Service) RemoveCollabMember(ctx context.Context, id, actor, user uuid.U
 	if user == c.OwnerID {
 		return ErrInvalidCollab
 	}
+	// Whether they had accepted decides what the owner is told: declining an
+	// invite and leaving a story are different news.
+	before, err := s.repo.CollabMembers(ctx, id)
+	if err != nil {
+		return err
+	}
+	_, wasIn := memberState(before, user)
 	switch {
 	case actor == c.OwnerID:
 		err = s.repo.RemoveCollabMember(ctx, id, user, true)
@@ -261,19 +298,73 @@ func (s *Service) RemoveCollabMember(ctx context.Context, id, actor, user uuid.U
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrCollabNotFound
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	s.collabTold(ctx, func(ctx context.Context) {
+		n := collabNotice{Actor: actor, Collab: id, Title: c.Title}
+		switch {
+		case actor == c.OwnerID:
+			n.Kind, n.To = activityfeed.StoryCollabRemoved, []uuid.UUID{user}
+		case wasIn:
+			n.Kind, n.Silent, n.To = activityfeed.StoryCollabLeft, true, []uuid.UUID{c.OwnerID}
+		default:
+			n.Kind, n.Silent, n.To = activityfeed.StoryCollabDeclined, true, []uuid.UUID{c.OwnerID}
+		}
+		s.tellCollab(ctx, n)
+		s.collabChanged(id, "removed", before)
+	})
+	return nil
 }
 
 // DeleteCollab ends the story and everything added to it. Owner only.
 func (s *Service) DeleteCollab(ctx context.Context, id, owner uuid.UUID) error {
-	if _, err := s.ownedCollab(ctx, id, owner); err != nil {
+	c, err := s.ownedCollab(ctx, id, owner)
+	if err != nil {
 		return err
 	}
-	err := s.repo.DeleteCollab(ctx, id, owner)
+	before, err := s.repo.CollabMembers(ctx, id)
+	if err != nil {
+		return err
+	}
+	err = s.repo.DeleteCollab(ctx, id, owner)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrCollabNotFound
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// Everyone who took part sees it ended in their activity; nobody is
+	// buzzed for it.
+	s.collabTold(ctx, func(ctx context.Context) {
+		s.tellCollab(ctx, collabNotice{
+			Kind: activityfeed.StoryCollabEnded, Actor: owner, Collab: id, Title: c.Title, Silent: true,
+			To: accepted(before),
+		})
+		s.collabChanged(id, "ended", before)
+	})
+	return nil
+}
+
+// collabContributed tells the owner and everyone who accepted, except the
+// author, that a part was added. The activity tab groups the pushes.
+func (s *Service) collabContributed(ctx context.Context, collab, author, story uuid.UUID) {
+	s.collabTold(ctx, func(ctx context.Context) {
+		c, err := s.repo.LiveCollab(ctx, collab)
+		if err != nil {
+			return
+		}
+		roster, err := s.repo.CollabMembers(ctx, collab)
+		if err != nil {
+			return
+		}
+		st := story
+		s.tellCollab(ctx, collabNotice{
+			Kind: activityfeed.StoryCollabContribution, Actor: author, Collab: collab, Title: c.Title, Story: &st,
+			To: accepted(roster),
+		})
+		s.collabChanged(collab, "contribution", roster)
+	})
 }
 
 // collabForPost resolves the collab a new story joins and checks the caller

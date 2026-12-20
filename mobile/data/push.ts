@@ -20,7 +20,7 @@ import {
   unregisterPushDevice,
   type NotifPlatform,
 } from '@/data/api/notifications';
-import { activityRoute, type ActivityTarget } from '@/data/activity-route';
+import { activityRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
 import { markServerActivityRead } from '@/data/activity-store';
 import { MESSAGE_TASK } from '@/data/background-tasks';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
@@ -217,6 +217,23 @@ export function listenForNotificationReplies(): () => void {
         if (Number.isFinite(id) && id > 0) markServerActivityRead(id);
         const route = activityRoute(target);
         router.push((route ?? '/activity') as never);
+      })();
+      return;
+    }
+
+    // Collaborative stories (#654). The invite and the reminder are pushes of
+    // their own; everything else comes as an activity entry, above.
+    const collabId = (data as { collab_id?: string } | undefined)?.collab_id;
+    if ((data?.type === 'story.collab_invite' || data?.type === 'story.collab_expiring') && collabId) {
+      const collabTitle = (data as { collab_title?: string }).collab_title ?? '';
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (data.type === 'story.collab_expiring') {
+          // Ending soon and nothing added yet: straight to the camera.
+          router.push({ pathname: '/camera', params: { collabId, collabTitle } });
+        } else {
+          router.push((collabRoute(collabId) ?? '/story-collabs') as never);
+        }
       })();
       return;
     }

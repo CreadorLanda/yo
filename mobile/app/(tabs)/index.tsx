@@ -75,6 +75,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { handleActivityEvent, refreshActivity } from '@/data/activity-store';
+import { handleCollabEvent } from '@/data/collab-store';
 import { handleNoContactEvent } from '@/data/no-contact';
 import { getLocale, t } from '@/i18n';
 import { listTime } from '@/data/time-labels';
@@ -99,7 +100,7 @@ function mediaCaption(content?: string): string {
 }
 
 export default function ChatsScreen() {
-  const { colors, canvas } = useTheme();
+  const { colors, canvas, card } = useTheme();
   const customFilters = useCustomFilters();
 
   const [activeFilter, setActiveFilter] = useState('all');
@@ -188,6 +189,8 @@ export default function ChatsScreen() {
         if (handleAnonEvent(evt?.type)) return;
         // Replies, mentions and channels: the activity tab and its badge (#547).
         if (handleActivityEvent(evt?.type, evt?.payload)) return;
+        // Collaborative stories refresh their list and invite badge (#654).
+        if (handleCollabEvent(evt?.type)) return;
         // A new sign-in elsewhere warns this device (#585 §2).
         if (handleSecurityNoticeEvent(evt?.type, evt?.payload)) return;
         // Arrived on this phone, whichever screen is up: the sender's ticks
@@ -569,27 +572,36 @@ export default function ChatsScreen() {
               </Pressable>
 
               {pinReminder ? (
-                <View style={[styles.archivedRow, { backgroundColor: colors.surfaceMuted }]}>
-                  <Ionicons name="keypad-outline" size={20} color={colors.primary} />
-                  <View style={styles.pinReminderText}>
-                    <Text style={[styles.archivedLabel, { color: colors.text }]}>{t('account_pin.reminder_title')}</Text>
-                    <Text style={[styles.archivedCount, { color: colors.textSecondary }]} numberOfLines={2}>
-                      {t('account_pin.reminder_body')}
-                    </Text>
+                // A card with its own margins and corners, like the rest of the
+                // app: the archived-row strip ran edge to edge as a dark band
+                // and cut the text short (#653).
+                <View style={[styles.pinReminderCard, { backgroundColor: card, borderColor: colors.border }]}>
+                  <View style={styles.pinReminderHead}>
+                    <Ionicons name="keypad-outline" size={20} color={colors.primary} />
+                    <Text style={[styles.pinReminderTitle, { color: colors.text }]}>{t('account_pin.reminder_title')}</Text>
+                    <Pressable
+                      onPress={dismissPinReminder}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('account_pin.reminder_dismiss')}
+                    >
+                      <Ionicons name="close" size={18} color={colors.textMuted} />
+                    </Pressable>
                   </View>
+                  <Text style={[styles.pinReminderBody, { color: colors.textSecondary }]}>
+                    {t('account_pin.reminder_body')}
+                  </Text>
                   <Pressable
                     onPress={() => {
                       dismissPinReminder();
                       router.push('/account-pin');
                     }}
                     hitSlop={8}
+                    style={styles.pinReminderActionWrap}
                     accessibilityRole="button"
                     accessibilityLabel={t('account_pin.reminder_action')}
                   >
                     <Text style={[styles.pinReminderAction, { color: colors.primary }]}>{t('account_pin.reminder_action')}</Text>
-                  </Pressable>
-                  <Pressable onPress={dismissPinReminder} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('account_pin.reminder_dismiss')}>
-                    <Ionicons name="close" size={16} color={colors.textMuted} />
                   </Pressable>
                 </View>
               ) : null}
@@ -1281,7 +1293,18 @@ const styles = StyleSheet.create({
     minHeight: Sizes.control,
   },
   archivedLabel: { ...Typography.bodyStrong, flex: 1 },
-  pinReminderText: { flex: 1, gap: 2 },
+  pinReminderCard: {
+    marginHorizontal: Spacing.lg,
+    marginVertical: Spacing.sm,
+    padding: Spacing.md,
+    borderRadius: Radii.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: Spacing.xs,
+  },
+  pinReminderHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  pinReminderTitle: { ...Typography.bodyStrong, flex: 1 },
+  pinReminderBody: { ...Typography.caption },
+  pinReminderActionWrap: { alignSelf: 'flex-start', paddingTop: Spacing.xs },
   pinReminderAction: { ...Typography.bodyStrong },
   archivedCount: { ...Typography.micro, fontWeight: '600' },
   anonBadge: {

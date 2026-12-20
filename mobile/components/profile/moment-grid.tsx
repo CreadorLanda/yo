@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { SlideThumb } from '@/components/post/slide-thumb';
@@ -30,7 +30,11 @@ const AUDIENCE_ICON: Record<MomentVisibility, keyof typeof Ionicons.glyphMap> = 
  */
 export function MomentGrid({ author }: { author: string }) {
   const { colors } = useTheme();
-  const { width } = useWindowDimensions();
+  const { width: windowWidth } = useWindowDimensions();
+  // The grid's own width, not the window's: it sits inside padded content
+  // (contact info, profile), and tiles sized from the window made three
+  // columns overflow into two with a gap on the right (#653).
+  const [width, setWidth] = useState<number | null>(null);
   const { moments, loading, loaded, error } = useMoments(author);
   const mine = author === 'me';
 
@@ -40,10 +44,16 @@ export function MomentGrid({ author }: { author: string }) {
 
   if (!mine && moments.length === 0) return null;
 
-  const tile = Math.floor((width - GAP * (COLUMNS - 1)) / COLUMNS);
+  const tile = Math.floor(((width ?? windowWidth) - GAP * (COLUMNS - 1)) / COLUMNS);
 
   return (
-    <View style={styles.root}>
+    <View
+      style={styles.root}
+      onLayout={(e) => {
+        const next = Math.floor(e.nativeEvent.layout.width);
+        if (next > 0 && next !== width) setWidth(next);
+      }}
+    >
       <View style={styles.heading}>
         <Text style={[styles.title, { color: colors.text }]}>{t('moments.title')}</Text>
         {mine ? (

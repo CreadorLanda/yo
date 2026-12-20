@@ -3,6 +3,8 @@ package activity
 import (
 	"context"
 	"strconv"
+	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
@@ -20,14 +22,46 @@ type Notifier interface {
 	NotifyUser(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error
 }
 
+// Locales says which language someone's app is in ("pt", "en"), so a push
+// reads in it. Empty when unknown: English.
+type Locales interface {
+	UserLocale(ctx context.Context, userID uuid.UUID) string
+}
+
 type Service struct {
 	repo        *Repository
 	broadcaster Broadcaster
 	push        Notifier
+	locales     Locales
+
+	// When each person was last pushed about new parts of each collab. A
+	// story many people add to would otherwise buzz once per part (#654).
+	collabMu     sync.Mutex
+	collabPushed map[collabKey]collabPush
+	now          func() time.Time
 }
 
+type collabKey struct{ user, collab uuid.UUID }
+
+// collabPush is the last push about a collab's new parts: when, and the
+// entry it was for, so the next one can count who added since.
+type collabPush struct {
+	at     time.Time
+	itemID int64
+}
+
+// CollabPushWindow is how long after one push about new parts of a collab
+// the next ones stay quiet. They still reach the activity tab.
+const CollabPushWindow = 3 * time.Minute
+
 func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+	return &Service{repo: repo, collabPushed: map[collabKey]collabPush{}, now: time.Now}
+}
+
+// WithLocales lets pushes read in each person's language.
+func (s *Service) WithLocales(l Locales) *Service {
+	s.locales = l
+	return s
 }
 
 func (s *Service) WithBroadcaster(b Broadcaster) *Service {
@@ -91,11 +125,56 @@ func (s *Service) Record(ctx context.Context, items ...activityfeed.Item) {
 				"type": "activity.new", "item": full,
 			})
 		}
-		if s.push != nil {
-			title, body := pushText(full)
-			_ = s.push.NotifyUser(ctx, it.UserID, pushCategory(it.Kind), title, body, pushData(full))
+		if s.push != nil && !it.Silent {
+			s.pushItem(ctx, it, full)
 		}
 	}
+}
+
+func (s *Service) pushItem(ctx context.Context, it activityfeed.Item, full Item) {
+	locale := ""
+	if s.locales != nil {
+		locale = s.locales.UserLocale(ctx, it.UserID)
+	}
+	title, body := pushText(full, locale)
+	if it.Kind == activityfeed.StoryCollabContribution && it.CollabID != nil {
+		var ok bool
+		if title, body, ok = s.groupedContribution(ctx, it, full, locale); !ok {
+			return
+		}
+	}
+	_ = s.push.NotifyUser(ctx, it.UserID, pushCategory(it.Kind), title, body, pushData(full))
+}
+
+// groupedContribution decides whether a new part of a collab is pushed, and
+// with what words: once per window, naming how many people added since the
+// last push when it is more than one.
+func (s *Service) groupedContribution(ctx context.Context, it activityfeed.Item, full Item, locale string) (string, string, bool) {
+	key := collabKey{it.UserID, *it.CollabID}
+	now := s.now()
+	s.collabMu.Lock()
+	last, seen := s.collabPushed[key]
+	if seen && now.Sub(last.at) < CollabPushWindow {
+		s.collabMu.Unlock()
+		return "", "", false
+	}
+	s.collabPushed[key] = collabPush{at: now, itemID: full.ID}
+	// Forget windows long gone, so the map does not grow without end.
+	for k, p := range s.collabPushed {
+		if now.Sub(p.at) > time.Hour {
+			delete(s.collabPushed, k)
+		}
+	}
+	s.collabMu.Unlock()
+
+	title, body := pushText(full, locale)
+	if !seen || now.Sub(last.at) > time.Hour {
+		return title, body, true
+	}
+	if n, err := s.repo.CollabActorsAfter(ctx, it.UserID, *it.CollabID, last.itemID); err == nil && n > 1 {
+		title, body = collabTitle(full.Preview, locale), manyAdded(n, locale)
+	}
+	return title, body, true
 }
 
 // pushCategory keeps each kind under the switch people already have.
@@ -107,40 +186,6 @@ func pushCategory(k activityfeed.Kind) string {
 	default:
 		return "stories"
 	}
-}
-
-func pushText(it Item) (title, body string) {
-	who := "Someone"
-	if it.Actor != nil {
-		who = it.Actor.Name
-		if who == "" {
-			who = "@" + it.Actor.Username
-		}
-	}
-	quote := func(base string) string {
-		if it.Preview == "" {
-			return base
-		}
-		return base + ": " + it.Preview
-	}
-	switch activityfeed.Kind(it.Kind) {
-	case activityfeed.StoryMention:
-		return who, "Mentioned you in their story"
-	case activityfeed.StoryReshared:
-		return who, "Added your story to their status"
-	case activityfeed.StoryCommentReply, activityfeed.ChannelCommentReply:
-		return who, quote("Replied to your comment")
-	case activityfeed.StoryCommentMention, activityfeed.ChannelCommentMention:
-		return who, quote("Mentioned you in a comment")
-	case activityfeed.ChannelPost:
-		if it.Preview == "" {
-			return it.ChannelTitle, "New post"
-		}
-		return it.ChannelTitle, it.Preview
-	case activityfeed.ChannelLive:
-		return it.ChannelTitle, "Is live now"
-	}
-	return "ZwoSocial", "New activity"
 }
 
 func pushData(it Item) map[string]string {
@@ -159,6 +204,7 @@ func pushData(it Item) map[string]string {
 	set("post_id", it.PostID)
 	set("channel_comment_id", it.ChannelCommentID)
 	set("live_id", it.LiveID)
+	set("collab_id", it.CollabID)
 	if it.StoryCommentID != nil {
 		d["story_comment_id"] = itoa(*it.StoryCommentID)
 	}
