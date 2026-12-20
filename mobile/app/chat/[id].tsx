@@ -72,6 +72,7 @@ import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
 import { formatSpeed, nextSpeed } from '@/components/chat/speed-control';
+import { SendEntrance } from '@/components/chat/send-entrance';
 import { StickerPicker } from '@/components/chat/sticker-picker';
 import { encodeStickerContent, stickerMediaIds } from '@/data/sticker-audio';
 import { StoryReplyQuote } from '@/components/chat/story-reply-quote';
@@ -3665,6 +3666,8 @@ useEffect(() => {
                   onPressDisappearing={pickDisappearing}
                 />
               ) : (
+                // Just sent: rises from the composer instead of landing in place.
+                <SendEntrance id={item.id} mine={item.fromMe}>
                 <Bubble
                   msg={item}
                   isGroup={isGroup}
@@ -3691,6 +3694,7 @@ useEffect(() => {
                   flash={flashId === item.id}
                   onStoryPress={stableStoryPress}
                 />
+                </SendEntrance>
               )
             }
             contentContainerStyle={[
