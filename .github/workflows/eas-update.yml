@@ -24,6 +24,14 @@ on:
         type: choice
         options: [android, ios, all]
         default: android
+      ios_runtime:
+        description: >-
+          iOS only, usually empty. The runtime of the App Store build to target,
+          when the fingerprint worked out here differs from the one EAS Build
+          computed on macOS (see the build's "Resolved runtime version"). Only
+          for a JavaScript-only change since that build.
+        type: string
+        required: false
       message:
         description: What changed (defaults to the last commit message)
         type: string
@@ -72,8 +80,20 @@ jobs:
       - name: Runtime version
         env:
           PLATFORM: ${{ github.event.inputs.platform || 'android' }}
+          IOS_RUNTIME: ${{ github.event.inputs.ios_runtime }}
         run: |
           set -euo pipefail
+          # EAS Build works out the iOS fingerprint on macOS after prebuild and
+          # pod install, which this Linux runner cannot reproduce. ios_runtime
+          # pins the iOS runtime to the store build's value instead.
+          if [ -n "$IOS_RUNTIME" ]; then
+            [ "$PLATFORM" = ios ] \
+              || { echo "::error::ios_runtime needs platform ios"; exit 1; }
+            [[ "$IOS_RUNTIME" =~ ^[0-9a-f]{40}$ ]] \
+              || { echo "::error::ios_runtime must be a 40-character fingerprint"; exit 1; }
+            jq --arg r "$IOS_RUNTIME" '.expo.ios.runtimeVersion = $r' app.json > app.json.tmp
+            mv app.json.tmp app.json
+          fi
           # The fingerprint is worked out per platform: an iPhone build and an
           # Android build of the same commit can have different runtimes.
           if [ "$PLATFORM" = all ]; then platforms="android ios"; else platforms="$PLATFORM"; fi
