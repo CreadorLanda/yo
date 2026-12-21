@@ -61,6 +61,16 @@ func TestBillingAgainstPostgres(t *testing.T) {
 	if err != nil || pending.Status != StatusPending {
 		t.Fatalf("pending = %+v, %v", pending, err)
 	}
+	for _, amount := range []int64{0, 1499999, 1500001} {
+		if _, err := repo.ApplyProviderPayment(ctx, ProviderPayment{
+			ProviderID: "pp-mismatch-" + uuid.NewString(), Reference: ref, AmountMinor: amount,
+		}, AuditRecord{ActorUsername: actorProxyPay}, now); err == nil {
+			t.Fatalf("provider amount %d was accepted", amount)
+		}
+	}
+	if unchanged, err := repo.Payment(ctx, pending.ID); err != nil || unchanged.Status != StatusPending || unchanged.AmountMinor != 1500000 {
+		t.Fatalf("payment after amount mismatches = %+v, %v", unchanged, err)
+	}
 	paid, err := repo.ApplyProviderPayment(ctx, ProviderPayment{ProviderID: "pp-" + ref, Reference: ref, AmountMinor: 1500000, PaidAt: now},
 		AuditRecord{ActorUsername: actorProxyPay}, now)
 	if err != nil || paid.Status != StatusPaid || paid.PeriodEnd == nil {

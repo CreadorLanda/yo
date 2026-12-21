@@ -270,8 +270,8 @@ func (r *Repository) ApplyProviderPayment(ctx context.Context, pp ProviderPaymen
 		if err != nil {
 			return fmt.Errorf("admin match payment: %w", err)
 		}
-		if pp.AmountMinor > 0 {
-			p.AmountMinor = pp.AmountMinor
+		if pp.AmountMinor != p.AmountMinor {
+			return fmt.Errorf("admin provider amount mismatch: got %d, want %d", pp.AmountMinor, p.AmountMinor)
 		}
 		paidAt := pp.PaidAt
 		if paidAt.IsZero() {
@@ -484,31 +484,43 @@ func (r *Repository) ExpirePending(ctx context.Context, before time.Time) (int64
 // commits while this runs keeps its badge.
 func (r *Repository) ExpireBadges(ctx context.Context, cutoff time.Time, actor string) (int64, error) {
 	stmts := []string{
-		`WITH gone AS (
+		`WITH expired AS MATERIALIZED (
+			SELECT id, verification AS old FROM users
+			WHERE verification_expires_at < $1 AND verification NOT IN ('none', 'official')
+			FOR UPDATE
+		), gone AS (
 			UPDATE users u SET verification = 'none', verification_expires_at = NULL, updated_at = NOW()
-			FROM (SELECT id, verification AS old FROM users
-			      WHERE verification_expires_at < $1 AND verification NOT IN ('none', 'official')) o
+			FROM expired o
 			WHERE u.id = o.id AND u.verification_expires_at < $1
-			RETURNING u.id, '@' || u.username AS label, o.old)
+			RETURNING u.id, '@' || u.username AS label)
 		INSERT INTO admin_audit (actor_id, actor_username, action, target_type, target_id, target_label, detail)
-		SELECT NULL, $2, $3, 'user', id, label, jsonb_build_object('from', old, 'to', 'none') FROM gone`,
-		`WITH gone AS (
+		SELECT NULL, $2, $3, 'user', gone.id, gone.label, jsonb_build_object('from', expired.old, 'to', 'none')
+		FROM gone JOIN expired USING (id)`,
+		`WITH expired AS MATERIALIZED (
+			SELECT id, verification AS old FROM channels
+			WHERE verification_expires_at < $1 AND verification NOT IN ('none', 'official')
+			FOR UPDATE
+		), gone AS (
 			UPDATE channels c SET verification = 'none', verified = FALSE, verification_expires_at = NULL
-			FROM (SELECT id, verification AS old FROM channels
-			      WHERE verification_expires_at < $1 AND verification NOT IN ('none', 'official')) o
+			FROM expired o
 			WHERE c.id = o.id AND c.verification_expires_at < $1
-			RETURNING c.id, c.name || ' (@' || c.handle || ')' AS label, o.old)
+			RETURNING c.id, c.name || ' (@' || c.handle || ')' AS label)
 		INSERT INTO admin_audit (actor_id, actor_username, action, target_type, target_id, target_label, detail)
-		SELECT NULL, $2, $3, 'channel', id, label, jsonb_build_object('from', old, 'to', 'none') FROM gone`,
-		`WITH gone AS (
+		SELECT NULL, $2, $3, 'channel', gone.id, gone.label, jsonb_build_object('from', expired.old, 'to', 'none')
+		FROM gone JOIN expired USING (id)`,
+		`WITH expired AS MATERIALIZED (
+			SELECT b2.user_id, b2.verification AS old, '@' || u.username AS label
+			FROM bots b2 JOIN users u ON u.id = b2.user_id
+			WHERE b2.verification_expires_at < $1 AND b2.verification NOT IN ('none', 'official')
+			FOR UPDATE OF b2
+		), gone AS (
 			UPDATE bots b SET verification = 'none', verified = FALSE, verification_expires_at = NULL, updated_at = NOW()
-			FROM (SELECT b2.user_id, b2.verification AS old, '@' || u.username AS label
-			      FROM bots b2 JOIN users u ON u.id = b2.user_id
-			      WHERE b2.verification_expires_at < $1 AND b2.verification NOT IN ('none', 'official')) o
+			FROM expired o
 			WHERE b.user_id = o.user_id AND b.verification_expires_at < $1
-			RETURNING b.user_id, o.label, o.old)
+			RETURNING b.user_id)
 		INSERT INTO admin_audit (actor_id, actor_username, action, target_type, target_id, target_label, detail)
-		SELECT NULL, $2, $3, 'bot', user_id, label, jsonb_build_object('from', old, 'to', 'none') FROM gone`,
+		SELECT NULL, $2, $3, 'bot', gone.user_id, expired.label, jsonb_build_object('from', expired.old, 'to', 'none')
+		FROM gone JOIN expired USING (user_id)`,
 	}
 	var total int64
 	for _, q := range stmts {

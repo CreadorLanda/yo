@@ -98,7 +98,7 @@ func TestClientTalksV2(t *testing.T) {
 	if err := c.PutReference(ctx, id, Reference{AmountMinor: 1500050, EndDate: end, CustomFields: map[string]string{"payment_id": "x"}}); err != nil {
 		t.Fatal(err)
 	}
-	if put["amount"] != 15000.5 || put["end_datetime"] != "2026-12-28" {
+	if put["amount"] != "15000.50" || put["end_datetime"] != "2026-12-28" {
 		t.Fatalf("put body = %v", put)
 	}
 	ps, err := c.Payments(ctx)

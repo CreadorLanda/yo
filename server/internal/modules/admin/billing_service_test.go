@@ -367,4 +367,13 @@ func TestWebhookRoute(t *testing.T) {
 	if w.Code != http.StatusNotFound {
 		t.Errorf("without billing: %d", w.Code)
 	}
+
+	r = gin.New()
+	b, _ = newTestBilling(nil)
+	RegisterWebhooks(r.Group("/api"), NewController(NewService(newFake())).WithBilling(b))
+	for _, route := range r.Routes() {
+		if route.Path == "/api/webhooks/proxypay" {
+			t.Fatal("webhook registered without a ProxyPay gateway")
+		}
+	}
 }

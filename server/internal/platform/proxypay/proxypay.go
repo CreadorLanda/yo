@@ -202,9 +202,8 @@ type Reference struct {
 
 // PutReference creates or replaces reference id.
 func (c *Client) PutReference(ctx context.Context, id string, r Reference) error {
-	amount, _ := strconv.ParseFloat(FormatAmount(r.AmountMinor), 64)
 	body := map[string]any{
-		"amount":        amount,
+		"amount":        FormatAmount(r.AmountMinor),
 		"end_datetime":  r.EndDate.UTC().Format("2006-01-02"),
 		"custom_fields": r.CustomFields,
 	}

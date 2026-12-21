@@ -34,7 +34,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 // RegisterWebhooks mounts ProxyPay's payment callback on a public group.
 // Its body is checked against ProxyPay's signature instead of a token.
 func RegisterWebhooks(rg *gin.RouterGroup, c *Controller) {
-	if c.billing == nil {
+	if c.billing == nil || c.billing.gw == nil {
 		return
 	}
 	rg.POST("/webhooks/proxypay", c.PostProxyPayCallback)
