@@ -207,8 +207,9 @@ people drop in and out of a chat's voice and video room.
 **Games** — Truth or Dare, playable in a group.
 
 **Account and privacy** — sign-up by SMS code with an optional verified
-email, an optional account PIN asked on new devices, recovery by email when
-the number is lost, active sessions you can end from the app, a notice on
+email, an optional account PIN asked on new devices and reset through that
+verified email (recovering an account after losing the number is not built
+yet), active sessions you can end from the app, a notice on
 your other devices when someone signs in, per-chat lock with a code, last-seen
 and photo visibility, read receipts, directional blocking, reporting a chat
 with evidence you choose, and account deletion that actually deletes.
