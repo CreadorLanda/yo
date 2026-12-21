@@ -19,6 +19,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
+  Keyboard,
   AppState,
   Dimensions,
   FlatList,
@@ -32,10 +34,13 @@ import {
   type ViewToken,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, {
   Extrapolation,
   FadeIn,
+  LinearTransition,
+  ZoomIn,
+  ZoomOut,
   interpolate,
   runOnJS,
   type SharedValue,
@@ -58,7 +63,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
-import { isLiquidLayout } from '@/data/theme-model';
+import { withAlpha, isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { recordingStart } from '@/data/voice-record-start';
 import { ApiError } from '@/data/api/client';
@@ -78,6 +83,30 @@ import { encodeStickerContent, stickerMediaIds } from '@/data/sticker-audio';
 import { StoryReplyQuote } from '@/components/chat/story-reply-quote';
 import { ensureStory } from '@/data/story-store';
 import { AttachmentComposer } from '@/components/chat/attachment-composer';
+import { NudgeRow } from '@/components/chat/nudge-row';
+import { CustomWinkOverlay, type LocalWink } from '@/components/chat/custom-wink-overlay';
+import { WinkOverlay } from '@/components/chat/wink-overlay';
+import {
+  CUSTOM_WINK_MAX_BYTES,
+  WINK_COOLDOWN_MS,
+  customWinkBody,
+  type CustomWinkRef,
+  type SavedWink,
+} from '@/data/custom-wink';
+import { winkFileUri } from '@/data/custom-wink-store';
+import {
+  isFreshEffect,
+  nextWinkToPlay,
+  nudgeCooldownLeft,
+  SHAKE_STEP_MS,
+  SHAKE_STEPS,
+  type WinkId,
+  type WinkPlay,
+} from '@/data/msn-fun';
+import { phoneIsSilent } from '@/data/wink-sound';
+import { bootstrapWinkPrefs, getWinkAutoplay, markWinksPlayed, wasWinkPlayed } from '@/data/wink-prefs';
+import { playNudgeFeedback } from '@/data/nudge-feedback';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import {
   GameRoom,
   type GameChatMessage,
@@ -120,6 +149,7 @@ import { chatCommands, invalidateChatBots } from '@/data/bot-store';
 import {
   encodeMediaContent,
   mediaFileURL,
+  uploadEncryptedMedia,
 } from '@/data/api/media';
 import {
   acceptChat,
@@ -256,7 +286,17 @@ const ATTACHMENT_WIRE_TYPE: Record<string, string | undefined> = {
   event: 'event',
   sticker: 'sticker',
   game: 'game', // two-truths; server schema accepts it (migration 0033)
+  wink: 'wink', // #126, migration 0098
+  nudge: 'nudge', // #126, migration 0098
 };
+
+/**
+ * When this phone last sent a nudge, per chat (#126). Module-level so leaving
+ * the conversation and coming back does not reset the button's rest.
+ */
+const lastNudgeAt = new Map<string, number>();
+/** When this phone last sent a wink to each chat (#680), to say how long to wait. */
+const lastWinkAt = new Map<string, number>();
 
 const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
   { key: 'gallery', icon: 'images', color: '#EC4899' },
@@ -318,6 +358,8 @@ function groupMessages(messages: Message[]): GroupedMessage[] {
       !other ||
       other.system ||
       msg.system ||
+      other.attachment?.kind === 'nudge' ||
+      msg.attachment?.kind === 'nudge' ||
       other.fromMe !== msg.fromMe ||
       other.senderName !== msg.senderName;
     return {
@@ -638,6 +680,107 @@ useEffect(() => {
   /** Kept so the edited file can reuse the original asset's metadata. */
   const [pendingAsset, setPendingAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [composeKind, setComposeKind] = useState<string | null>(null);
+
+  // Nudges and winks (#126). A nudge shakes the whole screen, with a buzz and
+  // a sound; a wink plays over the thread. Both only for what has just
+  // arrived: history never shakes anything.
+  const reduceMotion = useReduceMotion();
+  const shakeX = useSharedValue(0);
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
+  const [activeWink, setActiveWink] = useState<{ id: WinkId; key: number; announce?: string } | null>(null);
+  // A wink someone made (#680) plays in its own overlay, from its file here.
+  const [activeCustomWink, setActiveCustomWink] = useState<
+    { wink: LocalWink; key: number; soundOn: boolean; announce?: string } | null
+  >(null);
+  const [freshNudgeId, setFreshNudgeId] = useState<string | null>(null);
+  const shakeScreen = useCallback(() => {
+    if (reduceMotion) return;
+    shakeX.value = withSequence(...SHAKE_STEPS.map((x) => withTiming(x, { duration: SHAKE_STEP_MS })));
+  }, [reduceMotion, shakeX]);
+  const playWink = useCallback((wink: WinkId, announce?: string) => {
+    setActiveWink((prev) => ({ id: wink, key: (prev?.key ?? 0) + 1, announce }));
+  }, []);
+  const endWink = useCallback(() => setActiveWink(null), []);
+  const endCustomWink = useCallback(() => setActiveCustomWink(null), []);
+  /**
+   * Play a made wink (#680): its file is fetched and opened first, unless this
+   * phone already has it (the sender's does). A file larger than a wink may be
+   * is never kept or played, whatever the other phone sent.
+   */
+  const playCustomWink = useCallback(async (ref: CustomWinkRef, localUri?: string, announce?: string) => {
+    let uri = localUri ?? null;
+    if (!uri) {
+      const mediaId = mediaIdFromURL(ref.url);
+      if (!mediaId) return;
+      uri = await ensureLocal(mediaId, {
+        key: { key: ref.key, nonce: ref.nonce },
+        mime: ref.mime,
+        maxBytes: CUSTOM_WINK_MAX_BYTES,
+      });
+    }
+    if (!uri) return;
+    const silent = ref.mime === 'video/mp4' ? await phoneIsSilent() : true;
+    const local: LocalWink = { uri, mime: ref.mime, w: ref.w, h: ref.h, ms: ref.ms };
+    setActiveCustomWink((prev) => ({
+      wink: local,
+      key: (prev?.key ?? 0) + 1,
+      soundOn: ref.mime === 'video/mp4' && silent === false,
+      announce,
+    }));
+  }, []);
+  const playAnyWink = useCallback(
+    (play: WinkPlay & { localUri?: string }, announce?: string) => {
+      if (play.custom) void playCustomWink(play.custom, play.localUri, announce);
+      else playWink(play.wink, announce);
+    },
+    [playCustomWink, playWink],
+  );
+  // Read from inside the realtime handler, which outlives a render.
+  const funRef = useRef({
+    nudge: (_messageId: string, _from: string) => {},
+    wink: (_wink: WinkPlay, _from: string) => {},
+  });
+  funRef.current = {
+    nudge: (messageId, from) => {
+      setFreshNudgeId(messageId);
+      playNudgeFeedback();
+      shakeScreen();
+      AccessibilityInfo.announceForAccessibility(t('chat.nudge_received', { name: from || t('chat.nudge_someone') }));
+    },
+    wink: (wink, from) => playAnyWink(wink, from ? `${from}, ${t('chat.wink_label')}` : t('chat.wink_label')),
+  };
+
+  // A wink someone sent plays when it is read, not when it arrives: once its
+  // row is on screen with the app in front. Until then it waits here, by
+  // message id. Turned off in Settings, it never waits and never plays by
+  // itself; "Play again" still works.
+  const pendingWinks = useRef(new Map<string, { wink: WinkPlay; from: string }>());
+  const visibleIds = useRef<string[]>([]);
+  const playReadWinks = useRef(() => {});
+  playReadWinks.current = () => {
+    if (pendingWinks.current.size === 0 || AppState.currentState !== 'active') return;
+    if (!getWinkAutoplay()) {
+      pendingWinks.current.clear();
+      return;
+    }
+    const kinds = new Map([...pendingWinks.current].map(([mid, p]) => [mid, p.wink] as const));
+    const { play, seen } = nextWinkToPlay(visibleIds.current, kinds);
+    if (!play) return;
+    const from = pendingWinks.current.get(play.id)?.from ?? '';
+    for (const mid of seen) pendingWinks.current.delete(mid);
+    markWinksPlayed(seen);
+    funRef.current.wink(play.wink, from);
+  };
+  const waitForRead = (msg: Message) => {
+    if (msg.fromMe || msg.deletedAt || msg.attachment?.kind !== 'wink') return;
+    if (!getWinkAutoplay() || wasWinkPlayed(msg.id) || !/^\d+$/.test(msg.id)) return;
+    const a = msg.attachment;
+    const play: WinkPlay | null = a.custom ? { custom: a.custom } : a.wink ? { wink: a.wink } : null;
+    if (play) pendingWinks.current.set(msg.id, { wink: play, from: msg.senderName ?? '' });
+  };
+  useEffect(() => {
+    void bootstrapWinkPrefs();
+  }, []);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<Message[]>([]);
   const [forwardTargets, setForwardTargets] = useState<Message[]>([]);
@@ -691,6 +834,15 @@ useEffect(() => {
   const listRef = useRef<FlatList<GroupedMessage>>(null);
   // Measured, not assumed — see the header block in the tree below.
   const [headerH, setHeaderHeight] = useState(lastHeaderH);
+  // The composer floats over the thread, as the header does: the list runs
+  // underneath and is padded by its measured height.
+  const [composerH, setComposerH] = useState(0);
+  const bottomInset = useSafeAreaInsets().bottom;
+  const keyboard = useReanimatedKeyboardAnimation();
+  // Room for the home indicator, given back while the keyboard covers it.
+  const composerInsetStyle = useAnimatedStyle(() => ({
+    paddingBottom: bottomInset * (1 - keyboard.progress.value),
+  }));
   const setHeaderH = useCallback((height: number) => {
     lastHeaderH = height;
     setHeaderHeight(height);
@@ -1082,6 +1234,16 @@ useEffect(() => {
             }
             return appendLinked(prev, mapped);
           });
+          // Only what has just arrived shakes: a nudge delivered after an hour
+          // offline is history, and history does not shake (#126).
+          if (!mapped.fromMe && !mapped.deletedAt && isFreshEffect(dto.created_at)) {
+            if (mapped.attachment?.kind === 'nudge') funRef.current.nudge(mapped.id, mapped.senderName || '');
+          }
+          // A wink waits until its row is on screen, then plays (#126). A
+          // moment later as well as on the next scroll: the row is drawn after
+          // this, and the list only reports what is visible when it changes.
+          waitForRead(mapped);
+          setTimeout(() => playReadWinks.current(), 400);
           if (!mapped.fromMe && !mapped.deletedAt) {
             const mid = Number(mapped.id);
             if (Number.isFinite(mid)) {
@@ -1351,6 +1513,8 @@ useEffect(() => {
     const show = () => {
       setOpenChat(id ?? null);
       if (id) readGate.flush(id);
+      // A wink that arrived while the app was in the background is read now.
+      playReadWinks.current();
     };
     if (AppState.currentState === 'active') show();
     const sub = AppState.addEventListener('change', (state) => {
@@ -1685,8 +1849,27 @@ useEffect(() => {
   };
   // FlatList wants these two stable for its whole life.
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    seeVisibleMentions.current(viewableItems.map((v) => String(v.key)));
+    const ids = viewableItems.map((v) => String(v.key));
+    seeVisibleMentions.current(ids);
+    visibleIds.current = ids;
+    playReadWinks.current();
   }).current;
+  // Winks that were unread when the chat opened wait to be read too (#126).
+  useEffect(() => {
+    // After the stored list is read, so a wink played before a restart
+    // does not play again.
+    void bootstrapWinkPrefs().then(() => {
+      let added = false;
+      for (const m of messages) {
+        if (m.isUnread && m.attachment?.kind === 'wink' && !pendingWinks.current.has(m.id)) {
+          const before = pendingWinks.current.size;
+          waitForRead(m);
+          added ||= pendingWinks.current.size > before;
+        }
+      }
+      if (added) playReadWinks.current();
+    });
+  }, [messages]);
   /**
    * Tap on a reply's quote: bring the original into view and flash it.
    *
@@ -2691,6 +2874,11 @@ useEffect(() => {
       if (a.kind === 'sticker') return t('chat.sticker');
       if (a.kind === 'poll') return t('chat.poll_label');
       if (a.kind === 'event') return t('chat.event_label');
+      if (a.kind === 'wink') {
+        const name = a.custom ? a.custom.name || t('chat.wink_custom') : t(`chat.wink_${a.wink}`);
+        return `${t('chat.wink_label')}: ${name}`;
+      }
+      if (a.kind === 'nudge') return t('chat.nudge_label');
       return t('chat.game_invite');
     }
     if (m.media) {
@@ -2710,6 +2898,8 @@ useEffect(() => {
       if (k === 'sticker') return 'happy';
       if (k === 'poll') return 'stats-chart';
       if (k === 'event') return 'calendar';
+      if (k === 'wink') return 'happy-outline';
+      if (k === 'nudge') return 'pulse';
       return 'game-controller';
     }
     if (m.media) {
@@ -2730,6 +2920,9 @@ useEffect(() => {
   const sendAttachment = async (attachment: MessageAttachment) => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
+    if (attachment.kind === 'wink' && waitBeforeWink()) return;
+    // The sender sees their own wink play: half the fun is watching it go.
+    if (attachment.kind === 'wink' && attachment.wink) playWink(attachment.wink);
     const reply = replyTarget;
     const tempId = `tmp_${Date.now()}`;
     appendMessage({
@@ -2767,12 +2960,175 @@ useEffect(() => {
           return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
         });
         await refreshChats();
-      } catch {
+      } catch (err) {
+        // Too soon after the last wink: the moment has passed, so the row
+        // goes and the wait is said, as for a nudge (#680).
+        if (attachment.kind === 'wink' && err instanceof ApiError && err.status === 429) {
+          setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          sayWinkWait(chatId);
+          return;
+        }
         markSendFailed(tempId, () => void send());
         appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       }
     };
     await send();
+  };
+
+  /** How long until another wink may go to this chat; says so and returns true when it is too soon. */
+  const waitBeforeWink = (): boolean => {
+    if (!id) return false;
+    const last = lastWinkAt.get(id);
+    const left = last ? last + WINK_COOLDOWN_MS - Date.now() : 0;
+    if (left > 0) {
+      appAlert(t('chat.wink_wait_title'), t('chat.wink_wait_body', { seconds: Math.ceil(left / 1000) }));
+      return true;
+    }
+    lastWinkAt.set(id, Date.now());
+    return false;
+  };
+  const sayWinkWait = (chatId: string) => {
+    lastWinkAt.set(chatId, Date.now());
+    appAlert(t('chat.wink_wait_title'), t('chat.wink_wait_body', { seconds: Math.ceil(WINK_COOLDOWN_MS / 1000) }));
+  };
+
+  /**
+   * Send one of the person's own winks (#680).
+   *
+   * The file is encrypted with a key of its own and uploaded fresh each time,
+   * like a photo: the server lets a file go once everyone has it, so a copy
+   * cannot be reused for the next chat. The key rides in the encrypted body,
+   * and the file is named in the message so the other person may fetch it.
+   */
+  const sendCustomWink = async (saved: SavedWink) => {
+    if (!id || refuseMessageType('wink') || waitBeforeWink()) return;
+    const uri = winkFileUri(saved);
+    if (!uri) return;
+    const chatId = id;
+    const tempId = `tmp_${Date.now()}`;
+    const reply = replyTarget;
+    const placeholder: CustomWinkRef = {
+      url: '/api/media/00000000-0000-0000-0000-000000000000/file',
+      key: '',
+      nonce: '',
+      mime: saved.mime,
+      w: saved.w,
+      h: saved.h,
+      ms: saved.ms,
+      bytes: saved.bytes,
+      ...(saved.name ? { name: saved.name } : {}),
+    };
+    appendMessage({
+      id: tempId,
+      text: '',
+      attachment: { kind: 'wink', custom: placeholder, localUri: uri },
+      replyTo: reply
+        ? { id: reply.id, text: replySnippet(reply), fromMe: reply.fromMe, senderName: reply.senderName, icon: replyIcon(reply) }
+        : undefined,
+    });
+    setReplyTarget(null);
+    setComposeKind(null);
+    // The sender sees it play from the file already here.
+    void playCustomWink(placeholder, uri);
+
+    const send = async () => {
+      try {
+        const { object, key } = await uploadEncryptedMedia({
+          uri,
+          mimeType: saved.mime,
+          width: saved.w,
+          height: saved.h,
+          ...(saved.ms > 0 ? { durationMs: saved.ms } : {}),
+        });
+        const ref: CustomWinkRef = { ...placeholder, url: object.url, key: key.key, nonce: key.nonce };
+        const dto = await apiSendMessage(
+          chatId,
+          await encryptBody(customWinkBody(ref)),
+          'wink',
+          reply ? serverMessageId(reply.id) ?? undefined : undefined,
+          undefined,
+          { clientMsgId: tempId, mediaIds: [object.id] },
+        );
+        const attachment: MessageAttachment = { kind: 'wink', custom: ref, localUri: uri };
+        const mapped = { ...mapApiMessage(dto, meId), attachment };
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === mapped.id)) return prev.filter((m) => m.id !== tempId);
+          return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
+        });
+        void refreshChats();
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 429) {
+          setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          sayWinkWait(chatId);
+          return;
+        }
+        if (err instanceof ApiError && err.status === 413) {
+          setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          appAlert(t('chat.wink_too_large_title'), t('chat.wink_too_large_body'));
+          return;
+        }
+        markSendFailed(tempId, () => void send());
+        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      }
+    };
+    await send();
+  };
+
+  /**
+   * Send a nudge (#126).
+   *
+   * Not through sendAttachment, because a nudge is refused in ways nothing
+   * else is: too soon after the last one, or in a chat where it cannot go
+   * at all. A refused nudge is not a failed message to retry later — the
+   * moment has passed — so its row is taken back out and the reason shown.
+   */
+  const sendNudge = async () => {
+    if (!id || refuseMessageType('nudge')) return;
+    if (isGroup || isPending || apiChatInfo?.is_self) {
+      appAlert(t('chat.nudge_not_allowed_title'), t('chat.nudge_not_allowed_body'));
+      return;
+    }
+    const wait = nudgeCooldownLeft(lastNudgeAt.get(id));
+    if (wait > 0) {
+      appAlert(t('chat.nudge_wait_title'), t('chat.nudge_wait_body', { seconds: Math.ceil(wait / 1000) }));
+      return;
+    }
+    const chatId = id;
+    lastNudgeAt.set(chatId, Date.now());
+    const tempId = `tmp_${Date.now()}`;
+    appendMessage({ id: tempId, text: '', attachment: { kind: 'nudge' } });
+    // The sender's screen rattles too, quietly: MSN shook both windows.
+    playNudgeFeedback({ sound: false });
+    shakeScreen();
+    try {
+      const dto = await apiSendMessage(
+        chatId,
+        await encryptBody(JSON.stringify({ kind: 'nudge' })),
+        'nudge',
+        undefined,
+        undefined,
+        { clientMsgId: tempId },
+      );
+      const mapped: Message = { ...mapApiMessage(dto, meId), attachment: { kind: 'nudge' } };
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === mapped.id)) return prev.filter((m) => m.id !== tempId);
+        return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
+      });
+      void refreshChats();
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      if (err instanceof ApiError && err.status === 429) {
+        const left = Math.max(1, Math.ceil(nudgeCooldownLeft(lastNudgeAt.get(chatId)) / 1000));
+        appAlert(t('chat.nudge_wait_title'), t('chat.nudge_wait_body', { seconds: left }));
+        return;
+      }
+      lastNudgeAt.delete(chatId);
+      if (err instanceof ApiError && err.code === 'nudge_not_allowed') {
+        appAlert(t('chat.nudge_not_allowed_title'), t('chat.nudge_not_allowed_body'));
+        return;
+      }
+      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
   };
 
   /**
@@ -3083,7 +3439,14 @@ useEffect(() => {
     return () => clearGameBridge(id);
   }, [id]);
 
-  const handlePlayGame = () => {
+  const handlePlayGame = (msg?: Message) => {
+    // A wink's button plays it again (#126).
+    if (msg?.attachment?.kind === 'wink') {
+      const a = msg.attachment;
+      if (a.custom) void playCustomWink(a.custom, a.localUri);
+      else if (a.wink) playWink(a.wink);
+      return;
+    }
     if (gamePlayers.length < 2) {
       appAlert(t('game.title'), t('game.need_two'));
       return;
@@ -3356,8 +3719,14 @@ useEffect(() => {
   const composeOpened = useOpenedOnce(composeKind != null);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['bottom']}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: colors.background }]}
+      // The composer makes its own room at the bottom, over the wallpaper.
+      edges={searchMode ? ['bottom'] : []}
+    >
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* Everything in it moves together when a nudge arrives (#126). */}
+      <Animated.View style={[styles.flex, shakeStyle]}>
 
       {/* Selection-mode header replaces both the normal and the search header
           while messages are selected. Search and selection are mutually
@@ -3642,6 +4011,14 @@ useEffect(() => {
                   fromMe={item.fromMe}
                   timestamp={item.timestamp}
                 />
+              ) : item.attachment?.kind === 'nudge' ? (
+                // A nudge is a line in the middle, not a bubble (#126).
+                <NudgeRow
+                  mine={item.fromMe}
+                  name={item.fromMe ? chat?.name ?? '' : item.senderName ?? chat?.name ?? ''}
+                  timestamp={item.timestamp}
+                  fresh={item.id === freshNudgeId}
+                />
               ) : item.system ? (
                 <SystemDivider
                   msg={item}
@@ -3688,7 +4065,7 @@ useEffect(() => {
               // clear of the header either way.
               searchMode
                 ? { paddingTop: headerH + Spacing.md }
-                : { paddingTop: Spacing.lg, paddingBottom: headerH + Spacing.md },
+                : { paddingTop: composerH + Spacing.sm, paddingBottom: headerH + Spacing.md },
             ]}
             keyboardShouldPersistTaps="handled"
             onViewableItemsChanged={onViewableItemsChanged}
@@ -3723,7 +4100,7 @@ useEffect(() => {
           {!searchMode && pendingMentions.length ? (
             <Pressable
               onPress={jumpToMention}
-              style={[styles.mentionFab, { backgroundColor: colors.primary }]}
+              style={[styles.mentionFab, { backgroundColor: colors.primary, bottom: composerH + Spacing.md }]}
               accessibilityRole="button"
               accessibilityLabel={t('chat.jump_to_mention', { count: pendingMentions.length })}
             >
@@ -3738,28 +4115,20 @@ useEffect(() => {
         </View>
 
         {searchMode ? null : (
-          <View
-            style={[
-              styles.composerWrap,
-              {
-                ...(layout.composerStyle === 'floating'
-                  ? { marginHorizontal: 10, marginBottom: 8, borderRadius: 20, overflow: 'hidden' as const }
-                  : layout.composerStyle === 'flat'
-                    ? { borderTopWidth: 0 }
-                    : null),
-                // The backdrop is a sibling of the rows, so the bar has to do
-                // the clipping the background used to do for itself.
-                ...(layout.glassChrome ? { overflow: 'hidden' as const } : null),
-              },
-            ]}
+          <Animated.View
+            onLayout={(e) => setComposerH(e.nativeEvent.layout.height)}
+            // Over the thread: the negative margin lets the wallpaper and the
+            // messages carry on behind it.
+            style={[styles.composerWrap, { marginTop: -composerH }, composerInsetStyle]}
           >
-            {/* Solid when glass is off — the composer never goes see-through
-                by accident, only when the theme asks for it. */}
-            <GlassSurface
-              color={chrome.composerBg || colors.surfaceMuted}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            />
+            {/* Only the `flat` composer style keeps a bar behind it. */}
+            {layout.composerStyle === 'flat' ? (
+              <GlassSurface
+                color={chrome.composerBg || colors.surfaceMuted}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+            ) : null}
             {/* Pending / blocked friend-request banner */}
             {noContactUntil ? (
               <NoContactBanner until={noContactUntil} />
@@ -3815,21 +4184,6 @@ useEffect(() => {
               </View>
             ) : null}
 
-            {/* Editing bar — mutually exclusive with reply */}
-            {editingMsgId && recordPhase === 'idle' ? (
-              <View style={[styles.replyBar, { backgroundColor: colors.surface, borderTopColor: colors.divider }]}>
-                <Ionicons name="create-outline" size={18} color={colors.primary} />
-                <View style={styles.replyBarContent}>
-                  <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
-                    {t('chat.editing')}
-                  </Text>
-                </View>
-                <Pressable onPress={cancelEdit} hitSlop={10}>
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
-                </Pressable>
-              </View>
-            ) : null}
-
             {/* `/` lists the bots' commands (#324) */}
             {commandMatches.length > 0 && recordPhase === 'idle' ? (
               <CommandPopover commands={commandMatches} onPick={pickCommand} />
@@ -3849,9 +4203,46 @@ useEffect(() => {
               />
             ) : null}
 
+            {/* Composer row, as WhatsApp lays it out on iPhone: attach in a
+                circle of its own, the field as a translucent pill with
+                stickers and camera inside, and the mic (send, once there is
+                text) in a circle on the right. The mic stays the same element
+                while it records, so the gesture is not cut. */}
+            <View style={styles.composerRow}>
+              {recordPhase === 'idle' && layout.attachSide === 'left' && canCompose ? (
+                <Animated.View entering={ZoomIn.duration(160)} style={styles.composerCircle}>
+                  <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
+                  <Pressable
+                    onPress={() => setShowAttach(true)}
+                    style={({ pressed }) => [styles.composerCircleHit, pressed && styles.sendBtnPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('chat.attach')}
+                  >
+                    <Ionicons name="add" size={26} color={colors.text} />
+                  </Pressable>
+                </Animated.View>
+              ) : null}
+              <Animated.View layout={LinearTransition.springify().damping(18)} style={styles.composer}>
+                <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
+                {/* What is being edited or answered sits inside the field. */}
+            {/* Editing bar — mutually exclusive with reply */}
+            {editingMsgId && recordPhase === 'idle' ? (
+              <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
+                <Ionicons name="create-outline" size={18} color={colors.primary} />
+                <View style={styles.replyBarContent}>
+                  <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                    {t('chat.editing')}
+                  </Text>
+                </View>
+                <Pressable onPress={cancelEdit} hitSlop={10}>
+                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                </Pressable>
+              </View>
+            ) : null}
+
             {/* Reply preview bar — hidden while recording or editing */}
             {!editingMsgId && replyTarget && recordPhase === 'idle' ? (
-              <View style={[styles.replyBar, { backgroundColor: colors.surface, borderTopColor: colors.divider }]}>
+              <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
                 <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
                 <View style={styles.replyBarContent}>
                   <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
@@ -3872,42 +4263,14 @@ useEffect(() => {
               </View>
             ) : null}
 
-            {/* Composer row: one pill, as on Instagram. Camera in a circle on
-                the left, the field, then stickers, attach and the mic inside
-                it; the mic turns into send once there is text. While a voice
-                message records, the pill holds the recording strip and the
-                mic stays where the finger is, so the gesture is not cut. */}
-            <View style={styles.composerRow}>
-              <View
-                style={[
-                  styles.composer,
-                  { backgroundColor: chrome.inputBg || colors.surface, borderColor: colors.border },
-                ]}
-              >
+                <View style={styles.composerField}>
                 {recordPhase === 'idle' ? (
                   <>
-                    <Pressable
-                      onPress={openCamera}
-                      disabled={!canCompose}
-                      style={({ pressed }) => [
-                        styles.composerCamera,
-                        { backgroundColor: canCompose ? colors.primary : colors.surfaceMuted },
-                        pressed && styles.sendBtnPressed,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('chat.camera')}
-                    >
-                      <AppIcon
-                        slot="camera"
-                        size={19}
-                        color={canCompose ? colors.onPrimary : colors.textMuted}
-                      />
-                    </Pressable>
-                    {layout.attachSide === 'left' && !hasComposerSelection ? attachControls : null}
                     {/* A plain field: selecting text shows the formatting bar
                         in the pill instead of taking over the long-press (#434, #543). */}
                     <TextInput
                       ref={composerInputRef}
+                      onFocus={() => setShowStickers(false)}
                       value={draft}
                       onChangeText={setDraft}
                       onSelectionChange={(e) => {
@@ -3941,19 +4304,35 @@ useEffect(() => {
                         style={styles.composerIconBtn}
                         onPress={() => {
                           Haptics.selectionAsync().catch(() => {});
-                          setShowStickers((v) => !v);
+                          // The tray takes the keyboard's place, and gives it back.
+                          if (showStickers) composerInputRef.current?.focus();
+                          else Keyboard.dismiss();
+                          setShowStickers(!showStickers);
                         }}
                         accessibilityRole="button"
                         accessibilityLabel={t('stickers.title')}
                       >
                         <Ionicons
-                          name={showStickers ? 'close-outline' : 'happy-outline'}
+                          name={showStickers ? 'keypad-outline' : 'happy-outline'}
                           size={23}
                           color={colors.text}
                         />
                       </Pressable>
                     ) : null}
                     {layout.attachSide === 'right' && !hasComposerSelection ? attachControls : null}
+                    {canCompose && !hasDraft && !hasComposerSelection ? (
+                      <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(100)}>
+                        <Pressable
+                          hitSlop={8}
+                          onPress={openCamera}
+                          style={styles.composerIconBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('chat.camera')}
+                        >
+                          <AppIcon slot="camera" size={22} color={colors.text} />
+                        </Pressable>
+                      </Animated.View>
+                    ) : null}
                   </>
                 ) : (
                   <RecordingStrip
@@ -3969,6 +4348,8 @@ useEffect(() => {
                     }}
                   />
                 )}
+                </View>
+              </Animated.View>
 
                 {canCompose ? (
                   recordPhase === 'locked' ? (
@@ -3985,18 +4366,19 @@ useEffect(() => {
                       <AppIcon slot="send" size={18} color={colors.onPrimary} />
                     </Pressable>
                   ) : hasDraft ? (
-                    <Pressable
-                      key="send"
-                      onPress={handleSend}
-                      style={({ pressed }) => [
-                        styles.sendBtn,
-                        { backgroundColor: colors.primary },
-                        pressed && styles.sendBtnPressed,
-                      ]}
-                      accessibilityLabel={t('chat.send')}
-                    >
-                      <AppIcon slot="send" size={18} color={colors.onPrimary} />
-                    </Pressable>
+                    <Animated.View key="send" entering={ZoomIn.springify().damping(14)}>
+                      <Pressable
+                        onPress={handleSend}
+                        style={({ pressed }) => [
+                          styles.sendBtn,
+                          { backgroundColor: colors.primary },
+                          pressed && styles.sendBtnPressed,
+                        ]}
+                        accessibilityLabel={t('chat.send')}
+                      >
+                        <AppIcon slot="send" size={20} color={colors.onPrimary} />
+                      </Pressable>
+                    </Animated.View>
                   ) : (
                     <View key="mic" style={styles.micWrap}>
                       {recordPhase === 'recording' ? <MicHalo halo={micHalo} /> : null}
@@ -4006,7 +4388,7 @@ useEffect(() => {
                           accessibilityLabel={t('chat.record_voice')}
                           style={[
                             styles.sendBtn,
-                            // A plain icon at rest; filled while it records.
+                            { backgroundColor: withAlpha(chrome.inputBg || colors.surface, 0.9) },
                             recordPhase === 'recording' && { backgroundColor: colors.primary },
                             micStyle,
                           ]}
@@ -4021,7 +4403,6 @@ useEffect(() => {
                     </View>
                   )
                 ) : null}
-              </View>
             </View>
 
             {/* Full-screen editor for any picked photo or video */}
@@ -4043,9 +4424,13 @@ useEffect(() => {
                 visible={showStickers && canCompose}
                 onPick={sendSticker}
                 height={320}
+                // Winks and the nudge have their own tab in the tray (#126).
+                onWink={(wink) => void sendAttachment({ kind: 'wink', wink })}
+                onCustomWink={(wink) => void sendCustomWink(wink)}
+                onNudge={isGroup || isPending || apiChatInfo?.is_self ? undefined : () => void sendNudge()}
               />
             ) : null}
-          </View>
+          </Animated.View>
         )}
       </KeyboardAvoidingView>
 
@@ -4070,6 +4455,13 @@ useEffect(() => {
             const mid = serverMessageId(menuTarget.msg.id);
             closeMenu();
             if (mid) setInfoMessageId(mid);
+          }}
+          onReportWink={() => {
+            // A wink someone made is a file they chose (#680): it can be
+            // reported on its own, and goes as proof only on a yes there.
+            const mid = serverMessageId(menuTarget.msg.id);
+            closeMenu();
+            if (id && mid) router.push({ pathname: '/report/[id]', params: { id, wink: String(mid) } });
           }}
           onClose={closeMenu}
         />
@@ -4170,6 +4562,22 @@ useEffect(() => {
           onShareLive={shareLive}
         />
       ) : null}
+      </Animated.View>
+
+      {/* Over the thread and outside the shake, so a wink holds still (#126). */}
+      <WinkOverlay
+        wink={activeWink?.id ?? null}
+        playKey={activeWink?.key ?? 0}
+        announce={activeWink?.announce}
+        onDone={endWink}
+      />
+      <CustomWinkOverlay
+        wink={activeCustomWink?.wink ?? null}
+        playKey={activeCustomWink?.key ?? 0}
+        soundOn={activeCustomWink?.soundOn ?? false}
+        announce={activeCustomWink?.announce}
+        onDone={endCustomWink}
+      />
     </SafeAreaView>
   );
 }
@@ -5356,7 +5764,7 @@ function BubbleView({
   onReact: (msgId: string, emoji: string) => void;
   onReply: (msg: GroupedMessage) => void;
   onVote: (msgId: string, optionId: string) => void;
-  onPlay?: () => void;
+  onPlay?: (msg: Message) => void;
   onViewOnce: (msgId: string) => void;
   onOpenMedia: (msg: Message) => void;
   onRetry?: (msgId: string) => void;
@@ -5542,7 +5950,7 @@ function BubbleView({
               isGroup={isGroup}
               query={query}
               onVote={(optId) => onVote(msg.id, optId)}
-              onPlay={onPlay}
+              onPlay={onPlay ? () => onPlay(msg) : undefined}
               onViewOnce={onViewOnce}
               onOpenMedia={onOpenMedia}
               onLongPressMedia={handleLongPress}
@@ -5608,6 +6016,7 @@ function ReactionMenu({
   onSaveSticker,
   stickerSaved,
   onInfo,
+  onReportWink,
   onClose,
 }: {
   target: MenuTarget;
@@ -5625,6 +6034,7 @@ function ReactionMenu({
   onSaveSticker: () => void;
   stickerSaved: boolean;
   onInfo: () => void;
+  onReportWink: () => void;
   onClose: () => void;
 }) {
   const { colors, isDark, layout } = useTheme();
@@ -5662,6 +6072,8 @@ function ReactionMenu({
   const showSticker = msg.attachment?.kind === 'sticker';
   // Only the sender can see who read a message, so only offer it there.
   const showInfo = mine && !msg.deletedAt && /^\d+$/.test(msg.id);
+  // A wink someone else made from their own file (#680).
+  const showReportWink = !mine && !msg.deletedAt && /^\d+$/.test(msg.id) && msg.attachment?.kind === 'wink' && !!msg.attachment.custom;
   const menuItems =
     Number(showReply) +
     Number(showForward) +
@@ -5671,6 +6083,7 @@ function ReactionMenu({
     Number(showStar) +
     Number(showSticker) +
     Number(showInfo) +
+    Number(showReportWink) +
     Number(showDelete);
   const menuH = menuItems * MENU_ITEM_HEIGHT;
   const menuW = 230;
@@ -5859,6 +6272,13 @@ function ReactionMenu({
               onPress: onInfo,
               destructive: false,
             },
+            {
+              show: showReportWink,
+              label: t('chat.report_wink'),
+              icon: 'flag-outline',
+              onPress: onReportWink,
+              destructive: true,
+            },
             { show: showDelete, label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, destructive: true },
           ] as const
         )
@@ -5979,6 +6399,16 @@ const FORMAT_ACTIONS = [
   { marker: '~', glyph: 'S', labelKey: 'formatting.strikethrough', glyphStyle: { textDecorationLine: 'line-through' } },
   { marker: '```', glyph: '</>', labelKey: 'formatting.monospace', glyphStyle: { fontFamily: Fonts.mono } },
 ] as const;
+
+/** The translucent fill of the composer's floating shapes. */
+function Frost({ color, dark }: { color: string; dark: boolean }) {
+  return (
+    <View pointerEvents="none" style={styles.frost}>
+      <BlurView intensity={40} tint={dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(color, 0.72) }]} />
+    </View>
+  );
+}
 
 const styles = StyleSheet.create({
   mentionFab: {
@@ -6486,7 +6916,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    marginBottom: 4,
+    borderRadius: Radii.lg,
   },
   replyBarStripe: {
     width: 3,
@@ -6497,26 +6928,18 @@ const styles = StyleSheet.create({
   replyBarContent: { flex: 1, gap: 2 },
   replyBarName: { ...Typography.label },
   replyBarText: { ...Typography.caption, flex: 1 },
-  // Instagram's pill: flat, a hairline edge, the controls on the last line
-  // of text as it grows.
+  // The field: a pill that floats, its controls on the last line of text.
   composer: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 2,
-    borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 5,
-    paddingVertical: 5,
-    minHeight: 48,
+    borderRadius: Radii.xl,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    minHeight: 44,
   },
-  composerCamera: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  composerField: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  frost: { ...StyleSheet.absoluteFillObject, borderRadius: Radii.xl, overflow: 'hidden' },
+  composerCircle: { width: 44, height: 44, borderRadius: Radii.pill },
+  composerCircleHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   composerIconBtn: {
     width: 36,
     height: 36,
@@ -6544,8 +6967,8 @@ const styles = StyleSheet.create({
     ...Typography.body,
   },
   sendBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -6593,8 +7016,8 @@ const styles = StyleSheet.create({
 
   // ── Voice recording ──────────────────────────────────────────────────────────
   micWrap: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },

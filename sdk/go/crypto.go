@@ -21,7 +21,7 @@ import (
 // ZwoSocial's end-to-end encryption, as a bot speaks it: a byte-for-byte
 // port of the app's protocol (mobile/data/crypto) and of the TypeScript SDK.
 // X25519 keys, an X3DH-lite handshake, one root per conversation with a
-// secretbox key per message counter, and group sender keys sealed to each
+// secretbox key per sender and message counter (direct v2, #676), and group sender keys sealed to each
 // member over the pairwise session.
 
 const (
@@ -53,6 +53,10 @@ func hkdfLike(ikm []byte, info string) []byte {
 	return h[:32]
 }
 
+// messageKey is the counter-indexed key of group sender keys and of v1 direct
+// envelopes, which are only read now: both people in a direct session share
+// one root and count from zero, so on its own it gave both directions the
+// same key and nonce (#676).
 func messageKey(root []byte, n int) *[32]byte {
 	var k [32]byte
 	copy(k[:], hkdfLike(root, "msg-"+strconv.Itoa(n)))
@@ -64,6 +68,48 @@ func nonceFromCounter(n int) *[24]byte {
 	binary.BigEndian.PutUint32(nonce[0:4], uint32(n))
 	binary.BigEndian.PutUint32(nonce[4:8], 0x534f4349) // SOCI
 	return &nonce
+}
+
+// directEnvelopeVersion is what direct messages are sealed with.
+const directEnvelopeVersion = 2
+
+// directMessageKey is the direct-chat key for one sender (#676): the sender's
+// identity key is in the label, so the two directions of a session never
+// share a key. Matches mobile/data/crypto/primitives.ts; DO NOT RENAME.
+func directMessageKey(root []byte, senderIdentity string, n int) *[32]byte {
+	var k [32]byte
+	copy(k[:], hkdfLike(root, "zwo-dm-v2|"+senderIdentity+"|"+strconv.Itoa(n)))
+	return &k
+}
+
+// sealDirect returns a v2 body: a fresh random 24-byte nonce, then the box.
+func sealDirect(plaintext, root []byte, senderIdentity string, n int) ([]byte, error) {
+	var nonce [24]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return nil, fmt.Errorf("nonce: %w", err)
+	}
+	return secretbox.Seal(nonce[:], plaintext, &nonce, directMessageKey(root, senderIdentity, n)), nil
+}
+
+// openDirect opens a direct body under one root by its header version. v1,
+// and headers with no version, are history sealed before #676.
+func openDirect(body, root []byte, h header) ([]byte, bool) {
+	if h.N < 0 {
+		return nil, false
+	}
+	switch h.V {
+	case directEnvelopeVersion:
+		if h.IK == "" || len(body) < 24+secretbox.Overhead {
+			return nil, false
+		}
+		var nonce [24]byte
+		copy(nonce[:], body[:24])
+		return secretbox.Open(nil, body[24:], &nonce, directMessageKey(root, h.IK, h.N))
+	case 0, 1:
+		return secretbox.Open(nil, body, nonceFromCounter(h.N), messageKey(root, h.N))
+	default:
+		return nil, false
+	}
 }
 
 func dh(secret, public []byte) []byte {
@@ -405,8 +451,11 @@ func (e *E2EE) Encrypt(ctx context.Context, peer, plaintext, peerUsername string
 		return "", err
 	}
 	n := s.SendN
-	boxed := secretbox.Seal(nil, []byte(plaintext), nonceFromCounter(n), messageKey(mustB64(s.RootKey), n))
-	h := header{V: 1, IK: k.IdentityPublic, N: n}
+	boxed, err := sealDirect([]byte(plaintext), mustB64(s.RootKey), k.IdentityPublic, n)
+	if err != nil {
+		return "", err
+	}
+	h := header{V: directEnvelopeVersion, IK: k.IdentityPublic, N: n}
 	if s.Handshake != nil {
 		h.EK, h.OTKID, h.SPKID = s.Handshake.EK, s.Handshake.OTKID, s.Handshake.SPKID
 	}
@@ -465,13 +514,12 @@ func (e *E2EE) Decrypt(peer, content string) (string, error) {
 	if s == nil {
 		return "", fmt.Errorf("%w: no session with this sender", ErrDecrypt)
 	}
-	nonce := nonceFromCounter(h.N)
-	opened, ok := secretbox.Open(nil, body, nonce, messageKey(mustB64(s.RootKey), h.N))
+	opened, ok := openDirect(body, mustB64(s.RootKey), h)
 	for _, old := range s.PastRoots {
 		if ok {
 			break
 		}
-		opened, ok = secretbox.Open(nil, body, nonce, messageKey(mustB64(old), h.N))
+		opened, ok = openDirect(body, mustB64(old), h)
 	}
 	if !ok && h.EK != "" && h.IK != "" {
 		candidate, err := e.responderRoot(h)
@@ -479,7 +527,7 @@ func (e *E2EE) Decrypt(peer, content string) (string, error) {
 			return "", err
 		}
 		if candidate != nil {
-			if opened, ok = secretbox.Open(nil, body, nonce, messageKey(candidate, h.N)); ok {
+			if opened, ok = openDirect(body, candidate, h); ok {
 				root := toB64(candidate)
 				past := []string{}
 				for _, r := range append([]string{s.RootKey}, s.PastRoots...) {

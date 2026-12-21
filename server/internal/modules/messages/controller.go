@@ -499,6 +499,16 @@ func writeErr(ctx *gin.Context, err error) {
 	case errors.Is(err, ErrNicknameNoticeRateLimited):
 		ctx.Header("Retry-After", "60")
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrNudgeRateLimited):
+		ctx.Header("Retry-After", strconv.Itoa(int(NudgeCooldown.Seconds())))
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrWinkRateLimited):
+		ctx.Header("Retry-After", strconv.Itoa(int(WinkCooldown.Seconds())))
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrWinkTooLarge):
+		ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrNudgeNotAllowed):
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrInvalidReceipt), errors.Is(err, ErrInvalidReport),
 		errors.Is(err, ErrInvalidTTL), errors.Is(err, ErrUnencryptedMessage),
 		errors.Is(err, ErrInvalidMessageType), errors.Is(err, ErrInvalidEnvelopeChat),

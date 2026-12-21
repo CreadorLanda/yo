@@ -99,6 +99,7 @@ const MAX_MEDIA_PREVIEW = 6;
 const DEFAULT_PRIVACY_TYPES = [
   'text', 'image', 'video', 'audio', 'document', 'sticker',
   'location', 'contact', 'poll', 'event', 'reply', 'game',
+  'nudge', 'wink',
 ];
 
 export default function ChatInfoScreen() {
@@ -1145,7 +1146,8 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
               <Text style={[styles.privacyTypesTitle, { color: colors.textSecondary }]}>
                 {t('chat_info.privacy_message_types')}
               </Text>
-              {DEFAULT_PRIVACY_TYPES.map((messageType, index) => (
+              {/* A group cannot be nudged at all (#126), so it gets no switch for it. */}
+              {DEFAULT_PRIVACY_TYPES.filter((messageType) => !(isGroup && messageType === 'nudge')).map((messageType, index) => (
                 <View key={messageType}>
                   {index > 0 ? <Divider colors={colors} /> : null}
                   <RowToggle
@@ -1735,6 +1737,8 @@ function privacyMessageTypeLabel(messageType: string): string {
     event: t('chat_info.privacy_type_event'),
     reply: t('chat_info.privacy_type_reply'),
     game: t('chat_info.privacy_type_game'),
+    nudge: t('chat_info.privacy_type_nudge'),
+    wink: t('chat_info.privacy_type_wink'),
   };
   return labels[messageType] ?? messageType;
 }

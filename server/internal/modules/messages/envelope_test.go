@@ -19,6 +19,16 @@ func testEnvelope(t *testing.T, prefix string, header any) string {
 		base64.RawURLEncoding.EncodeToString([]byte("ciphertext"))
 }
 
+func testEnvelopeBody(t *testing.T, prefix string, header any, body []byte) string {
+	t.Helper()
+	h, err := json.Marshal(header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return prefix + base64.RawURLEncoding.EncodeToString(h) + "." +
+		base64.RawURLEncoding.EncodeToString(body)
+}
+
 func testDirectEnvelope(payload string) string {
 	header, _ := json.Marshal(directEnvelopeHeader{Version: 1, Identity: "test-identity", Counter: 0})
 	return directEnvelopePrefix + base64.RawURLEncoding.EncodeToString(header) + "." +
@@ -34,6 +44,8 @@ func testGroupEnvelope(sender string, epoch, counter int64) string {
 func TestValidateEnvelope(t *testing.T) {
 	direct := testEnvelope(t, directEnvelopePrefix, directEnvelopeHeader{Version: 1, Identity: "peer", Counter: 0})
 	group := testEnvelope(t, groupEnvelopePrefix, groupEnvelopeHeader{Version: 1, Sender: "peer", Epoch: 2, Counter: 4})
+	// 24-byte nonce, 16-byte tag, and at least one byte of message.
+	directV2 := testEnvelopeBody(t, directEnvelopePrefix, directEnvelopeHeader{Version: 2, Identity: "peer", Counter: 0}, make([]byte, 41))
 	for _, tc := range []struct {
 		name string
 		wire string
@@ -43,7 +55,11 @@ func TestValidateEnvelope(t *testing.T) {
 		{"group", group, true},
 		{"plaintext", "hello", false},
 		{"missing body", direct[:strings.LastIndex(direct, ".")+1], false},
-		{"wrong version", testEnvelope(t, directEnvelopePrefix, directEnvelopeHeader{Version: 2, Identity: "peer", Counter: 0}), false},
+		{"direct v2", directV2, true},
+		{"direct v2 shorter than nonce and tag", testEnvelope(t, directEnvelopePrefix, directEnvelopeHeader{Version: 2, Identity: "peer", Counter: 0}), false},
+		{"direct v2 without identity", testEnvelopeBody(t, directEnvelopePrefix, directEnvelopeHeader{Version: 2, Counter: 0}, make([]byte, 40)), false},
+		{"unknown version", testEnvelope(t, directEnvelopePrefix, directEnvelopeHeader{Version: 3, Identity: "peer", Counter: 0}), false},
+		{"group v2 is not a thing", testEnvelope(t, groupEnvelopePrefix, groupEnvelopeHeader{Version: 2, Sender: "peer", Epoch: 2, Counter: 4}), false},
 		{"negative counter", testEnvelope(t, directEnvelopePrefix, directEnvelopeHeader{Version: 1, Identity: "peer", Counter: -1}), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -82,7 +98,7 @@ func TestValidateEnvelopeForChat(t *testing.T) {
 }
 
 func TestUserSendableMessageType(t *testing.T) {
-	for _, typ := range []MessageType{MsgText, MsgImage, MsgVideo, MsgAudio, MsgDocument, MsgSticker, MsgLocation, MsgContact, MsgPoll, MsgEvent, MsgReply, MsgGame} {
+	for _, typ := range []MessageType{MsgText, MsgImage, MsgVideo, MsgAudio, MsgDocument, MsgSticker, MsgLocation, MsgContact, MsgPoll, MsgEvent, MsgReply, MsgGame, MsgNudge, MsgWink} {
 		if !userSendableMessageType(typ) {
 			t.Errorf("%q should be user-sendable", typ)
 		}

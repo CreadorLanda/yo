@@ -103,3 +103,47 @@ test('group messages: the bot seals its sender key and members read it', async (
   const fromAna = await ana.encryptForGroup('g1', 'hi bot', 1, members);
   expect(await bot.decryptGroup('g1', fromAna)).toBe('hi bot');
 });
+
+test('the two directions of a session never share a key or nonce (#676)', async () => {
+  const server = new FakeServer();
+  const ana = await party(server, 'ana-id', 'ana');
+  const bot = await party(server, 'bot-id', 'helper_bot');
+
+  // Same text, same counter, same root on both sides. Under the old shared
+  // key and counter nonce the two bodies came out byte for byte identical.
+  const fromAna = await ana.encrypt('bot-id', 'ok', 'helper_bot');
+  expect(await bot.decrypt('ana-id', fromAna)).toBe('ok');
+  const fromBot = await bot.encrypt('ana-id', 'ok');
+
+  const [ha, ba] = fromAna.slice('soc1.'.length).split('.');
+  const [hb, bb] = fromBot.slice('soc1.'.length).split('.');
+  const headerA = JSON.parse(Buffer.from(ha, 'base64url').toString());
+  const headerB = JSON.parse(Buffer.from(hb, 'base64url').toString());
+  expect(headerA.n).toBe(0);
+  expect(headerB.n).toBe(0);
+  expect(headerA.v).toBe(2);
+  expect(headerB.v).toBe(2);
+  expect(ba).not.toBe(bb);
+  expect(Buffer.from(ba, 'base64url').subarray(0, 24).equals(Buffer.from(bb, 'base64url').subarray(0, 24))).toBe(false);
+  expect(await ana.decrypt('bot-id', fromBot)).toBe('ok');
+});
+
+test('v1 envelopes from before #676 still open', async () => {
+  const nacl = (await import('tweetnacl')).default;
+  const { messageKey, nonceFromCounter, toB64url } = await import('../src/crypto');
+  const server = new FakeServer();
+  const ana = await party(server, 'ana-id', 'ana');
+  const bot = await party(server, 'bot-id', 'helper_bot');
+  const first = await ana.encrypt('bot-id', 'olá', 'helper_bot');
+  await bot.decrypt('ana-id', first);
+
+  // Reach into the bot's session for its root, then seal the old way.
+  const store = (bot as unknown as { store: MemoryStore }).store;
+  const s = await store.get<{ rootKey: string }>('session:ana-id');
+  const root = new Uint8Array(Buffer.from(s!.rootKey, 'base64url'));
+  const header = JSON.parse(Buffer.from(first.slice('soc1.'.length).split('.')[0], 'base64url').toString());
+  const n = 5;
+  const boxed = nacl.secretbox(new TextEncoder().encode('antiga'), nonceFromCounter(n), messageKey(root, n));
+  const legacy = `soc1.${toB64url(new TextEncoder().encode(JSON.stringify({ v: 1, ik: header.ik, n })))}.${toB64url(boxed)}`;
+  expect(await bot.decrypt('ana-id', legacy)).toBe('antiga');
+});

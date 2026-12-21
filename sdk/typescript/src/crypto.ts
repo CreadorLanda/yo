@@ -7,7 +7,7 @@ import type { Store } from './store.js';
  *
  * A faithful port of the app's protocol (mobile/data/crypto): X25519 keys,
  * an X3DH-lite handshake, a root key per conversation with one secretbox key
- * per message counter, and group sender keys sealed to each member over the
+ * per sender and message counter (direct `v: 2`, #676), and group sender keys sealed to each member over the
  * pairwise session. Interoperability is the whole point, so every byte of
  * the derivations matches the app; change one and nothing decrypts.
  */
@@ -41,6 +41,12 @@ function hkdfLike(ikm: Uint8Array, info: string): Uint8Array {
   return nacl.hash(concat(ikm, enc.encode(info))).slice(0, 32);
 }
 
+/**
+ * Counter-indexed key: group sender keys, and `v: 1` direct envelopes, which
+ * are only read now. Both people in a direct session share one root and both
+ * count from zero, so on its own this gave both directions the same key and
+ * nonce (#676).
+ */
 export function messageKey(root: Uint8Array, n: number): Uint8Array {
   return hkdfLike(root, `msg-${n}`);
 }
@@ -51,6 +57,36 @@ export function nonceFromCounter(n: number): Uint8Array {
   view.setUint32(0, n, false);
   view.setUint32(4, 0x534f4349 /* SOCI */, false);
   return nonce;
+}
+
+/** Envelope version direct messages are sealed with. */
+export const DIRECT_ENVELOPE_VERSION = 2;
+
+/**
+ * Direct-chat key for one sender (#676): the sender's identity key is part of
+ * the label, so the two directions of a session never share a key. Matches
+ * mobile/data/crypto/primitives.ts; DO NOT RENAME the label.
+ */
+export function directMessageKey(root: Uint8Array, senderIdentity: string, n: number): Uint8Array {
+  return hkdfLike(root, `zwo-dm-v2|${senderIdentity}|${n}`);
+}
+
+/** `v: 2` body: a fresh random 24-byte nonce, then the secretbox. */
+export function sealDirect(plaintext: Uint8Array, root: Uint8Array, senderIdentity: string, n: number): Uint8Array {
+  const nonce = nacl.randomBytes(nacl.secretbox.nonceLength);
+  return concat(nonce, nacl.secretbox(plaintext, nonce, directMessageKey(root, senderIdentity, n)));
+}
+
+/** Open a direct body under one root by its header version; `v: 1` is history. */
+export function openDirect(body: Uint8Array, root: Uint8Array, h: { v?: number; ik?: string; n: number }): Uint8Array | null {
+  if (!Number.isInteger(h.n) || h.n < 0) return null;
+  const nl = nacl.secretbox.nonceLength;
+  if (h.v === DIRECT_ENVELOPE_VERSION) {
+    if (!h.ik || body.length < nl + nacl.secretbox.overheadLength) return null;
+    return nacl.secretbox.open(body.subarray(nl), body.subarray(0, nl), directMessageKey(root, h.ik, h.n));
+  }
+  if (h.v === undefined || h.v === 1) return nacl.secretbox.open(body, nonceFromCounter(h.n), messageKey(root, h.n));
+  return null;
 }
 
 // ── Keys ────────────────────────────────────────────────────────────────────
@@ -126,7 +162,7 @@ type Session = {
   pastRoots?: string[];
 };
 
-type Header = { v: 1; ik: string; ek?: string; otk_id?: number; spk_id?: number; n: number };
+type Header = { v: 1 | 2; ik: string; ek?: string; otk_id?: number; spk_id?: number; n: number };
 type GroupHeader = { v: 1; s: string; e: number; n: number };
 type GroupKey = { chatId: string; epoch: number; key: string; sendN: number };
 
@@ -281,8 +317,8 @@ export class E2EE {
       }
       const k = await this.keys();
       const n = s.sendN;
-      const boxed = nacl.secretbox(enc.encode(plaintext), nonceFromCounter(n), messageKey(fromB64url(s.rootKey), n));
-      const header: Header = { v: 1, ik: k.identityPublic, n };
+      const boxed = sealDirect(enc.encode(plaintext), fromB64url(s.rootKey), k.identityPublic, n);
+      const header: Header = { v: DIRECT_ENVELOPE_VERSION, ik: k.identityPublic, n };
       if (s.handshake) {
         header.ek = s.handshake.ek;
         if (s.handshake.otkId != null) header.otk_id = s.handshake.otkId;
@@ -308,7 +344,6 @@ export class E2EE {
         throw new DecryptError('malformed header');
       }
       const body = fromB64url(rest.slice(dot + 1));
-      const nonce = nonceFromCounter(h.n);
 
       let s = await this.store.get<Session>(this.sessionKey(peerUserId));
       if (!s && h.ek) {
@@ -327,17 +362,17 @@ export class E2EE {
       }
       if (!s) throw new DecryptError('no session with this sender');
 
-      let opened = nacl.secretbox.open(body, nonce, messageKey(fromB64url(s.rootKey), h.n));
+      let opened = openDirect(body, fromB64url(s.rootKey), h);
       for (const old of s.pastRoots ?? []) {
         if (opened) break;
-        opened = nacl.secretbox.open(body, nonce, messageKey(fromB64url(old), h.n));
+        opened = openDirect(body, fromB64url(old), h);
       }
       if (!opened && h.ek && h.ik) {
         // The sender may have re-keyed: prove the new root on this very
         // message before it replaces the one that worked.
         const candidate = await this.responderRoot(h);
         if (candidate) {
-          opened = nacl.secretbox.open(body, nonce, messageKey(candidate, h.n));
+          opened = openDirect(body, candidate, h);
           if (opened) {
             const root = toB64url(candidate);
             s = {

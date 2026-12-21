@@ -54,6 +54,7 @@ import { registerPushWithServer } from '@/data/push';
 import { useProfile } from '@/data/profile-store';
 import { noteStoryReshareDefault, setStoryReshareDefault, useStoryReshareDefault } from '@/data/story-reshare';
 import { openInApp } from '@/data/browser';
+import { bootstrapWinkPrefs, setWinkAutoplay, useWinkAutoplay } from '@/data/wink-prefs';
 import {
   getActivePack,
   setSchemePreference,
@@ -91,6 +92,11 @@ export default function SettingsScreen() {
   const [emailVerified, setEmailVerified] = useState(false);
   const [privacyLoaded, setPrivacyLoaded] = useState(false);
   const storyReshare = useStoryReshareDefault();
+  // Winks play by themselves when read (#126); a device setting.
+  const winkAutoplay = useWinkAutoplay();
+  useEffect(() => {
+    void bootstrapWinkPrefs();
+  }, []);
   const privacyRequestId = useRef(0);
 
   useFocusEffect(
@@ -1017,6 +1023,19 @@ export default function SettingsScreen() {
                   );
                 })}
               </View>
+            }
+          />
+          <Row
+            icon="happy-outline"
+            label={t('settings.wink_autoplay')}
+            control={
+              <Switch
+                value={winkAutoplay}
+                onValueChange={(v) => void setWinkAutoplay(v)}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+                accessibilityLabel={t('settings.wink_autoplay')}
+              />
             }
           />
           <Row

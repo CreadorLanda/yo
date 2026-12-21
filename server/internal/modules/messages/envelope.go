@@ -12,6 +12,8 @@ const (
 	directEnvelopePrefix = "soc1."
 	groupEnvelopePrefix  = "soc1g."
 	maxEnvelopeBytes     = 256 * 1024
+	// nonce (24) + Poly1305 tag (16) of a v2 direct envelope.
+	directV2MinBody = 24 + 16
 )
 
 type directEnvelopeHeader struct {
@@ -64,7 +66,18 @@ func validateEnvelope(content string) bool {
 
 	switch h := header.(type) {
 	case *directEnvelopeHeader:
-		return h.Version == 1 && h.Identity != "" && h.Counter >= 0
+		// v1 shared one key between both directions (#676); clients still send
+		// it until they update, and it stays readable as history. v2 puts a
+		// 24-byte nonce in front of the secretbox, so its body is never shorter
+		// than nonce plus tag.
+		switch h.Version {
+		case 1:
+			return h.Identity != "" && h.Counter >= 0
+		case 2:
+			return h.Identity != "" && h.Counter >= 0 && len(body) >= directV2MinBody
+		default:
+			return false
+		}
 	case *groupEnvelopeHeader:
 		return h.Version == 1 && h.Sender != "" && h.Epoch >= 0 && h.Counter >= 0
 	default:
@@ -112,7 +125,8 @@ func envelopeError(content string) error {
 func userSendableMessageType(t MessageType) bool {
 	switch t {
 	case MsgText, MsgImage, MsgVideo, MsgAudio, MsgDocument, MsgSticker,
-		MsgLocation, MsgContact, MsgPoll, MsgEvent, MsgReply, MsgGame:
+		MsgLocation, MsgContact, MsgPoll, MsgEvent, MsgReply, MsgGame,
+		MsgNudge, MsgWink:
 		return true
 	default:
 		return false

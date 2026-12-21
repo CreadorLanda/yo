@@ -251,6 +251,7 @@ export default function RootLayout() {
             <Stack.Screen name="sessions" options={{ headerShown: false }} />
             <Stack.Screen name="blocked" options={{ headerShown: false }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />
+            <Stack.Screen name="winks/new" options={{ headerShown: false }} />
             <Stack.Screen name="calls" options={{ headerShown: false }} />
             <Stack.Screen name="archived" options={{ headerShown: false }} />
             <Stack.Screen name="anon/index" options={{ headerShown: false }} />

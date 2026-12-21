@@ -13,6 +13,7 @@ import {
 import type { MediaAttachment, Message, MessageAttachment } from '@/data/mock';
 import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
 import { decodeTextBody } from '@/data/link-preview';
+import { parseFunPayload } from '@/data/msn-fun';
 import { t } from '@/i18n';
 
 /**
@@ -205,6 +206,14 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
         },
       };
     }
+  }
+
+  // A nudge or a wink (#126), once its body is open. Read strictly: a wink
+  // this build does not know falls through to the generic handling below,
+  // which never shows JSON to anyone.
+  if (mt === 'nudge' || mt === 'wink') {
+    const fun = parseFunPayload(m.content);
+    if (fun) return { ...base, text: '', attachment: fun };
   }
 
   // Rich attachments round-trip as JSON in the body.

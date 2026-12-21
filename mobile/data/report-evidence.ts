@@ -40,11 +40,17 @@ type RawMessage = {
   sender_id?: string | null;
 };
 
+/** Message types whose decrypted body can be sent as a copy. */
+const EVIDENCE_TYPES = new Set(['text', 'reply', 'wink']);
+
 /**
  * The recent text messages worth offering, oldest first.
  *
  * Only plain text: a photo or a voice note has no body to copy, and system
- * lines are the app talking. Deleted messages are skipped; the person cannot
+ * lines are the app talking. A wink someone made (#680) is offered too, as
+ * the line the screen writes for it (where its file is and its key): the
+ * file is what is being reported. A built-in wink has no such line, so it is
+ * skipped like any message without text. Deleted messages are skipped; the person cannot
  * see them, so they cannot be choosing them.
  */
 export function evidenceCandidates(
@@ -55,7 +61,7 @@ export function evidenceCandidates(
   const out: EvidenceCandidate[] = [];
   for (const m of messages) {
     if (m.deleted_at) continue;
-    if (m.message_type && m.message_type !== 'text' && m.message_type !== 'reply') continue;
+    if (m.message_type && !EVIDENCE_TYPES.has(m.message_type)) continue;
     const text = (decrypted.get(String(m.id)) ?? '').trim();
     const id = Number(m.id);
     if (!text || !Number.isFinite(id) || id <= 0) continue;

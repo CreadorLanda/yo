@@ -112,10 +112,36 @@ enum MessageText {
         let sender = senderId, let item = Shared.read("pk.dm.\(sender)"),
         let roots = rootList(item), let body = base64url(parts[1])
       else { return nil }
+      let version = header["v"] as? Int ?? 1
+      let ik = header["ik"] as? String
       // The current root first, then those it replaced, as the app does.
-      for root in roots { if let text = open(body, root: root, n: UInt32(n)) { return text } }
+      for root in roots {
+        if let text = openDirect(body, root: root, n: n, version: version, senderIdentity: ik) { return text }
+      }
     }
     return nil
+  }
+
+  /// A direct body by its envelope version, as `openDirect` in the app's
+  /// primitives does. v2 (#676): a 24-byte nonce, then the box, under a key
+  /// bound to the sender's identity. v1: the old shared key and counter nonce.
+  private static func openDirect(
+    _ body: [UInt8], root: [UInt8], n: Int, version: Int, senderIdentity: String?
+  ) -> String? {
+    guard n >= 0, n <= Int(UInt32.max) else { return nil }
+    switch version {
+    case 2:
+      guard let ik = senderIdentity, !ik.isEmpty, body.count >= 24 + 16 else { return nil }
+      let nonce = Array(body[0..<24])
+      let box = Array(body[24...])
+      guard let bytes = Secretbox.open(box, nonce: nonce, key: Secretbox.directMessageKey(root: root, senderIdentity: ik, n: n))
+      else { return nil }
+      return String(bytes: bytes, encoding: .utf8)
+    case 1:
+      return open(body, root: root, n: UInt32(n))
+    default:
+      return nil
+    }
   }
 
   private static func open(_ body: [UInt8], root: [UInt8], n: UInt32) -> String? {

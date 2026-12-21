@@ -300,7 +300,7 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   // 'right' because that is where the composer has always put attach and
   // camera. The knob defaulted to 'left' while the screen ignored it, so the
   // default described a layout the app never rendered.
-  attachSide: 'right',
+  attachSide: 'left',
   inputRadius: 22,
   listAvatarSize: 52,
   showOnlineDot: true,
