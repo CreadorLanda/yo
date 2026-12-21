@@ -14,6 +14,9 @@ export type Tokens = {
   expires_at: string;
 };
 
+/** A badge kind. 'none' and absent mean no badge. */
+export type Verification = 'none' | 'verified' | 'brand' | 'institution' | 'official';
+
 export type ApiUser = {
   id: string;
   username: string;
@@ -32,6 +35,8 @@ export type ApiUser = {
   ghost_mode?: boolean;
   email?: string;
   email_verified?: boolean;
+  /** The badge the ZwoSocial team gave the account. */
+  verification?: Verification;
   email_verified_at?: string;
   ghost_mode_started_at?: string;
   ghost_mode_expires_at?: string;

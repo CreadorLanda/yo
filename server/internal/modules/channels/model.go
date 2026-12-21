@@ -55,9 +55,12 @@ type Channel struct {
 	ReactionsEnabled  bool           `json:"reactions_enabled"`
 	JoinMode          JoinMode       `json:"join_mode"`
 	Verified          bool           `json:"verified"`
-	Members           int            `json:"members"`
-	Following         bool           `json:"following"`
-	Role              MemberRole     `json:"role"`
+	// Verification is the kind of badge: none, verified, brand, institution
+	// or official. Verified stays for apps that only know the yes/no.
+	Verification string     `json:"verification"`
+	Members      int        `json:"members"`
+	Following    bool       `json:"following"`
+	Role         MemberRole `json:"role"`
 	// Whether this channel's posts and lives notify the viewer; absent when
 	// they do not follow it (#547).
 	Notifications *bool     `json:"notifications,omitempty"`

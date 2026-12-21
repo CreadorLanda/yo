@@ -1,5 +1,6 @@
 import * as SecureStore from 'expo-secure-store';
 
+import type { Verification } from './auth';
 import { ACCESS_KEY, api, getBaseUrl } from './client';
 import { startHeartbeat } from '../realtime-heartbeat';
 import { reportAnswer, reportNoAnswer } from '../connection';
@@ -31,6 +32,8 @@ export interface ChatDTO {
   peer_username?: string;
   /** The other side of this direct chat is a bot (#326). */
   peer_is_bot?: boolean;
+  /** The other side's badge; absent when it has none. */
+  peer_verification?: Verification;
   /** Presence of the other person; both absent when it is hidden from you. */
   peer_online?: boolean;
   peer_last_seen_at?: string;

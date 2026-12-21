@@ -21,6 +21,7 @@ import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 
 /**
  * Add a bot to a group (#326). From a group (pick the bot) or from a bot
@@ -200,7 +201,7 @@ export default function AddBotScreen() {
               <View style={styles.heroName}>
                 <Text style={[styles.heroTitle, { color: colors.text }]}>{bot.display_name}</Text>
                 <BotBadge />
-                {bot.verified ? <Ionicons name="checkmark-circle" size={18} color={colors.primary} /> : null}
+                <VerificationBadge kind={badgeKind(bot)} size={18} />
               </View>
               <Text style={[styles.sub, { color: colors.textSecondary }]}>@{bot.username}</Text>
               {bot.description ? (

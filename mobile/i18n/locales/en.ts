@@ -2711,4 +2711,24 @@ export default {
     preview_theirs: 'Hey — love this theme ✨',
     preview_mine: 'Looks wild, right?',
   },
+  badges: {
+    hint: 'Tap to see what it means',
+    ok: 'Got it',
+    verified: {
+      title: 'Verified',
+      body: 'A real person whose identity Zwo has confirmed: a creator, an artist, a public figure.',
+    },
+    brand: {
+      title: 'Brand',
+      body: 'A company, shop or media outlet. Its channels and bots speak for the brand.',
+    },
+    institution: {
+      title: 'Institution',
+      body: 'Government, a school, a hospital, an NGO. What it posts is official information.',
+    },
+    official: {
+      title: 'Official Zwo',
+      body: 'The Zwo team itself. Messages with this badge really come from us.',
+    },
+  },
 } as const;

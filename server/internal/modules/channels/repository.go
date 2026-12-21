@@ -34,6 +34,7 @@ type channelRow struct {
 	ReactionsEnabled  bool
 	JoinMode          string
 	Verified          bool
+	Verification      string
 	CreatedAt         time.Time
 	Members           int
 	Following         bool
@@ -87,7 +88,7 @@ func (r *Repository) List(ctx context.Context, viewer uuid.UUID, category string
 		SELECT c.id, c.owner_id, c.name, c.handle, c.description, c.category,
 		       c.avatar_url, c.cover_url, c.visibility, c.who_can_post,
 		       c.comments_enabled, c.allow_anon_comments, c.reactions_enabled,
-		       c.join_mode, c.verified, c.created_at,
+		       c.join_mode, c.verified, c.verification, c.created_at,
 		       (SELECT COUNT(*) FROM channel_members m WHERE m.channel_id = c.id),
 		       EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $1),
 		       COALESCE((SELECT m.role FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $1), 'none')
@@ -116,7 +117,7 @@ func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (channelRow,
 		SELECT c.id, c.owner_id, c.name, c.handle, c.description, c.category,
 		       c.avatar_url, c.cover_url, c.visibility, c.who_can_post,
 		       c.comments_enabled, c.allow_anon_comments, c.reactions_enabled,
-		       c.join_mode, c.verified, c.created_at,
+		       c.join_mode, c.verified, c.verification, c.created_at,
 		       (SELECT COUNT(*) FROM channel_members m WHERE m.channel_id = c.id),
 		       EXISTS(SELECT 1 FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2),
 		       COALESCE((SELECT m.role FROM channel_members m WHERE m.channel_id = c.id AND m.user_id = $2), 'none'),
@@ -128,7 +129,7 @@ func (r *Repository) Get(ctx context.Context, id, viewer uuid.UUID) (channelRow,
 		&c.ID, &c.OwnerID, &c.Name, &c.Handle, &c.Description, &c.Category,
 		&c.AvatarURL, &c.CoverURL, &c.Visibility, &c.WhoCanPost,
 		&c.CommentsEnabled, &c.AllowAnonComments, &c.ReactionsEnabled,
-		&c.JoinMode, &c.Verified, &c.CreatedAt, &c.Members, &c.Following, &c.Role, &c.Notify,
+		&c.JoinMode, &c.Verified, &c.Verification, &c.CreatedAt, &c.Members, &c.Following, &c.Role, &c.Notify,
 	)
 	return c, err
 }
@@ -568,7 +569,7 @@ func scanChannels(rows pgx.Rows) ([]channelRow, error) {
 			&c.ID, &c.OwnerID, &c.Name, &c.Handle, &c.Description, &c.Category,
 			&c.AvatarURL, &c.CoverURL, &c.Visibility, &c.WhoCanPost,
 			&c.CommentsEnabled, &c.AllowAnonComments, &c.ReactionsEnabled,
-			&c.JoinMode, &c.Verified, &c.CreatedAt, &c.Members, &c.Following, &c.Role,
+			&c.JoinMode, &c.Verified, &c.Verification, &c.CreatedAt, &c.Members, &c.Following, &c.Role,
 		); err != nil {
 			return nil, err
 		}

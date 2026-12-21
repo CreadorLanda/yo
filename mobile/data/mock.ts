@@ -1,3 +1,4 @@
+import type { Verification } from '@/data/api/auth';
 import type { BotInteractive } from '@/data/bot-message';
 import type { CustomWinkRef } from '@/data/custom-wink';
 import type { WinkId } from '@/data/msn-fun';
@@ -28,6 +29,8 @@ export type ChatPreview = {
    * in every place you met them.
    */
   peerUserId?: string;
+  /** The peer's badge, for a direct chat. */
+  verification?: Verification;
   pinned?: boolean;
   /** Per-user mute — notifications suppressed for this chat. */
   muted?: boolean;
@@ -701,6 +704,8 @@ export type Channel = {
   category: Exclude<ChannelCategory, 'all'>;
   members: number;
   verified: boolean;
+  /** The kind of badge; absent on servers before badges. */
+  verification?: Verification;
   rules?: string[];
   posts: ChannelPost[];
 };

@@ -21,6 +21,7 @@ import { updateProfile, useProfile } from '@/data/profile-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 
 export default function ProfileScreen() {
   const { colors, isDark } = useTheme();
@@ -142,9 +143,12 @@ export default function ProfileScreen() {
             <View style={styles.identity}>
               <Avatar uri={profile.avatarUri} username={profile.username} size={80} style={styles.avatar} />
               <View style={styles.identityText}>
-                <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                  {profile.name}
-                </Text>
+                <View style={styles.nameRow}>
+                  <Text style={[styles.name, styles.nameText, { color: colors.text }]} numberOfLines={1}>
+                    {profile.name}
+                  </Text>
+                  <VerificationBadge kind={badgeKind(profile)} size={20} animated />
+                </View>
                 <Text style={[styles.username, { color: colors.primary }]} numberOfLines={1}>
                   {profile.username}
                 </Text>
@@ -250,6 +254,8 @@ const styles = StyleSheet.create({
   },
   identityText: { flex: 1, gap: 3 },
   name: { ...Typography.h2 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  nameText: { flexShrink: 1 },
   username: { ...Typography.callout },
   locationRow: {
     flexDirection: 'row',
