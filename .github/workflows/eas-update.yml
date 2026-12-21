@@ -24,6 +24,14 @@ on:
         type: choice
         options: [android, ios, all]
         default: android
+      mode:
+        description: >-
+          publish sends this code. embedded tells the apps on that runtime to
+          go back to the code inside their build and stop using updates, until
+          the next publish: the way out of an update that breaks them.
+        type: choice
+        options: [publish, embedded]
+        default: publish
       ios_runtime:
         description: >-
           iOS only, usually empty. The runtime of the App Store build to target,
@@ -109,11 +117,26 @@ jobs:
           CHANNEL: ${{ github.event.inputs.channel }}
           MESSAGE: ${{ github.event.inputs.message }}
           PLATFORM: ${{ github.event.inputs.platform || 'android' }}
+          MODE: ${{ github.event.inputs.mode || 'publish' }}
         run: |
           set -euo pipefail
           if [ -z "$EXPO_TOKEN" ]; then
             echo "::error::EXPO_TOKEN is not set. Add it under Settings → Secrets → Actions."
             exit 1
+          fi
+          if [ "$MODE" = embedded ]; then
+            # One platform at a time: each has its own runtime. The runtime is
+            # the one worked out above, ios_runtime included.
+            [ "$PLATFORM" != all ] \
+              || { echo "::error::embedded needs platform android or ios"; exit 1; }
+            RUNTIME=$(node node_modules/expo-updates/bin/cli.js runtimeversion:resolve --platform "$PLATFORM" | jq -r .runtimeVersion)
+            bunx eas-cli update:roll-back-to-embedded \
+              --channel "$CHANNEL" \
+              --platform "$PLATFORM" \
+              --runtime-version "$RUNTIME" \
+              --message "${MESSAGE:-back to the code in the build}" \
+              --non-interactive
+            exit 0
           fi
           bunx eas-cli update \
             --channel "$CHANNEL" \
