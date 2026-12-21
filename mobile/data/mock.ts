@@ -241,6 +241,8 @@ export type Message = {
   sourceMessageId?: number;
   id: string;
   text: string;
+  /** End-to-end encrypted, but this phone has no key to open it. */
+  sealed?: boolean;
   /** Sent by a bot account; its name carries a badge (#326). */
   senderIsBot?: boolean;
   /** A bot's card, buttons, menus or form (#325). */

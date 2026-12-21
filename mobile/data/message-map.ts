@@ -13,6 +13,7 @@ import {
 import type { MediaAttachment, Message, MessageAttachment } from '@/data/mock';
 import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
 import { decodeTextBody } from '@/data/link-preview';
+import { isUnopenedBody } from '@/data/message-sync';
 import { parseFunPayload } from '@/data/msn-fun';
 import { t } from '@/i18n';
 
@@ -264,6 +265,11 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
       };
     }
   }
+  // Decrypted already and failed: say so in words, not as a raw placeholder,
+  // and flag it so the thread can explain why (and later offer recovery).
+  if (isUnopenedBody(m.content)) {
+    return { ...base, text: t('chat.sealed_message'), sealed: true };
+  }
   // Client-E2EE envelope: keep ciphertext until async decrypt fills in.
   if (isEnvelope(m.content)) {
     return { ...base, text: '🔒 …' };
@@ -294,20 +300,26 @@ export async function decryptMessageContent(
   // the key has not arrived yet we fetch and retry once, rather than handing
   // back the ciphertext to be rendered as gibberish.
   if (isGroupEnvelope(m.content)) {
-    const chatId = String(m.chat_id);
-    const first = await decryptFromGroup(chatId, m.content);
-    if (first != null) return first;
+    // Every step can throw (a malformed header, the key store), and a throw
+    // here used to take the whole thread down with it, not just this message.
     try {
-      await syncGroupKeys(chatId);
+      const chatId = String(m.chat_id);
+      const first = await decryptFromGroup(chatId, m.content);
+      if (first != null) return first;
+      try {
+        await syncGroupKeys(chatId);
+      } catch {
+        return '[encrypted]';
+      }
+      const second = await decryptFromGroup(chatId, m.content);
+      if (second != null) return second;
+      // Still sealed after syncing: the sender may not have been able to reach
+      // us when the key went out. Ask them for it (#584).
+      requestMissingGroupKey(chatId, m.content);
+      return '[encrypted]';
     } catch {
       return '[encrypted]';
     }
-    const second = await decryptFromGroup(chatId, m.content);
-    if (second != null) return second;
-    // Still sealed after syncing: the sender may not have been able to reach
-    // us when the key went out. Ask them for it (#584).
-    requestMissingGroupKey(chatId, m.content);
-    return '[encrypted]';
   }
 
   if (!isEnvelope(m.content)) return m.content;

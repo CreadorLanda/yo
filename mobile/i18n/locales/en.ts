@@ -620,6 +620,12 @@ export default {
     search_hint: 'Type to search by username.',
   },
   chat: {
+    sealed_message: '🔒 This message could not be opened on this phone',
+    sealed_banner_one: '1 message could not be opened on this phone',
+    sealed_banner_other: '{{count}} messages could not be opened on this phone',
+    sealed_sheet_title: 'Encrypted messages',
+    sealed_sheet_body: 'Messages are end-to-end encrypted: only your phone holds the keys to open them. These arrived sealed with keys this phone does not have, for example after reinstalling the app, changing phones, or when the sender has an old version of the app.',
+    sealed_sheet_tip: 'Update the app and ask the sender to update theirs too. New messages open normally. No one, not even Zwo, can read these messages.',
     jump_to_mention: 'Go to unread mention ({{count}})',
     nickname_notice: '{{name}} set a personal name for this conversation. It only appears on their device.',
     deleted_user: 'Deleted user',
