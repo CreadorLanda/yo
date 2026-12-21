@@ -38,7 +38,12 @@ is described under [At rest](#at-rest); it is not an E2EE key.
 Two wire formats, both `prefix.header.body` with base64url parts:
 
 - `soc1.` — direct. Header carries `v`, `ik` (sender identity), `n` (counter),
-  plus handshake fields on the first messages.
+  plus handshake fields on the first messages. Since #676 clients send `v: 2`:
+  the message key is derived from the root, the sender's identity key and `n`,
+  so each direction of a conversation has its own keys, and the body starts
+  with a random 24-byte nonce. `v: 1` used one key and a counter nonce for
+  both directions, so the two people's messages at the same counter shared a
+  key and nonce; it is still read for old history but never sent.
 - `soc1g.` — group. Header carries `v`, `s` (sender UUID), `e` (epoch), `n`.
 
 The server validates the **shape only** — it never opens the body, derives a

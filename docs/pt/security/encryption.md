@@ -40,7 +40,13 @@ chave E2EE.
 Dois formatos, ambos `prefixo.cabeçalho.corpo` em base64url:
 
 - `soc1.` — direto. Cabeçalho com `v`, `ik` (identidade do remetente), `n`
-  (contador), mais campos de aperto de mão nas primeiras mensagens.
+  (contador), mais campos de aperto de mão nas primeiras mensagens. Desde a
+  #676 os clientes enviam `v: 2`: a chave da mensagem deriva da raiz, da chave
+  de identidade de quem envia e de `n`, por isso cada sentido da conversa tem
+  as suas chaves, e o corpo começa com um nonce aleatório de 24 bytes. A `v: 1`
+  usava uma só chave e um nonce de contador nos dois sentidos, e as mensagens
+  das duas pessoas com o mesmo contador partilhavam chave e nonce; continua a
+  ser lida para o histórico antigo, mas nunca é enviada.
 - `soc1g.` — grupo. Cabeçalho com `v`, `s` (UUID do remetente), `e` (época), `n`.
 
 O servidor valida **apenas a forma** — nunca abre o corpo, nunca deriva chave,
