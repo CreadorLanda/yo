@@ -100,31 +100,35 @@ type UserRow struct {
 	DisplayName  string       `json:"display_name"`
 	AvatarURI    string       `json:"avatar_uri,omitempty"`
 	Verification Verification `json:"verification"`
-	StaffRole    Role         `json:"staff_role"`
-	CreatedAt    time.Time    `json:"created_at"`
-	LastSeenAt   *time.Time   `json:"last_seen_at,omitempty"`
+	// VerificationExpiresAt is when a paid badge runs out; nil if it does not.
+	VerificationExpiresAt *time.Time `json:"verification_expires_at,omitempty"`
+	StaffRole             Role       `json:"staff_role"`
+	CreatedAt             time.Time  `json:"created_at"`
+	LastSeenAt            *time.Time `json:"last_seen_at,omitempty"`
 }
 
 // ChannelRow is a channel in the panel's lists.
 type ChannelRow struct {
-	ID            uuid.UUID    `json:"id"`
-	Name          string       `json:"name"`
-	Handle        string       `json:"handle"`
-	AvatarURL     string       `json:"avatar_url,omitempty"`
-	Verification  Verification `json:"verification"`
-	MemberCount   int          `json:"member_count"`
-	OwnerUsername string       `json:"owner_username"`
-	CreatedAt     time.Time    `json:"created_at"`
+	ID                    uuid.UUID    `json:"id"`
+	Name                  string       `json:"name"`
+	Handle                string       `json:"handle"`
+	AvatarURL             string       `json:"avatar_url,omitempty"`
+	Verification          Verification `json:"verification"`
+	VerificationExpiresAt *time.Time   `json:"verification_expires_at,omitempty"`
+	MemberCount           int          `json:"member_count"`
+	OwnerUsername         string       `json:"owner_username"`
+	CreatedAt             time.Time    `json:"created_at"`
 }
 
 // BotRow is a bot in the panel's lists.
 type BotRow struct {
-	ID            uuid.UUID    `json:"id"`
-	Username      string       `json:"username"`
-	DisplayName   string       `json:"display_name"`
-	Verification  Verification `json:"verification"`
-	OwnerUsername string       `json:"owner_username"`
-	CreatedAt     time.Time    `json:"created_at"`
+	ID                    uuid.UUID    `json:"id"`
+	Username              string       `json:"username"`
+	DisplayName           string       `json:"display_name"`
+	Verification          Verification `json:"verification"`
+	VerificationExpiresAt *time.Time   `json:"verification_expires_at,omitempty"`
+	OwnerUsername         string       `json:"owner_username"`
+	CreatedAt             time.Time    `json:"created_at"`
 }
 
 // AuditEntry is one change made from the panel.
@@ -168,6 +172,8 @@ type SetRoleRequest struct {
 
 // Audit actions.
 const (
-	ActionSetVerification = "set_verification"
-	ActionSetStaffRole    = "set_staff_role"
+	ActionSetVerification     = "set_verification"
+	ActionSetStaffRole        = "set_staff_role"
+	ActionVerificationPaid    = "verification_paid"    // a payment extended a badge
+	ActionVerificationExpired = "verification_expired" // a paid badge ran out
 )

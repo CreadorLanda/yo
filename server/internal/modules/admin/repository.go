@@ -153,7 +153,7 @@ func (r *Repository) ListUsers(ctx context.Context, q ListQuery) (Page[UserRow],
 	}
 	args = append(args, q.Limit, q.Offset)
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
-		SELECT u.id, u.username, u.display_name, u.avatar_uri, u.verification, u.staff_role, u.created_at,
+		SELECT u.id, u.username, u.display_name, u.avatar_uri, u.verification, u.verification_expires_at, u.staff_role, u.created_at,
 		       (SELECT MAX(d.last_seen_at) FROM devices d WHERE d.user_id = u.id)
 		FROM users u WHERE %s
 		ORDER BY u.staff_role IS NULL, u.verification = 'none', u.created_at DESC
@@ -167,7 +167,7 @@ func (r *Repository) ListUsers(ctx context.Context, q ListQuery) (Page[UserRow],
 		var u UserRow
 		var avatar, role *string
 		var v string
-		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &avatar, &v, &role, &u.CreatedAt, &u.LastSeenAt); err != nil {
+		if err := rows.Scan(&u.ID, &u.Username, &u.DisplayName, &avatar, &v, &u.VerificationExpiresAt, &role, &u.CreatedAt, &u.LastSeenAt); err != nil {
 			return Page[UserRow]{}, fmt.Errorf("admin scan user: %w", err)
 		}
 		u.Verification = Verification(v)
@@ -200,7 +200,7 @@ func (r *Repository) ListChannels(ctx context.Context, q ListQuery) (Page[Channe
 	}
 	args = append(args, q.Limit, q.Offset)
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
-		SELECT c.id, c.name, c.handle, c.avatar_url, c.verification,
+		SELECT c.id, c.name, c.handle, c.avatar_url, c.verification, c.verification_expires_at,
 		       (SELECT COUNT(*) FROM channel_members m WHERE m.channel_id = c.id),
 		       o.username, c.created_at
 		FROM channels c JOIN users o ON o.id = c.owner_id
@@ -216,7 +216,7 @@ func (r *Repository) ListChannels(ctx context.Context, q ListQuery) (Page[Channe
 		var c ChannelRow
 		var avatar *string
 		var v string
-		if err := rows.Scan(&c.ID, &c.Name, &c.Handle, &avatar, &v, &c.MemberCount, &c.OwnerUsername, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Handle, &avatar, &v, &c.VerificationExpiresAt, &c.MemberCount, &c.OwnerUsername, &c.CreatedAt); err != nil {
 			return Page[ChannelRow]{}, fmt.Errorf("admin scan channel: %w", err)
 		}
 		c.Verification = Verification(v)
@@ -247,7 +247,7 @@ func (r *Repository) ListBots(ctx context.Context, q ListQuery) (Page[BotRow], e
 	}
 	args = append(args, q.Limit, q.Offset)
 	rows, err := r.db.Query(ctx, fmt.Sprintf(`
-		SELECT b.user_id, u.username, u.display_name, b.verification, o.username, b.created_at
+		SELECT b.user_id, u.username, u.display_name, b.verification, b.verification_expires_at, o.username, b.created_at
 		%s WHERE %s
 		ORDER BY b.verification = 'none', b.created_at DESC
 		LIMIT $%d OFFSET $%d`, from, cond, len(args)-1, len(args)), args...)
@@ -259,7 +259,7 @@ func (r *Repository) ListBots(ctx context.Context, q ListQuery) (Page[BotRow], e
 	for rows.Next() {
 		var b BotRow
 		var v string
-		if err := rows.Scan(&b.ID, &b.Username, &b.DisplayName, &v, &b.OwnerUsername, &b.CreatedAt); err != nil {
+		if err := rows.Scan(&b.ID, &b.Username, &b.DisplayName, &v, &b.VerificationExpiresAt, &b.OwnerUsername, &b.CreatedAt); err != nil {
 			return Page[BotRow]{}, fmt.Errorf("admin scan bot: %w", err)
 		}
 		b.Verification = Verification(v)
@@ -345,12 +345,12 @@ func (r *Repository) ApplyVerification(ctx context.Context, t TargetType, id uui
 		var q string
 		switch t {
 		case TargetUser:
-			q = `UPDATE users SET verification = $2, updated_at = NOW() WHERE id = $1 AND kind = 'person'`
+			q = `UPDATE users SET verification = $2, verification_expires_at = NULL, updated_at = NOW() WHERE id = $1 AND kind = 'person'`
 		case TargetChannel:
 			// verified is what today's app reads; it follows verification.
-			q = `UPDATE channels SET verification = $2, verified = ($2 <> 'none') WHERE id = $1`
+			q = `UPDATE channels SET verification = $2, verified = ($2 <> 'none'), verification_expires_at = NULL WHERE id = $1`
 		case TargetBot:
-			q = `UPDATE bots SET verification = $2, verified = ($2 <> 'none'), updated_at = NOW() WHERE user_id = $1`
+			q = `UPDATE bots SET verification = $2, verified = ($2 <> 'none'), verification_expires_at = NULL, updated_at = NOW() WHERE user_id = $1`
 		default:
 			return ErrNotFound
 		}
@@ -409,10 +409,16 @@ func writeAudit(ctx context.Context, tx pgx.Tx, t TargetType, id uuid.UUID, rec 
 	if err != nil {
 		return fmt.Errorf("admin audit detail: %w", err)
 	}
+	// A change made by the server itself (a payment, a badge running out)
+	// has no actor account.
+	var actor any
+	if rec.ActorID != uuid.Nil {
+		actor = rec.ActorID
+	}
 	_, err = tx.Exec(ctx, `
 		INSERT INTO admin_audit (actor_id, actor_username, action, target_type, target_id, target_label, detail)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		rec.ActorID, rec.ActorUsername, rec.Action, string(t), id, rec.TargetLabel, detail)
+		actor, rec.ActorUsername, rec.Action, string(t), id, rec.TargetLabel, detail)
 	if err != nil {
 		return fmt.Errorf("admin write audit: %w", err)
 	}
