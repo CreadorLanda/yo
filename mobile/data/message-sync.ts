@@ -10,9 +10,23 @@ import type { MessageDTO } from '@/data/api/messages';
 /** What decryptMessageContent returns for a body it could not open. */
 const SEALED_BODY = '[encrypted]';
 
+/**
+ * What the direct-chat decryptor returns when it has no session or the body
+ * does not open ("[encrypted message — missing keys]", "… cannot decrypt").
+ * These were cached as if they were the message, so a message that failed
+ * once (an app without a newer envelope format, keys that arrived later)
+ * stayed broken on that phone for good, even after an update could read it.
+ */
+const SEALED_PREFIX = '[encrypted message';
+
+/** Whether a body is a placeholder left by a decrypt that failed. */
+export function isUnopenedBody(body?: string | null): boolean {
+  return !!body && (body === SEALED_BODY || body.startsWith(SEALED_PREFIX));
+}
+
 /** Whether a body is still an E2EE envelope rather than readable text. */
 export function isSealedBody(body?: string | null): boolean {
-  return !!body && (body === SEALED_BODY || body.startsWith('soc1.') || body.startsWith('soc1g.'));
+  return isUnopenedBody(body) || (!!body && (body.startsWith('soc1.') || body.startsWith('soc1g.')));
 }
 
 /**

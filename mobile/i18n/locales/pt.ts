@@ -620,6 +620,12 @@ export default {
     search_hint: 'Escreve para procurar por username.',
   },
   chat: {
+    sealed_message: '🔒 Não foi possível abrir esta mensagem neste telemóvel',
+    sealed_banner_one: '1 mensagem não pôde ser aberta neste telemóvel',
+    sealed_banner_other: '{{count}} mensagens não puderam ser abertas neste telemóvel',
+    sealed_sheet_title: 'Mensagens encriptadas',
+    sealed_sheet_body: 'As mensagens são encriptadas de ponta a ponta: só o teu telemóvel tem as chaves para as abrir. Estas chegaram cifradas com chaves que este telemóvel não tem, por exemplo depois de reinstalar a app, mudar de telemóvel ou de quem enviou ter uma versão antiga da app.',
+    sealed_sheet_tip: 'Atualiza a app e pede a quem enviou que a atualize também. As mensagens novas abrem normalmente. Ninguém, nem a Zwo, consegue ler estas mensagens.',
     jump_to_mention: 'Ir para a menção por ler ({{count}})',
     nickname_notice: '{{name}} definiu um nome pessoal para esta conversa. Só aparece no dispositivo dessa pessoa.',
     deleted_user: 'Utilizador eliminado',
