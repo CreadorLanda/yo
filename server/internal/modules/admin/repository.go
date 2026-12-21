@@ -418,7 +418,10 @@ func writeAudit(ctx context.Context, tx pgx.Tx, t TargetType, id uuid.UUID, rec 
 	_, err = tx.Exec(ctx, `
 		INSERT INTO admin_audit (actor_id, actor_username, action, target_type, target_id, target_label, detail)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-		actor, rec.ActorUsername, rec.Action, string(t), id, rec.TargetLabel, detail)
+		actor, rec.ActorUsername, rec.Action, string(t), id, rec.TargetLabel,
+		// As text: in the pool's exec mode a []byte goes as bytea, which a
+		// jsonb column refuses.
+		string(detail))
 	if err != nil {
 		return fmt.Errorf("admin write audit: %w", err)
 	}

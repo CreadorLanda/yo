@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Corrigido: o painel de administração não conseguia mudar selos, papéis da equipa nem registar pagamentos (o registo de auditoria falhava ao gravar o JSON)
 - Caixa de mensagem ao estilo do WhatsApp: anexar num círculo à esquerda, campo translúcido com stickers e câmara, microfone ou enviar à direita, sem barra por trás. A citação de resposta ou edição fica dentro do campo, a gaveta de stickers substitui o teclado e a animação de envio é mais suave
 - Ecrãs de chamada redesenhados (voz, vídeo e grupo), com o nome ao centro, avatar maior e os controlos numa cápsula
 - A câmara da app deixa de espelhar a lente da frente, na pré-visualização, na foto e no vídeo
