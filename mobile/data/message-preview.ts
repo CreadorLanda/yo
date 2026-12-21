@@ -37,6 +37,8 @@ export const MESSAGE_TYPES = [
   'reply',
   'game',
   'call',
+  'nudge',
+  'wink',
 ] as const;
 
 export type MessageTypeName = (typeof MESSAGE_TYPES)[number];
@@ -86,6 +88,10 @@ export function previewShape(messageType: string | undefined): PreviewShape {
       return { kind: 'label', icon: '\u{1F3AE}', key: 'chat.game_label' };
     case 'call':
       return { kind: 'label', icon: '\u{1F4DE}', key: 'chat.call_label' };
+    case 'nudge':
+      return { kind: 'label', icon: '\u{1F4F3}', key: 'chat.nudge_label' };
+    case 'wink':
+      return { kind: 'label', icon: '\u{1F609}', key: 'chat.wink_label' };
     case 'system':
       return { kind: 'label', icon: '\u{2139}\u{FE0F}', key: 'chat.system_label' };
     default: {

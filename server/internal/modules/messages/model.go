@@ -151,6 +151,12 @@ const (
 	MsgSystem   MessageType = "system"
 	MsgReply    MessageType = "reply"
 	MsgGame     MessageType = "game"
+	// MsgNudge shakes the other person's screen, MSN style (#126). Direct
+	// conversations only, and rate limited: see nudge.go.
+	MsgNudge MessageType = "nudge"
+	// MsgWink is a short animation played in the conversation (#126). The
+	// body names which one; the server never sees it.
+	MsgWink MessageType = "wink"
 	// MsgCall is the row a call leaves in the conversation. Its content is
 	// the call id, and the client resolves the outcome from the call log —
 	// the outcome changes after the message is written, so it cannot be

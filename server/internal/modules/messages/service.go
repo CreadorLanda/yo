@@ -91,6 +91,7 @@ type Service struct {
 	media                   MediaAccess
 	groupPolicy             GroupPolicy
 	nicknameNoticeRateLimit NicknameNoticeRateLimiter
+	nudgeRateLimit          NudgeRateLimiter
 }
 
 func NewService(repo *Repository, usersRepo *users.Repository, hub Broadcaster, push PushNotifier) *Service {
@@ -121,6 +122,13 @@ func (s *Service) WithGroupPolicy(policy GroupPolicy) *Service {
 
 func (s *Service) WithNicknameNoticeRateLimiter(limiter NicknameNoticeRateLimiter) *Service {
 	s.nicknameNoticeRateLimit = limiter
+	return s
+}
+
+// WithNudgeRateLimiter wires the cooldown between nudges (#126). Without it
+// a nudge is still refused outside a direct conversation, but not throttled.
+func (s *Service) WithNudgeRateLimiter(limiter NudgeRateLimiter) *Service {
+	s.nudgeRateLimit = limiter
 	return s
 }
 
@@ -520,6 +528,13 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 
 	if len(req.ClientMsgID) > 64 {
 		return Message{}, ErrInvalidClientMsgID
+	}
+	// Last of the checks, so a nudge refused for any other reason does not
+	// spend the sender's allowance.
+	if msgType == MsgNudge {
+		if err := s.allowNudge(ctx, chat, status, senderID); err != nil {
+			return Message{}, err
+		}
 	}
 	id, duplicate, err := s.repo.InsertClientMessage(ctx, chatID, senderID, req.ClientMsgID, req.Content, msgType,
 		req.ReplyToID, req.ViewLimit, origin, req.MediaIDs)

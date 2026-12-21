@@ -20,7 +20,7 @@ test('todos os tipos do servidor têm uma forma decidida', () => {
   for (const t of MESSAGE_TYPES) {
     expect(previewShape(t)).toBeTruthy();
   }
-  expect(MESSAGE_TYPES.length).toBe(14);
+  expect(MESSAGE_TYPES.length).toBe(16);
 });
 
 test('os três que vazavam agora têm rótulo', () => {

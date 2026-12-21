@@ -255,7 +255,8 @@ func New(cfg config.Config) (*Server, error) {
 		WithBlocks(blocksRepo).
 		WithMediaAccess(mediaSvc).
 		WithGroupPolicy(groupsSvc).
-		WithNicknameNoticeRateLimiter(messages.NewNicknameNoticeRateLimiter(redisNicknameNoticeCounter{client: rdb}))
+		WithNicknameNoticeRateLimiter(messages.NewNicknameNoticeRateLimiter(redisNicknameNoticeCounter{client: rdb})).
+		WithNudgeRateLimiter(messages.NewNudgeRateLimiter(redisNicknameNoticeCounter{client: rdb}))
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
 	// Online and last seen for contacts, from the sockets the hub already counts.
 	hub.SetPresenceHook(msgSvc.HandlePresence)
