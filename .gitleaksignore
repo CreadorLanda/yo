@@ -1,0 +1,3 @@
+# A test constant in the key backup tests, not a credential (#691). The line
+# is gone; this entry only clears the commit that had it.
+8a65b60f3673dcdcac8ff6c3d017676f02025997:server/internal/modules/keybackup/service_test.go:generic-api-key:65

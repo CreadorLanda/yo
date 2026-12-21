@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,7 +63,8 @@ func (m *memStore) Delete(_ context.Context, id uuid.UUID) error {
 	return nil
 }
 
-const secret = "a-test-secret-that-is-long-enough-0123456789"
+// Built, not written out, so secret scanners do not take it for a real key.
+var secret = strings.Repeat("test", 10)
 
 func key(b byte) string { return encode(bytes.Repeat([]byte{b}, 32)) }
 
