@@ -26,7 +26,7 @@ A origem do painel tem de estar em `CORS_ALLOWED_ORIGINS`.
 
 `users.verification`, `channels.verification` e `bots.verification` são um de `none`, `verified` (pessoa confirmada), `brand` (empresa, loja, media), `institution` (governo, escola, hospital, ONG) ou `official` (a própria ZwoSocial). A flag `verified` que canais e bots já tinham mantém-se, e o módulo mantém-na igual a `verification <> 'none'`, para a app atual continuar a mostrar o visto.
 
-A app lê o tipo na API: `verification` num utilizador (`/users/me`, `/users/by-username`, `/users/search`), num canal e num bot, e `peer_verification` numa conversa direta (ausente quando a outra pessoa não tem selo; o de um bot vem da linha dele em bots). Desenha cada tipo com o seu selo, e tocar explica o que significa. Uma app ligada a um servidor anterior a isto usa `verified` e mostra o selo azul simples.
+A app lê o tipo na API: `verification` num utilizador (`/users/me`, `/users/by-username`, `/users/search`), num canal e num bot, e `peer_verification` numa conversa direta (ausente quando a outra pessoa não tem selo; o de um bot vem da linha dele em bots). Desenha cada tipo com o seu selo. Tocar abre uma folha que explica o que significa, com "Saber mais" para o artigo do site (`badgeArticleUrl` em `mobile/data/verification.ts`: `/pt/artigos/verificados/` e `/en/articles/verified/`). O selo aparece também nos detalhes de um contacto. Uma app ligada a um servidor anterior a isto usa `verified` e mostra o selo azul simples.
 
 ## Rotas
 

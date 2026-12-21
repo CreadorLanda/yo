@@ -2762,6 +2762,9 @@ export default {
     preview_mine: 'Looks wild, right?',
   },
   badges: {
+    how: 'Each badge is given by the Zwo team after confirming who is behind the account.',
+    learn_more: 'Learn more',
+    learn_more_hint: 'Opens the article about badges on the Zwo website',
     hint: 'Tap to see what it means',
     ok: 'Got it',
     verified: {

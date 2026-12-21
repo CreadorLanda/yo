@@ -2763,6 +2763,9 @@ export default {
     preview_mine: 'Ficou louco, né?',
   },
   badges: {
+    how: 'Cada selo é atribuído pela equipa Zwo depois de confirmar quem está por trás da conta.',
+    learn_more: 'Saber mais',
+    learn_more_hint: 'Abre o artigo sobre selos no site da Zwo',
     hint: 'Toca para saber o que significa',
     ok: 'Percebi',
     verified: {

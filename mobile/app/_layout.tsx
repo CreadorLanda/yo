@@ -15,6 +15,7 @@ import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
+import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
@@ -352,6 +353,8 @@ export default function RootLayout() {
           <MiniChatHost />
           {/* One dialog host for the whole app — see data/dialog-store. */}
           <DialogHost />
+          {/* What a verification badge means, from a tap on any badge. */}
+          <BadgeSheetHost />
           {/*
             The ringing screen. Mounted here for the same reason as the dialog
             host: a call arrives while whatever screen happens to be on top.
