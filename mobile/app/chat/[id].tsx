@@ -283,17 +283,6 @@ const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: 
 ];
 
 /**
- * MSN-style fun (#126), as a strip of two pills under the tiles rather than
- * two more tiles: the grid stays the six things people attach (#277), and a
- * nudge is something you do, not something you attach. The nudge is left out
- * where it cannot be sent.
- */
-const FUN_ITEMS: { key: 'nudge' | 'wink'; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'nudge', icon: 'pulse' },
-  { key: 'wink', icon: 'happy-outline' },
-];
-
-/**
  * Turn whatever was thrown into something reportable.
  *
  * Media sends were failing before any network call and the catch blocks
@@ -3037,8 +3026,6 @@ useEffect(() => {
       setTimeout(pickForSticker, 300);
     } else if (key === 'document') {
       setTimeout(pickDocument, 300);
-    } else if (key === 'nudge') {
-      setTimeout(() => void sendNudge(), 300);
     } else {
       setTimeout(() => setComposeKind(key), 280);
     }
@@ -4243,6 +4230,9 @@ useEffect(() => {
                 visible={showStickers && canCompose}
                 onPick={sendSticker}
                 height={320}
+                // Winks and the nudge have their own tab in the tray (#126).
+                onWink={(wink) => void sendAttachment({ kind: 'wink', wink })}
+                onNudge={isGroup || isPending || apiChatInfo?.is_self ? undefined : () => void sendNudge()}
               />
             ) : null}
           </View>
@@ -4358,8 +4348,6 @@ useEffect(() => {
           visible={showAttach}
           onClose={() => setShowAttach(false)}
           onPick={handleAttachPick}
-          // A nudge is for two people in an accepted chat (#126).
-          hidden={isGroup || isPending || apiChatInfo?.is_self ? ['nudge'] : undefined}
         />
       ) : null}
 
@@ -5079,13 +5067,10 @@ function AttachSheet({
   visible,
   onClose,
   onPick,
-  hidden,
 }: {
   visible: boolean;
   onClose: () => void;
   onPick: (key: string) => void;
-  /** Items this conversation cannot use. */
-  hidden?: string[];
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -5116,26 +5101,6 @@ function AttachSheet({
                   <Ionicons name={item.icon} size={26} color={item.color} />
                 </View>
                 <Text style={[styles.attachLabel, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {t(`chat.attach_${item.key}`)}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={[styles.funStrip, { borderTopColor: colors.divider }]}>
-            {FUN_ITEMS.filter((item) => !hidden?.includes(item.key)).map((item) => (
-              <Pressable
-                key={item.key}
-                onPress={() => onPick(item.key)}
-                style={({ pressed }) => [
-                  styles.funPill,
-                  { backgroundColor: colors.surfaceMuted },
-                  pressed && { opacity: 0.6 },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={t(`chat.attach_${item.key}`)}
-              >
-                <Ionicons name={item.icon} size={18} color={colors.primary} />
-                <Text style={[styles.funPillText, { color: colors.text }]} numberOfLines={1}>
                   {t(`chat.attach_${item.key}`)}
                 </Text>
               </Pressable>
@@ -6935,26 +6900,6 @@ const styles = StyleSheet.create({
   attachLabel: {
     ...Typography.caption,
     textAlign: 'center',
-  },
-  // The nudge and wink strip under the tiles (#126).
-  funStrip: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    marginHorizontal: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  funPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    minHeight: 40,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Radii.pill,
-  },
-  funPillText: {
-    ...Typography.label,
   },
 
   // ── Typing indicator ────────────────────────────────────────────────────────
