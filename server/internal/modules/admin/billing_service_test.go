@@ -22,6 +22,7 @@ type fakeBillingStore struct {
 	recorded []Payment
 	provider []ProviderPayment
 	unknown  bool
+	mismatch bool
 	cutoff   time.Time
 	actor    string
 	expired  time.Time
@@ -80,6 +81,9 @@ func (f *fakeBillingStore) RecordPaid(_ context.Context, p Payment, _ AuditRecor
 func (f *fakeBillingStore) ApplyProviderPayment(_ context.Context, pp ProviderPayment, _ AuditRecord, _ time.Time) (Payment, error) {
 	if f.unknown {
 		return Payment{}, ErrUnknownPayment
+	}
+	if f.mismatch {
+		return Payment{}, ErrAmountMismatch
 	}
 	f.provider = append(f.provider, pp)
 	return Payment{}, nil
@@ -323,6 +327,12 @@ func TestCallbackAppliesAndAcknowledges(t *testing.T) {
 	f.unknown = true
 	if err := b.HandleCallback(ctx, []byte("1"), "good"); err != nil || len(gw.acked) != 1 {
 		t.Fatalf("unknown: %v, acked %v", err, gw.acked)
+	}
+	// So does one whose amount is not the reference's, and ProxyPay is not
+	// asked to send it again.
+	f.unknown, f.mismatch = false, true
+	if err := b.HandleCallback(ctx, []byte("900000001"), "good"); err != nil || len(gw.acked) != 1 || len(f.provider) != 1 {
+		t.Fatalf("amount mismatch: %v, applied %+v, acked %v", err, f.provider, gw.acked)
 	}
 
 	b, _ = newTestBilling(nil)

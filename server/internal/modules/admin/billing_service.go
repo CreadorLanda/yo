@@ -20,6 +20,7 @@ var (
 	ErrNotPending          = errors.New("not_pending")
 	ErrInvalidPayment      = errors.New("invalid_payment")
 	ErrUnknownPayment      = errors.New("unknown_payment")
+	ErrAmountMismatch      = errors.New("amount_mismatch")
 )
 
 // systemActor is the name the audit log shows for changes the server makes
@@ -244,8 +245,9 @@ func (b *Billing) HandleCallback(ctx context.Context, body []byte, signature str
 }
 
 // take applies one ProxyPay payment and acknowledges it. A payment that
-// matches nothing of ours is left unacknowledged and logged, so no money
-// silently drops out of ProxyPay's list.
+// matches nothing of ours, or whose amount is not the reference's, is left
+// unacknowledged and logged, so no money silently drops out of ProxyPay's
+// list and no badge is granted for the wrong amount.
 func (b *Billing) take(ctx context.Context, p proxypay.Payment) error {
 	pp := ProviderPayment{ProviderID: p.ID, Reference: p.ReferenceID, AmountMinor: p.AmountMinor, PaidAt: p.Datetime}
 	if pp.ProviderID == "" {
@@ -257,6 +259,11 @@ func (b *Billing) take(ctx context.Context, p proxypay.Payment) error {
 	_, err := b.store.ApplyProviderPayment(ctx, pp, AuditRecord{ActorUsername: actorProxyPay}, b.now().UTC())
 	if errors.Is(err, ErrUnknownPayment) {
 		log.Warn().Str("payment", p.ID).Str("reference", p.ReferenceID).Msg("proxypay payment matches no badge payment")
+		return nil
+	}
+	if errors.Is(err, ErrAmountMismatch) {
+		log.Warn().Err(err).Str("payment", p.ID).Str("reference", p.ReferenceID).Int64("amount_minor", p.AmountMinor).
+			Msg("proxypay payment amount does not match the reference; left for manual handling")
 		return nil
 	}
 	if err != nil {

@@ -24,8 +24,9 @@ type BillingStore interface {
 	// RecordPaid stores a payment received by hand and applies it.
 	RecordPaid(ctx context.Context, p Payment, rec AuditRecord, now time.Time) (Payment, error)
 	// ApplyProviderPayment matches a ProxyPay payment to ours and applies it.
-	// It does nothing for one already applied, and returns ErrUnknownPayment
-	// for one it cannot match.
+	// It does nothing for one already applied, returns ErrUnknownPayment for
+	// one it cannot match, and ErrAmountMismatch for one whose amount is not
+	// the amount the reference was made for.
 	ApplyProviderPayment(ctx context.Context, pp ProviderPayment, rec AuditRecord, now time.Time) (Payment, error)
 	ListPayments(ctx context.Context, status PaymentStatus, limit, offset int) (Page[Payment], error)
 	Revenue(ctx context.Context, now time.Time) (Revenue, error)
@@ -270,8 +271,11 @@ func (r *Repository) ApplyProviderPayment(ctx context.Context, pp ProviderPaymen
 		if err != nil {
 			return fmt.Errorf("admin match payment: %w", err)
 		}
+		// The reference was made for p.AmountMinor. Anything else, a zero
+		// included, is not applied: it stays unacknowledged in ProxyPay for a
+		// team member to sort out, so an underpayment never buys a period.
 		if pp.AmountMinor != p.AmountMinor {
-			return fmt.Errorf("admin provider amount mismatch: got %d, want %d", pp.AmountMinor, p.AmountMinor)
+			return fmt.Errorf("%w: payment %s got %d, want %d", ErrAmountMismatch, p.ID, pp.AmountMinor, p.AmountMinor)
 		}
 		paidAt := pp.PaidAt
 		if paidAt.IsZero() {
