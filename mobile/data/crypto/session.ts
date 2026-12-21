@@ -17,8 +17,12 @@ import {
   getIdentitySecret,
   getSignedPreKeySecret,
   takeOtkSecret,
+  peekOtkSecret,
+  retiredKeySets,
 } from './device-keys';
+import { mergeSession } from './key-backup';
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
+import { getSecret, setSecret } from '@/data/db/secrets';
 import { mirrorDirectSession } from '@/data/push-keys';
 
 import { DIRECT_ENVELOPE_VERSION, openDirect, sealDirect } from './primitives';
@@ -169,13 +173,66 @@ export async function loadSession(peerUserId: string): Promise<SessionRecord | n
 /** Drop cached sessions — call on logout so nothing outlives the account. */
 export function clearSessionCache(): void {
   sessionGeneration += 1;
+  indexed = null;
   sessionCache.clear();
   peerSendLocks.clear();
+}
+
+/**
+ * The peers this account has a session with. The keychain cannot list its
+ * own keys, and a key backup needs to find every session, so each new peer is
+ * noted here. Sessions from before the index are found from the chat list.
+ */
+function sessionIndexKey() {
+  return `e2ee.session_index.v1.${getCurrentUser()?.id ?? 'anon'}`;
+}
+let indexed: { key: string; peers: Set<string> } | null = null;
+
+async function sessionIndex(): Promise<Set<string>> {
+  const key = sessionIndexKey();
+  if (indexed?.key === key) return indexed.peers;
+  let peers = new Set<string>();
+  try {
+    const raw = await getSecret(key);
+    if (raw) peers = new Set(JSON.parse(raw) as string[]);
+  } catch {
+    /* a fresh index */
+  }
+  indexed = { key, peers };
+  return peers;
+}
+
+async function noteSessionPeer(peerUserId: string): Promise<void> {
+  const peers = await sessionIndex();
+  if (peers.has(peerUserId)) return;
+  peers.add(peerUserId);
+  await setSecret(sessionIndexKey(), JSON.stringify([...peers])).catch(() => {});
+}
+
+/** Every session this phone has, for a key backup. */
+export async function exportSessions(extraPeers: Iterable<string>): Promise<SessionRecord[]> {
+  const peers = new Set([...(await sessionIndex()), ...extraPeers]);
+  const out: SessionRecord[] = [];
+  for (const peer of peers) {
+    const s = await loadSession(peer);
+    if (s) out.push(s);
+  }
+  return out;
+}
+
+/** Fold a restored session into this phone's (see key-backup.ts). */
+export async function importSession(restored: SessionRecord): Promise<void> {
+  await withPeerSendLock(restored.peerUserId, async (assertActive) => {
+    const merged = mergeSession(await loadSession(restored.peerUserId), restored);
+    assertActive();
+    await saveSession(merged);
+  });
 }
 
 async function saveSession(s: SessionRecord): Promise<void> {
   const k = sessionKey(s.peerUserId);
   await SecureStore.setItemAsync(k, JSON.stringify(s));
+  void noteSessionPeer(s.peerUserId);
   mirrorDirectSession(s.peerUserId, s.rootKey, s.pastRoots);
   // Keep the cache honest: a stale entry here would decrypt with the old
   // key and silently fail every message after a rekey.
@@ -333,6 +390,37 @@ async function deriveResponderRoot(header: EnvelopeHeader): Promise<Uint8Array |
   const spkSecret = await getSignedPreKeySecret();
   const ikSecret = await getIdentitySecret();
   if (!spkSecret || !ikSecret) return null;
+  return deriveRootWith(header, ikSecret, spkSecret, takeOtkSecret);
+}
+
+/**
+ * The same derivation with each key set this phone used before a backup was
+ * restored. Unproven candidates: the caller keeps one only if it opens the
+ * message in hand.
+ */
+async function retiredResponderRoots(header: EnvelopeHeader): Promise<Uint8Array[]> {
+  if (!header.ek || !header.ik) return [];
+  const out: Uint8Array[] = [];
+  for (const set of await retiredKeySets()) {
+    if (header.ik === set.identityPublic) continue;
+    const root = await deriveRootWith(
+      header,
+      b64urlToBytes(set.identitySecret),
+      b64urlToBytes(set.signedPreKeySecret),
+      async (id) => (set.otk[String(id)] ? b64urlToBytes(set.otk[String(id)]) : peekOtkSecret(id)),
+    );
+    if (root) out.push(root);
+  }
+  return out;
+}
+
+async function deriveRootWith(
+  header: EnvelopeHeader,
+  ikSecret: Uint8Array,
+  spkSecret: Uint8Array,
+  otkSecretFor: (keyId: number) => Promise<Uint8Array | null>,
+): Promise<Uint8Array | null> {
+  if (!header.ek || !header.ik) return null;
 
   const aliceIk = b64urlToBytes(header.ik);
   const aliceEk = b64urlToBytes(header.ek);
@@ -351,7 +439,7 @@ async function deriveResponderRoot(header: EnvelopeHeader): Promise<Uint8Array |
   cat.set(dh3, dh1.length + dh2.length);
 
   if (header.otk_id != null) {
-    const otkSecret = await takeOtkSecret(header.otk_id);
+    const otkSecret = await otkSecretFor(header.otk_id);
     // The initiator folded this DH into its root key. Deriving without it
     // does not fail here — it silently produces a *different* root key, so
     // every message in the thread then fails to open with no indication of
@@ -517,30 +605,40 @@ async function decryptFromPeerLocked(
   // later message with it. deriveResponderRoot also refuses our own outbound
   // envelopes, whose ik/ek are ours and would derive pure noise.
   if (!opened && header.ek && header.ik) {
-    const candidate = await deriveResponderRoot(header);
+    let candidate = await deriveResponderRoot(header);
     assertActive();
-    if (candidate) {
-      opened = openDirect(body, candidate, header);
-      if (opened) {
-        const superseded = [session.rootKey, ...(session.pastRoots ?? [])]
-          .filter((r) => r !== bytesToB64url(candidate))
-          .slice(0, PAST_ROOT_RETAIN);
-        session = {
-          peerUserId,
-          peerIdentityPublic: header.ik,
-          rootKey: bytesToB64url(candidate),
-          // Carry the send counter forward. Resetting it would reuse nonces
-          // under the new root only if it were also reused for sending, but
-          // more practically it makes our next message collide with one the
-          // peer has already seen at that index.
-          sendN: session.sendN,
-          recvN: session.recvN,
-          establishedAt: new Date().toISOString(),
-          pastRoots: superseded,
-        };
-        assertActive();
-        await saveSession(session);
+    if (candidate) opened = openDirect(body, candidate, header);
+    // Sent to a key set this phone had before a backup was restored.
+    if (!opened) {
+      for (const old of await retiredResponderRoots(header)) {
+        opened = openDirect(body, old, header);
+        if (opened) {
+          candidate = old;
+          break;
+        }
       }
+      assertActive();
+    }
+    if (candidate && opened) {
+      const root = bytesToB64url(candidate);
+      const superseded = [session.rootKey, ...(session.pastRoots ?? [])]
+        .filter((r) => r !== root)
+        .slice(0, PAST_ROOT_RETAIN);
+      session = {
+        peerUserId,
+        peerIdentityPublic: header.ik,
+        rootKey: root,
+        // Carry the send counter forward. Resetting it would reuse nonces
+        // under the new root only if it were also reused for sending, but
+        // more practically it makes our next message collide with one the
+        // peer has already seen at that index.
+        sendN: session.sendN,
+        recvN: session.recvN,
+        establishedAt: new Date().toISOString(),
+        pastRoots: superseded,
+      };
+      assertActive();
+      await saveSession(session);
     }
   }
 

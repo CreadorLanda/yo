@@ -5,6 +5,7 @@ import './prng';
 import { fetchSenderKeys, publishSenderKeys, requestSenderKeys } from '@/data/api/groups';
 import { getCurrentUser } from '@/data/auth-store';
 import { excludedFromGroupKey } from '@/data/bot-store';
+import { getDB } from '@/data/db';
 import { getSecret, setSecret } from '@/data/db/secrets';
 import { mirrorGroupKey } from '@/data/push-keys';
 
@@ -448,4 +449,50 @@ export async function decryptFromGroup(
   // first time a message under them is read (#477).
   mirrorGroupKey(chatId, header.s, header.e, rec.key);
   return utf8Decode(opened);
+}
+
+/**
+ * How far an own sending key restored from a backup jumps ahead. The counter
+ * picks the nonce and message key, and the old phone may have sent more after
+ * the backup was made; starting well past it means none is used twice.
+ */
+const RESTORED_SEND_SKIP = 1_000_000;
+
+/** Every group key this account holds, keyed without the account prefix. */
+export async function exportGroupKeys(): Promise<Record<string, string>> {
+  const prefix = `${KEY_PREFIX}${getCurrentUser()?.id ?? 'anon'}.`;
+  const db = await getDB();
+  const res = await db.execute('SELECT key, value FROM secrets WHERE key LIKE ?', [`${prefix}%`]);
+  const out: Record<string, string> = {};
+  for (const row of (res.rows ?? []) as { key: string; value: string }[]) {
+    out[row.key.slice(prefix.length)] = row.value;
+  }
+  return out;
+}
+
+/** Add restored group keys this phone does not have. Returns how many. */
+export async function importGroupKeys(keys: Record<string, string>): Promise<number> {
+  const me = getCurrentUser()?.id;
+  if (!me) return 0;
+  let added = 0;
+  for (const [rest, value] of Object.entries(keys)) {
+    // chatId.senderId.epoch; ids are UUIDs, so the dots are unambiguous.
+    const parts = rest.split('.');
+    if (parts.length !== 3) continue;
+    const [chatId, senderId, epochText] = parts;
+    const epoch = Number(epochText);
+    if (!Number.isInteger(epoch)) continue;
+    if (await loadKey(chatId, senderId, epoch)) continue;
+    let rec: GroupKeyRecord;
+    try {
+      rec = JSON.parse(value) as GroupKeyRecord;
+    } catch {
+      continue;
+    }
+    if (!rec?.key || rec.chatId !== chatId || rec.epoch !== epoch) continue;
+    if (senderId === me) rec = { ...rec, sendN: rec.sendN + RESTORED_SEND_SKIP };
+    await saveKey(senderId, rec);
+    added += 1;
+  }
+  return added;
 }

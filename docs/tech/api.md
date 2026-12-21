@@ -1016,6 +1016,20 @@ One rule for every place a photo is returned (`internal/platform/contacts`): `ev
 
 `PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`404 device_not_found` before the device is registered, `400 invalid_token` for something that is not a token). For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`.
 
+## PIN key backup
+
+All under `/api`, signed in. Binary values are base64url. See
+[encryption](../security/encryption.md#pin-key-backup). Without
+`KEY_BACKUP_SECRET` every route answers `503 backup_unavailable`.
+
+| Method | Path | Body | Answer |
+|---|---|---|---|
+| GET | `/keybackup` | | `{exists, has_blob, salt, kdf, attempts_left, locked_until?, updated_at?}` |
+| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; replaces any backup |
+| PUT | `/keybackup/blob` | `{write_token, blob}` | `204`; `403 bad_token` with another token |
+| POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` with `{attempts_left, locked_until?}`; `410 backup_wiped` after the last; 60 an hour per IP |
+| DELETE | `/keybackup` | | `204` |
+
 ## Sticker sounds (#462)
 
 A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at most 300 KB, `duration_ms` at most 6000), then link it:

@@ -14,6 +14,7 @@ import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
+import { refreshBackupIfDue } from '@/data/key-backup-store';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
@@ -163,8 +164,11 @@ export default function RootLayout() {
   // "gone" means a fast app switch never starts the timer at all.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') noteForegrounded();
-      else noteBackgrounded();
+      if (state === 'active') {
+        noteForegrounded();
+        // Keep the PIN key backup current; does nothing when it is fresh.
+        void refreshBackupIfDue();
+      } else noteBackgrounded();
     });
     return () => sub.remove();
   }, []);
@@ -248,6 +252,7 @@ export default function RootLayout() {
                 two back arrows (#653). */}
             <Stack.Screen name="story-collabs" options={{ headerShown: false }} />
             <Stack.Screen name="account-pin" options={{ headerShown: false }} />
+            <Stack.Screen name="key-backup" options={{ headerShown: false }} />
             <Stack.Screen name="sessions" options={{ headerShown: false }} />
             <Stack.Screen name="blocked" options={{ headerShown: false }} />
             <Stack.Screen name="stickers/index" options={{ headerShown: false }} />

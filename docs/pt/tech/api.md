@@ -247,6 +247,20 @@ Uma só regra para todos os sítios onde se devolve uma foto (`internal/platform
 
 `PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`404 device_not_found` antes de o aparelho estar registado, `400 invalid_token` para algo que não é um token). Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`.
 
+## Cópia das chaves com PIN
+
+Tudo em `/api`, com sessão iniciada. Valores binários em base64url. Ver
+[encriptação](../security/encryption.md#cópia-das-chaves-com-pin). Sem
+`KEY_BACKUP_SECRET` todas as rotas respondem `503 backup_unavailable`.
+
+| Método | Caminho | Corpo | Resposta |
+|---|---|---|---|
+| GET | `/keybackup` | | `{exists, has_blob, salt, kdf, attempts_left, locked_until?, updated_at?}` |
+| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; substitui qualquer cópia |
+| PUT | `/keybackup/blob` | `{write_token, blob}` | `204`; `403 bad_token` com outro token |
+| POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` com `{attempts_left, locked_until?}`; `410 backup_wiped` depois da última; 60 por hora por IP |
+| DELETE | `/keybackup` | | `204` |
+
 ## Sons de figurinhas (#462)
 
 Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até 300 KB, `duration_ms` até 6000) e liga-se:
