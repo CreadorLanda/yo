@@ -20,6 +20,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
+  Keyboard,
   AppState,
   Dimensions,
   FlatList,
@@ -33,10 +34,13 @@ import {
   type ViewToken,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, {
   Extrapolation,
   FadeIn,
+  LinearTransition,
+  ZoomIn,
+  ZoomOut,
   interpolate,
   runOnJS,
   type SharedValue,
@@ -59,7 +63,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
-import { isLiquidLayout } from '@/data/theme-model';
+import { withAlpha, isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { recordingStart } from '@/data/voice-record-start';
 import { ApiError } from '@/data/api/client';
@@ -830,6 +834,15 @@ useEffect(() => {
   const listRef = useRef<FlatList<GroupedMessage>>(null);
   // Measured, not assumed — see the header block in the tree below.
   const [headerH, setHeaderHeight] = useState(lastHeaderH);
+  // The composer floats over the thread, as the header does: the list runs
+  // underneath and is padded by its measured height.
+  const [composerH, setComposerH] = useState(0);
+  const bottomInset = useSafeAreaInsets().bottom;
+  const keyboard = useReanimatedKeyboardAnimation();
+  // Room for the home indicator, given back while the keyboard covers it.
+  const composerInsetStyle = useAnimatedStyle(() => ({
+    paddingBottom: bottomInset * (1 - keyboard.progress.value),
+  }));
   const setHeaderH = useCallback((height: number) => {
     lastHeaderH = height;
     setHeaderHeight(height);
@@ -3706,7 +3719,11 @@ useEffect(() => {
   const composeOpened = useOpenedOnce(composeKind != null);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['bottom']}>
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: colors.background }]}
+      // The composer makes its own room at the bottom, over the wallpaper.
+      edges={searchMode ? ['bottom'] : []}
+    >
       <StatusBar style={isDark ? 'light' : 'dark'} />
       {/* Everything in it moves together when a nudge arrives (#126). */}
       <Animated.View style={[styles.flex, shakeStyle]}>
@@ -4048,7 +4065,7 @@ useEffect(() => {
               // clear of the header either way.
               searchMode
                 ? { paddingTop: headerH + Spacing.md }
-                : { paddingTop: Spacing.lg, paddingBottom: headerH + Spacing.md },
+                : { paddingTop: composerH + Spacing.sm, paddingBottom: headerH + Spacing.md },
             ]}
             keyboardShouldPersistTaps="handled"
             onViewableItemsChanged={onViewableItemsChanged}
@@ -4083,7 +4100,7 @@ useEffect(() => {
           {!searchMode && pendingMentions.length ? (
             <Pressable
               onPress={jumpToMention}
-              style={[styles.mentionFab, { backgroundColor: colors.primary }]}
+              style={[styles.mentionFab, { backgroundColor: colors.primary, bottom: composerH + Spacing.md }]}
               accessibilityRole="button"
               accessibilityLabel={t('chat.jump_to_mention', { count: pendingMentions.length })}
             >
@@ -4098,28 +4115,20 @@ useEffect(() => {
         </View>
 
         {searchMode ? null : (
-          <View
-            style={[
-              styles.composerWrap,
-              {
-                ...(layout.composerStyle === 'floating'
-                  ? { marginHorizontal: 10, marginBottom: 8, borderRadius: 20, overflow: 'hidden' as const }
-                  : layout.composerStyle === 'flat'
-                    ? { borderTopWidth: 0 }
-                    : null),
-                // The backdrop is a sibling of the rows, so the bar has to do
-                // the clipping the background used to do for itself.
-                ...(layout.glassChrome ? { overflow: 'hidden' as const } : null),
-              },
-            ]}
+          <Animated.View
+            onLayout={(e) => setComposerH(e.nativeEvent.layout.height)}
+            // Over the thread: the negative margin lets the wallpaper and the
+            // messages carry on behind it.
+            style={[styles.composerWrap, { marginTop: -composerH }, composerInsetStyle]}
           >
-            {/* Solid when glass is off — the composer never goes see-through
-                by accident, only when the theme asks for it. */}
-            <GlassSurface
-              color={chrome.composerBg || colors.surfaceMuted}
-              style={StyleSheet.absoluteFill}
-              pointerEvents="none"
-            />
+            {/* Only the `flat` composer style keeps a bar behind it. */}
+            {layout.composerStyle === 'flat' ? (
+              <GlassSurface
+                color={chrome.composerBg || colors.surfaceMuted}
+                style={StyleSheet.absoluteFill}
+                pointerEvents="none"
+              />
+            ) : null}
             {/* Pending / blocked friend-request banner */}
             {noContactUntil ? (
               <NoContactBanner until={noContactUntil} />
@@ -4175,21 +4184,6 @@ useEffect(() => {
               </View>
             ) : null}
 
-            {/* Editing bar — mutually exclusive with reply */}
-            {editingMsgId && recordPhase === 'idle' ? (
-              <View style={[styles.replyBar, { backgroundColor: colors.surface, borderTopColor: colors.divider }]}>
-                <Ionicons name="create-outline" size={18} color={colors.primary} />
-                <View style={styles.replyBarContent}>
-                  <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
-                    {t('chat.editing')}
-                  </Text>
-                </View>
-                <Pressable onPress={cancelEdit} hitSlop={10}>
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
-                </Pressable>
-              </View>
-            ) : null}
-
             {/* `/` lists the bots' commands (#324) */}
             {commandMatches.length > 0 && recordPhase === 'idle' ? (
               <CommandPopover commands={commandMatches} onPick={pickCommand} />
@@ -4209,9 +4203,46 @@ useEffect(() => {
               />
             ) : null}
 
+            {/* Composer row, as WhatsApp lays it out on iPhone: attach in a
+                circle of its own, the field as a translucent pill with
+                stickers and camera inside, and the mic (send, once there is
+                text) in a circle on the right. The mic stays the same element
+                while it records, so the gesture is not cut. */}
+            <View style={styles.composerRow}>
+              {recordPhase === 'idle' && layout.attachSide === 'left' && canCompose ? (
+                <Animated.View entering={ZoomIn.duration(160)} style={styles.composerCircle}>
+                  <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
+                  <Pressable
+                    onPress={() => setShowAttach(true)}
+                    style={({ pressed }) => [styles.composerCircleHit, pressed && styles.sendBtnPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('chat.attach')}
+                  >
+                    <Ionicons name="add" size={26} color={colors.text} />
+                  </Pressable>
+                </Animated.View>
+              ) : null}
+              <Animated.View layout={LinearTransition.springify().damping(18)} style={styles.composer}>
+                <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
+                {/* What is being edited or answered sits inside the field. */}
+            {/* Editing bar — mutually exclusive with reply */}
+            {editingMsgId && recordPhase === 'idle' ? (
+              <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
+                <Ionicons name="create-outline" size={18} color={colors.primary} />
+                <View style={styles.replyBarContent}>
+                  <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                    {t('chat.editing')}
+                  </Text>
+                </View>
+                <Pressable onPress={cancelEdit} hitSlop={10}>
+                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                </Pressable>
+              </View>
+            ) : null}
+
             {/* Reply preview bar — hidden while recording or editing */}
             {!editingMsgId && replyTarget && recordPhase === 'idle' ? (
-              <View style={[styles.replyBar, { backgroundColor: colors.surface, borderTopColor: colors.divider }]}>
+              <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
                 <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
                 <View style={styles.replyBarContent}>
                   <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
@@ -4232,42 +4263,14 @@ useEffect(() => {
               </View>
             ) : null}
 
-            {/* Composer row: one pill, as on Instagram. Camera in a circle on
-                the left, the field, then stickers, attach and the mic inside
-                it; the mic turns into send once there is text. While a voice
-                message records, the pill holds the recording strip and the
-                mic stays where the finger is, so the gesture is not cut. */}
-            <View style={styles.composerRow}>
-              <View
-                style={[
-                  styles.composer,
-                  { backgroundColor: chrome.inputBg || colors.surface, borderColor: colors.border },
-                ]}
-              >
+                <View style={styles.composerField}>
                 {recordPhase === 'idle' ? (
                   <>
-                    <Pressable
-                      onPress={openCamera}
-                      disabled={!canCompose}
-                      style={({ pressed }) => [
-                        styles.composerCamera,
-                        { backgroundColor: canCompose ? colors.primary : colors.surfaceMuted },
-                        pressed && styles.sendBtnPressed,
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('chat.camera')}
-                    >
-                      <AppIcon
-                        slot="camera"
-                        size={19}
-                        color={canCompose ? colors.onPrimary : colors.textMuted}
-                      />
-                    </Pressable>
-                    {layout.attachSide === 'left' && !hasComposerSelection ? attachControls : null}
                     {/* A plain field: selecting text shows the formatting bar
                         in the pill instead of taking over the long-press (#434, #543). */}
                     <TextInput
                       ref={composerInputRef}
+                      onFocus={() => setShowStickers(false)}
                       value={draft}
                       onChangeText={setDraft}
                       onSelectionChange={(e) => {
@@ -4301,19 +4304,35 @@ useEffect(() => {
                         style={styles.composerIconBtn}
                         onPress={() => {
                           Haptics.selectionAsync().catch(() => {});
-                          setShowStickers((v) => !v);
+                          // The tray takes the keyboard's place, and gives it back.
+                          if (showStickers) composerInputRef.current?.focus();
+                          else Keyboard.dismiss();
+                          setShowStickers(!showStickers);
                         }}
                         accessibilityRole="button"
                         accessibilityLabel={t('stickers.title')}
                       >
                         <Ionicons
-                          name={showStickers ? 'close-outline' : 'happy-outline'}
+                          name={showStickers ? 'keypad-outline' : 'happy-outline'}
                           size={23}
                           color={colors.text}
                         />
                       </Pressable>
                     ) : null}
                     {layout.attachSide === 'right' && !hasComposerSelection ? attachControls : null}
+                    {canCompose && !hasDraft && !hasComposerSelection ? (
+                      <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(100)}>
+                        <Pressable
+                          hitSlop={8}
+                          onPress={openCamera}
+                          style={styles.composerIconBtn}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('chat.camera')}
+                        >
+                          <AppIcon slot="camera" size={22} color={colors.text} />
+                        </Pressable>
+                      </Animated.View>
+                    ) : null}
                   </>
                 ) : (
                   <RecordingStrip
@@ -4329,6 +4348,8 @@ useEffect(() => {
                     }}
                   />
                 )}
+                </View>
+              </Animated.View>
 
                 {canCompose ? (
                   recordPhase === 'locked' ? (
@@ -4345,18 +4366,19 @@ useEffect(() => {
                       <AppIcon slot="send" size={18} color={colors.onPrimary} />
                     </Pressable>
                   ) : hasDraft ? (
-                    <Pressable
-                      key="send"
-                      onPress={handleSend}
-                      style={({ pressed }) => [
-                        styles.sendBtn,
-                        { backgroundColor: colors.primary },
-                        pressed && styles.sendBtnPressed,
-                      ]}
-                      accessibilityLabel={t('chat.send')}
-                    >
-                      <AppIcon slot="send" size={18} color={colors.onPrimary} />
-                    </Pressable>
+                    <Animated.View key="send" entering={ZoomIn.springify().damping(14)}>
+                      <Pressable
+                        onPress={handleSend}
+                        style={({ pressed }) => [
+                          styles.sendBtn,
+                          { backgroundColor: colors.primary },
+                          pressed && styles.sendBtnPressed,
+                        ]}
+                        accessibilityLabel={t('chat.send')}
+                      >
+                        <AppIcon slot="send" size={20} color={colors.onPrimary} />
+                      </Pressable>
+                    </Animated.View>
                   ) : (
                     <View key="mic" style={styles.micWrap}>
                       {recordPhase === 'recording' ? <MicHalo halo={micHalo} /> : null}
@@ -4366,7 +4388,7 @@ useEffect(() => {
                           accessibilityLabel={t('chat.record_voice')}
                           style={[
                             styles.sendBtn,
-                            // A plain icon at rest; filled while it records.
+                            { backgroundColor: withAlpha(chrome.inputBg || colors.surface, 0.9) },
                             recordPhase === 'recording' && { backgroundColor: colors.primary },
                             micStyle,
                           ]}
@@ -4381,7 +4403,6 @@ useEffect(() => {
                     </View>
                   )
                 ) : null}
-              </View>
             </View>
 
             {/* Full-screen editor for any picked photo or video */}
@@ -4409,7 +4430,7 @@ useEffect(() => {
                 onNudge={isGroup || isPending || apiChatInfo?.is_self ? undefined : () => void sendNudge()}
               />
             ) : null}
-          </View>
+          </Animated.View>
         )}
       </KeyboardAvoidingView>
 
@@ -6379,6 +6400,16 @@ const FORMAT_ACTIONS = [
   { marker: '```', glyph: '</>', labelKey: 'formatting.monospace', glyphStyle: { fontFamily: Fonts.mono } },
 ] as const;
 
+/** The translucent fill of the composer's floating shapes. */
+function Frost({ color, dark }: { color: string; dark: boolean }) {
+  return (
+    <View pointerEvents="none" style={styles.frost}>
+      <BlurView intensity={40} tint={dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
+      <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(color, 0.72) }]} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   mentionFab: {
     position: 'absolute',
@@ -6885,7 +6916,8 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
+    marginBottom: 4,
+    borderRadius: Radii.lg,
   },
   replyBarStripe: {
     width: 3,
@@ -6896,26 +6928,18 @@ const styles = StyleSheet.create({
   replyBarContent: { flex: 1, gap: 2 },
   replyBarName: { ...Typography.label },
   replyBarText: { ...Typography.caption, flex: 1 },
-  // Instagram's pill: flat, a hairline edge, the controls on the last line
-  // of text as it grows.
+  // The field: a pill that floats, its controls on the last line of text.
   composer: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 2,
-    borderRadius: Radii.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 5,
-    paddingVertical: 5,
-    minHeight: 48,
+    borderRadius: Radii.xl,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+    minHeight: 44,
   },
-  composerCamera: {
-    width: 36,
-    height: 36,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  composerField: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  frost: { ...StyleSheet.absoluteFillObject, borderRadius: Radii.xl, overflow: 'hidden' },
+  composerCircle: { width: 44, height: 44, borderRadius: Radii.pill },
+  composerCircleHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   composerIconBtn: {
     width: 36,
     height: 36,
@@ -6943,8 +6967,8 @@ const styles = StyleSheet.create({
     ...Typography.body,
   },
   sendBtn: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -6992,8 +7016,8 @@ const styles = StyleSheet.create({
 
   // ── Voice recording ──────────────────────────────────────────────────────────
   micWrap: {
-    width: 36,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },

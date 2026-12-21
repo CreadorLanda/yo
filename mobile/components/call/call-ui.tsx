@@ -5,7 +5,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { Text } from '@/components/ui/text';
-import { Radii } from '@/constants/theme';
+import { CallColors, Radii } from '@/constants/theme';
 
 /**
  * The pieces of the call screen that are about looks rather than calls:
@@ -46,8 +46,8 @@ export function RoundControl({
     >
       <Ionicons
         name={icon}
-        size={24}
-        color={active && !danger ? '#0B0C10' : '#FFFFFF'}
+        size={26}
+        color={active && !danger ? CallColors.onStageInverse : CallColors.onStage}
         style={danger ? { transform: [{ rotate: '135deg' }] } : undefined}
       />
     </Pressable>
@@ -157,12 +157,12 @@ const styles = StyleSheet.create({
     borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    backgroundColor: CallColors.control,
   },
   controlActive: { backgroundColor: '#FFFFFF' },
   controlDanger: { backgroundColor: CALL_RED },
   avatar: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
+    backgroundColor: CallColors.avatar,
     alignItems: 'center',
     justifyContent: 'center',
   },

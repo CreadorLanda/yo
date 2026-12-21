@@ -11,8 +11,8 @@ import Animated, {
 
 import { takeEntrance } from '@/data/send-entrance';
 
-// Quick, with a small give at the end, like a bubble leaving the field.
-const SPRING = { damping: 16, stiffness: 210, mass: 0.85 };
+// Soft, with a small give at the end, like a bubble leaving the field.
+const SPRING = { damping: 18, stiffness: 160, mass: 0.9 };
 
 /**
  * A sent message comes up from the composer instead of appearing in place:
@@ -44,8 +44,8 @@ function Entrance({ mine, children }: { mine: boolean; children: ReactNode }) {
   const bubbleStyle = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0, 0.35], [0, 1], Extrapolation.CLAMP),
     transform: [
-      { translateY: (1 - progress.value) * 28 },
-      { scale: 0.9 + 0.1 * progress.value },
+      { translateY: (1 - progress.value) * 40 },
+      { scale: 0.82 + 0.18 * progress.value },
     ],
   }));
 

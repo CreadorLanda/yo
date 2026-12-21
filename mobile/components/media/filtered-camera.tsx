@@ -206,6 +206,9 @@ export const FilteredCamera = forwardRef<
     photoOutput,
     videoOutput,
     zoom: lensZoom(device, zoom),
+    // Not a mirror: the right cheek shows as the right cheek, and writing
+    // reads, in the preview, the photo and the video alike.
+    mirrorMode: 'off',
     torchMode: torch && !front ? 'on' : 'off',
     onReady,
   };
@@ -228,6 +231,7 @@ type CameraProps = {
   videoOutput: CameraVideoOutput;
   zoom: number;
   torchMode: 'on' | 'off';
+  mirrorMode: 'off';
   onReady?: () => void;
 };
 
