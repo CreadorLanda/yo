@@ -16,6 +16,8 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/linkpage"
 )
 
 // Config comes from the deployment. Whatever is empty is left out: no
@@ -42,38 +44,6 @@ var kinds = map[string]string{
 }
 
 var idShape = regexp.MustCompile(`^[A-Za-z0-9_-]{2,64}$`)
-
-type pageData struct {
-	Kind         string
-	AppURL       template.URL
-	PlayStoreURL template.URL
-	AppStoreURL  template.URL
-}
-
-var page = template.Must(template.New("link").Parse(`<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
-<title>Open in ZwoSocial</title>
-<style>body{font-family:system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#f5f5f7;color:#111}
-main{max-width:360px;padding:32px 24px;text-align:center}h1{margin:0 0 8px;font-size:22px}p{margin:8px 0;color:#555}
-a.b{display:block;margin:12px 0;padding:14px;border-radius:12px;background:#111;color:#fff;text-decoration:none;font-weight:600}
-a.s{background:#e4e4e8;color:#111}</style></head>
-<body><main>
-<h1>Open this {{.Kind}} in ZwoSocial</h1>
-<p>You need the app to see it.</p>
-<a class="b" href="{{.AppURL}}">Open in the app</a>
-{{if .PlayStoreURL}}<a class="b s" href="{{.PlayStoreURL}}">Get it on Google Play</a>{{end}}
-{{if .AppStoreURL}}<a class="b s" href="{{.AppStoreURL}}">Download on the App Store</a>{{end}}
-</main></body></html>`))
-
-func safeStoreURL(raw string) template.URL {
-	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Host == "" {
-		return ""
-	}
-	return template.URL(u.String())
-}
 
 // Register mounts the two well-known files and one landing page per link
 // type, at the root of the host (not under /api). The landing pages are
@@ -107,30 +77,36 @@ func Register(r gin.IRoutes, limit gin.HandlerFunc, cfg Config) {
 		})
 	}
 
-	play, store := safeStoreURL(cfg.PlayStoreURL), safeStoreURL(cfg.AppStoreURL)
-	for prefix, kind := range kinds {
+	linkpage.RegisterAssets(r)
+	for prefix := range kinds {
 		// /u/:username is served by the users module, which can say more.
 		if prefix == "u" {
 			continue
 		}
-		prefix, kind := prefix, kind
+		prefix := prefix
 		r.GET("/"+prefix+"/:id", limit, func(c *gin.Context) {
 			id := c.Param("id")
-			c.Header("X-Robots-Tag", "noindex")
-			c.Header("Cache-Control", "no-store")
-			c.Header("X-Content-Type-Options", "nosniff")
-			c.Header("Referrer-Policy", "no-referrer")
+			linkpage.Headers(c)
 			if !idShape.MatchString(id) {
 				c.Status(http.StatusNotFound)
 				return
 			}
+			lang := linkpage.Lang(c.Request)
+			heading := linkpage.T(lang, prefix+".heading")
 			c.Header("Content-Type", "text/html; charset=utf-8")
 			c.Status(http.StatusOK)
-			_ = page.Execute(c.Writer, pageData{
-				Kind:         kind,
-				AppURL:       template.URL("zwosocial://" + prefix + "/" + url.PathEscape(id)),
-				PlayStoreURL: play,
-				AppStoreURL:  store,
+			_ = linkpage.Render(c.Writer, linkpage.Page{
+				Lang:    lang,
+				Title:   heading,
+				Eyebrow: linkpage.T(lang, prefix+".eyebrow"),
+				Heading: heading,
+				Text:    linkpage.T(lang, prefix+".text"),
+				Open: &linkpage.Button{
+					Label: linkpage.T(lang, "open"),
+					Href:  template.URL("zwosocial://" + prefix + "/" + url.PathEscape(id)),
+				},
+				Stores: linkpage.Stores(lang, cfg.PlayStoreURL, cfg.AppStoreURL),
+				Origin: linkpage.Origin(c.Request),
 			})
 		})
 	}

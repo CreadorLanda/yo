@@ -78,3 +78,21 @@ func TestPublicPageRunsTheLimiter(t *testing.T) {
 		t.Fatalf("code %d", w.Code)
 	}
 }
+
+func TestPublicPageSpeaksPortugueseAndShowsTheBadge(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	RegisterPublicPage(r, func(c *gin.Context) {}, fakeLookup{users: map[string]*User{
+		"zwo": {ID: uuid.New(), Username: "zwo", DisplayName: "Zwo", UsernamePublic: true, Verification: "official"},
+	}}, PublicPageConfig{})
+	req := httptest.NewRequest(http.MethodGet, "/u/zwo", nil)
+	req.Header.Set("Accept-Language", "pt-AO,pt;q=0.9")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	body := w.Body.String()
+	for _, want := range []string{`lang="pt"`, "Abrir na app e conversar", "Oficial Zwo", "M8.6 8.4h6.8"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}

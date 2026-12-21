@@ -13,7 +13,7 @@ import { t } from '@/i18n';
  * Which app is asking. The tile host's usage policy requires an application to
  * identify itself, and a default HTTP-client agent is what gets blocked.
  */
-const TILE_HEADERS = { 'User-Agent': 'ZwoSocial/1.0 (https://yo.alexandrelanda.com)' };
+const TILE_HEADERS = { 'User-Agent': 'ZwoSocial/1.0 (https://zwosocial.com)' };
 
 /**
  * A map of a small area with a pin in the middle.
