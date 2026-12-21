@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AppState,
   FlatList,
   Modal,
   Pressable,
@@ -47,7 +48,10 @@ import {
   removeChat,
   setChatSettings,
   useChats,
+  getCachedChat,
 } from '@/data/chat-store';
+import { presentMessageInApp } from '@/data/push';
+import { bannerPayloadFromEvent } from '@/data/realtime-banner';
 import { bootstrapChatPrefs, getChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
 import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds } from '@/data/mention-store';
 import { mentionsMe } from '@/data/mentions';
@@ -196,7 +200,19 @@ export default function ChatsScreen() {
         if (handleSecurityNoticeEvent(evt?.type, evt?.payload)) return;
         // Arrived on this phone, whichever screen is up: the sender's ticks
         // should not wait for this chat to be opened.
-        if (evt?.type === 'message.new') ackIncomingEvent(evt, getCurrentUser()?.id);
+        if (evt?.type === 'message.new') {
+          const me = getCurrentUser()?.id;
+          ackIncomingEvent(evt, me);
+          // The in-app banner, straight from the live connection: it no
+          // longer waits for a push that may not come.
+          const chatId = (evt as { chat_id?: string }).chat_id
+            ?? (evt?.payload as { chat_id?: string } | undefined)?.chat_id;
+          const banner = bannerPayloadFromEvent(evt, me, {
+            appState: AppState.currentState,
+            mutedUntil: chatId ? getCachedChat(chatId)?.muted_until : undefined,
+          });
+          if (banner) void presentMessageInApp(banner);
+        }
         // A member cannot open what we wrote in a group: seal our key to them
         // now, whichever screen is up (#584).
         if (evt?.type === 'group.key_requested') {

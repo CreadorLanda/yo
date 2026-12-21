@@ -388,7 +388,12 @@ const FORWARD_MANY = 5;
 const readGate = createReadGate(
   () => AppState.currentState === 'active',
   (chatId, messageId) => {
-    markRead(chatId, messageId).catch(() => {});
+    // Once the server has it, the list's badge goes too. Opening the chat
+    // clears it at once, but the list fetched on the way in can land after
+    // that with the count from before the read, and put it back.
+    markRead(chatId, messageId)
+      .then(() => markChatRead(chatId))
+      .catch(() => {});
     postReceipts(chatId, [messageId], 'read').catch(() => {});
   },
 );
