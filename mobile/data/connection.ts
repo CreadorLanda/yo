@@ -242,7 +242,10 @@ export async function watchDeviceNetwork(): Promise<void> {
     const Network = await import('expo-network');
     apply(await Network.getNetworkStateAsync());
     Network.addNetworkStateListener(apply);
-    const { AppState } = await import('react-native');
+    // require, not import(): a dynamic import copies every export of
+    // react-native, and reading PushNotificationIOS crashes an iPhone.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { AppState } = require('react-native') as typeof import('react-native');
     AppState.addEventListener('change', (state) => {
       if (state === 'active' && internet.offline) internet.check();
     });
