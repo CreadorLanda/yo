@@ -5,11 +5,12 @@ import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } fro
 
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import { contactCardRoute } from '@/data/contact-card';
 import { StickerSoundButton } from '@/components/chat/sticker-sound-button';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
+import { winkById } from '@/data/msn-fun';
 import * as Sharing from 'expo-sharing';
 
 import { LocationMap } from '@/components/chat/location-map';
@@ -239,6 +240,46 @@ export function AttachmentBubble({
     );
   }
 
+  // A nudge is drawn as a row of its own (NudgeRow), never inside a bubble.
+  if (attachment.kind === 'nudge') return null;
+
+  // A wink (#126): what it was, and the way to see it again. It played once
+  // when it arrived; after that it is a card that remembers it.
+  if (attachment.kind === 'wink') {
+    const wink = winkById(attachment.wink);
+    const name = t(`chat.wink_${wink.id}`);
+    return (
+      <View style={styles.card}>
+        <View style={styles.gameRow}>
+          <View style={[styles.winkTile, { backgroundColor: `${Palette.accent[wink.accent]}33` }]}>
+            <Text style={styles.winkEmoji}>{wink.emoji}</Text>
+          </View>
+          <View style={styles.gameText}>
+            <Text style={[styles.gameLabel, { color: subtle }]}>{t('chat.wink_label')}</Text>
+            <Text style={[styles.gameName, { color: tint }]} numberOfLines={1}>
+              {name}
+            </Text>
+          </View>
+        </View>
+        <Pressable
+          style={({ pressed }) => [
+            styles.gamePlay,
+            { backgroundColor: mine ? 'rgba(255,255,255,0.18)' : colors.primary },
+            pressed && { opacity: 0.75 },
+          ]}
+          onPress={onPlay}
+          onLongPress={onLongPress}
+          disabled={!onPlay}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('chat.wink_replay')}: ${name}`}
+        >
+          <Ionicons name="play" size={14} color={colors.onPrimary} />
+          <Text style={[styles.gamePlayText, { color: colors.onPrimary }]}>{t('chat.wink_replay')}</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   // game — messages of the previous game (Truth or Dare) stay readable but
   // cannot be played any more.
   const legacyGame = attachment.game === 'truth-or-dare';
@@ -279,6 +320,16 @@ export function AttachmentBubble({
 
 const styles = StyleSheet.create({
   card: { minWidth: 234, gap: Spacing.xs },
+
+  // Wink
+  winkTile: {
+    width: 52,
+    height: 52,
+    borderRadius: Radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  winkEmoji: { fontSize: 32, lineHeight: 40 },
 
   // Document
   docRow: {

@@ -1,4 +1,5 @@
 import type { BotInteractive } from '@/data/bot-message';
+import type { WinkId } from '@/data/msn-fun';
 import type { LinkPreview, StoryReplyRef } from '@/data/link-preview';
 import type { StoryReactionCount } from '@/data/story-reactions';
 
@@ -141,6 +142,10 @@ export type MediaAttachment = {
 
 /** Rich attachments composed from the chat attachment menu. */
 export type MessageAttachment =
+  /** Shakes the other person's screen (#126). Drawn as a row, not a bubble. */
+  | { kind: 'nudge' }
+  /** A short animation played over the conversation (#126). */
+  | { kind: 'wink'; wink: WinkId }
   | {
       kind: 'document';
       name: string;

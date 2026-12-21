@@ -19,6 +19,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+  AccessibilityInfo,
   AppState,
   Dimensions,
   FlatList,
@@ -78,6 +79,11 @@ import { encodeStickerContent, stickerMediaIds } from '@/data/sticker-audio';
 import { StoryReplyQuote } from '@/components/chat/story-reply-quote';
 import { ensureStory } from '@/data/story-store';
 import { AttachmentComposer } from '@/components/chat/attachment-composer';
+import { NudgeRow } from '@/components/chat/nudge-row';
+import { WinkOverlay } from '@/components/chat/wink-overlay';
+import { isFreshEffect, nudgeCooldownLeft, SHAKE_STEP_MS, SHAKE_STEPS, type WinkId } from '@/data/msn-fun';
+import { playNudgeFeedback } from '@/data/nudge-feedback';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import {
   GameRoom,
   type GameChatMessage,
@@ -256,7 +262,15 @@ const ATTACHMENT_WIRE_TYPE: Record<string, string | undefined> = {
   event: 'event',
   sticker: 'sticker',
   game: 'game', // two-truths; server schema accepts it (migration 0033)
+  wink: 'wink', // #126, migration 0098
+  nudge: 'nudge', // #126, migration 0098
 };
+
+/**
+ * When this phone last sent a nudge, per chat (#126). Module-level so leaving
+ * the conversation and coming back does not reset the button's rest.
+ */
+const lastNudgeAt = new Map<string, number>();
 
 const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
   { key: 'gallery', icon: 'images', color: '#EC4899' },
@@ -265,6 +279,17 @@ const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: 
   { key: 'location', icon: 'location', color: '#22C55E' },
   { key: 'make_sticker', icon: 'happy', color: '#F59E0B' },
   { key: 'poll', icon: 'stats-chart', color: '#F59E0B' },
+];
+
+/**
+ * MSN-style fun (#126), as a strip of two pills under the tiles rather than
+ * two more tiles: the grid stays the six things people attach (#277), and a
+ * nudge is something you do, not something you attach. The nudge is left out
+ * where it cannot be sent.
+ */
+const FUN_ITEMS: { key: 'nudge' | 'wink'; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { key: 'nudge', icon: 'pulse' },
+  { key: 'wink', icon: 'happy-outline' },
 ];
 
 /**
@@ -318,6 +343,8 @@ function groupMessages(messages: Message[]): GroupedMessage[] {
       !other ||
       other.system ||
       msg.system ||
+      other.attachment?.kind === 'nudge' ||
+      msg.attachment?.kind === 'nudge' ||
       other.fromMe !== msg.fromMe ||
       other.senderName !== msg.senderName;
     return {
@@ -638,6 +665,37 @@ useEffect(() => {
   /** Kept so the edited file can reuse the original asset's metadata. */
   const [pendingAsset, setPendingAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [composeKind, setComposeKind] = useState<string | null>(null);
+
+  // Nudges and winks (#126). A nudge shakes the whole screen, with a buzz and
+  // a sound; a wink plays over the thread. Both only for what has just
+  // arrived: history never shakes anything.
+  const reduceMotion = useReduceMotion();
+  const shakeX = useSharedValue(0);
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
+  const [activeWink, setActiveWink] = useState<{ id: WinkId; key: number; announce?: string } | null>(null);
+  const [freshNudgeId, setFreshNudgeId] = useState<string | null>(null);
+  const shakeScreen = useCallback(() => {
+    if (reduceMotion) return;
+    shakeX.value = withSequence(...SHAKE_STEPS.map((x) => withTiming(x, { duration: SHAKE_STEP_MS })));
+  }, [reduceMotion, shakeX]);
+  const playWink = useCallback((wink: WinkId, announce?: string) => {
+    setActiveWink((prev) => ({ id: wink, key: (prev?.key ?? 0) + 1, announce }));
+  }, []);
+  const endWink = useCallback(() => setActiveWink(null), []);
+  // Read from inside the realtime handler, which outlives a render.
+  const funRef = useRef({
+    nudge: (_messageId: string, _from: string) => {},
+    wink: (_wink: WinkId, _from: string) => {},
+  });
+  funRef.current = {
+    nudge: (messageId, from) => {
+      setFreshNudgeId(messageId);
+      playNudgeFeedback();
+      shakeScreen();
+      AccessibilityInfo.announceForAccessibility(t('chat.nudge_received', { name: from || t('chat.nudge_someone') }));
+    },
+    wink: (wink, from) => playWink(wink, from ? `${from}, ${t('chat.wink_label')}` : t('chat.wink_label')),
+  };
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<Message[]>([]);
   const [forwardTargets, setForwardTargets] = useState<Message[]>([]);
@@ -1082,6 +1140,13 @@ useEffect(() => {
             }
             return appendLinked(prev, mapped);
           });
+          // Only what has just arrived plays: a nudge delivered after an hour
+          // offline is history, and history does not shake (#126).
+          if (!mapped.fromMe && !mapped.deletedAt && isFreshEffect(dto.created_at)) {
+            const from = mapped.senderName || '';
+            if (mapped.attachment?.kind === 'nudge') funRef.current.nudge(mapped.id, from);
+            if (mapped.attachment?.kind === 'wink') funRef.current.wink(mapped.attachment.wink, from);
+          }
           if (!mapped.fromMe && !mapped.deletedAt) {
             const mid = Number(mapped.id);
             if (Number.isFinite(mid)) {
@@ -2691,6 +2756,8 @@ useEffect(() => {
       if (a.kind === 'sticker') return t('chat.sticker');
       if (a.kind === 'poll') return t('chat.poll_label');
       if (a.kind === 'event') return t('chat.event_label');
+      if (a.kind === 'wink') return `${t('chat.wink_label')}: ${t(`chat.wink_${a.wink}`)}`;
+      if (a.kind === 'nudge') return t('chat.nudge_label');
       return t('chat.game_invite');
     }
     if (m.media) {
@@ -2710,6 +2777,8 @@ useEffect(() => {
       if (k === 'sticker') return 'happy';
       if (k === 'poll') return 'stats-chart';
       if (k === 'event') return 'calendar';
+      if (k === 'wink') return 'happy-outline';
+      if (k === 'nudge') return 'pulse';
       return 'game-controller';
     }
     if (m.media) {
@@ -2730,6 +2799,8 @@ useEffect(() => {
   const sendAttachment = async (attachment: MessageAttachment) => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
+    // The sender sees their own wink play: half the fun is watching it go.
+    if (attachment.kind === 'wink') playWink(attachment.wink);
     const reply = replyTarget;
     const tempId = `tmp_${Date.now()}`;
     appendMessage({
@@ -2773,6 +2844,63 @@ useEffect(() => {
       }
     };
     await send();
+  };
+
+  /**
+   * Send a nudge (#126).
+   *
+   * Not through sendAttachment, because a nudge is refused in ways nothing
+   * else is: too soon after the last one, or in a chat where it cannot go
+   * at all. A refused nudge is not a failed message to retry later — the
+   * moment has passed — so its row is taken back out and the reason shown.
+   */
+  const sendNudge = async () => {
+    if (!id || refuseMessageType('nudge')) return;
+    if (isGroup || isPending || apiChatInfo?.is_self) {
+      appAlert(t('chat.nudge_not_allowed_title'), t('chat.nudge_not_allowed_body'));
+      return;
+    }
+    const wait = nudgeCooldownLeft(lastNudgeAt.get(id));
+    if (wait > 0) {
+      appAlert(t('chat.nudge_wait_title'), t('chat.nudge_wait_body', { seconds: Math.ceil(wait / 1000) }));
+      return;
+    }
+    const chatId = id;
+    lastNudgeAt.set(chatId, Date.now());
+    const tempId = `tmp_${Date.now()}`;
+    appendMessage({ id: tempId, text: '', attachment: { kind: 'nudge' } });
+    // The sender's screen rattles too, quietly: MSN shook both windows.
+    playNudgeFeedback({ sound: false });
+    shakeScreen();
+    try {
+      const dto = await apiSendMessage(
+        chatId,
+        await encryptBody(JSON.stringify({ kind: 'nudge' })),
+        'nudge',
+        undefined,
+        undefined,
+        { clientMsgId: tempId },
+      );
+      const mapped: Message = { ...mapApiMessage(dto, meId), attachment: { kind: 'nudge' } };
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === mapped.id)) return prev.filter((m) => m.id !== tempId);
+        return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
+      });
+      void refreshChats();
+    } catch (err) {
+      setMessages((prev) => prev.filter((m) => m.id !== tempId));
+      if (err instanceof ApiError && err.status === 429) {
+        const left = Math.max(1, Math.ceil(nudgeCooldownLeft(lastNudgeAt.get(chatId)) / 1000));
+        appAlert(t('chat.nudge_wait_title'), t('chat.nudge_wait_body', { seconds: left }));
+        return;
+      }
+      lastNudgeAt.delete(chatId);
+      if (err instanceof ApiError && err.code === 'nudge_not_allowed') {
+        appAlert(t('chat.nudge_not_allowed_title'), t('chat.nudge_not_allowed_body'));
+        return;
+      }
+      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+    }
   };
 
   /**
@@ -2854,6 +2982,8 @@ useEffect(() => {
       setTimeout(pickForSticker, 300);
     } else if (key === 'document') {
       setTimeout(pickDocument, 300);
+    } else if (key === 'nudge') {
+      setTimeout(() => void sendNudge(), 300);
     } else {
       setTimeout(() => setComposeKind(key), 280);
     }
@@ -3083,7 +3213,12 @@ useEffect(() => {
     return () => clearGameBridge(id);
   }, [id]);
 
-  const handlePlayGame = () => {
+  const handlePlayGame = (msg?: Message) => {
+    // A wink's button plays it again (#126).
+    if (msg?.attachment?.kind === 'wink') {
+      playWink(msg.attachment.wink);
+      return;
+    }
     if (gamePlayers.length < 2) {
       appAlert(t('game.title'), t('game.need_two'));
       return;
@@ -3358,6 +3493,8 @@ useEffect(() => {
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['bottom']}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      {/* Everything in it moves together when a nudge arrives (#126). */}
+      <Animated.View style={[styles.flex, shakeStyle]}>
 
       {/* Selection-mode header replaces both the normal and the search header
           while messages are selected. Search and selection are mutually
@@ -3641,6 +3778,14 @@ useEffect(() => {
                   entry={callLog[item.call.callId]}
                   fromMe={item.fromMe}
                   timestamp={item.timestamp}
+                />
+              ) : item.attachment?.kind === 'nudge' ? (
+                // A nudge is a line in the middle, not a bubble (#126).
+                <NudgeRow
+                  mine={item.fromMe}
+                  name={item.fromMe ? chat?.name ?? '' : item.senderName ?? chat?.name ?? ''}
+                  timestamp={item.timestamp}
+                  fresh={item.id === freshNudgeId}
                 />
               ) : item.system ? (
                 <SystemDivider
@@ -4158,6 +4303,8 @@ useEffect(() => {
           visible={showAttach}
           onClose={() => setShowAttach(false)}
           onPick={handleAttachPick}
+          // A nudge is for two people in an accepted chat (#126).
+          hidden={isGroup || isPending || apiChatInfo?.is_self ? ['nudge'] : undefined}
         />
       ) : null}
 
@@ -4170,6 +4317,15 @@ useEffect(() => {
           onShareLive={shareLive}
         />
       ) : null}
+      </Animated.View>
+
+      {/* Over the thread and outside the shake, so a wink holds still (#126). */}
+      <WinkOverlay
+        wink={activeWink?.id ?? null}
+        playKey={activeWink?.key ?? 0}
+        announce={activeWink?.announce}
+        onDone={endWink}
+      />
     </SafeAreaView>
   );
 }
@@ -4868,10 +5024,13 @@ function AttachSheet({
   visible,
   onClose,
   onPick,
+  hidden,
 }: {
   visible: boolean;
   onClose: () => void;
   onPick: (key: string) => void;
+  /** Items this conversation cannot use. */
+  hidden?: string[];
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -4902,6 +5061,26 @@ function AttachSheet({
                   <Ionicons name={item.icon} size={26} color={item.color} />
                 </View>
                 <Text style={[styles.attachLabel, { color: colors.textSecondary }]} numberOfLines={1}>
+                  {t(`chat.attach_${item.key}`)}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+          <View style={[styles.funStrip, { borderTopColor: colors.divider }]}>
+            {FUN_ITEMS.filter((item) => !hidden?.includes(item.key)).map((item) => (
+              <Pressable
+                key={item.key}
+                onPress={() => onPick(item.key)}
+                style={({ pressed }) => [
+                  styles.funPill,
+                  { backgroundColor: colors.surfaceMuted },
+                  pressed && { opacity: 0.6 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={t(`chat.attach_${item.key}`)}
+              >
+                <Ionicons name={item.icon} size={18} color={colors.primary} />
+                <Text style={[styles.funPillText, { color: colors.text }]} numberOfLines={1}>
                   {t(`chat.attach_${item.key}`)}
                 </Text>
               </Pressable>
@@ -5356,7 +5535,7 @@ function BubbleView({
   onReact: (msgId: string, emoji: string) => void;
   onReply: (msg: GroupedMessage) => void;
   onVote: (msgId: string, optionId: string) => void;
-  onPlay?: () => void;
+  onPlay?: (msg: Message) => void;
   onViewOnce: (msgId: string) => void;
   onOpenMedia: (msg: Message) => void;
   onRetry?: (msgId: string) => void;
@@ -5542,7 +5721,7 @@ function BubbleView({
               isGroup={isGroup}
               query={query}
               onVote={(optId) => onVote(msg.id, optId)}
-              onPlay={onPlay}
+              onPlay={onPlay ? () => onPlay(msg) : undefined}
               onViewOnce={onViewOnce}
               onOpenMedia={onOpenMedia}
               onLongPressMedia={handleLongPress}
@@ -6701,6 +6880,26 @@ const styles = StyleSheet.create({
   attachLabel: {
     ...Typography.caption,
     textAlign: 'center',
+  },
+  // The nudge and wink strip under the tiles (#126).
+  funStrip: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    marginHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  funPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    minHeight: 40,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radii.pill,
+  },
+  funPillText: {
+    ...Typography.label,
   },
 
   // ── Typing indicator ────────────────────────────────────────────────────────

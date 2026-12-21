@@ -112,7 +112,8 @@ func envelopeError(content string) error {
 func userSendableMessageType(t MessageType) bool {
 	switch t {
 	case MsgText, MsgImage, MsgVideo, MsgAudio, MsgDocument, MsgSticker,
-		MsgLocation, MsgContact, MsgPoll, MsgEvent, MsgReply, MsgGame:
+		MsgLocation, MsgContact, MsgPoll, MsgEvent, MsgReply, MsgGame,
+		MsgNudge, MsgWink:
 		return true
 	default:
 		return false

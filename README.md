@@ -222,10 +222,15 @@ fingerprint or Face ID — the code is the same one chat lock uses, and the
 biometric check is the operating system's, so no face or fingerprint data is
 ever stored by ZwoSocial.
 
+**Nudges and winks** work too
+([#126](https://github.com/CreadorLanda/yo/issues/126)): a nudge shakes the
+other person's screen in a one-to-one chat, once every 15 seconds at most, and
+a wink plays a short animation over the conversation. The winks are ZwoSocial's
+own, not MSN's ([docs/features/fun.md](./docs/features/fun.md)).
+
 Still open: anti-delete
-([#123](https://github.com/CreadorLanda/yo/issues/123)), and nudges and
-winks ([#126](https://github.com/CreadorLanda/yo/issues/126)). The issues
-say so rather than this page pretending otherwise.
+([#123](https://github.com/CreadorLanda/yo/issues/123)). The issue says so
+rather than this page pretending otherwise.
 
 **On `dev`, not released yet** — an API for the team's admin panel (staff
 roles, verification badges for people, channels and bots, platform numbers

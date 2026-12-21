@@ -1,4 +1,5 @@
 import { ackDelivered } from '@/data/delivery-ack';
+import { funNoticeKey } from '@/data/msn-fun';
 import * as Notifications from 'expo-notifications';
 
 import { listMessages } from '@/data/api/messages';
@@ -166,6 +167,9 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
   body = textOfBody(body);
   // A media message arrives as JSON with a path inside. Announcing that raw
   // would be the same mistake in a different shape.
+  // A nudge or a wink says what it is (#126) rather than "sent an attachment".
+  const fun = funNoticeKey(body);
+  if (fun) body = t(fun);
   if (body.trim().startsWith('{')) body = t('push.sent_attachment');
   if (!body.trim()) body = t('push.new_message');
 

@@ -18,7 +18,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { LocationMap } from '@/components/chat/location-map';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Text, TextInput } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import { searchUsers, type PublicUser } from '@/data/api/users';
 import { getCurrentUser } from '@/data/auth-store';
 import { displayChatName } from '@/data/chat-identity';
@@ -26,6 +26,7 @@ import { useChats } from '@/data/chat-store';
 import { contactCard } from '@/data/contact-card';
 import { formatCoords, LIVE_DURATIONS, type LatLng } from '@/data/location-share';
 import { type MessageAttachment } from '@/data/mock';
+import { WINKS } from '@/data/msn-fun';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 
@@ -95,6 +96,8 @@ export function AttachmentComposer({
             <PollSheet key={openId} onClose={onClose} onSend={onSend} />
           ) : shownKind === 'event' ? (
             <EventSheet key={openId} onClose={onClose} onSend={onSend} />
+          ) : shownKind === 'wink' ? (
+            <WinkSheet key={openId} onClose={onClose} onSend={onSend} />
           ) : null}
         </KeyboardAvoidingView>
       </View>
@@ -125,6 +128,57 @@ function SheetShell({
       </View>
       {children}
     </View>
+  );
+}
+
+// ── Wink ──────────────────────────────────────────────────────────────────────
+/**
+ * The winks, as a grid of tiles (#126). One tap sends: a wink is a gesture,
+ * and a confirm step in front of a gesture takes the fun out of it.
+ */
+function WinkSheet({
+  onClose,
+  onSend,
+}: {
+  onClose: () => void;
+  onSend: (attachment: MessageAttachment) => void;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  return (
+    <SheetShell title={t('chat.wink_picker_title')} onClose={onClose}>
+      <View style={[styles.winkBody, { paddingBottom: Math.max(insets.bottom, Spacing.lg) }]}>
+        <Text style={[styles.winkHint, { color: colors.textSecondary }]}>{t('chat.wink_picker_hint')}</Text>
+        <View style={styles.winkGrid}>
+          {WINKS.map((wink) => {
+            const name = t(`chat.wink_${wink.id}`);
+            return (
+              <Pressable
+                key={wink.id}
+                onPress={() => {
+                  onSend({ kind: 'wink', wink: wink.id });
+                  onClose();
+                }}
+                style={({ pressed }) => [
+                  styles.winkItem,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                  pressed && { transform: [{ scale: 0.96 }], opacity: 0.85 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={name}
+              >
+                <View style={[styles.winkTile, { backgroundColor: `${Palette.accent[wink.accent]}33` }]}>
+                  <Text style={styles.winkEmoji}>{wink.emoji}</Text>
+                </View>
+                <Text style={[styles.winkName, { color: colors.text }]} numberOfLines={1}>
+                  {name}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+    </SheetShell>
   );
 }
 
@@ -695,6 +749,26 @@ function PrimaryButton({
 }
 
 const styles = StyleSheet.create({
+  winkBody: { paddingHorizontal: Spacing.lg, gap: Spacing.md },
+  winkHint: { ...Typography.caption },
+  winkGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  winkItem: {
+    width: '31.6%',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.md,
+    borderRadius: Radii.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  winkTile: {
+    width: 56,
+    height: 56,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  winkEmoji: { fontSize: 32, lineHeight: 40 },
+  winkName: { ...Typography.label },
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
