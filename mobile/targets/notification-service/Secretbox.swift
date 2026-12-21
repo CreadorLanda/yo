@@ -160,6 +160,12 @@ enum Secretbox {
     Array(SHA512.hash(data: root + Array("msg-\(n)".utf8)).prefix(32))
   }
 
+  /// The app's direct-chat key for one sender (#676): the first 32 bytes of
+  /// SHA-512(root + "zwo-dm-v2|<sender identity>|<n>").
+  static func directMessageKey(root: [UInt8], senderIdentity: String, n: Int) -> [UInt8] {
+    Array(SHA512.hash(data: root + Array("zwo-dm-v2|\(senderIdentity)|\(n)".utf8)).prefix(32))
+  }
+
   /// The app's nonce for message `n`: n big endian, "SOCI", zeros.
   static func nonce(n: UInt32) -> [UInt8] {
     var out = [UInt8](repeating: 0, count: 24)

@@ -102,6 +102,44 @@ func TestPairwiseRoundTrip(t *testing.T) {
 	}
 }
 
+// TestDirectionsDoNotShareKeys is #676: both sides of a session hold the same
+// root and count from zero. Sealed the old way, the same text at the same
+// counter came out byte for byte identical in both directions.
+func TestDirectionsDoNotShareKeys(t *testing.T) {
+	ctx := context.Background()
+	s := &fakeServer{bundles: map[string]UploadKeysRequest{}}
+	ana, bot := party(t, s, "ana-id", "ana"), party(t, s, "bot-id", "helper_bot")
+	fromAna, err := ana.Encrypt(ctx, "bot-id", "ok", "helper_bot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := bot.Decrypt("ana-id", fromAna); err != nil || got != "ok" {
+		t.Fatalf("bot opened %q, %v", got, err)
+	}
+	fromBot, err := bot.Encrypt(ctx, "ana-id", "ok", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ha, hb header
+	ba, err := parseEnvelope(fromAna, envelopePrefix, &ha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bb, err := parseEnvelope(fromBot, envelopePrefix, &hb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ha.N != 0 || hb.N != 0 || ha.V != 2 || hb.V != 2 {
+		t.Fatalf("headers: %+v %+v", ha, hb)
+	}
+	if string(ba) == string(bb) || string(ba[:24]) == string(bb[:24]) {
+		t.Fatal("both directions sealed with the same key and nonce")
+	}
+	if got, err := ana.Decrypt("bot-id", fromBot); err != nil || got != "ok" {
+		t.Fatalf("ana opened %q, %v", got, err)
+	}
+}
+
 func TestGroupRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	s := &fakeServer{bundles: map[string]UploadKeysRequest{}}
@@ -116,8 +154,44 @@ func TestGroupRoundTrip(t *testing.T) {
 	}
 }
 
+// TestTypeScriptInteropV2 opens a v2 direct message (#676) the TypeScript SDK
+// sealed for the bot whose keys are in interop.json.
+func TestTypeScriptInteropV2(t *testing.T) {
+	raw, err := os.ReadFile("testdata/interop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys struct {
+		BotKeys DeviceKeys `json:"botKeys"`
+	}
+	if err := json.Unmarshal(raw, &keys); err != nil {
+		t.Fatal(err)
+	}
+	raw, err = os.ReadFile("testdata/interop-v2.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fx struct {
+		Direct string `json:"direct"`
+	}
+	if err := json.Unmarshal(raw, &fx); err != nil {
+		t.Fatal(err)
+	}
+	var h header
+	if _, err := parseEnvelope(fx.Direct, envelopePrefix, &h); err != nil || h.V != 2 {
+		t.Fatalf("fixture is not v2: %+v %v", h, err)
+	}
+	store := NewMemoryStore()
+	_ = store.Set("keys", keys.BotKeys)
+	bot := NewE2EE(store, "bot-id", partyServer{&fakeServer{bundles: map[string]UploadKeysRequest{}}, "bot-id", "helper_bot"})
+	if got, err := bot.Decrypt("ana-id", fx.Direct); err != nil || got != `olá bot — /remind what:"água"` {
+		t.Fatalf("direct v2: %q %v", got, err)
+	}
+}
+
 // TestTypeScriptInterop opens what the TypeScript SDK sealed — the same
-// protocol as the app — with the bot's keys.
+// protocol as the app — with the bot's keys. Its direct message is v1,
+// history from before #676 that must stay readable.
 func TestTypeScriptInterop(t *testing.T) {
 	raw, err := os.ReadFile("testdata/interop.json")
 	if err != nil {

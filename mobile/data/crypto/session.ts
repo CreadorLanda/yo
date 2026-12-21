@@ -21,7 +21,7 @@ import {
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
 import { mirrorDirectSession } from '@/data/push-keys';
 
-import { messageKey, nonceFromCounter } from './primitives';
+import { DIRECT_ENVELOPE_VERSION, openDirect, sealDirect } from './primitives';
 
 export { messageKey, nonceFromCounter } from './primitives';
 
@@ -73,7 +73,11 @@ export type SessionRecord = {
 const PAST_ROOT_RETAIN = 6;
 
 export type EnvelopeHeader = {
-  v: 1;
+  /**
+   * 2: one key per sender and a random nonce in front of the body (#676).
+   * 1: the old shared key and counter nonce, still read for history.
+   */
+  v: 1 | 2;
   /** Sender identity public (X25519). */
   ik: string;
   /** Ephemeral public for this message (first msg) or omitted for ratchet. */
@@ -419,13 +423,12 @@ export async function encryptForPeer(
 
 		const root = b64urlToBytes(session.rootKey);
 		const n = session.sendN;
-		const mk = messageKey(root, n);
-		const nonce = nonceFromCounter(n);
-		const boxed = nacl.secretbox(utf8Encode(plaintext), nonce, mk);
-		if (!boxed) throw new Error('encrypt_failed');
+		// Keyed by our identity, so it can never equal the key the peer uses
+		// for the same counter (#676).
+		const boxed = sealDirect(utf8Encode(plaintext), root, ikPublic, n);
 
 		const header: EnvelopeHeader = {
-			v: 1,
+			v: DIRECT_ENVELOPE_VERSION,
 			ik: ikPublic,
 			n,
 		};
@@ -491,15 +494,14 @@ async function decryptFromPeerLocked(
     return '[encrypted message — missing keys]';
   }
 
-  const nonce = nonceFromCounter(header.n);
-  let opened = nacl.secretbox.open(body, nonce, messageKey(b64urlToBytes(session.rootKey), header.n));
+  let opened = openDirect(body, b64urlToBytes(session.rootKey), header);
 
   // Then anything this conversation used before. Our own older messages were
   // encrypted under whichever root was current at the time, and adopting the
   // peer's root must not make them unreadable.
   if (!opened) {
     for (const old of session.pastRoots ?? []) {
-      opened = nacl.secretbox.open(body, nonce, messageKey(b64urlToBytes(old), header.n));
+      opened = openDirect(body, b64urlToBytes(old), header);
       if (opened) break;
     }
   }
@@ -518,7 +520,7 @@ async function decryptFromPeerLocked(
     const candidate = await deriveResponderRoot(header);
     assertActive();
     if (candidate) {
-      opened = nacl.secretbox.open(body, nonce, messageKey(candidate, header.n));
+      opened = openDirect(body, candidate, header);
       if (opened) {
         const superseded = [session.rootKey, ...(session.pastRoots ?? [])]
           .filter((r) => r !== bytesToB64url(candidate))
