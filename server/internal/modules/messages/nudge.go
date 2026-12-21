@@ -45,31 +45,41 @@ type NudgeRateLimiter interface {
 	Allow(ctx context.Context, chatID, senderID uuid.UUID) error
 }
 
-type nudgeRateLimiter struct {
-	counter NudgeCounter
+// effectRateLimiter is the cooldown-and-hour rule shared by nudges and winks:
+// one every `cooldown` in a conversation, and at most `hourly` an hour, per
+// conversation and sender.
+type effectRateLimiter struct {
+	counter  NudgeCounter
+	name     string
+	cooldown time.Duration
+	hourly   int64
+	limited  error
 }
 
 func NewNudgeRateLimiter(counter NudgeCounter) NudgeRateLimiter {
-	return nudgeRateLimiter{counter: counter}
+	return effectRateLimiter{
+		counter: counter, name: "nudge", cooldown: NudgeCooldown,
+		hourly: NudgeHourlyLimit, limited: ErrNudgeRateLimited,
+	}
 }
 
-func (l nudgeRateLimiter) Allow(ctx context.Context, chatID, senderID uuid.UUID) error {
+func (l effectRateLimiter) Allow(ctx context.Context, chatID, senderID uuid.UUID) error {
 	scope := chatID.String() + ":" + senderID.String()
 	// The cooldown first, so a tap that comes too soon does not also eat
 	// into the hour.
-	burst, err := l.counter.IncrementWithExpiry(ctx, "rl:messages:nudge:burst:"+scope, NudgeCooldown)
+	burst, err := l.counter.IncrementWithExpiry(ctx, "rl:messages:"+l.name+":burst:"+scope, l.cooldown)
 	if err != nil {
-		return fmt.Errorf("rate limit nudges: %w", err)
+		return fmt.Errorf("rate limit %ss: %w", l.name, err)
 	}
 	if burst > 1 {
-		return ErrNudgeRateLimited
+		return l.limited
 	}
-	hour, err := l.counter.IncrementWithExpiry(ctx, "rl:messages:nudge:hour:"+scope, nudgeHourWindow)
+	hour, err := l.counter.IncrementWithExpiry(ctx, "rl:messages:"+l.name+":hour:"+scope, nudgeHourWindow)
 	if err != nil {
-		return fmt.Errorf("rate limit nudges: %w", err)
+		return fmt.Errorf("rate limit %ss: %w", l.name, err)
 	}
-	if hour > NudgeHourlyLimit {
-		return ErrNudgeRateLimited
+	if hour > l.hourly {
+		return l.limited
 	}
 	return nil
 }

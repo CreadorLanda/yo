@@ -1,3 +1,5 @@
+import { parseCustomWink, type CustomWinkRef } from './custom-wink';
+
 /**
  * Nudges and winks (#126), the two MSN Messenger features people still
  * remember by name.
@@ -6,6 +8,9 @@
  * a short animation that plays over the conversation. Both travel as an
  * ordinary end-to-end encrypted message whose body is a tiny JSON record:
  * `{"kind":"nudge"}` or `{"kind":"wink","wink":"kiss"}`.
+ *
+ * A wink can also be one the person made from a photo, a GIF or a video
+ * (#680): `{"kind":"wink","custom":{…}}`, read by custom-wink.ts.
  *
  * Pure — no React, no theme. The screen decides how things look; this decides
  * what they are and when they should play.
@@ -57,7 +62,13 @@ export function winkById(id: WinkId): Wink {
   return WINKS.find((w) => w.id === id) ?? WINKS[0];
 }
 
-export type FunPayload = { kind: 'nudge' } | { kind: 'wink'; wink: WinkId };
+/** A wink to play: one of the six, or one someone made. */
+export type WinkPlay = { wink: WinkId; custom?: undefined } | { custom: CustomWinkRef; wink?: undefined };
+
+export type FunPayload =
+  | { kind: 'nudge' }
+  | { kind: 'wink'; wink: WinkId; custom?: undefined }
+  | { kind: 'wink'; custom: CustomWinkRef; wink?: undefined };
 
 /**
  * Read a decrypted body as a nudge or a wink, or null.
@@ -69,9 +80,13 @@ export function parseFunPayload(body: string | null | undefined): FunPayload | n
   const s = body?.trim();
   if (!s || !s.startsWith('{')) return null;
   try {
-    const parsed = JSON.parse(s) as { kind?: unknown; wink?: unknown };
+    const parsed = JSON.parse(s) as { kind?: unknown; wink?: unknown; custom?: unknown };
     if (parsed?.kind === 'nudge') return { kind: 'nudge' };
     if (parsed?.kind === 'wink' && isWinkId(parsed.wink)) return { kind: 'wink', wink: parsed.wink };
+    if (parsed?.kind === 'wink' && parsed.custom !== undefined) {
+      const custom = parseCustomWink(parsed.custom);
+      if (custom) return { kind: 'wink', custom };
+    }
   } catch {
     /* not a record */
   }
@@ -118,10 +133,10 @@ export const PLAYED_WINKS_CAP = 300;
  * since a queue of six animations is not fun for long — and all of them count
  * as seen.
  */
-export function nextWinkToPlay(
+export function nextWinkToPlay<W = WinkId>(
   visibleIds: readonly string[],
-  pending: ReadonlyMap<string, WinkId>,
-): { play: { id: string; wink: WinkId } | null; seen: string[] } {
+  pending: ReadonlyMap<string, W>,
+): { play: { id: string; wink: W } | null; seen: string[] } {
   const seen = visibleIds.filter((id) => pending.has(id));
   if (seen.length === 0) return { play: null, seen };
   // Server ids are numbers; the largest is the newest.

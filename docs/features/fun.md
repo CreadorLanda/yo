@@ -50,6 +50,38 @@ button. Under reduced motion it fades in and out with nothing flying.
 Sending: the sticker tray → the **winks** tab → tap one. It plays for the
 sender too.
 
+### Your own winks
+
+Anyone can make a wink (#680) from:
+
+- **A photo**, framed, turned or written on in the sticker editor. It becomes
+  a 512 × 512 WebP and springs in like the built-in winks.
+- **A GIF or a moving WebP**, sent as it is: at most 6 seconds of movement,
+  1024 px on its longest side and 3 MB. The phone has no encoder for moving
+  pictures, so a GIF over those limits is refused with the reason.
+- **A video**, cut to a stretch of at most 6 seconds and encoded down the way
+  a story's video is, to at most 3 MB.
+
+The winks tab has a **My winks** row with a **New** tile. A made wink is kept
+on this phone only (up to 30 per account), not synced; a long press deletes
+it. Winks already sent are not affected.
+
+A made wink plays the same way as the others: when read, with **Play again**,
+and turned off by the same setting. It plays once through and never longer
+than 6 seconds, whatever its file says. Under reduced motion it shows still
+and fades in and out. A video wink plays with its sound only when the phone
+is known not to be on silent; otherwise, or when the phone cannot tell, it
+plays muted.
+
+**Limits.** The server allows one wink every 3 seconds and 30 an hour, per
+conversation and sender (built-in or made), and refuses a wink file above
+3 MiB. The receiving app never keeps or plays a file above the limit, nor one
+that is not on our server.
+
+**Reporting.** A made wink someone sent has **Report wink** in its menu. It
+opens the report screen with that wink ticked as proof; the copy (where the
+file is and its key) goes only if the reporter agrees, like any other proof.
+
 ## Custom emojis
 
 Upload an image, give it a `:name:` and use it inline — done, as part of
@@ -69,3 +101,9 @@ Both are ordinary end-to-end encrypted messages. The server sees only the
 message type (`nudge` or `wink`, migration 0098), which it needs for the
 rules above. The body is `{"kind":"nudge"}` or `{"kind":"wink","wink":"kiss"}`
 and is never readable by the server.
+
+A made wink's body is `{"kind":"wink","custom":{"url","key","nonce","mime",
+"w","h","ms","bytes","name"}}`. Its file is encrypted with a key of its own,
+as a photo is, and uploaded fresh for each send: the server lets a file go
+once everyone has it. The message names the file (`media_ids`) so the other
+person may fetch it.

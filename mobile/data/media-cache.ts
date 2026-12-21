@@ -111,7 +111,16 @@ export function useCacheState(id: string | undefined): CacheState {
  */
 export async function ensureLocal(
   mediaId: string,
-  opts: { key?: MediaKey | null; mime?: string } = {},
+  opts: {
+    key?: MediaKey | null;
+    mime?: string;
+    /**
+     * Refuse a file bigger than this, without keeping it. For files whose
+     * size has a limit someone else's phone might not keep to, like a wink's
+     * (#680). Encrypted bytes carry 16 bytes of tag on top.
+     */
+    maxBytes?: number;
+  } = {},
 ): Promise<string | null> {
   const existing = states.get(mediaId);
   if (existing?.status === 'ready') return existing.uri;
@@ -143,7 +152,17 @@ export async function ensureLocal(
         return null;
       }
 
+      const limit = opts.maxBytes != null ? opts.maxBytes + (hasMediaKey(opts.key ?? null) ? 16 : 0) : null;
+      const declared = Number(res.headers?.get?.('content-length') ?? NaN);
+      if (limit != null && Number.isFinite(declared) && declared > limit) {
+        setState(mediaId, { status: 'failed', reason: 'too_large' });
+        return null;
+      }
       const raw = new Uint8Array(await res.arrayBuffer());
+      if (limit != null && raw.length > limit) {
+        setState(mediaId, { status: 'failed', reason: 'too_large' });
+        return null;
+      }
       let bytes: Uint8Array | null = raw;
 
       if (hasMediaKey(opts.key ?? null)) {

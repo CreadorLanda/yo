@@ -14,9 +14,12 @@ export const MAX_TRIM_MS = 300_000;
 
 export type TrimRange = { startMs: number; endMs: number };
 
-/** From the start, as much as a story can hold. */
-export function initialRange(totalMs: number): TrimRange {
-  return { startMs: 0, endMs: Math.min(Math.max(0, totalMs), MAX_TRIM_MS) };
+/**
+ * From the start, as much as a story can hold. `maxMs` is for a shorter
+ * thing cut the same way, like a wink (#680).
+ */
+export function initialRange(totalMs: number, maxMs: number = MAX_TRIM_MS): TrimRange {
+  return { startMs: 0, endMs: Math.min(Math.max(0, totalMs), maxMs) };
 }
 
 const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
@@ -26,20 +29,20 @@ const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n
  * pulling it further left than 30 s away drags the right handle along, so
  * the stretch never outgrows the story.
  */
-export function moveStart(range: TrimRange, startMs: number, totalMs: number): TrimRange {
+export function moveStart(range: TrimRange, startMs: number, totalMs: number, maxMs: number = MAX_TRIM_MS): TrimRange {
   const min = Math.min(MIN_TRIM_MS, totalMs);
   const start = clamp(Math.round(startMs), 0, Math.max(0, totalMs - min));
   let end = Math.max(range.endMs, start + min);
-  if (end - start > MAX_TRIM_MS) end = start + MAX_TRIM_MS;
+  if (end - start > maxMs) end = start + maxMs;
   return { startMs: start, endMs: Math.min(end, totalMs) };
 }
 
 /** Move the right handle, with the same rules mirrored. */
-export function moveEnd(range: TrimRange, endMs: number, totalMs: number): TrimRange {
+export function moveEnd(range: TrimRange, endMs: number, totalMs: number, maxMs: number = MAX_TRIM_MS): TrimRange {
   const min = Math.min(MIN_TRIM_MS, totalMs);
   const end = clamp(Math.round(endMs), min, totalMs);
   let start = Math.min(range.startMs, end - min);
-  if (end - start > MAX_TRIM_MS) start = end - MAX_TRIM_MS;
+  if (end - start > maxMs) start = end - maxMs;
   return { startMs: Math.max(0, start), endMs: end };
 }
 

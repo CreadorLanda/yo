@@ -73,3 +73,12 @@ test('the time left is counted in whole minutes and ends at zero', () => {
   expect(noContactRemaining('2026-11-05T11:30:30Z', now)).toEqual({ hours: 23, minutes: 31, totalMinutes: 1411 });
   expect(noContactRemaining('2026-11-04T12:00:01Z', now)).toEqual({ hours: 0, minutes: 1, totalMinutes: 1 });
 });
+
+test('a wink someone made is offered with its line; a built-in one has none', () => {
+  const messages = [msg(1, { message_type: 'wink' }), msg(2, { message_type: 'wink' }), msg(3)];
+  const text = new Map([
+    ['1', '[Custom wink · video/mp4] /api/media/x/file#key=k&nonce=n'],
+    ['3', 'hello'],
+  ]);
+  expect(evidenceCandidates(messages, text, 'me').map((c) => c.id)).toEqual([1, 3]);
+});

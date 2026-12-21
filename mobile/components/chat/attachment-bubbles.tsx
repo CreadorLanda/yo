@@ -10,6 +10,7 @@ import { contactCardRoute } from '@/data/contact-card';
 import { StickerSoundButton } from '@/components/chat/sticker-sound-button';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
+import { isVideoWink } from '@/data/custom-wink';
 import { winkById } from '@/data/msn-fun';
 import * as Sharing from 'expo-sharing';
 
@@ -245,7 +246,13 @@ export function AttachmentBubble({
 
   // A wink (#126): what it was, and the way to see it again. It played once
   // when it arrived; after that it is a card that remembers it.
-  if (attachment.kind === 'wink') {
+  // A wink someone made (#680): what kind of file it is, its name, and the
+  // way to play it again. The file is fetched when it plays, not before.
+  if (attachment.kind === 'wink' && attachment.custom) {
+    return <CustomWinkCard attachment={attachment} mine={mine} tint={tint} subtle={subtle} onPlay={onPlay} onLongPress={onLongPress} />;
+  }
+
+  if (attachment.kind === 'wink' && attachment.wink) {
     const wink = winkById(attachment.wink);
     const name = t(`chat.wink_${wink.id}`);
     return (
@@ -313,6 +320,72 @@ export function AttachmentBubble({
         <Ionicons name="play" size={14} color={colors.onPrimary} />
         <Text style={[styles.gamePlayText, { color: colors.onPrimary }]}>{t('chat.game_play')}</Text>
       </Pressable>
+      )}
+    </View>
+  );
+}
+
+function CustomWinkCard({
+  attachment,
+  mine,
+  tint,
+  subtle,
+  onPlay,
+  onLongPress,
+}: {
+  attachment: Extract<MessageAttachment, { kind: 'wink' }>;
+  mine: boolean;
+  tint: string;
+  subtle: string;
+  onPlay?: () => void;
+  onLongPress?: () => void;
+}) {
+  const { colors } = useTheme();
+  const custom = attachment.custom!;
+  const state = useCacheState(mediaIdFromURL(custom.url) ?? undefined);
+  // Gone from the server (delivered and swept, or refused for its size) and
+  // not on this phone: there is nothing left to play.
+  const gone = !attachment.localUri && state.status === 'failed' && state.reason !== 'network';
+  const icon = isVideoWink(custom.mime) ? 'videocam' : custom.mime === 'image/gif' ? 'film-outline' : 'image';
+  const name = custom.name || t('chat.wink_custom');
+  return (
+    <View style={styles.card}>
+      <View style={styles.gameRow}>
+        <View style={[styles.winkTile, { backgroundColor: `${Palette.accent.purple}33` }]}>
+          <Ionicons name={icon} size={26} color={Palette.accent.purple} />
+        </View>
+        <View style={styles.gameText}>
+          <Text style={[styles.gameLabel, { color: subtle }]}>{t('chat.wink_label')}</Text>
+          <Text style={[styles.gameName, { color: tint }]} numberOfLines={1}>
+            {name}
+          </Text>
+          {gone ? (
+            <Text style={[styles.gameTagline, { color: subtle }]} numberOfLines={2}>
+              {t('chat.wink_unavailable')}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+      {gone ? null : (
+        <Pressable
+          style={({ pressed }) => [
+            styles.gamePlay,
+            { backgroundColor: mine ? 'rgba(255,255,255,0.18)' : colors.primary },
+            pressed && { opacity: 0.75 },
+          ]}
+          onPress={onPlay}
+          onLongPress={onLongPress}
+          disabled={!onPlay || state.status === 'downloading'}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('chat.wink_replay')}: ${name}`}
+        >
+          {state.status === 'downloading' ? (
+            <ActivityIndicator size="small" color={colors.onPrimary} />
+          ) : (
+            <Ionicons name="play" size={14} color={colors.onPrimary} />
+          )}
+          <Text style={[styles.gamePlayText, { color: colors.onPrimary }]}>{t('chat.wink_replay')}</Text>
+        </Pressable>
       )}
     </View>
   );
