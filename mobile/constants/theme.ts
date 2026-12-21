@@ -117,14 +117,20 @@ export const Colors = {
  * ring both read on them.
  */
 export const CallColors = {
-  stage: '#0E0F13',
-  tile: '#1E1F26',
+  // Charcoal with the brand violet in it.
+  stage: '#0F0D18',
+  tile: '#1D1A2B',
+  dock: 'rgba(34,30,52,0.94)',
+  control: 'rgba(255,255,255,0.10)',
+  avatar: 'rgba(139,124,246,0.28)',
   onStage: Palette.neutral[0],
+  onStageInverse: '#0F0D18',
   onStageMuted: 'rgba(255,255,255,0.65)',
   scrim: 'rgba(0,0,0,0.55)',
   speaking: Palette.semantic.success,
   muted: '#FF8A8A',
-  tileHues: ['#3B3470', '#2F4A5E', '#5A3A52', '#2F5548', '#5B4A2E', '#3A3F63'],
+  // One per person in a room: their name, and the ring while they talk.
+  tileHues: ['#B7A8FF', '#8FD3FF', '#FFB0CC', '#8CE6C3', '#FFD58A', '#C3CBFF'],
 } as const;
 
 /**

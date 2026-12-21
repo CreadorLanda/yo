@@ -89,7 +89,7 @@ export function GroupStage({
           accessibilityRole="button"
           accessibilityLabel={t('call.minimize')}
         >
-          <Ionicons name="chevron-down" size={22} color={CallColors.onStage} />
+          <Ionicons name="contract-outline" size={22} color={CallColors.onStage} />
         </Pressable>
         <View style={styles.headerText}>
           <Text style={styles.title} numberOfLines={1}>
@@ -176,7 +176,7 @@ function Tile({
   return (
     <Pressable
       onPress={() => onPress(participant.identity)}
-      style={[styles.tile, { backgroundColor: hue }, style]}
+      style={[styles.tile, style]}
       accessibilityRole="button"
       accessibilityLabel={speaking ? `${name}. ${t('call.speaking')}` : name}
     >
@@ -189,20 +189,28 @@ function Tile({
         />
       ) : (
         <View style={styles.tileCenter}>
-          <CallAvatar name={participant.name || participant.identity} size={large ? 96 : 64} />
+          <CallAvatar name={participant.name || participant.identity} size={large ? 120 : 84} />
+          <Text style={[styles.centerName, { color: hue }]} numberOfLines={1}>
+            {name}
+          </Text>
         </View>
       )}
 
-      <View style={styles.nameTag}>
-        {muted ? <Ionicons name="mic-off" size={12} color={CallColors.muted} /> : null}
-        <Text style={styles.nameText} numberOfLines={1}>
-          {name}
-        </Text>
-      </View>
+      {/* Without a picture the name is already under the avatar. */}
+      {showsVideo(tile) || muted ? (
+        <View style={styles.nameTag}>
+          {muted ? <Ionicons name="mic-off" size={12} color={CallColors.muted} /> : null}
+          {showsVideo(tile) ? (
+            <Text style={styles.nameText} numberOfLines={1}>
+              {name}
+            </Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Over the picture and never touched: a border on the tile itself would
           resize its contents each time someone drew breath. */}
-      {speaking ? <View pointerEvents="none" style={styles.speakingRing} /> : null}
+      {speaking ? <View pointerEvents="none" style={[styles.speakingRing, { borderColor: hue }]} /> : null}
     </Pressable>
   );
 }
@@ -216,13 +224,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
   },
-  headerText: { flex: 1 },
-  title: { ...Typography.bodyStrong, color: CallColors.onStage },
-  status: { ...Typography.caption, color: CallColors.onStageMuted, fontVariant: ['tabular-nums'] },
+  headerText: { flex: 1, alignItems: 'center' },
+  title: { ...Typography.h3, color: CallColors.onStage },
+  status: { ...Typography.callout, color: CallColors.onStageMuted, fontVariant: ['tabular-nums'] },
   headerBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: CallColors.tile,
@@ -234,7 +242,8 @@ const styles = StyleSheet.create({
   stripRow: { flexGrow: 0, height: STRIP_TILE },
   strip: { gap: GAP },
   stripTile: { width: STRIP_TILE, height: STRIP_TILE },
-  tile: { borderRadius: Radii.lg, overflow: 'hidden' },
+  tile: { borderRadius: Radii.lg, overflow: 'hidden', backgroundColor: CallColors.tile },
+  centerName: { ...Typography.h3, marginTop: Spacing.md, paddingHorizontal: Spacing.sm },
   tileCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   nameTag: {
     position: 'absolute',
@@ -254,16 +263,14 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     borderRadius: Radii.lg,
     borderWidth: 3,
-    borderColor: CallColors.speaking,
   },
   dock: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    gap: Spacing.md,
-    margin: Spacing.sm,
-    paddingVertical: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Radii.xxl,
-    backgroundColor: CallColors.tile,
+    justifyContent: 'space-evenly',
+    marginHorizontal: Spacing.md,
+    marginVertical: Spacing.sm,
+    paddingVertical: Spacing.md,
+    borderRadius: Radii.pill,
+    backgroundColor: CallColors.dock,
   },
 });

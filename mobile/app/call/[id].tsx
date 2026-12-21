@@ -26,7 +26,7 @@ import { CallGameSheet } from '@/components/call/call-game';
 import { GroupStage } from '@/components/call/group-stage';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
-import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
+import { CallColors, Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import {
   beginCall,
   endCall,
@@ -426,7 +426,7 @@ function CallStage({
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: '#0B0C10' }]}>
+    <View style={[styles.screen, { backgroundColor: CallColors.stage }]}>
       <StatusBar style="light" />
       <CallGameSheet
         chatId={chatId}
@@ -471,10 +471,10 @@ function CallStage({
           <VideoTrack trackRef={localTile} style={StyleSheet.absoluteFillObject} objectFit="cover" />
         ) : (
           <View style={styles.center}>
-            <CallAvatar name={others[0]?.name || others[0]?.identity || peerName} size={132} />
-            <Text style={styles.status}>
-              {connected ? (video ? t('call.camera_off_peer') : t('call.audio_only')) : status}
-            </Text>
+            <CallAvatar name={others[0]?.name || others[0]?.identity || peerName} size={184} />
+            {/* The header already says ringing and the time; this adds only
+                why there is no picture. */}
+            {connected && video ? <Text style={styles.status}>{t('call.camera_off_peer')}</Text> : null}
           </View>
         )}
       </Pressable>
@@ -516,7 +516,7 @@ function CallStage({
               accessibilityRole="button"
               accessibilityLabel={t('call.minimize')}
             >
-              <Ionicons name="chevron-down" size={22} color="#FFFFFF" />
+              <Ionicons name="contract-outline" size={22} color="#FFFFFF" />
             </Pressable>
             <View style={styles.headerText}>
               <Text style={styles.peerName} numberOfLines={1}>
@@ -586,15 +586,15 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.md,
     gap: Spacing.md,
   },
-  headerText: { flex: 1, gap: 2 },
+  headerText: { flex: 1, gap: 2, alignItems: 'center' },
   peerName: { ...Typography.h2, color: '#FFFFFF' },
   timer: { ...Typography.callout, color: 'rgba(255,255,255,0.8)', fontVariant: ['tabular-nums'] },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   lockText: { ...Typography.micro, color: 'rgba(255,255,255,0.8)' },
   headerBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.3)',
@@ -634,13 +634,11 @@ const styles = StyleSheet.create({
   link: { ...Typography.bodyStrong },
   panel: {
     flexDirection: 'row',
-    justifyContent: 'center',
-    gap: Spacing.md,
+    justifyContent: 'space-evenly',
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.sm,
     paddingVertical: Spacing.md,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Radii.xxl,
-    backgroundColor: 'rgba(24,25,31,0.88)',
+    borderRadius: Radii.pill,
+    backgroundColor: CallColors.dock,
   },
 });
