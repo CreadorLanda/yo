@@ -1,0 +1,75 @@
+# API do painel de administração
+
+O painel de administração da equipa ([CreadorLanda/ZwoAdminPainel](https://github.com/CreadorLanda/ZwoAdminPainel)) é uma app web à parte. Entra como qualquer cliente (`/api/auth/start`, `/api/auth/verify` com `platform: "web"` e depois `/api/auth/pin/verify` se a conta tiver PIN) e chama `/api/admin/*`. Código: `server/internal/modules/admin`. Migração: `0096_admin_panel`.
+
+## Quem pode usar
+
+`users.staff_role` é `owner`, `admin`, `moderator` ou NULL. Cada rota de `/api/admin` lê o papel da base de dados em cada pedido, por isso uma mudança vale logo. Quem não é da equipa, e qualquer token de bot, recebe `404`.
+
+| Papel | Pode |
+|---|---|
+| moderator | ver o resumo, as listas e o registo |
+| admin | também mudar a verificação, exceto o selo oficial |
+| owner | também dar ou tirar o selo oficial e escolher a equipa |
+
+Um owner não muda o próprio papel, e a equipa fica sempre com pelo menos um owner (`409 last_owner`).
+
+O primeiro owner é escolhido à mão, uma vez, na base de dados:
+
+```sql
+UPDATE users SET staff_role = 'owner' WHERE username = '<o teu username>';
+```
+
+A origem do painel tem de estar em `CORS_ALLOWED_ORIGINS`.
+
+## Verificação
+
+`users.verification`, `channels.verification` e `bots.verification` são um de `none`, `verified` (pessoa confirmada), `brand` (empresa, loja, media), `institution` (governo, escola, hospital, ONG) ou `official` (a própria ZwoSocial). A flag `verified` que canais e bots já tinham mantém-se, e o módulo mantém-na igual a `verification <> 'none'`, para a app atual continuar a mostrar o visto.
+
+## Rotas
+
+| Método e caminho | Corpo ou query | Resposta |
+|---|---|---|
+| `GET /admin/me` | | o membro: `id`, `username`, `display_name`, `role` |
+| `GET /admin/stats` | | totais, pessoas novas em 24 h e 7 dias, ativas em 24 h, contagens de verificados, `signups` por dia nos últimos 14 dias (UTC) |
+| `GET /admin/users` | `q`, `verification`, `staff=1`, `limit` (≤100), `offset` | `{items, total}`; `q` procura username, nome ou id |
+| `GET /admin/channels` | `q`, `verification`, `limit`, `offset` | `{items, total}` com membros e dono |
+| `GET /admin/bots` | `q`, `verification`, `limit`, `offset` | `{items, total}` com dono |
+| `GET /admin/audit` | `limit`, `offset` | `{items, total}`, mais recentes primeiro |
+| `PATCH /admin/{users,channels,bots}/:id/verification` | `{verification, note?}` | `204` |
+| `PATCH /admin/users/:id/staff-role` | `{role}` (`""` tira da equipa) | `204` |
+| `GET /admin/billing/prices` | | `{prices}` |
+| `PUT /admin/billing/prices` | `{prices: [{verification, currency, monthly_minor}]}` (0 deixa de vender); owners | `{prices}` |
+| `GET /admin/billing/revenue` | | por moeda: este mês, mês passado, total, MRR; 12 meses; por selo; selos pagos ativos; a caducar em 7 dias; referências por pagar; se a ProxyPay está ligada |
+| `GET /admin/billing/payments` | `status`, `limit`, `offset` | `{items, total}`, mais recentes primeiro |
+| `GET /admin/billing/renewals` | `days` (14) | `{items}`: selos pagos que acabam dentro de `days`, ou em tolerância |
+| `POST /admin/billing/payments/:id/cancel` | | `204`; `409 not_pending` se já não estiver por pagar |
+| `POST /admin/{users,channels,bots}/:id/payment-reference` | `{verification, months}` | `201 {payment, entity}`; `400 not_sold`, `503 payments_unavailable` |
+| `POST /admin/{users,channels,bots}/:id/payments` | `{verification, months, amount_minor, currency, reference?, note?}` | `201` o pagamento |
+| `POST /webhooks/proxypay` | pagamento da ProxyPay, assinado | `200`, `401` |
+
+Cada mudança escreve uma linha em `admin_audit` na mesma transação: quem, o quê, em quê, de e para, e a nota.
+
+## Verificação paga
+
+Os selos `verified`, `brand` e `institution` podem ser vendidos ao mês (migração `0097_verification_billing`). O selo oficial nunca é vendido. Um selo que a equipa dá no diálogo de selo do painel sem pagamento é grátis e não caduca; mudar um selo à mão apaga qualquer data de fim paga.
+
+- **Preços.** `verification_prices` guarda um preço mensal por selo e moeda (`AOA`, `USD`), em unidades menores (cêntimos). Só owners os mudam. Um selo sem preço numa moeda não se vende nela.
+- **Referência Multicaixa (AOA).** Um admin pede uma referência para uma pessoa, canal ou bot e um número de meses (1 a 12). O servidor reserva um número de referência na ProxyPay, guarda um pagamento `pending` e devolve a entidade, a referência e o valor para enviar a quem paga. A referência pode ser paga durante `PROXYPAY_REFERENCE_DAYS` dias (7 por omissão).
+- **Pagamento.** A ProxyPay envia cada pagamento para `POST /api/webhooks/proxypay`, assinado em `X-Signature` (HMAC-SHA256 do corpo em hex, com a chave da API); um corpo sem assinatura ou mal assinado recebe `401`. De 5 em 5 minutos o servidor também lê a lista de pagamentos que a ProxyPay ainda não viu confirmados, para apanhar um aviso que se tenha perdido. Um pagamento é ligado ao nosso pelo id do pagamento (enviado nos `custom_fields` da referência) ou pelo número de referência, aplicado uma vez só (pelo id de pagamento da ProxyPay) e depois confirmado. Um que não liga a nada, ou cujo valor não é o valor para que a referência foi feita, fica no registo do servidor e na lista da ProxyPay para alguém da equipa tratar; não dá selo nenhum.
+- **Pagamento manual (AOA ou USD).** Um admin regista um pagamento recebido de outra forma (transferência, dólares) com o valor, a moeda e o comprovativo. Aplica-se logo.
+- **Período.** Pagar o selo que o alvo já tem prolonga-o a partir de quando acaba; qualquer outro selo começa agora. O selo leva `verification_expires_at`. Três dias depois dessa data (o período de tolerância) o servidor tira-o e escreve `verification_expired` no registo. Referências por pagar passam a `expired` no dia a seguir ao último dia. Uma referência paga tarde conta na mesma.
+- **Registo.** Cada pagamento escreve `verification_paid` (autor `proxypay`, ou o membro da equipa num manual) com o valor, a moeda, os meses e a nova data de fim.
+
+Sem `PROXYPAY_API_KEY`, as referências respondem `503 payments_unavailable` e o webhook não é montado; os pagamentos manuais e os números continuam a funcionar.
+
+| Variável | O quê |
+|---|---|
+| `PROXYPAY_API_KEY` | chave da API da ProxyPay; liga as referências e o webhook |
+| `PROXYPAY_ENTITY` | número de entidade Multicaixa da conta, mostrado com cada referência |
+| `PROXYPAY_SANDBOX` | `1` usa a sandbox da ProxyPay |
+| `PROXYPAY_REFERENCE_DAYS` | dias em que uma referência pode ser paga (7 por omissão) |
+
+No back office da ProxyPay, apontar o aviso de pagamento para `https://<servidor da API>/api/webhooks/proxypay`.
+
+As chamadas à ProxyPay (`POST /reference_ids`, `PUT /references/{id}`, `DELETE /references/{id}`, `GET /payments`, `DELETE /payments/{id}`, o cabeçalho `Token` e o tipo `application/vnd.proxypay.v2+json`) seguem a API v2 da ProxyPay tal como as bibliotecas públicas a usam. Testar com uma conta sandbox antes de ir para produção.

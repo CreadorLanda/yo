@@ -21,6 +21,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/activity"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/admin"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/anon"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/applinks"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/auth"
@@ -44,6 +45,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/proxypay"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
 	rdplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/redis"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
@@ -65,6 +67,7 @@ type Server struct {
 	anonSweeper  *anon.Sweeper
 	botSweeper   *bots.Sweeper
 	retention    *retention.Sweeper
+	billing      *admin.BillingSweeper
 	collabRemind *stories.CollabReminders
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
@@ -150,6 +153,20 @@ func New(cfg config.Config) (*Server, error) {
 	usersSvc := users.NewService(usersRepo)
 	usersCtl := users.NewController(usersSvc, onboardingSvc)
 	users.Register(authed, usersCtl)
+	// The team's admin panel (verification, the team, the audit log). Every
+	// route checks the caller's staff role in the database.
+	// Paid verification: Multicaixa references through ProxyPay when it is
+	// configured, payments recorded by hand always.
+	adminRepo := admin.NewRepository(pg)
+	var payGateway admin.Gateway
+	if cfg.ProxyPay.APIKey != "" {
+		payGateway = proxypay.New(cfg.ProxyPay.APIKey, cfg.ProxyPay.Sandbox)
+	}
+	billing := admin.NewBilling(adminRepo, payGateway, cfg.ProxyPay.Entity, cfg.ProxyPay.ReferenceDays)
+	adminCtl := admin.NewController(admin.NewService(adminRepo)).WithBilling(billing)
+	admin.Register(authed, adminCtl)
+	admin.RegisterWebhooks(api, adminCtl)
+	billingSweeper := admin.NewBillingSweeper(billing, 5*time.Minute)
 	// Public landing page for shared profile links (#285). Outside /api and
 	// unauthenticated: it is what a link opens when the app is not installed.
 	// Anonymous and enumerable by username, so limited per IP.
@@ -391,6 +408,7 @@ func New(cfg config.Config) (*Server, error) {
 		anonSweeper:  anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:   bots.NewSweeper(botsSvc, time.Hour),
 		retention:    retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
+		billing:      billingSweeper,
 		collabRemind: stories.NewCollabReminders(storiesSvc, 10*time.Minute),
 		botWebhooks:  botWebhooks,
 		errCh:        make(chan error, 2),
@@ -905,6 +923,9 @@ func (s *Server) ListenAndServe() {
 	if s.retention != nil {
 		s.retention.Start()
 	}
+	if s.billing != nil {
+		s.billing.Start()
+	}
 	if s.collabRemind != nil {
 		s.collabRemind.Start()
 	}
@@ -948,6 +969,9 @@ func (s *Server) Close() {
 	}
 	if s.retention != nil {
 		s.retention.Stop()
+	}
+	if s.billing != nil {
+		s.billing.Stop()
 	}
 	if s.collabRemind != nil {
 		s.collabRemind.Stop()

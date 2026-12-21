@@ -1,0 +1,75 @@
+# Admin panel API
+
+The team's admin panel ([CreadorLanda/ZwoAdminPainel](https://github.com/CreadorLanda/ZwoAdminPainel)) is a separate web app. It signs in like any client (`/api/auth/start`, `/api/auth/verify` with `platform: "web"`, then `/api/auth/pin/verify` if the account has a PIN) and then calls `/api/admin/*`. Code: `server/internal/modules/admin`. Migration: `0096_admin_panel`.
+
+## Who may use it
+
+`users.staff_role` is `owner`, `admin`, `moderator` or NULL. Every `/api/admin` route reads the role from the database on each request, so a change takes effect at once. Anyone off the team, and any bot token, gets `404`.
+
+| Role | May |
+|---|---|
+| moderator | read the overview, the lists and the audit log |
+| admin | also change verification, except the official badge |
+| owner | also grant or remove the official badge, and name the team |
+
+An owner cannot change their own role, and the team always keeps one owner (`409 last_owner`).
+
+The first owner is named by hand, once, in the database:
+
+```sql
+UPDATE users SET staff_role = 'owner' WHERE username = '<your username>';
+```
+
+The panel's origin must be in `CORS_ALLOWED_ORIGINS`.
+
+## Verification
+
+`users.verification`, `channels.verification` and `bots.verification` are one of `none`, `verified` (a confirmed person), `brand` (company, shop, media), `institution` (government, school, hospital, NGO) or `official` (ZwoSocial itself). The `verified` flag that channels and bots already had stays, and the module keeps it equal to `verification <> 'none'`, so today's app keeps showing its tick.
+
+## Routes
+
+| Method and path | Body or query | Answer |
+|---|---|---|
+| `GET /admin/me` | | the member: `id`, `username`, `display_name`, `role` |
+| `GET /admin/stats` | | totals, people new in 24 h and 7 days, active in 24 h, verified counts, `signups` per day for 14 days (UTC) |
+| `GET /admin/users` | `q`, `verification`, `staff=1`, `limit` (≤100), `offset` | `{items, total}`; `q` matches username, name or id |
+| `GET /admin/channels` | `q`, `verification`, `limit`, `offset` | `{items, total}` with member count and owner |
+| `GET /admin/bots` | `q`, `verification`, `limit`, `offset` | `{items, total}` with owner |
+| `GET /admin/audit` | `limit`, `offset` | `{items, total}`, newest first |
+| `PATCH /admin/{users,channels,bots}/:id/verification` | `{verification, note?}` | `204` |
+| `PATCH /admin/users/:id/staff-role` | `{role}` (`""` takes them off the team) | `204` |
+| `GET /admin/billing/prices` | | `{prices}` |
+| `PUT /admin/billing/prices` | `{prices: [{verification, currency, monthly_minor}]}` (0 stops selling); owners | `{prices}` |
+| `GET /admin/billing/revenue` | | per currency: this month, last month, total, MRR; 12 months; by badge; active paid badges; expiring in 7 days; pending references; whether ProxyPay is on |
+| `GET /admin/billing/payments` | `status`, `limit`, `offset` | `{items, total}`, newest first |
+| `GET /admin/billing/renewals` | `days` (14) | `{items}`: paid badges ending within `days`, or in their grace period |
+| `POST /admin/billing/payments/:id/cancel` | | `204`; `409 not_pending` if it is not pending |
+| `POST /admin/{users,channels,bots}/:id/payment-reference` | `{verification, months}` | `201 {payment, entity}`; `400 not_sold`, `503 payments_unavailable` |
+| `POST /admin/{users,channels,bots}/:id/payments` | `{verification, months, amount_minor, currency, reference?, note?}` | `201` the payment |
+| `POST /webhooks/proxypay` | ProxyPay's payment, signed | `200`, `401` |
+
+Every change writes a row to `admin_audit` in the same transaction: who, what, on what, from and to, and the note.
+
+## Paid verification
+
+The `verified`, `brand` and `institution` badges can be sold by the month (migration `0097_verification_billing`). The official badge never is. A badge the team gives from the panel's badge dialog without a payment is free and does not run out; changing a badge by hand clears any paid end date.
+
+- **Prices.** `verification_prices` holds a monthly price per badge and currency (`AOA`, `USD`), in minor units (cêntimos, cents). Only owners set them. A badge with no price in a currency is not sold in it.
+- **Multicaixa reference (AOA).** An admin asks for a reference for a person, channel or bot and a number of months (1 to 12). The server reserves a reference number at ProxyPay, stores a `pending` payment, and returns the entity, reference and amount to send to whoever pays. The reference can be paid for `PROXYPAY_REFERENCE_DAYS` days (7 by default).
+- **Payment.** ProxyPay posts each payment to `POST /api/webhooks/proxypay`, signed in `X-Signature` (hex HMAC-SHA256 of the body, keyed with the API key); an unsigned or badly signed body gets `401`. Every 5 minutes the server also reads ProxyPay's list of payments it has not acknowledged, so a lost callback is caught. A payment is matched by our payment id (sent in the reference's `custom_fields`) or by the reference number, applied once (by ProxyPay's payment id), and then acknowledged. One that matches nothing, or whose amount is not the amount the reference was made for, is logged and left in ProxyPay's list for a team member to handle; no badge is granted for it.
+- **Manual payment (AOA or USD).** An admin records a payment received some other way (a transfer, dollars) with its amount, currency and receipt. It applies at once.
+- **Period.** Paying for the badge a target already has extends it from where it runs out; any other badge starts now. The badge carries `verification_expires_at`. Three days after that date (the grace period) the server takes it off and writes `verification_expired` to the audit log. Unpaid references are marked `expired` the day after their last day. A reference paid late is still counted.
+- **Audit.** Each payment writes `verification_paid` (actor `proxypay`, or the team member for a manual one) with the amount, currency, months and new end date.
+
+Without `PROXYPAY_API_KEY`, references answer `503 payments_unavailable` and the webhook is not mounted; manual payments and the numbers still work.
+
+| Variable | What |
+|---|---|
+| `PROXYPAY_API_KEY` | ProxyPay API key; turns references and the webhook on |
+| `PROXYPAY_ENTITY` | the account's Multicaixa entity number, shown with each reference |
+| `PROXYPAY_SANDBOX` | `1` uses ProxyPay's sandbox |
+| `PROXYPAY_REFERENCE_DAYS` | days a reference can be paid (default 7) |
+
+In ProxyPay's back office, point the payment callback at `https://<api host>/api/webhooks/proxypay`.
+
+The ProxyPay calls (`POST /reference_ids`, `PUT /references/{id}`, `DELETE /references/{id}`, `GET /payments`, `DELETE /payments/{id}`, the `Token` header and the `application/vnd.proxypay.v2+json` media type) follow ProxyPay's API v2 as public client libraries use it. Try them against a sandbox account before going live.

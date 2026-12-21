@@ -236,12 +236,22 @@ func (c *Controller) GetFile(ctx *gin.Context) {
 		}
 	}
 
-	ctx.Header("Content-Type", obj.MimeType)
+	ct, inline := servedType(obj.MimeType)
+	ctx.Header("Content-Type", ct)
 	ctx.Header("Cache-Control", "private, max-age=86400")
+	ctx.Header("X-Content-Type-Options", "nosniff")
+	ctx.Header("Content-Security-Policy", fileCSP(ct))
+	disposition := "attachment"
+	if inline {
+		disposition = "inline"
+	}
+	params := map[string]string{}
 	if obj.OriginalName != "" {
-		disposition := mime.FormatMediaType("inline", map[string]string{
-			"filename": obj.OriginalName,
-		})
+		params["filename"] = obj.OriginalName
+	}
+	if v := mime.FormatMediaType(disposition, params); v != "" {
+		ctx.Header("Content-Disposition", v)
+	} else {
 		ctx.Header("Content-Disposition", disposition)
 	}
 
@@ -254,6 +264,18 @@ func (c *Controller) GetFile(ctx *gin.Context) {
 		name = obj.ID.String()
 	}
 	http.ServeContent(ctx.Writer, ctx.Request, name, obj.CreatedAt, f)
+}
+
+// fileCSP locks a served file down to showing itself: no script, no
+// requests, no framing. Everything but a PDF is also sandboxed, which makes
+// even a page a browser renders run in an origin of its own; Chrome refuses
+// to show a sandboxed PDF, so a PDF keeps the rest without it.
+func fileCSP(ct string) string {
+	csp := "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+	if strings.ToLower(ct) != "application/pdf" {
+		csp += "; sandbox"
+	}
+	return csp
 }
 
 // Delete — DELETE /media/:id

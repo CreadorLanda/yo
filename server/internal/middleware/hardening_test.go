@@ -27,6 +27,27 @@ func TestSecureHeaders(t *testing.T) {
 	}
 }
 
+func TestSecureHeadersHSTSOnlyOverHTTPS(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(SecureHeaders())
+	r.GET("/x", func(c *gin.Context) { c.Status(200) })
+
+	plain := httptest.NewRecorder()
+	r.ServeHTTP(plain, httptest.NewRequest(http.MethodGet, "/x", nil))
+	if got := plain.Header().Get("Strict-Transport-Security"); got != "" {
+		t.Errorf("plain HTTP got HSTS %q", got)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/x", nil)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	proxied := httptest.NewRecorder()
+	r.ServeHTTP(proxied, req)
+	if got := proxied.Header().Get("Strict-Transport-Security"); got != "max-age=31536000" {
+		t.Errorf("behind the TLS proxy HSTS = %q", got)
+	}
+}
+
 func bodyRouter(max int64) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
