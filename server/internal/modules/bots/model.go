@@ -69,8 +69,10 @@ type Bot struct {
 	Description string    `json:"description"`
 	PrivacyMode bool      `json:"privacy_mode"`
 	Verified    bool      `json:"verified"`
-	OwnerID     uuid.UUID `json:"owner_id"`
-	CreatedAt   time.Time `json:"created_at"`
+	// Verification is the kind of badge (see channels.Channel).
+	Verification string    `json:"verification"`
+	OwnerID      uuid.UUID `json:"owner_id"`
+	CreatedAt    time.Time `json:"created_at"`
 	// Suspended bots cannot authenticate (#343).
 	Suspended       bool   `json:"suspended,omitempty"`
 	SuspendedReason string `json:"suspended_reason,omitempty"`

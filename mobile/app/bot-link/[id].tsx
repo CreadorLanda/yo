@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -6,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { getBot, openBotDirect, type BotDTO } from '@/data/api/bots';
 import { getCurrentUser } from '@/data/auth-store';
@@ -79,9 +79,7 @@ export default function BotLinkScreen() {
             <Avatar uri={bot.avatar_url} id={bot.id} username={bot.username} size={96} />
             <View style={styles.nameRow}>
               <Text style={[styles.title, { color: colors.text }]}>{bot.display_name}</Text>
-              {bot.verified ? (
-                <Ionicons name="checkmark-circle" size={20} color={colors.primary} accessibilityLabel={t('bot_link.verified')} />
-              ) : null}
+              <VerificationBadge kind={badgeKind(bot)} size={20} animated />
             </View>
             <Text style={{ color: colors.primary }}>@{bot.username} · {t('bot_link.label')}</Text>
             {bot.description ? (

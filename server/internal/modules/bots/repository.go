@@ -21,13 +21,13 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 
 const botColumns = `
 	b.user_id, u.username, u.display_name, COALESCE(u.avatar_uri, ''),
-	b.description, b.privacy_mode, b.verified, b.owner_id, b.created_at,
+	b.description, b.privacy_mode, b.verified, b.verification, b.owner_id, b.created_at,
 	b.suspended_at IS NOT NULL, b.suspended_reason`
 
 func scanBot(row pgx.Row) (Bot, error) {
 	var b Bot
 	err := row.Scan(&b.ID, &b.Username, &b.DisplayName, &b.AvatarURL,
-		&b.Description, &b.PrivacyMode, &b.Verified, &b.OwnerID, &b.CreatedAt,
+		&b.Description, &b.PrivacyMode, &b.Verified, &b.Verification, &b.OwnerID, &b.CreatedAt,
 		&b.Suspended, &b.SuspendedReason)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Bot{}, ErrNotFound
@@ -462,7 +462,7 @@ func (r *Repository) ListInstallations(ctx context.Context, chatID uuid.UUID) ([
 		b := &inst.Bot
 		if err := rows.Scan(&inst.ChatID, &scopes, &inst.InstalledBy, &inst.CreatedAt,
 			&b.ID, &b.Username, &b.DisplayName, &b.AvatarURL, &b.Description,
-			&b.PrivacyMode, &b.Verified, &b.OwnerID, &b.CreatedAt,
+			&b.PrivacyMode, &b.Verified, &b.Verification, &b.OwnerID, &b.CreatedAt,
 			&b.Suspended, &b.SuspendedReason); err != nil {
 			return nil, err
 		}

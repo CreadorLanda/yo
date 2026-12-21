@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { createChat } from '@/data/api/messages';
 import { userByUsername, type PublicUser } from '@/data/api/users';
@@ -69,7 +70,10 @@ export default function ProfileLinkScreen() {
         {state === 'found' && user ? (
           <>
             <Avatar uri={user.avatar_uri} id={user.id} username={user.username} size={96} />
-            <Text style={[styles.title, { color: colors.text }]}>{user.display_name}</Text>
+            <View style={styles.nameRow}>
+              <Text style={[styles.title, { color: colors.text }]}>{user.display_name}</Text>
+              <VerificationBadge kind={badgeKind(user)} size={20} animated />
+            </View>
             <Text style={{ color: colors.primary }}>@{user.username}</Text>
             {user.bio ? <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{user.bio}</Text> : null}
             <Pressable
@@ -113,6 +117,7 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md, padding: Spacing.xl },
   title: { ...Typography.h3, textAlign: 'center' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   button: { minHeight: 48, borderRadius: Radii.lg, paddingHorizontal: Spacing.xl, alignItems: 'center', justifyContent: 'center' },
   buttonLabel: { ...Typography.bodyStrong },
 });

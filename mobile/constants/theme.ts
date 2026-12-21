@@ -163,6 +163,20 @@ export const CameraColors = {
   live: '#FE2C55',
 } as const;
 
+/**
+ * Verification badges. Each kind keeps one look in every theme — a badge
+ * that changed colour with the theme would stop being recognisable, which is
+ * the whole job of a badge. Same hues as the admin panel.
+ *
+ * from → to is the body's gradient, rim the light edge, ink the glyph.
+ */
+export const BadgeHues = {
+  verified: { from: '#2F7BFF', to: '#38BDF8', rim: '#9EDCFF', ink: '#FFFFFF' },
+  brand: { from: '#F59E0B', to: '#FCD34D', rim: '#FFF1B8', ink: '#2A1D00' },
+  institution: { from: '#0FA37F', to: '#2DD4BF', rim: '#B5F5E3', ink: '#04302A' },
+  official: { from: '#7C5CFF', to: '#A391FF', rim: '#38BDF8', ink: '#FFFFFF' },
+} as const;
+
 export const Spacing = {
   xxs: 2,
   xs: 4,

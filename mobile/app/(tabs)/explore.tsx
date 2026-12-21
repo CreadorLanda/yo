@@ -18,6 +18,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { FollowButton, formatCount } from '@/components/ui/follow-button';
 import { TabScene } from '@/components/ui/tab-scene';
 import { Text, TextInput } from '@/components/ui/text';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { bootstrapChannels, useChannels } from '@/data/channel-store';
@@ -258,7 +259,6 @@ function SectionLabel({ children, color }: { children: string; color: string }) 
 }
 
 function FeaturedCard({ channel }: { channel: Channel }) {
-  const { colors } = useTheme();
   return (
     <Pressable
       onPress={() => {
@@ -276,10 +276,10 @@ function FeaturedCard({ channel }: { channel: Channel }) {
           <View style={styles.liveDot} />
           <Text style={styles.liveText}>{t('discover.live')}</Text>
         </View>
-        {channel.verified ? (
+        {badgeKind(channel) ? (
           <View style={styles.verifiedPill}>
-            <Ionicons name="checkmark-circle" size={12} color="#FFF" />
-            <Text style={styles.verifiedText}>{t('discover.verified_badge')}</Text>
+            <VerificationBadge kind={badgeKind(channel)} size={13} interactive={false} />
+            <Text style={styles.verifiedText}>{t(`badges.${badgeKind(channel)}.title`)}</Text>
           </View>
         ) : null}
       </View>
@@ -327,9 +327,7 @@ function TrendCard({ channel }: { channel: Channel }) {
         <View style={[styles.catMini, { backgroundColor: 'rgba(0,0,0,0.4)' }]}>
           <Ionicons name={CAT_ICONS[channel.category]} size={11} color="#FFF" />
         </View>
-        {channel.verified ? (
-          <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
-        ) : null}
+        <VerificationBadge kind={badgeKind(channel)} size={16} interactive={false} />
       </View>
       <View style={styles.trendBottom}>
         <ChannelLogo
@@ -385,9 +383,7 @@ function ChannelRow({ channel }: { channel: Channel }) {
           <Text style={[styles.rowName, { color: colors.text }]} numberOfLines={1}>
             {channel.name}
           </Text>
-          {channel.verified ? (
-            <Ionicons name="checkmark-circle" size={15} color={colors.primary} />
-          ) : null}
+          <VerificationBadge kind={badgeKind(channel)} size={15} interactive={false} />
         </View>
         <Text style={[styles.rowMeta, { color: colors.textSecondary }]} numberOfLines={1}>
           {channel.handle} · {t('discover.members', { count: formatCount(channel.members) })}

@@ -20,6 +20,7 @@ import {
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 
 const DESCRIPTION_PREVIEW_LIMIT = 110;
 
@@ -119,9 +120,7 @@ export default function ChannelInfoScreen() {
               <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
                 {channel.name}
               </Text>
-              {channel.verified ? (
-                <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
-              ) : null}
+              <VerificationBadge kind={badgeKind(channel)} size={20} animated />
             </View>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               {t('channel_info.subtitle', { count: formatCount(channel.members) })}

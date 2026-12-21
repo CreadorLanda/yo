@@ -1,3 +1,4 @@
+import type { Verification } from './auth';
 import { api } from './client';
 import { mediaFileURL } from './media';
 import type {
@@ -32,6 +33,8 @@ export interface ChannelDTO {
   reactions_enabled: boolean;
   join_mode: JoinMode;
   verified: boolean;
+  /** The kind of badge. Absent on servers before badges: read `verified`. */
+  verification?: Verification;
   members: number;
   following: boolean;
   /** Whether its posts and lives notify you; absent when you do not follow it (#547). */
@@ -238,6 +241,7 @@ export function mapChannelDTO(c: ChannelDTO): ManagedChannel {
     category: cat,
     members: c.members,
     verified: c.verified,
+    verification: c.verification,
     rules: [],
     posts: (c.posts ?? []).map(mapPostDTO),
     isOwned: c.role === 'owner',

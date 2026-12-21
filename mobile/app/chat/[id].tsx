@@ -263,6 +263,7 @@ import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
 import { t } from '@/i18n';
 
@@ -3899,6 +3900,11 @@ useEffect(() => {
                     {chat?.name || apiChatInfo?.title || 'Chat'}
                   </Text>
                   {apiChatInfo?.peer_is_bot ? <BotBadge /> : null}
+                  <VerificationBadge
+                    kind={badgeKind({ verification: apiChatInfo?.is_self ? undefined : apiChatInfo?.peer_verification })}
+                    size={15}
+                    interactive={false}
+                  />
                 </View>
                 {presenceLine != null ? (
                   <View style={styles.peerStatusRow}>

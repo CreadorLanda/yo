@@ -1,3 +1,4 @@
+import type { Verification } from './auth';
 import { api } from './client';
 
 /** What a chat granted a bot (#321, ADR 0002). */
@@ -17,6 +18,8 @@ export type BotDTO = {
   description: string;
   privacy_mode: boolean;
   verified: boolean;
+  /** The kind of badge. Absent on servers before badges: read `verified`. */
+  verification?: Verification;
   owner_id: string;
   created_at: string;
   /** A suspended bot cannot sign in (#343). `rate_limit` is the owner's to lift. */
