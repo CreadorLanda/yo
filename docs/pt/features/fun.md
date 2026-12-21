@@ -26,7 +26,7 @@ regras que o mantêm uma brincadeira entre duas pessoas:
 Na conversa, um abanão é uma linha ao centro, não uma bolha: "A Ana deu-te um
 abanão!". Com a app fechada chega como notificação com o mesmo texto.
 
-Para enviar: anexos (clipe) → o botão **Abanão** debaixo dos quadrados.
+Para enviar: a gaveta dos stickers → a aba das **piscadelas** (brilhos, a primeira à esquerda) → **Abanão**, ao lado do título. Não aparece onde um abanão não pode ir.
 
 ## Piscadelas (winks)
 
@@ -39,11 +39,17 @@ O conjunto é do ZwoSocial: beijinho, corações, gargalhada, festa, fogo e olá
 São desenhadas com emojis e as cores de destaque do design system, não
 tiradas do MSN — as winks da Microsoft são arte dela e não vêm na app.
 
+Uma piscadela toca **quando é lida**, não quando chega: assim que a linha dela
+está no ecrã de quem a recebe com a app à frente, mesmo que seja horas depois.
+Várias piscadelas por ler vistas de uma vez tocam como uma só, a mais recente.
+Cada uma toca uma vez por aparelho. Em **Definições → Aparência → Tocar
+piscadelas ao ler** isto desliga-se; as piscadelas ficam à espera na conversa.
+
 Na conversa, uma piscadela é uma bolha com o seu quadrado, o nome e um botão
 **Ver de novo**. Com "reduzir movimento" aparece e desaparece sem nada a voar.
 
-Para enviar: anexos → o botão **Piscadela** → escolher uma. Também toca para
-quem envia.
+Para enviar: a gaveta dos stickers → a aba das **piscadelas** → tocar numa.
+Também toca para quem envia.
 
 ## Emojis personalizados
 

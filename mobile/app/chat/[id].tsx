@@ -81,7 +81,8 @@ import { ensureStory } from '@/data/story-store';
 import { AttachmentComposer } from '@/components/chat/attachment-composer';
 import { NudgeRow } from '@/components/chat/nudge-row';
 import { WinkOverlay } from '@/components/chat/wink-overlay';
-import { isFreshEffect, nudgeCooldownLeft, SHAKE_STEP_MS, SHAKE_STEPS, type WinkId } from '@/data/msn-fun';
+import { isFreshEffect, nextWinkToPlay, nudgeCooldownLeft, SHAKE_STEP_MS, SHAKE_STEPS, type WinkId } from '@/data/msn-fun';
+import { bootstrapWinkPrefs, getWinkAutoplay, markWinksPlayed, wasWinkPlayed } from '@/data/wink-prefs';
 import { playNudgeFeedback } from '@/data/nudge-feedback';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import {
@@ -279,17 +280,6 @@ const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: 
   { key: 'location', icon: 'location', color: '#22C55E' },
   { key: 'make_sticker', icon: 'happy', color: '#F59E0B' },
   { key: 'poll', icon: 'stats-chart', color: '#F59E0B' },
-];
-
-/**
- * MSN-style fun (#126), as a strip of two pills under the tiles rather than
- * two more tiles: the grid stays the six things people attach (#277), and a
- * nudge is something you do, not something you attach. The nudge is left out
- * where it cannot be sent.
- */
-const FUN_ITEMS: { key: 'nudge' | 'wink'; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { key: 'nudge', icon: 'pulse' },
-  { key: 'wink', icon: 'happy-outline' },
 ];
 
 /**
@@ -696,6 +686,36 @@ useEffect(() => {
     },
     wink: (wink, from) => playWink(wink, from ? `${from}, ${t('chat.wink_label')}` : t('chat.wink_label')),
   };
+
+  // A wink someone sent plays when it is read, not when it arrives: once its
+  // row is on screen with the app in front. Until then it waits here, by
+  // message id. Turned off in Settings, it never waits and never plays by
+  // itself; "Play again" still works.
+  const pendingWinks = useRef(new Map<string, { wink: WinkId; from: string }>());
+  const visibleIds = useRef<string[]>([]);
+  const playReadWinks = useRef(() => {});
+  playReadWinks.current = () => {
+    if (pendingWinks.current.size === 0 || AppState.currentState !== 'active') return;
+    if (!getWinkAutoplay()) {
+      pendingWinks.current.clear();
+      return;
+    }
+    const kinds = new Map([...pendingWinks.current].map(([mid, p]) => [mid, p.wink] as const));
+    const { play, seen } = nextWinkToPlay(visibleIds.current, kinds);
+    if (!play) return;
+    const from = pendingWinks.current.get(play.id)?.from ?? '';
+    for (const mid of seen) pendingWinks.current.delete(mid);
+    markWinksPlayed(seen);
+    funRef.current.wink(play.wink, from);
+  };
+  const waitForRead = (msg: Message) => {
+    if (msg.fromMe || msg.deletedAt || msg.attachment?.kind !== 'wink') return;
+    if (!getWinkAutoplay() || wasWinkPlayed(msg.id) || !/^\d+$/.test(msg.id)) return;
+    pendingWinks.current.set(msg.id, { wink: msg.attachment.wink, from: msg.senderName ?? '' });
+  };
+  useEffect(() => {
+    void bootstrapWinkPrefs();
+  }, []);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [deleteTargets, setDeleteTargets] = useState<Message[]>([]);
   const [forwardTargets, setForwardTargets] = useState<Message[]>([]);
@@ -1140,13 +1160,16 @@ useEffect(() => {
             }
             return appendLinked(prev, mapped);
           });
-          // Only what has just arrived plays: a nudge delivered after an hour
+          // Only what has just arrived shakes: a nudge delivered after an hour
           // offline is history, and history does not shake (#126).
           if (!mapped.fromMe && !mapped.deletedAt && isFreshEffect(dto.created_at)) {
-            const from = mapped.senderName || '';
-            if (mapped.attachment?.kind === 'nudge') funRef.current.nudge(mapped.id, from);
-            if (mapped.attachment?.kind === 'wink') funRef.current.wink(mapped.attachment.wink, from);
+            if (mapped.attachment?.kind === 'nudge') funRef.current.nudge(mapped.id, mapped.senderName || '');
           }
+          // A wink waits until its row is on screen, then plays (#126). A
+          // moment later as well as on the next scroll: the row is drawn after
+          // this, and the list only reports what is visible when it changes.
+          waitForRead(mapped);
+          setTimeout(() => playReadWinks.current(), 400);
           if (!mapped.fromMe && !mapped.deletedAt) {
             const mid = Number(mapped.id);
             if (Number.isFinite(mid)) {
@@ -1416,6 +1439,8 @@ useEffect(() => {
     const show = () => {
       setOpenChat(id ?? null);
       if (id) readGate.flush(id);
+      // A wink that arrived while the app was in the background is read now.
+      playReadWinks.current();
     };
     if (AppState.currentState === 'active') show();
     const sub = AppState.addEventListener('change', (state) => {
@@ -1750,8 +1775,27 @@ useEffect(() => {
   };
   // FlatList wants these two stable for its whole life.
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    seeVisibleMentions.current(viewableItems.map((v) => String(v.key)));
+    const ids = viewableItems.map((v) => String(v.key));
+    seeVisibleMentions.current(ids);
+    visibleIds.current = ids;
+    playReadWinks.current();
   }).current;
+  // Winks that were unread when the chat opened wait to be read too (#126).
+  useEffect(() => {
+    // After the stored list is read, so a wink played before a restart
+    // does not play again.
+    void bootstrapWinkPrefs().then(() => {
+      let added = false;
+      for (const m of messages) {
+        if (m.isUnread && m.attachment?.kind === 'wink' && !pendingWinks.current.has(m.id)) {
+          const before = pendingWinks.current.size;
+          waitForRead(m);
+          added ||= pendingWinks.current.size > before;
+        }
+      }
+      if (added) playReadWinks.current();
+    });
+  }, [messages]);
   /**
    * Tap on a reply's quote: bring the original into view and flash it.
    *
@@ -2982,8 +3026,6 @@ useEffect(() => {
       setTimeout(pickForSticker, 300);
     } else if (key === 'document') {
       setTimeout(pickDocument, 300);
-    } else if (key === 'nudge') {
-      setTimeout(() => void sendNudge(), 300);
     } else {
       setTimeout(() => setComposeKind(key), 280);
     }
@@ -4188,6 +4230,9 @@ useEffect(() => {
                 visible={showStickers && canCompose}
                 onPick={sendSticker}
                 height={320}
+                // Winks and the nudge have their own tab in the tray (#126).
+                onWink={(wink) => void sendAttachment({ kind: 'wink', wink })}
+                onNudge={isGroup || isPending || apiChatInfo?.is_self ? undefined : () => void sendNudge()}
               />
             ) : null}
           </View>
@@ -4303,8 +4348,6 @@ useEffect(() => {
           visible={showAttach}
           onClose={() => setShowAttach(false)}
           onPick={handleAttachPick}
-          // A nudge is for two people in an accepted chat (#126).
-          hidden={isGroup || isPending || apiChatInfo?.is_self ? ['nudge'] : undefined}
         />
       ) : null}
 
@@ -5024,13 +5067,10 @@ function AttachSheet({
   visible,
   onClose,
   onPick,
-  hidden,
 }: {
   visible: boolean;
   onClose: () => void;
   onPick: (key: string) => void;
-  /** Items this conversation cannot use. */
-  hidden?: string[];
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -5061,26 +5101,6 @@ function AttachSheet({
                   <Ionicons name={item.icon} size={26} color={item.color} />
                 </View>
                 <Text style={[styles.attachLabel, { color: colors.textSecondary }]} numberOfLines={1}>
-                  {t(`chat.attach_${item.key}`)}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          <View style={[styles.funStrip, { borderTopColor: colors.divider }]}>
-            {FUN_ITEMS.filter((item) => !hidden?.includes(item.key)).map((item) => (
-              <Pressable
-                key={item.key}
-                onPress={() => onPick(item.key)}
-                style={({ pressed }) => [
-                  styles.funPill,
-                  { backgroundColor: colors.surfaceMuted },
-                  pressed && { opacity: 0.6 },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={t(`chat.attach_${item.key}`)}
-              >
-                <Ionicons name={item.icon} size={18} color={colors.primary} />
-                <Text style={[styles.funPillText, { color: colors.text }]} numberOfLines={1}>
                   {t(`chat.attach_${item.key}`)}
                 </Text>
               </Pressable>
@@ -6880,26 +6900,6 @@ const styles = StyleSheet.create({
   attachLabel: {
     ...Typography.caption,
     textAlign: 'center',
-  },
-  // The nudge and wink strip under the tiles (#126).
-  funStrip: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: Spacing.sm,
-    marginHorizontal: Spacing.md,
-    paddingTop: Spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  funPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    minHeight: 40,
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Radii.pill,
-  },
-  funPillText: {
-    ...Typography.label,
   },
 
   // ── Typing indicator ────────────────────────────────────────────────────────

@@ -106,3 +106,31 @@ export function funNoticeKey(body: string | null | undefined): 'push.nudge' | 'p
  */
 export const SHAKE_STEPS = [-14, 14, -12, 12, -9, 9, -6, 6, -3, 3, 0] as const;
 export const SHAKE_STEP_MS = 42;
+
+/** How many played winks a device remembers, so one never plays twice. */
+export const PLAYED_WINKS_CAP = 300;
+
+/**
+ * Which waiting wink to play, now that some rows are on screen.
+ *
+ * A wink plays when it is read, not when it arrives: the person has to be
+ * looking at it. Several waiting winks seen at once play as one — the newest,
+ * since a queue of six animations is not fun for long — and all of them count
+ * as seen.
+ */
+export function nextWinkToPlay(
+  visibleIds: readonly string[],
+  pending: ReadonlyMap<string, WinkId>,
+): { play: { id: string; wink: WinkId } | null; seen: string[] } {
+  const seen = visibleIds.filter((id) => pending.has(id));
+  if (seen.length === 0) return { play: null, seen };
+  // Server ids are numbers; the largest is the newest.
+  const newest = [...seen].sort((a, b) => Number(b) - Number(a))[0];
+  return { play: { id: newest, wink: pending.get(newest)! }, seen };
+}
+
+/** Add ids to a remembered list, oldest dropped past the cap. */
+export function rememberPlayed(list: readonly string[], ids: readonly string[], cap = PLAYED_WINKS_CAP): string[] {
+  const next = list.filter((id) => !ids.includes(id)).concat(ids);
+  return next.length > cap ? next.slice(next.length - cap) : next;
+}

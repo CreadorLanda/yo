@@ -13,10 +13,11 @@ import Animated, {
 
 import { Text } from '@/components/ui/text';
 import { CustomEmojiPickerItem } from '@/components/chat/custom-emoji-picker-item';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
 import { StickerSoundSheet } from '@/components/chat/sticker-sound-sheet';
 import type { StickerDTO } from '@/data/api/stickers';
+import { WINKS, type WinkId } from '@/data/msn-fun';
 import { buildStickerPickerSections } from '@/data/sticker-picker-sections';
 import { bootstrapStickers, useRecentStickers, useStickerPacks } from '@/data/sticker-store';
 import { useTheme } from '@/hooks/use-theme';
@@ -41,12 +42,22 @@ export function StickerPicker({
   visible,
   onPick,
   height,
+  onWink,
+  onNudge,
 }: {
   visible: boolean;
   onPick: (sticker: StickerDTO) => void;
   height: number;
+  /** Send a wink (#126). Without it the winks tab is not shown. */
+  onWink?: (wink: WinkId) => void;
+  /** Send a nudge. Absent where a nudge cannot go (groups, requests). */
+  onNudge?: () => void;
 }) {
   const { colors } = useTheme();
+  // The winks tab sits beside the sticker tabs but is not a sticker page:
+  // it replaces the pager while it is open, and any sticker tab brings the
+  // pager back.
+  const [funOpen, setFunOpen] = useState(false);
   const { packs, loaded } = useStickerPacks();
   const recents = useRecentStickers();
   const [activeTab, setActiveTab] = useState<string>(RECENTS_TAB);
@@ -74,9 +85,14 @@ export function StickerPicker({
 
   // Keep the pager in step when a tab is tapped.
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || funOpen) return;
     pagerRef.current?.scrollToIndex({ index, animated: true });
-  }, [index, visible]);
+  }, [index, visible, funOpen]);
+
+  const pickTab = (tab: string) => {
+    setFunOpen(false);
+    setActiveTab(tab);
+  };
 
   if (!visible) return null;
 
@@ -85,7 +101,9 @@ export function StickerPicker({
       entering={FadeIn.duration(140)}
       style={[styles.sheet, { height, backgroundColor: colors.surfaceElevated }]}
     >
-      {pages.every((p) => p.stickers.length === 0) ? (
+      {funOpen && onWink ? (
+        <FunPanel onWink={onWink} onNudge={onNudge} />
+      ) : pages.every((p) => p.stickers.length === 0) ? (
         <EmptyTray hasPacks={packs.length > 0} loaded={loaded} />
       ) : (
         <FlatList
@@ -132,35 +150,45 @@ export function StickerPicker({
 
       {/* Pack tabs */}
       <View style={[styles.tabs, { borderTopColor: colors.divider, backgroundColor: colors.surface }]}>
+        {onWink ? (
+          <TabButton
+            active={funOpen}
+            onPress={() => setFunOpen(true)}
+            colors={colors}
+            label={t('chat.wink_picker_title')}
+          >
+            <Ionicons name="sparkles-outline" size={20} color={funOpen ? colors.primary : colors.textMuted} />
+          </TabButton>
+        ) : null}
         <TabButton
-          active={activeTab === RECENTS_TAB}
-          onPress={() => setActiveTab(RECENTS_TAB)}
+          active={!funOpen && activeTab === RECENTS_TAB}
+          onPress={() => pickTab(RECENTS_TAB)}
           colors={colors}
           label={t('stickers.recent')}
         >
           <Ionicons
             name="time-outline"
             size={20}
-            color={activeTab === RECENTS_TAB ? colors.primary : colors.textMuted}
+            color={!funOpen && activeTab === RECENTS_TAB ? colors.primary : colors.textMuted}
           />
         </TabButton>
 
         <TabButton
-          active={activeTab === FAVORITES_TAB}
-          onPress={() => setActiveTab(FAVORITES_TAB)}
+          active={!funOpen && activeTab === FAVORITES_TAB}
+          onPress={() => pickTab(FAVORITES_TAB)}
           colors={colors}
           label={t('stickers.favorites')}
         >
-          <Ionicons name="star-outline" size={20} color={activeTab === FAVORITES_TAB ? colors.primary : colors.textMuted} />
+          <Ionicons name="star-outline" size={20} color={!funOpen && activeTab === FAVORITES_TAB ? colors.primary : colors.textMuted} />
         </TabButton>
 
         <TabButton
-          active={activeTab === CUSTOM_TAB}
-          onPress={() => setActiveTab(CUSTOM_TAB)}
+          active={!funOpen && activeTab === CUSTOM_TAB}
+          onPress={() => pickTab(CUSTOM_TAB)}
           colors={colors}
           label={t('stickers.custom_emojis')}
         >
-          <Ionicons name="happy-outline" size={20} color={activeTab === CUSTOM_TAB ? colors.primary : colors.textMuted} />
+          <Ionicons name="happy-outline" size={20} color={!funOpen && activeTab === CUSTOM_TAB ? colors.primary : colors.textMuted} />
         </TabButton>
 
         <FlatList
@@ -170,10 +198,10 @@ export function StickerPicker({
           showsHorizontalScrollIndicator={false}
           style={styles.tabList}
           renderItem={({ item }) => {
-            const active = activeTab === item.id;
+            const active = !funOpen && activeTab === item.id;
             const icon = item.tray_url ?? item.stickers?.[0]?.url;
             return (
-              <TabButton active={active} onPress={() => setActiveTab(item.id)} colors={colors} label={item.name}>
+              <TabButton active={active} onPress={() => pickTab(item.id)} colors={colors} label={item.name}>
                 {icon ? (
                   <CachedImage
                     url={icon}
@@ -205,6 +233,60 @@ export function StickerPicker({
       </View>
       <StickerSoundSheet sticker={soundFor} onClose={() => setSoundFor(null)} />
     </Animated.View>
+  );
+}
+
+/**
+ * The winks tab (#126): the six winks as a grid, one tap sends, and the nudge
+ * beside the title where a nudge can go. Lives in the tray because a wink is
+ * picked like a sticker is.
+ */
+function FunPanel({ onWink, onNudge }: { onWink: (wink: WinkId) => void; onNudge?: () => void }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.fun}>
+      <View style={styles.funHead}>
+        <Text style={[styles.funTitle, { color: colors.text }]}>{t('chat.wink_picker_title')}</Text>
+        {onNudge ? (
+          <Pressable
+            onPress={() => {
+              Haptics.selectionAsync().catch(() => {});
+              onNudge();
+            }}
+            style={({ pressed }) => [styles.nudgePill, { backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.6 }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('chat.attach_nudge')}
+          >
+            <Ionicons name="pulse" size={16} color={colors.primary} />
+            <Text style={[styles.nudgeText, { color: colors.text }]}>{t('chat.attach_nudge')}</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={styles.funGrid}>
+        {WINKS.map((wink) => {
+          const name = t(`chat.wink_${wink.id}`);
+          return (
+            <Pressable
+              key={wink.id}
+              onPress={() => {
+                Haptics.selectionAsync().catch(() => {});
+                onWink(wink.id);
+              }}
+              style={({ pressed }) => [styles.funItem, pressed && { transform: [{ scale: 0.94 }], opacity: 0.85 }]}
+              accessibilityRole="button"
+              accessibilityLabel={`${t('chat.wink_label')}: ${name}`}
+            >
+              <View style={[styles.funTile, { backgroundColor: `${Palette.accent[wink.accent]}33` }]}>
+                <Text style={styles.funEmoji}>{wink.emoji}</Text>
+              </View>
+              <Text style={[styles.funName, { color: colors.textSecondary }]} numberOfLines={1}>
+                {name}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
   );
 }
 
@@ -354,6 +436,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  fun: { flex: 1, paddingHorizontal: Spacing.md, paddingTop: Spacing.sm },
+  funHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 36 },
+  funTitle: { ...Typography.bodyStrong },
+  nudgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs,
+    minHeight: 36,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radii.pill,
+  },
+  nudgeText: { ...Typography.label },
+  funGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: Spacing.sm },
+  funItem: { width: '33.333%', alignItems: 'center', gap: Spacing.xs, paddingVertical: Spacing.sm },
+  funTile: { width: 56, height: 56, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
+  funEmoji: { fontSize: 30, lineHeight: 38 },
+  funName: { ...Typography.micro },
   empty: {
     flex: 1,
     alignItems: 'center',

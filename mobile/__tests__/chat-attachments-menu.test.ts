@@ -24,11 +24,12 @@ test('six tiles fill rows of three, so no row ends with an empty cell', async ()
   expect(style).toContain("width: '33.333%'");
 });
 
-test('nudge and wink sit in a strip under the tiles, and a group gets no nudge (#126)', async () => {
-  const src = await Bun.file('app/chat/[id].tsx').text();
-  const start = src.indexOf('= [', src.indexOf('const FUN_ITEMS'));
-  const block = src.slice(start, src.indexOf('];', start));
-  const keys = [...block.matchAll(/key: '(\w+)'/g)].map((m) => m[1]);
-  expect(keys).toEqual(['nudge', 'wink']);
-  expect(src).toContain("hidden={isGroup || isPending || apiChatInfo?.is_self ? ['nudge'] : undefined}");
+test('winks and the nudge have a tab in the sticker tray, and a group gets no nudge (#126)', async () => {
+  const chat = await Bun.file('app/chat/[id].tsx').text();
+  const tray = await Bun.file('components/chat/sticker-picker.tsx').text();
+  expect(tray).toContain('<FunPanel');
+  expect(chat).toContain("onWink={(wink) => void sendAttachment({ kind: 'wink', wink })}");
+  expect(chat).toContain('onNudge={isGroup || isPending || apiChatInfo?.is_self ? undefined');
+  // Not in the attachments sheet any more: the six tiles stay as they are.
+  expect(chat).not.toContain('FUN_ITEMS');
 });

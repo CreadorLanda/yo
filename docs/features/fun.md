@@ -25,7 +25,7 @@ it a joke between two people:
 In the thread a nudge is a centred line, not a bubble: "Ana nudged you!". When
 the app is closed it arrives as a notification saying the same.
 
-Sending: attachments (paperclip) → the **Nudge** pill under the tiles.
+Sending: the sticker tray → the **winks** tab (sparkles, first on the left) → **Nudge**, beside the title. It is not offered where a nudge cannot go.
 
 ## Winks
 
@@ -38,11 +38,17 @@ The set is ZwoSocial's own: kiss, hearts, big laugh, party, on fire, hello.
 They are drawn with emoji and the design system's accent colours, not taken
 from MSN — Microsoft's winks are its own artwork and are not shipped here.
 
+A wink plays **when it is read**, not when it arrives: once its row is on the
+reader's screen with the app in front, even if that is hours later. Several
+unread winks seen at once play as one, the newest. Each plays once per device.
+**Settings → Appearance → Play winks when read** turns this off; the winks
+then wait in the thread.
+
 In the thread a wink is a bubble with its tile and name and a **Play again**
 button. Under reduced motion it fades in and out with nothing flying.
 
-Sending: attachments → the **Wink** pill → pick one. It plays for the sender
-too.
+Sending: the sticker tray → the **winks** tab → tap one. It plays for the
+sender too.
 
 ## Custom emojis
 

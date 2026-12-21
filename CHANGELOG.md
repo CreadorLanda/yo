@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Piscadelas tocam quando são lidas (#126), não quando chegam: assim que a mensagem está no ecrã de quem a recebe com a app aberta, mesmo horas depois. Várias por ler vistas de uma vez tocam como uma (a mais recente) e cada uma toca uma só vez por aparelho. Novo interruptor em Definições › Aparência › "Tocar piscadelas ao ler" para as desligar (ficam na conversa com "Ver de novo")
+- Piscadelas e abanão saem dos Anexos para uma aba própria na gaveta dos stickers (#126): a primeira aba, com as seis piscadelas em grelha e o botão Abanão ao lado do título, que só aparece em conversas a dois já aceites. Os Anexos voltam aos seis quadrados
 - Caixa de mensagem do chat ao estilo do Instagram: uma só cápsula com a câmara num círculo à esquerda, o campo de texto e, à direita, stickers, anexar e o microfone. Ao escrever, os ícones dão lugar ao botão de enviar dentro da cápsula. A gravação de voz acontece dentro da mesma cápsula (deslizar para cancelar e para cima para bloquear como antes), e a cor da caixa segue a do tema
 - Enviar uma mensagem tem animação: a bolha sobe da caixa de mensagem, cresce a partir do canto e a conversa desliza para cima, em vez de aparecer de repente. Vale para texto, stickers, fotos, vídeos, voz e os outros tipos, só para o que se acabou de enviar e uma vez (fazer scroll não a repete). Com "reduzir movimento" ligado no sistema, aparece sem animação
 
