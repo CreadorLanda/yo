@@ -33,8 +33,16 @@ export function StoryTrim({
   busy,
   onCancel,
   onApply,
+  maxMs = MAX_TRIM_MS,
+  title,
+  hint,
 }: {
   durationMs: number;
+  /** Longest stretch that can be chosen; a story by default, less for a wink (#680). */
+  maxMs?: number;
+  /** Words for another use than a story. */
+  title?: string;
+  hint?: string;
   /** The stretch already chosen, when reopening. */
   initial?: TrimRange | null;
   busy: boolean;
@@ -42,7 +50,7 @@ export function StoryTrim({
   onApply: (range: TrimRange) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const [range, setRange] = useState<TrimRange>(initial ?? initialRange(durationMs));
+  const [range, setRange] = useState<TrimRange>(initial ?? initialRange(durationMs, maxMs));
   const rangeRef = useRef(range);
   rangeRef.current = range;
   const [width, setWidth] = useState(0);
@@ -63,19 +71,19 @@ export function StoryTrim({
         onPanResponderGrant: () => {
           grab.current = rangeRef.current.startMs;
         },
-        onPanResponderMove: (_, g) => commit(moveStart(rangeRef.current, grab.current + toMs(g.dx), durationMs)),
+        onPanResponderMove: (_, g) => commit(moveStart(rangeRef.current, grab.current + toMs(g.dx), durationMs, maxMs)),
       }),
       end: PanResponder.create({
         onStartShouldSetPanResponder: () => !busy,
         onPanResponderGrant: () => {
           grab.current = rangeRef.current.endMs;
         },
-        onPanResponderMove: (_, g) => commit(moveEnd(rangeRef.current, grab.current + toMs(g.dx), durationMs)),
+        onPanResponderMove: (_, g) => commit(moveEnd(rangeRef.current, grab.current + toMs(g.dx), durationMs, maxMs)),
       }),
     }),
     // The handlers read refs, so they stay the same for the whole clip.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [durationMs, busy],
+    [durationMs, busy, maxMs],
   );
 
   const left = width > 0 ? (range.startMs / durationMs) * width : 0;
@@ -87,11 +95,11 @@ export function StoryTrim({
       entering={FadeIn.duration(160)}
       style={[styles.panel, { paddingBottom: insets.bottom + Spacing.lg }]}
     >
-      <Text style={styles.title}>{t('stories.trim')}</Text>
+      <Text style={styles.title}>{title ?? t('stories.trim')}</Text>
       <Text style={styles.hint}>
-        {needsTrim(durationMs)
+        {hint ?? (needsTrim(durationMs)
           ? t('stories.trim_hint_long', { minutes: MAX_TRIM_MS / 60_000 })
-          : t('stories.trim_hint', { seconds: MIN_TRIM_MS / 1000 })}
+          : t('stories.trim_hint', { seconds: MIN_TRIM_MS / 1000 }))}
       </Text>
 
       <View style={styles.barWrap} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>

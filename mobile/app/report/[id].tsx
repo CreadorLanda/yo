@@ -24,7 +24,9 @@ import { getCachedChat, refreshChats } from '@/data/chat-store';
 import { displayChatName } from '@/data/chat-identity';
 import { appAlert } from '@/data/dialog-store';
 import { textOfBody } from '@/data/link-preview';
+import { winkEvidenceText } from '@/data/custom-wink';
 import { decryptMessageContent, formatMsgTime } from '@/data/message-map';
+import { parseFunPayload } from '@/data/msn-fun';
 import {
   MAX_EVIDENCE,
   MAX_NOTE,
@@ -49,7 +51,8 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
  * Reached from Chat info: /report/<chatId>
  */
 export default function ReportScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `wink`: a wink someone made (#680), reported from its menu. It starts ticked.
+  const { id, wink: reportedWink } = useLocalSearchParams<{ id: string; wink?: string }>();
   const { colors, isDark } = useTheme();
   const me = getCurrentUser()?.id;
   const chat = id ? getCachedChat(id) : undefined;
@@ -74,10 +77,23 @@ export default function ReportScreen() {
         const dtos = await listMessages(id, 40);
         const text = new Map<string, string>();
         for (const m of dtos) {
+          if (m.message_type === 'wink') {
+            // Only someone else's made wink: the line says where its file is
+            // and the key to open it, which is what a moderator needs.
+            if (m.sender_id === me) continue;
+            const fun = parseFunPayload(await decryptMessageContent(m, me, chat?.peer_user_id));
+            if (fun?.kind === 'wink' && fun.custom) text.set(String(m.id), winkEvidenceText(fun.custom, t('chat.wink_custom')));
+            continue;
+          }
           if (m.message_type && m.message_type !== 'text' && m.message_type !== 'reply') continue;
           text.set(String(m.id), textOfBody(await decryptMessageContent(m, me, chat?.peer_user_id)));
         }
-        if (!cancelled) setCandidates(evidenceCandidates(dtos, text, me));
+        const list = evidenceCandidates(dtos, text, me);
+        if (!cancelled) {
+          setCandidates(list);
+          const wanted = Number(reportedWink);
+          if (Number.isFinite(wanted) && list.some((c) => c.id === wanted)) setChosen(new Set([wanted]));
+        }
       } catch {
         if (!cancelled) setCandidates([]);
       }
@@ -87,7 +103,7 @@ export default function ReportScreen() {
     };
     // The chat row is read once; the messages do not depend on it changing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, me]);
+  }, [id, me, reportedWink]);
 
   const evidence = useMemo(() => buildEvidence(candidates ?? [], chosen), [candidates, chosen]);
   const needsConsent = evidence.length > 0;
@@ -242,7 +258,9 @@ export default function ReportScreen() {
               </Pressable>
             ) : null}
           </View>
-          <Text style={[styles.sectionHint, { color: colors.textSecondary }]}>{t('report.messages_hint')}</Text>
+          <Text style={[styles.sectionHint, { color: colors.textSecondary }]}>
+            {reportedWink ? t('report.wink_attached') : t('report.messages_hint')}
+          </Text>
 
           {candidates === null ? (
             <View style={styles.loading}>

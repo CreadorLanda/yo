@@ -92,6 +92,7 @@ type Service struct {
 	groupPolicy             GroupPolicy
 	nicknameNoticeRateLimit NicknameNoticeRateLimiter
 	nudgeRateLimit          NudgeRateLimiter
+	winkRateLimit           NudgeRateLimiter
 }
 
 func NewService(repo *Repository, usersRepo *users.Repository, hub Broadcaster, push PushNotifier) *Service {
@@ -510,6 +511,9 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 			}
 		}
 	}
+	if err := s.checkEffectMedia(ctx, msgType, req.MediaIDs); err != nil {
+		return Message{}, err
+	}
 	// One more hop than the client claims, and never fewer than zero. Taking
 	// the number at face value would let a client reset a chain that has been
 	// round the block ten times back to "written just for you".
@@ -533,6 +537,11 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	// spend the sender's allowance.
 	if msgType == MsgNudge {
 		if err := s.allowNudge(ctx, chat, status, senderID); err != nil {
+			return Message{}, err
+		}
+	}
+	if msgType == MsgWink {
+		if err := s.allowWink(ctx, chat, senderID); err != nil {
 			return Message{}, err
 		}
 	}

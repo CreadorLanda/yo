@@ -80,8 +80,26 @@ import { StoryReplyQuote } from '@/components/chat/story-reply-quote';
 import { ensureStory } from '@/data/story-store';
 import { AttachmentComposer } from '@/components/chat/attachment-composer';
 import { NudgeRow } from '@/components/chat/nudge-row';
+import { CustomWinkOverlay, type LocalWink } from '@/components/chat/custom-wink-overlay';
 import { WinkOverlay } from '@/components/chat/wink-overlay';
-import { isFreshEffect, nextWinkToPlay, nudgeCooldownLeft, SHAKE_STEP_MS, SHAKE_STEPS, type WinkId } from '@/data/msn-fun';
+import {
+  CUSTOM_WINK_MAX_BYTES,
+  WINK_COOLDOWN_MS,
+  customWinkBody,
+  type CustomWinkRef,
+  type SavedWink,
+} from '@/data/custom-wink';
+import { winkFileUri } from '@/data/custom-wink-store';
+import {
+  isFreshEffect,
+  nextWinkToPlay,
+  nudgeCooldownLeft,
+  SHAKE_STEP_MS,
+  SHAKE_STEPS,
+  type WinkId,
+  type WinkPlay,
+} from '@/data/msn-fun';
+import { phoneIsSilent } from '@/data/wink-sound';
 import { bootstrapWinkPrefs, getWinkAutoplay, markWinksPlayed, wasWinkPlayed } from '@/data/wink-prefs';
 import { playNudgeFeedback } from '@/data/nudge-feedback';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
@@ -127,6 +145,7 @@ import { chatCommands, invalidateChatBots } from '@/data/bot-store';
 import {
   encodeMediaContent,
   mediaFileURL,
+  uploadEncryptedMedia,
 } from '@/data/api/media';
 import {
   acceptChat,
@@ -272,6 +291,8 @@ const ATTACHMENT_WIRE_TYPE: Record<string, string | undefined> = {
  * the conversation and coming back does not reset the button's rest.
  */
 const lastNudgeAt = new Map<string, number>();
+/** When this phone last sent a wink to each chat (#680), to say how long to wait. */
+const lastWinkAt = new Map<string, number>();
 
 const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; color: string }[] = [
   { key: 'gallery', icon: 'images', color: '#EC4899' },
@@ -663,6 +684,10 @@ useEffect(() => {
   const shakeX = useSharedValue(0);
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
   const [activeWink, setActiveWink] = useState<{ id: WinkId; key: number; announce?: string } | null>(null);
+  // A wink someone made (#680) plays in its own overlay, from its file here.
+  const [activeCustomWink, setActiveCustomWink] = useState<
+    { wink: LocalWink; key: number; soundOn: boolean; announce?: string } | null
+  >(null);
   const [freshNudgeId, setFreshNudgeId] = useState<string | null>(null);
   const shakeScreen = useCallback(() => {
     if (reduceMotion) return;
@@ -672,10 +697,44 @@ useEffect(() => {
     setActiveWink((prev) => ({ id: wink, key: (prev?.key ?? 0) + 1, announce }));
   }, []);
   const endWink = useCallback(() => setActiveWink(null), []);
+  const endCustomWink = useCallback(() => setActiveCustomWink(null), []);
+  /**
+   * Play a made wink (#680): its file is fetched and opened first, unless this
+   * phone already has it (the sender's does). A file larger than a wink may be
+   * is never kept or played, whatever the other phone sent.
+   */
+  const playCustomWink = useCallback(async (ref: CustomWinkRef, localUri?: string, announce?: string) => {
+    let uri = localUri ?? null;
+    if (!uri) {
+      const mediaId = mediaIdFromURL(ref.url);
+      if (!mediaId) return;
+      uri = await ensureLocal(mediaId, {
+        key: { key: ref.key, nonce: ref.nonce },
+        mime: ref.mime,
+        maxBytes: CUSTOM_WINK_MAX_BYTES,
+      });
+    }
+    if (!uri) return;
+    const silent = ref.mime === 'video/mp4' ? await phoneIsSilent() : true;
+    const local: LocalWink = { uri, mime: ref.mime, w: ref.w, h: ref.h, ms: ref.ms };
+    setActiveCustomWink((prev) => ({
+      wink: local,
+      key: (prev?.key ?? 0) + 1,
+      soundOn: ref.mime === 'video/mp4' && silent === false,
+      announce,
+    }));
+  }, []);
+  const playAnyWink = useCallback(
+    (play: WinkPlay & { localUri?: string }, announce?: string) => {
+      if (play.custom) void playCustomWink(play.custom, play.localUri, announce);
+      else playWink(play.wink, announce);
+    },
+    [playCustomWink, playWink],
+  );
   // Read from inside the realtime handler, which outlives a render.
   const funRef = useRef({
     nudge: (_messageId: string, _from: string) => {},
-    wink: (_wink: WinkId, _from: string) => {},
+    wink: (_wink: WinkPlay, _from: string) => {},
   });
   funRef.current = {
     nudge: (messageId, from) => {
@@ -684,14 +743,14 @@ useEffect(() => {
       shakeScreen();
       AccessibilityInfo.announceForAccessibility(t('chat.nudge_received', { name: from || t('chat.nudge_someone') }));
     },
-    wink: (wink, from) => playWink(wink, from ? `${from}, ${t('chat.wink_label')}` : t('chat.wink_label')),
+    wink: (wink, from) => playAnyWink(wink, from ? `${from}, ${t('chat.wink_label')}` : t('chat.wink_label')),
   };
 
   // A wink someone sent plays when it is read, not when it arrives: once its
   // row is on screen with the app in front. Until then it waits here, by
   // message id. Turned off in Settings, it never waits and never plays by
   // itself; "Play again" still works.
-  const pendingWinks = useRef(new Map<string, { wink: WinkId; from: string }>());
+  const pendingWinks = useRef(new Map<string, { wink: WinkPlay; from: string }>());
   const visibleIds = useRef<string[]>([]);
   const playReadWinks = useRef(() => {});
   playReadWinks.current = () => {
@@ -711,7 +770,9 @@ useEffect(() => {
   const waitForRead = (msg: Message) => {
     if (msg.fromMe || msg.deletedAt || msg.attachment?.kind !== 'wink') return;
     if (!getWinkAutoplay() || wasWinkPlayed(msg.id) || !/^\d+$/.test(msg.id)) return;
-    pendingWinks.current.set(msg.id, { wink: msg.attachment.wink, from: msg.senderName ?? '' });
+    const a = msg.attachment;
+    const play: WinkPlay | null = a.custom ? { custom: a.custom } : a.wink ? { wink: a.wink } : null;
+    if (play) pendingWinks.current.set(msg.id, { wink: play, from: msg.senderName ?? '' });
   };
   useEffect(() => {
     void bootstrapWinkPrefs();
@@ -2800,7 +2861,10 @@ useEffect(() => {
       if (a.kind === 'sticker') return t('chat.sticker');
       if (a.kind === 'poll') return t('chat.poll_label');
       if (a.kind === 'event') return t('chat.event_label');
-      if (a.kind === 'wink') return `${t('chat.wink_label')}: ${t(`chat.wink_${a.wink}`)}`;
+      if (a.kind === 'wink') {
+        const name = a.custom ? a.custom.name || t('chat.wink_custom') : t(`chat.wink_${a.wink}`);
+        return `${t('chat.wink_label')}: ${name}`;
+      }
       if (a.kind === 'nudge') return t('chat.nudge_label');
       return t('chat.game_invite');
     }
@@ -2843,8 +2907,9 @@ useEffect(() => {
   const sendAttachment = async (attachment: MessageAttachment) => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
+    if (attachment.kind === 'wink' && waitBeforeWink()) return;
     // The sender sees their own wink play: half the fun is watching it go.
-    if (attachment.kind === 'wink') playWink(attachment.wink);
+    if (attachment.kind === 'wink' && attachment.wink) playWink(attachment.wink);
     const reply = replyTarget;
     const tempId = `tmp_${Date.now()}`;
     appendMessage({
@@ -2882,7 +2947,113 @@ useEffect(() => {
           return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
         });
         await refreshChats();
-      } catch {
+      } catch (err) {
+        // Too soon after the last wink: the moment has passed, so the row
+        // goes and the wait is said, as for a nudge (#680).
+        if (attachment.kind === 'wink' && err instanceof ApiError && err.status === 429) {
+          setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          sayWinkWait(chatId);
+          return;
+        }
+        markSendFailed(tempId, () => void send());
+        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+      }
+    };
+    await send();
+  };
+
+  /** How long until another wink may go to this chat; says so and returns true when it is too soon. */
+  const waitBeforeWink = (): boolean => {
+    if (!id) return false;
+    const last = lastWinkAt.get(id);
+    const left = last ? last + WINK_COOLDOWN_MS - Date.now() : 0;
+    if (left > 0) {
+      appAlert(t('chat.wink_wait_title'), t('chat.wink_wait_body', { seconds: Math.ceil(left / 1000) }));
+      return true;
+    }
+    lastWinkAt.set(id, Date.now());
+    return false;
+  };
+  const sayWinkWait = (chatId: string) => {
+    lastWinkAt.set(chatId, Date.now());
+    appAlert(t('chat.wink_wait_title'), t('chat.wink_wait_body', { seconds: Math.ceil(WINK_COOLDOWN_MS / 1000) }));
+  };
+
+  /**
+   * Send one of the person's own winks (#680).
+   *
+   * The file is encrypted with a key of its own and uploaded fresh each time,
+   * like a photo: the server lets a file go once everyone has it, so a copy
+   * cannot be reused for the next chat. The key rides in the encrypted body,
+   * and the file is named in the message so the other person may fetch it.
+   */
+  const sendCustomWink = async (saved: SavedWink) => {
+    if (!id || refuseMessageType('wink') || waitBeforeWink()) return;
+    const uri = winkFileUri(saved);
+    if (!uri) return;
+    const chatId = id;
+    const tempId = `tmp_${Date.now()}`;
+    const reply = replyTarget;
+    const placeholder: CustomWinkRef = {
+      url: '/api/media/00000000-0000-0000-0000-000000000000/file',
+      key: '',
+      nonce: '',
+      mime: saved.mime,
+      w: saved.w,
+      h: saved.h,
+      ms: saved.ms,
+      bytes: saved.bytes,
+      ...(saved.name ? { name: saved.name } : {}),
+    };
+    appendMessage({
+      id: tempId,
+      text: '',
+      attachment: { kind: 'wink', custom: placeholder, localUri: uri },
+      replyTo: reply
+        ? { id: reply.id, text: replySnippet(reply), fromMe: reply.fromMe, senderName: reply.senderName, icon: replyIcon(reply) }
+        : undefined,
+    });
+    setReplyTarget(null);
+    setComposeKind(null);
+    // The sender sees it play from the file already here.
+    void playCustomWink(placeholder, uri);
+
+    const send = async () => {
+      try {
+        const { object, key } = await uploadEncryptedMedia({
+          uri,
+          mimeType: saved.mime,
+          width: saved.w,
+          height: saved.h,
+          ...(saved.ms > 0 ? { durationMs: saved.ms } : {}),
+        });
+        const ref: CustomWinkRef = { ...placeholder, url: object.url, key: key.key, nonce: key.nonce };
+        const dto = await apiSendMessage(
+          chatId,
+          await encryptBody(customWinkBody(ref)),
+          'wink',
+          reply ? serverMessageId(reply.id) ?? undefined : undefined,
+          undefined,
+          { clientMsgId: tempId, mediaIds: [object.id] },
+        );
+        const attachment: MessageAttachment = { kind: 'wink', custom: ref, localUri: uri };
+        const mapped = { ...mapApiMessage(dto, meId), attachment };
+        setMessages((prev) => {
+          if (prev.some((m) => m.id === mapped.id)) return prev.filter((m) => m.id !== tempId);
+          return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
+        });
+        void refreshChats();
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 429) {
+          setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          sayWinkWait(chatId);
+          return;
+        }
+        if (err instanceof ApiError && err.status === 413) {
+          setMessages((prev) => prev.filter((m) => m.id !== tempId));
+          appAlert(t('chat.wink_too_large_title'), t('chat.wink_too_large_body'));
+          return;
+        }
         markSendFailed(tempId, () => void send());
         appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       }
@@ -3258,7 +3429,9 @@ useEffect(() => {
   const handlePlayGame = (msg?: Message) => {
     // A wink's button plays it again (#126).
     if (msg?.attachment?.kind === 'wink') {
-      playWink(msg.attachment.wink);
+      const a = msg.attachment;
+      if (a.custom) void playCustomWink(a.custom, a.localUri);
+      else if (a.wink) playWink(a.wink);
       return;
     }
     if (gamePlayers.length < 2) {
@@ -4232,6 +4405,7 @@ useEffect(() => {
                 height={320}
                 // Winks and the nudge have their own tab in the tray (#126).
                 onWink={(wink) => void sendAttachment({ kind: 'wink', wink })}
+                onCustomWink={(wink) => void sendCustomWink(wink)}
                 onNudge={isGroup || isPending || apiChatInfo?.is_self ? undefined : () => void sendNudge()}
               />
             ) : null}
@@ -4260,6 +4434,13 @@ useEffect(() => {
             const mid = serverMessageId(menuTarget.msg.id);
             closeMenu();
             if (mid) setInfoMessageId(mid);
+          }}
+          onReportWink={() => {
+            // A wink someone made is a file they chose (#680): it can be
+            // reported on its own, and goes as proof only on a yes there.
+            const mid = serverMessageId(menuTarget.msg.id);
+            closeMenu();
+            if (id && mid) router.push({ pathname: '/report/[id]', params: { id, wink: String(mid) } });
           }}
           onClose={closeMenu}
         />
@@ -4368,6 +4549,13 @@ useEffect(() => {
         playKey={activeWink?.key ?? 0}
         announce={activeWink?.announce}
         onDone={endWink}
+      />
+      <CustomWinkOverlay
+        wink={activeCustomWink?.wink ?? null}
+        playKey={activeCustomWink?.key ?? 0}
+        soundOn={activeCustomWink?.soundOn ?? false}
+        announce={activeCustomWink?.announce}
+        onDone={endCustomWink}
       />
     </SafeAreaView>
   );
@@ -5807,6 +5995,7 @@ function ReactionMenu({
   onSaveSticker,
   stickerSaved,
   onInfo,
+  onReportWink,
   onClose,
 }: {
   target: MenuTarget;
@@ -5824,6 +6013,7 @@ function ReactionMenu({
   onSaveSticker: () => void;
   stickerSaved: boolean;
   onInfo: () => void;
+  onReportWink: () => void;
   onClose: () => void;
 }) {
   const { colors, isDark, layout } = useTheme();
@@ -5861,6 +6051,8 @@ function ReactionMenu({
   const showSticker = msg.attachment?.kind === 'sticker';
   // Only the sender can see who read a message, so only offer it there.
   const showInfo = mine && !msg.deletedAt && /^\d+$/.test(msg.id);
+  // A wink someone else made from their own file (#680).
+  const showReportWink = !mine && !msg.deletedAt && /^\d+$/.test(msg.id) && msg.attachment?.kind === 'wink' && !!msg.attachment.custom;
   const menuItems =
     Number(showReply) +
     Number(showForward) +
@@ -5870,6 +6062,7 @@ function ReactionMenu({
     Number(showStar) +
     Number(showSticker) +
     Number(showInfo) +
+    Number(showReportWink) +
     Number(showDelete);
   const menuH = menuItems * MENU_ITEM_HEIGHT;
   const menuW = 230;
@@ -6057,6 +6250,13 @@ function ReactionMenu({
               icon: 'information-circle-outline',
               onPress: onInfo,
               destructive: false,
+            },
+            {
+              show: showReportWink,
+              label: t('chat.report_wink'),
+              icon: 'flag-outline',
+              onPress: onReportWink,
+              destructive: true,
             },
             { show: showDelete, label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, destructive: true },
           ] as const

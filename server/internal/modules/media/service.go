@@ -236,6 +236,21 @@ func (s *Service) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, erro
 	return s.repo.CanRead(ctx, id, userID)
 }
 
+// SizeOf is the stored size of one object, in bytes. Messages use it to keep
+// the file of a wink (#680) within the size a wink may have: the bytes are
+// end-to-end encrypted, so their size is the one thing about them the server
+// can check.
+func (s *Service) SizeOf(ctx context.Context, id uuid.UUID) (int64, error) {
+	row, err := s.repo.Get(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return 0, ErrNotFound
+		}
+		return 0, err
+	}
+	return row.SizeBytes, nil
+}
+
 // SetKeepForever exempts a blob from the sweep for users with backup on.
 func (s *Service) SetKeepForever(ctx context.Context, id uuid.UUID, keep bool) error {
 	return s.repo.SetKeepForever(ctx, id, keep)

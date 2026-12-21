@@ -51,6 +51,39 @@ Na conversa, uma piscadela é uma bolha com o seu quadrado, o nome e um botão
 Para enviar: a gaveta dos stickers → a aba das **piscadelas** → tocar numa.
 Também toca para quem envia.
 
+### As tuas piscadelas
+
+Qualquer pessoa pode fazer uma piscadela (#680) a partir de:
+
+- **Uma foto**, enquadrada, rodada ou com texto no editor dos stickers. Fica
+  uma WebP de 512 × 512 e entra a saltar como as piscadelas da app.
+- **Um GIF ou uma WebP animada**, que vai tal como está: no máximo 6 segundos
+  de movimento, 1024 px no lado maior e 3 MB. O telemóvel não tem codificador
+  de imagens animadas, por isso um GIF acima disso é recusado com o motivo.
+- **Um vídeo**, cortado num bocado de até 6 segundos e comprimido como o
+  vídeo de uma story, até 3 MB.
+
+A aba das piscadelas tem a linha **As minhas piscadelas** com o quadrado
+**Criar**. Uma piscadela feita fica só neste telemóvel (até 30 por conta), não
+sincroniza; tocar sem largar apaga-a. As que já foram enviadas não mudam.
+
+Uma piscadela feita toca como as outras: quando é lida, com **Ver de novo**, e
+desliga-se na mesma definição. Toca uma vez do princípio ao fim e nunca mais
+de 6 segundos, diga o ficheiro o que disser. Com "reduzir movimento" fica
+parada e só aparece e desaparece. Uma piscadela de vídeo só tem som quando se
+sabe que o telemóvel não está em silêncio; caso contrário, ou quando o
+telemóvel não consegue dizer, toca sem som.
+
+**Limites.** O servidor deixa uma piscadela a cada 3 segundos e 30 por hora,
+por conversa e por quem envia (da app ou feita), e recusa um ficheiro de
+piscadela acima de 3 MiB. A app de quem recebe nunca guarda nem toca um
+ficheiro acima do limite, nem um que não esteja no nosso servidor.
+
+**Denunciar.** Uma piscadela feita que alguém enviou tem **Denunciar
+piscadela** no menu. Abre o ecrã de denúncia com essa piscadela marcada como
+prova; a cópia (onde está o ficheiro e a chave) só vai se quem denuncia
+concordar, como qualquer outra prova.
+
 ## Emojis personalizados
 
 Carregar uma imagem, dar-lhe um `:nome:` e usar no texto — feito, como parte
@@ -70,3 +103,9 @@ As duas são mensagens normais cifradas de ponta a ponta. O servidor só vê o
 tipo da mensagem (`nudge` ou `wink`, migração 0098), de que precisa para as
 regras acima. O corpo é `{"kind":"nudge"}` ou `{"kind":"wink","wink":"kiss"}`
 e o servidor nunca o consegue ler.
+
+O corpo de uma piscadela feita é `{"kind":"wink","custom":{"url","key",
+"nonce","mime","w","h","ms","bytes","name"}}`. O ficheiro é cifrado com uma
+chave própria, como uma foto, e enviado de novo a cada envio: o servidor
+liberta um ficheiro quando todos o têm. A mensagem indica o ficheiro
+(`media_ids`) para a outra pessoa o poder ir buscar.
