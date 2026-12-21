@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { ApiUser } from './auth';
+import type { ApiUser, Verification } from './auth';
 
 export type Availability = {
   username: string;
@@ -69,6 +69,8 @@ export type PublicUser = {
   display_name: string;
   bio?: string;
   avatar_uri?: string;
+  /** The badge, shown to everyone. Absent on servers before badges. */
+  verification?: Verification;
 };
 
 export const searchUsers = (q: string) =>

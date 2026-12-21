@@ -28,7 +28,7 @@ import { formatCount } from '@/components/ui/follow-button';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
-import { Palette, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
 import { appAlert, appPrompt } from '@/data/dialog-store';
 import {
@@ -110,6 +110,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { officialLinkUrl } from '@/data/link-policy';
 import { showToast } from '@/data/toast-store';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { isLiquidLayout } from '@/data/theme-model';
 
 /** Who can be mentioned in this channel, and what a tap on a mention does (#374). */
@@ -845,9 +846,7 @@ export default function ChannelScreen() {
               <Text style={[styles.headerName, { color: colors.text }]} numberOfLines={1}>
                 {channel.name}
               </Text>
-              {channel.verified ? (
-                <Ionicons name="checkmark-circle" size={15} color={colors.primary} />
-              ) : null}
+              <VerificationBadge kind={badgeKind(channel)} size={15} interactive={false} />
             </View>
             <Text style={[styles.headerHandle, { color: colors.textSecondary }]} numberOfLines={1}>
               {channel.handle} · {t('channel.members', { count: formatCount(channel.members) })}
@@ -1002,9 +1001,7 @@ export default function ChannelScreen() {
                     <Text style={styles.heroName} numberOfLines={1}>
                       {channel.name}
                     </Text>
-                    {channel.verified ? (
-                      <Ionicons name="checkmark-circle" size={16} color={Palette.brand[400]} />
-                    ) : null}
+                    <VerificationBadge kind={badgeKind(channel)} size={18} animated />
                   </View>
                   <Text style={styles.heroSub} numberOfLines={1}>
                     {channel.handle} · {t('channel.members', { count: formatCount(channel.members) })}
@@ -1825,9 +1822,7 @@ export default function ChannelScreen() {
                   <Text style={[styles.infoName, { color: colors.text }]} numberOfLines={1}>
                     {channel.name}
                   </Text>
-                  {channel.verified ? (
-                    <Ionicons name="checkmark-circle" size={16} color={colors.primary} />
-                  ) : null}
+                  <VerificationBadge kind={badgeKind(channel)} size={17} />
                 </View>
                 <Text style={[styles.infoHandle, { color: colors.textSecondary }]}>{channel.handle}</Text>
               </View>

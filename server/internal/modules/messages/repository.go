@@ -186,7 +186,8 @@ const chatSelectBaseSQL = `
 		    cp.pinned_at, cp.muted_until, cp.archived_at,
 		    lm.content, lm.message_type, lm.sender_id, lm.created_at,
 		    COALESCE(uc.n, 0),
-		    pu.id, pu.username, pu.display_name, pu.avatar_uri, COALESCE(pu.is_bot, FALSE)
+		    pu.id, pu.username, pu.display_name, pu.avatar_uri, COALESCE(pu.is_bot, FALSE),
+		    COALESCE(pu.verification, 'none')
 		FROM chats c
 		JOIN chat_participants cp
 		  ON cp.chat_id = c.id AND cp.user_id = $1
@@ -217,7 +218,9 @@ const chatSelectBaseSQL = `
 		-- Direct chats show the other participant, not a stored title.
 		LEFT JOIN LATERAL (
 		    SELECT u.id, u.username, u.display_name, /*AVATAR*/ AS avatar_uri,
-		           u.kind = 'bot' AS is_bot
+		           u.kind = 'bot' AS is_bot,
+		           -- A bot's badge lives on its bots row; everyone else's on users.
+		           COALESCE((SELECT b.verification FROM bots b WHERE b.user_id = u.id), u.verification) AS verification
 		    FROM chat_participants cp2
 		    JOIN users u ON u.id = cp2.user_id
 		    WHERE cp2.chat_id = c.id AND (cp2.user_id <> $1 OR c.is_self)
@@ -291,6 +294,7 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 			peerName  *string
 			peerAva   *string
 			peerBot   bool
+			peerBadge string
 		)
 		if err := rows.Scan(
 			&c.ID, &c.Type, &c.IsSelf, &c.Title, &c.AvatarURL, &c.CreatedBy, &c.Status, &c.CreatedAt,
@@ -302,6 +306,7 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 			&lmContent, &lmType, &lmSender, &lmAt,
 			&c.UnreadCount,
 			&peerID, &peerUser, &peerName, &peerAva, &peerBot,
+			&peerBadge,
 		); err != nil {
 			return nil, err
 		}
@@ -326,6 +331,9 @@ func (r *Repository) scanChatRows(rows pgx.Rows) ([]Chat, error) {
 			c.PeerUserID = peerID
 			c.PeerUsername = peerUser
 			c.PeerIsBot = peerBot
+			if peerBadge != "none" {
+				c.PeerVerification = peerBadge
+			}
 			if peerName != nil && *peerName != "" {
 				c.Title = peerName
 			}

@@ -86,6 +86,7 @@ func (s *Service) toChannel(c channelRow) Channel {
 		ReactionsEnabled:  c.ReactionsEnabled,
 		JoinMode:          JoinMode(c.JoinMode),
 		Verified:          c.Verified,
+		Verification:      c.Verification,
 		Members:           c.Members,
 		Following:         c.Following,
 		Role:              role,

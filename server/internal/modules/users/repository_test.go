@@ -43,6 +43,8 @@ func TestPublicViewHidesPrivacySettings(t *testing.T) {
 	allowed := map[string]bool{
 		"id": true, "username": true, "display_name": true,
 		"bio": true, "avatar_uri": true,
+		// The badge is published on purpose: it is shown to everyone.
+		"verification": true,
 	}
 	for key := range got {
 		if !allowed[key] {
@@ -92,5 +94,16 @@ func TestPhotoVisibilityDoesNotHideTheName(t *testing.T) {
 	view := u.PublicViewFor(false)
 	if view.Username != "ana" || view.DisplayName != "Ana" {
 		t.Fatalf("hiding a photo hid the person: %+v", view)
+	}
+}
+
+// The badge is what the team gave the account, and everyone sees it — the
+// public view must carry it, photo rule or not.
+func TestPublicViewCarriesVerification(t *testing.T) {
+	u := &User{Username: "zwo", DisplayName: "Zwo", PhotoVisibility: VisNobody, Verification: "official"}
+	for _, share := range []bool{false, true} {
+		if got := u.PublicViewFor(share).Verification; got != "official" {
+			t.Errorf("PublicViewFor(%v).Verification = %q, want official", share, got)
+		}
 	}
 }

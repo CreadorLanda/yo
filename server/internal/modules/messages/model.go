@@ -43,6 +43,9 @@ type Chat struct {
 	PeerUsername *string    `json:"peer_username,omitempty"`
 	// PeerIsBot: the other side of a direct chat is a bot (#326).
 	PeerIsBot bool `json:"peer_is_bot,omitempty"`
+	// PeerVerification: the badge of the other side of a direct chat —
+	// verified, brand, institution or official. Absent when it has none.
+	PeerVerification string `json:"peer_verification,omitempty"`
 	// Presence of the other person in a direct chat. Both absent when the
 	// viewer may not see it: either side hides it, or is in ghost mode.
 	PeerOnline     *bool      `json:"peer_online,omitempty"`

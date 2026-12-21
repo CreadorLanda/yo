@@ -2712,4 +2712,24 @@ export default {
     preview_theirs: 'Uau — adorei este tema ✨',
     preview_mine: 'Ficou louco, né?',
   },
+  badges: {
+    hint: 'Toca para saber o que significa',
+    ok: 'Percebi',
+    verified: {
+      title: 'Verificado',
+      body: 'Uma pessoa real cuja identidade a Zwo confirmou: criador, artista, figura pública.',
+    },
+    brand: {
+      title: 'Marca',
+      body: 'Empresa, loja ou media. Os canais e bots dela falam em nome da marca.',
+    },
+    institution: {
+      title: 'Instituição',
+      body: 'Governo, escola, hospital, ONG. O que publica é informação oficial.',
+    },
+    official: {
+      title: 'Oficial Zwo',
+      body: 'A própria equipa Zwo. Mensagens com este selo vêm mesmo de nós.',
+    },
+  },
 } as const;

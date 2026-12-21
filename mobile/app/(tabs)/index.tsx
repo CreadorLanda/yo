@@ -53,6 +53,7 @@ import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds 
 import { mentionsMe } from '@/data/mentions';
 import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleAnonEvent, refreshAnon, useAnonConversations } from '@/data/anon-store';
 import { listChannelInvites } from '@/data/api/channels';
 import { anonInbox, type AnonThread } from '@/data/api/stories';
@@ -374,6 +375,7 @@ export default function ChatsScreen() {
       username: c.peer_username ? `@${c.peer_username.replace(/^@/, '')}` : '',
       avatarUri: c.avatar_url ?? '',
       peerUserId: c.peer_user_id,
+      verification: c.type === 'direct' && !c.is_self ? c.peer_verification : undefined,
       // Prefer the decrypted preview; the raw value is an E2EE envelope.
       lastMessage: lockedIds.has(c.id)
         ? t('chats.locked_preview')
@@ -1130,12 +1132,15 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
 
       <View style={styles.rowText}>
         <View style={styles.rowTop}>
-          <Text
-            style={[styles.name, { color: colors.text }, unread && styles.nameUnread]}
-            numberOfLines={1}
-          >
-            {chat.name}
-          </Text>
+          <View style={styles.nameLine}>
+            <Text
+              style={[styles.name, { color: colors.text }, unread && styles.nameUnread]}
+              numberOfLines={1}
+            >
+              {chat.name}
+            </Text>
+            <VerificationBadge kind={badgeKind(chat)} size={15} interactive={false} />
+          </View>
           <Text
             style={[
               styles.time,
@@ -1230,9 +1235,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: Spacing.sm,
   },
+  nameLine: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.xxs },
   name: {
     ...Typography.bodyStrong,
-    flex: 1,
+    flexShrink: 1,
   },
   nameUnread: {},
   time: { ...Typography.micro, fontVariant: ['tabular-nums'] },

@@ -18,6 +18,10 @@ type User struct {
 	CreatedAt      time.Time `json:"created_at"`
 	Email          *string   `json:"email,omitempty"`
 	EmailVerified  bool      `json:"email_verified"`
+	// Verification is the badge the ZwoSocial team gave this account: none,
+	// verified, brand, institution or official. Public — the badge is shown
+	// to everyone, which is the point of it.
+	Verification string `json:"verification"`
 
 	// Privacy. Served on /users/me only — see PublicView.
 	LastSeenVisibility Visibility `json:"last_seen_visibility"`
@@ -112,6 +116,8 @@ type PublicView struct {
 	DisplayName string    `json:"display_name"`
 	Bio         string    `json:"bio,omitempty"`
 	AvatarURI   string    `json:"avatar_uri,omitempty"`
+	// Verification is the account's badge (see User.Verification).
+	Verification string `json:"verification"`
 }
 
 // PublicViewFor renders a user as seen by someone else.
@@ -125,11 +131,12 @@ type PublicView struct {
 // and there is nothing to trade.
 func (u *User) PublicViewFor(share bool) PublicView {
 	view := PublicView{
-		ID:          u.ID,
-		Username:    u.Username,
-		DisplayName: u.DisplayName,
-		Bio:         u.Bio,
-		AvatarURI:   u.AvatarURI,
+		ID:           u.ID,
+		Username:     u.Username,
+		DisplayName:  u.DisplayName,
+		Bio:          u.Bio,
+		AvatarURI:    u.AvatarURI,
+		Verification: u.Verification,
 	}
 	if !canSeePhoto(u, share) {
 		view.AvatarURI = ""

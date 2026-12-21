@@ -20,6 +20,7 @@ import { appAlert } from '@/data/dialog-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 
 export default function SearchScreen() {
   const { colors } = useTheme();
@@ -196,9 +197,12 @@ export default function SearchScreen() {
               style={styles.avatar}
             />
             <View style={styles.text}>
-              <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
-                {item.display_name || item.username}
-              </Text>
+              <View style={styles.nameRow}>
+                <Text style={[styles.name, styles.nameText, { color: colors.text }]} numberOfLines={1}>
+                  {item.display_name || item.username}
+                </Text>
+                <VerificationBadge kind={badgeKind(item)} size={15} interactive={false} />
+              </View>
               <Text style={[styles.username, { color: colors.textSecondary }]} numberOfLines={1}>
                 @{item.username}
               </Text>
@@ -382,6 +386,8 @@ const styles = StyleSheet.create({
   avatarImg: { width: '100%', height: '100%' },
   text: { flex: 1 },
   name: { ...Typography.body, fontWeight: '600' },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  nameText: { flexShrink: 1 },
   username: { ...Typography.caption, marginTop: 1 },
   empty: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   hint: { ...Typography.body, textAlign: 'center', paddingHorizontal: Spacing.xl },

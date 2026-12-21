@@ -1,4 +1,3 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -6,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { followChannel, previewChannel, type ChannelDTO } from '@/data/api/channels';
 import { getCurrentUser } from '@/data/auth-store';
@@ -82,7 +82,7 @@ export default function ChannelLinkScreen() {
             <Avatar uri={channel.avatar_url} id={channel.id} username={channel.name} size={96} />
             <View style={styles.nameRow}>
               <Text style={[styles.title, { color: colors.text }]}>{channel.name}</Text>
-              {channel.verified ? <Ionicons name="checkmark-circle" size={20} color={colors.primary} /> : null}
+              <VerificationBadge kind={badgeKind(channel)} size={20} animated />
             </View>
             <Text style={{ color: colors.primary }}>@{channel.handle}</Text>
             <Text style={{ color: colors.textSecondary }}>{t('channel_link.followers', { count: channel.members })}</Text>
