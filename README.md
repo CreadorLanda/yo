@@ -114,8 +114,7 @@ yo/
 The server is one Go binary with a module per area under
 `server/internal/modules/` (auth, messages, groups, channels, stories, posts,
 lives, rooms, calls, bots, anon, notifications, admin and others). The team's
-admin panel is a separate web app,
-[ZwoAdminPainel](https://github.com/CreadorLanda/ZwoAdminPainel), that talks to
+admin panel is a separate web app in a private repository; it talks to
 `/api/admin` ([docs](./docs/tech/admin-panel.md)).
 
 ---
