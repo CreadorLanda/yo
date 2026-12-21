@@ -92,6 +92,7 @@ import { block, blockedAmong, refreshBlocks, useBlocked } from '@/data/block-sto
 import { blockedGroupNoticeKey } from '@/data/group-membership-policy';
 import { persistThemeImage } from '@/data/theme-assets';
 import { useTheme } from '@/hooks/use-theme';
+import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
@@ -897,9 +898,17 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             />
           )}
           <View style={styles.identityNameRow}>
-            <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+            <Text style={[styles.name, { color: colors.text, flexShrink: 1 }]} numberOfLines={1}>
               {chat.name}
             </Text>
+            {!isGroup && !isSelf ? (
+              <VerificationBadge
+                kind={badgeKind({ verification: apiChat?.peer_verification })}
+                name={chat.name}
+                size={20}
+                animated
+              />
+            ) : null}
           </View>
           <Text style={[styles.subtitle, { color: colors.textSecondary }]} numberOfLines={1}>
             {isGroup

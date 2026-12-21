@@ -120,7 +120,7 @@ export default function ChannelInfoScreen() {
               <Text style={[styles.name, { color: colors.text }]} numberOfLines={2}>
                 {channel.name}
               </Text>
-              <VerificationBadge kind={badgeKind(channel)} size={20} animated />
+              <VerificationBadge kind={badgeKind(channel)} name={channel.name} size={20} animated />
             </View>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               {t('channel_info.subtitle', { count: formatCount(channel.members) })}

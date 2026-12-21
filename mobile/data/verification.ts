@@ -20,3 +20,17 @@ export function badgeKind(
   if (v) return null;
   return source.verified ? 'verified' : null;
 }
+
+/**
+ * The article on the site that explains badges, in the reader's language.
+ * One place to change when the article's address is settled.
+ */
+const BADGE_ARTICLE: Record<string, string> = {
+  pt: 'https://www.zwosocial.com/pt/artigos/verificados/',
+  en: 'https://www.zwosocial.com/en/articles/verified/',
+};
+
+export function badgeArticleUrl(locale: string): string {
+  const lang = locale.toLowerCase().split(/[-_]/)[0];
+  return BADGE_ARTICLE[lang] ?? BADGE_ARTICLE.pt;
+}
