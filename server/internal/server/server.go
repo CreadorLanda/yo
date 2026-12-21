@@ -21,6 +21,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/activity"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/admin"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/anon"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/applinks"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/auth"
@@ -150,6 +151,9 @@ func New(cfg config.Config) (*Server, error) {
 	usersSvc := users.NewService(usersRepo)
 	usersCtl := users.NewController(usersSvc, onboardingSvc)
 	users.Register(authed, usersCtl)
+	// The team's admin panel (verification, the team, the audit log). Every
+	// route checks the caller's staff role in the database.
+	admin.Register(authed, admin.NewController(admin.NewService(admin.NewRepository(pg))))
 	// Public landing page for shared profile links (#285). Outside /api and
 	// unauthenticated: it is what a link opens when the app is not installed.
 	// Anonymous and enumerable by username, so limited per IP.
