@@ -82,7 +82,7 @@ export default function ChannelLinkScreen() {
             <Avatar uri={channel.avatar_url} id={channel.id} username={channel.name} size={96} />
             <View style={styles.nameRow}>
               <Text style={[styles.title, { color: colors.text }]}>{channel.name}</Text>
-              <VerificationBadge kind={badgeKind(channel)} size={20} animated />
+              <VerificationBadge kind={badgeKind(channel)} name={channel.name} size={20} animated />
             </View>
             <Text style={{ color: colors.primary }}>@{channel.handle}</Text>
             <Text style={{ color: colors.textSecondary }}>{t('channel_link.followers', { count: channel.members })}</Text>

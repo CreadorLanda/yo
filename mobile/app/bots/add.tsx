@@ -201,7 +201,7 @@ export default function AddBotScreen() {
               <View style={styles.heroName}>
                 <Text style={[styles.heroTitle, { color: colors.text }]}>{bot.display_name}</Text>
                 <BotBadge />
-                <VerificationBadge kind={badgeKind(bot)} size={18} />
+                <VerificationBadge kind={badgeKind(bot)} name={bot.display_name} size={18} />
               </View>
               <Text style={[styles.sub, { color: colors.textSecondary }]}>@{bot.username}</Text>
               {bot.description ? (

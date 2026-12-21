@@ -1001,7 +1001,7 @@ export default function ChannelScreen() {
                     <Text style={styles.heroName} numberOfLines={1}>
                       {channel.name}
                     </Text>
-                    <VerificationBadge kind={badgeKind(channel)} size={18} animated />
+                    <VerificationBadge kind={badgeKind(channel)} name={channel.name} size={18} animated />
                   </View>
                   <Text style={styles.heroSub} numberOfLines={1}>
                     {channel.handle} · {t('channel.members', { count: formatCount(channel.members) })}
@@ -1822,7 +1822,7 @@ export default function ChannelScreen() {
                   <Text style={[styles.infoName, { color: colors.text }]} numberOfLines={1}>
                     {channel.name}
                   </Text>
-                  <VerificationBadge kind={badgeKind(channel)} size={17} />
+                  <VerificationBadge kind={badgeKind(channel)} name={channel.name} size={17} />
                 </View>
                 <Text style={[styles.infoHandle, { color: colors.textSecondary }]}>{channel.handle}</Text>
               </View>

@@ -72,7 +72,7 @@ export default function ProfileLinkScreen() {
             <Avatar uri={user.avatar_uri} id={user.id} username={user.username} size={96} />
             <View style={styles.nameRow}>
               <Text style={[styles.title, { color: colors.text }]}>{user.display_name}</Text>
-              <VerificationBadge kind={badgeKind(user)} size={20} animated />
+              <VerificationBadge kind={badgeKind(user)} name={user.display_name} size={20} animated />
             </View>
             <Text style={{ color: colors.primary }}>@{user.username}</Text>
             {user.bio ? <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>{user.bio}</Text> : null}

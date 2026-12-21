@@ -22,7 +22,7 @@ import Svg, {
 } from 'react-native-svg';
 
 import { BadgeHues } from '@/constants/theme';
-import { appAlert } from '@/data/dialog-store';
+import { openBadgeSheet } from '@/data/badge-sheet-store';
 import type { BadgeKind } from '@/data/verification';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
@@ -30,8 +30,8 @@ import { t } from '@/i18n';
 export { badgeKind, type BadgeKind } from '@/data/verification';
 
 /** Explains what a badge means, the same sheet from every screen. */
-export function explainBadge(kind: BadgeKind) {
-  appAlert(t(`badges.${kind}.title`), t(`badges.${kind}.body`), [{ text: t('badges.ok') }]);
+export function explainBadge(kind: BadgeKind, name?: string) {
+  openBadgeSheet(kind, name);
 }
 
 const AnimatedRect = Animated.createAnimatedComponent(Rect);
@@ -44,6 +44,8 @@ const ZED = 'M8.6 8.4h6.8l-6.8 7.4h6.8';
 
 type Props = {
   kind: BadgeKind | null | undefined;
+  /** Whose badge it is, shown on the sheet a tap opens. */
+  name?: string;
   size?: number;
   /**
    * A light that crosses the badge now and then. For the one big badge on a
@@ -64,7 +66,7 @@ type Props = {
  * own colour, so it still reads for someone who cannot tell the colours
  * apart.
  */
-export function VerificationBadge({ kind, size = 16, animated = false, interactive = true, style }: Props) {
+export function VerificationBadge({ kind, name, size = 16, animated = false, interactive = true, style }: Props) {
   if (!kind) return null;
   const label = t(`badges.${kind}.title`);
   const mark = <BadgeArt kind={kind} size={size} animated={animated} />;
@@ -78,7 +80,7 @@ export function VerificationBadge({ kind, size = 16, animated = false, interacti
   return (
     <Pressable
       style={style}
-      onPress={() => explainBadge(kind)}
+      onPress={() => explainBadge(kind, name)}
       hitSlop={10}
       accessibilityRole="button"
       accessibilityLabel={label}
