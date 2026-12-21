@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Segurança dos ficheiros enviados: um ficheiro que diz ser HTML, SVG, XML ou JavaScript passa a ser guardado e servido como documento opaco (descarrega, nunca abre), também os que já estavam guardados; todos os ficheiros saem com uma política de conteúdo sem scripts e em sandbox, e só imagens, vídeo, áudio, PDF e texto simples abrem no próprio sítio. A API passa a mandar HSTS quando chega por HTTPS
 - Aviso "Sem ligação à internet" quando a internet não responde: aparecia só com os dados desligados. Agora também aparece com rede ou Wi-Fi ligados mas sem internet de facto (sinal fraco, Wi-Fi sem saída, página de login de rede): quando um pedido ou a ligação em tempo real fica sem resposta, a app verifica se a internet responde, e o servidor em baixo não conta. O aviso entra e sai a deslizar e empurra o ecrã para baixo em vez de tapar o cabeçalho
 - Stories colaborativas expiram na app: uma que terminou continuava na página Stories colaborativas e no badge de convites até a lista ser recarregada. Agora sai na hora em que termina (e ao voltar à app), e cada cartão diz quanto falta ("Termina daqui a 5h")
 - Escrever @ num comentário de uma story mostra a lista de pessoas para escolher, como no editor de stories (antes a menção funcionava, mas era preciso escrever o nome de utilizador todo)
