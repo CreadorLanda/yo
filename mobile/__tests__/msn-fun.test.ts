@@ -52,3 +52,17 @@ test('cada piscadela tem desenho próprio e o abanão acaba parado', () => {
   expect(new Set(WINKS.map((w) => w.emoji)).size).toBe(WINKS.length);
   expect(SHAKE_STEPS[SHAKE_STEPS.length - 1]).toBe(0);
 });
+
+test('a piscadela toca quando é lida, a mais recente se forem várias', async () => {
+  const { nextWinkToPlay } = await import('@/data/msn-fun');
+  const pending = new Map([['10', 'kiss'], ['12', 'party'], ['30', 'fire']] as const);
+  expect(nextWinkToPlay(['1', '2'], pending)).toEqual({ play: null, seen: [] });
+  expect(nextWinkToPlay(['9', '10', '12'], pending)).toEqual({ play: { id: '12', wink: 'party' }, seen: ['10', '12'] });
+  expect(nextWinkToPlay(['30'], pending).play).toEqual({ id: '30', wink: 'fire' });
+});
+
+test('o telemóvel lembra-se das piscadelas que já tocou, até um limite', async () => {
+  const { rememberPlayed } = await import('@/data/msn-fun');
+  expect(rememberPlayed(['1', '2'], ['2', '3'])).toEqual(['1', '2', '3']);
+  expect(rememberPlayed(['1', '2', '3'], ['4'], 3)).toEqual(['2', '3', '4']);
+});

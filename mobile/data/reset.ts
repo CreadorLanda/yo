@@ -26,6 +26,7 @@ import { resetStoryDrafts } from './story-drafts';
 import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
+import { resetWinkPlayed } from './wink-prefs';
 
 /**
  * Everything that has to go when a session ends.
@@ -73,6 +74,7 @@ export async function resetAllStores(): Promise<void> {
     ['story drafts', resetStoryDrafts],
     ['story reshare', resetStoryReshare],
     ['posts', resetPostStore],
+    ['winks played', resetWinkPlayed],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],
     ['media cache', clearMediaCache],

@@ -2416,6 +2416,7 @@ export default {
     theme_light: 'Claro',
     theme_dark: 'Escuro',
     theme_marketplace: 'Marketplace de temas',
+    wink_autoplay: 'Tocar piscadelas ao ler',
     theme_default: 'ZwoSocial Violet',
     theme_customize: 'Personalizar tema',
     theme_customize_hint: 'Cores, chat e posições',
