@@ -401,6 +401,11 @@ func classify(filename, contentType string) (Kind, string, string) {
 	if ct == "" {
 		ct = "application/octet-stream"
 	}
+	if activeType(ct) {
+		// The file still travels, as an opaque document: it is never
+		// stored under a type a browser would run.
+		return KindDocument, "application/octet-stream", ensureExt(ext, ".bin")
+	}
 
 	switch {
 	case strings.HasPrefix(ct, "image/"):
@@ -423,6 +428,42 @@ func classify(filename, contentType string) (Kind, string, string) {
 		}
 		return "", "", ""
 	}
+}
+
+// activeType reports a format a browser runs rather than shows: HTML and
+// SVG carry scripts, XML can pull either in. The type an upload claims is
+// the client's word, so one of these must never come back out of the API
+// as itself: opened from a link or a blob URL it would run script on that
+// origin.
+func activeType(ct string) bool {
+	ct = strings.ToLower(strings.TrimSpace(ct))
+	if i := strings.Index(ct, ";"); i >= 0 {
+		ct = strings.TrimSpace(ct[:i])
+	}
+	switch ct {
+	case "text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml",
+		"text/javascript", "application/javascript", "application/x-javascript",
+		"text/ecmascript", "application/ecmascript", "text/xsl", "application/xslt+xml":
+		return true
+	}
+	return strings.HasSuffix(ct, "+xml")
+}
+
+// servedType is the Content-Type and disposition a stored file is sent
+// with. Rows saved before uploads were filtered can still hold an active
+// type, so the check is made again on the way out. Only what a browser
+// shows without running anything is inline; the rest downloads.
+func servedType(mimeType string) (ct string, inline bool) {
+	if activeType(mimeType) {
+		return "application/octet-stream", false
+	}
+	ct = strings.ToLower(mimeType)
+	switch {
+	case strings.HasPrefix(ct, "image/"), strings.HasPrefix(ct, "video/"), strings.HasPrefix(ct, "audio/"),
+		strings.HasPrefix(ct, "text/plain"), ct == "application/pdf":
+		return mimeType, true
+	}
+	return mimeType, false
 }
 
 func ensureExt(ext, fallback string) string {
