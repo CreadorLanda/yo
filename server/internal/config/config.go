@@ -31,6 +31,19 @@ type Config struct {
 	Push     PushConfig
 	LiveKit  LiveKitConfig
 	Bots     BotsConfig
+	ProxyPay ProxyPayConfig
+}
+
+// ProxyPayConfig turns on Multicaixa references for paid verification.
+// Without an API key the team can still record payments by hand.
+type ProxyPayConfig struct {
+	APIKey string
+	// Entity is the account's Multicaixa entity number, shown with each
+	// reference so the payer knows where to pay.
+	Entity  string
+	Sandbox bool
+	// ReferenceDays is how many days a reference can be paid.
+	ReferenceDays int
 }
 
 // BotsConfig holds the platform-wide switch for bots (#343).
@@ -166,6 +179,12 @@ func Load() (Config, error) {
 		Env:      getenv("APP_ENV", "prod"),
 		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
 		Bots:     BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
+		ProxyPay: ProxyPayConfig{
+			APIKey:        os.Getenv("PROXYPAY_API_KEY"),
+			Entity:        os.Getenv("PROXYPAY_ENTITY"),
+			Sandbox:       os.Getenv("PROXYPAY_SANDBOX") == "1",
+			ReferenceDays: getenvInt("PROXYPAY_REFERENCE_DAYS", 7),
+		},
 		HTTP: HTTPConfig{
 			Addr:           getenv("HTTP_ADDR", ":8080"),
 			CORSOrigins:    splitList(os.Getenv("CORS_ALLOWED_ORIGINS")),

@@ -14,7 +14,8 @@ import (
 const ctxMember = "admin.member"
 
 type Controller struct {
-	svc *Service
+	svc     *Service
+	billing *Billing // nil: paid verification is off
 }
 
 func NewController(svc *Service) *Controller {
@@ -160,11 +161,24 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrForbidden):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidVerification), errors.Is(err, ErrInvalidRole):
-		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrLastOwner), errors.Is(err, ErrOwnRole):
+	case errors.Is(err, ErrInvalidVerification), errors.Is(err, ErrInvalidRole),
+		errors.Is(err, ErrInvalidPayment), errors.Is(err, ErrNotSold):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": rootErr(err)})
+	case errors.Is(err, ErrPaymentsUnavailable):
+		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": ErrPaymentsUnavailable.Error()})
+	case errors.Is(err, ErrLastOwner), errors.Is(err, ErrOwnRole), errors.Is(err, ErrNotPending):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
 	}
+}
+
+// rootErr is the sentinel's code for a client, without any wrapped detail.
+func rootErr(err error) string {
+	for _, e := range []error{ErrInvalidVerification, ErrInvalidRole, ErrInvalidPayment, ErrNotSold} {
+		if errors.Is(err, e) {
+			return e.Error()
+		}
+	}
+	return "invalid_request"
 }
