@@ -6,7 +6,7 @@
 
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](./LICENSE)
 [![Commercial licence](https://img.shields.io/badge/Commercial-available-green.svg)](./LICENSING.md)
-[![Version](https://img.shields.io/badge/version-0.1.0--alpha-red)](https://github.com/CreadorLanda/yo)
+[![Version](https://img.shields.io/badge/version-1.1.0-orange)](https://github.com/CreadorLanda/yo)
 [![Go](https://img.shields.io/badge/Go-1.26-blue)](https://go.dev/)
 [![React Native](https://img.shields.io/badge/React%20Native-Expo%20SDK%2054-blue)](https://reactnative.dev/)
 
@@ -51,13 +51,19 @@ say honestly which do.
 ## What it is
 
 A messenger where messages are encrypted on your device and the server stores
-ciphertext it cannot read. Groups, channels, stories, voice and video calls,
-stickers, and a game to play in a group chat.
+ciphertext it cannot read. Groups, channels, stories, posts and reels, voice
+and video calls, lives, hangout rooms, bots, stickers, and a game to play in a
+group chat.
 
-It is **alpha**. Android works end to end and is in a closed test on Google
-Play. iOS builds now ship to TestFlight, but iOS has no push yet
+The current version is **1.1.0** (see the [changelog](./CHANGELOG.md)), still
+in closed testing. Android works end to end and is in a closed test on Google
+Play. iOS builds ship to TestFlight; the iOS push path (Expo/APNs, VoIP calls
+through CallKit and a notification extension) is in the code but has not been
+confirmed on a device yet
 ([#116](https://github.com/CreadorLanda/yo/issues/116)). Both betas are
-invite-only for now; ask in an issue if you want in. Some screens are
+invite-only for now; ask in an issue if you want in. The app also runs in a
+browser (`bun run web`) for signing in, conversations and calls, without the
+camera or the local database. Some screens are
 built on top of nothing real, and those are labelled
 [`mock`](https://github.com/CreadorLanda/yo/labels/mock) in the issues
 rather than described as finished here.
@@ -79,10 +85,12 @@ make docker-up-local && make migrate-up && make dev
 # Mobile: detects your LAN IP, writes mobile/.env, boots the server and Metro
 cd ../mobile
 bun install
-bun run dev
+bun run dev        # then: bun run android | ios | web
 ```
 
 `make docker-up` starts Redis only, for when Postgres lives elsewhere.
+`make help` lists the other server targets (`test`, `vet`, `fmt`, `build`,
+`migrate-down`).
 
 The app needs a development build, not Expo Go — it uses native modules
 (SQLCipher, WebRTC, VisionCamera, Skia) that Expo Go does not carry.
@@ -94,14 +102,21 @@ The app needs a development build, not Expo Go — it uses native modules
 ```
 yo/
 ├── mobile/          React Native + Expo app
-├── server/          Go API, WebSocket hub, push worker
+├── server/          Go API, WebSocket hub, push worker, migrations, deploy
 ├── sdk/             Bot SDKs (TypeScript, Go)
 ├── official-bots/   Bots ZwoSocial runs itself, built on the SDK
-├── developers/      Developer portal (bots and API docs)
-├── docs/            Architecture, security, design system
-├── scripts/
+├── developers/      Developer portal for bots and the API (Docusaurus, EN and PT)
+├── docs/            Architecture, security, design system (docs/pt mirrors it)
+├── scripts/         Local dev and VPS helpers
 └── assets/
 ```
+
+The server is one Go binary with a module per area under
+`server/internal/modules/` (auth, messages, groups, channels, stories, posts,
+lives, rooms, calls, bots, anon, notifications, admin and others). The team's
+admin panel is a separate web app,
+[ZwoAdminPainel](https://github.com/CreadorLanda/ZwoAdminPainel), that talks to
+`/api/admin` ([docs](./docs/tech/admin-panel.md)).
 
 ---
 
@@ -109,13 +124,15 @@ yo/
 
 | Layer | What |
 |---|---|
-| Mobile | React Native, Expo SDK 54, TypeScript, Reanimated, Skia |
-| Server | Go, Gin |
+| Mobile | React Native 0.81, Expo SDK 54, TypeScript, Reanimated, Skia, VisionCamera |
+| Server | Go 1.26, Gin, pgx (hand-written SQL), golang-migrate |
 | Storage | PostgreSQL, Redis |
-| Local storage | SQLite via SQLCipher |
+| Local storage | SQLite (op-sqlite) with SQLCipher |
 | Real time | WebSockets |
-| Calls | WebRTC via LiveKit |
-| Push | FCM on Android; iOS through Expo push, not working yet ([#116](https://github.com/CreadorLanda/yo/issues/116)) |
+| Calls and lives | WebRTC via LiveKit |
+| Push | FCM on Android; Expo push and APNs (VoIP) on iOS, not yet confirmed on a device ([#116](https://github.com/CreadorLanda/yo/issues/116)) |
+| Payments | Multicaixa references through ProxyPay, for paid verification (on `dev`) |
+| Languages | English and Portuguese |
 
 ---
 
@@ -137,6 +154,10 @@ than one that admits its limits:
   Ratchet. **No independent audit.**
 - Media, link previews and message metadata sit outside the encryption scheme.
 - Forward secrecy is not meaningfully implemented yet.
+- Anonymous groups are not end-to-end encrypted.
+
+The account PIN is stored on the server only as an Argon2id hash with a
+pepper, and never on the phone.
 
 See [SECURITY.md](./SECURITY.md) to report something.
 
@@ -145,41 +166,71 @@ See [SECURITY.md](./SECURITY.md) to report something.
 ## What works today
 
 **Messaging** — direct and group chats, channels, replies, reactions, editing,
-scheduling, disappearing messages, view-once, polls, forwarding, archive, pin,
-mute, search, blocking.
+scheduling, disappearing messages, view-once (also for voice notes), polls,
+forwarding to up to five chats, archive, pin, mute, search, blocking,
+`@` mentions (including `@everyone` in groups), previewing a chat without
+opening it, and messages that wait in an offline outbox until there is a
+connection.
 
-**Media** — photos, video, voice notes, documents, location, stickers
-(including `.wastickers` import), an editor with crop, draw and text, and
-filters that are baked into the file rather than shown over it.
+**Media** — photos, video, voice notes, documents, stickers (including
+`.wastickers` import, any size, and stickers with sound), a sticker editor,
+an editor with crop, draw and text, and filters that are baked into the file
+rather than shown over it. Location, current or live for a set time, with
+maps from OpenStreetMap.
 
-**Stories** — photo, video, text and audio, with questions, close-friends
-and custom audiences, anonymous posting, viewers and replies, and stories
-kept on the profile as moments. Poll stories can be posted but not yet voted
-on ([#432](https://github.com/CreadorLanda/yo/issues/432)).
+**Groups and channels** — group settings and permissions, invite links that
+expire or can be revoked, channel posts with comments and replies, and
+anonymous groups where people can take part as Anonymous#N (these are not
+end-to-end encrypted, and the app says so).
 
-**Bots** — a bot platform with TypeScript and Go SDKs and a few
-[official bots](./official-bots) (reminders, moderation, tasks). The
-TypeScript SDK is not on npm yet.
+**Stories, posts and reels** — photo, video (up to five minutes, with
+trimming), text and audio stories with music, drawing, fonts, polls,
+questions and mentions; close friends and custom audiences; anonymous
+posting; collaborative stories for up to ten people; stories kept on the
+profile as moments. Posts on the profile are a carousel of up to ten photos
+and videos, or a reel, from one camera with Post, Story, Reel and Live modes.
 
-**Calls** — one to one and group, audio and video, adding people to a call
-without turning the chat into a group, live broadcasts.
+**Activity** — a tab for replies, mentions, and new posts and lives in
+channels you follow, each also sent as a push.
+
+**Bots** — a bot platform with a Bot API, a gateway and signed webhooks,
+slash commands and interactive messages, private mode enforced by the
+server, the [`@zwosocial/bot`](https://www.npmjs.com/package/@zwosocial/bot)
+TypeScript SDK and a Go SDK, a [developer site](./developers), and a few
+[official bots](./official-bots) (reminders, moderation, tasks).
+
+**Calls, lives and rooms** — one to one and group, audio and video, adding
+people to a call without turning the chat into a group. Lives on your own,
+with guests on stage, as a voice room or sharing your screen (Android), with
+audiences, moderation, comments and stats. Hangout rooms, where up to eight
+people drop in and out of a chat's voice and video room.
 
 **Games** — Truth or Dare, playable in a group.
 
-**Privacy** — per-chat lock with a code, last-seen and photo visibility,
-read receipts, directional blocking, account deletion that actually deletes.
+**Account and privacy** — sign-up by SMS code with an optional verified
+email, an optional account PIN asked on new devices, recovery by email when
+the number is lost, active sessions you can end from the app, a notice on
+your other devices when someone signs in, per-chat lock with a code, last-seen
+and photo visibility, read receipts, directional blocking, reporting a chat
+with evidence you choose, and account deletion that actually deletes.
 
-Of the mod features named at the top, **chat lock**, **app lock** and
-**themes that survive a restart** now work. App lock takes a code and,
-where the device has one, a fingerprint or Face ID — the code is the same
-one chat lock uses, and the biometric check is the operating system's, so
-no face or fingerprint data is ever stored by ZwoSocial.
+Of the mod features named at the top, **ghost mode**, **chat lock**,
+**app lock** and **themes that survive a restart** now work. Ghost mode is a
+two-hour session, once a day, held by the server so it ends at the same time
+on every device. App lock takes a code and, where the device has one, a
+fingerprint or Face ID — the code is the same one chat lock uses, and the
+biometric check is the operating system's, so no face or fingerprint data is
+ever stored by ZwoSocial.
 
-Still open: ghost mode and freeze last seen
-([#122](https://github.com/CreadorLanda/yo/issues/122)), anti-delete
+Still open: anti-delete
 ([#123](https://github.com/CreadorLanda/yo/issues/123)), and nudges and
 winks ([#126](https://github.com/CreadorLanda/yo/issues/126)). The issues
 say so rather than this page pretending otherwise.
+
+**On `dev`, not released yet** — an API for the team's admin panel (staff
+roles, verification badges for people, channels and bots, platform numbers
+and an audit log) and paid verification by the month, with Multicaixa
+references through ProxyPay. See [docs/tech/admin-panel.md](./docs/tech/admin-panel.md).
 
 ---
 
@@ -189,7 +240,7 @@ say so rather than this page pretending otherwise.
 |---|---|---|
 | 1 | Messaging core, auth, real-time, E2EE | done |
 | 2 | Calls, stories, channels, lives, games | done |
-| 3 | Offline outbox, themes that persist, iOS (TestFlight), bots | in progress |
+| 3 | Offline outbox, themes that persist, bots, iOS, admin panel, paid verification | in progress: outbox, themes and bots are done; iOS on a device, the admin panel and paid verification are not |
 | 4 | Communities, badges, AI, mini apps | planned |
 
 Everything planned is an [issue](https://github.com/CreadorLanda/yo/issues).
