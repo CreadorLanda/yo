@@ -926,6 +926,14 @@ export default function SettingsScreen() {
             onPress={() => router.push('/account-pin')}
           />
           <Row
+            icon="key-outline"
+            label={t('key_backup.row')}
+            below={
+              <Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('key_backup.row_hint')}</Text>
+            }
+            onPress={() => router.push('/key-backup')}
+          />
+          <Row
             icon="phone-portrait-outline"
             label={t('sessions.title')}
             onPress={() => router.push('/sessions')}

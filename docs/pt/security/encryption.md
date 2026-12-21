@@ -52,6 +52,37 @@ Dois formatos, ambos `prefixo.cabeçalho.corpo` em base64url:
 O servidor valida **apenas a forma** — nunca abre o corpo, nunca deriva chave,
 nunca verifica MAC.
 
+### Cópia das chaves com PIN
+
+As chaves nunca saem de um telemóvel exceto de uma forma: uma cópia que a
+pessoa faz em Definições › Privacidade › Cópia das chaves, para que um
+telemóvel novo abra as mensagens antigas.
+
+- **Duas metades a partir do PIN.** O telemóvel estica um PIN de 6 dígitos com
+  scrypt (`scrypt:14:8:1`, um salt novo de 16 bytes) em 64 bytes. Os primeiros
+  32 (`auth_key`) vão ao servidor para provar o PIN; os últimos 32 (`pin_key`)
+  nunca saem do telemóvel.
+- **Uma parte que só o servidor calcula.** O servidor responde a um `auth_key`
+  certo com `server_key = HMAC-SHA256(KEY_BACKUP_SECRET, utilizador, nonce)`.
+  `KEY_BACKUP_SECRET` está no ambiente do servidor, não na base de dados, por
+  isso uma cópia da base de dados não tem a parte nem forma de testar um PIN.
+- **O selo.** `HKDF-SHA256(pin_key ‖ server_key)` é a chave de uma secretbox
+  sobre a identidade, a pre-key assinada, as one-time keys, todas as sessões
+  diretas e todas as chaves de grupo. O servidor guarda só os bytes selados.
+- **Tentativas contadas.** Três PINs errados não custam nada; a partir daí cada
+  um espera mais (1 h, 6 h, 24 h, 3 d e depois 7 d). O décimo PIN errado
+  seguido apaga a cópia. A espera é verificada antes do PIN, e a contagem é
+  guardada na mesma transação que a verificação.
+- **Repor** volta a fazer da identidade da cópia a deste telemóvel (os outros
+  mantêm o número de segurança que conhecem) e guarda a identidade que o
+  telemóvel novo criou ao entrar como *retirada*, usada só quando um handshake
+  não abre de outra forma. As sessões repostas juntam-se às atuais como raízes
+  antigas. As chaves de envio de grupo próprias saltam o contador um milhão à
+  frente, para nenhum nonce ser usado duas vezes.
+- **Contra o que não protege:** quem tiver a base de dados e o
+  `KEY_BACKUP_SECRET` pode testar o milhão de PINs fora do servidor. Perder ou
+  mudar o `KEY_BACKUP_SECRET` torna todas as cópias impossíveis de abrir.
+
 ### O que esta construção não te dá
 
 Dito com todas as letras, porque a versão anterior desta página prometia as três:

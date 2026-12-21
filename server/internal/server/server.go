@@ -31,6 +31,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/channels"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/keybackup"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keys"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/lives"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/media"
@@ -189,6 +190,11 @@ func New(cfg config.Config) (*Server, error) {
 	keysSvc := keys.NewService(keysRepo, usersRepo)
 	keysCtl := keys.NewController(keysSvc)
 	keys.Register(authed, keysCtl)
+
+	// PIN key backups. The share of the sealing key is computed from
+	// KEY_BACKUP_SECRET, so without it the endpoints answer 503.
+	keyBackupCtl := keybackup.NewController(keybackup.NewService(keybackup.NewRepository(pg), cfg.Crypto.KeyBackupSecret))
+	keybackup.Register(authed, keyBackupCtl, middleware.IPRateLimit(60, time.Hour))
 
 	// Realtime hub (WebSocket fan-out for messaging events).
 	hub := realtime.NewHub()

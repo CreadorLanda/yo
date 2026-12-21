@@ -33,7 +33,13 @@ export function getAccessToken(): Promise<string | null> {
 export const REFRESH_KEY = 'auth.refresh';
 
 export class ApiError extends Error {
-  constructor(public status: number, public code: string, message?: string) {
+  constructor(
+    public status: number,
+    public code: string,
+    message?: string,
+    /** The rest of the error body, for errors that carry more than a code. */
+    public data?: Record<string, unknown>,
+  ) {
     super(message ?? code);
   }
 }
@@ -118,13 +124,13 @@ async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Re
 async function request<T>(path: string, opts: RequestOpts = {}): Promise<T> {
 	const res = await requestResponse(path, opts);
 	if (!res.ok) {
-    let body: { error?: string; detail?: string } = {};
+    let body: { error?: string; detail?: string } & Record<string, unknown> = {};
     try {
       body = (await res.json()) as typeof body;
     } catch {
       /* non-JSON error body */
     }
-    throw new ApiError(res.status, body.error ?? `http_${res.status}`, body.detail ?? body.error);
+    throw new ApiError(res.status, body.error ?? `http_${res.status}`, body.detail ?? body.error, body);
   }
 
   // Empty body (204, or a 202 "accepted") → cast as unknown. Only 204 was

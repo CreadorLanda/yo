@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 
@@ -12,9 +13,8 @@ import { t } from '@/i18n';
  * A pill over the thread when some messages could not be opened on this phone,
  * and the sheet it opens, after the close-friends badge sheet.
  *
- * It says what happened and what helps. Keys never leave the phone, so there is
- * nothing to restore them from yet; a recovery step joins the sheet once a key
- * backup exists.
+ * It says what happened and what helps, and leads to the PIN key backup,
+ * which brings the keys of another phone onto this one.
  */
 export function SealedMessagesBanner({ count }: { count: number }) {
   const { colors } = useTheme();
@@ -71,11 +71,20 @@ export function SealedMessagesBanner({ count }: { count: number }) {
           <Text style={[styles.body, { color: colors.textSecondary }]}>{t('chat.sealed_sheet_tip')}</Text>
 
           <Pressable
-            onPress={() => setOpen(false)}
+            onPress={() => {
+              setOpen(false);
+              router.push('/key-backup?restore=1');
+            }}
             style={[styles.primary, { backgroundColor: colors.primary }]}
             accessibilityRole="button"
           >
-            <Text style={[styles.primaryText, { color: colors.onPrimary }]}>{t('common.ok')}</Text>
+            <View style={styles.primaryRow}>
+              <Ionicons name="key-outline" size={18} color={colors.onPrimary} />
+              <Text style={[styles.primaryText, { color: colors.onPrimary }]}>{t('chat.sealed_sheet_recover')}</Text>
+            </View>
+          </Pressable>
+          <Pressable onPress={() => setOpen(false)} style={styles.secondary} accessibilityRole="button">
+            <Text style={[styles.primaryText, { color: colors.textSecondary }]}>{t('common.ok')}</Text>
           </Pressable>
         </ScreenSafeArea>
       </Modal>
@@ -147,4 +156,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryText: { ...Typography.bodyStrong },
+  primaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  secondary: { alignItems: 'center', paddingVertical: Spacing.md },
 });

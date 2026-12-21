@@ -24,6 +24,7 @@
     "@expo/vector-icons": "^15.0.3",
     "@livekit/react-native": "^2.12.0",
     "@livekit/react-native-webrtc": "^144.1.2",
+    "@noble/hashes": "^1.8.0",
     "@op-engineering/op-sqlite": "^17.1.3",
     "@react-navigation/bottom-tabs": "^7.4.0",
     "@react-navigation/elements": "^2.6.3",

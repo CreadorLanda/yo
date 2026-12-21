@@ -56,6 +56,20 @@ export type DeviceKeyMaterial = {
   usedOtkSecrets?: Record<string, string>;
   nextOtkId: number;
   uploadedAt?: string;
+  /**
+   * Key sets this phone used before a backup was restored over them (see
+   * key-backup.ts). Never published; only tried when a handshake does not
+   * open with the current keys.
+   */
+  retired?: RetiredKeys[];
+};
+
+/** An earlier identity's private half, kept only for opening old handshakes. */
+export type RetiredKeys = {
+  identityPublic: string;
+  identitySecret: string;
+  signedPreKeySecret: string;
+  otk: Record<string, string>;
 };
 
 /** How many spent one-time keys to keep before dropping the oldest. */
@@ -432,4 +446,32 @@ export async function maybeRefillKeys(): Promise<void> {
   } catch {
     /* ignore */
   }
+}
+
+/**
+ * Put restored material in place of this phone's, and publish it. Used by
+ * the PIN key backup once the restored keys have been merged with these.
+ */
+export async function replaceDeviceKeys(m: DeviceKeyMaterial): Promise<void> {
+  await persist(m);
+  await ensureKeysPublished();
+}
+
+/** Earlier key sets, for a handshake the current keys cannot open. */
+export async function retiredKeySets(): Promise<RetiredKeys[]> {
+  return (await loadDeviceKeys())?.retired ?? [];
+}
+
+/**
+ * A one-time key's secret from anywhere this phone still has it, without
+ * spending it. For retired key sets only: a restored phone offers its fresh
+ * pool, so a handshake made with an older identity can name a key from it.
+ */
+export async function peekOtkSecret(keyId: number): Promise<Uint8Array | null> {
+  const m = await loadDeviceKeys();
+  if (!m) return null;
+  const id = String(keyId);
+  const found =
+    m.oneTimeSecrets[id] ?? m.usedOtkSecrets?.[id] ?? m.retired?.find((r) => r.otk[id])?.otk[id];
+  return found ? b64urlToBytes(found) : null;
 }

@@ -111,6 +111,10 @@ type MediaConfig struct {
 // CryptoConfig holds keys for at-rest encryption of message content.
 type CryptoConfig struct {
 	MessageKey string
+	// KeyBackupSecret is the server's half of a PIN key backup. Without it a
+	// stolen database gives nothing to test PINs against; with it gone or
+	// changed, every backup stops opening. Empty turns backups off (503).
+	KeyBackupSecret string
 }
 
 type HTTPConfig struct {
@@ -225,7 +229,8 @@ func Load() (Config, error) {
 			// WA_MESSAGE_KEY is a deprecated alias from the removed WhatsApp
 			// bridge — kept so existing deployments keep decrypting. Drop it
 			// once every environment sets MESSAGE_KEY.
-			MessageKey: getenv("MESSAGE_KEY", os.Getenv("WA_MESSAGE_KEY")),
+			MessageKey:      getenv("MESSAGE_KEY", os.Getenv("WA_MESSAGE_KEY")),
+			KeyBackupSecret: os.Getenv("KEY_BACKUP_SECRET"),
 		},
 		Media: MediaConfig{
 			Dir:            getenv("MEDIA_DIR", "./data/media"),
@@ -287,6 +292,9 @@ func Load() (Config, error) {
 	}
 	if cfg.Env == "prod" && cfg.Crypto.MessageKey == "" {
 		return cfg, errors.New("MESSAGE_KEY is required in prod")
+	}
+	if cfg.Crypto.KeyBackupSecret != "" && len(cfg.Crypto.KeyBackupSecret) < 32 {
+		return cfg, errors.New("KEY_BACKUP_SECRET must be at least 32 bytes")
 	}
 	if cfg.Env == "prod" && len(cfg.JWT.OTPPepper) < 32 {
 		return cfg, errors.New("OTP_PEPPER must be at least 32 bytes in prod")
