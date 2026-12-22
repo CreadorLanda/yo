@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -32,8 +33,10 @@ type Config struct {
 	AppStoreURL       string
 }
 
-// The same prefixes the app parses (mobile/data/link-policy.ts).
+// The same prefixes the app parses (mobile/data/link-policy.ts, and
+// mobile/data/anon-link.ts for a).
 var kinds = map[string]string{
+	"a": "anonymous group invite",
 	"i": "group invite",
 	"c": "channel",
 	"u": "profile",
@@ -64,8 +67,14 @@ func Register(r gin.IRoutes, limit gin.HandlerFunc, cfg Config) {
 		})
 	}
 	if cfg.IOSAppID != "" {
-		components := make([]map[string]string, 0, len(kinds))
+		prefixes := make([]string, 0, len(kinds))
 		for prefix := range kinds {
+			prefixes = append(prefixes, prefix)
+		}
+		// Sorted, so the file is the same on every start and caches stay valid.
+		sort.Strings(prefixes)
+		components := make([]map[string]string, 0, len(prefixes))
+		for _, prefix := range prefixes {
 			components = append(components, map[string]string{"/": "/" + prefix + "/*"})
 		}
 		doc := map[string]any{"applinks": map[string]any{
