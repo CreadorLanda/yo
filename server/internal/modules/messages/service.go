@@ -757,7 +757,10 @@ func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req
 			s.hub.PublishJSON(receiptRecipients, "receipt", chatID.String(), ev)
 		}
 	}
-	if req.Status == ReceiptRead && maxID > 0 {
+	// The reader's own unread count follows what they actually read. Keyed on
+	// the receipt as shown, someone with read receipts off or in ghost mode
+	// never moved their cursor, and every chat stayed unread for them forever.
+	if actuallyRead && maxID > 0 {
 		_ = s.repo.SetLastRead(ctx, chatID, userID, maxID)
 	}
 	return nil

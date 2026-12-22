@@ -49,6 +49,35 @@ Two wire formats, both `prefix.header.body` with base64url parts:
 The server validates the **shape only** — it never opens the body, derives a
 key, or checks a MAC.
 
+### PIN key backup
+
+Keys never leave a phone except in one form: a backup the person makes in
+Settings › Privacy › Key backup, so a new phone can open old messages.
+
+- **Two halves from the PIN.** The phone stretches a 6-digit PIN with scrypt
+  (`scrypt:14:8:1`, a fresh 16-byte salt) into 64 bytes. The first 32
+  (`auth_key`) go to the server to prove the PIN; the last 32 (`pin_key`)
+  never leave the phone.
+- **A share only the server can compute.** The server answers a right
+  `auth_key` with `server_key = HMAC-SHA256(KEY_BACKUP_SECRET, user, nonce)`.
+  `KEY_BACKUP_SECRET` is in the server's environment, not its database, so a
+  copy of the database has neither the share nor a way to check a PIN guess.
+- **The seal.** `HKDF-SHA256(pin_key ‖ server_key)` keys a secretbox over the
+  identity, signed pre-key, one-time keys, every pairwise session and every
+  group key. The server stores only the sealed bytes.
+- **Counted guesses.** Three wrong PINs cost nothing; after that each one waits
+  longer (1 h, 6 h, 24 h, 3 d, then 7 d). The tenth wrong PIN in a row deletes
+  the backup. A wait is checked before the PIN, and the count is saved in the
+  same transaction as the check.
+- **Restoring** makes the backed-up identity this phone's again (peers keep the
+  safety number they know) and keeps the identity the new phone made after
+  signing in as *retired*, tried only when a handshake does not open otherwise.
+  Restored sessions join the current ones as past roots. Own group sending keys
+  skip their counter a million ahead, so no nonce is used twice.
+- **What it does not protect against:** someone with both the database and
+  `KEY_BACKUP_SECRET` can try all million PINs offline. Losing or changing
+  `KEY_BACKUP_SECRET` makes every backup impossible to open.
+
 ### What this construction does not give you
 
 Stated plainly, because the previous version of this page claimed all three:

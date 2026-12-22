@@ -391,8 +391,40 @@ export function listenForForegroundMessages(): () => void {
  */
 async function presentInApp(payload: MessagePushData): Promise<void> {
   if (AppState.currentState !== 'active') {
+    // Already shown as a banner from the live connection: no system
+    // notification on top as the app goes to the background.
+    if (bannerShown(payload)) return;
     await presentMessageNotification(payload);
     return;
+  }
+  await presentMessageInApp(payload);
+}
+
+/**
+ * Messages already announced in the app this session.
+ *
+ * A message now reaches an open app twice: over the live connection, which
+ * does not depend on Apple or Google, and as a push. Whichever comes first
+ * shows the banner; the other is a no-op.
+ */
+const announced = new Set<string>();
+
+function bannerKey(p: MessagePushData): string | null {
+  return p.chat_id && p.message_id ? `${p.chat_id}:${p.message_id}` : null;
+}
+
+function bannerShown(p: MessagePushData): boolean {
+  const key = bannerKey(p);
+  return !!key && announced.has(key);
+}
+
+/** The app's banner (or the mini chat) for a message, at most once each. */
+export async function presentMessageInApp(payload: MessagePushData): Promise<void> {
+  const key = bannerKey(payload);
+  if (key) {
+    if (announced.has(key)) return;
+    announced.add(key);
+    if (announced.size > 500) announced.delete(announced.values().next().value as string);
   }
   if (payload.chat_id && noteMiniChatMessage(payload.chat_id)) return;
   const notice = await buildMessageNotice(payload);

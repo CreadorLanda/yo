@@ -263,6 +263,7 @@ import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
+import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
 import { t } from '@/i18n';
@@ -388,7 +389,12 @@ const FORWARD_MANY = 5;
 const readGate = createReadGate(
   () => AppState.currentState === 'active',
   (chatId, messageId) => {
-    markRead(chatId, messageId).catch(() => {});
+    // Once the server has it, the list's badge goes too. Opening the chat
+    // clears it at once, but the list fetched on the way in can land after
+    // that with the count from before the read, and put it back.
+    markRead(chatId, messageId)
+      .then(() => markChatRead(chatId))
+      .catch(() => {});
     postReceipts(chatId, [messageId], 'read').catch(() => {});
   },
 );
@@ -408,37 +414,47 @@ async function decryptOrdered(
   mentionsIn: (text: string) => string[],
 ): Promise<{ dto: MessageDTO; body: string; msg: Message }[]> {
   const decrypted: { dto: MessageDTO; body: string; msg: Message }[] = [];
-        for (const m of ordered) {
-          // Already opened once: the page is only here for what changed around
-          // it (receipts, reactions), so the body comes from disk and only new
-          // or edited messages pay for a decrypt.
-          const known = reusableBody(m, cachedById.get(m.id));
-          if (known != null) {
-            const plainDTO = { ...m, content: known };
-            const mapped = mapApiMessage(plainDTO, meId);
-            const mentions = mentionsIn(textOfBody(known));
-            decrypted.push({
-              dto: plainDTO,
-              body: known,
-              msg: mentions.length > 0 ? { ...mapped, mentions } : mapped,
-            });
-            continue;
-          }
-          const base = mapApiMessage(m, meId);
-          if (base.text === '🔒 …' || needsDecrypt(m.content)) {
-            const plain = await decryptMessageContent(m, meId, peerId);
-            // Re-map from the decrypted body rather than patching `text`.
-            // The cache replays mapApiMessage over exactly this plaintext,
-            // so mapping it any other way here would make a reloaded
-            // thread render differently from a freshly fetched one — and
-            // an encrypted media envelope would surface as raw JSON.
-            const plainDTO = { ...m, content: plain };
-            const mapped = mapApiMessage(plainDTO, meId);
-            decrypted.push({ dto: plainDTO, body: plain, msg: { ...mapped, mentions: mentionsIn(textOfBody(plain)) } });
-          } else {
-            decrypted.push({ dto: m, body: m.content, msg: base });
-          }
-        }
+  const openOne = async (m: MessageDTO): Promise<{ dto: MessageDTO; body: string; msg: Message }> => {
+    // Already opened once: the page is only here for what changed around
+    // it (receipts, reactions), so the body comes from disk and only new
+    // or edited messages pay for a decrypt.
+    const known = reusableBody(m, cachedById.get(m.id));
+    if (known != null) {
+      const plainDTO = { ...m, content: known };
+      const mapped = mapApiMessage(plainDTO, meId);
+      const mentions = mentionsIn(textOfBody(known));
+      return { dto: plainDTO, body: known, msg: mentions.length > 0 ? { ...mapped, mentions } : mapped };
+    }
+    const base = mapApiMessage(m, meId);
+    if (base.text === '🔒 …' || needsDecrypt(m.content)) {
+      const plain = await decryptMessageContent(m, meId, peerId);
+      // Re-map from the decrypted body rather than patching `text`.
+      // The cache replays mapApiMessage over exactly this plaintext,
+      // so mapping it any other way here would make a reloaded
+      // thread render differently from a freshly fetched one — and
+      // an encrypted media envelope would surface as raw JSON.
+      const plainDTO = { ...m, content: plain };
+      const mapped = mapApiMessage(plainDTO, meId);
+      return { dto: plainDTO, body: plain, msg: { ...mapped, mentions: mentionsIn(textOfBody(plain)) } };
+    }
+    return { dto: m, body: m.content, msg: base };
+  };
+  for (const m of ordered) {
+    try {
+      decrypted.push(await openOne(m));
+    } catch (err) {
+      // One message that cannot be read must not cost the whole thread. It
+      // used to: the load failed, was swallowed as "offline", and the chat
+      // opened empty but for what arrived afterwards over the socket.
+      console.warn('[chat] could not open message', m.id, err);
+      const sealed = { ...m, content: '[encrypted]' };
+      try {
+        decrypted.push({ dto: m, body: sealed.content, msg: mapApiMessage(sealed, meId) });
+      } catch {
+        // Not even its outline maps: leave it out rather than lose the rest.
+      }
+    }
+  }
 
   return decrypted;
 }
@@ -1091,8 +1107,10 @@ useEffect(() => {
           readGate.readOrDefer(id, last);
         }
       })
-      .catch(() => {
-        /* keep mock seed when offline / mock-only chat */
+      .catch((err) => {
+        // Offline keeps what is on screen. Anything else is worth seeing in
+        // the logs: a thread that opens empty is otherwise silent.
+        console.warn('[chat] history load failed', err);
       });
     return () => {
       cancelled = true;
@@ -3618,6 +3636,8 @@ useEffect(() => {
     </View>
   );
 
+  const sealedCount = useMemo(() => messages.filter((m) => m.sealed).length, [messages]);
+
   const threadNotice = (
     <View style={styles.threadHeader}>
       {isGroup && group ? (
@@ -3990,6 +4010,7 @@ useEffect(() => {
               ]}
             />
           ) : null}
+          {searchMode ? null : <SealedMessagesBanner count={sealedCount} />}
           <StateTransition transitionKey={searchMode} style={styles.flex}>
           <FlatList
             ref={listRef}

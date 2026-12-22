@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test';
 import type { MessageDTO } from '@/data/api/messages';
 import {
   isSealedBody,
+  isUnopenedBody,
   mergeThread,
   reusableBody,
   sameThread,
@@ -97,7 +98,22 @@ test('withoutExpired drops a message past its deadline', () => {
 });
 
 test('isSealedBody recognises every unopened form', () => {
-  for (const body of ['[encrypted]', 'soc1.abc', 'soc1g.abc']) expect(isSealedBody(body)).toBe(true);
+  for (const body of [
+    '[encrypted]',
+    'soc1.abc',
+    'soc1g.abc',
+    // The direct decryptor's own placeholders: retried, never kept as the text.
+    '[encrypted message — missing keys]',
+    '[encrypted message — cannot decrypt]',
+  ]) expect(isSealedBody(body)).toBe(true);
   expect(isSealedBody('hello')).toBe(false);
   expect(isSealedBody('')).toBe(false);
+});
+
+test('isUnopenedBody is only a failed decrypt, not an envelope still to open', () => {
+  expect(isUnopenedBody('[encrypted]')).toBe(true);
+  expect(isUnopenedBody('[encrypted message — cannot decrypt]')).toBe(true);
+  expect(isUnopenedBody('soc1.abc')).toBe(false);
+  expect(isUnopenedBody('soc1g.abc')).toBe(false);
+  expect(isUnopenedBody('hello')).toBe(false);
 });

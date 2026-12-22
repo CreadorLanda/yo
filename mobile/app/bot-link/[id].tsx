@@ -79,7 +79,7 @@ export default function BotLinkScreen() {
             <Avatar uri={bot.avatar_url} id={bot.id} username={bot.username} size={96} />
             <View style={styles.nameRow}>
               <Text style={[styles.title, { color: colors.text }]}>{bot.display_name}</Text>
-              <VerificationBadge kind={badgeKind(bot)} size={20} animated />
+              <VerificationBadge kind={badgeKind(bot)} name={bot.display_name} size={20} animated />
             </View>
             <Text style={{ color: colors.primary }}>@{bot.username} · {t('bot_link.label')}</Text>
             {bot.description ? (

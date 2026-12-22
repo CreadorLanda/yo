@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AppState,
   FlatList,
   Modal,
   Pressable,
@@ -47,7 +48,12 @@ import {
   removeChat,
   setChatSettings,
   useChats,
+  getCachedChat,
 } from '@/data/chat-store';
+import { presentMessageInApp } from '@/data/push';
+import { bannerPayloadFromEvent } from '@/data/realtime-banner';
+import { getNotifPrefs } from '@/data/api/notifications';
+import { hasNotifPrefs, messageNoticesOn, noteNotifPrefs } from '@/data/notif-prefs';
 import { bootstrapChatPrefs, getChatPrefs, useLockedChatIds } from '@/data/chat-prefs';
 import { bootstrapMentions, reconcileMentions, recordMention, useMentionChatIds } from '@/data/mention-store';
 import { mentionsMe } from '@/data/mentions';
@@ -174,6 +180,19 @@ export default function ChatsScreen() {
 
   // Realtime: a new message must reorder the list, not wait for a revisit.
   useEffect(() => {
+    // The banner from the live connection follows the account's notification
+    // switches, as the push does. Settings keeps them current after this.
+    const me = getCurrentUser()?.id;
+    if (me && !hasNotifPrefs(me)) {
+      getNotifPrefs()
+        .then((p) => noteNotifPrefs(me, p))
+        .catch(() => {
+          /* offline: announce, as before, until they are known */
+        });
+    }
+  }, []);
+
+  useEffect(() => {
     // Kept alive across drops and the background. A reconnect refetches the
     // list: a message that arrived while the socket was down must still
     // reorder it and raise its badge (#544).
@@ -196,7 +215,21 @@ export default function ChatsScreen() {
         if (handleSecurityNoticeEvent(evt?.type, evt?.payload)) return;
         // Arrived on this phone, whichever screen is up: the sender's ticks
         // should not wait for this chat to be opened.
-        if (evt?.type === 'message.new') ackIncomingEvent(evt, getCurrentUser()?.id);
+        if (evt?.type === 'message.new') {
+          const me = getCurrentUser()?.id;
+          ackIncomingEvent(evt, me);
+          // The in-app banner, straight from the live connection: it no
+          // longer waits for a push that may not come.
+          const chatId = (evt as { chat_id?: string }).chat_id
+            ?? (evt?.payload as { chat_id?: string } | undefined)?.chat_id;
+          const cached = chatId ? getCachedChat(chatId) : undefined;
+          const banner = bannerPayloadFromEvent(evt, me, {
+            appState: AppState.currentState,
+            mutedUntil: cached?.muted_until,
+            noticesOn: messageNoticesOn(me, cached?.type === 'group'),
+          });
+          if (banner) void presentMessageInApp(banner);
+        }
         // A member cannot open what we wrote in a group: seal our key to them
         // now, whichever screen is up (#584).
         if (evt?.type === 'group.key_requested') {

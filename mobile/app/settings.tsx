@@ -40,7 +40,7 @@ import {
   useAppLockPrefs,
 } from '@/data/app-lock';
 import { LOCK_TIMEOUTS_MS, type LockTimeoutMs } from '@/data/app-lock-policy';
-import { clearSession, getSessionPhone, setUser } from '@/data/auth-store';
+import { clearSession, getCurrentUser, getSessionPhone, setUser } from '@/data/auth-store';
 import { hasLockCode, isValidCode, setLockCode } from '@/data/chat-lock';
 import { resetAllStores } from '@/data/reset';
 
@@ -50,6 +50,7 @@ import {
   getNotifPrefs,
   patchNotifPrefs,
 } from '@/data/api/notifications';
+import { noteNotifPrefs } from '@/data/notif-prefs';
 import { registerPushWithServer } from '@/data/push';
 import { useProfile } from '@/data/profile-store';
 import { noteStoryReshareDefault, setStoryReshareDefault, useStoryReshareDefault } from '@/data/story-reshare';
@@ -435,6 +436,7 @@ export default function SettingsScreen() {
       });
     getNotifPrefs()
       .then((p) => {
+        noteNotifPrefs(getCurrentUser()?.id, p);
         if (cancelled) return;
         setNotifMessages(p.messages);
         setNotifGroups(p.groups);
@@ -493,6 +495,7 @@ export default function SettingsScreen() {
         });
       }
       patchNotifPrefs(patch)
+        .then((saved) => noteNotifPrefs(getCurrentUser()?.id, saved))
         .catch(() => {
           notifPrefsRef.current = previous;
           setNotifMessages(previous.messages);
@@ -924,6 +927,14 @@ export default function SettingsScreen() {
               )
             }
             onPress={() => router.push('/account-pin')}
+          />
+          <Row
+            icon="key-outline"
+            label={t('key_backup.row')}
+            below={
+              <Text style={[styles.rowHint, { color: colors.textSecondary }]}>{t('key_backup.row_hint')}</Text>
+            }
+            onPress={() => router.push('/key-backup')}
           />
           <Row
             icon="phone-portrait-outline"
