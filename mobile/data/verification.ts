@@ -27,7 +27,7 @@ export function badgeKind(
  */
 const BADGE_ARTICLE: Record<string, string> = {
   pt: 'https://www.zwosocial.com/pt/artigos/verificados/',
-  en: 'https://www.zwosocial.com/en/articles/verified/',
+  en: 'https://www.zwosocial.com/articles/verified/',
 };
 
 export function badgeArticleUrl(locale: string): string {

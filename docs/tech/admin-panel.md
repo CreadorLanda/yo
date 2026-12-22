@@ -26,7 +26,7 @@ The panel's origin must be in `CORS_ALLOWED_ORIGINS`.
 
 `users.verification`, `channels.verification` and `bots.verification` are one of `none`, `verified` (a confirmed person), `brand` (company, shop, media), `institution` (government, school, hospital, NGO) or `official` (ZwoSocial itself). The `verified` flag that channels and bots already had stays, and the module keeps it equal to `verification <> 'none'`, so today's app keeps showing its tick.
 
-The app reads the kind from the API: `verification` on a user (`/users/me`, `/users/by-username`, `/users/search`), a channel and a bot, and `peer_verification` on a direct chat (absent when the peer has none; a bot's comes from its bots row). It draws each kind as its own badge. A tap opens a sheet that explains what it means, with "Learn more" to the site's article (`badgeArticleUrl` in `mobile/data/verification.ts`: `/pt/artigos/verificados/` and `/en/articles/verified/`). The badge also shows in a contact's details. An app talking to a server from before this falls back to `verified` and shows the plain blue badge.
+The app reads the kind from the API: `verification` on a user (`/users/me`, `/users/by-username`, `/users/search`), a channel and a bot, and `peer_verification` on a direct chat (absent when the peer has none; a bot's comes from its bots row). It draws each kind as its own badge. A tap opens a sheet that explains what it means, with "Learn more" to the site's article (`badgeArticleUrl` in `mobile/data/verification.ts`: `/pt/artigos/verificados/` and `/articles/verified/`). The badge also shows in a contact's details. An app talking to a server from before this falls back to `verified` and shows the plain blue badge.
 
 ## Routes
 

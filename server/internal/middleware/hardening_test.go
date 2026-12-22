@@ -99,6 +99,32 @@ func TestJSONBodyLimit(t *testing.T) {
 	}
 }
 
+func TestJSONBodyLimitLeavesOwnLimitRoutesAlone(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(JSONBodyLimit(64, "/own/:id"))
+	bind := func(c *gin.Context) {
+		var v map[string]any
+		if err := c.ShouldBindJSON(&v); err != nil {
+			c.Status(http.StatusBadRequest)
+			return
+		}
+		c.Status(200)
+	}
+	r.PUT("/own/:id", bind)
+	r.PUT("/other", bind)
+	big := `{"a":"` + strings.Repeat("x", 200) + `"}`
+	for path, want := range map[string]int{"/own/1": 200, "/other": http.StatusRequestEntityTooLarge} {
+		req := httptest.NewRequest(http.MethodPut, path, strings.NewReader(big))
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != want {
+			t.Errorf("%s = %d, want %d", path, w.Code, want)
+		}
+	}
+}
+
 func TestOnPathsOnlyRunsOnItsRoutes(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
