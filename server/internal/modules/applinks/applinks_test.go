@@ -88,3 +88,14 @@ func TestLandingPageRefusesMalformedCodes(t *testing.T) {
 		t.Fatalf("/u here = %d, want 404", w.Code)
 	}
 }
+
+func TestAnonymousInviteLinksOpenTheAppToo(t *testing.T) {
+	w := serve(t, Config{IOSAppID: "TEAM.app.yo.messenger"}, "/.well-known/apple-app-site-association")
+	if !strings.Contains(w.Body.String(), `"/a/*"`) {
+		t.Fatalf("aasa lacks /a/*: %s", w.Body.String())
+	}
+	w = serve(t, Config{}, "/a/Ab3x9K_Ab3x9K_Ab3x")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `href="zwosocial://a/Ab3x9K_Ab3x9K_Ab3x"`) {
+		t.Fatalf("anon landing = %d %s", w.Code, w.Body.String())
+	}
+}

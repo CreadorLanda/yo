@@ -30,11 +30,18 @@ const ID_SHAPE = /^[A-Za-z0-9_-]{2,64}$/;
 
 /**
  * The hosts our links live on. The public link host comes from the build
- * (EXPO_PUBLIC_LINK_HOST), falling back to the API's host.
+ * (EXPO_PUBLIC_LINK_HOST, zwosocial.com in release builds) and comes first,
+ * so it is the one shared links use. Its www. form and the API's host are
+ * still read, so a link someone typed with www, or one shared before the
+ * domain moved, keeps opening.
  */
 export function officialHosts(env: { linkHost?: string; apiUrl?: string } = defaultEnv()): string[] {
   const hosts = new Set<string>();
-  if (env.linkHost) hosts.add(env.linkHost.toLowerCase());
+  if (env.linkHost) {
+    const host = env.linkHost.trim().toLowerCase();
+    hosts.add(host);
+    if (host && !host.startsWith('www.')) hosts.add(`www.${host}`);
+  }
   if (env.apiUrl) {
     try {
       hosts.add(new URL(env.apiUrl).host.toLowerCase());

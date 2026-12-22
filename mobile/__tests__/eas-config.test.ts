@@ -29,6 +29,8 @@ test('os perfis de lancamento apontam para producao', () => {
   for (const name of ['preview', 'production']) {
     expect(eas.build[name].env.EXPO_PUBLIC_API_URL).toBe('https://77-216-195-14.sslip.io');
     expect(eas.build[name].env.EXPO_PUBLIC_WS_URL).toBe('wss://77-216-195-14.sslip.io');
+    // Shared links (profiles, group invites, channels) are on our own domain.
+    expect(eas.build[name].env.EXPO_PUBLIC_LINK_HOST).toBe('zwosocial.com');
   }
 });
 
