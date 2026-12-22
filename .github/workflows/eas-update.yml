@@ -76,6 +76,13 @@ jobs:
             || { echo "::error::eas.json has no build profile with channel $CHANNEL"; exit 1; }
           jq -r --arg p "$CHANNEL" '.build[$p].env | to_entries[] | "\(.key)=\(.value)"' eas.json \
             | tee -a "$GITHUB_ENV"
+          # Shared links use our domain (#688). The host belongs in the profile's
+          # env, but eas.json is one of the files the native fingerprint hashes:
+          # adding it there moves the runtime away from the installed builds (#705).
+          # So it waits for the next store build (#703), and until then comes from here.
+          if ! jq -e --arg p "$CHANNEL" '.build[$p].env.EXPO_PUBLIC_LINK_HOST' eas.json >/dev/null; then
+            echo "EXPO_PUBLIC_LINK_HOST=zwosocial.com" | tee -a "$GITHUB_ENV"
+          fi
 
       - name: Runtime version
         env:
