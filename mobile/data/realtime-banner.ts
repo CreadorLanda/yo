@@ -10,14 +10,24 @@ import type { MessagePushData } from '@/data/notification-builder';
  * it no longer depends on Apple or Google at all.
  *
  * Null when it is not a banner's business: the app is not in front (the push
- * handles that), it is our own message, or it is a system line.
+ * handles that), the account turned these notifications off, it is our own
+ * message, or it is a system line.
  */
 export function bannerPayloadFromEvent(
   evt: { chat_id?: string; payload?: unknown } | undefined,
   meId: string | null | undefined,
-  opts: { appState: string; mutedUntil?: string | null; now?: number },
+  opts: {
+    appState: string;
+    mutedUntil?: string | null;
+    now?: number;
+    /**
+     * The account's switch for this kind of chat (messages or groups). Off,
+     * the server sends no push, so the banner stays away too.
+     */
+    noticesOn?: boolean;
+  },
 ): MessagePushData | null {
-  if (opts.appState !== 'active') return null;
+  if (opts.appState !== 'active' || opts.noticesOn === false) return null;
   const p = evt?.payload as
     | {
         id?: number;

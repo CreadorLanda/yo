@@ -37,3 +37,9 @@ test('a muted chat passes encrypted text on as muted, and drops the rest', () =>
 test('plain text is never passed on raw', () => {
   expect(bannerPayloadFromEvent(evt({ sender_id: 'bob', content: 'hello' }), 'me', open)?.content).toBe('');
 });
+
+test('no banner when the account turned these notifications off', () => {
+  const msg = evt({ sender_id: 'bob', content: 'soc1.a' });
+  expect(bannerPayloadFromEvent(msg, 'me', { ...open, noticesOn: false })).toBeNull();
+  expect(bannerPayloadFromEvent(msg, 'me', { ...open, noticesOn: true })).not.toBeNull();
+});
