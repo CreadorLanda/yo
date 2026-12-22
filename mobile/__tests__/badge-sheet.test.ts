@@ -16,7 +16,8 @@ test('the badge sheet opens with the kind and name, and closes', () => {
 test('the article is in the reader language, Portuguese otherwise', () => {
   expect(badgeArticleUrl('pt')).toContain('/pt/artigos/');
   expect(badgeArticleUrl('pt-AO')).toContain('/pt/artigos/');
-  expect(badgeArticleUrl('en-US')).toContain('/en/');
+  // English articles live at the site root (/articles/...), not under /en/.
+  expect(badgeArticleUrl('en-US')).toBe('https://www.zwosocial.com/articles/verified/');
   expect(badgeArticleUrl('fr')).toContain('/pt/artigos/');
   expect(badgeArticleUrl('en').startsWith('https://www.zwosocial.com/')).toBe(true);
 });
