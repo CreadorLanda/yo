@@ -3,6 +3,7 @@ package notifications
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -25,6 +26,24 @@ func (r *Repository) UpsertDevice(
 	token string,
 	locale string,
 ) (Device, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return Device{}, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// A push token belongs to one app install, and the newest sign-in on it
+	// owns it. The same phone signing in again gets a new device id, and
+	// another account can sign in on it; the unique index on token refused
+	// both with a 500, and the token stayed on the old row, so the phone kept
+	// getting the old session's pushes and never the new one's.
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM push_devices
+		WHERE token = $1 AND NOT (user_id = $2 AND device_id = $3)
+	`, token, userID, deviceID); err != nil {
+		return Device{}, fmt.Errorf("free token: %w", err)
+	}
+
 	const q = `
 		INSERT INTO push_devices (user_id, device_id, platform, token, locale)
 		VALUES ($1, $2, $3, $4, $5)
@@ -37,11 +56,16 @@ func (r *Repository) UpsertDevice(
 	`
 	var d Device
 	var plat string
-	err := r.db.QueryRow(ctx, q, userID, deviceID, string(platform), token, locale).Scan(
+	if err := tx.QueryRow(ctx, q, userID, deviceID, string(platform), token, locale).Scan(
 		&d.ID, &d.UserID, &d.DeviceID, &plat, &d.Token, &d.CreatedAt, &d.UpdatedAt,
-	)
+	); err != nil {
+		return Device{}, fmt.Errorf("upsert device: %w", err)
+	}
 	d.Platform = Platform(plat)
-	return d, err
+	if err := tx.Commit(ctx); err != nil {
+		return Device{}, fmt.Errorf("commit: %w", err)
+	}
+	return d, nil
 }
 
 func (r *Repository) DeleteDevice(ctx context.Context, userID, deviceID uuid.UUID) error {
