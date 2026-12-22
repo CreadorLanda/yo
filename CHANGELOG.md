@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Notificações que deixavam de chegar depois de voltar a iniciar sessão: o servidor recusava (erro 500) o registo do telemóvel quando o mesmo aparelho entrava com uma sessão nova ou com outra conta, e o token de push ficava preso à sessão antiga. Em produção, 68 de 108 registos nos últimos 5 dias falharam assim. Agora o token passa para a sessão mais recente
 - Banner de mensagem dentro da app: com as notificações de Mensagens ou de Grupos desligadas nas Definições, o banner que agora vem da ligação em tempo real continuava a aparecer para cada mensagem. Passa a seguir os mesmos interruptores que o push
 - Cópia das chaves com PIN: o servidor recusava cópias acima de cerca de 750 KB (o limite geral de 1 MiB para pedidos JSON valia também aqui), por isso quem tem muitos grupos nunca conseguia guardar nem atualizar a cópia. A rota da cópia passa a ter só o seu limite de 4 MiB
 - Uma conversa já não abre vazia quando uma única mensagem falha ao desencriptar: essa mensagem aparece como "🔒 Não foi possível abrir esta mensagem neste telemóvel" e as outras abrem normalmente. As mensagens que falharam uma vez voltam a ser tentadas em vez de ficarem presas para sempre, e um aviso no topo da conversa explica quantas não abriram e porquê.
