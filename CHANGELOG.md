@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Cópia das chaves com PIN: o servidor recusava cópias acima de cerca de 750 KB (o limite geral de 1 MiB para pedidos JSON valia também aqui), por isso quem tem muitos grupos nunca conseguia guardar nem atualizar a cópia. A rota da cópia passa a ter só o seu limite de 4 MiB
 - Uma conversa já não abre vazia quando uma única mensagem falha ao desencriptar: essa mensagem aparece como "🔒 Não foi possível abrir esta mensagem neste telemóvel" e as outras abrem normalmente. As mensagens que falharam uma vez voltam a ser tentadas em vez de ficarem presas para sempre, e um aviso no topo da conversa explica quantas não abriram e porquê.
 - Mensagens que nunca ficavam lidas: quem tinha as confirmações de leitura desligadas ou o modo fantasma ligado lia a conversa e ela continuava com mensagens por ler, porque o servidor só avançava o marcador de leitura quando a confirmação era enviada. Agora avança sempre; o que se esconde é só a confirmação. Na app, a lista de conversas já não volta a mostrar o contador depois de abrir a conversa
 - Banner de mensagem dentro da app no iPhone: dependia do push chegar, por isso, quando o push não chegava, também não aparecia nada com a app aberta. Agora vem também da ligação em tempo real, que não depende da Apple nem da Google, e cada mensagem aparece uma só vez
