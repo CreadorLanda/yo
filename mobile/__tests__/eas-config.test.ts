@@ -29,8 +29,17 @@ test('os perfis de lancamento apontam para producao', () => {
   for (const name of ['preview', 'production']) {
     expect(eas.build[name].env.EXPO_PUBLIC_API_URL).toBe('https://77-216-195-14.sslip.io');
     expect(eas.build[name].env.EXPO_PUBLIC_WS_URL).toBe('wss://77-216-195-14.sslip.io');
-    // Shared links (profiles, group invites, channels) are on our own domain.
-    expect(eas.build[name].env.EXPO_PUBLIC_LINK_HOST).toBe('zwosocial.com');
+  }
+});
+
+test('shared links use zwosocial.com, from the profile or, until the next store build, the update workflow', async () => {
+  // eas.json is hashed into the native fingerprint (#705), so the host can only
+  // move into the profiles together with a new store build (#703).
+  const workflow = await Bun.file('../.github/workflows/eas-update.yml').text();
+  for (const name of ['preview', 'production']) {
+    const host = eas.build[name].env.EXPO_PUBLIC_LINK_HOST;
+    if (host !== undefined) expect(host).toBe('zwosocial.com');
+    else expect(workflow).toContain('EXPO_PUBLIC_LINK_HOST=zwosocial.com');
   }
 });
 
