@@ -60,3 +60,13 @@ test('the first invite link is found in a message, punctuation aside', () => {
   expect(findOfficialLink('https://evil.example/i/Ab3_x9', 'invite', hosts)).toBeNull();
   expect(findOfficialLink('no links here', 'invite', hosts)).toBeNull();
 });
+
+test('links on zwosocial.com, its www form and the old API host all open, and new ones use zwosocial.com', () => {
+  const live = officialHosts({ linkHost: 'zwosocial.com', apiUrl: 'https://77-216-195-14.sslip.io' });
+  expect(live[0]).toBe('zwosocial.com');
+  expect(parseOfficialLink('https://zwosocial.com/i/Ab3x9K', live)).toEqual({ type: 'invite', id: 'Ab3x9K' });
+  expect(parseOfficialLink('https://www.zwosocial.com/u/ana', live)).toEqual({ type: 'profile', id: 'ana' });
+  expect(parseOfficialLink('https://77-216-195-14.sslip.io/i/Ab3x9K', live)).toEqual({ type: 'invite', id: 'Ab3x9K' });
+  expect(officialLinkUrl({ type: 'invite', id: 'Ab3x9K' }, live[0])).toBe('https://zwosocial.com/i/Ab3x9K');
+  expect(parseOfficialLink('https://zwosocial.com.evil.test/i/Ab3x9K', live)).toBeNull();
+});
