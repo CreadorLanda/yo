@@ -109,7 +109,11 @@ func New(cfg config.Config) (*Server, error) {
 		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
 	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.SecureHeaders(),
-		middleware.CORS(cfg.HTTP.CORSOrigins), middleware.JSONBodyLimit(maxJSONBody))
+		middleware.CORS(cfg.HTTP.CORSOrigins),
+		// The sealed key backup is bigger than any chat body and caps itself
+		// (keybackup.MaxBlobBytes); under 1 MiB a backup with many groups
+		// could never be stored.
+		middleware.JSONBodyLimit(maxJSONBody, "/api/keybackup/blob"))
 	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
 		// Every per-IP limit would see the reverse proxy as the only client.
 		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")

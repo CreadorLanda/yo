@@ -35,10 +35,18 @@ func SecureHeaders() gin.HandlerFunc {
 // cap cannot depend on the header: a client sending JSON as text/plain, or
 // with no type at all, would otherwise skip it. Uploads (multipart,
 // octet-stream) keep their own, larger limit.
-func JSONBodyLimit(max int64) gin.HandlerFunc {
+//
+// ownLimit names routes (as c.FullPath() spells them) whose handler sets a
+// larger cap of its own with http.MaxBytesReader. A reader wrapped here first
+// would win, since the smaller of two nested limits is the one that holds.
+func JSONBodyLimit(max int64, ownLimit ...string) gin.HandlerFunc {
+	skip := make(map[string]bool, len(ownLimit))
+	for _, p := range ownLimit {
+		skip[p] = true
+	}
 	return func(c *gin.Context) {
 		ct := strings.ToLower(c.GetHeader("Content-Type"))
-		if strings.HasPrefix(ct, "multipart/") || strings.HasPrefix(ct, "application/octet-stream") {
+		if strings.HasPrefix(ct, "multipart/") || strings.HasPrefix(ct, "application/octet-stream") || skip[c.FullPath()] {
 			c.Next()
 			return
 		}
