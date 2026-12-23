@@ -20,6 +20,7 @@ bun run android | ios | web | lint
 cd server && make docker-up && make migrate-up && make dev
 make test | fmt | vet | tidy | build
 go test ./internal/platform/tokens -run TestSignParseRoundTrip   # single test
+cd mobile && bun scripts/test.mjs          # app tests
 ```
 
 Copy `server/.env.example` to `.env` first.
@@ -30,7 +31,7 @@ TypeScript is `strict` with the `@/*` path alias, linted by `eslint-config-expo`
 
 ## Testing Guidelines
 
-Go tests are `*_test.go` beside the code, mostly `service_test.go` per module. The three integration tests in `internal/modules/messages` self-skip unless `TEST_POSTGRES_URL` is exported — run `make docker-up-local` and set it, or a green `make test` is hiding them. Mobile has no test runner configured.
+Go tests are `*_test.go` beside the code, mostly `service_test.go` per module. The three integration tests in `internal/modules/messages` self-skip unless `TEST_POSTGRES_URL` is exported — run `make docker-up-local` and set it, or a green `make test` is hiding them. Mobile tests are in `mobile/__tests__`; run them with `bun scripts/test.mjs` (add a name to choose files), not `bun test`: each file needs its own process.
 
 ## Commit & Pull Request Guidelines
 
