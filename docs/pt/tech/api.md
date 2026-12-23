@@ -256,6 +256,15 @@ Uma só regra para todos os sítios onde se devolve uma foto (`internal/platform
 
 `PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`404 device_not_found` antes de o aparelho estar registado, `400 invalid_token` para algo que não é um token). Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`.
 
+## Chamadas recusadas, perdidas e terminadas
+
+Pelo websocket, todos com `{type, chat_id}`:
+
+- `call.declined` vai para quem liga quando todos os que chamou disseram que não (`POST /chats/:id/call/decline`), para o telemóvel parar logo de chamar. Não é enviado enquanto alguém ainda está a ser chamado, nem quando já há duas pessoas a falar.
+- `call.ended` vai para os telemóveis ainda a tocar quando a chamada acaba, e para quem a recusou ou saiu antes, cuja conversa ainda oferece entrar. Um Android com a app fechada recebe-o num push silencioso só com dados, com a chave de colapso do toque, para substituir um toque que ainda não tenha sido entregue.
+
+Quando uma chamada acaba sem ninguém ter atendido, quem ainda estava a ser chamado recebe um push: o nome de quem ligou, "Chamada perdida" ou "Videochamada perdida" na sua língua, categoria `calls`, dados `type: "call.missed"` e `chat_id`. Tocar nele abre a conversa.
+
 ## Cópia das chaves com PIN
 
 Tudo em `/api`, com sessão iniciada. Valores binários em base64url. Ver

@@ -1836,6 +1836,8 @@ export default {
     ongoing_title: 'Call in progress',
     ongoing_body: 'Tap to return to the call',
     unmute: 'Unmute',
+    declined_title: 'Call declined',
+    declined_body: 'They did not take the call.',
     no_answer_title: 'No answer',
     no_answer_body: 'They did not pick up.',
     drop_e2ee_title: 'Adding someone removes the extra encryption',

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -400,4 +401,38 @@ func (s *Sweeper) sweep(ctx context.Context) {
 		return
 	}
 	_, _ = s.repo.SweepStale(ctx, s.maxAge)
+}
+
+// Invited lists everyone a call was for, whatever they did about it.
+func (r *HistoryRepo) Invited(ctx context.Context, callID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `SELECT user_id FROM call_participants WHERE call_id = $1`, callID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
+// Present lists who is in the call right now.
+func (r *HistoryRepo) Present(ctx context.Context, callID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT user_id FROM call_participants
+		WHERE call_id = $1 AND joined_at IS NOT NULL AND left_at IS NULL
+	`, callID)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
+}
+
+// Unanswered reports whether nobody but the caller was ever in the call, with
+// who called and how.
+func (r *HistoryRepo) Unanswered(ctx context.Context, callID uuid.UUID) (caller uuid.UUID, mode string, unanswered bool, err error) {
+	err = r.db.QueryRow(ctx, `
+		SELECT c.caller_id, c.mode, NOT EXISTS (
+			SELECT 1 FROM call_participants p
+			WHERE p.call_id = c.id AND p.user_id <> c.caller_id AND p.joined_at IS NOT NULL
+		)
+		FROM calls c WHERE c.id = $1
+	`, callID).Scan(&caller, &mode, &unanswered)
+	return caller, mode, unanswered, err
 }

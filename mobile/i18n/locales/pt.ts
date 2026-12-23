@@ -1836,6 +1836,8 @@ export default {
     ongoing_title: 'Chamada a decorrer',
     ongoing_body: 'Toca para voltar à chamada',
     unmute: 'Ativar som',
+    declined_title: 'Chamada recusada',
+    declined_body: 'A outra pessoa não atendeu agora.',
     no_answer_title: 'Sem resposta',
     no_answer_body: 'Não atenderam.',
     drop_e2ee_title: 'Adicionar alguém remove a encriptação extra',
