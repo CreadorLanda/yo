@@ -673,6 +673,29 @@ func (s *Service) DeleteMessage(ctx context.Context, chatID, userID uuid.UUID, m
 	return *msg, nil
 }
 
+// HideMessages is "delete for me": the messages go from the caller's copy of
+// the chat, on every device they use, and nobody else's. Any member may hide
+// any message, their own or not.
+func (s *Service) HideMessages(ctx context.Context, chatID, userID uuid.UUID, ids []int64) error {
+	if err := s.requireParticipant(ctx, chatID, userID); err != nil {
+		return err
+	}
+	hidden, err := s.repo.HideMessages(ctx, chatID, userID, ids)
+	if err != nil {
+		return err
+	}
+	if len(hidden) == 0 {
+		return ErrMessageNotFound
+	}
+	if s.hub != nil {
+		// Only to the person who did it: who hides what is nobody else's business.
+		s.hub.PublishJSON([]uuid.UUID{userID}, "message.hidden", chatID.String(), map[string]any{
+			"message_ids": hidden,
+		})
+	}
+	return nil
+}
+
 // SetReceipts marks messages delivered/read for the caller and notifies peers.
 func (s *Service) SetReceipts(ctx context.Context, chatID, userID uuid.UUID, req ReceiptRequest) error {
 	if err := s.requireParticipant(ctx, chatID, userID); err != nil {
