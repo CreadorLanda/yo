@@ -39,8 +39,9 @@ final class NotificationService: UNNotificationServiceExtension {
 }
 
 enum Shared {
-  static let service = "yo.push"
-  static let group = "group.app.yo.messenger"
+  /// expo-secure-store adds the suffix to the service it is given.
+  static let service = "yo.push:no-auth"
+  static let group = "YVNU4SKRUT.app.yo.messenger.push"
 
   /// One item of the copy the app keeps; nil when absent or unreadable.
   static func read(_ key: String) -> String? {

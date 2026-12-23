@@ -14,8 +14,9 @@
       "appleTeamId": "YVNU4SKRUT",
       "bitcode": false,
       "entitlements": {
-        "com.apple.security.application-groups": [
-          "group.app.yo.messenger"
+        "keychain-access-groups": [
+          "$(AppIdentifierPrefix)app.yo.messenger",
+          "$(AppIdentifierPrefix)app.yo.messenger.push"
         ]
       },
       "infoPlist": {
