@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,6 +39,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/media"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/play"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
@@ -64,6 +66,7 @@ type Server struct {
 	callSweeper  *calls.Sweeper
 	liveSweeper  *lives.Sweeper
 	roomSweeper  *rooms.Sweeper
+	playSweeper  *play.Sweeper
 	mediaSweeper *media.Sweeper
 	msgSweeper   *messages.Sweeper
 	anonSweeper  *anon.Sweeper
@@ -393,8 +396,7 @@ func New(cfg config.Config) (*Server, error) {
 			slog.Warn("lives without a host not checked", "err", err)
 		}
 	})
-	livesCtl := lives.NewController(livesSvc)
-	lives.Register(authed, livesCtl)
+	lives.Register(authed, lives.NewController(livesSvc))
 
 	// Hangout rooms (#261): a room in a chat that stays open while anyone is
 	// in it, which people drop into without ringing anyone. Same SFU, same
@@ -420,11 +422,26 @@ func New(cfg config.Config) (*Server, error) {
 	// A phone that dies in a room reports nothing; this takes it out.
 	roomSweeper := rooms.NewSweeper(roomsSvc, 15*time.Second, 45*time.Second, 12*time.Hour)
 
+	// Game tables (#260, #501): UNO, chess, draughts and connect four in a
+	// video room, with friends or with whoever else wants to play. The server
+	// holds the game and judges every move.
+	lkConfig := lkplatform.Config{
+		URL:       cfg.LiveKit.URL,
+		APIKey:    cfg.LiveKit.APIKey,
+		APISecret: cfg.LiveKit.APISecret,
+	}
+	playSvc := play.NewService(play.NewRepository(pg), hub, userNames{usersRepo}).
+		WithPush(notifSvc).
+		WithMedia(lkplatform.NewSigner(lkConfig), playSFU(lkplatform.NewRoom(lkConfig))).
+		WithPlaces(playPlaces{calls: callsHistory, lives: livesSvc})
+	play.Register(authed, play.NewController(playSvc))
+
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
 		pushWorker: pushWorker, mediaSweeper: mediaSweeper, callSweeper: callSweeper,
 		liveSweeper:  liveSweeper,
 		roomSweeper:  roomSweeper,
+		playSweeper:  play.NewSweeper(playSvc, time.Second, 45*time.Second),
 		msgSweeper:   messages.NewSweeper(msgSvc, 5*time.Minute),
 		anonSweeper:  anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:   bots.NewSweeper(botsSvc, time.Hour),
@@ -764,6 +781,61 @@ func roomSFU(r *lkplatform.Room) rooms.RoomControl {
 	return r
 }
 
+// playPlaces is where a game can happen besides a table of its own: in a
+// running call, for whoever is in it, and on the stage of a live.
+type playPlaces struct {
+	calls *calls.HistoryRepo
+	lives *lives.Service
+}
+
+func (p playPlaces) Call(ctx context.Context, chat, user uuid.UUID) (play.Place, error) {
+	id, running, err := p.calls.Running(ctx, chat)
+	if err != nil {
+		return play.Place{}, err
+	}
+	if !running {
+		return play.Place{}, play.ErrNoTable
+	}
+	present, err := p.calls.Present(ctx, id)
+	if err != nil {
+		return play.Place{}, err
+	}
+	if !slices.Contains(present, user) {
+		return play.Place{}, play.ErrNoTable
+	}
+	return play.Place{ID: id, ChatID: &chat, Sit: true, Run: true}, nil
+}
+
+func (p playPlaces) Live(ctx context.Context, live, user uuid.UUID) (play.Place, error) {
+	part, err := p.lives.PartOf(ctx, live, user)
+	if errors.Is(err, lives.ErrNoLive) || errors.Is(err, lives.ErrBanned) || errors.Is(err, lives.ErrNotAllowed) {
+		return play.Place{}, play.ErrNoTable
+	}
+	if err != nil {
+		return play.Place{}, err
+	}
+	return play.Place{ID: live, Sit: part.Stage, Run: part.Host}, nil
+}
+
+func (p playPlaces) Present(ctx context.Context, kind play.Origin, id uuid.UUID) ([]uuid.UUID, error) {
+	if kind == play.OriginCall {
+		return p.calls.Present(ctx, id)
+	}
+	ids, err := p.lives.Present(ctx, id)
+	if errors.Is(err, lives.ErrNoLive) {
+		return nil, nil
+	}
+	return ids, err
+}
+
+// playSFU keeps a nil *Room a nil interface, as roomSFU does.
+func playSFU(r *lkplatform.Room) play.SFU {
+	if r == nil {
+		return nil
+	}
+	return r
+}
+
 // roomAnnouncer tells a chat's members over the websocket. No push: opening a
 // room rings nobody (#263 adds an opt-in alert).
 type roomAnnouncer struct{ hub *realtime.Hub }
@@ -967,6 +1039,9 @@ func (s *Server) ListenAndServe() {
 	if s.callSweeper != nil {
 		s.callSweeper.Start()
 	}
+	if s.playSweeper != nil {
+		s.playSweeper.Start()
+	}
 	if s.roomSweeper != nil {
 		s.roomSweeper.Start()
 	}
@@ -1013,6 +1088,9 @@ func (s *Server) Close() {
 	// thing Close exists to do, done backwards.
 	if s.callSweeper != nil {
 		s.callSweeper.Stop()
+	}
+	if s.playSweeper != nil {
+		s.playSweeper.Stop()
 	}
 	if s.roomSweeper != nil {
 		s.roomSweeper.Stop()

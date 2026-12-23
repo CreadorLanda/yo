@@ -2,6 +2,7 @@ package calls
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -175,6 +176,27 @@ func (r *HistoryRepo) MayJoin(ctx context.Context, callID, user uuid.UUID) (bool
 		`SELECT count(*) FROM call_participants WHERE call_id = $1 AND user_id = $2`,
 		callID, user).Scan(&n)
 	return n > 0, err
+}
+
+// Present lists who is in a call now: joined, and not gone. Empty once it ends.
+func (r *HistoryRepo) Present(ctx context.Context, callID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT p.user_id FROM call_participants p JOIN calls c ON c.id = p.call_id
+		WHERE p.call_id = $1 AND c.ended_at IS NULL AND p.joined_at IS NOT NULL AND p.left_at IS NULL
+	`, callID)
+	if err != nil {
+		return nil, fmt.Errorf("people in call: %w", err)
+	}
+	defer rows.Close()
+	out := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("people in call: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // ChatOf returns the conversation a call belongs to.
@@ -406,18 +428,6 @@ func (s *Sweeper) sweep(ctx context.Context) {
 // Invited lists everyone a call was for, whatever they did about it.
 func (r *HistoryRepo) Invited(ctx context.Context, callID uuid.UUID) ([]uuid.UUID, error) {
 	rows, err := r.db.Query(ctx, `SELECT user_id FROM call_participants WHERE call_id = $1`, callID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[uuid.UUID])
-}
-
-// Present lists who is in the call right now.
-func (r *HistoryRepo) Present(ctx context.Context, callID uuid.UUID) ([]uuid.UUID, error) {
-	rows, err := r.db.Query(ctx, `
-		SELECT user_id FROM call_participants
-		WHERE call_id = $1 AND joined_at IS NOT NULL AND left_at IS NULL
-	`, callID)
 	if err != nil {
 		return nil, err
 	}
