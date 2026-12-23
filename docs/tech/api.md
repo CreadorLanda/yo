@@ -942,6 +942,10 @@ In a `voice` live every publishing token and stage permission is limited to the 
 
 Someone going on stage gets the lowest free seat and keeps it until they leave, so the layout does not shuffle; members carry `seat` and `hearts`, and `live.stage` events carry `seat`. A full house is `409 seats_full` and leaves a request as it was. `POST /lives/:id/hearts {"n", "to"?}` with `to` set to a guest on a seat counts the hearts for the live and for that guest, and the room gets `live.seat_hearts {user_id, hearts}`.
 
+#### When the hosts are gone
+
+A live ends when a host ends it, or two minutes after the last host left its room. The phone is not asked: one that crashed or was closed cannot answer. Every 15 seconds the server asks the SFU who is in the room (`RoomService/ListParticipants`), so it works with every version of the app. Coming back within the two minutes keeps the live; an SFU that does not answer is not counted as an absence. Everyone who saw the live start gets `live.ended`, the host included. The sweep after six hours stays for a server without an SFU.
+
 ## Error Handling
 
 ### Error Response

@@ -12,6 +12,9 @@ type fakeRoom struct {
 	publish   map[uuid.UUID]bool
 	audioOnly map[uuid.UUID]bool
 	removed   []uuid.UUID
+	// inRoom is who is connected, per live. A live missing here is one the SFU
+	// gives no answer about.
+	inRoom map[string][]uuid.UUID
 }
 
 func (f *fakeRoom) SetPublish(_ context.Context, _, identity string, publish, audioOnly bool) error {
@@ -27,6 +30,18 @@ func (f *fakeRoom) SetPublish(_ context.Context, _, identity string, publish, au
 func (f *fakeRoom) Remove(_ context.Context, _, identity string) error {
 	f.removed = append(f.removed, uuid.MustParse(identity))
 	return nil
+}
+
+func (f *fakeRoom) Present(_ context.Context, room string) (map[string]bool, error) {
+	people, ok := f.inRoom[room]
+	if !ok {
+		return nil, errors.New("sfu not answering")
+	}
+	out := map[string]bool{}
+	for _, p := range people {
+		out[p.String()] = true
+	}
+	return out, nil
 }
 
 // TestJointLiveBothHost is the feature: a live started in a direct chat has

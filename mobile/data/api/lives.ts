@@ -124,6 +124,8 @@ export type LiveGrant = {
   host: boolean;
   role?: LiveRole;
   moderator?: boolean;
+  /** It was already on air: this phone came back to it, and did not start it. */
+  resumed?: boolean;
 };
 
 /** Start broadcasting. Exactly one of channelId / chatId. */
@@ -220,7 +222,7 @@ export async function startOrJoinLive(input: StartLiveInput): Promise<LiveGrant>
     if (!isAlreadyLive(err)) throw err;
     const running = findRunningLive(await runningLives(), input, getCurrentUser()?.id);
     if (!running) throw err;
-    return joinLive(running.id);
+    return { ...(await joinLive(running.id)), resumed: true };
   }
 }
 

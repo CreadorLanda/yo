@@ -39,6 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Lives e chamadas: atender uma chamada durante uma live desliga o microfone, a câmara e a partilha de ecrã da live. Antes, o público ouvia o que dizias na chamada. No fim, és tu que voltas a ligar o microfone
+- Uma live cujo anfitrião desaparece (app fechada, telemóvel sem bateria) termina ao fim de dois minutos; antes ficava no ar até seis horas, com a sala vazia. Voltar atrás durante a tua live pergunta se a queres terminar, em vez de sair e a deixar no ar
+- Voltar a uma live tua que já estava no ar e sair enquanto carregava terminava-a para toda a gente
 - As chamadas a dois no telemóvel não eram encriptadas ponta-a-ponta, apesar de o ecrã o dizer: a chave nunca chegava a ser usada. Passam a ser, dos dois lados. Se um deles não a puder usar (versão antiga da app, app reinstalada), a chamada continua sem encriptação e os dois ecrãs dizem-no
 - Recusar uma chamada avisa logo quem liga, que antes ficava a chamar até 45 segundos, e a conversa de quem recusou deixa de oferecer entrar numa chamada que já acabou. Uma chamada que ninguém atende deixa uma notificação de chamada perdida, e um Android com a app fechada para de tocar quando quem liga desiste. Se duas pessoas se ligarem ao mesmo tempo, o telemóvel já não toca por cima da própria chamada
 - A app podia ficar com ar de sessão iniciada mas sem carregar mensagens nem canais, e sem enviar nada: bastava perder-se a resposta do servidor ao renovar a sessão. O servidor passa a aceitar que o telemóvel volte a pedir, e quando a sessão acaba mesmo a app di-lo e leva ao início de sessão, sem apagar as mensagens guardadas no telemóvel

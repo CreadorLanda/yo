@@ -13,6 +13,7 @@ type Sweeper struct {
 	repo   *Repo
 	every  time.Duration
 	maxAge time.Duration
+	hosts  func(context.Context)
 	cancel context.CancelFunc
 }
 
@@ -27,6 +28,10 @@ func NewSweeper(repo *Repo, every, maxAge time.Duration) *Sweeper {
 	}
 	return &Sweeper{repo: repo, every: every, maxAge: maxAge}
 }
+
+// OnHosts adds the check for lives whose hosts are gone, run as often as the
+// one for viewers. A function, so the sweeper keeps needing only the database.
+func (s *Sweeper) OnHosts(check func(context.Context)) { s.hosts = check }
 
 func (s *Sweeper) Start() {
 	ctx, cancel := context.WithCancel(context.Background())
@@ -47,6 +52,9 @@ func (s *Sweeper) Start() {
 				s.sweepLive(ctx)
 			case <-viewerTicker.C:
 				s.sweepViewers(ctx)
+				if s.hosts != nil {
+					s.hosts(ctx)
+				}
 			}
 		}
 	}()

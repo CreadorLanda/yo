@@ -155,6 +155,9 @@ type Audience interface {
 type RoomControl interface {
 	SetPublish(ctx context.Context, room, identity string, publish, audioOnly bool) error
 	Remove(ctx context.Context, room, identity string) error
+	// Present is who is connected to the room now, by identity. A room that
+	// does not exist has nobody in it.
+	Present(ctx context.Context, room string) (map[string]bool, error)
 }
 
 // Identity resolves the name shown to the audience.
@@ -182,6 +185,7 @@ type Service struct {
 	users    Identity
 	announce Announcer
 	room     RoomControl
+	hosts    hostWatch
 }
 
 func NewService(signer *livekit.Signer, repo *Repo, audience Audience, users Identity, announce Announcer) *Service {
@@ -418,7 +422,12 @@ func (s *Service) End(ctx context.Context, liveID, userID uuid.UUID) error {
 	if !acc.host && !acc.cohost {
 		return ErrNotAllowed
 	}
-	ended, err := s.repo.End(ctx, liveID)
+	return s.finish(ctx, live, userID)
+}
+
+// finish ends a live and tells everyone but the person who ended it.
+func (s *Service) finish(ctx context.Context, live Live, by uuid.UUID) error {
+	ended, err := s.repo.End(ctx, live.ID)
 	if err != nil {
 		return err
 	}
@@ -430,7 +439,7 @@ func (s *Service) End(ctx context.Context, liveID, userID uuid.UUID) error {
 		// both have something on screen that is now false.
 		who, _ := s.audienceOf(ctx, live)
 		room, _ := s.roomUsers(ctx, live)
-		s.announce.Ended(ctx, without(union(who, room), userID), liveID)
+		s.announce.Ended(ctx, without(union(who, room), by), live.ID)
 	}
 	return nil
 }

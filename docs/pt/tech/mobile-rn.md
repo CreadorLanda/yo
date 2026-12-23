@@ -29,6 +29,8 @@ Cifrar só funciona quando os dois lados têm a mesma chave, e um pode não ter:
 
 Para ver o que é mesmo enviado, pergunta-se ao LiveKit (`RoomService/ListParticipants`): cada faixa diz `encryption: GCM` ou nada.
 
+Uma chamada e uma live usam o mesmo microfone. Enquanto o telemóvel está numa chamada (`useInCall` em `data/incoming-call`), a live deixa de enviar o microfone, a câmara e o ecrã (`data/live-call`), e ficam desligados quando a chamada acaba: é a pessoa que os volta a ligar.
+
 ### Uma chamada que toca com a app fechada (Android)
 
 Uma chamada a tocar não pode esperar pelo JavaScript, que demora segundos a arrancar com a app fechada. Por isso o Android trata dela de forma nativa, em `modules/incoming-call`:

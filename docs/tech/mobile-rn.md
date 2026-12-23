@@ -29,6 +29,8 @@ Encrypting only works when both sides hold the same key, and one may not: its se
 
 To see what is really sent, ask LiveKit (`RoomService/ListParticipants`): each track says `encryption: GCM` or nothing.
 
+A call and a live share one microphone. While this phone is in a call (`useInCall` in `data/incoming-call`), a live stops sending the microphone, the camera and the screen (`data/live-call`), and they stay off when the call ends: the person turns them back on.
+
 ### A call that rings with the app closed (Android)
 
 A ringing call cannot wait for JavaScript, which takes seconds to start with the app closed. So Android handles it natively, in `modules/incoming-call`:
