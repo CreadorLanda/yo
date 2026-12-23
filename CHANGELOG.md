@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Bot oficial do GitHub (#340): `/issue` e `/pr` escrevem uma issue ou um pull request para confirmar, editar ou cancelar antes de criar, e `/gh` lista, mostra, fecha, reabre, comenta e junta. Cada pessoa age com a sua própria conta, os admins escolhem o repositório e quem pode mudar coisas, e uma IA opcional escreve as descrições
+- Apps ligadas (#337), nas Definições: liga a tua conta GitHub, escolhe os bots oficiais que a podem usar e desliga-a quando quiseres
+- Formulários de bots com campos já preenchidos e de várias linhas
 - A live encolhe para uma janela pequena, como as chamadas: a seta, o gesto ou o botão de voltar deixam-na a tocar por cima da app enquanto lês e respondes a mensagens. Arrasta-se para onde quiseres e um toque volta à live
 - Aviso quando alguém entra em direto: num grupo teu, um contacto nas Stories, ou quando te convidam para ver ou apresentar. Chega com a app fechada, respeita as conversas silenciadas e desliga-se em Definições › Notificações › Lives
 - Na live vê-se quem está a ver (as fotos no topo) e quem acabou de entrar. Fora dos grupos, os nomes só aparecem a quem apresenta e modera

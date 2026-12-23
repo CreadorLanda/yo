@@ -354,3 +354,27 @@ Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até
 - A figurinha traz `audio_media_id`, `audio_url` e `audio_duration_ms` quando tem som. Os packs aceitam `audio_media_id` por figurinha, e `POST /stickers/favorites` aceita `audio_media_id` para guardar o som de uma figurinha que te enviaram (é copiado, como a imagem).
 - Para a enviar, liga os dois ficheiros à mensagem (`media_ids: [imagem, som]`) e põe o endereço do som no corpo ao lado do da imagem (`{"url": ..., "caption": "", "audio": ...}`). Só quem está na conversa pode obter qualquer um dos ficheiros, e ambos fecham com a mensagem (apagada ou expirada). Uma app que não conheça `audio` mostra a figurinha como antes.
 - Copiar um ficheiro para a tua biblioteca (`Duplicate`) passa a exigir que já o possas ler; antes qualquer id de media podia ser copiado.
+## Apps ligadas (#337)
+
+Uma pessoa liga uma conta noutro serviço (primeiro o GitHub) e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, nunca um token. Sem `COMPOSIO_API_KEY` e o `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` de um serviço, esse serviço aparece com `available: false`.
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `GET` | `/integrations` | `{toolkits: [{slug, name, available, connection?}]}`. `connection` é `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, só depois de ativa. |
+| `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, o ecrã de consentimento do fornecedor. O callback tem de ser um dos esquemas da app (`zwosocial://`, `exp+yo://`); senão usa-se o configurado. `409 already_connected`. |
+| `POST` | `/integrations/:toolkit/confirm` | Depois do redirecionamento: o servidor pergunta ao fornecedor se a conta está ativa. `409 connection_pending`, `400 connection_failed`. Devolve o serviço. |
+| `DELETE` | `/integrations/:toolkit` | Revoga no fornecedor e esquece a conta e as permissões. `204`. |
+| `PUT` | `/integrations/:toolkit/bots/:bot` | `{allowed}`; `:bot` é um id ou username. Só bots verificados: `403 bot_not_verified`. |
+
+API de bots (`/api/bot/v1`), só para bots verificados:
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `GET` | `/integrations/:toolkit/users/:userId` | `{connected, granted, account?}`; `account` só com permissão. |
+| `POST` | `/integrations/:toolkit/execute` | `{user_id, action, arguments}` → `{data}`. A ação tem de estar na lista permitida do serviço (`403 action_not_allowed`) e a pessoa tem de ter dado permissão ao bot (`403 not_granted`). Uma recusa é `422 action_failed`, com a resposta do serviço em `detail`: lá, nada mudou. Um `5xx` quer dizer que não houve resposta, por isso a mudança pode ter acontecido e não deve ser repetida às cegas. Uma conta que já não existe no fornecedor é esquecida: `404 not_connected`. |
+
+No GitHub, a lista permitida (`toolkits.go`) inclui ler repositórios, ramos, etiquetas, issues, pull requests e comparações, e criar ou atualizar issues, comentar, abrir e juntar pull requests. Não tem nenhuma ação que apague, escreva código, ou mexa em definições, segredos ou acessos.
+
+Um bot leva as pessoas a ligar uma conta com `https://<domínio dos links>/b/<username do bot>?connect=<serviço>`: dentro da app abre as Apps ligadas, onde se pode ligar a conta e deixar esse bot usá-la. Abrir o link, só por si, não autoriza nada.
+
+Apagar a conta revoga primeiro todas as contas ligadas.

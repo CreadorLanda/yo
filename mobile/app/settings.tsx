@@ -1094,6 +1094,16 @@ export default function SettingsScreen() {
           />
         </Group>
 
+        <Group title={t('connections.section')}>
+          <Row
+            icon="link-outline"
+            label={t('connections.title')}
+            value={t('connections.settings_hint')}
+            onPress={() => router.push('/connections')}
+            last
+          />
+        </Group>
+
         <Group title={t('settings.section_developer')}>
           <Row
             icon="hardware-chip-outline"
