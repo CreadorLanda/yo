@@ -103,7 +103,7 @@ enum MessageText {
       guard parts.count == 2, let header = json(parts[0]),
         let sender = header["s"] as? String, let epoch = header["e"] as? Int, let n = header["n"] as? Int,
         let item = Shared.read("pk.g.\(chatId).\(sender).\(epoch)"),
-        let key = field(item, "k"), let root = base64url(key), let body = base64url(parts[1])
+        let key = field(item, "k"), let root = base64url(Substring(key)), let body = base64url(parts[1])
       else { return nil }
       return open(body, root: root, n: UInt32(n))
     }
