@@ -36,6 +36,8 @@ import {
 import { ApiError } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
+import { isInCall, useInCall } from '@/data/incoming-call';
+import { silencedByCall } from '@/data/live-call';
 import { addOwnComment, closeRoom, openRoom, patchRoom, useLiveRoom } from '@/data/live-room';
 import { refreshRunningLives, useLiveViewers } from '@/data/live-store';
 import { availableMedia } from '@/data/media-devices';
@@ -194,7 +196,7 @@ export default function LiveScreen() {
         // off, the same as on the phone.
         if (grant.host) {
           const devices = await availableMedia();
-          if (devices.microphone) {
+          if (devices.microphone && !isInCall()) {
             await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
             setMicOn(true);
           }
@@ -256,12 +258,12 @@ export default function LiveScreen() {
   useEffect(() => {
     const room = roomRef.current;
     if (!room || isHost) return;
-    if (onStage) {
+    if (onStage && !isInCall()) {
       void room.localParticipant
         .setMicrophoneEnabled(true)
         .then(() => setMicOn(true))
         .catch(() => appAlert(t('live.mic_failed'), t('call.camera_permission')));
-    } else {
+    } else if (!onStage) {
       void room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
       void room.localParticipant.setCameraEnabled(false).catch(() => {});
       setMicOn(false);
@@ -344,8 +346,25 @@ export default function LiveScreen() {
     void respondLive(liveId, accept).catch(() => patchRoom({ myStage: undefined }));
   };
 
+  // A call and a live share the microphone: see `data/live-call`.
+  const inCall = useInCall();
+  useEffect(() => {
+    const room = roomRef.current;
+    const off = silencedByCall(inCall, { microphone: micOn, camera: camOn, screen: false });
+    if (!room || !off.length) return;
+    void room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+    void room.localParticipant.setCameraEnabled(false).catch(() => {});
+    setMicOn(false);
+    setCamOn(false);
+  }, [inCall, micOn, camOn]);
+  const blockedByCall = () => {
+    if (inCall) appAlert(t('live.in_call_title'), t('live.in_call_body'));
+    return inCall;
+  };
+
   const toggleMic = async () => {
     const next = !micOn;
+    if (next && blockedByCall()) return;
     try {
       await roomRef.current?.localParticipant.setMicrophoneEnabled(next);
       setMicOn(next);
@@ -356,6 +375,7 @@ export default function LiveScreen() {
 
   const toggleCamera = async () => {
     const next = !camOn;
+    if (next && blockedByCall()) return;
     try {
       await roomRef.current?.localParticipant.setCameraEnabled(next);
       setCamOn(next);

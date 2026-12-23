@@ -127,14 +127,31 @@ export function getIncomingCall(): IncomingCall | null {
 }
 
 let inCallIn: string | null = null;
+const inCallListeners = new Set<() => void>();
 
 /**
  * The chat this phone is in a call in. Two people who call each other at the
  * same moment land in one call, and the ring of the second must not cover it.
  */
 export function setInCall(chatId: string | null): void {
+  const changed = !!inCallIn !== !!chatId;
   inCallIn = chatId;
   if (chatId && current?.chatId === chatId) dismissIncoming();
+  if (changed) inCallListeners.forEach((l) => l());
+}
+
+export function isInCall(): boolean {
+  return inCallIn !== null;
+}
+
+export function onInCallChange(listener: () => void): () => void {
+  inCallListeners.add(listener);
+  return () => void inCallListeners.delete(listener);
+}
+
+/** Whether this phone is in a call, for what cannot go on at the same time. */
+export function useInCall(): boolean {
+  return useSyncExternalStore(onInCallChange, isInCall, () => false);
 }
 
 /** Everyone this phone was calling in a chat said no. */

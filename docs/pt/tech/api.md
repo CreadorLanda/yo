@@ -230,6 +230,10 @@ Numa live `voice`, cada token de quem publica e cada permissão de palco só dei
 
 Quem sobe ao palco fica com o lugar livre mais baixo até sair, para a disposição não mudar; os membros trazem `seat` e `hearts`, e os eventos `live.stage` trazem `seat`. Sem lugares é `409 seats_full` e o pedido fica como estava. `POST /lives/:id/hearts {"n", "to"?}` com `to` igual a um convidado sentado conta os corações para a live e para esse convidado, e a sala recebe `live.seat_hearts {user_id, hearts}`.
 
+### Quando os anfitriões desaparecem
+
+Uma live termina quando um anfitrião a termina, ou dois minutos depois de o último sair da sala. O telemóvel não é consultado: um que foi abaixo ou foi fechado não pode responder. A cada 15 segundos o servidor pergunta ao SFU quem está na sala (`RoomService/ListParticipants`), por isso funciona com todas as versões da app. Voltar dentro dos dois minutos mantém a live; um SFU que não responde não conta como ausência. Quem viu a live começar recebe `live.ended`, anfitrião incluído. O varrimento ao fim de seis horas fica para um servidor sem SFU.
+
 ## Entrega de push nos iPhones (#477, #478, #479)
 
 Todos os tokens de iPhone passam pelo serviço de push do Expo. O que o servidor faz:

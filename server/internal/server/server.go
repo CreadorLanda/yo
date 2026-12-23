@@ -371,7 +371,7 @@ func New(cfg config.Config) (*Server, error) {
 	// A host whose phone dies reports nothing, so a broadcast would stay live
 	// forever and offer an empty room. Same fault calls had, same backstop.
 	liveSweeper := lives.NewSweeper(livesRepo, 10*time.Minute, 6*time.Hour)
-	livesCtl := lives.NewController(lives.NewService(
+	livesSvc := lives.NewService(
 		lkplatform.NewSigner(lkplatform.Config{
 			URL:       cfg.LiveKit.URL,
 			APIKey:    cfg.LiveKit.APIKey,
@@ -385,7 +385,15 @@ func New(cfg config.Config) (*Server, error) {
 		URL:       cfg.LiveKit.URL,
 		APIKey:    cfg.LiveKit.APIKey,
 		APISecret: cfg.LiveKit.APISecret,
-	}))))
+	})))
+	// The age sweep is for what nothing else noticed: a host who is no longer in
+	// the room ends the live in two minutes, not six hours.
+	liveSweeper.OnHosts(func(ctx context.Context) {
+		if err := livesSvc.EndAbandoned(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Warn("lives without a host not checked", "err", err)
+		}
+	})
+	livesCtl := lives.NewController(livesSvc)
 	lives.Register(authed, livesCtl)
 
 	// Hangout rooms (#261): a room in a chat that stays open while anyone is
