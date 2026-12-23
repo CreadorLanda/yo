@@ -33,6 +33,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/channels"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/integrations"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keybackup"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keys"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/lives"
@@ -47,6 +48,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/connectors"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/proxypay"
@@ -329,8 +331,24 @@ func New(cfg config.Config) (*Server, error) {
 	botsCtl := bots.NewController(botsSvc)
 	bots.Register(authed, botsCtl)
 
+	// Connected apps (#337): a person links a third-party account through the
+	// connector provider, and lets verified bots act with it.
+	integrationsSvc := integrations.NewService(
+		integrations.NewRepository(pg),
+		connectors.NewComposio(connectors.ComposioConfig{
+			APIKey:      cfg.Integrations.ComposioAPIKey,
+			BaseURL:     cfg.Integrations.ComposioBaseURL,
+			AuthConfigs: cfg.Integrations.AuthConfigs,
+		}),
+		cfg.Integrations.CallbackURL,
+	)
+	integrationsCtl := integrations.NewController(integrationsSvc)
+	integrations.Register(authed, integrationsCtl)
+	// Nothing stays connected at a provider for an account that is deleted.
+	usersSvc.WithBeforeDelete(integrationsSvc.DisconnectAll)
+
 	mountBotAPI(api, botsSvc, botsCtl, botGateway, botAPIHandlers{
-		keys: keysCtl, media: mediaCtl, messages: msgCtl, groups: groupsCtl,
+		keys: keysCtl, media: mediaCtl, messages: msgCtl, groups: groupsCtl, integrations: integrationsCtl,
 	}, bots.NewRedisLimiter(rdb))
 
 	// Imported sticker packs (bytes live in media_objects).
@@ -1185,6 +1203,8 @@ type botAPIHandlers struct {
 	media    *media.Controller
 	messages *messages.Controller
 	groups   *groups.Controller
+	// Optional: the connected-apps calls a verified bot makes (#337).
+	integrations *integrations.Controller
 }
 
 // mountBotAPI is /api/bot/v1: bot-token auth, rate limits, and per-chat
@@ -1196,6 +1216,9 @@ func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, 
 	g := api.Group("/bot/v1")
 	g.Use(bots.Auth(svc), bots.RateLimit(limiter, svc.Strike))
 	g.GET("/me", ctl.GetMe)
+	if h.integrations != nil {
+		integrations.RegisterBot(g, h.integrations)
+	}
 	// Slash commands (#324): global, or for one chat it is installed in.
 	g.GET("/commands", ctl.GetBotCommands)
 	g.PUT("/commands", ctl.PutCommands)

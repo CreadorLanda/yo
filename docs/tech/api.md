@@ -829,7 +829,7 @@ A bot's card, buttons, menus and forms travel inside its end-to-end encrypted me
   "expires_at": "2026-12-01T00:00:00Z"}}
 ```
 
-Button styles: `primary`, `secondary`, `danger`, `link` (https only, opened under the chat's link rules). Card colours are theme tokens: `primary`, `success`, `warning`, `danger`, `info`. Form fields: `text`, `number`, `date`, `choice`. Limits: 5 rows, 5 buttons a row (a menu or form takes a row alone), 25 options, 5 form fields, 10 card fields, labels 80 characters, ids `[A-Za-z0-9_:.-]{1,64}` and unique. Anything else is dropped; text is plain, never HTML or markdown. Past `expires_at`, or with `disabled: true`, components show disabled — a bot disables them by editing its message.
+Button styles: `primary`, `secondary`, `danger`, `link` (https only, opened under the chat's link rules). Card colours are theme tokens: `primary`, `success`, `warning`, `danger`, `info`. Form fields: `text`, `number`, `date`, `choice`; each may start with a `value`, and a text field with `multiline: true` has room for a paragraph (app versions without them show the field empty, on one line). Limits: 5 rows, 5 buttons a row (a menu or form takes a row alone), 25 options, 5 form fields, 10 card fields, labels 80 characters, ids `[A-Za-z0-9_:.-]{1,64}` and unique. Anything else is dropped; text is plain, never HTML or markdown. Past `expires_at`, or with `disabled: true`, components show disabled — a bot disables them by editing its message.
 
 A click is an `interaction` update (`POST /chats/:id/bots/:botId/updates`, also in a direct chat with the bot) whose envelope carries `{v: 1, kind: "interaction", message_id, component_id, values?}` — `values` is the picked options or user ids, or a form's `{field: value}`. The bot gets it as `interaction.created`.
 
@@ -1013,6 +1013,31 @@ Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`,
 **Events.** `play.table {table}` after every change (a lower `version` than the one on screen is old news), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` and `play.wanted`. Push types are `play.invite`, `play.request`, `play.accepted`, `play.wanted` and `play.wanted_anyone`; the last never names the stranger. Favourites tell a person at most once an hour, and one table tells at most 30.
 
 Errors: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`; `422 illegal_move`; `503 media_disabled`.
+
+### 13. Connected apps (#337)
+
+A person links an account at another service (GitHub first) and may let **verified** bots act with it. Linking goes through the connector provider (Composio, with its own OAuth apps): the server keeps only the provider's id for the account, never a token. Without `COMPOSIO_API_KEY` and a toolkit's `COMPOSIO_AUTH_CONFIG_<TOOLKIT>`, that toolkit is listed with `available: false`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/integrations` | `{toolkits: [{slug, name, available, connection?}]}`. `connection` is `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, only once active. |
+| `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, the provider's consent screen. The callback must be one of the app's schemes (`zwosocial://`, `exp+yo://`), otherwise the configured one is used. `409 already_connected`. |
+| `POST` | `/integrations/:toolkit/confirm` | After the redirect: the server asks the provider whether the account is active. `409 connection_pending`, `400 connection_failed`. Returns the toolkit. |
+| `DELETE` | `/integrations/:toolkit` | Revokes at the provider and forgets the account and its grants. `204`. |
+| `PUT` | `/integrations/:toolkit/bots/:bot` | `{allowed}`; `:bot` is an id or username. Only verified bots: `403 bot_not_verified`. |
+
+Bot API (`/api/bot/v1`), for verified bots only:
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/integrations/:toolkit/users/:userId` | `{connected, granted, account?}`; `account` only when granted. |
+| `POST` | `/integrations/:toolkit/execute` | `{user_id, action, arguments}` → `{data}`. The action must be on the toolkit's allowlist (`403 action_not_allowed`), the person must have granted the bot (`403 not_granted`). A refusal is `422 action_failed` with the service's answer in `detail`: nothing changed there. A `5xx` means no answer came back, so a change may have happened and must not be repeated blindly. An account that is gone at the provider is forgotten: `404 not_connected`. |
+
+For GitHub the allowlist (`toolkits.go`) covers reading repositories, branches, labels, issues, pull requests and comparisons, and creating or updating issues, commenting, opening and merging pull requests. It has no action that deletes, writes code, or touches settings, secrets or access.
+
+A bot sends people to link an account with `https://<link host>/b/<bot username>?connect=<toolkit>`: inside the app it opens Connected apps, which offers to link the account and to let that bot in. Opening the link allows nothing by itself.
+
+Deleting an account revokes every connected account first.
 
 ## Error Handling
 

@@ -8,7 +8,12 @@
 
 export type OfficialLinkType = 'invite' | 'channel' | 'profile' | 'bot' | 'live' | 'post' | 'story';
 
-export type OfficialLink = { type: OfficialLinkType; id: string };
+export type OfficialLink = {
+  type: OfficialLinkType;
+  id: string;
+  /** On a bot link (`/b/<username>?connect=github`): the account the bot asks to use (#340). */
+  connect?: string;
+};
 
 /** Path prefix → link type, shared by the public domain and the app scheme. */
 const PREFIXES: Record<string, OfficialLinkType> = {
@@ -27,6 +32,7 @@ const APP_SCHEME = 'zwosocial:';
 const REFUSED = new Set(['javascript:', 'data:', 'file:', 'intent:', 'content:', 'vbscript:', 'blob:']);
 
 const ID_SHAPE = /^[A-Za-z0-9_-]{2,64}$/;
+const TOOLKIT_SHAPE = /^[a-z0-9_-]{2,32}$/;
 
 /**
  * The hosts our links live on. The public link host comes from the build
@@ -98,7 +104,8 @@ export function parseOfficialLink(raw: string, hosts: string[] = officialHosts()
   const type = PREFIXES[segments[0].toLowerCase()];
   const id = decodeURIComponent(segments[1]);
   if (!type || !ID_SHAPE.test(id)) return null;
-  return { type, id };
+  const connect = type === 'bot' ? url.searchParams.get('connect') : null;
+  return { type, id, ...(connect && TOOLKIT_SHAPE.test(connect) ? { connect } : {}) };
 }
 
 /** The public URL for an official link, for sharing. */
