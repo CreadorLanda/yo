@@ -230,13 +230,21 @@ Numa live `voice`, cada token de quem publica e cada permissão de palco só dei
 
 Quem sobe ao palco fica com o lugar livre mais baixo até sair, para a disposição não mudar; os membros trazem `seat` e `hearts`, e os eventos `live.stage` trazem `seat`. Sem lugares é `409 seats_full` e o pedido fica como estava. `POST /lives/:id/hearts {"n", "to"?}` com `to` igual a um convidado sentado conta os corações para a live e para esse convidado, e a sala recebe `live.seat_hearts {user_id, hearts}`.
 
+### Quando os anfitriões desaparecem
+
+Uma live termina quando um anfitrião a termina, ou dois minutos depois de o último sair da sala. O telemóvel não é consultado: um que foi abaixo ou foi fechado não pode responder. A cada 15 segundos o servidor pergunta ao SFU quem está na sala (`RoomService/ListParticipants`), por isso funciona com todas as versões da app. Voltar dentro dos dois minutos mantém a live; um SFU que não responde não conta como ausência. Quem viu a live começar recebe `live.ended`, anfitrião incluído. O varrimento ao fim de seis horas fica para um servidor sem SFU.
+
 ## Entrega de push nos iPhones (#477, #478, #479)
 
 Todos os tokens de iPhone passam pelo serviço de push do Expo. O que o servidor faz:
 
 - **Ações (#478).** Os pushes de mensagens e grupos levam `categoryId: "yo.message"`, a categoria que a app regista no arranque, e por isso a notificação oferece Responder e Marcar como lida. Levam também `mutableContent`, que deixa uma extensão de serviço de notificações reescrever a notificação (ainda não existe nenhuma).
-- **Texto (#477).** Uma mensagem cifrada chega ao servidor sem texto. Um iPhone não tem tarefa em segundo plano que o preencha, por isso, nos dispositivos registados como `ios`, o servidor envia a linha genérica `New message` em vez de nada; o Android mantém o alerta vazio porque é a app que escreve o verdadeiro. Um chat silenciado, com push silencioso, não recebe a linha. O texto decifrado vem de uma extensão de serviço de notificações (`mobile/targets/notification-service/`, em Swift): abre o texto cifrado com uma cópia das chaves que a app guarda num grupo do keychain partilhado com ela (`mobile/data/push-keys.ts`), legível depois do primeiro desbloqueio e que nunca sai do aparelho, porque a extensão corre com o telemóvel bloqueado. Os chats bloqueados têm uma marca em vez do texto, os silenciados ficam como estão e o que não conseguir abrir fica com a linha genérica. Terminar a sessão apaga a cópia. A extensão precisa de `ios.appleTeamId` no `app.json` e do grupo `group.app.yo.messenger` nos ids da app e da extensão. Se um build falhar na assinatura da extensão, compile com `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): sem extensão e sem grupo de app, e os iPhones mostram a linha genérica.
+- **Texto (#477).** Uma mensagem cifrada chega ao servidor sem texto. Um iPhone não tem tarefa em segundo plano que o preencha, por isso, nos dispositivos registados como `ios`, o servidor envia a linha genérica `New message` em vez de nada; o Android mantém o alerta vazio porque é a app que escreve o verdadeiro. Um chat silenciado, com push silencioso, não recebe a linha. O texto decifrado vem de uma extensão de serviço de notificações (`mobile/targets/notification-service/`, em Swift): abre o texto cifrado com uma cópia das chaves que a app guarda num grupo do keychain partilhado com ela (`mobile/data/push-keys.ts`), legível depois do primeiro desbloqueio e que nunca sai do aparelho, porque a extensão corre com o telemóvel bloqueado. Os chats bloqueados têm uma marca em vez do texto, os silenciados ficam como estão e o que não conseguir abrir fica com a linha genérica. Terminar a sessão apaga a cópia. As duas partilham um grupo de keychain, `app.yo.messenger.push` (`keychain-access-groups` no `app.json` e na configuração da extensão), e não um app group: um grupo de keychain não precisa de nada no portal da Apple, enquanto um app group só o titular de uma conta Apple individual o pode criar. Em execução o nome começa pelo id da equipa, por isso `PUSH_ACCESS_GROUP` e o código Swift mudam com `ios.appleTeamId`. O grupo da própria app fica em primeiro na lista dela, porque os itens novos do keychain vão para o primeiro. Se um build falhar na assinatura da extensão, compile com `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): sem extensão e sem grupo partilhado, e os iPhones mostram a linha genérica.
 - **Tickets e recibos (#479).** Um ticket só diz que o Expo aceitou o push. O servidor guarda cada ticket aceite e, 15 minutos ou mais depois, pede os recibos a `getReceipts` em lotes de 300 (de 5 em 5 minutos, em memória, por isso um reinício esquece o que estava pendente). Os erros ficam no `journalctl -u yo-api` com o código. Só `DeviceNotRegistered` remove um token. `InvalidCredentials` quer dizer que as credenciais APNs/FCM na EAS estão erradas, não que o telemóvel desapareceu, por isso regista-se como erro e o token fica.
+
+## Renovar a sessão
+
+`POST /auth/refresh` `{refresh_token}` devolve um par novo, e cada refresh token serve uma vez. Se a resposta se perder pelo caminho, o telemóvel fica com o antigo e volta a enviá-lo: enquanto nada tiver sido feito com a sessão pela qual foi trocado, o servidor dá tokens novos. Se essa sessão foi usada, há outra pessoa com uma cópia, e a sessão inteira é revogada. `401 invalid_refresh` quer dizer que a sessão acabou de vez, e é a única resposta que a app entende assim: termina a sessão, di-lo à pessoa e mantém as mensagens guardadas no telemóvel.
 
 ## Sessões revogadas e o socket em tempo real (#590)
 
@@ -251,6 +259,15 @@ Uma só regra para todos os sítios onde se devolve uma foto (`internal/platform
 ## Chamadas no iPhone com a app fechada (#402)
 
 `PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`404 device_not_found` antes de o aparelho estar registado, `400 invalid_token` para algo que não é um token). Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`.
+
+## Chamadas recusadas, perdidas e terminadas
+
+Pelo websocket, todos com `{type, chat_id}`:
+
+- `call.declined` vai para quem liga quando todos os que chamou disseram que não (`POST /chats/:id/call/decline`), para o telemóvel parar logo de chamar. Não é enviado enquanto alguém ainda está a ser chamado, nem quando já há duas pessoas a falar.
+- `call.ended` vai para os telemóveis ainda a tocar quando a chamada acaba, e para quem a recusou ou saiu antes, cuja conversa ainda oferece entrar. Um Android com a app fechada recebe-o num push silencioso só com dados, com a chave de colapso do toque, para substituir um toque que ainda não tenha sido entregue.
+
+Quando uma chamada acaba sem ninguém ter atendido, quem ainda estava a ser chamado recebe um push: o nome de quem ligou, "Chamada perdida" ou "Videochamada perdida" na sua língua, categoria `calls`, dados `type: "call.missed"` e `chat_id`. Tocar nele abre a conversa.
 
 ## Cópia das chaves com PIN
 

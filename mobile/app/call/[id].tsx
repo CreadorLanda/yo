@@ -344,7 +344,9 @@ function CallStage({
   const mainTile = one ? (swapped && localVideoOn ? localTile : remoteTiles[0]) : undefined;
   const pipTile = one && localVideoOn ? (swapped ? remoteTiles[0] : localTile) : undefined;
   const grid = video && remoteTiles.length > 1;
-  const headerH = callSecurity === 'encrypted' ? 96 : 150;
+  // Known once the room exists: before that, no key only means not asked yet.
+  const warnUnencrypted = !!room && callSecurity !== 'encrypted';
+  const headerH = warnUnencrypted ? 150 : 96;
   const reserve = { top: headerH, bottom: showChrome ? 150 : 24 };
 
   const controls = (
@@ -378,7 +380,7 @@ function CallStage({
   );
 
   const securityNotice =
-    callSecurity !== 'encrypted' ? (
+    warnUnencrypted ? (
       <View style={styles.e2eeWarning} accessibilityRole="alert" accessibilityLiveRegion="polite">
         <Ionicons name="warning-outline" size={16} color={Palette.semantic.warning} />
         <View style={styles.e2eeWarningCopy}>

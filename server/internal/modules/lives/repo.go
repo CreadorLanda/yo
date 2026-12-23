@@ -482,6 +482,37 @@ func (r *Repo) SweepStale(ctx context.Context, olderThan time.Duration) (int64, 
 	return int64(len(ended)), nil
 }
 
+// OpenLives is every live on air with its hosts, co-hosts included.
+func (r *Repo) OpenLives(ctx context.Context) ([]OpenLive, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT l.id, l.host_id, m.user_id
+		FROM lives l
+		LEFT JOIN live_members m ON m.live_id = l.id AND m.cohost
+		WHERE l.ended_at IS NULL
+		ORDER BY l.id
+	`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []OpenLive
+	for rows.Next() {
+		var id, host uuid.UUID
+		var cohost *uuid.UUID
+		if err := rows.Scan(&id, &host, &cohost); err != nil {
+			return nil, err
+		}
+		if len(out) == 0 || out[len(out)-1].ID != id {
+			out = append(out, OpenLive{ID: id, Hosts: []uuid.UUID{host}})
+		}
+		if cohost != nil {
+			last := &out[len(out)-1]
+			last.Hosts = append(last.Hosts, *cohost)
+		}
+	}
+	return out, rows.Err()
+}
+
 // SweepStaleViewers closes audience leases that stopped heartbeating. It
 // deliberately runs independently from the live age sweep: a long broadcast
 // may have a dead viewer while the host remains healthy.

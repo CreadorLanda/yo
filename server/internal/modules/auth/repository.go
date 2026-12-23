@@ -335,6 +335,16 @@ func (r *Repository) RotateSession(
 		return uuid.Nil, ErrAlreadyRevoked
 	}
 
+	// A retried refresh can leave a twin (see ReissueSession). This one is in
+	// use, so the twin was lost on the way.
+	if _, err := tx.Exec(ctx, `
+		UPDATE sessions SET revoked_at = NOW()
+		WHERE parent_id = (SELECT parent_id FROM sessions WHERE id = $1)
+		  AND revoked_at IS NULL
+	`, parent.ID); err != nil {
+		return uuid.Nil, err
+	}
+
 	newID := uuid.New()
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO sessions
@@ -348,6 +358,63 @@ func (r *Repository) RotateSession(
 		return uuid.Nil, err
 	}
 	return newID, nil
+}
+
+// ReissueSession gives a second session in exchange for a refresh token that
+// was already exchanged, when the first one was never used: no socket was opened
+// with it and it was not refreshed in turn. Otherwise, or when the family was
+// revoked since, it returns ErrAlreadyRevoked.
+//
+// The first session stays valid for a minute, because two requests of the same
+// device may have crossed and either answer can be the one it kept.
+func (r *Repository) ReissueSession(ctx context.Context, exchanged SessionRow, tokenHash, refreshHash []byte) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx) //nolint:errcheck
+
+	// Retries of the same token wait for each other here.
+	if _, err := tx.Exec(ctx, `SELECT 1 FROM sessions WHERE id = $1 FOR UPDATE`, exchanged.ID); err != nil {
+		return err
+	}
+	var live, used bool
+	if err := tx.QueryRow(ctx, `
+		SELECT COALESCE(bool_or(c.revoked_at IS NULL), FALSE),
+		       COALESCE(bool_or(c.last_used_at > c.created_at
+		           OR EXISTS (SELECT 1 FROM sessions g WHERE g.parent_id = c.id)), FALSE)
+		FROM sessions c
+		WHERE c.parent_id = $1
+	`, exchanged.ID).Scan(&live, &used); err != nil {
+		return err
+	}
+	if !live || used {
+		return ErrAlreadyRevoked
+	}
+	if _, err := tx.Exec(ctx, `
+		UPDATE sessions SET revoked_at = NOW()
+		WHERE parent_id = $1 AND revoked_at IS NULL AND created_at < NOW() - INTERVAL '1 minute'
+	`, exchanged.ID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO sessions
+		    (id, user_id, device_id, token_hash, refresh_hash, expires_at, family_id, parent_id, last_used_at)
+		VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '30 days', $6, $7, NOW())
+	`, uuid.New(), exchanged.UserID, exchanged.DeviceID, tokenHash, refreshHash, exchanged.FamilyID, exchanged.ID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// MarkSessionsUsed records that a device came with the tokens of its session.
+// Only the first time: that is all ReissueSession asks.
+func (r *Repository) MarkSessionsUsed(ctx context.Context, userID, deviceID uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE sessions SET last_used_at = NOW()
+		WHERE user_id = $1 AND device_id = $2 AND revoked_at IS NULL AND last_used_at <= created_at
+	`, userID, deviceID)
+	return err
 }
 
 // RevokeFamily marks every live session in a family revoked. Idempotent —

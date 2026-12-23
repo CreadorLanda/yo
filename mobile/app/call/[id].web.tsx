@@ -16,7 +16,8 @@ import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
 import { callToken, hangupCall } from '@/data/api/calls';
 import { getCallSecurityState } from '@/data/call-security';
-import { RING_TIMEOUT_MS } from '@/data/incoming-call';
+import { watchCallEncryption } from '@/data/call-encryption';
+import { onCallDeclined, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
 import { listChats } from '@/data/api/messages';
 import { callKeyFingerprint, callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
@@ -91,6 +92,7 @@ export default function CallScreen() {
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
+    let stopWatching = () => {};
     // Remote media goes into the page as ordinary <video>/<audio> elements.
     const attach = (track: Track) => {
       if (!remoteEl.current) return;
@@ -155,8 +157,19 @@ export default function CallScreen() {
         const room = new Room({ adaptiveStream: true, dynacast: true, e2ee });
         roomRef.current = room;
         wire(room);
+        // The other side may not have the key: then neither uses it, and both
+        // screens say so (see data/call-encryption).
+        let inUse = key;
+        stopWatching = watchCallEncryption(room, {
+          key: () => inUse,
+          drop: () => {
+            inUse = null;
+            setE2eeKey(null);
+            void room.setE2EEEnabled(false).catch(() => {});
+          },
+        });
         await room.connect(grant.url, grant.token);
-        if (key) await room.setE2EEEnabled(true);
+        if (inUse) await room.setE2EEEnabled(true);
         await finishJoin(room);
       } catch {
         if (!cancelled) setState('failed');
@@ -182,10 +195,27 @@ export default function CallScreen() {
 
     return () => {
       cancelled = true;
+      stopWatching();
       reportLeaving();
       void roomRef.current?.disconnect();
     };
   }, [id, incoming, callMode, hangUp, reportLeaving]);
+
+  useEffect(() => {
+    if (!id) return;
+    setInCall(id);
+    return () => setInCall(null);
+  }, [id]);
+
+  // They said no.
+  useEffect(() => {
+    if (state === 'connected' || state === 'failed') return;
+    return onCallDeclined((declined) => {
+      if (declined !== id) return;
+      appAlert(t('call.declined_title'), t('call.declined_body'));
+      hangUp();
+    });
+  }, [id, state, hangUp]);
 
   // Nobody came: the same moment the other phone stops ringing.
   useEffect(() => {
@@ -357,7 +387,7 @@ export default function CallScreen() {
         </div>
       </div>
 
-      {security !== 'encrypted' ? (
+      {security !== 'encrypted' && state !== 'joining' ? (
         <div className="zwo-warn" role="alert" onClick={(e) => e.stopPropagation()}>
           <Ionicons name="warning-outline" size={16} color="#F59E0B" />
           <div>

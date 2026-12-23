@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import type { Verification } from './auth';
 import { ACCESS_KEY, api, getBaseUrl } from './client';
+import { phoneIsLocked } from '@/data/phone-lock';
 import { startHeartbeat } from '../realtime-heartbeat';
 import { reportAnswer, reportNoAnswer } from '../connection';
 
@@ -162,13 +163,13 @@ export function createSelfChat() {
 }
 
 /** List one page of chats for the current user, newest-active first. */
-export function listChats(params: ListChatsParams = {}) {
+export function listChats(params: ListChatsParams = {}, opts: { whileLocked?: boolean } = {}) {
   const q = new URLSearchParams();
   if (params.limit != null) q.set('limit', String(params.limit));
   if (params.offset != null) q.set('offset', String(params.offset));
   if (params.archived) q.set('archived', 'true');
   const qs = q.toString();
-  return api.get<ChatDTO[]>(`/api/chats${qs ? `?${qs}` : ''}`);
+  return api.get<ChatDTO[]>(`/api/chats${qs ? `?${qs}` : ''}`, opts);
 }
 
 /** Toggle pin / mute / archive for the caller only. Omitted fields are untouched. */
@@ -428,6 +429,8 @@ export async function connectRealtime(
   onEvent: (ev: RealtimeEvent) => void,
   onClose?: () => void,
 ): Promise<WebSocket | null> {
+  // Locked, the app could not open what arrives. The keeper tries again.
+  if (await phoneIsLocked()) throw new Error('phone_locked');
   const token = await SecureStore.getItemAsync(ACCESS_KEY);
   if (!token) return null;
   return openRealtimeWithToken(token, onEvent, onClose);

@@ -161,6 +161,8 @@ Content-Type: application/json
 }
 ```
 
+A refresh token works once. If the answer is lost on the way, the phone still holds the old one and sends it again: as long as nothing was done with the session it had been exchanged for, the server hands out new tokens. If that session was used, somebody else holds a copy, and the whole session is revoked. `401 invalid_refresh` means the session is over for good, and is the only answer the app takes that way: it signs the person out, says so, and keeps the messages stored on the phone.
+
 ---
 
 ### 2. Users
@@ -940,6 +942,10 @@ In a `voice` live every publishing token and stage permission is limited to the 
 
 Someone going on stage gets the lowest free seat and keeps it until they leave, so the layout does not shuffle; members carry `seat` and `hearts`, and `live.stage` events carry `seat`. A full house is `409 seats_full` and leaves a request as it was. `POST /lives/:id/hearts {"n", "to"?}` with `to` set to a guest on a seat counts the hearts for the live and for that guest, and the room gets `live.seat_hearts {user_id, hearts}`.
 
+#### When the hosts are gone
+
+A live ends when a host ends it, or two minutes after the last host left its room. The phone is not asked: one that crashed or was closed cannot answer. Every 15 seconds the server asks the SFU who is in the room (`RoomService/ListParticipants`), so it works with every version of the app. Coming back within the two minutes keeps the live; an SFU that does not answer is not counted as an absence. Everyone who saw the live start gets `live.ended`, the host included. The sweep after six hours stays for a server without an SFU.
+
 ## Error Handling
 
 ### Error Response
@@ -1004,7 +1010,7 @@ X-RateLimit-Reset: 1620000000
 Every iPhone token goes through Expo's push service. What the server does with it:
 
 - **Actions (#478).** Message and group pushes carry `categoryId: "yo.message"`, the category the app registers at start-up, so the notification offers Reply and Mark as read. They also set `mutableContent`, which lets a notification service extension rewrite the notification (none exists yet).
-- **Text (#477).** An encrypted message reaches the server with no text. An iPhone has no background task to fill it in, so for devices registered as `ios` the server sends the generic line `New message` instead of nothing; Android keeps the empty alert because the app writes the real one. A muted chat's silent push gets no line. The decrypted text comes from a Notification Service Extension (`mobile/targets/notification-service/`, Swift): it opens the ciphertext with a copy of the keys the app keeps in a keychain group shared with it (`mobile/data/push-keys.ts`), readable after the first unlock and never leaving the device, because the extension runs with the phone locked. Locked chats have a marker instead of text, muted chats are left alone, and anything it cannot open stays the generic line. Sign-out deletes the copy. The extension needs `ios.appleTeamId` in `app.json` and the `group.app.yo.messenger` app group on the app and the extension ids. If a build fails on the extension's signing, build with `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): no extension and no app group, and iPhones show the generic line.
+- **Text (#477).** An encrypted message reaches the server with no text. An iPhone has no background task to fill it in, so for devices registered as `ios` the server sends the generic line `New message` instead of nothing; Android keeps the empty alert because the app writes the real one. A muted chat's silent push gets no line. The decrypted text comes from a Notification Service Extension (`mobile/targets/notification-service/`, Swift): it opens the ciphertext with a copy of the keys the app keeps in a keychain group shared with it (`mobile/data/push-keys.ts`), readable after the first unlock and never leaving the device, because the extension runs with the phone locked. Locked chats have a marker instead of text, muted chats are left alone, and anything it cannot open stays the generic line. Sign-out deletes the copy. The two share a keychain group, `app.yo.messenger.push` (`keychain-access-groups` in `app.json` and in the extension's config), and not an app group: a keychain group needs nothing on the Apple portal, while only the holder of an individual Apple account can create an app group. At run time its name starts with the team id, so `PUSH_ACCESS_GROUP` and the Swift code change with `ios.appleTeamId`. The app's own group stays first in its list, because new keychain items go to the first one. If a build fails on the extension's signing, build with `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): no extension and no shared group, and iPhones show the generic line.
 - **Tickets and receipts (#479).** A ticket only says Expo took the push. The server records each accepted ticket and, 15 minutes or more later, asks `getReceipts` in batches of 300 (every 5 minutes, in memory, so a restart forgets what was pending). Errors are logged with their code in `journalctl -u yo-api`. Only `DeviceNotRegistered` removes a token. `InvalidCredentials` means the APNs/FCM credentials on EAS are wrong, not that the phone is gone, so it is logged at error level and the token is kept.
 
 ## Revoked sessions and the realtime socket (#590)
@@ -1020,6 +1026,15 @@ One rule for every place a photo is returned (`internal/platform/contacts`): `ev
 ## iPhone calls with the app closed (#402)
 
 `PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`404 device_not_found` before the device is registered, `400 invalid_token` for something that is not a token). For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`.
+
+## Declined, missed and ended calls
+
+Over the websocket, all with `{type, chat_id}`:
+
+- `call.declined` goes to the caller when everyone they rang said no (`POST /chats/:id/call/decline`), so their phone stops calling at once. Not sent while someone is still being rung, nor once two people are talking.
+- `call.ended` goes to the phones still ringing when the call ends, and to whoever declined it or left before, whose conversation still offers to join. An Android phone with the app closed gets it as a silent data push, with the ring's collapse key, so that it replaces a ring that has not been delivered yet.
+
+When a call ends without anyone having answered, the people still being rung get a push: the caller's name, "Missed call" or "Missed video call" in their language, category `calls`, data `type: "call.missed"` and `chat_id`. Tapping it opens the conversation.
 
 ## PIN key backup
 

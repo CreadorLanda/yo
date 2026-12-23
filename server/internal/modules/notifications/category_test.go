@@ -117,3 +117,20 @@ func TestExpoCallPushExpiresWithTheRing(t *testing.T) {
 		t.Fatalf("other pushes keep the default ttl, got %d", got)
 	}
 }
+
+// With the app closed an Android phone went on ringing for 45 seconds after the
+// caller had given up.
+func TestEndOfCallIsSilentAndReplacesTheRing(t *testing.T) {
+	ring := fcmRequest(callJob(), "tok").Message
+	end := fcmRequest(PushJob{
+		Category:   "calls",
+		NativeOnly: true,
+		Data:       map[string]string{"type": "call.ended", "chat_id": callJob().Data["chat_id"]},
+	}, "tok").Message
+	if end.Notification != nil {
+		t.Fatal("the end of a call must not draw a notification")
+	}
+	if end.Android.CollapseKey != ring.Android.CollapseKey || end.Android.TTL != ring.Android.TTL {
+		t.Fatalf("end = %+v, ring = %+v; want the same key, so a queued ring is replaced", end.Android, ring.Android)
+	}
+}

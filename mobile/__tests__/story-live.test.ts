@@ -40,7 +40,8 @@ test('terminar uma live só sai depois da confirmação HTTP', () => {
 test('a recusa de media e a reconexão ficam visíveis sem fingir que a emissão acabou', () => {
   expect(liveScreen).toContain('requestCamera');
   expect(liveScreen).toContain('requestMicrophone');
-  expect(liveScreen).toContain('audio={grant.host && hostMedia.microphone}');
+  // Nor while in a call: see `live-call`.
+  expect(liveScreen).toContain('audio={grant.host && hostMedia.microphone && !inCall}');
   // The camera starts off and is turned on with the button (#236).
   expect(liveScreen).toContain('video={false}');
   expect(liveScreen).toContain("t('live.backgrounded')");

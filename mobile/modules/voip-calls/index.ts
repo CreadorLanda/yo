@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 
 /** What native tells JavaScript about a call, as it arrives. */
 export type VoipEvent = {
-  name: 'answer' | 'decline' | 'token';
+  name: 'answer' | 'decline' | 'hangup' | 'audio_on' | 'audio_off' | 'token';
   chat_id: string;
   mode: string;
   token: string;

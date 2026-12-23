@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { isNetworkError, reportAnswer, reportNoAnswer } from '@/data/connection';
+import { phoneIsLocked } from '@/data/phone-lock';
+import { reportSessionEnded } from '@/data/session-ended';
 
 /**
  * Tiny typed HTTP wrapper around the Socialize API.
@@ -32,6 +34,15 @@ export function getAccessToken(): Promise<string | null> {
 }
 export const REFRESH_KEY = 'auth.refresh';
 
+/**
+ * How the session is stored on an iPhone: readable after the first unlock, not
+ * only while unlocked. A call is answered from the lock screen, and joining it
+ * needs the token (#402). Ignored on Android.
+ */
+export const SESSION_STORAGE: SecureStore.SecureStoreOptions = {
+  keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,
+};
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -53,6 +64,12 @@ type RequestOpts = Omit<RequestInit, 'body'> & {
   body?: BodyInit;
   /** Defaults to true; set false for /auth/* endpoints. */
   auth?: boolean;
+  /**
+   * May go out while the iPhone is locked. Only for what a call needs: the rest
+   * of the app has its storage closed then, and an answer it cannot decrypt or
+   * save is worse than none.
+   */
+  whileLocked?: boolean;
 };
 let inFlightRefresh: Promise<boolean> | null = null;
 
@@ -65,11 +82,19 @@ async function tryRefresh(): Promise<boolean> {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ refresh_token: refresh }),
     });
+    if (res.status === 401) {
+      // Another part of the app may have renewed it while this one asked: what
+      // was refused is then an old token, and the session is fine.
+      const stored = await SecureStore.getItemAsync(REFRESH_KEY);
+      if (stored && stored !== refresh) return true;
+      if (stored) reportSessionEnded();
+      return false;
+    }
     if (!res.ok) return false;
     const body = (await res.json()) as { tokens?: { access_token: string; refresh_token: string } };
     if (!body.tokens) return false;
-    await SecureStore.setItemAsync(ACCESS_KEY, body.tokens.access_token);
-    await SecureStore.setItemAsync(REFRESH_KEY, body.tokens.refresh_token);
+    await SecureStore.setItemAsync(ACCESS_KEY, body.tokens.access_token, SESSION_STORAGE);
+    await SecureStore.setItemAsync(REFRESH_KEY, body.tokens.refresh_token, SESSION_STORAGE);
     return true;
   } catch {
     return false;
@@ -77,10 +102,11 @@ async function tryRefresh(): Promise<boolean> {
 }
 
 async function requestResponse(path: string, opts: RequestOpts = {}): Promise<Response> {
-	const { json, form, auth = true, headers, method = 'GET', ...rest } = opts;
+	const { json, form, auth = true, whileLocked = false, headers, method = 'GET', ...rest } = opts;
   const h: Record<string, string> = { ...(headers as Record<string, string> | undefined) };
 	if (json !== undefined) h['content-type'] = 'application/json';
   if (auth) {
+    if (!whileLocked && (await phoneIsLocked())) throw new Error('phone_locked');
     const access = await SecureStore.getItemAsync(ACCESS_KEY);
     if (access) h.Authorization = `Bearer ${access}`;
   }

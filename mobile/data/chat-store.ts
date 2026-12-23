@@ -18,6 +18,7 @@ import {
 } from './db/chats';
 import { clearCachedChat } from './db/messages';
 import { getCurrentUser } from './auth-store';
+import { keepCallKeys } from './crypto/call-key';
 import { ackDelivered } from './delivery-ack';
 import { forgetThread } from './thread-cache';
 
@@ -124,6 +125,7 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
       loaded = true;
       persist(list, false);
       emit();
+      void keepCallKeys(list);
     } catch {
       // Leave the previous list in place; an empty list would look like
       // "you have no chats" when it is really "the network blipped".

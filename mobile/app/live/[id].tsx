@@ -12,14 +12,15 @@ import {
   useTracks,
   type TrackReferenceOrPlaceholder,
 } from '@livekit/react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { Track } from 'livekit-client';
+import { RemoteParticipant, Track } from 'livekit-client';
 import { useCameraPermission, useMicrophonePermission } from 'react-native-vision-camera';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -71,6 +72,8 @@ import {
 import { ApiError } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
+import { isInCall, onInCallChange, useInCall } from '@/data/incoming-call';
+import { endsWhenAbandoned, silencedByCall } from '@/data/live-call';
 import { addOwnComment, closeRoom, openRoom, patchRoom, useLiveRoom } from '@/data/live-room';
 import { refreshRunningLives, useLiveViewers } from '@/data/live-store';
 import { t } from '@/i18n';
@@ -180,7 +183,8 @@ export default function LiveScreen() {
 
         const details = await liveDetails(g.live.id).catch(() => null);
         if (cancelled) {
-          void (g.host ? endLive(g.live.id) : leaveLive(g.live.id)).catch(() => {});
+          const started = id === 'new' && !g.resumed;
+          void (endsWhenAbandoned({ host: g.host, started }) ? endLive(g.live.id) : leaveLive(g.live.id)).catch(() => {});
           return;
         }
         openRoom(
@@ -231,9 +235,24 @@ export default function LiveScreen() {
   useEffect(() => {
     void AudioSession.startAudioSession();
     return () => {
-      void AudioSession.stopAudioSession();
+      // A call that is still on uses the same session, and stops it itself.
+      if (!isInCall()) void AudioSession.stopAudioSession();
     };
   }, []);
+
+  // A call stops the audio session when it ends, and the live would go silent.
+  const inCall = useInCall();
+  const hadCall = useRef(false);
+  useEffect(() => {
+    if (inCall) {
+      hadCall.current = true;
+      return;
+    }
+    if (!hadCall.current) return;
+    hadCall.current = false;
+    const again = setTimeout(() => void AudioSession.startAudioSession(), 1000);
+    return () => clearTimeout(again);
+  }, [inCall]);
 
   if (failure) {
     return (
@@ -282,7 +301,7 @@ export default function LiveScreen() {
       // advertises a camera that fails to open, and opening it here took the
       // whole screen down. The camera button turns it on and explains a
       // failure. The audience never asks for either.
-      audio={grant.host && hostMedia.microphone}
+      audio={grant.host && hostMedia.microphone && !inCall}
       video={false}
       options={{ adaptiveStream: true, dynacast: true }}
       onConnected={() => setConnectionNotice(null)}
@@ -336,6 +355,29 @@ function Stage({
   const onStage = room.myStage === 'on';
   const publisher = isHost || onStage;
 
+  // ── a call during the live ──
+  const inCall = useInCall();
+  const [mutedByCall, setMutedByCall] = useState(false);
+  useEffect(() => {
+    const off = silencedByCall(inCall, {
+      microphone: isMicrophoneEnabled,
+      camera: isCameraEnabled,
+      screen: isScreenShareEnabled,
+    });
+    if (off.includes('microphone')) {
+      setMutedByCall(true);
+      void localParticipant.setMicrophoneEnabled(false).catch(() => {});
+    }
+    if (off.includes('camera')) void localParticipant.setCameraEnabled(false).catch(() => {});
+    if (off.includes('screen')) void localParticipant.setScreenShareEnabled(false).catch(() => {});
+    if (!inCall && isMicrophoneEnabled) setMutedByCall(false);
+  }, [inCall, isMicrophoneEnabled, isCameraEnabled, isScreenShareEnabled, localParticipant]);
+  /** Nothing of this live is turned on while a call is. */
+  const blockedByCall = () => {
+    if (inCall) appAlert(t('live.in_call_title'), t('live.in_call_body'));
+    return inCall;
+  };
+
   // ── who is on screen ──
   // Everyone allowed to publish gets a tile, camera or not: a guest who is
   // only talking still needs a face on the stage.
@@ -361,6 +403,7 @@ function Stage({
   const hostScreen = screenTracks.find((tr) => hostIds.has(tr.participant.identity));
   const hostCamera = tracks.find((tr) => tr.participant.identity === live.host_id);
   const toggleScreen = () => {
+    if (!isScreenShareEnabled && blockedByCall()) return;
     void localParticipant
       .setScreenShareEnabled(!isScreenShareEnabled)
       .catch(() => appAlert(t('live.screen_failed_title'), t('live.screen_failed_body')));
@@ -392,6 +435,15 @@ function Stage({
   const voiceMode = live.mode === 'voice';
   const participants = useParticipants();
   const speaking = useSpeakingParticipants();
+  // The live's sound would play over the call.
+  const hushed = useRef(false);
+  useEffect(() => {
+    if (!inCall && !hushed.current) return;
+    hushed.current = inCall;
+    participants.forEach((p) => {
+      if (p instanceof RemoteParticipant) p.setVolume(inCall ? 0 : 1);
+    });
+  }, [inCall, participants]);
   const speakingIds = new Set(speaking.map((p) => p.identity));
   const micOn = new Set(participants.filter((p) => p.isMicrophoneEnabled).map((p) => p.identity));
   const voiceHosts = [
@@ -454,7 +506,7 @@ function Stage({
     if (isHost) return;
     if (onStage) {
       void askMicrophone().then((ok) => {
-        if (ok) void localParticipant.setMicrophoneEnabled(true).catch(() => {});
+        if (ok && !isInCall()) void localParticipant.setMicrophoneEnabled(true).catch(() => {});
       });
     } else {
       void localParticipant.setMicrophoneEnabled(false).catch(() => {});
@@ -559,6 +611,25 @@ function Stage({
     router.back();
   }, [room.banned]);
 
+  // Back asks, like the close button. It used to leave without ending: an empty
+  // room that stayed on air. Only while this screen is in front, because a call
+  // answered over the live has a Back of its own.
+  const askToEnd = useRef(finish);
+  useEffect(() => {
+    askToEnd.current = finish;
+  });
+  const mustAsk = isHost && !summary && !room.ended;
+  useFocusEffect(
+    useCallback(() => {
+      if (!mustAsk) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        askToEnd.current();
+        return true;
+      });
+      return () => sub.remove();
+    }, [mustAsk]),
+  );
+
   // A co-host ending it, or the sweeper: hosts see the numbers, viewers a note.
   useEffect(() => {
     if (!room.ended || summary) return;
@@ -629,11 +700,21 @@ function Stage({
   // Whoever speaks in a voice room keeps doing so with the screen off: the
   // same foreground service a call uses. Listeners have no microphone to
   // keep, and that service type needs one; they play while the app is open.
+  //
+  // A call takes that service over and stops it when it ends, so it is started
+  // again then, and left alone if the live closes first.
+  const [callsEnded, setCallsEnded] = useState(0);
+  useEffect(() => onInCallChange(() => void (isInCall() || setCallsEnded((n) => n + 1))), []);
   useEffect(() => {
     if (!voiceMode || !publisher || over) return;
     startCallKeepAlive({ video: false, title: t('live.voice_ongoing_title'), body: live.title || live.host_name });
-    return () => stopCallKeepAlive();
-  }, [voiceMode, publisher, over, live.title, live.host_name]);
+    return () => {
+      if (!isInCall()) stopCallKeepAlive();
+    };
+  }, [voiceMode, publisher, over, live.title, live.host_name, callsEnded]);
+
+  const shownNotice =
+    notice ?? (publisher && mutedByCall && !isMicrophoneEnabled ? t(inCall ? 'live.in_call' : 'live.muted_by_call') : null);
 
   if (summary) return <Summary stats={summary} title={live.title || hosts} />;
 
@@ -654,6 +735,8 @@ function Stage({
   return (
     <View style={styles.screen}>
       <StatusBar style="light" />
+      {/* The swipe from the edge is the iPhone's Back. */}
+      <Stack.Screen options={{ gestureEnabled: !mustAsk }} />
 
       {/* The video, edge to edge. Double tap sends a heart. */}
       <Pressable style={StyleSheet.absoluteFill} onPress={tapStage}>
@@ -729,11 +812,11 @@ function Stage({
               </Text>
             </Pressable>
           ) : null}
-          {notice ? (
+          {shownNotice ? (
             <View style={styles.smallPill}>
               <Ionicons name="warning-outline" size={12} color="#FBBF24" />
               <Text style={styles.smallPillText} numberOfLines={1}>
-                {notice}
+                {shownNotice}
               </Text>
             </View>
           ) : null}
@@ -802,6 +885,7 @@ function Stage({
                     label={isMicrophoneEnabled ? t('call.mute') : t('call.unmute')}
                     off={!isMicrophoneEnabled}
                     onPress={() => {
+                      if (!isMicrophoneEnabled && blockedByCall()) return;
                       void localParticipant
                         .setMicrophoneEnabled(!isMicrophoneEnabled)
                         .catch(() => appAlert(t('live.mic_failed'), t('call.camera_permission')));
@@ -813,6 +897,7 @@ function Stage({
                     label={t('call.camera')}
                     off={!isCameraEnabled}
                     onPress={() => {
+                      if (!isCameraEnabled && blockedByCall()) return;
                       if (!isCameraEnabled && isHost && !hostMedia.camera) {
                         appAlert(t('call.camera_failed_title'), t('live.camera_denied'));
                         return;

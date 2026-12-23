@@ -30,7 +30,11 @@ import {
 } from '@/data/push';
 import { bootstrapAppLock, noteBackgrounded, noteForegrounded } from '@/data/app-lock';
 import * as Linking from 'expo-linking';
-import { bootstrapAuth } from '@/data/auth-store';
+import { endCall } from '@/data/active-call';
+import { bootstrapAuth, dropEndedSession, getCurrentUser } from '@/data/auth-store';
+import { appAlert } from '@/data/dialog-store';
+import { onSessionEnded } from '@/data/session-ended';
+import { useStartedUnlocked } from '@/data/phone-lock';
 import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
@@ -44,6 +48,7 @@ import { registerPushWithServer } from '@/data/push';
 import { bootstrapThemes } from '@/data/theme-store';
 import { setOfficialLinkHandler, warmUpBrowser } from '@/data/browser';
 import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/i18n';
 
 // Our own links tapped inside the app (a profile, a group invite) open their
 // screen instead of a browser (#565).
@@ -63,7 +68,24 @@ export const unstable_settings = {
   anchor: '(tabs)',
 };
 
+/**
+ * A call can start the app on a locked iPhone, where the session, the theme and
+ * the app lock cannot be read. The app waits for the unlock: going ahead would
+ * show a signed-in person the welcome screen and leave their app lock off for
+ * as long as the app ran. The call does not wait. It has no screen of its own,
+ * so it sits beside the app, where the app appearing does not interrupt it.
+ */
 export default function RootLayout() {
+  const unlocked = useStartedUnlocked();
+  return (
+    <>
+      {unlocked ? <App /> : null}
+      <CallHost />
+    </>
+  );
+}
+
+function App() {
   const { colors: palette, isDark } = useTheme();
   // Restore the persisted session before the first navigation. We always
   // render the Stack (so the navigator is mounted and router.replace works),
@@ -115,7 +137,8 @@ export default function RootLayout() {
     Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock()])
       .then(([user]) => {
         if (!mounted) return;
-        if (user) {
+        // Asked again: the session may have ended while the rest was loading.
+        if (user && getCurrentUser()) {
           // Through the helper, not router.replace: a cold start from a deep link
           // or a notification already has that screen in the stack.
           enterApp();
@@ -159,6 +182,20 @@ export default function RootLayout() {
       mounted = false;
     };
   }, []);
+
+  // The server ended the session (signed out from another phone, or expired).
+  // Said out loud and back to sign-in, instead of an app where nothing loads.
+  useEffect(
+    () =>
+      onSessionEnded(() => {
+        endCall();
+        void dropEndedSession().then(() => {
+          leaveToOnboarding();
+          appAlert(t('auth.session_ended_title'), t('auth.session_ended_body'));
+        });
+      }),
+    [],
+  );
 
   // The lock's clock. `inactive` counts as leaving: on iOS it is the state
   // the app passes through on the way out, and treating only `background` as
@@ -328,7 +365,6 @@ export default function RootLayout() {
             <Stack.Screen name="group/settings" options={{ headerShown: false }} />
           </Stack>
           </SafeAreaProvider>
-          <CallHost />
           {/*
             Covers the app until boot resolves, and says so while it does.
             `booted` starts the exit; `splashGone` removes the cover once the

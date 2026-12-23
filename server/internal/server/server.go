@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -370,7 +371,7 @@ func New(cfg config.Config) (*Server, error) {
 	// A host whose phone dies reports nothing, so a broadcast would stay live
 	// forever and offer an empty room. Same fault calls had, same backstop.
 	liveSweeper := lives.NewSweeper(livesRepo, 10*time.Minute, 6*time.Hour)
-	livesCtl := lives.NewController(lives.NewService(
+	livesSvc := lives.NewService(
 		lkplatform.NewSigner(lkplatform.Config{
 			URL:       cfg.LiveKit.URL,
 			APIKey:    cfg.LiveKit.APIKey,
@@ -384,7 +385,15 @@ func New(cfg config.Config) (*Server, error) {
 		URL:       cfg.LiveKit.URL,
 		APIKey:    cfg.LiveKit.APIKey,
 		APISecret: cfg.LiveKit.APISecret,
-	}))))
+	})))
+	// The age sweep is for what nothing else noticed: a host who is no longer in
+	// the room ends the live in two minutes, not six hours.
+	liveSweeper.OnHosts(func(ctx context.Context) {
+		if err := livesSvc.EndAbandoned(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Warn("lives without a host not checked", "err", err)
+		}
+	})
+	livesCtl := lives.NewController(livesSvc)
 	lives.Register(authed, livesCtl)
 
 	// Hangout rooms (#261): a room in a chat that stays open while anyone is
@@ -522,9 +531,7 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 
 // Stopped tells the phones still ringing that the call is over.
 //
-// Only over the websocket, and deliberately: a push saying "the call you were
-// never told about has ended" is worse than silence. A phone that was asleep
-// gets the missed call in the log, which is where it belongs.
+// Silent: it only stops the ringing. What is left to read is Missed.
 func (c callRinger) Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.UUID) {
 	data := map[string]string{
 		"type":    "call.ended",
@@ -534,11 +541,50 @@ func (c callRinger) Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.
 		if c.hub != nil && c.hub.Online(uid) {
 			c.hub.PublishJSON([]uuid.UUID{uid}, "call.ended", chatID.String(), data)
 		}
-		// A phone that is asleep and ringing through CallKit hears about it
-		// only this way; the push is for that and nothing else.
+		// A phone that is asleep hears about it only this way, an iPhone
+		// ringing through CallKit and an Android ringing with the app closed.
 		if c.push != nil {
 			c.push.EndCallVoip(ctx, uid, data)
+			// Online, the app heard it above and stops the ring itself.
+			if c.hub == nil || !c.hub.Online(uid) {
+				c.push.EndCallNative(ctx, uid, data)
+			}
 		}
+	}
+}
+
+// Ended only over the websocket: nothing is ringing on these phones, so there is
+// nothing to stop on one that is asleep, and it reads the log when it opens.
+func (c callRinger) Ended(_ context.Context, chatID uuid.UUID, users []uuid.UUID) {
+	if c.hub == nil {
+		return
+	}
+	c.hub.PublishJSON(users, "call.ended", chatID.String(), map[string]string{
+		"type":    "call.ended",
+		"chat_id": chatID.String(),
+	})
+}
+
+// Declined tells the caller, who is looking at the call screen: only over the
+// websocket, because a phone that is not connected has no call on screen either.
+func (c callRinger) Declined(_ context.Context, chatID, caller uuid.UUID) {
+	if c.hub == nil {
+		return
+	}
+	c.hub.PublishJSON([]uuid.UUID{caller}, "call.declined", chatID.String(), map[string]string{
+		"type":    "call.declined",
+		"chat_id": chatID.String(),
+	})
+}
+
+// Missed leaves a notification that opens the conversation when it is tapped.
+func (c callRinger) Missed(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string) {
+	if c.push == nil {
+		return
+	}
+	data := map[string]string{"type": "call.missed", "chat_id": chatID.String()}
+	for _, uid := range users {
+		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, missedCallBody(c.push.UserLocale(ctx, uid), mode), data)
 	}
 }
 
@@ -824,6 +870,19 @@ func callBody(mode string) string {
 		return "Incoming video call"
 	}
 	return "Incoming call"
+}
+
+func missedCallBody(locale, mode string) string {
+	pt := strings.HasPrefix(strings.ToLower(locale), "pt")
+	switch {
+	case pt && mode == "video":
+		return "Videochamada perdida"
+	case pt:
+		return "Chamada perdida"
+	case mode == "video":
+		return "Missed video call"
+	}
+	return "Missed call"
 }
 
 // callTrace writes the row a call leaves in the conversation.
