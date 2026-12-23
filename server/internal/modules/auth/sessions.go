@@ -72,7 +72,17 @@ func (s *Service) ListSessions(ctx context.Context, userID, deviceID uuid.UUID, 
 	}
 	current := currentSessionRow(rows, deviceID, accessToken)
 	views := make([]SessionView, 0, len(rows))
+	// One line per family: a retried refresh can leave two live rows for a while.
+	shown := make(map[uuid.UUID]bool, len(rows))
+	if current != nil {
+		shown[current.FamilyID] = true
+	}
 	for i := range rows {
+		isCurrent := current != nil && rows[i].ID == current.ID
+		if shown[rows[i].FamilyID] && !isCurrent {
+			continue
+		}
+		shown[rows[i].FamilyID] = true
 		views = append(views, SessionView{
 			ID:         rows[i].ID,
 			DeviceID:   rows[i].DeviceID,
@@ -81,7 +91,7 @@ func (s *Service) ListSessions(ctx context.Context, userID, deviceID uuid.UUID, 
 			CreatedAt:  rows[i].CreatedAt,
 			LastUsedAt: rows[i].LastUsedAt,
 			ExpiresAt:  rows[i].ExpiresAt,
-			Current:    current != nil && rows[i].ID == current.ID,
+			Current:    isCurrent,
 		})
 	}
 	sort.SliceStable(views, func(i, j int) bool {

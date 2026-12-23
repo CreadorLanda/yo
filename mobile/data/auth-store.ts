@@ -7,6 +7,7 @@ import { ACCESS_KEY, REFRESH_KEY, SESSION_STORAGE } from './api/client';
 import { clearLies, secureLieStore } from './game-secrets';
 import { makeReadableWhileLocked } from './locked-readable';
 import { phoneIsLocked } from './phone-lock';
+import { sessionStarted } from './session-ended';
 
 /**
  * Authenticated-session store, persisted to the OS keychain via
@@ -24,6 +25,8 @@ const USER_KEY = 'auth.user';
  * The device is the only place that can answer, so it keeps its own copy.
  */
 const PHONE_KEY = 'auth.phone';
+/** Whose history is still on this phone after a session ended by itself. */
+const LEFT_BEHIND_KEY = 'auth.left_behind';
 /** Set once the session was moved to storage a locked iPhone can read. */
 const READABLE_KEY = 'auth.readable_locked.v1';
 
@@ -139,9 +142,34 @@ export async function setSession(user: ApiUser, tokens: Tokens, phone?: string):
     SecureStore.setItemAsync(REFRESH_KEY, tokens.refresh_token, SESSION_STORAGE),
     SecureStore.setItemAsync(USER_KEY, JSON.stringify(user), SESSION_STORAGE),
     ...(phone ? [SecureStore.setItemAsync(PHONE_KEY, phone)] : []),
+    SecureStore.deleteItemAsync(LEFT_BEHIND_KEY),
   ]);
   cachedUser = user;
+  sessionStarted();
   emit();
+}
+
+/**
+ * The server ended the session. Only the session goes: the messages on this
+ * phone exist nowhere else in readable form, and nobody asked to erase them.
+ * Whose they are is kept, for `leftBehindBySomeoneElse`.
+ */
+export async function dropEndedSession(): Promise<void> {
+  // It can end while the app is still starting, or in a task with no screen,
+  // before anything has read who was signed in.
+  const userId = ((await bootstrapAuth()) ?? (await storedSession()))?.id;
+  if (userId) await SecureStore.setItemAsync(LEFT_BEHIND_KEY, userId).catch(() => {});
+  await Promise.all(
+    [ACCESS_KEY, REFRESH_KEY, USER_KEY].map((k) => SecureStore.deleteItemAsync(k).catch(() => {})),
+  );
+  cachedUser = null;
+  emit();
+}
+
+/** Whether what an ended session left here belongs to another account. */
+export async function leftBehindBySomeoneElse(userId: string): Promise<boolean> {
+  const owner = await SecureStore.getItemAsync(LEFT_BEHIND_KEY).catch(() => null);
+  return !!owner && owner !== userId;
 }
 
 export async function setUser(user: ApiUser): Promise<void> {

@@ -30,7 +30,10 @@ import {
 } from '@/data/push';
 import { bootstrapAppLock, noteBackgrounded, noteForegrounded } from '@/data/app-lock';
 import * as Linking from 'expo-linking';
-import { bootstrapAuth } from '@/data/auth-store';
+import { endCall } from '@/data/active-call';
+import { bootstrapAuth, dropEndedSession, getCurrentUser } from '@/data/auth-store';
+import { appAlert } from '@/data/dialog-store';
+import { onSessionEnded } from '@/data/session-ended';
 import { useStartedUnlocked } from '@/data/phone-lock';
 import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
@@ -45,6 +48,7 @@ import { registerPushWithServer } from '@/data/push';
 import { bootstrapThemes } from '@/data/theme-store';
 import { setOfficialLinkHandler, warmUpBrowser } from '@/data/browser';
 import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/i18n';
 
 // Our own links tapped inside the app (a profile, a group invite) open their
 // screen instead of a browser (#565).
@@ -133,7 +137,8 @@ function App() {
     Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock()])
       .then(([user]) => {
         if (!mounted) return;
-        if (user) {
+        // Asked again: the session may have ended while the rest was loading.
+        if (user && getCurrentUser()) {
           // Through the helper, not router.replace: a cold start from a deep link
           // or a notification already has that screen in the stack.
           enterApp();
@@ -177,6 +182,20 @@ function App() {
       mounted = false;
     };
   }, []);
+
+  // The server ended the session (signed out from another phone, or expired).
+  // Said out loud and back to sign-in, instead of an app where nothing loads.
+  useEffect(
+    () =>
+      onSessionEnded(() => {
+        endCall();
+        void dropEndedSession().then(() => {
+          leaveToOnboarding();
+          appAlert(t('auth.session_ended_title'), t('auth.session_ended_body'));
+        });
+      }),
+    [],
+  );
 
   // The lock's clock. `inactive` counts as leaving: on iOS it is the state
   // the app passes through on the way out, and treating only `background` as

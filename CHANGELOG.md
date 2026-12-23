@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- A app podia ficar com ar de sessão iniciada mas sem carregar mensagens nem canais, e sem enviar nada: bastava perder-se a resposta do servidor ao renovar a sessão. O servidor passa a aceitar que o telemóvel volte a pedir, e quando a sessão acaba mesmo a app di-lo e leva ao início de sessão, sem apagar as mensagens guardadas no telemóvel
 - Chamadas no iPhone com a app fechada ou o telefone bloqueado (#402): atender no ecrã bloqueado não entrava na chamada, recusar não avisava o servidor, e a app ficava a parecer sem sessão e sem o bloqueio da app até ser fechada. Desligar no ecrã do sistema não saía da chamada, que continuava ligada com o microfone. O som passa a ser ligado quando o sistema o permite, e uma chamada não atendida deixa de poder voltar a tocar por um instante no fim. O desligar, o som e o fim do toque precisam de uma build nova
 - Tocar numa notificação com a app fechada não abria nada além da lista de conversas, e tocar na de uma mensagem nunca abria a conversa. Vale para iPhone e Android
 - A atualização OTA com os links em `zwosocial.com` não chegava a nenhum Android: o `eas.json` entra no fingerprint nativo e mudá-lo deslocou o runtime das builds instaladas. O `eas.json` volta ao que era e o host dos links vem do workflow das atualizações até à próxima build (#705)
