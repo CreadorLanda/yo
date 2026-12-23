@@ -1,9 +1,18 @@
-import { beforeEach, expect, test } from 'bun:test';
+import { beforeEach, expect, mock, test } from 'bun:test';
 
 import { markAppEntered, markAppLeft, whenAppEntered } from '@/data/app-entered';
 import { makeReadableWhileLocked, type LockedReadableStore } from '@/data/locked-readable';
-import { MAX_CALL_KEYS, nextIndex } from '@/data/crypto/call-key-store';
-import { readsAsLocked } from '@/data/phone-lock';
+
+// The real one loads React Native, which does not run here.
+mock.module('expo-secure-store', () => ({
+  AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
+  getItemAsync: async () => null,
+  setItemAsync: async () => {},
+  deleteItemAsync: async () => {},
+}));
+
+const { MAX_CALL_KEYS, nextIndex } = await import('@/data/crypto/call-key-store');
+const { readsAsLocked } = await import('@/data/phone-lock');
 
 /**
  * An iPhone whose app is closed, and maybe locked, when a call or a tap on a
