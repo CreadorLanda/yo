@@ -45,9 +45,15 @@ type client struct {
 	hub      *Hub
 }
 
+// Subprotocol is what a browser asks for beside its token. A browser drops a
+// handshake that accepts none of the protocols it offered, and the only other
+// one carries the token, which is never sent back.
+const Subprotocol = "yo"
+
 var upgrader = websocket.Upgrader{
 	ReadBufferSize:  1024,
 	WriteBufferSize: 1024,
+	Subprotocols:    []string{Subprotocol},
 	CheckOrigin: func(r *http.Request) bool {
 		origin := r.Header.Get("Origin")
 		if origin == "" { // native clients do not send Origin
