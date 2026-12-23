@@ -73,6 +73,23 @@ test('menus and forms are checked and sit alone in their row', () => {
   expect(form.type === 'form' && form.fields.map((f) => f.id)).toEqual(['name', 'meal']);
 });
 
+test('a form field can start with a value; a paragraph may be long, a choice must exist', () => {
+  const out = sanitizeInteractive({
+    components: [[{ type: 'form', id: 'edit', fields: [
+      { id: 'title', label: 'Title', type: 'text', value: 'Send button disappears' },
+      { id: 'body', label: 'Body', type: 'text', multiline: true, value: 'a\n\n' + 'b'.repeat(5000) },
+      { id: 'meal', label: 'Meal', type: 'choice', value: 'meat', choices: [{ label: 'Fish', value: 'fish' }] },
+      { id: 'n', label: 'N', type: 'number', multiline: true, value: 7 },
+    ] }]],
+  })!;
+  const form = out.rows[0][0];
+  const [title, body, meal, n] = form.type === 'form' ? form.fields : [];
+  expect(title.value).toBe('Send button disappears');
+  expect(body.multiline).toBe(true);
+  expect(body.value!.length).toBe(4000);
+  expect([meal.value, n.value, n.multiline]).toEqual([undefined, undefined, undefined]);
+});
+
 test('expiry and the click payload', () => {
   const out = sanitizeInteractive({ components: [[{ type: 'button', id: 'x', label: 'X', style: 'primary' }]], expires_at: '2026-01-01T00:00:00Z' })!;
   expect(isExpired(out, new Date('2026-06-01'))).toBe(true);
