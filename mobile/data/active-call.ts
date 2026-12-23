@@ -46,6 +46,12 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+/** Told of every change to the call, for code that is not a component. */
+export function onActiveCallChange(listener: () => void): () => void {
+  const stop = subscribe(listener);
+  return () => void stop();
+}
+
 export function getActiveCall(): ActiveCall | null {
   return current;
 }

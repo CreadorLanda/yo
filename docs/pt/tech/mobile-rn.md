@@ -33,7 +33,20 @@ Uma chamada a tocar não pode esperar pelo JavaScript, que demora segundos a arr
 
 O `expo-notifications` está em `expo.autolinking.android.buildFromSource` no `package.json`: desde o SDK 54 vem como AAR pré-compilado, que não é um projeto Gradle, e o módulo precisa de `project(':expo-notifications')` para estender o serviço dele.
 
-O iOS passa pelo Expo e mostra uma notificação normal (com o mesmo TTL de 45 s); CallKit e PushKit são outro trabalho.
+### Uma chamada que toca com a app fechada (iPhone)
+
+O iPhone toca por CallKit com um push VoIP (#402), em `modules/voip-calls`. O pedido do token e a configuração do servidor estão em [api.md](./api.md).
+
+- **Atender, recusar, desligar.** Atender chega ao JavaScript, que entra logo na chamada (`data/voip-calls`) e abre `/call/<chat>?mode=…&incoming=1` quando a app está na lista de conversas. Recusar avisa o servidor (`declineCall`). Desligar no ecrã do sistema uma chamada atendida sai dela (`hangup`). O que acontece antes de o JavaScript escutar espera no módulo nativo (`takePendingEvents`). Um toque que ninguém termina para sozinho aos 60 s, mais do que os 45 s de quem liga, para o push de "chamada terminada" ainda o encontrar.
+- **Áudio.** É o sistema que liga e desliga o áudio de uma chamada CallKit (`didActivate`, `didDeactivate`), e o WebRTC é avisado das duas coisas pelo `RTCAudioSession` (`audio_on`, `audio_off`).
+- **Telefone bloqueado.** Quase todo o keychain da app só se lê com o telefone desbloqueado. O que uma chamada precisa lê-se depois do primeiro desbloqueio: a sessão (`SESSION_STORAGE`; as antigas são mudadas no primeiro arranque) e as chaves de média das 50 conversas a dois mais recentes (`data/crypto/call-key-store`), que abrem as chamadas dessa conversa e não as mensagens. Com o telefone bloqueado só saem os pedidos da própria chamada (`whileLocked`). Quando uma chamada arranca a app num telefone bloqueado, o `RootLayout` monta só a chamada, e a app depois do desbloqueio: antes disso leria "sem sessão" e "sem bloqueio da app".
+- **Fim.** Quando a chamada acaba ou não consegue ligar, o CallKit é avisado (`endCall`), com ou sem o ecrã dela aberto.
+
+O módulo está nas builds desde a 20, mas nenhuma chamada foi ainda verificada num aparelho. Para verificar num iPhone: abrir a app uma vez com a lista de conversas carregada, fechá-la, bloquear o telefone e ligar de outra conta; atender no ecrã bloqueado (som nos dois sentidos), desligar aí (quem ligou vê terminar), recusar (o registo diz recusada), deixar tocar até ao fim (para e não volta a tocar), desligar do lado de quem liga antes de atender (o toque para), e depois desbloquear e abrir a app (sessão iniciada e bloqueio da app ligado).
+
+### Uma notificação tocada com a app fechada
+
+O toque que arranca a app acontece antes de o JavaScript escutar e não é enviado outra vez, por isso o `listenForNotificationReplies` pergunta por ele (`getLastNotificationResponse`). O que ele abre espera pela lista de conversas (`data/app-entered`), porque chegar lá fecha qualquer ecrã aberto antes. Uma mensagem abre a sua conversa. Num iPhone, Responder e Marcar como lida com a app fechada não são garantidos: o iOS pode parar a app antes de serem tratados, e então são tratados na próxima abertura, ou nunca se o iOS a fechou.
 
 ### O ficheiro de entrada e as tarefas sem ecrã
 

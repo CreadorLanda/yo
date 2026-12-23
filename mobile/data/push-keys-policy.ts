@@ -16,7 +16,8 @@
  * Pure, so the contract is tested without a device.
  */
 export const PUSH_KEYCHAIN_SERVICE = 'yo.push';
-export const PUSH_ACCESS_GROUP = 'group.app.yo.messenger';
+/** The Apple team id, then the group in `app.json` and the extension's config. */
+export const PUSH_ACCESS_GROUP = 'YVNU4SKRUT.app.yo.messenger.push';
 export const PUSH_INDEX_KEY = 'pk.index';
 
 /** Most roots kept per direct chat: the current one and the ones it replaced. */
