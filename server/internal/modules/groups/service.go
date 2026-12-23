@@ -162,6 +162,8 @@ func (s *Service) Create(ctx context.Context, creator uuid.UUID, req CreateGroup
 	if err != nil {
 		return Group{}, err
 	}
+	// Everyone added has the group on their list at once, before anyone writes.
+	s.announceMemberChange(ctx, id)
 	return s.load(ctx, id, creator)
 }
 
