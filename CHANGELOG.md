@@ -36,6 +36,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Os comentários da live ocupam menos espaço (cerca de quatro à vista) e arrastam-se para ler os anteriores. Quem está a ler não é puxado para baixo quando chegam novos: um botão diz quantos são e volta ao fim
 - Lives com desenho novo, que segue o teu tema (Liquid ou liso, claro ou escuro): a foto de quem apresenta e os corações no topo, comentários com foto, e uma só barra em baixo para escrever, convidar, partilhar e mandar corações. A sala de voz tem anéis à volta de quem fala
 - Mensagens redesenhadas: a hora fica na última linha do texto, por isso as mensagens curtas ocupam uma linha em vez de duas; mensagens seguidas da mesma pessoa juntam-se num grupo; as fotos mantêm a sua forma e a legenda ajusta-se a elas; um a três emojis sozinhos aparecem em grande, sem bolha; as reações ficam numa só cápsula. As notas de voz, sondagens, contactos, documentos, eventos e links seguem as cores da bolha em todos os temas, e no Liquid escuro as bolhas recebidas deixam ver o fundo em vez de serem pretas
 - Num grupo, cada pessoa tem sempre a mesma cor no nome
@@ -56,6 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Na live, o teclado do iPhone não se conseguia fechar: agora fecha ao tocar fora do campo ou ao enviar o comentário
+- Na versão web, a imagem de quem apresenta uma live podia aparecer repetida
 - Mensagens de contactos novos que não abriam depois de reinstalar a app no iPhone: o servidor continuava a entregar chaves de antes da reinstalação, que o telemóvel já não tem. Agora são apagadas quando o telemóvel publica chaves novas
 - Lives e chamadas: atender uma chamada durante uma live desliga o microfone, a câmara e a partilha de ecrã da live. Antes, o público ouvia o que dizias na chamada. No fim, és tu que voltas a ligar o microfone
 - Uma live cujo anfitrião desaparece (app fechada, telemóvel sem bateria) termina ao fim de dois minutos; antes ficava no ar até seis horas, com a sala vazia. Fechar a tua live pergunta se a queres terminar, em vez de sair e a deixar no ar

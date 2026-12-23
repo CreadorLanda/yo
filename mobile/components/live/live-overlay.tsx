@@ -1,6 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 import Animated, {
   Easing,
   FadeInDown,
@@ -11,74 +18,116 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import { useLiveLook } from '@/components/live/live-parts';
+import { plural } from '@/components/play/bits';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
-import { CameraColors, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { LiveComment, LiveWatcher } from '@/data/api/lives';
+import { commentsSince, newestCommentId } from '@/data/live-room';
 import { t } from '@/i18n';
 
 /** The live colour: badges, the go-live button, the heart. */
 export const LIVE_RED = CameraColors.live;
 
-/** How many comments sit over the live at once. More than this is noise. */
-const VISIBLE = 7;
+/** The room comments take over the live: about four. More than this is noise. */
+const HEIGHT = 190;
+/** Further from the newest than this, someone is reading the older ones. */
+const READING_FROM = 24;
 
 /**
  * What is being said, at the bottom left, newest last, the older ones fading as
  * they climb. No bubbles: the face tells one from the next, and a pile of boxes
- * would hide the live. A long press is how moderators act on one; the author can
- * take back their own.
+ * would hide the live. Pulling it down brings the older ones, and it then stays
+ * where it is, saying how many have come since. A long press is how moderators
+ * act on one; the author can take back their own.
  */
 export function CommentStream({
   comments,
   note,
-  most = VISIBLE,
+  height = HEIGHT,
   onLongPress,
 }: {
   comments: LiveComment[];
-  /** A line from the app itself, shown first: the encryption notice. */
+  /** A line from the app itself, before the first comment: the encryption notice. */
   note?: string;
-  /** How many fit: fewer when a game shares the screen. */
-  most?: number;
+  /** How tall it may grow: less when a game shares the screen. */
+  height?: number;
   onLongPress: (c: LiveComment) => void;
 }) {
   const look = useLiveLook();
-  const shown = comments.slice(-most);
   const lifted = look.picture ? styles.lifted : null;
+  const list = useRef<FlatList<LiveComment>>(null);
+  const newestFirst = useMemo(() => [...comments].reverse(), [comments]);
+  // The newest comment there was when they went up to read, or null.
+  const [readFrom, setReadFrom] = useState<number | null>(null);
+  const reading = readFrom !== null;
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const up = e.nativeEvent.contentOffset.y > READING_FROM;
+    if (up !== reading) setReadFrom(up ? newestCommentId(comments) : null);
+  };
+  const unseen = reading ? commentsSince(comments, readFrom) : 0;
   return (
-    <View style={styles.stream} pointerEvents="box-none">
-      {note && comments.length < most ? (
-        <View style={styles.note}>
-          <Ionicons name="lock-open-outline" size={13} color={look.soft} style={styles.noteIcon} />
-          <Text style={[styles.noteText, lifted, { color: look.soft }]}>{note}</Text>
-        </View>
-      ) : null}
-      {shown.map((c, i) => {
-        const opacity = 0.5 + (0.5 * (i + 1)) / shown.length;
-        if (c.joined) {
+    <View>
+      <FlatList
+        ref={list}
+        inverted
+        data={newestFirst}
+        keyExtractor={(c) => String(c.id)}
+        style={[styles.stream, { maxHeight: height }]}
+        contentContainerStyle={styles.streamInside}
+        showsVerticalScrollIndicator={false}
+        onScroll={onScroll}
+        scrollEventThrottle={32}
+        maintainVisibleContentPosition={reading ? { minIndexForVisible: 0 } : undefined}
+        ListFooterComponent={
+          note ? (
+            <View style={styles.note}>
+              <Ionicons name="lock-open-outline" size={13} color={look.soft} style={styles.noteIcon} />
+              <Text style={[styles.noteText, lifted, { color: look.soft }]}>{note}</Text>
+            </View>
+          ) : null
+        }
+        renderItem={({ item: c, index }) => {
+          const opacity = reading ? 1 : Math.max(0.5, 1 - index * 0.13);
+          // Only what has just been said comes in moving, not what is scrolled to.
+          const entering = index === 0 ? FadeInDown.duration(160) : undefined;
+          if (c.joined) {
+            return (
+              <Animated.View entering={entering} style={[styles.line, { opacity }]}>
+                <Avatar uri={c.avatar_url} id={c.user_id} username={c.name} size={20} />
+                <Text style={[styles.arrival, lifted, { color: look.soft }]} numberOfLines={1}>
+                  {t('live.came_in', { name: c.name || t('call.someone') })}
+                </Text>
+              </Animated.View>
+            );
+          }
           return (
-            <Animated.View key={c.id} entering={FadeInDown.duration(160)} style={[styles.line, { opacity }]}>
-              <Avatar uri={c.avatar_url} id={c.user_id} username={c.name} size={20} />
-              <Text style={[styles.arrival, lifted, { color: look.soft }]} numberOfLines={1}>
-                {t('live.came_in', { name: c.name || t('call.someone') })}
-              </Text>
+            <Animated.View entering={entering} style={{ opacity }}>
+              <Pressable onLongPress={() => onLongPress(c)} delayLongPress={350} style={styles.comment}>
+                <Avatar uri={c.avatar_url} id={c.user_id} username={c.name} size={30} />
+                <View style={styles.said}>
+                  <Text style={[styles.author, lifted, { color: look.soft }]} numberOfLines={1}>
+                    {c.name || '…'}
+                  </Text>
+                  <Text style={[styles.body, lifted, { color: look.text }]}>{c.body}</Text>
+                </View>
+              </Pressable>
             </Animated.View>
           );
-        }
-        return (
-          <Animated.View key={c.id} entering={FadeInDown.duration(160)} style={{ opacity }}>
-            <Pressable onLongPress={() => onLongPress(c)} delayLongPress={350} style={styles.comment}>
-              <Avatar uri={c.avatar_url} id={c.user_id} username={c.name} size={30} />
-              <View style={styles.said}>
-                <Text style={[styles.author, lifted, { color: look.soft }]} numberOfLines={1}>
-                  {c.name || '…'}
-                </Text>
-                <Text style={[styles.body, lifted, { color: look.text }]}>{c.body}</Text>
-              </View>
-            </Pressable>
-          </Animated.View>
-        );
-      })}
+        }}
+      />
+      {reading ? (
+        <Pressable
+          onPress={() => list.current?.scrollToOffset({ offset: 0, animated: true })}
+          style={[styles.latest, { backgroundColor: look.main }]}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel={t('live.latest_comments')}
+        >
+          <Ionicons name="arrow-down" size={14} color={look.mainInk} />
+          {unseen ? <Text style={[styles.latestText, { color: look.mainInk }]}>{plural('live.new_comments', unseen)}</Text> : null}
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -145,7 +194,22 @@ export function HeartLayer({ hearts, onDone }: { hearts: FloatingHeart[]; onDone
 }
 
 const styles = StyleSheet.create({
-  stream: { gap: Spacing.sm, alignItems: 'flex-start' },
+  stream: { flexGrow: 0 },
+  // Full width: Android turns an inverted list both ways, and what does not
+  // fill it ends up on the right.
+  streamInside: { gap: Spacing.sm },
+  latest: {
+    position: 'absolute',
+    bottom: 0,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: Spacing.md,
+    height: 30,
+    borderRadius: Radii.pill,
+  },
+  latestText: { ...Typography.label },
   lifted: { textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } },
   note: { flexDirection: 'row', gap: 6, maxWidth: '96%' },
   noteIcon: { marginTop: 1 },

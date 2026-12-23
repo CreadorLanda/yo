@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import type { LiveComment } from '../data/api/lives';
-import { EMPTY_ROOM, MAX_COMMENTS, reduceRoom, type RoomState } from '../data/live-room';
+import { commentsSince, EMPTY_ROOM, MAX_COMMENTS, newestCommentId, reduceRoom, type RoomState } from '../data/live-room';
 
 const open: RoomState = { ...EMPTY_ROOM, liveId: 'L' };
 const comment = (id: number): LiveComment => ({
@@ -88,4 +88,14 @@ test('three faces at most, and whoever leaves or is put out goes', () => {
   s = reduceRoom(s, 'me', 'live.left', { live_id: 'L', user_id: 'd' });
   s = reduceRoom(s, 'me', 'live.member', { live_id: 'L', user_id: 'c', banned: true });
   expect(s.watchers.map((w) => w.user_id)).toEqual(['b']);
+});
+
+test('someone reading older comments is told how many came since, arrivals aside', () => {
+  const read = [comment(1), comment(2)];
+  const from = newestCommentId([...read, { ...comment(-5), joined: true }]);
+  expect(from).toBe(2);
+  expect(commentsSince(read, from)).toBe(0);
+  // Arrivals are not comments, and one deleted meanwhile is not missed.
+  expect(commentsSince([comment(1), { ...comment(-6), joined: true }, comment(3), comment(4)], from)).toBe(2);
+  expect(newestCommentId([])).toBe(0);
 });
