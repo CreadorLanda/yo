@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Mensagens de contactos novos que não abriam depois de reinstalar a app no iPhone: o servidor continuava a entregar chaves de antes da reinstalação, que o telemóvel já não tem. Agora são apagadas quando o telemóvel publica chaves novas
 - Lives e chamadas: atender uma chamada durante uma live desliga o microfone, a câmara e a partilha de ecrã da live. Antes, o público ouvia o que dizias na chamada. No fim, és tu que voltas a ligar o microfone
 - Uma live cujo anfitrião desaparece (app fechada, telemóvel sem bateria) termina ao fim de dois minutos; antes ficava no ar até seis horas, com a sala vazia. Voltar atrás durante a tua live pergunta se a queres terminar, em vez de sair e a deixar no ar
 - Voltar a uma live tua que já estava no ar e sair enquanto carregava terminava-a para toda a gente
