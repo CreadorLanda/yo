@@ -78,6 +78,8 @@ CREATE TABLE one_time_pre_keys (
 
 Os clientes repõem one-time pre-keys em batches; o servidor avisa quando o stock baixa.
 
+Quando um dispositivo publica uma identity key diferente, as signed e one-time pre-keys anteriores são apagadas na mesma transação: um iPhone reinstalado continua a ser o mesmo dispositivo, mas já não tem as metades privadas dessas chaves.
+
 ### Mensagens
 
 O servidor só guarda **envelopes ciphertext pendentes de entrega** — nunca texto em claro, nunca a longo prazo.
