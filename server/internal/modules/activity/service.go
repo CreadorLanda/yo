@@ -180,7 +180,9 @@ func (s *Service) groupedContribution(ctx context.Context, it activityfeed.Item,
 // pushCategory keeps each kind under the switch people already have.
 func pushCategory(k activityfeed.Kind) string {
 	switch k {
-	case activityfeed.ChannelPost, activityfeed.ChannelLive,
+	case activityfeed.ChannelLive:
+		return "lives"
+	case activityfeed.ChannelPost,
 		activityfeed.ChannelCommentReply, activityfeed.ChannelCommentMention:
 		return "channels"
 	default:

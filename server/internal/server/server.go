@@ -389,6 +389,9 @@ func New(cfg config.Config) (*Server, error) {
 		APIKey:    cfg.LiveKit.APIKey,
 		APISecret: cfg.LiveKit.APISecret,
 	})))
+	livesSvc.WithAlerts(liveAlerter{
+		push: notifSvc, chats: msgRepo, blocks: callBlocks{blocks: blocksRepo, chats: msgRepo},
+	})
 	// The age sweep is for what nothing else noticed: a host who is no longer in
 	// the room ends the live in two minutes, not six hours.
 	liveSweeper.OnHosts(func(ctx context.Context) {
@@ -857,11 +860,9 @@ func liveRoom(r *lkplatform.Room) lives.RoomControl {
 	return r
 }
 
-// liveAnnouncer tells people over the websocket.
-//
-// No push. A broadcast is worth interrupting someone for only if they asked to
-// be interrupted, and there is no such setting yet; waking every follower of
-// every channel is how an app gets muted. The live shows up when they open it.
+// liveAnnouncer tells people over the websocket. Phones with the app closed are
+// liveAlerter's, except for a channel's followers, who are told through their
+// activity.
 type liveAnnouncer struct {
 	hub      *realtime.Hub
 	activity activityfeed.Recorder

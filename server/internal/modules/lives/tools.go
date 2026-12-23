@@ -68,6 +68,11 @@ func (s *Service) nameOf(ctx context.Context, userID uuid.UUID) string {
 	return name
 }
 
+func (s *Service) avatarOf(ctx context.Context, userID uuid.UUID) string {
+	w, _ := s.repo.Watcher(ctx, userID)
+	return w.AvatarURL
+}
+
 // hostIDs is the host and, in a joint live, the co-hosts.
 func (s *Service) hostIDs(ctx context.Context, live Live) ([]uuid.UUID, error) {
 	cohosts, err := s.repo.CohostIDs(ctx, live.ID)
@@ -167,6 +172,8 @@ type Details struct {
 	Mod      bool      `json:"moderator"`
 	Stage    *string   `json:"stage,omitempty"`
 	Comments []Comment `json:"comments"`
+	// Watchers is the last few people to come in, for whoever may know.
+	Watchers []Watcher `json:"watchers,omitempty"`
 }
 
 func (s *Service) Details(ctx context.Context, liveID, userID uuid.UUID) (Details, error) {
@@ -182,9 +189,15 @@ func (s *Service) Details(ctx context.Context, liveID, userID uuid.UUID) (Detail
 	if err != nil {
 		return Details{}, err
 	}
+	var watchers []Watcher
+	if seesWatchers(live, acc.moderator) {
+		if watchers, err = s.repo.Watchers(ctx, live.ID, maxWatchers); err != nil {
+			return Details{}, err
+		}
+	}
 	return Details{
 		Live: live, Members: members, Role: acc.role(), Mod: acc.moderator,
-		Stage: acc.member.Stage, Comments: comments,
+		Stage: acc.member.Stage, Comments: comments, Watchers: watchers,
 	}, nil
 }
 
@@ -241,7 +254,7 @@ func (s *Service) RequestStage(ctx context.Context, liveID, userID uuid.UUID) er
 		return err
 	}
 	s.notifyRoom(ctx, live, "live.stage", map[string]any{
-		"user_id": userID, "name": s.nameOf(ctx, userID), "stage": requested,
+		"user_id": userID, "name": s.nameOf(ctx, userID), "avatar_url": s.avatarOf(ctx, userID), "stage": requested,
 	})
 	return nil
 }
@@ -302,7 +315,7 @@ func (s *Service) InviteToStage(ctx context.Context, liveID, actor, target uuid.
 		"live": live, "by": s.nameOf(ctx, actor),
 	})
 	s.notifyRoom(ctx, live, "live.stage", map[string]any{
-		"user_id": target, "name": s.nameOf(ctx, target), "stage": stage,
+		"user_id": target, "name": s.nameOf(ctx, target), "avatar_url": s.avatarOf(ctx, target), "stage": stage,
 	})
 	return nil
 }
@@ -316,7 +329,7 @@ func (s *Service) seat(ctx context.Context, live Live, userID, by uuid.UUID) err
 	}
 	s.setPublish(ctx, live, userID, true)
 	s.notifyRoom(ctx, live, "live.stage", map[string]any{
-		"user_id": userID, "name": s.nameOf(ctx, userID), "stage": StageOn, "seat": n,
+		"user_id": userID, "name": s.nameOf(ctx, userID), "avatar_url": s.avatarOf(ctx, userID), "stage": StageOn, "seat": n,
 	})
 	return nil
 }
@@ -378,6 +391,7 @@ func (s *Service) Invite(ctx context.Context, liveID, actor uuid.UUID, targets [
 		return ErrInvalid
 	}
 	invited := make([]uuid.UUID, 0, len(targets))
+	fresh := make([]uuid.UUID, 0, len(targets))
 	for _, t := range targets {
 		if t == actor {
 			continue
@@ -385,12 +399,17 @@ func (s *Service) Invite(ctx context.Context, liveID, actor uuid.UUID, targets [
 		if banned, _ := s.repo.IsBanned(ctx, live.ID, t); banned {
 			continue
 		}
+		if m, _, err := s.repo.Member(ctx, live.ID, t); err == nil && !m.Allowed {
+			fresh = append(fresh, t)
+		}
 		if err := s.repo.Allow(ctx, live.ID, t, actor); err != nil {
 			return err
 		}
 		invited = append(invited, t)
 	}
-	s.notify(ctx, invited, "live.invite", live, map[string]any{"live": live, "by": s.nameOf(ctx, actor)})
+	by := s.nameOf(ctx, actor)
+	s.notify(ctx, invited, "live.invite", live, map[string]any{"live": live, "by": by})
+	s.alertInvited(ctx, live, actor, fresh, by)
 	return nil
 }
 
