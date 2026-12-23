@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Na live, o teclado do iPhone não se conseguia fechar: agora fecha ao tocar fora do campo ou ao enviar o comentário
 - Na versão web, a imagem de quem apresenta uma live podia aparecer repetida
+- Bots: a biblioteca `@zwosocial/bot` 0.2.0 lê a encriptação nova das conversas. A 0.1.0 não abre o que as apps atuais enviam, por isso os bots deixavam de responder; quem tem um bot feito com ela precisa de atualizar
+- Bot das Tarefas: a reunião diária e o resumo semanal chegam também nas conversas a dois
 - Mensagens de contactos novos que não abriam depois de reinstalar a app no iPhone: o servidor continuava a entregar chaves de antes da reinstalação, que o telemóvel já não tem. Agora são apagadas quando o telemóvel publica chaves novas
 - Lives e chamadas: atender uma chamada durante uma live desliga o microfone, a câmara e a partilha de ecrã da live. Antes, o público ouvia o que dizias na chamada. No fim, és tu que voltas a ligar o microfone
 - Uma live cujo anfitrião desaparece (app fechada, telemóvel sem bateria) termina ao fim de dois minutos; antes ficava no ar até seis horas, com a sala vazia. Fechar a tua live pergunta se a queres terminar, em vez de sair e a deixar no ar
