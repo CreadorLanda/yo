@@ -5,10 +5,12 @@ import { useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { respondLive } from '@/data/api/lives';
 import { dismissLiveInvite, useLiveInvite } from '@/data/live-room';
+import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /**
@@ -24,6 +26,7 @@ import { t } from '@/i18n';
  */
 export function LiveInviteHost() {
   const invite = useLiveInvite();
+  const { colors } = useTheme();
 
   useEffect(() => {
     if (!invite) return;
@@ -50,9 +53,10 @@ export function LiveInviteHost() {
   if (invite.kind === 'watch') {
     return (
       <SafeAreaView style={styles.bannerWrap} edges={['top']} pointerEvents="box-none">
-        <View style={styles.banner}>
+        <View style={[styles.banner, { borderColor: colors.border }]}>
+          <SheetGlass color={colors.surface} />
           <View style={styles.bannerDot} />
-          <Text style={styles.bannerText} numberOfLines={2}>
+          <Text style={[styles.bannerText, { color: colors.text }]} numberOfLines={2}>
             {t('live.watch_invite', { name: invite.by || host })}
           </Text>
           <Pressable onPress={open} style={styles.bannerBtn} accessibilityRole="button">
@@ -64,7 +68,7 @@ export function LiveInviteHost() {
             accessibilityRole="button"
             accessibilityLabel={t('common.close')}
           >
-            <Ionicons name="close" size={18} color="rgba(255,255,255,0.7)" />
+            <Ionicons name="close" size={18} color={colors.textSecondary} />
           </Pressable>
         </View>
       </SafeAreaView>
@@ -182,11 +186,13 @@ const styles = StyleSheet.create({
     paddingLeft: Spacing.md,
     paddingRight: Spacing.sm,
     paddingVertical: Spacing.sm,
-    borderRadius: Radii.lg,
-    backgroundColor: 'rgba(17,18,24,0.96)',
+    minHeight: 60,
+    borderRadius: Radii.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
   bannerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: LIVE_RED },
-  bannerText: { ...Typography.callout, color: '#FFFFFF', flex: 1 },
+  bannerText: { ...Typography.callout, flex: 1 },
   bannerBtn: {
     backgroundColor: LIVE_RED,
     borderRadius: Radii.pill,

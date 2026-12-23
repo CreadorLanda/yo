@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   createMaterialTopTabNavigator,
   type MaterialTopTabBarProps,
@@ -137,6 +138,9 @@ export default function TabLayout() {
         <HeaderActions liquid={liquid}>
           <Pressable hitSlop={8} style={styles.iconBtn} onPress={() => router.push('/search')} accessibilityLabel={t('common.search')}>
             <AppIcon slot="search" size={22} color={headerFg} />
+          </Pressable>
+          <Pressable hitSlop={8} style={styles.iconBtn} onPress={() => router.push('/play')} accessibilityLabel={t('play.title')}>
+            <Ionicons name="game-controller-outline" size={23} color={headerFg} />
           </Pressable>
           <Pressable
             hitSlop={8}

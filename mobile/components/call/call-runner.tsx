@@ -21,6 +21,8 @@ import { callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
 import { onCallDeclined, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
 import { availableMedia, type AvailableMedia } from '@/data/media-devices';
+import { usePlaceKeeper } from '@/data/play-place';
+import { playingElsewhere } from '@/data/play-store';
 import { shouldPreviewWhileRinging } from '@/data/ringing-preview';
 import { t } from '@/i18n';
 import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
@@ -214,6 +216,10 @@ function CallWatcher({ call, cameraAvailable }: { call: ActiveCall; cameraAvaila
   useEffect(() => {
     if (someoneElseHere && !connectedAt) patchCall(chatId, { connectedAt: Date.now() });
   }, [chatId, someoneElseHere, connectedAt]);
+
+  // A game in the call belongs to it, not to its screen: minimising the call
+  // must not cost anyone their seat.
+  usePlaceKeeper('call', chatId, !!connectedAt, playingElsewhere);
 
   // Nobody came. The other phone stops ringing after RING_TIMEOUT_MS, so this
   // is the same moment seen from the other end: one number for one decision.
