@@ -957,6 +957,22 @@ Someone going on stage gets the lowest free seat and keeps it until they leave, 
 
 A live ends when a host ends it, or two minutes after the last host left its room. The phone is not asked: one that crashed or was closed cannot answer. Every 15 seconds the server asks the SFU who is in the room (`RoomService/ListParticipants`), so it works with every version of the app. Coming back within the two minutes keeps the live; an SFU that does not answer is not counted as an absence. Everyone who saw the live start gets `live.ended`, the host included. The sweep after six hours stays for a server without an SFU.
 
+#### Who is watching
+
+Lives and join answers carry `host_avatar`, people on stage and comments carry `avatar_url`, and a join answer carries `watchers`: up to 3 `{user_id, name, avatar_url}`, the faces at the top of the screen. When someone comes in the room gets `live.joined {viewer, first}` (`first` is false for someone coming back) and `live.left {user_id}` when they go. A group's live tells everyone in it. In any other live the audience are strangers to each other, so only its hosts and moderators get names; the rest see the count. A photo follows its owner's privacy setting.
+
+#### Telling people about a live
+
+A push under the category `lives`, a switch in `GET`/`PATCH /notifications/prefs` (`lives`), on by default. The data is `{type, live_id, host_name}` and tapping it opens the live.
+
+| `type` | Sent to |
+|---|---|
+| `live.started` | The group, or the host's contacts for a live in Stories. Not repeated when the same host starts again in the same place within 10 minutes |
+| `live.cohost_invite` | The person asked to host it together |
+| `live.invite` | People a host invites, once per live, and only contacts of theirs or members of the live's group |
+
+Whoever muted the conversation, or is blocked in either direction, is left out. A channel's lives reach its followers through their activity (`PUT /channels/:id/notifications`), under the same switch.
+
 ### 12. Game tables
 
 Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`, `checkers` or `connect4` (two play, the others watch). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.

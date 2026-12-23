@@ -156,6 +156,9 @@ func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPre
 	if req.Stories != nil {
 		cur.Stories = *req.Stories
 	}
+	if req.Lives != nil {
+		cur.Lives = *req.Lives
+	}
 	return s.repo.UpsertPrefs(ctx, cur)
 }
 
@@ -169,6 +172,8 @@ func categoryEnabled(prefs Prefs, category string) bool {
 		return prefs.Calls
 	case "stories":
 		return prefs.Stories
+	case "lives":
+		return prefs.Lives
 	default:
 		return true
 	}

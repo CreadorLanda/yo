@@ -31,6 +31,18 @@ Para ver o que é mesmo enviado, pergunta-se ao LiveKit (`RoomService/ListPartic
 
 Uma chamada e uma live usam o mesmo microfone. Enquanto o telemóvel está numa chamada (`useInCall` em `data/incoming-call`), a live deixa de enviar o microfone, a câmara e o ecrã (`data/live-call`), e ficam desligados quando a chamada acaba: é a pessoa que os volta a ligar.
 
+### Lives
+
+Uma live também sobrevive ao seu ecrã. `data/active-live.ts` é a live, `components/live/live-runner.tsx` corre-a a partir do layout raiz (entrada, sala, sinais de vida, o que uma chamada ou uma gravação silencia, um token novo depois de perder a rede), e `components/live/live-stage.tsx` e `components/live/mini-live.tsx` são duas vistas dela.
+
+- Voltar, o gesto e a seta encolhem-na para uma janela pequena que se arrasta, por cima de qualquer ecrã. Tocar nela volta à live. O X sai, ou pergunta antes quando isso a terminaria para toda a gente.
+- Uma live de cada vez. Abrir outra sai da que se está a ver; quem está a apresentar tem de terminar a sua primeiro.
+- `data/capture-hold.ts`: um ecrã que grava ou filma avisa com `useHoldCapture('microphone' | 'camera', active)`. A live larga-o e retoma-o depois. Usar em qualquer ecrã novo que grave.
+- `data/audio-mode.ts`: o modo de áudio muda-se com `setAppAudioMode`, nunca diretamente com o `expo-audio`. Durante uma chamada ou uma live só passa um pedido para gravar; qualquer outro cortaria o microfone num iPhone.
+- As cores vêm de `data/live-look.ts`, por isso a live segue o tema. Ver o [design system](../../tech/design-system.md).
+
+O browser mantém o seu próprio ecrã de live, sem a janela pequena.
+
 ### Uma chamada que toca com a app fechada (Android)
 
 Uma chamada a tocar não pode esperar pelo JavaScript, que demora segundos a arrancar com a app fechada. Por isso o Android trata dela de forma nativa, em `modules/incoming-call`:

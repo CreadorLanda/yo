@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { LIVE_RED } from '@/components/live/live-overlay';
+import { LiveGround } from '@/components/live/live-parts';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
 import { playError } from '@/components/play/consent';
 import { PickGameSheet } from '@/components/play/pick-game';
@@ -470,12 +471,15 @@ export default function LiveScreen() {
           </View>
           <Text style={styles.summaryHeading}>{live.title || hosts}</Text>
           <Text style={styles.status}>{formatDuration(summary.duration_seconds)}</Text>
-          <View style={styles.summaryGrid}>
-            <Stat icon="people" value={summary.unique_viewers} label={t('live.stat_unique')} />
-            <Stat icon="trending-up" value={summary.peak_viewers} label={t('live.stat_peak')} />
-            <Stat icon="heart" value={summary.hearts} label={t('live.stat_hearts')} />
-            <Stat icon="chatbubble" value={summary.comments} label={t('live.stat_comments')} />
-          </View>
+          {/* The browser's live is dark in every theme, its numbers too. */}
+          <LiveGround picture>
+            <View style={styles.summaryGrid}>
+              <Stat icon="people" value={summary.unique_viewers} label={t('live.stat_unique')} />
+              <Stat icon="trending-up" value={summary.peak_viewers} label={t('live.stat_peak')} />
+              <Stat icon="heart" value={summary.hearts} label={t('live.stat_hearts')} />
+              <Stat icon="chatbubble" value={summary.comments} label={t('live.stat_comments')} />
+            </View>
+          </LiveGround>
           <Pressable onPress={() => router.back()} style={styles.summaryClose}>
             <Text style={styles.link}>{t('common.done')}</Text>
           </Pressable>
@@ -596,9 +600,15 @@ export default function LiveScreen() {
               key={c.id}
               className="zwo-comment"
               style={{ opacity: 0.45 + (0.55 * (i + 1)) / comments.length }}
-              onClick={() => commentMenu(c)}
+              onClick={() => (c.joined ? undefined : commentMenu(c))}
             >
-              <b>{c.name || '…'}</b> <span>{c.body}</span>
+              {c.joined ? (
+                <span>{t('live.came_in', { name: c.name || t('call.someone') })}</span>
+              ) : (
+                <>
+                  <b>{c.name || '…'}</b> <span>{c.body}</span>
+                </>
+              )}
             </div>
           ))}
         </div>

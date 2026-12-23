@@ -17,12 +17,14 @@ type Props = {
   onPick: (game: GameId) => void;
   /** Two truths and a lie, played over the chat of a call for two. */
   onTruths?: () => void;
+  /** Dark whatever the theme is, for a call. A live on the phone follows it. */
+  dark?: boolean;
 };
 
 /** Choose a game without leaving the call or the live it will happen in. */
-export function PickGameSheet({ visible, kind, onClose, onPick, onTruths }: Props) {
+export function PickGameSheet({ visible, kind, onClose, onPick, onTruths, dark = true }: Props) {
   return (
-    <PlaySheet visible={visible} onClose={onClose} title={t(`play.pick_in_${kind}`)} dark>
+    <PlaySheet visible={visible} onClose={onClose} title={t(`play.pick_in_${kind}`)} dark={dark}>
       <Choices kind={kind} onPick={onPick} onTruths={onTruths} />
     </PlaySheet>
   );

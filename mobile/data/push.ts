@@ -5,6 +5,7 @@ import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
 
 import { Palette } from '@/constants/theme';
+import { quietLivePush } from '@/data/active-live';
 import { markRead } from '@/data/api/messages';
 import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { isRevealed } from '@/data/chat-lock';
@@ -17,6 +18,7 @@ import {
   type MessagePushData,
 } from '@/data/notification-builder';
 import { noteMiniChatMessage, showMessageBanner } from '@/data/in-app-banner';
+import { dismissLiveInvite } from '@/data/live-room';
 import { sendQuickReply } from '@/data/quick-reply';
 import { t } from '@/i18n';
 import {
@@ -41,7 +43,9 @@ Notifications.setNotificationHandler({
     // elsewhere just as the app came forward) stays in the list, quietly.
     // Games have a banner of their own too, and the system's would cover it.
     const type = (n.request.content.data as { type?: string } | undefined)?.type;
-    if ((type === 'message.new' || type?.startsWith('play.')) && AppState.currentState === 'active') {
+    // So do invitations into a live, and one already open needs no telling.
+    const quiet = type === 'message.new' || type?.startsWith('play.') || quietLivePush(n.request.content.data);
+    if (quiet && AppState.currentState === 'active') {
       return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
     }
     return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true };
@@ -243,6 +247,18 @@ export function listenForNotificationReplies(): () => void {
         } else {
           router.push((collabRoute(collabId) ?? '/story-collabs') as never);
         }
+      })();
+      return;
+    }
+
+    // A live: it started, or I was invited to watch it or to host it. One that
+    // is over by now says so on its own screen.
+    const liveId = (data as { live_id?: string } | undefined)?.live_id;
+    if (data?.type?.startsWith('live.') && liveId) {
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        dismissLiveInvite();
+        router.push(`/live/${liveId}`);
       })();
       return;
     }

@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test';
 
 import { isInCall, onInCallChange, setInCall } from '@/data/incoming-call';
-import { endsWhenAbandoned, silencedByCall } from '@/data/live-call';
+import { endsWhenAbandoned, NOTHING_ELSE, restoredAfter, silencedBy, silencedByCall } from '@/data/live-call';
 
 afterEach(() => setInCall(null));
 
@@ -30,4 +30,20 @@ test('a live hears that a call started and ended, once each', () => {
   stop();
   setInCall('chat-2');
   expect(heard).toEqual([true, false]);
+});
+
+const all = { microphone: true, camera: true, screen: true };
+
+test('a voice message silences the microphone, another camera takes the lens', () => {
+  expect(silencedBy({ ...NOTHING_ELSE, recording: true }, all)).toEqual(['microphone']);
+  expect(silencedBy({ ...NOTHING_ELSE, camera: true }, all)).toEqual(['camera']);
+  expect(silencedBy(NOTHING_ELSE, all)).toEqual([]);
+});
+
+test('after a voice message only what it turned off comes back', () => {
+  expect(restoredAfter(NOTHING_ELSE, new Set(['microphone']))).toEqual(['microphone']);
+  expect(restoredAfter(NOTHING_ELSE, new Set())).toEqual([]);
+  expect(restoredAfter({ ...NOTHING_ELSE, recording: true }, new Set(['microphone', 'camera']))).toEqual(['camera']);
+  // Nothing comes back into a call.
+  expect(restoredAfter({ ...NOTHING_ELSE, call: true }, new Set(['microphone', 'camera']))).toEqual([]);
 });

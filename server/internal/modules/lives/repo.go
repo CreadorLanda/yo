@@ -8,6 +8,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
 // Live is one broadcast.
@@ -19,9 +21,11 @@ type Live struct {
 	ChatID    *uuid.UUID `json:"chat_id,omitempty"`
 	HostID    uuid.UUID  `json:"host_id"`
 	HostName  string     `json:"host_name"`
-	Title     string     `json:"title"`
-	StartedAt time.Time  `json:"started_at"`
-	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	// HostAvatar is empty when they do not show their photo to everyone.
+	HostAvatar string     `json:"host_avatar,omitempty"`
+	Title      string     `json:"title"`
+	StartedAt  time.Time  `json:"started_at"`
+	EndedAt    *time.Time `json:"ended_at,omitempty"`
 	// Viewers is the audience right now, excluding the host. Once the
 	// broadcast ends this is zero and PeakViewers is what is left.
 	Viewers     int `json:"viewers"`
@@ -93,8 +97,8 @@ type Repo struct{ db *pgxpool.Pool }
 
 func NewRepo(db *pgxpool.Pool) *Repo { return &Repo{db: db} }
 
-const liveColumns = `
-	l.id, l.channel_id, l.chat_id, l.host_id, COALESCE(u.display_name, ''),
+var liveColumns = `
+	l.id, l.channel_id, l.chat_id, l.host_id, COALESCE(u.display_name, ''), ` + contacts.PublicAvatar("u") + `,
 	l.title, l.started_at, l.ended_at, l.peak_viewers,
 	(SELECT count(*) FROM live_viewers v WHERE v.live_id = l.id AND v.left_at IS NULL),
 	l.audience, l.joint, l.comments_enabled, l.hearts,
@@ -103,7 +107,7 @@ const liveColumns = `
 
 func scanLive(row pgx.Row) (Live, error) {
 	var l Live
-	err := row.Scan(&l.ID, &l.ChannelID, &l.ChatID, &l.HostID, &l.HostName,
+	err := row.Scan(&l.ID, &l.ChannelID, &l.ChatID, &l.HostID, &l.HostName, &l.HostAvatar,
 		&l.Title, &l.StartedAt, &l.EndedAt, &l.PeakViewers, &l.Viewers,
 		&l.Audience, &l.Joint, &l.CommentsEnabled, &l.Hearts,
 		&l.Mode, &l.Seats, &l.SeatPolicy, &l.CoverMediaID)
@@ -263,10 +267,10 @@ func (r *Repo) RunningFor(ctx context.Context, userID uuid.UUID) ([]Live, error)
 // Rejoining clears left_at rather than inserting again: someone whose
 // connection dropped and came back is one viewer, not two, and a counter that
 // only goes up is a counter nobody can trust.
-func (r *Repo) Watch(ctx context.Context, liveID, userID uuid.UUID) (int, error) {
+func (r *Repo) Watch(ctx context.Context, liveID, userID uuid.UUID) (Arrival, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
-		return 0, err
+		return Arrival{}, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck
 
@@ -275,35 +279,45 @@ func (r *Repo) Watch(ctx context.Context, liveID, userID uuid.UUID) (int, error)
 		SELECT ended_at FROM lives WHERE id = $1 FOR UPDATE
 	`, liveID).Scan(&endedAt); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return 0, ErrNoLive
+			return Arrival{}, ErrNoLive
 		}
-		return 0, err
+		return Arrival{}, err
 	}
 	if endedAt != nil {
-		return 0, ErrNoLive
+		return Arrival{}, ErrNoLive
 	}
+	// The live's row is locked above, so nobody else is changing this one.
+	var in Arrival
+	var gone *bool
+	if err := tx.QueryRow(ctx, `
+		SELECT (SELECT left_at IS NOT NULL FROM live_viewers WHERE live_id = $1 AND user_id = $2)
+	`, liveID, userID).Scan(&gone); err != nil {
+		return Arrival{}, err
+	}
+	in.First, in.Back = gone == nil, gone != nil && *gone
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO live_viewers (live_id, user_id) VALUES ($1, $2)
 		ON CONFLICT (live_id, user_id)
 		DO UPDATE SET left_at = NULL, last_seen_at = NOW(), joined_at = COALESCE(live_viewers.joined_at, NOW())
 	`, liveID, userID); err != nil {
-		return 0, err
+		return Arrival{}, err
 	}
 	var n int
 	if err := tx.QueryRow(ctx,
 		`SELECT count(*) FROM live_viewers WHERE live_id = $1 AND left_at IS NULL`, liveID).Scan(&n); err != nil {
-		return 0, err
+		return Arrival{}, err
 	}
 	// The peak is the number worth keeping: the live count vanishes with the
 	// broadcast, and "42 people watched" is what remains of it.
 	if _, err := tx.Exec(ctx,
 		`UPDATE lives SET peak_viewers = $2 WHERE id = $1 AND peak_viewers < $2`, liveID, n); err != nil {
-		return 0, err
+		return Arrival{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return 0, err
+		return Arrival{}, err
 	}
-	return n, nil
+	in.Viewers = n
+	return in, nil
 }
 
 // Heartbeat refreshes a viewer lease. A missing or ended live is not a

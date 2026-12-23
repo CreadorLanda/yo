@@ -134,6 +134,7 @@ describe('on a phone', () => {
 
   test("the system's banner does not cover the app's own", () => {
     const src = read('../data/push.ts');
-    expect(src).toMatch(/type\?\.startsWith\('play\.'\)\) && AppState\.currentState === 'active'/);
+    expect(src).toMatch(/const quiet = .*type\?\.startsWith\('play\.'\)/);
+    expect(src).toContain("if (quiet && AppState.currentState === 'active')");
   });
 });

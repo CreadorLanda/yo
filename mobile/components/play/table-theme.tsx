@@ -12,12 +12,12 @@ import { useTheme } from '@/hooks/use-theme';
 
 const Dark = createContext(false);
 
-/** Around a game in a call or a live, which are dark whatever the theme is. */
+/** Around a game in a call, which is dark whatever the theme is. */
 export function DarkTable({ children }: { children: ReactNode }) {
   return <Dark.Provider value>{children}</Dark.Provider>;
 }
 
-/** What a call or a live stands on while there is a game in it. */
+/** What a call stands on while there is a game in it. */
 export function PlaceGround() {
   const { ground } = useTable(true);
   return (
@@ -30,7 +30,7 @@ export function PlaceGround() {
 /** True inside `DarkTable`, for what takes `dark` as a prop. */
 export const useDarkTable = () => useContext(Dark);
 
-/** `dark` is for the call's or the live's own parts, outside `DarkTable`. */
+/** `dark` is for the call's own parts, outside `DarkTable`. */
 export function useTable(dark?: boolean): TableColors {
   const inside = useContext(Dark);
   const { colors, layout, isDark } = useTheme(dark || inside ? 'dark' : undefined);

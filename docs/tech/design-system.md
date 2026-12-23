@@ -431,6 +431,22 @@ already says "this is the action".
 
 `QRColors` in `constants/theme.ts`. A QR code (the profile card, #570) is `ink` on a `plate` in light and dark theme alike: camera scanners expect dark modules on a light ground, and many cannot read an inverted code.
 
+## 5.5 Live colours
+
+`liveLook(colors, layout, dark, picture)` in `mobile/data/live-look.ts`, read through `useLiveLook()` inside `<LiveGround>`. A live stands on the theme's own ground, in light and dark, Liquid and flat. With a picture behind it (a camera, a shared screen, a cover) the parts over it turn to light text on dark glass, since no theme can know what the picture holds; its sheets keep the theme.
+
+| Token | Use |
+|---|---|
+| `ground`, `sheet` | Behind everything, and behind the tools |
+| `text`, `soft` | Words and icons, and the quieter ones |
+| `chip`, `chipOn`, `line`, `field` | Pills and round buttons, one that is on, their border, the comment field |
+| `main`, `mainInk` | The one main action |
+| `live`, `liveInk` | The LIVE badge, in every theme |
+| `speaking` | The ring around whoever is speaking |
+| `off`, `offInk` | A microphone or camera that is off |
+
+`__tests__/live-look.test.ts` keeps text over 4.5:1 in every combination.
+
 | Token | Use |
 |-------|-----|
 | `plate` | The light square behind the code, with its quiet zone |
@@ -466,7 +482,7 @@ A game table follows the theme like any other screen, in light and in dark. Its 
 
 A game is told from another by `<GameGlass game={…} />`: the theme's card washed with the game's colour (`gameTint`, at `GAME_WASH`), as the first child of a poster, a chat card or a story card. `__tests__/play-theme.test.ts` lays the colours the flow can take under each of these and keeps text over 4.5:1.
 
-A call and a live are dark whatever the theme is, so a game inside one uses the theme's dark side: `<PlaceGround />` replaces the video, `<DarkTable>` makes `useTable()` answer in dark, and `ScreenBackdrop` and `SheetGlass` take `dark`. The faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay.
+A call is dark whatever the theme is, so a game inside one uses the theme's dark side: `<PlaceGround />` replaces the video, `<DarkTable>` makes `useTable()` answer in dark, and `ScreenBackdrop` and `SheetGlass` take `dark`. A live on the phone follows the theme, and so does a game in it (`dark={false}` on `PlaceTable` and `PickGameSheet`). The faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay.
 
 Colour is never the only sign: each UNO colour also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
 

@@ -185,6 +185,7 @@ type Service struct {
 	users    Identity
 	announce Announcer
 	room     RoomControl
+	alerts   Alerter
 	hosts    hostWatch
 }
 
@@ -276,7 +277,9 @@ func (s *Service) Start(ctx context.Context, in StartInput, host uuid.UUID) (Gra
 
 	if s.announce != nil {
 		if who, err := s.audienceOf(ctx, live); err == nil {
-			s.announce.Started(ctx, without(who, host), live)
+			who = without(who, host)
+			s.announce.Started(ctx, who, live)
+			s.alertStarted(ctx, live, who, in.Cohost)
 		}
 		if in.Cohost != nil {
 			s.announce.Notify(ctx, []uuid.UUID{*in.Cohost}, "live.cohost_invite", live.ID,
@@ -331,15 +334,18 @@ func (s *Service) Join(ctx context.Context, liveID, userID uuid.UUID) (Grant, er
 	// Hosts are not viewers. Counting them would put "1 watching" on an empty
 	// broadcast, which is the number they are watching most closely.
 	if !broadcaster {
-		n, err := s.repo.Watch(ctx, live.ID, userID)
+		in, err := s.repo.Watch(ctx, live.ID, userID)
 		if err != nil {
 			// Do not hand out a LiveKit grant when the durable audience row was
 			// not written. The token would let a viewer enter the room while
 			// counts, cleanup and later authorization disagree with reality.
 			return Grant{}, err
 		}
-		live.Viewers = n
-		s.announceViewers(ctx, live, n)
+		live.Viewers = in.Viewers
+		s.announceViewers(ctx, live, in.Viewers)
+		if in.First || in.Back {
+			s.arrived(ctx, live, userID, in.First)
+		}
 	} else {
 		live.Viewers, _ = s.repo.ViewerCount(ctx, live.ID)
 	}
@@ -402,6 +408,7 @@ func (s *Service) Leave(ctx context.Context, liveID, userID uuid.UUID) error {
 	}
 	live.Viewers = n
 	s.announceViewers(ctx, live, n)
+	s.left(ctx, live, userID)
 	return nil
 }
 

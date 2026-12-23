@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
@@ -48,6 +47,8 @@ import {
   type CapturedItem,
   type StoryTool,
 } from '@/data/camera-modes';
+import { setAppAudioMode } from '@/data/audio-mode';
+import { useHoldCapture } from '@/data/capture-hold';
 import { appAlert } from '@/data/dialog-store';
 import { FILTERS, type FilterId } from '@/data/photo-filters';
 import { t } from '@/i18n';
@@ -132,13 +133,16 @@ export function CameraCapture({
   const plan = shutterPlan(mode, tool);
   const filterOffered = offersFilter(mode, tool);
   const busy = recording || audioRecording;
+  // A live of mine still on the air gives up the lens, and does not hear this.
+  useHoldCapture('camera', true);
+  useHoldCapture('microphone', busy);
   // A hold records the native stream, which the live filter is not part of.
   // Rather than record something that looks different from the viewfinder,
   // holding is off while a filter is on.
   const canHold = plan.hold && filter === 'none';
 
   useEffect(() => {
-    setAudioModeAsync({ playsInSilentMode: true, allowsRecording: true }).catch(() => {});
+    setAppAudioMode({ playsInSilentMode: true, allowsRecording: true }).catch(() => {});
     return () => {
       if (stopTimer.current) clearTimeout(stopTimer.current);
     };
