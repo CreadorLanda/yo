@@ -151,21 +151,38 @@ function guessMime(name: string): string {
   return 'application/octet-stream';
 }
 
+/**
+ * What the picture or recording measures, so the other side can lay it out
+ * before it has the file. It travels sealed with the rest; an older app
+ * ignores it.
+ */
+export type MediaShape = { w?: number; h?: number; ms?: number };
+
+/** Another device wrote these: only whole, sensible numbers get through. */
+function cleanShape(s?: MediaShape): MediaShape {
+  const ok = (n: unknown, max: number): n is number => typeof n === 'number' && n > 0 && n <= max;
+  return {
+    ...(ok(s?.w, 20_000) && ok(s?.h, 20_000) ? { w: Math.round(s.w), h: Math.round(s.h) } : {}),
+    ...(ok(s?.ms, 86_400_000) ? { ms: Math.round(s.ms) } : {}),
+  };
+}
+
 /** Encode media message content (JSON) for the messages API. */
 export function encodeMediaContent(
   url: string,
   caption?: string,
   key?: { key: string; nonce: string } | null,
+  shape?: MediaShape,
 ): string {
   // The key rides inside the message body, which is itself E2E-encrypted
   // for the peer. The server sees only ciphertext bytes and a UUID.
-  return JSON.stringify({ url, caption: caption ?? '', ...(key ?? {}) });
+  return JSON.stringify({ url, caption: caption ?? '', ...(key ?? {}), ...cleanShape(shape) });
 }
 
 /** Decode media message content; falls back to plain URL / text. */
 export function decodeMediaContent(
   content: string,
-): { url: string; caption: string; key?: string; nonce?: string } | null {
+): ({ url: string; caption: string; key?: string; nonce?: string } & MediaShape) | null {
   const trimmed = content.trim();
   if (trimmed.startsWith('{')) {
     try {
@@ -174,10 +191,10 @@ export function decodeMediaContent(
         caption?: string;
         key?: string;
         nonce?: string;
-      };
+      } & MediaShape;
       // Older messages have no key — they predate encrypted media and are
       // still readable, so absence means "plaintext blob", not an error.
-      if (o.url) return { url: o.url, caption: o.caption ?? '', key: o.key, nonce: o.nonce };
+      if (o.url) return { url: o.url, caption: o.caption ?? '', key: o.key, nonce: o.nonce, ...cleanShape(o) };
     } catch {
       /* fall through */
     }

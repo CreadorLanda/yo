@@ -293,7 +293,20 @@ export function editMessage(chatId: string, messageId: number, content: string) 
   return api.patch<MessageDTO>(`/api/chats/${chatId}/messages/${messageId}`, { content });
 }
 
-/** Soft-delete own message */
+/** The most the server takes in one call. */
+const HIDE_BATCH = 500;
+
+/**
+ * Delete for me: out of my copy of the chat, on all my devices, whoever wrote
+ * them. Nobody else sees a difference.
+ */
+export async function hideMessages(chatId: string, messageIds: number[]): Promise<void> {
+  for (let i = 0; i < messageIds.length; i += HIDE_BATCH) {
+    await api.post<void>(`/api/chats/${chatId}/messages/hide`, { message_ids: messageIds.slice(i, i + HIDE_BATCH) });
+  }
+}
+
+/** Delete my own message for everyone in the chat. */
 export function deleteMessage(chatId: string, messageId: number) {
   return api.del<MessageDTO>(`/api/chats/${chatId}/messages/${messageId}`);
 }
@@ -445,7 +458,9 @@ export function openRealtimeWithToken(
   // Put the access token in the WebSocket handshake protocol instead of the
   // URL. Query parameters are routinely captured by reverse-proxy and access
   // logs. The server accepts `yo-bearer.<jwt>` and never echoes it back.
-  const ws = new WebSocket(`${base}/api/ws`, [`yo-bearer.${token}`]);
+  // A browser also needs a protocol the server may name in its answer.
+  const browser = typeof document !== 'undefined';
+  const ws = new WebSocket(`${base}/api/ws`, [...(browser ? ['yo'] : []), `yo-bearer.${token}`]);
   // A socket that stops hearing from the server is dead even if it never says
   // so (a network change leaves it open on this side). Declared dead, it is
   // closed and reported, so the keeper reconnects and the screen resyncs.

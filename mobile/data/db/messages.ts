@@ -450,6 +450,22 @@ export async function markSendSucceeded(tempId: string, dto: MessageDTO, body?: 
   });
 }
 
+/**
+ * Take a message that has not gone out off the phone and out of the queue.
+ * Returns its media job, whose copied file is no longer needed.
+ */
+export async function deletePendingSend(tempId: string): Promise<MediaJob | null> {
+  const db = await getDB();
+  let job: MediaJob | null = null;
+  await db.transaction(async (tx) => {
+    const res = await tx.execute(`SELECT payload FROM outbox WHERE kind = 'send_message' AND message_id = ?`, [tempId]);
+    job = parsePayload(((res.rows ?? []) as unknown as { payload: string }[])[0]?.payload).job ?? null;
+    await tx.execute(`DELETE FROM outbox WHERE kind = 'send_message' AND message_id = ?`, [tempId]);
+    await tx.execute(`DELETE FROM messages WHERE id = ?`, [tempId]);
+  });
+  return job;
+}
+
 /** One failed attempt. Returns the new attempt count so the caller can
  * decide (via the pure policy in data/outbox.ts) whether to give up. */
 export async function recordSendAttemptFailed(tempId: string, error: string): Promise<number> {

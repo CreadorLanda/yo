@@ -1,6 +1,10 @@
-import { expect, test } from 'bun:test';
-import { appendLinked, linkReplies } from '../data/reply-link';
+import { expect, mock, test } from 'bun:test';
+
 import type { Message } from '../data/mock';
+
+mock.module('@/i18n', () => ({ t: (key: string) => key }));
+
+const { appendLinked, linkReplies } = await import('../data/reply-link');
 
 const msg = (over: Partial<Message>): Message =>
   ({ id: 'x', text: '', fromMe: false, timestamp: '10:00', ...over }) as Message;
@@ -59,4 +63,25 @@ test('uma resposta que chega ao vivo tambem leva a citacao (#367)', () => {
 test('ao vivo, uma resposta a algo fora da pagina fica sem citacao', () => {
   const out = appendLinked([msg({ id: '10' })], msg({ id: '12', replyToId: 3 }));
   expect(out[1].replyTo).toBeUndefined();
+});
+
+test('an answer to a photo or a voice note says what it answers', () => {
+  const photo = msg({ id: '1', media: { type: 'image', uri: 'https://x/a.jpg', key: { key: 'k', nonce: 'n' }, mime: 'image/jpeg' } });
+  const voice = msg({ id: '2', media: { type: 'audio', uri: 'https://x/b.m4a', durationSec: 9 } });
+  const out = linkReplies([photo, voice, msg({ id: '3', replyToId: 1 }), msg({ id: '4', replyToId: 2 })]);
+  expect(out[2].replyTo).toMatchObject({ text: 'chat.photo', icon: 'image', photo: { uri: 'https://x/a.jpg', key: { key: 'k', nonce: 'n' } } });
+  expect(out[3].replyTo).toMatchObject({ text: 'chat.voice_message', icon: 'mic' });
+  expect(out[3].replyTo!.photo).toBeUndefined();
+});
+
+test('a view-once photo never shows in the quote that answers it', () => {
+  const once = msg({ id: '1', viewOnce: true, text: 'legenda', media: { type: 'image', uri: 'https://x/a.jpg' } });
+  const [, answer] = linkReplies([once, msg({ id: '2', replyToId: 1 })]);
+  expect(answer.replyTo!.photo).toBeUndefined();
+  expect(answer.replyTo!.text).toBe('chat.view_once');
+});
+
+test('a deleted message is not quoted by what it said', () => {
+  const [, answer] = linkReplies([msg({ id: '1', text: 'segredo', deletedAt: '2026-12-01T10:00:00Z' }), msg({ id: '2', replyToId: 1 })]);
+  expect(answer.replyTo!.text).toBe('chat.deleted_other');
 });

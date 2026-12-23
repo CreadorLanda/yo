@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PreviewLine } from '@/components/chat/preview-line';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -130,9 +131,12 @@ export function ChatPeekSheet({
                         {l.sender}
                       </Text>
                     ) : null}
-                    <Text style={[styles.text, { color: l.mine ? colors.onPrimary : colors.text }]} numberOfLines={4}>
-                      {lineText(l.content)}
-                    </Text>
+                    <PreviewLine
+                      icon={l.content.kind === 'label' ? l.content.icon : undefined}
+                      text={lineText(l.content)}
+                      style={[styles.text, { color: l.mine ? colors.onPrimary : colors.text }]}
+                      numberOfLines={4}
+                    />
                     <Text style={[styles.time, { color: l.mine ? colors.onPrimary : colors.textSecondary }]}>
                       {l.at}
                     </Text>
@@ -163,7 +167,7 @@ function lineText(c: PeekContent): string {
     case 'text':
       return c.text;
     case 'label':
-      return `${c.icon} ${c.caption || t(c.key)}`;
+      return c.caption || t(c.key);
     default:
       return t('chat.message');
   }

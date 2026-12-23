@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { prepareLink } from '@/data/browser';
+import { bubbleInk } from '@/data/bubble-ink';
 import type { LinkPreview } from '@/data/link-preview';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -22,10 +23,8 @@ export function LinkPreviewCard({
   mine: boolean;
   onOpen: (url: string) => void;
 }) {
-  const { colors, chat } = useTheme();
-  const text = mine ? chat.textMine || colors.onPrimary : chat.textTheirs || colors.text;
-  const meta = mine ? chat.metaMine || colors.onPrimary : chat.metaTheirs || colors.textMuted;
-  const accent = mine ? chat.textMine || colors.onPrimary : colors.primary;
+  const { colors, chat, layout } = useTheme();
+  const ink = bubbleInk(colors, chat, mine);
   return (
     <Pressable
       onPressIn={() => prepareLink(preview.url)}
@@ -34,22 +33,21 @@ export function LinkPreviewCard({
       accessibilityLabel={`${preview.title}, ${preview.site}`}
       style={({ pressed }) => [
         styles.card,
-        { backgroundColor: mine ? 'rgba(0,0,0,0.12)' : colors.surfaceMuted, opacity: pressed ? 0.8 : 1 },
+        { backgroundColor: ink.fill, borderRadius: Math.max(6, layout.bubbleRadius - 9), opacity: pressed ? 0.8 : 1 },
       ]}
     >
-      <View style={[styles.stripe, { backgroundColor: accent }]} />
+      {preview.image ? (
+        <Image source={{ uri: preview.image }} style={styles.image} contentFit="cover" />
+      ) : null}
       <View style={styles.body}>
-        {preview.image ? (
-          <Image source={{ uri: preview.image }} style={styles.image} contentFit="cover" />
-        ) : null}
-        <Text style={[styles.site, { color: accent }]} numberOfLines={1}>
+        <Text style={[styles.site, { color: ink.accent }]} numberOfLines={1}>
           {preview.site}
         </Text>
-        <Text style={[styles.title, { color: text }]} numberOfLines={2}>
+        <Text style={[styles.title, { color: ink.text }]} numberOfLines={2}>
           {preview.title}
         </Text>
         {preview.description ? (
-          <Text style={[styles.description, { color: meta }]} numberOfLines={3}>
+          <Text style={[styles.description, { color: ink.soft }]} numberOfLines={3}>
             {preview.description}
           </Text>
         ) : null}
@@ -111,16 +109,10 @@ export function DraftLinkPreview({
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    borderRadius: Radii.md,
-    overflow: 'hidden',
-    marginTop: Spacing.xs,
-    marginBottom: Spacing.xs,
-  },
-  stripe: { width: 3 },
-  body: { flex: 1, padding: Spacing.sm, gap: Spacing.xxs },
-  image: { width: '100%', aspectRatio: 1.91, borderRadius: Radii.sm, marginBottom: Spacing.xs },
+  // As wide as a quote is: a little past the text on both sides.
+  card: { overflow: 'hidden', marginTop: 7, marginBottom: 2, marginHorizontal: -5 },
+  body: { paddingHorizontal: 10, paddingVertical: Spacing.sm, gap: Spacing.xxs },
+  image: { width: '100%', aspectRatio: 1.91 },
   site: { ...Typography.label },
   title: { ...Typography.bodyStrong, fontSize: 15, lineHeight: 20 },
   description: { ...Typography.caption },

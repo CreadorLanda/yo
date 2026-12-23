@@ -1,4 +1,5 @@
 import type { ReportEvidence, ReportReason } from '@/data/api/messages';
+import { isSealedBody } from '@/data/message-sync';
 
 /**
  * What a report can carry, and how long the quiet period after it lasts.
@@ -66,7 +67,7 @@ export function evidenceCandidates(
     const id = Number(m.id);
     if (!text || !Number.isFinite(id) || id <= 0) continue;
     // A body that could not be decrypted is not evidence of anything.
-    if (text === '[encrypted]' || text.startsWith('🔒')) continue;
+    if (isSealedBody(text)) continue;
     out.push({ id, text, fromMe: !!meId && m.sender_id === meId, sentAt: m.created_at });
   }
   return out

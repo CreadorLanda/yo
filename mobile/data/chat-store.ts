@@ -146,10 +146,16 @@ export function applyRealtimeEvent(type: string): void {
   switch (type) {
     case 'message.new':
     case 'message.deleted':
+    case 'message.hidden':
     case 'message.edited':
     case 'receipt.read':
     // A group's name or photo changed (#587): the list shows the new ones.
     case 'group.updated':
+    // Someone put me in a group, or took me out: the list gains or loses it now
+    // and not when the next message happens to arrive.
+    case 'group.members.changed':
+    // My request was accepted: the row stops being a pending one.
+    case 'chat.accepted':
       void refreshChats();
       break;
     default:
