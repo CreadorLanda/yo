@@ -260,7 +260,7 @@ import { unlockWithCode, useRevealedChats } from '@/data/chat-lock';
 import { bubbleRadii } from '@/data/theme-store';
 import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
-import { handleCallEvent } from '@/data/incoming-call';
+import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
 import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
@@ -3303,9 +3303,12 @@ useEffect(() => {
    * written, so baking it into the message would make the thread lie.
    *
    * Fetched once per chat open. Cheap, and the alternative — a request per
-   * call row — is not.
+   * call row — is not. And again when a call ends, also one this phone was not
+   * in: whoever declined would keep a button to join a call that is over.
    */
   const callRunning = !!useActiveCall();
+  const [callsEnded, setCallsEnded] = useState(0);
+  useEffect(() => subscribeToCallEnded(() => setCallsEnded((n) => n + 1)), []);
   const [callLog, setCallLog] = useState<Record<string, CallLogEntry>>({});
   useEffect(() => {
     if (!id) return;
@@ -3323,7 +3326,7 @@ useEffect(() => {
     };
     // A call keeps running while this screen is open, so its row is only final
     // once the call ends.
-  }, [id, messages.length, callRunning]);
+  }, [id, messages.length, callRunning, callsEnded]);
 
   // ── Verdade ou mentira room ───────────────────────────────────────────────────
   const [gameOpen, setGameOpen] = useState(false);

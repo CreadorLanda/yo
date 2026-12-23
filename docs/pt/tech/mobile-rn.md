@@ -21,12 +21,21 @@ Uma chamada sobrevive ao seu ecrã. `data/active-call.ts` é a chamada, `compone
 - O WebRTC só é carregado quando há uma chamada. A web mantém o seu próprio ecrã de chamada.
 - Uma chamada com três ou mais pessoas, e qualquer chamada de grupo, usa `components/call/group-stage.tsx`: um cartão por pessoa, um anel em quem está a falar e toque para focar. A divisão do palco está em `data/call-grid.ts`. As chamadas a dois mantêm o seu layout.
 
+### Encriptação das chamadas
+
+Uma chamada a dois é cifrada com uma chave que os dois telemóveis derivam da sessão da conversa (`data/crypto/call-key`) e que o servidor nunca tem. O `components/call/call-room` cria com ela a `Room` do LiveKit. Tem de ser criada aí: o `LiveKitRoom` não tem propriedade para a encriptação e ignora-a sem dizer nada, por isso uma chave que lhe seja dada não protege nada.
+
+Cifrar só funciona quando os dois lados têm a mesma chave, e um pode não ter: falta-lhe a sessão, reinstalou a app ou tem uma versão antiga. O `data/call-encryption` vigia isso. Cada lado envia uma prova da sua chave numa mensagem de dados (tópico `zwo.call-key`, um resumo que nada revela da chave) e vê se as faixas do outro lado vêm cifradas. Se algo não coincidir, os dois deixam de cifrar e os dois ecrãs mostram "A chamada não está cifrada ponta-a-ponta". O browser segue as mesmas regras. Chamadas de grupo e lives não têm chave e não são cifradas.
+
+Para ver o que é mesmo enviado, pergunta-se ao LiveKit (`RoomService/ListParticipants`): cada faixa diz `encryption: GCM` ou nada.
+
 ### Uma chamada que toca com a app fechada (Android)
 
 Uma chamada a tocar não pode esperar pelo JavaScript, que demora segundos a arrancar com a app fechada. Por isso o Android trata dela de forma nativa, em `modules/incoming-call`:
 
 - O servidor envia o push da chamada **só com dados** (sem bloco `notification`), com prioridade alta, validade (TTL) de 45 s e uma chave de colapso por conversa. Com bloco de notificação o Android desenha-a ele próprio e a app nunca a vê; sem TTL uma chamada podia chegar horas depois e levar a pessoa para uma sala vazia. Quem está online recebe-o também, só nos dispositivos Android (job `NativeOnly`), porque a app pode estar em segundo plano com o socket ainda aberto; o telemóvel ignora-o se a app estiver no ecrã, onde o websocket já toca.
 - O `CallMessagingService` fica à frente do `ExpoFirebaseMessagingService` do expo-notifications (prioridade 1 contra -1). Um push `call.incoming` passa a uma notificação `CallStyle` no seu canal `yo.call.incoming`: toque a repetir até atender ou passarem os 45 s, ecrã completo por cima do bloqueio (`IncomingCallActivity`, views simples, sem React), Atender e Recusar. Todos os outros pushes vão para o serviço do Expo como antes. O texto da notificação vem dos recursos do próprio módulo (PT/EN, na língua do telemóvel), porque o código nativo não tem acesso às traduções da app.
+- Quando quem liga desiste, um push silencioso `call.ended` chega a `yo.notifications.message` (`data/background-tasks`), que para o toque.
 - Atender abre `zwosocial://call/<chat>?mode=…&incoming=1`; o ecrã da chamada pára então o toque (`cancelRing`). Recusar arranca o `DeclineCallService`, que corre a tarefa JS sem ecrã `ZwoDeclineCall`: a sessão está no armazenamento seguro, que só o JS lê.
 - A partir do Android 14 a pessoa pode desligar a permissão de ecrã completo; `canUseFullScreenCallScreen()` diz se está desligada, e a chamada passa a ser uma notificação flutuante com os mesmos botões. A Google Play concede-a por omissão a apps cujo propósito principal são chamadas e pede uma declaração na Play Console.
 - Uma build de debug pode tocar a partir do `adb` sem push: `adb shell am broadcast -n app.yo.messenger/expo.modules.incomingcall.DebugRingReceiver --es chat_id c1 --es caller_name Ana --es mode voice`.
@@ -42,7 +51,7 @@ O iPhone toca por CallKit com um push VoIP (#402), em `modules/voip-calls`. O pe
 - **Telefone bloqueado.** Quase todo o keychain da app só se lê com o telefone desbloqueado. O que uma chamada precisa lê-se depois do primeiro desbloqueio: a sessão (`SESSION_STORAGE`; as antigas são mudadas no primeiro arranque) e as chaves de média das 50 conversas a dois mais recentes (`data/crypto/call-key-store`), que abrem as chamadas dessa conversa e não as mensagens. Com o telefone bloqueado só saem os pedidos da própria chamada (`whileLocked`). Quando uma chamada arranca a app num telefone bloqueado, o `RootLayout` monta só a chamada, e a app depois do desbloqueio: antes disso leria "sem sessão" e "sem bloqueio da app".
 - **Fim.** Quando a chamada acaba ou não consegue ligar, o CallKit é avisado (`endCall`), com ou sem o ecrã dela aberto.
 
-O módulo está nas builds desde a 20, mas nenhuma chamada foi ainda verificada num aparelho. Para verificar num iPhone: abrir a app uma vez com a lista de conversas carregada, fechá-la, bloquear o telefone e ligar de outra conta; atender no ecrã bloqueado (som nos dois sentidos), desligar aí (quem ligou vê terminar), recusar (o registo diz recusada), deixar tocar até ao fim (para e não volta a tocar), desligar do lado de quem liga antes de atender (o toque para), e depois desbloquear e abrir a app (sessão iniciada e bloqueio da app ligado).
+Verificado num iPhone com a build 23 (23 de dezembro de 2026), também com o telefone bloqueado: tocar, atender, voz e desligar. Falta verificar recusar. Para repetir num iPhone: abrir a app uma vez com a lista de conversas carregada, fechá-la, bloquear o telefone e ligar de outra conta; atender no ecrã bloqueado (som nos dois sentidos), desligar aí (quem ligou vê terminar), recusar (o registo diz recusada), deixar tocar até ao fim (para e não volta a tocar), desligar do lado de quem liga antes de atender (o toque para), e depois desbloquear e abrir a app (sessão iniciada e bloqueio da app ligado).
 
 ### Uma notificação tocada com a app fechada
 

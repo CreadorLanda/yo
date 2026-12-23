@@ -30,7 +30,12 @@ func (f fakeChats) MemberIDs(context.Context, uuid.UUID) ([]uuid.UUID, error) {
 	return out, nil
 }
 
-type fakeRinger struct{ rang, rangUsers, stopped int }
+type fakeRinger struct {
+	rang, rangUsers, stopped int
+	declined                 []uuid.UUID
+	missed                   []uuid.UUID
+	ended                    []uuid.UUID
+}
 
 func (f *fakeRinger) Ring(context.Context, uuid.UUID, uuid.UUID, string, string) { f.rang++ }
 
@@ -39,6 +44,18 @@ func (f *fakeRinger) RingUsers(context.Context, uuid.UUID, []uuid.UUID, string, 
 }
 
 func (f *fakeRinger) Stopped(context.Context, uuid.UUID, []uuid.UUID) { f.stopped++ }
+
+func (f *fakeRinger) Ended(_ context.Context, _ uuid.UUID, users []uuid.UUID) {
+	f.ended = append(f.ended, users...)
+}
+
+func (f *fakeRinger) Declined(_ context.Context, _, caller uuid.UUID) {
+	f.declined = append(f.declined, caller)
+}
+
+func (f *fakeRinger) Missed(_ context.Context, _ uuid.UUID, users []uuid.UUID, _, _ string) {
+	f.missed = append(f.missed, users...)
+}
 
 type fakeUsers struct{ name string }
 

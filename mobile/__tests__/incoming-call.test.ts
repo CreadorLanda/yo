@@ -4,8 +4,10 @@ import {
   dismissIncoming,
   getIncomingCall,
   handleCallEvent,
+  onCallDeclined,
   RING_TIMEOUT_MS,
   ringIncoming,
+  setInCall,
   subscribeToCallEnded,
 } from '../data/incoming-call';
 
@@ -137,4 +139,30 @@ test('um toque que nao se consegue cancelar nao rebenta o ecra', () => {
   } finally {
     setRingCanceller(null);
   }
+});
+
+test('a refused call reaches whoever is calling in that chat', () => {
+  const heard: string[] = [];
+  const stop = onCallDeclined((chatId) => heard.push(chatId));
+  expect(handleCallEvent('call.declined', { chat_id: 'c1' })).toBe(true);
+  stop();
+  handleCallEvent('call.declined', { chat_id: 'c2' });
+  expect(heard).toEqual(['c1']);
+});
+
+test('two people calling each other at once: the phone already in that call does not ring', () => {
+  const ring = (chat_id: string) =>
+    handleCallEvent('call.incoming', { chat_id, caller_id: 'u1', caller_name: 'Ana', mode: 'voice' });
+  ring('c1');
+  setInCall('c1');
+  expect(getIncomingCall()).toBeNull();
+  expect(ring('c1')).toBe(true);
+  expect(getIncomingCall()).toBeNull();
+  // Someone else calling is another matter.
+  ring('c2');
+  expect(getIncomingCall()?.chatId).toBe('c2');
+  dismissIncoming();
+  setInCall(null);
+  ring('c1');
+  expect(getIncomingCall()?.chatId).toBe('c1');
 });
