@@ -8,9 +8,11 @@ import { Palette } from '@/constants/theme';
 import { markRead } from '@/data/api/messages';
 import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { isRevealed } from '@/data/chat-lock';
+import { whenAppEntered } from '@/data/app-entered';
 import { bootstrapAuth } from '@/data/auth-store';
 import {
   buildMessageNotice,
+  getOpenChat,
   presentMessageNotification,
   type MessagePushData,
 } from '@/data/notification-builder';
@@ -209,7 +211,7 @@ export async function registerNotificationActions(): Promise<void> {
  * screen must not be a way around the encryption.
  */
 export function listenForNotificationReplies(): () => void {
-  const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+  const handle = (response: Notifications.NotificationResponse) => {
     const data = response.notification.request.content.data as
       | { chat_id?: string; message_id?: string; type?: string; mode?: string }
       | undefined;
@@ -283,6 +285,13 @@ export function listenForNotificationReplies(): () => void {
         return;
       }
 
+      // A tap opens the conversation. A locked one asks for its code there, so
+      // the lock below is only for what acts without opening it.
+      if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+        if (getOpenChat() !== chatId) router.push(`/chat/${chatId}`);
+        return;
+      }
+
       if (!(await bootstrapChatPrefs())) return;
       if (getChatPrefs(chatId).locked && !isRevealed(chatId)) return;
 
@@ -307,7 +316,29 @@ export function listenForNotificationReplies(): () => void {
         }
       }
     })();
-  });
+  };
+
+  const seen = new Set<string>();
+  const receive = (response: Notifications.NotificationResponse) => {
+    const key = `${response.notification.request.identifier}|${response.actionIdentifier}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    // Not before the app is at the chat list: landing there closes any screen
+    // opened earlier, and the tap ended on the list.
+    whenAppEntered(() => handle(response));
+  };
+  const sub = Notifications.addNotificationResponseReceivedListener(receive);
+  // The tap that opened a closed app comes before anything listens and is not
+  // sent again: it has to be asked for. Cleared, or a reload would repeat it.
+  try {
+    const first = Notifications.getLastNotificationResponse();
+    if (first) {
+      Notifications.clearLastNotificationResponse();
+      receive(first);
+    }
+  } catch {
+    // web has no such thing
+  }
   return () => sub.remove();
 }
 

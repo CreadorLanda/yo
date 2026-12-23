@@ -5,7 +5,7 @@ import PushKit
 
 /// What the app is told about a call: JavaScript decides what to do with it.
 struct VoipEvent {
-  let name: String  // answer | decline | token
+  let name: String  // answer | decline | hangup | audio_on | audio_off | token
   let chatId: String
   let mode: String
   let token: String
@@ -29,8 +29,11 @@ struct VoipEvent {
 final class VoipCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
   static let shared = VoipCallCenter()
 
-  /// How long a call rings, the same 45 seconds as everywhere else.
-  private let ringSeconds: TimeInterval = 45
+  /// How long a call rings if nobody says it is over. The caller gives up after
+  /// 45 seconds and the server then sends a push that ends the ring. This is
+  /// longer on purpose: were the ring already gone when that push arrives, iOS
+  /// would still demand a call for it, and the phone would flash a second one.
+  private let ringSeconds: TimeInterval = 60
   private let tokenKey = "yo.voip.token"
 
   private struct Ringing {
@@ -207,8 +210,12 @@ final class VoipCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelegate
   // MARK: CXProviderDelegate
 
   func providerDidReset(_ provider: CXProvider) {
-    calls.values.forEach { $0.timeout?.cancel() }
+    let dropped = calls.values
     calls = [:]
+    for call in dropped {
+      call.timeout?.cancel()
+      if call.answered { emit(VoipEvent(name: "hangup", chatId: call.chatId, mode: call.mode, token: "")) }
+    }
   }
 
   func provider(_ provider: CXProvider, perform action: CXAnswerCallAction) {
@@ -216,6 +223,13 @@ final class VoipCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelegate
     call.answered = true
     call.timeout?.cancel()
     calls[action.callUUID] = call
+    // CallKit turns the audio on with the category in place when the answer is
+    // fulfilled, so it is set before that.
+    try? AVAudioSession.sharedInstance().setCategory(
+      .playAndRecord,
+      mode: call.mode == "video" ? .videoChat : .voiceChat,
+      options: [.allowBluetooth, .allowBluetoothA2DP]
+    )
     emit(VoipEvent(name: "answer", chatId: call.chatId, mode: call.mode, token: ""))
     action.fulfill()
   }
@@ -224,12 +238,23 @@ final class VoipCallCenter: NSObject, PKPushRegistryDelegate, CXProviderDelegate
     if let call = calls[action.callUUID] {
       call.timeout?.cancel()
       calls[action.callUUID] = nil
-      // Refusing a ring is said out loud to the server; hanging up an answered
-      // call is the call screen's own business.
-      if !call.answered {
-        emit(VoipEvent(name: "decline", chatId: call.chatId, mode: call.mode, token: ""))
-      }
+      // Only the person gets here: a call the app ends is reported as ended,
+      // not asked for. Refusing a ring is said to the server; hanging up an
+      // answered call leaves it, or the microphone would stay on in a call the
+      // system shows as over.
+      let name = call.answered ? "hangup" : "decline"
+      emit(VoipEvent(name: name, chatId: call.chatId, mode: call.mode, token: ""))
     }
     action.fulfill()
+  }
+
+  // The system owns the audio of a CallKit call and says when it is on. WebRTC
+  // has to be told, which JavaScript does.
+  func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {
+    emit(VoipEvent(name: "audio_on", chatId: "", mode: "", token: ""))
+  }
+
+  func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {
+    emit(VoipEvent(name: "audio_off", chatId: "", mode: "", token: ""))
   }
 }

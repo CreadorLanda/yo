@@ -70,7 +70,7 @@ export function CallRunner({ call }: { call: ActiveCall }) {
         // arrive at the same bytes without anything being transmitted. A
         // group has no single pairwise session; those calls run without the
         // extra layer until the key is derived from the group's sender key.
-        const chat = (await listChats()).find((c) => c.id === chatId);
+        const chat = (await listChats({}, { whileLocked: true })).find((c) => c.id === chatId);
         if (cancelled) return;
         let e2eeKey: string | null = null;
         if (chat?.type !== 'group' && chat?.peer_user_id) {

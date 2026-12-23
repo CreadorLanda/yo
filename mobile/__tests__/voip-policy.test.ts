@@ -8,15 +8,29 @@ test('answering opens the call screen as an incoming call, in the right mode', (
   expect(planVoipEvent({ name: 'answer', chat_id: CHAT, mode: 'video' })).toEqual({
     do: 'open',
     path: `/call/${CHAT}?mode=video&incoming=1`,
+    chatId: CHAT,
+    mode: 'video',
   });
   expect(planVoipEvent({ name: 'answer', chat_id: CHAT, mode: 'whatever' })).toEqual({
     do: 'open',
     path: `/call/${CHAT}?mode=voice&incoming=1`,
+    chatId: CHAT,
+    mode: 'voice',
   });
 });
 
 test('refusing is said to the server', () => {
   expect(planVoipEvent({ name: 'decline', chat_id: CHAT })).toEqual({ do: 'decline', chatId: CHAT });
+});
+
+test('hanging up on the system screen leaves the call', () => {
+  expect(planVoipEvent({ name: 'hangup', chat_id: CHAT })).toEqual({ do: 'hangup', chatId: CHAT });
+  expect(planVoipEvent({ name: 'hangup', chat_id: 'abc' })).toBeNull();
+});
+
+test('the system turning the audio on and off is passed on', () => {
+  expect(planVoipEvent({ name: 'audio_on', chat_id: '' })).toEqual({ do: 'audio', on: true });
+  expect(planVoipEvent({ name: 'audio_off', chat_id: '' })).toEqual({ do: 'audio', on: false });
 });
 
 test('only a real chat id reaches a route or a request', () => {

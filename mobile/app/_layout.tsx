@@ -31,6 +31,7 @@ import {
 import { bootstrapAppLock, noteBackgrounded, noteForegrounded } from '@/data/app-lock';
 import * as Linking from 'expo-linking';
 import { bootstrapAuth } from '@/data/auth-store';
+import { useStartedUnlocked } from '@/data/phone-lock';
 import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
@@ -63,7 +64,24 @@ export const unstable_settings = {
   anchor: '(tabs)',
 };
 
+/**
+ * A call can start the app on a locked iPhone, where the session, the theme and
+ * the app lock cannot be read. The app waits for the unlock: going ahead would
+ * show a signed-in person the welcome screen and leave their app lock off for
+ * as long as the app ran. The call does not wait. It has no screen of its own,
+ * so it sits beside the app, where the app appearing does not interrupt it.
+ */
 export default function RootLayout() {
+  const unlocked = useStartedUnlocked();
+  return (
+    <>
+      {unlocked ? <App /> : null}
+      <CallHost />
+    </>
+  );
+}
+
+function App() {
   const { colors: palette, isDark } = useTheme();
   // Restore the persisted session before the first navigation. We always
   // render the Stack (so the navigator is mounted and router.replace works),
@@ -328,7 +346,6 @@ export default function RootLayout() {
             <Stack.Screen name="group/settings" options={{ headerShown: false }} />
           </Stack>
           </SafeAreaProvider>
-          <CallHost />
           {/*
             Covers the app until boot resolves, and says so while it does.
             `booted` starts the exit; `splashGone` removes the cover once the
