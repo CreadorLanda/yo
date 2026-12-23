@@ -12,15 +12,24 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { playError } from '@/components/play/consent';
+import { PickGameSheet } from '@/components/play/pick-game';
+import { PlaceTable } from '@/components/play/place-table';
+import { PlaceGround } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
 import { callToken, hangupCall } from '@/data/api/calls';
+import { getCurrentUser } from '@/data/auth-store';
 import { getCallSecurityState } from '@/data/call-security';
 import { watchCallEncryption } from '@/data/call-encryption';
 import { onCallDeclined, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
 import { listChats } from '@/data/api/messages';
 import { callKeyFingerprint, callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
+import { useRoomFaces } from '@/data/play-media';
+import { startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { playingElsewhere } from '@/data/play-store';
+import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -64,6 +73,14 @@ export default function CallScreen() {
   const [camOn, setCamOn] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const startedAt = useRef<number | null>(null);
+
+  // A game in the call: same people, same video, a board between them.
+  const [connectedRoom, setConnectedRoom] = useState<Room | null>(null);
+  const [picking, setPicking] = useState(false);
+  const faces = useRoomFaces(connectedRoom);
+  usePlaceKeeper('call', id, state === 'connected', playingElsewhere);
+  const place = usePlace('call', id);
+  const inGame = !!place?.table;
 
   // Looks: who fills the screen, where the small picture rests, whether the
   // controls are showing, and who is on the other end.
@@ -170,6 +187,7 @@ export default function CallScreen() {
         });
         await room.connect(grant.url, grant.token);
         if (inUse) await room.setE2EEEnabled(true);
+        if (!cancelled) setConnectedRoom(room);
         await finishJoin(room);
       } catch {
         if (!cancelled) setState('failed');
@@ -257,11 +275,13 @@ export default function CallScreen() {
   // and come back on a tap. A voice call keeps them: there is no picture.
   const video = callMode === 'video' || camOn || remoteVideo;
   useEffect(() => {
+    // A game has its own controls. When it closes, the call's are in view.
+    if (inGame) return () => setChrome(true);
     if (!video || state !== 'connected' || !chrome) return;
     const hide = setTimeout(() => setChrome(false), 5000);
     return () => clearTimeout(hide);
-  }, [video, state, chrome]);
-  const showChrome = !video || state !== 'connected' || chrome;
+  }, [video, state, chrome, inGame]);
+  const showChrome = !video || state !== 'connected' || chrome || inGame;
 
   // Dragging the small picture: it follows the pointer, then rests in the
   // nearest corner. A press that barely moved is a tap, and swaps the two.
@@ -331,10 +351,11 @@ export default function CallScreen() {
 
   return (
     <div
-      className={`zwo-call${showChrome ? '' : ' zwo-quiet'}`}
-      onClick={() => video && state === 'connected' && setChrome((v) => !v)}
+      className={`zwo-call${showChrome ? '' : ' zwo-quiet'}${place?.table ? ' zwo-playing' : ''}`}
+      onClick={() => video && state === 'connected' && !place?.table && setChrome((v) => !v)}
     >
       <style>{CSS}</style>
+      {place?.table ? <PlaceGround /> : null}
 
       {/* Remote media lands here; plain DOM, appended by the room listeners. */}
       <div
@@ -387,6 +408,21 @@ export default function CallScreen() {
         </div>
       </div>
 
+      {place?.table ? (
+        <div className="zwo-game" onClick={(e) => e.stopPropagation()}>
+          <PlaceTable place={place} me={getCurrentUser()?.id ?? ''} media={faces} onMyFace={() => void toggleCamera()} />
+        </div>
+      ) : null}
+      <PickGameSheet
+        visible={picking && !place?.table}
+        kind="call"
+        onClose={() => setPicking(false)}
+        onPick={(game) => {
+          setPicking(false);
+          void startPlace('call', id, game).catch((e) => showToast(playError(e), 'error'));
+        }}
+      />
+
       {security !== 'encrypted' && state !== 'joining' ? (
         <div className="zwo-warn" role="alert" onClick={(e) => e.stopPropagation()}>
           <Ionicons name="warning-outline" size={16} color="#F59E0B" />
@@ -410,6 +446,9 @@ export default function CallScreen() {
           active={!camOn}
           onPress={toggleCamera}
         />
+        {state === 'connected' && !place?.table ? (
+          <RoundButton icon="game-controller" label={t('play.open_game')} onPress={() => setPicking(true)} />
+        ) : null}
         <RoundButton icon="call" label={t('call.end')} danger onPress={hangUp} />
       </div>
     </div>
@@ -480,6 +519,17 @@ const CSS = `
 .zwo-round-on{background:#fff}
 .zwo-round-end{background:#E5484D}
 .zwo-quiet .zwo-top,.zwo-quiet .zwo-panel,.zwo-quiet .zwo-warn{opacity:0;pointer-events:none}
+/* A game takes the middle; the pictures move to its faces. Hidden, not
+   removed: these elements are also what plays the sound. */
+.zwo-playing .zwo-main,.zwo-playing .zwo-pip,.zwo-playing .zwo-avatar-wrap{visibility:hidden}
+.zwo-playing .zwo-top{background:none;padding:12px 20px 0}
+.zwo-playing .zwo-top-text b{font-size:16px}
+.zwo-playing .zwo-top-text span{font-size:12px}
+.zwo-playing .zwo-warn{top:auto;bottom:0;left:0;right:0;justify-content:center;border:0;border-radius:0;background:none;padding:2px 12px}
+.zwo-playing .zwo-warn span{display:none}
+.zwo-playing .zwo-warn b{font-size:11px;font-weight:500;opacity:.8}
+.zwo-playing .zwo-panel{bottom:28px;padding:0;background:none}
+.zwo-game{position:absolute;inset:64px 0 96px;display:flex;z-index:3}
 @media (prefers-reduced-motion:reduce){.zwo-pip,.zwo-top,.zwo-panel{transition:none}}
 `;
 

@@ -108,6 +108,12 @@ O código tem 16 caracteres aleatórios seguros para URL, nunca o nome do grupo.
 
 Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 
+### Eliminar mensagens
+
+- `DELETE /chats/:id/messages/:message_id` apaga uma mensagem própria para todos. Não leva corpo. Todos na conversa recebem o evento `message.deleted`.
+- `POST /chats/:id/messages/hide` com `{message_ids: [184, 186]}` (1 a 500 ids desta conversa) apaga só para quem pede, sejam mensagens suas ou dos outros. Os outros continuam a tê-las e não são avisados. A mensagem sai da conversa, da pré-visualização na lista e da contagem de não lidas em todos os aparelhos da pessoa, e os que estão abertos recebem o evento `message.hidden` (payload `{message_ids}`). Devolve `204`, ou `404` quando nenhum dos ids é da conversa. É um endpoint próprio, e não uma opção do `DELETE`, porque um servidor que não conhecesse a opção apagava a mensagem para todos.
+- `POST /chats/:id/clear` esvazia da mesma forma a cópia da conversa inteira de quem pede: as mensagens até esse momento deixam de lhe ser devolvidas.
+
 ### Ver uma vez e visualizações limitadas
 
 Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. Quando um destinatário gastou todas, o ficheiro da mensagem (`GET /api/media/:id/file`) também se fecha para ele, dois minutos depois da última abertura (o tempo de a app ir buscar o que acabou de abrir). Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
@@ -233,6 +239,47 @@ Quem sobe ao palco fica com o lugar livre mais baixo até sair, para a disposiç
 ### Quando os anfitriões desaparecem
 
 Uma live termina quando um anfitrião a termina, ou dois minutos depois de o último sair da sala. O telemóvel não é consultado: um que foi abaixo ou foi fechado não pode responder. A cada 15 segundos o servidor pergunta ao SFU quem está na sala (`RoomService/ListParticipants`), por isso funciona com todas as versões da app. Voltar dentro dos dois minutos mantém a live; um SFU que não responde não conta como ausência. Quem viu a live começar recebe `live.ended`, anfitrião incluído. O varrimento ao fim de seis horas fica para um servidor sem SFU.
+
+## Mesas de jogo
+
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+
+| Método | Rota | O que faz |
+|---|---|---|
+| GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PUT, DELETE | `/play/favorites/:game` | Ser avisado quando alguém quer este jogo |
+| POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
+| DELETE | `/play/match` | Parar de procurar |
+| POST | `/play/tables` `{game, access, chat_id?}` | Abrir uma mesa. Os membros de `chat_id` sentam-se sem pedir |
+| GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game` ou `access` entre jogos |
+| GET | `/play/tables/:id/card` | A mesa vista de fora (um estado, um link). `can` é `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` ou `closed` |
+| POST | `/play/tables/:id/join` | `{table}` quando se senta, `{requested: true}` quando o anfitrião tem de responder |
+| POST | `/play/tables/:id/requests/:uid` `{accept}` | A resposta do anfitrião |
+| POST | `/play/tables/:id/invite` `{user_ids, chat_id?}` | Até 30 pessoas |
+| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo |
+| POST | `/play/tables/:id/heartbeat` | De 15 em 15 s, responde `{version}`; 45 s de silêncio perdem o lugar |
+| GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
+| PUT | `/play/tables/:id/people/:uid/media` `{on}` | Deixar alguém ser visto e ouvido, ou parar |
+| DELETE | `/play/tables/:id/people/:uid` | O anfitrião tira alguém, que não pode voltar |
+| POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` ou `other` |
+| GET, POST | `/play/places/:kind/:id` `{game}` | O jogo de uma chamada (`kind` `call`, `id` a conversa) ou de um direto (`live`): `{kind, id, can_run, can_sit, table}`. O POST abre um, ou responde com o que já está aberto |
+| DELETE | `/play/tables/:id` | Fechar para todos o jogo de uma chamada ou de um direto |
+| GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre-a e avisa a conversa |
+
+`access` é `friends` (os contactos do anfitrião e quem for convidado), `ask` (qualquer pessoa pode pedir) ou `open` (qualquer pessoa se senta). Um estado leva uma mesa como autocolante `play`: `{"type": "play", "table_id", "game"}`.
+
+**Numa chamada ou num direto.** A mesa pertence ao sítio: uma de cada vez, sem sala de media própria, porque as pessoas já se veem e ouvem ali. Ninguém é convidado para ela. Numa chamada qualquer pessoa presente escolhe, começa e fecha o jogo, e senta-se quando ele abre, até seis; as outras veem. Num direto só o anfitrião e os co-anfitriões o fazem (`can_run`), joga quem está em palco (`can_sit`), e quem assiste recebe a mesa vista de fora: sem mãos, sem jogadas possíveis e só com as fotos públicas. Desligar ou sair do palco perde o lugar no heartbeat seguinte. Toda a gente no sítio recebe `play.place {kind, place_id, table_id, table}`; `table` a null quer dizer que o jogo fechou. Nestas mesas, convidar e tirar pessoas responde `403 forbidden`, mudar o `access` responde `400 invalid_request` e `media` responde `503 media_disabled`.
+
+**Numa conversa.** Um jogo enviado pelos anexos é uma mensagem `game`, cifrada como as outras: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. É um convite e não uma mesa, por isso volta a funcionar na semana seguinte.
+
+**Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
+
+**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` e `catch` no UNO; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no UNO (depois o servidor tira uma carta e passa) e 30 s no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+
+**Eventos.** `play.table {table}` depois de cada mudança (uma `version` mais baixa do que a do ecrã é antiga), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` e `play.wanted`. Os tipos de push são `play.invite`, `play.request`, `play.accepted`, `play.wanted` e `play.wanted_anyone`; o último nunca diz o nome do desconhecido. Os favoritos avisam cada pessoa no máximo uma vez por hora, e uma mesa avisa no máximo 30.
+
+Erros: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`; `422 illegal_move`; `503 media_disabled`.
 
 ## Entrega de push nos iPhones (#477, #478, #479)
 

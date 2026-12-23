@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { bubbleInk } from '@/data/bubble-ink';
 import { useInvitePreview } from '@/data/invite-preview-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -24,11 +25,9 @@ export function GroupInviteCard({
   mine: boolean;
   onOpen: (url: string) => void;
 }) {
-  const { colors, chat } = useTheme();
+  const { colors, chat, layout } = useTheme();
+  const ink = bubbleInk(colors, chat, mine);
   const preview = useInvitePreview(code);
-  const text = mine ? chat.textMine || colors.onPrimary : chat.textTheirs || colors.text;
-  const meta = mine ? chat.metaMine || colors.onPrimary : chat.metaTheirs || colors.textMuted;
-  const accent = mine ? chat.textMine || colors.onPrimary : colors.primary;
   const group = preview.state === 'found' ? preview.group : null;
   const missing = preview.state === 'missing';
   if (preview.state === 'failed') return null;
@@ -41,38 +40,38 @@ export function GroupInviteCard({
       accessibilityLabel={group ? `${t('group_invite.card_label')}: ${group.title}` : t('group_invite.card_label')}
       style={({ pressed }) => [
         styles.card,
-        { backgroundColor: mine ? 'rgba(0,0,0,0.12)' : colors.surfaceMuted, opacity: pressed ? 0.8 : 1 },
+        { backgroundColor: ink.fill, borderRadius: Math.max(6, layout.bubbleRadius - 9), opacity: pressed ? 0.8 : 1 },
       ]}
     >
       <View style={styles.row}>
         {group ? (
           <Avatar uri={group.avatar_url} id={group.group_id} username={group.title} size={48} />
         ) : (
-          <View style={[styles.placeholder, { backgroundColor: mine ? 'rgba(0,0,0,0.12)' : colors.border }]}>
+          <View style={[styles.placeholder, { backgroundColor: ink.fill }]}>
             {missing ? (
-              <Ionicons name="link-outline" size={22} color={meta} />
+              <Ionicons name="link-outline" size={22} color={ink.soft} />
             ) : (
-              <ActivityIndicator size="small" color={meta} />
+              <ActivityIndicator size="small" color={ink.soft} />
             )}
           </View>
         )}
         <View style={styles.body}>
-          <Text style={[styles.kicker, { color: accent }]} numberOfLines={1}>
+          <Text style={[styles.kicker, { color: ink.accent }]} numberOfLines={1}>
             {t('group_invite.card_label')}
           </Text>
-          <Text style={[styles.title, { color: text }]} numberOfLines={2}>
+          <Text style={[styles.title, { color: ink.text }]} numberOfLines={2}>
             {group ? group.title : missing ? t('group_invite.invalid') : t('group_invite.loading')}
           </Text>
           {group ? (
-            <Text style={[styles.meta, { color: meta }]} numberOfLines={1}>
+            <Text style={[styles.meta, { color: ink.soft }]} numberOfLines={1}>
               {t(group.member_count === 1 ? 'group_invite.members_one' : 'group_invite.members', { count: group.member_count })}
             </Text>
           ) : null}
         </View>
       </View>
       {group ? (
-        <View style={[styles.action, { borderTopColor: mine ? 'rgba(255,255,255,0.25)' : colors.border }]}>
-          <Text style={[styles.actionLabel, { color: accent }]}>
+        <View style={[styles.action, { borderTopColor: ink.line }]}>
+          <Text style={[styles.actionLabel, { color: ink.accent }]}>
             {group.is_member ? t('group_invite.card_open') : t('group_invite.card_view')}
           </Text>
         </View>
@@ -83,11 +82,11 @@ export function GroupInviteCard({
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: Radii.md,
     overflow: 'hidden',
-    marginTop: Spacing.xs,
-    marginBottom: Spacing.xs,
-    minWidth: 220,
+    marginTop: 7,
+    marginBottom: 2,
+    marginHorizontal: -5,
+    minWidth: 230,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.sm },
   placeholder: { width: 48, height: 48, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },

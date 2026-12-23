@@ -49,6 +49,27 @@ export function listTime(iso: string, now: Date, locale: string, yesterday: stri
 }
 
 /**
+ * The line above the first message of a day: today, yesterday, the weekday
+ * within the week, then the date, with the year once it is another one.
+ */
+export function dayLabel(iso: string, now: Date, locale: string, words: { today: string; yesterday: string }): string {
+  const when = parse(iso);
+  if (!when) return '';
+  const days = daysBefore(when, now);
+  if (days <= 0) return words.today;
+  if (days === 1) return words.yesterday;
+  const text =
+    days < 7
+      ? new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(when)
+      : new Intl.DateTimeFormat(locale, {
+          day: 'numeric',
+          month: 'long',
+          ...(when.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+        }).format(when);
+  return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+}
+
+/**
  * A call row's time. Today and yesterday already have a section header, so
  * the row only needs the clock; anything older carries its date too.
  */

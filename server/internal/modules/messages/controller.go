@@ -134,6 +134,28 @@ func (c *Controller) DeleteMessage(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, msg)
 }
 
+// PostHideMessages — POST /chats/:id/messages/hide
+//
+// "Delete for me". An endpoint of its own rather than an option on DELETE: a
+// server that did not know the option would delete the message for everyone.
+func (c *Controller) PostHideMessages(ctx *gin.Context) {
+	chatID, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_chat_id"})
+		return
+	}
+	var req HideRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_body"})
+		return
+	}
+	if err := c.svc.HideMessages(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx), req.MessageIDs); err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.Status(http.StatusNoContent)
+}
+
 // PostReceipts — POST /chats/:id/receipts
 func (c *Controller) PostReceipts(ctx *gin.Context) {
 	chatID, err := uuid.Parse(ctx.Param("id"))

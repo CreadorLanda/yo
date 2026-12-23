@@ -583,7 +583,8 @@ export default function SettingsScreen() {
       t('app_lock.timeout'),
       undefined,
       LOCK_TIMEOUTS_MS.map((ms) => ({
-        text: timeoutLabel(ms) + (ms === appLock.timeoutMs ? '  \u2713' : ''),
+        text: timeoutLabel(ms),
+        selected: ms === appLock.timeoutMs,
         onPress: () => void setAppLockTimeout(ms as LockTimeoutMs),
       })),
     );
@@ -596,7 +597,8 @@ export default function SettingsScreen() {
     field: 'last_seen_visibility' | 'photo_visibility',
   ) => {
     const opt = (v: Visibility) => ({
-      text: visibilityLabel(v) + (v === current ? '  ✓' : ''),
+      text: visibilityLabel(v),
+      selected: v === current,
       onPress: () => {
         set(v);
         savePrivacy({ [field]: v }, () => set(current));

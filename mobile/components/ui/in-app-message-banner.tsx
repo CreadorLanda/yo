@@ -11,8 +11,9 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
-import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { Radii, Spacing, Typography } from '@/constants/theme';
 import { getCachedChat } from '@/data/chat-store';
 import {
   dismissBanner,
@@ -95,11 +96,12 @@ function BannerCard({ banner }: { banner: Banner }) {
     >
       <GestureDetector gesture={gesture}>
         <Animated.View
-          style={[styles.card, Shadows.md, { backgroundColor: colors.surface, borderColor: colors.border }, moved]}
+          style={[styles.card, { borderColor: colors.border }, moved]}
           accessibilityRole="button"
           accessibilityLabel={`${notice.title}: ${notice.body}`}
           accessibilityHint={t('mini_chat.banner_hint')}
         >
+          <SheetGlass color={colors.surface} />
           <View style={styles.row}>
             <Avatar uri={notice.senderAvatar} id={notice.senderId ?? notice.chatId} username={notice.senderName} size={40} />
             <View style={styles.text}>
@@ -136,6 +138,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: Radii.xl,
     borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.xs,

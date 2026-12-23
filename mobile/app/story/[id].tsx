@@ -20,6 +20,7 @@ import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
+import { StoryPlayCard } from '@/components/story/play-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
 import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
 import { MentionSheet } from '@/components/story/mention-sheet';
@@ -31,7 +32,7 @@ import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
 import { encodeTextBody } from '@/data/link-preview';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
@@ -738,7 +739,7 @@ export default function StoryViewerScreen() {
       return;
     }
     setMentionOpen(false);
-    router.push(reshareRoute(story, local));
+    router.push(reshareRoute(story, local) as Href);
   };
 
   /** Put an answer on a new story: the composer opens with it as a sticker. */
@@ -1236,6 +1237,15 @@ export default function StoryViewerScreen() {
                     </View>
                   ) : sticker.type === 'answer' ? (
                     <AnswerCard question={sticker.question ?? ''} answer={sticker.answer ?? ''} />
+                  ) : sticker.type === 'play' ? (
+                    <StoryPlayCard
+                      tableId={sticker.tableId ?? ''}
+                      game={sticker.game ?? ''}
+                      onOpen={() => {
+                        setPaused(true);
+                        router.push(`/play/${sticker.tableId}`);
+                      }}
+                    />
                   ) : (
                     <Pressable
                       onPress={() => {

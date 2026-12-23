@@ -1,0 +1,1050 @@
+package play
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
+)
+
+// Live reaches people's open apps.
+type Live interface {
+	PublishJSON(userIDs []uuid.UUID, typ, chatID string, payload any)
+	Online(userID uuid.UUID) bool
+}
+
+// Push reaches the phones of people whose app is closed. NotifyUserNative is
+// for someone online on Android, where the app may be in the background.
+type Push interface {
+	NotifyUser(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error
+	NotifyUserNative(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error
+	UserLocale(ctx context.Context, userID uuid.UUID) string
+}
+
+// Names is how a person is called in a push.
+type Names interface {
+	DisplayName(ctx context.Context, userID uuid.UUID) (string, error)
+}
+
+// Signer lets someone into the table's voice and video.
+type Signer interface {
+	Enabled() bool
+	URL() string
+	Sign(identity, name, room string, role livekit.Role) (string, time.Time, error)
+}
+
+// SFU changes what someone already connected may do.
+type SFU interface {
+	SetPublish(ctx context.Context, room, identity string, publish, audioOnly bool) error
+	Remove(ctx context.Context, room, identity string) error
+}
+
+type Service struct {
+	repo   *Repository
+	live   Live
+	push   Push
+	names  Names
+	signer Signer
+	sfu    SFU
+	places Places
+	// meeting is held while someone opens or joins a chat's table.
+	meeting [64]sync.Mutex
+	now     func() time.Time
+	rnd     func() *rand.Rand
+}
+
+func NewService(repo *Repository, live Live, names Names) *Service {
+	return &Service{
+		repo: repo, live: live, names: names, now: time.Now,
+		rnd: func() *rand.Rand { return rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64())) },
+	}
+}
+
+func (s *Service) WithPush(p Push) *Service { s.push = p; return s }
+
+// WithMedia adds voice and video. Without it tables work, silently.
+func (s *Service) WithMedia(signer Signer, sfu SFU) *Service {
+	s.signer, s.sfu = signer, sfu
+	return s
+}
+
+// roomName keeps tables apart from calls, lives and hangout rooms on the SFU.
+func roomName(id uuid.UUID) string { return "play:" + id.String() }
+
+// ── the home screen ─────────────────────────────────────────────────────────
+
+func (s *Service) Home(ctx context.Context, user uuid.UUID) (Home, error) {
+	favorites, err := s.repo.Favorites(ctx, user)
+	if err != nil {
+		return Home{}, err
+	}
+	active, waiting, err := s.repo.Counts(ctx)
+	if err != nil {
+		return Home{}, err
+	}
+	settings, err := s.repo.Settings(ctx, user)
+	if err != nil {
+		return Home{}, err
+	}
+	tables, err := s.repo.OpenFor(ctx, user)
+	if err != nil {
+		return Home{}, err
+	}
+	cards, err := s.cards(ctx, user, tables)
+	if err != nil {
+		return Home{}, err
+	}
+	at, err := s.repo.ReturnTo(ctx, user)
+	if err != nil {
+		return Home{}, err
+	}
+	h := Home{Tables: cards, Settings: settings}
+	for _, r := range engine.All() {
+		lo, hi := r.Seats()
+		h.Games = append(h.Games, GameInfo{
+			ID: r.ID(), MinPlayers: lo, MaxPlayers: hi, Favorite: favorites[r.ID()],
+			Active: active[r.ID()], Waiting: waiting[r.ID()],
+		})
+	}
+	if len(at) > 0 {
+		h.Current = &at[0]
+	}
+	return h, nil
+}
+
+func (s *Service) cards(ctx context.Context, user uuid.UUID, tables []Table) ([]Card, error) {
+	ids := make([]uuid.UUID, 0, len(tables))
+	for _, t := range tables {
+		ids = append(ids, t.ID)
+	}
+	people, err := s.repo.PeopleFor(ctx, user, ids...)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Card, 0, len(tables))
+	for _, t := range tables {
+		st, err := standingOf(ctx, s.repo.db, t, user)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, card(t, people[t.ID], st, user))
+	}
+	return out, nil
+}
+
+func card(t Table, people []Person, st standing, user uuid.UUID) Card {
+	if people == nil {
+		people = []Person{}
+	}
+	return Card{
+		ID: t.ID, Game: t.Game, Access: t.Access, Status: t.Status, HostID: t.HostID,
+		People: people, MaxPeople: MaxPeople, Friend: st.Friend, CreatedAt: t.CreatedAt,
+		Can: can(t, people, st, user),
+	}
+}
+
+// can is the one answer to "what may this person do about this table". Join
+// decides by it too, so the button and the server never disagree.
+func can(t Table, people []Person, st standing, user uuid.UUID) string {
+	inside := slices.ContainsFunc(people, func(p Person) bool { return p.UserID == user })
+	switch {
+	case t.ClosedAt != nil:
+		return CanClosed
+	case inside:
+		return CanIn
+	case t.Origin != OriginTable, st.Apart, st.Kicked:
+		// Nothing that says a block is why.
+		return CanClosed
+	case len(people) >= MaxPeople:
+		return CanFull
+	case st.known(), t.Access == AccessOpen:
+		return CanJoin
+	case st.Request == "pending":
+		return CanPending
+	case st.Request == "declined":
+		return CanDeclined
+	case t.Access == AccessAsk:
+		return CanAsk
+	}
+	return CanFriendsOnly
+}
+
+func (s *Service) SetFavorite(ctx context.Context, user uuid.UUID, game string, on bool) error {
+	if _, err := engine.Get(game); err != nil {
+		return err
+	}
+	return s.repo.SetFavorite(ctx, user, game, on)
+}
+
+func (s *Service) PatchSettings(ctx context.Context, user uuid.UUID, p SettingsPatch) (Settings, error) {
+	return s.repo.PatchSettings(ctx, user, p)
+}
+
+// ── sitting down ────────────────────────────────────────────────────────────
+
+// Open starts a table and tells the people who may want to know.
+func (s *Service) Open(ctx context.Context, user uuid.UUID, game string, access Access, chat *uuid.UUID) (TableView, error) {
+	if _, err := engine.Get(game); err != nil {
+		return TableView{}, err
+	}
+	if !access.valid() {
+		return TableView{}, ErrInvalid
+	}
+	if access == AccessOpen {
+		if err := s.consented(ctx, user); err != nil {
+			return TableView{}, err
+		}
+	}
+	if chat != nil {
+		in, err := s.repo.InChat(ctx, *chat, user)
+		if err != nil {
+			return TableView{}, err
+		}
+		if !in {
+			return TableView{}, ErrInvalid
+		}
+	}
+	if err := s.leaveOthers(ctx, user, uuid.Nil); err != nil {
+		return TableView{}, err
+	}
+	id, err := s.repo.Create(ctx, Table{
+		HostID: user, Game: game, Access: access, Origin: OriginTable, Status: StatusLobby, ChatID: chat,
+	}, []Person{{UserID: user, MediaOK: true}})
+	if err != nil {
+		return TableView{}, err
+	}
+	if chat != nil {
+		if err := s.Invite(ctx, id, user, nil, chat); err != nil {
+			return TableView{}, err
+		}
+	}
+	s.tellFriends(ctx, user, id)
+	go s.tellFans(context.WithoutCancel(ctx), user, game, access != AccessFriends, id)
+	return s.View(ctx, id, user)
+}
+
+func (s *Service) consented(ctx context.Context, user uuid.UUID) error {
+	settings, err := s.repo.Settings(ctx, user)
+	if err != nil {
+		return err
+	}
+	if !settings.StrangersOK {
+		return ErrConsent
+	}
+	return nil
+}
+
+// leaveOthers takes someone out of any other table: nobody plays at two.
+func (s *Service) leaveOthers(ctx context.Context, user, keep uuid.UUID) error {
+	ids, err := s.repo.TablesOf(ctx, user)
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if id == keep {
+			continue
+		}
+		if err := s.Leave(ctx, id, user); err != nil && !errors.Is(err, ErrNoTable) && !errors.Is(err, ErrNotAtTable) {
+			return err
+		}
+	}
+	return s.repo.LeaveQueue(ctx, user)
+}
+
+// Look is a table from the outside.
+func (s *Service) Look(ctx context.Context, id, user uuid.UUID) (Card, error) {
+	t, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return Card{}, err
+	}
+	cards, err := s.cards(ctx, user, []Table{t})
+	if err != nil {
+		return Card{}, err
+	}
+	c := cards[0]
+	if c.Can == CanClosed {
+		// Who was there is no longer this person's to know.
+		c.People = []Person{}
+	}
+	return c, nil
+}
+
+// Join sits someone down, or asks the host when that is what it takes.
+func (s *Service) Join(ctx context.Context, id, user uuid.UUID) (JoinResult, error) {
+	t, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return JoinResult{}, err
+	}
+	if t.Origin.placed() && t.ClosedAt == nil {
+		return s.joinAt(ctx, t, user)
+	}
+	st, err := standingOf(ctx, s.repo.db, t, user)
+	if err != nil {
+		return JoinResult{}, err
+	}
+	people, err := seated(ctx, s.repo.db, id)
+	if err != nil {
+		return JoinResult{}, err
+	}
+	stranger := !st.known()
+	switch can(t, people, st, user) {
+	case CanIn:
+		view, err := s.View(ctx, id, user)
+		return JoinResult{Table: &view}, err
+	case CanClosed:
+		return JoinResult{}, ErrNoTable
+	case CanFull:
+		return JoinResult{}, ErrFull
+	case CanFriendsOnly:
+		return JoinResult{}, ErrFriendsOnly
+	case CanDeclined:
+		return JoinResult{}, ErrDeclined
+	case CanPending:
+		return JoinResult{Requested: true}, nil
+	case CanAsk:
+		if err := s.consented(ctx, user); err != nil {
+			return JoinResult{}, err
+		}
+		asked, err := s.repo.Ask(ctx, id, user)
+		if err != nil {
+			return JoinResult{}, err
+		}
+		if asked {
+			s.requested(ctx, t, user)
+		}
+		return JoinResult{Requested: true}, nil
+	}
+	if stranger {
+		if err := s.consented(ctx, user); err != nil {
+			return JoinResult{}, err
+		}
+	}
+	if err := s.leaveOthers(ctx, user, id); err != nil {
+		return JoinResult{}, err
+	}
+	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+		if tt.find(user) != nil {
+			return nil
+		}
+		// Asked again under the lock: two people may want the last place.
+		if len(tt.People) >= MaxPeople {
+			return ErrFull
+		}
+		// Someone nobody at the table knows sits down muted, until the host
+		// lets them be heard and seen.
+		tt.sit(user, !stranger)
+		return nil
+	})
+	if err != nil {
+		return JoinResult{}, err
+	}
+	s.broadcast(ctx, tt)
+	view, err := s.View(ctx, id, user)
+	return JoinResult{Table: &view}, err
+}
+
+// Answer is the host letting someone in, or not.
+func (s *Service) Answer(ctx context.Context, id, host, user uuid.UUID, accept bool) error {
+	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+		if tt.T.HostID != host {
+			return ErrForbidden
+		}
+		return tt.answer(ctx, user, accept)
+	})
+	if err != nil {
+		return err
+	}
+	s.broadcast(ctx, tt)
+	s.tell([]uuid.UUID{user}, "play.answer", map[string]any{"table_id": id, "accepted": accept, "game": tt.T.Game})
+	if accept {
+		name := s.name(ctx, host)
+		s.notify(ctx, user, pushAccepted, name, tt.T.Game, id)
+	}
+	return nil
+}
+
+func (s *Service) requested(ctx context.Context, t Table, user uuid.UUID) {
+	if tt, err := s.repo.Change(ctx, t.ID, func(*TableTx) error { return nil }); err == nil {
+		s.broadcast(ctx, tt)
+	}
+	s.notify(ctx, t.HostID, pushRequest, s.name(ctx, user), t.Game, t.ID)
+}
+
+// Invite tells people there is a place for them: named friends, or a chat.
+func (s *Service) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUID, chat *uuid.UUID) error {
+	if len(users) > MaxInvites || (len(users) == 0 && chat == nil) {
+		return ErrInvalid
+	}
+	if users == nil {
+		users = []uuid.UUID{}
+	}
+	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+		if tt.find(by) == nil {
+			return ErrNotAtTable
+		}
+		// A call and a live have their own way of bringing people in.
+		if tt.T.Origin != OriginTable {
+			return ErrForbidden
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	invited, err := s.repo.Invite(ctx, id, by, users, chat)
+	if err != nil {
+		return err
+	}
+	name := s.name(ctx, by)
+	for _, uid := range invited {
+		s.tell([]uuid.UUID{uid}, "play.invite", map[string]any{
+			"table_id": id, "game": tt.T.Game, "from": name, "from_id": by,
+		})
+		s.notify(ctx, uid, pushInvite, name, tt.T.Game, id)
+	}
+	return nil
+}
+
+// Leave stands someone up. Leaving a running game is losing it.
+func (s *Service) Leave(ctx context.Context, id, user uuid.UUID) error {
+	return s.out(ctx, id, user, false)
+}
+
+// Kick is the host removing someone, who may not come back.
+func (s *Service) Kick(ctx context.Context, id, host, user uuid.UUID) error {
+	if host == user {
+		return ErrInvalid
+	}
+	t, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if t.HostID != host || t.Origin != OriginTable {
+		return ErrForbidden
+	}
+	if err := s.out(ctx, id, user, true); err != nil {
+		return err
+	}
+	s.tell([]uuid.UUID{user}, "play.closed", map[string]any{"table_id": id, "reason": "kicked"})
+	return nil
+}
+
+func (s *Service) out(ctx context.Context, id, user uuid.UUID, kicked bool) error {
+	var halfway []uuid.UUID
+	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+		if tt.find(user) == nil {
+			return ErrNotAtTable
+		}
+		if tt.T.Status == StatusPlaying {
+			rules, err := engine.Get(tt.T.Game)
+			if err != nil {
+				return err
+			}
+			if tt.T.State, err = rules.Leave(tt.T.State, user.String(), s.now(), s.rnd()); err != nil {
+				return fmt.Errorf("leave game: %w", err)
+			}
+			if tt.T.Origin == OriginMatch {
+				halfway = tt.ids()
+			}
+			// Settled with them still seated, so whoever is left gets the win.
+			if err := s.settle(tt); err != nil {
+				return err
+			}
+		}
+		if err := tt.remove(ctx, user, kicked); err != nil {
+			return err
+		}
+		if len(tt.People) == 0 {
+			now := s.now()
+			tt.T.ClosedAt, tt.T.Deadline = &now, nil
+			return nil
+		}
+		if tt.T.HostID == user {
+			tt.T.HostID = tt.People[0].UserID
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, other := range halfway {
+		if other != user {
+			if err := s.repo.Skip(ctx, user, other, skipFor); err != nil {
+				log.Warn().Err(err).Msg("play: skip not kept")
+			}
+		}
+	}
+	if s.sfu != nil && !tt.T.Origin.placed() {
+		if err := s.sfu.Remove(ctx, roomName(id), user.String()); err != nil {
+			log.Warn().Err(err).Msg("play: still in the media room")
+		}
+	}
+	s.broadcast(ctx, tt)
+	s.syncMedia(ctx, tt)
+	if tt.T.ClosedAt != nil && !tt.T.Origin.placed() {
+		s.tellFriends(ctx, user, id)
+	}
+	return nil
+}
+
+// Patch changes the game or who may come in. The host's to decide.
+func (s *Service) Patch(ctx context.Context, id, host uuid.UUID, game *string, access *Access) error {
+	if access != nil && *access == AccessOpen {
+		if err := s.consented(ctx, host); err != nil {
+			return err
+		}
+	}
+	t, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	run, err := s.mayRun(ctx, t, host)
+	if err != nil {
+		return err
+	}
+	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+		// The host may have changed since; a place's answer stands.
+		if !run || (!tt.T.Origin.placed() && tt.T.HostID != host) {
+			return ErrForbidden
+		}
+		if access != nil {
+			if !access.valid() || tt.T.Origin.placed() {
+				return ErrInvalid
+			}
+			tt.T.Access = *access
+		}
+		if game != nil && *game != tt.T.Game {
+			if _, err := engine.Get(*game); err != nil {
+				return err
+			}
+			if tt.T.Status == StatusPlaying {
+				return ErrPlaying
+			}
+			// The old result belongs to the old game.
+			tt.T.Game, tt.T.Status, tt.T.State = *game, StatusLobby, nil
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.broadcast(ctx, tt)
+	return nil
+}
+
+func (s *Service) Heartbeat(ctx context.Context, id, user uuid.UUID) (int64, error) {
+	if err := s.stillThere(ctx, id, user); err != nil {
+		return 0, err
+	}
+	return s.repo.Heartbeat(ctx, id, user)
+}
+
+// ── playing ─────────────────────────────────────────────────────────────────
+
+// Start deals a game. At a table its host decides; two people the queue put
+// together each say they want another, and it starts when both have.
+func (s *Service) Start(ctx context.Context, id, user uuid.UUID) error {
+	t, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	run, err := s.mayRun(ctx, t, user)
+	if err != nil {
+		return err
+	}
+	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+		me := tt.find(user)
+		// Whoever runs a live may start a game they are not in.
+		if me == nil && !(run && tt.T.Origin.placed()) {
+			return ErrNotAtTable
+		}
+		if tt.T.Status == StatusPlaying {
+			return ErrPlaying
+		}
+		if tt.T.Origin == OriginMatch {
+			if len(tt.People) < 2 {
+				return ErrNotEnough
+			}
+			me.Ready = true
+			if slices.ContainsFunc(tt.People, func(p Person) bool { return !p.Ready }) {
+				return nil
+			}
+		} else if !run || (!tt.T.Origin.placed() && tt.T.HostID != user) {
+			return ErrForbidden
+		}
+		players := make([]uuid.UUID, 0, len(tt.People))
+		for i := range tt.People {
+			tt.People[i].Ready = false
+			players = append(players, tt.People[i].UserID)
+		}
+		state, deadline, err := s.deal(tt.T.Game, players)
+		if err != nil {
+			return err
+		}
+		tt.T.State, tt.T.Deadline, tt.T.Status = state, deadline, StatusPlaying
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.broadcast(ctx, tt)
+	return nil
+}
+
+// deal starts a game for as many of these people as it takes, in order.
+func (s *Service) deal(game string, people []uuid.UUID) (json.RawMessage, *time.Time, error) {
+	rules, err := engine.Get(game)
+	if err != nil {
+		return nil, nil, err
+	}
+	lo, hi := rules.Seats()
+	if len(people) < lo {
+		return nil, nil, ErrNotEnough
+	}
+	players := make([]string, 0, hi)
+	for _, p := range people[:min(hi, len(people))] {
+		players = append(players, p.String())
+	}
+	state, err := rules.Start(players, s.now(), s.rnd())
+	if err != nil {
+		return nil, nil, fmt.Errorf("deal %s: %w", game, err)
+	}
+	st, err := rules.Status(state)
+	if err != nil {
+		return nil, nil, fmt.Errorf("deal %s: %w", game, err)
+	}
+	return state, &st.Deadline, nil
+}
+
+// Move plays one move. The engine is the only judge of it.
+func (s *Service) Move(ctx context.Context, id, user uuid.UUID, move json.RawMessage) error {
+	return s.play(ctx, id, func(tt *TableTx, rules engine.Rules) (json.RawMessage, error) {
+		if tt.find(user) == nil {
+			return nil, ErrNotAtTable
+		}
+		return rules.Move(tt.T.State, user.String(), move, s.now(), s.rnd())
+	})
+}
+
+// errOnTime: the move arrived just before the sweeper did.
+var errOnTime = errors.New("on time after all")
+
+func (s *Service) timeout(ctx context.Context, id uuid.UUID) error {
+	err := s.play(ctx, id, func(tt *TableTx, rules engine.Rules) (json.RawMessage, error) {
+		if tt.T.Deadline == nil || tt.T.Deadline.After(s.now()) {
+			return nil, errOnTime
+		}
+		return rules.Timeout(tt.T.State, s.now(), s.rnd())
+	})
+	if errors.Is(err, errOnTime) || errors.Is(err, ErrNotPlaying) || errors.Is(err, ErrNoTable) {
+		return nil
+	}
+	return err
+}
+
+func (s *Service) play(ctx context.Context, id uuid.UUID, do func(*TableTx, engine.Rules) (json.RawMessage, error)) error {
+	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+		if tt.T.Status != StatusPlaying {
+			return ErrNotPlaying
+		}
+		rules, err := engine.Get(tt.T.Game)
+		if err != nil {
+			return err
+		}
+		if tt.T.State, err = do(tt, rules); err != nil {
+			return err
+		}
+		return s.settle(tt)
+	})
+	if err != nil {
+		return err
+	}
+	s.broadcast(ctx, tt)
+	return nil
+}
+
+// settle reads the game after a change: whose clock runs now, or who won.
+func (s *Service) settle(tt *TableTx) error {
+	rules, err := engine.Get(tt.T.Game)
+	if err != nil {
+		return err
+	}
+	st, err := rules.Status(tt.T.State)
+	if err != nil {
+		return fmt.Errorf("read game: %w", err)
+	}
+	if !st.Over {
+		tt.T.Deadline = &st.Deadline
+		return nil
+	}
+	tt.T.Status, tt.T.Deadline = StatusFinished, nil
+	for i := range tt.People {
+		if tt.People[i].UserID.String() == st.Winner {
+			tt.People[i].Wins++
+		}
+	}
+	// With people waiting to play a game for two, whoever lost gives up the
+	// seat and goes to the back of the line.
+	if _, hi := rules.Seats(); len(tt.People) > hi && st.Winner != "" {
+		for i := range tt.People[:hi] {
+			if tt.People[i].UserID.String() != st.Winner {
+				tt.People[i].Seat = tt.lastSeat() + 1
+				break
+			}
+		}
+		slices.SortStableFunc(tt.People, func(a, b Person) int { return a.Seat - b.Seat })
+	}
+	return nil
+}
+
+func (s *Service) React(ctx context.Context, id, user uuid.UUID, what string) error {
+	if !slices.Contains(Reactions, what) {
+		return ErrInvalid
+	}
+	t, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	people, err := seated(ctx, s.repo.db, id)
+	if err != nil {
+		return err
+	}
+	ids := make([]uuid.UUID, 0, len(people))
+	for _, p := range people {
+		ids = append(ids, p.UserID)
+	}
+	if !slices.Contains(ids, user) {
+		return ErrNotAtTable
+	}
+	ids = append(ids, s.watchers(ctx, t, people)...)
+	s.tell(ids, "play.reaction", map[string]any{"id": uuid.NewString(), "table_id": id, "user_id": user, "reaction": what})
+	return nil
+}
+
+// ── finding someone to play with ────────────────────────────────────────────
+
+// Match looks for someone who wants the same game. Called again every few
+// seconds while searching, which is also what keeps the place in the queue.
+func (s *Service) Match(ctx context.Context, user uuid.UUID, game string) (MatchResult, error) {
+	if _, err := engine.Get(game); err != nil {
+		return MatchResult{}, err
+	}
+	if err := s.consented(ctx, user); err != nil {
+		return MatchResult{}, err
+	}
+	at, err := s.repo.TablesOf(ctx, user)
+	if err != nil {
+		return MatchResult{}, err
+	}
+	for _, id := range at {
+		t, err := s.repo.Get(ctx, id)
+		if err != nil {
+			return MatchResult{}, err
+		}
+		if t.Origin == OriginMatch && t.Status == StatusPlaying {
+			// Found already; the answer to the last search got lost.
+			if err := s.repo.LeaveQueue(ctx, user); err != nil {
+				return MatchResult{}, err
+			}
+			return MatchResult{TableID: &id}, nil
+		}
+		if err := s.Leave(ctx, id, user); err != nil && !errors.Is(err, ErrNoTable) && !errors.Is(err, ErrNotAtTable) {
+			return MatchResult{}, err
+		}
+	}
+	f, err := s.repo.FindMatch(ctx, user, game, func(players []uuid.UUID) (json.RawMessage, *time.Time, error) {
+		return s.deal(game, players)
+	})
+	if err != nil {
+		return MatchResult{}, err
+	}
+	if f.TableID != uuid.Nil {
+		if f.Partner != uuid.Nil {
+			s.tell([]uuid.UUID{f.Partner}, "play.matched", map[string]any{"table_id": f.TableID, "game": game})
+		}
+		return MatchResult{TableID: &f.TableID}, nil
+	}
+	if f.New {
+		go s.tellFans(context.WithoutCancel(ctx), user, game, true, uuid.Nil)
+	}
+	return MatchResult{Waiting: f.Waiting}, nil
+}
+
+func (s *Service) StopMatching(ctx context.Context, user uuid.UUID) error {
+	return s.repo.LeaveQueue(ctx, user)
+}
+
+// Report keeps what someone says about a person they played with, and keeps
+// the two apart from then on.
+func (s *Service) Report(ctx context.Context, id, by, about uuid.UUID, reason, note string) error {
+	if !slices.Contains(reportReasons, reason) || by == about {
+		return ErrInvalid
+	}
+	together, err := s.repo.WereTogether(ctx, id, by, about)
+	if err != nil {
+		return err
+	}
+	if !together {
+		return ErrNotAtTable
+	}
+	note = strings.TrimSpace(note)
+	if r := []rune(note); len(r) > 500 {
+		note = string(r[:500])
+	}
+	if err := s.repo.Report(ctx, id, by, about, reason, note); err != nil {
+		return err
+	}
+	return s.repo.Skip(ctx, by, about, 10*365*24*time.Hour)
+}
+
+// ── voice and video ─────────────────────────────────────────────────────────
+
+// mayPublish: at a table, whoever is not muted by default. Between two
+// strangers, only once both have said yes.
+func mayPublish(t Table, people []Person, user uuid.UUID) bool {
+	if t.Origin == OriginMatch {
+		return len(people) > 1 && !slices.ContainsFunc(people, func(p Person) bool { return !p.MediaOK })
+	}
+	return slices.ContainsFunc(people, func(p Person) bool { return p.UserID == user && p.MediaOK })
+}
+
+func (s *Service) Media(ctx context.Context, id, user uuid.UUID) (MediaGrant, error) {
+	if s.signer == nil || !s.signer.Enabled() {
+		return MediaGrant{}, ErrMediaOff
+	}
+	t, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return MediaGrant{}, err
+	}
+	people, err := seated(ctx, s.repo.db, id)
+	if err != nil {
+		return MediaGrant{}, err
+	}
+	if t.ClosedAt != nil || !slices.ContainsFunc(people, func(p Person) bool { return p.UserID == user }) {
+		return MediaGrant{}, ErrNotAtTable
+	}
+	if t.Origin.placed() {
+		// People there already hear each other.
+		return MediaGrant{}, ErrMediaOff
+	}
+	role := livekit.Broadcaster
+	role.Publish = mayPublish(t, people, user)
+	token, _, err := s.signer.Sign(user.String(), s.name(ctx, user), roomName(id), role)
+	if err != nil {
+		return MediaGrant{}, fmt.Errorf("sign media token: %w", err)
+	}
+	return MediaGrant{URL: s.signer.URL(), Token: token, Publish: role.Publish}, nil
+}
+
+// SetMedia says whether someone may be heard and seen: each of two strangers
+// for themselves, the host for a guest at their table.
+func (s *Service) SetMedia(ctx context.Context, id, by, user uuid.UUID, on bool) error {
+	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
+		target := tt.find(user)
+		if tt.find(by) == nil || target == nil {
+			return ErrNotAtTable
+		}
+		if tt.T.Origin == OriginMatch {
+			if by != user {
+				return ErrForbidden
+			}
+		} else if tt.T.HostID != by || tt.T.Origin.placed() {
+			return ErrForbidden
+		}
+		target.MediaOK = on
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	// The SFU first: the app starts its camera when the update says it may.
+	s.syncMedia(ctx, tt)
+	s.broadcast(ctx, tt)
+	return nil
+}
+
+// syncMedia makes the SFU agree with the table, for people already connected.
+func (s *Service) syncMedia(ctx context.Context, tt *TableTx) {
+	if s.sfu == nil || tt.T.Origin.placed() {
+		return
+	}
+	for _, p := range tt.People {
+		if err := s.sfu.SetPublish(ctx, roomName(tt.T.ID), p.UserID.String(), mayPublish(tt.T, tt.People, p.UserID), false); err != nil {
+			log.Warn().Err(err).Str("table", tt.T.ID.String()).Msg("play: media permission not applied")
+		}
+	}
+}
+
+// ── telling people ──────────────────────────────────────────────────────────
+
+// View is the table as someone at it sees it.
+func (s *Service) View(ctx context.Context, id, user uuid.UUID) (TableView, error) {
+	t, err := s.repo.Get(ctx, id)
+	if err != nil {
+		return TableView{}, err
+	}
+	if t.ClosedAt != nil {
+		return TableView{}, ErrNoTable
+	}
+	return s.viewOf(ctx, t, user)
+}
+
+func (s *Service) viewOf(ctx context.Context, t Table, user uuid.UUID) (TableView, error) {
+	byTable, err := s.repo.PeopleFor(ctx, user, t.ID)
+	if err != nil {
+		return TableView{}, err
+	}
+	people := byTable[t.ID]
+	if !slices.ContainsFunc(people, func(p Person) bool { return p.UserID == user }) {
+		return TableView{}, ErrNotAtTable
+	}
+	v, err := s.draw(t, people, user)
+	if err != nil {
+		return TableView{}, err
+	}
+	if t.HostID == user && !t.Origin.placed() {
+		if v.Requests, err = s.repo.Askers(ctx, t.ID, user); err != nil {
+			return TableView{}, err
+		}
+	}
+	if v.CanRun, err = s.mayRun(ctx, t, user); err != nil && !errors.Is(err, ErrNoTable) {
+		return TableView{}, err
+	}
+	return v, nil
+}
+
+// draw is the part of a table anyone who may see it sees. Whose it is decides
+// what of the game is in it.
+func (s *Service) draw(t Table, people []Person, user uuid.UUID) (TableView, error) {
+	rules, err := engine.Get(t.Game)
+	if err != nil {
+		return TableView{}, err
+	}
+	v := TableView{
+		ID: t.ID, HostID: t.HostID, Game: t.Game, Access: t.Access, Origin: t.Origin, Status: t.Status,
+		Version: t.Version, People: people, Requests: []Asker{}, Now: s.now(),
+		MediaOpen: mayPublish(t, people, user),
+	}
+	v.MinPlayers, v.MaxPlayers = rules.Seats()
+	if len(t.State) > 0 {
+		if v.Match, err = matchOf(rules, t.State, user); err != nil {
+			return TableView{}, err
+		}
+	}
+	return v, nil
+}
+
+func matchOf(rules engine.Rules, state json.RawMessage, user uuid.UUID) (*Match, error) {
+	seen, err := rules.View(state, user.String())
+	if err != nil {
+		return nil, fmt.Errorf("view game: %w", err)
+	}
+	st, err := rules.Status(state)
+	if err != nil {
+		return nil, fmt.Errorf("read game: %w", err)
+	}
+	m := &Match{View: seen, Turn: st.Turn, Over: st.Over, Winner: st.Winner, Reason: st.Reason}
+	if !st.Over {
+		m.Started, m.Deadline = &st.Started, &st.Deadline
+	}
+	return m, nil
+}
+
+// broadcast sends everyone at the table their own view of it.
+func (s *Service) broadcast(ctx context.Context, tt *TableTx) {
+	ctx = context.WithoutCancel(ctx)
+	for _, p := range tt.People {
+		if !s.live.Online(p.UserID) {
+			continue
+		}
+		view, err := s.viewOf(ctx, tt.T, p.UserID)
+		if err != nil {
+			if !errors.Is(err, ErrNotAtTable) {
+				log.Warn().Err(err).Str("table", tt.T.ID.String()).Msg("play: update not sent")
+			}
+			continue
+		}
+		s.tell([]uuid.UUID{p.UserID}, "play.table", map[string]any{"table": view})
+	}
+	s.tellPlace(ctx, tt.T, tt.People)
+}
+
+func (s *Service) tell(users []uuid.UUID, event string, body map[string]any) {
+	body["type"] = event
+	s.live.PublishJSON(users, event, "", body)
+}
+
+// tellFriends says a table opened or closed, so an open home screen refreshes.
+// No push: this is not news to anyone who did not ask for it.
+func (s *Service) tellFriends(ctx context.Context, user, id uuid.UUID) {
+	ids, err := s.repo.FriendsOf(ctx, user)
+	if err != nil {
+		log.Warn().Err(err).Msg("play: friends not told")
+		return
+	}
+	ids = slices.DeleteFunc(ids, func(u uuid.UUID) bool { return !s.live.Online(u) })
+	if len(ids) > 0 {
+		s.tell(ids, "play.home", map[string]any{"table_id": id})
+	}
+}
+
+// tellFans tells people who made this game a favourite that someone wants to
+// play it. A stranger is never named.
+func (s *Service) tellFans(ctx context.Context, user uuid.UUID, game string, toAnyone bool, table uuid.UUID) {
+	people, known, err := s.repo.ClaimNotices(ctx, user, game, toAnyone, table)
+	if err != nil {
+		log.Warn().Err(err).Msg("play: fans not told")
+		return
+	}
+	name := s.name(ctx, user)
+	for _, uid := range people {
+		who, kind := name, pushWantedFriend
+		if !known[uid] {
+			who, kind = "", pushWantedAnyone
+		}
+		body := map[string]any{"game": game, "from": who}
+		if table != uuid.Nil {
+			body["table_id"] = table
+		}
+		s.tell([]uuid.UUID{uid}, "play.wanted", body)
+		s.notify(ctx, uid, kind, who, game, table)
+	}
+}
+
+func (s *Service) name(ctx context.Context, user uuid.UUID) string {
+	name, err := s.names.DisplayName(ctx, user)
+	if err != nil {
+		return ""
+	}
+	return name
+}
+
+func (s *Service) notify(ctx context.Context, to uuid.UUID, kind pushKind, from, game string, table uuid.UUID) {
+	if s.push == nil {
+		return
+	}
+	title, body := pushText(kind, from, game, s.push.UserLocale(ctx, to))
+	data := map[string]string{"type": string(kind), "game": game}
+	if table != uuid.Nil {
+		data["table_id"] = table.String()
+	}
+	send := s.push.NotifyUser
+	if s.live.Online(to) {
+		// They have it on screen already, unless the app is in the background.
+		send = s.push.NotifyUserNative
+	}
+	if err := send(ctx, to, "games", title, body, data); err != nil {
+		log.Warn().Err(err).Str("kind", string(kind)).Msg("play: push not sent")
+	}
+}

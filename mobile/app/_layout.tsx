@@ -2,7 +2,7 @@ import { DarkTheme, DefaultTheme, ThemeProvider, type Theme } from '@react-navig
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import 'react-native-reanimated';
@@ -19,6 +19,7 @@ import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
+import { PlayNoticeHost } from '@/components/play/play-notice';
 import { AppLockGate } from '@/components/ui/app-lock-gate';
 import { ScreenPrivacy } from '@/components/ui/screen-privacy';
 import { AnimatedSplash } from '@/components/ui/splash';
@@ -139,9 +140,13 @@ function App() {
         if (!mounted) return;
         // Asked again: the session may have ended while the rest was loading.
         if (user && getCurrentUser()) {
+          // In a browser the address is where the person was, and the chat list
+          // is already under it. Going back there would close the screen, and
+          // closing a game table gives up the seat.
+          const atTable = Platform.OS === 'web' && window.location.pathname.startsWith('/play');
           // Through the helper, not router.replace: a cold start from a deep link
           // or a notification already has that screen in the stack.
-          enterApp();
+          if (!atTable) enterApp();
           // A cold start from a shared profile or invite link: enterApp()
           // above would otherwise swallow it.
           void Linking.getInitialURL().then((url) => {
@@ -345,6 +350,10 @@ function App() {
               }}
             />
             {/* Live screens render their own top area + close control (#286). */}
+            <Stack.Screen name="play/index" options={{ headerShown: false }} />
+            <Stack.Screen name="play/match" options={{ headerShown: false, animation: 'fade' }} />
+            {/* No swipe back: leaving a game is losing it, so it is asked. */}
+            <Stack.Screen name="play/[id]" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
             <Stack.Screen name="live/setup" options={{ headerShown: false }} />
             <Stack.Screen name="live/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
@@ -397,6 +406,7 @@ function App() {
           */}
           <IncomingCallHost />
           <LiveInviteHost />
+          <PlayNoticeHost />
         </View>
         <StatusBar style="auto" />
       </ThemeProvider>

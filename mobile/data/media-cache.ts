@@ -5,6 +5,7 @@ import { api } from './api/client';
 import { AppState } from 'react-native';
 
 import { dropNetworkFailures } from './media-cache-policy';
+import { saveMedia, savedMedia } from './media-file';
 import { onRealtimeOpen } from './realtime-keeper';
 import { decryptMediaBytes, hasMediaKey, type MediaKey } from './crypto/media-crypto';
 
@@ -71,11 +72,6 @@ AppState.addEventListener('change', (state) => {
 });
 onRealtimeOpen(retryNetworkFailures);
 
-/** Where a decrypted blob lives once fetched. */
-function localFile(id: string, ext: string): File {
-  return new File(Paths.cache, 'media', `${id}${ext}`);
-}
-
 function extFor(mime: string): string {
   if (mime.includes('webp')) return '.webp';
   if (mime.includes('png')) return '.png';
@@ -130,11 +126,11 @@ export async function ensureLocal(
 
   const job = (async () => {
     const ext = extFor(opts.mime ?? '');
-    const file = localFile(mediaId, ext);
     try {
-      if (file.exists) {
-        setState(mediaId, { status: 'ready', uri: file.uri });
-        return file.uri;
+      const uri = savedMedia(mediaId, ext);
+      if (uri) {
+        setState(mediaId, { status: 'ready', uri });
+        return uri;
       }
     } catch {
       /* fall through to download */
@@ -173,10 +169,9 @@ export async function ensureLocal(
         }
       }
 
-      file.create({ intermediates: true, overwrite: true });
-      file.write(bytes);
-      setState(mediaId, { status: 'ready', uri: file.uri });
-      return file.uri;
+      const uri = saveMedia(mediaId, ext, bytes, opts.mime);
+      setState(mediaId, { status: 'ready', uri });
+      return uri;
     } catch {
       setState(mediaId, { status: 'failed', reason: 'network' });
       return null;

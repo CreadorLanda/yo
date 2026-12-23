@@ -8,6 +8,7 @@ import {
   useDataChannel,
   useLocalParticipant,
   useParticipants,
+  useRoomContext,
   useSpeakingParticipants,
   useTracks,
   type TrackReferenceOrPlaceholder,
@@ -39,6 +40,10 @@ import {
 } from '@/components/live/live-overlay';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
 import { ScreenStage } from '@/components/live/screen-stage';
+import { playError } from '@/components/play/consent';
+import { PickGameSheet } from '@/components/play/pick-game';
+import { PlaceTable } from '@/components/play/place-table';
+import { PlaceGround } from '@/components/play/table-theme';
 import { VoiceRoom } from '@/components/live/voice-room';
 import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -76,6 +81,10 @@ import { isInCall, onInCallChange, useInCall } from '@/data/incoming-call';
 import { endsWhenAbandoned, silencedByCall } from '@/data/live-call';
 import { addOwnComment, closeRoom, openRoom, patchRoom, useLiveRoom } from '@/data/live-room';
 import { refreshRunningLives, useLiveViewers } from '@/data/live-store';
+import { useRoomFaces } from '@/data/play-media';
+import { refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { playingElsewhere } from '@/data/play-store';
+import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
 registerGlobals();
@@ -377,6 +386,18 @@ function Stage({
     if (inCall) appAlert(t('live.in_call_title'), t('live.in_call_body'));
     return inCall;
   };
+  // ── a game on the live ──
+  // The hosts choose it, whoever is on stage plays, everyone else watches:
+  // the players' pictures and the board take the stage, and the live goes on
+  // around them.
+  usePlaceKeeper('live', liveId, true, playingElsewhere);
+  const place = usePlace('live', liveId);
+  const faces = useRoomFaces(useRoomContext());
+  const [picking, setPicking] = useState(false);
+  const game = !!place?.table;
+  useEffect(() => {
+    void refreshPlace('live', liveId, publisher);
+  }, [liveId, publisher]);
 
   // ── who is on screen ──
   // Everyone allowed to publish gets a tile, camera or not: a guest who is
@@ -494,6 +515,16 @@ function Stage({
     const timer = setInterval(beat, 15_000);
     return () => clearInterval(timer);
   }, [isHost, liveId]);
+  const toggleCamera = () => {
+    if (!isCameraEnabled && blockedByCall()) return;
+    if (!isCameraEnabled && isHost && !hostMedia.camera) {
+      appAlert(t('call.camera_failed_title'), t('live.camera_denied'));
+      return;
+    }
+    void localParticipant
+      .setCameraEnabled(!isCameraEnabled)
+      .catch(() => appAlert(t('call.camera_failed_title'), t('call.camera_failed_body')));
+  };
   const lastTap = useRef(0);
   const tapStage = () => {
     const now = Date.now();
@@ -740,7 +771,9 @@ function Stage({
 
       {/* The video, edge to edge. Double tap sends a heart. */}
       <Pressable style={StyleSheet.absoluteFill} onPress={tapStage}>
-        {voiceMode ? (
+        {game ? (
+          <PlaceGround />
+        ) : voiceMode ? (
           <View style={styles.voiceBackdrop} />
         ) : screenMode ? (
           <ScreenStage
@@ -757,7 +790,7 @@ function Stage({
       </Pressable>
 
       {/* Scrims so white text reads over any picture. */}
-      {voiceMode ? null : (
+      {voiceMode || game ? null : (
         <>
           <View style={[styles.scrim, styles.scrimTop]} pointerEvents="none" />
           <View style={[styles.scrim, styles.scrimBottom]} pointerEvents="none" />
@@ -837,7 +870,15 @@ function Stage({
           </View>
         ) : null}
 
-        {voiceMode ? (
+        {place?.table ? (
+          <PlaceTable
+            place={place}
+            me={me ?? ''}
+            media={faces}
+            leastFaces={84}
+            onMyFace={publisher && !voiceMode ? toggleCamera : undefined}
+          />
+        ) : voiceMode ? (
           <VoiceRoom
             hosts={voiceHosts}
             seats={live.seats ?? 0}
@@ -871,12 +912,15 @@ function Stage({
 
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.lower}>
-            <View style={styles.commentsCol}>
-              <CommentStream comments={room.comments} note={t('live.not_e2ee')} onLongPress={commentMenu} />
+            <View style={[styles.commentsCol, game && styles.commentsGame]}>
+              <CommentStream comments={room.comments} note={t('live.not_e2ee')} most={game ? 3 : undefined} onLongPress={commentMenu} />
             </View>
-            <View style={styles.rail}>
+            <View style={[styles.rail, game && styles.railGame]}>
               {moderator ? (
                 <RailBtn icon="people" label={t('live.tools')} badge={requests} onPress={() => setTools(true)} />
+              ) : null}
+              {place?.canRun && !game ? (
+                <RailBtn icon="game-controller" label={t('play.open_game')} onPress={() => setPicking(true)} />
               ) : null}
               {publisher ? (
                 <>
@@ -896,16 +940,7 @@ function Stage({
                     icon={isCameraEnabled ? 'videocam' : 'videocam-off'}
                     label={t('call.camera')}
                     off={!isCameraEnabled}
-                    onPress={() => {
-                      if (!isCameraEnabled && blockedByCall()) return;
-                      if (!isCameraEnabled && isHost && !hostMedia.camera) {
-                        appAlert(t('call.camera_failed_title'), t('live.camera_denied'));
-                        return;
-                      }
-                      void localParticipant
-                        .setCameraEnabled(!isCameraEnabled)
-                        .catch(() => appAlert(t('call.camera_failed_title'), t('call.camera_failed_body')));
-                    }}
+                    onPress={toggleCamera}
                   />
                   )}
                 </>
@@ -945,7 +980,7 @@ function Stage({
             <View>
               <HeartLayer hearts={hearts} onDone={(hid) => setHearts((prev) => prev.filter((h) => h.id !== hid))} />
               {isHost ? null : ( // host cannot like own live; heart button hidden (#508)
-                <Pressable onPress={heart} style={styles.heartBtn} accessibilityRole="button" accessibilityLabel="♥">
+                <Pressable onPress={heart} style={styles.heartBtn} accessibilityRole="button" accessibilityLabel={t('live.send_heart')}>
                   <Ionicons name="heart" size={24} color="#FFF" />
                 </Pressable>
               )}
@@ -953,6 +988,16 @@ function Stage({
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
+
+      <PickGameSheet
+        visible={picking && !game}
+        kind="live"
+        onClose={() => setPicking(false)}
+        onPick={(g) => {
+          setPicking(false);
+          void startPlace('live', liveId, g).catch((e) => showToast(playError(e), 'error'));
+        }}
+      />
 
       {moderator ? (
         <LiveToolsSheet
@@ -1282,6 +1327,10 @@ const styles = StyleSheet.create({
   lower: { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: Spacing.md, gap: Spacing.md },
   commentsCol: { flex: 1, maxHeight: 280, justifyContent: 'flex-end' },
   rail: { gap: Spacing.md, alignItems: 'center', paddingBottom: Spacing.xs },
+  // The board needs the height: the last few comments, and the buttons in a
+  // block of two by two beside them.
+  commentsGame: { height: 100, maxHeight: 100, overflow: 'hidden' },
+  railGame: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, width: 46 * 2 + Spacing.sm, justifyContent: 'flex-end' },
   railItem: { alignItems: 'center' },
   railCircle: {
     width: 46,

@@ -131,6 +131,33 @@ func (s *Service) running(ctx context.Context, liveID, userID uuid.UUID) (Live, 
 	return live, acc, nil
 }
 
+// Part is what someone may do in a running live, for what happens on its stage
+// but is not kept here.
+type Part struct {
+	// Host is the host or a co-host, Stage anyone who is on it.
+	Host, Stage bool
+}
+
+// PartOf fails with ErrNoLive, ErrBanned or ErrNotAllowed when the live is
+// over or not this person's to watch.
+func (s *Service) PartOf(ctx context.Context, liveID, userID uuid.UUID) (Part, error) {
+	_, acc, err := s.running(ctx, liveID, userID)
+	if err != nil {
+		return Part{}, err
+	}
+	host := acc.host || acc.cohost
+	return Part{Host: host, Stage: host || acc.onStage()}, nil
+}
+
+// Present is who has a running live open.
+func (s *Service) Present(ctx context.Context, liveID uuid.UUID) ([]uuid.UUID, error) {
+	live, err := s.repo.Get(ctx, liveID)
+	if err != nil || live.EndedAt != nil {
+		return nil, ErrNoLive
+	}
+	return s.roomUsers(ctx, live)
+}
+
 // Details is what the live screen needs on open: the live, who has a part in
 // it, what the caller may do, and the recent comments.
 type Details struct {

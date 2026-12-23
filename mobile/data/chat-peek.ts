@@ -1,5 +1,5 @@
 import type { MessageDTO } from '@/data/api/messages';
-import { isMachineText, previewShape } from '@/data/message-preview';
+import { isMachineText, type PreviewIcon, previewShape } from '@/data/message-preview';
 import { isSealedBody } from '@/data/message-sync';
 
 /**
@@ -32,7 +32,7 @@ export function selectPeek(messages: MessageDTO[], count = PEEK_COUNT): MessageD
 export type PeekContent =
   | { kind: 'text'; text: string }
   /** An icon and an i18n key, plus a caption that replaces the key when there is one. */
-  | { kind: 'label'; icon: string; key: string; caption?: string }
+  | { kind: 'label'; icon: PreviewIcon; key: string; caption?: string }
   /** Nothing safe to show; the caller says "message". */
   | { kind: 'generic' };
 

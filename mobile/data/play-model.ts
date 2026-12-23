@@ -1,0 +1,179 @@
+import type { GameId, PlayMatch, PlayPerson, PlayTable, UnoCard, UnoColor } from '@/data/api/play';
+
+/**
+ * The parts of a game table that are decisions rather than pictures. Pure, so
+ * they can be tested without a socket or a screen.
+ */
+
+export const GAME_IDS: readonly GameId[] = ['uno', 'chess', 'checkers', 'connect4'];
+
+export function isGameId(v: unknown): v is GameId {
+  return typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
+}
+
+/** The i18n key of a game's name. */
+export const gameNameKey = (game: string) => (isGameId(game) ? `play.game_${game}` : 'play.title');
+
+/**
+ * Keep the newer of two copies of a table. Updates come over the socket and
+ * from fetches, and can cross; an older one must not undo a move on screen.
+ */
+export function newerTable(current: PlayTable | null, next: PlayTable): PlayTable {
+  if (current && current.id === next.id && current.version > next.version) return current;
+  return next;
+}
+
+/** What to call someone where there is little room: a sentence, a small tile. */
+export function firstName(p?: { name: string; username: string }): string {
+  return p ? p.name.trim().split(/\s+/)[0] || p.username : '';
+}
+
+/** Who is dealt into the game that is on, in playing order. */
+export function playersOf(table: PlayTable): string[] {
+  const view = table.match?.view;
+  if (!view) return table.people.slice(0, table.max_players).map((p) => p.user_id);
+  if ('seats' in view) return view.seats.map((s) => s.user_id);
+  return [...view.players];
+}
+
+/** People in the order their faces are shown: the others first, me last. */
+export function facesOf(table: PlayTable, me: string): PlayPerson[] {
+  const mine = table.people.filter((p) => p.user_id === me);
+  const seat = mine[0]?.seat ?? -1;
+  // From the seat after mine, the way they sit around the table.
+  const after = table.people.filter((p) => p.user_id !== me && p.seat > seat);
+  const before = table.people.filter((p) => p.user_id !== me && p.seat <= seat);
+  return [...after, ...before, ...mine];
+}
+
+/**
+ * How much of the turn is left, 1 to 0, and in how many milliseconds it ends.
+ * `skew` is the server's clock minus this phone's.
+ */
+export function turnLeft(match: PlayMatch | undefined, now: number, skew: number): { part: number; ms: number } | null {
+  if (!match || match.over || !match.turn_started_at || !match.turn_deadline) return null;
+  const start = Date.parse(match.turn_started_at);
+  const end = Date.parse(match.turn_deadline);
+  const ms = Math.max(0, end - (now + skew));
+  return { ms, part: end > start ? Math.min(1, ms / (end - start)) : 0 };
+}
+
+/** What the clock of one side of a duel reads, in milliseconds. */
+export function bankOf(match: PlayMatch, side: number, now: number, skew: number): number {
+  const view = match.view;
+  if (!('bank_ms' in view)) return 0;
+  const running = !match.over && match.turn === view.players[side];
+  if (!running) return view.bank_ms[side];
+  return turnLeft(match, now, skew)?.ms ?? view.bank_ms[side];
+}
+
+export function clockText(ms: number): string {
+  const s = Math.ceil(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+const COLOR_ORDER: Record<UnoColor, number> = { r: 0, y: 1, g: 2, b: 3 };
+const VALUE_ORDER = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'reverse', '+2', 'wild', '+4'];
+
+/** A hand the way people hold it: by colour, then value, wild cards last. */
+export function sortHand(hand: readonly UnoCard[]): UnoCard[] {
+  const rank = (c: UnoCard) => (c.color ? COLOR_ORDER[c.color] : 4) * 100 + VALUE_ORDER.indexOf(c.value);
+  return [...hand].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
+}
+
+/**
+ * How cards share a row. They overlap to fit, never so much that the corner
+ * telling them apart is covered; past that the row scrolls.
+ */
+export function handLayout(count: number, width: number, card: number): { step: number; total: number; scrolls: boolean } {
+  if (count <= 1) return { step: card, total: card, scrolls: false };
+  const least = card * 0.42;
+  const roomy = card * 0.86;
+  const fit = (width - card) / (count - 1);
+  const step = Math.max(least, Math.min(roomy, fit));
+  const total = card + step * (count - 1);
+  return { step, total, scrolls: total > width + 0.5 };
+}
+
+/** The rows and columns that show this many faces largest in a space. */
+export function faceGrid(count: number, width: number, height: number, gap: number): { columns: number; w: number; h: number } {
+  let best = { columns: 1, w: 0, h: 0, area: -1 };
+  for (let columns = 1; columns <= Math.max(1, count); columns += 1) {
+    const rows = Math.ceil(count / columns);
+    const w = (width - gap * (columns - 1)) / columns;
+    const h = (height - gap * (rows - 1)) / rows;
+    if (w <= 0 || h <= 0) continue;
+    // A face wants to be about as wide as it is tall: score the largest
+    // three-by-four picture that fits, not the raw area of the tile.
+    const area = Math.min(w, h * 1.1) * Math.min(h, w * 1.45);
+    if (area > best.area) best = { columns, w, h, area };
+  }
+  return { columns: best.columns, w: best.w, h: best.h };
+}
+
+/** Did this person win, lose, draw, or only watch. */
+export function outcomeFor(table: PlayTable, me: string): 'won' | 'lost' | 'draw' | 'watched' | null {
+  const match = table.match;
+  if (!match?.over) return null;
+  if (match.winner === me) return 'won';
+  const played = playersOf(table).includes(me);
+  if (!match.winner) return played ? 'draw' : 'watched';
+  return played ? 'lost' : 'watched';
+}
+
+/** The squares of a board as this side sees them: its own pieces nearest. */
+export function boardOrder(side: number): number[] {
+  const squares = Array.from({ length: 64 }, (_, i) => i);
+  return side === 1 ? squares.reverse() : squares;
+}
+
+const WORTH: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+
+/** What each side has captured, and who is ahead by how much. */
+export function chessTaken(taken: string): { byWhite: string[]; byBlack: string[]; lead: number } {
+  const order = (a: string, b: string) => WORTH[b.toLowerCase()] - WORTH[a.toLowerCase()];
+  const all = [...taken];
+  const byBlack = all.filter((c) => c === c.toUpperCase()).sort(order);
+  const byWhite = all.filter((c) => c !== c.toUpperCase()).sort(order);
+  const sum = (list: string[]) => list.reduce((n, c) => n + WORTH[c.toLowerCase()], 0);
+  return { byWhite, byBlack, lead: sum(byWhite) - sum(byBlack) };
+}
+
+export type Placed = { key: string; piece: string; sq: number };
+
+/**
+ * Give each piece a name that survives a move. The server sends boards, not
+ * movements, so the piece that left a square is matched to where it went.
+ */
+export function trackPieces(before: Placed[], board: string, last: readonly number[]): Placed[] {
+  const free = new Map(before.map((p) => [p.sq, p]));
+  const out: Placed[] = [];
+  const homeless: { piece: string; sq: number }[] = [];
+  for (let sq = 0; sq < board.length; sq += 1) {
+    const piece = board[sq];
+    if (piece === '.') continue;
+    const was = free.get(sq);
+    if (was && was.piece === piece) {
+      out.push(was);
+      free.delete(sq);
+    } else homeless.push({ piece, sq });
+  }
+  for (const h of homeless) {
+    // Where the last move started, when it ended here; otherwise any piece of
+    // the same kind that lost its square (the rook in castling).
+    const cameFrom = h.sq === last[last.length - 1] ? free.get(last[0]) : undefined;
+    const was = cameFrom ?? [...free.values()].find((p) => p.piece === h.piece);
+    if (was) free.delete(was.sq);
+    out.push({ key: was?.key ?? `${h.piece}${h.sq}`, piece: h.piece, sq: h.sq });
+  }
+  // Two pieces must never share a name, however a board was reached.
+  const seen = new Set<string>();
+  return out
+    .map((p) => {
+      let key = p.key;
+      while (seen.has(key)) key += '+';
+      seen.add(key);
+      return { ...p, key };
+    })
+    .sort((a, b) => (a.key < b.key ? -1 : 1));
+}

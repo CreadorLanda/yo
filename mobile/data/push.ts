@@ -39,8 +39,9 @@ Notifications.setNotificationHandler({
     // With the app open, a message shows the app's own banner (#656), never
     // the system's: a message notification that still reaches here (built
     // elsewhere just as the app came forward) stays in the list, quietly.
+    // Games have a banner of their own too, and the system's would cover it.
     const type = (n.request.content.data as { type?: string } | undefined)?.type;
-    if (type === 'message.new' && AppState.currentState === 'active') {
+    if ((type === 'message.new' || type?.startsWith('play.')) && AppState.currentState === 'active') {
       return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
     }
     return { shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true, shouldSetBadge: true };
@@ -242,6 +243,19 @@ export function listenForNotificationReplies(): () => void {
         } else {
           router.push((collabRoute(collabId) ?? '/story-collabs') as never);
         }
+      })();
+      return;
+    }
+
+    // A game table (#260): an invitation, someone at the door, a seat given,
+    // or a person looking for an opponent at a game you follow.
+    if (data?.type?.startsWith('play.')) {
+      const { table_id: playTable, game } = data as { table_id?: string; game?: string };
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (playTable) router.push(`/play/${playTable}`);
+        else if (data.type === 'play.wanted_anyone' && game) router.push({ pathname: '/play/match', params: { game } });
+        else router.push('/play');
       })();
       return;
     }

@@ -42,7 +42,7 @@ to split, because there is no way to accept part of it.
 
 ## What a pull request needs
 
-- **It builds and the tests pass.** `bun test`, `bunx tsc --noEmit` and
+- **It builds and the tests pass.** `bun scripts/test.mjs`, `bunx tsc --noEmit` and
   `bun run lint` for mobile; `go test ./...`, `go vet ./...` and `gofmt` for
   the server.
 - **A test for the behaviour you changed**, where the behaviour is testable.

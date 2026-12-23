@@ -13,10 +13,11 @@ import { useTheme } from '@/hooks/use-theme';
  * plain surface, exactly as before.
  *
  * The container drops its own background and clips (`overflow: 'hidden'`),
- * so the glass follows its corners.
+ * so the glass follows its corners. `dark` is for what opens inside a call or
+ * a live, which are dark whatever the app is set to.
  */
-export function SheetGlass({ color }: { color: string }) {
-  const { colors, layout, isDark } = useTheme();
+export function SheetGlass({ color, dark }: { color: string; dark?: boolean }) {
+  const { colors, layout, isDark } = useTheme(dark ? 'dark' : undefined);
   const liquid = isLiquidLayout(layout);
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>

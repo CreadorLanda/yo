@@ -66,3 +66,15 @@ test('não apanha o que uma pessoa escreveria', () => {
   expect(isMachineText('{ não fechado')).toBe(false);
   expect(isMachineText('usa } para fechar')).toBe(false);
 });
+
+test('os rótulos abrem com um ícone, nunca com um emoji', () => {
+  for (const type of MESSAGE_TYPES) {
+    const shape = previewShape(type);
+    if (shape.kind === 'text') continue;
+    expect(shape.icon).toMatch(/^[a-z]+(-[a-z]+)*-outline$/);
+  }
+});
+
+test('o envelope de um grupo também não chega à lista', () => {
+  expect(isMachineText('soc1g.eyJ2IjoxfQ.Zm9v')).toBe(true);
+});

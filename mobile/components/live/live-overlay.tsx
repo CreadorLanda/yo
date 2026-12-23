@@ -40,17 +40,20 @@ export function Initial({ name, size = 32 }: { name: string; size?: number }) {
 export function CommentStream({
   comments,
   note,
+  most = VISIBLE,
   onLongPress,
 }: {
   comments: LiveComment[];
   /** A line from the app itself, shown first: the encryption notice. */
   note?: string;
+  /** How many fit: fewer when a game shares the screen. */
+  most?: number;
   onLongPress: (c: LiveComment) => void;
 }) {
-  const shown = comments.slice(-VISIBLE);
+  const shown = comments.slice(-most);
   return (
     <View style={styles.stream} pointerEvents="box-none">
-      {note && comments.length < VISIBLE ? (
+      {note && comments.length < (most < VISIBLE ? 1 : VISIBLE) ? (
         <View style={[styles.bubble, styles.noteBubble]}>
           <Text style={styles.noteText}>{note}</Text>
         </View>
