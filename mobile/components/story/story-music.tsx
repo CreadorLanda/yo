@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus, type AudioPlayer, type AudioStatus } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus, type AudioPlayer, type AudioStatus } from 'expo-audio';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AppState, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
@@ -15,6 +15,7 @@ import Animated, {
 
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { setAppAudioMode } from '@/data/audio-mode';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import type { StoryMusic } from '@/data/story-music';
 import { t } from '@/i18n';
@@ -40,7 +41,7 @@ export function useMusicLoop(
   useEffect(() => {
     // The ring/silent switch on an iPhone mutes everything that does not ask
     // otherwise; music the person chose to put on a story should play.
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    setAppAudioMode({ playsInSilentMode: true }).catch(() => {});
   }, []);
 
   useEffect(() => {

@@ -9,6 +9,7 @@ import 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { CallHost } from '@/components/call/call-host';
+import { LiveHost } from '@/components/live/live-host';
 import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
@@ -374,6 +375,9 @@ function App() {
             <Stack.Screen name="group/settings" options={{ headerShown: false }} />
           </Stack>
           </SafeAreaProvider>
+          {/* A live goes on in a small window over the rest of the app. Under the
+              lock and the splash, which cover everything. */}
+          <LiveHost />
           {/*
             Covers the app until boot resolves, and says so while it does.
             `booted` starts the exit; `splashGone` removes the cover once the

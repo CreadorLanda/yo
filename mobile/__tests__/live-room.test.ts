@@ -58,3 +58,34 @@ test('comments can be switched off and the live can end', () => {
   s = reduceRoom(s, 'me', 'live.ended', { live_id: 'L' });
   expect(s.ended).toBe(true);
 });
+
+const came = (id: string, first = true) => ({ live_id: 'L', viewer: { user_id: id, name: id.toUpperCase() }, first });
+
+test('who comes in is a face at the top and one line among the comments', () => {
+  let s = reduceRoom(open, 'me', 'live.comment', { live_id: 'L', comment: comment(1) });
+  s = reduceRoom(s, 'me', 'live.joined', came('a'));
+  s = reduceRoom(s, 'me', 'live.joined', came('b'));
+  expect(s.watchers.map((w) => w.user_id)).toEqual(['b', 'a']);
+  // The second arrival takes the first one's line: a busy live is not a list of
+  // people coming in.
+  expect(s.comments.map((c) => (c.joined ? c.name : c.body))).toEqual(['c1', 'B']);
+  s = reduceRoom(s, 'me', 'live.comment', { live_id: 'L', comment: comment(2) });
+  s = reduceRoom(s, 'me', 'live.joined', came('c'));
+  expect(s.comments.map((c) => (c.joined ? c.name : c.body))).toEqual(['c1', 'B', 'c2', 'C']);
+  expect(new Set(s.comments.map((c) => c.id)).size).toBe(4);
+});
+
+test('someone coming back is a face again, not news', () => {
+  const s = reduceRoom(open, 'me', 'live.joined', came('a', false));
+  expect(s.watchers.length).toBe(1);
+  expect(s.comments).toEqual([]);
+});
+
+test('three faces at most, and whoever leaves or is put out goes', () => {
+  let s: RoomState = open;
+  for (const id of ['a', 'b', 'c', 'd', 'b']) s = reduceRoom(s, 'me', 'live.joined', came(id));
+  expect(s.watchers.map((w) => w.user_id)).toEqual(['b', 'd', 'c']);
+  s = reduceRoom(s, 'me', 'live.left', { live_id: 'L', user_id: 'd' });
+  s = reduceRoom(s, 'me', 'live.member', { live_id: 'L', user_id: 'c', banned: true });
+  expect(s.watchers.map((w) => w.user_id)).toEqual(['b']);
+});

@@ -415,9 +415,10 @@ export default function SettingsScreen() {
   const [notifGroups, setNotifGroups] = useState(true);
   const [notifCalls, setNotifCalls] = useState(false);
   const [notifStories, setNotifStories] = useState(true);
+  const [notifLives, setNotifLives] = useState(true);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
-  const notifPrefsRef = useRef({ messages: true, groups: true, calls: false, stories: true });
+  const notifPrefsRef = useRef({ messages: true, groups: true, calls: false, stories: true, lives: true });
   const notifSavingRef = useRef(false);
   const [contactsVisible, setContactsVisible] = useState(true);
   const [contactsPrefsLoaded, setContactsPrefsLoaded] = useState(false);
@@ -442,14 +443,16 @@ export default function SettingsScreen() {
         setNotifGroups(p.groups);
         setNotifCalls(p.calls);
         setNotifStories(p.stories);
+        setNotifLives(p.lives !== false);
         notifPrefsRef.current = {
           messages: p.messages,
           groups: p.groups,
           calls: p.calls,
           stories: p.stories,
+          lives: p.lives !== false,
         };
         setPrefsLoaded(true);
-        if (p.messages || p.groups || p.calls || p.stories) {
+        if (p.messages || p.groups || p.calls || p.stories || p.lives) {
           registerPushWithServer().catch(() => {
             /* permission denied / simulator / offline */
           });
@@ -478,6 +481,7 @@ export default function SettingsScreen() {
       groups?: boolean;
       calls?: boolean;
       stories?: boolean;
+      lives?: boolean;
     }) => {
       if (!prefsLoaded || notifSavingRef.current) return;
       const previous = notifPrefsRef.current;
@@ -487,9 +491,10 @@ export default function SettingsScreen() {
       if (patch.groups != null) setNotifGroups(patch.groups);
       if (patch.calls != null) setNotifCalls(patch.calls);
       if (patch.stories != null) setNotifStories(patch.stories);
+      if (patch.lives != null) setNotifLives(patch.lives);
       notifSavingRef.current = true;
       setNotifSaving(true);
-      if (next.messages || next.groups || next.calls || next.stories) {
+      if (next.messages || next.groups || next.calls || next.stories || next.lives) {
         registerPushWithServer().catch(() => {
           /* permission denied / simulator / offline */
         });
@@ -502,6 +507,7 @@ export default function SettingsScreen() {
           setNotifGroups(previous.groups);
           setNotifCalls(previous.calls);
           setNotifStories(previous.stories);
+          setNotifLives(previous.lives);
           appAlert(t('settings.privacy_failed_title'), t('settings.privacy_failed_body'));
         })
         .finally(() => {
@@ -994,6 +1000,19 @@ export default function SettingsScreen() {
                 value={notifStories}
                 disabled={!prefsLoaded || notifSaving}
                 onValueChange={(v) => saveNotif({ stories: v })}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+              />
+            }
+          />
+          <Row
+            icon="radio-outline"
+            label={t('settings.notif_lives')}
+            control={
+              <Switch
+                value={notifLives}
+                disabled={!prefsLoaded || notifSaving}
+                onValueChange={(v) => saveNotif({ lives: v })}
                 trackColor={{ false: colors.border, true: colors.primary }}
                 thumbColor="#FFFFFF"
               />

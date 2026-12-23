@@ -27,6 +27,8 @@ export type Live = {
   chat_id?: string;
   host_id: string;
   host_name: string;
+  /** Missing when they do not show their photo to everyone. Same below. */
+  host_avatar?: string;
   title: string;
   started_at: string;
   ended_at?: string;
@@ -75,6 +77,7 @@ export type StageState = 'invited' | 'requested' | 'on';
 export type LiveMember = {
   user_id: string;
   name: string;
+  avatar_url?: string;
   cohost: boolean;
   cohost_answer?: 'pending' | 'accepted' | 'declined';
   moderator: boolean;
@@ -90,11 +93,17 @@ export type LiveComment = {
   live_id: string;
   user_id: string;
   name: string;
+  avatar_url?: string;
   body: string;
   created_at: string;
+  /** Not a comment: this person came in. Made on this phone, never sent. */
+  joined?: boolean;
 };
 
-export type LiveViewer = { user_id: string; name: string; moderator: boolean; stage?: StageState };
+/** Someone watching, for the faces at the top. */
+export type LiveWatcher = { user_id: string; name: string; avatar_url?: string };
+
+export type LiveViewer = { user_id: string; name: string; avatar_url?: string; moderator: boolean; stage?: StageState };
 
 export type LiveStats = {
   viewers: number;
@@ -112,6 +121,8 @@ export type LiveDetails = {
   moderator: boolean;
   stage?: StageState;
   comments: LiveComment[];
+  /** The last few to come in. Only sent to whoever may know who is watching. */
+  watchers?: LiveWatcher[];
 };
 
 export type LiveGrant = {

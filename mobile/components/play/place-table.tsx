@@ -29,14 +29,17 @@ type Props = {
   leastFaces?: number;
   /** A tap on one's own tile. */
   onMyFace?: () => void;
+  /** Dark whatever the theme is, for a call. A live on the phone follows it. */
+  dark?: boolean;
 };
 
 /**
  * A game inside a call or a live: who is playing, the board, and what this
  * person may do about it. It fills the space it is given; the call's or the
- * live's own controls stay around it, over `PlaceGround`.
+ * live's own controls stay around it, over the ground they stand on.
  */
-export function PlaceTable(props: Props) {
+export function PlaceTable({ dark = true, ...props }: Props) {
+  if (!dark) return <Place {...props} />;
   return (
     <DarkTable>
       <Place {...props} />
@@ -44,7 +47,7 @@ export function PlaceTable(props: Props) {
   );
 }
 
-function Place({ place, me, media, leastFaces, onMyFace }: Props) {
+function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) {
   const styles = useTableStyles(make);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [foot, setFoot] = useState(0);

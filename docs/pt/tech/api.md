@@ -240,6 +240,22 @@ Quem sobe ao palco fica com o lugar livre mais baixo até sair, para a disposiç
 
 Uma live termina quando um anfitrião a termina, ou dois minutos depois de o último sair da sala. O telemóvel não é consultado: um que foi abaixo ou foi fechado não pode responder. A cada 15 segundos o servidor pergunta ao SFU quem está na sala (`RoomService/ListParticipants`), por isso funciona com todas as versões da app. Voltar dentro dos dois minutos mantém a live; um SFU que não responde não conta como ausência. Quem viu a live começar recebe `live.ended`, anfitrião incluído. O varrimento ao fim de seis horas fica para um servidor sem SFU.
 
+### Quem está a ver
+
+As lives e as respostas de entrada trazem `host_avatar`, as pessoas no palco e os comentários trazem `avatar_url`, e a resposta de entrada traz `watchers`: até 3 `{user_id, name, avatar_url}`, as caras no topo do ecrã. Quando alguém entra, a sala recebe `live.joined {viewer, first}` (`first` é falso para quem está a voltar) e, quando sai, `live.left {user_id}`. Numa live de grupo todos ficam a saber. Em qualquer outra quem assiste não se conhece, por isso só os anfitriões e moderadores recebem nomes; os restantes veem o número. A foto segue a privacidade escolhida pela pessoa.
+
+### Avisar que há uma live
+
+Um push da categoria `lives`, um interruptor em `GET`/`PATCH /notifications/prefs` (`lives`), ligado por omissão. Os dados são `{type, live_id, host_name}` e tocar nele abre a live.
+
+| `type` | Enviado a |
+|---|---|
+| `live.started` | O grupo, ou os contactos do anfitrião numa live em Stories. Não se repete quando o mesmo anfitrião recomeça no mesmo sítio em menos de 10 minutos |
+| `live.cohost_invite` | A pessoa convidada a apresentá-la em conjunto |
+| `live.invite` | As pessoas que um anfitrião convida, uma vez por live, e só contactos seus ou membros do grupo da live |
+
+Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As lives de um canal chegam aos seguidores pela atividade (`PUT /channels/:id/notifications`), com o mesmo interruptor.
+
 ## Mesas de jogo
 
 Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.

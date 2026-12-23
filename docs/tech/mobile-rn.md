@@ -31,6 +31,18 @@ To see what is really sent, ask LiveKit (`RoomService/ListParticipants`): each t
 
 A call and a live share one microphone. While this phone is in a call (`useInCall` in `data/incoming-call`), a live stops sending the microphone, the camera and the screen (`data/live-call`), and they stay off when the call ends: the person turns them back on.
 
+### Lives
+
+A live outlives its screen too. `data/active-live.ts` is the live, `components/live/live-runner.tsx` runs it from the root layout (joining, the room, heartbeats, what a call or a recording silences, a new token after losing the network), and `components/live/live-stage.tsx` and `components/live/mini-live.tsx` are two views of it.
+
+- Back, the swipe and the arrow shrink it to a small window that can be dragged, over any screen. Tapping it returns. The X leaves, or asks first when it would end the live for everyone.
+- One live at a time. Opening another leaves the one being watched; someone hosting has to end theirs first.
+- `data/capture-hold.ts`: a screen that records or films says so with `useHoldCapture('microphone' | 'camera', active)`. The live lets go of it and takes it back afterwards. Use it in any new screen that records.
+- `data/audio-mode.ts`: change the audio mode through `setAppAudioMode`, never through `expo-audio` directly. During a call or a live only a request to record goes through; anything else would cut the microphone on an iPhone.
+- Colours come from `data/live-look.ts`, so a live follows the theme. See the [design system](design-system.md).
+
+The browser keeps its own live screen, without the small window.
+
 ### A call that rings with the app closed (Android)
 
 A ringing call cannot wait for JavaScript, which takes seconds to start with the app closed. So Android handles it natively, in `modules/incoming-call`:

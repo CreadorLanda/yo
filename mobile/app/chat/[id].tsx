@@ -3,7 +3,6 @@ import {
   RecordingPresets,
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio';
 import { BlurView } from 'expo-blur';
@@ -53,6 +52,8 @@ import Animated, {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { renderFormatted } from '@/components/formatted-text';
+import { setAppAudioMode } from '@/data/audio-mode';
+import { useHoldCapture } from '@/data/capture-hold';
 import { wrapSelection } from '@/data/formatting';
 import { AttachmentBubble } from '@/components/chat/attachment-bubbles';
 import { DayPill } from '@/components/chat/day-pill';
@@ -838,6 +839,8 @@ useEffect(() => {
   const topInset = useSafeAreaInsets().top;
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recordPhase, setRecordPhase] = useState<'idle' | 'recording' | 'locked'>('idle');
+  // A live of mine still on the air must not hear it.
+  useHoldCapture('microphone', recordPhase !== 'idle');
   // A voice message the other side can play only once (#498). Chosen while the
   // recording is locked, before sending; every recording starts without it.
   const [voiceOnce, setVoiceOnce] = useState(false);
@@ -884,7 +887,7 @@ useEffect(() => {
   useEffect(() => {
     // The microphone is asked for by beginRecording, when someone goes to record.
     // Asking here put a system dialog over every chat that was merely opened.
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    setAppAudioMode({ playsInSilentMode: true }).catch(() => {});
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
@@ -2004,7 +2007,7 @@ useEffect(() => {
       askedNow = start === 'locked';
     }
     try {
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: true, playsInSilentMode: true });
       await audioRecorder.prepareToRecordAsync();
       audioRecorder.record();
     } catch {
@@ -2050,7 +2053,7 @@ useEffect(() => {
     if (id) apiSetTyping(id, false, 'recording').catch(() => {});
     try {
       await audioRecorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: false, playsInSilentMode: true });
       const uri = audioRecorder.uri;
       if (uri && duration >= 1) {
         const tempId = `tmp_${Date.now()}`;
@@ -2098,7 +2101,7 @@ useEffect(() => {
     micHalo.value = 0;
     try {
       await audioRecorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: false, playsInSilentMode: true });
     } catch {
       /* nothing to discard */
     }

@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- A live encolhe para uma janela pequena, como as chamadas: a seta, o gesto ou o botão de voltar deixam-na a tocar por cima da app enquanto lês e respondes a mensagens. Arrasta-se para onde quiseres e um toque volta à live
+- Aviso quando alguém entra em direto: num grupo teu, um contacto nas Stories, ou quando te convidam para ver ou apresentar. Chega com a app fechada, respeita as conversas silenciadas e desliga-se em Definições › Notificações › Lives
+- Na live vê-se quem está a ver (as fotos no topo) e quem acabou de entrar. Fora dos grupos, os nomes só aparecem a quem apresenta e modera
 - Jogar sem sair de onde se está: um botão na chamada (também em grupo) ou no direto abre UNO, xadrez, damas ou 4 em linha por cima do vídeo que já existe, e o jogo muda-se ou fecha-se ali mesmo. No direto joga quem está em palco e quem assiste vê os jogadores e o tabuleiro, com comentários e corações; as cartas de UNO nunca lhes chegam. No menu de anexos da conversa envia-se um jogo: o cartão leva sempre à mesa que estiver aberta, ou abre uma. Precisa da migração 0101
 - Mesas de jogo com voz e vídeo: UNO (2 a 4 pessoas), xadrez, damas e 4 em linha, com as caras de quem joga à volta do jogo e até 6 pessoas por mesa. Abre-se no separador Conversas ou dentro de uma conversa, só para amigos, com pedido ou aberta a todos. Uma mesa partilha-se num estado, e quem não é amigo pode pedir para entrar. *Jogar com alguém agora* encontra um desconhecido para jogar (18 anos, câmara e microfone desligados até os dois aceitarem, bloquear e denunciar à mão), e os jogos favoritos avisam quando alguém quer jogar. As mesas seguem o tema da app: no Liquid, as caras, os painéis e os tabuleiros são de vidro sobre a cor em movimento, em claro e em escuro
 - O fundo em movimento do tema Liquid aparece também na versão web, que até agora mostrava só uma cor lisa
@@ -30,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Lives com desenho novo, que segue o teu tema (Liquid ou liso, claro ou escuro): a foto de quem apresenta e os corações no topo, comentários com foto, e uma só barra em baixo para escrever, convidar, partilhar e mandar corações. A sala de voz tem anéis à volta de quem fala
 - Mensagens redesenhadas: a hora fica na última linha do texto, por isso as mensagens curtas ocupam uma linha em vez de duas; mensagens seguidas da mesma pessoa juntam-se num grupo; as fotos mantêm a sua forma e a legenda ajusta-se a elas; um a três emojis sozinhos aparecem em grande, sem bolha; as reações ficam numa só cápsula. As notas de voz, sondagens, contactos, documentos, eventos e links seguem as cores da bolha em todos os temas, e no Liquid escuro as bolhas recebidas deixam ver o fundo em vez de serem pretas
 - Num grupo, cada pessoa tem sempre a mesma cor no nome
 - As respostas a fotos, notas de voz e anexos mostram o que citam, com a miniatura da foto; antes, ao reabrir a conversa, a citação ficava vazia
@@ -51,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Mensagens de contactos novos que não abriam depois de reinstalar a app no iPhone: o servidor continuava a entregar chaves de antes da reinstalação, que o telemóvel já não tem. Agora são apagadas quando o telemóvel publica chaves novas
 - Lives e chamadas: atender uma chamada durante uma live desliga o microfone, a câmara e a partilha de ecrã da live. Antes, o público ouvia o que dizias na chamada. No fim, és tu que voltas a ligar o microfone
-- Uma live cujo anfitrião desaparece (app fechada, telemóvel sem bateria) termina ao fim de dois minutos; antes ficava no ar até seis horas, com a sala vazia. Voltar atrás durante a tua live pergunta se a queres terminar, em vez de sair e a deixar no ar
+- Uma live cujo anfitrião desaparece (app fechada, telemóvel sem bateria) termina ao fim de dois minutos; antes ficava no ar até seis horas, com a sala vazia. Fechar a tua live pergunta se a queres terminar, em vez de sair e a deixar no ar
 - Voltar a uma live tua que já estava no ar e sair enquanto carregava terminava-a para toda a gente
 - As chamadas a dois no telemóvel não eram encriptadas ponta-a-ponta, apesar de o ecrã o dizer: a chave nunca chegava a ser usada. Passam a ser, dos dois lados. Se um deles não a puder usar (versão antiga da app, app reinstalada), a chamada continua sem encriptação e os dois ecrãs dizem-no
 - Recusar uma chamada avisa logo quem liga, que antes ficava a chamar até 45 segundos, e a conversa de quem recusou deixa de oferecer entrar numa chamada que já acabou. Uma chamada que ninguém atende deixa uma notificação de chamada perdida, e um Android com a app fechada para de tocar quando quem liga desiste. Se duas pessoas se ligarem ao mesmo tempo, o telemóvel já não toca por cima da própria chamada

@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
   useAudioRecorder,
 } from 'expo-audio';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
@@ -47,6 +46,8 @@ import {
   type AnonMessage,
   type AnonParticipant,
 } from '@/data/api/anon';
+import { setAppAudioMode } from '@/data/audio-mode';
+import { useHoldCapture } from '@/data/capture-hold';
 import { keepRealtime } from '@/data/realtime-socket';
 import { anonInviteLink } from '@/data/anon-link';
 import {
@@ -82,6 +83,7 @@ export default function AnonConversationScreen() {
   const listRef = useRef<FlatList<AnonMessage>>(null);
   const lastId = useRef(0);
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
+  useHoldCapture('microphone', recording);
 
   const byParticipant = useMemo(() => {
     const m = new Map<string, AnonParticipant>();
@@ -231,7 +233,7 @@ export default function AnonConversationScreen() {
     if (!recording) {
       const perm = await requestRecordingPermissionsAsync().catch(() => null);
       if (!perm?.granted) return;
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
       setRecording(true);
@@ -240,7 +242,7 @@ export default function AnonConversationScreen() {
     setRecording(false);
     try {
       await recorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: false, playsInSilentMode: true });
       const uri = recorder.uri;
       if (!uri) return;
       setSending(true);
