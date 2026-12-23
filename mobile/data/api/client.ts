@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import { isNetworkError, reportAnswer, reportNoAnswer } from '@/data/connection';
 import { phoneIsLocked } from '@/data/phone-lock';
+import { reportSessionEnded } from '@/data/session-ended';
 
 /**
  * Tiny typed HTTP wrapper around the Socialize API.
@@ -81,6 +82,14 @@ async function tryRefresh(): Promise<boolean> {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ refresh_token: refresh }),
     });
+    if (res.status === 401) {
+      // Another part of the app may have renewed it while this one asked: what
+      // was refused is then an old token, and the session is fine.
+      const stored = await SecureStore.getItemAsync(REFRESH_KEY);
+      if (stored && stored !== refresh) return true;
+      if (stored) reportSessionEnded();
+      return false;
+    }
     if (!res.ok) return false;
     const body = (await res.json()) as { tokens?: { access_token: string; refresh_token: string } };
     if (!body.tokens) return false;

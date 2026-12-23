@@ -57,6 +57,8 @@ export default {
     continue: 'Continuar',
   },
   auth: {
+    session_ended_title: 'A tua sessão terminou',
+    session_ended_body: 'Entra de novo para continuares. As mensagens que tens neste telemóvel não são apagadas.',
     step_counter: 'Passo {{step}} de {{total}}',
     back: 'Voltar',
     continue: 'Continuar',

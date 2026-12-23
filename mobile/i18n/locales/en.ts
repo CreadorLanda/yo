@@ -57,6 +57,8 @@ export default {
     continue: 'Continue',
   },
   auth: {
+    session_ended_title: 'Your session has ended',
+    session_ended_body: 'Sign in again to continue. The messages on this phone are not deleted.',
     step_counter: 'Step {{step}} of {{total}}',
     back: 'Back',
     continue: 'Continue',

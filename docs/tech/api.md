@@ -161,6 +161,8 @@ Content-Type: application/json
 }
 ```
 
+A refresh token works once. If the answer is lost on the way, the phone still holds the old one and sends it again: as long as nothing was done with the session it had been exchanged for, the server hands out new tokens. If that session was used, somebody else holds a copy, and the whole session is revoked. `401 invalid_refresh` means the session is over for good, and is the only answer the app takes that way: it signs the person out, says so, and keeps the messages stored on the phone.
+
 ---
 
 ### 2. Users
