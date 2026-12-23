@@ -15,6 +15,7 @@ import { Track } from 'livekit-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
+  Keyboard,
   Pressable,
   ScrollView,
   Share,
@@ -215,6 +216,8 @@ export function LiveStage({
   }, [liveId]);
   const lastTap = useRef(0);
   const tapStage = () => {
+    // iPhones have no other way to put the keyboard away.
+    if (keyboard) return Keyboard.dismiss();
     const now = Date.now();
     if (now - lastTap.current < 280) heart();
     lastTap.current = now;
@@ -364,47 +367,51 @@ export function LiveStage({
 
           {room.myStage === 'invited' ? <StageInvite by={room.stageInviteBy} onAnswer={answerStage} /> : null}
 
-          {place?.table ? (
-            <PlaceTable
-              place={place}
-              me={me ?? ''}
-              media={faces}
-              leastFaces={84}
-              dark={false}
-              onMyFace={publisher && !voiceMode ? toggleCamera : undefined}
-            />
-          ) : voiceMode ? (
-            <VoiceRoom
-              hosts={hosts}
-              seats={live.seats ?? 0}
-              seated={seated}
-              speaking={speaking}
-              micOn={micOn}
-              open={canTakeSeat || moderator}
-              onEmpty={emptySeat}
-              onSeat={seatMenu}
-            />
-          ) : guestsMode || screenMode ? (
-            <View style={styles.seatArea} pointerEvents="box-none">
-              <ScrollView style={styles.seatColumn} contentContainerStyle={styles.seatList} showsVerticalScrollIndicator={false}>
-                {Array.from({ length: live.seats ?? 0 }, (_, i) => i + 1).map((n) => {
-                  const guest = seated.find((m) => m.seat === n);
-                  return (
-                    <Seat
-                      key={guest?.user_id ?? n}
-                      guest={guest}
-                      track={guest ? tracks.find((tr) => tr.participant.identity === guest.user_id) : undefined}
-                      speaking={!!guest && speaking.has(guest.user_id)}
-                      open={!guest && (canTakeSeat || moderator)}
-                      onPress={() => (guest ? seatMenu(guest) : emptySeat())}
-                    />
-                  );
-                })}
-              </ScrollView>
-            </View>
-          ) : (
-            <View style={styles.fill} pointerEvents="none" />
-          )}
+          <View style={styles.fill} pointerEvents="box-none">
+            {place?.table ? (
+              <PlaceTable
+                place={place}
+                me={me ?? ''}
+                media={faces}
+                leastFaces={84}
+                dark={false}
+                onMyFace={publisher && !voiceMode ? toggleCamera : undefined}
+              />
+            ) : voiceMode ? (
+              <VoiceRoom
+                hosts={hosts}
+                seats={live.seats ?? 0}
+                seated={seated}
+                speaking={speaking}
+                micOn={micOn}
+                open={canTakeSeat || moderator}
+                onEmpty={emptySeat}
+                onSeat={seatMenu}
+              />
+            ) : guestsMode || screenMode ? (
+              <View style={styles.seatArea} pointerEvents="box-none">
+                <ScrollView style={styles.seatColumn} contentContainerStyle={styles.seatList} showsVerticalScrollIndicator={false}>
+                  {Array.from({ length: live.seats ?? 0 }, (_, i) => i + 1).map((n) => {
+                    const guest = seated.find((m) => m.seat === n);
+                    return (
+                      <Seat
+                        key={guest?.user_id ?? n}
+                        guest={guest}
+                        track={guest ? tracks.find((tr) => tr.participant.identity === guest.user_id) : undefined}
+                        speaking={!!guest && speaking.has(guest.user_id)}
+                        open={!guest && (canTakeSeat || moderator)}
+                        onPress={() => (guest ? seatMenu(guest) : emptySeat())}
+                      />
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ) : (
+              <View style={styles.fill} pointerEvents="none" />
+            )}
+            {/* Over the table and the seats, which would take the tap. */}
+            {keyboard ? <Pressable style={StyleSheet.absoluteFill} onPress={Keyboard.dismiss} accessible={false} /> : null}
+          </View>
 
           {/* Not React Native's: Android draws edge to edge, and never resizes for
               the keyboard. */}
@@ -414,7 +421,7 @@ export function LiveStage({
                 <CommentStream
                   comments={room.comments}
                   note={t('live.not_e2ee')}
-                  most={game ? 2 : voiceMode ? 5 : undefined}
+                  height={game ? 100 : undefined}
                   onLongPress={commentMenu}
                 />
               </View>
@@ -643,6 +650,8 @@ function BottomBar({
     const body = draft.trim();
     if (!body) return;
     setDraft('');
+    // Sent: back to the live.
+    input.current?.blur();
     postLiveComment(liveId, body)
       .then(addOwnComment)
       .catch((err) => {
@@ -672,7 +681,7 @@ function BottomBar({
           maxLength={300}
           returnKeyType="send"
           onSubmitEditing={submit}
-          submitBehavior="submit"
+          submitBehavior="blurAndSubmit"
           style={[styles.input, { color: look.text }]}
         />
         {draft.trim() ? <RoundBtn icon="arrow-up" size={34} tone="on" label={t('live.send_comment')} onPress={submit} /> : null}

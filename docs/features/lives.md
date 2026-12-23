@@ -26,7 +26,7 @@ The host picks who may watch when going live:
 
 ## Tools
 
-- **Comments** are stored, pushed in real time over the websocket, and the last 50 are shown to anyone who joins late. Max 300 characters. Authors and moderators can delete them. Moderators can turn comments off; they can still write, to say why.
+- **Comments** are stored, pushed in real time over the websocket, and the last 50 are given to anyone who joins late. The app shows about four at a time over the live; pulling the list down brings the older ones (the last 100), and it then stays put, with a button that says how many came since. Max 300 characters. Authors and moderators can delete them. Moderators can turn comments off; they can still write, to say why.
 - **Hearts** animate over LiveKit's data channel; the count is sent to the API in batches of at most 50.
 - **Stage**: a viewer can ask to speak. A moderator calling someone who asked puts them straight on; calling anyone else sends an invitation they accept or decline. Publishing rights are granted and revoked in the SFU at once, not on the next connect.
 - **Moderators** can ban, unban, invite people to watch, manage the stage and delete comments. Only hosts appoint moderators, and only hosts can ban a moderator. Hosts cannot be banned.

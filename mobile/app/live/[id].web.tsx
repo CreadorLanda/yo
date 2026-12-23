@@ -187,7 +187,9 @@ export default function LiveScreen() {
 
     const countTiles = () => setTiles(stageEl.current?.querySelectorAll('video').length ?? 0);
     const attach = (track: RemoteTrack) => {
-      if (!stageEl.current) return;
+      // A track that arrives while connecting comes twice: by its event and in
+      // the pass over the people already here.
+      if (!stageEl.current || track.attachedElements.length) return;
       const el = track.attach();
       if (track.kind === Track.Kind.Video) el.className = 'zwo-tile';
       stageEl.current.appendChild(el);

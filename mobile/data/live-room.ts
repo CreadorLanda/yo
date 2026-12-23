@@ -57,6 +57,16 @@ export const EMPTY_ROOM: RoomState = {
   ended: false,
 };
 
+/** The newest thing somebody wrote. Arrivals do not count: they come and go. */
+export function newestCommentId(comments: LiveComment[]): number {
+  return comments.reduce((id, c) => (c.joined ? id : Math.max(id, c.id)), 0);
+}
+
+/** How many were written after that one. */
+export function commentsSince(comments: LiveComment[], id: number): number {
+  return comments.filter((c) => !c.joined && c.id > id).length;
+}
+
 export function roomFromDetails(d: LiveDetails): RoomState {
   return {
     liveId: d.live.id,
