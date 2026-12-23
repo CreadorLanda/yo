@@ -415,7 +415,7 @@ export default function ThemeCreatorScreen() {
               {t('themes.preview_mine')}
             </Text>
             <Text style={{ color: `${textMine}AA`, fontSize: layout.metaSize, alignSelf: 'flex-end' }}>
-              10:22 ✓✓
+              10:22 <Ionicons name="checkmark-done" size={layout.metaSize + 2} color={`${textMine}AA`} />
             </Text>
           </View>
         </View>

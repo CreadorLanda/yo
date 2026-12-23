@@ -20,14 +20,17 @@ import {
 /**
  * App theme hook.
  * Merges marketplace packs + personal GB-style overrides.
+ *
+ * `only` asks for one side of the theme whatever the app is set to: a call or
+ * a live is dark in both, and what opens inside it has to match.
  */
-export function useTheme() {
+export function useTheme(only?: 'light' | 'dark') {
   const system = useSystemScheme() ?? 'light';
   const pref = useSchemePreference();
   const activeId = useActiveThemeId();
   const rev = useThemeStoreRev();
 
-  const scheme = pref === 'system' ? (system === 'dark' ? 'dark' : 'light') : pref;
+  const scheme = only ? only : pref === 'system' ? (system === 'dark' ? 'dark' : 'light') : pref;
 
   const colors = useMemo(
     () => getResolvedColors(scheme) as ThemeTokens,

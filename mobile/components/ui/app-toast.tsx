@@ -1,76 +1,91 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
+import { useSegments } from 'expo-router';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import { retryStoryPublish, useStories } from '@/data/story-store';
-import { hideToast, useToast, type ToastTone } from '@/data/toast-store';
+import { withAlpha } from '@/data/theme-model';
+import { hideToast, useToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
-function toneColor(tone: ToastTone, primary: string): string {
-  if (tone === 'success') return '#16A34A';
-  if (tone === 'error') return '#DC2626';
-  return primary;
-}
-
-function toneIcon(tone: ToastTone): keyof typeof Ionicons.glyphMap {
-  if (tone === 'success') return 'checkmark-circle';
-  if (tone === 'error') return 'alert-circle';
-  return 'cloud-upload-outline';
-}
+/** The round button every tab but Activity has in this corner. */
+const FAB = 56;
+/** Room for a message composer, which most other screens end in. */
+const COMPOSER = 56;
 
 /**
  * Global status strip — mounts once at the root so background story
  * publishes (and other jobs) can report progress after the composer closes.
+ *
+ * A pane of the same material as the dialogs. Only the icon carries the tone:
+ * a whole bar of green or red shouted louder than what it had to say.
  */
 export function AppToast() {
   const toast = useToast();
   const stories = useStories();
-  const { colors } = useTheme();
+  const { colors, layout } = useTheme();
   const insets = useSafeAreaInsets();
+  const onTabs = (useSegments() as string[])[0] === '(tabs)';
 
   const failed = stories.find((s) => s.isOwn && s.uploadStatus === 'failed');
 
   if (!toast) return null;
 
-  const bg = toneColor(toast.tone, colors.primary);
   const canRetry = toast.tone === 'error' && !!failed;
+  // Zero means it stays until the job behind it ends: something is running.
+  const running = toast.tone === 'info' && toast.durationMs === 0;
+  const below = onTabs ? (layout.tabBarPosition === 'bottom' ? Sizes.tabBar + Spacing.lg : Spacing.sm) : COMPOSER;
 
   return (
     <Animated.View
-      entering={FadeInDown.duration(220).springify()}
-      exiting={FadeOutUp.duration(180)}
+      entering={FadeInDown.duration(220)}
+      exiting={FadeOutDown.duration(160)}
       pointerEvents="box-none"
       style={[
         styles.wrap,
-        {
-          bottom: Math.max(insets.bottom, 12) + 56,
-        },
+        { bottom: Math.max(insets.bottom, Spacing.md) + below, right: Spacing.lg + (onTabs ? FAB + Spacing.md : 0) },
       ]}
     >
-      <View style={[styles.card, { backgroundColor: bg, shadowColor: '#000' }]}>
-        <Ionicons name={toneIcon(toast.tone)} size={18} color="#FFF" />
-        <Text style={styles.text} numberOfLines={2}>
-          {toast.message}
-        </Text>
-        {canRetry ? (
-          <Pressable
-            onPress={() => {
-              if (failed) retryStoryPublish(failed.id);
-            }}
-            hitSlop={8}
-            style={styles.action}
-          >
-            <Text style={styles.actionText}>{t('stories.retry')}</Text>
-          </Pressable>
-        ) : (
-          <Pressable onPress={() => hideToast(toast.id)} hitSlop={8}>
-            <Ionicons name="close" size={16} color="rgba(255,255,255,0.85)" />
-          </Pressable>
-        )}
+      <View style={[styles.lift, { backgroundColor: withAlpha(colors.surface, 0.5) }]}>
+        <Pressable
+          onPress={() => hideToast(toast.id)}
+          style={[styles.card, { borderColor: colors.border }]}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          accessibilityLabel={toast.message}
+          accessibilityHint={t('common.close')}
+        >
+          <SheetGlass color={colors.surface} />
+          {running ? (
+            <ActivityIndicator size="small" color={colors.primary} />
+          ) : toast.tone === 'success' ? (
+            <Ionicons name="checkmark-circle" size={22} color={colors.success} />
+          ) : toast.tone === 'error' ? (
+            <Ionicons name="alert-circle" size={22} color={colors.danger} />
+          ) : (
+            <Ionicons name="information-circle" size={22} color={colors.primary} />
+          )}
+          <Text style={[styles.text, { color: colors.text }]} numberOfLines={3}>
+            {toast.message}
+          </Text>
+          {canRetry ? (
+            <Pressable
+              onPress={() => {
+                if (failed) retryStoryPublish(failed.id);
+              }}
+              hitSlop={8}
+              style={({ pressed }) => [styles.action, { backgroundColor: colors.primary }, pressed && styles.pressed]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.actionText, { color: colors.onPrimary }]}>{t('stories.retry')}</Text>
+            </Pressable>
+          ) : null}
+        </Pressable>
       </View>
     </Animated.View>
   );
@@ -80,36 +95,26 @@ const styles = StyleSheet.create({
   wrap: {
     position: 'absolute',
     left: Spacing.lg,
-    right: Spacing.lg,
+    alignItems: 'flex-start',
     zIndex: 9999,
     elevation: 20,
   },
+  // The shadow sits outside the pane, which has to clip its glass.
+  lift: { ...Shadows.md, elevation: 0, borderRadius: Radii.xl, maxWidth: 440 },
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 12,
-    borderRadius: Radii.lg,
-    shadowOpacity: 0.25,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    gap: Spacing.md,
+    minHeight: Sizes.control,
+    paddingLeft: Spacing.md,
+    paddingRight: Spacing.lg,
+    paddingVertical: Spacing.md,
+    borderRadius: Radii.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-  text: {
-    ...Typography.caption,
-    color: '#FFF',
-    fontWeight: '600',
-    flex: 1,
-  },
-  action: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
-  actionText: {
-    ...Typography.caption,
-    color: '#FFF',
-    fontWeight: '700',
-  },
+  text: { ...Typography.callout, fontWeight: '600', flexShrink: 1 },
+  action: { minHeight: 32, justifyContent: 'center', paddingHorizontal: Spacing.md, borderRadius: Radii.pill },
+  actionText: { ...Typography.label },
+  pressed: { opacity: 0.8 },
 });

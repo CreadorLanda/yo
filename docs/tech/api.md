@@ -489,21 +489,32 @@ In the chat list, a direct chat carries `peer_online` and `peer_last_seen_at` (o
 
 #### DELETE /chats/:id/messages/:message_id
 
-Delete a message.
+Delete one of your own messages for everyone. It takes no body. Everyone in the chat gets the `message.deleted` realtime event.
 
 ```http
-DELETE /api/chats/chat_uuid/messages/message_uuid
+DELETE /api/chats/chat_uuid/messages/184
+Authorization: Bearer <token>
+```
+
+---
+
+#### POST /chats/:id/messages/hide
+
+Delete messages for the caller only: anyone's messages, 1 to 500 ids of this chat. The others keep them and are not told. A hidden message is gone from the caller's thread, chat list preview and unread count on every device, and their open devices get the `message.hidden` realtime event (payload `{message_ids}`).
+
+```http
+POST /api/chats/chat_uuid/messages/hide
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
 
-**Request:**
-
 ```json
-{
-  "delete_for": "everyone"
-}
+{ "message_ids": [184, 186] }
 ```
+
+Returns `204`, or `404` when none of the ids belong to the chat. It is an endpoint of its own, and not an option of `DELETE`, because a server that did not know the option would delete the message for everyone.
+
+`POST /chats/:id/clear` empties the caller's copy of the whole chat the same way: messages up to that moment are no longer returned to them.
 
 ---
 
@@ -945,6 +956,47 @@ Someone going on stage gets the lowest free seat and keeps it until they leave, 
 #### When the hosts are gone
 
 A live ends when a host ends it, or two minutes after the last host left its room. The phone is not asked: one that crashed or was closed cannot answer. Every 15 seconds the server asks the SFU who is in the room (`RoomService/ListParticipants`), so it works with every version of the app. Coming back within the two minutes keeps the live; an SFU that does not answer is not counted as an absence. Everyone who saw the live start gets `live.ended`, the host included. The sweep after six hours stays for a server without an SFU.
+
+### 12. Game tables
+
+Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`, `checkers` or `connect4` (two play, the others watch). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
+
+| Method | Route | What it does |
+|---|---|---|
+| GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PUT, DELETE | `/play/favorites/:game` | Be told when someone wants this game |
+| POST | `/play/match` `{game}` | Look for a stranger: `{table_id?, waiting}`. Sent again every few seconds; a search 20 s old is dropped |
+| DELETE | `/play/match` | Stop looking |
+| POST | `/play/tables` `{game, access, chat_id?}` | Open a table. Members of `chat_id` may sit down without asking |
+| GET, PATCH | `/play/tables/:id` | The table; the host changes `game` or `access` between games |
+| GET | `/play/tables/:id/card` | The outside of a table (a story, a link). `can` is `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` or `closed` |
+| POST | `/play/tables/:id/join` | `{table}` when seated, `{requested: true}` when the host has to answer |
+| POST | `/play/tables/:id/requests/:uid` `{accept}` | The host's answer |
+| POST | `/play/tables/:id/invite` `{user_ids, chat_id?}` | Up to 30 people |
+| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it |
+| POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
+| GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
+| PUT | `/play/tables/:id/people/:uid/media` `{on}` | Let someone be seen and heard, or stop it |
+| DELETE | `/play/tables/:id/people/:uid` | The host removes someone, who cannot come back |
+| POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` or `other` |
+| GET, POST | `/play/places/:kind/:id` `{game}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open |
+| DELETE | `/play/tables/:id` | Close the game of a call or a live for everyone |
+| GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens it and tells the chat |
+
+`access` is `friends` (the host's contacts and whoever is invited), `ask` (anyone may ask) or `open` (anyone may sit down). A story carries a table as a `play` sticker: `{"type": "play", "table_id", "game"}`.
+
+**In a call or a live.** The table belongs to the place: one at a time, with no media room of its own, since people already see and hear each other there. Nobody is invited to it. In a call everyone present may choose, start and close the game, and sits down as it opens, up to six; the rest watch. In a live only the host and co-hosts may (`can_run`), whoever is on stage plays (`can_sit`), and the viewers get the table as seen from outside: no hands, no legal moves, and only the photos that are public. Hanging up or leaving the stage gives up the seat at the next heartbeat. Everyone in the place receives `play.place {kind, place_id, table_id, table}`; a null `table` means the game closed. At these tables inviting and removing people answer `403 forbidden`, changing `access` answers `400 invalid_request`, and `media` answers `503 media_disabled`.
+
+**In a chat.** A game sent from the attachments is a `game` message, encrypted like any other: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. It is an invitation and not a table, so it works again next week.
+
+**Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
+
+**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` and `catch` for UNO; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for connect 4. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in UNO (then the server draws and passes) and 30 s in connect 4; chess gives each side 10 minutes and checkers 8.
+
+**Events.** `play.table {table}` after every change (a lower `version` than the one on screen is old news), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` and `play.wanted`. Push types are `play.invite`, `play.request`, `play.accepted`, `play.wanted` and `play.wanted_anyone`; the last never names the stranger. Favourites tell a person at most once an hour, and one table tells at most 30.
+
+Errors: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`; `422 illegal_move`; `503 media_disabled`.
 
 ## Error Handling
 

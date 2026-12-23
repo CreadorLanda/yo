@@ -494,9 +494,9 @@ export function amoledizeChat(chrome: ChatChrome): ChatChrome {
 }
 
 function densityGap(d: MessageDensity): number {
-  if (d === 'compact') return 2;
-  if (d === 'roomy') return 10;
-  return 6;
+  if (d === 'compact') return 5;
+  if (d === 'roomy') return 14;
+  return 10;
 }
 
 export function layoutMetrics(layout: ThemeLayout) {
@@ -520,12 +520,20 @@ export function layoutMetrics(layout: ThemeLayout) {
   };
 }
 
-/** Border radii for a bubble given shape + mine + last-in-group. */
+/** The corner between two bubbles of the same person. */
+const JOINED_RADIUS = 6;
+
+/**
+ * Border radii for a bubble: its shape, whose it is, and where it falls in a
+ * run of messages from the same person. Inside the run the corners on that
+ * person's side draw in, so it reads as one thing.
+ */
 export function bubbleRadii(
   layout: ThemeLayout,
   mine: boolean,
   isLast: boolean,
   mySide: BubbleSide,
+  isFirst = true,
 ): {
   borderTopLeftRadius: number;
   borderTopRightRadius: number;
@@ -552,22 +560,25 @@ export function bubbleRadii(
   }
   // rounded / tail
   const tail = layout.showTails && layout.bubbleShape === 'tail' && isLast ? 4 : r;
+  const joined = Math.min(r, JOINED_RADIUS);
+  const top = isFirst ? r : joined;
+  const bottom = isLast ? tail : joined;
   // Tail sits on the outer edge of the bubble relative to alignment.
   const mineOnRight = mySide === 'right';
   if (mine) {
     return {
-      borderTopLeftRadius: r,
-      borderTopRightRadius: r,
-      borderBottomLeftRadius: mineOnRight ? r : tail,
-      borderBottomRightRadius: mineOnRight ? tail : r,
+      borderTopLeftRadius: mineOnRight ? r : top,
+      borderTopRightRadius: mineOnRight ? top : r,
+      borderBottomLeftRadius: mineOnRight ? r : bottom,
+      borderBottomRightRadius: mineOnRight ? bottom : r,
     };
   }
   // theirs — opposite outer corner
   return {
-    borderTopLeftRadius: r,
-    borderTopRightRadius: r,
-    borderBottomLeftRadius: mineOnRight ? tail : r,
-    borderBottomRightRadius: mineOnRight ? r : tail,
+    borderTopLeftRadius: mineOnRight ? top : r,
+    borderTopRightRadius: mineOnRight ? r : top,
+    borderBottomLeftRadius: mineOnRight ? bottom : r,
+    borderBottomRightRadius: mineOnRight ? r : bottom,
   };
 }
 

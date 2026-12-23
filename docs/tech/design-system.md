@@ -78,6 +78,7 @@ Reserved for **expressive surfaces**: avatar fills, reactions, sticker frames, b
 | `semantic.success` | `#10B981` | Online status, delivered/read, success toasts |
 | `semantic.warning` | `#F59E0B` | Caution, rate-limit, unsynced |
 | `semantic.danger`  | `#EF4444` | Destructive actions, errors, unread badge |
+| `semantic.dangerFill` | `#C92A35` | Danger behind white words (5.4:1), or as words on a light sheet |
 | `semantic.info`    | `#3B82F6` | Informational banners, tips |
 
 ---
@@ -163,9 +164,43 @@ Packs can still ask for the violet bar (`brand`, `colored`) and tabs on top;
 the defaults moved, the knobs did not.
 
 Chat bubbles default to a radius of 18, 12×8 padding, a 16/21 text size and a
-faint shadow on the incoming side only (`bubbleShadowStrength: 0.2`). The
-conversation list reads `listAvatarSize` (default 52), which it used to
+faint shadow on the incoming side only (`bubbleShadowStrength: 0.2`). How a
+thread is put together is in [2.2.1](#221-messages). The conversation list reads `listAvatarSize` (default 52), which it used to
 ignore.
+
+#### 2.2.1 Messages
+
+The rules live in [`mobile/data/bubble-layout.ts`](../../mobile/data/bubble-layout.ts)
+(pure, tested); the pieces in `mobile/components/chat/`.
+
+- **Groups.** Messages in a row from one person are one group: 2 between them,
+  `density` between groups (5, 10 or 14), and a 6 radius on the inner corners
+  of that person's side. A pause of ten minutes, a new day, a call or a notice
+  ends a group. The sender's name shows once, on the first.
+- **Time.** After the last word when it fits there, on a line of its own when
+  it does not. The text ends in a transparent spacer as wide as the time row,
+  so the line breaks by itself. Right-to-left text, a closing code block and
+  anything with a card under the words always use their own line.
+- **Colour inside a bubble** comes from `bubbleInk()`, never from white or
+  black at some opacity: text, details, accent, and `fill` for a box set into
+  the bubble (quote, poll option, link card). On my own bubbles everything
+  derives from `textMine`, so it holds in packs whose bubbles are pale.
+- **No accent stripes.** A quote, a story reply and a link card are tinted
+  boxes. The stripe remains only as the pack option `replyStyle: 'bar'`.
+- **People.** `PersonColors` gives each member of a group a fixed colour for
+  their name, at 4.5:1 or better on the incoming bubble.
+- **Photos and videos** keep their own shape (up to 264 × 340) inside a 3
+  frame, and a caption wraps to the photo's width. The size travels sealed in
+  the message (`w`, `h`, and `ms` for a recording), so nothing jumps on load.
+- **Emoji alone**, one to three, are drawn large with no bubble.
+- **Reactions** share one capsule on the bubble's lower edge, at the corner
+  the time is not in. Mine is tinted.
+- **Days.** The first message of each day carries the date above it: today,
+  yesterday, the weekday within a week, then the date.
+- **Liquid, dark.** Incoming bubbles and pills are smoked glass
+  (`LIQUID_SMOKE`), not the solid black of `amoledBlack`, so the moving ground
+  shows through. `__tests__/bubble-colors.test.ts` checks the contrast of both
+  sides over the palest and the darkest the ground gets.
 
 ### 2.3 Typeface, true black, glass and motion
 
@@ -212,6 +247,12 @@ water, with a thin caustic glint along the folds. Uniforms come from Skia's
 clock on the UI thread. It pauses (and resumes where it stopped) when its
 screen is covered and freezes on a still frame under reduced motion. If the
 shader fails to compile, the plain background remains.
+
+The browser draws the same shader with WebGL
+([`liquid-backdrop.web.tsx`](../../mobile/components/ui/liquid-backdrop.web.tsx)),
+at a third of the size and 20 frames a second. One context off the page serves
+every screen and is copied into a 2D canvas: Chrome cuts the hole for a video
+upside down when the canvas under it is WebGL. Change both files together.
 
 ### 2.4 Liquid
 
@@ -300,8 +341,8 @@ tiles that silently does nothing is worse than no row.
 | `sm` | 6 | Tags, micro-chips |
 | `md` | 10 | Inputs, small buttons |
 | `lg` | 14 | Cards, list rows |
-| `xl` | 20 | Dialogs |
-| `xxl` | 28 | Bottom sheets (top corners) |
+| `xl` | 20 | Toasts, banners, grouped rows in a dialog |
+| `xxl` | 28 | Dialogs, bottom sheets (top corners) |
 | `pill` | 999 | Avatars, chips, badges, icon buttons |
 
 Buttons and text fields are **not** pills: primary buttons use `lg`, fields
@@ -395,6 +436,40 @@ already says "this is the action".
 | `plate` | The light square behind the code, with its quiet zone |
 | `ink` | The code's modules |
 
+## 5.5 Game table colours
+
+A game table follows the theme like any other screen, in light and in dark. Its colours come from `useTable()` ([`components/play/table-theme.tsx`](../../mobile/components/play/table-theme.tsx)), which works them out of the theme in `tableColors()` ([`data/play-theme.ts`](../../mobile/data/play-theme.ts)). Never write a colour at a table by hand.
+
+| `useTable()` | Use |
+|-------|-----|
+| `ground` | Under everything, below `<ScreenBackdrop />` |
+| `pane` | Faces, chips and the result: clear glass under Liquid (white at 10%, or 46% in light), `surface` elsewhere |
+| `card`, `sheet` | What a `GameGlass` stands on; what to hand `SheetGlass` |
+| `text`, `soft`, `line`, `quiet` | Text, its second line, hairlines, a quiet button. Under Liquid `soft` is the text let through: the theme's fixed grey fell to 2.8:1 on tinted glass |
+| `on`, `onInk` | A control that is on, and its icon |
+| `main`, `mainInk` | The theme's `primary` and `onPrimary` |
+| `squareLight`, `squareDark`, `boardBase` | Board squares: two strengths of glass over the flow under Liquid; the theme's `primary` printed on paper elsewhere |
+| `rack`, `rackRim`, `rackHole` | The connect 4 board: glass in the theme's `info`, with the counters behind it |
+| `backFrom`, `backTo`, `backInk` | The back of a card, in the two hues of the flow |
+
+`PlayColors` in `constants/theme.ts` keeps only what belongs to the game or sits over a camera, the same in every theme:
+
+| Token | Use |
+|-------|-----|
+| `paper`, `ink` | Card faces and what is printed on them |
+| `uno.r`, `uno.y`, `uno.g`, `uno.b` | The four card colours. White numerals, `ink` on yellow |
+| `scrim`, `onScrim`, `onScrimMuted` | Names, clocks and card counts over a camera |
+| `lastMove`, `check` | Where the last move went, a king in check |
+| `pieceLight`, `pieceDark` and their `Edge` | Chess pieces |
+| `discRed`, `discIvory`, `discYellow` and their `Deep` | Checkers and connect 4 discs, face and rim |
+| `clockLow`, `win`, `leave` | Time running out, the result, leaving the table |
+
+A game is told from another by `<GameGlass game={…} />`: the theme's card washed with the game's colour (`gameTint`, at `GAME_WASH`), as the first child of a poster, a chat card or a story card. `__tests__/play-theme.test.ts` lays the colours the flow can take under each of these and keeps text over 4.5:1.
+
+A call and a live are dark whatever the theme is, so a game inside one uses the theme's dark side: `<PlaceGround />` replaces the video, `<DarkTable>` makes `useTable()` answer in dark, and `ScreenBackdrop` and `SheetGlass` take `dark`. The faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay.
+
+Colour is never the only sign: each UNO colour also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
+
 ---
 
 ## 6. Component recipes
@@ -452,6 +527,34 @@ minHeight: 76, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md,
 `body`, value in `callout`, chevron in `textMuted`. Dividers are hairlines
 inset to the label so the icons read as one column; groups are hairline-
 bordered `Radii.lg` cards under an uppercase `micro` header.
+
+### Dialog
+
+Every alert in the app is `appAlert` or `appPrompt` (`data/dialog-store.ts`),
+drawn by the one `<DialogHost>`. Never build a confirm card in a screen: the
+shape follows from what is asked.
+
+- **Notice or question** (at most one thing to do): a 360 wide card in the
+  middle, `h2` title and `body` message aligned left. The action is filled,
+  `primary` or `dangerFill`; the way out is quiet (`text` at 8%) on its left.
+  When the two labels do not fit side by side they stack, action first.
+- **Choices** (two or more things to do): a sheet from the bottom with one
+  grouped list of `Sizes.control` rows, and Cancel under it. Cancel is always
+  there, given or not. In a list of settings mark the one in force with
+  `selected: true`; do not write a tick in the label. From 600 wide it is a
+  card in the middle.
+- **Prompt**: the card with a framed field. When `onSubmit` returns false the
+  prompt stays open and the notice the caller raised is shown under the
+  field in danger.
+- Mark the way out with `style: 'cancel'`: a tap outside and Android's back
+  button answer it, handler included. Typed text is not lost to a tap outside.
+
+### Toast and banners
+
+`showToast` is a `SheetGlass` pane above the tab bar, beside the round button,
+in `callout`. Only the icon carries the tone, and a toast that stays until its
+job ends shows a spinner. Tap to dismiss. Banners from the top (a message, a
+live, a game) use the same pane.
 
 ### Online status dot
 
