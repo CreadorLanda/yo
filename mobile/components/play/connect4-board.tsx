@@ -15,6 +15,11 @@ import { t } from '@/i18n';
 const COLS = 7;
 const ROWS = 6;
 
+/** The wood round the holes, as a part of the width. */
+const PAD = 0.025;
+/** How tall the rack is at this width. */
+export const rackHeight = (width: number) => ((width * (1 - PAD * 2)) / COLS) * ROWS + width * PAD * 2;
+
 /**
  * The rack of 4 in a row, a sheet with holes that the buttons fall behind. A
  * whole column is what is pressed: aim is for darts. The finger can go along
@@ -30,9 +35,9 @@ export function Connect4Board({
   onMove: (move: PlayMove) => void;
 }) {
   const c = useTable();
-  const pad = width * 0.025;
+  const pad = width * PAD;
   const cell = (width - pad * 2) / COLS;
-  const height = cell * ROWS + pad * 2;
+  const height = rackHeight(width);
   const won = new Set(view.line ?? []);
   /** The column under the finger. */
   const [aim, setAim] = useState(-1);

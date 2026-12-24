@@ -550,7 +550,7 @@ What goes with writing opens in the keyboard's place, not in a sheet over the co
 
 On Android, a page that opens over another and can be pulled to refresh calls `useSettledPage()`. Taken off the screen while it is still coming in, the system's refresh control closes the app.
 
-In a game, nobody waits for the network to see their own move. `foresee` (`data/play-ahead.ts`) works out what the board looks like after it, the table draws that, and the server's answer takes its place; if the server says no, it goes back. What only the server knows, such as a die or the next card, is never guessed. An effect says something that happened (cards given, a turn lost, the way the game goes, a win), lasts under a second and never covers what is to be read.
+In a game, nobody waits for the network to see their own move. `foresee` (`data/play-ahead.ts`) works out what the board looks like after it, the table draws that, and the server's answer takes its place; if the server says no, it goes back. What only the server knows, such as a die or the next card, is never guessed. A board that has to give up room at the end is scaled as it is, not drawn again at another size: its pieces are dozens of drawings. An effect says something that happened (cards given, a turn lost, the way the game goes, a win), lasts under a second and never covers what is to be read.
 
 `__tests__/sheets-everywhere.test.ts` keeps every sheet to these rules.
 

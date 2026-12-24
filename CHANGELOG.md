@@ -82,6 +82,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- No fim de uma partida de xadrez, de damas ou de 4 em linha, o tabuleiro encolhe com as peças em cima, sem parar o ecrã. Antes, a app ficava parada enquanto as desenhava noutro tamanho, e as peças apareciam fora das casas
 - No Android, a app fechava-se quando se saía da página Jogar, do ranking ou de um bot enquanto a página ainda entrava, com o botão de voltar ou com um toque num separador
 - «Mais reações» abre logo: a lista desenhava os milhares de emojis de uma vez e demorava segundos. Na conversa, a folha fica por cima do teclado enquanto procuras
 - Uma foto aumentada segue o dedo de imediato, em vez de esperar para ver se era um segundo toque
