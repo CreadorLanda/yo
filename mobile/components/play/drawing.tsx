@@ -12,7 +12,7 @@ import { GAME_FONT } from '@/data/play-font-name';
  * hold. On a phone each drawing keeps its ids to itself, and with one for all,
  * eight pawns are one drawing, read once.
  */
-export const useDrawingId = Platform.OS === 'web' ? () => `z${useId().replace(/\W/g, '')}` : () => 'z';
+export const useDrawingId = Platform.OS === 'web' ? () => `z${useId().replace(/\W/g, '')}_` : () => 'z';
 
 const KEPT = 160;
 const kept = new Map<string, ReturnType<typeof parse>>();

@@ -102,5 +102,22 @@ export function tilesFor({ space, width, ids, fontScale }: { space: number; widt
   return { rows: rows.map((r) => [...r]), height: Math.min(most, Math.max(least, share)), across, scrolls: share < least };
 }
 
+/** Narrower than this, for type at its own size, and the longest line under a name does not fit. */
+const ONE_LINE = 155;
+/** How many lines the words under a name may take in a tile `width` wide. */
+export const tileLines = (width: number, fontScale: number) => (width / fontScale < ONE_LINE ? 2 : 1);
+
+/**
+ * Whether the cloth, `ay` tall by now, has brought a tile out: then its pieces
+ * land. `top` is where the tile begins once the list is open, and `tall` how
+ * tall the list is then. Further down than that nothing brings it: it is out
+ * when the cloth is.
+ */
+export function isTileOut({ ay, top, h, tall, up }: { ay: number; top: number; h: number; tall: number; up: boolean }): boolean {
+  'worklet';
+  if (up) return ay > 60 && (ay > tall - 2 || top + Math.max(0, tall - ay) + h * 0.5 < tall);
+  return ay > 96 && top + Math.min(0, ay - tall) + h * 0.45 > 0;
+}
+
 /** A game with tables, except the two that live in the chat itself. */
 export const isTableGame = (id: GameKind): id is GameId => id !== 'truths' && id !== 'bowling';

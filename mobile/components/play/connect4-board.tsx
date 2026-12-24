@@ -39,7 +39,7 @@ export function Connect4Board({
           <Animated.View
             key={i}
             entering={i === view.last ? dropFrom((Math.floor(i / COLS) + 1.2) * cell) : undefined}
-            style={[styles.at, { left: pad + (i % COLS) * cell + cell * 0.05, top: pad + Math.floor(i / COLS) * cell + cell * 0.05 }]}
+            style={[styles.at, { left: pad + (i % COLS) * cell + cell * 0.05, top: pad + Math.floor(i / COLS) * cell + cell * 0.05 }, won.size > 0 && !won.has(i) && styles.lost]}
           >
             <SewnButton side={mark === '0' ? 0 : 1} size={cell * 0.9} />
           </Animated.View>
@@ -62,7 +62,7 @@ export function Connect4Board({
             cy={pad + (Math.floor(i / COLS) + 0.5) * cell}
             r={cell * 0.39}
             fill="none"
-            stroke={won.has(i) ? PlayColors.paper : c.rackRim}
+            stroke={won.has(i) ? PlayColors.gold : c.rackRim}
             strokeWidth={won.has(i) ? cell * 0.09 : cell * 0.03}
           />
         ))}
@@ -100,6 +100,8 @@ function dropFrom(distance: number) {
 
 const styles = StyleSheet.create({
   at: { position: 'absolute' },
+  // The four that won are told by the others going back: one kind of button is nearly white, as a mark would be.
+  lost: { opacity: 0.35 },
   columns: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
   column: { flex: 1 },
   pressed: { backgroundColor: 'rgba(255,255,255,0.14)' },

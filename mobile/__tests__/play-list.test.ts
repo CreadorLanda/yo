@@ -2,7 +2,7 @@ import { expect, mock, test } from 'bun:test';
 import { MAKA } from '../data/play-model';
 
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
-const { foldsFor, isTableGame, peopleIn, tableFor, tilesFor } = await import('../data/play-list');
+const { foldsFor, isTableGame, isTileOut, peopleIn, tableFor, tileLines, tilesFor } = await import('../data/play-list');
 type Fold = import('../data/play-list').Fold;
 type PlayCard = import('../data/api/play').PlayCard;
 
@@ -122,4 +122,26 @@ test('every game is there once, in order, whatever the screen', () => {
   for (const ids of [all, six, all.slice(0, 4)])
     for (const width of [320, 390, 640])
       for (const fontScale of [1, 1.3, 2]) expect(tilesFor({ width, space: 500, ids, fontScale }).rows.flat()).toEqual([...ids]);
+});
+
+test('the line under a name has two lines of room where one would cut it', () => {
+  const tile = (screen: number) => (screen - 12 * 2 - 12) / 2;
+  expect(tileLines(tile(390), 1)).toBe(1);
+  expect(tileLines(tile(360), 1)).toBe(1);
+  // "Needs one more person", the reason a game is off, was cut on these.
+  expect(tileLines(tile(360), 1.15)).toBe(2);
+  expect(tileLines(tile(390), 1.3)).toBe(2);
+  expect(tileLines(tile(320), 1)).toBe(2);
+});
+
+test('with the list open every game has its pieces, those further down too', () => {
+  const tile = { h: 160, tall: 700, up: true };
+  // Half of it has to be out while the cloth is on its way.
+  expect(isTileOut({ ...tile, ay: 100, top: 80 })).toBe(false);
+  expect(isTileOut({ ...tile, ay: 500, top: 80 })).toBe(true);
+  // The last one begins below the screen: whoever scrolls to it finds it whole.
+  expect(isTileOut({ ...tile, ay: 500, top: 860 })).toBe(false);
+  expect(isTileOut({ ...tile, ay: 700, top: 860 })).toBe(true);
+  expect(isTileOut({ ...tile, up: false, ay: 700, top: 860 })).toBe(true);
+  expect(isTileOut({ ...tile, up: false, ay: 90, top: 860 })).toBe(false);
 });

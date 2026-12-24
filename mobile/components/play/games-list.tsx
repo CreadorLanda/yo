@@ -24,7 +24,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
 import { smooth, spring, SPRINGS } from '@/data/cloth-shape';
-import { FOLD_PLAYERS, foldLineKey, foldNameKey, LOW, TILE_EDGE, TILE_GAP, tilesFor, type Fold } from '@/data/play-list';
+import { FOLD_PLAYERS, foldLineKey, foldNameKey, isTileOut, LOW, TILE_EDGE, TILE_GAP, tileLines, tilesFor, type Fold } from '@/data/play-list';
 import { firstName, MAKA } from '@/data/play-model';
 import type { GameKind } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
@@ -186,7 +186,7 @@ function Tile({ ref, fold, w, h, across, top, tall, up, busy, onPick, cloth }: T
   const off = lacks > 0 && !table;
   const said = linesOf(fold);
   // Who waits is a name and a few words: two lines of it.
-  const lines = table?.state === 'waiting' ? 2 : 1;
+  const lines = table?.state === 'waiting' ? 2 : tileLines(w, fontScale);
   const art = across ? { w: ART_BESIDE, h: ART_BESIDE } : { w: w - Spacing.xl, h: artHeight(h, lines, fontScale) };
 
   return (
@@ -241,18 +241,15 @@ function TileArt({ id: game, w, h, top, tall, up, cloth, pressed, dim }: ArtProp
     if (!shown) here.set(0);
   }, [shown, here]);
   useAnimatedReaction(
-    () => {
-      const { ay } = hem.value;
-      // The tiles come with the cloth: how much of this one is out by now.
-      return up ? ay > 60 && top + Math.max(0, tall - ay) + h * 0.5 < tall : ay > 96 && top + Math.min(0, ay - tall) + h * 0.45 > 0;
-    },
+    () => isTileOut({ ay: hem.value.ay, top, h, tall, up }),
     (out) => {
       if (out && here.value === 0) here.value = 1;
     },
     [up, top, tall, h],
   );
   return (
-    <View pointerEvents="none" style={[{ width: w, height: h }, dim && styles.dim]}>
+    // Dimmed as one picture: by itself Android dims each piece, and they show through each other.
+    <View pointerEvents="none" needsOffscreenAlphaCompositing={dim} style={[{ width: w, height: h }, dim && styles.dim]}>
       {items.map((p, i) => (
         <Arriving key={i} piece={p} game={game} i={i} mid={(items.length - 1) / 2} here={here} pressed={pressed} />
       ))}
