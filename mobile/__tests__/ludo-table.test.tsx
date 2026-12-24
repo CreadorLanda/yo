@@ -304,3 +304,18 @@ test('the end: everyone in the order they came in, and whoever left last', () =>
   expect(heard('z')[0]).toBe('play.winner_is C');
   expect(show(view({ phase: 'over', standings: ['c', 'me', 'b'] }), null, true) && button(made!.root, 'play.ludo_throw')).toBeUndefined();
 });
+
+test('the turn goes round by lighting a corner: the board itself is never drawn again', () => {
+  const root = show(view(), 'me');
+  const board = () => all(root, 'Drawing').map((n) => n.props.svg).find((svg: string) => svg.includes('viewBox="0 0 150 150"'));
+  const lit = () => root.findAll((n) => String(n.props.testID).startsWith('ludo-lit') && n.props.on !== undefined).map((n) => n.props.on);
+  const mine = board();
+  expect(lit()).toEqual([true, false, false]);
+  show(view({ event: { seq: 21, kind: 'roll', by: 'b', die: 2, from: 0, to: 0 } as LudoView['event'] }), 'b');
+  expect(board()).toBe(mine);
+  expect(lit().filter(Boolean)).toHaveLength(1);
+  expect(lit()[0]).toBe(false);
+  show(view(), 'b', true);
+  expect(board()).toBe(mine);
+  expect(lit().some(Boolean)).toBe(false);
+});
