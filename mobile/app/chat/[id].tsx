@@ -4252,7 +4252,7 @@ useEffect(() => {
           </View>
         }
       >
-        <AwayOnTap dock={dock} style={styles.thread}>
+        <AwayOnTap dock={dock} top={headerH} bottom={composerH} style={styles.thread}>
           {searchMode ? null : <SealedMessagesBanner count={sealedCount} top={headerH} beside={door === 'corner'} />}
           <StateTransition transitionKey={searchMode} style={styles.flex}>
           <FlatList

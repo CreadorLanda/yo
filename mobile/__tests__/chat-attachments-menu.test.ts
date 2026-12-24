@@ -91,6 +91,6 @@ test('the way to the stickers stays while something is being written', async () 
 
 test('a tap on any message puts the panel away: no view takes the touches of the list for it', async () => {
   const src = await Bun.file('app/chat/[id].tsx').text();
-  expect(src).toContain('<AwayOnTap dock={dock} style={styles.thread}>');
+  expect(src).toContain('<AwayOnTap dock={dock} top={headerH} bottom={composerH} style={styles.thread}>');
   expect(src).not.toContain('onStartShouldSetResponder={() => dock.shown}');
 });

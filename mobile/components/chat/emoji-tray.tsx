@@ -24,6 +24,8 @@ const TRAYS: { id: Tray; label: string }[] = [
 const HELD_MS = 380;
 const EACH_MS = 70;
 
+/** How tall the strip is: the pages under it start there. */
+const TRAYS_TALL = 36;
 /** The strip the panel is held by: emojis or stickers, and taking the last one away. */
 export function TrayHead({ tray, onTray, onErase }: { tray: Tray; onTray: (tray: Tray) => void; onErase: () => void }) {
   const { colors } = useTheme();
@@ -367,13 +369,13 @@ const STRIP = 44;
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.sm, paddingBottom: Spacing.sm },
   side: { width: 48, alignItems: 'center' },
-  trays: { flex: 1, height: 36, flexDirection: 'row', padding: EDGE, borderRadius: Radii.pill },
+  trays: { flex: 1, height: TRAYS_TALL, flexDirection: 'row', padding: EDGE, borderRadius: Radii.pill },
   thumb: { position: 'absolute', top: EDGE, bottom: EDGE, left: EDGE, borderRadius: Radii.pill },
   trayName: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   trayText: { ...Typography.label },
   erase: { width: 40, height: 36, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.6 },
-  pages: { flex: 1, flexDirection: 'row' },
+  pages: { flex: 1, flexDirection: 'row', paddingTop: TRAYS_TALL + Spacing.sm },
   page: { flex: 1 },
   strip: { height: STRIP, flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.sm },
   groupKey: { flex: 1, height: 36, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },

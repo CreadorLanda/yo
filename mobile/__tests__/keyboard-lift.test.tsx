@@ -69,7 +69,7 @@ function Page() {
   dock = useDock();
   return (
     <KeyboardLift inset={34} bar={60} dock={dock} grows head={React.createElement('Head')} panel={React.createElement('Panel')} backdrop={React.createElement('Wallpaper')}>
-      <AwayOnTap dock={dock}>{React.createElement('Thread')}</AwayOnTap>
+      <AwayOnTap dock={dock} top={90} bottom={60}>{React.createElement('Thread')}</AwayOnTap>
     </KeyboardLift>
   );
 }
@@ -255,6 +255,8 @@ test('a tap on the conversation puts the panel away, and only while it is there'
   // A message held for its menu, or a flick of the list, is not a tap.
   expect(tap.set.maxDuration as number).toBeLessThan(260);
   expect(tap.set.maxDistance as number).toBeLessThan(20);
+  // The conversation runs under the header and the composer: a tap on them is theirs.
+  expect(tap.set.hitSlop).toEqual({ top: -90, bottom: -60 });
   act(() => tap.onEnd({} as never, true as never));
   expect([dock.shown, up()]).toEqual([false, 0]);
 });
@@ -334,6 +336,17 @@ test('taken up it covers more, says so, and opened again it is as tall as the ke
   drag(330);
   act(() => dock.open());
   expect([up(), dock.grown]).toEqual([300, false]);
+});
+
+test('what is in the panel is in the same place with a strip at the top and without: one page fades into the other', () => {
+  const root = show();
+  act(() => dock.open());
+  const over = (type: string) => {
+    const ids: string[] = [];
+    for (let at = one(root, type).parent; at && at.props.testID !== 'dock'; at = at.parent) if (at.props.style?.position === 'absolute') ids.push('over');
+    return ids.length > 0;
+  };
+  expect([over('Head'), over('Panel')]).toEqual([true, false]);
 });
 
 test('on Android 11 and up the finger takes the keyboard down, starting at the bar', () => {

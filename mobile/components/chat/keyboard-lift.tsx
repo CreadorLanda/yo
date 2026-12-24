@@ -195,7 +195,7 @@ export function KeyboardLift({
   /** Height of the composer: the finger takes the keyboard from its top edge. */
   bar: number;
   dock: Dock;
-  /** At the top of the panel, and the finger can take it by there too. */
+  /** Over the top of the panel, and the finger can take it by there too. What is in the panel leaves the room for it. */
   head?: ReactNode;
   /** What is in the panel. Nothing until it is first opened. */
   panel?: ReactNode;
@@ -349,15 +349,15 @@ export function KeyboardLift({
           importantForAccessibility={dock.shown ? 'auto' : 'no-hide-descendants'}
           style={[styles.dock, { height: tall + inset, backgroundColor: colors.surface }, under]}
         >
+          <View style={styles.held}>{panel}</View>
           <GestureDetector gesture={pull}>
-            <View collapsable={false}>
+            <View style={styles.hold} collapsable={false}>
               <View style={styles.grip}>
                 <View style={[styles.gripBar, { backgroundColor: colors.border }]} />
               </View>
               {head}
             </View>
           </GestureDetector>
-          {panel}
         </Animated.View>
       ) : null}
     </Animated.View>
@@ -365,16 +365,30 @@ export function KeyboardLift({
 }
 
 /**
- * A tap on the conversation puts the panel away and does nothing else, as with
- * the keyboard. It is a gesture because every message already takes the touches
- * on it, and because on Android a view that takes one keeps the list from scrolling.
+ * A tap anywhere on the conversation puts the panel away, as it does the
+ * keyboard. It is a gesture because every message already takes the touches on
+ * it, and because on Android a view that takes one keeps the list from scrolling.
  */
-export function AwayOnTap({ dock, style, children }: { dock: Dock; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+export function AwayOnTap({
+  dock,
+  top,
+  bottom,
+  style,
+  children,
+}: {
+  dock: Dock;
+  /** How much of it is under the header, and under the composer: a tap there is theirs. */
+  top: number;
+  bottom: number;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
   const { shown, close } = dock;
   const tap = useMemo(
     () =>
       Gesture.Tap()
         .enabled(shown)
+        .hitSlop({ top: -top, bottom: -bottom })
         // Held it is the menu of a message, and moved it is the list.
         .maxDuration(220)
         .maxDistance(10)
@@ -382,7 +396,7 @@ export function AwayOnTap({ dock, style, children }: { dock: Dock; style?: Style
           'worklet';
           if (done) runOnJS(close)();
         }),
-    [shown, close],
+    [shown, close, top, bottom],
   );
   return (
     <GestureDetector gesture={tap}>
@@ -396,6 +410,8 @@ export function AwayOnTap({ dock, style, children }: { dock: Dock; style?: Style
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   dock: { position: 'absolute', left: 0, right: 0, bottom: 0, borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, overflow: 'hidden' },
+  held: { flex: 1, paddingTop: DOCK_GRIP },
+  hold: { position: 'absolute', top: 0, left: 0, right: 0 },
   grip: { height: DOCK_GRIP, alignItems: 'center', justifyContent: 'center' },
   gripBar: { width: 36, height: Spacing.xs, borderRadius: Radii.pill },
 });
