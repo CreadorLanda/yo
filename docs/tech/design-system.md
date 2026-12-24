@@ -525,6 +525,28 @@ The lane is the same table as the others: clean, in the colours of the theme in 
 
 ---
 
+## 5.7 Motion
+
+One rule: **what the finger holds is sprung, what only appears is timed.** The two sets are in [`constants/motion.ts`](../../mobile/constants/motion.ts). Use `Springs.settle` for a page, a sheet or a photo reaching its place, `Springs.pop` for something small coming up under the finger, and `Times` for the rest. Do not write a spring or a duration by hand. Reduced motion needs no code: Reanimated goes straight to the end of both.
+
+What opens comes out of what was touched and goes back into it. A screen that would otherwise cover everything grows from its card or its bubble, follows the finger while it is pulled, and either returns or leaves at the speed it was thrown.
+
+| To move | Use | It does |
+|-------|-----|-----|
+| A sheet from the bottom | `SheetModal`, with the `ScrollView` and `FlatList` of [`components/ui/sheet.tsx`](../../mobile/components/ui/sheet.tsx) | The page darkens where it is while the sheet rises, and the finger pulls it down. A list on it keeps the finger until it is at the top |
+| A photo out of its bubble | `useSpot(photoKey(id))` on the bubble, `usePhotoStage` in the viewer | Goes back to the bubble of the photo on screen, not of the one that was opened |
+| A story out of its card | `useZoomFrom` on the card, `ZoomStage` on the page | The same, for a route. Between people the page turns like a cube |
+| Words that change in place | `CrossFade` | One fades over the other, with no jump |
+| Something small, or a row one by one | `Pop`, `OneByOne` | |
+
+A sheet needs a `SheetGlass`, a `PanelGlass` or a `SheetEdge` in it, which say how tall it is, and no colour of its own behind it. When what it shows is gone before it has left the screen, `useLast` keeps the last of it. A sheet with a map or a long text field takes `grip="top"`, so that only its top edge moves it. `EmojiGrid` is the one way to show the whole list of emoji: there are thousands, and drawn at once they hold a sheet for seconds.
+
+On Android, a page that opens over another and can be pulled to refresh calls `useSettledPage()`. Taken off the screen while it is still coming in, the system's refresh control closes the app.
+
+`__tests__/sheets-everywhere.test.ts` keeps every sheet to these rules.
+
+---
+
 ## 6. Component recipes
 
 These are *examples* showing how tokens compose. Implement once in `mobile/components/ui/`.
