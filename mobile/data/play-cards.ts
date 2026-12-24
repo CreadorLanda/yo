@@ -73,7 +73,7 @@ export type RoundTable = {
   suit: Box;
 };
 
-const EDGE = 8;
+export const EDGE = 8;
 const GAP = 8;
 /** The line of text under the stock and under the suit. */
 export const UNDER = 18;

@@ -98,7 +98,7 @@ test('the band is whole at both ends, whatever the width', () => {
   }
 });
 
-const GAMES = [MAKA, 'burro', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
+const GAMES = [MAKA, 'burro', 'sueca', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 test('the pieces of a game are few, in the middle, and inside what holds them', () => {
   for (const [w, h] of [[150, 60], [170, 110], [366, 130], [72, 72]]) {

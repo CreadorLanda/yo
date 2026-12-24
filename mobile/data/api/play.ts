@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'burro' | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'burro' | 'sueca' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -143,18 +143,69 @@ export type BurroView = {
   burro?: string;
 };
 
+/** How a hand of Sueca ended. The two numbers are the pairs': seats 0 and 2, seats 1 and 3. */
+export type SuecaHand = {
+  points: [number, number];
+  tricks: [number, number];
+  /** Who won it, -1 for nobody, and how many games it gave them. */
+  pair: -1 | 0 | 1;
+  games: number;
+  /** It ended early: whoever led had only cards that nobody could beat. */
+  shown?: { by: string; cards: FrenchCard[] };
+};
+export type SuecaEvent = {
+  seq: number;
+  kind: 'deal' | 'play' | 'left' | 'back' | 'wait';
+  by?: string;
+  card?: FrenchCard;
+  /** The table played for them. */
+  auto?: boolean;
+};
+export type SuecaView = {
+  /** In playing order: each sits to the right of the one before, across from their partner. `away`: the table plays for them. */
+  seats: { user_id: string; cards: number; away: boolean }[];
+  hand: FrenchCard[];
+  /** `count`: a hand has just ended. `wait`: someone is missing, and the match goes on when there are four. */
+  phase: 'play' | 'count' | 'wait' | 'over';
+  ply: number;
+  dealer: string;
+  trump: Suit;
+  /** The dealer's last card, which everybody saw. */
+  trump_card: FrenchCard;
+  trick: PlayedCard[];
+  last_trick?: { cards: PlayedCard[]; winner: string; seq: number };
+  playable: number[];
+  can_next: boolean;
+  /** The table is playing for me, and I can take my cards again. */
+  can_back: boolean;
+  /** Points of this hand, absent while the table hides them. */
+  points?: [number, number];
+  tricks: [number, number];
+  /** Games won, of the `target` that end the match. */
+  games: [number, number];
+  target: number;
+  /** 1, and one more for each hand tied since the last one won. */
+  stake: number;
+  result?: SuecaHand;
+  /** Every hand of the match so far. */
+  played: SuecaHand[];
+  event: SuecaEvent;
+};
+
 export type PlayMatch = {
-  view: MakaView | BurroView | ChessView | CheckersView | Connect4View;
+  view: MakaView | BurroView | SuecaView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;
   over: boolean;
   winner?: string;
+  /** Everyone who won, in a game that pairs win. */
+  winners?: string[];
   reason?: string;
 };
 
-/** Burro: `hand`, how many cards each is dealt. */
-export type TableOptions = { hand?: number };
+/** Burro: `hand`, how many cards each is dealt. Sueca: `short`, to two games; `points`, the count in sight during a hand. */
+export type TableOptions = { hand?: number; short?: boolean; points?: boolean };
 
 export type PlayTable = {
   id: string;
@@ -247,7 +298,7 @@ export const openTable = (body: { game: GameId; access: TableAccess; chat_id?: s
   api.post<PlayTable>('/api/play/tables', body);
 export const getTable = (id: string) => api.get<PlayTable>(table(id));
 export const getTableCard = (id: string) => api.get<PlayCard>(`${table(id)}/card`);
-export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess; options?: TableOptions }) =>
+export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess; options?: TableOptions; seats?: string[] }) =>
   api.patch<void>(table(id), patch);
 export const joinTable = (id: string) =>
   api.post<{ requested: boolean; table?: PlayTable }>(`${table(id)}/join`);

@@ -10,7 +10,7 @@ import { TableButton, plural } from '@/components/play/bits';
 import { playError, useStrangerRules } from '@/components/play/consent';
 import { GameTile } from '@/components/play/game-tile';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
-import { GameOptions } from '@/components/play/table-options';
+import { changeGame, GameOptions } from '@/components/play/table-options';
 import { GameRow, handRoom, isRound, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { Avatar } from '@/components/ui/avatar';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
@@ -19,7 +19,6 @@ import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import {
   getTableCard,
-  patchTable,
   playMove,
   reactAtTable,
   setPersonMedia,
@@ -33,7 +32,7 @@ import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
-import { accessKey, doorKey, firstName, gameNameKey, LATE_MOVES, stillPlaying, readGameId } from '@/data/play-model';
+import { accessKey, doorKey, firstName, gameNameKey, LATE_MOVES, leaveKey, readGameId, stillPlaying, waitingMatch } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -269,13 +268,14 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
   }, [id]);
 
   const running = stillPlaying(table, me);
+  const leaveAs = leaveKey(table);
   const leave = useCallback(() => {
     if (!running) return leaveScreen();
-    appAlert(t('play.leave_title'), t('play.leave_body'), [
+    appAlert(t('play.leave_title'), t(leaveAs), [
       { text: t('play.stay'), style: 'cancel' },
       { text: t('play.leave'), style: 'destructive', onPress: leaveScreen },
     ]);
-  }, [running]);
+  }, [running, leaveAs]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (reacting) setReacting(false);
@@ -433,10 +433,10 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
           ) : (
             <>
               {host ? (
-                <GameRow value={table.game} onChange={(g) => void patchTable(id, { game: g }).catch(fail)} />
+                <GameRow value={table.game} onChange={(g) => changeGame(table, g, fail)} />
               ) : null}
-              <GameOptions table={table} host={host} onFail={fail} />
-              {host ? (
+              <GameOptions table={table} me={me} host={host} onFail={fail} />
+              {waitingMatch(table) ? null : host ? (
                 <TableButton
                   tone="main"
                   busy={starting}

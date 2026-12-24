@@ -8,6 +8,8 @@ import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { plural } from '@/components/play/bits';
 import { BurroResult } from '@/components/play/burro-result';
 import { BurroTable, burroFoot } from '@/components/play/burro-table';
+import { SuecaResult } from '@/components/play/sueca-result';
+import { SuecaTable, suecaFoot } from '@/components/play/sueca-table';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
 import { FaceTile, reactionText } from '@/components/play/face-tile';
 import { GameMark } from '@/components/play/game-art';
@@ -16,10 +18,11 @@ import { handHeight, MakaTable } from '@/components/play/maka-table';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { BurroView, GameId, MakaView, PlayMove, PlayPerson, PlayTable } from '@/data/api/play';
+import type { BurroView, GameId, MakaView, PlayMove, PlayPerson, PlayTable, SuecaView } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
 import { useOffered } from '@/data/play-offered';
 import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
+import { suecaSides } from '@/data/play-sueca';
 import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
@@ -78,18 +81,21 @@ const LEAST_ROUND = 350;
 const LEAST_ROUND_RESULT = 150;
 /** Someone who watches a round table, over it. */
 const WATCHER = 52;
+/** A face narrower than this has no room for a word. */
+const SMALL_FACE = 72;
 /** Wider than this and a round table has people too far apart to be at it. */
 const ROUND_WIDE = 940;
 
 /** Games where people sit round the table instead of over a board. */
-export const isRound = (game: string) => game === 'burro';
+export const isRound = (game: string) => game === 'burro' || game === 'sueca';
 
 /** What my cards take at the bottom of a table, for what floats above them. */
 export function handRoom(table: PlayTable, me: string, { width, space, wide }: { width: number; space: number; wide: boolean }): number {
   const on = table.status !== 'lobby' && !!table.match && !table.match.over;
   if (!on || !playersOf(table).includes(me)) return 0;
   if (table.game === MAKA) return handHeight(Math.min(wide ? width * 0.66 : width, 640));
-  return isRound(table.game) ? burroFoot(Math.min(width, ROUND_WIDE), space) : 0;
+  if (!isRound(table.game)) return 0;
+  return (table.game === 'sueca' ? suecaFoot : burroFoot)(Math.min(width, ROUND_WIDE), space);
 }
 
 export function TableMain({
@@ -157,7 +163,10 @@ export function TableMain({
     const held = hands?.seats.find((s) => s.user_id === p.user_id);
     const said = reactions.filter((r) => r.userId === p.user_id).at(-1);
     // My own cards are in front of me, and at the end the result has everyone's place.
-    const dealt = match && round && !over && p.user_id !== me ? (match.view as BurroView).seats.find((s) => s.user_id === p.user_id) : undefined;
+    const sueca = match && table.game === 'sueca' && p.user_id !== me ? (match.view as SuecaView) : null;
+    // At Sueca, who is not there and who is with me.
+    const chip = sueca?.seats[side]?.away ? 'play.away' : sueca && suecaSides(sueca, me).partner === p.user_id ? 'play.partner' : null;
+    const dealt = match && table.game === 'burro' && !over && p.user_id !== me ? (match.view as BurroView).seats.find((s) => s.user_id === p.user_id) : undefined;
     return (
       <FaceTile
         person={p}
@@ -170,7 +179,7 @@ export function TableMain({
         reaction={said}
         note={inGame && side < 0 ? t('play.watching') : inGame ? undefined : noteOf?.(p)}
         onPress={onFace ? () => onFace(p) : undefined}
-        cornerLabel={dealt?.place ? t('play.place_n', { n: dealt.place }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : undefined}
+        cornerLabel={dealt?.place ? t('play.place_n', { n: dealt.place }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : chip ? t(chip) : undefined}
         corner={
           held ? (
             <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]}>
@@ -179,6 +188,13 @@ export function TableMain({
             </View>
           ) : dealt ? (
             <Dealt seat={dealt} />
+          ) : chip ? (
+            // A small face keeps its room: who is across is my partner anyway.
+            w < SMALL_FACE && chip === 'play.partner' ? undefined : (
+              <View style={[styles.held, styles.partner]}>
+                {w < SMALL_FACE ? <Ionicons name="moon" size={11} color={PlayColors.onScrim} /> : <Text style={styles.heldText}>{t(chip)}</Text>}
+              </View>
+            )
           ) : match && !hands && !round && side >= 0 ? (
             <SideMark game={table.game} match={match} side={side} skew={skew} />
           ) : undefined
@@ -195,7 +211,7 @@ export function TableMain({
   if (board && round) {
     const w = Math.min(play.w, ROUND_WIDE);
     // Whoever sat down after the cards were dealt is with us, and not at the table.
-    const watching = table.people.filter((p) => !seats.includes(p.user_id) && p.user_id !== me);
+    const watching = table.people.filter((p) => !seats.includes(p.user_id) && (p.user_id !== me || table.game === 'sueca'));
     const strip = watching.length > 0 && space - WATCHER - GAP >= (over ? LEAST_ROUND_RESULT : LEAST_ROUND);
     return (
       <View style={styles.fill}>
@@ -206,7 +222,11 @@ export function TableMain({
         ) : null}
         <View style={styles.round} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {play.w > 0 ? (
-            <BurroTable view={match.view as BurroView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
+            table.game === 'sueca' ? (
+              <SuecaTable view={match.view as SuecaView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
+            ) : (
+              <BurroTable view={match.view as BurroView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
+            )
           ) : null}
         </View>
       </View>
@@ -286,6 +306,7 @@ export function ResultCard({ table, me, children }: { table: PlayTable; me: stri
   const match = table.match;
   const outcome = outcomeFor(table, me);
   if (!match?.over || !outcome) return null;
+  if (table.game === 'sueca') return <SuecaResult table={table} me={me}>{children}</SuecaResult>;
   if (table.game === 'burro') return <BurroResult table={table} me={me}>{children}</BurroResult>;
   const winner = table.people.find((p) => p.user_id === match.winner);
   const reasonKey = match.reason === 'win' ? `play.reason_win_${gameWord(table.game)}` : `play.reason_${match.reason}`;
@@ -371,6 +392,7 @@ const make = (c: TableColors) => StyleSheet.create({
   round: { flex: 1, alignItems: 'center' },
   watching: { flexGrow: 1, justifyContent: 'center', gap: GAP, paddingHorizontal: Spacing.md, paddingBottom: GAP },
   medal: { paddingLeft: 8 },
+  partner: { paddingLeft: 8 },
   old: { ...Typography.body, color: c.text, textAlign: 'center', padding: Spacing.lg },
   mainWide: { flexDirection: 'row' },
   faces: { paddingHorizontal: Spacing.md },

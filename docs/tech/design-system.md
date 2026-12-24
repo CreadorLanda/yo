@@ -491,7 +491,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 |-------|-----|
 | `flat` | One flat colour for each game, under white letters: only for a message that an app without these games shows |
 | `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball` | The games' own drawings, the same in the list and at the table: Maka's four forces (flower, sun, leaf, moon), the chess pieces, bottle caps, shirt buttons, a pin and a ball |
-| `deck`, `donkey` | The fifty-two cards and their people, and the donkey of Burro |
+| `deck`, `donkey` | The French cards of Burro and Sueca and their people, and the donkey of Burro |
 | `gold`, `goldInk`, `cardPaper`, `clothShade` | The house gold and its ink, what cards are printed on, the shadow of the list as it is pulled |
 | `paper`, `ink` | A light ground for a board, and what is printed on it |
 | `scrim`, `onScrim`, `onScrimMuted` | Names, clocks and card counts over a camera |

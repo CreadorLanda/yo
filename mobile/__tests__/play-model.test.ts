@@ -35,16 +35,16 @@ const person = (user_id: string, seat: number) => ({ user_id, seat, name: user_i
 
 describe('which game', () => {
   test('the ids are the ones the server stores, and the four that every app has are among them', () => {
-    expect([...GAME_IDS]).toEqual(['uno', 'burro', 'chess', 'checkers', 'connect4']);
+    expect([...GAME_IDS]).toEqual(['uno', 'burro', 'sueca', 'chess', 'checkers', 'connect4']);
     expect([...RELEASED]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
   });
 
   test('an old card opens as Maka, and a game yet to come breaks nothing', () => {
     expect(['uno', 'chess'].map(readGameId)).toEqual([MAKA, 'chess']);
-    expect(['sueca', '', null, 7, { game: 'chess' }].map(readGameId)).toEqual([null, null, null, null, null]);
-    expect(knownGames([{ game: 'sueca' }, { game: MAKA }])).toEqual([{ game: MAKA }]);
+    expect(['poker', '', null, 7, { game: 'chess' }].map(readGameId)).toEqual([null, null, null, null, null]);
+    expect(knownGames([{ game: 'poker' }, { game: MAKA }])).toEqual([{ game: MAKA }]);
     expect(gameNameKey('uno')).toBe('play.game_maka');
-    expect(gameNameKey('sueca')).toBe('play.title');
+    expect(gameNameKey('poker')).toBe('play.title');
   });
 
   test('the app and the server count the same people', () => {

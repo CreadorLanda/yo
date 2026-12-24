@@ -4,16 +4,16 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
-import { GameOptions } from '@/components/play/table-options';
+import { changeGame, GameOptions } from '@/components/play/table-options';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { patchTable, playMove, reactAtTable, startGame, type PlayMove } from '@/data/api/play';
+import { playMove, reactAtTable, startGame, type PlayMove } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
 import { appAlert } from '@/data/dialog-store';
 import type { FaceMedia } from '@/data/play-media';
-import { gameNameKey, LATE_MOVES } from '@/data/play-model';
+import { gameNameKey, LATE_MOVES, leaveKey, waitingMatch } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { closePlace, dropPlaceReaction, PLACE_SEATS, rereadPlace, seatedAt, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
@@ -55,6 +55,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   const seated = seatedAt(place, me);
   const playing = table.status === 'playing';
   const missing = table.min_players - table.people.length;
+  const waits = waitingMatch(table);
   const wide = size.w >= 760 && size.w > size.h;
 
   const begin = async () => {
@@ -86,7 +87,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
     const alone = table.people.length <= (seated ? 2 : 1);
     if (!place.canRun) {
       if (!playing) return stand();
-      return appAlert(t('play.leave_title_here'), t('play.leave_body'), [
+      return appAlert(t('play.leave_title_here'), t(leaveKey(table)), [
         { text: t('play.stay'), style: 'cancel' },
         { text: t('play.just_me'), style: 'destructive', onPress: stand },
       ]);
@@ -135,19 +136,25 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
         {over ? <ResultCard table={table} me={me} /> : null}
         {playing ? null : place.canRun ? (
           <>
-            <GameRow value={table.game} onChange={(g) => void patchTable(id, { game: g }).catch(fail)} />
-            <GameOptions table={table} host onFail={fail} />
-            <TableButton
-              tone="main"
-              busy={starting}
-              disabled={missing > 0}
-              label={missing > 0 ? plural('play.need_more', missing) : over ? t('play.again') : t('play.start', { game: t(gameNameKey(table.game)) })}
-              onPress={() => void begin()}
-            />
+            <GameRow value={table.game} onChange={(g) => changeGame(table, g, fail)} />
+            <GameOptions table={table} me={me} host onFail={fail} />
+            {waits ? null : (
+              <TableButton
+                tone="main"
+                busy={starting}
+                disabled={missing > 0}
+                label={missing > 0 ? plural('play.need_more', missing) : over ? t('play.again') : t('play.start', { game: t(gameNameKey(table.game)) })}
+                onPress={() => void begin()}
+              />
+            )}
           </>
         ) : (
           <View style={styles.wait}>
-            <Text style={styles.waitText}>{missing > 0 ? plural('play.need_more', missing) : t('play.soon')}</Text>
+            {waits ? (
+              <GameOptions table={table} me={me} host={false} onFail={fail} />
+            ) : (
+              <Text style={styles.waitText}>{missing > 0 ? plural('play.need_more', missing) : t('play.soon')}</Text>
+            )}
             {!place.canSit && table.people.length < PLACE_SEATS ? <Text style={styles.waitText}>{t('play.ask_stage')}</Text> : null}
           </View>
         )}

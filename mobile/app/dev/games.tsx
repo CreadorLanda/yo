@@ -17,7 +17,7 @@ import { GameRow, ResultCard, TableMain } from '@/components/play/table-view';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { BurroView, FrenchCard, GameId, PlayCard, PlayMatch, PlayPerson, PlayTable } from '@/data/api/play';
+import type { BurroView, FrenchCard, GameId, PlayCard, PlayMatch, PlayPerson, PlayTable, SuecaHand, SuecaView } from '@/data/api/play';
 import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
 import { foldLineKey, foldsFor } from '@/data/play-list';
@@ -36,12 +36,13 @@ import { setLocale, t } from '@/i18n';
  *   /dev/games?scene=button&picture=1
  *   /dev/games?scene=table&game=chess
  *   /dev/games?scene=table&game=burro&n=5&phase=give&cards=14
+ *   /dev/games?scene=table&game=sueca&phase=shown&cards=7
  */
 
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
-const GAMES: readonly GameKind[] = [MAKA, 'burro', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+const GAMES: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
 const person = (id: string, name: string): PlayPerson => ({
@@ -82,6 +83,8 @@ export default function GamesGallery() {
           <Cards w={w} top={top} />
         ) : (scene === 'table' || scene === 'over') && q.game === 'burro' ? (
           <AtBurro key={`${scene} ${q.phase} ${q.n} ${q.cards}`} over={scene === 'over'} n={Number(q.n) || 4} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 6} w={w} h={h} top={top} bottom={bottom} />
+        ) : (scene === 'table' || scene === 'over') && q.game === 'sueca' ? (
+          <AtSueca key={`${scene} ${q.phase} ${q.cards}`} over={scene === 'over'} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 10} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'table' || scene === 'over' ? (
           <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? MAKA} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'call' || scene === 'button' ? (
@@ -286,8 +289,59 @@ function AtBurro({ over, n, phase, cards, w, h, top, bottom }: { over: boolean; 
           <>
             <ResultCard table={table} me="me" />
             <GameRow value="burro" onChange={() => {}} />
-            <GameOptions table={table} host onFail={() => {}} />
+            <GameOptions table={table} me="me" host onFail={() => {}} />
             <TableButton tone="main" label={t('play.again')} onPress={() => {}} />
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Sueca: my turn in each of its ways, the count of a hand, someone away, watching, the room before it, and how a match ends. */
+function AtSueca({ over, phase, cards, w, h, top, bottom }: { over: boolean; phase: string; cards: number; w: number; h: number; top: number; bottom: number }) {
+  const [now] = useState(() => Date.now());
+  const [foot, setFoot] = useState(0);
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  const people = [ME, NELO, TETA, DOMINGAS].map((p, seat) => ({ ...p, seat }));
+  const me = phase === 'watch' ? 'z' : 'me';
+  const c = (suit: FrenchCard['suit'], rank: number): FrenchCard => ({ id: 'hdsc'.indexOf(suit) * 13 + rank - 1, suit, rank });
+  const all = [c('h', 14), c('h', 7), c('h', 5), c('s', 13), c('s', 4), c('d', 7), c('d', 12), c('d', 2), c('c', 11), c('c', 6)];
+  const count = ['won', 'tie', 'shown', 'lost'].includes(phase);
+  const lobby = phase === 'lobby' || phase === 'waiting';
+  const trick = phase === 'lead' || phase === 'deal' || count || over ? [] : [c(phase === 'any' ? 's' : 'h', 13), c(phase === 'any' ? 's' : 'h', 3), c(phase === 'any' ? 's' : 'h', 11)].map((card, i) => ({ by: people[i + 1].user_id, card }));
+  const hand = count || over || me === 'z' ? [] : all.filter((x) => phase !== 'any' || x.suit !== 's').slice(0, cards);
+  const suit = trick[0]?.card.suit;
+  const follows = hand.filter((x) => x.suit === suit);
+  const turn = ['theirs', 'watch', 'away'].includes(phase) ? 'n' : 'me';
+  const won: SuecaHand = { points: [74, 46], tricks: [6, 4], pair: 0, games: 1 };
+  const result: SuecaHand =
+    phase === 'tie' ? { points: [60, 60], tricks: [5, 5], pair: -1, games: 0 }
+    : phase === 'lost' ? { points: [0, 120], tricks: [0, 10], pair: 1, games: 4 }
+    : phase === 'shown' ? { ...won, points: [97, 23], games: 2, shown: { by: 'n', cards: [c('h', 14), c('s', 14), c('s', 7), c('s', 13)] } }
+    : won;
+  const lose: SuecaHand = { points: [41, 79], tricks: [4, 6], pair: 1, games: 1 };
+  const view: SuecaView = {
+    seats: people.map((p) => ({ user_id: p.user_id, cards: hand.length, away: (phase === 'away' && p.user_id === 'me') || (phase === 'follow' && p.user_id === 'd') })),
+    hand, phase: over ? 'over' : count ? 'count' : lobby ? 'wait' : 'play', ply: 12, dealer: 'n', trump: 's', trump_card: c('s', 6), trick, playable: turn === 'me' ? (follows.length ? follows : hand).map((x) => x.id) : [],
+    can_next: count, can_back: phase === 'away', points: over || count ? result.points : [38, 21], tricks: [3, 2], games: over ? (phase === 'lost' ? [1, 4] : [4, 1]) : [2, 1], target: 4, stake: phase === 'tie' || phase === 'lead' ? 2 : 1,
+    result: count || over ? result : undefined, played: over ? [won, lose, { points: [60, 60], tricks: [5, 5], pair: -1, games: 0 }, { ...won, points: [68, 52], games: 2 }, won] : [won, lose], event: { seq: 12, kind: phase === 'deal' ? 'deal' : 'play', by: 'n' },
+  };
+  const table: PlayTable = {
+    id: 'x', host_id: 'me', game: 'sueca', access: 'friends', origin: 'table', status: lobby ? 'lobby' : over ? 'finished' : 'playing', from_chat: true, version: 1, people: phase === 'waiting' ? people.slice(0, 3) : people, requests: [],
+    match: phase === 'lobby' ? undefined : { view, turn: over || count || lobby ? undefined : turn, turn_started_at: at(-8000), turn_deadline: at(22000), over, winner: over ? (phase === 'lost' ? 'n' : 'me') : undefined, winners: over ? (phase === 'lost' ? ['n', 'd'] : ['me', 't']) : undefined, reason: over ? 'win' : undefined },
+    can_run: true, media_open: false, min_players: 4, max_players: 4, options: { short: false, points: true }, now: at(0),
+  };
+  return (
+    <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Spacing.md }}>
+      <TableMain table={table} me={me} media={{}} skew={0} reactions={[]} width={w} space={h - top - bottom - foot - Spacing.md} wide={w >= 900} onMove={async () => false} />
+      <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
+        {over || lobby ? (
+          <>
+            <ResultCard table={table} me={me} />
+            <GameRow value="sueca" onChange={() => {}} />
+            <GameOptions table={table} me={me} host onFail={() => {}} />
+            {phase === 'waiting' ? null : <TableButton tone="main" label={over ? t('play.again') : t('play.start', { game: t('play.game_sueca') })} onPress={() => {}} />}
           </>
         ) : null}
       </View>

@@ -52,6 +52,16 @@ export function pose(game: GameKind, w: number, h: number, id: string, letters: 
       });
       return [held('h', 14, -1), held('s', 13, 1), at(donkey(), u * 0.66, cx, cy + u * 0.16)];
     }
+    case 'sueca': {
+      // A trick: four people, four cards, each from its side.
+      const u = fit(1);
+      const card = u * 0.36;
+      const reach = u * 0.21;
+      return [13, 11, 7, 14].map((rank, i) => {
+        const a = ((i * 90 + 4) * Math.PI) / 180;
+        return { svg: frenchCard({ suit: 'h', rank }), w: card, h: card * CARD_RATIO, x: cx - Math.sin(a) * reach, y: cy + Math.cos(a) * reach, r: i % 2 ? -86 : 4, foot: 0.5, flat: true };
+      });
+    }
     case 'chess': {
       // The soba and his palanca.
       const u = fit(1.5);

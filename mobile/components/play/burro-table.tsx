@@ -4,26 +4,20 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { TableButton } from '@/components/play/bits';
-import { CardHand, cardName, handArea } from '@/components/play/card-hand';
-import { Flights, Halo, TRICK, TrickCard, type Flight } from '@/components/play/card-motion';
-import { CardBack, FrenchCardView, SuitMark } from '@/components/play/french-card';
+import { CardHand, handArea } from '@/components/play/card-hand';
+import { Flights, type Flight } from '@/components/play/card-motion';
+import { CardBack, SuitMark } from '@/components/play/french-card';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
+import { MINE, namesAt, RoundThem, STATUS, Trick, useOneMove, useTaken } from '@/components/play/trick-table';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { BurroView, FrenchCard, PlayMove, PlayPerson } from '@/data/api/play';
 import { aroundMe, aroundTable, CARD_TALL, UNDER } from '@/data/play-cards';
-import { firstName } from '@/data/play-model';
-import { whoIs } from '@/data/play-people';
 import type { TableColors } from '@/data/play-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
 
-/** The row between the table and my cards: me, what is going on, and what I can do. */
-const STATUS = 64;
-const MINE = 56;
-/** How long a finished trick stays to be looked at. */
-const SEEN = 1200;
 /** More backs than this in the air say nothing more. */
 const IN_THE_AIR = 5;
 
@@ -54,20 +48,9 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
   const mine = turn === me && !over;
   const seat = view.seats.find((s) => s.user_id === me);
 
-  // Whoever leaves keeps their place at the table until the end.
-  const personOf = (id: string): PlayPerson => whoIs(id, people);
-  const nameOf = (id?: string) => (id ? firstName(personOf(id)) || t('play.someone') : '');
-
-  // One move for each turn: what was sent, until the table answers or moves on.
-  const [asked, setAsked] = useState<{ ply: number; card?: FrenchCard } | null>(null);
-  // Forgotten once the turn is over: the next game counts its turns from the start again.
-  if (asked && asked.ply !== view.ply) setAsked(null);
-  const waiting = asked?.ply === view.ply ? asked : null;
+  const { personOf, nameOf } = namesAt(people);
+  const { waiting, send } = useOneMove(view.ply, onMove);
   const free = mine && !waiting;
-  const send = async (move: PlayMove, card?: FrenchCard) => {
-    setAsked({ ply: view.ply, card });
-    if (!(await onMove({ ...move, ply: view.ply }))) setAsked(null);
-  };
 
   const { taken, leaving, hurry } = useTaken(view.last_trick);
   const play = (card: FrenchCard) => {
@@ -104,7 +87,6 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
   const now = ended?.cards ?? view.trick;
   const played = waiting?.card && !now.some((p) => p.card.id === waiting.card?.id) ? [...now, { by: me, card: waiting.card }] : now;
   const past = taken && !ended ? taken : null;
-  const middle = [...(past?.cards ?? []).map((p) => ({ ...p, old: true })), ...(!past || leaving ? played : []).map((p) => ({ ...p, old: false }))];
   const winner = past?.winner ?? ended?.winner;
 
   // ── what flies to the others ──
@@ -198,32 +180,22 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
         {/* With no row of my own under the table, my face takes the corner the suit left. */}
         {over && seen ? <View style={[styles.at, { right: width - at.suit.x - at.suit.w, bottom: h - at.suit.y - at.suit.h }]}>{face(seen, MINE, MINE)}</View> : null}
 
-        {middle.map(({ by, card, old }) => {
-          const spot = spotOf(by);
-          const from = handOf(by);
-          // What was there when the table opened is only there.
-          const moves = !still && (view.event.seq !== opened || card.id === waiting?.card?.id);
-          return (
-            <TrickCard
-              key={card.id}
-              at={spot}
-              width={at.card}
-              from={moves ? { x: from.x - spot.x, y: from.y - spot.y, scale: from.scale } : undefined}
-              to={still ? spot : stock}
-              leaving={old && leaving}
-              ring={(old || !!ended) && by === winner ? c.gold : undefined}
-              tilt={((spot.x - width / 2) / at.card) * 5}
-            >
-              <View accessible accessibilityLabel={by === me ? t('play.trick_a11y_you', { card: cardName(card) }) : t('play.trick_a11y', { card: cardName(card), name: nameOf(by) })}>
-                <FrenchCardView card={card} width={at.card} />
-              </View>
-            </TrickCard>
-          );
-        })}
-
-        {past && !leaving && winner !== me ? <Around id={past.winner} others={others} at={at} color={c.gold} /> : null}
+        <Trick
+          now={played} past={past} winner={winner} leaving={leaving} me={me} nameOf={nameOf} width={width} card={at.card} color={c.gold} still={still}
+          moves={(card) => view.event.seq !== opened || card.id === waiting?.card?.id}
+          spotOf={spotOf} handOf={handOf} to={stock}
+        />
+        {past && !leaving && winner !== me ? <RoundThem id={past.winner} others={others} at={at} color={c.gold} /> : null}
         {giving && mine
-          ? (['left', 'right'] as const).map((side) => <Around key={side} id={view[side]} others={others} at={at} color={c.gold} arrow={side} ink={c.goldInk} />)
+          ? (['left', 'right'] as const).map((side) => (
+              <RoundThem key={side} id={view[side]} others={others} at={at} color={c.gold}>
+                {(box) => (
+                  <View style={[styles.arrow, { left: box.x + box.w / 2 - 15, top: box.y + box.h - 11 }]}>
+                    <Ionicons name={side === 'left' ? 'arrow-back' : 'arrow-forward'} size={18} color={c.goldInk} />
+                  </View>
+                )}
+              </RoundThem>
+            ))
           : null}
         <Flights list={flights} from={stock} width={pile} />
       </View>
@@ -278,29 +250,6 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
   );
 }
 
-/** The trick that just ended stays for a moment, and then goes. One that was over before this screen opened does not come back. */
-function useTaken(last: BurroView['last_trick']): { taken: NonNullable<BurroView['last_trick']> | null; leaving: boolean; hurry: () => void } {
-  const [seen, setSeen] = useState(last?.seq ?? 0);
-  const [taken, setTaken] = useState<NonNullable<BurroView['last_trick']> | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  if ((last?.seq ?? 0) !== seen) {
-    setSeen(last?.seq ?? 0);
-    setTaken(last ?? null);
-    setLeaving(false);
-  }
-  const seq = taken?.seq;
-  useEffect(() => {
-    if (seq === undefined) return;
-    const go = setTimeout(() => setLeaving(true), SEEN);
-    const gone = setTimeout(() => setTaken(null), SEEN + TRICK.leaves);
-    return () => {
-      clearTimeout(go);
-      clearTimeout(gone);
-    };
-  }, [seq]);
-  return { taken, leaving, hurry: () => setLeaving(true) };
-}
-
 /** What someone else just did, in a few words. */
 function said(view: BurroView, me: string, nameOf: (id?: string) => string): string {
   const e = view.event;
@@ -324,23 +273,6 @@ function said(view: BurroView, me: string, nameOf: (id?: string) => string): str
       return '';
     }
   }
-}
-
-/** A mark round one of the others: who took the trick, or who could be given the lead, with the way to them. */
-function Around({ id, others, at, color, arrow, ink }: { id?: string; others: readonly { user_id: string }[]; at: ReturnType<typeof aroundTable>; color: string; arrow?: 'left' | 'right'; ink?: string }) {
-  const styles = useTableStyles(make);
-  const box = at.tiles[others.findIndex((s) => s.user_id === id)];
-  if (!box) return null;
-  return (
-    <Animated.View entering={FadeIn.duration(160)} pointerEvents="none" style={styles.around}>
-      <Halo box={box} color={color} radius={Radii.lg} />
-      {arrow ? (
-        <View style={[styles.arrow, { left: box.x + box.w / 2 - 15, top: box.y + box.h - 11, backgroundColor: color }]}>
-          <Ionicons name={arrow === 'left' ? 'arrow-back' : 'arrow-forward'} size={18} color={ink} />
-        </View>
-      ) : null}
-    </Animated.View>
-  );
 }
 
 /** One of the two who can be given the lead. */
@@ -378,8 +310,7 @@ const make = (c: TableColors) => StyleSheet.create({
   under: { ...Typography.micro, position: 'absolute', bottom: 0, height: UNDER, lineHeight: UNDER, textAlign: 'center', color: c.soft, fontVariant: ['tabular-nums'] },
   suit: { position: 'absolute', alignItems: 'center', justifyContent: 'flex-end' },
   suitName: { ...Typography.micro, height: UNDER, lineHeight: UNDER, marginTop: 4, textAlign: 'center', color: c.text, fontWeight: '700' },
-  around: { ...StyleSheet.absoluteFillObject, zIndex: 1500 },
-  arrow: { position: 'absolute', width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  arrow: { position: 'absolute', width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: c.gold },
   status: { height: STATUS, flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.md },
   words: { flex: 1 },
   title: { ...Typography.callout, color: c.soft },

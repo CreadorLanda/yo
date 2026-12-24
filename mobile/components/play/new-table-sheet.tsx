@@ -11,7 +11,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { openTable, playHome, type PlayGame, type TableAccess } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
-import { accessKey, gameWord } from '@/data/play-model';
+import { accessKey, gameWord, forTwo } from '@/data/play-model';
 import { showTable } from '@/data/play-store';
 import { t } from '@/i18n';
 
@@ -88,20 +88,22 @@ export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClos
         <AccessPicker value={access} onChange={setAccess} />
         <View style={styles.actions}>
           <TableButton tone="main" label={t('play.open_table')} busy={busy} onPress={() => void open()} />
-          <Pressable
-            onPress={() => void match()}
-            style={({ pressed }) => [styles.match, { borderColor: c.line }, pressed && { backgroundColor: c.quiet }]}
-            accessibilityRole="button"
-          >
-            <Ionicons name="shuffle" size={22} color={c.text} />
-            <View style={{ flex: 1 }}>
-              <Text style={[Typography.bodyStrong, { color: c.text }]}>{t('play.quick')}</Text>
-              <Text style={[Typography.caption, { color: c.soft }]}>
-                {shown.waiting > 0 ? plural('play.quick_waiting', shown.waiting) : t('play.quick_hint')}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={c.soft} />
-          </Pressable>
+          {forTwo(shown.id) ? (
+            <Pressable
+              onPress={() => void match()}
+              style={({ pressed }) => [styles.match, { borderColor: c.line }, pressed && { backgroundColor: c.quiet }]}
+              accessibilityRole="button"
+            >
+              <Ionicons name="shuffle" size={22} color={c.text} />
+              <View style={{ flex: 1 }}>
+                <Text style={[Typography.bodyStrong, { color: c.text }]}>{t('play.quick')}</Text>
+                <Text style={[Typography.caption, { color: c.soft }]}>
+                  {shown.waiting > 0 ? plural('play.quick_waiting', shown.waiting) : t('play.quick_hint')}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={c.soft} />
+            </Pressable>
+          ) : null}
         </View>
       </PlaySheet>
       {sheet}
