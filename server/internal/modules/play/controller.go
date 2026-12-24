@@ -22,6 +22,10 @@ func (c *Controller) GetHome(ctx *gin.Context) {
 	reply(ctx, home, err)
 }
 
+func (c *Controller) GetGames(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{"games": c.svc.Games()})
+}
+
 func (c *Controller) PatchSettings(ctx *gin.Context) {
 	var req SettingsPatch
 	if !bind(ctx, &req) {
@@ -129,12 +133,9 @@ func (c *Controller) GetCard(ctx *gin.Context) {
 
 func (c *Controller) PatchTable(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
-		var req struct {
-			Game   *string `json:"game"`
-			Access *Access `json:"access"`
-		}
+		var req TablePatch
 		if bind(ctx, &req) {
-			done(ctx, c.svc.Patch(ctx.Request.Context(), id, user, req.Game, req.Access))
+			done(ctx, c.svc.Patch(ctx.Request.Context(), id, user, req))
 		}
 	})
 }
@@ -317,6 +318,8 @@ var statuses = []struct {
 	{engine.ErrNotYourTurn, http.StatusConflict},
 	{engine.ErrIllegalMove, http.StatusUnprocessableEntity},
 	{engine.ErrOver, http.StatusConflict},
+	{engine.ErrStale, http.StatusConflict},
+	{engine.ErrOptions, http.StatusBadRequest},
 	{ErrMediaOff, http.StatusServiceUnavailable},
 }
 

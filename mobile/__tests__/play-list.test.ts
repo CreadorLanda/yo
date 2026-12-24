@@ -20,6 +20,7 @@ test('bowling comes after Maka, and only where a chat carries it', () => {
   expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true, bowling: true }))).toEqual([MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths']);
   // Over a call or a live nobody asks for it.
   expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true }))).not.toContain('bowling');
+  expect(isTableGame('burro')).toBe(true);
   expect(isTableGame('bowling')).toBe(false);
   expect(isTableGame('chess')).toBe(true);
 });
@@ -71,6 +72,12 @@ test('the card in the chat offers the same table as the list', () => {
 
 test('while nobody knows how many are in the group, no game says that people are missing', () => {
   expect(foldsFor({ people: undefined, tables: [], me: 'a', truths: true }).every((f) => f.lacks === 0)).toBe(true);
+});
+
+test('a game the server does not offer yet is not on the list', () => {
+  const at = (offered?: readonly string[]) => ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true, offered: offered as never }));
+  expect(at()).not.toContain('burro');
+  expect(at([MAKA, 'burro', 'chess'])).toEqual([MAKA, 'burro', 'chess', 'truths']);
 });
 
 test('who counts as people in a group: not its bots, and nothing until they have loaded', () => {

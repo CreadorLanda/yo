@@ -16,6 +16,7 @@ import {
 import { ApiError } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
 import { newerTable, turnLeft } from '@/data/play-model';
+import { rememberPeople } from '@/data/play-people';
 
 /**
  * The game inside the call or the live this phone is in.
@@ -116,6 +117,7 @@ const me = () => getCurrentUser()?.id;
 
 function set(h: Held, next: PlaceGame): void {
   if (h.game === next) return;
+  if (next.table) rememberPeople(next.table.people);
   h.game = next;
   listeners.forEach((l) => l());
   void settle(h);
