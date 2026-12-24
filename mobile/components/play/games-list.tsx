@@ -25,7 +25,7 @@ import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
 import { smooth, spring, SPRINGS } from '@/data/cloth-shape';
 import { FOLD_PLAYERS, foldLineKey, foldNameKey, isTileOut, LOW, TILE_EDGE, TILE_GAP, tileLines, tilesFor, type Fold } from '@/data/play-list';
-import { firstName, MAKA } from '@/data/play-model';
+import { firstName } from '@/data/play-model';
 import type { GameKind } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
@@ -150,7 +150,7 @@ function linesOf({ id, lacks, table }: Fold): { first: string; second: string } 
   }
   const first = t(foldLineKey(id));
   if (lacks > 0) return { first, second: plural('play.lacks', lacks) };
-  if (id === MAKA || id === 'bowling' || id === 'life') return { first, second: t('play.people_range', { min, max }) };
+  if (max && max > min) return { first, second: t('play.people_range', { min, max }) };
   if (id === 'chess') return { first, second: t('play.ten_minutes') };
   if (id === 'truths') return { first, second: t('play.people_min', { min }) };
   return { first, second: '' };
@@ -281,7 +281,7 @@ function Arriving({ piece, game, i, mid, here, pressed }: { piece: Placed; game:
     };
   });
   return (
-    <Animated.View style={[placeOf(piece), { width: piece.w, height: piece.h }, lying(game, piece), at]}>
+    <Animated.View style={[placeOf(piece), { width: piece.w, height: piece.h }, lying(piece), at]}>
       <Drawing svg={piece.svg} w={piece.w} h={piece.h} />
     </Animated.View>
   );

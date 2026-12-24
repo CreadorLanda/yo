@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -58,12 +59,12 @@ func apart(a, b string) string {
 		  AND cd.until > NOW()))`
 }
 
-const tableColumns = `t.id, t.host_id, t.game, t.access, t.origin, t.chat_id, t.place_id, t.status, t.state,
+const tableColumns = `t.id, t.host_id, t.game, t.access, t.origin, t.chat_id, t.place_id, t.status, t.state, t.options,
 	t.version, t.deadline, t.created_at, t.closed_at`
 
 func scanTable(row pgx.Row) (Table, error) {
 	var t Table
-	err := row.Scan(&t.ID, &t.HostID, &t.Game, &t.Access, &t.Origin, &t.ChatID, &t.PlaceID, &t.Status, &t.State,
+	err := row.Scan(&t.ID, &t.HostID, &t.Game, &t.Access, &t.Origin, &t.ChatID, &t.PlaceID, &t.Status, &t.State, &t.Options,
 		&t.Version, &t.Deadline, &t.CreatedAt, &t.ClosedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Table{}, ErrNoTable
@@ -189,10 +190,10 @@ func (tt *TableTx) save(ctx context.Context) error {
 	tt.T.Version++
 	if _, err := tt.tx.Exec(ctx, `
 		UPDATE play_tables SET host_id = $2, game = $3, access = $4, status = $5, state = $6::jsonb,
-		       version = $7, deadline = $8, closed_at = $9
+		       version = $7, deadline = $8, closed_at = $9, options = $10::jsonb
 		WHERE id = $1`,
 		tt.T.ID, tt.T.HostID, tt.T.Game, tt.T.Access, tt.T.Status, jsonOrNil(tt.T.State),
-		tt.T.Version, tt.T.Deadline, tt.T.ClosedAt); err != nil {
+		tt.T.Version, tt.T.Deadline, tt.T.ClosedAt, jsonOrNil(tt.T.Options)); err != nil {
 		return fmt.Errorf("save table: %w", err)
 	}
 	for _, p := range tt.People {
@@ -238,6 +239,20 @@ func (tt *TableTx) lastSeat() int {
 
 func (tt *TableTx) sit(user uuid.UUID, mediaOK bool) {
 	tt.People = append(tt.People, Person{UserID: user, Seat: tt.lastSeat() + 1, MediaOK: mediaOK})
+}
+
+// arrange seats people in this order, whoever is not in it after them.
+func (tt *TableTx) arrange(order []string) {
+	place := func(p Person) int {
+		if i := slices.Index(order, p.UserID.String()); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
+	slices.SortStableFunc(tt.People, func(a, b Person) int { return place(a) - place(b) })
+	for i := range tt.People {
+		tt.People[i].Seat = i
+	}
 }
 
 // remove takes someone from the table. A kicked person may not come back.
@@ -492,10 +507,10 @@ func (r *Repository) SetFavorite(ctx context.Context, user uuid.UUID, game strin
 }
 
 func (r *Repository) Settings(ctx context.Context, user uuid.UUID) (Settings, error) {
-	s := Settings{NotifyFriends: true}
+	s := Settings{NotifyFriends: true, Ranking: RankFriends}
 	err := r.db.QueryRow(ctx, `
-		SELECT notify_friends, notify_anyone, strangers_ok_at IS NOT NULL FROM play_settings WHERE user_id = $1`, user).
-		Scan(&s.NotifyFriends, &s.NotifyAnyone, &s.StrangersOK)
+		SELECT notify_friends, notify_anyone, strangers_ok_at IS NOT NULL, ranking FROM play_settings WHERE user_id = $1`, user).
+		Scan(&s.NotifyFriends, &s.NotifyAnyone, &s.StrangersOK, &s.Ranking)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return s, fmt.Errorf("play settings: %w", err)
 	}
@@ -504,14 +519,15 @@ func (r *Repository) Settings(ctx context.Context, user uuid.UUID) (Settings, er
 
 func (r *Repository) PatchSettings(ctx context.Context, user uuid.UUID, p SettingsPatch) (Settings, error) {
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO play_settings (user_id, notify_friends, notify_anyone, strangers_ok_at)
-		VALUES ($1, COALESCE($2, TRUE), COALESCE($3, FALSE), CASE WHEN $4 THEN NOW() END)
+		INSERT INTO play_settings (user_id, notify_friends, notify_anyone, strangers_ok_at, ranking)
+		VALUES ($1, COALESCE($2, TRUE), COALESCE($3, FALSE), CASE WHEN $4 THEN NOW() END, COALESCE($5, 'friends'))
 		ON CONFLICT (user_id) DO UPDATE SET
 			notify_friends = COALESCE($2, play_settings.notify_friends),
 			notify_anyone = COALESCE($3, play_settings.notify_anyone),
+			ranking = COALESCE($5, play_settings.ranking),
 			strangers_ok_at = CASE WHEN $4 IS NULL THEN play_settings.strangers_ok_at
 			                       WHEN $4 THEN COALESCE(play_settings.strangers_ok_at, NOW()) END`,
-		user, p.NotifyFriends, p.NotifyAnyone, p.StrangersOK); err != nil {
+		user, p.NotifyFriends, p.NotifyAnyone, p.StrangersOK, p.Ranking); err != nil {
 		return Settings{}, fmt.Errorf("save play settings: %w", err)
 	}
 	return r.Settings(ctx, user)

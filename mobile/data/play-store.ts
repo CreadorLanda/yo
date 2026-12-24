@@ -4,8 +4,10 @@ import {
   findMatch,
   getTable,
   heartbeatTable,
+  inviteToTable,
   joinTable,
   leaveTable,
+  openTable,
   patchPlaySettings,
   playHome,
   setPlayFavorite,
@@ -17,6 +19,7 @@ import {
 import { ApiError } from '@/data/api/client';
 import { refreshChatTables } from '@/data/play-chat';
 import { knownGames, newerTable, readGameId } from '@/data/play-model';
+import { rememberPeople } from '@/data/play-people';
 import { handlePlaceEvent, refreshPlaces, resetPlaces } from '@/data/play-place';
 
 /**
@@ -121,6 +124,7 @@ export async function changePlaySettings(change: Partial<PlaySettings>): Promise
 // ── the table ──
 
 function takeTable(table: PlayTable): void {
+  rememberPeople(table.people);
   patch({ table: newerTable(state.table, table), skew: Date.parse(table.now) - Date.now(), ended: null });
 }
 
@@ -128,6 +132,14 @@ export function showTable(table: PlayTable): void {
   // An invitation to this table is answered by being at it.
   const notice = state.notice?.tableId === table.id ? null : state.notice;
   patch({ table, skew: Date.parse(table.now) - Date.now(), ended: null, reactions: [], matched: null, notice });
+}
+
+/** Open a table for this friend and call them to it. Answers with the table to go to. */
+export async function challenge(game: GameId, user: string): Promise<string> {
+  const table = await openTable({ game, access: 'friends' });
+  showTable(table);
+  await inviteToTable(table.id, [user]);
+  return table.id;
 }
 
 /** Sit down. 'requested' means the host was asked and has to answer. */

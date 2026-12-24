@@ -17,12 +17,12 @@ import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text, TextInput } from '@/components/ui/text';
-import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { PanelGround, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
+import { CameraColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { PostKind, PostVisibility } from '@/data/api/posts';
 import { POST_CAPTION_MAX, POST_MAX_ITEMS, type CapturedItem } from '@/data/camera-modes';
 import { queuePostPublish } from '@/data/post-store';
 import { useProfile } from '@/data/profile-store';
-import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /**
@@ -45,7 +45,8 @@ export function PostComposer({
   /** Back to the camera, keeping what was captured. */
   onBack: () => void;
 }) {
-  const { colors } = useTheme();
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   const profile = useProfile();
   const { width: W } = useWindowDimensions();
   const [caption, setCaption] = useState('');
@@ -78,7 +79,8 @@ export function PostComposer({
 
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <PanelGround />
+      <StatusBar style={c.dark ? 'light' : 'dark'} />
       <ScreenSafeArea style={styles.safe} edges={['top', 'bottom']} extraTop={Spacing.sm}>
         <View style={styles.header}>
           <Pressable
@@ -88,7 +90,7 @@ export function PostComposer({
             accessibilityRole="button"
             accessibilityLabel={t('common.back')}
           >
-            <Ionicons name="chevron-back" size={26} color={CameraColors.onStage} />
+            <Ionicons name="chevron-back" size={26} color={c.text} />
           </Pressable>
           <Text style={styles.heading}>{t(kind === 'reel' ? 'posts.new_reel' : 'posts.new_post')}</Text>
           <View style={styles.headerBtn} />
@@ -146,7 +148,7 @@ export function PostComposer({
                 </View>
                 {items.length < POST_MAX_ITEMS ? (
                   <Pressable onPress={onBack} hitSlop={8} style={styles.addMore} accessibilityRole="button">
-                    <Ionicons name="add" size={18} color={CameraColors.onStage} />
+                    <Ionicons name="add" size={18} color={c.text} />
                     <Text style={styles.addMoreText}>
                       {t('posts.add_more')} {items.length}/{POST_MAX_ITEMS}
                     </Text>
@@ -164,7 +166,7 @@ export function PostComposer({
                 value={caption}
                 onChangeText={setCaption}
                 placeholder={t('posts.caption_placeholder')}
-                placeholderTextColor={CameraColors.onStageFaint}
+                placeholderTextColor={c.soft}
                 multiline
                 maxLength={POST_CAPTION_MAX}
                 style={styles.caption}
@@ -198,12 +200,11 @@ export function PostComposer({
               onPress={share}
               style={({ pressed }) => [
                 styles.share,
-                { backgroundColor: colors.primary },
                 pressed && styles.sharePressed,
               ]}
               accessibilityRole="button"
             >
-              <Text style={[styles.shareText, { color: colors.onPrimary }]}>{t('posts.share')}</Text>
+              <Text style={styles.shareText}>{t('posts.share')}</Text>
             </Pressable>
           </View>
         </KeyboardAvoidingView>
@@ -225,6 +226,8 @@ function AudienceOption({
   on: boolean;
   onPress: () => void;
 }) {
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   return (
     <Pressable
       onPress={onPress}
@@ -232,7 +235,7 @@ function AudienceOption({
       accessibilityRole="radio"
       accessibilityState={{ selected: on }}
     >
-      <Ionicons name={icon} size={22} color={on ? CameraColors.onStage : CameraColors.onStageMuted} />
+      <Ionicons name={icon} size={22} color={on ? c.text : c.soft} />
       <View style={styles.optionBody}>
         <Text style={styles.optionLabel}>{label}</Text>
         <Text style={styles.optionHint}>{hint}</Text>
@@ -240,14 +243,14 @@ function AudienceOption({
       <Ionicons
         name={on ? 'radio-button-on' : 'radio-button-off'}
         size={22}
-        color={on ? CameraColors.onStage : CameraColors.onStageFaint}
+        color={on ? c.focus : c.soft}
       />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: CameraColors.stage },
+const make = (c: PanelColors) => StyleSheet.create({
+  root: { flex: 1, backgroundColor: c.ground },
   safe: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -257,11 +260,11 @@ const styles = StyleSheet.create({
     height: 52,
   },
   headerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  heading: { ...Typography.h3, color: CameraColors.onStage },
+  heading: { ...Typography.h3, color: c.text },
   body: { paddingBottom: Spacing.xl },
 
   reelStage: { alignItems: 'center', paddingVertical: Spacing.md },
-  slide: { width: '100%', height: '100%', backgroundColor: CameraColors.surface },
+  slide: { width: '100%', height: '100%', backgroundColor: c.quiet },
   slideReel: { borderRadius: Radii.lg },
   videoMark: {
     position: 'absolute',
@@ -295,32 +298,32 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   dots: { flexDirection: 'row', gap: 6 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: CameraColors.onStageFaint },
-  dotOn: { backgroundColor: CameraColors.onStage },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: c.line },
+  dotOn: { backgroundColor: c.text },
   addMore: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  addMoreText: { ...Typography.label, color: CameraColors.onStageMuted, fontVariant: ['tabular-nums'] },
+  addMoreText: { ...Typography.label, color: c.soft, fontVariant: ['tabular-nums'] },
 
   form: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.lg },
   caption: {
     ...Typography.body,
-    color: CameraColors.onStage,
+    color: c.text,
     minHeight: 72,
     textAlignVertical: 'top',
     paddingVertical: 0,
   },
-  counter: { ...Typography.micro, color: CameraColors.onStageMuted, textAlign: 'right' },
+  counter: { ...Typography.micro, color: c.soft, textAlign: 'right' },
   section: {
     ...Typography.label,
-    color: CameraColors.onStageMuted,
+    color: c.soft,
     marginTop: Spacing.xl,
     marginBottom: Spacing.sm,
   },
   audience: {
-    borderRadius: Radii.lg,
-    backgroundColor: CameraColors.surface,
+    borderRadius: Radii.xl,
+    backgroundColor: c.pane,
     overflow: 'hidden',
   },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: CameraColors.hairline, marginLeft: 50 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginLeft: 50 },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -329,13 +332,13 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.md,
     minHeight: 60,
   },
-  optionPressed: { backgroundColor: CameraColors.hairline },
+  optionPressed: { backgroundColor: c.quiet },
   optionBody: { flex: 1 },
-  optionLabel: { ...Typography.bodyStrong, color: CameraColors.onStage },
-  optionHint: { ...Typography.caption, color: CameraColors.onStageMuted },
+  optionLabel: { ...Typography.bodyStrong, color: c.text },
+  optionHint: { ...Typography.caption, color: c.soft },
 
   footer: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.sm },
-  share: { height: 52, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
+  share: { minHeight: Sizes.control, borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center', backgroundColor: c.main },
   sharePressed: { opacity: 0.88 },
-  shareText: { ...Typography.bodyStrong },
+  shareText: { ...Typography.bodyStrong, color: c.mainInk },
 });

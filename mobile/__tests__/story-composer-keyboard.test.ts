@@ -23,3 +23,8 @@ test('long words are capped in height instead of running under the bars', async 
   const source = await Bun.file('components/camera/story-composer.tsx').text();
   expect(source).toContain('{ maxHeight: textMaxHeight }');
 });
+
+test('a sticker is drawn around its position, as the viewer draws it', async () => {
+  const source = await Bun.file('components/camera/story-composer.tsx').text();
+  expect(source).toContain('styles.draggableOverlay, { marginTop: -height / 2 }, animatedPosition');
+});

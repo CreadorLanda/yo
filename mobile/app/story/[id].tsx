@@ -1,13 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui/avatar';
-import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
 import { storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
 import { PollCard } from '@/components/story/poll-card';
-import { openMentionedUser, StoryMentionSuggest } from '@/components/story/story-mention-suggest';
+import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { StoryVideo } from '@/components/story/story-video';
@@ -22,7 +22,9 @@ import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
 import { StoryPlayCard } from '@/components/story/play-card';
+import { StoryRankCard } from '@/components/story/rank-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
+import { CommentsSheet } from '@/components/story/comments-sheet';
 import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
 import { MentionSheet } from '@/components/story/mention-sheet';
 import { reshareMediaId, reshareRoute } from '@/data/story-reshare-policy';
@@ -39,12 +41,10 @@ import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
-  FlatList,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -61,10 +61,7 @@ import Animated, {
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
-import {
-  KeyboardAvoidingView as KeyboardLiftView,
-  KeyboardStickyView,
-} from 'react-native-keyboard-controller';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
@@ -90,7 +87,6 @@ import { upsertChat } from '@/data/chat-store';
 import { encryptForPeerOrFail, ensureKeysPublished } from '@/data/crypto';
 import type { Story, StoryComment } from '@/data/mock';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
-import { nextVisibleCommentCount, visibleCommentBatch } from '@/data/story-comment-pagination';
 import { StoryDrawing } from '@/components/story/story-drawing';
 import { parseStoryCaption, storyPositionTranslation } from '@/data/story-composition';
 import { toggleReaction } from '@/data/story-reactions';
@@ -173,6 +169,9 @@ export default function StoryViewerScreen() {
   // The reply field has the focus or holds a draft: the reply options and
   // the full reaction bar show only then.
   const [composing, setComposing] = useState(false);
+  // The full set of reactions opens in a window of its own, which takes the
+  // focus from the field. It hangs from the reaction bar, so the bar stays.
+  const reactionsOpen = useRef(false);
   // Holding the heart opens the full set of emoji.
   const [heartTrayOpen, setHeartTrayOpen] = useState(false);
   const [localComments, setLocalComments] = useState<Record<string, StoryComment[]>>({});
@@ -1254,6 +1253,14 @@ export default function StoryViewerScreen() {
                         router.push(`/play/${sticker.tableId}`);
                       }}
                     />
+                  ) : sticker.type === 'rank' && sticker.rank ? (
+                    <StoryRankCard
+                      rank={sticker.rank}
+                      color={story.accent}
+                      authorId={story.authorId}
+                      isOwn={!!story.isOwn}
+                      onLeave={() => setPaused(true)}
+                    />
                   ) : (
                     <Pressable
                       onPress={() => {
@@ -1403,7 +1410,11 @@ export default function StoryViewerScreen() {
                   counts={story.reactions ?? []}
                   mine={story.myReactions ?? []}
                   onToggle={onToggleReaction}
-                  onSheetOpenChange={setPaused}
+                  onSheetOpenChange={(open) => {
+                    reactionsOpen.current = open;
+                    setPaused(open);
+                    if (!open && !reply.trim()) setComposing(false);
+                  }}
                 />
                 <View style={styles.composeOptions}>
                   <ModeChip
@@ -1470,6 +1481,7 @@ export default function StoryViewerScreen() {
                     if (!commentsEnabled) setReplyMode('private');
                   }}
                   onBlur={() => {
+                    if (reactionsOpen.current) return;
                     if (!reply.trim()) setComposing(false);
                     if (!commentsOpen) setPaused(false);
                   }}
@@ -1648,328 +1660,6 @@ function ModeChip({
     >
       <Text style={[styles.modeChipLabel, active && styles.modeChipLabelActive]}>{label}</Text>
     </Pressable>
-  );
-}
-
-const SHEET_EMOJIS = ['❤️', '🔥', '😂', '👏', '😮', '🙌', '💯', '✨'];
-
-function CommentsSheet({
-  visible,
-  story,
-  comments,
-  bottomInset,
-  onClose,
-  onReply,
-  replyTo,
-  onReplyTo,
-  onCancelReplyTo,
-  canModerate,
-  onDeleteComment,
-  onReact,
-}: {
-  visible: boolean;
-  story: Story;
-  comments: StoryComment[];
-  bottomInset: number;
-  onClose: () => void;
-  onReply: (text: string, anonymous: boolean) => void;
-  /** Set while composing a reply to a specific comment. */
-  replyTo: { id: number; author: string } | null;
-  onReplyTo: (id: number, author: string) => void;
-  onCancelReplyTo: () => void;
-  /** You are the story's author, so you may remove anyone's comment. */
-  canModerate: boolean;
-  onDeleteComment: (commentId: number) => void;
-  onReact: (commentId: number, emoji: string) => void;
-}) {
-  const [draft, setDraft] = useState('');
-  const [anon, setAnon] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(5);
-  const canAnon = story.allowAnonymousReplies !== false;
-  const displayedComments = visibleCommentBatch(comments, visibleCount);
-
-  useEffect(() => {
-    if (visible) setVisibleCount(5);
-  }, [visible, story.id]);
-
-  return (
-    // The keyboard used to open over the comment box: a Modal is its own
-    // window, so nothing outside it moved the sheet. Lifted from inside, the
-    // way the channel comment sheet does it.
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardLiftView behavior="padding" style={styles.sheetLift}>
-        <Pressable style={styles.sheetBackdrop} onPress={onClose}>
-          <Pressable
-            style={[styles.commentsSheet, { paddingBottom: Math.max(bottomInset, 16) }]}
-            onPress={(e) => {
-            e.stopPropagation();
-            closeKeyboard();
-          }}
-          >
-            <View style={styles.sheetGrip} />
-            <View style={styles.sheetHeader}>
-              <View>
-                <View style={styles.sheetTitleRow}>
-                  <Text style={styles.sheetTitle}>{t('stories.comments')}</Text>
-                </View>
-                <Text style={styles.sheetCount}>
-                  {t('stories.comments_count', {
-                    count: comments.reduce((total, comment) => total + 1 + (comment.replies?.length ?? 0), 0),
-                  })}
-                </Text>
-              </View>
-              <Pressable onPress={onClose} style={styles.sheetClose} hitSlop={10}>
-                <Ionicons name="close" size={18} color="#FFF" />
-              </Pressable>
-            </View>
-
-            <FlatList
-              keyboardDismissMode={DRAG_AWAY}
-              keyboardShouldPersistTaps="handled"
-              data={displayedComments}
-              keyExtractor={(item) => item.id}
-              style={styles.commentList}
-              contentContainerStyle={
-                comments.length === 0 ? styles.commentEmptyWrap : styles.commentListContent
-              }
-              ListEmptyComponent={
-                <View style={styles.commentEmptyCard}>
-                  <Ionicons name="chatbubbles-outline" size={36} color="rgba(255,255,255,0.35)" />
-                  <Text style={styles.commentEmpty}>{t('stories.no_comments')}</Text>
-                </View>
-              }
-              renderItem={({ item }) => (
-                <CommentRow
-                  comment={item}
-                  onReplyTo={onReplyTo}
-                  canModerate={canModerate}
-                  onDelete={onDeleteComment}
-                  onReact={onReact}
-                />
-              )}
-              ListFooterComponent={
-                displayedComments.length < comments.length ? (
-                  <Pressable
-                    onPress={() => setVisibleCount((current) => nextVisibleCommentCount(comments.length, current))}
-                    style={styles.moreComments}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.moreCommentsText}>
-                      {t('stories.view_more_comments', { count: comments.length - displayedComments.length })}
-                    </Text>
-                  </Pressable>
-                ) : null
-              }
-            />
-
-            {story.commentsPrivate && !story.isOwn ? (
-              <Text style={styles.privateNote}>{t('stories.comments_private_note')}</Text>
-            ) : null}
-            {story.allowComments !== false ? (
-              <View style={styles.sheetComposer}>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.sheetEmojiRow}
-                >
-                  {SHEET_EMOJIS.map((e) => (
-                    <Pressable
-                      key={e}
-                      onPress={() => setDraft((d) => d + e)}
-                      style={styles.sheetEmojiBtn}
-                    >
-                      <Text style={styles.sheetEmoji}>{e}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-                {canAnon ? (
-                  <Pressable onPress={() => setAnon((v) => !v)} style={styles.anonToggle}>
-                    <Ionicons
-                      name={anon ? 'checkbox' : 'square-outline'}
-                      size={16}
-                      color="rgba(255,255,255,0.85)"
-                    />
-                    <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
-                  </Pressable>
-                ) : null}
-                {/* Who the reply is aimed at, with a way out. Without it the
-                    composer looks identical whether you are starting a thread
-                    or answering one, and the message lands in the wrong place
-                    with no warning. */}
-                {replyTo ? (
-                  <View style={styles.replyBanner}>
-                    <Ionicons name="return-down-forward" size={14} color="rgba(255,255,255,0.7)" />
-                    <Text style={styles.replyBannerText} numberOfLines={1}>
-                      {t('stories.replying_to', { name: replyTo.author })}
-                    </Text>
-                    <Pressable onPress={onCancelReplyTo} hitSlop={8}>
-                      <Ionicons name="close" size={16} color="rgba(255,255,255,0.7)" />
-                    </Pressable>
-                  </View>
-                ) : null}
-                {/* @ suggests people, as in the story editor (#431). */}
-                <View style={styles.sheetMentionSuggest}>
-                  <StoryMentionSuggest text={draft} onChange={setDraft} />
-                </View>
-                <View style={styles.sheetInputRow} {...KEEP_KEYBOARD}>
-                  <TextInput
-                    value={draft}
-                    onChangeText={setDraft}
-                    placeholder={
-                      replyTo
-                        ? t('stories.replying_to', { name: replyTo.author })
-                        : t('stories.comment_placeholder')
-                    }
-                    placeholderTextColor="rgba(255,255,255,0.45)"
-                    style={styles.sheetInput}
-                    returnKeyType="send"
-                    onSubmitEditing={() => {
-                      onReply(draft, anon);
-                      setDraft('');
-                    }}
-                  />
-                  <Pressable
-                    onPress={() => {
-                      onReply(draft, anon);
-                      setDraft('');
-                    }}
-                    style={[
-                      styles.sheetSend,
-                      {
-                        backgroundColor: draft.trim() ? story.accent : 'rgba(255,255,255,0.15)',
-                      },
-                    ]}
-                  >
-                    <Ionicons name="send" size={16} color="#FFF" />
-                  </Pressable>
-                </View>
-              </View>
-            ) : (
-              <Text style={styles.commentsOff}>{t('stories.comments_off')}</Text>
-            )}
-          </Pressable>
-        </Pressable>
-      </KeyboardLiftView>
-    </Modal>
-  );
-}
-
-function CommentRow({
-  comment,
-  onReplyTo,
-  canModerate,
-  onDelete,
-  onReact,
-}: {
-  comment: StoryComment;
-  onReplyTo: (id: number, author: string) => void;
-  canModerate: boolean;
-  onDelete: (commentId: number) => void;
-  onReact: (commentId: number, emoji: string) => void;
-}) {
-  // Optimistic rows carry a `local-…` id the server has never seen; a reply
-  // to one would be orphaned, so it cannot be a reply target until it lands.
-  const numericId = /^\d+$/.test(comment.id) ? Number(comment.id) : null;
-  const [reactionOpen, setReactionOpen] = useState(false);
-  const [visibleReplyCount, setVisibleReplyCount] = useState(5);
-  const replies = comment.replies ?? [];
-  const displayedReplies = visibleCommentBatch(replies, visibleReplyCount);
-
-  /**
-   * Long press to delete — the same gesture as a message, and out of the way
-   * of a thread people are reading rather than managing.
-   *
-   * Deleting your own is one confirmation; deleting someone else's from your
-   * own story is worded as moderation, because the person who wrote it will
-   * simply find it gone.
-   */
-  const askDelete = (id: number, mine?: boolean) => {
-    if (!mine && !canModerate) return;
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    appAlert(
-      mine ? t('stories.delete_comment_title') : t('stories.remove_comment_title'),
-      mine ? t('stories.delete_comment_body') : t('stories.remove_comment_body'),
-      [
-        { text: t('common.cancel'), style: 'cancel' },
-        { text: t('common.delete'), style: 'destructive', onPress: () => onDelete(id) },
-      ],
-    );
-  };
-
-  return (
-    <View style={styles.commentRow}>
-      <Avatar uri={comment.avatarUri} username={comment.author} size={36} style={styles.commentAvatar} />
-      <View style={styles.commentBody}>
-        <Pressable
-          onLongPress={() => (numericId != null ? askDelete(numericId, comment.isMine) : undefined)}
-          disabled={numericId == null || (!comment.isMine && !canModerate)}
-          style={styles.commentBubble}
-        >
-          <View style={styles.commentMeta}>
-            <Text style={styles.commentAuthor}>
-              {comment.isAnonymous ? t('stories.anonymous_author') : comment.author}
-            </Text>
-            <Text style={styles.commentTime}>{comment.postedAt}</Text>
-          </View>
-          <Text style={styles.commentText}>{comment.text}</Text>
-        </Pressable>
-        {numericId != null ? (
-          <Pressable
-            onPress={() =>
-              onReplyTo(
-                numericId,
-                comment.isAnonymous ? t('stories.anonymous_author') : comment.author,
-              )
-            }
-            hitSlop={6}
-            style={styles.replyBtn}
-            accessibilityRole="button"
-          >
-            <Text style={styles.replyBtnText}>{t('stories.reply_to_comment')}</Text>
-          </Pressable>
-        ) : null}
-        {numericId != null ? (
-          <Pressable onPress={() => setReactionOpen(true)} hitSlop={6} style={styles.replyBtn}>
-            <Text style={styles.replyBtnText}>{comment.myReactions?.[0] ?? '＋'}</Text>
-          </Pressable>
-        ) : null}
-        <ReactionTray
-          visible={reactionOpen}
-          activeEmoji={comment.myReactions?.[0]}
-          onSelect={(emoji) => onReact(numericId ?? 0, emoji)}
-          onClose={() => setReactionOpen(false)}
-        />
-        {displayedReplies.map((r) => (
-          <View key={r.id} style={styles.nestedReply}>
-            <Avatar uri={r.avatarUri} username={r.author} size={24} style={styles.nestedAvatar} />
-            <Pressable
-              onLongPress={() =>
-                /^\d+$/.test(r.id) ? askDelete(Number(r.id), r.isMine) : undefined
-              }
-              disabled={!/^\d+$/.test(r.id) || (!r.isMine && !canModerate)}
-              style={styles.commentBubble}
-            >
-              <Text style={styles.commentAuthor}>
-                {r.isAnonymous ? t('stories.anonymous_author') : r.author}
-                <Text style={styles.commentTime}> · {r.postedAt}</Text>
-              </Text>
-              <Text style={styles.commentText}>{r.text}</Text>
-            </Pressable>
-          </View>
-        ))}
-        {displayedReplies.length < replies.length ? (
-          <Pressable
-            onPress={() => setVisibleReplyCount((current) => nextVisibleCommentCount(replies.length, current))}
-            style={styles.moreReplies}
-            accessibilityRole="button"
-          >
-            <Text style={styles.replyBtnText}>
-              {t('stories.view_replies', { count: replies.length - displayedReplies.length })}
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
   );
 }
 
@@ -2239,12 +1929,6 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   anonToggleText: { ...Typography.micro, color: 'rgba(255,255,255,0.85)' },
-  commentsOff: {
-    ...Typography.caption,
-    color: 'rgba(255,255,255,0.55)',
-    textAlign: 'center',
-    paddingVertical: Spacing.sm,
-  },
   replyRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   replyPill: {
     flex: 1,
@@ -2289,118 +1973,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     paddingVertical: Platform.OS === 'ios' ? 12 : 8,
   },
-  sheetLift: { flex: 1 },
-  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
-  sheetMentionSuggest: { borderRadius: Radii.lg, overflow: 'hidden', marginBottom: Spacing.xs },
-  commentsSheet: {
-    maxHeight: '78%',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    backgroundColor: '#12141A',
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.md,
-    borderTopWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
-  },
-  sheetGrip: {
-    alignSelf: 'center',
-    width: 40,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.28)',
-    marginBottom: Spacing.md,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.md,
-  },
-  sheetTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  sheetTitle: { ...Typography.h3, color: '#FFF', fontSize: 18 },
-  sheetCount: { ...Typography.caption, color: 'rgba(255,255,255,0.5)', marginTop: 2 },
-  sheetClose: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  commentList: { maxHeight: 340 },
-  commentListContent: { paddingBottom: Spacing.sm, gap: 2 },
-  moreComments: { alignSelf: 'center', padding: Spacing.md },
-  moreCommentsText: { ...Typography.caption, color: 'rgba(255,255,255,0.72)', fontWeight: '700' },
-  privateNote: { ...Typography.caption, color: 'rgba(255,255,255,0.6)', textAlign: 'center', paddingVertical: Spacing.xs },
-  commentEmptyWrap: { flexGrow: 1, justifyContent: 'center', paddingVertical: Spacing.xxl },
-  commentEmptyCard: { alignItems: 'center', gap: Spacing.sm },
-  commentEmpty: { ...Typography.body, color: 'rgba(255,255,255,0.45)', textAlign: 'center' },
-  commentRow: { flexDirection: 'row', gap: Spacing.sm, marginBottom: Spacing.sm },
-  commentAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#1F2937' },
-  commentBody: { flex: 1, gap: 6 },
-  commentBubble: {
-    backgroundColor: 'rgba(255,255,255,0.07)',
-    borderRadius: 16,
-    borderTopLeftRadius: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 2,
-  },
-  commentMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  commentAuthor: { ...Typography.caption, color: '#FFF', fontWeight: '700' },
-  commentTime: { ...Typography.micro, color: 'rgba(255,255,255,0.45)' },
-  commentText: { ...Typography.body, color: 'rgba(255,255,255,0.9)', fontSize: 14 },
-  nestedReply: {
-    flexDirection: 'row',
-    gap: Spacing.sm,
-    marginLeft: Spacing.sm,
-  },
-  nestedAvatar: { width: 24, height: 24, borderRadius: 12 },
-  replyBtn: { paddingVertical: 4, paddingLeft: 4 },
-  moreReplies: { paddingVertical: 4, paddingLeft: 4 },
-  replyBtnText: { fontSize: 12, fontWeight: '600', color: 'rgba(255,255,255,0.6)' },
-  replyBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-  },
-  replyBannerText: { flex: 1, fontSize: 12, color: 'rgba(255,255,255,0.7)' },
-  sheetComposer: {
-    gap: Spacing.sm,
-    paddingTop: Spacing.sm,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(255,255,255,0.1)',
-  },
-  sheetEmojiRow: { gap: 8, paddingVertical: 2 },
-  sheetEmojiBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  sheetEmoji: { fontSize: 20 },
-  sheetInputRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  sheetInput: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: Radii.pill,
-    paddingHorizontal: Spacing.lg,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    color: '#FFF',
-    ...Typography.body,
-  },
-  sheetSend: {
-    width: 46,
-    height: 46,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheetSendText: { ...Typography.caption, color: '#FFF', fontWeight: '700' },
 });
 
 /** Short relative time for a comment row. */

@@ -8,8 +8,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
-
-	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
 )
 
 // A game can happen where people already are: in a call, or on the stage of a
@@ -126,7 +124,7 @@ func (s *Service) At(ctx context.Context, kind Origin, ref, user uuid.UUID) (Pla
 // OpenAt starts a game in a call or a live. When there already is one, that is
 // the answer: two people may press at once.
 func (s *Service) OpenAt(ctx context.Context, kind Origin, ref, user uuid.UUID, game string) (PlaceView, error) {
-	if _, err := engine.Get(game); err != nil {
+	if err := s.offers(game); err != nil {
 		return PlaceView{}, err
 	}
 	p, err := s.place(ctx, kind, ref, user)
@@ -172,7 +170,7 @@ func (s *Service) joinAt(ctx context.Context, t Table, user uuid.UUID) (JoinResu
 			return ErrFull
 		}
 		tt.sit(user, true)
-		return nil
+		return s.arrived(ctx, tt, user)
 	})
 	if err != nil {
 		return JoinResult{}, err
@@ -332,7 +330,7 @@ func (s *Service) member(ctx context.Context, chat, user uuid.UUID) error {
 // one. It always leads to a table. `opened` says it was opened now, which is
 // when the app sends the chat a message about it.
 func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (v TableView, opened bool, err error) {
-	if _, err := engine.Get(game); err != nil {
+	if err := s.offers(game); err != nil {
 		return TableView{}, false, err
 	}
 	if err := s.member(ctx, chat, user); err != nil {

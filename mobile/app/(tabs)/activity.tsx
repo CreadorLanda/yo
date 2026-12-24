@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
@@ -8,7 +9,7 @@ import { TabScene } from '@/components/ui/tab-scene';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { ActivityEntry } from '@/data/activity-entries';
-import { activityLabelKey, activityRoute } from '@/data/activity-route';
+import { activityIcon, activityLabelKey, activityRoute } from '@/data/activity-route';
 import {
   loadMoreActivity,
   markAllActivityRead,
@@ -16,6 +17,9 @@ import {
   refreshActivity,
   useActivity,
 } from '@/data/activity-store';
+import { gameNameKey } from '@/data/play-model';
+import { useCurrentUser } from '@/data/auth-store';
+import { acknowledgeKnownMissedCalls } from '@/data/call-missed-store';
 import { listTime } from '@/data/time-labels';
 import { withAlpha } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
@@ -23,18 +27,25 @@ import { getLocale, t } from '@/i18n';
 
 /**
  * The activity tab (#547): what happened around you that is not a chat
- * message — replies to your comments, mentions, and your channels. Newest
- * first; an unread entry carries a dot until it is opened.
+ * message — replies, mentions, your channels, lives, games, missed calls and
+ * your account. Whatever buzzed the phone can be found again here. Newest first; an unread entry carries a dot until it is opened.
  */
 export default function ActivityScreen() {
   const { colors, canvas } = useTheme();
   const { entries, unread, loading } = useActivity();
+  const user = useCurrentUser();
 
   useFocusEffect(
     useCallback(() => {
       void refreshActivity();
     }, []),
   );
+
+  // The missed calls are among them, and have a badge of their own above.
+  const readAll = () => {
+    markAllActivityRead();
+    if (user?.id) void acknowledgeKnownMissedCalls(user.id);
+  };
 
   const open = (entry: ActivityEntry) => {
     markEntryRead(entry);
@@ -59,7 +70,7 @@ export default function ActivityScreen() {
                 <Text style={[Typography.label, { color: colors.textMuted }]}>
                   {t('activity.unread', { count: unread })}
                 </Text>
-                <Pressable onPress={markAllActivityRead} hitSlop={8} accessibilityRole="button">
+                <Pressable onPress={readAll} hitSlop={8} accessibilityRole="button">
                   <Text style={[Typography.label, { color: colors.primary }]}>{t('activity.mark_all_read')}</Text>
                 </Pressable>
               </View>
@@ -84,7 +95,12 @@ export default function ActivityScreen() {
 
 function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) {
   const { colors } = useTheme();
-  const line = t(activityLabelKey(entry.target.kind), { where: entry.where });
+  const { kind, detail } = entry.target;
+  const line = t(activityLabelKey(kind, { detail, where: entry.where, named: !!entry.where }), {
+    where: entry.where,
+    game: detail ? t(gameNameKey(detail)) : '',
+  });
+  const icon = activityIcon(kind);
   return (
     <Pressable
       onPress={onPress}
@@ -94,12 +110,24 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
         pressed && { opacity: 0.7 },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${entry.name}, ${line}${entry.read ? '' : `, ${t('activity.unread_one')}`}`}
+      accessibilityLabel={`${entry.name ? `${entry.name}, ` : ''}${line}${entry.read ? '' : `, ${t('activity.unread_one')}`}`}
     >
-      <Avatar uri={entry.avatarUri} id={entry.avatarSeed} username={entry.name} size={Sizes.listAvatar} />
+      {entry.name ? (
+        <View>
+          <Avatar uri={entry.avatarUri} id={entry.avatarSeed} username={entry.name} size={Sizes.listAvatar} />
+          <View style={[styles.badge, { backgroundColor: colors.primary, borderColor: colors.surface }]}>
+            <Ionicons name={icon} size={11} color={colors.onPrimary} />
+          </View>
+        </View>
+      ) : (
+        <View style={[styles.sign, { backgroundColor: withAlpha(colors.primary, 0.14) }]}>
+          <Ionicons name={icon} size={24} color={colors.primary} />
+        </View>
+      )}
       <View style={styles.body}>
         <Text style={[Typography.callout, { color: colors.text }]} numberOfLines={2}>
-          <Text style={[Typography.bodyStrong, { color: colors.text }]}>{entry.name}</Text> {line}
+          {entry.name ? <Text style={[Typography.bodyStrong, { color: colors.text }]}>{entry.name} </Text> : null}
+          {line}
         </Text>
         {entry.preview ? (
           <Text style={[Typography.caption, { color: colors.textMuted }]} numberOfLines={2}>
@@ -131,6 +159,24 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
+  },
+  badge: {
+    position: 'absolute',
+    right: -Spacing.xxs,
+    bottom: -Spacing.xxs,
+    width: 20,
+    height: 20,
+    borderRadius: Radii.pill,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sign: {
+    width: Sizes.listAvatar,
+    height: Sizes.listAvatar,
+    borderRadius: Radii.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   body: { flex: 1, gap: Spacing.xxs },
   dot: { width: Spacing.sm + Spacing.xxs, height: Spacing.sm + Spacing.xxs, borderRadius: Radii.pill },

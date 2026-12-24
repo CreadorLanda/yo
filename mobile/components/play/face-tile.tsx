@@ -17,6 +17,9 @@ import { t } from '@/i18n';
 /** What a reaction reads as: an emoji is itself, a phrase is translated. */
 export const reactionText = (reaction: string) => (/^[a-z]+$/.test(reaction) ? t(`play.say_${reaction}`) : reaction);
 
+/** In a tile narrower than this the name needs the room of a microphone that is off. */
+const NARROW = 100;
+
 /**
  * One person at the table. Large in the room, small in the row above a game,
  * always the same thing: their camera or their picture, their name, and the
@@ -32,6 +35,7 @@ export function FaceTile({
   skew,
   note,
   corner,
+  cornerLabel,
   reaction,
   onPress,
 }: {
@@ -47,6 +51,8 @@ export function FaceTile({
   note?: string;
   /** What they hold: cards left, their colour and clock. */
   corner?: ReactNode;
+  /** The same in words: the tile is read as one thing. */
+  cornerLabel?: string;
   reaction?: { id: string; reaction: string };
   onPress?: () => void;
 }) {
@@ -63,21 +69,21 @@ export function FaceTile({
       disabled={!onPress}
       style={[styles.tile, { width: w, height: h, borderRadius: radius, backgroundColor: c.pane }]}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={[full, match ? t('play.turn_of', { name: full }) : note].filter(Boolean).join('. ')}
+      accessibilityLabel={[full, match ? t('play.turn_of', { name: full }) : note, cornerLabel].filter(Boolean).join('. ')}
     >
       {live && face ? (
         <FaceVideo face={face} mirror={me} />
       ) : (
         <View style={[styles.center, small ? { paddingTop: corner ? 18 : 0, paddingBottom: 20 } : { paddingBottom: 20 }]}>
-          <Avatar uri={person.avatar} id={person.user_id} username={person.username} size={Math.min(120, Math.min(w, h) * (small ? 0.5 : 0.44))} />
+          <Avatar uri={person.avatar} id={person.user_id} username={person.username} size={Math.min(120, Math.min(w, h) * (small ? 0.5 : 0.44), small && corner ? Math.max(24, h - 38) : 120)} />
         </View>
       )}
       <View style={[styles.label, small && styles.labelSmall]} pointerEvents="none">
         {face?.micOn ? (
           <Ionicons name="mic" size={small ? 12 : 14} color={face.speaking ? CallColors.speaking : PlayColors.onScrim} />
-        ) : (
+        ) : w >= NARROW ? (
           <Ionicons name="mic-off" size={small ? 12 : 14} color={PlayColors.onScrimMuted} />
-        )}
+        ) : null}
         <Text style={[small ? styles.nameSmall : styles.name]} numberOfLines={1}>
           {name}
         </Text>

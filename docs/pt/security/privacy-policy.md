@@ -22,6 +22,7 @@ Contacto: **creadorlanda@gmail.com**
 | **Localização** | Só quando a decides partilhar numa conversa, como posição única ou em tempo real durante o tempo que escolheres. Vai dentro da mensagem cifrada. A app não lê a tua localização em nenhum outro momento. |
 | **Informação do dispositivo**: plataforma, um identificador gerado para esta instalação e um token de notificações | Manter a sessão iniciada em cada dispositivo e enviar notificações. |
 | **Metadados**: quem fala com quem, quando, tamanho e tipo das mensagens, e endereços IP nos registos do servidor | Entregar mensagens, prevenir abusos e corrigir erros. O servidor vê-os mesmo quando não consegue ler o conteúdo. |
+| **Resultados dos jogos**: pontos, partidas e vitórias nos jogos de mesa | O ranking de cada jogo. Os teus amigos veem os teus; na app escolhes se toda a gente os vê, ou ninguém. |
 | **Denúncias** | Quando denuncias uma conversa, as mensagens que escolheres são decifradas no teu telemóvel e enviadas como cópia à equipa de moderação, para as rever. |
 
 Não vendemos os teus dados, não mostramos publicidade e não usamos SDKs de análise ou de publicidade. A app não lê a lista de contactos do telemóvel.
@@ -49,6 +50,7 @@ Só divulgamos dados às autoridades quando a lei o obriga, e só podemos divulg
 - **Códigos de verificação e de reposição** (e o email ou número para onde foram enviados): removidos um dia depois de expirarem ou serem usados.
 - **Entradas do separador Atividade**: removidas ao fim de 90 dias.
 - **Tokens de notificação**: removidos se a app não for aberta nesse telemóvel durante seis meses.
+- **Pontos dos jogos**: até apagares a conta.
 - **A tua conta**: até a apagares.
 
 ## As tuas escolhas e direitos

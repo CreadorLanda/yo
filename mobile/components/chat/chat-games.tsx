@@ -15,6 +15,7 @@ import { CORNER_SIZE, cornerForm, oneAtATime, type Door, type Rect } from '@/dat
 import { takeFirstSwing } from '@/data/games-seen';
 import { useChatTables } from '@/data/play-chat';
 import { foldsFor, isTableGame } from '@/data/play-list';
+import { useOffered } from '@/data/play-offered';
 import { goToGame } from '@/data/play-meet';
 import type { GameKind } from '@/data/play-theme';
 import { showToast } from '@/data/toast-store';
@@ -95,7 +96,11 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
   const [shown, setShown] = useState(false);
   const tables = useChatTables(shown ? chatId : undefined);
   // Bowling and two truths and a lie are played in messages.
-  const folds = useMemo(() => foldsFor({ people, tables, me: me ?? '', truths: canWrite, bowling: canWrite }), [people, tables, me, canWrite]);
+  const offered = useOffered();
+  const folds = useMemo(
+    () => foldsFor({ people, tables, me: me ?? '', truths: canWrite, bowling: canWrite, offered }),
+    [people, tables, me, canWrite, offered],
+  );
 
   // It hangs out of sight until what is under it has been looked at.
   const area = useRef<View>(null);

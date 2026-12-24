@@ -147,9 +147,11 @@ type lifeEvent struct {
 }
 
 type lifeState struct {
-	Players []string            `json:"players"`
-	Cars    map[string]*lifeCar `json:"cars"`
-	Turn    int                 `json:"turn"`
+	Players []string `json:"players"`
+	// Dealt is everyone who set off, whoever left since included.
+	Dealt []string            `json:"dealt"`
+	Cars  map[string]*lifeCar `json:"cars"`
+	Turn  int                 `json:"turn"`
 	// Turns counts them, so that playing twice in a row is still two turns.
 	Turns int `json:"turns"`
 	// Ask is what whoever is up has to choose before anything else: path,
@@ -191,7 +193,7 @@ func (lifeRules) Start(players []string, now time.Time, rnd *rand.Rand) (json.Ra
 		return nil, ErrPlayers
 	}
 	s := lifeState{
-		Players: slices.Clone(players), Cars: map[string]*lifeCar{}, Idle: map[string]int{},
+		Players: slices.Clone(players), Dealt: slices.Clone(players), Cars: map[string]*lifeCar{}, Idle: map[string]int{},
 		Event: lifeEvent{Seq: 1, Kind: "start"},
 	}
 	for i, p := range players {
@@ -616,7 +618,8 @@ func (lifeRules) Status(raw json.RawMessage) (Status, error) {
 		return Status{}, err
 	}
 	if s.Over {
-		return Status{Over: true, Winner: s.Winner, Reason: s.Reason}, nil
+		// Everyone had a turn, or it is not a result.
+		return Status{Over: true, Winner: s.Winner, Reason: s.Reason, Players: s.Dealt, Played: s.Turns >= len(s.Dealt)}, nil
 	}
 	return Status{Turn: s.up(), Started: s.TurnStart, Deadline: s.TurnStart.Add(lifeTurn)}, nil
 }

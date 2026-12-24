@@ -1,4 +1,4 @@
-import { GAME_IDS, type MAKA } from '@/data/play-model';
+import type { MAKA } from '@/data/play-model';
 
 import { api } from './client';
 
@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'chess' | 'checkers' | 'connect4' | 'life';
+export type GameId = typeof MAKA | 'burro' | 'sueca' | 'life' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -97,6 +97,101 @@ export type MakaView = {
   event: MakaEvent;
 };
 
+/** Copas, ouros, espadas, paus. */
+export type Suit = 'h' | 'd' | 's' | 'c';
+/** `rank` is 2 to 14: 11 the jack, 12 the queen, 13 the king, 14 the ace. */
+export type FrenchCard = { id: number; suit: Suit; rank: number };
+export type PlayedCard = { by: string; card: FrenchCard };
+
+export type BurroEvent = {
+  seq: number;
+  kind: 'deal' | 'play' | 'draw' | 'give' | 'left';
+  by?: string;
+  target?: string;
+  card?: FrenchCard;
+  /** How many cards were drawn, also on the way to one played late. */
+  count?: number;
+  /** The cards of past tricks went back to the stock. */
+  shuffled?: boolean;
+  /** Their time ran out, and the table did it for them. */
+  auto?: boolean;
+};
+export type BurroView = {
+  /** In playing order: each sits to the right of the one before. `place` is the order they went out in, 0 while they play. */
+  seats: { user_id: string; cards: number; place: number; gone: boolean }[];
+  hand: FrenchCard[];
+  /** `give`: whoever took a trick with their last card says who opens the next. `stuck`: no card of the suit is left to draw. */
+  phase: 'lead' | 'follow' | 'give' | 'over' | 'stuck';
+  /** The turn a move is for: one that arrives twice, or late, counts once. */
+  ply: number;
+  /** The suit to follow, empty before a trick is opened. */
+  suit: Suit | '';
+  trick: PlayedCard[];
+  /** The trick before, kept to be shown. `seq` is the event that finished it. */
+  last_trick?: { cards: PlayedCard[]; winner: string; seq: number };
+  stock: number;
+  discard: number;
+  playable: number[];
+  can_draw: boolean;
+  can_give: boolean;
+  /** Who may be given the lead, while it is being given. */
+  left?: string;
+  right?: string;
+  event: BurroEvent;
+  /** First to last, once there is a result. */
+  standings?: string[];
+  burro?: string;
+};
+
+/** How a hand of Sueca ended. The two numbers are the pairs': seats 0 and 2, seats 1 and 3. */
+export type SuecaHand = {
+  points: [number, number];
+  tricks: [number, number];
+  /** Who won it, -1 for nobody, and how many games it gave them. */
+  pair: -1 | 0 | 1;
+  games: number;
+  /** It ended early: whoever led had only cards that nobody could beat. */
+  shown?: { by: string; cards: FrenchCard[] };
+};
+export type SuecaEvent = {
+  seq: number;
+  kind: 'deal' | 'play' | 'left' | 'back' | 'wait';
+  by?: string;
+  card?: FrenchCard;
+  /** The table played for them. */
+  auto?: boolean;
+};
+export type SuecaView = {
+  /** In playing order: each sits to the right of the one before, across from their partner. `away`: the table plays for them. */
+  seats: { user_id: string; cards: number; away: boolean }[];
+  hand: FrenchCard[];
+  /** `count`: a hand has just ended. `wait`: someone is missing, and the match goes on when there are four. */
+  phase: 'play' | 'count' | 'wait' | 'over';
+  ply: number;
+  dealer: string;
+  trump: Suit;
+  /** The dealer's last card, which everybody saw. */
+  trump_card: FrenchCard;
+  trick: PlayedCard[];
+  last_trick?: { cards: PlayedCard[]; winner: string; seq: number };
+  playable: number[];
+  can_next: boolean;
+  /** The table is playing for me, and I can take my cards again. */
+  can_back: boolean;
+  /** Points of this hand, absent while the table hides them. */
+  points?: [number, number];
+  tricks: [number, number];
+  /** Games won, of the `target` that end the match. */
+  games: [number, number];
+  target: number;
+  /** 1, and one more for each hand tied since the last one won. */
+  stake: number;
+  result?: SuecaHand;
+  /** Every hand of the match so far. */
+  played: SuecaHand[];
+  event: SuecaEvent;
+};
+
 /** A place on the road, in squares from the corner. `to`: where it goes on. */
 export type LifeSquare = { kind: string; x: number; y: number; to?: number[] };
 export type LifeCard = { id: string; n: number };
@@ -144,14 +239,19 @@ export type LifeView = {
 };
 
 export type PlayMatch = {
-  view: MakaView | ChessView | CheckersView | Connect4View | LifeView;
+  view: MakaView | BurroView | SuecaView | LifeView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;
   over: boolean;
   winner?: string;
+  /** Everyone who won, in a game that pairs win. */
+  winners?: string[];
   reason?: string;
 };
+
+/** Burro: `hand`, how many cards each is dealt. Sueca: `short`, to two games; `points`, the count in sight during a hand. */
+export type TableOptions = { hand?: number; short?: boolean; points?: boolean };
 
 export type PlayTable = {
   id: string;
@@ -176,6 +276,8 @@ export type PlayTable = {
   media_open: boolean;
   min_players: number;
   max_players: number;
+  /** What the host chose for this game, when it has something to choose. */
+  options?: TableOptions;
   /** The server's clock when this was sent. */
   now: string;
 };
@@ -207,7 +309,40 @@ export type PlayGame = {
   waiting: number;
 };
 
-export type PlaySettings = { notify_friends: boolean; notify_anyone: boolean; strangers_ok: boolean };
+/** A ranking is among my friends, or among everyone who agreed to be in it. */
+export type RankScope = 'friends' | 'everyone';
+/** Who sees me in rankings. */
+export type RankShown = RankScope | 'nobody';
+
+export type PlaySettings = {
+  notify_friends: boolean;
+  notify_anyone: boolean;
+  strangers_ok: boolean;
+  /** Absent on servers from before the ranking. */
+  ranking?: RankShown;
+};
+
+export type PlayRanked = Pick<PlayPerson, 'user_id' | 'name' | 'username' | 'avatar'> & {
+  place: number;
+  points: number;
+  played: number;
+  won: number;
+  drawn: number;
+  /** Wins in a row, now and at best. */
+  streak: number;
+  best_streak: number;
+};
+
+export type PlayRanking = {
+  game: GameId;
+  scope: RankScope;
+  /** Best first, a hundred at most. */
+  people: PlayRanked[];
+  /** Absent until the first game that counted. */
+  me?: PlayRanked;
+  total: number;
+  shown: RankShown;
+};
 
 export type PlayHome = {
   games: PlayGame[];
@@ -230,20 +365,22 @@ export type PlayReportReason = 'nudity' | 'abuse' | 'minor' | 'cheating' | 'spam
 
 const table = (id: string) => `/api/play/tables/${id}`;
 
-/** The games this app can draw: the server lists no newer ones to an app that does not say so. */
-const KNOWN = `games=${GAME_IDS.join(',')}`;
-
-export const playHome = () => api.get<PlayHome>(`/api/play/home?${KNOWN}`);
+/** The games this server offers. One an installed app cannot draw may be held back. */
+export const offeredGames = () => api.get<{ games: string[] }>('/api/play/games');
+export const playHome = () => api.get<PlayHome>('/api/play/home');
 export const patchPlaySettings = (patch: Partial<PlaySettings>) =>
   api.patch<PlaySettings>('/api/play/settings', patch);
 export const setPlayFavorite = (game: GameId, on: boolean) =>
   on ? api.put<void>(`/api/play/favorites/${game}`) : api.del<void>(`/api/play/favorites/${game}`);
 
+export const getRanking = (game: GameId, scope: RankScope) =>
+  api.get<PlayRanking>(`/api/play/ranking/${game}?scope=${scope}`);
+
 export const openTable = (body: { game: GameId; access: TableAccess; chat_id?: string }) =>
   api.post<PlayTable>('/api/play/tables', body);
 export const getTable = (id: string) => api.get<PlayTable>(table(id));
 export const getTableCard = (id: string) => api.get<PlayCard>(`${table(id)}/card`);
-export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess }) =>
+export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess; options?: TableOptions; seats?: string[] }) =>
   api.patch<void>(table(id), patch);
 export const joinTable = (id: string) =>
   api.post<{ requested: boolean; table?: PlayTable }>(`${table(id)}/join`);
@@ -271,7 +408,7 @@ export const openAtPlace = (kind: PlaceKind, id: string, game: GameId) =>
 /** Ends the game in a call or a live, for everyone in it. */
 export const closeTable = (id: string) => api.del<void>(table(id));
 
-export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}?${KNOWN}`);
+export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}`);
 /** Sit at the chat's table for a game, or open one. `opened`: it was opened now, so the chat has yet to hear of it. */
 export const meetInChat = (chatId: string, game: GameId) =>
   api.post<PlayTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game });

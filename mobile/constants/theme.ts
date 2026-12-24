@@ -191,6 +191,21 @@ export const PlayColors = {
     pink: { body: '#FF6FA5', edge: '#B92563', ring: '#D93F80', light: '#FFC1D8', hole: '#7A1040' },
     pearl: { body: '#FBF4EC', edge: '#A99BB5', ring: '#DCCFE0', light: '#FFFFFF', hole: '#5B4A6B', mint: '#CFEBDF', blush: '#FFD3E2' },
   },
+  // The playing cards: two inks, the edge that tells one card from the next,
+  // the ground behind a figure, and the skins, the hair and the gold of the figures.
+  deck: {
+    red: '#D3224A',
+    black: '#1B1026',
+    edge: '#D6CCDD',
+    redGround: '#FCE9EC',
+    blackGround: '#ECE8F2',
+    skin: { J: '#8A4B28', Q: '#6E3A20', K: '#5C2F1A' },
+    hair: '#1B1026',
+    gold: '#FFB90F',
+    pale: '#FFFCF6',
+  },
+  // The donkey of Burro.
+  donkey: { coat: '#8E8798', shade: '#6F687B', muzzle: '#F1E9E4', inner: '#E9B7B9', line: '#1B1026' },
   /** A pin and a ball, where they are drawn flat. */
   pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73', line: '#1B1026' },
   ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026', line: '#1B1026' },
@@ -207,7 +222,7 @@ export const PlayColors = {
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
   // A game's one flat colour, under white letters. Only for a message that an
   // app without these games shows: here a game takes the theme's colours.
-  flat: { maka: '#8A5A00', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44', life: '#7B2D4F' },
+  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', life: '#7B2D4F', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**

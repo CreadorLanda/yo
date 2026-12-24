@@ -3,6 +3,7 @@ package engine
 import (
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -374,5 +375,39 @@ func TestLifePlayers(t *testing.T) {
 		if _, err := r.Start(players, t0, seeded(1)); !errors.Is(err, ErrPlayers) {
 			t.Errorf("%v: %v", players, err)
 		}
+	}
+}
+
+// The ranking counts everyone who set off, whoever left since included, and
+// only once each of them had a turn.
+func TestLifeResultForTheRanking(t *testing.T) {
+	now, rnd := time.Unix(1000, 0), rand.New(rand.NewPCG(4, 2))
+	r := lifeRules{}
+	ends := func(turns int) Status {
+		raw, err := r.Start([]string{"a", "b", "c"}, now, rnd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range turns {
+			if raw, err = r.Timeout(raw, now, rnd); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, p := range []string{"b", "c"} {
+			if raw, err = r.Leave(raw, p, now, rnd); err != nil {
+				t.Fatal(err)
+			}
+		}
+		st, err := r.Status(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	if st := ends(0); !st.Over || st.Winner != "a" || st.Played || len(st.Players) != 3 {
+		t.Errorf("nobody had a turn: %+v", st)
+	}
+	if st := ends(3); !st.Over || st.Winner != "a" || !st.Played || len(st.Players) != 3 {
+		t.Errorf("everyone had one: %+v", st)
 	}
 }

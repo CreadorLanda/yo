@@ -6,8 +6,8 @@ import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } f
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { MomentVisibility } from '@/data/api/stories';
 import type { Story } from '@/data/mock';
+import { momentReach, type MomentAudience } from '@/data/moment-audience';
 import { refreshMoments, useMoments } from '@/data/moment-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -15,9 +15,10 @@ import { t } from '@/i18n';
 const COLUMNS = 3;
 const GAP = 2;
 
-const AUDIENCE_ICON: Record<MomentVisibility, keyof typeof Ionicons.glyphMap> = {
+const AUDIENCE_ICON: Record<MomentAudience, keyof typeof Ionicons.glyphMap> = {
   public: 'globe-outline',
   contacts: 'people-outline',
+  same: 'people-circle-outline',
   private: 'lock-closed',
 };
 
@@ -142,7 +143,7 @@ function Tile({
       ) : null}
       {showAudience && moment.momentVisibility ? (
         <View style={[styles.badge, styles.badgeLeft]}>
-          <Ionicons name={AUDIENCE_ICON[moment.momentVisibility]} size={12} color={CameraColors.onStage} />
+          <Ionicons name={AUDIENCE_ICON[momentReach(moment.visibility ?? 'contacts', moment.momentVisibility)]} size={12} color={CameraColors.onStage} />
         </View>
       ) : null}
     </Pressable>

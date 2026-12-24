@@ -57,6 +57,10 @@ func (s *sent) NotifyUser(_ context.Context, _ uuid.UUID, category, title, body 
 	return nil
 }
 
+func (s *sent) NotifyUserNative(ctx context.Context, u uuid.UUID, category, title, body string, data map[string]string) error {
+	return s.NotifyUser(ctx, u, category, title, body, data)
+}
+
 // Record stores, shows live and pushes each entry, skips what someone did
 // themselves, and the list, unread count and read marks are each person's
 // own (#547).
@@ -183,4 +187,131 @@ func TestPushTextLanguage(t *testing.T) {
 	if _, body := pushText(it, ""); body != "Invited you to add to the story “Praia”" {
 		t.Fatalf("default = %q", body)
 	}
+}
+
+// buzz is one push, kept whole.
+type buzz struct {
+	to                    uuid.UUID
+	category, title, body string
+	data                  map[string]string
+	native                bool
+}
+
+type buzzes struct{ got []buzz }
+
+func (b *buzzes) NotifyUser(_ context.Context, to uuid.UUID, category, title, body string, data map[string]string) error {
+	b.got = append(b.got, buzz{to, category, title, body, data, false})
+	return nil
+}
+func (b *buzzes) NotifyUserNative(_ context.Context, to uuid.UUID, category, title, body string, data map[string]string) error {
+	b.got = append(b.got, buzz{to, category, title, body, data, true})
+	return nil
+}
+
+// What already had a push of its own keeps its words and its type, which
+// released apps route by, and gains the entry's id.
+func TestEntryWithItsOwnPush(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	out := &buzzes{}
+	svc := NewService(NewRepository(pool)).WithNotifier(out)
+	me := createUser(t, pool, "act_own_"+uuid.NewString()[:8])
+	bia := createUser(t, pool, "act_by_"+uuid.NewString()[:8])
+	table, live := uuid.New(), uuid.New()
+
+	shared := map[string]string{"type": "play.invite", "game": "chess"}
+	svc.Record(ctx,
+		activityfeed.Item{UserID: me, ActorID: &bia, Kind: activityfeed.GameInvite, TableID: &table, Detail: "chess",
+			Push: &activityfeed.Push{Category: "games", Title: "Bia", Body: "Xadrez", Data: shared, NativeOnly: true}},
+		// Online already: the entry stays, the phone does not buzz.
+		activityfeed.Item{UserID: me, ActorID: &bia, Kind: activityfeed.LiveInvite, LiveID: &live, Silent: true,
+			Push: &activityfeed.Push{Category: "lives", Title: "Bia", Data: shared}},
+	)
+	page, err := svc.List(ctx, me, 0, 10)
+	if err != nil || len(page.Items) != 2 {
+		t.Fatalf("List: %v %+v", err, page)
+	}
+	game := page.Items[1]
+	if game.Kind != "game_invite" || game.Detail != "chess" || game.TableID == nil || *game.TableID != table {
+		t.Fatalf("game entry = %+v", game)
+	}
+	if len(out.got) != 1 {
+		t.Fatalf("pushes = %+v, want only the game's", out.got)
+	}
+	p := out.got[0]
+	if !p.native || p.category != "games" || p.title != "Bia" || p.body != "Xadrez" ||
+		p.data["type"] != "play.invite" || p.data["activity_id"] != itoa(game.ID) {
+		t.Fatalf("push = %+v", p)
+	}
+	if _, leaked := shared["activity_id"]; leaked {
+		t.Fatal("one person's entry id was written into the data everyone shares")
+	}
+
+	// The entry cannot be stored (nobody by that id): the phone still hears.
+	svc.Record(ctx, activityfeed.Item{UserID: uuid.New(), Kind: activityfeed.NewLogin,
+		Push: &activityfeed.Push{Category: "security", Title: "x", Data: map[string]string{"type": "new_login"}}})
+	if len(out.got) != 2 || out.got[1].data["type"] != "new_login" || out.got[1].data["activity_id"] != "" {
+		t.Fatalf("push without an entry = %+v", out.got)
+	}
+}
+
+// A group's name is on the entry while its reader is in the group.
+func TestChatTitleIsForMembers(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(pool))
+	me := createUser(t, pool, "act_grp_"+uuid.NewString()[:8])
+	host := createUser(t, pool, "act_host_"+uuid.NewString()[:8])
+	var chat uuid.UUID
+	if err := pool.QueryRow(ctx, `INSERT INTO chats (type, title, created_by) VALUES ('group', 'Família', $1) RETURNING id`, host).Scan(&chat); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { pool.Exec(context.Background(), `DELETE FROM chats WHERE id = $1`, chat) })
+	if _, err := pool.Exec(ctx, `INSERT INTO chat_participants (chat_id, user_id) VALUES ($1, $2)`, chat, me); err != nil {
+		t.Fatal(err)
+	}
+	live := uuid.New()
+	svc.Record(ctx, activityfeed.Item{UserID: me, ActorID: &host, Kind: activityfeed.LiveStarted, LiveID: &live, ChatID: &chat})
+	if p, _ := svc.List(ctx, me, 0, 10); len(p.Items) != 1 || p.Items[0].ChatTitle != "Família" {
+		t.Fatalf("member sees %+v", p.Items)
+	}
+	if _, err := pool.Exec(ctx, `DELETE FROM chat_participants WHERE chat_id = $1`, chat); err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := svc.List(ctx, me, 0, 10); len(p.Items) != 1 || p.Items[0].ChatTitle != "" {
+		t.Fatalf("someone who left sees %+v", p.Items)
+	}
+}
+
+// Seeing the missed calls of one conversation, or of all, reads their entries
+// and nothing else, and only the caller's own.
+func TestMarkMissedCallsRead(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(pool))
+	me := createUser(t, pool, "act_mc_"+uuid.NewString()[:8])
+	bia := createUser(t, pool, "act_mcb_"+uuid.NewString()[:8])
+	one, two := uuid.New(), uuid.New()
+	missed := func(to uuid.UUID, chat *uuid.UUID) activityfeed.Item {
+		return activityfeed.Item{UserID: to, Kind: activityfeed.CallMissed, ChatID: chat}
+	}
+	svc.Record(ctx, missed(me, &one), missed(me, &one), missed(me, &two), missed(bia, &one),
+		activityfeed.Item{UserID: me, Kind: activityfeed.ChatAccepted, ChatID: &one})
+
+	unread := func(who uuid.UUID, want int, what string) {
+		t.Helper()
+		if n, err := svc.Unread(ctx, who); err != nil || n != want {
+			t.Fatalf("%s: unread = %d (%v), want %d", what, n, err, want)
+		}
+	}
+	unread(me, 4, "before")
+	if err := svc.MarkRead(ctx, me, ReadRequest{Kind: "call_missed", ChatID: &one}); err != nil {
+		t.Fatal(err)
+	}
+	unread(me, 2, "one conversation")
+	if err := svc.MarkRead(ctx, me, ReadRequest{Kind: "call_missed"}); err != nil {
+		t.Fatal(err)
+	}
+	unread(me, 1, "every missed call")
+	unread(bia, 1, "someone else's")
 }

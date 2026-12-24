@@ -298,10 +298,12 @@ func New(cfg config.Config) (*Server, error) {
 	groupsCtl := groups.NewController(groupsSvc)
 	groups.Register(authed, groupsCtl)
 
-	// The activity tab (#547): replies, mentions and channel activity, each
-	// also pushed. Stories and channels record into it.
+	// The activity tab (#547): everything pushed that is not a message is an
+	// entry here too, so whoever records it has the push sent from here.
 	activitySvc := activity.NewService(activity.NewRepository(pg)).WithBroadcaster(hub).WithNotifier(notifSvc).
 		WithLocales(notifSvc)
+	authSvc.WithActivity(activitySvc)
+	msgSvc.WithActivity(activitySvc)
 	activity.Register(authed, activity.NewController(activitySvc))
 
 	// Ephemeral stories (24h feed + views).
@@ -316,7 +318,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Anonymous conversations (#211, #513): server-held, not E2EE, so an
 	// alias stays an alias even to a modified client.
 	anonSvc := anon.NewService(anon.NewRepository(pg), anonMedia{mediaSvc}, chatOpener{msgSvc}).
-		WithBroadcaster(hub).WithNotifier(notifSvc)
+		WithBroadcaster(hub).WithNotifier(notifSvc).WithActivity(activitySvc)
 	anon.Register(authed, anon.NewController(anonSvc))
 
 	// Profile posts and reels (permanent; bytes live in media_objects).
@@ -374,7 +376,7 @@ func New(cfg config.Config) (*Server, error) {
 		},
 		chatParticipation{msgRepo},
 		userNames{usersRepo},
-		callRinger{repo: msgRepo, hub: hub, push: notifSvc},
+		callRinger{repo: msgRepo, hub: hub, push: notifSvc, activity: activitySvc},
 		callsHistory,
 		callTrace{repo: msgRepo, hub: hub},
 	).WithBlocks(callBlocks{blocks: blocksRepo, chats: msgRepo}).WithPrivacy(msgRepo).WithContacts(msgRepo))
@@ -408,7 +410,7 @@ func New(cfg config.Config) (*Server, error) {
 		APISecret: cfg.LiveKit.APISecret,
 	})))
 	livesSvc.WithAlerts(liveAlerter{
-		push: notifSvc, chats: msgRepo, blocks: callBlocks{blocks: blocksRepo, chats: msgRepo},
+		push: notifSvc, activity: activitySvc, chats: msgRepo, blocks: callBlocks{blocks: blocksRepo, chats: msgRepo},
 	})
 	// The age sweep is for what nothing else noticed: a host who is no longer in
 	// the room ends the live in two minutes, not six hours.
@@ -443,7 +445,7 @@ func New(cfg config.Config) (*Server, error) {
 	// A phone that dies in a room reports nothing; this takes it out.
 	roomSweeper := rooms.NewSweeper(roomsSvc, 15*time.Second, 45*time.Second, 12*time.Hour)
 
-	// Game tables (#260, #501): Maka, chess, draughts and connect four in a
+	// Game tables (#260, #501): cards, chess, draughts and connect four in a
 	// video room, with friends or with whoever else wants to play. The server
 	// holds the game and judges every move.
 	lkConfig := lkplatform.Config{
@@ -452,9 +454,12 @@ func New(cfg config.Config) (*Server, error) {
 		APISecret: cfg.LiveKit.APISecret,
 	}
 	playSvc := play.NewService(play.NewRepository(pg), hub, userNames{usersRepo}).
-		WithPush(notifSvc).
+		WithPush(notifSvc).WithActivity(activitySvc).
 		WithMedia(lkplatform.NewSigner(lkConfig), playSFU(lkplatform.NewRoom(lkConfig))).
 		WithPlaces(playPlaces{calls: callsHistory, lives: livesSvc})
+	if !cfg.PlayNewGames {
+		playSvc.WithoutNewGames()
+	}
 	play.Register(authed, play.NewController(playSvc))
 
 	return &Server{
@@ -493,9 +498,10 @@ func (c chatParticipation) MemberIDs(ctx context.Context, chatID uuid.UUID) ([]u
 // incoming-call screen. Everyone else gets a push — without it a call is
 // silent until someone happens to open the app.
 type callRinger struct {
-	repo *messages.Repository
-	hub  *realtime.Hub
-	push *notifications.Service
+	repo     *messages.Repository
+	hub      *realtime.Hub
+	push     *notifications.Service
+	activity activityfeed.Recorder
 }
 
 func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerName, mode string) {
@@ -615,14 +621,25 @@ func (c callRinger) Declined(_ context.Context, chatID, caller uuid.UUID) {
 	})
 }
 
-// Missed leaves a notification that opens the conversation when it is tapped.
-func (c callRinger) Missed(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string) {
-	if c.push == nil {
+// Missed leaves a notification, and an entry in the activity tab, that open the
+// conversation when tapped.
+func (c callRinger) Missed(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, caller uuid.UUID, callerName, mode string) {
+	if c.push == nil || c.activity == nil {
 		return
+	}
+	detail := "voice"
+	if mode == "video" {
+		detail = "video"
 	}
 	data := map[string]string{"type": "call.missed", "chat_id": chatID.String()}
 	for _, uid := range users {
-		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, missedCallBody(c.push.UserLocale(ctx, uid), mode), data)
+		c.activity.Record(ctx, activityfeed.Item{
+			UserID: uid, ActorID: &caller, Kind: activityfeed.CallMissed, ChatID: &chatID, Detail: detail,
+			Push: &activityfeed.Push{
+				Category: "calls", Title: callerName,
+				Body: missedCallBody(c.push.UserLocale(ctx, uid), mode), Data: data,
+			},
+		})
 	}
 }
 

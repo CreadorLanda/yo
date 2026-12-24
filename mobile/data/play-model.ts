@@ -1,4 +1,4 @@
-import type { GameId, MakaCard, MakaColor, PlayCan, PlayMatch, PlayPerson, PlayTable, TableAccess } from '@/data/api/play';
+import type { GameId, MakaCard, MakaColor, PlayCan, PlayMatch, PlayPerson, PlayTable, SuecaView, TableAccess } from '@/data/api/play';
 
 /**
  * The parts of a game table that are decisions rather than pictures. Pure, so
@@ -12,16 +12,23 @@ import type { GameId, MakaCard, MakaColor, PlayCan, PlayMatch, PlayPerson, PlayT
  */
 export const MAKA = 'uno';
 
-export const GAME_IDS: readonly GameId[] = [MAKA, 'chess', 'checkers', 'connect4', 'life'];
+export const GAME_IDS: readonly GameId[] = [MAKA, 'burro', 'sueca', 'life', 'chess', 'checkers', 'connect4'];
+/** The ones every installed app can draw. A server may hold the others back (data/play-offered.ts). */
+export const RELEASED: readonly GameId[] = [MAKA, 'chess', 'checkers', 'connect4'];
 
 /** How many people each game is dealt to. The server says the same (engine/*.go). */
 export const GAME_PLAYERS: Record<GameId, { min: number; max: number }> = {
   [MAKA]: { min: 2, max: 4 },
+  burro: { min: 2, max: 6 },
+  sueca: { min: 4, max: 4 },
   chess: { min: 2, max: 2 },
   checkers: { min: 2, max: 2 },
   connect4: { min: 2, max: 2 },
   life: { min: 2, max: 6 },
 };
+
+/** Burro: how many cards each can be dealt. The server says the same. */
+export const HAND_SIZE = { min: 3, max: 8 };
 
 /**
  * A game id that came from outside: a card, a link, the server. Null is a game
@@ -102,6 +109,29 @@ export function playersOf(table: PlayTable): string[] {
   // A game this version does not know may say it some other way.
   return [...(view.players ?? [])];
 }
+
+/** Still has something to lose by leaving: dealt in, and neither out of cards nor out of the game. */
+export function stillPlaying(table: PlayTable, me: string): boolean {
+  if (table.status !== 'playing' || !playersOf(table).includes(me)) return false;
+  const view = table.match?.view;
+  const seat = view && 'seats' in view ? view.seats.find((s) => s.user_id === me) : undefined;
+  return !(seat && (('place' in seat && seat.place > 0) || ('gone' in seat && seat.gone)));
+}
+
+/** A match that stopped because someone is missing, and goes on by itself when they are all here. */
+export function waitingMatch(table: PlayTable): SuecaView | null {
+  const view = table.match?.view;
+  return table.status === 'lobby' && view && 'phase' in view && view.phase === 'wait' ? view : null;
+}
+
+/** What leaving a running game does to it. */
+export const leaveKey = (table: PlayTable) => (table.game === 'sueca' ? 'play.leave_body_lasting' : 'play.leave_body');
+
+/** Two strangers can play it: the queue puts no more than that together. */
+export const forTwo = (game: GameId) => GAME_PLAYERS[game].min <= 2;
+
+/** Refused because the game had already moved on: what is on screen now says it all. */
+export const LATE_MOVES: readonly string[] = ['game_over', 'stale_move', 'no_game_running'];
 
 /** The seats of a game and who has them, empty ones last. More may be at the table: they watch. */
 export function seatsOf<T>(game: GameId, people: readonly T[]): (T | null)[] {
@@ -187,7 +217,7 @@ export function faceGrid(count: number, width: number, height: number, gap: numb
 export function outcomeFor(table: PlayTable, me: string): 'won' | 'lost' | 'draw' | 'watched' | null {
   const match = table.match;
   if (!match?.over) return null;
-  if (match.winner === me) return 'won';
+  if (match.winner === me || match.winners?.includes(me)) return 'won';
   const played = playersOf(table).includes(me);
   if (!match.winner) return played ? 'draw' : 'watched';
   return played ? 'lost' : 'watched';

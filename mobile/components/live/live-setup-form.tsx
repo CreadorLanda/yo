@@ -1,16 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { LiveCoverPicker } from '@/components/live/live-cover-picker';
+import { useLiveLook } from '@/components/live/live-parts';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text, TextInput } from '@/components/ui/text';
-import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { Radii, Spacing, Typography } from '@/constants/theme';
 import { MODE_DEFAULT_SEATS, MODE_SEATS, type LiveAudience, type LiveMode, type SeatPolicy } from '@/data/api/lives';
 import { useChats } from '@/data/chat-store';
+import type { LiveLook } from '@/data/live-look';
+import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
 
 /**
@@ -23,7 +26,8 @@ import { t } from '@/i18n';
  * a live from the camera has no place.
  *
  * `compact` is the camera's version: the audience is a row of chips rather
- * than a list, so the picture behind it stays visible.
+ * than a list, so the picture behind it stays visible. Whoever draws the form
+ * says what it stands on, with `LiveGround`: the camera, or the theme.
  */
 type Option = { key: LiveAudience; icon: keyof typeof Ionicons.glyphMap; label: string; hint: string };
 
@@ -56,6 +60,8 @@ export function LiveSetupForm({
   /** A still from the camera behind the form (the camera's LIVE mode). */
   snapshot?: () => Promise<string | null>;
 }) {
+  const look = useLiveLook();
+  const styles = useMemo(() => make(look), [look]);
   const { chats } = useChats();
   const chat = chatId ? chats.find((c) => c.id === chatId) : undefined;
   const joint = chat?.type === 'direct';
@@ -135,7 +141,7 @@ export function LiveSetupForm({
       value={title}
       onChangeText={setTitle}
       placeholder={t('live.title_placeholder')}
-      placeholderTextColor={CameraColors.onStageFaint}
+      placeholderTextColor={look.soft}
       maxLength={100}
       style={compact ? styles.titleCompact : styles.title}
     />
@@ -151,7 +157,7 @@ export function LiveSetupForm({
       accessibilityRole="button"
       accessibilityState={{ disabled: !canStart }}
     >
-      <Ionicons name="radio" size={20} color={CameraColors.onStage} />
+      <Ionicons name="radio" size={20} color={look.liveInk} />
       <Text style={styles.goText}>{t('live.go_live')}</Text>
     </Pressable>
   );
@@ -178,7 +184,7 @@ export function LiveSetupForm({
       <View style={styles.compact}>
         {titleInput}
         {coverPicker}
-        <View style={styles.chips}>
+        <View style={[styles.chips, styles.chipsWrap]}>
           {MODES.map((m) => {
             const on = mode === m.key;
             return (
@@ -189,7 +195,7 @@ export function LiveSetupForm({
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
               >
-                <Ionicons name={m.icon} size={16} color={on ? CameraColors.stage : CameraColors.onStage} />
+                <Ionicons name={m.icon} size={16} color={on ? look.offInk : look.text} />
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>{t(`live.mode_${m.key}`)}</Text>
               </Pressable>
             );
@@ -211,7 +217,7 @@ export function LiveSetupForm({
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
               >
-                <Ionicons name={o.icon} size={16} color={on ? CameraColors.stage : CameraColors.onStage} />
+                <Ionicons name={o.icon} size={16} color={on ? look.offInk : look.text} />
                 <Text style={[styles.chipText, on && styles.chipTextOn]}>{o.label}</Text>
               </Pressable>
             );
@@ -234,7 +240,7 @@ export function LiveSetupForm({
 
         {joint ? (
           <View style={styles.joint}>
-            <Ionicons name="sparkles" size={16} color={CameraColors.live} />
+            <Ionicons name="sparkles" size={16} color={look.live} />
             <Text style={styles.jointText}>{t('live.joint_note', { name: partner })}</Text>
           </View>
         ) : null}
@@ -251,9 +257,9 @@ export function LiveSetupForm({
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
               >
-                <Ionicons name={m.icon} size={26} color={on ? CameraColors.live : CameraColors.onStageMuted} />
+                <Ionicons name={m.icon} size={26} color={on ? look.text : look.soft} />
                 <Text style={styles.optionLabel}>{t(`live.mode_${m.key}`)}</Text>
-                <Text style={styles.optionHint} numberOfLines={3}>
+                <Text style={[styles.optionHint, on && styles.optionHintOn]} numberOfLines={3}>
                   {t(`live.mode_${m.key}_hint`)}
                 </Text>
               </Pressable>
@@ -273,10 +279,10 @@ export function LiveSetupForm({
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
               >
-                <Ionicons name={o.icon} size={26} color={on ? CameraColors.live : CameraColors.onStageMuted} />
+                <Ionicons name={o.icon} size={26} color={on ? look.text : look.soft} />
                 <View style={styles.optionBody}>
                   <Text style={styles.optionLabel}>{o.label}</Text>
-                  <Text style={styles.optionHint} numberOfLines={2}>
+                  <Text style={[styles.optionHint, on && styles.optionHintOn]} numberOfLines={2}>
                     {o.hint}
                   </Text>
                 </View>
@@ -288,7 +294,7 @@ export function LiveSetupForm({
                   <Ionicons
                     name={on ? 'radio-button-on' : 'radio-button-off'}
                     size={22}
-                    color={on ? CameraColors.live : CameraColors.onStageFaint}
+                    color={on ? look.text : look.soft}
                   />
                 )}
               </Pressable>
@@ -308,17 +314,17 @@ export function LiveSetupForm({
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
               >
-                <Ionicons name={p.icon} size={22} color={on ? CameraColors.live : CameraColors.onStageMuted} />
+                <Ionicons name={p.icon} size={22} color={on ? look.text : look.soft} />
                 <View style={styles.optionBody}>
                   <Text style={styles.optionLabel}>{t(`live.seats_${p.key}`)}</Text>
-                  <Text style={styles.optionHint} numberOfLines={2}>
+                  <Text style={[styles.optionHint, on && styles.optionHintOn]} numberOfLines={2}>
                     {t(`live.seats_${p.key}_hint`)}
                   </Text>
                 </View>
                 <Ionicons
                   name={on ? 'radio-button-on' : 'radio-button-off'}
                   size={22}
-                  color={on ? CameraColors.live : CameraColors.onStageFaint}
+                  color={on ? look.text : look.soft}
                 />
               </Pressable>
             );
@@ -333,7 +339,7 @@ export function LiveSetupForm({
               style={styles.stepBtn}
               accessibilityLabel={t('live.seats_fewer')}
             >
-              <Ionicons name="remove" size={20} color={CameraColors.onStage} />
+              <Ionicons name="remove" size={20} color={look.text} />
             </Pressable>
             <Text style={styles.stepValue}>{seats}</Text>
             <Pressable
@@ -342,13 +348,13 @@ export function LiveSetupForm({
               style={styles.stepBtn}
               accessibilityLabel={t('live.seats_more')}
             >
-              <Ionicons name="add" size={20} color={CameraColors.onStage} />
+              <Ionicons name="add" size={20} color={look.text} />
             </Pressable>
           </View>
         ) : null}
 
         <View style={styles.note}>
-          <Ionicons name="information-circle-outline" size={15} color={CameraColors.onStageMuted} />
+          <Ionicons name="information-circle-outline" size={15} color={look.soft} />
           <Text style={styles.noteText}>{t('live.not_e2ee')}</Text>
         </View>
       </KeyboardAwareScrollView>
@@ -359,14 +365,14 @@ export function LiveSetupForm({
   );
 }
 
-const styles = StyleSheet.create({
+const make = (look: LiveLook) => StyleSheet.create({
   body: { padding: Spacing.lg, gap: Spacing.lg },
   title: {
     ...Typography.h2,
-    color: CameraColors.onStage,
+    color: look.text,
     paddingVertical: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: CameraColors.hairline,
+    borderBottomColor: withAlpha(look.text, 0.3),
   },
   joint: {
     flexDirection: 'row',
@@ -374,10 +380,10 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     padding: Spacing.md,
     borderRadius: Radii.lg,
-    backgroundColor: 'rgba(254,44,85,0.12)',
+    backgroundColor: withAlpha(look.live, 0.12),
   },
-  jointText: { ...Typography.callout, color: CameraColors.onStage, flex: 1 },
-  section: { ...Typography.label, color: CameraColors.onStageMuted, textTransform: 'uppercase' },
+  jointText: { ...Typography.callout, color: look.text, flex: 1 },
+  section: { ...Typography.label, color: look.soft },
   options: { gap: Spacing.sm, marginTop: -Spacing.sm },
   option: {
     flexDirection: 'row',
@@ -385,11 +391,11 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
     padding: Spacing.md,
     borderRadius: Radii.lg,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: look.chip,
     borderWidth: 1,
-    borderColor: 'transparent',
+    borderColor: look.line,
   },
-  optionOn: { borderColor: CameraColors.live, backgroundColor: 'rgba(254,44,85,0.08)' },
+  optionOn: { borderColor: look.main, backgroundColor: look.chipOn },
   modes: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, marginTop: -Spacing.sm },
   mode: {
     flexGrow: 1,
@@ -397,9 +403,9 @@ const styles = StyleSheet.create({
     gap: 4,
     padding: Spacing.md,
     borderRadius: Radii.lg,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: look.chip,
     borderWidth: 1,
-    borderColor: 'transparent',
+    borderColor: look.line,
   },
   stepper: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.md },
   stepBtn: {
@@ -408,20 +414,22 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: look.chip,
   },
-  stepValue: { ...Typography.h3, color: CameraColors.onStage, minWidth: 24, textAlign: 'center' },
+  stepValue: { ...Typography.h3, color: look.text, minWidth: 24, textAlign: 'center' },
   optionBody: { flex: 1 },
-  optionLabel: { ...Typography.bodyStrong, color: CameraColors.onStage },
-  optionHint: { ...Typography.caption, color: CameraColors.onStageMuted },
-  edit: { ...Typography.label, color: CameraColors.live },
+  optionLabel: { ...Typography.bodyStrong, color: look.text },
+  optionHint: { ...Typography.caption, color: look.soft },
+  // On the accent's tint the second colour falls under 4.5:1.
+  optionHintOn: { color: look.text },
+  edit: { ...Typography.label, color: look.text, textDecorationLine: 'underline' },
   note: { flexDirection: 'row', gap: 6, alignItems: 'center' },
-  noteText: { ...Typography.micro, color: CameraColors.onStageMuted, flex: 1 },
+  noteText: { ...Typography.micro, color: look.soft, flex: 1 },
   footer: { padding: Spacing.lg },
   go: {
     height: 52,
     borderRadius: Radii.pill,
-    backgroundColor: CameraColors.live,
+    backgroundColor: look.live,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -429,17 +437,18 @@ const styles = StyleSheet.create({
   },
   goDisabled: { opacity: 0.4 },
   goPressed: { opacity: 0.85 },
-  goText: { ...Typography.bodyStrong, color: CameraColors.onStage },
+  goText: { ...Typography.bodyStrong, color: look.liveInk },
 
   compact: { gap: Spacing.md, paddingHorizontal: Spacing.lg },
   titleCompact: {
     ...Typography.h3,
-    color: CameraColors.onStage,
+    color: look.text,
     paddingVertical: Spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: CameraColors.onStageFaint,
+    borderBottomColor: withAlpha(look.text, 0.4),
   },
   chips: { gap: Spacing.sm, paddingRight: Spacing.lg },
+  chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', paddingRight: 0 },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -447,12 +456,12 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: Spacing.md,
     borderRadius: Radii.pill,
-    backgroundColor: CameraColors.control,
+    backgroundColor: look.chip,
     borderWidth: 1,
-    borderColor: CameraColors.hairline,
+    borderColor: withAlpha(look.text, 0.16),
   },
-  chipOn: { backgroundColor: CameraColors.onStage, borderColor: CameraColors.onStage },
-  chipText: { ...Typography.label, color: CameraColors.onStage },
-  chipTextOn: { color: CameraColors.stage },
-  compactHint: { ...Typography.micro, color: CameraColors.onStageMuted },
+  chipOn: { backgroundColor: look.off, borderColor: look.off },
+  chipText: { ...Typography.label, color: look.text },
+  chipTextOn: { color: look.offInk },
+  compactHint: { ...Typography.micro, color: look.soft },
 });

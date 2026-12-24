@@ -217,7 +217,7 @@ func TestWhoMaySitDown(t *testing.T) {
 
 	// Asking: the host hears of it, says yes, and only then may they sit.
 	ask := AccessAsk
-	e.ok(e.svc.Patch(bg, id, host, nil, &ask))
+	e.ok(e.svc.Patch(bg, id, host, TablePatch{Access: &ask}))
 	r, err = e.svc.Join(bg, id, stranger)
 	e.ok(err)
 	if !r.Requested || r.Table != nil {
@@ -244,7 +244,7 @@ func TestWhoMaySitDown(t *testing.T) {
 	e.want(e.svc.Kick(bg, id, friend, stranger), ErrForbidden)
 	e.ok(e.svc.Kick(bg, id, host, stranger))
 	open := AccessOpen
-	e.ok(e.svc.Patch(bg, id, host, nil, &open))
+	e.ok(e.svc.Patch(bg, id, host, TablePatch{Access: &open}))
 	_, err = e.svc.Join(bg, id, stranger)
 	e.want(err, ErrNoTable)
 }
@@ -321,7 +321,7 @@ func TestChessAtATable(t *testing.T) {
 	e.ok(e.svc.Start(bg, id, host))
 	e.want(e.svc.Start(bg, id, host), ErrPlaying)
 	maka := engine.GameMaka
-	e.want(e.svc.Patch(bg, id, host, &maka, nil), ErrPlaying)
+	e.want(e.svc.Patch(bg, id, host, TablePatch{Game: &maka}), ErrPlaying)
 
 	v := e.view(id, third)
 	if v.Match == nil || v.Match.Turn == third.String() || v.Status != StatusPlaying {
@@ -618,7 +618,7 @@ func TestInvitesAndHome(t *testing.T) {
 	e.want(err, ErrInvalid)
 	h, err := e.svc.Home(bg, host)
 	e.ok(err)
-	if h.Current == nil || *h.Current != id || len(h.Games) != 5 {
+	if h.Current == nil || *h.Current != id || len(h.Games) != len(engine.All()) {
 		t.Errorf("host's home: %+v", h)
 	}
 }

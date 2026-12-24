@@ -14,12 +14,9 @@ package play
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 	"time"
 
 	"github.com/google/uuid"
-
-	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
 )
 
 var (
@@ -102,9 +99,11 @@ type Table struct {
 	Origin Origin
 	ChatID *uuid.UUID
 	// PlaceID is the call or live the table is in, by origin.
-	PlaceID   *uuid.UUID
-	Status    Status
-	State     json.RawMessage
+	PlaceID *uuid.UUID
+	Status  Status
+	State   json.RawMessage
+	// Options is what the host chose for the game, nil for the usual one.
+	Options   json.RawMessage
 	Version   int64
 	Deadline  *time.Time
 	CreatedAt time.Time
@@ -150,7 +149,9 @@ type Match struct {
 	Deadline *time.Time `json:"turn_deadline,omitempty"`
 	Over     bool       `json:"over"`
 	Winner   string     `json:"winner,omitempty"`
-	Reason   string     `json:"reason,omitempty"`
+	// Winners is everyone who won, in a game that pairs win.
+	Winners []string `json:"winners,omitempty"`
+	Reason  string   `json:"reason,omitempty"`
 }
 
 // TableView is a table as someone at it sees it.
@@ -170,6 +171,8 @@ type TableView struct {
 	// Requests is filled for the host alone.
 	Requests []Asker `json:"requests"`
 	Match    *Match  `json:"match,omitempty"`
+	// Options is the game's options in full, absent when it has none.
+	Options json.RawMessage `json:"options,omitempty"`
 	// CanRun: may choose the game and start it.
 	CanRun bool `json:"can_run"`
 	// MediaOpen: this person may send voice and video now.
@@ -211,17 +214,6 @@ type Card struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// Released are the games the first apps with tables know. They fail to draw any
-// other, so a list has the rest only when the app asking says it knows them.
-var Released = []string{engine.GameMaka, engine.GameChess, engine.GameCheckers, engine.GameConnect4}
-
-// knownTo leaves out the games an app cannot show.
-func knownTo[T any](games []string, list []T, game func(T) string) []T {
-	return slices.DeleteFunc(list, func(v T) bool {
-		return !slices.Contains(Released, game(v)) && !slices.Contains(games, game(v))
-	})
-}
-
 // GameInfo is one game on the home screen.
 type GameInfo struct {
 	ID         string `json:"id"`
@@ -238,12 +230,24 @@ type Settings struct {
 	NotifyFriends bool `json:"notify_friends"`
 	NotifyAnyone  bool `json:"notify_anyone"`
 	StrangersOK   bool `json:"strangers_ok"`
+	// Ranking is who sees this person in rankings: friends, everyone or nobody.
+	Ranking string `json:"ranking"`
 }
 
 type SettingsPatch struct {
-	NotifyFriends *bool `json:"notify_friends"`
-	NotifyAnyone  *bool `json:"notify_anyone"`
-	StrangersOK   *bool `json:"strangers_ok"`
+	NotifyFriends *bool   `json:"notify_friends"`
+	NotifyAnyone  *bool   `json:"notify_anyone"`
+	StrangersOK   *bool   `json:"strangers_ok"`
+	Ranking       *string `json:"ranking"`
+}
+
+// TablePatch is what the host changes. Nil is left as it is.
+type TablePatch struct {
+	Game    *string         `json:"game"`
+	Access  *Access         `json:"access"`
+	Options json.RawMessage `json:"options"`
+	// Seats is everyone at the table, in the order they are to sit.
+	Seats []uuid.UUID `json:"seats"`
 }
 
 type Home struct {

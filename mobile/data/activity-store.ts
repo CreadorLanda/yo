@@ -1,18 +1,19 @@
 import { useSyncExternalStore } from 'react';
 
 import { fromLocal, fromServer, mergeActivity, type ActivityEntry } from './activity-entries';
-import { listActivity, markActivityRead, type ActivityItemDTO } from './api/activity';
+import { activityUnread, listActivity, markActivityRead, type ActivityItemDTO } from './api/activity';
 import {
   addMentionActivity,
   listMentionActivity,
   markMentionActivityRead,
   wipeMentionActivity,
+  type MentionActivityRow,
 } from './db/activity';
 import { t } from '@/i18n';
 
 /**
- * The activity tab (#547): replies to your comments, mentions, and the
- * channels you follow. Two sources, one list: the server's entries, and the
+ * The activity tab (#547): everything that is not a message and would buzz the
+ * phone, from a mention to a live, a game or a missed call. Two sources, one list: the server's entries, and the
  * group mentions this device found in decrypted text, which never leave it.
  */
 type State = {
@@ -100,22 +101,24 @@ export function handleActivityEvent(type: string | undefined, payload: unknown):
   return true;
 }
 
-/** A group mention found on this device, for the tab as well as the @. */
-export function recordMentionActivity(row: {
-  chatId: string;
-  messageId: number;
-  senderName: string;
-  chatTitle: string;
-  snippet: string;
-  createdAt: string;
-}): void {
+/**
+ * A group mention found on this device, for the tab as well as the @. `read`
+ * is for one found with its chat open: it is in the list, and nothing to
+ * announce. Found again, it only gains what it was missing.
+ */
+export function recordMentionActivity(row: Omit<MentionActivityRow, 'read'>, read = false): void {
   const snippet = row.snippet.length > 140 ? `${row.snippet.slice(0, 139)}…` : row.snippet;
-  const entry = fromLocal({ ...row, snippet, read: false });
-  if (!local.some((e) => e.key === entry.key)) {
+  const entry = fromLocal({ ...row, snippet, read });
+  const known = local.find((e) => e.key === entry.key);
+  if (known) {
+    const named = !!row.senderName && known.name !== entry.name;
+    if (!named && (known.read || !read)) return;
+    local = local.map((e) => (e === known ? { ...(named ? entry : e), read: e.read || read } : e));
+  } else {
     local = [entry, ...local];
-    rebuild();
   }
-  addMentionActivity({ ...row, snippet }).catch(() => {});
+  rebuild();
+  addMentionActivity({ ...row, snippet, read }).catch(() => {});
 }
 
 export function markEntryRead(entry: ActivityEntry): void {
@@ -141,6 +144,29 @@ export function markServerActivityRead(id: number): void {
     return;
   }
   markActivityRead({ ids: [id] }).catch(() => {});
+}
+
+/**
+ * The missed calls were seen somewhere else, in the call list or in their chat:
+ * their entries are read too, the ones not loaded here included.
+ */
+export function markMissedCallsRead(chatId?: string): void {
+  if (serverUnread === 0) return;
+  const seen = (it: ActivityItemDTO) => !it.read && it.kind === 'call_missed' && (!chatId || it.chat_id === chatId);
+  const hits = server.filter(seen).length;
+  if (hits > 0) {
+    server = server.map((it) => (seen(it) ? { ...it, read: true } : it));
+    serverUnread = Math.max(0, serverUnread - hits);
+    rebuild();
+  }
+  markActivityRead({ kind: 'call_missed', chat_id: chatId })
+    .then(activityUnread)
+    .then((res) => {
+      if (serverUnread === res.unread) return;
+      serverUnread = res.unread;
+      rebuild();
+    })
+    .catch(() => {});
 }
 
 export function markAllActivityRead(): void {

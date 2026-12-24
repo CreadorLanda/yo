@@ -9,34 +9,44 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/lives"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 )
 
 // liveAlerter wakes the phones of people whose app is closed when someone goes
 // live, under their "Lives" switch. An open app is told over the websocket too
-// and shows its own notice, so the push says nothing there.
+// and shows its own notice, so the push says nothing there. Each one is also an
+// entry in the activity tab, for whoever did not see it in time.
 //
 // Left out: whoever muted the conversation the live belongs to, and anyone kept
 // apart from the host by a block or a report.
 type liveAlerter struct {
-	push   *notifications.Service
-	chats  *messages.Repository
-	blocks callBlocks
+	push     *notifications.Service
+	activity activityfeed.Recorder
+	chats    *messages.Repository
+	blocks   callBlocks
 }
 
-func (a liveAlerter) Alert(ctx context.Context, users []uuid.UUID, kind lives.AlertKind, live lives.Live, by string) {
+var liveKinds = map[lives.AlertKind]activityfeed.Kind{
+	lives.AlertStarted: activityfeed.LiveStarted,
+	lives.AlertInvite:  activityfeed.LiveInvite,
+	lives.AlertCohost:  activityfeed.LiveCohostInvite,
+}
+
+func (a liveAlerter) Alert(ctx context.Context, users []uuid.UUID, kind lives.AlertKind, live lives.Live, actor uuid.UUID, by string) {
 	if a.push == nil || len(users) == 0 {
 		return
 	}
 	// Hundreds of contacts are hundreds of lookups, and the host is waiting for
 	// their live to open.
-	go a.send(context.WithoutCancel(ctx), users, kind, live, by)
+	go a.send(context.WithoutCancel(ctx), users, kind, live, actor, by)
 }
 
-func (a liveAlerter) send(ctx context.Context, users []uuid.UUID, kind lives.AlertKind, live lives.Live, by string) {
+func (a liveAlerter) send(ctx context.Context, users []uuid.UUID, kind lives.AlertKind, live lives.Live, actor uuid.UUID, by string) {
 	group := ""
+	var chat *uuid.UUID
 	if live.ChatID != nil && !live.Joint {
 		if c, err := a.chats.GetChat(ctx, *live.ChatID); err == nil && c != nil && c.Title != nil {
-			group = *c.Title
+			group, chat = *c.Title, live.ChatID
 		}
 	}
 	data := map[string]string{"type": string(kind), "live_id": live.ID.String(), "host_name": live.HostName}
@@ -45,7 +55,11 @@ func (a liveAlerter) send(ctx context.Context, users []uuid.UUID, kind lives.Ale
 			continue
 		}
 		title, body := liveAlertText(a.push.UserLocale(ctx, id), kind, live, group, by)
-		_ = a.push.NotifyUser(ctx, id, "lives", title, body, data)
+		a.activity.Record(ctx, activityfeed.Item{
+			UserID: id, ActorID: &actor, Kind: liveKinds[kind],
+			LiveID: &live.ID, ChatID: chat, Preview: live.Title,
+			Push: &activityfeed.Push{Category: "lives", Title: title, Body: body, Data: data},
+		})
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -18,15 +17,13 @@ type Controller struct{ svc *Service }
 
 func NewController(svc *Service) *Controller { return &Controller{svc: svc} }
 
-// gamesOf is the games the app asking says it can show: `?games=life`.
-func gamesOf(ctx *gin.Context) []string { return strings.Split(ctx.Query("games"), ",") }
-
 func (c *Controller) GetHome(ctx *gin.Context) {
 	home, err := c.svc.Home(ctx.Request.Context(), middleware.UserIDFrom(ctx))
-	games := gamesOf(ctx)
-	home.Games = knownTo(games, home.Games, func(g GameInfo) string { return g.ID })
-	home.Tables = knownTo(games, home.Tables, func(t Card) string { return t.Game })
 	reply(ctx, home, err)
+}
+
+func (c *Controller) GetGames(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{"games": c.svc.Games()})
 }
 
 func (c *Controller) PatchSettings(ctx *gin.Context) {
@@ -36,6 +33,12 @@ func (c *Controller) PatchSettings(ctx *gin.Context) {
 	}
 	s, err := c.svc.PatchSettings(ctx.Request.Context(), middleware.UserIDFrom(ctx), req)
 	reply(ctx, s, err)
+}
+
+// GetRanking: GET /play/ranking/:game?scope=friends|everyone.
+func (c *Controller) GetRanking(ctx *gin.Context) {
+	r, err := c.svc.Ranking(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("game"), ctx.DefaultQuery("scope", RankFriends))
+	reply(ctx, r, err)
 }
 
 func (c *Controller) PutFavorite(ctx *gin.Context) {
@@ -110,7 +113,7 @@ func (c *Controller) PostPlace(ctx *gin.Context) {
 func (c *Controller) GetChat(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		tables, err := c.svc.InChat(ctx.Request.Context(), id, user)
-		reply(ctx, gin.H{"tables": knownTo(gamesOf(ctx), tables, func(t Card) string { return t.Game })}, err)
+		reply(ctx, gin.H{"tables": tables}, err)
 	})
 }
 
@@ -136,12 +139,9 @@ func (c *Controller) GetCard(ctx *gin.Context) {
 
 func (c *Controller) PatchTable(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
-		var req struct {
-			Game   *string `json:"game"`
-			Access *Access `json:"access"`
-		}
+		var req TablePatch
 		if bind(ctx, &req) {
-			done(ctx, c.svc.Patch(ctx.Request.Context(), id, user, req.Game, req.Access))
+			done(ctx, c.svc.Patch(ctx.Request.Context(), id, user, req))
 		}
 	})
 }
@@ -324,6 +324,8 @@ var statuses = []struct {
 	{engine.ErrNotYourTurn, http.StatusConflict},
 	{engine.ErrIllegalMove, http.StatusUnprocessableEntity},
 	{engine.ErrOver, http.StatusConflict},
+	{engine.ErrStale, http.StatusConflict},
+	{engine.ErrOptions, http.StatusBadRequest},
 	{ErrMediaOff, http.StatusServiceUnavailable},
 }
 

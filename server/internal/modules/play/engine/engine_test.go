@@ -318,7 +318,7 @@ func makaGame(top makaCard, color string, hands ...[]makaCard) makaState {
 	return s
 }
 
-func card(id int, color, value string) makaCard { return makaCard{ID: id, Color: color, Value: value} }
+func force(id int, color, value string) makaCard { return makaCard{ID: id, Color: color, Value: value} }
 
 func makaDo(t *testing.T, s makaState, player string, move map[string]any) (makaState, error) {
 	t.Helper()
@@ -335,10 +335,10 @@ func makaDo(t *testing.T, s makaState, player string, move map[string]any) (maka
 
 func TestMakaCards(t *testing.T) {
 	filler := func(base int) []makaCard {
-		return []makaCard{card(base, "b", "3"), card(base+1, "b", "4"), card(base+2, "b", "6")}
+		return []makaCard{force(base, "b", "3"), force(base+1, "b", "4"), force(base+2, "b", "6")}
 	}
 	three := func(c makaCard) makaState {
-		return makaGame(card(99, "r", "5"), "r", append([]makaCard{c}, filler(10)...), filler(20), filler(30))
+		return makaGame(force(99, "r", "5"), "r", append([]makaCard{c}, filler(10)...), filler(20), filler(30))
 	}
 	cases := []struct {
 		name  string
@@ -347,13 +347,13 @@ func TestMakaCards(t *testing.T) {
 		drawn int
 		dir   int
 	}{
-		{"number", card(1, "r", "2"), "b", 0, 1},
-		{"same value, other colour", card(1, "b", "5"), "b", 0, 1},
-		{"skip", card(1, "r", "skip"), "c", 0, 1},
-		{"reverse", card(1, "r", "reverse"), "c", 0, -1},
-		{"draw two", card(1, "r", "+2"), "c", 2, 1},
-		{"wild", card(1, "", "wild"), "b", 0, 1},
-		{"draw four", card(1, "", "+4"), "c", 4, 1},
+		{"number", force(1, "r", "2"), "b", 0, 1},
+		{"same value, other colour", force(1, "b", "5"), "b", 0, 1},
+		{"skip", force(1, "r", "skip"), "c", 0, 1},
+		{"reverse", force(1, "r", "reverse"), "c", 0, -1},
+		{"draw two", force(1, "r", "+2"), "c", 2, 1},
+		{"wild", force(1, "", "wild"), "b", 0, 1},
+		{"draw four", force(1, "", "+4"), "c", 4, 1},
 	}
 	for _, c := range cases {
 		n, err := makaDo(t, three(c.card), "a", map[string]any{"type": "play", "card": 1, "color": "g"})
@@ -369,33 +369,33 @@ func TestMakaCards(t *testing.T) {
 		}
 	}
 
-	if _, err := makaDo(t, three(card(1, "y", "2")), "a", map[string]any{"type": "play", "card": 1}); err != ErrIllegalMove {
+	if _, err := makaDo(t, three(force(1, "y", "2")), "a", map[string]any{"type": "play", "card": 1}); err != ErrIllegalMove {
 		t.Errorf("card that does not follow: %v", err)
 	}
-	if _, err := makaDo(t, three(card(1, "", "wild")), "a", map[string]any{"type": "play", "card": 1}); err != ErrIllegalMove {
+	if _, err := makaDo(t, three(force(1, "", "wild")), "a", map[string]any{"type": "play", "card": 1}); err != ErrIllegalMove {
 		t.Errorf("wild without a colour: %v", err)
 	}
-	if _, err := makaDo(t, three(card(1, "r", "2")), "b", map[string]any{"type": "play", "card": 20}); err != ErrNotYourTurn {
+	if _, err := makaDo(t, three(force(1, "r", "2")), "b", map[string]any{"type": "play", "card": 20}); err != ErrNotYourTurn {
 		t.Errorf("out of turn: %v", err)
 	}
-	if _, err := makaDo(t, three(card(1, "r", "2")), "a", map[string]any{"type": "play", "card": 20}); err != ErrIllegalMove {
+	if _, err := makaDo(t, three(force(1, "r", "2")), "a", map[string]any{"type": "play", "card": 20}); err != ErrIllegalMove {
 		t.Errorf("someone else's card: %v", err)
 	}
-	held := three(card(1, "", "+4"))
-	held.Hands["a"] = append(held.Hands["a"], card(2, "r", "9"))
+	held := three(force(1, "", "+4"))
+	held.Hands["a"] = append(held.Hands["a"], force(2, "r", "9"))
 	if _, err := makaDo(t, held, "a", map[string]any{"type": "play", "card": 1, "color": "g"}); err != ErrIllegalMove {
 		t.Errorf("+4 while holding the colour: %v", err)
 	}
-	two := makaGame(card(99, "r", "5"), "r", append([]makaCard{card(1, "r", "reverse")}, filler(10)...), filler(20))
+	two := makaGame(force(99, "r", "5"), "r", append([]makaCard{force(1, "r", "reverse")}, filler(10)...), filler(20))
 	if n, _ := makaDo(t, two, "a", map[string]any{"type": "play", "card": 1}); n.up() != "a" {
 		t.Error("reverse between two people should keep the turn")
 	}
 }
 
 func TestMakaCallingAndWinning(t *testing.T) {
-	start := makaGame(card(99, "r", "5"), "r",
-		[]makaCard{card(1, "r", "1"), card(2, "r", "2")},
-		[]makaCard{card(20, "r", "7"), card(21, "b", "7"), card(22, "b", "8")})
+	start := makaGame(force(99, "r", "5"), "r",
+		[]makaCard{force(1, "r", "1"), force(2, "r", "2")},
+		[]makaCard{force(20, "r", "7"), force(21, "b", "7"), force(22, "b", "8")})
 
 	forgot, err := makaDo(t, start, "a", map[string]any{"type": "play", "card": 1})
 	if err != nil || forgot.Exposed != "a" {
@@ -431,13 +431,13 @@ func TestMakaCallingAndWinning(t *testing.T) {
 
 func TestMakaDrawTimeoutLeave(t *testing.T) {
 	r := makaRules{}
-	s := makaGame(card(99, "r", "5"), "r", []makaCard{card(1, "b", "1"), card(2, "b", "2")},
-		[]makaCard{card(20, "b", "7"), card(21, "b", "8")}, []makaCard{card(30, "b", "9"), card(31, "b", "3")})
+	s := makaGame(force(99, "r", "5"), "r", []makaCard{force(1, "b", "1"), force(2, "b", "2")},
+		[]makaCard{force(20, "b", "7"), force(21, "b", "8")}, []makaCard{force(30, "b", "9"), force(31, "b", "3")})
 	n, _ := makaDo(t, s, "a", map[string]any{"type": "draw"})
 	if n.up() != "b" || len(n.Hands["a"]) != 3 {
 		t.Error("a card that cannot be played should end the turn")
 	}
-	s.Deck[0] = card(500, "r", "8")
+	s.Deck[0] = force(500, "r", "8")
 	n, _ = makaDo(t, s, "a", map[string]any{"type": "draw"})
 	if n.up() != "a" || !slices.Equal(n.playable("a"), []int{500}) {
 		t.Errorf("only the drawn card may be played: up %s, %v", n.up(), n.playable("a"))
@@ -526,22 +526,18 @@ func TestSpectatorSeesNoHand(t *testing.T) {
 }
 
 // The apps people already have send and read these. An id they do not know
-// makes the card of a table, and a story that shows one, fail to draw: a newer
-// game is only listed for an app that says it knows it (play.Released).
+// makes the card of a table, and a story that shows one, fail to draw: adding
+// one here says every app out there knows it.
 func TestReleasedAppsKnowEveryGame(t *testing.T) {
-	released := []string{"uno", "chess", "checkers", "connect4"}
-	newer := []string{"life"}
-	for _, id := range slices.Concat(released, newer) {
+	if want := []string{"uno", "chess", "checkers", "connect4"}; !slices.Equal(Released, want) {
+		t.Errorf("released: %v", Released)
+	}
+	for _, id := range Released {
 		if r, err := Get(id); err != nil || r.ID() != id {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
-	for _, r := range All() {
-		if !slices.Contains(released, r.ID()) && !slices.Contains(newer, r.ID()) {
-			t.Errorf("released apps cannot show %q", r.ID())
-		}
-	}
-	if _, err := Get("sueca"); !errors.Is(err, ErrUnknownGame) {
+	if _, err := Get("poker"); !errors.Is(err, ErrUnknownGame) {
 		t.Errorf("a game nobody wrote: %v", err)
 	}
 }

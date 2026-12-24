@@ -1,3 +1,4 @@
+import { readRank, type RankShare } from '@/data/play-ranking';
 import { readDrawing, type StoryStroke } from '@/data/story-drawing';
 import { DEFAULT_STORY_TEXT_FONT, isStoryTextFont, type StoryTextFont } from '@/data/story-text-font';
 
@@ -43,8 +44,10 @@ export function storyPositionTranslation(position: StoryPosition, width: number,
  * story of their own: the question and the answer, never who wrote it.
  *
  * `play` is a game table: whoever sees the story can sit down or ask to.
+ *
+ * `rank` is the author's place in a game, as it was when they shared it.
  */
-export type StoryStickerType = 'poll' | 'question' | 'mention' | 'answer' | 'play';
+export type StoryStickerType = 'poll' | 'question' | 'mention' | 'answer' | 'play' | 'rank';
 
 /**
  * One interactive element on a story. A story holds a list of them; a
@@ -61,6 +64,8 @@ export type StorySticker = {
   /** For a game table: which one, and the game when it was shared. */
   tableId?: string;
   game?: string;
+  /** For a place in a ranking. */
+  rank?: RankShare;
   position?: StoryPosition;
   scale?: number;
   rotation?: number;
@@ -173,10 +178,11 @@ export function buildStickersCaption(text: string, stickers: readonly StoryStick
     text: text.trim(),
     stickers: stickers.map((s) => ({
       type: s.type,
-      ...(s.type !== 'mention' ? { q: (s.question ?? '').trim() } : {}),
+      ...(s.type !== 'mention' && s.type !== 'rank' ? { q: (s.question ?? '').trim() } : {}),
       ...(s.type === 'poll' ? { options: normalizePollOptions(s.options ?? []) } : {}),
       ...(s.type === 'mention' ? { username: (s.username ?? '').trim().replace(/^@/, '') } : {}),
       ...(s.type === 'answer' ? { answer: (s.answer ?? '').trim() } : {}),
+      ...(s.type === 'rank' ? s.rank : {}),
       position: clampStoryPosition(s.position ?? { x: 0.5, y: 0.4 }),
       ...clampStoryTransform(s),
     })),
@@ -273,6 +279,12 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
   }
   if (parsed.mention) stickers.push({ type: 'mention', username: parsed.mention, position: parsed.position });
   return { ...parsed, stickers };
+}
+
+/** What a story says, for a list: its words, or its question when that is all it has. */
+export function storyWords(kind: string, caption: string): string {
+  const { displayCaption, stickers } = parseStoryCaption(kind, caption);
+  return displayCaption.trim() || stickers.find((s) => s.question)?.question?.trim() || '';
 }
 
 function readTextPosition(caption: string): StoryPosition | undefined {
@@ -381,7 +393,9 @@ function parseCaptionFields(
       for (const item of value.stickers as Record<string, unknown>[]) {
         if (!item || typeof item !== 'object') continue;
         const type = item.type;
-        if (type !== 'poll' && type !== 'question' && type !== 'mention' && type !== 'answer' && type !== 'play') continue;
+        if (type !== 'poll' && type !== 'question' && type !== 'mention' && type !== 'answer' && type !== 'play' && type !== 'rank') continue;
+        const rank = type === 'rank' ? readRank(item) : null;
+        if (type === 'rank' && !rank) continue;
         stickers.push({
           type,
           question: typeof item.q === 'string' ? item.q : undefined,
@@ -392,6 +406,7 @@ function parseCaptionFields(
           answer: typeof item.answer === 'string' ? item.answer : undefined,
           tableId: typeof item.table_id === 'string' ? item.table_id : undefined,
           game: typeof item.game === 'string' ? item.game : undefined,
+          ...(rank ? { rank } : {}),
           position: readPosition(item.position as { x?: unknown; y?: unknown } | undefined),
           ...clampStoryTransform({ scale: item.scale as number, rotation: item.rotation as number }),
         });

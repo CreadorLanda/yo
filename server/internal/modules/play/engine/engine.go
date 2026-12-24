@@ -22,25 +22,31 @@ var (
 	ErrOver = errors.New("game_over")
 	// ErrPlayers is starting with too few or too many people.
 	ErrPlayers = errors.New("wrong_player_count")
+	// ErrStale is a move for a turn that has passed.
+	ErrStale = errors.New("stale_move")
+	// ErrOptions is options a game does not have.
+	ErrOptions = errors.New("bad_options")
 	// ErrUnknownGame is a game id this server does not know.
 	ErrUnknownGame = errors.New("unknown_game")
 )
 
 // Why a game ended.
 const (
-	ReasonWin          = "win"
-	ReasonCheckmate    = "checkmate"
-	ReasonStalemate    = "stalemate"
-	ReasonTime         = "time"
-	ReasonResign       = "resign"
-	ReasonLeft         = "left"
-	ReasonAgreed       = "agreed"
-	ReasonRepetition   = "repetition"
-	ReasonFiftyMoves   = "fifty_moves"
-	ReasonMaterial     = "material"
-	ReasonBoardFull    = "board_full"
-	ReasonNoMoves      = "no_moves"
-	ReasonNoProgress   = "no_progress"
+	ReasonWin        = "win"
+	ReasonCheckmate  = "checkmate"
+	ReasonStalemate  = "stalemate"
+	ReasonTime       = "time"
+	ReasonResign     = "resign"
+	ReasonLeft       = "left"
+	ReasonAgreed     = "agreed"
+	ReasonRepetition = "repetition"
+	ReasonFiftyMoves = "fifty_moves"
+	ReasonMaterial   = "material"
+	ReasonBoardFull  = "board_full"
+	ReasonNoMoves    = "no_moves"
+	ReasonNoProgress = "no_progress"
+	// ReasonNoCard: whoever is up has no card to play and none can be found.
+	ReasonNoCard       = "no_card"
 	maxConsecutiveIdle = 2
 )
 
@@ -56,7 +62,16 @@ type Status struct {
 	Over    bool
 	// Winner is empty on a draw.
 	Winner string
-	Reason string
+	// Winners is everyone who won, in a game that pairs win.
+	Winners []string
+	Reason  string
+	// Paused: the match goes on once there are enough people again.
+	Paused bool
+	// Players is everyone who was dealt in, whoever left since included. Filled
+	// once the game is over.
+	Players []string
+	// Played: it went on long enough for the result to mean something.
+	Played bool
 }
 
 // Rules is one game. State is opaque JSON, so the table stores every game the
@@ -75,6 +90,35 @@ type Rules interface {
 	Status(state json.RawMessage) (Status, error)
 }
 
+// Configurable is a game with options. A table keeps them from one game to the
+// next.
+type Configurable interface {
+	Rules
+	// Options reads what was asked for and returns all of them. Nothing asked
+	// for is the usual game.
+	Options(asked json.RawMessage) (json.RawMessage, error)
+	StartWith(players []string, options json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error)
+}
+
+// Lasting is a game that outlives someone leaving it: the table plays for them,
+// and their seat may be taken by another between hands.
+type Lasting interface {
+	Rules
+	// Back is someone who had left taking their place again.
+	Back(state json.RawMessage, player string, now time.Time) (json.RawMessage, error)
+	// Resume goes on with a paused match with whoever is here now. ErrPlayers
+	// when they are too few.
+	Resume(state json.RawMessage, people []string, now time.Time, rnd *rand.Rand) (json.RawMessage, error)
+	// Seated is who plays, in the order they sit.
+	Seated(state json.RawMessage) ([]string, error)
+}
+
+// Once is a game that knows a move it has already played, so a request that
+// was sent twice counts once.
+type Once interface {
+	Repeated(state json.RawMessage, player string, move json.RawMessage) bool
+}
+
 // Game ids. They are stored and sent, so they never change. Maka's is the one
 // it was released with: the apps people have know no other, and nobody sees it.
 const (
@@ -82,10 +126,17 @@ const (
 	GameChess    = "chess"
 	GameCheckers = "checkers"
 	GameConnect4 = "connect4"
+	GameBurro    = "burro"
+	GameSueca    = "sueca"
 	GameLife     = "life"
 )
 
-var all = []Rules{makaRules{}, chessRules{}, checkersRules{}, connect4Rules{}, lifeRules{}}
+var all = []Rules{makaRules{}, burroRules{}, suecaRules{}, lifeRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
+
+// Released is the games every app people have can draw. One that does not know
+// a game fails to show its table, so a new one is held back until the update
+// has reached people (play.WithoutNewGames), and then goes in here.
+var Released = []string{GameMaka, GameChess, GameCheckers, GameConnect4}
 
 // All lists the games in the order the app shows them.
 func All() []Rules { return all }
@@ -220,7 +271,7 @@ func (d *duel) leave(player string) {
 
 func (d *duel) status() Status {
 	if d.Over {
-		s := Status{Over: true, Reason: d.Reason}
+		s := Status{Over: true, Reason: d.Reason, Players: d.Players[:], Played: d.Plies >= 2}
 		if d.Winner >= 0 {
 			s.Winner = d.Players[d.Winner]
 		}

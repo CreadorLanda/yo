@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { fromLocal, fromServer, mergeActivity } from '@/data/activity-entries';
+import { fromLocal, fromServer, mentionsInPage, mergeActivity } from '@/data/activity-entries';
+import type { MessageDTO } from '@/data/api/messages';
 
 describe('activity list (#547)', () => {
   test('a person, an anonymous comment and a channel each read right', () => {
@@ -40,5 +41,53 @@ describe('activity list (#547)', () => {
     const merged = mergeActivity(server, local);
     expect(merged.map((e) => e.key)).toEqual(['lg:9', 's1']);
     expect(merged[0].target).toEqual({ kind: 'group_mention', chat_id: 'g', message_id: 9 });
+  });
+});
+
+describe('lives, games, calls and the account', () => {
+  const at = '2026-12-24T10:00:00Z';
+  const ana = { id: 'u1', name: 'Ana', username: 'ana', avatar_url: 'a.jpg' };
+
+  test('a live in a group says which group, and leads to the live', () => {
+    const e = fromServer(
+      { id: 1, kind: 'live_started', created_at: at, read: false, actor: ana, live_id: 'l1', chat_id: 'g1', chat_title: 'Turma', preview: 'Quiz' },
+      'Anonymous',
+    );
+    expect([e.name, e.where, e.preview, e.target.live_id]).toEqual(['Ana', 'Turma', 'Quiz', 'l1']);
+  });
+
+  test('what nobody in particular did has no name, not "Anonymous"', () => {
+    const login = fromServer({ id: 2, kind: 'new_login', created_at: at, read: false, actor: null, preview: 'iPhone 15' }, 'Anonymous');
+    expect([login.name, login.preview]).toEqual(['', 'iPhone 15']);
+    const wanted = fromServer({ id: 3, kind: 'game_wanted_anyone', created_at: at, read: false, actor: null, detail: 'chess', preview: '' }, 'Anonymous');
+    expect([wanted.name, wanted.target.detail]).toEqual(['', 'chess']);
+  });
+});
+
+describe('mentions found on the device', () => {
+  const now = Date.parse('2026-12-24T12:00:00Z');
+  const msg = (id: number, body: string, over: Partial<MessageDTO> = {}) => ({
+    dto: { id, chat_id: 'g', sender_id: 'u1', sender_name: 'Ana', content: 'soc1.x', message_type: 'text', created_at: '2026-12-24T10:00:00Z', ...over } as MessageDTO,
+    body,
+  });
+  const find = (...page: ReturnType<typeof msg>[]) =>
+    mentionsInPage({ id: 'g', title: 'Turma' }, page, { id: 'me', username: 'rui' }, now).map((r) => r.messageId);
+
+  test('mine and everyone\'s, never somebody else\'s or my own', () => {
+    expect(find(msg(1, 'olá @rui'), msg(2, '@todos venham'), msg(3, '@maria olá'), msg(4, 'eu sou o @rui', { sender_id: 'me' }))).toEqual([1, 2]);
+  });
+
+  test('nothing outlives the message: deleted, disappearing and old ones stay out', () => {
+    expect(find(
+      msg(1, '@rui', { deleted_at: '2026-12-24T11:00:00Z' }),
+      msg(2, '@rui', { expires_at: '2026-12-25T10:00:00Z' }),
+      msg(3, '@rui', { created_at: '2026-06-01T10:00:00Z' }),
+      msg(4, '@rui', { message_type: 'image' }),
+    )).toEqual([]);
+  });
+
+  test('without the sender\'s name, the group stands for them', () => {
+    const e = fromLocal({ chatId: 'g', messageId: 9, senderName: '', chatTitle: 'Turma', snippet: '@rui', createdAt: '2026-12-24T10:00:00Z', read: false });
+    expect([e.name, e.where]).toEqual(['Turma', '']);
   });
 });
