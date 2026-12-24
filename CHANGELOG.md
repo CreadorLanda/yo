@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Links com `www.zwosocial.com` e convites anónimos (`/a/…`) passam a abrir a app diretamente, como os outros links do nosso domínio (#703). Só numa build nova: muda o código nativo (o plugin e o `EXPO_PUBLIC_LINK_HOST` no `eas.json`), não vai por OTA
 - Música dos stories de mais sítios: o som de um vídeo da galeria e, no iPhone, a biblioteca da app Música (canções compradas ou passadas do computador; as do Apple Music são protegidas e não aparecem). A biblioteca precisa de uma versão nova da app
 - O som de um story vai sem os dados privados do ficheiro original, como o sítio onde o vídeo foi filmado ou o e-mail de quem comprou a canção
 - Os vídeos dos stories, canais e winks deixam de levar o sítio onde foram filmados. O servidor tira-o também aos que chegam de versões antigas da app
