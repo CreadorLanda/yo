@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useRef } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   useAnimatedReaction,
@@ -12,7 +12,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { plural } from '@/components/play/bits';
+import { goTo, plural } from '@/components/play/bits';
 import type { ClothControls } from '@/components/play/cloth';
 import { ClothGround } from '@/components/play/cloth-ground';
 import { Drawing, useDrawingId } from '@/components/play/drawing';
@@ -71,9 +71,7 @@ export function GamesList({ folds, w, h, place, safeTop, safeBottom, busy, onPic
   const first = useRef<View>(null);
   const { open, progress } = cloth;
   useEffect(() => {
-    if (!open || !first.current) return;
-    if (Platform.OS === 'web') (first.current as unknown as HTMLElement).focus({ preventScroll: true });
-    else AccessibilityInfo.sendAccessibilityEvent(first.current, 'focus');
+    if (open) goTo(first.current);
   }, [open]);
 
   const words = useAnimatedStyle(() => ({ opacity: smooth(up ? (progress.value - 0.7) * 5 : (progress.value - 0.8) * 6) }));

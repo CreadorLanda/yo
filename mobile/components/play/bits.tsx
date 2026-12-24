@@ -1,12 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DarkTable, useDarkTable, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { t } from '@/i18n';
+
+/** Hand the keyboard's or the screen reader's place over to something, without moving the page. */
+export function goTo(view: View | null | undefined) {
+  if (!view) return;
+  if (Platform.OS === 'web') (view as unknown as HTMLElement).focus({ preventScroll: true });
+  else AccessibilityInfo.sendAccessibilityEvent(view, 'focus');
+}
 
 /** `key_one` or `key_other`, with the count in it. */
 export const plural = (key: string, count: number, more?: Record<string, unknown>) =>

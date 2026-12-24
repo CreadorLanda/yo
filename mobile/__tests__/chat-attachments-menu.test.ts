@@ -29,7 +29,8 @@ test('the table games sit under the tiles, only where a table can be opened', as
   const sheet = src.slice(src.indexOf('function AttachSheet('), src.indexOf('function AttachSheet(') + 5000);
   expect(sheet).toContain('GAME_IDS.map((game)');
   // Never in notes to self, a blocked chat, or a group that refuses games.
-  expect(src).toContain("onGame={canCallByPolicy && !apiChatInfo?.is_self && !apiChatInfo?.peer_is_bot && isMessageTypeAllowed('game') ? sendGameCard : undefined}");
+  expect(src).toContain('onGame={door ? sendGameCard : undefined}');
+  for (const asked of ['self: !!apiChatInfo?.is_self', 'bot: !!apiChatInfo?.peer_is_bot', 'canCall: canCallByPolicy', "isMessageTypeAllowed('game')"]) expect(src).toContain(asked);
   const style = src.slice(src.indexOf('attachGame: {'), src.indexOf('attachGameDisc: {'));
   expect(style).toContain("width: '25%'");
   // An anonymous chat has no table: sitting at one would show who is who.

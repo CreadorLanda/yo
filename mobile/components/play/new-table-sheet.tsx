@@ -50,7 +50,7 @@ export function AccessPicker({ value, onChange }: { value: TableAccess; onChange
 }
 
 /** From a game to a game: open a table, or be matched with someone. */
-export function NewTableSheet({ game, chatId, onClose }: { game: PlayGame | null; chatId?: string; onClose: () => void }) {
+export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClose: () => void }) {
   const { colors } = useTheme();
   const c = useTable();
   const [access, setAccess] = useState<TableAccess>('friends');
@@ -65,7 +65,7 @@ export function NewTableSheet({ game, chatId, onClose }: { game: PlayGame | null
     guard(async () => {
       setBusy(true);
       try {
-        const table = await openTable({ game: shown.id, access, chat_id: chatId });
+        const table = await openTable({ game: shown.id, access });
         showTable(table);
         onClose();
         router.push(`/play/${table.id}`);
@@ -99,22 +99,20 @@ export function NewTableSheet({ game, chatId, onClose }: { game: PlayGame | null
         <AccessPicker value={access} onChange={setAccess} />
         <View style={styles.actions}>
           <PrimaryButton label={t('play.open_table')} loading={busy} onPress={() => void open()} />
-          {chatId ? null : (
-            <Pressable
-              onPress={() => void match()}
-              style={({ pressed }) => [styles.match, { borderColor: colors.border }, pressed && { backgroundColor: colors.surfaceMuted }]}
-              accessibilityRole="button"
-            >
-              <Ionicons name="shuffle" size={22} color={colors.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={[Typography.bodyStrong, { color: colors.text }]}>{t('play.quick')}</Text>
-                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-                  {shown.waiting > 0 ? plural('play.quick_waiting', shown.waiting) : t('play.quick_hint')}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-            </Pressable>
-          )}
+          <Pressable
+            onPress={() => void match()}
+            style={({ pressed }) => [styles.match, { borderColor: colors.border }, pressed && { backgroundColor: colors.surfaceMuted }]}
+            accessibilityRole="button"
+          >
+            <Ionicons name="shuffle" size={22} color={colors.primary} />
+            <View style={{ flex: 1 }}>
+              <Text style={[Typography.bodyStrong, { color: colors.text }]}>{t('play.quick')}</Text>
+              <Text style={[Typography.caption, { color: colors.textSecondary }]}>
+                {shown.waiting > 0 ? plural('play.quick_waiting', shown.waiting) : t('play.quick_hint')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </Pressable>
         </View>
       </PlaySheet>
       {sheet}

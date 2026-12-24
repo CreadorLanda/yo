@@ -19,6 +19,7 @@ import {
   boxes,
   calm,
   closesOnRelease,
+  letGo,
   opened,
   opensOnRelease,
   pulled,
@@ -84,6 +85,9 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
   const fade = useSharedValue(1);
   /** What to add to a finger's movement, as it may catch the cloth on its way, and the height it began at. */
   const from = useSharedValue({ dx: 0, dy: 0, ay: 0 });
+
+  /** When the finger last moved. */
+  const movedAt = useSharedValue(0);
 
   const hem = useDerivedValue(() => calm(w, { ax: ax.value, ay: ay.value, m: m.value }));
   const progress = useDerivedValue(() => Math.min(1, Math.max(0, (ay.value - rest.ay) / Math.max(1, h - rest.ay))));
@@ -220,17 +224,19 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
     .activeOffsetY(8 * sign)
     .failOffsetX([-24, 24])
     .onStart((e) => {
+      movedAt.value = Date.now();
       from.value = { dx: ax.value - rest.ax - e.translationX, dy: ay.value - rest.ay - sign * e.translationY, ay: rest.ay };
       runOnJS(grab)();
     })
     .onUpdate((e) => {
+      movedAt.value = Date.now();
       const next = pulled(rest, w, from.value.dx + e.translationX, from.value.dy + sign * e.translationY);
       ax.value = next.ax;
       ay.value = next.ay;
       m.value = withSpring(next.m, spring(...SPRINGS.pull));
     })
     .onEnd((e, done) => {
-      const vy = done ? sign * e.velocityY : 0;
+      const vy = done ? letGo(sign * e.velocityY, Date.now() - movedAt.value) : 0;
       const opens = done && opensOnRelease({ dy: ay.value - rest.ay, vy, h });
       if (opens) goOpen(vy);
       else goRest(vy);
@@ -242,6 +248,7 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
     .activeOffsetY(-8 * sign)
     .failOffsetX([-24, 24])
     .onStart((e) => {
+      movedAt.value = Date.now();
       const now = { ax: ax.value, ay: ay.value, m: m.value };
       // Fully down, its hem is out of sight: it can be put under the finger,
       // hanging the other way, without anything on screen changing.
@@ -251,6 +258,7 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
       runOnJS(grab)();
     })
     .onUpdate((e) => {
+      movedAt.value = Date.now();
       const start = { ax: 0, ay: from.value.ay, m: 0 };
       const next = pulled(start, w, from.value.dx + e.translationX, from.value.dy + sign * e.translationY, true);
       ax.value = next.ax;
@@ -258,7 +266,7 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
       m.value = withSpring(next.m, spring(...SPRINGS.pull));
     })
     .onEnd((e, done) => {
-      const vy = done ? sign * e.velocityY : 0;
+      const vy = done ? letGo(sign * e.velocityY, Date.now() - movedAt.value) : 0;
       const closes = done && closesOnRelease({ dy: ay.value - h, vy, h });
       if (closes) goRest(vy);
       else goOpen(vy);

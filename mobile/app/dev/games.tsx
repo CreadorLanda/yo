@@ -1,20 +1,20 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PulledCloth, useCloth } from '@/components/play/cloth';
 import { ClothGround } from '@/components/play/cloth-ground';
 import { GameArt, GameMark } from '@/components/play/game-art';
 import { GameName } from '@/components/play/game-name';
+import { GamesCorner, RECEDES, type GamesCornerHandle } from '@/components/play/games-corner';
 import { GamesList } from '@/components/play/games-list';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { GameId, PlayCard, PlayPerson } from '@/data/api/play';
-import { smooth } from '@/data/cloth-shape';
+import type { CornerForm } from '@/data/games-door';
 import { foldsFor } from '@/data/play-list';
 import { tableColors, type ClothId } from '@/data/play-theme';
 import { DEFAULT_LAYOUT } from '@/data/theme-model';
@@ -26,10 +26,12 @@ import { setLocale, t } from '@/i18n';
  * no server, and nobody's own theme touched.
  *
  *   /dev/games?scene=list&theme=<pack>&scheme=dark&black=1&w=320&h=640&lang=pt
+ *   /dev/games?scene=corner&form=small
  */
 
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'call', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
+const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
 const GAMES: readonly ClothId[] = ['maka', 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
@@ -64,7 +66,13 @@ export default function GamesGallery() {
   return (
     <TablePreview value={colors}>
       <View style={[styles.stage, { width: w, height: h, backgroundColor: colors.ground }]}>
-        {scene === 'names' ? <Names /> : <Hung key={scene} scene={scene} w={w} h={h} top={top} bottom={bottom} />}
+        {scene === 'names' ? (
+          <Names />
+        ) : scene === 'call' ? (
+          <OverCall scene={scene} w={w} h={h} top={top} bottom={bottom} />
+        ) : (
+          <OverChat key={scene} scene={scene} w={w} h={h} top={top} bottom={bottom} form={FORMS.find((f) => f === q.form) ?? 'full'} />
+        )}
         {q.scene ? null : (
           <ScrollView horizontal style={[styles.scenes, { bottom: bottom + 64 }]} contentContainerStyle={styles.sceneRow}>
             {SCENES.map((s) => (
@@ -79,59 +87,74 @@ export default function GamesGallery() {
   );
 }
 
-/** The list over a chat, or over a call. */
-function Hung({ scene, w, h, top, bottom }: { scene: Scene; w: number; h: number; top: number; bottom: number }) {
-  const c = useTable();
-  const up = scene === 'call';
-  const from = up ? 0 : top + HEADER;
-  const area = h - from;
-  const cloth = useCloth({
-    w,
-    h: area,
-    rest: up ? { ax: w / 2, ay: -46, m: 1.1 } : { ax: w - 63, ay: 66, m: 1.1 },
-    up,
-    onOpen: () => {},
-    onClose: () => {},
-  });
-  const { show } = cloth;
-  useEffect(() => {
-    if (scene !== 'corner') show();
-    // Once: afterwards it is pulled and put away by hand.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const folds = foldsFor({
+type HungProps = { scene: Scene; w: number; h: number; top: number; bottom: number };
+
+const foldsOf = (scene: Scene) =>
+  foldsFor({
     people: scene === 'lacking' ? 1 : 6,
     me: 'me',
     truths: true,
     tables: scene === 'waiting' ? [table('maka', [NELO, TETA]), table('chess', [DOMINGAS]), table('checkers', [TETA, NELO], 'playing')] : [],
   });
-  const label = useAnimatedStyle(() => ({
-    opacity: up ? 0 : 1 - smooth(cloth.progress.value * 5),
-    transform: [{ translateX: cloth.hem.value.ax - 60 }, { translateY: cloth.hem.value.ay - 57 }],
-  }));
+
+/** The corner of a group, and the list over the chat. */
+function OverChat({ scene, w, h, top, bottom, form }: HungProps & { form: CornerForm }) {
+  const c = useTable();
+  const corner = useRef<GamesCornerHandle>(null);
+  const over = useSharedValue(0);
+  const back = useAnimatedStyle(() => ({ transform: [{ scale: 1 - over.value * RECEDES.size }] }));
+  const from = top + HEADER;
+  useEffect(() => {
+    if (scene !== 'corner') corner.current?.open();
+  }, [scene]);
   return (
     <>
-      <View style={[styles.header, { height: from || HEADER, borderColor: c.line }]}>
-        <Text style={[Typography.h3, { color: c.text }]}>{up ? '04:12' : 'Malta do Kilamba'}</Text>
+      <Animated.View style={[styles.thread, back]}>
+        {['Alguém para uma maka?', 'Já abro a mesa', 'Hoje ganho eu'].map((words, i) => (
+          <View key={words} style={[styles.bubble, i === 1 ? styles.mine : null, { backgroundColor: i === 1 ? c.main : c.quiet }]}>
+            <Text style={[Typography.body, { color: i === 1 ? c.mainInk : c.text }]}>{words}</Text>
+          </View>
+        ))}
+      </Animated.View>
+      <View style={[styles.header, { height: from, borderColor: c.line, backgroundColor: c.ground }]}>
+        <Text style={[Typography.h3, { color: c.text }]}>Malta do Kilamba</Text>
       </View>
-      {up ? (
-        <Pressable accessibilityRole="button" onPress={cloth.show} style={[styles.button, { backgroundColor: c.main, bottom: bottom + 14 }]}>
-          <Text style={[Typography.micro, { color: c.mainInk }]}>{t('play.games')}</Text>
-        </Pressable>
-      ) : null}
-      <View style={[styles.area, { top: from, width: w, height: area }]} pointerEvents="box-none">
-        <PulledCloth cloth={cloth} w={w} h={area} up={up}>
-          <GamesList folds={folds} w={w} h={area} place={up ? 'call' : 'chat'} safeTop={up ? top : 0} safeBottom={bottom} busy={null} onPick={cloth.hide} cloth={cloth} />
-        </PulledCloth>
-        <Animated.View pointerEvents="none" style={[styles.label, label]}>
-          <Text style={[Typography.label, { color: c.mainInk }]}>{t('play.games')}</Text>
-        </Animated.View>
-        {up || cloth.open ? null : (
-          <GestureDetector gesture={cloth.corner}>
-            <Pressable accessibilityRole="button" accessibilityLabel={t('play.open_games')} onPress={() => cloth.press(true)} style={styles.corner} />
-          </GestureDetector>
-        )}
+      <View style={[styles.area, { top: from, width: w, height: h - from }]} pointerEvents="box-none">
+        <GamesCorner
+          ref={corner}
+          door="corner"
+          form={form}
+          w={w}
+          h={h - from}
+          folds={foldsOf(scene)}
+          safeBottom={bottom}
+          busy={null}
+          onPick={() => corner.current?.leave()}
+          over={over}
+        />
       </View>
+    </>
+  );
+}
+
+/** The list over a call, up from its button. */
+function OverCall({ scene, w, h, top, bottom }: HungProps) {
+  const c = useTable();
+  const cloth = useCloth({ w, h, rest: { ax: w / 2, ay: -46, m: 1.1 }, up: true, onOpen: () => {}, onClose: () => {} });
+  const { show } = cloth;
+  useEffect(() => {
+    show();
+    // Once: afterwards it is pulled and put away by hand.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <>
+      <Pressable accessibilityRole="button" onPress={cloth.show} style={[styles.button, { backgroundColor: c.main, bottom: bottom + 14 }]}>
+        <Text style={[Typography.micro, { color: c.mainInk }]}>{t('play.games')}</Text>
+      </Pressable>
+      <PulledCloth cloth={cloth} w={w} h={h} up>
+        <GamesList folds={foldsOf(scene)} w={w} h={h} place="call" safeTop={top} safeBottom={bottom} busy={null} onPick={cloth.hide} cloth={cloth} />
+      </PulledCloth>
     </>
   );
 }
@@ -206,9 +229,10 @@ const styles = StyleSheet.create({
   sceneRow: { gap: Spacing.sm, paddingHorizontal: Spacing.lg },
   scene: { minHeight: 44, paddingHorizontal: Spacing.md, borderRadius: Radii.pill, justifyContent: 'center' },
   header: { paddingHorizontal: Spacing.lg, justifyContent: 'flex-end', paddingBottom: Spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  thread: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end', gap: Spacing.sm, padding: Spacing.md, paddingBottom: 96 },
+  bubble: { alignSelf: 'flex-start', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: Radii.lg },
+  mine: { alignSelf: 'flex-end' },
   area: { position: 'absolute', left: 0 },
-  label: { position: 'absolute', left: 0, top: 0, width: 120, alignItems: 'center' },
-  corner: { position: 'absolute', right: 0, top: 0, width: 126, height: 70 },
   button: { position: 'absolute', alignSelf: 'center', width: 62, height: 58, borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center' },
   names: { gap: Spacing.sm, padding: Spacing.sm },
   patch: { overflow: 'hidden' },

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { boxes, calm, closesOnRelease, hemPath, opened, opensOnRelease, pulled, rise, spring, SPRINGS, strip, type Hem } from '../data/cloth-shape';
+import { boxes, calm, closesOnRelease, hemPath, letGo, opened, opensOnRelease, pulled, rise, spring, SPRINGS, strip, type Hem } from '../data/cloth-shape';
 
 const REST: Hem = { ax: 327, ay: 66, m: 1.1 };
 
@@ -163,4 +163,11 @@ test('kept in the strip, the arms never jump', () => {
   const [from, to] = [opened(w, h), { ax: w - 63, ay: 66, m: 1.1 }];
   const at = (s: number) => calm(w, { ax: from.ax + (to.ax - from.ax) * s, ay: from.ay + (to.ay - from.ay) * s, m: from.m + (to.m - from.m) * s }).m;
   for (let i = 0; i < 900; i += 1) expect(Math.abs(at((i + 1) / 900) - at(i / 900)), `step ${i}`).toBeLessThan(0.02);
+});
+
+test('a finger that has stopped lets go without speed', () => {
+  expect(letGo(900, 16)).toBe(900);
+  expect(letGo(-900, 80)).toBe(-900);
+  // A browser still reports how fast it was before it stopped.
+  expect(letGo(-900, 81)).toBe(0);
 });

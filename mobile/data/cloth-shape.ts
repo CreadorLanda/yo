@@ -146,6 +146,15 @@ export function pulled(rest: Hem, w: number, dx: number, dy: number, closing = f
   return { ax, ay: Math.max(rest.ay - 12, rest.ay + dy), m: rest.m * (1 - flat) + 0.34 * flat };
 }
 
+/**
+ * The speed a finger lets go with, `since` milliseconds after it last moved.
+ * One that has stopped has none, but a browser still tells the speed it had.
+ */
+export function letGo(velocity: number, since: number): number {
+  'worklet';
+  return since > 80 ? 0 : velocity;
+}
+
 /** A flick, or a third of the way down without a flick back. */
 export function opensOnRelease({ dy, vy, h }: { dy: number; vy: number; h: number }): boolean {
   'worklet';

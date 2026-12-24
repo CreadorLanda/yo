@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -28,7 +28,6 @@ import { t } from '@/i18n';
  */
 export default function PlayHomeScreen() {
   const { colors } = useTheme();
-  const { chat } = useLocalSearchParams<{ chat?: string }>();
   const { home, homeFailed } = usePlay();
   const [picked, setPicked] = useState<GameId | null>(null);
   const [alerts, setAlerts] = useState(false);
@@ -129,38 +128,36 @@ export default function PlayHomeScreen() {
           </View>
         </View>
 
-        {chat ? null : (
-          <View style={styles.section}>
-            <Text style={[Typography.h3, { color: colors.text }]}>{t('play.quick')}</Text>
-            <Text style={[Typography.callout, { color: colors.textSecondary }]}>{t('play.quick_hint')}</Text>
-            <View style={styles.marks}>
-              {GAME_IDS.map((id) => (
-                <Pressable
-                  key={id}
-                  onPress={() => void match(id)}
-                  style={({ pressed }) => [styles.mark, pressed && { opacity: 0.7 }]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${t('play.quick')}: ${t(gameNameKey(id))}`}
-                >
-                  <View style={styles.markDisc}>
-                    <View style={styles.markGlass}>
-                      <GameGlass game={id} />
-                    </View>
-                    <GameMark game={id} size={38} />
-                    {games[id].waiting > 0 ? (
-                      <View style={[styles.waiting, { backgroundColor: colors.success, borderColor: colors.background }]}>
-                        <Text style={[Typography.micro, { color: colors.onPrimary }]}>{games[id].waiting}</Text>
-                      </View>
-                    ) : null}
+        <View style={styles.section}>
+          <Text style={[Typography.h3, { color: colors.text }]}>{t('play.quick')}</Text>
+          <Text style={[Typography.callout, { color: colors.textSecondary }]}>{t('play.quick_hint')}</Text>
+          <View style={styles.marks}>
+            {GAME_IDS.map((id) => (
+              <Pressable
+                key={id}
+                onPress={() => void match(id)}
+                style={({ pressed }) => [styles.mark, pressed && { opacity: 0.7 }]}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('play.quick')}: ${t(gameNameKey(id))}`}
+              >
+                <View style={styles.markDisc}>
+                  <View style={styles.markGlass}>
+                    <GameGlass game={id} />
                   </View>
-                  <Text style={[Typography.micro, { color: colors.text }]} numberOfLines={1}>
-                    {t(gameNameKey(id))}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
+                  <GameMark game={id} size={38} />
+                  {games[id].waiting > 0 ? (
+                    <View style={[styles.waiting, { backgroundColor: colors.success, borderColor: colors.background }]}>
+                      <Text style={[Typography.micro, { color: colors.onPrimary }]}>{games[id].waiting}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Text style={[Typography.micro, { color: colors.text }]} numberOfLines={1}>
+                  {t(gameNameKey(id))}
+                </Text>
+              </Pressable>
+            ))}
           </View>
-        )}
+        </View>
 
         <View style={styles.section}>
           <Text style={[Typography.h3, { color: colors.text }]}>{t('play.tables')}</Text>
@@ -187,7 +184,7 @@ export default function PlayHomeScreen() {
         </View>
       </ScrollView>
 
-      <NewTableSheet game={picked ? games[picked] : null} chatId={chat} onClose={() => setPicked(null)} />
+      <NewTableSheet game={picked ? games[picked] : null} onClose={() => setPicked(null)} />
       <AlertsSheet visible={alerts} settings={home?.settings} onClose={() => setAlerts(false)} />
       {sheet}
     </SafeAreaView>
