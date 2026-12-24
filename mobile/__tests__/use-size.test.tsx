@@ -7,11 +7,15 @@ import { act, create } from 'react-test-renderer';
 mock.module('react-native', () => ({ View: 'View' }));
 const { useSize } = await import('../hooks/use-size');
 
+/** What was drawn in the room, each time it was. */
 let drawn: string[] = [];
+function Drawn({ w, h }: { w: number; h: number }) {
+  drawn.push(`${w}x${h}`);
+  return w > 0 ? React.createElement('Table', { w, h }) : null;
+}
 function Room({ guess }: { guess?: { w: number; h: number } }) {
   const { size, ref, onLayout } = useSize(guess);
-  drawn.push(`${size.w}x${size.h}`);
-  return React.createElement('View', { ref, onLayout }, size.w > 0 ? React.createElement('Table', size) : null);
+  return React.createElement('View', { ref, onLayout }, <Drawn w={size.w} h={size.h} />);
 }
 /** What a phone answers, at once; a browser answers later, and through onLayout. */
 const phone = { createNodeMock: () => ({ measureLayout(this: object, to: object, done: (...n: number[]) => void) { expect(to).toBe(this); done(0, 0, 320, 480); } }) };
@@ -49,11 +53,26 @@ test('worked out beforehand and right, it is drawn once', () => {
   expect(drawn).toEqual(['320.3x479.8']);
 });
 
-test('worked out wrong, it is put right, and is right from the start the next time', () => {
+test('worked out wrong, it is put right', () => {
   act(() => { made = create(<Room guess={{ w: 320, h: 500 }} />, phone); });
   expect(drawn).toEqual(['320x500', '320x480']);
+});
+
+test('what it was wrong by is not carried to another guess', () => {
+  act(() => { made = create(<Room guess={{ w: 320, h: 660 }} />, phone); });
   drawn = [];
-  // Less room than before, and the same that was not counted on.
-  act(() => made!.update(<Room guess={{ w: 320, h: 400 }} />));
-  expect(drawn[0]).toBe('320x380');
+  // The result card was not counted on. Now it is, and it is one card, not two.
+  act(() => made!.update(<Room guess={{ w: 320, h: 480 }} />));
+  expect(drawn).toEqual(['320x480']);
+});
+
+test('when nobody works it out any more, it is what it was until it is told', () => {
+  act(() => { made = create(<Room guess={{ w: 320, h: 480 }} />); });
+  drawn = [];
+  act(() => made!.update(<Room />));
+  expect(drawn).toEqual(['320x480']);
+  laid(320, 600);
+  // Back to what was worked out before, and not to what was there in between.
+  act(() => made!.update(<Room guess={{ w: 320, h: 480 }} />));
+  expect(drawn.at(-1)).toBe('320x480');
 });

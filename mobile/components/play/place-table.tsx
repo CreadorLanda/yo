@@ -130,7 +130,8 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
           skew={place.skew}
           reactions={place.reactions}
           width={size.w}
-          space={size.h - BAR - foot}
+          // While it is played there is nothing under it, and what was there is still being measured.
+          space={size.h - BAR - (playing && !over ? 0 : foot)}
           wide={wide}
           leastFaces={leastFaces}
           onFace={onMyFace ? (p) => p.user_id === me && onMyFace() : undefined}
