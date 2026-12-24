@@ -3,7 +3,7 @@ import { PixelRatio, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { LinearTransition, withTiming } from 'react-native-reanimated';
 
 import { isDark, squareName } from '@/components/play/chess-board';
-import { Disc } from '@/components/play/pieces';
+import { Cap } from '@/components/play/pieces';
 import { useTable } from '@/components/play/table-theme';
 import { PlayColors, Radii } from '@/constants/theme';
 import type { CheckersMove, CheckersView, PlayMove } from '@/data/api/play';
@@ -78,7 +78,7 @@ export function CheckersBoard({
             accessibilityLabel={`${squareName(sq)}, ${
               piece === '.'
                 ? t('play.square_empty')
-                : t(piece.toLowerCase() === 'w' ? 'play.piece_ivory' : 'play.piece_red')
+                : t(piece.toLowerCase() === 'w' ? 'play.piece_metal' : 'play.piece_cork')
             }`}
             aria-selected={path[0] === sq}
           >
@@ -111,7 +111,7 @@ export function CheckersBoard({
                 ]}
               />
             ) : null}
-            <Disc tone={piece.toLowerCase() === 'w' ? 'ivory' : 'red'} size={cell * 0.88} king={piece === piece.toUpperCase()} />
+            <Cap side={piece.toLowerCase() === 'w' ? 0 : 1} size={cell * 0.92} king={piece === piece.toUpperCase()} />
           </Animated.View>
         );
       })}

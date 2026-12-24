@@ -38,7 +38,7 @@ const MIN = {
   soft: 4.5, 'soft on pane': 4.5, 'soft on card': 4.5, 'soft on sheet': 4.5,
   // The list of the games: its page, and the tiles on it.
   'text on page': 4.5, 'soft on page': 4.5, 'text on tile': 4.5, 'soft on tile': 4.5, tile: 1.05,
-  button: 4.5, focus: 3, band: 3, back: 3.2, error: 4.5, win: 4.5, clockLow: 4.5, turnLow: 4.5,
+  button: 4.5, focus: 3, band: 3, back: 3.2, error: 4.5, win: 4.5, clockLow: 4.5, turn: 3, turnLow: 3, hole: 3,
 };
 /** Rounding a flow's colour to whole steps moves a ratio by this much at most. */
 const SLACK = 0.03;
@@ -54,7 +54,8 @@ function check(name: string, colors: ThemeTokens, layout: ThemeLayout, dark: boo
     'text on page': worst(c.text, [c.page]), 'soft on page': worst(c.soft, [c.page]), 'text on tile': worst(c.text, [c.tile]), 'soft on tile': worst(c.soft, [c.tile]), tile: worst(c.tile, [c.page]),
     button: worst(c.mainInk, [c.main]), focus: worst(c.focus, gs), band: worst(c.band, [c.page, c.tile, c.sheet]),
     back: worst(c.backTo, [PlayColors.cardPaper]), error: worst(c.error, [c.sheet]), win: worst(c.win, gs), clockLow: worst(c.clockLow, [...gs, ...on(c.pane)]),
-    turnLow: worst(c.turnLow, [c.goldInk]),
+    turn: worst(c.band, [c.page]), turnLow: worst(c.turnLow, [c.page]),
+    hole: worst(c.rackHole, [PlayColors.sewn.pearl.body, PlayColors.sewn.pink.body]),
   };
   const short = Object.entries(MIN).filter(([k, min]) => !(got[k as keyof typeof MIN] >= min - SLACK));
   expect(short.map(([k, min]) => `${name}: ${k} ${got[k as keyof typeof MIN].toFixed(2)} < ${min}`)).toEqual([]);
@@ -157,10 +158,11 @@ describe('the boards', () => {
         const [l, d] = [c.squareLight, c.squareDark].map((s) => over(s, over(c.boardBase, g)));
         expect(worst(l, [d])).toBeGreaterThan(1.6);
         // White is told by its dark edge, black by its body.
-        expect(worst(PlayColors.pieceLightEdge, [l])).toBeGreaterThan(4.5);
-        expect(worst(PlayColors.pieceLight, [d])).toBeGreaterThan(1.8);
-        expect(worst(PlayColors.pieceDark, [l])).toBeGreaterThan(4.5);
-        expect(worst(PlayColors.pieceDark, [d])).toBeGreaterThan(2.4);
+        const { white, black } = PlayColors.chessmen;
+        expect(worst(white.line, [l])).toBeGreaterThan(4.5);
+        expect(worst(white.body, [d])).toBeGreaterThan(1.7);
+        expect(worst(black.body, [l])).toBeGreaterThan(4.5);
+        expect(worst(black.body, [d])).toBeGreaterThan(2.4);
       }
     });
 

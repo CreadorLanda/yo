@@ -48,7 +48,7 @@ export type TableColors = {
   /** Something wrong, as text on a sheet. */
   error: string;
   clockLow: string;
-  /** A turn about to run out, on the dark ribbon round a face. */
+  /** A turn about to run out, on the edge of the page round a face. */
   turnLow: string;
   /** Winning, in the colour of the trophy, as text or a mark on the ground. */
   win: string;
@@ -58,7 +58,7 @@ export type TableColors = {
   page: string;
   /** One game on it. Opaque, and always told from the page. */
   tile: string;
-  /** The line of diamonds, on a sheet or on the page. */
+  /** The line of diamonds, on a sheet or on the page, and the turn round a face. */
   band: string;
 
   /** Under the squares. */
@@ -71,7 +71,7 @@ export type TableColors = {
   hint: string;
   rack: string;
   rackRim: string;
-  /** An empty place in the rack where there is nothing behind it: the art. */
+  /** An empty place in the rack: the rack's own colour, darker than either button. */
   rackHole: string;
 
   /** The back of a card: its ornament, and the two ends of its ground. */
@@ -180,7 +180,7 @@ export function tableColors(colors: ThemeTokens, layout: ThemeLayout, dark: bool
     focus: tune(primary, grounds, 3),
     error: tune(danger, [sheet], 4.5),
     clockLow: tune(danger, [...grounds, ...onPane], 4.5),
-    turnLow: tune(danger, [PlayColors.goldInk], 4.5),
+    turnLow: tune(danger, [page], 3),
     win: tune(PlayColors.gold, grounds, 4.5),
     gold: PlayColors.gold,
     goldInk: PlayColors.goldInk,
@@ -196,7 +196,7 @@ export function tableColors(colors: ThemeTokens, layout: ThemeLayout, dark: bool
     hint: withAlpha(PlayColors.ink, 0.36),
     rack: liquid ? withAlpha(colors.info, dark ? 0.5 : 0.72) : colors.primary,
     rackRim: withAlpha(PlayColors.paper, 0.4),
-    rackHole: withAlpha(PlayColors.ink, 0.34),
+    rackHole: tune(mix(liquid ? plain(colors.info) : primary, PlayColors.violetInk, 0.55), [PlayColors.sewn.pearl.body, PlayColors.sewn.pink.body], 3),
 
     backInk: mix(primary, PlayColors.cardPaper, 0.55),
     backFrom: mix(tune(primary, [PlayColors.cardPaper], 9), PlayColors.goldInk, 0.45),

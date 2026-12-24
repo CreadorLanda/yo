@@ -196,6 +196,7 @@ export function TableMain({
                 turn={match.turn}
                 over={over}
                 width={Math.min(play.w, 640)}
+                height={play.h}
                 onMove={onMove}
               />
             ) : (

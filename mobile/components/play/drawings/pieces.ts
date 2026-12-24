@@ -82,21 +82,23 @@ export function chessPiece(kind: ChessKind, white: boolean, id: string): string 
   );
 }
 
-// A crown cap has twenty-one teeth; each is two faces, the ones to the light paler.
+// A crown cap has twenty-one teeth; each is two faces, the ones to the light
+// paler, in a few tones: a board of caps drawn face by face is too much to draw.
 const TEETH = 21;
+const TONES = 5;
 const LIGHT = -Math.PI / 4;
 const polar = (a: number, r: number) => `${(50 + Math.sin(a) * r).toFixed(2)} ${(50 - Math.cos(a) * r).toFixed(2)}`;
 function skirt({ lit, dim }: { lit: string; dim: string }) {
   const step = (Math.PI * 2) / TEETH;
-  let s = '';
+  const faces = Array<string>(TONES + 1).fill('');
   for (let i = 0; i < TEETH; i += 1) {
     const a = i * step;
     for (const [m, turned] of [[-0.5, -0.62], [0.5, 0.62]]) {
       const light = (1 + Math.cos(a + turned - LIGHT)) / 2;
-      s += `<path d="M${polar(a, 48.5)}L${polar(a + m * step, 42)}L${polar(a + m * step, 34)}L${polar(a, 34)}Z" fill="${mix(dim, lit, light)}"/>`;
+      faces[Math.round(light * TONES)] += `M${polar(a, 48.5)}L${polar(a + m * step, 42)}L${polar(a + m * step, 34)}L${polar(a, 34)}Z`;
     }
   }
-  return s;
+  return faces.map((d, i) => (d ? `<path d="${d}" fill="${mix(dim, lit, i / TONES)}"/>` : '')).join('');
 }
 const RIM = Array.from({ length: TEETH * 2 }, (_, i) => `${i ? 'L' : 'M'}${polar((i / (TEETH * 2)) * Math.PI * 2, i % 2 ? 42 : 48.5)}`).join('') + 'Z';
 const CROWN = 'M31 62 V41 L41 50 L50 34 L59 50 L69 41 V62 Z';

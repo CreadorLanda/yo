@@ -142,8 +142,8 @@ export const CallColors = {
  * panels, the boards, the back of a card) comes from the theme, through
  * `tableColors` in data/play-theme.ts.
  *
- * Each Maka colour also has a shape (see components/play/maka-card.tsx), so
- * nobody has to tell red from green to play.
+ * Each force of Maka also has a shape (see components/play/drawings/cards.ts),
+ * so nobody has to tell red from green to play.
  */
 export const PlayColors = {
   paper: '#FAFAFF',
@@ -153,20 +153,8 @@ export const PlayColors = {
   onScrim: '#FAFAFF',
   onScrimMuted: 'rgba(250,250,255,0.72)',
   clockLow: '#FF8A8A',
-  // The four card colours, dark enough for white numerals (yellow takes ink).
-  maka: { r: '#DE3F48', y: '#F2B01E', g: '#1F8F5F', b: '#3563E9' },
   lastMove: 'rgba(242,176,30,0.66)',
   check: 'rgba(222,63,72,0.75)',
-  pieceLight: '#FFFFFF',
-  pieceLightEdge: '#2B2A3A',
-  pieceDark: '#1F1D2C',
-  pieceDarkEdge: '#0B0914',
-  discRed: '#DE3F48',
-  discRedDeep: '#B32C35',
-  discIvory: '#FAFAFF',
-  discIvoryDeep: '#C3C8D6',
-  discYellow: '#F2B01E',
-  discYellowDeep: '#C98A0B',
   win: '#F2B01E',
   leave: '#E5484D',
   // The house gold and the ink on it. Gold is a ground or a mark, never the
@@ -204,8 +192,8 @@ export const PlayColors = {
     pearl: { body: '#FBF4EC', edge: '#A99BB5', ring: '#DCCFE0', light: '#FFFFFF', hole: '#5B4A6B', mint: '#CFEBDF', blush: '#FFD3E2' },
   },
   /** A pin and a ball, where they are drawn flat. */
-  pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73' },
-  ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026' },
+  pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73', line: '#1B1026' },
+  ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026', line: '#1B1026' },
   /** A sheet at a table under Liquid, where the theme's own is glass. */
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
   // A game's one flat colour, under white letters. Only for a message that an

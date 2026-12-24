@@ -3,7 +3,7 @@ import { MAKA } from '../data/play-model';
 
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
 const { PlayColors } = await import('../constants/theme');
-const { cardBack, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
+const { forceMark, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
 const { bottleCap, button4, chessPiece } = await import('../components/play/drawings/pieces');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
 const { band } = await import('../components/play/drawings/band');
@@ -12,14 +12,13 @@ const { GAME_FONT } = await import('../data/play-font-name');
 
 const FORCES = ['r', 'y', 'g', 'b'] as const;
 const PIECES = ['k', 'q', 'r', 'b', 'n', 'p'] as const;
-const back = { backFrom: '#352361', backTo: '#917eea', backInk: '#d3cdfd' };
 
 /** Every drawing there is, by name, with the ids inside it made from `id`. */
 const all = (id: string): [string, string][] => [
   ...FORCES.flatMap((f) => MAKA_VALUES.map((v): [string, string] => [`${f} ${v}`, makaCard(f, v, id)])),
   ['wild', makaCard(null, 'wild', id)],
   ['+4', makaCard(null, '+4', id)],
-  ['back', cardBack(back, id)],
+  ...FORCES.map((f): [string, string] => [`mark ${f}`, forceMark(f)]),
   ...['V', 'M', 'T', 'L'].flatMap((l) => [true, false].map((t): [string, string] => [`slip ${l} ${t}`, slip(l, t)])),
   ...PIECES.flatMap((p) => [true, false].map((w): [string, string] => [`${w ? 'white' : 'black'} ${p}`, chessPiece(p, w, id)])),
   ...[true, false].flatMap((w) => [true, false].map((k): [string, string] => [`cap ${w} ${k}`, bottleCap(w, k, id)])),
@@ -42,7 +41,7 @@ function tagsClose(svg: string): boolean {
 
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 8 + 12 + 4 + 2 + 2 + 4);
+  expect(drawings.length).toBe(4 * 13 + 2 + 4 + 8 + 12 + 4 + 2 + 2 + 4);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.
@@ -55,6 +54,12 @@ test('every drawing is SVG that a phone can draw', () => {
     // What is cut by a shape finds that shape.
     for (const [, id] of svg.matchAll(/url\(#([^)]+)\)/g)) expect(ids(svg), name).toContain(id);
   }
+});
+
+test('a piece is light enough for a board full of them', () => {
+  // Each shape is a view of its own on a phone, and there can be thirty-two pieces.
+  for (const [name, svg] of all('x').filter(([n]) => /^(white|black|cap|button)/.test(n)))
+    expect((svg.match(/<(path|circle|rect|ellipse)/g) ?? []).length, name).toBeLessThanOrEqual(30);
 });
 
 test('two drawings on one page share no ids', () => {

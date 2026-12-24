@@ -6,7 +6,7 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Radii, Shadows } from '@/constants/theme';
 import { tableColors, type TableColors } from '@/data/play-theme';
-import { isLiquidLayout, withAlpha, type ThemeLayout, type ThemeTokens } from '@/data/theme-model';
+import { isLiquidLayout, type ThemeLayout, type ThemeTokens } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
 
 const Dark = createContext(false);

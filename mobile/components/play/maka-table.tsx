@@ -4,7 +4,7 @@ import Animated, { Easing, FadeIn, FadeInDown, LinearTransition, withTiming } fr
 import Svg, { G, Path } from 'react-native-svg';
 
 import { TableButton } from '@/components/play/bits';
-import { cardHeight, ColorChip, MAKA_COLORS, MakaCardView } from '@/components/play/maka-card';
+import { cardHeight, ForceMark, MAKA_FORCES, MakaCardView } from '@/components/play/maka-card';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
@@ -25,6 +25,7 @@ export function MakaTable({
   turn,
   over,
   width,
+  height,
   onMove,
 }: {
   view: MakaView;
@@ -33,6 +34,7 @@ export function MakaTable({
   turn?: string;
   over: boolean;
   width: number;
+  height: number;
   /** Resolves false when the server refused it. */
   onMove: (move: PlayMove) => Promise<boolean>;
 }) {
@@ -45,6 +47,8 @@ export function MakaTable({
   const mine = turn === me && !over;
   const hand = useMemo(() => sortHand(view.hand.filter((c) => c.id !== sent)), [view.hand, sent]);
   const playing = view.seats.some((s) => s.user_id === me);
+  // After the end, what is left in the hand gives way to the result.
+  const showHand = playing && (!over || height >= MIDDLE + handHeight(width));
   // Names stay after people go: "left the game" is about someone who has.
   const [names, setNames] = useState<Record<string, string>>({});
   const missing = people.filter((p) => names[p.user_id] !== firstName(p));
@@ -77,18 +81,18 @@ export function MakaTable({
       <View style={styles.middle} onLayout={(e) => setMiddle(e.nativeEvent.layout.height)}>
         {picked ? (
           <Animated.View entering={FadeIn.duration(140)} style={styles.picker}>
-            <Text style={styles.pickTitle}>{t('play.pick_color')}</Text>
+            <Text style={styles.pickTitle}>{t('play.pick_force')}</Text>
             <View style={styles.pickRow}>
-              {MAKA_COLORS.map((color) => (
+              {MAKA_FORCES.map((color) => (
                 <Pressable
                   key={color}
                   onPress={() => void play(picked, color)}
                   style={({ pressed }) => [styles.pick, pressed && { backgroundColor: c.quiet }]}
                   accessibilityRole="button"
-                  accessibilityLabel={t(`play.color_${color}`)}
+                  accessibilityLabel={t(`play.force_${color}`)}
                 >
-                  <ColorChip color={color} size={Math.min(64, width * 0.17)} />
-                  <Text style={styles.pickName}>{t(`play.color_${color}`)}</Text>
+                  <ForceMark force={color} size={Math.min(64, width * 0.17)} />
+                  <Text style={styles.pickName}>{t(`play.force_${color}`)}</Text>
                 </Pressable>
               ))}
             </View>
@@ -116,8 +120,8 @@ export function MakaTable({
               </Pressable>
               <Pile view={view} size={pile} mine={view.event.by === me} />
               <View style={styles.side}>
-                <ColorChip color={view.color} size={pile * 0.72} />
-                <Text style={styles.sideText}>{t(`play.color_${view.color}`)}</Text>
+                <ForceMark force={view.color} size={pile * 0.72} />
+                <Text style={styles.sideText}>{t(`play.force_${view.color}`)}</Text>
               </View>
             </View>
             <EventLine view={view} me={me} nameOf={nameOf} />
@@ -138,7 +142,7 @@ export function MakaTable({
       </View>
       )}
 
-      {playing ? <Hand hand={hand} playable={mine ? view.playable : null} width={width} drew={view.drew} onTap={tap} /> : null}
+      {showHand ? <Hand hand={hand} playable={mine ? view.playable : null} width={width} drew={view.drew} onTap={tap} /> : null}
     </View>
   );
 }
@@ -151,7 +155,7 @@ function Pile({ view, size, mine }: { view: MakaView; size: number; mine: boolea
   const ring = cardHeight(size) * 1.24;
   return (
     <View style={{ width: ring, height: ring, alignItems: 'center', justifyContent: 'center' }}>
-      <Direction size={ring} color={PlayColors.maka[view.color]} dir={view.dir} />
+      <Direction size={ring} color={PlayColors.force[view.color].face} dir={view.dir} />
       {stack.map((c, i) => (
         <Animated.View
           key={c.id}
@@ -264,6 +268,8 @@ const handCard = (width: number) => Math.max(60, Math.min(86, width * 0.19));
 /** How much of the bottom my cards take, for what floats above them. */
 export const handHeight = (width: number) => cardHeight(handCard(width)) + LIFT + Spacing.sm;
 const SIDE = 84;
+/** The least the pile, and what is said under it, take. */
+const MIDDLE = 132;
 
 function Hand({
   hand,
@@ -299,7 +305,7 @@ function Hand({
             <Pressable
               onPress={() => onTap(c)}
               accessibilityRole="button"
-              accessibilityLabel={t('play.card_a11y', { value, color: c.color ? t(`play.color_${c.color}`) : '' }).trim()}
+              accessibilityLabel={t('play.card_a11y', { value, color: c.color ? t(`play.force_${c.color}`) : '' }).trim()}
               disabled={!can}
             >
               <MakaCardView card={c} width={card} dim={playable !== null && !can} />

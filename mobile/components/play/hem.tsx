@@ -5,16 +5,19 @@ import Svg, { Path } from 'react-native-svg';
 import { useTable } from '@/components/play/table-theme';
 import { PlayColors } from '@/constants/theme';
 import { hemPath, strip, type Hem as HemShape } from '@/data/cloth-shape';
+import { mix } from '@/data/color-math';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /** How far inside its edge the line of diamonds runs. */
-const INSIDE = 9;
+const INSIDE = 6;
 /**
  * Two dashes laid over each other, one short and wide and one long and thin,
  * make a stepped diamond, as a loom does; and it follows any edge for nothing.
  */
-const DIAMOND = { every: 9, wide: { on: 2.2, width: 5.6 }, long: { on: 5.4, width: 2.2 } };
+const DIAMOND = { every: 8, wide: { on: 1.5, width: 3.9 }, long: { on: 3.8, width: 1.5 } };
+/** It finishes the edge; the word is what is read. */
+const FAINT = 0.6;
 const dash = (on: number) => ({ strokeDasharray: `${on} ${DIAMOND.every - on}`, strokeDashoffset: on / 2 });
 const SHADOW = 0.17;
 
@@ -35,6 +38,7 @@ type Props = {
  */
 export function Hem({ hem, progress, w, h, up = false }: Props) {
   const c = useTable();
+  const line = mix(c.main, c.mainInk, FAINT);
   const height = strip(w, { ax: 0, ay: 0, m: 0 }).height;
 
   const drawn = useDerivedValue(() => {
@@ -61,8 +65,8 @@ export function Hem({ hem, progress, w, h, up = false }: Props) {
         <Svg width={w} height={height}>
           <AnimatedPath animatedProps={shadow} fill={PlayColors.clothShade} x={-3} y={up ? -9 : 9} />
           <AnimatedPath animatedProps={area} fill={c.main} />
-          <AnimatedPath animatedProps={band} fill="none" stroke={c.mainInk} strokeWidth={DIAMOND.wide.width} {...dash(DIAMOND.wide.on)} />
-          <AnimatedPath animatedProps={band} fill="none" stroke={c.mainInk} strokeWidth={DIAMOND.long.width} {...dash(DIAMOND.long.on)} />
+          <AnimatedPath animatedProps={band} fill="none" stroke={line} strokeWidth={DIAMOND.wide.width} {...dash(DIAMOND.wide.on)} />
+          <AnimatedPath animatedProps={band} fill="none" stroke={line} strokeWidth={DIAMOND.long.width} {...dash(DIAMOND.long.on)} />
         </Svg>
       </Animated.View>
     </View>
