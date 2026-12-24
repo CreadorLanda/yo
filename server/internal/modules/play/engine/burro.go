@@ -76,28 +76,14 @@ type burroState struct {
 	Idle   map[string]int  `json:"idle"`
 	// Ply counts the turns taken. A move says which one it is for, so one that
 	// comes twice, or too late, is known for what it is.
-	Ply       int                  `json:"ply"`
-	Done      map[string]burroDone `json:"done,omitempty"`
-	TurnStart time.Time            `json:"turn_start"`
-	Event     burroEvent           `json:"event"`
-	Over      bool                 `json:"over"`
-	Burro     string               `json:"burro,omitempty"`
-	Winner    string               `json:"winner,omitempty"`
-	Reason    string               `json:"reason,omitempty"`
-}
-
-// takenBy is a finished trick, kept until the next one so it can be shown.
-type takenBy struct {
-	Cards  []played `json:"cards"`
-	Winner string   `json:"winner"`
-	// Seq is the event that finished it.
-	Seq int `json:"seq"`
-}
-
-// burroDone is the last move someone made.
-type burroDone struct {
-	Ply  int    `json:"ply"`
-	What string `json:"what"`
+	Ply       int                 `json:"ply"`
+	Done      map[string]cardDone `json:"done,omitempty"`
+	TurnStart time.Time           `json:"turn_start"`
+	Event     burroEvent          `json:"event"`
+	Over      bool                `json:"over"`
+	Burro     string              `json:"burro,omitempty"`
+	Winner    string              `json:"winner,omitempty"`
+	Reason    string              `json:"reason,omitempty"`
 }
 
 // burroEvent is what just happened, for everyone: it never says what was drawn.
@@ -115,15 +101,6 @@ type burroEvent struct {
 	// Auto: their time ran out and the table did it for them.
 	Auto bool `json:"auto,omitempty"`
 }
-
-type burroMove struct {
-	Type string `json:"type"`
-	Card int    `json:"card"`
-	To   string `json:"to"`
-	Ply  *int   `json:"ply"`
-}
-
-func (m burroMove) what() string { return fmt.Sprintf("%s %d %s", m.Type, m.Card, m.To) }
 
 type burroSeat struct {
 	UserID string `json:"user_id"`
@@ -207,12 +184,12 @@ func (r burroRules) Repeated(raw json.RawMessage, player string, move json.RawMe
 	if err != nil {
 		return false
 	}
-	mv, err := decode[burroMove](move)
+	mv, err := decode[cardMove](move)
 	if err != nil || mv.Ply == nil {
 		return false
 	}
 	done, ok := s.Done[player]
-	return ok && done == burroDone{Ply: *mv.Ply, What: mv.what()}
+	return ok && done == cardDone{Ply: *mv.Ply, What: mv.what()}
 }
 
 func (r burroRules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
@@ -220,7 +197,7 @@ func (r burroRules) Move(raw json.RawMessage, player string, move json.RawMessag
 	if err != nil {
 		return nil, fmt.Errorf("read game: %w", err)
 	}
-	mv, err := decode[burroMove](move)
+	mv, err := decode[cardMove](move)
 	if err != nil {
 		return nil, ErrIllegalMove
 	}
@@ -262,9 +239,9 @@ func (r burroRules) Move(raw json.RawMessage, player string, move json.RawMessag
 	}
 	s.Idle[player] = 0
 	if s.Done == nil {
-		s.Done = map[string]burroDone{}
+		s.Done = map[string]cardDone{}
 	}
-	s.Done[player] = burroDone{Ply: *mv.Ply, What: mv.what()}
+	s.Done[player] = cardDone{Ply: *mv.Ply, What: mv.what()}
 	return json.Marshal(s)
 }
 

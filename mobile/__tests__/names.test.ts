@@ -30,6 +30,7 @@ const MAY_KNOW = [
   'server/migrations/0100_play.',
   // The list of games in the database is written whole each time one joins it.
   'server/migrations/0105_play_burro.',
+  'server/migrations/0108_play_sueca.',
 ];
 
 test("no game carries someone else's name", async () => {

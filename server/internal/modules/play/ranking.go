@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/google/uuid"
 
@@ -149,7 +150,11 @@ func (tt *TableTx) rank(ctx context.Context, st engine.Status) error {
 	if err := rows.Err(); err != nil {
 		return fmt.Errorf("ratings: %w", err)
 	}
-	for id, by := range moved(points, st.Winner) {
+	winners := st.Winners
+	if len(winners) == 0 && st.Winner != "" {
+		winners = []string{st.Winner}
+	}
+	for id, by := range moved(points, winners...) {
 		if _, err := tt.tx.Exec(ctx, `
 			UPDATE play_ratings SET points = GREATEST($4, points + $3), played = played + 1,
 			       won = won + CASE WHEN $5 THEN 1 ELSE 0 END,
@@ -158,34 +163,40 @@ func (tt *TableTx) rank(ctx context.Context, st engine.Status) error {
 			       best_streak = CASE WHEN $5 THEN GREATEST(best_streak, streak + 1) ELSE best_streak END,
 			       updated_at = NOW()
 			WHERE user_id = $1 AND game = $2`,
-			id, tt.T.Game, by, leastPoints, id == st.Winner, st.Winner == ""); err != nil {
+			id, tt.T.Game, by, leastPoints, slices.Contains(winners, id), len(winners) == 0); err != nil {
 			return fmt.Errorf("save rating: %w", err)
 		}
 	}
 	return nil
 }
 
-// moved is how many points a game is worth to each player: Elo, with the winner
-// set against every other player. What one gains the others lose, and beating
-// the same weaker person again and again is worth less each time.
-func moved(points map[string]int, winner string) map[string]int {
+// moved is how many points a game is worth to each player: Elo, with whoever
+// won set against everyone who did not, and nobody against their own partner.
+// What one side gains the other loses, and beating the same weaker person again
+// and again is worth less each time.
+func moved(points map[string]int, winners ...string) map[string]int {
 	out := make(map[string]int, len(points))
 	if len(points) < 2 {
 		return out
 	}
 	expected := func(a, b int) float64 { return 1 / (1 + math.Pow(10, float64(b-a)/400)) }
-	share := stake / float64(len(points)-1)
-	if _, won := points[winner]; won {
+	won := slices.DeleteFunc(slices.Clone(winners), func(id string) bool { _, ok := points[id]; return !ok })
+	if len(won) > 0 {
+		// Nobody has more than the stake in one game, however many win or lose it.
+		share := stake / float64(max(len(won), len(points)-len(won), 1))
 		for id, n := range points {
-			if id != winner {
-				by := int(math.Round(share * expected(points[winner], n)))
-				by = int(math.Round(share)) - by
+			if slices.Contains(won, id) {
+				continue
+			}
+			for _, w := range won {
+				by := int(math.Round(share)) - int(math.Round(share*expected(points[w], n)))
 				out[id] -= by
-				out[winner] += by
+				out[w] += by
 			}
 		}
 		return out
 	}
+	share := stake / float64(len(points)-1)
 	for a, n := range points {
 		var by float64
 		for b, m := range points {

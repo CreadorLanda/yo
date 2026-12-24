@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -80,3 +81,28 @@ func take(hand []card, id int) (card, []card, bool) {
 	}
 	return hand[i], slices.Delete(slices.Clone(hand), i, i+1), true
 }
+
+// cardMove is a move at a card table. Ply names the turn it was made for.
+type cardMove struct {
+	Type string `json:"type"`
+	Card int    `json:"card"`
+	To   string `json:"to"`
+	Ply  *int   `json:"ply"`
+}
+
+// cardDone is the last move someone made.
+type cardDone struct {
+	Ply  int    `json:"ply"`
+	What string `json:"what"`
+}
+
+// takenBy is a finished trick, kept until the next one so it can be shown.
+type takenBy struct {
+	Cards  []played `json:"cards"`
+	Winner string   `json:"winner"`
+	// Seq is the event that finished it.
+	Seq int `json:"seq"`
+}
+
+// what is the move in one word, to know it when it comes twice.
+func (m cardMove) what() string { return fmt.Sprintf("%s %d %s", m.Type, m.Card, m.To) }

@@ -206,7 +206,7 @@ func can(t Table, people []Person, st standing, user uuid.UUID) string {
 		return CanClosed
 	case len(people) >= MaxPeople:
 		return CanFull
-	case st.known(t), t.Access == AccessOpen:
+	case st.known(t), t.Access == AccessOpen, keepsSeat(t, user):
 		return CanJoin
 	case st.Request == "pending":
 		return CanPending
@@ -216,6 +216,21 @@ func can(t Table, people []Person, st standing, user uuid.UUID) string {
 		return CanAsk
 	}
 	return CanFriendsOnly
+}
+
+// keepsSeat: a match that has not ended is keeping their place for them, so the
+// door is open to them whoever the host is by now.
+func keepsSeat(t Table, user uuid.UUID) bool {
+	rules, err := engine.Get(t.Game)
+	if err != nil || len(t.State) == 0 || t.Status == StatusFinished {
+		return false
+	}
+	lasting, ok := rules.(engine.Lasting)
+	if !ok {
+		return false
+	}
+	seated, err := lasting.Seated(t.State)
+	return err == nil && slices.Contains(seated, user.String())
 }
 
 func (s *Service) SetFavorite(ctx context.Context, user uuid.UUID, game string, on bool) error {
@@ -336,7 +351,7 @@ func (s *Service) Join(ctx context.Context, id, user uuid.UUID) (JoinResult, err
 	if err != nil {
 		return JoinResult{}, err
 	}
-	stranger := !st.known(t)
+	stranger := !st.known(t) && !keepsSeat(t, user)
 	switch can(t, people, st, user) {
 	case CanIn:
 		// Back after a while away: they count as here from now on, not from the next heartbeat.
@@ -387,7 +402,7 @@ func (s *Service) Join(ctx context.Context, id, user uuid.UUID) (JoinResult, err
 		// Someone nobody at the table knows sits down muted, until the host
 		// lets them be heard and seen.
 		tt.sit(user, !stranger)
-		return nil
+		return s.arrived(ctx, tt, user)
 	})
 	if err != nil {
 		return JoinResult{}, err
@@ -586,6 +601,27 @@ func (s *Service) Patch(ctx context.Context, id, host uuid.UUID, p TablePatch) e
 			if tt.T.Options == nil {
 				return engine.ErrOptions
 			}
+			if tt.T.Status == StatusLobby {
+				// A match that waited for people was played by the old ones.
+				tt.T.State = nil
+			}
+		}
+		if p.Seats != nil {
+			// A match that waits has its people in their places.
+			if tt.T.Status == StatusPlaying || tt.waiting() {
+				return ErrPlaying
+			}
+			order := make([]string, 0, len(p.Seats))
+			for _, u := range p.Seats {
+				if tt.find(u) == nil || slices.Contains(order, u.String()) {
+					return ErrInvalid
+				}
+				order = append(order, u.String())
+			}
+			if len(order) != len(tt.People) {
+				return ErrInvalid
+			}
+			tt.arrange(order)
 		}
 		return nil
 	})
@@ -635,6 +671,10 @@ func (s *Service) Start(ctx context.Context, id, user uuid.UUID) error {
 			}
 		} else if !run || (!tt.T.Origin.placed() && tt.T.HostID != user) {
 			return ErrForbidden
+		}
+		if tt.waiting() {
+			// It goes on by itself once there are enough people.
+			return ErrNotEnough
 		}
 		players := make([]uuid.UUID, 0, len(tt.People))
 		for i := range tt.People {
@@ -712,7 +752,7 @@ func (s *Service) Move(ctx context.Context, id, user uuid.UUID, move json.RawMes
 		if once, ok := rules.(engine.Once); ok && len(tt.T.State) > 0 && once.Repeated(tt.T.State, user.String(), move) {
 			return nil, errAgain
 		}
-		if tt.T.Status != StatusPlaying {
+		if tt.T.Status != StatusPlaying && !tt.waiting() {
 			return nil, ErrNotPlaying
 		}
 		return rules.Move(tt.T.State, user.String(), move, s.now(), s.rnd())
@@ -767,24 +807,33 @@ func (s *Service) settle(ctx context.Context, tt *TableTx) error {
 	if err != nil {
 		return fmt.Errorf("read game: %w", err)
 	}
+	if st.Paused {
+		return s.wait(ctx, tt, rules)
+	}
 	if !st.Over {
-		tt.T.Deadline = &st.Deadline
+		tt.T.Status, tt.T.Deadline = StatusPlaying, &st.Deadline
 		return nil
 	}
 	tt.T.Status, tt.T.Deadline = StatusFinished, nil
 	if err := tt.rank(ctx, st); err != nil {
 		return err
 	}
+	won := func(p Person) bool {
+		return p.UserID.String() == st.Winner || slices.Contains(st.Winners, p.UserID.String())
+	}
 	for i := range tt.People {
-		if tt.People[i].UserID.String() == st.Winner {
+		if won(tt.People[i]) {
 			tt.People[i].Wins++
 		}
 	}
-	// With people waiting to play a game for two, whoever lost gives up the
-	// seat and goes to the back of the line.
+	if lasting, ok := rules.(engine.Lasting); ok {
+		return s.reseat(tt, lasting, won)
+	}
+	// With people waiting to play, one who lost gives up the seat and goes to
+	// the back of the line.
 	if _, hi := rules.Seats(); len(tt.People) > hi && st.Winner != "" {
 		for i := range tt.People[:hi] {
-			if tt.People[i].UserID.String() != st.Winner {
+			if !won(tt.People[i]) {
 				tt.People[i].Seat = tt.lastSeat() + 1
 				break
 			}
@@ -792,6 +841,96 @@ func (s *Service) settle(ctx context.Context, tt *TableTx) error {
 		slices.SortStableFunc(tt.People, func(a, b Person) int { return a.Seat - b.Seat })
 	}
 	return nil
+}
+
+// reseat is who sits where after a match that people may have left and come
+// back to: everyone where they played, so that partners stay across from each
+// other. Whoever waited takes the seats left empty, and then those of whoever
+// lost, drawn when there are more of them, who go to the back of the line.
+func (s *Service) reseat(tt *TableTx, rules engine.Lasting, won func(Person) bool) error {
+	order, err := rules.Seated(tt.T.State)
+	if err != nil {
+		return err
+	}
+	order = slices.Clone(order)
+	line := []string{}
+	for _, p := range tt.People {
+		if id := p.UserID.String(); !slices.Contains(order, id) {
+			line = append(line, id)
+		}
+	}
+	empty, lost := []int{}, []int{}
+	for i, id := range order {
+		p := tt.find(uuid.MustParse(id))
+		switch {
+		case p == nil:
+			empty = append(empty, i)
+		case !won(*p):
+			lost = append(lost, i)
+		}
+	}
+	s.rnd().Shuffle(len(lost), func(i, j int) { lost[i], lost[j] = lost[j], lost[i] })
+	out := []string{}
+	for _, seat := range slices.Concat(empty, lost) {
+		if len(line) == 0 {
+			break
+		}
+		out = append(out, order[seat])
+		order[seat], line = line[0], line[1:]
+	}
+	tt.arrange(slices.Concat(order, line, out))
+	return nil
+}
+
+// waiting: a match stands here until there are enough people again.
+func (tt *TableTx) waiting() bool { return tt.T.Status == StatusLobby && len(tt.T.State) > 0 }
+
+// wait goes on with a match that stopped for lack of people, if there are
+// enough now, and keeps it in the waiting room if not.
+func (s *Service) wait(ctx context.Context, tt *TableTx, rules engine.Rules) error {
+	lasting, ok := rules.(engine.Lasting)
+	if !ok {
+		return fmt.Errorf("%s stopped and cannot go on", rules.ID())
+	}
+	here := make([]string, 0, len(tt.People))
+	for _, p := range tt.People {
+		here = append(here, p.UserID.String())
+	}
+	state, err := lasting.Resume(tt.T.State, here, s.now(), s.rnd())
+	if errors.Is(err, engine.ErrPlayers) {
+		tt.T.Status, tt.T.Deadline = StatusLobby, nil
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("go on with the match: %w", err)
+	}
+	tt.T.State = state
+	order, err := lasting.Seated(state)
+	if err != nil {
+		return err
+	}
+	tt.arrange(order)
+	return s.settle(ctx, tt)
+}
+
+// arrived tells a match that outlives people leaving it who has just sat down:
+// one of its own, back for their cards, or the one it was waiting for.
+func (s *Service) arrived(ctx context.Context, tt *TableTx, user uuid.UUID) error {
+	if tt.T.Status != StatusPlaying && !tt.waiting() {
+		return nil
+	}
+	rules, err := engine.Get(tt.T.Game)
+	if err != nil {
+		return err
+	}
+	lasting, ok := rules.(engine.Lasting)
+	if !ok {
+		return nil
+	}
+	if tt.T.State, err = lasting.Back(tt.T.State, user.String(), s.now()); err != nil {
+		return fmt.Errorf("back in the game: %w", err)
+	}
+	return s.settle(ctx, tt)
 }
 
 func (s *Service) React(ctx context.Context, id, user uuid.UUID, what string) error {
@@ -825,6 +964,12 @@ func (s *Service) React(ctx context.Context, id, user uuid.UUID, what string) er
 func (s *Service) Match(ctx context.Context, user uuid.UUID, game string) (MatchResult, error) {
 	if err := s.offers(game); err != nil {
 		return MatchResult{}, err
+	}
+	// It puts two people together, and no more.
+	if rules, err := engine.Get(game); err != nil {
+		return MatchResult{}, err
+	} else if lo, _ := rules.Seats(); lo > 2 {
+		return MatchResult{}, ErrInvalid
 	}
 	if err := s.consented(ctx, user); err != nil {
 		return MatchResult{}, err
@@ -1053,8 +1198,8 @@ func matchOf(rules engine.Rules, state json.RawMessage, user uuid.UUID) (*Match,
 	if err != nil {
 		return nil, fmt.Errorf("read game: %w", err)
 	}
-	m := &Match{View: seen, Turn: st.Turn, Over: st.Over, Winner: st.Winner, Reason: st.Reason}
-	if !st.Over {
+	m := &Match{View: seen, Turn: st.Turn, Over: st.Over, Winner: st.Winner, Winners: st.Winners, Reason: st.Reason}
+	if !st.Over && !st.Paused {
 		m.Started, m.Deadline = &st.Started, &st.Deadline
 	}
 	return m, nil

@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict';
 
-import type { BurroView, FrenchCard, GameId, PlayMove, PlayTable } from '../data/api/play';
+import type { BurroView, FrenchCard, GameId, PlayMove, PlayTable, SuecaView } from '../data/api/play';
 
 const API = process.env.API_URL ?? 'http://localhost:8080';
 
@@ -282,6 +282,142 @@ async function burro() {
   return `${games} games, ${[...seen].join(', ')}`;
 }
 
+// ── Sueca ────────────────────────────────────────────────────────────────────
+
+const suecaOf = (p: Person) => p.live!.match!.view as SuecaView;
+
+/** Every phone shows the same table, and no card is anywhere it should not be. */
+function checkSueca(people: Person[]) {
+  const views = people.map(suecaOf);
+  const mine = { hand: 0, playable: 0, can_next: 0, can_back: 0 };
+  const held = new Set<number>();
+  views.forEach((v, i) => {
+    assert.deepEqual({ ...v, ...mine }, { ...views[0], ...mine }, 'two phones see two tables');
+    const seat = v.seats.find((s) => s.user_id === people[i].id);
+    assert.equal(v.hand.length, seat?.cards ?? 0);
+    for (const c of [...v.hand, ...(i ? [] : v.trick.map((t) => t.card))]) {
+      assert.ok(!held.has(c.id), `the card ${c.id} is in two places`);
+      held.add(c.id);
+    }
+    for (const s of v.seats) assert.deepEqual(Object.keys(s).sort(), ['away', 'cards', 'user_id'], 'a seat says more than it should');
+  });
+}
+
+/** Plays until `there`. Whoever is up plays any card the server allows; now and then someone tries what is not. */
+async function playSueca(people: Person[], id: string, seen: Set<string>, there: () => boolean) {
+  for (let step = 0; !there(); step++) {
+    assert.ok(step < 3000, 'a match with no end');
+    const here = people.filter((p) => p.live);
+    await until('everyone at the same turn', () => here.every((p) => p.live!.version === here[0].live!.version));
+    checkSueca(here);
+    if (there()) return;
+    const v0 = suecaOf(here[0]);
+    const { turn } = here[0].live!.match!;
+    const heard = here.map((p) => p.heard);
+    const news = () => until('everyone hears of it', () => here.every((p, i) => p.heard > heard[i]), 20_000);
+    if (v0.phase === 'count') {
+      const r = v0.result!;
+      assert.equal(r.points[0] + r.points[1], 120, 'a hand has 120 points');
+      assert.equal(r.tricks[0] + r.tricks[1], 10);
+      seen.add(r.pair < 0 ? 'a tie' : r.games === 4 ? 'all the tricks' : r.games >= 2 ? 'more than one game' : 'one game');
+      if (r.shown) seen.add('cards shown');
+      const who = pick(here.filter((p) => suecaOf(p).can_next));
+      const answers = await who.twice(id, { type: 'next', ply: v0.ply });
+      assert.ok(answers.every((a) => a.status < 300), JSON.stringify(answers));
+      await news();
+      continue;
+    }
+    const who = here.find((p) => p.id === turn);
+    if (!who) { await news(); continue; } // Not here: the table plays for them.
+    const v = suecaOf(who);
+    if (step % 13 === 0) {
+      const cheat = pick(here.filter((p) => p !== who && suecaOf(p).hand.length > 0));
+      if (cheat) {
+        assert.equal(suecaOf(cheat).playable.length, 0);
+        assert.ok((await cheat.move(id, { type: 'play', card: suecaOf(cheat).hand[0].id, ply: v.ply })).status >= 400, 'played out of turn');
+      }
+      const no = v.hand.find((c) => !v.playable.includes(c.id));
+      if (no) {
+        assert.ok((await who.move(id, { type: 'play', card: no.id, ply: v.ply })).status >= 400, 'did not follow suit');
+        seen.add('not following refused');
+      }
+    }
+    if (step % 17 === 5) {
+      who.drop();
+      await who.connect();
+      who.live = await who.table(id);
+      assert.deepEqual(suecaOf(who), v, 'back to a different table');
+      seen.add('back during a turn');
+    }
+    const move = { type: 'play', card: pick(v.playable), ply: v.ply };
+    const answers = step % 6 === 0 ? await who.twice(id, move) : [await who.move(id, move)];
+    assert.ok(answers.every((a) => a.status < 300), JSON.stringify(answers));
+    await news();
+  }
+}
+
+async function sueca() {
+  const people = crowd.slice(0, 4);
+  const [a, b, c, d] = people;
+  const waits = crowd[4];
+  const id = await sitDown(people, stranger, 'sueca');
+  assert.equal((await b.call('POST', '/api/play/match', { game: 'sueca' })).status, 400, 'two strangers are not four');
+  await a.table(id).then((t) => assert.equal(t.people.length, 4));
+  await a.must('PATCH', `/api/play/tables/${id}`, { options: { short: true, points: true } });
+  // Pairs: b plays with a from now on.
+  await a.must('PATCH', `/api/play/tables/${id}`, { seats: [a.id, c.id, b.id, d.id] });
+  assert.equal((await b.call('PATCH', `/api/play/tables/${id}`, { seats: people.map((p) => p.id) })).status, 403);
+
+  const seen = new Set<string>();
+  const over = () => !!a.live!.match!.over;
+  let matches = 0;
+  for (; matches < 3 || !['not following refused', 'back during a turn', 'cards shown'].every((w) => seen.has(w)); matches++) {
+    assert.ok(matches < 30, `not seen in 30 matches: ${[...seen]}`);
+    await start(people, id);
+    assert.deepEqual(suecaOf(a).seats.map((s) => s.user_id), [a.id, c.id, b.id, d.id]);
+    await playSueca(people, id, seen, over);
+    const { winners, view } = a.live!.match!;
+    const v = view as SuecaView;
+    assert.ok([[a.id, b.id], [c.id, d.id]].some((pair) => pair.every((p) => winners!.includes(p))), 'the winners are not a pair');
+    assert.ok(Math.max(...v.games) >= 2 && Math.min(...v.games) < 2);
+  }
+
+  // Someone leaves and comes back for their cards.
+  await start(people, id);
+  await playSueca(people, id, seen, () => suecaOf(a).hand.length === 7);
+  const before = suecaOf(await c.again(id)).hand;
+  await c.leave(id);
+  c.live = undefined;
+  await until('C is away', () => suecaOf(a).seats[1].away);
+  await c.must('POST', `/api/play/tables/${id}/join`);
+  await c.again(id);
+  c.stay(id);
+  assert.ok(suecaOf(c).hand.every((x) => before.some((y) => y.id === x.id)), 'other cards on coming back');
+  assert.ok(!suecaOf(c).seats[1].away);
+
+  // For good: the hand goes on without them, the match waits, and a fifth takes the seat with the games as they were.
+  await c.leave(id);
+  c.live = undefined;
+  await playSueca([a, b, d], id, seen, () => over() || a.live!.status === 'lobby');
+  let note = 'the match ended first';
+  if (!over()) {
+    const games = suecaOf(a).games;
+    assert.equal(suecaOf(a).phase, 'wait');
+    await waits.must('POST', `/api/play/tables/${id}/join`);
+    await waits.again(id);
+    waits.stay(id);
+    assert.equal(waits.live!.status, 'playing');
+    assert.deepEqual(suecaOf(waits).games, games);
+    assert.equal(suecaOf(waits).seats[1].user_id, waits.id);
+    await until('the others hear of it', () => a.live!.status === 'playing');
+    await playSueca([a, waits, b, d], id, seen, over);
+    note = 'waited for a fourth and went on';
+    await waits.leave(id);
+  }
+  for (const p of [d, b, a]) await p.leave(id);
+  return `${matches + 1} matches, ${note}, ${[...seen].join(', ')}`;
+}
+
 // ── the others: nothing of theirs changed ────────────────────────────────────
 
 /** Two people, moves at random from what the server says is legal, to the end or a good way in. */
@@ -314,6 +450,7 @@ async function duel(game: 'chess' | 'checkers' | 'connect4' | 'uno') {
 
 const GAMES: Record<string, () => Promise<string>> = {
   burro,
+  sueca,
   chess: () => duel('chess'),
   checkers: () => duel('checkers'),
   connect4: () => duel('connect4'),

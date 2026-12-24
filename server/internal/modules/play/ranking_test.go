@@ -31,9 +31,17 @@ func TestPointsMoved(t *testing.T) {
 	if four["c"] <= 0 || four["a"] >= 0 || four["a"] != four["b"] || sum(four) != 0 {
 		t.Errorf("four at a table: %v", four)
 	}
-	draw := moved(map[string]int{"a": 1000, "b": 1200}, "")
+	draw := moved(map[string]int{"a": 1000, "b": 1200})
 	if draw["a"] <= 0 || draw["b"] >= 0 || sum(draw) != 0 {
 		t.Errorf("a draw favours the weaker: %v", draw)
+	}
+	// Two win together: each of them gains, each of the others loses the same.
+	pairs := moved(map[string]int{"a": 1000, "b": 1000, "c": 1000, "d": 1000}, "a", "c")
+	if pairs["a"] != 16 || pairs["c"] != 16 || pairs["b"] != -16 || pairs["d"] != -16 {
+		t.Errorf("a pair wins: %v", pairs)
+	}
+	if weak := moved(map[string]int{"a": 900, "b": 1300, "c": 900, "d": 1300}, "a", "c"); weak["a"] <= 24 || sum(weak) != 0 {
+		t.Errorf("a pair beats a stronger one: %v", weak)
 	}
 	if len(moved(map[string]int{"a": 1000}, "a")) != 0 {
 		t.Error("one person cannot play alone")

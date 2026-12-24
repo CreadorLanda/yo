@@ -170,7 +170,7 @@ func (s *Service) joinAt(ctx context.Context, t Table, user uuid.UUID) (JoinResu
 			return ErrFull
 		}
 		tt.sit(user, true)
-		return nil
+		return s.arrived(ctx, tt, user)
 	})
 	if err != nil {
 		return JoinResult{}, err

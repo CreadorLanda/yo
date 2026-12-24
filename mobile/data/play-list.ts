@@ -20,8 +20,8 @@ export const FOLD_PLAYERS: Record<GameKind, { min: number; max?: number }> = { .
 export const foldNameKey = (id: GameKind) => (id === 'truths' ? 'game.title' : id === 'bowling' ? 'bowling.title' : gameNameKey(id));
 /** The i18n key of what a game is, in a few words. */
 export const foldLineKey = (id: GameKind) =>
-  id === MAKA ? 'play.fold_maka' : id === 'burro' ? 'play.fold_burro' : id === 'bowling' ? 'play.fold_bowling' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel';
-const ORDER: readonly GameKind[] = [MAKA, 'burro', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+  id === MAKA ? 'play.fold_maka' : id === 'burro' ? 'play.fold_burro' : id === 'sueca' ? 'play.fold_sueca' : id === 'bowling' ? 'play.fold_bowling' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel';
+const ORDER: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 
 const stateOf = (t: PlayCard, me: string | undefined) =>
   t.people.some((p) => p.user_id === me) ? ('mine' as const) : t.status === 'playing' ? ('playing' as const) : ('waiting' as const);
@@ -61,7 +61,9 @@ export function foldsFor({ people, tables, me, truths, bowling = false, offered 
   offered?: readonly GameId[];
 }): Fold[] {
   const here = (id: GameKind) => (id === 'truths' ? truths : id === 'bowling' ? bowling : offered.includes(id));
-  return ORDER.filter(here).map((id) => ({
+  // Between two people, a game for more is not one that lacks somebody: it is another kind of game.
+  const fits = (id: GameKind) => people !== 2 || FOLD_PLAYERS[id].min <= 2 || !!tableOf(id, tables, me);
+  return ORDER.filter((id) => here(id) && fits(id)).map((id) => ({
     id,
     lacks: people === undefined ? 0 : Math.max(0, FOLD_PLAYERS[id].min - people),
     table: tableOf(id, tables, me),

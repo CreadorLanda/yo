@@ -28,6 +28,10 @@ test('bowling comes after Maka, and only where a chat carries it', () => {
 test('alone, every game lacks one person', () => {
   expect(foldsFor({ people: 1, tables: [], me: 'a', truths: true }).every((f) => f.lacks === 1)).toBe(true);
   expect(foldsFor({ people: 2, tables: [], me: 'a', truths: true }).every((f) => f.lacks === 0)).toBe(true);
+  // Between two people a game for four is not a game that lacks somebody.
+  const two = (people: number | undefined) => foldsFor({ people, tables: [], me: 'a', truths: true, offered: ['sueca', 'burro'] }).map((f) => f.id);
+  expect(two(2)).toEqual(['burro', 'truths']);
+  expect([two(undefined), two(3)].map((l) => l.includes('sueca'))).toEqual([true, true]);
 });
 
 test('an open table says who waits, and how many are missing once I sit', () => {

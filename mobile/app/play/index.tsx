@@ -18,7 +18,7 @@ import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
 import type { GameId, PlayCard, PlayGame, PlaySettings } from '@/data/api/play';
 import { foldLineKey, SHARES_UNTIL, TILE_GAP } from '@/data/play-list';
-import { doorKey, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
+import { doorKey, forTwo, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
 import { useOffered } from '@/data/play-offered';
 import { changePlaySettings, getPlay, refreshPlayHome, sitDown, toggleFavorite, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -140,7 +140,7 @@ export default function PlayHomeScreen() {
           <Text style={[Typography.h3, { color: colors.text }]}>{t('play.quick')}</Text>
           <Text style={[Typography.callout, { color: colors.textSecondary }]}>{t('play.quick_hint')}</Text>
           <View style={styles.marks}>
-            {offered.map((id) => (
+            {offered.filter(forTwo).map((id) => (
               <Pressable
                 key={id}
                 onPress={() => void match(id)}
