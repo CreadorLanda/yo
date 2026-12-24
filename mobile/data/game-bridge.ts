@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import type { GameChatMessage, GamePlayer } from '@/components/game/game-room';
+import type { MatchEvent } from '@/data/bowling/match';
 import type { GameMessagePayload } from '@/data/game';
 
 /**
@@ -24,6 +25,9 @@ export type GameBridge = {
   meId: string | null;
   send: (payload: GameMessagePayload) => void;
   sendText: (text: string) => void;
+  /** The bowling match of the same chat (data/bowling/match.ts). */
+  bowling: MatchEvent[];
+  sendBowling: (event: MatchEvent) => void;
 };
 
 let current: GameBridge | null = null;

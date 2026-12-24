@@ -97,6 +97,20 @@ Feito.
 
 Duas verdades e uma mentira, jogado numa conversa. Ver a documentação dos jogos.
 
+**Bowling 3D** (`/games/bowling`, aberto nos detalhes de uma conversa ou no
+convite): 2 a 6 pessoas da conversa jogam à vez, dez jogadas cada uma, numa
+pista em samakaka, kente ou bogolan. Arrastar para apontar, deslizar para cima
+para lançar, curvar o gesto para dar efeito. Os outros veem cada lançamento em
+3D. A partida começa quando a mesa enche ou quando alguém sentado carrega em
+Começar; quem joga pode sair, e quem fica parado dois minutos pode ser retirado.
+Há também treino para uma pessoa, cuja pontuação pode ir para a conversa.
+
+Não há estado no servidor. Cada vez é uma mensagem `game` cifrada ponta a ponta
+(`game: "bowling"`, com a jogada em `match`) com as bolas, os pinos derrubados e
+o quadro anterior, para que um telemóvel que não carregou o início consiga
+seguir (`mobile/data/bowling/match.ts`). Na conversa só aparece o convite. A
+pista é desenhada por um shader Skia: sem módulo nativo, e não corre no browser.
+
 ## Na rede
 
 As duas são mensagens normais cifradas de ponta a ponta. O servidor só vê o

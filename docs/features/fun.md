@@ -95,6 +95,21 @@ Profile pictures — done.
 
 Two truths and a lie, played in a chat. See the games docs.
 
+**3D bowling** (`/games/bowling`, opened from a chat's details or its invite):
+2 to 6 people from the chat take turns, ten frames each, on a lane dressed in
+samakaka, kente or bogolan. Drag to aim, swipe up to throw, bend the swipe for
+spin. The others watch each throw in 3D. A match starts when its table is full
+or when somebody seated presses Start; players can leave, and one who stops
+playing for two minutes can be taken out. There is also practice for one, whose
+score can be sent to the chat.
+
+There is no server state. Each turn is one end-to-end encrypted `game` message
+(`game: "bowling"`, the move under `match`) with the balls, the pins they
+knocked down and the board before them, so a phone that has not loaded the start
+can still follow (`mobile/data/bowling/match.ts`). Only the invite shows in the
+thread. The lane is drawn by a Skia shader: no native module, and not available
+in the browser.
+
 ## On the wire
 
 Both are ordinary end-to-end encrypted messages. The server sees only the

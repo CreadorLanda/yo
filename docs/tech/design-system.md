@@ -395,6 +395,18 @@ already says "this is the action".
 | `plate` | The light square behind the code, with its quiet zone |
 | `ink` | The code's modules |
 
+## 5.5 Bowling colours
+
+`BowlingColors` in `constants/theme.ts`. The bowling game is a lit alley at night whatever the app's theme is.
+
+| Token | Use |
+|-------|-----|
+| `stage`, `panel`, `hairline` | Ground, and the score sheet and chips over the lane |
+| `onStage`, `onStageMuted` | Text on them |
+| `panelActive`, `onActive` | The current frame, the chosen cloth, the call-out and the main button |
+| `wood`, `pin` | The lane and the pins |
+| `cloths` | Four threads per textile (samakaka, kente, bogolan), ground first. Use a cloth whole; do not mix threads between them |
+
 ---
 
 ## 6. Component recipes

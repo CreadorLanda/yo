@@ -217,7 +217,9 @@ export type MessageAttachment =
        * Game engine payload — present on real game messages. `truth-or-dare`
        * is the previous game: its messages still load, as an inert card.
        */
-      game?: 'two-truths' | 'truth-or-dare';
+      game?: 'two-truths' | 'truth-or-dare' | 'bowling';
+      /** A move of a bowling match (data/bowling/match.ts). */
+      match?: import('@/data/bowling/match').MatchEvent;
       action?: string;
       seed?: string;
       maxRounds?: number;

@@ -4,6 +4,7 @@ import { clearGameBridge, getGameBridge, setGameBridge } from '../data/game-brid
 
 const bridge = (chatId: string) => ({
   chatId, players: [], payloads: [], chat: [], meId: null, send: () => {}, sendText: () => {},
+  bowling: [], sendBowling: () => {},
 });
 
 test('a call reads the game of its own chat only', () => {

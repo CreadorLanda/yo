@@ -177,6 +177,33 @@ export const BadgeHues = {
   official: { from: '#7C5CFF', to: '#A391FF', rim: '#38BDF8', ink: '#FFFFFF' },
 } as const;
 
+/**
+ * The bowling game (`app/games/bowling.tsx`), a lit alley at night whatever the
+ * app's theme is. Each cloth is a named African textile and is used whole:
+ * ground first, then its threads, so the lane, wall, ball and pins match.
+ */
+export const BowlingColors = {
+  stage: '#1A0E0A',
+  panel: 'rgba(26,14,10,0.78)',
+  panelActive: '#F2B632',
+  onStage: '#FFF6E6',
+  onStageMuted: 'rgba(255,246,230,0.72)',
+  onActive: '#1A0E0A',
+  hairline: 'rgba(255,246,230,0.18)',
+  wood: '#C98A4B',
+  pin: '#FFF6E6',
+  cloths: {
+    /** Angola: black ground, red, gold and white geometry. */
+    samakaka: ['#17110F', '#C8201F', '#F2B632', '#FFF6E6'],
+    /** Ghana: woven gold, green and red. */
+    kente: ['#14120E', '#F0A81C', '#157A3C', '#C6251F'],
+    /** Mali: mud-dyed brown with pale lines. */
+    bogolan: ['#2B1710', '#E9D8B4', '#A4562A', '#D79A4E'],
+  },
+} as const;
+
+export type BowlingCloth = keyof typeof BowlingColors.cloths;
+
 export const Spacing = {
   xxs: 2,
   xs: 4,
