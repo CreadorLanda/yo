@@ -21,7 +21,7 @@ const all = (id: string): [string, string][] => [
   ...FORCES.map((f): [string, string] => [`mark ${f}`, forceMark(f)]),
   ...['V', 'M', 'T', 'L'].flatMap((l) => [true, false].map((t): [string, string] => [`slip ${l} ${t}`, slip(l, t)])),
   ...PIECES.flatMap((p) => [true, false].map((w): [string, string] => [`${w ? 'white' : 'black'} ${p}`, chessPiece(p, w, id)])),
-  ...[true, false].flatMap((w) => [true, false].map((k): [string, string] => [`cap ${w} ${k}`, bottleCap(w, k, id)])),
+  ...[true, false].flatMap((w) => [true, false].map((k): [string, string] => [`cap ${w} ${k}`, bottleCap(w, k)])),
   ...[true, false].map((a): [string, string] => [`button ${a}`, button4(a)]),
   ['pin', bowlingPin()],
   ['ball', bowlingBall(id)],
@@ -58,8 +58,10 @@ test('every drawing is SVG that a phone can draw', () => {
 
 test('a piece is light enough for a board full of them', () => {
   // Each shape is a view of its own on a phone, and there can be thirty-two pieces.
+  // Measured: a board of caps with twenty shapes each took three times as long to appear.
+  const views = (svg: string) => (svg.match(/<(path|circle|rect|ellipse|g|clipPath|defs)\b/g) ?? []).length;
   for (const [name, svg] of all('x').filter(([n]) => /^(white|black|cap|button)/.test(n)))
-    expect((svg.match(/<(path|circle|rect|ellipse)/g) ?? []).length, name).toBeLessThanOrEqual(30);
+    expect(views(svg), name).toBeLessThanOrEqual(/^cap .* true/.test(name) ? 24 : /^(cap|button)/.test(name) ? 11 : 15);
 });
 
 test('two drawings on one page share no ids', () => {

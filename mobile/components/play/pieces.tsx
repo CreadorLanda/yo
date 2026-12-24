@@ -12,8 +12,7 @@ export const ChessPiece = memo(function ChessPiece({ piece, size }: { piece: str
 
 /** A piece of Damas: the cap of a bottle, metal up for who begins and cork up for the other. */
 export const Cap = memo(function Cap({ side, size, king = false }: { side: 0 | 1; size: number; king?: boolean }) {
-  const id = useDrawingId();
-  return <Drawing svg={bottleCap(side === 0, king, id)} w={size} h={size} />;
+  return <Drawing svg={bottleCap(side === 0, king)} w={size} h={size} />;
 });
 
 /** A piece of 4 in a row: a shirt button, pink with four holes or mother-of-pearl with two. */

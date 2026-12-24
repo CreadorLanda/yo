@@ -47,7 +47,7 @@ export function pose(game: GameKind, w: number, h: number, id: string, letters: 
     }
     case 'checkers': {
       const u = fit(1.42);
-      return [at(bottleCap(false, false, `${id}0`), u * 0.78, cx + u * 0.31, cy + u * 0.09, 10), at(bottleCap(true, true, `${id}1`), u * 0.78, cx - u * 0.31, cy - u * 0.09, -8)];
+      return [at(bottleCap(false, false), u * 0.78, cx + u * 0.31, cy + u * 0.09, 10), at(bottleCap(true, true), u * 0.78, cx - u * 0.31, cy - u * 0.09, -8)];
     }
     case 'connect4': {
       // Four in a line, going up.

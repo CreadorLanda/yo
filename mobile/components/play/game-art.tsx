@@ -64,7 +64,7 @@ export function GameMark({ game, size }: { game: GameKind; size: number }) {
     case 'chess':
       return <Drawing svg={chessPiece('n', true, id)} w={size} h={size} />;
     case 'checkers':
-      return <Drawing svg={bottleCap(true, true, id)} w={size} h={size} />;
+      return <Drawing svg={bottleCap(true, true)} w={size} h={size} />;
     case 'connect4':
       return <Drawing svg={button4(true)} w={size} h={size} />;
     case 'bowling':
