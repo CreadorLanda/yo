@@ -5,6 +5,7 @@ mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unkn
 const { PlayColors } = await import('../constants/theme');
 const { forceMark, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
 const { bottleCap, button4, chessPiece } = await import('../components/play/drawings/pieces');
+const { donkey, frenchCard, suitMark } = await import('../components/play/drawings/deck');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
 const { band } = await import('../components/play/drawings/band');
 const { pose } = await import('../components/play/drawings/pose');
@@ -25,8 +26,13 @@ const all = (id: string): [string, string][] => [
   ...[true, false].map((a): [string, string] => [`button ${a}`, button4(a)]),
   ['pin', bowlingPin()],
   ['ball', bowlingBall(id)],
+  ...deck,
+  ...SUITS.map((s): [string, string] => [`suit ${s}`, suitMark(s)]),
+  ['donkey', donkey()],
   ...[60, 178, 390, 1440].map((w): [string, string] => [`band ${w}`, band(w, '#a391ff')]),
 ];
+const SUITS = ['h', 'd', 's', 'c'] as const;
+const deck: [string, string][] = SUITS.flatMap((suit) => Array.from({ length: 13 }, (_, i): [string, string] => [`${suit} ${i + 2}`, frenchCard({ suit, rank: i + 2 })]));
 const ids = (svg: string) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
 
 function tagsClose(svg: string): boolean {
@@ -41,7 +47,7 @@ function tagsClose(svg: string): boolean {
 
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 4 + 8 + 12 + 4 + 2 + 2 + 4);
+  expect(drawings.length).toBe(4 * 13 + 2 + 4 + 8 + 12 + 4 + 2 + 2 + 52 + 4 + 1 + 4);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.
@@ -62,6 +68,12 @@ test('a piece is light enough for a board full of them', () => {
   const views = (svg: string) => (svg.match(/<(path|circle|rect|ellipse|g|clipPath|defs)\b/g) ?? []).length;
   for (const [name, svg] of all('x').filter(([n]) => /^(white|black|cap|button)/.test(n)))
     expect(views(svg), name).toBeLessThanOrEqual(/^cap .* true/.test(name) ? 24 : /^(cap|button)/.test(name) ? 11 : 15);
+});
+
+test('the fifty-two are all different, and light enough for a hand of half of them', () => {
+  expect(new Set(deck.map(([, svg]) => svg)).size).toBe(52);
+  const views = (svg: string) => (svg.match(/<(path|circle|rect|ellipse|g|clipPath|defs)\b/g) ?? []).length;
+  for (const [name, svg] of deck) expect(views(svg), name).toBeLessThanOrEqual(/ (11|12|13)$/.test(name) ? 24 : 8);
 });
 
 test('two drawings on one page share no ids', () => {
@@ -86,7 +98,7 @@ test('the band is whole at both ends, whatever the width', () => {
   }
 });
 
-const GAMES = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
+const GAMES = [MAKA, 'burro', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 test('the pieces of a game are few, in the middle, and inside what holds them', () => {
   for (const [w, h] of [[150, 60], [170, 110], [366, 130], [72, 72]]) {

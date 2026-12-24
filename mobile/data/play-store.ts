@@ -19,6 +19,7 @@ import {
 import { ApiError } from '@/data/api/client';
 import { refreshChatTables } from '@/data/play-chat';
 import { knownGames, newerTable, readGameId } from '@/data/play-model';
+import { rememberPeople } from '@/data/play-people';
 import { handlePlaceEvent, refreshPlaces, resetPlaces } from '@/data/play-place';
 
 /**
@@ -123,6 +124,7 @@ export async function changePlaySettings(change: Partial<PlaySettings>): Promise
 // ── the table ──
 
 function takeTable(table: PlayTable): void {
+  rememberPeople(table.people);
   patch({ table: newerTable(state.table, table), skew: Date.parse(table.now) - Date.now(), ended: null });
 }
 

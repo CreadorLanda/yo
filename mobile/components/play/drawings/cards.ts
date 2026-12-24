@@ -1,5 +1,6 @@
 import { PlayColors } from '@/constants/theme';
 import type { MakaColor } from '@/data/api/play';
+import { CARD_TALL } from '@/data/play-cards';
 import { GAME_FONT } from '@/data/play-font-name';
 
 /**
@@ -14,7 +15,7 @@ import { GAME_FONT } from '@/data/play-font-name';
 export const CARD_W = 240;
 export const CARD_H = 364;
 /** How tall a card is, to one of width. */
-export const CARD_RATIO = CARD_H / CARD_W;
+export const CARD_RATIO = CARD_TALL;
 
 export type Force = MakaColor;
 export const FORCES: readonly Force[] = ['r', 'y', 'g', 'b'];

@@ -178,3 +178,32 @@ func TestLeavingACardGameLosesIt(t *testing.T) {
 		t.Fatalf("winner %+v, loser %+v", won, lost)
 	}
 }
+
+// Every game the server knows is ranked, with whoever was dealt in. In Burro
+// the first to run out of cards wins, and all the others lose to them.
+func TestRankingCountsBurro(t *testing.T) {
+	e := setup(t)
+	id, people := e.burroTable(3)
+	e.rig(id, people, hearts(13), hearts(5, 6), hearts(3, 4))
+	for range 20 {
+		var status, up string
+		e.ok(e.db.QueryRow(bg, `SELECT status, COALESCE(state->>'up', '') FROM play_tables WHERE id = $1`, id).Scan(&status, &up))
+		if status != "playing" || up == "" {
+			break
+		}
+		who := uuid.MustParse(up)
+		seen, _ := e.burro(id, who)
+		e.ok(e.svc.Move(bg, id, who, raw(seen.move())))
+	}
+	total := 0
+	for i, p := range people {
+		r := e.rating(p, engine.GameBurro)
+		total += r.Points
+		if r.Played != 1 || (r.Won == 1) != (i == 0) || (r.Points > firstPoints) != (i == 0) {
+			t.Errorf("person %d: %+v", i, r)
+		}
+	}
+	if total != 3*firstPoints {
+		t.Errorf("points went from %d to %d", 3*firstPoints, total)
+	}
+}

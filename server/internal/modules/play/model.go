@@ -99,9 +99,11 @@ type Table struct {
 	Origin Origin
 	ChatID *uuid.UUID
 	// PlaceID is the call or live the table is in, by origin.
-	PlaceID   *uuid.UUID
-	Status    Status
-	State     json.RawMessage
+	PlaceID *uuid.UUID
+	Status  Status
+	State   json.RawMessage
+	// Options is what the host chose for the game, nil for the usual one.
+	Options   json.RawMessage
 	Version   int64
 	Deadline  *time.Time
 	CreatedAt time.Time
@@ -167,6 +169,8 @@ type TableView struct {
 	// Requests is filled for the host alone.
 	Requests []Asker `json:"requests"`
 	Match    *Match  `json:"match,omitempty"`
+	// Options is the game's options in full, absent when it has none.
+	Options json.RawMessage `json:"options,omitempty"`
 	// CanRun: may choose the game and start it.
 	CanRun bool `json:"can_run"`
 	// MediaOpen: this person may send voice and video now.
@@ -233,6 +237,13 @@ type SettingsPatch struct {
 	NotifyAnyone  *bool   `json:"notify_anyone"`
 	StrangersOK   *bool   `json:"strangers_ok"`
 	Ranking       *string `json:"ranking"`
+}
+
+// TablePatch is what the host changes. Nil is left as it is.
+type TablePatch struct {
+	Game    *string         `json:"game"`
+	Access  *Access         `json:"access"`
+	Options json.RawMessage `json:"options"`
 }
 
 type Home struct {

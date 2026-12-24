@@ -34,6 +34,10 @@ type Config struct {
 	ProxyPay ProxyPayConfig
 	// Connected apps (#337).
 	Integrations IntegrationsConfig
+	// PlayNewGames offers the games that apps already on people's phones cannot
+	// draw. On in dev; in prod only with PLAY_NEW_GAMES=true, once the app
+	// update that knows them has reached people.
+	PlayNewGames bool
 }
 
 // ProxyPayConfig turns on Multicaixa references for paid verification.
@@ -195,7 +199,9 @@ func Load() (Config, error) {
 		// responses in a deployed process.
 		Env:      getenv("APP_ENV", "prod"),
 		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
-		Bots:     BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
+
+		PlayNewGames: getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
+		Bots:         BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		ProxyPay: ProxyPayConfig{
 			APIKey:        os.Getenv("PROXYPAY_API_KEY"),
 			Entity:        os.Getenv("PROXYPAY_ENTITY"),

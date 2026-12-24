@@ -19,9 +19,11 @@ import {
   MAKA,
   newerTable,
   readGameId,
+  RELEASED,
   seatsOf,
   sharing,
   sortHand,
+  stillPlaying,
   trackPieces,
   turnLeft,
 } from '../data/play-model';
@@ -32,8 +34,9 @@ const table = (over: Partial<PlayTable>) => ({ id: 't1', version: 1, people: [],
 const person = (user_id: string, seat: number) => ({ user_id, seat, name: user_id, username: user_id });
 
 describe('which game', () => {
-  test('released apps know every id we send', () => {
-    expect([...GAME_IDS]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
+  test('the ids are the ones the server stores, and the four that every app has are among them', () => {
+    expect([...GAME_IDS]).toEqual(['uno', 'burro', 'chess', 'checkers', 'connect4']);
+    expect([...RELEASED]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
   });
 
   test('an old card opens as Maka, and a game yet to come breaks nothing', () => {
@@ -217,4 +220,14 @@ test('the invitations follow that rule, and say what will happen', async () => {
   const src = await Bun.file('components/play/table-sheets.tsx').text();
   expect(src).toContain("sharing(table, host, visibility) === 'opens'");
   expect(src).toContain('play.share_chat_note');
+});
+
+test('leaving costs nothing to whoever is already out, or only watches', () => {
+  const at = (seat: object, status = 'playing') =>
+    table({ status, max_players: 6, match: { view: { seats: [{ user_id: 'a', cards: 2, place: 0, gone: false }, { user_id: 'b', cards: 2, place: 0, gone: false, ...seat }] } } } as unknown as Partial<PlayTable>);
+  expect(stillPlaying(at({}), 'b')).toBe(true);
+  expect(stillPlaying(at({ place: 1 }), 'b')).toBe(false);
+  expect(stillPlaying(at({ gone: true }), 'b')).toBe(false);
+  expect(stillPlaying(at({}), 'z')).toBe(false);
+  expect(stillPlaying(at({}, 'finished'), 'b')).toBe(false);
 });
