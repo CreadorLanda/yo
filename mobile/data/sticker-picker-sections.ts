@@ -25,3 +25,8 @@ export function buildStickerPickerSections(
       .map((pack) => ({ id: pack.id, label: pack.name, stickers: pack.stickers ?? [] })),
   ];
 }
+
+/** The page the tray opens on: the last ones used, or else the first where there is something to send. */
+export function openingPage(pages: StickerPickerSection[]): string {
+  return (pages.find((page) => page.stickers.length > 0) ?? pages[0]).id;
+}

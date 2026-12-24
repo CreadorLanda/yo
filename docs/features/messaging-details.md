@@ -79,6 +79,18 @@ Message actions open on long press. Swiping a message to the right replies to it
 📄 Document  → Attach file
 ```
 
+### Where they open
+
+"+" opens the attachments where the keyboard is, at the same height, so the conversation does not jump. Under them is the row of games, where the conversation can have them. The same button gives the keyboard back.
+
+The face in the message field opens emojis and stickers in one tap. It is always there, also with something written:
+
+- **Emojis**: the last ones used first, then every group. A tap writes one where the cursor is, and a long press on a hand or a person gives the skin tones. The key at the top deletes a whole emoji, and keeps deleting while it is held.
+- **Stickers**: opens on the last ones used, or on the first pack that has any. The tray stays open after one is sent.
+- The tray remembers which of the two was open. Pulled up, it shows more; pulled down, it closes.
+
+The app does not show the latest photos here. It does not ask for access to the photo library, and "Photos and videos" opens the phone's own picker.
+
 ---
 
 ## 4. Sticker Support
