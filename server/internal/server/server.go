@@ -1010,15 +1010,19 @@ func (c callTrace) RecordCall(ctx context.Context, chatID, caller, callID uuid.U
 		return
 	}
 	// Live participants see the row appear as the call starts, which is what
-	// makes "join" reachable without leaving the conversation.
+	// makes "join" reachable without leaving the conversation. The whole
+	// message, like any other: without its time the open chat showed no hour
+	// on the row, and the phone could not store it.
+	ctx = context.WithoutCancel(ctx)
+	msg, err := c.repo.GetMessage(ctx, chatID, id)
+	if err != nil {
+		return
+	}
 	ids, err := c.repo.ParticipantIDs(ctx, chatID)
 	if err != nil {
 		return
 	}
-	c.hub.PublishJSON(ids, "message.new", chatID.String(), map[string]any{
-		"id": id, "chat_id": chatID.String(), "sender_id": caller.String(),
-		"content": body, "message_type": string(messages.MsgCall),
-	})
+	c.hub.PublishJSON(ids, "message.new", chatID.String(), msg)
 }
 
 type userNames struct{ repo *users.Repository }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -82,7 +83,7 @@ func (s *FCMSender) Deliver(ctx context.Context, job PushJob, tokens []string) (
 	if s == nil || len(tokens) == 0 {
 		return nil, nil
 	}
-	var invalid []string
+	var invalid, missed []string
 	var firstErr error
 	for _, tok := range tokens {
 		if err := s.sendOne(ctx, job, tok); err != nil {
@@ -90,10 +91,17 @@ func (s *FCMSender) Deliver(ctx context.Context, job PushJob, tokens []string) (
 				invalid = append(invalid, tok)
 				continue
 			}
+			var answered *fcmError
+			if !errors.As(err, &answered) || worthRetrying(answered.Status) {
+				missed = append(missed, tok)
+			}
 			if firstErr == nil {
 				firstErr = err
 			}
 		}
+	}
+	if len(missed) > 0 {
+		firstErr = &undelivered{tokens: missed, err: firstErr}
 	}
 	return invalid, firstErr
 }

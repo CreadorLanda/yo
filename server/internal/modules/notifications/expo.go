@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -140,12 +141,16 @@ func (s *ExpoSender) Deliver(ctx context.Context, job PushJob, tokens []string) 
 
 	res, err := s.http.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, &undelivered{tokens: tokens, err: err}
 	}
 	defer res.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 	if res.StatusCode >= 300 {
-		return nil, fmt.Errorf("expo push status %d: %s", res.StatusCode, string(body))
+		err := fmt.Errorf("expo push status %d: %s", res.StatusCode, string(body))
+		if worthRetrying(res.StatusCode) {
+			return nil, &undelivered{tokens: tokens, err: err}
+		}
+		return nil, err
 	}
 	var parsed expoResponse
 	if err := json.Unmarshal(body, &parsed); err != nil {
@@ -157,7 +162,7 @@ func (s *ExpoSender) Deliver(ctx context.Context, job PushJob, tokens []string) 
 			return nil, fmt.Errorf("expo push decode: %w", err)
 		}
 	}
-	var invalid []string
+	var invalid, missed []string
 	for i, ticket := range parsed.Data {
 		if i >= len(tokens) {
 			break
@@ -177,9 +182,15 @@ func (s *ExpoSender) Deliver(ctx context.Context, job PushJob, tokens []string) 
 			log.Error().Str("user", job.UserID).Str("message", ticket.Message).
 				Msg("expo push: InvalidCredentials - check the push credentials on EAS; token kept")
 		default:
+			if ticketCode(ticket) == "MessageRateExceeded" {
+				missed = append(missed, tokens[i])
+			}
 			log.Warn().Str("user", job.UserID).Str("code", ticketCode(ticket)).Str("message", ticket.Message).
 				Msg("expo push: ticket error")
 		}
+	}
+	if len(missed) > 0 {
+		return invalid, &undelivered{tokens: missed, err: errors.New("expo push: rate exceeded")}
 	}
 	return invalid, nil
 }
