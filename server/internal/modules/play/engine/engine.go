@@ -77,13 +77,13 @@ type Rules interface {
 
 // Game ids. They are stored and sent, so they never change.
 const (
-	GameUno      = "uno"
+	GameMaka     = "maka"
 	GameChess    = "chess"
 	GameCheckers = "checkers"
 	GameConnect4 = "connect4"
 )
 
-var all = []Rules{unoRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
+var all = []Rules{makaRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
 
 // All lists the games in the order the app shows them.
 func All() []Rules { return all }

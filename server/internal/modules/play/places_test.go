@@ -94,7 +94,7 @@ func TestGameInACall(t *testing.T) {
 		t.Error("someone outside the call was told")
 	}
 	// Pressed at the same time: the same table, not a second one.
-	again, err := e.svc.OpenAt(bg, OriginCall, p.chat, b, engine.GameUno)
+	again, err := e.svc.OpenAt(bg, OriginCall, p.chat, b, engine.GameMaka)
 	e.ok(err)
 	if again.Table.ID != id || again.Table.Game != engine.GameChess {
 		t.Errorf("second open: %+v", again.Table)
@@ -153,7 +153,7 @@ func TestGameInACall(t *testing.T) {
 	if v.Table != nil {
 		t.Error("still there after closing")
 	}
-	_, err = e.svc.OpenAt(bg, OriginCall, p.chat, a, engine.GameUno)
+	_, err = e.svc.OpenAt(bg, OriginCall, p.chat, a, engine.GameMaka)
 	e.ok(err)
 }
 
@@ -189,9 +189,9 @@ func TestGameInALive(t *testing.T) {
 	host, guest, viewer := e.user(), e.user(), e.user()
 	p := onAir(e, []uuid.UUID{host}, []uuid.UUID{guest}, []uuid.UUID{viewer})
 
-	_, err := e.svc.OpenAt(bg, OriginLive, p.live, guest, engine.GameUno)
+	_, err := e.svc.OpenAt(bg, OriginLive, p.live, guest, engine.GameMaka)
 	e.want(err, ErrForbidden)
-	v, err := e.svc.OpenAt(bg, OriginLive, p.live, host, engine.GameUno)
+	v, err := e.svc.OpenAt(bg, OriginLive, p.live, host, engine.GameMaka)
 	e.ok(err)
 	id := v.Table.ID
 	_, err = e.svc.Join(bg, id, viewer)
@@ -213,13 +213,13 @@ func TestGameInALive(t *testing.T) {
 		if seen == nil || seen.Match == nil {
 			t.Fatalf("%s: %+v", name, seen)
 		}
-		var uno struct {
+		var maka struct {
 			Seats []struct{ Cards int } `json:"seats"`
 			Hand  []any                 `json:"hand"`
 		}
-		e.ok(json.Unmarshal(raw(seen.Match.View), &uno))
-		if len(uno.Hand) != 0 || len(uno.Seats) != 2 || uno.Seats[0].Cards != 7 {
-			t.Errorf("%s: a viewer sees %+v", name, uno)
+		e.ok(json.Unmarshal(raw(seen.Match.View), &maka))
+		if len(maka.Hand) != 0 || len(maka.Seats) != 2 || maka.Seats[0].Cards != 7 {
+			t.Errorf("%s: a viewer sees %+v", name, maka)
 		}
 		if seen.CanRun || seen.MediaOpen || seen.People[0].Username != "" || seen.People[0].Name == "" {
 			t.Errorf("%s: %+v", name, seen)
@@ -270,8 +270,8 @@ func TestHostRunsWithoutPlaying(t *testing.T) {
 	if got := e.view(id, x); got.Match == nil || got.Match.Turn == "" {
 		t.Errorf("x sees %+v", got.Match)
 	}
-	uno := engine.GameUno
-	e.want(e.svc.Patch(bg, id, host, &uno, nil), ErrPlaying)
+	maka := engine.GameMaka
+	e.want(e.svc.Patch(bg, id, host, &maka, nil), ErrPlaying)
 	e.ok(e.svc.Close(bg, id, host))
 }
 
@@ -282,7 +282,7 @@ func TestSeventhInACallWatches(t *testing.T) {
 		people[i] = e.user()
 	}
 	p := inCall(e, people...)
-	v, err := e.svc.OpenAt(bg, OriginCall, p.chat, people[0], engine.GameUno)
+	v, err := e.svc.OpenAt(bg, OriginCall, p.chat, people[0], engine.GameMaka)
 	e.ok(err)
 	for _, u := range people[1:MaxPeople] {
 		_, err := e.svc.Join(bg, v.Table.ID, u)
@@ -332,7 +332,7 @@ func TestGameCardInAChat(t *testing.T) {
 	}
 
 	// Another game is another table, and nobody is at two.
-	v, err := e.svc.Meet(bg, chat, b, engine.GameUno)
+	v, err := e.svc.Meet(bg, chat, b, engine.GameMaka)
 	e.ok(err)
 	if v.ID == ids[0] {
 		t.Error("sat at the wrong game")

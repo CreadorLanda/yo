@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"slices"
@@ -302,46 +303,46 @@ func TestConnect4(t *testing.T) {
 	}
 }
 
-// unoGame builds a state with chosen hands. Player a is up.
-func unoGame(top unoCard, color string, hands ...[]unoCard) unoState {
-	s := unoState{Hands: map[string][]unoCard{}, Dir: 1, Called: map[string]bool{}, Idle: map[string]int{},
-		TurnStart: t0, Pile: []unoCard{top}, Color: color}
+// makaGame builds a state with chosen hands. Player a is up.
+func makaGame(top makaCard, color string, hands ...[]makaCard) makaState {
+	s := makaState{Hands: map[string][]makaCard{}, Dir: 1, Called: map[string]bool{}, Idle: map[string]int{},
+		TurnStart: t0, Pile: []makaCard{top}, Color: color}
 	for i, h := range hands {
 		p := string(rune('a' + i))
 		s.Players = append(s.Players, p)
 		s.Hands[p] = h
 	}
 	for i := range 30 {
-		s.Deck = append(s.Deck, unoCard{ID: 500 + i, Color: "g", Value: "1"})
+		s.Deck = append(s.Deck, makaCard{ID: 500 + i, Color: "g", Value: "1"})
 	}
 	return s
 }
 
-func card(id int, color, value string) unoCard { return unoCard{ID: id, Color: color, Value: value} }
+func card(id int, color, value string) makaCard { return makaCard{ID: id, Color: color, Value: value} }
 
-func unoDo(t *testing.T, s unoState, player string, move map[string]any) (unoState, error) {
+func makaDo(t *testing.T, s makaState, player string, move map[string]any) (makaState, error) {
 	t.Helper()
-	out, err := unoRules{}.Move(mustJSON(t, s), player, mustJSON(t, move), t0, seeded(5))
+	out, err := makaRules{}.Move(mustJSON(t, s), player, mustJSON(t, move), t0, seeded(5))
 	if err != nil {
 		return s, err
 	}
-	n, err := decode[unoState](out)
+	n, err := decode[makaState](out)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return n, nil
 }
 
-func TestUnoCards(t *testing.T) {
-	filler := func(base int) []unoCard {
-		return []unoCard{card(base, "b", "3"), card(base+1, "b", "4"), card(base+2, "b", "6")}
+func TestMakaCards(t *testing.T) {
+	filler := func(base int) []makaCard {
+		return []makaCard{card(base, "b", "3"), card(base+1, "b", "4"), card(base+2, "b", "6")}
 	}
-	three := func(c unoCard) unoState {
-		return unoGame(card(99, "r", "5"), "r", append([]unoCard{c}, filler(10)...), filler(20), filler(30))
+	three := func(c makaCard) makaState {
+		return makaGame(card(99, "r", "5"), "r", append([]makaCard{c}, filler(10)...), filler(20), filler(30))
 	}
 	cases := []struct {
 		name  string
-		card  unoCard
+		card  makaCard
 		turn  string
 		drawn int
 		dir   int
@@ -355,7 +356,7 @@ func TestUnoCards(t *testing.T) {
 		{"draw four", card(1, "", "+4"), "c", 4, 1},
 	}
 	for _, c := range cases {
-		n, err := unoDo(t, three(c.card), "a", map[string]any{"type": "play", "card": 1, "color": "g"})
+		n, err := makaDo(t, three(c.card), "a", map[string]any{"type": "play", "card": 1, "color": "g"})
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
@@ -368,76 +369,76 @@ func TestUnoCards(t *testing.T) {
 		}
 	}
 
-	if _, err := unoDo(t, three(card(1, "y", "2")), "a", map[string]any{"type": "play", "card": 1}); err != ErrIllegalMove {
+	if _, err := makaDo(t, three(card(1, "y", "2")), "a", map[string]any{"type": "play", "card": 1}); err != ErrIllegalMove {
 		t.Errorf("card that does not follow: %v", err)
 	}
-	if _, err := unoDo(t, three(card(1, "", "wild")), "a", map[string]any{"type": "play", "card": 1}); err != ErrIllegalMove {
+	if _, err := makaDo(t, three(card(1, "", "wild")), "a", map[string]any{"type": "play", "card": 1}); err != ErrIllegalMove {
 		t.Errorf("wild without a colour: %v", err)
 	}
-	if _, err := unoDo(t, three(card(1, "r", "2")), "b", map[string]any{"type": "play", "card": 20}); err != ErrNotYourTurn {
+	if _, err := makaDo(t, three(card(1, "r", "2")), "b", map[string]any{"type": "play", "card": 20}); err != ErrNotYourTurn {
 		t.Errorf("out of turn: %v", err)
 	}
-	if _, err := unoDo(t, three(card(1, "r", "2")), "a", map[string]any{"type": "play", "card": 20}); err != ErrIllegalMove {
+	if _, err := makaDo(t, three(card(1, "r", "2")), "a", map[string]any{"type": "play", "card": 20}); err != ErrIllegalMove {
 		t.Errorf("someone else's card: %v", err)
 	}
 	held := three(card(1, "", "+4"))
 	held.Hands["a"] = append(held.Hands["a"], card(2, "r", "9"))
-	if _, err := unoDo(t, held, "a", map[string]any{"type": "play", "card": 1, "color": "g"}); err != ErrIllegalMove {
+	if _, err := makaDo(t, held, "a", map[string]any{"type": "play", "card": 1, "color": "g"}); err != ErrIllegalMove {
 		t.Errorf("+4 while holding the colour: %v", err)
 	}
-	two := unoGame(card(99, "r", "5"), "r", append([]unoCard{card(1, "r", "reverse")}, filler(10)...), filler(20))
-	if n, _ := unoDo(t, two, "a", map[string]any{"type": "play", "card": 1}); n.up() != "a" {
+	two := makaGame(card(99, "r", "5"), "r", append([]makaCard{card(1, "r", "reverse")}, filler(10)...), filler(20))
+	if n, _ := makaDo(t, two, "a", map[string]any{"type": "play", "card": 1}); n.up() != "a" {
 		t.Error("reverse between two people should keep the turn")
 	}
 }
 
-func TestUnoCallingAndWinning(t *testing.T) {
-	start := unoGame(card(99, "r", "5"), "r",
-		[]unoCard{card(1, "r", "1"), card(2, "r", "2")},
-		[]unoCard{card(20, "r", "7"), card(21, "b", "7"), card(22, "b", "8")})
+func TestMakaCallingAndWinning(t *testing.T) {
+	start := makaGame(card(99, "r", "5"), "r",
+		[]makaCard{card(1, "r", "1"), card(2, "r", "2")},
+		[]makaCard{card(20, "r", "7"), card(21, "b", "7"), card(22, "b", "8")})
 
-	forgot, err := unoDo(t, start, "a", map[string]any{"type": "play", "card": 1})
+	forgot, err := makaDo(t, start, "a", map[string]any{"type": "play", "card": 1})
 	if err != nil || forgot.Exposed != "a" {
 		t.Fatalf("one card without calling: %v, exposed %q", err, forgot.Exposed)
 	}
-	caught, err := unoDo(t, forgot, "b", map[string]any{"type": "catch", "player": "a"})
+	caught, err := makaDo(t, forgot, "b", map[string]any{"type": "catch", "player": "a"})
 	if err != nil || len(caught.Hands["a"]) != 3 {
 		t.Errorf("catch: %v, a holds %d", err, len(caught.Hands["a"]))
 	}
-	late, _ := unoDo(t, forgot, "b", map[string]any{"type": "play", "card": 20})
-	if _, err := unoDo(t, late, "b", map[string]any{"type": "catch", "player": "a"}); err != ErrIllegalMove {
+	late, _ := makaDo(t, forgot, "b", map[string]any{"type": "play", "card": 20})
+	if _, err := makaDo(t, late, "b", map[string]any{"type": "catch", "player": "a"}); err != ErrIllegalMove {
 		t.Errorf("catch after the next play: %v", err)
 	}
 
-	called, err := unoDo(t, start, "a", map[string]any{"type": "uno"})
+	called, err := makaDo(t, start, "a", map[string]any{"type": "maka"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	called, _ = unoDo(t, called, "a", map[string]any{"type": "play", "card": 1})
+	called, _ = makaDo(t, called, "a", map[string]any{"type": "play", "card": 1})
 	if called.Exposed != "" {
 		t.Error("exposed after calling")
 	}
-	called, _ = unoDo(t, called, "b", map[string]any{"type": "play", "card": 20})
-	won, err := unoDo(t, called, "a", map[string]any{"type": "play", "card": 2})
+	called, _ = makaDo(t, called, "b", map[string]any{"type": "play", "card": 20})
+	won, err := makaDo(t, called, "a", map[string]any{"type": "play", "card": 2})
 	if err != nil || !won.Over || won.Winner != "a" {
 		t.Errorf("last card: %v %+v", err, won)
 	}
 }
 
-func TestUnoDrawTimeoutLeave(t *testing.T) {
-	r := unoRules{}
-	s := unoGame(card(99, "r", "5"), "r", []unoCard{card(1, "b", "1"), card(2, "b", "2")},
-		[]unoCard{card(20, "b", "7"), card(21, "b", "8")}, []unoCard{card(30, "b", "9"), card(31, "b", "3")})
-	n, _ := unoDo(t, s, "a", map[string]any{"type": "draw"})
+func TestMakaDrawTimeoutLeave(t *testing.T) {
+	r := makaRules{}
+	s := makaGame(card(99, "r", "5"), "r", []makaCard{card(1, "b", "1"), card(2, "b", "2")},
+		[]makaCard{card(20, "b", "7"), card(21, "b", "8")}, []makaCard{card(30, "b", "9"), card(31, "b", "3")})
+	n, _ := makaDo(t, s, "a", map[string]any{"type": "draw"})
 	if n.up() != "b" || len(n.Hands["a"]) != 3 {
 		t.Error("a card that cannot be played should end the turn")
 	}
 	s.Deck[0] = card(500, "r", "8")
-	n, _ = unoDo(t, s, "a", map[string]any{"type": "draw"})
+	n, _ = makaDo(t, s, "a", map[string]any{"type": "draw"})
 	if n.up() != "a" || !slices.Equal(n.playable("a"), []int{500}) {
 		t.Errorf("only the drawn card may be played: up %s, %v", n.up(), n.playable("a"))
 	}
-	n, _ = unoDo(t, n, "a", map[string]any{"type": "pass"})
+	n, _ = makaDo(t, n, "a", map[string]any{"type": "pass"})
 	if n.up() != "b" {
 		t.Error("pass did not pass")
 	}
@@ -446,7 +447,7 @@ func TestUnoDrawTimeoutLeave(t *testing.T) {
 	for range 7 {
 		raw, _ = r.Timeout(raw, t0, seeded(9))
 	}
-	if n, _ := decode[unoState](raw); indexOf(n.Players, "a") >= 0 || n.Over {
+	if n, _ := decode[makaState](raw); indexOf(n.Players, "a") >= 0 || n.Over {
 		t.Errorf("a should be out after three idle turns: %v", n.Players)
 	}
 	raw, _ = r.Leave(raw, "b", t0, seeded(9))
@@ -457,8 +458,8 @@ func TestUnoDrawTimeoutLeave(t *testing.T) {
 
 // Whole games with random legal moves: nobody gets stuck, no card appears or
 // vanishes, and nobody is ever shown another hand.
-func TestUnoRandomGames(t *testing.T) {
-	r := unoRules{}
+func TestMakaRandomGames(t *testing.T) {
+	r := makaRules{}
 	for g := range uint64(150) {
 		rnd := seeded(g + 100)
 		players := []string{"a", "b", "c", "d"}[:2+g%3]
@@ -467,7 +468,7 @@ func TestUnoRandomGames(t *testing.T) {
 			t.Fatal(err)
 		}
 		for step := 0; ; step++ {
-			s, _ := decode[unoState](raw)
+			s, _ := decode[makaState](raw)
 			total := len(s.Deck) + len(s.Pile)
 			for _, h := range s.Hands {
 				total += len(h)
@@ -484,13 +485,13 @@ func TestUnoRandomGames(t *testing.T) {
 			up := s.up()
 			for _, p := range players {
 				view, _ := r.View(raw, p)
-				v := view.(unoView)
+				v := view.(makaView)
 				if len(v.Hand) != len(s.Hands[p]) || (p != up && len(v.Playable) > 0) {
 					t.Fatalf("game %d: view of %s", g, p)
 				}
 			}
 			view, _ := r.View(raw, up)
-			v := view.(unoView)
+			v := view.(makaView)
 			mv := map[string]any{"type": "draw"}
 			if len(v.Playable) > 0 {
 				mv = map[string]any{"type": "play", "card": v.Playable[rnd.IntN(len(v.Playable))], "color": "rygb"[rnd.IntN(4):][:1]}
@@ -505,17 +506,28 @@ func TestUnoRandomGames(t *testing.T) {
 }
 
 func TestSpectatorSeesNoHand(t *testing.T) {
-	raw, _ := unoRules{}.Start([]string{"a", "b"}, t0, seeded(2))
-	view, _ := unoRules{}.View(raw, "someone")
-	if v := view.(unoView); len(v.Hand) != 0 || v.CanDraw || v.CanCall {
+	raw, _ := makaRules{}.Start([]string{"a", "b"}, t0, seeded(2))
+	view, _ := makaRules{}.View(raw, "someone")
+	if v := view.(makaView); len(v.Hand) != 0 || v.CanDraw || v.CanCall {
 		t.Errorf("spectator view: %+v", v)
 	}
-	s, _ := decode[unoState](raw)
-	seen, _ := unoRules{}.View(raw, "a")
+	s, _ := decode[makaState](raw)
+	seen, _ := makaRules{}.View(raw, "a")
 	text := string(mustJSON(t, seen))
 	for _, c := range s.Hands["b"] {
 		if strings.Contains(text, fmt.Sprintf(`"id":%d,`, c.ID)) {
 			t.Errorf("card %d of b is in a's view", c.ID)
 		}
+	}
+}
+
+func TestGamesByName(t *testing.T) {
+	for _, id := range []string{"maka", "chess", "checkers", "connect4"} {
+		if r, err := Get(id); err != nil || r.ID() != id {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	if _, err := Get("uno"); !errors.Is(err, ErrUnknownGame) {
+		t.Errorf("the old name still opens a table: %v", err)
 	}
 }
