@@ -12,7 +12,9 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
-import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { EmojiGrid } from '@/components/ui/emoji-grid';
+import { closeKeyboard } from '@/components/ui/keyboard-away';
+import { SheetModal } from '@/components/ui/sheet';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -20,7 +22,6 @@ import {
   reactionBarEmojis,
   type StoryReactionCount,
 } from '@/data/story-reactions';
-import { searchEmojiCatalogue } from '@/data/reactions';
 import { t } from '@/i18n';
 
 /**
@@ -89,10 +90,8 @@ export function ReactionBar({
         <Ionicons name="add" size={20} color="#FFF" />
       </Pressable>
 
-      <Modal
-        transparent
+      <SheetModal
         visible={sheetOpen}
-        animationType="slide"
         onRequestClose={() => openSheet(false)}
       >
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
@@ -123,22 +122,21 @@ export function ReactionBar({
               autoCorrect={false}
               autoCapitalize="none"
             />
-            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.grid}>
-              {searchEmojiCatalogue(query).map(({ emoji }) => (
+            <EmojiGrid query={query}>
+              {(emoji) => (
                 <ReactionChip
-                  key={emoji}
                   emoji={emoji}
                   count={countOf(counts, emoji)}
                   picked={mine.includes(emoji)}
                   onPress={() => onToggle(emoji)}
                   panel={panel}
                 />
-              ))}
-            </ScrollView>
+              )}
+            </EmojiGrid>
           </Pressable>
         </Pressable>
         </KeyboardAvoidingView>
-      </Modal>
+      </SheetModal>
     </View>
   );
 }
@@ -179,7 +177,7 @@ function ReactionChip({
         style={[
           styles.chip,
           panel?.chip,
-          count > 0 && styles.chipWithCount,
+          count > 0 && (panel ?? styles).chipWithCount,
           picked && (panel ?? styles).chipPicked,
           style,
         ]}
@@ -236,18 +234,11 @@ const styles = StyleSheet.create({
   scrim: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.55)',
   },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-  },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-    paddingBottom: Spacing.md,
   },
 });
 
@@ -283,6 +274,8 @@ const makePanel = (c: PanelColors) => StyleSheet.create({
     marginBottom: Spacing.md,
   },
   chip: { backgroundColor: c.quiet },
+  // Narrower than on the photo: here each has its place in a grid.
+  chipWithCount: { paddingHorizontal: 5 },
   chipPicked: { backgroundColor: c.quiet, borderColor: c.focus },
   chipCount: { color: c.text },
 });

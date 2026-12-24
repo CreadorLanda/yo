@@ -37,6 +37,7 @@ import { isValidBotName, looksLikeWebhookUrl, MAX_BOT_DESCRIPTION, WEBHOOK_EVENT
 import { appAlert } from '@/data/dialog-store';
 import { formatMsgTime } from '@/data/message-map';
 import { showToast } from '@/data/toast-store';
+import { useSettledPage } from '@/hooks/use-settled-page';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -47,6 +48,7 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
  * the reply that made them, and are gone when the screen is.
  */
 export default function BotScreen() {
+  useSettledPage();
   const { id } = useLocalSearchParams<{ id: string }>();
   const { colors, card } = useTheme();
   const [bot, setBot] = useState<BotDTO | null>(null);

@@ -14,6 +14,7 @@ import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
+import { storyRoute } from '@/components/motion/zoom-route';
 import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
@@ -256,8 +257,10 @@ function App() {
             screenOptions={{
               contentStyle: { backgroundColor: palette.background },
               // Slides keep both screens adjacent and opaque, so neither push
-              // nor pop ever reveals the window. Fades would expose it.
-              animation: 'slide_from_right',
+              // nor pop ever reveals the window. Fades would expose it. This
+              // one moves the screen behind a third of the way, as an iPhone
+              // does by itself: there it is the system's own.
+              animation: 'ios_from_right',
             }}
           >
             <Stack.Screen name="onboarding" options={{ headerShown: false }} />
@@ -323,11 +326,7 @@ function App() {
             />
             <Stack.Screen
               name="story/[id]"
-              options={{
-                headerShown: false,
-                animation: 'slide_from_bottom',
-                contentStyle: { backgroundColor: '#050609' },
-              }}
+              options={({ route }) => storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom)}
             />
             <Stack.Screen
               name="camera"
@@ -424,7 +423,7 @@ function App() {
           <LiveInviteHost />
           <PlayNoticeHost />
         </View>
-        <StatusBar style="auto" />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>
     </KeyboardProvider>
     </GestureHandlerRootView>

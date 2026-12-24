@@ -8,7 +8,8 @@ import {
   View,
 } from 'react-native';
 
-import { Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { closeKeyboard } from '@/components/ui/keyboard-away';
+import { SheetModal } from '@/components/ui/sheet';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { getNote, setNote } from '@/data/db/notes';
@@ -68,7 +69,7 @@ export function NoteEditor({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={close}>
+    <SheetModal visible={visible} grip="top" onRequestClose={close}>
       <Pressable style={styles.scrim} onPress={close}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -111,12 +112,12 @@ export function NoteEditor({
           </Pressable>
         </KeyboardAvoidingView>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  scrim: { flex: 1, },
   bottom: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: Radii.xl,

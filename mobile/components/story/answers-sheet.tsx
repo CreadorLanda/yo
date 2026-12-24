@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
+import { FlatList, SheetModal } from '@/components/ui/sheet';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { storyAnswers, type StoryAnswer } from '@/data/api/stories';
 import { t } from '@/i18n';
@@ -53,7 +54,7 @@ export function AnswersSheet({
   }, [visible, storyId]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
         <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.lg }]} onPress={() => {}}>
           <PanelGlass />
@@ -111,12 +112,12 @@ export function AnswersSheet({
           )}
         </Pressable>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
 const make = (c: PanelColors) => StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  scrim: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     overflow: 'hidden',
     borderTopLeftRadius: Radii.xl,

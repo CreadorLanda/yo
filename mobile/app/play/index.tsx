@@ -22,6 +22,7 @@ import { doorKey, forTwo, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/pla
 import { useOffered } from '@/data/play-offered';
 import { changePlaySettings, getPlay, refreshPlayHome, sitDown, toggleFavorite, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
+import { useSettledPage } from '@/hooks/use-settled-page';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -30,6 +31,7 @@ import { t } from '@/i18n';
  * tables already open around you.
  */
 export default function PlayHomeScreen() {
+  useSettledPage();
   const { colors } = useTheme();
   const table = useTable();
   const { fontScale } = useWindowDimensions();
