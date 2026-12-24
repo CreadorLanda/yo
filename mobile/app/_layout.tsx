@@ -423,7 +423,7 @@ function App() {
           <LiveInviteHost />
           <PlayNoticeHost />
         </View>
-        <StatusBar style="auto" />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>
     </KeyboardProvider>
     </GestureHandlerRootView>

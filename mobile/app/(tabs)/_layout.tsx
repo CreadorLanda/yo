@@ -13,6 +13,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { AppIcon } from '@/components/ui/app-icon';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
+import { pressTab } from '@/components/ui/tab-press';
 import { tabTrack } from '@/components/ui/tab-track';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
@@ -326,14 +327,7 @@ function BottomNavBar({
         const label = typeof options.title === 'string' ? options.title : route.name;
         const color = focused ? colors.primary : colors.textSecondary;
 
-        const onPress = () => {
-          const event = navigation.emit({
-            type: 'tabPress',
-            target: route.key,
-            canPreventDefault: true,
-          });
-          if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-        };
+        const onPress = () => pressTab(navigation as never, route, focused);
 
         return (
           <Pressable
@@ -455,14 +449,7 @@ function LiquidNavBar({
             const { options } = descriptors[route.key];
             const label = typeof options.title === 'string' ? options.title : route.name;
 
-            const onPress = () => {
-              const event = navigation.emit({
-                type: 'tabPress',
-                target: route.key,
-                canPreventDefault: true,
-              });
-              if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
-            };
+            const onPress = () => pressTab(navigation as never, route, focused);
 
             return (
               <Pressable

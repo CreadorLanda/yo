@@ -18,6 +18,7 @@ import { levelKey, looksFor, rankParam, shareOf } from '@/data/play-ranking';
 import { challenge, changePlaySettings } from '@/data/play-store';
 import type { TableColors } from '@/data/play-theme';
 import { showToast } from '@/data/toast-store';
+import { useSettledPage } from '@/hooks/use-settled-page';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -26,6 +27,7 @@ const SHOWN: RankShown[] = ['friends', 'everyone', 'nobody'];
 
 /** Who is best at each game, among friends or among everyone who agreed to be seen. */
 export default function RankingScreen() {
+  useSettledPage();
   const styles = useTableStyles(make);
   const c = useTable();
   const { colors } = useTheme();
