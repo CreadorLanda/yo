@@ -89,10 +89,10 @@ export function NewTableSheet({ game, chatId, onClose }: { game: PlayGame | null
         <View style={styles.head}>
           <GameGlass game={shown.id} over="sheet" />
           <View style={styles.headText}>
-            <Text style={[Typography.h1, { color: colors.text }]} accessibilityRole="header">
+            <Text style={[Typography.h1, { color: c.cloth[shown.id].ink }]} accessibilityRole="header">
               {t(gameNameKey(shown.id))}
             </Text>
-            <Text style={[Typography.callout, { color: c.soft }]}>{t(`play.about_${shown.id}`)}</Text>
+            <Text style={[Typography.callout, { color: c.cloth[shown.id].soft }]}>{t(`play.about_${shown.id}`)}</Text>
           </View>
           <GameArt game={shown.id} size={92} />
         </View>

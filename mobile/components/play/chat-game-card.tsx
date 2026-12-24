@@ -25,6 +25,7 @@ export function ChatGameCard({ chatId, game, onLongPress }: { chatId?: string; g
   const table = useChatTables(chatId).find((c) => c.game === game);
   const [busy, setBusy] = useState(false);
   const c = useTable();
+  const cloth = c.cloth[game];
   const name = t(gameNameKey(game));
   const others = table?.people.filter((p) => p.user_id !== me) ?? [];
   const status = !table
@@ -61,8 +62,8 @@ export function ChatGameCard({ chatId, game, onLongPress }: { chatId?: string; g
       <GameGlass game={game} over="story" />
       <View style={styles.top}>
         <View style={styles.words}>
-          <Text style={[Typography.h2, { color: c.text }]} numberOfLines={1}>{name}</Text>
-          <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={3}>{status}</Text>
+          <Text style={[Typography.h2, { color: cloth.ink }]} numberOfLines={1}>{name}</Text>
+          <Text style={[Typography.caption, { color: cloth.soft }]} numberOfLines={3}>{status}</Text>
         </View>
         <GameArt game={game} size={76} />
       </View>

@@ -7,6 +7,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { getTableCard, type PlayCard } from '@/data/api/play';
 import { gameNameKey, readGameId } from '@/data/play-model';
+import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
 
 type Props = { tableId: string; game: string; onOpen: () => void };
@@ -40,6 +41,8 @@ function Card({ tableId, game, onOpen }: Props) {
 
   // The host may have changed game since; the table knows best.
   const now = readGameId(card?.game ?? game);
+  // On its cloth, or on the story itself when there is none to draw.
+  const { ink, soft } = now ? c.cloth[now] : { ink: c.text, soft: c.soft };
   const title = t(gameNameKey(now ?? ''));
   const closed = gone || card?.can === 'closed';
   const label = closed
@@ -65,11 +68,11 @@ function Card({ tableId, game, onOpen }: Props) {
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${now ? label : t('play.update_app')}`}
     >
-      {now ? <GameGlass game={now} over="story" /> : null}
+      {now ? <GameGlass game={now} over="story" /> : <View style={[StyleSheet.absoluteFill, { backgroundColor: c.sheet }]} />}
       <View style={styles.top}>
         <View style={{ flex: 1 }}>
-          <Text style={[Typography.h1, { color: c.text }]}>{title}</Text>
-          <Text style={[Typography.callout, { color: c.soft }]} numberOfLines={now ? 2 : 4}>
+          <Text style={[Typography.h1, { color: ink }]}>{title}</Text>
+          <Text style={[Typography.callout, { color: soft }]} numberOfLines={now ? 2 : 4}>
             {!now
               ? t('play.update_app')
               : card && !closed
@@ -80,8 +83,8 @@ function Card({ tableId, game, onOpen }: Props) {
         {now ? <GameArt game={now} size={84} /> : null}
       </View>
       {now ? (
-        <View style={[styles.go, { backgroundColor: usable ? c.main : c.quiet }]}>
-          <Text style={[Typography.bodyStrong, { color: usable ? c.mainInk : c.text }]}>{label}</Text>
+        <View style={[styles.go, { backgroundColor: usable ? c.main : withAlpha(ink, 0.16) }]}>
+          <Text style={[Typography.bodyStrong, { color: usable ? c.mainInk : ink }]}>{label}</Text>
         </View>
       ) : null}
     </Pressable>

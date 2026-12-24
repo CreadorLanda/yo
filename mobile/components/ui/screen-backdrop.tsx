@@ -14,9 +14,10 @@ import { useTheme } from '@/hooks/use-theme';
  * would show through. So each screen draws its own flow, opaque, as its first
  * child; it pauses itself while the screen is covered. Other themes draw
  * nothing here and keep the screen's own background. `dark` is for a call or a
- * live, which are dark whatever the app is set to.
+ * live, which are dark whatever the app is set to. `veil` is how much of the
+ * ground lies over the flow, for a screen whose text asks for more.
  */
-export function ScreenBackdrop({ dark }: { dark?: boolean }) {
+export function ScreenBackdrop({ dark, veil = SCREEN_VEIL }: { dark?: boolean; veil?: number }) {
   const { colors, layout, isDark } = useTheme(dark ? 'dark' : undefined);
   if (!isLiquidLayout(layout)) return null;
   return (
@@ -25,7 +26,7 @@ export function ScreenBackdrop({ dark }: { dark?: boolean }) {
       {/* These screens are mostly text, and the flow is a mid tone: even white
           only reached 4.2:1 on it, and hints were unreadable. A veil of the
           theme's ground keeps the colour moving but deeper (#393). */}
-      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.background, SCREEN_VEIL) }]} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(colors.background, veil) }]} />
     </>
   );
 }

@@ -4,7 +4,6 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DarkTable, useDarkTable, useTable } from '@/components/play/table-theme';
-import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { t } from '@/i18n';
@@ -118,8 +117,7 @@ export function PlaySheet({
 function SheetBody({ title, bottom, children }: { title?: string; bottom: number; children: ReactNode }) {
   const c = useTable();
   return (
-    <View style={styles.sheet}>
-      <SheetGlass color={c.sheet} dark={c.dark} />
+    <View style={[styles.sheet, { backgroundColor: c.sheet }]}>
       <View style={[styles.grabber, { backgroundColor: c.line }]} />
       {title ? (
         <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">

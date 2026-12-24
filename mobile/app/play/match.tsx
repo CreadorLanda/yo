@@ -93,7 +93,7 @@ function Looking({ game }: { game: GameId }) {
   return (
     <SafeAreaView style={styles.screen}>
       <StatusBar style={c.dark ? 'light' : 'dark'} />
-      <ScreenBackdrop />
+      <ScreenBackdrop veil={c.veil} />
       <View style={styles.middle}>
         <View style={styles.seats}>
           <View style={styles.seat}>

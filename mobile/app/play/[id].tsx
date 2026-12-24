@@ -167,7 +167,7 @@ function Outside({
   return (
     <View style={[styles.stage, { paddingTop: insets.top, paddingBottom: insets.bottom + Spacing.xl }]}>
       <StatusBar style={c.dark ? 'light' : 'dark'} />
-      <ScreenBackdrop />
+      <ScreenBackdrop veil={c.veil} />
       <View style={styles.bar}>
         <IconButton icon="chevron-back" label={t('common.back')} onPress={leaveScreen} />
       </View>
@@ -374,7 +374,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
   return (
     <View style={[styles.stage, { paddingTop: insets.top }]}>
       <StatusBar style={c.dark ? 'light' : 'dark'} />
-      <ScreenBackdrop />
+      <ScreenBackdrop veil={c.veil} />
       <View style={styles.bar}>
         <Text style={styles.barTitle} numberOfLines={1} accessibilityRole="header">
           {t(gameNameKey(table.game))}

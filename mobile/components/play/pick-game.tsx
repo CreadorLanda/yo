@@ -44,7 +44,7 @@ function Choices({ kind, onPick, onTruths }: Pick<Props, 'kind' | 'onPick' | 'on
       <View style={wide ? styles.artWide : styles.artTall} pointerEvents="none">
         <GameArt game={game} size={art} />
       </View>
-      <Text style={[wide ? Typography.h1 : Typography.bodyStrong, { color: c.text }]} numberOfLines={1}>
+      <Text style={[wide ? Typography.h1 : Typography.bodyStrong, { color: c.cloth[game].ink }]} numberOfLines={1}>
         {t(gameNameKey(game))}
       </Text>
     </Pressable>

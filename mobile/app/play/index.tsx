@@ -196,7 +196,7 @@ export default function PlayHomeScreen() {
 
 /** A game as its own poster: its colour, its pieces, who is playing it. */
 function Poster({ game, style, art, onPress, onBell }: { game: PlayGame; style: object; art: number; onPress: () => void; onBell: () => void }) {
-  const c = useTable();
+  const c = useTable().cloth[game.id];
   const name = t(gameNameKey(game.id));
   const wide = game.id === 'maka';
   // The bell sits beside the poster's button, not in it: a button inside a
@@ -214,7 +214,7 @@ function Poster({ game, style, art, onPress, onBell }: { game: PlayGame; style: 
           <GameArt game={game.id} size={art} />
         </View>
         <View pointerEvents="none">
-          <Text style={[wide ? Typography.display : Typography.h2, { color: c.text }]} numberOfLines={1}>
+          <Text style={[wide ? Typography.display : Typography.h2, { color: c.ink }]} numberOfLines={1}>
             {name}
           </Text>
           {game.active > 0 || wide ? (
@@ -232,7 +232,7 @@ function Poster({ game, style, art, onPress, onBell }: { game: PlayGame; style: 
         aria-checked={game.favorite}
         accessibilityLabel={t('play.favorite_add', { game: name })}
       >
-        <Ionicons name={game.favorite ? 'notifications' : 'notifications-outline'} size={20} color={c.text} />
+        <Ionicons name={game.favorite ? 'notifications' : 'notifications-outline'} size={20} color={c.ink} />
       </Pressable>
     </View>
   );
