@@ -10,6 +10,7 @@ import { resetLives } from './live-store';
 import { leaveMedia } from './play-media';
 import { resetPlay } from './play-store';
 import { resetMentionStore } from './mention-store';
+import { resetOutbox } from './outbox';
 import { resetNoContact } from './no-contact';
 import { unregisterPushWithServer } from './push';
 import { resetDialogs } from './dialog-store';
@@ -64,6 +65,7 @@ export async function resetAllStores(): Promise<void> {
     ['no-contact', resetNoContact],
     ['blocks', resetBlocks],
     ['close friends', resetCloseFriends],
+    ['outbox', resetOutbox],
     ['chats', resetChatStore],
     ['mentions', resetMentionStore],
     ['activity', resetActivity],

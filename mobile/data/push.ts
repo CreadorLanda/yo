@@ -11,6 +11,7 @@ import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { isRevealed } from '@/data/chat-lock';
 import { whenAppEntered } from '@/data/app-entered';
 import { bootstrapAuth } from '@/data/auth-store';
+import { markChatRead } from '@/data/chat-store';
 import {
   buildMessageNotice,
   getOpenChat,
@@ -360,7 +361,9 @@ export function listenForNotificationReplies(): () => void {
         // to mark: the read receipt names a message, not a chat.
         const messageId = Number(data?.message_id);
         if (Number.isFinite(messageId) && messageId > 0) {
-          void markRead(chatId, messageId).catch(() => {});
+          void markRead(chatId, messageId)
+            .then(() => markChatRead(chatId))
+            .catch(() => {});
         }
       }
     })();

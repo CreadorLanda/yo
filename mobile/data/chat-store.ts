@@ -88,6 +88,29 @@ function persist(list: ChatDTO[], isArchived: boolean) {
   saveCachedChats(list, isArchived).catch(() => {});
 }
 
+const PAGE = 200;
+const MAX_PAGES = 10;
+
+/**
+ * Every chat, not only the first page. The server answers fifty when it is not
+ * told how many, and nothing asked for the rest: past that, a conversation was
+ * in no list, and one opened from a notification stayed empty and could not
+ * send, because the app did not know who it was with.
+ */
+async function fetchAll(isArchived: boolean): Promise<ChatDTO[]> {
+  const all = new Map<string, ChatDTO>();
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const list = await listChats({ limit: PAGE, offset: page * PAGE, ...(isArchived ? { archived: true } : {}) });
+    // A chat that moved up between two pages comes twice; the first is newer.
+    for (const c of list) if (!all.has(c.id)) all.set(c.id, c);
+    if (list.length < PAGE) break;
+  }
+  return [...all.values()];
+}
+
+/** An event arrived while a list was on its way: that list may predate it. */
+let stale = false;
+
 /**
  * Fetch the list. Concurrent callers share one request — the screen
  * refreshes on focus and the socket can reconnect at the same moment.
@@ -97,7 +120,7 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
   const started = session;
   if (opts.archived) {
     try {
-      const list = await listChats({ archived: true });
+      const list = await fetchAll(true);
       if (started !== session) return;
       archived = list;
       fetched.archived = true;
@@ -111,7 +134,7 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
   if (inFlight) return inFlight;
   inFlight = (async () => {
     try {
-      const list = await listChats();
+      const list = await fetchAll(false);
       if (started !== session) return;
       chats = list;
       // What arrived while the app was closed: tell the senders. Only chats
@@ -132,6 +155,10 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
       loaded = true;
     } finally {
       inFlight = null;
+      if (stale) {
+        stale = false;
+        if (started === session) void refreshChats();
+      }
     }
   })();
   return inFlight;
@@ -156,6 +183,9 @@ export function applyRealtimeEvent(type: string): void {
     case 'group.members.changed':
     // My request was accepted: the row stops being a pending one.
     case 'chat.accepted':
+      // Sharing a request that left before this happened would leave the new
+      // message out of the list until the next one.
+      if (inFlight) stale = true;
       void refreshChats();
       break;
     default:

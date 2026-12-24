@@ -103,7 +103,7 @@ export function withNewerFromDisk<T extends { id: string }>(current: T[], disk: 
   const newest = current.reduce((max, m) => (isServerId(m.id) ? Math.max(max, Number(m.id)) : max), 0);
   const newer = disk.filter((m) => isServerId(m.id) && Number(m.id) > newest);
   if (newer.length === 0) return current;
-  const end = current.findIndex((m) => m.id.startsWith('tmp_'));
+  const end = current.findIndex((m) => /^tmp[-_]/.test(m.id));
   return end < 0 ? [...current, ...newer] : [...current.slice(0, end), ...newer, ...current.slice(end)];
 }
 

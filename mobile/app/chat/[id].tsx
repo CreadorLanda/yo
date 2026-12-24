@@ -219,14 +219,17 @@ import {
   loadCachedMessagesBefore,
   markCachedMessageOpened,
   removeCachedMessages,
+  saveCachedEdit,
   saveCachedMessages,
   setCachedExpiry,
   trimCachedChat,
+  type PendingSend,
 } from '@/data/db/messages';
 import { useActiveCall } from '@/data/active-call';
 import {
   expiredIds,
   fetchWithGapFill,
+  isUnopenedBody,
   mergeThread,
   nextExpiryAt,
   reusableBody,
@@ -241,7 +244,14 @@ import { isNetworkError } from '@/data/connection';
 import { retryDelay } from '@/data/realtime-keeper';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
-import { discardSend, queueMediaMessage, queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
+import {
+  discardSend,
+  queueAttachment,
+  queueMediaMessage,
+  queueTextMessage,
+  retrySend,
+  subscribeOutbox,
+} from '@/data/outbox';
 import { putBack, withoutMessages } from '@/data/message-delete';
 import type { MediaJob } from '@/data/outbox-media';
 import {
@@ -278,7 +288,7 @@ import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { getOpenChat, setOpenChat } from '@/data/notification-builder';
 import { createReadGate } from '@/data/read-gate';
 import { noteDelivered } from '@/data/delivery-ack';
-import { applyReceipt } from '@/data/receipts';
+import { applyReceipts, withEdit, type ReceiptEvent } from '@/data/message-events';
 import { lastSeenWhen } from '@/data/last-seen';
 import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
@@ -327,6 +337,12 @@ const ATTACHMENT_WIRE_TYPE: Record<string, string | undefined> = {
   wink: 'wink', // #126, migration 0098
   nudge: 'nudge', // #126, migration 0098
 };
+
+/**
+ * What waits in the outbox with no connection. A wink, a nudge and a move in a
+ * game are not here: each is about this moment, and late it means nothing.
+ */
+const QUEUED_ATTACHMENTS = new Set(['location', 'contact', 'poll', 'event']);
 
 /**
  * When this phone last sent a nudge, per chat (#126). Module-level so leaving
@@ -472,7 +488,31 @@ async function decryptOrdered(
   return decrypted;
 }
 
-/** The bubble fields a queued media send shows while it waits. */
+/** The bubble fields a queued send shows while it waits. */
+function pendingBubble(p: PendingSend): Partial<Message> & { text: string } {
+  if (p.job) return { text: decodeTextBody(p.text).text, ...jobBubble(p.job) };
+  // A sticker, place, contact, poll or event: drawn from its body, as the
+  // message itself will be.
+  if (p.messageType !== 'text') {
+    const { text, attachment } = mapApiMessage({
+      id: 0,
+      chat_id: p.chatId,
+      sender_id: p.senderId ?? '',
+      content: p.text,
+      message_type: p.messageType,
+      created_at: p.createdAt,
+    });
+    return { text, attachment };
+  }
+  const body = decodeTextBody(p.text);
+  return {
+    text: body.text,
+    ...(body.preview ? { linkPreview: body.preview } : {}),
+    ...(body.story ? { storyReply: body.story } : {}),
+    ...(body.replies ? { moreReplyIds: body.replies } : {}),
+  };
+}
+
 function jobBubble(job: MediaJob): Partial<Message> {
   if (job.kind === 'document') {
     return {
@@ -946,14 +986,9 @@ useEffect(() => {
           const replyToMsg = p.replyToId
             ? cachedMapped.find((m) => serverMessageId(m.id) === Number(p.replyToId))
             : undefined;
-          const body = decodeTextBody(p.text);
           return {
             id: p.id,
-            text: body.text,
-            ...(body.preview ? { linkPreview: body.preview } : {}),
-            ...(body.story ? { storyReply: body.story } : {}),
-            ...(body.replies ? { moreReplyIds: body.replies } : {}),
-            ...(p.job ? jobBubble(p.job) : {}),
+            ...pendingBubble(p),
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
@@ -1055,8 +1090,13 @@ useEffect(() => {
               }
             : existing.media;
         }
+        // Its echo got here first. That one was opened from the envelope, so
+        // the bubble written here still knows more: keep it, with the ticks
+        // the echo has gathered.
         if (prev.some((m) => m.id === mapped.id)) {
-          return prev.filter((m) => m.id !== event.messageId);
+          return prev
+            .filter((m) => m.id !== event.messageId)
+            .map((m) => (m.id === mapped.id && existing ? { ...m, ...mapped, status: m.status } : m));
         }
         const idx = prev.findIndex((m) => m.id === event.messageId);
         if (idx >= 0) {
@@ -1273,7 +1313,7 @@ useEffect(() => {
             .map((dto) => mapApiMessage(dto, meId));
           setMessages((prev) => {
             const known = new Set(prev.map((message) => message.id));
-            return [...prev, ...systemMessages.filter((message) => !known.has(message.id))];
+            return systemMessages.filter((message) => !known.has(message.id)).reduce(appendLinked, prev);
           });
         }).catch(() => {});
         syncGroupKeys(id).catch(() => {});
@@ -1362,8 +1402,10 @@ useEffect(() => {
             plain = await decryptMessageContent(dto, meId, apiChatInfo?.peer_user_id);
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
-          saveCachedMessages(id, [{ dto: { ...dto, content: plain }, body: plain }]).catch(() => {});
-          setMessages((prev) => prev.map((m) => (m.id === mapped.id ? { ...m, ...mapped } : m)));
+          // One that did not open is left as it was on disk: its edit time
+          // still differs there, so the next open tries it again.
+          if (!isUnopenedBody(plain)) saveCachedEdit(dto.id, plain, dto.edited_at).catch(() => {});
+          setMessages((prev) => prev.map((m) => (m.id === mapped.id ? withEdit(m, mapped) : m)));
         })();
         return;
       }
@@ -1458,12 +1500,8 @@ useEffect(() => {
       }
 
       if (ev.type === 'receipt' && payload) {
-        const r = payload as { message_id?: number; status?: string };
-        if (r.message_id && r.status) {
-          setMessages((prev) =>
-            prev.map((m) => (m.id === String(r.message_id) ? applyReceipt(m, r) : m)),
-          );
-        }
+        const r = payload as ReceiptEvent;
+        if (r.message_id && r.status) setMessages((prev) => applyReceipts(prev, r));
         return;
       }
 
@@ -1528,16 +1566,27 @@ useEffect(() => {
     state.loading = true;
     try {
       let older: Message[] = [];
+      let source: MessageDTO[] = [];
       const cached = await loadCachedMessagesBefore(id, oldestId, HISTORY_PAGE).catch(() => []);
-      if (cached.length > 0) {
+      // One that did not open when it arrived is asked for again: the key may
+      // be here by now, and what is on disk would say "sealed" for good.
+      const complete = cached.length > 0 && !cached.some((m) => isUnopenedBody(m.content));
+      const page = complete
+        ? null
+        : await listMessages(id, HISTORY_PAGE, oldestId).catch((err) => {
+            if (cached.length === 0) throw err;
+            return null;
+          });
+      if (!page) {
         older = cached.map((m) => mapApiMessage(m, meId));
+        source = cached;
       } else {
-        const page = await listMessages(id, HISTORY_PAGE, oldestId);
+        source = page;
         if (page.length < HISTORY_PAGE) state.done = true;
         if (page.length > 0) {
           const decrypted = await decryptOrdered(
             [...page].reverse(),
-            new Map(),
+            new Map(cached.map((c) => [c.id, c])),
             meId,
             apiChatInfo?.peer_user_id,
             mentionsIn,
@@ -1547,6 +1596,15 @@ useEffect(() => {
         }
       }
       if (older.length === 0) return;
+      // Reactions live in their own map, which only the newest page filled:
+      // scrolling back showed every older message without any.
+      setReactionsMap((prev) => {
+        const next = { ...prev };
+        for (const m of source) {
+          if (m.reactions?.length && !next[String(m.id)]) next[String(m.id)] = collapseReactions(m.reactions, meId);
+        }
+        return next;
+      });
       setMessages((prev) => {
         const have = new Set(prev.map((m) => m.id));
         return linkReplies([...older.filter((m) => !have.has(m.id)), ...prev]);
@@ -2778,8 +2836,8 @@ useEffect(() => {
             // needs to confirm the edit.
             if (isMedia && target?.media) mapped.media = { ...target.media };
             // Linked again: the answer carries what it quotes only as ids.
-            setMessages((prev) => linkReplies(prev.map((m) => (m.id === editId ? mapped : m))));
-            saveCachedMessages(id, [{ dto: plainDTO, body }]).catch(() => {});
+            setMessages((prev) => linkReplies(prev.map((m) => (m.id === editId ? withEdit(m, mapped) : m))));
+            saveCachedEdit(mid, body, dto.edited_at).catch(() => {});
           })
           .catch(() => {
             // Put back what the server still holds, and say the edit failed:
@@ -2842,57 +2900,39 @@ useEffect(() => {
   };
 
   /**
-   * Send a sticker. It goes as message_type 'sticker' carrying the media
-   * URL, so it is not E2EE-wrapped like text — the bytes already live on
-   * the server as a media object either way.
+   * Send a sticker: message_type 'sticker', with the media's address as its
+   * sealed body. The picture itself is already on the server.
    */
-  const sendSticker = async (sticker: StickerDTO) => {
+  const sendSticker = (sticker: StickerDTO) => {
     if (!canCompose || !id || refuseMessageType('sticker')) return;
     setShowStickers(false);
     noteStickerUsed(sticker);
 
     const tempId = `tmp-${Date.now()}`;
-    const uri = mediaFileURL(sticker.url);
-    const audioUri = sticker.audio_url ? mediaFileURL(sticker.audio_url) : undefined;
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: tempId,
-        text: '',
-        fromMe: true,
-        timestamp: nowTime(),
-        sentAt: new Date().toISOString(),
-        status: 'sending',
-        attachment: { kind: 'sticker', uri, audioUri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE },
+    appendMessage({
+      id: tempId,
+      text: '',
+      attachment: {
+        kind: 'sticker',
+        uri: mediaFileURL(sticker.url),
+        audioUri: sticker.audio_url ? mediaFileURL(sticker.audio_url) : undefined,
+        width: STICKER_BUBBLE_SIZE,
+        height: STICKER_BUBBLE_SIZE,
       },
-    ]);
-
-    try {
-      const dto = await apiSendMessage(
-        id,
-        await encryptBody(encodeStickerContent(sticker.url, sticker.audio_url)),
-        'sticker',
-        undefined,
-        undefined,
-        // Both files are linked to the message: that is what lets the people in
-        // this chat fetch them, and nobody else.
-        { mediaIds: stickerMediaIds(sticker), clientMsgId: tempId },
-      );
-      setMessages((prev) => {
-        const mapped = mapApiMessage(dto, meId);
-        mapped.attachment = { kind: 'sticker', uri, audioUri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE };
-        const without = prev.filter((m) => m.id !== tempId);
-        return without.some((m) => m.id === mapped.id) ? without : [...without, mapped];
-      });
-      await refreshChats();
-    } catch {
-      // Kept as a failed bubble with a retry, as every other send is. The
-      // retry reuses the id, so a send that did land is not written twice.
-      markSendFailed(tempId, () => {
-        setMessages((prev) => prev.filter((m) => m.id !== tempId));
-        void sendSticker(sticker);
-      });
-    }
+    });
+    // Through the outbox, like everything else: with no connection it waits
+    // instead of failing, and a retry keeps its id. The retry here used to make
+    // a new one, so a sticker whose answer was lost arrived twice.
+    void queueAttachment({
+      id: tempId,
+      chatId: id,
+      senderId: meId ?? '',
+      messageType: 'sticker',
+      body: encodeStickerContent(sticker.url, sticker.audio_url),
+      // Both files are linked to the message: that is what lets the people in
+      // this chat fetch them, and nobody else.
+      mediaIds: stickerMediaIds(sticker),
+    });
   };
 
   const addAsset = async (
@@ -3081,6 +3121,17 @@ useEffect(() => {
 
     if (!wireType) return;
     const chatId = id;
+    if (QUEUED_ATTACHMENTS.has(wireType)) {
+      void queueAttachment({
+        id: tempId,
+        chatId,
+        senderId: meId ?? '',
+        messageType: wireType,
+        body: JSON.stringify(attachment),
+        replyToId: reply ? serverMessageId(reply.id) ?? undefined : undefined,
+      });
+      return;
+    }
     const send = async () => {
       try {
         const dto = await apiSendMessage(

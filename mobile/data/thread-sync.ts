@@ -70,7 +70,8 @@ async function syncOnce(chatId: string): Promise<void> {
   const me = getCurrentUser()?.id;
   // The chat on screen has its own socket and does this itself.
   if (!me || getOpenChat() === chatId) return;
-  if (!(await bootstrapChatPrefs())) return;
+  // Not known to be unlocked: not done, so whoever asked can try again.
+  if (!(await bootstrapChatPrefs())) throw new Error('chat_prefs_unavailable');
   if (getChatPrefs(chatId).locked && !isRevealed(chatId)) return;
   if (!getCachedChat(chatId)) await hydrateChats();
   const peerId = getCachedChat(chatId)?.peer_user_id;
@@ -106,21 +107,25 @@ async function syncOnce(chatId: string): Promise<void> {
 }
 
 /** The newest message each chat was last synced for, so a redraw costs nothing. */
-const syncedTo = new Map<string, number>();
+const syncedTo = new Map<string, string>();
+
+/** Which message is the last one. A server that does not name it says when it was. */
+const lastOf = (c: ChatDTO): string => String(c.last_message?.id ?? c.last_message?.created_at ?? '');
 
 /** Bring the unread chats of the list up to date, one after the other. */
 export async function syncUnreadThreads(chats: ChatDTO[]): Promise<void> {
-  const unread = chats.filter((c) => c.unread_count > 0 && c.last_message?.id).slice(0, MAX_CHATS);
+  const unread = chats.filter((c) => c.unread_count > 0 && lastOf(c)).slice(0, MAX_CHATS);
   for (const c of unread) {
-    const last = c.last_message?.id ?? 0;
-    const before = syncedTo.get(c.id) ?? 0;
-    if (before >= last || getOpenChat() === c.id) continue;
+    const last = lastOf(c);
+    const before = syncedTo.get(c.id);
+    if (before === last || getOpenChat() === c.id) continue;
     syncedTo.set(c.id, last);
     try {
       await syncThread(c.id);
     } catch {
       // Offline, or no database: the next refresh of the list tries again.
-      syncedTo.set(c.id, before);
+      if (before === undefined) syncedTo.delete(c.id);
+      else syncedTo.set(c.id, before);
       return;
     }
   }
