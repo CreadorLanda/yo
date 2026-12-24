@@ -45,11 +45,18 @@ test('a sent game is a card that plays, and still a card for older versions', as
   expect(bubbles.indexOf('readGameId(attachment.game)')).toBeLessThan(bubbles.indexOf('messages of the previous game'));
 });
 
-test('a card that could not be sent waits in the chat, and says nothing over the open table', async () => {
+test('only the card of a table that is already open fails without a word; everything else says so', async () => {
   const src = await Bun.file('app/chat/[id].tsx').text();
   const send = src.slice(src.indexOf('const sendAttachment = async'), src.indexOf('const waitBeforeWink'));
   expect(send).toContain('markSendFailed(tempId, () => void send());');
-  expect(send).toContain("if (attachment.kind !== 'game') appAlert(");
+  expect(send).toContain('if (!quiet) appAlert(');
+  // A move in two truths and a lie has no bubble to try again from: the notice is all there is.
+  const move = src.slice(src.indexOf('const sendGame = '), src.indexOf('const bridgeSend '));
+  expect(move).toContain('sendAttachment({');
+  expect(move).not.toContain('quiet');
+  // Nor is whoever sends a game from the attachments at a table by then.
+  expect(src).toContain('onGame={door ? sendGameCard : undefined}');
+  expect(src.match(/quiet: true/g)).toHaveLength(1);
 });
 
 test('winks and the nudge have a tab in the sticker tray, and a group gets no nudge (#126)', async () => {

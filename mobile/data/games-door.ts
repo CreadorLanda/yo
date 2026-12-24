@@ -10,7 +10,7 @@ export type Door = 'corner' | 'icon' | null;
 
 type Conversation = { group: boolean; channel: boolean; self: boolean; bot: boolean; canCall: boolean; gameAllowed: boolean };
 
-/** Whoever may not call here may not open a table either: the server asks the same. */
+/** Whoever may not call here is not offered a table either. */
 export function gamesDoor({ group, channel, self, bot, canCall, gameAllowed }: Conversation): Door {
   if (channel || self || bot || !canCall || !gameAllowed) return null;
   return group ? 'corner' : 'icon';

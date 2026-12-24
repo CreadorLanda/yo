@@ -57,6 +57,7 @@ import { startPlace, usePlace } from '@/data/play-place';
 import type { ClothId } from '@/data/play-theme';
 import { useProfile } from '@/data/profile-store';
 import { showToast } from '@/data/toast-store';
+import { useGamesWish } from '@/hooks/use-games-wish';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -252,15 +253,13 @@ function CallStage({
   const inGame = !!place?.table;
   const choosing = picking && !inGame;
   const dock = dockSizes(useWindowDimensions().width);
-  // Asked for from the chat, and only as they arrive: a list that opens by
-  // itself minutes later, when somebody answers, would be nobody's wish.
   const canChoose = connected && others.length > 0 && !inGame;
-  useEffect(() => {
-    if (!askedForGames) return;
-    router.setParams({ games: undefined });
-    if (canChoose) setPicking(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [askedForGames]);
+  useGamesWish({
+    asked: askedForGames,
+    can: canChoose,
+    onTaken: () => router.setParams({ games: undefined }),
+    onGrant: () => setPicking(true),
+  });
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
 
   /**

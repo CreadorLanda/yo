@@ -19,6 +19,7 @@ import {
   boxes,
   calm,
   closesOnRelease,
+  coverage,
   letGo,
   opened,
   opensOnRelease,
@@ -90,10 +91,14 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
   const movedAt = useSharedValue(0);
 
   const hem = useDerivedValue(() => calm(w, { ax: ax.value, ay: ay.value, m: m.value }));
-  const progress = useDerivedValue(() => Math.min(1, Math.max(0, (ay.value - rest.ay) / Math.max(1, h - rest.ay))));
+  /** From the first touch until it is back at rest, as `shown`, but told at once. */
+  const out = useSharedValue(false);
+  const progress = useDerivedValue(() => coverage({ out: out.value, ay: ay.value, rest: rest.ay, h }));
 
   const settled = () => {
-    if (!isOpen.current && !held.current) setShown(false);
+    if (isOpen.current || held.current) return;
+    out.value = false;
+    setShown(false);
   };
   const mark = (now: boolean) => {
     held.current = false;
@@ -144,6 +149,7 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
 
   const show = () => {
     if (isOpen.current) return;
+    out.value = true;
     mark(true);
     if (still) {
       place(opened(w, h));
@@ -226,6 +232,7 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
     .onStart((e) => {
       movedAt.value = Date.now();
       from.value = { dx: ax.value - rest.ax - e.translationX, dy: ay.value - rest.ay - sign * e.translationY, ay: rest.ay };
+      out.value = true;
       runOnJS(grab)();
     })
     .onUpdate((e) => {

@@ -1660,6 +1660,7 @@ export default {
     share_contacts: 'Contactos',
     share_public: 'Toda a gente',
     share_public_note: 'A mesa passa a aceitar pedidos de quem não conheces.',
+    share_chat_note: 'A mesa passa a aceitar pedidos de quem não está na conversa.',
     shared: 'A tua mesa está no estado',
     share_text: 'Estou a jogar {{game}}. Anda!',
     not_e2ee: 'A voz e o vídeo das mesas são cifrados até ao servidor, mas não de ponta a ponta.',

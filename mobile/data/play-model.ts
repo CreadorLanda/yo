@@ -61,6 +61,17 @@ export function doorKey(table: { can: PlayCan; from_chat?: boolean }): string {
 }
 
 /**
+ * What sharing a table in a story does to its door: nothing, open it to
+ * requests, or no sharing at all. Contacts are of a table of mine, but not of
+ * one that belongs to a chat, and only the host can open it up.
+ */
+export function sharing(table: { access: TableAccess; from_chat: boolean }, host: boolean, visibility: 'contacts' | 'public'): 'as_is' | 'opens' | 'no' {
+  if (table.access !== 'friends') return 'as_is';
+  if (!host) return table.from_chat ? 'no' : 'as_is';
+  return table.from_chat || visibility === 'public' ? 'opens' : 'as_is';
+}
+
+/**
  * Keep the newer of two copies of a table. Updates come over the socket and
  * from fetches, and can cross; an older one must not undo a move on screen.
  */

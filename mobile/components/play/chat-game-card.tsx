@@ -1,29 +1,37 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 
 import { ClothCard } from '@/components/play/cloth-card';
 import { playError } from '@/components/play/consent';
-import { meetInChat, type GameId } from '@/data/api/play';
+import type { GameId } from '@/data/api/play';
 import { useCurrentUser } from '@/data/auth-store';
 import { useChatTables } from '@/data/play-chat';
+import { tableFor } from '@/data/play-list';
+import { goToGame } from '@/data/play-meet';
 import { doorKey, firstName, GAME_PLAYERS, gameNameKey } from '@/data/play-model';
-import { showTable } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
 /** As wide as a photo in the chat, and never more than this. */
 const MOST = 236;
 
+type Props = {
+  chatId?: string;
+  game: GameId;
+  /** Tells the chat, which knows who may write in it, that someone sat down. */
+  tell?: (game: GameId, opened: boolean) => void;
+  onLongPress?: () => void;
+};
+
 /**
  * A game sent in a chat. It is an open invitation rather than one table: a tap
  * leads to the table that is open now, or opens it and tells the chat, today
  * or next week.
  */
-export function ChatGameCard({ chatId, game, onLongPress }: { chatId?: string; game: GameId; onLongPress?: () => void }) {
+export function ChatGameCard({ chatId, game, tell, onLongPress }: Props) {
   const me = useCurrentUser()?.id;
   const { width, fontScale } = useWindowDimensions();
-  const table = useChatTables(chatId).find((c) => c.game === game);
+  const table = tableFor(game, useChatTables(chatId), me);
   const [busy, setBusy] = useState(false);
   const name = t(gameNameKey(game));
   const { max } = GAME_PLAYERS[game];
@@ -43,9 +51,7 @@ export function ChatGameCard({ chatId, game, onLongPress }: { chatId?: string; g
     if (!chatId) return;
     setBusy(true);
     try {
-      const at = await meetInChat(chatId, game);
-      showTable(at);
-      router.push(`/play/${at.id}`);
+      await goToGame({ chatId, game, seat: table?.id, tell });
     } catch (e) {
       showToast(playError(e), 'error');
     } finally {

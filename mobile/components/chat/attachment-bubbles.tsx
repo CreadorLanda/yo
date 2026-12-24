@@ -15,6 +15,7 @@ import type { MessageAttachment } from '@/data/mock';
 import { isVideoWink } from '@/data/custom-wink';
 import { winkById } from '@/data/msn-fun';
 import { GAME_ID, LEGACY_GAME_ID } from '@/data/game';
+import type { GameId } from '@/data/api/play';
 import { readGameId } from '@/data/play-model';
 import * as Sharing from 'expo-sharing';
 
@@ -44,6 +45,7 @@ export function AttachmentBubble({
   mine,
   onVote,
   onPlay,
+  onTable,
   onLongPress,
   messageId,
   onStopLive,
@@ -60,6 +62,8 @@ export function AttachmentBubble({
   onVote?: (optionId: string) => void;
   /** Game invite — open the game room. */
   onPlay?: () => void;
+  /** Someone sat at a table from a game's card. */
+  onTable?: (game: GameId, opened: boolean) => void;
   /** Forwarded so a child Pressable does not swallow the bubble's menu. */
   onLongPress?: () => void;
 }) {
@@ -294,7 +298,7 @@ export function AttachmentBubble({
   }
 
   const tableGame = attachment.kind === 'game' ? readGameId(attachment.game) : null;
-  if (tableGame) return <ChatGameCard chatId={chatId} game={tableGame} onLongPress={onLongPress} />;
+  if (tableGame) return <ChatGameCard chatId={chatId} game={tableGame} tell={onTable} onLongPress={onLongPress} />;
 
   // game — messages of the previous game (Truth or Dare) stay readable but
   // cannot be played any more. Nor can one from a newer version of the app,

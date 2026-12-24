@@ -281,7 +281,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
-import { gamesDoor, roomAbove } from '@/data/games-door';
+import { gamesDoor, roomAbove, sendsCard } from '@/data/games-door';
+import { peopleIn } from '@/data/play-list';
 import { GAME_IDS, gameNameKey, readGameId } from '@/data/play-model';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
@@ -2922,7 +2923,7 @@ useEffect(() => {
    * the bubble vanished on reload. The payload is JSON in the message
    * body, using the message_type the schema already allowed.
    */
-  const sendAttachment = async (attachment: MessageAttachment) => {
+  const sendAttachment = async (attachment: MessageAttachment, { quiet = false }: { quiet?: boolean } = {}) => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
     if (attachment.kind === 'wink' && waitBeforeWink()) return;
@@ -2974,8 +2975,8 @@ useEffect(() => {
           return;
         }
         markSendFailed(tempId, () => void send());
-        // Its sender is at the table by now, which did open; the bubble keeps the retry.
-        if (attachment.kind !== 'game') appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+        // `quiet`: the screen has moved on, and the bubble keeps the retry.
+        if (!quiet) appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       }
     };
     await send();
@@ -3226,16 +3227,19 @@ useEffect(() => {
    * nothing starts until someone does. The words travel with it for versions
    * of the app that do not know these games.
    */
-  const sendGameCard = (game: GameId) => {
+  const sendGameCard = (game: GameId, how?: { quiet: boolean }) => {
     setShowAttach(false);
-    void sendAttachment({
-      kind: 'game',
-      game,
-      name: t(gameNameKey(game)),
-      tagline: t(`play.about_${game}`),
-      color: GAME_FLAT[game],
-      icon: 'game-controller',
-    });
+    void sendAttachment(
+      {
+        kind: 'game',
+        game,
+        name: t(gameNameKey(game)),
+        tagline: t(`play.about_${game}`),
+        color: GAME_FLAT[game],
+        icon: 'game-controller',
+      },
+      how,
+    );
   };
 
   const handleVote = (msgId: string, optionId: string) => {
@@ -3736,6 +3740,11 @@ useEffect(() => {
     canCall: canCallByPolicy,
     gameAllowed,
   });
+  // Whoever opens a table, from the list or from a card, tells the chat. They
+  // are at it by now, so a card that cannot be sent says nothing over it.
+  const tellOfTable = useStableCallback((game: GameId, opened: boolean) => {
+    if (sendsCard({ opened, canWrite: canCompose, gameAllowed })) sendGameCard(game, { quiet: true });
+  });
   const games = useRef<ChatGamesHandle>(null);
   const gamesIcon = useRef<View>(null);
   const [gamesIconX, setGamesIconX] = useState<number>();
@@ -4106,6 +4115,7 @@ useEffect(() => {
                   onReply={stableReply}
                   onVote={stableVote}
                   onPlay={stablePlay}
+                  onTable={tellOfTable}
                   chatId={id!}
                   onViewOnce={stableViewOnce}
                   onRetry={stableRetry}
@@ -4526,9 +4536,8 @@ useEffect(() => {
           chatId={id!}
           door={door}
           headerH={headerH}
-          people={isGroup ? (group?.members.length ?? 0) : 2}
+          people={isGroup ? peopleIn(group?.members) : 2}
           canWrite={canCompose}
-          gameAllowed={gameAllowed}
           watch={thread}
           newest={newestFirst[0]?.id}
           searching={searchMode}
@@ -4537,7 +4546,7 @@ useEffect(() => {
           icon={gamesIcon}
           iconX={gamesIconX}
           over={gamesOver}
-          onCard={sendGameCard}
+          tell={tellOfTable}
           onTruths={() => handlePlayGame()}
           onOpenChange={setGamesOut}
         />
@@ -5402,6 +5411,7 @@ function BubbleBody({
   query,
   onVote,
   onPlay,
+  onTable,
   chatId,
   onViewOnce,
   onOpenMedia,
@@ -5426,6 +5436,7 @@ function BubbleBody({
   onStoryPress?: (story: StoryReplyRef) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
+  onTable?: (game: GameId, opened: boolean) => void;
   /** Absent in a preview, where nothing can be opened. */
   chatId?: string;
   onViewOnce?: (msgId: string) => void;
@@ -5651,6 +5662,7 @@ function BubbleBody({
           onStopLive={onStopLive}
           onVote={onVote}
           onPlay={onPlay}
+          onTable={onTable}
           onLongPress={onLongPressMedia}
         />
       ) : null}
@@ -5744,6 +5756,7 @@ function BubbleView({
   onReply,
   onVote,
   onPlay,
+  onTable,
   chatId,
   onViewOnce,
   onOpenMedia,
@@ -5779,6 +5792,7 @@ function BubbleView({
   onReply: (msg: GroupedMessage) => void;
   onVote: (msgId: string, optionId: string) => void;
   onPlay?: (msg: Message) => void;
+  onTable?: (game: GameId, opened: boolean) => void;
   chatId: string;
   onViewOnce: (msgId: string) => void;
   onOpenMedia: (msg: Message) => void;
@@ -5946,6 +5960,7 @@ function BubbleView({
               query={query}
               onVote={(optId) => onVote(msg.id, optId)}
               onPlay={onPlay ? () => onPlay(msg) : undefined}
+              onTable={onTable}
               chatId={chatId}
               onViewOnce={onViewOnce}
               onOpenMedia={onOpenMedia}

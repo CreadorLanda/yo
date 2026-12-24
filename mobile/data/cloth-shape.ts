@@ -155,6 +155,16 @@ export function letGo(velocity: number, since: number): number {
   return since > 80 ? 0 : velocity;
 }
 
+/**
+ * How much of the screen a cloth is over: 0 at rest, 1 when it covers it all.
+ * One that was not pulled (`out`) covers nothing, even while it walks from one
+ * resting place to another.
+ */
+export function coverage({ out, ay, rest, h }: { out: boolean; ay: number; rest: number; h: number }): number {
+  'worklet';
+  return out ? Math.min(1, Math.max(0, (ay - rest) / Math.max(1, h - rest))) : 0;
+}
+
 /** A flick, or a third of the way down without a flick back. */
 export function opensOnRelease({ dy, vy, h }: { dy: number; vy: number; h: number }): boolean {
   'worklet';

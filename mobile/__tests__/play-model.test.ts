@@ -18,6 +18,7 @@ import {
   newerTable,
   readGameId,
   seatsOf,
+  sharing,
   sortHand,
   trackPieces,
   turnLeft,
@@ -187,4 +188,27 @@ test('the seats of a game are its players: who watches from the table takes none
   expect(seatsOf('maka', ['a'])).toEqual(['a', null, null, null]);
   expect(seatsOf('chess', people)).toEqual(['a', 'b']);
   expect(seatsOf('connect4', [])).toEqual([null, null]);
+});
+
+test("sharing a chat's table opens its door to whoever will see it, contacts too", () => {
+  const chat = { access: 'friends', from_chat: true } as const;
+  // Friends are of a table of mine, but not of one that belongs to a chat.
+  expect(sharing(chat, true, 'contacts')).toBe('opens');
+  expect(sharing(chat, true, 'public')).toBe('opens');
+  expect(sharing({ access: 'friends', from_chat: false }, true, 'contacts')).toBe('as_is');
+  expect(sharing({ access: 'friends', from_chat: false }, true, 'public')).toBe('opens');
+  for (const access of ['ask', 'open'] as const) expect(sharing({ access, from_chat: true }, true, 'public')).toBe('as_is');
+});
+
+test('whoever cannot open its door does not share an invitation nobody can use', () => {
+  expect(sharing({ access: 'friends', from_chat: true }, false, 'contacts')).toBe('no');
+  expect(sharing({ access: 'friends', from_chat: true }, false, 'public')).toBe('no');
+  expect(sharing({ access: 'ask', from_chat: true }, false, 'contacts')).toBe('as_is');
+  expect(sharing({ access: 'friends', from_chat: false }, false, 'contacts')).toBe('as_is');
+});
+
+test('the invitations follow that rule, and say what will happen', async () => {
+  const src = await Bun.file('components/play/table-sheets.tsx').text();
+  expect(src).toContain("sharing(table, host, visibility) === 'opens'");
+  expect(src).toContain('play.share_chat_note');
 });

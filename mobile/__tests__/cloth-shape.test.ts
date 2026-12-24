@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { boxes, calm, closesOnRelease, hemPath, letGo, opened, opensOnRelease, pulled, rise, spring, SPRINGS, strip, type Hem } from '../data/cloth-shape';
+import { boxes, calm, closesOnRelease, coverage, hemPath, letGo, opened, opensOnRelease, pulled, rise, spring, SPRINGS, strip, type Hem } from '../data/cloth-shape';
 
 const REST: Hem = { ax: 327, ay: 66, m: 1.1 };
 
@@ -170,4 +170,13 @@ test('a finger that has stopped lets go without speed', () => {
   expect(letGo(-900, 80)).toBe(-900);
   // A browser still reports how fast it was before it stopped.
   expect(letGo(-900, 81)).toBe(0);
+});
+
+test('only a cloth that was pulled covers anything: going from one resting place to another does not', () => {
+  // It tucks away from 66 to -46: measured from there it would be 14% open.
+  expect(coverage({ out: false, ay: 66, rest: -46, h: 700 })).toBe(0);
+  expect(coverage({ out: true, ay: 66, rest: 66, h: 766 })).toBe(0);
+  expect(coverage({ out: true, ay: 416, rest: 66, h: 766 })).toBe(0.5);
+  expect(coverage({ out: true, ay: 900, rest: 66, h: 766 })).toBe(1);
+  expect(coverage({ out: true, ay: 40, rest: 66, h: 766 })).toBe(0);
 });

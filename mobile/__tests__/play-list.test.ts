@@ -1,13 +1,13 @@
 import { expect, mock, test } from 'bun:test';
 
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
-const { foldHeights, foldsFor, TIGHT } = await import('../data/play-list');
+const { foldHeights, foldsFor, peopleIn, tableFor, TIGHT } = await import('../data/play-list');
 type Fold = import('../data/play-list').Fold;
 type PlayCard = import('../data/api/play').PlayCard;
 
 let made = 0;
-const card = (game: PlayCard['game'], people: string[], status: PlayCard['status'] = 'lobby') =>
-  ({ id: `t${(made += 1)}`, game, status, people: people.map((user_id) => ({ user_id })) }) as PlayCard;
+const card = (game: PlayCard['game'], people: string[], status: PlayCard['status'] = 'lobby', can: PlayCard['can'] = people.includes('a') ? 'in' : 'join') =>
+  ({ id: `t${(made += 1)}`, game, status, can, people: people.map((user_id) => ({ user_id })) }) as PlayCard;
 const ids = (folds: Fold[]) => folds.map((f) => f.id);
 
 test('the order, and two truths and a lie only where it is played', () => {
@@ -42,6 +42,36 @@ test('a table open when everyone else has left is still one to go back to', () =
   // Alone in the group, with a table of mine: nobody is told there is nobody.
   const [maka] = foldsFor({ people: 1, me: 'a', truths: false, tables: [card('maka', ['a'])] });
   expect(maka.table?.state).toBe('mine');
+});
+
+test('only a table I can sit at is offered: nobody waits for whoever may not come in', () => {
+  // Sent away from it, or apart from someone there; and no room left.
+  for (const can of ['closed', 'full'] as const) {
+    const shut = card('chess', ['b'], 'lobby', can);
+    expect(foldsFor({ people: 5, me: 'a', truths: false, tables: [shut] })[1].table).toBeUndefined();
+    const free = card('chess', ['c']);
+    expect(foldsFor({ people: 5, me: 'a', truths: false, tables: [shut, free] })[1].table?.id).toBe(free.id);
+  }
+});
+
+test('the card in the chat offers the same table as the list', () => {
+  const tables = [card('chess', ['b', 'c'], 'playing'), card('chess', ['d']), card('maka', ['a'])];
+  expect(tableFor('chess', tables, 'a')?.id).toBe(foldsFor({ people: 5, me: 'a', truths: false, tables })[1].table!.id);
+  expect(tableFor('checkers', tables, 'a')).toBeUndefined();
+});
+
+test('while nobody knows how many are in the group, no game says that people are missing', () => {
+  expect(foldsFor({ people: undefined, tables: [], me: 'a', truths: true }).every((f) => f.lacks === 0)).toBe(true);
+});
+
+test('who counts as people in a group: not its bots, and nothing until they have loaded', () => {
+  expect(peopleIn(undefined)).toBeUndefined();
+  expect(peopleIn([])).toBeUndefined();
+  expect(peopleIn([{}, { isBot: true }, {}])).toBe(2);
+});
+
+test('two truths and a lie is sent as messages, so it is offered only to whoever may write', async () => {
+  expect(await Bun.file('components/chat/chat-games.tsx').text()).toContain('truths: canWrite');
 });
 
 const all = ['maka', 'chess', 'checkers', 'connect4', 'truths'] as const;

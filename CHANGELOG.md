@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
-- Uma mesa aberta numa conversa é só dessa conversa: os amigos de quem a abriu deixam de a ver, de receber aviso e de se poder sentar, a não ser por convite ou se quem manda na mesa mudar o acesso. E abrir uma mesa num grupo dá um só aviso, o da mensagem, que respeita quem silenciou o grupo
+- Uma mesa aberta numa conversa é só dessa conversa: os amigos de quem a abriu deixam de a ver, de receber aviso e de se poder sentar, a não ser por convite ou se quem manda na mesa mudar o acesso. Pô-la no estado passa-a a aceitar pedidos, e só quem manda nela o pode fazer. E abrir uma mesa num grupo dá um só aviso, o da mensagem, que respeita quem silenciou o grupo
 - Os jogos têm desenho próprio: cada um é um pano com a sua cor, a sua barra de losangos e as suas peças, que se ajusta ao tema para se ler sempre. Mudam a lista, o cartão na conversa e nos estados, as mesas, a página Jogar e os botões; o dourado quer dizer que o jogo está à tua espera
 - Editor de stories arrumado: todas as ferramentas numa só fila em baixo, sempre à vista, e as opções de cada uma abrem nesse mesmo sítio com um "Concluído". O ecrã fica livre para a imagem
 - As chamadas seguem o teu tema, como as lives: sem vídeo, o fundo, os botões e o texto são os do tema (Liquid ou liso, claro ou escuro), com a foto de cada pessoa em vez da letra, e o nome de quem estás a chamar enquanto toca. Vale também para o ecrã de chamada a tocar e para a versão web

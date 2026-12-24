@@ -1660,6 +1660,7 @@ export default {
     share_contacts: 'Contacts',
     share_public: 'Everyone',
     share_public_note: 'The table will take requests from people you do not know.',
+    share_chat_note: 'The table will take requests from people outside the chat.',
     shared: 'Your table is on your story',
     share_text: 'I am playing {{game}}. Come join!',
     not_e2ee: 'Voice and video at tables are encrypted to the server, but not end to end.',

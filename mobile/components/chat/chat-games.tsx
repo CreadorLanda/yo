@@ -9,13 +9,13 @@ import { playError } from '@/components/play/consent';
 import { GamesCorner, type GamesCornerHandle } from '@/components/play/games-corner';
 import { closeKeyboard } from '@/components/ui/keyboard-away';
 import { useActiveCall } from '@/data/active-call';
-import { meetInChat, type GameId } from '@/data/api/play';
+import type { GameId } from '@/data/api/play';
 import { useCurrentUser } from '@/data/auth-store';
-import { CORNER_SIZE, cornerForm, oneAtATime, sendsCard, type Door, type Rect } from '@/data/games-door';
+import { CORNER_SIZE, cornerForm, oneAtATime, type Door, type Rect } from '@/data/games-door';
 import { takeFirstSwing } from '@/data/games-seen';
 import { useChatTables } from '@/data/play-chat';
 import { foldsFor, isTableGame } from '@/data/play-list';
-import { showTable } from '@/data/play-store';
+import { goToGame } from '@/data/play-meet';
 import type { ClothId } from '@/data/play-theme';
 import { showToast } from '@/data/toast-store';
 import { useStableCallback } from '@/hooks/use-stable-callback';
@@ -54,10 +54,9 @@ type Props = {
   chatId: string;
   door: Exclude<Door, null>;
   headerH: number;
-  /** How many are in the conversation, me among them. */
-  people: number;
+  /** How many are in the conversation, me among them, once that is known. */
+  people: number | undefined;
   canWrite: boolean;
-  gameAllowed: boolean;
   watch: ThreadWatch;
   /** The newest message: another one may have come to lie under the corner. */
   newest: string | undefined;
@@ -68,7 +67,8 @@ type Props = {
   icon: RefObject<View | null>;
   iconX: number | undefined;
   over: SharedValue<number>;
-  onCard: (game: GameId) => void;
+  /** Tells the chat, which knows who may write in it, that someone sat down. */
+  tell: (game: GameId, opened: boolean) => void;
   onTruths: () => void;
   onOpenChange: (open: boolean) => void;
 };
@@ -78,7 +78,7 @@ type Props = {
  * group, or what comes down from the icon one to one. A tap on a game sits you
  * at the chat's table for it, or opens it and tells the chat.
  */
-export function ChatGames({ ref, chatId, door, headerH, people, canWrite, gameAllowed, watch, newest, searching, selecting, pill, icon, iconX, over, onCard, onTruths, onOpenChange }: Props) {
+export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch, newest, searching, selecting, pill, icon, iconX, over, tell, onTruths, onOpenChange }: Props) {
   const me = useCurrentUser()?.id;
   const window = useWindowDimensions();
   const safeBottom = useSafeAreaInsets().bottom;
@@ -93,7 +93,8 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, gameAl
   // Asked for only while the cloth is out: the corner itself says nothing of the tables.
   const [shown, setShown] = useState(false);
   const tables = useChatTables(shown ? chatId : undefined);
-  const folds = useMemo(() => foldsFor({ people, tables, me: me ?? '', truths: true }), [people, tables, me]);
+  // Two truths and a lie is played in messages.
+  const folds = useMemo(() => foldsFor({ people, tables, me: me ?? '', truths: canWrite }), [people, tables, me, canWrite]);
 
   // It hangs out of sight until what is under it has been looked at.
   const area = useRef<View>(null);
@@ -147,10 +148,7 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, gameAl
       }
       setBusy(id);
       try {
-        const table = await meetInChat(chatId, id);
-        showTable(table);
-        if (sendsCard({ opened: table.opened, canWrite, gameAllowed })) onCard(id);
-        router.push(`/play/${table.id}`);
+        await goToGame({ chatId, game: id, seat: folds.find((f) => f.id === id)?.table?.id, tell });
         corner.current?.leave();
       } catch (e) {
         showToast(playError(e), 'error');
