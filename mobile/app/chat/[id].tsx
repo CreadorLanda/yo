@@ -12,7 +12,7 @@ import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { allowScreenCaptureAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
@@ -264,10 +264,13 @@ import {
   mentionsMe,
   type Mentionable,
 } from '@/data/mentions';
+import { mentionsInPage } from '@/data/activity-entries';
+import { markMissedCallsRead, recordMentionActivity } from '@/data/activity-store';
+import { acknowledgeKnownMissedCalls, useUnreadMissedInChat } from '@/data/call-missed-store';
 import { clearMentions } from '@/data/mention-store';
 import { CallRow } from '@/components/chat/call-row';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
-import { setOpenChat } from '@/data/notification-builder';
+import { getOpenChat, setOpenChat } from '@/data/notification-builder';
 import { createReadGate } from '@/data/read-gate';
 import { noteDelivered } from '@/data/delivery-ack';
 import { applyReceipt } from '@/data/receipts';
@@ -640,6 +643,19 @@ useEffect(() => {
       ...(group?.members ?? []).map((member) => member.username.replace(/^@/, '')).filter(Boolean),
     ];
   }, [isGroup, group?.members, apiChatInfo?.peer_username, mentionUser?.username]);
+  // Mentions of me in this group, for the activity tab: a push may never have
+  // shown them, with notifications off or an iPhone that was asleep. In a ref,
+  // or a new group title would load the thread again.
+  const noteMentions = useRef<(page: { dto: MessageDTO; body: string }[]) => void>(() => {});
+  useEffect(() => {
+    noteMentions.current = (page) => {
+      if (!id || !isGroup || !mentionUser) return;
+      const read = getOpenChat() === id;
+      for (const row of mentionsInPage({ id, title: apiChatInfo?.title ?? '' }, page, mentionUser)) {
+        recordMentionActivity(row, read);
+      }
+    };
+  });
   const mentionsIn = useCallback((text: string) => {
     const lower = text.toLowerCase();
     return mentionIdentifiers.filter((identifier) => lower.includes(`@${identifier.toLowerCase()}`));
@@ -1061,6 +1077,7 @@ useEffect(() => {
         // that one and loses, so an entire thread comes back undecryptable
         // even though the material to read it was right there.
         const decrypted = await decryptOrdered(ordered, cachedById, meId, peerId, mentionsIn);
+        noteMentions.current(decrypted);
 
         // Reactions come with the history now. Without this the map started
         // empty on every open and only a live websocket event could fill it,
@@ -1235,6 +1252,7 @@ useEffect(() => {
           // decrypt and no network. Our own sends are the outbox's to record.
           if (!mapped.fromMe) {
             saveCachedMessages(id, [{ dto: { ...dto, content: plainBody }, body: plainBody }]).catch(() => {});
+            noteMentions.current([{ dto, body: plainBody }]);
           }
           setMessages((prev) => {
             if (prev.some((m) => m.id === mapped.id)) return prev;
@@ -1553,6 +1571,24 @@ useEffect(() => {
       setOpenChat(null);
     };
   }, [id]);
+
+  // The calls missed from here are rows in this chat: seen here, they leave the
+  // badge on the phone icon and the activity tab. Not behind another screen, nor
+  // with the app in the background.
+  const missedHere = useUnreadMissedInChat(id);
+  useFocusEffect(
+    useCallback(() => {
+      if (!id || !meId || missedHere === 0) return;
+      const seen = () => {
+        if (AppState.currentState !== 'active') return;
+        void acknowledgeKnownMissedCalls(meId, id);
+        markMissedCallsRead(id);
+      };
+      seen();
+      const sub = AppState.addEventListener('change', seen);
+      return () => sub.remove();
+    }, [id, meId, missedHere]),
+  );
 
   useEffect(() => {
     if (!isGroup || !id) return;

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Atividade: tudo o que chega por notificação e não é uma mensagem passa a ficar também neste separador. São as lives que começaram ou para que te convidaram, os jogos, as chamadas perdidas, os pedidos de conversa aceites, os convites para grupos anónimos e o que muda na segurança da tua conta. Cada linha tem um símbolo do tipo e abre no sítio certo. As menções em grupos recebidas com a app fechada, ou com as notificações desligadas, passam a ficar registadas ao abrir a app ou a conversa. Precisa da migração 0106 no servidor antes da app
 - Burro, o jogo de cartas, para 2 a 6 pessoas: segue-se o naipe, quem não tem compra, e o último com cartas é o Burro. Quem ganha a vaza com a última carta dá a mão a quem está à esquerda ou à direita. As cartas são desenhadas por nós, com um rapaz, uma senhora e um soba no lugar das figuras, e o anfitrião escolhe quantas cartas leva cada um. Num servidor de produção só aparece com `PLAY_NEW_GAMES=true`, porque as apps já instaladas não o sabem desenhar: primeiro a app nova, depois a opção
 - Bowling 3D nas conversas, para 2 a 6 jogadores: cada um joga à sua vez e os outros veem o lançamento em 3D. A pista é limpa e veste as cores do teu tema, em claro e em escuro; a bola pode levar uma faixa samakaka, kente ou bogolan. Arrasta-se para apontar, desliza-se para lançar e curva-se o dedo para dar efeito. Os pinos caem com física a sério, um strike dá trabalho e repete-se em câmara lenta, com sons nossos que se calam nas chamadas e, no iPhone, no modo silêncio. Abre-se na lista GAMES, nos detalhes da conversa ou no convite. As jogadas vão cifradas como mensagens da conversa, onde só aparece o convite. Há também treino para uma pessoa, com recorde guardado no telemóvel
 - GAMES: nos grupos há um canto por baixo do cabeçalho, que se puxa ou se toca, e a lista dos jogos abre-se por cima da conversa, limpa e nas cores do teu tema. Cada jogo mostra as suas peças e diz quem já está à mesa e quantos faltam, e um toque senta-te ou abre a mesa. Nas chamadas e nas lives o botão dos jogos passa a dizer GAMES e abre a mesma lista. Faz-se tudo também com o teclado e com o leitor de ecrã.
@@ -72,6 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Chamadas perdidas: o número no ícone do telefone desaparece quando as vês, na lista de chamadas ou na própria conversa, e já não volta ao reabrir a app. No telemóvel, as chamadas já vistas nunca chegavam a ficar guardadas
 - No iPhone o teclado não se conseguia fechar em quase nenhum ecrã. Agora fecha ao tocar fora do campo ou ao arrastar a lista, em toda a app: conversas, stories, comentários, pesquisas e folhas
 - As músicas dos stories não tocavam no iPhone: o ficheiro era guardado sem a extensão certa, e o iPhone recusava abri-lo
 - Um vídeo de story podia parar a meio: a app trocava de ficheiro enquanto o vídeo já tocava

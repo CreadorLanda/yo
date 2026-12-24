@@ -232,16 +232,28 @@ Websocket: `anon.message` (a mensagem), `anon.roster` (recarregar participantes)
 
 ## Atividade (#547)
 
-O que aconteceu à volta de quem pede e não é uma mensagem de conversa: respostas aos seus comentários e menções em estados e posts de canais, menções em estados, e posts e lives novos nos canais que segue. Cada entrada também chega por push (categoria `stories` ou `channels`) com `data.type = "activity"` e os ids abaixo, para o toque abrir onde aconteceu. As mensagens de conversa continuam só por push. As menções em grupos são encontradas pelo aparelho no texto decifrado e ficam nele: o servidor não as consegue ler.
+Tudo o que chega por push e não é uma mensagem de conversa: respostas e menções, novidades dos canais que segue, lives, mesas de jogo, chamadas perdidas e o que acontece à conta. As respostas, as menções, os canais e as stories colaborativas chegam por push com `data.type = "activity"` e os ids abaixo, para o toque abrir onde aconteceu. Os tipos da tabela mantêm o `type` de push que sempre tiveram, porque as apps lançadas dependem dele, e levam o `activity_id` da entrada, para que abrir o push a marque como lida. A entrada fica registada mesmo com a categoria de push desligada; uma conversa silenciada não deixa nenhuma. As mensagens de conversa continuam só por push. As menções em grupos são encontradas pelo aparelho no texto decifrado e ficam nele: o servidor não as consegue ler.
 
 | Método | Caminho | Notas |
 |---|---|---|
 | `GET` | `/activity?before=&limit=` | Da mais recente, 30 por página (máx. 50); `before` é o último `id` visto. Devolve `{items, unread}`. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Só as entradas de quem pede. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa. Só as entradas de quem pede. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
 
-Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+
+| `kind` | `type` do push | Traz |
+|---|---|---|
+| `live_started`, `live_invite`, `live_cohost_invite` | `live.started`, `live.invite`, `live.cohost_invite` | `live_id`, `chat_id` num grupo; `preview` é o título da live |
+| `game_invite`, `game_request`, `game_accepted`, `game_wanted`, `game_wanted_anyone` | `play.invite`, `play.request`, `play.accepted`, `play.wanted`, `play.wanted_anyone` | `table_id` quando há mesa; `detail` é o jogo. `game_wanted_anyone` não tem `actor`: um desconhecido nunca é nomeado |
+| `call_missed` | `call.missed` | `chat_id`; `detail` é `voice` ou `video` |
+| `chat_accepted` | `chat.accepted` | `chat_id`. Sem push para quem está ligado |
+| `chat_no_contact` | `chat.no_contact` | `chat_id`, sem `actor` |
+| `anon_invite` | `anon.invite` | `conversation_id`; `preview` é o nome do grupo. Sem `actor`: nunca diz quem convidou |
+| `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `new_login` | `new_login` | `preview` é o aparelho |
+| `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
 Stories colaborativas (#654): o convite vai para cada convidado, a aceitação para o dono, a recusa ou a saída para o dono, uma parte nova para o dono e para quem aceitou (nunca para quem a publicou), a remoção para quem foi removido, o fim para quem aceitou. Recusas, saídas e fins não geram push. Os pushes de partes novas da mesma story são agrupados: no máximo um por pessoa a cada 3 minutos, com "N pessoas acrescentaram" quando foi mais do que uma. Quem aceitou e ainda não acrescentou recebe um push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 horas antes de a story terminar. Os pushes são escritos no idioma que a app enviou com o token (`locale` em `PUT /notifications/devices`), em inglês quando não enviou nenhum.
 

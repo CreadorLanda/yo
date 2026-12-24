@@ -14,13 +14,20 @@ export type MentionActivityRow = {
   read: boolean;
 };
 
-export async function addMentionActivity(row: Omit<MentionActivityRow, 'read'>): Promise<void> {
+/**
+ * Keep a mention, once however many ways it is found: a push, the chat list,
+ * the chat itself. A later find fills in the sender's name when the first had
+ * none, and can only turn an entry read, never unread again.
+ */
+export async function addMentionActivity(row: MentionActivityRow): Promise<void> {
   const db = await getDB();
   await db.execute(
-    `INSERT INTO mention_activity (chat_id, message_id, sender_name, chat_title, snippet, created_at)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT(chat_id, message_id) DO NOTHING`,
-    [row.chatId, row.messageId, row.senderName, row.chatTitle, row.snippet, row.createdAt],
+    `INSERT INTO mention_activity (chat_id, message_id, sender_name, chat_title, snippet, created_at, read)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(chat_id, message_id) DO UPDATE SET
+       sender_name = CASE WHEN mention_activity.sender_name = '' THEN excluded.sender_name ELSE mention_activity.sender_name END,
+       read        = MAX(mention_activity.read, excluded.read)`,
+    [row.chatId, row.messageId, row.senderName, row.chatTitle, row.snippet, row.createdAt, row.read ? 1 : 0],
   );
 }
 

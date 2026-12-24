@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 )
 
 // pushKind is also the `type` in the push data, which the app routes by.
@@ -16,6 +17,15 @@ const (
 	pushWantedFriend pushKind = "play.wanted"
 	pushWantedAnyone pushKind = "play.wanted_anyone"
 )
+
+// activityKinds is the entry each push leaves in the activity tab.
+var activityKinds = map[pushKind]activityfeed.Kind{
+	pushInvite:       activityfeed.GameInvite,
+	pushRequest:      activityfeed.GameRequest,
+	pushAccepted:     activityfeed.GameAccepted,
+	pushWantedFriend: activityfeed.GameWanted,
+	pushWantedAnyone: activityfeed.GameWantedAnyone,
+}
 
 type words struct{ title, body string }
 

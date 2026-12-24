@@ -16,6 +16,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 )
 
@@ -52,13 +53,14 @@ type SFU interface {
 }
 
 type Service struct {
-	repo   *Repository
-	live   Live
-	push   Push
-	names  Names
-	signer Signer
-	sfu    SFU
-	places Places
+	repo     *Repository
+	live     Live
+	push     Push
+	activity activityfeed.Recorder
+	names    Names
+	signer   Signer
+	sfu      SFU
+	places   Places
 	// meeting is held while someone opens or joins a chat's table.
 	meeting [64]sync.Mutex
 	// held: only the games every app knows are offered.
@@ -75,6 +77,10 @@ func NewService(repo *Repository, live Live, names Names) *Service {
 }
 
 func (s *Service) WithPush(p Push) *Service { s.push = p; return s }
+
+// WithActivity leaves each notice in the person's activity tab, which then
+// sends the push.
+func (s *Service) WithActivity(a activityfeed.Recorder) *Service { s.activity = a; return s }
 
 // WithMedia adds voice and video. Without it tables work, silently.
 func (s *Service) WithMedia(signer Signer, sfu SFU) *Service {
@@ -403,7 +409,7 @@ func (s *Service) Answer(ctx context.Context, id, host, user uuid.UUID, accept b
 	s.tell([]uuid.UUID{user}, "play.answer", map[string]any{"table_id": id, "accepted": accept, "game": tt.T.Game})
 	if accept {
 		name := s.name(ctx, host)
-		s.notify(ctx, user, pushAccepted, name, tt.T.Game, id)
+		s.notify(ctx, user, pushAccepted, &host, name, tt.T.Game, id)
 	}
 	return nil
 }
@@ -412,7 +418,7 @@ func (s *Service) requested(ctx context.Context, t Table, user uuid.UUID) {
 	if tt, err := s.repo.Change(ctx, t.ID, func(*TableTx) error { return nil }); err == nil {
 		s.broadcast(ctx, tt)
 	}
-	s.notify(ctx, t.HostID, pushRequest, s.name(ctx, user), t.Game, t.ID)
+	s.notify(ctx, t.HostID, pushRequest, &user, s.name(ctx, user), t.Game, t.ID)
 }
 
 // Invite tells friends, by name, that there is a place for them.
@@ -442,7 +448,7 @@ func (s *Service) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUI
 		s.tell([]uuid.UUID{uid}, "play.invite", map[string]any{
 			"table_id": id, "game": tt.T.Game, "from": name, "from_id": by,
 		})
-		s.notify(ctx, uid, pushInvite, name, tt.T.Game, id)
+		s.notify(ctx, uid, pushInvite, &by, name, tt.T.Game, id)
 	}
 	return nil
 }
@@ -1108,16 +1114,16 @@ func (s *Service) tellFans(ctx context.Context, user uuid.UUID, game string, toA
 	}
 	name := s.name(ctx, user)
 	for _, uid := range people {
-		who, kind := name, pushWantedFriend
+		actor, who, kind := &user, name, pushWantedFriend
 		if !known[uid] {
-			who, kind = "", pushWantedAnyone
+			actor, who, kind = nil, "", pushWantedAnyone
 		}
 		body := map[string]any{"game": game, "from": who}
 		if table != uuid.Nil {
 			body["table_id"] = table
 		}
 		s.tell([]uuid.UUID{uid}, "play.wanted", body)
-		s.notify(ctx, uid, kind, who, game, table)
+		s.notify(ctx, uid, kind, actor, who, game, table)
 	}
 }
 
@@ -1129,7 +1135,9 @@ func (s *Service) name(ctx context.Context, user uuid.UUID) string {
 	return name
 }
 
-func (s *Service) notify(ctx context.Context, to uuid.UUID, kind pushKind, from, game string, table uuid.UUID) {
+// notify pushes a notice and leaves it in the person's activity tab. actor is
+// nil for a stranger, who is never named.
+func (s *Service) notify(ctx context.Context, to uuid.UUID, kind pushKind, actor *uuid.UUID, from, game string, table uuid.UUID) {
 	if s.push == nil {
 		return
 	}
@@ -1138,9 +1146,21 @@ func (s *Service) notify(ctx context.Context, to uuid.UUID, kind pushKind, from,
 	if table != uuid.Nil {
 		data["table_id"] = table.String()
 	}
+	// They have it on screen already, unless the app is in the background.
+	online := s.live.Online(to)
+	if s.activity != nil {
+		it := activityfeed.Item{
+			UserID: to, ActorID: actor, Kind: activityKinds[kind], Detail: game,
+			Push: &activityfeed.Push{Category: "games", Title: title, Body: body, Data: data, NativeOnly: online},
+		}
+		if table != uuid.Nil {
+			it.TableID = &table
+		}
+		s.activity.Record(ctx, it)
+		return
+	}
 	send := s.push.NotifyUser
-	if s.live.Online(to) {
-		// They have it on screen already, unless the app is in the background.
+	if online {
 		send = s.push.NotifyUserNative
 	}
 	if err := send(ctx, to, "games", title, body, data); err != nil {

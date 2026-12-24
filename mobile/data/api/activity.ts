@@ -19,7 +19,26 @@ export type ServerActivityKind =
   | 'story_collab_contribution'
   | 'story_collab_left'
   | 'story_collab_removed'
-  | 'story_collab_ended';
+  | 'story_collab_ended'
+  | 'story_collab_expiring'
+  // Lives outside a channel; chat_title is the group it is in, if any.
+  | 'live_started'
+  | 'live_invite'
+  | 'live_cohost_invite'
+  // Game tables (#260): detail is the game.
+  | 'game_invite'
+  | 'game_request'
+  | 'game_accepted'
+  | 'game_wanted'
+  | 'game_wanted_anyone'
+  /** detail is "voice" or "video". */
+  | 'call_missed'
+  | 'chat_accepted'
+  | 'chat_no_contact'
+  | 'anon_invite'
+  // The account: preview is the device that signed in, detail what changed.
+  | 'new_login'
+  | 'credential_changed';
 
 export type ActivityActorDTO = { id: string; name: string; username: string; avatar_url: string };
 
@@ -39,6 +58,14 @@ export type ActivityItemDTO = {
   channel_comment_id?: string;
   live_id?: string;
   collab_id?: string;
+  chat_id?: string;
+  /** The group's name, while I am in it. */
+  chat_title?: string;
+  /** An anonymous conversation. */
+  conversation_id?: string;
+  table_id?: string;
+  /** A game, "voice" or "video", what changed in the account. */
+  detail?: string;
   preview: string;
 };
 
@@ -50,6 +77,7 @@ export function activityUnread() {
   return api.get<{ unread: number }>('/api/activity/unread');
 }
 
-export function markActivityRead(body: { ids?: number[]; all?: boolean }) {
+/** `kind` reads every entry of that kind, in one chat or in all. */
+export function markActivityRead(body: { ids?: number[]; all?: boolean; kind?: ServerActivityKind; chat_id?: string }) {
   return api.post<void>('/api/activity/read', body);
 }

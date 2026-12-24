@@ -22,24 +22,31 @@ func (r *Repository) Insert(ctx context.Context, it activityfeed.Item) (int64, e
 	var id int64
 	err := r.db.QueryRow(ctx, `
 		INSERT INTO activity_items (user_id, actor_id, kind, story_id, story_comment_id,
-		                            channel_id, post_id, channel_comment_id, live_id, collab_id, preview)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		                            channel_id, post_id, channel_comment_id, live_id, collab_id, preview,
+		                            chat_id, conversation_id, table_id, detail)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 		RETURNING id
 	`, it.UserID, it.ActorID, string(it.Kind), it.StoryID, it.StoryCommentID,
-		it.ChannelID, it.PostID, it.ChannelCommentID, it.LiveID, it.CollabID, it.Preview).Scan(&id)
+		it.ChannelID, it.PostID, it.ChannelCommentID, it.LiveID, it.CollabID, it.Preview,
+		it.ChatID, it.ConversationID, it.TableID, it.Detail).Scan(&id)
 	return id, err
 }
 
 // The actor's photo follows the shared photo rule, seen by the entry's owner (#626).
+// A group's name is only for whoever is still in it.
 var selectItems = `
 	SELECT a.id, a.kind, a.created_at, a.read_at IS NOT NULL,
 	       u.id, COALESCE(u.display_name, ''), COALESCE(u.username, ''), ` + contacts.Avatar("u", "a.user_id") + `,
 	       a.story_id, a.story_comment_id, a.channel_id,
 	       COALESCE(c.name, ''), COALESCE(c.avatar_url, ''),
-	       a.post_id, a.channel_comment_id, a.live_id, a.collab_id, a.preview
+	       a.post_id, a.channel_comment_id, a.live_id, a.collab_id, a.preview,
+	       a.chat_id, COALESCE(g.title, ''), a.conversation_id, a.table_id, a.detail
 	FROM activity_items a
 	LEFT JOIN users u ON u.id = a.actor_id
 	LEFT JOIN channels c ON c.id = a.channel_id
+	LEFT JOIN chats g ON g.id = a.chat_id AND g.type = 'group' AND EXISTS (
+		SELECT 1 FROM chat_participants p WHERE p.chat_id = g.id AND p.user_id = a.user_id
+	)
 `
 
 // List is a page of someone's entries, newest first, older than before (0: from the top).
@@ -80,7 +87,8 @@ func scanItem(row scanner) (Item, error) {
 	if err := row.Scan(&it.ID, &it.Kind, &it.CreatedAt, &it.Read,
 		&actorID, &name, &username, &avatar,
 		&it.StoryID, &it.StoryCommentID, &it.ChannelID, &it.ChannelTitle, &it.ChannelAvatar,
-		&it.PostID, &it.ChannelCommentID, &it.LiveID, &it.CollabID, &it.Preview); err != nil {
+		&it.PostID, &it.ChannelCommentID, &it.LiveID, &it.CollabID, &it.Preview,
+		&it.ChatID, &it.ChatTitle, &it.ConversationID, &it.TableID, &it.Detail); err != nil {
 		return Item{}, err
 	}
 	if actorID != nil {
@@ -111,6 +119,16 @@ func (r *Repository) MarkRead(ctx context.Context, userID uuid.UUID, ids []int64
 		UPDATE activity_items SET read_at = NOW()
 		WHERE user_id = $1 AND id = ANY($2) AND read_at IS NULL
 	`, userID, ids)
+	return err
+}
+
+// MarkKindRead marks the user's own entries of one kind as read, in one
+// conversation or, with a nil chat, in all of them.
+func (r *Repository) MarkKindRead(ctx context.Context, userID uuid.UUID, kind string, chat *uuid.UUID) error {
+	_, err := r.db.Exec(ctx, `
+		UPDATE activity_items SET read_at = NOW()
+		WHERE user_id = $1 AND kind = $2 AND ($3::uuid IS NULL OR chat_id = $3) AND read_at IS NULL
+	`, userID, kind, chat)
 	return err
 }
 

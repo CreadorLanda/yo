@@ -209,3 +209,32 @@ func TestCollabReminderText(t *testing.T) {
 		t.Fatalf("named title = %q", title)
 	}
 }
+
+// With the activity tab, the reminder is an entry there too.
+func TestCollabReminderIsAnEntry(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	rec := newCapture()
+	svc := NewService(NewRepository(pool), nil).WithActivity(rec)
+	c := castCollab(t, pool)
+	collab, err := svc.CreateCollab(ctx, c.owner, CreateCollabRequest{TTLHours: 1, Title: "Praia", CollaboratorIDs: []uuid.UUID{c.maker}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	acceptCollab(t, svc, collab.ID, c.maker)
+	if _, err := svc.RemindEndingCollabs(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// The invitation and its answer are recorded too, in their own time.
+	for {
+		for _, it := range rec.wait(t) {
+			if it.Kind != activityfeed.StoryCollabExpiring {
+				continue
+			}
+			if it.UserID != c.maker || *it.CollabID != collab.ID || it.Push == nil || it.Push.Data["type"] != "story.collab_expiring" {
+				t.Fatalf("reminder = %+v", it)
+			}
+			return
+		}
+	}
+}

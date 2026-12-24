@@ -15,7 +15,7 @@ type alert struct {
 
 type fakeAlerter struct{ sent []alert }
 
-func (f *fakeAlerter) Alert(_ context.Context, users []uuid.UUID, kind AlertKind, _ Live, _ string) {
+func (f *fakeAlerter) Alert(_ context.Context, users []uuid.UUID, kind AlertKind, _ Live, _ uuid.UUID, _ string) {
 	f.sent = append(f.sent, alert{kind, users})
 }
 

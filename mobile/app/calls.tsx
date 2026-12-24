@@ -10,6 +10,7 @@ import { StateTransition } from '@/components/ui/state-transition';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { callHistory, type CallLogEntry } from '@/data/api/calls';
+import { markMissedCallsRead } from '@/data/activity-store';
 import { acknowledgeMissedCalls } from '@/data/call-missed-store';
 import { useCurrentUser } from '@/data/auth-store';
 import { useTheme } from '@/hooks/use-theme';
@@ -51,6 +52,7 @@ export default function CallsScreen() {
             const current = rows ?? [];
             setCalls(current);
             if (user?.id) void acknowledgeMissedCalls(user.id, current);
+            markMissedCallsRead();
           }
         })
         .catch(() => {
