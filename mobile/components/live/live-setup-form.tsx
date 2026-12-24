@@ -5,6 +5,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { LiveCoverPicker } from '@/components/live/live-cover-picker';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text, TextInput } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
@@ -227,7 +228,7 @@ export function LiveSetupForm({
 
   return (
     <>
-      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {titleInput}
         {coverPicker}
 

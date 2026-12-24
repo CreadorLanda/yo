@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ScreenCapture from 'expo-screen-capture';
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Modal, Pressable, StatusBar, StyleSheet, View } from 'react-native';
@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CachedImage } from '@/components/ui/cached-image';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { setAppAudioMode } from '@/data/audio-mode';
 import { ensureLocal, forgetLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import type { Message } from '@/data/mock';
 import { t } from '@/i18n';
@@ -174,7 +175,7 @@ function OnceAudio({
   }, [id, isLocal]);
 
   useEffect(() => {
-    void setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {});
+    void setAppAudioMode({ playsInSilentMode: true, allowsRecording: false }).catch(() => {});
   }, []);
 
   const player = useAudioPlayer(source, { updateInterval: 200 });

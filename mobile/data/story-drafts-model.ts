@@ -19,6 +19,8 @@ export type StoryDraft = {
   mediaExt?: string;
   /** The same, for the track played under the story. */
   musicExt?: string;
+  /** The same, for each file of a story the server puts together. */
+  partExts?: string[];
   input: StoryPublishInput;
 };
 
@@ -37,7 +39,10 @@ export function removeDraft(list: StoryDraft[], id: string): StoryDraft[] {
 
 /** Media files a list refers to, so the ones nothing points at can be deleted. */
 export function draftMediaUris(list: StoryDraft[]): string[] {
-  return list.flatMap((d) => [d.input.localMediaUri, d.input.music?.uri].filter((u): u is string => !!u));
+  return list.flatMap((d) => [d.input.localMediaUri, d.input.music?.uri, ...(d.input.render?.sources ?? []).map((s) => s.uri)].filter(
+      (u): u is string => !!u,
+    ),
+  );
 }
 
 /** Read what was written to disk. Anything malformed is dropped, never thrown. */
@@ -58,6 +63,7 @@ export function parseDrafts(raw: unknown): StoryDraft[] {
       savedAt: d.savedAt,
       mediaExt: typeof d.mediaExt === 'string' ? d.mediaExt : undefined,
       musicExt: typeof d.musicExt === 'string' ? d.musicExt : undefined,
+      partExts: Array.isArray(d.partExts) ? d.partExts.map(String) : undefined,
       input: input as unknown as StoryPublishInput,
     });
   }

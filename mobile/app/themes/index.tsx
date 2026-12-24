@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatCount } from '@/components/ui/follow-button';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
@@ -111,6 +112,8 @@ export default function ThemeMarketplaceScreen() {
       </View>
 
       <FlatList
+        keyboardDismissMode={DRAG_AWAY}
+        keyboardShouldPersistTaps="handled"
         data={rest}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
@@ -354,7 +357,7 @@ function ThemeRow({
           ) : null}
         </View>
         <Text style={[styles.author, { color: colors.textSecondary }]} numberOfLines={1}>
-          {pack.author} · {formatCount(pack.likes)} ♥
+          {pack.author} · {formatCount(pack.likes)} <Ionicons name="heart" size={11} color={colors.textSecondary} />
         </Text>
       </View>
       <Pressable onPress={() => toggleLikeTheme(pack.id)} hitSlop={6} style={styles.likeBtn}>

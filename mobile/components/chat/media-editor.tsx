@@ -7,7 +7,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Dimensions,
-  Modal,
   Pressable,
   StyleSheet,
   View,
@@ -19,6 +18,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 
+import { KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -515,7 +515,7 @@ export function MediaEditor({
             edge to edge, so nothing resizes for it, and the caption was typed
             blind underneath. The inset it sits above goes away while open. */}
         <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
-        <View style={[styles.bottom, { paddingBottom: insets.bottom + Spacing.sm }]}>
+        <View style={[styles.bottom, { paddingBottom: insets.bottom + Spacing.sm }]} {...KEEP_KEYBOARD}>
           {mode === 'send' ? (
             <Pressable
               onPress={() => {

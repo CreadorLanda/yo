@@ -12,19 +12,26 @@ afterEach(() => {
   else process.env.IOS_NOTIFICATION_EXTENSION = saved;
 });
 
-test('by default the extension and its app group are built', () => {
+test('by default the extension and its keychain group are built', () => {
   delete process.env.IOS_NOTIFICATION_EXTENSION;
   const c = make({ config: appJson.expo });
   expect(plugins(c)).toContain('@bacons/apple-targets');
-  expect(c.ios.entitlements['com.apple.security.application-groups']).toEqual(['group.app.yo.messenger']);
+  // The app's own group first: new items go to the first one, and the session
+  // must not land in the group the extension reads.
+  expect(c.ios.entitlements['keychain-access-groups']).toEqual([
+    '$(AppIdentifierPrefix)app.yo.messenger',
+    '$(AppIdentifierPrefix)app.yo.messenger.push',
+  ]);
+  // Only the holder of an individual Apple account can create an app group.
+  expect(c.ios.entitlements['com.apple.security.application-groups']).toBeUndefined();
 });
 
-test('IOS_NOTIFICATION_EXTENSION=0 drops the target and the app group, nothing else', () => {
+test('IOS_NOTIFICATION_EXTENSION=0 drops the target and the keychain group, nothing else', () => {
   process.env.IOS_NOTIFICATION_EXTENSION = '0';
   const c = make({ config: appJson.expo });
   expect(plugins(c)).not.toContain('@bacons/apple-targets');
   expect(plugins(c)).toContain('expo-secure-store');
-  expect(c.ios.entitlements['com.apple.security.application-groups']).toBeUndefined();
+  expect(c.ios.entitlements['keychain-access-groups']).toBeUndefined();
   expect(c.ios.bundleIdentifier).toBe('app.yo.messenger');
   expect(c.android.package).toBe('app.yo.messenger');
 });
@@ -33,4 +40,19 @@ test('the switch leaves the source config untouched', () => {
   const before = JSON.stringify(appJson.expo);
   make.withoutExtension(appJson.expo);
   expect(JSON.stringify(appJson.expo)).toBe(before);
+});
+
+test('the app writes the keys where the extension reads them', async () => {
+  const { PUSH_ACCESS_GROUP, PUSH_KEYCHAIN_SERVICE } = await import('@/data/push-keys-policy');
+  const swift = await Bun.file('targets/notification-service/NotificationService.swift').text();
+  const target = require('../targets/notification-service/expo-target.config.js')();
+  const own = '$(AppIdentifierPrefix)';
+  const group = PUSH_ACCESS_GROUP.replace(`${appJson.expo.ios.appleTeamId}.`, own);
+  expect(appJson.expo.ios.entitlements['keychain-access-groups']).toContain(group);
+  expect(target.entitlements['keychain-access-groups']).toEqual([group]);
+  expect(swift).toContain(`static let group = "${PUSH_ACCESS_GROUP}"`);
+  // The library adds a suffix to the service; without it nothing is ever found.
+  const store = await Bun.file('node_modules/expo-secure-store/ios/SecureStoreModule.swift').text();
+  expect(store).toContain('service.append(":\\(requireAuthentication ? "auth" : "no-auth")")');
+  expect(swift).toContain(`static let service = "${PUSH_KEYCHAIN_SERVICE}:no-auth"`);
 });

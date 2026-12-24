@@ -1,6 +1,6 @@
 import { AppState } from 'react-native';
 
-import { sendMessage as apiSendMessage, type MessageDTO } from '@/data/api/messages';
+import { deleteMessage, sendMessage as apiSendMessage, type MessageDTO } from '@/data/api/messages';
 import { encodeMediaContent, uploadEncryptedMedia } from '@/data/api/media';
 import { bodyCaption, type MediaJob } from '@/data/outbox-media';
 import { forgetOutboxFile, keepForOutbox } from '@/data/outbox-files';
@@ -18,6 +18,7 @@ import {
   invalidateGroupEpoch,
 } from '@/data/crypto';
 import {
+  deletePendingSend,
   insertPendingMessage,
   listChatsWithPendingSends,
   listPendingSends,
@@ -53,9 +54,15 @@ import { onRealtimeOpen } from '@/data/realtime-keeper';
 export type OutboxEvent =
   | { messageId: string; outcome: 'sent'; dto: MessageDTO; uploaded?: MediaJob['uploaded'] }
   | { messageId: string; outcome: 'gave_up' }
+  /** Deleted by the person while it was on its way. */
+  | { messageId: string; outcome: 'discarded' }
   | { messageId: string; outcome: 'retry'; attempts: number };
 
 const draining = new Set<string>();
+/** The message each chat is sending right now. */
+const inFlight = new Map<string, string>();
+/** Deleted while in flight. The send checks here when it lands. */
+const discarded = new Set<string>();
 const retryTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const listeners = new Map<string, Set<(event: OutboxEvent) => void>>();
 
@@ -199,7 +206,11 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
           await saveUploadedMedia(next.id, uploaded);
         }
         // The key travels inside the body, which is then encrypted for the chat.
-        storedBody = encodeMediaContent(uploaded.url, bodyCaption(job), uploaded.key);
+        storedBody = encodeMediaContent(uploaded.url, bodyCaption(job), uploaded.key, {
+          w: job.width,
+          h: job.height,
+          ms: job.durationMs,
+        });
         const payload = await encryptForChat(next.chatId, storedBody);
         dto = await apiSendMessage(next.chatId, payload, job.kind, replyTo, job.viewLimit, {
           mediaIds: [uploaded.id],
@@ -210,6 +221,12 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
         dto = await apiSendMessage(next.chatId, payload, 'text', replyTo, undefined, {
           clientMsgId: next.id,
         });
+      }
+      if (discarded.delete(next.id)) {
+        // Deleted while the request was out: it was never meant to arrive.
+        if (job) forgetOutboxFile(job.uri);
+        await deleteMessage(next.chatId, Number(dto.id)).catch(() => {});
+        return { messageId: next.id, outcome: 'discarded' };
       }
       await markSendSucceeded(next.id, dto, storedBody);
       if (job) forgetOutboxFile(job.uri);
@@ -245,6 +262,10 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
 }
 
 async function recordFailure(next: PendingSend, err: unknown): Promise<OutboxEvent> {
+  if (discarded.delete(next.id)) {
+    if (next.job) forgetOutboxFile(next.job.uri);
+    return { messageId: next.id, outcome: 'discarded' };
+  }
   const attempts = await recordSendAttemptFailed(next.id, String(err));
   if (isDefinitiveFailure(err)) {
     await markSendGivenUp(next.id);
@@ -270,15 +291,28 @@ export async function drainOutbox(chatId: string): Promise<void> {
       const next = nextToSend(await listPendingSends(chatId));
       if (!next) break;
 
-      const event = await attemptSend(next);
+      inFlight.set(chatId, next.id);
+      const event = await attemptSend(next).finally(() => inFlight.delete(chatId));
       emit(chatId, event);
-      if (event.outcome === 'sent') continue;
+      if (event.outcome === 'sent' || event.outcome === 'discarded') continue;
       if (event.outcome === 'retry') scheduleRetry(chatId, event.attempts);
       break;
     }
   } finally {
     draining.delete(chatId);
   }
+}
+
+/**
+ * Delete a message that has not been sent. Hiding it on screen was not enough:
+ * it stayed queued, so it still went out, or came back on the next open.
+ */
+export async function discardSend(chatId: string, messageId: string): Promise<void> {
+  // One on its way still needs its file, and drops it itself when it lands.
+  const sending = inFlight.get(chatId) === messageId;
+  if (sending) discarded.add(messageId);
+  const job = await deletePendingSend(messageId);
+  if (job && !sending) forgetOutboxFile(job.uri);
 }
 
 /** Re-arm a message that gave up and re-enter the automatic queue. */
@@ -301,9 +335,12 @@ export function ensureOutboxRunning(): void {
   bootstrapped = true;
 
   const drainAll = () => {
-    void listChatsWithPendingSends().then((ids) => {
-      for (const id of ids) void drainOutbox(id);
-    });
+    // Without a local database (the web client) nothing can be waiting.
+    void listChatsWithPendingSends()
+      .then((ids) => {
+        for (const id of ids) void drainOutbox(id);
+      })
+      .catch(() => {});
   };
 
   drainAll();

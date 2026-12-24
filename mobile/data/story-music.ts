@@ -15,7 +15,7 @@ export type StoryMusicDraft = {
   /** File name, for the upload. */
   name: string;
   mimeType: string;
-  /** What the viewer reads on the story: the file name without its extension. */
+  /** What the viewer reads on the story. */
   title: string;
   /** Where the window starts in the track. */
   startMs: number;
@@ -39,6 +39,15 @@ export function musicTitleFromName(name: string): string {
   const base = name.split('/').pop() ?? '';
   const bare = base.replace(/\.[a-z0-9]{1,5}$/i, '');
   return bare.replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX);
+}
+
+/** The library knows both: "Song - Artist". */
+export function musicTitle(song: string, artist: string): string {
+  return [song, artist]
+    .map((s) => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .join(' - ')
+    .slice(0, TITLE_MAX);
 }
 
 /**
@@ -90,7 +99,8 @@ export function musicBars(seed: string, count: number): number[] {
   return out;
 }
 
-export type PickedMusic = { ok: true; music: StoryMusicDraft } | { ok: false; reason: 'cancelled' | 'too_big' | 'failed' };
+export type MusicProblem = 'cancelled' | 'too_big' | 'failed' | 'no_sound' | 'denied' | 'protected';
+export type PickedMusic = { ok: true; music: StoryMusicDraft } | { ok: false; reason: MusicProblem };
 
 /** The system file picker, audio files only. */
 export async function pickDeviceMusic(): Promise<PickedMusic> {

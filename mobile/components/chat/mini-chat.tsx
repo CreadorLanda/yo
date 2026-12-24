@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -14,8 +13,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { PreviewLine } from '@/components/chat/preview-line';
 import { Avatar } from '@/components/ui/avatar';
 import { CachedImage } from '@/components/ui/cached-image';
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { listMessages, markRead, type MessageDTO } from '@/data/api/messages';
@@ -198,6 +199,7 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
             </View>
           ) : (
             <FlatList
+              keyboardDismissMode={DRAG_AWAY}
               inverted
               data={data}
               keyExtractor={(l) => String(l.id)}
@@ -229,7 +231,7 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
             />
           )}
 
-          <View style={[styles.composer, { borderTopColor: colors.border }]}>
+          <View style={[styles.composer, { borderTopColor: colors.border }]} {...KEEP_KEYBOARD}>
             <TextInput
               autoFocus
               value={draft}
@@ -258,10 +260,10 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
 function Bubble({ line, isGroup }: { line: Line; isGroup: boolean }) {
   const { colors } = useTheme();
   const fg = line.mine ? colors.onPrimary : colors.text;
-  // A photo with no caption needs no "📷 Photo" under its own picture.
+  // A photo with no caption needs no "Photo" line under its own picture.
   const label =
     line.content.kind === 'label' && !(line.media && !line.content.caption)
-      ? `${line.content.icon} ${line.content.caption || t(line.content.key)}`
+      ? { icon: line.content.icon, text: line.content.caption || t(line.content.key) }
       : null;
   return (
     <View style={[styles.row, line.mine && styles.rowMine]}>
@@ -287,7 +289,7 @@ function Bubble({ line, isGroup }: { line: Line; isGroup: boolean }) {
         {line.content.kind === 'text' ? (
           <Text style={[styles.text, { color: fg }]}>{line.content.text}</Text>
         ) : label ? (
-          <Text style={[styles.text, { color: fg }]}>{label}</Text>
+          <PreviewLine icon={label.icon} text={label.text} style={[styles.text, { color: fg }]} />
         ) : line.content.kind === 'generic' ? (
           <Text style={[styles.text, { color: fg }]}>{t('chat.message')}</Text>
         ) : null}

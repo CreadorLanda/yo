@@ -6,7 +6,6 @@ import {
   Dimensions,
   FlatList,
   type ViewToken,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -25,6 +24,7 @@ import Animated, {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { formatCount } from '@/components/ui/follow-button';
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { ReactionTray } from '@/components/ui/reaction-tray';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
@@ -904,6 +904,8 @@ export default function ChannelScreen() {
 
       {/* Feed */}
       <FlatList
+        keyboardDismissMode={DRAG_AWAY}
+        keyboardShouldPersistTaps="handled"
         ref={listRef}
         // Oldest first, newest at the bottom — a channel reads like a
         // conversation, not a feed. The list is not `inverted` because that
@@ -1432,7 +1434,7 @@ export default function ChannelScreen() {
                 }
                 showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="interactive"
+                keyboardDismissMode={DRAG_AWAY}
               >
                 {comments.length ? (
                   comments.map((comment) => (
@@ -1615,7 +1617,7 @@ export default function ChannelScreen() {
                   />
                 ) : null}
 
-                <View style={styles.composer}>
+                <View style={styles.composer} {...KEEP_KEYBOARD}>
                   <Pressable
                     onPress={() => {
                       // Quick toggle identity while typing

@@ -54,6 +54,8 @@ export const Palette = {
     success: '#10B981',
     warning: '#F59E0B',
     danger: '#EF4444',
+    /** Danger as a ground for white words, or as words on a light sheet. */
+    dangerFill: '#C92A35',
     info: '#3B82F6',
   },
 } as const;
@@ -112,25 +114,61 @@ export const Colors = {
 } as const;
 
 /**
- * Calls, which are dark whatever the app's theme is: a picture of someone's face
- * should not sit in a white frame. Tile hues are muted so white text and a green
- * ring both read on them.
+ * A colour per person, for names in a group. Each reads at 4.5:1 or better on
+ * the incoming bubble of its side, and none is the danger or success colour:
+ * a name is not a state.
  */
+export const PersonColors = {
+  light: ['#5B3DF5', '#0A5FB5', '#0A6B62', '#2A6E38', '#855000', '#A6401A', '#B4255B', '#8330A8'],
+  dark: ['#B7A8FF', '#8FD3FF', '#7FE0D4', '#9BE3A8', '#FFD58A', '#FFB898', '#FFB0CC', '#E3B0FF'],
+} as const;
+
+/** What is drawn over a photo or a video in a bubble. */
+export const BubbleColors = {
+  onMedia: Palette.neutral[0],
+  mediaScrim: 'rgba(11,11,16,0.56)',
+} as const;
+
+/** The two colours a call lends to other screens. The call itself follows the theme: see `useLiveLook`. */
 export const CallColors = {
-  // Charcoal with the brand violet in it.
-  stage: '#0F0D18',
-  tile: '#1D1A2B',
-  dock: 'rgba(34,30,52,0.94)',
-  control: 'rgba(255,255,255,0.10)',
-  avatar: 'rgba(139,124,246,0.28)',
-  onStage: Palette.neutral[0],
-  onStageInverse: '#0F0D18',
-  onStageMuted: 'rgba(255,255,255,0.65)',
   scrim: 'rgba(0,0,0,0.55)',
   speaking: Palette.semantic.success,
-  muted: '#FF8A8A',
-  // One per person in a room: their name, and the ring while they talk.
-  tileHues: ['#B7A8FF', '#8FD3FF', '#FFB0CC', '#8CE6C3', '#FFD58A', '#C3CBFF'],
+} as const;
+
+/**
+ * What belongs to the game and not to the theme (#260, #501): the colours of
+ * the cards and the pieces, which are rules of the game, and the marks that
+ * sit over somebody's camera. Everything else at a table (the ground, the
+ * panels, the boards, the back of a card) comes from the theme, through
+ * `tableColors` in data/play-theme.ts.
+ *
+ * Each UNO colour also has a shape (see components/play/uno-card.tsx), so
+ * nobody has to tell red from green to play.
+ */
+export const PlayColors = {
+  paper: '#FAFAFF',
+  ink: '#14121F',
+  // Over a camera or a picture: names, clocks, cards left.
+  scrim: 'rgba(11,9,20,0.62)',
+  onScrim: '#FAFAFF',
+  onScrimMuted: 'rgba(250,250,255,0.72)',
+  clockLow: '#FF8A8A',
+  // The four card colours, dark enough for white numerals (yellow takes ink).
+  uno: { r: '#DE3F48', y: '#F2B01E', g: '#1F8F5F', b: '#3563E9' },
+  lastMove: 'rgba(242,176,30,0.66)',
+  check: 'rgba(222,63,72,0.75)',
+  pieceLight: '#FFFFFF',
+  pieceLightEdge: '#2B2A3A',
+  pieceDark: '#1F1D2C',
+  pieceDarkEdge: '#0B0914',
+  discRed: '#DE3F48',
+  discRedDeep: '#B32C35',
+  discIvory: '#FAFAFF',
+  discIvoryDeep: '#C3C8D6',
+  discYellow: '#F2B01E',
+  discYellowDeep: '#C98A0B',
+  win: '#F2B01E',
+  leave: '#E5484D',
 } as const;
 
 /**

@@ -1,6 +1,6 @@
 {
   "name": "@zwosocial/bot",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Build ZwoSocial bots in a few lines: end-to-end encryption, commands, buttons, gateway and webhooks included.",
   "license": "MIT",
   "type": "module",

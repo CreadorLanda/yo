@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Animated, {
   useAnimatedStyle,
@@ -10,6 +10,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
+import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -90,7 +91,7 @@ export function ReactionBar({
       >
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <Pressable style={styles.scrim} onPress={() => openSheet(false)}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
+          <Pressable style={styles.sheet} onPress={closeKeyboard}>
             <View style={styles.grabber} />
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>{t('stories.reactions')}</Text>
@@ -110,7 +111,7 @@ export function ReactionBar({
               autoCorrect={false}
               autoCapitalize="none"
             />
-            <ScrollView contentContainerStyle={styles.grid}>
+            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.grid}>
               {searchEmojiCatalogue(query).map(({ emoji }) => (
                 <ReactionChip
                   key={emoji}

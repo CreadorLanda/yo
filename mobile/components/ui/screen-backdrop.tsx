@@ -13,10 +13,11 @@ import { useTheme } from '@/hooks/use-theme';
  * simply go transparent: the stack keeps the screen below rendered, and it
  * would show through. So each screen draws its own flow, opaque, as its first
  * child; it pauses itself while the screen is covered. Other themes draw
- * nothing here and keep the screen's own background.
+ * nothing here and keep the screen's own background. `dark` is for a call or a
+ * live, which are dark whatever the app is set to.
  */
-export function ScreenBackdrop() {
-  const { colors, layout, isDark } = useTheme();
+export function ScreenBackdrop({ dark }: { dark?: boolean }) {
+  const { colors, layout, isDark } = useTheme(dark ? 'dark' : undefined);
   if (!isLiquidLayout(layout)) return null;
   return (
     <>

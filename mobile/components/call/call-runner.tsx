@@ -12,13 +12,17 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { cameraStep, endCall, patchCall, type ActiveCall } from '@/data/active-call';
+import { createCallRoom } from '@/components/call/call-room';
 import { callToken, type CallGrant } from '@/data/api/calls';
 import { ApiError } from '@/data/api/client';
 import { listChats } from '@/data/api/messages';
+import { watchCallEncryption } from '@/data/call-encryption';
 import { callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
-import { RING_TIMEOUT_MS } from '@/data/incoming-call';
+import { onCallDeclined, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call';
 import { availableMedia, type AvailableMedia } from '@/data/media-devices';
+import { usePlaceKeeper } from '@/data/play-place';
+import { playingElsewhere } from '@/data/play-store';
 import { shouldPreviewWhileRinging } from '@/data/ringing-preview';
 import { t } from '@/i18n';
 import { startCallKeepAlive, stopCallKeepAlive } from '@/modules/call-keepalive';
@@ -70,7 +74,7 @@ export function CallRunner({ call }: { call: ActiveCall }) {
         // arrive at the same bytes without anything being transmitted. A
         // group has no single pairwise session; those calls run without the
         // extra layer until the key is derived from the group's sender key.
-        const chat = (await listChats()).find((c) => c.id === chatId);
+        const chat = (await listChats({}, { whileLocked: true })).find((c) => c.id === chatId);
         if (cancelled) return;
         let e2eeKey: string | null = null;
         if (chat?.type !== 'group' && chat?.peer_user_id) {
@@ -106,6 +110,11 @@ export function CallRunner({ call }: { call: ActiveCall }) {
     };
   }, [chatId, incoming, mode]);
 
+  useEffect(() => {
+    setInCall(chatId);
+    return () => setInCall(null);
+  }, [chatId]);
+
   // The audio session has to be running before the room connects, or the
   // first seconds arrive with nowhere to play.
   //
@@ -129,18 +138,48 @@ export function CallRunner({ call }: { call: ActiveCall }) {
   }, [ready, mode]);
 
   if (!grant || call.failure) return null;
+  return <ConnectedCall call={call} grant={grant} media={media} />;
+}
+
+/** The room itself. Mounted once the key is known, because it is made with it. */
+function ConnectedCall({ call, grant, media }: { call: ActiveCall; grant: CallGrant; media: AvailableMedia }) {
+  const { chatId, e2eeKey } = call;
+  const [made] = useState(() => createCallRoom(e2eeKey));
+  const { room } = made;
+  const [prepared, setPrepared] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    made
+      .prepare()
+      .then(() => mounted && setPrepared(true))
+      .catch(() => patchCall(chatId, { failure: t('call.failed_to_join') }));
+    return () => {
+      mounted = false;
+      made.dispose();
+    };
+  }, [chatId, made]);
+
+  // The key in the call's state is what the screen goes by, so it is also what
+  // decides: without it the call is not encrypted, and the screen says so.
+  const key = useRef(e2eeKey);
+  useEffect(() => {
+    key.current = e2eeKey;
+    if (!e2eeKey && room.isE2EEEnabled) void room.setE2EEEnabled(false).catch(() => {});
+  }, [e2eeKey, room]);
+  useEffect(() => {
+    const drop = () => patchCall(chatId, { e2eeKey: null });
+    return watchCallEncryption(room, { key: () => key.current, drop });
+  }, [chatId, room]);
 
   return (
     <LiveKitRoom
+      room={room}
       serverUrl={grant.url}
       token={grant.token}
-      connect
+      connect={prepared}
       audio={media.microphone}
       video={false}
-      options={{ adaptiveStream: true, dynacast: true }}
-      {...(call.e2eeKey
-        ? { e2ee: { keyProviderOptions: { sharedKey: call.e2eeKey } } as never }
-        : {})}
       onError={() => patchCall(chatId, { failure: t('call.failed_to_join') })}
     >
       <CallWatcher call={call} cameraAvailable={media.camera} />
@@ -178,6 +217,10 @@ function CallWatcher({ call, cameraAvailable }: { call: ActiveCall; cameraAvaila
     if (someoneElseHere && !connectedAt) patchCall(chatId, { connectedAt: Date.now() });
   }, [chatId, someoneElseHere, connectedAt]);
 
+  // A game in the call belongs to it, not to its screen: minimising the call
+  // must not cost anyone their seat.
+  usePlaceKeeper('call', chatId, !!connectedAt, playingElsewhere);
+
   // Nobody came. The other phone stops ringing after RING_TIMEOUT_MS, so this
   // is the same moment seen from the other end: one number for one decision.
   useEffect(() => {
@@ -188,6 +231,16 @@ function CallWatcher({ call, cameraAvailable }: { call: ActiveCall; cameraAvaila
     }, RING_TIMEOUT_MS);
     return () => clearTimeout(giveUp);
   }, [connectedAt]);
+
+  // They said no: calling on for the rest of the ring would be to nobody.
+  useEffect(() => {
+    if (connectedAt) return;
+    return onCallDeclined((declined) => {
+      if (declined !== chatId) return;
+      appAlert(t('call.declined_title'), t('call.declined_body'));
+      endCall();
+    });
+  }, [chatId, connectedAt]);
 
   // Everyone else left. The room does not close itself. Only after connecting,
   // or the caller would hang up on themselves before the callee answers.

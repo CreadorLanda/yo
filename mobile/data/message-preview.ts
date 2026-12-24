@@ -43,11 +43,29 @@ export const MESSAGE_TYPES = [
 
 export type MessageTypeName = (typeof MESSAGE_TYPES)[number];
 
+/** The Ionicons a preview may open with. Never an emoji: those are for people. */
+export type PreviewIcon =
+  | 'calendar-outline'
+  | 'call-outline'
+  | 'camera-outline'
+  | 'document-text-outline'
+  | 'game-controller-outline'
+  | 'happy-outline'
+  | 'information-circle-outline'
+  | 'location-outline'
+  | 'lock-closed-outline'
+  | 'musical-notes-outline'
+  | 'person-outline'
+  | 'phone-portrait-outline'
+  | 'sparkles-outline'
+  | 'stats-chart-outline'
+  | 'videocam-outline';
+
 export type PreviewShape =
-  /** A fixed label. `icon` is an emoji; `key` an i18n key. */
-  | { kind: 'label'; icon: string; key: string }
+  /** A fixed label: its icon and an i18n key. */
+  | { kind: 'label'; icon: PreviewIcon; key: string }
   /** A label the message's own caption may replace, when it has one. */
-  | { kind: 'captioned'; icon: string; key: string }
+  | { kind: 'captioned'; icon: PreviewIcon; key: string }
   /** Show the message text itself, once decrypted. */
   | { kind: 'text' };
 
@@ -67,33 +85,33 @@ export function previewShape(messageType: string | undefined): PreviewShape {
     case 'reply':
       return { kind: 'text' };
     case 'image':
-      return { kind: 'captioned', icon: '\u{1F4F7}', key: 'chat.photo' };
+      return { kind: 'captioned', icon: 'camera-outline', key: 'chat.photo' };
     case 'video':
-      return { kind: 'captioned', icon: '\u{1F3A5}', key: 'chat.video' };
+      return { kind: 'captioned', icon: 'videocam-outline', key: 'chat.video' };
     case 'audio':
-      return { kind: 'label', icon: '\u{1F3B5}', key: 'chat.attach_audio' };
+      return { kind: 'label', icon: 'musical-notes-outline', key: 'chat.attach_audio' };
     case 'document':
-      return { kind: 'label', icon: '\u{1F4C4}', key: 'chat.attach_document' };
+      return { kind: 'label', icon: 'document-text-outline', key: 'chat.attach_document' };
     case 'sticker':
-      return { kind: 'label', icon: '\u{1F9E9}', key: 'chat.sticker' };
+      return { kind: 'label', icon: 'happy-outline', key: 'chat.sticker' };
     case 'location':
-      return { kind: 'label', icon: '\u{1F4CD}', key: 'chat.attach_location' };
+      return { kind: 'label', icon: 'location-outline', key: 'chat.attach_location' };
     case 'contact':
-      return { kind: 'label', icon: '\u{1F464}', key: 'chat.attach_contact' };
+      return { kind: 'label', icon: 'person-outline', key: 'chat.attach_contact' };
     case 'poll':
-      return { kind: 'label', icon: '\u{1F4CA}', key: 'chat.poll_label' };
+      return { kind: 'label', icon: 'stats-chart-outline', key: 'chat.poll_label' };
     case 'event':
-      return { kind: 'label', icon: '\u{1F4C5}', key: 'chat.event_label' };
+      return { kind: 'label', icon: 'calendar-outline', key: 'chat.event_label' };
     case 'game':
-      return { kind: 'label', icon: '\u{1F3AE}', key: 'chat.game_label' };
+      return { kind: 'label', icon: 'game-controller-outline', key: 'chat.game_label' };
     case 'call':
-      return { kind: 'label', icon: '\u{1F4DE}', key: 'chat.call_label' };
+      return { kind: 'label', icon: 'call-outline', key: 'chat.call_label' };
     case 'nudge':
-      return { kind: 'label', icon: '\u{1F4F3}', key: 'chat.nudge_label' };
+      return { kind: 'label', icon: 'phone-portrait-outline', key: 'chat.nudge_label' };
     case 'wink':
-      return { kind: 'label', icon: '\u{1F609}', key: 'chat.wink_label' };
+      return { kind: 'label', icon: 'sparkles-outline', key: 'chat.wink_label' };
     case 'system':
-      return { kind: 'label', icon: '\u{2139}\u{FE0F}', key: 'chat.system_label' };
+      return { kind: 'label', icon: 'information-circle-outline', key: 'chat.system_label' };
     default: {
       // Adding a type to MESSAGE_TYPES without a case fails to compile here.
       const exhaustive: never = messageType;
@@ -122,7 +140,7 @@ export function isMachineText(text: string): boolean {
     return true;
   }
   // Envelope prefix. Rendering ciphertext is the same failure wearing a hat.
-  if (s.startsWith('soc1.')) return true;
+  if (s.startsWith('soc1.') || s.startsWith('soc1g.')) return true;
 
   // A colon-delimited record with no spaces: `disappearing:60:<uuid>`. The
   // space check is what keeps "18:30: on my way" out of it.

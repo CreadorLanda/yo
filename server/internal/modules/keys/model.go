@@ -19,7 +19,8 @@ type OneTimePreKey struct {
 
 // UploadRequest is what the device PUTs to /users/me/keys. The identity
 // key + signed pre-key replace any existing copy; the one-time keys are
-// appended (UNIQUE on key_id stops accidental re-uploads).
+// appended (UNIQUE on key_id stops accidental re-uploads). A different identity
+// key drops every key the device published before.
 type UploadRequest struct {
 	IdentityKey  string          `json:"identity_key"  binding:"required"`
 	SignedPreKey SignedPreKey    `json:"signed_pre_key" binding:"required"`

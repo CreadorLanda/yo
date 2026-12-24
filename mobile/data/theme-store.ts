@@ -25,6 +25,7 @@ import {
 import { loadFontFamily, needsFontLoad } from './theme-font-assets';
 import { type FontFamilyId } from './theme-fonts';
 import {
+  isLiquidLayout,
   DEFAULT_LAYOUT,
   LIQUID_THEME_LAYOUT_DEFAULTS,
   amoledizeChat,
@@ -214,12 +215,12 @@ const MARKETPLACE: ThemePack[] = [
     chat: {
       dark: {
         wallpaper: '#0B0914',
-        bubbleMine: 'rgba(118,92,255,0.78)',
+        bubbleMine: 'rgba(103,76,245,0.92)',
         bubbleTheirs: 'rgba(255,255,255,0.11)',
         textMine: '#FFFFFF',
         textTheirs: '#F5F3FF',
-        metaMine: 'rgba(255,255,255,0.75)',
-        metaTheirs: 'rgba(245,243,255,0.55)',
+        metaMine: 'rgba(255,255,255,0.86)',
+        metaTheirs: 'rgba(245,243,255,0.62)',
         datePillBg: 'rgba(255,255,255,0.10)',
         datePillText: '#D9D5EA',
         composerBg: '#17141F',
@@ -239,11 +240,11 @@ const MARKETPLACE: ThemePack[] = [
       },
       light: {
         wallpaper: '#F3F1FA',
-        bubbleMine: 'rgba(91,61,245,0.86)',
-        bubbleTheirs: 'rgba(255,255,255,0.66)',
+        bubbleMine: 'rgba(91,61,245,0.94)',
+        bubbleTheirs: 'rgba(255,255,255,0.82)',
         textMine: '#FFFFFF',
         textTheirs: '#14121F',
-        metaMine: 'rgba(255,255,255,0.8)',
+        metaMine: 'rgba(255,255,255,0.86)',
         metaTheirs: '#6E6A82',
         datePillBg: 'rgba(255,255,255,0.6)',
         datePillText: '#55516A',
@@ -1824,10 +1825,24 @@ export function getResolvedColors(scheme: ThemeMode): ThemeTokens {
 }
 
 /** The chat chrome in force, with the same AMOLED pass over the top. */
+/** Incoming bubbles and the pills between them, over the dark Liquid flow. */
+const LIQUID_SMOKE = { bubble: 'rgba(25,21,40,0.84)', pill: 'rgba(25,21,40,0.68)' } as const;
+
 export function getResolvedChat(scheme: ThemeMode): ChatChrome {
   const chrome = packChrome(scheme);
-  if (scheme !== 'dark' || !getResolvedLayout().amoledBlack) return chrome;
-  return amoledizeChat(chrome);
+  const layout = getResolvedLayout();
+  if (scheme !== 'dark' || !layout.amoledBlack) return chrome;
+  const flat = amoledizeChat(chrome);
+  if (!isLiquidLayout(layout)) return flat;
+  // Under Liquid the ground moves behind the thread, so what sits on it is
+  // smoked glass and not a black slab: the flow shows through, dimmed enough
+  // to read on.
+  return {
+    ...flat,
+    bubbleTheirs: LIQUID_SMOKE.bubble,
+    datePillBg: LIQUID_SMOKE.pill,
+    systemBg: LIQUID_SMOKE.pill,
+  };
 }
 
 /**

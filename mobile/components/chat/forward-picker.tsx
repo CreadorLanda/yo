@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { displayChatName } from '@/data/chat-identity';
@@ -129,6 +129,7 @@ export function ForwardPicker({
             </View>
 
             <ScrollView
+              keyboardDismissMode={DRAG_AWAY}
               style={styles.list}
               contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, Spacing.md) }}
               keyboardShouldPersistTaps="handled"

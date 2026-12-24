@@ -1,8 +1,10 @@
 package keys
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,53 +26,81 @@ type OneTimePreKeyRow struct {
 	PublicKey []byte
 }
 
-func (r *Repository) UpsertIdentity(ctx context.Context, userID, deviceID uuid.UUID, pub []byte) error {
-	const q = `
-		INSERT INTO identity_keys (user_id, device_id, public_key)
-		VALUES ($1, $2, $3)
-		ON CONFLICT (user_id, device_id) DO UPDATE
-		   SET public_key = EXCLUDED.public_key, updated_at = NOW()
-	`
-	_, err := r.db.Exec(ctx, q, userID, deviceID, pub)
-	return err
+// SignedPreKeyRow is the persistence-level shape of a signed pre-key.
+type SignedPreKeyRow struct {
+	KeyID     int
+	PublicKey []byte
+	Signature []byte
 }
 
-func (r *Repository) UpsertSignedPreKey(ctx context.Context, userID, deviceID uuid.UUID, keyID int, pub, sig []byte) error {
-	const q = `
-		INSERT INTO signed_pre_keys (user_id, device_id, key_id, public_key, signature)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (user_id, device_id, key_id) DO UPDATE
-		   SET public_key = EXCLUDED.public_key, signature = EXCLUDED.signature
-	`
-	_, err := r.db.Exec(ctx, q, userID, deviceID, keyID, pub, sig)
-	return err
-}
-
-// InsertOneTimeKeys adds a batch of OTKs in one transaction, ignoring any
-// that collide on (user, device, key_id). Returns the total remaining
-// count so the caller can include it in the response.
-func (r *Repository) InsertOneTimeKeys(ctx context.Context, userID, deviceID uuid.UUID, rows []OneTimePreKeyRow) (int, error) {
+// SaveKeys writes what a device published, all or nothing. The identity and
+// the signed pre-key replace the stored copy; one-time keys are added, and one
+// whose (user, device, key_id) is already there is left alone. Returns how many
+// one-time keys the device has left.
+//
+// A different identity means the device started over: a reinstalled iPhone
+// keeps its install id, so it is the same device row, but the private halves of
+// everything it published before are gone. Those keys are deleted, or a peer
+// would be handed one and send a first message that phone can never open.
+func (r *Repository) SaveKeys(ctx context.Context, userID, deviceID uuid.UUID, identity []byte, signed SignedPreKeyRow, oneTime []OneTimePreKeyRow) (int, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return 0, err
 	}
 	defer tx.Rollback(ctx) //nolint:errcheck // best-effort on commit-path failure
 
-	for _, k := range rows {
+	var stored []byte
+	err = tx.QueryRow(ctx, `
+		SELECT public_key FROM identity_keys
+		WHERE user_id = $1 AND device_id = $2
+		FOR UPDATE
+	`, userID, deviceID).Scan(&stored)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return 0, fmt.Errorf("read identity: %w", err)
+	}
+	if err == nil && !bytes.Equal(stored, identity) {
+		for _, q := range []string{
+			`DELETE FROM one_time_pre_keys WHERE user_id = $1 AND device_id = $2`,
+			`DELETE FROM signed_pre_keys WHERE user_id = $1 AND device_id = $2`,
+		} {
+			if _, err := tx.Exec(ctx, q, userID, deviceID); err != nil {
+				return 0, fmt.Errorf("drop keys of the old identity: %w", err)
+			}
+		}
+	}
+
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO identity_keys (user_id, device_id, public_key)
+		VALUES ($1, $2, $3)
+		ON CONFLICT (user_id, device_id) DO UPDATE
+		   SET public_key = EXCLUDED.public_key, updated_at = NOW()
+	`, userID, deviceID, identity); err != nil {
+		return 0, fmt.Errorf("upsert identity: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO signed_pre_keys (user_id, device_id, key_id, public_key, signature)
+		VALUES ($1, $2, $3, $4, $5)
+		ON CONFLICT (user_id, device_id, key_id) DO UPDATE
+		   SET public_key = EXCLUDED.public_key, signature = EXCLUDED.signature
+	`, userID, deviceID, signed.KeyID, signed.PublicKey, signed.Signature); err != nil {
+		return 0, fmt.Errorf("upsert signed pre-key: %w", err)
+	}
+	for _, k := range oneTime {
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO one_time_pre_keys (user_id, device_id, key_id, public_key)
 			VALUES ($1, $2, $3, $4)
 			ON CONFLICT (user_id, device_id, key_id) DO NOTHING
 		`, userID, deviceID, k.KeyID, k.PublicKey); err != nil {
-			return 0, err
+			return 0, fmt.Errorf("insert one-time key: %w", err)
 		}
 	}
+
 	var n int
 	if err := tx.QueryRow(ctx,
 		`SELECT COUNT(*) FROM one_time_pre_keys WHERE user_id=$1 AND device_id=$2`,
 		userID, deviceID,
 	).Scan(&n); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("count one-time keys: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return 0, err
@@ -106,6 +136,9 @@ type BundleRow struct {
 // OTK atomically (DELETE … RETURNING inside a transaction). FOR UPDATE
 // SKIP LOCKED lets concurrent fetchers each grab a distinct OTK instead
 // of serialising.
+//
+// The share lock on the identity waits for a [SaveKeys] in progress, so the
+// bundle never mixes the keys of two identities.
 func (r *Repository) FetchBundle(ctx context.Context, userID uuid.UUID) (*BundleRow, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -123,6 +156,7 @@ func (r *Repository) FetchBundle(ctx context.Context, userID uuid.UUID) (*Bundle
 		WHERE ik.user_id = $1
 		ORDER BY d.last_seen_at DESC
 		LIMIT 1
+		FOR SHARE OF ik
 	`, userID).Scan(&row.DeviceID, &row.Identity); err != nil {
 		return nil, err
 	}

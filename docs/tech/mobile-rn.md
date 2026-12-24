@@ -21,12 +21,35 @@ A call outlives its screen. `data/active-call.ts` is the call, `components/call/
 - WebRTC is only loaded once there is a call. Web keeps its own call screen.
 - A call with three or more people, and any group call, uses `components/call/group-stage.tsx`: one tile each, a ring on whoever is speaking, and tap to focus. How tiles share the stage is in `data/call-grid.ts`. One-to-one calls keep their own layout.
 
+### Call encryption
+
+A one-to-one call is encrypted with a key both phones derive from the conversation's session (`data/crypto/call-key`), which the server never has. `components/call/call-room` makes the LiveKit `Room` with it. It has to be made there: `LiveKitRoom` has no property for encryption and ignores one without a word, so a key handed to it protects nothing.
+
+Encrypting only works when both sides hold the same key, and one may not: its session is missing, it reinstalled, or it runs an older version. `data/call-encryption` watches for that. Each side sends proof of its key as a data message (topic `zwo.call-key`, a hash that gives nothing of the key away), and looks at whether the other side's tracks are encrypted. If anything does not match, both stop encrypting and both screens show "Call is not end-to-end encrypted". The browser follows the same rules. Group calls and lives have no key and are not encrypted.
+
+To see what is really sent, ask LiveKit (`RoomService/ListParticipants`): each track says `encryption: GCM` or nothing.
+
+A call and a live share one microphone. While this phone is in a call (`useInCall` in `data/incoming-call`), a live stops sending the microphone, the camera and the screen (`data/live-call`), and they stay off when the call ends: the person turns them back on.
+
+### Lives
+
+A live outlives its screen too. `data/active-live.ts` is the live, `components/live/live-runner.tsx` runs it from the root layout (joining, the room, heartbeats, what a call or a recording silences, a new token after losing the network), and `components/live/live-stage.tsx` and `components/live/mini-live.tsx` are two views of it.
+
+- Back, the swipe and the arrow shrink it to a small window that can be dragged, over any screen. Tapping it returns. The X leaves, or asks first when it would end the live for everyone.
+- One live at a time. Opening another leaves the one being watched; someone hosting has to end theirs first.
+- `data/capture-hold.ts`: a screen that records or films says so with `useHoldCapture('microphone' | 'camera', active)`. The live lets go of it and takes it back afterwards. Use it in any new screen that records.
+- `data/audio-mode.ts`: change the audio mode through `setAppAudioMode`, never through `expo-audio` directly. During a call or a live only a request to record goes through; anything else would cut the microphone on an iPhone.
+- Colours come from `data/live-look.ts`, so a live follows the theme. See the [design system](design-system.md).
+
+The browser keeps its own live screen, without the small window.
+
 ### A call that rings with the app closed (Android)
 
 A ringing call cannot wait for JavaScript, which takes seconds to start with the app closed. So Android handles it natively, in `modules/incoming-call`:
 
 - The server sends the call push **data-only** (no `notification` block), high priority, with a 45 s TTL and a collapse key per chat. With a notification block Android draws it itself and the app never sees it; without a TTL a call could be delivered hours late and send the person into an empty room. An online person also gets it, on Android devices only (`NativeOnly` job), because the app can be in the background with its socket still open; the phone ignores it when the app is on screen, where the websocket already rings.
 - `CallMessagingService` sits in front of expo-notifications' `ExpoFirebaseMessagingService` (priority 1 against its -1). A `call.incoming` push becomes a `CallStyle` notification on its own channel `yo.call.incoming`: ringtone repeating until answered or the 45 s are up, full-screen over the lock screen (`IncomingCallActivity`, plain views, no React), Answer and Decline. Every other push goes to the Expo service as before. The notification text comes from the module's own resources (PT/EN, the phone's language), since native code has no access to the app's translations.
+- When the caller gives up, a silent `call.ended` push reaches `yo.notifications.message` (`data/background-tasks`), which stops the ring.
 - Answer opens `zwosocial://call/<chat>?mode=…&incoming=1`; the call screen then stops the ring (`cancelRing`). Decline starts `DeclineCallService`, which runs the headless JS task `ZwoDeclineCall`: the session is in secure storage, readable only from JS.
 - From Android 14 the full-screen permission can be switched off by the person; `canUseFullScreenCallScreen()` tells, and the call is then a heads-up notification with the same buttons. Google Play grants it by default to apps whose core purpose is calls and asks for a declaration in the Play Console.
 - A debug build can be rung from `adb` without a push: `adb shell am broadcast -n app.yo.messenger/expo.modules.incomingcall.DebugRingReceiver --es chat_id c1 --es caller_name Ana --es mode voice`.
@@ -40,11 +63,17 @@ An iPhone is rung through CallKit with a VoIP push (#402), in `modules/voip-call
 - **Token.** `PKPushRegistry` gives a PushKit token. The app sends it to `PUT /notifications/voip-token`, once the push token is registered (the server keeps it on the same device row, as `voip_token`). It is not the token Expo uses and not interchangeable with it.
 - **Push.** For a ringing call the server sends, straight to APNs (HTTP/2, the same `.p8` key as any push, topic `<bundle>.voip`, `apns-push-type: voip`, priority 10, `apns-expiration: 0` since a late ring is worthless), to every iPhone with a PushKit token. An iPhone rung this way gets no banner for the same call, and the websocket event carries `voip: "1"`, so the app does not ring itself a second time. Without APNs configured nothing changes: the call is still a banner.
 - **CallKit.** `VoipCallCenter` is created when the process starts (an app-delegate subscriber), because a VoIP push that wakes a killed app arrives before any JavaScript. Every push **must** report a call to CallKit inside the delivery, or iOS kills the app and, after a few, stops delivering them. A "call ended" push (sent when the caller gives up) ends the ringing call; if none is ringing it reports one and ends it at once.
-- **Answer and decline.** Answer is reported to JavaScript, which opens `/call/<chat>?mode=…&incoming=1` like the Android notification does. Declining a ring tells the server (`declineCall`). Events that happen before JavaScript listens wait in the native module (`takePendingEvents`). A ring that nobody answers ends by itself after 45 s.
-- **Ending.** When the call screen sees the call end, it tells CallKit (`endCall`), so it leaves the system's call list.
+- **Answer, decline, hang up.** Answering is reported to JavaScript, which joins the call at once (`data/voip-calls`) and opens `/call/<chat>?mode=…&incoming=1` when the app is at the chat list. Declining a ring tells the server (`declineCall`). Hanging up an answered call on the system's screen leaves it (`hangup`). Events that happen before JavaScript listens wait in the native module (`takePendingEvents`). A ring that nobody ends stops by itself after 60 s, longer than the caller's 45 s so that the "call ended" push finds it still there.
+- **Audio.** The system turns the audio of a CallKit call on and off (`didActivate`, `didDeactivate`), and WebRTC is told both through `RTCAudioSession` (`audio_on`, `audio_off`).
+- **Locked phone.** Most of the app's keychain can be read only while the phone is unlocked. Three things a call needs are readable after the first unlock instead: the session (`SESSION_STORAGE`; older ones are moved on the first start), and the media keys of the 50 most recent direct chats (`data/crypto/call-key-store`), which open that chat's calls and not its messages. Only the call's own requests go out while locked (`whileLocked`). When a call starts the app on a locked phone, `RootLayout` mounts the call alone and the app itself after the unlock: started earlier it would read "signed out" and "no app lock".
+- **Ending.** When the call ends or fails to connect, CallKit is told (`endCall`), with or without its screen open.
 - **Server config.** `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_KEY_FILE` (or `APNS_KEY_P8`), `APNS_BUNDLE_ID`, and `APNS_SANDBOX=1` only for builds signed for development. A token Apple calls dead (`BadDeviceToken`, `Unregistered`, 410) is forgotten; any other failure keeps it.
 
-None of the Swift has been compiled or run on a device yet. To check on an iPhone: kill the app, lock the phone, call it from another account; answer from the lock screen (audio both ways), decline (the caller sees it refused), let it ring out (ends after 45 s), and hang up from the caller before answering (the ring stops).
+Checked on an iPhone with build 23 (23 December 2026), also with the phone locked: ringing, answering, voice and hanging up. Declining is still to be checked. To repeat on an iPhone: open the app once with the chat list loaded, kill it, lock the phone, call it from another account; answer from the lock screen (audio both ways), hang up there (the caller sees it end), decline (the call log says declined), let it ring out (it stops and does not ring again), hang up from the caller before answering (the ring stops), then unlock and open the app (still signed in, app lock still on).
+
+### A notification tapped with the app closed
+
+The tap that starts the app happens before JavaScript listens and is not sent again, so `listenForNotificationReplies` asks for it (`getLastNotificationResponse`). What it opens waits for the chat list (`data/app-entered`), because landing there closes any screen opened earlier. A message opens its chat. On an iPhone, Reply and Mark as read with the app closed are not guaranteed: iOS may stop the app before they are handled, and then they are handled the next time it opens, or not at all if iOS closed it.
 
 ### The entry file and tasks with no screen
 

@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 
 import { Avatar } from '@/components/ui/avatar';
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
@@ -20,6 +21,7 @@ import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
+import { StoryPlayCard } from '@/components/story/play-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
 import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
 import { MentionSheet } from '@/components/story/mention-sheet';
@@ -31,7 +33,7 @@ import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
 import { encodeTextBody } from '@/data/link-preview';
 import * as Haptics from 'expo-haptics';
-import { router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
@@ -40,7 +42,6 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -738,7 +739,7 @@ export default function StoryViewerScreen() {
       return;
     }
     setMentionOpen(false);
-    router.push(reshareRoute(story, local));
+    router.push(reshareRoute(story, local) as Href);
   };
 
   /** Put an answer on a new story: the composer opens with it as a sticker. */
@@ -903,26 +904,34 @@ export default function StoryViewerScreen() {
           </View>
         ) : (
           <>
-            {/* Through the cache, not straight to <Image>. The media endpoint
-                is authenticated and expo-image cannot attach the header, so
-                every story cover came back 401 and rendered as nothing. */}
-            <CachedImage
-              url={story.coverUri}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              // No fade: the cube turn is the transition. A fade on top of
-              // it made a preloaded picture look like it arrived late.
-              transition={0}
-              // Gone from the server: drop it and move on to the next one
-              // rather than play a "No longer available" card for its length.
-              onExpired={momentsOf ? undefined : () => removeStoryLocal(story.id)}
-            />
-            {/* Plays on top of its own cover, so the frame is never blank
-                while the file downloads. */}
+            {/* A video brings its own still and its own failures. Drawing its file
+                as a picture fetched all of it a second time, and no iPhone can
+                draw a video that way. */}
             {story.kind === 'video' ? (
               // A song on the story is its sound, as the author heard it in the editor.
-              <StoryVideo url={story.coverUri} active paused={paused} muted={soundMuted || !!story.music} />
-            ) : null}
+              <StoryVideo
+                url={story.coverUri}
+                active
+                paused={paused}
+                muted={soundMuted || !!story.music}
+                onExpired={momentsOf ? undefined : () => removeStoryLocal(story.id)}
+              />
+            ) : (
+              // Through the cache, not straight to <Image>. The media endpoint
+              // is authenticated and expo-image cannot attach the header, so
+              // every story cover came back 401 and rendered as nothing.
+              <CachedImage
+                url={story.coverUri}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                // No fade: the cube turn is the transition. A fade on top of
+                // it made a preloaded picture look like it arrived late.
+                transition={0}
+                // Gone from the server: drop it and move on to the next one
+                // rather than play a "No longer available" card for its length.
+                onExpired={momentsOf ? undefined : () => removeStoryLocal(story.id)}
+              />
+            )}
             <StoryVignette />
             {story.kind === 'text' ? <View style={styles.textStoryImageContrast} /> : null}
           </>
@@ -1236,6 +1245,15 @@ export default function StoryViewerScreen() {
                     </View>
                   ) : sticker.type === 'answer' ? (
                     <AnswerCard question={sticker.question ?? ''} answer={sticker.answer ?? ''} />
+                  ) : sticker.type === 'play' ? (
+                    <StoryPlayCard
+                      tableId={sticker.tableId ?? ''}
+                      game={sticker.game ?? ''}
+                      onOpen={() => {
+                        setPaused(true);
+                        router.push(`/play/${sticker.tableId}`);
+                      }}
+                    />
                   ) : (
                     <Pressable
                       onPress={() => {
@@ -1440,7 +1458,7 @@ export default function StoryViewerScreen() {
               </Pressable>
             ) : null}
 
-            <View style={styles.replyRow}>
+            <View style={styles.replyRow} {...KEEP_KEYBOARD}>
               <View style={styles.replyPill}>
                 <TextInput
                   value={reply}
@@ -1683,7 +1701,10 @@ function CommentsSheet({
         <Pressable style={styles.sheetBackdrop} onPress={onClose}>
           <Pressable
             style={[styles.commentsSheet, { paddingBottom: Math.max(bottomInset, 16) }]}
-            onPress={(e) => e.stopPropagation()}
+            onPress={(e) => {
+            e.stopPropagation();
+            closeKeyboard();
+          }}
           >
             <View style={styles.sheetGrip} />
             <View style={styles.sheetHeader}>
@@ -1703,6 +1724,8 @@ function CommentsSheet({
             </View>
 
             <FlatList
+              keyboardDismissMode={DRAG_AWAY}
+              keyboardShouldPersistTaps="handled"
               data={displayedComments}
               keyExtractor={(item) => item.id}
               style={styles.commentList}
@@ -1788,7 +1811,7 @@ function CommentsSheet({
                 <View style={styles.sheetMentionSuggest}>
                   <StoryMentionSuggest text={draft} onChange={setDraft} />
                 </View>
-                <View style={styles.sheetInputRow}>
+                <View style={styles.sheetInputRow} {...KEEP_KEYBOARD}>
                   <TextInput
                     value={draft}
                     onChangeText={setDraft}

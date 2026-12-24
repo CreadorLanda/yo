@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Linking,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/ui/avatar';
 import { LocationMap } from '@/components/chat/location-map';
 import { EmptyState } from '@/components/ui/empty-state';
+import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { searchUsers, type PublicUser } from '@/data/api/users';
@@ -220,6 +220,8 @@ function LocationSheet({
   return (
     <SheetShell title={t('chat.loc_share')} onClose={onClose}>
       <ScrollView
+        keyboardDismissMode={DRAG_AWAY}
+        keyboardShouldPersistTaps="handled"
         style={styles.bodyScroll}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, Spacing.md) }}
@@ -401,6 +403,7 @@ function ContactSheet({
         />
       </View>
       <ScrollView
+        keyboardDismissMode={DRAG_AWAY}
         style={styles.bodyScroll}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, Spacing.md) }}
@@ -479,6 +482,7 @@ function PollSheet({
   return (
     <SheetShell title={t('chat.poll_create')} onClose={onClose}>
       <ScrollView
+        keyboardDismissMode={DRAG_AWAY}
         style={styles.bodyScroll}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -577,6 +581,7 @@ function EventSheet({
   return (
     <SheetShell title={t('chat.event_create')} onClose={onClose}>
       <ScrollView
+        keyboardDismissMode={DRAG_AWAY}
         style={styles.bodyScroll}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"

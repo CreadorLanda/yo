@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   RecordingPresets,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
   useAudioPlayer,
   useAudioPlayerStatus,
   useAudioRecorder,
@@ -17,6 +16,8 @@ import { CachedImage } from '@/components/ui/cached-image';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { uploadMedia } from '@/data/api/media';
 import { clearStickerAudio, setStickerAudio, type StickerDTO } from '@/data/api/stickers';
+import { setAppAudioMode } from '@/data/audio-mode';
+import { useHoldCapture } from '@/data/capture-hold';
 import { readFileBytes } from '@/data/file-bytes';
 import { STICKER_AUDIO_MAX_MS, checkRecording } from '@/data/sticker-audio';
 import { refreshStickerPacks } from '@/data/sticker-store';
@@ -42,6 +43,7 @@ export function StickerSoundSheet({
   const insets = useSafeAreaInsets();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [phase, setPhase] = useState<Phase>('idle');
+  useHoldCapture('microphone', phase === 'recording');
   const [clip, setClip] = useState<{ uri: string; durationMs: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const startedAt = useRef(0);
@@ -68,7 +70,7 @@ export function StickerSoundSheet({
     const durationMs = Date.now() - startedAt.current;
     try {
       await recorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: false, playsInSilentMode: true });
     } catch {
       /* the recorder may have stopped itself */
     }
@@ -90,7 +92,7 @@ export function StickerSoundSheet({
       return;
     }
     try {
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: true, playsInSilentMode: true });
       await recorder.prepareToRecordAsync();
       recorder.record();
     } catch {

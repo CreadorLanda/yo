@@ -36,7 +36,30 @@ Posts permanentes no perfil. Um `post` é um carrossel de 1 a 10 fotos ou vídeo
 
 #### Preparar vídeos (#535)
 
-Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano e um vídeo de cada vez, reescreve um MP4 ou QuickTime enviado com o índice à frente (`-c copy -movflags +faststart`: nada é recodificado, só muda a disposição, e o `size_bytes` é atualizado) e escreve uma capa, servida por `GET /media/:id/poster` a quem pode ler o vídeo (`404` até existir, ou para qualquer outra pessoa). Sem ffmpeg nada muda. Só se processa MP4/QuickTime, nunca os bytes opacos dos anexos cifrados dos chats. A entrada fica presa a um só demuxer MP4 local, com todos os protocolos de rede desligados e um limite de tempo, porque é um ficheiro enviado por um desconhecido. A capa e o ficheiro reescrito saem com o vídeo.
+Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano e um vídeo de cada vez, reescreve um MP4 ou QuickTime enviado com o índice à frente (`-c copy -movflags +faststart`: nada é recodificado, ficam só a imagem e o som, sem etiquetas como o sítio onde foi filmado, e o `size_bytes` é atualizado) e escreve uma capa, servida por `GET /media/:id/poster` a quem pode ler o vídeo (`404` até existir, ou para qualquer outra pessoa). Sem ffmpeg nada muda. Só se processa MP4/QuickTime, nunca os bytes opacos dos anexos cifrados dos chats. A entrada fica presa a um só demuxer MP4 local, com todos os protocolos de rede desligados e um limite de tempo, porque é um ficheiro enviado por um desconhecido. A capa e o ficheiro reescrito saem com o vídeo.
+
+### Stories feitos de vários ficheiros
+
+Um vídeo encolhido sobre fundo desfocado, ou até seis fotos e vídeos em quadrados ou espalhados, passam a um só vídeo no servidor. Os stories só com fotos são montados no telemóvel e nunca chegam aqui.
+
+`GET /media/compose` responde `{available}`: `false` sem `ffmpeg`, e a app então não oferece disposições para vídeos. Os ficheiros são enviados primeiro como uploads normais (`video/mp4`, `video/quicktime` ou `image/jpeg`, da própria pessoa). `POST /media/compose` diz depois onde fica cada um:
+
+```json
+{
+  "width": 720, "height": 1560, "duration_ms": 8000,
+  "blur": 0,
+  "audio": 0,
+  "items": [
+    { "media_id": "…", "cx": 360, "cy": 780, "w": 720, "h": 405, "rotation": 0, "radius": 0,
+      "crop": { "x": 0, "y": 0, "w": 1, "h": 1 } }
+  ]
+}
+```
+
+As medidas são píxeis da tela, `cx`/`cy` o meio do item, `rotation` graus no sentido dos ponteiros do relógio e `crop` a parte mostrada, em frações do ficheiro. Os itens são desenhados por ordem. `blur` é o item de que se faz o fundo; sem ele, `color` (`#RRGGBB`). `audio` é o vídeo que se ouve; sem ele o resultado fica mudo. Os clipes mais curtos do que `duration_ms` (no máximo cinco minutos) recomeçam.
+
+A resposta é `202 {id, state}`, e `GET /media/compose/:id` diz como vai: `queued`, `working`, `done` com o objeto `media` pronto, ou `failed`. Faz-se um de cada vez. Os trabalhos são só de quem os pediu, ficam em memória até 30 minutos depois de acabarem e perdem-se num reinício (`404 media_compose_not_found`: pede-se outra vez). Outros erros: `400 media_compose_invalid`, `404 media_not_found` para um ficheiro que não é da pessoa, `429 media_compose_busy`, `501 media_compose_unavailable`. O resultado não leva metadados dos originais, como o sítio onde foram filmados, e tem uma só gama e matriz de cor (BT.709, limitada); os clipes filmados em HDR são convertidos.
+
 
 #### Uploads retomáveis (#535)
 
@@ -107,6 +130,12 @@ O código tem 16 caracteres aleatórios seguros para URL, nunca o nome do grupo.
 - `POST /group-invites/:code/join`: `{group_id, joined}`; `joined` é falso para quem já está no grupo.
 
 Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
+
+### Eliminar mensagens
+
+- `DELETE /chats/:id/messages/:message_id` apaga uma mensagem própria para todos. Não leva corpo. Todos na conversa recebem o evento `message.deleted`.
+- `POST /chats/:id/messages/hide` com `{message_ids: [184, 186]}` (1 a 500 ids desta conversa) apaga só para quem pede, sejam mensagens suas ou dos outros. Os outros continuam a tê-las e não são avisados. A mensagem sai da conversa, da pré-visualização na lista e da contagem de não lidas em todos os aparelhos da pessoa, e os que estão abertos recebem o evento `message.hidden` (payload `{message_ids}`). Devolve `204`, ou `404` quando nenhum dos ids é da conversa. É um endpoint próprio, e não uma opção do `DELETE`, porque um servidor que não conhecesse a opção apagava a mensagem para todos.
+- `POST /chats/:id/clear` esvazia da mesma forma a cópia da conversa inteira de quem pede: as mensagens até esse momento deixam de lhe ser devolvidas.
 
 ### Ver uma vez e visualizações limitadas
 
@@ -230,13 +259,78 @@ Numa live `voice`, cada token de quem publica e cada permissão de palco só dei
 
 Quem sobe ao palco fica com o lugar livre mais baixo até sair, para a disposição não mudar; os membros trazem `seat` e `hearts`, e os eventos `live.stage` trazem `seat`. Sem lugares é `409 seats_full` e o pedido fica como estava. `POST /lives/:id/hearts {"n", "to"?}` com `to` igual a um convidado sentado conta os corações para a live e para esse convidado, e a sala recebe `live.seat_hearts {user_id, hearts}`.
 
+### Quando os anfitriões desaparecem
+
+Uma live termina quando um anfitrião a termina, ou dois minutos depois de o último sair da sala. O telemóvel não é consultado: um que foi abaixo ou foi fechado não pode responder. A cada 15 segundos o servidor pergunta ao SFU quem está na sala (`RoomService/ListParticipants`), por isso funciona com todas as versões da app. Voltar dentro dos dois minutos mantém a live; um SFU que não responde não conta como ausência. Quem viu a live começar recebe `live.ended`, anfitrião incluído. O varrimento ao fim de seis horas fica para um servidor sem SFU.
+
+### Quem está a ver
+
+As lives e as respostas de entrada trazem `host_avatar`, as pessoas no palco e os comentários trazem `avatar_url`, e a resposta de entrada traz `watchers`: até 3 `{user_id, name, avatar_url}`, as caras no topo do ecrã. Quando alguém entra, a sala recebe `live.joined {viewer, first}` (`first` é falso para quem está a voltar) e, quando sai, `live.left {user_id}`. Numa live de grupo todos ficam a saber. Em qualquer outra quem assiste não se conhece, por isso só os anfitriões e moderadores recebem nomes; os restantes veem o número. A foto segue a privacidade escolhida pela pessoa.
+
+### Avisar que há uma live
+
+Um push da categoria `lives`, um interruptor em `GET`/`PATCH /notifications/prefs` (`lives`), ligado por omissão. Os dados são `{type, live_id, host_name}` e tocar nele abre a live.
+
+| `type` | Enviado a |
+|---|---|
+| `live.started` | O grupo, ou os contactos do anfitrião numa live em Stories. Não se repete quando o mesmo anfitrião recomeça no mesmo sítio em menos de 10 minutos |
+| `live.cohost_invite` | A pessoa convidada a apresentá-la em conjunto |
+| `live.invite` | As pessoas que um anfitrião convida, uma vez por live, e só contactos seus ou membros do grupo da live |
+
+Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As lives de um canal chegam aos seguidores pela atividade (`PUT /channels/:id/notifications`), com o mesmo interruptor.
+
+## Mesas de jogo
+
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+
+| Método | Rota | O que faz |
+|---|---|---|
+| GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PUT, DELETE | `/play/favorites/:game` | Ser avisado quando alguém quer este jogo |
+| POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
+| DELETE | `/play/match` | Parar de procurar |
+| POST | `/play/tables` `{game, access, chat_id?}` | Abrir uma mesa. Os membros de `chat_id` sentam-se sem pedir |
+| GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game` ou `access` entre jogos |
+| GET | `/play/tables/:id/card` | A mesa vista de fora (um estado, um link). `can` é `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` ou `closed` |
+| POST | `/play/tables/:id/join` | `{table}` quando se senta, `{requested: true}` quando o anfitrião tem de responder |
+| POST | `/play/tables/:id/requests/:uid` `{accept}` | A resposta do anfitrião |
+| POST | `/play/tables/:id/invite` `{user_ids, chat_id?}` | Até 30 pessoas |
+| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo |
+| POST | `/play/tables/:id/heartbeat` | De 15 em 15 s, responde `{version}`; 45 s de silêncio perdem o lugar |
+| GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
+| PUT | `/play/tables/:id/people/:uid/media` `{on}` | Deixar alguém ser visto e ouvido, ou parar |
+| DELETE | `/play/tables/:id/people/:uid` | O anfitrião tira alguém, que não pode voltar |
+| POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` ou `other` |
+| GET, POST | `/play/places/:kind/:id` `{game}` | O jogo de uma chamada (`kind` `call`, `id` a conversa) ou de um direto (`live`): `{kind, id, can_run, can_sit, table}`. O POST abre um, ou responde com o que já está aberto |
+| DELETE | `/play/tables/:id` | Fechar para todos o jogo de uma chamada ou de um direto |
+| GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre-a e avisa a conversa |
+
+`access` é `friends` (os contactos do anfitrião e quem for convidado), `ask` (qualquer pessoa pode pedir) ou `open` (qualquer pessoa se senta). Um estado leva uma mesa como autocolante `play`: `{"type": "play", "table_id", "game"}`.
+
+**Numa chamada ou num direto.** A mesa pertence ao sítio: uma de cada vez, sem sala de media própria, porque as pessoas já se veem e ouvem ali. Ninguém é convidado para ela. Numa chamada qualquer pessoa presente escolhe, começa e fecha o jogo, e senta-se quando ele abre, até seis; as outras veem. Num direto só o anfitrião e os co-anfitriões o fazem (`can_run`), joga quem está em palco (`can_sit`), e quem assiste recebe a mesa vista de fora: sem mãos, sem jogadas possíveis e só com as fotos públicas. Desligar ou sair do palco perde o lugar no heartbeat seguinte. Toda a gente no sítio recebe `play.place {kind, place_id, table_id, table}`; `table` a null quer dizer que o jogo fechou. Nestas mesas, convidar e tirar pessoas responde `403 forbidden`, mudar o `access` responde `400 invalid_request` e `media` responde `503 media_disabled`.
+
+**Numa conversa.** Um jogo enviado pelos anexos é uma mensagem `game`, cifrada como as outras: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. É um convite e não uma mesa, por isso volta a funcionar na semana seguinte.
+
+**Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
+
+**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` e `catch` no UNO; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no UNO (depois o servidor tira uma carta e passa) e 30 s no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+
+**Eventos.** `play.table {table}` depois de cada mudança (uma `version` mais baixa do que a do ecrã é antiga), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` e `play.wanted`. Os tipos de push são `play.invite`, `play.request`, `play.accepted`, `play.wanted` e `play.wanted_anyone`; o último nunca diz o nome do desconhecido. Os favoritos avisam cada pessoa no máximo uma vez por hora, e uma mesa avisa no máximo 30.
+
+Erros: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`; `422 illegal_move`; `503 media_disabled`.
+
 ## Entrega de push nos iPhones (#477, #478, #479)
 
 Todos os tokens de iPhone passam pelo serviço de push do Expo. O que o servidor faz:
 
 - **Ações (#478).** Os pushes de mensagens e grupos levam `categoryId: "yo.message"`, a categoria que a app regista no arranque, e por isso a notificação oferece Responder e Marcar como lida. Levam também `mutableContent`, que deixa uma extensão de serviço de notificações reescrever a notificação (ainda não existe nenhuma).
-- **Texto (#477).** Uma mensagem cifrada chega ao servidor sem texto. Um iPhone não tem tarefa em segundo plano que o preencha, por isso, nos dispositivos registados como `ios`, o servidor envia a linha genérica `New message` em vez de nada; o Android mantém o alerta vazio porque é a app que escreve o verdadeiro. Um chat silenciado, com push silencioso, não recebe a linha. O texto decifrado vem de uma extensão de serviço de notificações (`mobile/targets/notification-service/`, em Swift): abre o texto cifrado com uma cópia das chaves que a app guarda num grupo do keychain partilhado com ela (`mobile/data/push-keys.ts`), legível depois do primeiro desbloqueio e que nunca sai do aparelho, porque a extensão corre com o telemóvel bloqueado. Os chats bloqueados têm uma marca em vez do texto, os silenciados ficam como estão e o que não conseguir abrir fica com a linha genérica. Terminar a sessão apaga a cópia. A extensão precisa de `ios.appleTeamId` no `app.json` e do grupo `group.app.yo.messenger` nos ids da app e da extensão. Se um build falhar na assinatura da extensão, compile com `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): sem extensão e sem grupo de app, e os iPhones mostram a linha genérica.
+- **Texto (#477).** Uma mensagem cifrada chega ao servidor sem texto. Um iPhone não tem tarefa em segundo plano que o preencha, por isso, nos dispositivos registados como `ios`, o servidor envia a linha genérica `New message` em vez de nada; o Android mantém o alerta vazio porque é a app que escreve o verdadeiro. Um chat silenciado, com push silencioso, não recebe a linha. O texto decifrado vem de uma extensão de serviço de notificações (`mobile/targets/notification-service/`, em Swift): abre o texto cifrado com uma cópia das chaves que a app guarda num grupo do keychain partilhado com ela (`mobile/data/push-keys.ts`), legível depois do primeiro desbloqueio e que nunca sai do aparelho, porque a extensão corre com o telemóvel bloqueado. Os chats bloqueados têm uma marca em vez do texto, os silenciados ficam como estão e o que não conseguir abrir fica com a linha genérica. Terminar a sessão apaga a cópia. As duas partilham um grupo de keychain, `app.yo.messenger.push` (`keychain-access-groups` no `app.json` e na configuração da extensão), e não um app group: um grupo de keychain não precisa de nada no portal da Apple, enquanto um app group só o titular de uma conta Apple individual o pode criar. Em execução o nome começa pelo id da equipa, por isso `PUSH_ACCESS_GROUP` e o código Swift mudam com `ios.appleTeamId`. O grupo da própria app fica em primeiro na lista dela, porque os itens novos do keychain vão para o primeiro. Se um build falhar na assinatura da extensão, compile com `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): sem extensão e sem grupo partilhado, e os iPhones mostram a linha genérica.
 - **Tickets e recibos (#479).** Um ticket só diz que o Expo aceitou o push. O servidor guarda cada ticket aceite e, 15 minutos ou mais depois, pede os recibos a `getReceipts` em lotes de 300 (de 5 em 5 minutos, em memória, por isso um reinício esquece o que estava pendente). Os erros ficam no `journalctl -u yo-api` com o código. Só `DeviceNotRegistered` remove um token. `InvalidCredentials` quer dizer que as credenciais APNs/FCM na EAS estão erradas, não que o telemóvel desapareceu, por isso regista-se como erro e o token fica.
+
+## Renovar a sessão
+
+`POST /auth/refresh` `{refresh_token}` devolve um par novo, e cada refresh token serve uma vez. Se a resposta se perder pelo caminho, o telemóvel fica com o antigo e volta a enviá-lo: enquanto nada tiver sido feito com a sessão pela qual foi trocado, o servidor dá tokens novos. Se essa sessão foi usada, há outra pessoa com uma cópia, e a sessão inteira é revogada. `401 invalid_refresh` quer dizer que a sessão acabou de vez, e é a única resposta que a app entende assim: termina a sessão, di-lo à pessoa e mantém as mensagens guardadas no telemóvel.
 
 ## Sessões revogadas e o socket em tempo real (#590)
 
@@ -251,6 +345,15 @@ Uma só regra para todos os sítios onde se devolve uma foto (`internal/platform
 ## Chamadas no iPhone com a app fechada (#402)
 
 `PUT /notifications/voip-token` `{token}` guarda o token PushKit do aparelho que chama (`404 device_not_found` antes de o aparelho estar registado, `400 invalid_token` para algo que não é um token). Numa chamada a tocar o servidor envia um push VoIP à APNs por cada iPhone que tenha um (variáveis `APNS_*` em `server/.env.example`), com `type`, `chat_id`, `caller_id`, `caller_name` e `mode`; quando quem liga desiste segue um push `call.ended`. Esses iPhones não recebem banner da chamada, e o `call.incoming` do websocket leva `voip: "1"`.
+
+## Chamadas recusadas, perdidas e terminadas
+
+Pelo websocket, todos com `{type, chat_id}`:
+
+- `call.declined` vai para quem liga quando todos os que chamou disseram que não (`POST /chats/:id/call/decline`), para o telemóvel parar logo de chamar. Não é enviado enquanto alguém ainda está a ser chamado, nem quando já há duas pessoas a falar.
+- `call.ended` vai para os telemóveis ainda a tocar quando a chamada acaba, e para quem a recusou ou saiu antes, cuja conversa ainda oferece entrar. Um Android com a app fechada recebe-o num push silencioso só com dados, com a chave de colapso do toque, para substituir um toque que ainda não tenha sido entregue.
+
+Quando uma chamada acaba sem ninguém ter atendido, quem ainda estava a ser chamado recebe um push: o nome de quem ligou, "Chamada perdida" ou "Videochamada perdida" na sua língua, categoria `calls`, dados `type: "call.missed"` e `chat_id`. Tocar nele abre a conversa.
 
 ## Cópia das chaves com PIN
 
@@ -274,3 +377,27 @@ Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até
 - A figurinha traz `audio_media_id`, `audio_url` e `audio_duration_ms` quando tem som. Os packs aceitam `audio_media_id` por figurinha, e `POST /stickers/favorites` aceita `audio_media_id` para guardar o som de uma figurinha que te enviaram (é copiado, como a imagem).
 - Para a enviar, liga os dois ficheiros à mensagem (`media_ids: [imagem, som]`) e põe o endereço do som no corpo ao lado do da imagem (`{"url": ..., "caption": "", "audio": ...}`). Só quem está na conversa pode obter qualquer um dos ficheiros, e ambos fecham com a mensagem (apagada ou expirada). Uma app que não conheça `audio` mostra a figurinha como antes.
 - Copiar um ficheiro para a tua biblioteca (`Duplicate`) passa a exigir que já o possas ler; antes qualquer id de media podia ser copiado.
+## Apps ligadas (#337)
+
+Uma pessoa liga uma conta noutro serviço (primeiro o GitHub) e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, nunca um token. Sem `COMPOSIO_API_KEY` e o `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` de um serviço, esse serviço aparece com `available: false`.
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `GET` | `/integrations` | `{toolkits: [{slug, name, available, connection?}]}`. `connection` é `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, só depois de ativa. |
+| `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, o ecrã de consentimento do fornecedor. O callback tem de ser um dos esquemas da app (`zwosocial://`, `exp+yo://`); senão usa-se o configurado. `409 already_connected`. |
+| `POST` | `/integrations/:toolkit/confirm` | Depois do redirecionamento: o servidor pergunta ao fornecedor se a conta está ativa. `409 connection_pending`, `400 connection_failed`. Devolve o serviço. |
+| `DELETE` | `/integrations/:toolkit` | Revoga no fornecedor e esquece a conta e as permissões. `204`. |
+| `PUT` | `/integrations/:toolkit/bots/:bot` | `{allowed}`; `:bot` é um id ou username. Só bots verificados: `403 bot_not_verified`. |
+
+API de bots (`/api/bot/v1`), só para bots verificados:
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `GET` | `/integrations/:toolkit/users/:userId` | `{connected, granted, account?}`; `account` só com permissão. |
+| `POST` | `/integrations/:toolkit/execute` | `{user_id, action, arguments}` → `{data}`. A ação tem de estar na lista permitida do serviço (`403 action_not_allowed`) e a pessoa tem de ter dado permissão ao bot (`403 not_granted`). Uma recusa é `422 action_failed`, com a resposta do serviço em `detail`: lá, nada mudou. Um `5xx` quer dizer que não houve resposta, por isso a mudança pode ter acontecido e não deve ser repetida às cegas. Uma conta que já não existe no fornecedor é esquecida: `404 not_connected`. |
+
+No GitHub, a lista permitida (`toolkits.go`) inclui ler repositórios, ramos, etiquetas, issues, pull requests e comparações, e criar ou atualizar issues, comentar, abrir e juntar pull requests. Não tem nenhuma ação que apague, escreva código, ou mexa em definições, segredos ou acessos.
+
+Um bot leva as pessoas a ligar uma conta com `https://<domínio dos links>/b/<username do bot>?connect=<serviço>`: dentro da app abre as Apps ligadas, onde se pode ligar a conta e deixar esse bot usá-la. Abrir o link, só por si, não autoriza nada.
+
+Apagar a conta revoga primeiro todas as contas ligadas.

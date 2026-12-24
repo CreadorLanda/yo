@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 
 import type { Verification } from './auth';
 import { ACCESS_KEY, api, getBaseUrl } from './client';
+import { phoneIsLocked } from '@/data/phone-lock';
 import { startHeartbeat } from '../realtime-heartbeat';
 import { reportAnswer, reportNoAnswer } from '../connection';
 
@@ -162,13 +163,13 @@ export function createSelfChat() {
 }
 
 /** List one page of chats for the current user, newest-active first. */
-export function listChats(params: ListChatsParams = {}) {
+export function listChats(params: ListChatsParams = {}, opts: { whileLocked?: boolean } = {}) {
   const q = new URLSearchParams();
   if (params.limit != null) q.set('limit', String(params.limit));
   if (params.offset != null) q.set('offset', String(params.offset));
   if (params.archived) q.set('archived', 'true');
   const qs = q.toString();
-  return api.get<ChatDTO[]>(`/api/chats${qs ? `?${qs}` : ''}`);
+  return api.get<ChatDTO[]>(`/api/chats${qs ? `?${qs}` : ''}`, opts);
 }
 
 /** Toggle pin / mute / archive for the caller only. Omitted fields are untouched. */
@@ -292,7 +293,20 @@ export function editMessage(chatId: string, messageId: number, content: string) 
   return api.patch<MessageDTO>(`/api/chats/${chatId}/messages/${messageId}`, { content });
 }
 
-/** Soft-delete own message */
+/** The most the server takes in one call. */
+const HIDE_BATCH = 500;
+
+/**
+ * Delete for me: out of my copy of the chat, on all my devices, whoever wrote
+ * them. Nobody else sees a difference.
+ */
+export async function hideMessages(chatId: string, messageIds: number[]): Promise<void> {
+  for (let i = 0; i < messageIds.length; i += HIDE_BATCH) {
+    await api.post<void>(`/api/chats/${chatId}/messages/hide`, { message_ids: messageIds.slice(i, i + HIDE_BATCH) });
+  }
+}
+
+/** Delete my own message for everyone in the chat. */
 export function deleteMessage(chatId: string, messageId: number) {
   return api.del<MessageDTO>(`/api/chats/${chatId}/messages/${messageId}`);
 }
@@ -428,6 +442,8 @@ export async function connectRealtime(
   onEvent: (ev: RealtimeEvent) => void,
   onClose?: () => void,
 ): Promise<WebSocket | null> {
+  // Locked, the app could not open what arrives. The keeper tries again.
+  if (await phoneIsLocked()) throw new Error('phone_locked');
   const token = await SecureStore.getItemAsync(ACCESS_KEY);
   if (!token) return null;
   return openRealtimeWithToken(token, onEvent, onClose);
@@ -442,7 +458,9 @@ export function openRealtimeWithToken(
   // Put the access token in the WebSocket handshake protocol instead of the
   // URL. Query parameters are routinely captured by reverse-proxy and access
   // logs. The server accepts `yo-bearer.<jwt>` and never echoes it back.
-  const ws = new WebSocket(`${base}/api/ws`, [`yo-bearer.${token}`]);
+  // A browser also needs a protocol the server may name in its answer.
+  const browser = typeof document !== 'undefined';
+  const ws = new WebSocket(`${base}/api/ws`, [...(browser ? ['yo'] : []), `yo-bearer.${token}`]);
   // A socket that stops hearing from the server is dead even if it never says
   // so (a network change leaves it open on this side). Declared dead, it is
   // closed and reported, so the keeper reconnects and the screen resyncs.

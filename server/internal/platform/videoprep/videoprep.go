@@ -78,12 +78,14 @@ func truncate(s string, n int) string {
 }
 
 // Faststart copies in to out with the index first. The streams are copied, not
-// re-encoded, so it is quick and loses nothing. out must not exist.
+// re-encoded, so it is quick and the picture loses nothing. Only picture and
+// sound go along: the tags a phone writes say where the video was filmed, and
+// its extra data tracks do not fit in an MP4. out must not exist.
 func (t Tool) Faststart(ctx context.Context, in, out string) error {
 	if _, err := os.Stat(out); err == nil {
 		return errors.New("videoprep: output exists")
 	}
-	args := append(safeInput(in), "-c", "copy", "-map", "0", "-movflags", "+faststart", "-f", "mp4", out)
+	args := append(safeInput(in), "-map", "0:V", "-map", "0:a?", "-map_metadata", "-1", "-c", "copy", "-movflags", "+faststart", "-f", "mp4", out)
 	if err := t.run(ctx, args); err != nil {
 		_ = os.Remove(out)
 		return err

@@ -124,6 +124,13 @@ Show what you're listening to:
 | Filters | Apply filters |
 | Crop | Resize |
 | Trim | Trim video |
+| Layout | One shrunk over its blur, or up to six photos and videos (at most three of them videos) in a grid or scattered |
+
+All the tools are in one row above the share bar. Opening one puts its choices in that same place, with *Done* to go back; the picture keeps the rest of the screen.
+
+**Layout.** What comes from the library and is not the shape of the screen starts whole, over its own blur; what the camera shot fills the screen. Drag, pinch and turn it directly on the story, or choose *Whole* / *Fill the screen*. In a grid the fingers choose which part of each photo shows. The background is the first item blurred, or a colour.
+
+The places are plain numbers (`data/story-layout.ts`) shared by the editor, the picture the phone writes (`data/bake-layout.ts`, photos only) and the video the server makes (`POST /media/compose`, see `docs/tech/api.md`), so what is on screen is what is published. Where the server has no `ffmpeg`, videos only fill the screen.
 
 ---
 
@@ -341,8 +348,18 @@ absent means the story is not kept.
 A photo, video or text story can carry a song from the author's own device.
 Voice stories cannot: they have a sound of their own.
 
-- **Choosing**: *Music* on the side rail opens the system file picker, audio
-  files only, up to 25 MB. The title is the file name without its extension.
+- **Choosing**: *Music* in the dock asks where it comes from
+  (`data/music-sources.ts`), and offers only what the phone's build can do:
+  - *iPhone library*: the songs in the Music app whose file is on the phone,
+    bought or synced from a computer (`modules/music-library`). What Apple
+    Music streams is protected and is left out. The title is song and artist.
+  - *Sound of a video*: any video of the gallery; only its sound is kept, as
+    *Original sound*.
+  - *Files*: the system file picker, audio files only. The title is the file
+    name without its extension.
+- **Limits and privacy**: up to 25 MB. An MP4 or M4A goes without its tags
+  (`data/mp4-tags.ts`): a video's say where it was filmed, a bought song's who
+  bought it.
 - **The part that plays** is a window as long as the story: the video's length,
   or 15 s for a photo or text story (which then stays on screen for 15 s). The
   waveform slides under the window; what is in it when the finger lifts plays,

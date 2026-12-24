@@ -201,9 +201,10 @@ func fcmRequest(job PushJob, token string) fcmMessageRequest {
 		notif = &fcmNotification{Title: job.Title, Body: job.Body}
 	}
 	android := &fcmAndroidConfig{Priority: "HIGH"}
-	if isIncomingCall(job) {
+	if isIncomingCall(job) || job.Data["type"] == "call.ended" {
 		android.TTL = callRingTTL
-		// One ring per conversation: a retry replaces the one still queued.
+		// One ring per conversation: a retry replaces the one still queued, and
+		// so does the end of the call, for a phone that was out of reach.
 		android.CollapseKey = "call-" + job.Data["chat_id"]
 	}
 	return fcmMessageRequest{

@@ -7,6 +7,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -142,7 +143,7 @@ export default function GroupSettingsScreen() {
         </Pressable>
       </View>
 
-      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.identity}>
           <Pressable
             onPress={() => void pickPhoto()}

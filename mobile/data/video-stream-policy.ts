@@ -12,11 +12,21 @@
  *  - `cache`: streaming failed (for instance the login expired mid-session),
  *    so fall back to downloading, which refreshes the login by itself.
  *
+ * A video that is streaming stays on the stream. A copy that lands in the cache
+ * halfway through used to take over, and the picture stopped and began again.
+ *
  * Pure, so the choice is tested without a device.
  */
 export type VideoMode = 'local' | 'stream' | 'cache' | 'wait';
 
-export function chooseVideoMode(s: { cacheReady: boolean; hasToken: boolean; streamFailed: boolean }): VideoMode {
+export function chooseVideoMode(s: {
+  cacheReady: boolean;
+  hasToken: boolean;
+  streamFailed: boolean;
+  /** This video already started from the server. */
+  streaming?: boolean;
+}): VideoMode {
+  if (s.streaming && s.hasToken && !s.streamFailed) return 'stream';
   if (s.cacheReady) return 'local';
   if (s.streamFailed) return 'cache';
   return s.hasToken ? 'stream' : 'wait';

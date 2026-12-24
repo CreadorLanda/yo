@@ -1,5 +1,8 @@
 import { api } from './client';
 
+/** Answering, refusing and hanging up all happen on the lock screen. */
+const WHILE_LOCKED = { whileLocked: true };
+
 /**
  * What the client needs to join a call room.
  *
@@ -33,7 +36,7 @@ export function callToken(
   if (opts.ring) q.set('ring', '1');
   if (opts.mode) q.set('mode', opts.mode);
   const qs = q.toString();
-  return api.post<CallGrant>(`/api/chats/${chatId}/call/token${qs ? `?${qs}` : ''}`, {});
+  return api.post<CallGrant>(`/api/chats/${chatId}/call/token${qs ? `?${qs}` : ''}`, {}, WHILE_LOCKED);
 }
 
 /** One row of the call log, as this user sees it. */
@@ -75,12 +78,12 @@ export function callHistory() {
  * repeat as a no-op.
  */
 export function hangupCall(chatId: string) {
-  return api.post<void>(`/api/chats/${chatId}/call/hangup`, {});
+  return api.post<void>(`/api/chats/${chatId}/call/hangup`, {}, WHILE_LOCKED);
 }
 
 /** Say no explicitly, which reads differently in the log from never answering. */
 export function declineCall(chatId: string) {
-  return api.post<void>(`/api/chats/${chatId}/call/decline`, {});
+  return api.post<void>(`/api/chats/${chatId}/call/decline`, {}, WHILE_LOCKED);
 }
 
 /**

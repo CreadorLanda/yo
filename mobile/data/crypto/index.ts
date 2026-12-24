@@ -41,6 +41,7 @@ export {
 
 export { assertPRNG, installPRNG } from './prng';
 
+import { clearCallKeys } from './call-key-store';
 import { clearDeviceKeys } from './device-keys';
 import { clearGroupKeyCache } from './group-session';
 import { clearSessionCache } from './session';
@@ -63,4 +64,5 @@ export async function clearE2EEState(): Promise<void> {
   clearSessionCache();
   clearGroupKeyCache();
   clearPushKeys();
+  await clearCallKeys();
 }

@@ -41,8 +41,10 @@ export function storyPositionTranslation(position: StoryPosition, width: number,
 /**
  * `answer` is one answer to a question, shared by the question's author on a
  * story of their own: the question and the answer, never who wrote it.
+ *
+ * `play` is a game table: whoever sees the story can sit down or ask to.
  */
-export type StoryStickerType = 'poll' | 'question' | 'mention' | 'answer';
+export type StoryStickerType = 'poll' | 'question' | 'mention' | 'answer' | 'play';
 
 /**
  * One interactive element on a story. A story holds a list of them; a
@@ -56,6 +58,9 @@ export type StorySticker = {
   username?: string;
   /** For an answer sticker: the answer. `question` holds what it answers. */
   answer?: string;
+  /** For a game table: which one, and the game when it was shared. */
+  tableId?: string;
+  game?: string;
   position?: StoryPosition;
   scale?: number;
   rotation?: number;
@@ -183,6 +188,16 @@ export function buildStickersCaption(text: string, stickers: readonly StoryStick
         }
       : {}),
     ...(mention?.username ? { mention: mention.username.trim().replace(/^@/, '') } : {}),
+  });
+}
+
+/** A story that shows a game table, with the words above it. */
+export function buildPlayCaption(text: string, tableId: string, game: string): string {
+  return JSON.stringify({
+    v: 2,
+    text: text.trim(),
+    stickers: [{ type: 'play', table_id: tableId, game, position: { x: 0.5, y: 0.52 }, scale: 1, rotation: 0 }],
+    text_position: { x: 0.5, y: 0.24 },
   });
 }
 
@@ -366,7 +381,7 @@ function parseCaptionFields(
       for (const item of value.stickers as Record<string, unknown>[]) {
         if (!item || typeof item !== 'object') continue;
         const type = item.type;
-        if (type !== 'poll' && type !== 'question' && type !== 'mention' && type !== 'answer') continue;
+        if (type !== 'poll' && type !== 'question' && type !== 'mention' && type !== 'answer' && type !== 'play') continue;
         stickers.push({
           type,
           question: typeof item.q === 'string' ? item.q : undefined,
@@ -375,6 +390,8 @@ function parseCaptionFields(
             : undefined,
           username: typeof item.username === 'string' ? item.username.replace(/^@/, '') : undefined,
           answer: typeof item.answer === 'string' ? item.answer : undefined,
+          tableId: typeof item.table_id === 'string' ? item.table_id : undefined,
+          game: typeof item.game === 'string' ? item.game : undefined,
           position: readPosition(item.position as { x?: unknown; y?: unknown } | undefined),
           ...clampStoryTransform({ scale: item.scale as number, rotation: item.rotation as number }),
         });
