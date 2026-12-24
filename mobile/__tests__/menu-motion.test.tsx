@@ -55,3 +55,25 @@ test('closing plays the way back once, however many times it is asked, and only 
   await act(async () => { await new Promise((r) => setTimeout(r, 260)); });
   expect(closed).toBe(1);
 });
+
+test('what opens a window or the keyboard waits for the menu to be gone', async () => {
+  const order: string[] = [];
+  let closeThen = (_: () => void) => {};
+  function Menu() {
+    const m = useMenuMotion(() => { order.push('closed'); });
+    closeThen = m.closeThen;
+    return null;
+  }
+  act(() => { made = create(<Menu />); });
+  act(() => { closeThen(() => order.push('asked')); closeThen(() => order.push('asked twice')); });
+  expect(order).toEqual([]);
+  await act(async () => { await new Promise((r) => setTimeout(r, 260)); });
+  expect(order).toEqual(['closed', 'asked']);
+});
+
+test('in the chat, those are all the ones that do', async () => {
+  const chat = await Bun.file(`${import.meta.dir}/../app/chat/[id].tsx`).text();
+  const item = (name: string) => new RegExp(`\\{[^{}]*onPress: ${name},[^{}]*\\}`).exec(chat)?.[0] ?? '';
+  for (const name of ['onForward', 'onEdit', 'onInfo', 'onReportWink', 'onDelete']) expect([name, /after: true/.test(item(name))]).toEqual([name, true]);
+  for (const name of ['onReply', 'onCopy', 'onSelect']) expect([name, /after: true/.test(item(name))]).toEqual([name, false]);
+});

@@ -36,7 +36,8 @@ test('the shade is the sheet’s, not each one’s', () => {
     bodies(text).flatMap((b) => {
       const name = /<(?:Pressable|View|KeyboardAvoidingView)[^>]*style=\{(?:\[?[^\]}]*)?styles\.(\w*(?:[sS]crim|[bB]ackdrop|[oO]verlay))/.exec(b)?.[1];
       const style = name && new RegExp(`\\n\\s+${name}: \\{[^}]*\\}`).exec(text)?.[0];
-      return style?.includes('backgroundColor') ? [f] : [];
+      const beside = name && new RegExp(`styles\\.${name}, \\{ backgroundColor`).test(b);
+      return style?.includes('backgroundColor') || beside ? [f] : [];
     }),
   );
   expect(dark).toEqual([]);
@@ -45,4 +46,15 @@ test('the shade is the sheet’s, not each one’s', () => {
 test('no place draws every emoji there is at once', () => {
   const heavy = all.filter(({ text }) => /searchEmojiCatalogue\([^)]*\)\.map\(/.test(text)).map(({ f }) => f);
   expect(heavy).toEqual([]);
+});
+
+test('a sheet that is recording or saving is not pulled away from under it', () => {
+  const sound = all.find(({ f }) => f === 'components/chat/sticker-sound-sheet.tsx')!.text;
+  expect(/const busy = phase === 'recording' \|\| phase === 'saving';/.test(sound)).toBe(true);
+  expect(/onRequestClose=\{busy \? stay : onClose\}/.test(sound)).toBe(true);
+});
+
+test('a command asked for again starts empty', () => {
+  const command = all.find(({ f }) => f === 'components/bots/command-sheet.tsx')!.text;
+  expect(/if \(asked !== was\) \{\s*setWas\(asked\);\s*if \(asked\) setValues\(\{\}\);/.test(command)).toBe(true);
 });

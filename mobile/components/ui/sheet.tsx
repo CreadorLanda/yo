@@ -129,10 +129,12 @@ export function SheetModal({
   });
   const gone = useCallback(() => {
     laid.current = false;
+    // Below again: the next time it is drawn once before it is known how tall it is.
+    y.value = room.value;
     setThrown(false);
     setUp(false);
     told.current?.();
-  }, []);
+  }, [room, y]);
 
   useEffect(() => {
     if (!up) return;
@@ -239,7 +241,7 @@ export function SheetModal({
       >
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.shade, shade]} />
         <GestureDetector gesture={pull}>
-          <Animated.View style={[styles.fill, moved]} collapsable={false}>
+          <Animated.View pointerEvents={visible ? 'auto' : 'none'} style={[styles.fill, moved]} collapsable={false}>
             <InsideSheet.Provider value={inside}>
               <Keep hold={!visible}>{children}</Keep>
             </InsideSheet.Provider>

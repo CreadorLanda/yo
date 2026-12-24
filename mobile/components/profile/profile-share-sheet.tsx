@@ -11,7 +11,7 @@ import ViewShot, { captureRef } from 'react-native-view-shot';
 import { ScrollView, SheetModal } from '@/components/ui/sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
-import { CallColors, QRColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { QRColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
 import { profileShareUrl, shareSpec, SHARE_TARGETS, type ShareTarget } from '@/data/profile-share';
@@ -113,7 +113,7 @@ export function ProfileShareSheet({
 
   return (
     <SheetModal visible={visible} onRequestClose={onClose}>
-      <View style={[styles.scrim, { backgroundColor: CallColors.scrim }]}>
+      <View style={styles.scrim}>
         <View style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.xl }]}>
           <SheetGlass color={colors.surfaceElevated} />
           <View style={styles.header}>

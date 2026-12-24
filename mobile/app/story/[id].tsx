@@ -243,7 +243,9 @@ export default function StoryViewerScreen() {
   const close = stage.close;
   // Nothing left to watch: close instead of showing an empty screen.
   const closeRef = useRef(close);
-  closeRef.current = close;
+  useEffect(() => {
+    closeRef.current = close;
+  });
   useEffect(() => {
     if (!hydrating && visibleStories.length === 0) closeRef.current();
   }, [hydrating, visibleStories.length]);

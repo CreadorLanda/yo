@@ -37,12 +37,20 @@ export function useMenuMotion(onClosed: () => void) {
       if (leaving.current) clearTimeout(leaving.current);
     };
   }, [p]);
-  const close = useCallback(() => {
-    if (leaving.current) return;
-    p.value = withTiming(0, { duration: Times.leave, easing: Easing.in(Easing.cubic) });
-    leaving.current = setTimeout(onClosed, Times.leave + 20);
-  }, [onClosed, p]);
-  return { p, close };
+  /** For what opens a window or the keyboard: neither comes while the menu's own window is up. */
+  const closeThen = useCallback(
+    (then?: () => void) => {
+      if (leaving.current) return;
+      p.value = withTiming(0, { duration: Times.leave, easing: Easing.in(Easing.cubic) });
+      leaving.current = setTimeout(() => {
+        onClosed();
+        then?.();
+      }, Times.leave + 20);
+    },
+    [onClosed, p],
+  );
+  const close = useCallback(() => closeThen(), [closeThen]);
+  return { p, close, closeThen };
 }
 
 export function Unfold({

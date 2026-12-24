@@ -54,9 +54,12 @@ export function CommandSheet({
   const [values, setValues] = useState<CommandValues>({});
   const lang = getLocale();
 
-  useEffect(() => {
-    setValues({});
-  }, [command]);
+  // Asked for again, even the same one, it starts empty. On its way out it keeps what it says.
+  const [was, setWas] = useState(asked);
+  if (asked !== was) {
+    setWas(asked);
+    if (asked) setValues({});
+  }
 
   if (!command) return null;
   const missing = missingOptions(command, values);

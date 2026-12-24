@@ -63,6 +63,7 @@ import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
 import { Avatar } from '@/components/ui/avatar';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { openKeyboard } from '@/components/ui/open-keyboard';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { withAlpha, isLiquidLayout } from '@/data/theme-model';
@@ -2297,7 +2298,7 @@ useEffect(() => {
     setEditingMsgId(msg.id);
     setDraft(msg.text);
     setReplyTargets([]);
-    setTimeout(() => composerInputRef.current?.focus(), 120);
+    openKeyboard(() => composerInputRef.current);
   };
 
   const deleteFromMenu = () => {
@@ -2416,7 +2417,7 @@ useEffect(() => {
     if (editingMsgId) cancelEdit();
     setReplyTargets(sent);
     clearSelection();
-    setTimeout(() => composerInputRef.current?.focus(), 120);
+    openKeyboard(() => composerInputRef.current);
   };
 
   const bulkForward = () => {
@@ -6169,7 +6170,7 @@ function ReactionMenu({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
   // Out of the bubble and back into it.
-  const { p, close } = useMenuMotion(onClose);
+  const { p, close, closeThen } = useMenuMotion(onClose);
 
   const hasText = msg.text.trim().length > 0;
   const { style: box } = useBubbleBox(msg, '', reactions.length > 0);
@@ -6226,6 +6227,8 @@ function ReactionMenu({
   const backdropStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value) }));
 
   const myEmojis = new Set(reactions.filter((r) => r.mine).map((r) => r.emoji));
+  /** One more is answered with a dialog. */
+  const full = myEmojis.size >= MAX_REACTIONS_PER_ITEM;
 
   return (
     <Modal transparent statusBarTranslucent animationType="none" visible onRequestClose={close}>
@@ -6268,6 +6271,7 @@ function ReactionMenu({
             <OneByOne key={emoji} at={i}>
               <Pressable
                 onPress={() => {
+                  if (full && !active) return closeThen(() => onReact(emoji));
                   onReact(emoji);
                   close();
                 }}
@@ -6308,6 +6312,7 @@ function ReactionMenu({
                 {(emoji) => (
                   <Pressable
                     onPress={() => {
+                      if (full && !myEmojis.has(emoji)) return closeThen(() => onReact(emoji));
                       onReact(emoji);
                       if (!myEmojis.has(emoji)) setPickerOpen(false);
                     }}
@@ -6365,9 +6370,9 @@ function ReactionMenu({
         {(
           [
             { show: showReply, label: t('chat.reply'), icon: 'arrow-undo-outline', onPress: onReply, destructive: false },
-            { show: showForward, label: t('chat.forward'), icon: 'arrow-redo-outline', onPress: onForward, destructive: false },
+            { show: showForward, label: t('chat.forward'), icon: 'arrow-redo-outline', onPress: onForward, after: true, destructive: false },
             { show: showCopy, label: t('chat.copy'), icon: 'copy-outline', onPress: onCopy, destructive: false },
-            { show: showEdit, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, destructive: false },
+            { show: showEdit, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true, destructive: false },
             { show: showSelect, label: t('chat.select'), icon: 'checkmark-circle-outline', onPress: onSelect, destructive: false },
             {
               show: showStar,
@@ -6388,6 +6393,7 @@ function ReactionMenu({
               label: t('chat.message_info'),
               icon: 'information-circle-outline',
               onPress: onInfo,
+              after: true,
               destructive: false,
             },
             {
@@ -6395,9 +6401,10 @@ function ReactionMenu({
               label: t('chat.report_wink'),
               icon: 'flag-outline',
               onPress: onReportWink,
+              after: true,
               destructive: true,
             },
-            { show: showDelete, label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, destructive: true },
+            { show: showDelete, label: t('chat.delete'), icon: 'trash-outline', onPress: onDelete, after: true, destructive: true },
           ] as const
         )
           .filter((it) => it.show)
@@ -6405,6 +6412,7 @@ function ReactionMenu({
             <View key={it.label}>
               <Pressable
                 onPress={() => {
+                  if ('after' in it) return closeThen(it.onPress);
                   it.onPress();
                   close();
                 }}
