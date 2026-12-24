@@ -1,4 +1,5 @@
-import type { CheckersView, ChessView, Connect4View, DuelView, MakaCard, MakaColor, MakaView, PlayMatch, PlayMove, PlayTable } from '@/data/api/play';
+import type { CheckersView, ChessView, Connect4View, DuelView, LudoView, MakaCard, MakaColor, MakaView, PlayMatch, PlayMove, PlayTable } from '@/data/api/play';
+import { goesTo, LUDO_END, LUDO_HOME, sentHome } from '@/data/play-ludo';
 import { MAKA } from '@/data/play-model';
 
 /**
@@ -34,7 +35,9 @@ export function foresee(table: PlayTable, me: string, move: PlayMove, now: numbe
           ? duel(match, checkers(match.view as CheckersView, move), now, true)
           : table.game === 'connect4'
             ? duel(match, connect4(match.view as Connect4View, move), now, false)
-            : null;
+            : table.game === 'ludo'
+              ? ludo(match, me, move, now)
+              : null;
   return next && { ...table, match: next };
 }
 
@@ -104,6 +107,35 @@ function connect4(view: Connect4View, move: PlayMove): Partial<Connect4View> | n
   while (cell >= 0 && view.board[cell] !== '.') cell -= 7;
   if (cell < 0) return null;
   return { board: view.board.slice(0, cell) + String(view.side) + view.board.slice(cell + 1), last: cell, legal: [] };
+}
+
+/** A piece that goes where the die said. What falls, and who has finished, is for the server. */
+function ludo(match: PlayMatch, me: string, move: PlayMove, now: number): PlayMatch | null {
+  const view = match.view as LudoView;
+  const seat = view.seats.findIndex((s) => s.user_id === me);
+  const piece = Number(move.piece);
+  if (move.type !== 'move' || seat < 0 || !view.die || !view.movable.includes(piece)) return null;
+  const from = view.seats[seat].pieces[piece];
+  const to = goesTo(from, view.die);
+  const sent = sentHome(view.seats, seat, to);
+  const seats = view.seats.map((s, i) => ({
+    ...s,
+    pieces: s.pieces.map((at, n) => (i === seat ? (n === piece ? to : at) : sent.some((x) => x.by === s.user_id && x.piece === n) ? LUDO_HOME : at)),
+  }));
+  if (seats[seat].pieces.every((at) => at === LUDO_END)) return null;
+  const again = view.die === 6 || sent.length > 0 || to === LUDO_END;
+  const next = again ? seat : [...seats.keys()].map((i) => (seat + 1 + i) % seats.length).find((i) => !seats[i].gone && !seats[i].place) ?? seat;
+  const long = Date.parse(match.turn_deadline ?? '') - Date.parse(match.turn_started_at ?? '');
+  return {
+    ...match,
+    turn: seats[next].user_id,
+    turn_started_at: iso(now),
+    turn_deadline: iso(now + (long || 0)),
+    view: {
+      ...view, seats, phase: 'roll', ply: view.ply + 1, die: undefined, movable: [], can_roll: again,
+      event: { seq: view.event.seq + 1, kind: 'move', by: me, die: view.die, piece, from, to, ...(sent.length ? { sent } : {}), ...(again ? { again } : {}) },
+    },
+  };
 }
 
 function maka(match: PlayMatch, me: string, move: PlayMove, now: number): PlayMatch | null {

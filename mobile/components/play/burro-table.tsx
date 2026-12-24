@@ -5,11 +5,12 @@ import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-rea
 
 import { TableButton } from '@/components/play/bits';
 import { CardHand, handArea } from '@/components/play/card-hand';
-import { Flights, type Flight } from '@/components/play/card-motion';
+import { Flights, TRICK, type Flight } from '@/components/play/card-motion';
 import { CardBack, SuitMark } from '@/components/play/french-card';
+import type { Let } from '@/components/play/hand-card';
 import { namesAt, useOneMove } from '@/components/play/table-moves';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
-import { MINE, RoundThem, STATUS, Trick, useTaken } from '@/components/play/trick-table';
+import { liesAt, MINE, RoundThem, STATUS, Trick, useTaken } from '@/components/play/trick-table';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -54,8 +55,11 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
   const free = mine && !waiting;
 
   const { taken, leaving, hurry } = useTaken(view.last_trick);
-  const play = (card: FrenchCard) => {
+  /** The card I played last, and when it lands. */
+  const [lands, setLands] = useState<{ id: number; at: number }>();
+  const play = (card: FrenchCard, { at: when }: Let) => {
     if (!free || !view.playable.includes(card.id)) return;
+    if (!still) setLands({ id: card.id, at: when + TRICK.flies });
     hurry();
     void send({ type: 'play', card: card.id }, card);
   };
@@ -78,7 +82,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
   /** Where someone's cards leave from: their face, or my hand. */
   const handOf = (id: string) => {
     const box = at.tiles[others.findIndex((s) => s.user_id === id)];
-    return box ? { x: box.x + box.w / 2, y: box.y + box.h / 2, scale: 0.55 } : { x: width / 2, y: h + STATUS + area.tall / 2, scale: 1 };
+    return box ? { x: box.x + box.w / 2, y: box.y + box.h / 2, scale: 0.55 }  : { x: width / 2, y: h + STATUS + area.tall / 2, scale: 1 };
   };
 
   // ── what is in the middle ──
@@ -184,7 +188,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
         <Trick
           now={played} past={past} winner={winner} leaving={leaving} me={me} nameOf={nameOf} width={width} card={at.card} color={c.gold} still={still}
           moves={(card) => view.event.seq !== opened || card.id === waiting?.card?.id}
-          spotOf={spotOf} handOf={handOf} to={stock}
+          spotOf={spotOf} handOf={handOf} lands={lands} to={stock}
         />
         {past && !leaving && winner !== me ? <RoundThem id={past.winner} others={others} at={at} color={c.gold} /> : null}
         {giving && mine
@@ -244,6 +248,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           area={area}
           dealt={view.event.kind === 'deal'}
           stock={still ? undefined : { x: stock.x, y: stock.y - h - STATUS, width: pile }}
+          to={still ? undefined : liesAt(spotOf(me), width, at.card, { card: area.card, top: h + STATUS })}
           onPlay={play}
         />
       )}

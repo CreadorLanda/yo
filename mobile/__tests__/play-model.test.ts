@@ -26,6 +26,7 @@ import {
   sortHand,
   stillPlaying,
   trackPieces,
+  tilesAt,
   turnLeft,
 } from '../data/play-model';
 import { buildPlayCaption, parseStoryCaption } from '../data/story-composition';
@@ -245,4 +246,13 @@ describe('what leaves a board', () => {
 test('a turn that began after the clock was last read has no more than all of its time', () => {
   const match = { over: false, turn_started_at: '2026-12-24T12:00:01.000Z', turn_deadline: '2026-12-24T12:10:01.000Z' } as never;
   expect(turnLeft(match, Date.parse('2026-12-24T12:00:00.600Z'), 0)).toEqual({ ms: 600_000, part: 1 });
+});
+
+test('where each face is, for a card to fly there', () => {
+  const [a, b] = tilesAt(2, { columns: 2, w: 100, h: 80 }, { w: 208, h: 80 }, 8);
+  expect([a, b]).toEqual([{ x: 0, y: 0, w: 100, h: 80 }, { x: 108, y: 0, w: 100, h: 80 }]);
+  // The last row is in the middle, and so are all of them together.
+  const three = tilesAt(3, { columns: 2, w: 100, h: 80 }, { w: 208, h: 268 }, 8);
+  expect(three[2]).toEqual({ x: 54, y: 138, w: 100, h: 80 });
+  expect(three[0].y).toBe(50);
 });

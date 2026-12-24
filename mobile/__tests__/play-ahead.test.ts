@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { CheckersView, ChessView, Connect4View, MakaView, PlayMatch, PlayTable } from '../data/api/play';
+import type { CheckersView, ChessView, Connect4View, LudoView, MakaView, PlayMatch, PlayTable } from '../data/api/play';
 import { foresee, plyOf } from '../data/play-ahead';
 import { MAKA, playersOf } from '../data/play-model';
 
@@ -153,4 +153,46 @@ test('the people at the table do not change', () => {
   const t = chess({ e2: 'P' }, { e2: ['e4'] });
   expect(playersOf(foresee(t, 'me', move('e2', 'e4'), NOW)!)).toEqual(['me', 'you']);
   expect(foresee(t, 'me', move('e2', 'e4'), NOW)!.version).toBe(5);
+});
+
+describe('ludo', () => {
+  const ludo = (pieces: number[][], die: number, more: Partial<LudoView> = {}) =>
+    tableOf('ludo', {
+      seats: pieces.map((p, i) => ({ user_id: ['me', 'you', 'she'][i], color: [0, 1, 2][i], pieces: p, place: 0, gone: false })),
+      phase: 'move', ply: 30, die, can_roll: false, movable: [0, 1], blocks: false, event: { seq: 8, kind: 'roll', by: 'me', die, from: 0, to: 0 }, ...more,
+    });
+  const go = (table: PlayTable, piece = 0) => foresee(table, 'me', { type: 'move', piece }, NOW);
+
+  test('the piece sets off with the finger, and the turn is the next one’s', () => {
+    const next = go(ludo([[3, -1], [-1, -1]], 4))!;
+    expect(seen<LudoView>(next)).toMatchObject({
+      seats: [{ pieces: [7, -1] }, { pieces: [-1, -1] }], ply: 31, phase: 'roll', movable: [], can_roll: false,
+      event: { seq: 9, kind: 'move', by: 'me', die: 4, piece: 0, from: 3, to: 7 },
+    });
+    expect(seen<LudoView>(next).event.again).toBeUndefined();
+    expect([next.match!.turn, plyOf(next)]).toEqual(['you', 31]);
+  });
+
+  test('whoever stood there goes home and I throw again, except where they are safe', () => {
+    // My 20 is the square where the second colour is at 7, and my 21 is a star.
+    const table = ludo([[17, 18], [7, 8]], 3);
+    const hit = go(table)!;
+    expect(seen<LudoView>(hit)).toMatchObject({ seats: [{ pieces: [20, 18] }, { pieces: [-1, 8] }], can_roll: true, event: { sent: [{ by: 'you', piece: 0, from: 7 }], again: true } });
+    expect(hit.match!.turn).toBe('me');
+    const safe = seen<LudoView>(go(table, 1));
+    expect([safe.seats[1].pieces, safe.event.sent, safe.can_roll]).toEqual([[7, 8], undefined, false]);
+  });
+
+  test('a six takes one out and throws again; whoever left or is done has no turn', () => {
+    expect(seen<LudoView>(go(ludo([[-1, 5], [1, 1]], 6)))).toMatchObject({ seats: [{ pieces: [0, 5] }, {}], can_roll: true });
+    const table = ludo([[3, 5], [1, 1], [1, 1]], 2);
+    seen<LudoView>(table).seats[1].gone = true;
+    expect(go(table)!.match!.turn).toBe('she');
+  });
+
+  test('what fell, and who has finished, only the server knows', () => {
+    expect(foresee(ludo([[3, 5], [1, 1]], 2, { phase: 'roll', can_roll: true, movable: [] }), 'me', { type: 'roll' }, NOW)).toBeNull();
+    expect(go(ludo([[54, 56], [1, 1]], 2))).toBeNull();
+    expect(go(ludo([[3, 5], [1, 1]], 2, { movable: [1] }))).toBeNull();
+  });
 });

@@ -15,10 +15,15 @@ mock.module('react-native', () => ({
   AccessibilityInfo: { announceForAccessibility: () => {} },
   StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, absoluteFillObject: {} },
 }));
+mock.module('expo-haptics', () => ({ selectionAsync: async () => {}, impactAsync: async () => {}, ImpactFeedbackStyle: {} }));
+mock.module('react-native-gesture-handler', () => {
+  const pan: unknown = new Proxy({}, { get: () => () => pan });
+  return { Gesture: { Pan: () => pan }, GestureDetector: ({ children }: { children: React.ReactNode }) => children };
+});
 mock.module('react-native-reanimated', () => ({
   default: { View: 'Moving' }, LinearTransition: plain, FadeIn: plain, FadeInDown: plain, FadeOut: plain,
   Easing: { out: () => 0, in: () => 0, inOut: () => 0, cubic: 0, quad: 0 },
-  useSharedValue: shared, useAnimatedStyle: () => ({}), withTiming: (v: unknown) => v, withDelay: (_: number, v: unknown) => v, withSpring: (v: unknown) => v,
+  useSharedValue: shared, useAnimatedStyle: () => ({}), withTiming: (v: unknown) => v, withDelay: (_: number, v: unknown) => v, withSpring: (v: unknown) => v, runOnJS: (f: unknown) => f, runOnUI: (f: unknown) => f,
 }));
 mock.module('../components/play/french-card', () => ({ FrenchCardView: 'Card', CardBack: 'Back', SuitMark: 'Suit', Donkey: 'Donkey' }));
 mock.module('../components/play/bits', () => ({ TableButton: 'Button' }));
