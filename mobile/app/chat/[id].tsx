@@ -4402,32 +4402,37 @@ useEffect(() => {
                   </View>
                 ) : null}
                 <ScrollView style={styles.replyBarsList} keyboardShouldPersistTaps="handled">
-                  {replyTargets.map((target) => (
-                    <View key={target.id} style={styles.replyBar}>
-                      <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
-                      <View style={styles.replyBarContent}>
-                        <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
-                          {target.fromMe ? t('chat.you') : target.senderName ?? chat?.name ?? apiChatInfo?.title ?? 'Chat'}
-                        </Text>
-                        <View style={styles.replyBarLine}>
-                          {replyIcon(target) ? (
-                            <Ionicons name={replyIcon(target) as keyof typeof Ionicons.glyphMap} size={13} color={colors.textSecondary} />
-                          ) : null}
-                          <Text style={[styles.replyBarText, { color: colors.textSecondary }]} numberOfLines={1}>
-                            {replySnippet(target)}
+                  {/* The bar around takes loose touches, and on Android whoever
+                      takes one stops the lists inside it: here the rows take
+                      it, so the list still scrolls. */}
+                  <View {...KEEP_KEYBOARD}>
+                    {replyTargets.map((target) => (
+                      <View key={target.id} style={styles.replyBar}>
+                        <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
+                        <View style={styles.replyBarContent}>
+                          <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                            {target.fromMe ? t('chat.you') : target.senderName ?? chat?.name ?? apiChatInfo?.title ?? 'Chat'}
                           </Text>
+                          <View style={styles.replyBarLine}>
+                            {replyIcon(target) ? (
+                              <Ionicons name={replyIcon(target) as keyof typeof Ionicons.glyphMap} size={13} color={colors.textSecondary} />
+                            ) : null}
+                            <Text style={[styles.replyBarText, { color: colors.textSecondary }]} numberOfLines={1}>
+                              {replySnippet(target)}
+                            </Text>
+                          </View>
                         </View>
+                        <Pressable
+                          onPress={() => setReplyTargets((prev) => prev.filter((m) => m.id !== target.id))}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('chat.reply_remove_quote')}
+                        >
+                          <Ionicons name="close" size={18} color={colors.textMuted} />
+                        </Pressable>
                       </View>
-                      <Pressable
-                        onPress={() => setReplyTargets((prev) => prev.filter((m) => m.id !== target.id))}
-                        hitSlop={10}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('chat.reply_remove_quote')}
-                      >
-                        <Ionicons name="close" size={18} color={colors.textMuted} />
-                      </Pressable>
-                    </View>
-                  ))}
+                    ))}
+                  </View>
                 </ScrollView>
               </View>
             ) : null}
