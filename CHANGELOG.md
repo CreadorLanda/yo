@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Responder a várias mensagens de uma vez (#377): seleciona-as (até 10), toca em responder e a mensagem leva uma citação por cada uma, pela ordem da conversa. Antes de enviar tira-se uma citação ou cancela-se tudo, e tocar numa citação leva à mensagem original. Vale para texto; versões antigas da app mostram só a primeira citação
 - GAMES: nos grupos há um canto de pano por baixo do cabeçalho, que se puxa ou se toca, e a lista dos jogos desdobra-se por cima da conversa nas cores do teu tema. Cada dobra diz quem já está à mesa e quantos faltam, e um toque senta-te ou abre a mesa. Nas chamadas e nas lives o botão dos jogos passa a dizer GAMES e abre a mesma lista. Faz-se tudo também com o teclado e com o leitor de ecrã.
 - Links com `www.zwosocial.com` e convites anónimos (`/a/…`) passam a abrir a app diretamente, como os outros links do nosso domínio (#703). Só numa build nova: muda o código nativo (o plugin e o `EXPO_PUBLIC_LINK_HOST` no `eas.json`), não vai por OTA
 - Música dos stories de mais sítios: o som de um vídeo da galeria e, no iPhone, a biblioteca da app Música (canções compradas ou passadas do computador; as do Apple Music são protegidas e não aparecem). A biblioteca precisa de uma versão nova da app

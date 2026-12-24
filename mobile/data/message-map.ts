@@ -287,8 +287,14 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
       const { text, interactive } = decodeBotBody(m.content);
       return interactive ? { ...base, text, interactive } : { ...base, text };
     }
-    const { text, preview, story } = decodeTextBody(m.content);
-    return { ...base, text, ...(preview ? { linkPreview: preview } : {}), ...(story ? { storyReply: story } : {}) };
+    const { text, preview, story, replies } = decodeTextBody(m.content);
+    return {
+      ...base,
+      text,
+      ...(preview ? { linkPreview: preview } : {}),
+      ...(story ? { storyReply: story } : {}),
+      ...(replies ? { moreReplyIds: replies } : {}),
+    };
   }
   return base;
 }

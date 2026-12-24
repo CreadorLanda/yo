@@ -91,3 +91,19 @@ test('a malformed story reference is dropped, the text kept', () => {
   expect(decodeTextBody(raw)).toEqual({ text: 'oi', story: { id: STORY, kind: 'other' } });
   expect(decodeTextBody(JSON.stringify({ zl1: { text: 'oi', story: { id: 42 } } }))).toEqual({ text: 'oi' });
 });
+
+test('the other messages a reply answers travel with the text (#377)', () => {
+  const body = encodeTextBody('sim às duas', null, null, [11, 12]);
+  expect(decodeTextBody(body)).toEqual({ text: 'sim às duas', replies: [11, 12] });
+  expect(textOfBody(body)).toBe('sim às duas');
+  // One quote needs nothing new: the body is still the bare text.
+  expect(encodeTextBody('olá', null, null, [])).toBe('olá');
+});
+
+test('malformed reply ids are dropped, and a reply never carries more than ten quotes', () => {
+  const raw = JSON.stringify({ zl1: { text: 'oi', replies: [11, 11, -1, 1.5, '12', null, 13] } });
+  expect(decodeTextBody(raw)).toEqual({ text: 'oi', replies: [11, 13] });
+  expect(decodeTextBody(JSON.stringify({ zl1: { text: 'oi', replies: 'x' } }))).toEqual({ text: 'oi' });
+  const many = Array.from({ length: 40 }, (_, i) => i + 1);
+  expect(decodeTextBody(encodeTextBody('oi', null, null, many)).replies).toHaveLength(9);
+});

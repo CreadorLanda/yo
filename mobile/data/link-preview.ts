@@ -49,6 +49,22 @@ export function sanitizeStoryRef(raw: unknown): StoryReplyRef | null {
   return media ? { id: r.id, kind, media } : { id: r.id, kind };
 }
 
+/** Most messages one reply can answer. */
+export const MAX_REPLY_QUOTES = 10;
+
+/**
+ * The other messages a reply answers, beyond the one in `reply_to_id` (#377).
+ *
+ * The first quote stays where it always was, so an app from before this shows
+ * it and the words. The rest travel sealed with the text: the server does not
+ * need them, and learns nothing new.
+ */
+export function sanitizeReplyIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = raw.filter((v): v is number => Number.isSafeInteger(v) && v > 0);
+  return [...new Set(ids)].slice(0, MAX_REPLY_QUOTES - 1);
+}
+
 /** Marks a text body that carries a preview. Plain text stays plain text. */
 const BODY_TAG = 'zl1';
 
@@ -69,26 +85,44 @@ export function encodeTextBody(
   text: string,
   preview?: LinkPreview | null,
   story?: StoryReplyRef | null,
+  replies?: number[],
 ): string {
   const clean = preview ? sanitizePreview(preview) : null;
   const ref = story ? sanitizeStoryRef(story) : null;
-  if (!clean && !ref) return text;
+  const others = sanitizeReplyIds(replies);
+  if (!clean && !ref && others.length === 0) return text;
   return JSON.stringify({
-    [BODY_TAG]: { text, ...(clean ? { preview: clean } : {}), ...(ref ? { story: ref } : {}) },
+    [BODY_TAG]: {
+      text,
+      ...(clean ? { preview: clean } : {}),
+      ...(ref ? { story: ref } : {}),
+      ...(others.length ? { replies: others } : {}),
+    },
   });
 }
 
 /** The text and preview inside a body; anything unrecognised is plain text. */
-export function decodeTextBody(body: string): { text: string; preview?: LinkPreview; story?: StoryReplyRef } {
+export function decodeTextBody(body: string): {
+  text: string;
+  preview?: LinkPreview;
+  story?: StoryReplyRef;
+  replies?: number[];
+} {
   if (!body.startsWith(`{"${BODY_TAG}"`)) return { text: body };
   try {
     const o = (JSON.parse(body) as Record<string, unknown>)[BODY_TAG] as
-      | { text?: unknown; preview?: unknown; story?: unknown }
+      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown }
       | undefined;
     if (!o || typeof o.text !== 'string') return { text: body };
     const preview = sanitizePreview(o.preview);
     const story = sanitizeStoryRef(o.story);
-    return { text: o.text, ...(preview ? { preview } : {}), ...(story ? { story } : {}) };
+    const replies = sanitizeReplyIds(o.replies);
+    return {
+      text: o.text,
+      ...(preview ? { preview } : {}),
+      ...(story ? { story } : {}),
+      ...(replies.length ? { replies } : {}),
+    };
   } catch {
     return { text: body };
   }

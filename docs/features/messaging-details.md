@@ -224,6 +224,18 @@ When replying, shows:
 - Original sender name
 - Editable reply
 
+### Replying to Several Messages
+
+Select two or more messages (up to 10) and tap reply. The composer lists one
+quote per message, in conversation order; each can be removed, or all cancelled.
+The sent message shows every quote, and tapping one goes to its original.
+
+- Text only: a photo, voice note or attachment sent meanwhile goes without a
+  quote, and the quotes stay in the composer for the text.
+- The first quote is `reply_to_id`. The others travel as message ids inside the
+  end-to-end encrypted body, so the server does not learn them. Older versions
+  of the app show the first quote only.
+
 ### Forward Menu
 
 - Forward to multiple
