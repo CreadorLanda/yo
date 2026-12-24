@@ -75,6 +75,10 @@ type expoMessage struct {
 	// notification before it is shown, which is how encrypted text can reach
 	// it (#477). Harmless where there is no extension.
 	MutableContent bool `json:"mutableContent,omitempty"`
+	// CollapseID and Tag replace an older push about the same thing: CollapseID
+	// on iOS and in transit, Tag for one already on an Android screen.
+	CollapseID string `json:"collapseId,omitempty"`
+	Tag        string `json:"tag,omitempty"`
 }
 
 type expoTicket struct {
@@ -108,6 +112,8 @@ func expoMessageFor(job PushJob, token string) expoMessage {
 		Priority: "high",
 		Channel:  "default",
 	}
+	msg.CollapseID = collapseID(job)
+	msg.Tag = msg.CollapseID
 	if job.Category == "messages" || job.Category == "groups" {
 		msg.CategoryID = messageCategory
 		msg.MutableContent = true

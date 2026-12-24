@@ -19,7 +19,15 @@ const (
 	StoryMention Kind = "story_mention"
 	// StoryReshared: someone the author mentioned added the story to their
 	// own (#655). StoryID is the reshare.
-	StoryReshared         Kind = "story_reshared"
+	StoryReshared Kind = "story_reshared"
+	// StoryReaction and StoryComment: people reacted to, or commented on, the
+	// reader's own story. One entry per story (see [Member]). Detail is the
+	// emoji someone left, separated by spaces.
+	StoryReaction Kind = "story_reaction"
+	StoryComment  Kind = "story_comment"
+	// StoryRecap: how the reader's stories did, once they ended. Detail is a
+	// JSON object, and the actor whoever reacted the most.
+	StoryRecap            Kind = "story_recap"
 	StoryCommentReply     Kind = "story_comment_reply"
 	StoryCommentMention   Kind = "story_comment_mention"
 	ChannelCommentReply   Kind = "channel_comment_reply"
@@ -93,6 +101,12 @@ type Item struct {
 	// Silent entries go to the activity tab and the open apps, never to a
 	// push: news worth seeing, not worth a buzz.
 	Silent bool
+
+	// Read entries are only there to be found: no dot, no live event, no push.
+	Read bool
+
+	// Member is set when many people share the entry.
+	Member *Member
 
 	// Plain text the server already holds (a comment, a post). Never an
 	// end-to-end encrypted message: the server cannot read those.

@@ -25,11 +25,20 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.POST("/read", c.PostRead)
 }
 
-// GetList: GET /activity?before=<id>&limit=<n>.
+// GetList: GET /activity?cursor=<next>&limit=<n>.
+//
+// Released apps page with before=<id> instead, and never see the kinds they
+// have no words for.
 func (c *Controller) GetList(ctx *gin.Context) {
 	before, _ := strconv.ParseInt(ctx.Query("before"), 10, 64)
 	limit, _ := strconv.Atoi(ctx.Query("limit"))
-	page, err := c.svc.List(ctx.Request.Context(), middleware.UserIDFrom(ctx), before, limit)
+	cursor, paged := ctx.GetQuery("cursor")
+	if paged {
+		before, _ = strconv.ParseInt(cursor, 10, 64)
+	}
+	page, err := c.svc.ListPage(ctx.Request.Context(), middleware.UserIDFrom(ctx), PageRequest{
+		Before: before, IsCursor: paged, Limit: limit,
+	})
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
 		return
@@ -46,7 +55,7 @@ func (c *Controller) GetUnread(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"unread": n})
 }
 
-// PostRead: POST /activity/read {ids}, {all: true} or {kind, chat_id?}.
+// PostRead: POST /activity/read {ids}, {all: true} or {kind, chat_id?, story_id?}.
 func (c *Controller) PostRead(ctx *gin.Context) {
 	var req ReadRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {

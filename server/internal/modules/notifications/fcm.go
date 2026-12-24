@@ -129,7 +129,14 @@ type fcmAndroidConfig struct {
 	// duration string ("45s"). Without it the default is four weeks.
 	TTL string `json:"ttl,omitempty"`
 	// CollapseKey makes a newer message replace an older one still waiting.
-	CollapseKey string `json:"collapse_key,omitempty"`
+	CollapseKey  string                  `json:"collapse_key,omitempty"`
+	Notification *fcmAndroidNotification `json:"notification,omitempty"`
+}
+
+type fcmAndroidNotification struct {
+	// Tag makes a notification take the place of one with the same tag that is
+	// already on the screen.
+	Tag string `json:"tag,omitempty"`
 }
 
 // callRingTTL is how long a ringing call is worth delivering. It matches the
@@ -147,6 +154,19 @@ func isIncomingCall(job PushJob) bool {
 type fcmAPNSConfig struct {
 	Headers map[string]string `json:"headers,omitempty"`
 	Payload map[string]any    `json:"payload,omitempty"`
+}
+
+// CollapseKey is the data key naming what a push is about, when a newer one
+// about the same thing should replace it: a count that grew.
+const CollapseKey = "collapse"
+
+// collapseID is that name, or nothing. APNs refuses one over 64 bytes, and with
+// it the whole push.
+func collapseID(job PushJob) string {
+	if id := job.Data[CollapseKey]; len(id) <= 64 {
+		return id
+	}
+	return ""
 }
 
 // messageCategory must match the identifier the client registers its reply
@@ -215,6 +235,14 @@ func fcmRequest(job PushJob, token string) fcmMessageRequest {
 		// so does the end of the call, for a phone that was out of reach.
 		android.CollapseKey = "call-" + job.Data["chat_id"]
 	}
+	headers := map[string]string{"apns-priority": "10"}
+	if id := collapseID(job); id != "" {
+		android.CollapseKey = id
+		if notif != nil {
+			android.Notification = &fcmAndroidNotification{Tag: id}
+		}
+		headers["apns-collapse-id"] = id
+	}
 	return fcmMessageRequest{
 		Message: fcmMessage{
 			Token:        token,
@@ -222,7 +250,7 @@ func fcmRequest(job PushJob, token string) fcmMessageRequest {
 			Data:         data,
 			Android:      android,
 			APNS: &fcmAPNSConfig{
-				Headers: map[string]string{"apns-priority": "10"},
+				Headers: headers,
 				Payload: map[string]any{
 					"aps": apsPayload(job),
 				},

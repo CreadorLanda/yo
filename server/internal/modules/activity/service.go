@@ -40,6 +40,8 @@ type Service struct {
 	collabMu     sync.Mutex
 	collabPushed map[collabKey]collabPush
 	now          func() time.Time
+
+	groups groupPushes
 }
 
 type collabKey struct{ user, collab uuid.UUID }
@@ -77,19 +79,28 @@ func (s *Service) WithNotifier(n Notifier) *Service {
 
 const pageMax = 50
 
+// List is a page the way released apps ask for it, from an entry's id.
 func (s *Service) List(ctx context.Context, userID uuid.UUID, before int64, limit int) (Page, error) {
-	if limit <= 0 || limit > pageMax {
-		limit = 30
+	return s.ListPage(ctx, userID, PageRequest{Before: before, Limit: limit})
+}
+
+func (s *Service) ListPage(ctx context.Context, userID uuid.UUID, req PageRequest) (Page, error) {
+	if req.Limit <= 0 || req.Limit > pageMax {
+		req.Limit = 30
 	}
-	items, err := s.repo.List(ctx, userID, before, limit)
+	items, err := s.repo.List(ctx, userID, req)
 	if err != nil {
 		return Page{}, err
+	}
+	var next int64
+	if len(items) > 0 {
+		next = items[len(items)-1].Seq
 	}
 	unread, err := s.repo.Unread(ctx, userID)
 	if err != nil {
 		return Page{}, err
 	}
-	return Page{Items: items, Unread: unread}, nil
+	return Page{Items: items, Unread: unread, Next: next}, nil
 }
 
 func (s *Service) Unread(ctx context.Context, userID uuid.UUID) (int, error) {
@@ -101,7 +112,7 @@ func (s *Service) MarkRead(ctx context.Context, userID uuid.UUID, req ReadReques
 		req.IDs = req.IDs[:500]
 	}
 	if req.Kind != "" && !req.All {
-		if err := s.repo.MarkKindRead(ctx, userID, req.Kind, req.ChatID); err != nil {
+		if err := s.repo.MarkKindRead(ctx, userID, req.Kind, req.ChatID, req.StoryID); err != nil {
 			return err
 		}
 	}
@@ -117,11 +128,18 @@ func (s *Service) Record(ctx context.Context, items ...activityfeed.Item) {
 			continue
 		}
 		it.Preview = activityfeed.Trim(it.Preview)
+		if it.Member != nil {
+			s.recordShared(ctx, it)
+			continue
+		}
 		id, err := s.repo.Insert(ctx, it)
 		if err != nil {
 			log.Warn().Err(err).Str("kind", string(it.Kind)).Msg("activity not recorded")
 			// A missed call or a new sign-in must reach the phone even so.
 			s.pushOwn(ctx, it, 0)
+			continue
+		}
+		if it.Read {
 			continue
 		}
 		full, err := s.repo.One(ctx, id)
@@ -243,6 +261,10 @@ func pushData(it Item) map[string]string {
 	set("collab_id", it.CollabID)
 	if it.StoryCommentID != nil {
 		d["story_comment_id"] = itoa(*it.StoryCommentID)
+	}
+	if it.grouped && it.StoryID != nil {
+		// The newer count takes the place of the older one on the phone.
+		d[collapseKey] = it.Kind + ":" + it.StoryID.String()
 	}
 	return d
 }
