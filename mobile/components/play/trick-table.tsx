@@ -20,7 +20,8 @@ export const MINE = 56;
 /** How long a finished trick stays to be looked at. */
 const SEEN = 1200;
 
-export type Taken = { cards: PlayedCard[]; winner: string; seq: number };
+/** `taker` had to pick the cards up, and nobody won them. */
+export type Taken = { cards: PlayedCard[]; winner: string; seq: number; taker?: string };
 export type Spot = { x: number; y: number };
 
 /** The trick that just ended stays for a moment, and then goes. One that was over before this screen opened does not come back. */

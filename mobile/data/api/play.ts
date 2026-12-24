@@ -105,11 +105,12 @@ export type PlayedCard = { by: string; card: FrenchCard };
 
 export type BurroEvent = {
   seq: number;
-  kind: 'deal' | 'play' | 'draw' | 'give' | 'left';
+  /** `take`: they drew all there was, still could not follow, and picked up the trick. */
+  kind: 'deal' | 'play' | 'draw' | 'take' | 'give' | 'left';
   by?: string;
   target?: string;
   card?: FrenchCard;
-  /** How many cards were drawn, also on the way to one played late. */
+  /** How many cards were drawn, also on the way to one played late. Those picked up from the table are not in it. */
   count?: number;
   /** The cards of past tricks went back to the stock. */
   shuffled?: boolean;
@@ -120,19 +121,21 @@ export type BurroView = {
   /** In playing order: each sits to the right of the one before. `place` is the order they went out in, 0 while they play. */
   seats: { user_id: string; cards: number; place: number; gone: boolean }[];
   hand: FrenchCard[];
-  /** `give`: whoever took a trick with their last card says who opens the next. `stuck`: no card of the suit is left to draw. */
-  phase: 'lead' | 'follow' | 'give' | 'over' | 'stuck';
+  /** `give`: whoever took a trick with their last card says who opens the next. */
+  phase: 'lead' | 'follow' | 'give' | 'over';
   /** The turn a move is for: one that arrives twice, or late, counts once. */
   ply: number;
   /** The suit to follow, empty before a trick is opened. */
   suit: Suit | '';
   trick: PlayedCard[];
-  /** The trick before, kept to be shown. `seq` is the event that finished it. */
-  last_trick?: { cards: PlayedCard[]; winner: string; seq: number };
+  /** The trick before, kept to be shown. `seq` is the event that finished it, and `taker` who had to pick it up. */
+  last_trick?: { cards: PlayedCard[]; winner: string; seq: number; taker?: string };
   stock: number;
   discard: number;
   playable: number[];
   can_draw: boolean;
+  /** Nothing is left to draw: a draw picks up the cards on the table. */
+  must_take: boolean;
   can_give: boolean;
   /** Who may be given the lead, while it is being given. */
   left?: string;

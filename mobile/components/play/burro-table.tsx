@@ -87,12 +87,18 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
 
   // ── what is in the middle ──
   const [opened] = useState(view.event.seq);
-  // At the end the last trick stays where it is.
-  const ended = over && !view.trick.length ? view.last_trick : undefined;
+  // At the end the last trick stays where it is, unless somebody has it in their hand.
+  const ended = over && !view.trick.length && !view.last_trick?.taker ? view.last_trick : undefined;
   const now = ended?.cards ?? view.trick;
   const played = waiting?.card && !now.some((p) => p.card.id === waiting.card?.id) ? [...now, { by: me, card: waiting.card }] : now;
-  const past = taken && !ended ? taken : null;
-  const winner = past?.winner ?? ended?.winner;
+  // The one I had to pick up goes from the table to my hand by itself.
+  const past = taken && !ended && taken.taker !== me ? taken : null;
+  const winner = past ? (past.taker ? undefined : past.winner) : ended?.winner;
+  /** How a card I picked up lay on the table. */
+  const lay = (id: number) => {
+    const it = view.last_trick?.taker === me ? view.last_trick.cards.find((p) => p.card.id === id) : undefined;
+    return it && liesAt(spotOf(it.by), width, at.card, { card: area.card, top: h + STATUS });
+  };
 
   // ── what flies to the others ──
   const [flights, setFlights] = useState<Flight[]>([]);
@@ -123,13 +129,16 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
     : t('play.turn_of', { name: nameOf(turn) });
   const suit = view.suit ? t(`play.suit_${view.suit}`) : '';
   const line =
-    past && !leaving ? (past.winner === me ? t('play.trick_won_you') : t('play.trick_won', { name: nameOf(past.winner) }))
+    taken?.taker && !leaving ? tookTable(taken.taker, me, nameOf)
+    : past && !leaving ? (past.winner === me ? t('play.trick_won_you') : t('play.trick_won', { name: nameOf(past.winner) }))
     : giving && mine ? t('play.give_hint')
-    : mine && view.can_draw ? t('play.must_draw', { suit })
+    : mine && view.can_draw ? t(view.must_take ? 'play.take_table' : 'play.must_draw', { suit })
     : mine ? (suit ? t('play.follow_suit', { suit }) : t('play.lead_any'))
     : said(view, me, nameOf);
 
   const draws = free && view.can_draw;
+  /** The pile is there to be touched only while it has something, or past tricks to come back. */
+  const piled = draws && !view.must_take;
   const seen = people.find((p) => p.user_id === me);
   const drawIt = () => void send({ type: 'draw' });
 
@@ -146,11 +155,11 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
 
         <Pressable
           onPress={drawIt}
-          disabled={!draws}
+          disabled={!piled}
           hitSlop={8}
           accessibilityRole="button"
-          aria-disabled={!draws}
-          accessibilityLabel={`${t('play.stock', { count: view.stock })}${draws ? `. ${t('play.draw_card')}` : ''}`}
+          aria-disabled={!piled}
+          accessibilityLabel={`${t('play.stock', { count: view.stock })}${piled ? `. ${t('play.draw_card')}` : ''}`}
           style={({ pressed }) => [styles.at, { left: at.stock.x, top: at.stock.y, width: at.stock.w, height: at.stock.h }, pressed && styles.pressed]}
         >
           {view.stock > 0 ? (
@@ -165,7 +174,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           ) : (
             <View style={[styles.none, { width: pile, height: pile * CARD_TALL }]} />
           )}
-          {draws ? <View style={[styles.call, { width: pile + 8, height: pile * CARD_TALL + 8, borderRadius: pile * 0.1 + 4 }]} /> : null}
+          {piled ? <View style={[styles.call, { width: pile + 8, height: pile * CARD_TALL + 8, borderRadius: pile * 0.1 + 4 }]} /> : null}
           <Text style={[styles.under, { width: pile + 6 }]} numberOfLines={1} maxFontSizeMultiplier={1.2}>{view.stock}</Text>
         </Pressable>
 
@@ -188,9 +197,10 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
         <Trick
           now={played} past={past} winner={winner} leaving={leaving} me={me} nameOf={nameOf} width={width} card={at.card} color={c.gold} still={still}
           moves={(card) => view.event.seq !== opened || card.id === waiting?.card?.id}
-          spotOf={spotOf} handOf={handOf} lands={lands} to={stock}
+          spotOf={spotOf} handOf={handOf} lands={lands}
+          to={past?.taker ? handOf(past.taker) : stock}
         />
-        {past && !leaving && winner !== me ? <RoundThem id={past.winner} others={others} at={at} color={c.gold} /> : null}
+        {past && !leaving && winner !== me ? <RoundThem id={past.taker ?? past.winner} others={others} at={at} color={c.gold} /> : null}
         {giving && mine
           ? (['left', 'right'] as const).map((side) => (
               <RoundThem key={side} id={view[side]} others={others} at={at} color={c.gold}>
@@ -216,7 +226,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
               </Animated.View>
             ) : null}
           </View>
-          {draws ? <TableButton tone="call" icon="add" label={t('play.draw_go')} onPress={drawIt} /> : null}
+          {draws ? <TableButton tone="call" icon={view.must_take ? 'arrow-down' : 'add'} label={t(view.must_take ? 'play.pick_up' : 'play.draw_go')} onPress={drawIt} /> : null}
         </View>
       )}
 
@@ -248,6 +258,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           area={area}
           dealt={view.event.kind === 'deal'}
           stock={still ? undefined : { x: stock.x, y: stock.y - h - STATUS, width: pile }}
+          laid={still ? undefined : lay}
           to={still ? undefined : liesAt(spotOf(me), width, at.card, { card: area.card, top: h + STATUS })}
           onPlay={play}
         />
@@ -255,6 +266,8 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
     </View>
   );
 }
+
+const tookTable = (id: string, me: string, nameOf: (id?: string) => string) => (id === me ? t('play.table_taken_you') : t('play.table_taken', { name: nameOf(id) }));
 
 /** What someone else just did, in a few words. */
 function said(view: BurroView, me: string, nameOf: (id?: string) => string): string {
@@ -267,6 +280,8 @@ function said(view: BurroView, me: string, nameOf: (id?: string) => string): str
     case 'draw':
       if (e.shuffled) return t('play.ev_shuffled');
       return by ? t('play.ev_draw_you', { count: e.count }) : t('play.ev_draw', { name, count: e.count });
+    case 'take':
+      return e.by ? tookTable(e.by, me, nameOf) : '';
     case 'give':
       if (e.target === me) return t('play.ev_give_you', { name });
       return by ? t('play.ev_give_me', { to: nameOf(e.target) }) : t('play.ev_give', { name, to: nameOf(e.target) });

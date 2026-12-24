@@ -27,7 +27,7 @@ mock.module('react-native-reanimated', () => ({
 }));
 mock.module('../components/play/french-card', () => ({ FrenchCardView: 'Card', CardBack: 'Back', SuitMark: 'Suit', Donkey: 'Donkey' }));
 mock.module('../components/play/bits', () => ({ TableButton: 'Button' }));
-mock.module('../components/play/table-theme', () => ({ useTable: () => ({}), useTableStyles: (make: (c: object) => unknown) => make({}) }));
+mock.module('../components/play/table-theme', () => ({ useTable: () => ({ gold: 'gold' }), useTableStyles: (make: (c: object) => unknown) => make({}) }));
 mock.module('../components/ui/text', () => ({ Text: 'Text' }));
 mock.module('../components/ui/avatar', () => ({ Avatar: 'Avatar' }));
 mock.module('@expo/vector-icons/Ionicons', () => ({ default: 'Icon' }));
@@ -43,7 +43,7 @@ const people = ['me', 'b', 'c', 'd'].map((user_id, seat) => ({ user_id, name: us
 const [H4, H10, S9] = [card('h', 4), card('h', 10), card('s', 9)];
 const view = (over: Partial<BurroView> = {}): BurroView => ({
   seats: people.map((p) => ({ user_id: p.user_id, cards: 3, place: 0, gone: false })),
-  hand: [H4, H10, S9], phase: 'lead', ply: 7, suit: '', trick: [], stock: 20, discard: 8, playable: [], can_draw: false, can_give: false,
+  hand: [H4, H10, S9], phase: 'lead', ply: 7, suit: '', trick: [], stock: 20, discard: 8, playable: [], can_draw: false, must_take: false, can_give: false,
   event: { seq: 9, kind: 'play', by: 'd' }, ...over,
 });
 
@@ -122,6 +122,68 @@ test('without the suit there is the stock, from the pile or from the button', as
   expect(live(root).some((l) => l.includes('play.stock'))).toBe(true);
   await press(root, 'play.draw');
   expect(sent).toEqual([{ type: 'draw', ply: 7 }]);
+});
+
+test('with nothing to draw it is the table that is taken, and the stock is not offered', async () => {
+  const root = show(view({ phase: 'follow', suit: 'c', hand: [H4], playable: [], can_draw: true, must_take: true, stock: 0, trick: [{ by: 'd', card: card('c', 7) }] }));
+  expect(words(root)).toContain('play.take_table play.suit_c');
+  expect(words(root)).not.toContain('play.must_draw');
+  expect(live(root)).toEqual(['play.pick_up']);
+  await press(root, 'play.pick_up');
+  expect(sent).toEqual([{ type: 'draw', ply: 7 }]);
+});
+
+/** Where the cards in the middle go when they leave it. */
+const goes = (root: ReactTestInstance) => root.findAll((n) => (n.type as { name?: string }).name === 'TrickCard').map((n) => n.props.to as { x: number; y: number });
+/** Where a card of my hand comes from, if it moves at all, and whether it comes face down. */
+const comes = (root: ReactTestInstance, id: number) => {
+  const arrive = root.findAll((n) => (n.type as { name?: string }).name === 'Arrive' && n.findAll((x) => (x.type as unknown) === 'Card' && x.props.card.id === id).length > 0 && n.findAll((x) => (x.type as unknown) === 'Pressable').length > 0)[0];
+  return arrive.props as { from?: { x: number; y: number }; faceDown?: number; delay: number };
+};
+
+test('when someone else takes the table it says so, and the cards go to them and not to the stock', async () => {
+  const cards = [{ by: 'd', card: card('h', 5) }, { by: 'me', card: card('h', 9) }];
+  const root = show(view({ phase: 'follow', suit: 'h', trick: cards, event: { seq: 9, kind: 'play', by: 'me' } }), 'b');
+  const stock = goes(root)[0];
+  show(view({ playable: [H4.id], last_trick: { cards, winner: 'me', seq: 10, taker: 'b' }, event: { seq: 10, kind: 'take', by: 'b', count: 2 } }));
+  expect(middle(root)).toEqual(cards.map((p) => p.card.id));
+  expect(words(root)).toContain('play.table_taken B');
+  expect(words(root)).not.toContain('play.trick_won');
+  expect(goes(root)[0]).not.toEqual(stock);
+  // Nobody won anything: no card has a ring.
+  expect(root.findAll((n) => (n.type as { name?: string }).name === 'TrickCard' && !!n.props.ring)).toHaveLength(0);
+  await wait(1800);
+  expect(middle(root)).toEqual([]);
+});
+
+test('when I take it the cards come to my hand from where they lay, and are not in two places', () => {
+  const [H7, H12] = [card('h', 7), card('h', 12)];
+  const cards = [{ by: 'c', card: H7 }, { by: 'd', card: H12 }];
+  const before = view({ phase: 'follow', suit: 'h', hand: [S9], can_draw: true, trick: cards, stock: 1 });
+  const root = show(before);
+  // One came from the stock on the way.
+  const D3 = card('d', 3);
+  show(view({ hand: [S9, D3, H7, H12], stock: 0, last_trick: { cards, winner: 'd', seq: 10, taker: 'me' }, event: { seq: 10, kind: 'take', by: 'me', count: 1 } }), 'd');
+  expect(middle(root)).toEqual([]);
+  expect(words(root)).toContain('play.table_taken_you');
+  const [drawn, first, second] = [D3, H7, H12].map((c) => comes(root, c.id));
+  expect(drawn.faceDown).toBeGreaterThan(0);
+  // They were face up on the table, each at its own place, and leave it after the one from the stock.
+  for (const it of [first, second]) {
+    expect(it.from).toBeDefined();
+    expect(it.faceDown).toBeUndefined();
+    expect(it.delay).toBeGreaterThan(drawn.delay);
+  }
+  expect(first.from).not.toEqual(second.from);
+});
+
+test('the next trick is not held back by a table I took', () => {
+  const cards = [{ by: 'c', card: card('h', 7) }];
+  const root = show(view({ phase: 'follow', suit: 'h', hand: [S9], can_draw: true, trick: cards }));
+  const taken = { hand: [S9, card('h', 7)], stock: 0, last_trick: { cards, winner: 'c', seq: 10, taker: 'me' } };
+  show(view({ ...taken, event: { seq: 10, kind: 'take', by: 'me', count: 0 } }), 'c');
+  show(view({ ...taken, phase: 'follow', suit: 's', trick: [{ by: 'c', card: card('s', 4) }], playable: [S9.id], event: { seq: 11, kind: 'play', by: 'c' } }), 'd');
+  expect(middle(root)).toEqual([card('s', 4).id]);
 });
 
 test('a finished trick stays to be seen, with who took it, and then goes', async () => {
@@ -211,4 +273,11 @@ test('at the end, whoever the clock took out is not told that the others left', 
   const text = result(ended({ seats, standings: ['b', 'me'] }));
   expect(text).toContain('play.late_out');
   expect(text).not.toContain('play.burro_left');
+});
+
+test('when the game ends after I took the table, its cards are in my hand and nowhere else', () => {
+  const cards = [{ by: 'c', card: card('h', 7) }];
+  const seats = people.map((p) => ({ user_id: p.user_id, cards: p.user_id === 'me' ? 2 : 0, place: 0, gone: p.user_id !== 'me' }));
+  const root = show(view({ seats, phase: 'over', hand: [S9, card('h', 7)], last_trick: { cards, winner: 'c', seq: 8, taker: 'me' }, event: { seq: 9, kind: 'left', by: 'c' } }), '', true);
+  expect(middle(root)).toEqual([]);
 });

@@ -314,23 +314,129 @@ func TestBurroTheStockComesBack(t *testing.T) {
 	g.whole(9)
 }
 
+// ── taking the table ────────────────────────────────────────────────────────
+
+// names is a hand as it is written here, in order of card.
+func names(cards []card) string {
+	out := []string{}
+	for _, c := range slices.SortedFunc(slices.Values(cards), func(a, b card) int { return a.ID - b.ID }) {
+		out = append(out, c.String())
+	}
+	return strings.Join(out, " ")
+}
+
 // Every other card of the suit is in the hands of the others or in the trick:
-// no rule says what happens then, so nobody loses by it.
-func TestBurroNoCardToBeFound(t *testing.T) {
+// whoever is up has looked through every card there was, and takes the table.
+func TestBurroTakesTheTable(t *testing.T) {
 	s := burroAt(t, "2d 3d", "4h 9h 9s", "As Kd", "10h 2s")
 	s.Discard = cardsOf(t, "5d 6d")
 	g := s.game(t).play("a", "4h").do("b", map[string]any{"type": "draw"})
-	st, _ := burroRules{}.Status(g.raw)
 	got := g.state()
-	if !st.Over || st.Reason != ReasonNoCard || st.Winner != "" || got.Burro != "" {
-		t.Fatalf("%+v", st)
+	if st, _ := (burroRules{}).Status(g.raw); st.Over || st.Turn != "a" {
+		t.Fatalf("the game goes on, and a had the highest card: %+v", st)
 	}
-	if v := g.view("a"); v.Phase != burroStuck || v.Burro != "" || len(v.Standings) != 0 {
+	if want := names(cardsOf(t, "As Kd 2d 3d 5d 6d 4h")); names(got.Hands["b"]) != want {
+		t.Errorf("b holds %s, want %s", names(got.Hands["b"]), want)
+	}
+	if got.Phase != burroLead || got.Suit != "" || len(got.Trick) != 0 || len(got.Stock)+len(got.Discard) != 0 {
+		t.Errorf("the table is not clear: %+v", got)
+	}
+	if e := got.Event; e.Kind != "take" || e.By != "b" || e.Count != 4 || !e.Shuffled || e.Card != nil {
+		t.Errorf("what is said of it: %+v", e)
+	}
+	if l := got.Last; l == nil || l.Taker != "b" || l.Winner != "a" || len(l.Cards) != 1 || l.Seq != got.Event.Seq {
+		t.Errorf("what is shown of it: %+v", l)
+	}
+	g.whole(11)
+	// The next trick is like any other.
+	g.play("a", "9s").play("b", "As")
+}
+
+func TestBurroWhoLeadsAfterTheTableIsTaken(t *testing.T) {
+	// The highest card on it, whoever has not played yet.
+	g := burroAt(t, "", "4h 9s", "10h 3c", "2s 5c", "Ah 7c").game(t)
+	g.play("a", "4h").play("b", "10h").do("c", map[string]any{"type": "draw"})
+	if s := g.state(); s.Up != "b" || s.Phase != burroLead || names(s.Hands["c"]) != names(cardsOf(t, "2s 5c 4h 10h")) {
+		t.Fatalf("%+v", s)
+	}
+	// When that was their last one they are out all the same, and say who leads.
+	g = burroAt(t, "", "4h 9s", "10h", "2s 5c", "Ah 7c").game(t)
+	g.play("a", "4h").play("b", "10h").do("c", map[string]any{"type": "draw"})
+	if s := g.state(); s.Up != "b" || s.Phase != burroGive || !slices.Equal(s.Out, []string{"b"}) {
+		t.Fatalf("%+v", s)
+	}
+	if v := g.view("b"); !v.CanGive || v.Left != "a" || v.Right != "c" {
 		t.Errorf("%+v", v)
 	}
-	if len(got.Hands["b"]) != 6 || len(got.Stock)+len(got.Discard) != 0 {
-		t.Errorf("b looked through every card there was: %+v", got)
+	g.do("b", map[string]any{"type": "give", "to": "right"})
+	if s := g.state(); s.Up != "c" || s.Phase != burroLead {
+		t.Errorf("%+v", s)
 	}
+	g.whole(7)
+}
+
+// Once somebody has had to take the table, the cards of past tricks stay where
+// they are: were they to come back every time, many games would never end.
+func TestBurroPastTricksStayOutAfterThat(t *testing.T) {
+	g := burroAt(t, "", "4h 9s 3c", "As Kd 8c", "10h 2s 6c").game(t)
+	if v := g.play("a", "4h").view("b"); !v.CanDraw || !v.MustTake {
+		t.Fatalf("there is nothing to draw, and b is not told: %+v", v)
+	}
+	g.do("b", map[string]any{"type": "draw"})
+	g.play("a", "9s").play("b", "As").play("c", "2s")
+	if v := g.view("a"); v.Discard != 3 || v.Stock != 0 {
+		t.Fatalf("%+v", v)
+	}
+	g.play("b", "Kd")
+	if v := g.view("c"); !v.MustTake {
+		t.Errorf("past tricks are still said to come back: %+v", v)
+	}
+	g.do("c", map[string]any{"type": "draw"})
+	s := g.state()
+	if s.Event.Count != 0 || s.Event.Shuffled || len(s.Discard) != 3 || names(s.Hands["c"]) != names(cardsOf(t, "10h 6c Kd")) {
+		t.Errorf("%+v", s)
+	}
+	g.whole(9)
+}
+
+// That the stock has none of the suit is for whoever draws to find out.
+func TestBurroNobodyIsToldWhatIsNotInTheStock(t *testing.T) {
+	s := burroAt(t, "2d", "4h 9s", "As Kd", "10h 2s")
+	g := s.game(t).play("a", "4h")
+	if v := g.view("b"); !v.CanDraw || v.MustTake {
+		t.Errorf("with a card left in the stock: %+v", v)
+	}
+	s = burroAt(t, "", "4h 9s", "As Kd", "10h 2s")
+	s.Discard = cardsOf(t, "5d")
+	g = s.game(t).play("a", "4h")
+	if v := g.view("b"); !v.CanDraw || v.MustTake {
+		t.Errorf("with a past trick to shuffle: %+v", v)
+	}
+	if v := g.view("a"); v.CanDraw || v.MustTake {
+		t.Errorf("it is not a's turn: %+v", v)
+	}
+}
+
+func TestBurroTheTableIsTakenOnce(t *testing.T) {
+	g := burroAt(t, "", "4h 9s", "As Kd", "10h 2s").game(t).play("a", "4h")
+	draw := map[string]any{"type": "draw", "ply": g.state().Ply}
+	g.do("b", draw)
+	if !(burroRules{}).Repeated(g.raw, "b", mustJSON(t, draw)) {
+		t.Error("sent again, it is taken for another move")
+	}
+	g.refuse(ErrStale, "b", draw)
+}
+
+func TestBurroTheClockTakesTheTable(t *testing.T) {
+	g := burroAt(t, "2d", "4h 9s", "As Kd", "10h 2s").game(t).play("a", "4h").late()
+	s := g.state()
+	if e := s.Event; e.Kind != "take" || e.By != "b" || !e.Auto || e.Count != 1 || e.Card != nil {
+		t.Errorf("%+v", e)
+	}
+	if s.Up != "a" || s.Over || names(s.Hands["b"]) != names(cardsOf(t, "As Kd 2d 4h")) || s.Idle["b"] != 1 {
+		t.Errorf("%+v", s)
+	}
+	g.whole(7)
 }
 
 // ── going out, and dê mão ───────────────────────────────────────────────────
@@ -616,12 +722,6 @@ func TestBurroWhenAGameCounts(t *testing.T) {
 			t.Errorf("%s: %+v %v", name, st, err)
 		}
 	}
-	stuck := burroAt(t, "", "4h 3s", "9c 8c")
-	stuck.Ply = 20
-	g := stuck.game(t).play("a", "4h").do("b", map[string]any{"type": "draw"})
-	if st, _ := (burroRules{}).Status(g.raw); !st.Over || st.Reason != ReasonNoCard || st.Played {
-		t.Errorf("stuck: %+v", st)
-	}
 }
 
 // ── whole games ─────────────────────────────────────────────────────────────
@@ -657,7 +757,7 @@ func (g *burroGame) playOut(pick func(v burroView) map[string]any, limit int) (s
 }
 
 func TestBurroWholeGames(t *testing.T) {
-	ended, stuck, unfinished, longest := 0, 0, 0, 0
+	ended, taken, unfinished, longest := 0, 0, 0, 0
 	for seed := range uint64(60) {
 		n := 2 + int(seed%5)
 		players := strings.Split("abcdef", "")[:n]
@@ -678,15 +778,11 @@ func TestBurroWholeGames(t *testing.T) {
 		}, 4000)
 		longest = max(longest, steps)
 		s := g.state()
-		switch {
-		case !s.Over:
+		if s.Spent {
+			taken++
+		}
+		if !s.Over {
 			unfinished++
-			continue
-		case s.Reason == ReasonNoCard:
-			stuck++
-			if s.Burro != "" {
-				t.Fatalf("game %d: %s is burro of a game with no end", seed, s.Burro)
-			}
 			continue
 		}
 		ended++
@@ -700,8 +796,8 @@ func TestBurroWholeGames(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("%d ended, %d with no card to be found, the longest took %d", ended, stuck, longest)
-	if unfinished > 0 || ended < 15 {
+	t.Logf("%d ended, the table was taken in %d, the longest took %d", ended, taken, longest)
+	if unfinished > 0 || taken < 15 {
 		t.Errorf("%d ended and %d never did", ended, unfinished)
 	}
 }

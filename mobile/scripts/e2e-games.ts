@@ -152,7 +152,7 @@ function checkBurro(people: Person[]) {
   };
   count(views[0].trick.map((t) => t.card));
   views.forEach((v, i) => {
-    assert.deepEqual({ ...v, hand: 0, playable: 0, can_draw: 0, can_give: 0 }, { ...views[0], hand: 0, playable: 0, can_draw: 0, can_give: 0 }, 'two phones see two tables');
+    assert.deepEqual({ ...v, hand: 0, playable: 0, can_draw: 0, must_take: 0, can_give: 0 }, { ...views[0], hand: 0, playable: 0, can_draw: 0, must_take: 0, can_give: 0 }, 'two phones see two tables');
     count(v.hand);
     const seat = v.seats.find((s) => s.user_id === people[i].id)!;
     assert.equal(v.hand.length, seat.cards);
@@ -215,7 +215,7 @@ async function playBurro(people: Person[], id: string, seen: Set<string>) {
       if (v.seats.some((s) => s.place && s.user_id !== who.id)) seen.add('give past someone who is out');
     } else if (v.can_draw) {
       move = { type: 'draw', ply };
-      seen.add('draw');
+      seen.add(v.must_take ? 'nothing left to draw' : 'draw');
     } else move = { type: 'play', card: pick(v.playable), ply };
 
     // The same move twice at the same time counts once.
@@ -225,7 +225,15 @@ async function playBurro(people: Person[], id: string, seen: Set<string>) {
     const now = burroOf(who);
     assert.equal(now.ply, ply + 1, 'a move sent twice was counted twice');
     if (move.type === 'play') assert.equal(now.hand.length, v.hand.length - 1);
-    if (move.type === 'draw') assert.ok(now.hand.length > v.hand.length || now.phase === 'stuck');
+    if (move.type === 'draw') assert.ok(now.hand.length > v.hand.length);
+    if (now.event.kind === 'take') {
+      seen.add('the table taken');
+      const held = now.hand.map((c) => c.id);
+      assert.ok(v.trick.every((p) => held.includes(p.card.id)), 'a card of the table is not in the hand of whoever took it');
+      assert.equal(now.hand.length, v.hand.length + (now.event.count ?? 0) + v.trick.length);
+      assert.equal(now.last_trick!.taker, who.id);
+      assert.ok(!now.trick.length && now.phase !== 'follow');
+    } else if (v.must_take) assert.fail('there was nothing to draw, and yet the table was not taken');
     if (now.event.shuffled) seen.add('stock shuffled again');
     if (next && !who.live!.match!.over) assert.equal(who.live!.match!.turn, next, 'the lead went to someone else');
     // Once more, late: nothing happens. Another card for that same turn is refused.
@@ -246,7 +254,7 @@ async function burro() {
   assert.equal((await people[0].call('PATCH', `/api/play/tables/${id}`, { options: { hand: 40 } })).status, 400);
   await people[0].must('PATCH', `/api/play/tables/${id}`, { options: { hand: 3 } });
 
-  const wanted = ['give left', 'give right', 'give past someone who is out', 'back during a turn', 'back during the give', 'draw', 'stock shuffled again', 'another suit refused', 'finished', 'stopped with no card to draw'];
+  const wanted = ['give left', 'give right', 'give past someone who is out', 'back during a turn', 'back during the give', 'draw', 'stock shuffled again', 'another suit refused', 'finished', 'the table taken', 'nothing left to draw'];
   const seen = new Set<string>();
   let games = 0;
   while (!wanted.every((w) => seen.has(w))) {
@@ -256,17 +264,12 @@ async function burro() {
     const { view, winner, reason } = await playBurro(people, id, seen);
     if (process.env.VERBOSE) console.log(games, reason, [...seen].join(', '));
     const v = view as BurroView;
-    if (reason === 'win') {
-      seen.add('finished');
-      assert.equal(new Set(v.standings).size, people.length);
-      assert.equal(v.standings![0], winner);
-      assert.equal(v.standings!.at(-1), v.burro);
-      assert.ok(v.seats.every((s) => (s.user_id === v.burro) === (s.place === 0)));
-    } else {
-      assert.equal(reason, 'no_card');
-      assert.ok(!winner && !v.burro, 'somebody lost a game that just stopped');
-      seen.add('stopped with no card to draw');
-    }
+    assert.equal(reason, 'win');
+    seen.add('finished');
+    assert.equal(new Set(v.standings).size, people.length);
+    assert.equal(v.standings![0], winner);
+    assert.equal(v.standings!.at(-1), v.burro);
+    assert.ok(v.seats.every((s) => (s.user_id === v.burro) === (s.place === 0)));
   }
 
   // Leaving in the middle: the cards go, the game goes on, and alone there is no Burro.
