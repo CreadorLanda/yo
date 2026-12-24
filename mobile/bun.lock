@@ -12,6 +12,7 @@
         "@expo-google-fonts/jetbrains-mono": "^0.4.1",
         "@expo-google-fonts/lora": "^0.4.2",
         "@expo-google-fonts/nunito": "^0.4.2",
+        "@expo-google-fonts/ojuju": "0.4.1",
         "@expo-google-fonts/space-grotesk": "^0.4.1",
         "@expo/vector-icons": "^15.0.3",
         "@livekit/react-native": "^2.12.0",
@@ -335,6 +336,8 @@
     "@expo-google-fonts/lora": ["@expo-google-fonts/lora@0.4.2", "", {}, "sha512-Bnofh2mIOUKp4KUS48VjaBgug4lQOcw/ftU0NFv5OPtiutL422//G1v63xDZEMUEL6ft4fi5q94/uKcpDjbPag=="],
 
     "@expo-google-fonts/nunito": ["@expo-google-fonts/nunito@0.4.2", "", {}, "sha512-1KCWphw/I2ugqfs9iRHUCkPTnomNgGPtF4AvqVquoEKxr0EL+mcLNLgeixsslbaSFevRR6/KJAE3sc8g0VaY0Q=="],
+
+    "@expo-google-fonts/ojuju": ["@expo-google-fonts/ojuju@0.4.1", "", {}, "sha512-cUkKzeD/oad7wktM3vUoOAIeJp9s/tRkQjgFbpc1GiqLJY6xu1uBcrO8RtLpuxzfaxTAA6ADJ13dBoHkfGFXXg=="],
 
     "@expo-google-fonts/space-grotesk": ["@expo-google-fonts/space-grotesk@0.4.1", "", {}, "sha512-ZVQYw4Ok/pgcSJiufP8oRZE3AVxS9xtmKEUfsurbHkHNdMc/GA1gDXP9G4Cr7KL4KqSc0haexR2TuMigotCn4Q=="],
 

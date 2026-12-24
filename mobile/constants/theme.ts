@@ -177,6 +177,34 @@ export const PlayColors = {
   clothShade: '#0E0A18',
   /** What cards are printed on, and pale letters on cloth. */
   cardPaper: '#FFFCF6',
+  /** The dark that Maka's knot, the black pieces and the outlines share. */
+  violetInk: '#1B1026',
+  // Maka's four forces: the face of the card, the shape large on it, and the
+  // ink. Each has a shape of its own, so none is told by colour alone.
+  force: {
+    r: { face: '#FF3D73', shape: '#E8285F', ink: '#FFFCF6' },
+    y: { face: '#FFBE1A', shape: '#F7A800', ink: '#1B1026' },
+    g: { face: '#0FAE62', shape: '#089653', ink: '#FFFCF6' },
+    b: { face: '#5B3DF5', shape: '#4A2FD1', ink: '#FFFCF6' },
+  },
+  // The chess pieces, by side: body, its shaded half, outline, trim, thread,
+  // eye, the notch of a bishop, and the skin of the king and the queen.
+  chessmen: {
+    white: { body: '#FFFCF6', shade: '#E8D9CC', line: '#1B1026', trim: '#FFB90F', thread: '#D8291C', eye: '#1B1026', notch: '#1B1026', skin: '#94562F', blaze: '#E8D9CC' },
+    black: { body: '#24143A', shade: '#160B26', line: '#160B26', trim: '#FFB90F', thread: '#FF3D73', eye: '#FFFCF6', notch: '#FFB90F', skin: '#5C2F1A', blaze: '#FFFCF6' },
+  },
+  // Bottle caps: metal side up for one player, cork side up for the other.
+  cap: {
+    metal: { lit: '#FFFFFF', dim: '#7C7F92', rim: '#5E6072', face: '#F7F8FC', steel: '#A9ACBC', glint: '#D3D6E1', glint2: '#C2C5D3', shade: '#8F92A5' },
+    cork: { lit: '#A9A6BA', dim: '#3E3850', rim: '#241A33', face: '#E9A24B', shade: '#B96F22', pit: '#A85F1B' },
+  },
+  // The buttons of 4 in a row: pink with four holes, mother-of-pearl with two.
+  sewn: {
+    pink: { body: '#FF6FA5', edge: '#B92563', ring: '#D93F80', light: '#FFC1D8', hole: '#7A1040' },
+    pearl: { body: '#FBF4EC', edge: '#A99BB5', ring: '#DCCFE0', light: '#FFFFFF', hole: '#5B4A6B', mint: '#CFEBDF', blush: '#FFD3E2' },
+  },
+  /** Two squares of the chess board, behind the pieces on its cloth. */
+  boardPatch: ['#DB6440', '#FBCFA9'],
   /** A sheet at a table under Liquid, where the theme's own is glass. */
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
   // Each game is a cloth: its ground, a tone of it for pattern, its dark, the
