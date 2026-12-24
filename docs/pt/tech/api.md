@@ -36,7 +36,7 @@ Posts permanentes no perfil. Um `post` é um carrossel de 1 a 10 fotos ou vídeo
 
 #### Preparar vídeos (#535)
 
-Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano e um vídeo de cada vez, reescreve um MP4 ou QuickTime enviado com o índice à frente (`-c copy -movflags +faststart`: nada é recodificado, só muda a disposição, e o `size_bytes` é atualizado) e escreve uma capa, servida por `GET /media/:id/poster` a quem pode ler o vídeo (`404` até existir, ou para qualquer outra pessoa). Sem ffmpeg nada muda. Só se processa MP4/QuickTime, nunca os bytes opacos dos anexos cifrados dos chats. A entrada fica presa a um só demuxer MP4 local, com todos os protocolos de rede desligados e um limite de tempo, porque é um ficheiro enviado por um desconhecido. A capa e o ficheiro reescrito saem com o vídeo.
+Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano e um vídeo de cada vez, reescreve um MP4 ou QuickTime enviado com o índice à frente (`-c copy -movflags +faststart`: nada é recodificado, ficam só a imagem e o som, sem etiquetas como o sítio onde foi filmado, e o `size_bytes` é atualizado) e escreve uma capa, servida por `GET /media/:id/poster` a quem pode ler o vídeo (`404` até existir, ou para qualquer outra pessoa). Sem ffmpeg nada muda. Só se processa MP4/QuickTime, nunca os bytes opacos dos anexos cifrados dos chats. A entrada fica presa a um só demuxer MP4 local, com todos os protocolos de rede desligados e um limite de tempo, porque é um ficheiro enviado por um desconhecido. A capa e o ficheiro reescrito saem com o vídeo.
 
 ### Stories feitos de vários ficheiros
 
