@@ -5,7 +5,6 @@ import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-nat
 
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
-import { TabScene } from '@/components/ui/tab-scene';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { ActivityEntry } from '@/data/activity-entries';
@@ -54,7 +53,7 @@ export default function ActivityScreen() {
   };
 
   return (
-    <TabScene>
+    <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
         <FlatList
           data={entries}
@@ -89,7 +88,7 @@ export default function ActivityScreen() {
           renderItem={({ item }) => <Row entry={item} onPress={() => open(item)} />}
         />
       </View>
-    </TabScene>
+    </View>
   );
 }
 
@@ -144,6 +143,7 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
 }
 
 const styles = StyleSheet.create({
+  scene: { flex: 1 },
   container: { flex: 1 },
   emptyContent: { flexGrow: 1, justifyContent: 'center' },
   header: {

@@ -10,14 +10,12 @@ import { PollCard } from '@/components/story/poll-card';
 import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
-import { StoryVideo } from '@/components/story/story-video';
 import {
   setStoryMusicMuted,
   StoryMusicPlayer,
   toggleStoryMusicMuted,
   useStoryMusicMuted,
 } from '@/components/story/story-music';
-import { StoryVignette } from '@/components/story/story-vignette';
 import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
@@ -31,15 +29,15 @@ import { reshareMediaId, reshareRoute } from '@/data/story-reshare-policy';
 import { CollabStrip } from '@/components/story/collab-strip';
 import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
 import { ViewersSheet } from '@/components/story/viewers-sheet';
-import { CachedImage } from '@/components/ui/cached-image';
 import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
 import { encodeTextBody } from '@/data/link-preview';
 import * as Haptics from 'expo-haptics';
-import { type Href, router, useLocalSearchParams } from 'expo-router';
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
   Dimensions,
   Keyboard,
   KeyboardAvoidingView,
@@ -64,7 +62,11 @@ import Animated, {
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SLIDE_FADE_MS, SLIDE_SWAP_MS as STORY_TURN_MS, SlideSwap } from '@/components/ui/slide-swap';
+import { useZoomStage, ZoomStage } from '@/components/motion/zoom-stage';
+import { axisOf } from '@/components/motion/zoom';
+import { StoryFace } from '@/components/story/story-face';
+import { STORY_TURN_MS, StoryCube, useStoryCube } from '@/components/story/story-cube';
+import { CROSS_FADE_MS, CrossFade } from '@/components/ui/cross-fade';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useVolumeUp } from '@/hooks/use-volume-up';
 import {
@@ -101,6 +103,7 @@ import {
   voteStoryPollLocal,
 } from '@/data/story-store';
 import { getMomentsLoaded, refreshMoments, removeMyMoment, useMoments } from '@/data/moment-store';
+import { landing, runsOf, type StoryRun } from '@/data/story-pages';
 import { useMiniChatOpen } from '@/data/in-app-banner';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -109,15 +112,19 @@ type ReplyMode = 'comment' | 'private';
 
 const { width: STORY_WIDTH, height: STORY_HEIGHT } = Dimensions.get('window');
 
+const sameAuthor = (a: Story, b: Story) => (a.authorId ?? a.user) === (b.authorId ?? b.user);
+
 export default function StoryViewerScreen() {
   // `moments` is set when opened from a profile's moments: the viewer then
   // plays that author's moments, of any age, instead of the stories feed.
   // `comments` opens the comments straight away: a reply or a mention in
   // them, opened from the activity tab or its push (#547).
-  const { id, moments: momentsOf, comments: openComments } = useLocalSearchParams<{
+  // `zoom` names what it was opened from, to grow out of it and go back.
+  const { id, moments: momentsOf, comments: openComments, zoom } = useLocalSearchParams<{
     id: string;
     moments?: string;
     comments?: string;
+    zoom?: string;
   }>();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -127,7 +134,7 @@ export default function StoryViewerScreen() {
   const visibleStories = momentsOf ? momentState.moments : allStories;
 
   /**
-   * The story on screen, by id, and how many steps the viewer has taken.
+   * The story on screen, by id.
    *
    * This was a bare index into the feed. The feed is a list that gets
    * replaced — a refresh, a story fetched for a deep link put in front, one
@@ -136,12 +143,18 @@ export default function StoryViewerScreen() {
    * empty "add a story" screen. Following the id keeps it on the story the
    * person is watching whatever happens to the list around it.
    *
-   * `step` only moves when the viewer moves, so the turn between stories
-   * does not play because the list shifted under one that stayed.
+   * It starts on the one the route asked for, and only the viewer moves it
+   * after that: following the route again put the person back on the first
+   * story every time one was marked as seen.
    */
-  const [at, setAt] = useState<{ id: string | null; step: number }>({ id: null, step: 0 });
+  const [atId, setAtId] = useState<string | null>(id ?? null);
+  const [askedFor, setAskedFor] = useState(id);
+  if (askedFor !== id) {
+    setAskedFor(id);
+    setAtId(id);
+  }
   const lastIndex = useRef(0);
-  const found = at.id ? visibleStories.findIndex((item) => item.id === at.id) : -1;
+  const found = atId ? visibleStories.findIndex((item) => item.id === atId) : -1;
   // A story that has left the list (deleted, expired) hands over to the one
   // now in its place.
   const index =
@@ -197,26 +210,9 @@ export default function StoryViewerScreen() {
     };
   }, [id, momentsOf]);
 
-  /**
-   * Position on the story the route asked for — once.
-   *
-   * `id` is fixed for the life of this screen, but `visibleStories` gets a
-   * new identity on every store emit, and marking a story viewed is itself
-   * an emit. Re-running meant advancing to the second story marked it seen,
-   * which fired this, which found the original id back at index 0 and threw
-   * the viewer there — so it was impossible to move past the first one.
-   */
-  const positionedFor = useRef<string | null>(null);
-  useEffect(() => {
-    if (!id || visibleStories.length === 0) return;
-    if (positionedFor.current === id) return;
-    if (visibleStories.some((item) => item.id === id)) {
-      positionedFor.current = id;
-      setAt((prev) => ({ id, step: prev.step }));
-    }
-  }, [id, visibleStories]);
-
-  const story = visibleStories[index];
+  // Until the list has come, the one asked for may be missing from it: wait
+  // rather than show somebody else's.
+  const story = found < 0 && hydrating ? undefined : visibleStories[index];
   // Volume up turns the sound on, as on other apps (#535). Only on a story that
   // has a sound to turn on.
   const unmute = useCallback(() => setStoryMusicMuted(false), []);
@@ -232,20 +228,34 @@ export default function StoryViewerScreen() {
   // next change to the list is followed from here.
   const storyIdNow = story?.id;
   useEffect(() => {
-    if (at.id && storyIdNow && storyIdNow !== at.id && found < 0) {
-      setAt((prev) => ({ id: storyIdNow, step: prev.step }));
-    }
-  }, [at.id, storyIdNow, found]);
+    if (atId && storyIdNow && storyIdNow !== atId && found < 0) setAtId(storyIdNow);
+  }, [atId, storyIdNow, found]);
+  const stage = useZoomStage({
+    door: zoom,
+    // Its own card, or another of the same person's.
+    at: story ? [story.id, ...visibleStories.filter((s) => s.id !== story.id && sameAuthor(s, story)).map((s) => s.id)] : [id],
+    onClosed: () => {
+      // Opened from outside the app, there may be nothing under it.
+      if (router.canGoBack()) router.back();
+      else router.replace('/');
+    },
+  });
+  const close = stage.close;
   // Nothing left to watch: close instead of showing an empty screen.
+  const closeRef = useRef(close);
+  closeRef.current = close;
   useEffect(() => {
-    if (!hydrating && visibleStories.length === 0) router.back();
+    if (!hydrating && visibleStories.length === 0) closeRef.current();
   }, [hydrating, visibleStories.length]);
-  // Whether this story belongs to someone else than the last one shown: then
-  // the picture turns like a cube and its words wait for the turn.
-  const authorKey = story ? (story.authorId ?? story.user) : undefined;
-  const [shown, setShown] = useState({ step: at.step, author: authorKey, turned: false });
-  if (shown.step !== at.step) setShown({ step: at.step, author: authorKey, turned: shown.author !== authorKey });
-  const turnedAuthor = shown.turned;
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        closeRef.current();
+        return true;
+      });
+      return () => sub.remove();
+    }, []),
+  );
   const isOwnStory = !!story?.isOwn;
   const [replyTo, setReplyTo] = useState<{ id: number; author: string } | null>(null);
   const [viewersOpen, setViewersOpen] = useState(false);
@@ -270,7 +280,7 @@ export default function StoryViewerScreen() {
         removeStoryLocal(doomed);
         if (momentsOf) void refreshMoments(momentsOf);
         if (hasNext) setPaused(false);
-        else router.back();
+        else close();
       })
       .catch(() => {
         setToast(t('stories.delete_failed'));
@@ -291,7 +301,7 @@ export default function StoryViewerScreen() {
           setToast(t('moments.removed'));
           setPaused(false);
         } else if (hasNext) setPaused(false);
-        else router.back();
+        else close();
       })
       .catch(() => {
         setToast(t('moments.remove_failed'));
@@ -524,30 +534,42 @@ export default function StoryViewerScreen() {
     appAlert(story.isAnonymous ? t('stories.anonymous_author') : story.user, about, actions);
   };
 
+  // One face of the cube for each person. A swipe goes from one to another,
+  // a tap from story to story. The moments of a profile are all of one person:
+  // there each has a face, so that a swipe still goes through them.
+  const runs = useMemo(() => runsOf(visibleStories, !!momentsOf), [visibleStories, momentsOf]);
+  const runAt = runs.findIndex((r) => index >= r.first && index <= r.last);
+  const run: StoryRun | undefined = runs[runAt];
+  /** The story each person was left on, to come back to it. */
+  const [leftAt, setLeftAt] = useState<Record<string, string>>({});
   // Moving names the story to go to, not "one more than now": the end of a
   // story could fire twice before the screen caught up, and each "+1" took
   // the viewer one further, past the end of the list.
-  const closing = useRef(false);
-  const close = useCallback(() => {
-    if (closing.current) return;
-    closing.current = true;
-    router.back();
-  }, []);
-  const goPrev = useCallback(() => {
+  const turn = (way: 1 | -1) => {
     setReply('');
     setCommentsOpen(false);
-    const prev = visibleStories[index - 1];
-    if (prev) setAt((cur) => (cur.id === prev.id ? cur : { id: prev.id, step: cur.step - 1 }));
-    else close();
-  }, [index, visibleStories, close]);
-
-  const goNext = useCallback(() => {
-    setReply('');
-    setCommentsOpen(false);
-    const next = visibleStories[index + 1];
-    if (next) setAt((cur) => (cur.id === next.id ? cur : { id: next.id, step: cur.step + 1 }));
-    else close();
-  }, [index, visibleStories, close]);
+    const next = runs[runAt + way];
+    if (!next) {
+      close();
+      return;
+    }
+    if (run && story) setLeftAt((prev) => ({ ...prev, [run.key]: story.id }));
+    setAtId(landing(visibleStories, next, leftAt));
+  };
+  const cube = useStoryCube({ runs, on: run?.key ?? '', cut: !!momentsOf, onTurn: turn });
+  const step = (way: 1 | -1) => {
+    const next = visibleStories[index + way];
+    if (next && run && index + way >= run.first && index + way <= run.last) {
+      setReply('');
+      setCommentsOpen(false);
+      setAtId(next.id);
+      return;
+    }
+    cube.go(way);
+    turn(way);
+  };
+  const goPrev = () => step(-1);
+  const goNext = () => step(1);
 
   // Read out the three fields the countdown depends on.
   //
@@ -557,6 +579,10 @@ export default function StoryViewerScreen() {
   // dependency list both honest and stable.
   const storyId = story?.id;
   const storyDuration = story?.durationSec;
+  // It waits while the finger has it, and says nothing about it: that notice is
+  // for a hold.
+  const [dragging, setDragging] = useState(false);
+  const held = paused || dragging;
 
   // The story the bar was last started for. A new story starts from zero; the
   // same story coming back from a pause carries on from where it stopped,
@@ -572,7 +598,7 @@ export default function StoryViewerScreen() {
     if (finishedId === storyIdRef.current) goNextRef.current();
   }, []);
   useEffect(() => {
-    if (!storyId || paused) {
+    if (!storyId || held) {
       cancelAnimation(progress);
       return;
     }
@@ -594,7 +620,7 @@ export default function StoryViewerScreen() {
       },
     );
     return () => cancelAnimation(progress);
-  }, [storyId, storyDuration, paused, progress, finishStory]);
+  }, [storyId, storyDuration, held, progress, finishStory]);
 
   const longPress = Gesture.LongPress()
     .minDuration(160)
@@ -609,28 +635,71 @@ export default function StoryViewerScreen() {
     });
 
   /**
-   * Swipe sideways to move between stories.
+   * Swipe sideways to turn to the next person, down to close.
    *
    * The only way through a set was tapping the left or right half, which is
    * discoverable but blunt: every move is the same canned turn regardless of
-   * intent. A drag says which way and how much you meant it.
+   * intent. A drag says which way and how much you meant it, and the story is
+   * under the finger all along: it can be half turned and let back.
    *
-   * Composed with the long press rather than replacing it — holding still
-   * pauses, and a hold that turns into a drag becomes a swipe.
+   * It works together with the long press: holding still pauses, and a hold
+   * that turns into a drag takes the story with it.
    */
+  const axis = useSharedValue<'x' | 'y'>('x');
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
+  const downX = useSharedValue(0);
+  const downY = useSharedValue(0);
   const swipe = Gesture.Pan()
-    .activeOffsetX([-18, 18])
-    // Vertical slack, or a thumb dragging down the reply sheet takes a story
-    // with it. The comment sheet and the reply box both live below.
-    .failOffsetY([-24, 24])
-    .onEnd((e) => {
-      const far = Math.abs(e.translationX) > 60;
-      const fast = Math.abs(e.velocityX) > 500;
-      if (!far && !fast) return;
-      runOnJS(e.translationX < 0 ? goNext : goPrev)();
+    // The reply options scroll sideways while writing.
+    .enabled(!composing)
+    .activeOffsetX([-12, 12])
+    .activeOffsetY(12)
+    // Up is for the reply field below.
+    .failOffsetY(-24)
+    .onBegin((e) => {
+      downX.value = e.absoluteX;
+      downY.value = e.absoluteY;
+    })
+    .onStart((e) => {
+      // Where the finger is, not how far it has gone: Android counts that from
+      // here and an iPhone from where it came down.
+      axis.value = axisOf(e.absoluteX - downX.value, e.absoluteY - downY.value) ?? 'x';
+      startX.value = e.translationX;
+      startY.value = e.translationY;
+      runOnJS(setDragging)(true);
+      if (axis.value === 'x') {
+        cube.grab();
+        runOnJS(cube.ready)();
+      } else runOnJS(stage.aim)();
+    })
+    .onUpdate((e) => {
+      const dx = e.translationX - startX.value;
+      if (axis.value === 'x') cube.drag(dx);
+      else stage.drag(dx, e.translationY - startY.value);
+    })
+    .onEnd((e, whole) => {
+      // Cut short by a call or a dialog, it goes back to its place.
+      if (axis.value === 'x') cube.release(whole ? e.translationX - startX.value : 0, whole ? e.velocityX : 0);
+      else stage.release(whole ? e.velocityY : -Infinity);
+    })
+    .onFinalize(() => {
+      runOnJS(setDragging)(false);
     });
+  longPress.simultaneousWithExternalGesture(swipe);
 
-  const storyGestures = Gesture.Race(swipe, longPress);
+  // Whose story it is and its words belong to one face: they go as it turns,
+  // and the next one's come in as it arrives.
+  const { pos: turnPos, place: turnPlace, turning } = cube;
+  const around = useAnimatedStyle(() => ({
+    opacity: turning.value ? Math.max(0, 1 - 2.5 * Math.abs(turnPos.value - turnPlace)) : 1,
+  }));
+  const { dy: pulledDown } = stage;
+  const foot = useAnimatedStyle(() => ({
+    opacity:
+      Math.max(0, 1 - Math.max(0, pulledDown.value) / 80) *
+      (turning.value ? Math.max(0, 1 - 2.5 * Math.abs(turnPos.value - turnPlace)) : 1),
+  }));
 
   /**
    * A chip is a toggle, not a send button: with several reactions allowed,
@@ -855,23 +924,20 @@ export default function StoryViewerScreen() {
 
   if (!story) {
     return (
-      <ScreenSafeArea style={styles.fallback}>
-        <StatusBar style="light" />
-        <Pressable onPress={() => router.back()} style={styles.closeFallback}>
-          <Ionicons name="close" size={26} color="#FFFFFF" />
-        </Pressable>
-        <Text style={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center', marginTop: 24 }}>
-          {hydrating ? '…' : t('stories.add_title')}
-        </Text>
-      </ScreenSafeArea>
+      <ZoomStage stage={stage}>
+        <ScreenSafeArea style={styles.fallback}>
+          <StatusBar style="light" />
+          <Pressable onPress={close} style={styles.closeFallback}>
+            <Ionicons name="close" size={26} color="#FFFFFF" />
+          </Pressable>
+          <Text style={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center', marginTop: 24 }}>
+            {hydrating ? '…' : t('stories.add_title')}
+          </Text>
+        </ScreenSafeArea>
+      </ZoomStage>
     );
   }
 
-  const isTextStory =
-    (story.kind === 'text' && !story.coverUri) ||
-    story.kind === 'poll' ||
-    story.kind === 'question' ||
-    !story.coverUri;
   const isAudio = story.kind === 'audio';
   const interactive = story.composition ?? parseStoryCaption(story.kind, story.caption);
   const safeAreaCanvasOffset = insets.top + Spacing.sm;
@@ -891,52 +957,29 @@ export default function StoryViewerScreen() {
   const totalComments = comments.length + comments.reduce((n, c) => n + (c.replies?.length ?? 0), 0);
 
   return (
-    <View style={styles.screen}>
+    <ZoomStage stage={stage} gesture={swipe}>
       <StatusBar style="light" />
 
-      <SlideSwap index={at.step} group={story.authorId ?? story.user}>
-        {isTextStory || isAudio ? (
-          <View style={[styles.textBackdrop, { backgroundColor: isAudio ? '#12141A' : story.accent }]}>
-            <View style={styles.textOrbA} />
-            <View style={styles.textOrbB} />
-            <View style={styles.textGrain} />
-          </View>
-        ) : (
-          <>
-            {/* A video brings its own still and its own failures. Drawing its file
-                as a picture fetched all of it a second time, and no iPhone can
-                draw a video that way. */}
-            {story.kind === 'video' ? (
-              // A song on the story is its sound, as the author heard it in the editor.
-              <StoryVideo
-                url={story.coverUri}
-                active
-                paused={paused}
-                muted={soundMuted || !!story.music}
-                onExpired={momentsOf ? undefined : () => removeStoryLocal(story.id)}
-              />
-            ) : (
-              // Through the cache, not straight to <Image>. The media endpoint
-              // is authenticated and expo-image cannot attach the header, so
-              // every story cover came back 401 and rendered as nothing.
-              <CachedImage
-                url={story.coverUri}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                // No fade: the cube turn is the transition. A fade on top of
-                // it made a preloaded picture look like it arrived late.
-                transition={0}
-                // Gone from the server: drop it and move on to the next one
-                // rather than play a "No longer available" card for its length.
-                onExpired={momentsOf ? undefined : () => removeStoryLocal(story.id)}
-              />
-            )}
-            <StoryVignette />
-            {story.kind === 'text' ? <View style={styles.textStoryImageContrast} /> : null}
-          </>
+      <StoryCube
+        cube={cube}
+        face={(face, on) => (
+          <CrossFade
+            id={on ? story.id : landing(visibleStories, face, leftAt)}
+            draw={(one) => {
+              const shown = visibleStories.find((item) => item.id === one);
+              return shown ? (
+                <StoryFace
+                  story={shown}
+                  active={shown.id === story.id}
+                  paused={held}
+                  muted={soundMuted}
+                  onExpired={momentsOf ? undefined : () => removeStoryLocal(shown.id)}
+                />
+              ) : null;
+            }}
+          />
         )}
-
-      </SlideSwap>
+      />
 
       {/*
         The chrome stays put.
@@ -945,9 +988,10 @@ export default function StoryViewerScreen() {
         avatar and the reply row turned away with the photo. Only the picture
         is changing; the frame around it is not.
       */}
-      <ScreenSafeArea style={[styles.safe, StyleSheet.absoluteFill]} edges={['top']} extraTop={Spacing.sm}>
+      <Animated.View style={[styles.safe, StyleSheet.absoluteFill, { paddingTop: safeAreaCanvasOffset }, around]}>
           <View style={styles.progressRow}>
-            {visibleStories.map((item, i) => (
+            {/* The stories of the person on screen, or every moment of a profile. */}
+            {visibleStories.map((item, i) => (run && !momentsOf && (i < run.first || i > run.last) ? null : (
               <View key={item.id} style={styles.progressTrack}>
                 {i < index ? (
                   <View style={[styles.progressFill, { width: '100%' }]} />
@@ -957,7 +1001,7 @@ export default function StoryViewerScreen() {
                   <View style={[styles.progressFill, { width: 0 }]} />
                 )}
               </View>
-            ))}
+            )))}
           </View>
 
           <View style={styles.header}>
@@ -1067,7 +1111,7 @@ export default function StoryViewerScreen() {
                   music={story.music}
                   durationSec={story.durationSec}
                   active
-                  paused={paused}
+                  paused={held}
                 />
               ) : null}
             </View>
@@ -1102,7 +1146,7 @@ export default function StoryViewerScreen() {
             </Pressable>
 
             <Pressable
-              onPress={() => router.back()}
+              onPress={close}
               hitSlop={12}
               style={styles.iconButton}
               accessibilityLabel={t('stories.close')}
@@ -1113,7 +1157,7 @@ export default function StoryViewerScreen() {
 
           {story.collab ? <CollabStrip story={story} /> : null}
 
-          <GestureDetector gesture={storyGestures}>
+          <GestureDetector gesture={longPress}>
             <View style={styles.tapLayer}>
               <Pressable onPress={goPrev} style={styles.tapZone} accessibilityLabel={t('stories.previous')} />
               <Pressable onPress={goNext} style={styles.tapZone} accessibilityLabel={t('stories.next')} />
@@ -1126,9 +1170,9 @@ export default function StoryViewerScreen() {
               picture instead of landing on the last one while it turns away. */}
           <Animated.View
             key={story.id}
-            entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
+            entering={FadeIn.duration(CROSS_FADE_MS)}
             // Text positions are normalized against the full window, like in
-            // the composer. Counter ScreenSafeArea's top padding so both
+            // the composer. Counter the top padding above so both
             // screens share the same origin.
             style={[styles.storyBody, { top: -safeAreaCanvasOffset }]}
             pointerEvents="box-none"
@@ -1188,7 +1232,7 @@ export default function StoryViewerScreen() {
               touches; the rest let taps through to the tap zones. */}
           <Animated.View
             key={`stickers-${story.id}`}
-            entering={FadeIn.duration(SLIDE_FADE_MS).delay(turnedAuthor ? STORY_TURN_MS / 2 : 0)}
+            entering={FadeIn.duration(CROSS_FADE_MS)}
             style={[StyleSheet.absoluteFill, { top: -safeAreaCanvasOffset }]}
             pointerEvents="box-none"
           >
@@ -1295,8 +1339,7 @@ export default function StoryViewerScreen() {
               <Text style={styles.toastText}>{toast}</Text>
             </Animated.View>
           ) : null}
-      </ScreenSafeArea>
-
+      </Animated.View>
 
       <AnonInbox
         visible={anonOpen}
@@ -1382,171 +1425,173 @@ export default function StoryViewerScreen() {
         style={[styles.footer, { paddingBottom: Math.max(insets.bottom, Spacing.md) }]}
         offset={{ closed: 0, opened: Math.max(insets.bottom, Spacing.md) - Spacing.sm }}
       >
-        {isOwnStory ? (
-          // Your own story: what it is doing, in one row. Viewers opens the
-          // list of who saw it (and what they voted, on a poll).
-          <View style={styles.ownRow}>
-            <Pressable onPress={() => setViewersOpen(true)} hitSlop={8} style={styles.ownStat}>
-              <Ionicons name="eye-outline" size={18} color="#FFF" />
-              <Text style={styles.ownStatText}>{t('stories.views', { count: story.viewers })}</Text>
-            </Pressable>
-            {commentsEnabled ? (
-              <Pressable onPress={() => setCommentsOpen(true)} hitSlop={8} style={styles.ownStat}>
-                <Ionicons name="chatbubble-outline" size={18} color="#FFF" />
-                <Text style={styles.ownStatText}>
-                  {t('stories.comments_count', { count: totalComments || story.replies })}
-                </Text>
+        <Animated.View style={[styles.footRow, foot]}>
+          {isOwnStory ? (
+            // Your own story: what it is doing, in one row. Viewers opens the
+            // list of who saw it (and what they voted, on a poll).
+            <View style={styles.ownRow}>
+              <Pressable onPress={() => setViewersOpen(true)} hitSlop={8} style={styles.ownStat}>
+                <Ionicons name="eye-outline" size={18} color="#FFF" />
+                <Text style={styles.ownStatText}>{t('stories.views', { count: story.viewers })}</Text>
               </Pressable>
-            ) : null}
-          </View>
-        ) : (
-          <>
-            {/* The extras only while you are writing: how the reply goes,
-                whether it is anonymous, and the full set of reactions. At
-                rest the bottom of the story is one row, like the reference. */}
-            {composing ? (
-              <Animated.View entering={FadeIn.duration(140)} style={styles.composeExtras}>
-                <ReactionBar
-                  counts={story.reactions ?? []}
-                  mine={story.myReactions ?? []}
-                  onToggle={onToggleReaction}
-                  onSheetOpenChange={(open) => {
-                    reactionsOpen.current = open;
-                    setPaused(open);
-                    if (!open && !reply.trim()) setComposing(false);
-                  }}
-                />
-                <View style={styles.composeOptions}>
-                  <ModeChip
-                    active={replyMode === 'comment'}
-                    label={t('stories.comment_public')}
-                    disabled={!commentsEnabled}
-                    onPress={() => setReplyMode('comment')}
-                  />
-                  <ModeChip
-                    active={replyMode === 'private'}
-                    label={t('stories.reply_private')}
-                    onPress={() => setReplyMode('private')}
-                  />
-                  {replyMode === 'comment' && commentsEnabled && story.allowAnonymousReplies !== false ? (
-                    <Pressable
-                      onPress={() => setReplyAnonymous((v) => !v)}
-                      style={styles.anonToggle}
-                      hitSlop={6}
-                    >
-                      <Ionicons
-                        name={replyAnonymous ? 'checkbox' : 'square-outline'}
-                        size={16}
-                        color="rgba(255,255,255,0.85)"
-                      />
-                      <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              </Animated.View>
-            ) : null}
-
-            {/* Only to someone the story names, while its author allows it (#655). */}
-            {story.canReshare && !composing ? (
-              <Pressable
-                onPress={() => void startReshare()}
-                disabled={reshareBusy}
-                style={({ pressed }) => [styles.resharePill, pressed && { opacity: 0.85 }]}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: reshareBusy }}
-              >
-                {reshareBusy ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                ) : (
-                  <View style={styles.resharePillIcon}>
-                    <Ionicons name="ellipse-outline" size={18} color="#FFFFFF" />
-                    <Ionicons name="add" size={11} color="#FFFFFF" style={styles.resharePillPlus} />
-                  </View>
-                )}
-                <Text style={styles.resharePillText}>
-                  {reshareBusy ? t('stories.reshare_opening') : t('stories.reshare_add')}
-                </Text>
-              </Pressable>
-            ) : null}
-
-            <View style={styles.replyRow} {...KEEP_KEYBOARD}>
-              <View style={styles.replyPill}>
-                <TextInput
-                  value={reply}
-                  onChangeText={setReply}
-                  onFocus={() => {
-                    setComposing(true);
-                    setPaused(true);
-                    // Comments off leaves only the private reply.
-                    if (!commentsEnabled) setReplyMode('private');
-                  }}
-                  onBlur={() => {
-                    if (reactionsOpen.current) return;
-                    if (!reply.trim()) setComposing(false);
-                    if (!commentsOpen) setPaused(false);
-                  }}
-                  placeholder={
-                    replyMode === 'private' || !commentsEnabled
-                      ? t('stories.reply_placeholder')
-                      : t('stories.comment_placeholder')
-                  }
-                  placeholderTextColor="rgba(255,255,255,0.7)"
-                  style={styles.input}
-                  returnKeyType="send"
-                  onSubmitEditing={sendReply}
-                />
-              </View>
-              {reply.trim() ? (
-                <Pressable
-                  onPress={sendReply}
-                  hitSlop={8}
-                  style={styles.rowIcon}
-                  accessibilityLabel={t('stories.send_comment')}
-                >
-                  <Ionicons name="send" size={24} color="#FFFFFF" />
+              {commentsEnabled ? (
+                <Pressable onPress={() => setCommentsOpen(true)} hitSlop={8} style={styles.ownStat}>
+                  <Ionicons name="chatbubble-outline" size={18} color="#FFF" />
+                  <Text style={styles.ownStatText}>
+                    {t('stories.comments_count', { count: totalComments || story.replies })}
+                  </Text>
                 </Pressable>
-              ) : (
-                <>
-                  {/* Tap likes; hold for any other emoji. */}
-                  <Pressable
-                    onPress={() => onToggleReaction('❤️')}
-                    onLongPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-                      setPaused(true);
-                      setHeartTrayOpen(true);
+              ) : null}
+            </View>
+          ) : (
+            <>
+              {/* The extras only while you are writing: how the reply goes,
+                  whether it is anonymous, and the full set of reactions. At
+                  rest the bottom of the story is one row, like the reference. */}
+              {composing ? (
+                <Animated.View entering={FadeIn.duration(140)} style={styles.composeExtras}>
+                  <ReactionBar
+                    counts={story.reactions ?? []}
+                    mine={story.myReactions ?? []}
+                    onToggle={onToggleReaction}
+                    onSheetOpenChange={(open) => {
+                      reactionsOpen.current = open;
+                      setPaused(open);
+                      if (!open && !reply.trim()) setComposing(false);
                     }}
-                    delayLongPress={280}
+                  />
+                  <View style={styles.composeOptions}>
+                    <ModeChip
+                      active={replyMode === 'comment'}
+                      label={t('stories.comment_public')}
+                      disabled={!commentsEnabled}
+                      onPress={() => setReplyMode('comment')}
+                    />
+                    <ModeChip
+                      active={replyMode === 'private'}
+                      label={t('stories.reply_private')}
+                      onPress={() => setReplyMode('private')}
+                    />
+                    {replyMode === 'comment' && commentsEnabled && story.allowAnonymousReplies !== false ? (
+                      <Pressable
+                        onPress={() => setReplyAnonymous((v) => !v)}
+                        style={styles.anonToggle}
+                        hitSlop={6}
+                      >
+                        <Ionicons
+                          name={replyAnonymous ? 'checkbox' : 'square-outline'}
+                          size={16}
+                          color="rgba(255,255,255,0.85)"
+                        />
+                        <Text style={styles.anonToggleText}>{t('stories.reply_as_anonymous')}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                </Animated.View>
+              ) : null}
+
+              {/* Only to someone the story names, while its author allows it (#655). */}
+              {story.canReshare && !composing ? (
+                <Pressable
+                  onPress={() => void startReshare()}
+                  disabled={reshareBusy}
+                  style={({ pressed }) => [styles.resharePill, pressed && { opacity: 0.85 }]}
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: reshareBusy }}
+                >
+                  {reshareBusy ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <View style={styles.resharePillIcon}>
+                      <Ionicons name="ellipse-outline" size={18} color="#FFFFFF" />
+                      <Ionicons name="add" size={11} color="#FFFFFF" style={styles.resharePillPlus} />
+                    </View>
+                  )}
+                  <Text style={styles.resharePillText}>
+                    {reshareBusy ? t('stories.reshare_opening') : t('stories.reshare_add')}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <View style={styles.replyRow} {...KEEP_KEYBOARD}>
+                <View style={styles.replyPill}>
+                  <TextInput
+                    value={reply}
+                    onChangeText={setReply}
+                    onFocus={() => {
+                      setComposing(true);
+                      setPaused(true);
+                      // Comments off leaves only the private reply.
+                      if (!commentsEnabled) setReplyMode('private');
+                    }}
+                    onBlur={() => {
+                      if (reactionsOpen.current) return;
+                      if (!reply.trim()) setComposing(false);
+                      if (!commentsOpen) setPaused(false);
+                    }}
+                    placeholder={
+                      replyMode === 'private' || !commentsEnabled
+                        ? t('stories.reply_placeholder')
+                        : t('stories.comment_placeholder')
+                    }
+                    placeholderTextColor="rgba(255,255,255,0.7)"
+                    style={styles.input}
+                    returnKeyType="send"
+                    onSubmitEditing={sendReply}
+                  />
+                </View>
+                {reply.trim() ? (
+                  <Pressable
+                    onPress={sendReply}
                     hitSlop={8}
                     style={styles.rowIcon}
-                    accessibilityLabel={t('stories.like')}
-                    accessibilityHint={t('stories.like_hold_hint')}
+                    accessibilityLabel={t('stories.send_comment')}
                   >
-                    <Ionicons
-                      name={(story.myReactions ?? []).includes('❤️') ? 'heart' : 'heart-outline'}
-                      size={27}
-                      color={(story.myReactions ?? []).includes('❤️') ? '#FF3B5C' : '#FFFFFF'}
-                    />
+                    <Ionicons name="send" size={24} color="#FFFFFF" />
                   </Pressable>
-                  {commentsEnabled ? (
+                ) : (
+                  <>
+                    {/* Tap likes; hold for any other emoji. */}
                     <Pressable
-                      onPress={() => setCommentsOpen(true)}
+                      onPress={() => onToggleReaction('❤️')}
+                      onLongPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                        setPaused(true);
+                        setHeartTrayOpen(true);
+                      }}
+                      delayLongPress={280}
                       hitSlop={8}
                       style={styles.rowIcon}
-                      accessibilityLabel={t('stories.view_comments')}
+                      accessibilityLabel={t('stories.like')}
+                      accessibilityHint={t('stories.like_hold_hint')}
                     >
-                      <Ionicons name="chatbubble-outline" size={25} color="#FFFFFF" />
-                      {totalComments > 0 ? (
-                        <View style={styles.badge}>
-                          <Text style={styles.badgeText}>{totalComments > 99 ? '99+' : totalComments}</Text>
-                        </View>
-                      ) : null}
+                      <Ionicons
+                        name={(story.myReactions ?? []).includes('❤️') ? 'heart' : 'heart-outline'}
+                        size={27}
+                        color={(story.myReactions ?? []).includes('❤️') ? '#FF3B5C' : '#FFFFFF'}
+                      />
                     </Pressable>
-                  ) : null}
-                </>
-              )}
-            </View>
-          </>
-        )}
+                    {commentsEnabled ? (
+                      <Pressable
+                        onPress={() => setCommentsOpen(true)}
+                        hitSlop={8}
+                        style={styles.rowIcon}
+                        accessibilityLabel={t('stories.view_comments')}
+                      >
+                        <Ionicons name="chatbubble-outline" size={25} color="#FFFFFF" />
+                        {totalComments > 0 ? (
+                          <View style={styles.badge}>
+                            <Text style={styles.badgeText}>{totalComments > 99 ? '99+' : totalComments}</Text>
+                          </View>
+                        ) : null}
+                      </Pressable>
+                    ) : null}
+                  </>
+                )}
+              </View>
+            </>
+          )}
+        </Animated.View>
       </KeyboardStickyView>
 
       <Modal transparent visible={answering != null} animationType="fade" onRequestClose={closeAnswer}>
@@ -1618,7 +1663,7 @@ export default function StoryViewerScreen() {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         }}
       />
-    </View>
+    </ZoomStage>
   );
 }
 
@@ -1687,7 +1732,6 @@ const styles = StyleSheet.create({
   },
   answerSend: { height: 44, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   answerSendText: { ...Typography.bodyStrong, color: '#FFFFFF' },
-  screen: { flex: 1, backgroundColor: '#0B0C10' },
   fallback: { flex: 1, backgroundColor: '#0B0C10' },
   closeFallback: {
     width: 48,
@@ -1697,8 +1741,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   safe: { flex: 1, paddingHorizontal: Spacing.md },
-  textBackdrop: { ...StyleSheet.absoluteFillObject },
-  textStoryImageContrast: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.34)' },
   mentionTag: {
     position: 'absolute',
     top: '42%',
@@ -1709,25 +1751,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.92)',
   },
   mentionTagText: { ...Typography.bodyStrong, color: '#111827' },
-  textOrbA: {
-    position: 'absolute',
-    width: 280,
-    height: 280,
-    borderRadius: 140,
-    backgroundColor: 'rgba(255,255,255,0.16)',
-    top: '18%',
-    left: '-12%',
-  },
-  textOrbB: {
-    position: 'absolute',
-    width: 200,
-    height: 200,
-    borderRadius: 100,
-    backgroundColor: 'rgba(0,0,0,0.12)',
-    bottom: '22%',
-    right: '-8%',
-  },
-  textGrain: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(255,255,255,0.04)' },
   progressRow: { flexDirection: 'row', gap: 4, paddingTop: Spacing.sm },
   progressTrack: {
     flex: 1,
@@ -1903,8 +1926,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     paddingHorizontal: Spacing.md,
-    gap: Spacing.sm,
   },
+  footRow: { gap: Spacing.sm },
   liveTicker: {
     gap: 4,
     maxHeight: 88,

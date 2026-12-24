@@ -14,6 +14,7 @@ import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
+import { storyRoute } from '@/components/motion/zoom-route';
 import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
@@ -325,11 +326,7 @@ function App() {
             />
             <Stack.Screen
               name="story/[id]"
-              options={{
-                headerShown: false,
-                animation: 'slide_from_bottom',
-                contentStyle: { backgroundColor: '#050609' },
-              }}
+              options={({ route }) => storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom)}
             />
             <Stack.Screen
               name="camera"

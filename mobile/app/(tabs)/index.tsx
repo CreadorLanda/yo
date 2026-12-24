@@ -16,7 +16,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
-import { TabScene } from '@/components/ui/tab-scene';
 import { Avatar } from '@/components/ui/avatar';
 import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
@@ -524,7 +523,7 @@ export default function ChatsScreen() {
     ]);
 
   return (
-    <TabScene>
+    <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
         <FlatList
           keyboardDismissMode={DRAG_AWAY}
@@ -760,7 +759,7 @@ export default function ChatsScreen() {
           loadAnon();
         }}
       />
-    </TabScene>
+    </View>
   );
 }
 
@@ -1201,6 +1200,7 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
 
 
 const styles = StyleSheet.create({
+  scene: { flex: 1 },
   container: { flex: 1 },
 
   list: { paddingBottom: 140, flexGrow: 1 },

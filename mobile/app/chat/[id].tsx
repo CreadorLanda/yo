@@ -284,6 +284,7 @@ import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-pr
 import { canOpenChat } from '@/data/chat-lock-policy';
 import { unlockWithCode, useRevealedChats } from '@/data/chat-lock';
 import { bubbleRadii } from '@/data/theme-store';
+import type { ZoomOpen } from '@/hooks/use-zoom-from';
 import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
@@ -3779,13 +3780,13 @@ useEffect(() => {
   const stableLinkPress = useStableCallback(handleLinkPress);
   const stableQuotePress = useStableCallback(jumpToMessage);
   // The story a private reply answers (#522): open it while it is still up.
-  const stableStoryPress = useStableCallback(async (ref: StoryReplyRef) => {
+  const stableStoryPress = useStableCallback(async (ref: StoryReplyRef, open: ZoomOpen) => {
     const story = await ensureStory(ref.id);
     if (!story) {
       showToast(t('chat.story_reply_gone'));
       return;
     }
-    router.push({ pathname: '/story/[id]', params: { id: ref.id } });
+    void open('/story/[id]', { id: ref.id });
   });
   // A click on a bot's button, menu or form goes to that bot alone (#325).
   const stableBotInteract = useStableCallback(
@@ -5548,7 +5549,7 @@ function BubbleBody({
   onMentionPress?: (username: string) => void;
   onSenderPress?: (userId: string) => void;
   onQuotePress?: (msgId: string) => void;
-  onStoryPress?: (story: StoryReplyRef) => void;
+  onStoryPress?: (story: StoryReplyRef, open: ZoomOpen) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
   onTable?: (game: GameId, opened: boolean) => void;
@@ -5899,7 +5900,7 @@ function BubbleView({
   onQuotePress?: (msgId: string) => void;
   /** Briefly lit up: the message a tapped quote pointed at. */
   flash?: boolean;
-  onStoryPress?: (story: StoryReplyRef) => void;
+  onStoryPress?: (story: StoryReplyRef, open: ZoomOpen) => void;
   reactions: ReactionEntry[];
   selectionMode: boolean;
   selected: boolean;
