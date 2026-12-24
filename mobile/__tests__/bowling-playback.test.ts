@@ -60,7 +60,7 @@ test('o abanão só vem com o embate e passa depressa', () => {
 
 test('a repetição começa devagar e só acaba depois de o último pino cair', () => {
   for (const fallTime of [1.4, 2, 2.9, 4.1]) {
-    const script = directThrow({ hitTime: 1, fallTime, count: 600 }, true);
+    const script = directThrow({ hitTime: 1, fallTime, gutterTime: -1, count: 600 }, true);
     expect(cueAt(script.showAt + 0.5, script).rate).toBeCloseTo(0.3);
     expect(cueAt(script.total - 0.01, script).replay, `cai aos ${fallTime}`).toBeGreaterThan(fallTime);
     let last = -1;

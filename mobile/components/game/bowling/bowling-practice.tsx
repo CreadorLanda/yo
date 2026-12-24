@@ -97,6 +97,7 @@ export function BowlingPractice({ chat }: { chat?: string }) {
           onThrown={onThrown}
           onShown={onShown}
           onDone={onDone}
+          onRack={() => setCallout(null)}
         />
       }
       aside={best > 0 ? <Text style={[styles.best, { color: c.soft }]}>{t('bowling.best', { n: best })}</Text> : null}

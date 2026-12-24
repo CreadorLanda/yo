@@ -111,8 +111,8 @@ Não há estado no servidor. Cada vez é uma mensagem `game` cifrada ponta a pon
 o quadro anterior, para que um telemóvel que não carregou o início consiga
 seguir (`mobile/data/bowling/match.ts`). Na conversa só aparece o convite. A
 pista é desenhada por um shader Skia: sem módulo nativo, e não corre no browser.
-Os sons são nossos, seguem o modo silêncio e calam-se numa chamada ou num
-direto. Porque tem este aspeto e joga assim:
+Os sons são nossos: calam-se numa chamada ou num direto, seguem o botão de
+silêncio no iPhone e, no Android, tocam no volume multimédia. Porque tem este aspeto e joga assim:
 [o desenho](../superpowers/specs/2026-12-24-bowling-design.md).
 
 ## Na rede

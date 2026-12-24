@@ -21,7 +21,7 @@ What is seen, in order of importance:
 ## How it plays
 
 - **Aiming and throwing:** drag the ball sideways, swipe up, bend the finger for spin.
-- **Hard on purpose.** The lane is oiled, differently in each match and as the frames go by: the ball slides first and only grips at the end. A straight swipe down the middle hardly ever strikes. Simulated players, with errors of the hand that we assumed, strike with about 12% of their first balls as a novice, 19% as an average player, 36% as a good one and 42% as an expert. It has yet to be seen with people.
+- **Hard on purpose.** The lane is oiled, differently in each match and as the frames go by: the ball slides first and only grips at the end. A ball sent exactly straight down the middle strikes less than one time in ten in our simulations; one with a little error of the hand, more often. Simulated players, with errors of the hand that we assumed, strike with about 12% of their first balls as a novice, 19% as an average player, 36% as a good one and 42% as an expert. It has yet to be seen with people.
 - **The camera** follows the ball, slows down at the blow, and a strike, or nine pins at once, is seen again in slow motion. A tap skips.
 - **Less motion:** with the phone's setting on, the camera stays put and nothing shakes or repeats.
 
@@ -29,12 +29,12 @@ What is seen, in order of importance:
 
 | Part | Where |
 |---|---|
-| Physics at 120 steps a second. The last decimal may differ between phones, so the pins that fell travel in the message | `mobile/data/bowling/physics.ts` |
+| Physics at 600 steps a second, of which 120 frames are kept. The last decimal may differ between phones, so the pins that fell travel in the message | `mobile/data/bowling/physics.ts` |
 | The film: slowing down, saying what fell, the replay | `mobile/data/bowling/playback.ts` |
 | The camera, and what the shader is told | `mobile/data/bowling/scene.ts` |
 | The drawing, one single shader | `mobile/data/bowling/lane-sksl.ts` |
 | The colours, taken from the theme | `mobile/data/bowling/paint.ts` |
-| The sounds, synthesised from the collisions of the physics | `mobile/data/bowling/sounds.ts` |
+| The sounds, synthesised from the collisions of the physics. On iPhone they follow the silent switch; on Android they play at the media volume, as games do there | `mobile/data/bowling/sounds.ts` |
 
 The phone draws the lane at 2 pixels a point and goes down to 1.5 or 1.1 if frames take longer than 24 ms. The sums of a throw are done in slices, so that the screen does not stop.
 

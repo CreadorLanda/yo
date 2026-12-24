@@ -110,8 +110,8 @@ There is no server state. Each turn is one end-to-end encrypted `game` message
 knocked down and the board before them, so a phone that has not loaded the start
 can still follow (`mobile/data/bowling/match.ts`). Only the invite shows in the
 thread. The lane is drawn by a Skia shader: no native module, and not available
-in the browser. Its sounds are our own; they follow the silent switch and stay
-quiet in a call or a live. Why it looks and plays as it does:
+in the browser. Its sounds are our own; they stay quiet in a call or a live,
+follow the silent switch on iPhone, and on Android play at the media volume. Why it looks and plays as it does:
 [the design](../superpowers/specs/2026-12-24-bowling-design.md).
 
 ## On the wire

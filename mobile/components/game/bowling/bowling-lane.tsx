@@ -7,7 +7,7 @@ import { runOnJS, useDerivedValue, useFrameCallback, useSharedValue } from 'reac
 
 import { LaneUnavailable } from '@/components/game/bowling/lane-unavailable';
 import { useTable } from '@/components/play/table-theme';
-import { clampAim, flickToThrow } from '@/data/bowling/aim';
+import { clampAim, flickToThrow, namedThrow } from '@/data/bowling/aim';
 import { LANE_SKSL } from '@/data/bowling/lane-sksl';
 import { roundThrow } from '@/data/bowling/match';
 import { paintOf } from '@/data/bowling/paint';
@@ -50,7 +50,7 @@ let detail = 0;
  * The throw is worked out on the JS thread, a slice at a time, while the ball
  * already rolls; the UI thread only plays what is there.
  */
-export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onShown, onDone }: BowlingLaneProps) {
+export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onShown, onDone, onRack }: BowlingLaneProps) {
   const c = useTable();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [level, setLevel] = useState(detail);
@@ -73,7 +73,9 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
   const script = useSharedValue(ROLLING);
   const party = useSharedValue(false);
   const dots = useSharedValue(rackDots(standing));
+  /** How many frames of this throw were drawn, and the time they took. */
   const drawn = useSharedValue(0);
+  const spent = useSharedValue(0);
 
   const work = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
@@ -120,12 +122,17 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
   const onHit = useStableCallback(hit);
   const onSeen = useStableCallback(shown);
   const onEnded = useStableCallback(ended);
-  const onRested = useStableCallback(() => clock.setActive(false));
+  const onGutter = useStableCallback(() => sounds.current?.play('gutter'));
+  // The pins had settled. A ball let go meanwhile needs the clock.
+  const onRested = useStableCallback(() => {
+    if (!busy.current) clock.setActive(false);
+  });
 
   const clock = useFrameCallback(({ timeSincePreviousFrame }) => {
     const ms = timeSincePreviousFrame ?? 16;
     const was = time.value;
-    const next = was + Math.min(0.05, ms / 1000);
+    const step = Math.min(0.05, ms / 1000);
+    const next = was + step;
     if (!rolling.value) {
       time.value = next;
       if (next > RESTED) runOnJS(onRested)();
@@ -136,9 +143,11 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
     if (s.total === Infinity && simAt(next, s.hit) * FPS > frames.value.length / FRAME_FLOATS - 1) return;
     time.value = next;
     drawn.value += 1;
+    spent.value += step;
     if (was < s.hit && next >= s.hit) runOnJS(onHit)();
+    if (was < s.gutter && next >= s.gutter) runOnJS(onGutter)();
     if (was < s.showAt && next >= s.showAt) runOnJS(onSeen)();
-    if (was < s.total && next >= s.total) runOnJS(onEnded)((next * 1000) / Math.max(1, drawn.value));
+    if (was < s.total && next >= s.total) runOnJS(onEnded)((spent.value * 1000) / Math.max(1, drawn.value));
   }, false);
 
   // A new rack, or the pins left for the second ball. The same pins twice, with
@@ -148,6 +157,7 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
     if (!busy.current && rack.current === pins.join()) return;
     rack.current = pins.join();
     if (work.current) clearTimeout(work.current);
+    if (busy.current) sounds.current?.stop('roll');
     rest.value = restFrame(pins, 0);
     dots.value = rackDots(pins);
     aimX.value = 0;
@@ -155,6 +165,7 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
     rolling.value = false;
     busy.current = false;
     clock.setActive(true);
+    onRack();
   });
   useEffect(() => setRack(standing), [standing, setRack]);
 
@@ -176,9 +187,10 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
       let over = false;
       while (!over && performance.now() < until) over = advance((at += 1 / 60));
       if (!over) {
-        if (result.hitTime > 0 && script.value.hit === Infinity) {
+        const known = result.hitTime > 0 || result.gutterTime > 0;
+        if (known && script.value.hit === Infinity && script.value.gutter === Infinity) {
           publish();
-          script.value = { ...ROLLING, hit: result.hitTime };
+          script.value = { ...ROLLING, hit: result.hitTime > 0 ? result.hitTime : Infinity, gutter: result.gutterTime > 0 ? result.gutterTime : Infinity };
         } else if (at - sent > PUBLISH_EVERY) publish();
         work.current = setTimeout(slice, 0);
         return;
@@ -188,7 +200,6 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
       publish();
       party.value = verdict.party;
       script.value = directThrow(result, verdict.replay && !still.value);
-      if (result.gutter) sounds.current?.play('gutter');
     };
     advance(at);
     publish();
@@ -196,6 +207,7 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
     party.value = false;
     time.value = 0;
     drawn.value = 0;
+    spent.value = 0;
     rolling.value = true;
     clock.setActive(true);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
@@ -282,7 +294,7 @@ export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onS
         ]}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === 'activate') {
-            throwBall({ x: aimX.value, angle: 0, power: 0.6, hook: 0 });
+            throwBall(namedThrow(aimX.value));
           } else if (!busy.current) {
             aimX.value = clampAim(aimX.value + (e.nativeEvent.actionName === 'left' ? -0.06 : 0.06));
           }

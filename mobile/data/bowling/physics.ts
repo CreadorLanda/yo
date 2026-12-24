@@ -146,6 +146,8 @@ export interface ThrowResult {
   /** When the last pin went over, in seconds; 0 if none did. */
   fallTime: number;
   gutter: boolean;
+  /** When it fell in there before reaching a pin, in seconds; -1 if it did not. */
+  gutterTime: number;
   knocks: Knock[];
 }
 
@@ -565,6 +567,7 @@ export function beginThrow(standing: readonly boolean[], input: Throw, oil = OIL
     hitTime: -1,
     fallTime: 0,
     gutter: false,
+    gutterTime: -1,
     knocks,
   };
   const { frames } = result;
@@ -596,7 +599,10 @@ export function beginThrow(standing: readonly boolean[], input: Throw, oil = OIL
     now = ++step * DT;
     V[b + 1] -= GRAVITY * DT;
     const onLane = Math.abs(P[b]) < LANE.half && P[b + 2] < LANE.end;
-    if (!onLane && P[b + 2] < LANE.end && P[b + 1] < BALL_RADIUS - 0.01) result.gutter = true;
+    if (!result.gutter && !onLane && P[b + 2] < LANE.end && P[b + 1] < BALL_RADIUS - 0.01) {
+      result.gutter = true;
+      if (result.hitTime < 0) result.gutterTime = now;
+    }
     integrate(BALL);
     building(BALL, P[b], P[b + 1], P[b + 2], BALL_RADIUS, 0.05, !onLane ? GRIP.pit : P[b + 2] < oilEnd ? GRIP.oil : GRIP.dry);
     if (P[b + 2] > 7 && !result.gutter) {

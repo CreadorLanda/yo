@@ -32,6 +32,8 @@ const TITLE_FOR = 1.1;
 export interface Script {
   /** When the ball meets the pins, in the throw's own time. Infinity when it does not, or not yet known. */
   hit: number;
+  /** When it falls in the gutter instead. Infinity when it does not, or not yet known. */
+  gutter: number;
   /** When it is said what fell, and when it is all over. */
   showAt: number;
   total: number;
@@ -41,7 +43,7 @@ export interface Script {
 }
 
 /** While the throw is still being worked out. */
-export const ROLLING: Script = { hit: Infinity, showAt: Infinity, total: Infinity, replay: false, haste: 0 };
+export const ROLLING: Script = { hit: Infinity, gutter: Infinity, showAt: Infinity, total: Infinity, replay: false, haste: 0 };
 
 const SLOWED = SLOW_FOR * SLOW;
 const EASED = (EASE * (SLOW + 1)) / 2;
@@ -74,13 +76,13 @@ export function filmAt(sim: number, hit: number): number {
 }
 
 /** How a throw that has been worked out will be shown. */
-export function directThrow({ hitTime, fallTime, count }: Pick<ThrowResult, 'hitTime' | 'fallTime' | 'count'>, replay: boolean): Script {
+export function directThrow({ hitTime, fallTime, gutterTime, count }: Pick<ThrowResult, 'hitTime' | 'fallTime' | 'gutterTime' | 'count'>, replay: boolean): Script {
   const hit = hitTime > 0 ? hitTime : Infinity;
   const showAt = hitTime > 0 ? Math.max(hitTime + LOOK, filmAt(fallTime, hit) + 0.35) : count / FPS + LOOK_AT_NOTHING;
   const again = replay && hitTime > 0;
   const rest = fallTime + 0.2 - (hitTime - REPLAY_LEAD) - REPLAY_FOR * REPLAY_SPEED;
   const haste = again ? Math.max(0, rest) / (REPLAY_FOR - REPLAY_SLOW) ** 2 : 0;
-  return { hit, showAt, total: showAt + (again ? REPLAY_FOR : TITLE_FOR), replay: again, haste };
+  return { hit, gutter: gutterTime > 0 ? gutterTime : Infinity, showAt, total: showAt + (again ? REPLAY_FOR : TITLE_FOR), replay: again, haste };
 }
 
 export interface Cue {

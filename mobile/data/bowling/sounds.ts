@@ -8,8 +8,8 @@ import { isInCall } from '@/data/incoming-call';
  * The sounds of the lane, all ours: worked out from the same collisions the
  * game computes (scripts are not shipped), none of them a recording.
  *
- * Like the nudge, they follow the phone's silent switch, and whatever music is
- * on goes on playing under them. In a call or on a live the lane is quiet: they
+ * On iPhone they follow the silent switch; Android has no such thing for media,
+ * and there they play at its volume. Whatever music is on goes on under them. In a call or on a live the lane is quiet: they
  * share one audio session, and people are talking.
  */
 const FILES = {

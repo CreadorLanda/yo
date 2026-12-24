@@ -157,3 +157,16 @@ test('o óleo da pista é o mesmo para todos, muda de partida para partida e sec
   expect(laneOil('partida', 9)).toBeLessThan(laneOil('partida', 0) - 0.3);
   expect(laneOil('partida', 9)).toBeGreaterThan(2.3);
 });
+
+test('quem não está à mesa não reescreve a partida', () => {
+  const base = lobby(['a', 'b'], 2);
+  const s = replayMatch(base);
+  const board = { playerIds: ['a', 'b'], rolls: [Array(20).fill(4), Array(20).fill(3)], out: [] };
+  for (const forged of [
+    { action: 'drop', gameId: s.gameId, playerId: 'z', turn: 20, target: 'a', board },
+    { action: 'turn', gameId: s.gameId, playerId: 'z', turn: 20, balls: [ball(0)], board },
+    // Nor does somebody who is, with other people at it.
+    { action: 'drop', gameId: s.gameId, playerId: 'b', turn: 20, target: 'z', board: { ...board, playerIds: ['z', 'b'] } },
+  ] as MatchEvent[])
+    expect(replayMatch([...base, forged])).toEqual(s);
+});

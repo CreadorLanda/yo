@@ -27,4 +27,6 @@ export interface BowlingLaneProps {
   onShown: () => void;
   /** Ready for the next ball. */
   onDone: () => void;
+  /** The pins were set again, also when that cut a ball short: nothing of the last one is still being shown. */
+  onRack: () => void;
 }

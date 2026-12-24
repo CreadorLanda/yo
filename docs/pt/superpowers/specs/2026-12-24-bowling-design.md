@@ -21,7 +21,7 @@ O que se vê, por ordem de importância:
 ## Como se joga
 
 - **Apontar e lançar:** arrastar a bola para o lado, deslizar para cima, curvar o dedo para dar efeito.
-- **Difícil de propósito.** A pista tem óleo, que muda de partida para partida e ao longo das jogadas: a bola escorrega primeiro e só agarra no fim. Um gesto a direito, pelo meio, quase nunca dá strike. Em jogadores simulados, com erros de mão que nós supusemos, saem strikes em cerca de 12% das primeiras bolas a um novato, 19% a um médio, 36% a um bom e 42% a um perito. Falta ver com pessoas.
+- **Difícil de propósito.** A pista tem óleo, que muda de partida para partida e ao longo das jogadas: a bola escorrega primeiro e só agarra no fim. Uma bola mandada exatamente a direito, pelo meio, dá strike menos de uma vez em dez nas nossas simulações; com um pequeno erro de mão, mais vezes. Em jogadores simulados, com erros de mão que nós supusemos, saem strikes em cerca de 12% das primeiras bolas a um novato, 19% a um médio, 36% a um bom e 42% a um perito. Falta ver com pessoas.
 - **A câmara** vai atrás da bola, abranda no embate e um strike, ou nove pinos de uma vez, repete-se em câmara lenta. Um toque salta.
 - **Menos movimento:** com essa opção do telemóvel ligada, a câmara fica quieta e não há abanões nem repetição.
 
@@ -29,12 +29,12 @@ O que se vê, por ordem de importância:
 
 | Peça | Onde |
 |---|---|
-| Física a 120 passos por segundo. A última casa decimal pode variar entre telemóveis, por isso os pinos caídos vão na mensagem | `mobile/data/bowling/physics.ts` |
+| Física a 600 passos por segundo, dos quais se guardam 120 quadros. A última casa decimal pode variar entre telemóveis, por isso os pinos caídos vão na mensagem | `mobile/data/bowling/physics.ts` |
 | O filme: abrandar, dizer o que caiu, repetir | `mobile/data/bowling/playback.ts` |
 | A câmara e o que o shader recebe | `mobile/data/bowling/scene.ts` |
 | O desenho, um só shader | `mobile/data/bowling/lane-sksl.ts` |
 | As cores, tiradas do tema | `mobile/data/bowling/paint.ts` |
-| Os sons, sintetizados a partir dos embates da física | `mobile/data/bowling/sounds.ts` |
+| Os sons, sintetizados a partir dos embates da física. No iPhone seguem o botão de silêncio; no Android tocam no volume multimédia, como os jogos lá fazem | `mobile/data/bowling/sounds.ts` |
 
 O telemóvel desenha a pista com 2 píxeis por ponto e desce para 1,5 ou 1,1 se os quadros demorarem mais de 24 ms. A conta de um lançamento é feita aos bocados, para o ecrã não parar.
 

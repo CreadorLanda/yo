@@ -144,11 +144,13 @@ export function replayMatch(events: readonly MatchEvent[]): MatchState {
     if (e.gameId !== s.gameId) {
       // Either a late move of a match that was replaced, or one whose start is
       // further back than the loaded messages.
-      if (seen.has(e.gameId) || !('board' in e)) continue;
+      if (seen.has(e.gameId) || !('board' in e) || !e.board.playerIds.includes(e.playerId)) continue;
       seen.add(e.gameId);
       adopt(e, e.board);
     } else if ('turn' in e && s.phase === 'playing' && e.turn > s.turn) {
-      // Moves in between were deleted or have disappeared.
+      // Moves in between were deleted or have disappeared. The board is taken
+      // only from somebody at this table, and only with the same people at it.
+      if (!s.playerIds.includes(e.playerId) || e.board.playerIds.join() !== s.playerIds.join()) continue;
       const turns = s.turns;
       adopt(e, e.board);
       s = { ...s, turns };

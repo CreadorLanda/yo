@@ -17,6 +17,17 @@ export function clampAim(x: number): number {
 }
 
 /**
+ * A throw asked for by name, straight ahead from `x`, for whoever plays by ear.
+ * It misses by as much as a hand would: were it always the same, one good spot
+ * would be a strike every time.
+ */
+export function namedThrow(x: number, random: () => number = Math.random): Throw {
+  // Two at once: small misses are common, and large ones rare.
+  const miss = (most: number) => (random() + random() - 1) * most;
+  return { x: clampAim(x + miss(0.05)), angle: miss(0.024), power: 0.6 + miss(0.12), hook: miss(0.3) };
+}
+
+/**
  * Turn a flick into a throw, or null when it was not one.
  *
  * `dx`/`dy` go from where the upward stroke began to where the finger left;

@@ -26,6 +26,7 @@ import { appAlert } from '@/data/dialog-store';
 import { newSeed } from '@/data/game';
 import type { GameBridge } from '@/data/game-bridge';
 import type { TableColors } from '@/data/play-theme';
+import { useStableCallback } from '@/hooks/use-stable-callback';
 import { t } from '@/i18n';
 
 import { BowlingLane } from './bowling-lane';
@@ -98,8 +99,8 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
   const fresh = game.rerack;
 
   const [callout, setCallout] = useState<Callout | null>(null);
-  /** The ball that is rolling: what it did, and what to do once it has been seen. */
-  const outcome = useRef<{ down: number; gutter: boolean; commit: () => void } | null>(null);
+  /** The ball that is rolling: what it did and, when it is mine, my frame with it. */
+  const outcome = useRef<{ down: number; gutter: boolean; mine: PendingTurn | null } | null>(null);
 
   const advanceWatch = () => {
     if (!watching) return;
@@ -111,20 +112,35 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
     );
   };
 
+  /** The turn already sent from here: it goes once, whoever gets to it first. */
+  const sent = useRef('');
+  const sendTurn = useStableCallback((mine: PendingTurn) => {
+    // As the match stands now: somebody may have left it while the ball rolled.
+    if (!meId || match.currentId !== meId || match.gameId !== mine.gameId || match.turn !== mine.turn) return;
+    const key = `${mine.gameId}:${mine.turn}`;
+    if (sent.current === key || !playBalls(match.rolls[match.playerIds.indexOf(meId)], mine.balls)?.frameDone) return;
+    sent.current = key;
+    sendBowling(turnEvent(match, meId, mine.balls));
+  });
+  // One that was finished and never went, because the app was closed on it.
+  useEffect(() => {
+    if (ready && pending) sendTurn(pending);
+  }, [ready, pending, match, sendTurn]);
+  // Leaving before the last ball has been seen: the others need not wait for that.
+  useEffect(
+    () => () => {
+      if (outcome.current?.mine) sendTurn(outcome.current.mine);
+    },
+    [sendTurn],
+  );
+
   const onThrown = (result: ThrowResult, input: Throw): Verdict => {
     // For somebody else's ball the message says what fell, not this phone.
     const down = demoBall ? demoBall.down : toMask(result.knocked);
-    let commit = advanceWatch;
-    if (!watching) {
-      const next = { gameId: match.gameId, turn: match.turn, balls: [...myBalls, { ...input, down } satisfies Ball] };
-      // Before it is seen: closing the app on a bad ball does not take it back.
-      savePendingTurn(next);
-      commit = () => {
-        setPending(next);
-        if (meId && playBalls(sheet, next.balls)?.frameDone) sendBowling(turnEvent(match, meId, next.balls));
-      };
-    }
-    outcome.current = { down, gutter: result.gutter, commit };
+    const mine = watching ? null : { gameId: match.gameId, turn: match.turn, balls: [...myBalls, { ...input, down } satisfies Ball] };
+    // Before it is seen: closing the app on a bad ball does not take it back.
+    if (mine) savePendingTurn(mine);
+    outcome.current = { down, gutter: result.gutter, mine };
     const cleared = down === mask;
     return { standing: fromMask(mask & ~down), party: cleared, replay: worthReplay(popcount(down), cleared, fresh) };
   };
@@ -138,7 +154,16 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
     const o = outcome.current;
     outcome.current = null;
     setCallout(null);
-    o?.commit();
+    if (!o) return;
+    if (!o.mine) return advanceWatch();
+    setPending(o.mine);
+    sendTurn(o.mine);
+  };
+
+  // New pins: whatever was still being said of the last ball is over.
+  const onRack = () => {
+    outcome.current = null;
+    setCallout(null);
   };
 
   const skip = () => {
@@ -310,6 +335,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
           onThrown={onThrown}
           onShown={onShown}
           onDone={onDone}
+          onRack={onRack}
         />
       }
       title={card ? undefined : status}

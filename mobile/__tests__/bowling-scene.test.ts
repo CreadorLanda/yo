@@ -14,7 +14,7 @@ const { packTokens, THEME_PACKS } = await import('../data/theme-packs');
 
 const ALL = Array(10).fill(true) as boolean[];
 const { frames, count, hitTime } = simulateThrow(ALL, { x: 0.1, angle: 0, power: 0.6, hook: 0.4 });
-const script = directThrow({ hitTime, fallTime: hitTime + 0.4, count }, true);
+const script = directThrow({ hitTime, fallTime: hitTime + 0.4, gutterTime: -1, count }, true);
 
 const THEMES = THEME_PACKS.flatMap((p) =>
   ([['light', false], ['dark', false], ['dark', true]] as const).map(([side, black]) => ({
