@@ -14,6 +14,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/rs/zerolog/log"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 )
 
 var (
@@ -74,7 +76,9 @@ type Service struct {
 	media Media
 	bus   Broadcaster
 	push  Notifier
-	chats DirectChatOpener
+	// The activity tab, where an invitation stays. Optional.
+	activity activityfeed.Recorder
+	chats    DirectChatOpener
 }
 
 func NewService(repo *Repository, media Media, chats DirectChatOpener) *Service {
@@ -83,6 +87,9 @@ func NewService(repo *Repository, media Media, chats DirectChatOpener) *Service 
 
 func (s *Service) WithBroadcaster(b Broadcaster) *Service { s.bus = b; return s }
 func (s *Service) WithNotifier(n Notifier) *Service       { s.push = n; return s }
+
+// WithActivity keeps invitations in the activity tab, which sends their push.
+func (s *Service) WithActivity(a activityfeed.Recorder) *Service { s.activity = a; return s }
 
 // ttlSeconds validates a requested expiry; zero means the default.
 func ttlSeconds(n int) (int, error) {
@@ -512,10 +519,19 @@ func (s *Service) notify(ctx context.Context, userID uuid.UUID, groupTitle, what
 	if what == "invite" {
 		body = "You were invited to an anonymous group"
 	}
-	if err := s.push.NotifyUser(ctx, userID, "messages", title, body, map[string]string{
+	data := map[string]string{
 		"type":            "anon." + what,
 		"conversation_id": convID.String(),
-	}); err != nil {
+	}
+	// The entry says as little as the push: the group, never who invited.
+	if what == "invite" && s.activity != nil {
+		s.activity.Record(ctx, activityfeed.Item{
+			UserID: userID, Kind: activityfeed.AnonInvite, ConversationID: &convID, Preview: groupTitle,
+			Push: &activityfeed.Push{Category: "messages", Title: title, Body: body, Data: data},
+		})
+		return
+	}
+	if err := s.push.NotifyUser(ctx, userID, "messages", title, body, data); err != nil {
 		log.Warn().Err(err).Msg("anon: push")
 	}
 }

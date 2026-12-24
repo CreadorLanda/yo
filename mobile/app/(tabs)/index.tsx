@@ -84,7 +84,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { catchUpPlay, handlePlayEvent } from '@/data/play-store';
-import { handleActivityEvent, refreshActivity } from '@/data/activity-store';
+import { handleActivityEvent, recordMentionActivity, refreshActivity } from '@/data/activity-store';
 import { handleCollabEvent } from '@/data/collab-store';
 import { handleNoContactEvent } from '@/data/no-contact';
 import { getLocale, t } from '@/i18n';
@@ -295,7 +295,16 @@ export default function ChatsScreen() {
     const noteMention = (c: ChatDTO, text: string) => {
       const lm = c.last_message;
       if (!lm || c.unread_count === 0 || lm.sender_id === me) return;
-      if (mentionsMe(text, myUsername, { group: c.type === 'group' })) recordMention(c.id, 0, lm.created_at);
+      const group = c.type === 'group';
+      if (!mentionsMe(text, myUsername, { group })) return;
+      recordMention(c.id, 0, lm.created_at);
+      // An iPhone shows the push without starting the app, so this can be the
+      // first time the text is seen here.
+      if (group && lm.id) {
+        recordMentionActivity({
+          chatId: c.id, messageId: lm.id, senderName: '', chatTitle: c.title ?? '', snippet: text, createdAt: lm.created_at,
+        });
+      }
     };
     (async () => {
       // Decrypt in parallel: awaiting one chat at a time serialised a

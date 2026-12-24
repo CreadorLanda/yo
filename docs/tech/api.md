@@ -949,16 +949,28 @@ Websocket: `anon.message` (the message), `anon.roster` (reload participants), `a
 
 ### 10. Activity (#547)
 
-What happened around the caller that is not a chat message: replies to their comments and mentions on stories and channel posts, mentions in stories, and new posts and lives in channels they follow. Each entry is also pushed (category `stories` or `channels`) with `data.type = "activity"` and the ids below, so a tap opens where it happened. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
+Everything that is pushed and is not a chat message: replies and mentions, news from the channels they follow, lives, game tables, missed calls and what happens to the account. Replies, mentions, channels and collaborative stories are pushed with `data.type = "activity"` and the ids below, so a tap opens where it happened. The kinds in the table keep the push type they always had, which released apps route by, and carry the entry's `activity_id`, so opening the push reads the entry. An entry is recorded even with its push category switched off; a conversation the caller muted leaves none. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
 
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/activity?before=&limit=` | Newest first, 30 a page (max 50); `before` is the last `id` seen. Returns `{items, unread}`. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Only the caller's own entries. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` reads every entry of that kind, in one chat with `chat_id`: the app sends `call_missed` when the missed calls are seen in the call list or in their chat. Only the caller's own entries. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |
 
-An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (a group's name, only while the caller is in it), `conversation_id`, `table_id`, `detail` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+
+| `kind` | Push `type` | Carries |
+|---|---|---|
+| `live_started`, `live_invite`, `live_cohost_invite` | `live.started`, `live.invite`, `live.cohost_invite` | `live_id`, `chat_id` in a group; `preview` is the live's title |
+| `game_invite`, `game_request`, `game_accepted`, `game_wanted`, `game_wanted_anyone` | `play.invite`, `play.request`, `play.accepted`, `play.wanted`, `play.wanted_anyone` | `table_id` when there is one; `detail` is the game. `game_wanted_anyone` has no `actor`: a stranger is never named |
+| `call_missed` | `call.missed` | `chat_id`; `detail` is `voice` or `video` |
+| `chat_accepted` | `chat.accepted` | `chat_id`. Not pushed to someone online |
+| `chat_no_contact` | `chat.no_contact` | `chat_id`, no `actor` |
+| `anon_invite` | `anon.invite` | `conversation_id`; `preview` is the group's name. No `actor`: it never says who invited |
+| `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `new_login` | `new_login` | `preview` is the device |
+| `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
 Collaborative stories (#654): an invite goes to each person invited, an accept to the owner, a decline or a leave to the owner, a new part to the owner and everyone who accepted (never its author), a removal to the person removed, the end to everyone who accepted. Declines, leaves and ends are not pushed. Pushes of new parts of one collab are grouped: at most one per person every 3 minutes, saying "N people added" when more than one did. Someone who accepted and has added nothing gets one push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 hours before the story ends. Pushes are written in the language the app sent with its push token (`locale` on `PUT /notifications/devices`), English when none.
 

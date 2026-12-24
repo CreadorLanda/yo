@@ -46,7 +46,7 @@ func (c *Controller) GetUnread(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"unread": n})
 }
 
-// PostRead: POST /activity/read {ids} or {all: true}.
+// PostRead: POST /activity/read {ids}, {all: true} or {kind, chat_id?}.
 func (c *Controller) PostRead(ctx *gin.Context) {
 	var req ReadRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {

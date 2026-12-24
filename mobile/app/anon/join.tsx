@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,7 +11,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
 import { acceptAnon, declineAnon, joinAnon } from '@/data/api/anon';
-import { refreshAnon } from '@/data/anon-store';
+import { refreshAnon, useAnonConversations } from '@/data/anon-store';
 import { appAlert } from '@/data/dialog-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -25,6 +25,8 @@ export default function JoinAnonScreen() {
   const { token, id, title } = useLocalSearchParams<{ token?: string; id?: string; title?: string }>();
   const [anonymous, setAnonymous] = useState(true);
   const [busy, setBusy] = useState(false);
+  // An invitation taken before stays in the activity tab: it opens the group.
+  const joined = useAnonConversations().conversations.some((c) => c.id === id && c.me.status !== 'invited');
 
   const join = async () => {
     if (busy) return;
@@ -47,6 +49,8 @@ export default function JoinAnonScreen() {
     void refreshAnon();
     router.back();
   };
+
+  if (id && joined && !busy) return <Redirect href={`/anon/${id}`} />;
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: colors.background }]} edges={['top', 'bottom']}>

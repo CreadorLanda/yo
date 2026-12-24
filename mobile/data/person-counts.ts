@@ -8,7 +8,8 @@ import { missedIncomingIds } from '@/data/missed-call-state';
  * chat badge for their messages, a ring on their story, a badge on the calls
  * tab for the calls they missed. Here the three are added up per person, kept
  * apart so opening one only clears its own part, and counted once: the person's
- * stories and calls go on their direct chat and nowhere else.
+ * stories and calls go on their direct chat and nowhere else. A chat shows its
+ * messages and its calls, so opening it clears both.
  *
  * Pure: callers pass what the stores hold.
  */
