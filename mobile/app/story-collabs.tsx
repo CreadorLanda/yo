@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text, TextInput } from '@/components/ui/text';
@@ -177,7 +178,7 @@ export default function StoryCollabsScreen() {
         </View>
       </View>
 
-      <ScrollView ref={scrollRef} contentContainerStyle={styles.body}>
+      <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" ref={scrollRef} contentContainerStyle={styles.body}>
         {focusMissing ? (
           <View style={[styles.notice, { backgroundColor: card, borderColor: colors.border }]}>
             <Ionicons name="information-circle-outline" size={18} color={colors.textSecondary} />

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
@@ -227,6 +228,8 @@ export default function ChannelMembersScreen() {
       ) : null}
 
       <FlatList
+        keyboardDismissMode={DRAG_AWAY}
+        keyboardShouldPersistTaps="handled"
         data={sections}
         keyExtractor={(s) => s.role}
         contentContainerStyle={styles.list}

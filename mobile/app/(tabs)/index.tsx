@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AppState,
   FlatList,
-  Modal,
   Platform,
   Pressable,
   RefreshControl,
@@ -16,6 +15,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
+import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { TabScene } from '@/components/ui/tab-scene';
 import { Avatar } from '@/components/ui/avatar';
 import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
@@ -518,6 +518,8 @@ export default function ChatsScreen() {
     <TabScene>
       <View style={[styles.container, { backgroundColor: canvas }]}>
         <FlatList
+          keyboardDismissMode={DRAG_AWAY}
+          keyboardShouldPersistTaps="handled"
           data={chats}
           keyExtractor={(item) => item.id}
           ListHeaderComponent={
@@ -796,7 +798,10 @@ function ManageChatSheet({
             styles.manageSheet,
             { paddingBottom: insets.bottom + Spacing.md },
           ]}
-          onPress={(e) => e.stopPropagation()}
+          onPress={(e) => {
+            e.stopPropagation();
+            closeKeyboard();
+          }}
         >
           <SheetGlass color={colors.surface} />
           <View style={styles.sheetHandle}>
@@ -1004,7 +1009,7 @@ function CreateFilterSheet({
               {t('chats.filter_select_chats')}
             </Text>
 
-            <ScrollView style={styles.chatSelectScroll} showsVerticalScrollIndicator={false}>
+            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" style={styles.chatSelectScroll} showsVerticalScrollIndicator={false}>
               {chats.map((chat) => {
                 const on = selected.has(chat.id);
                 return (

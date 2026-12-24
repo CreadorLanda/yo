@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { Avatar } from '@/components/ui/avatar';
 import { Text, TextInput } from '@/components/ui/text';
@@ -204,6 +204,7 @@ export function PeoplePicker({
               </View>
             ) : (
               <FlatList
+                keyboardDismissMode={DRAG_AWAY}
                 data={list}
                 keyExtractor={(p) => p.id}
                 keyboardShouldPersistTaps="handled"

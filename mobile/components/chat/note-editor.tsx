@@ -2,13 +2,13 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
   View,
 } from 'react-native';
 
+import { Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { getNote, setNote } from '@/data/db/notes';
@@ -74,7 +74,7 @@ export function NoteEditor({
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.bottom}
         >
-          <Pressable style={styles.sheet} onPress={() => {}}>
+          <Pressable style={styles.sheet} onPress={closeKeyboard}>
             <SheetGlass color={colors.surface} />
             <View style={[styles.grabber, { backgroundColor: colors.border }]} />
 

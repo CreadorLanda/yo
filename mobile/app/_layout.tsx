@@ -14,6 +14,7 @@ import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
+import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
 import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
@@ -240,7 +241,7 @@ function App() {
       <ThemeProvider value={navTheme}>
         {/* Opaque app-coloured backstop behind every native screen — if a
             transition ever exposes a gap, this shows, never the white window. */}
-        <View style={{ flex: 1, backgroundColor: palette.background }}>
+        <View style={{ flex: 1, backgroundColor: palette.background }} {...TAP_AWAY}>
           {/* Above the call bar and, like it, in the flow, so neither covers a header. */}
           <OfflineBanner />
           <BelowOfflineBanner>

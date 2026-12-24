@@ -16,6 +16,7 @@ import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { FollowButton, formatCount } from '@/components/ui/follow-button';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { TabScene } from '@/components/ui/tab-scene';
 import { Text, TextInput } from '@/components/ui/text';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
@@ -85,6 +86,7 @@ export default function DiscoverScreen() {
     <TabScene>
       <View style={[styles.container, { backgroundColor: canvas }]}>
         <FlatList
+          keyboardDismissMode={DRAG_AWAY}
           data={rest}
           keyExtractor={(item) => item.id}
           renderItem={({ item, index }) => (

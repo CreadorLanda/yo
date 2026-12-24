@@ -13,7 +13,6 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   Share,
@@ -24,6 +23,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AnonMedia } from '@/components/anon/anon-media';
 import { Avatar } from '@/components/ui/avatar';
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
@@ -455,6 +455,8 @@ export default function AnonConversationScreen() {
 
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <FlatList
+          keyboardDismissMode={DRAG_AWAY}
+          keyboardShouldPersistTaps="handled"
           ref={listRef}
           data={liveMessages(messages)}
           keyExtractor={(m) => String(m.id)}
@@ -502,7 +504,7 @@ export default function AnonConversationScreen() {
           }}
         />
 
-        <View style={[styles.composer, { borderTopColor: colors.border, backgroundColor: colors.background }]}>
+        <View style={[styles.composer, { borderTopColor: colors.border, backgroundColor: colors.background }]} {...KEEP_KEYBOARD}>
           <Pressable
             onPress={() => void attach()}
             disabled={sending || recording}
@@ -589,10 +591,12 @@ function MembersSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
         <View style={styles.sheetWrap}>
-          <Pressable style={[styles.sheet, { paddingBottom: Spacing.xl + insets.bottom }]} onPress={() => {}}>
+          <Pressable style={[styles.sheet, { paddingBottom: Spacing.xl + insets.bottom }]} onPress={closeKeyboard}>
             <SheetGlass color={colors.surface} />
             <Text style={[styles.title, { color: colors.text }]}>{t('anon_conv.members', { count: people.length })}</Text>
             <FlatList
+              keyboardDismissMode={DRAG_AWAY}
+              keyboardShouldPersistTaps="handled"
               data={people}
               keyExtractor={(p) => p.id}
               style={{ flexGrow: 0 }}

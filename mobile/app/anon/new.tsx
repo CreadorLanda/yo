@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IdentityChoice, TTLChoice } from '@/components/anon/identity-choice';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -50,7 +51,7 @@ export default function NewAnonGroupScreen() {
         <Text style={[styles.title, { color: colors.text }]}>{t('anon_conv.new_group')}</Text>
         <View style={{ width: 26 }} />
       </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <ScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Text style={[styles.section, { color: colors.textSecondary }]}>{t('anon_conv.group_name')}</Text>
         <TextInput
           value={title}

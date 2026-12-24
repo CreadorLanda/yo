@@ -5,6 +5,7 @@ import { BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, Sty
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SecretCard } from '@/components/bots/secret-card';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StepHeader } from '@/components/ui/step-header';
 import { Text } from '@/components/ui/text';
@@ -148,7 +149,7 @@ export default function CreateBotScreen() {
       <ScreenBackdrop />
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <StepHeader step={index + 1} total={ORDER.length} title={titles[step][0]} subtitle={titles[step][1]} onBack={back} />
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {step === 'intro' ? (
             <View style={styles.points}>
               <Point icon="chatbubbles-outline" title={t('bots.intro_point_what')} body={t('bots.intro_point_what_body')} />
