@@ -4,8 +4,8 @@ import { useEffect, useMemo, useRef, useState, type Ref, type RefObject } from '
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Line } from 'react-native-svg';
 
+import { Band } from '@/components/play/band';
 import { goTo } from '@/components/play/bits';
 import { PulledCloth, useCloth } from '@/components/play/cloth';
 import { RECEDES } from '@/components/play/games-corner';
@@ -15,16 +15,15 @@ import { Text } from '@/components/ui/text';
 import { PlayColors, Typography } from '@/constants/theme';
 import { contrast } from '@/data/color-math';
 import { foldsFor } from '@/data/play-list';
-import type { ClothId } from '@/data/play-theme';
+import type { GameKind } from '@/data/play-theme';
+import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
 
-/** The woven band along the bottom of the button, the same as the cloth's. */
-const BAND = 7;
 const SHAPE = 58 / 62;
 /** Below the screen, narrow: what comes up first is the tip. */
 const BELOW = { ay: -46, m: 1.1 };
 
-/** Opens the games from a call or a live. It is the one button there made of cloth. */
+/** Opens the games from a call or a live. It has the colour of the cloth it pulls up, and its line of diamonds. */
 export function GamesButton({ size, onPress, expanded, ref }: { size: number; onPress: () => void; expanded: boolean; ref?: Ref<View> }) {
   const c = useTable();
   return (
@@ -38,11 +37,7 @@ export function GamesButton({ size, onPress, expanded, ref }: { size: number; on
     >
       <Ionicons name="game-controller" size={Math.round(size * 0.36)} color={c.mainInk} />
       <Text style={[styles.word, { color: c.mainInk }]} numberOfLines={1} maxFontSizeMultiplier={1.15}>{t('play.games')}</Text>
-      <View pointerEvents="none" style={[styles.band, { backgroundColor: c.gold, borderColor: c.goldInk }]}>
-        <Svg width={size} height={BAND}>
-          <Line x1={0} y1={BAND / 2} x2={size} y2={BAND / 2} stroke={c.goldInk} strokeWidth={BAND} strokeDasharray="6 6" strokeDashoffset={6} />
-        </Svg>
-      </View>
+      <Band color={withAlpha(c.mainInk, 0.55)} style={styles.band} />
     </Pressable>
   );
 }
@@ -56,7 +51,7 @@ type FromBelowProps = {
   /** Two truths and a lie is played here. */
   truths: boolean;
   place: 'call' | 'live';
-  onPick: (id: ClothId) => void;
+  onPick: (id: GameKind) => void;
   onClose: () => void;
 };
 
@@ -143,9 +138,9 @@ function Risen({ visible, button, people, truths, place, onPick, onClose, w, h, 
 }
 
 const styles = StyleSheet.create({
-  button: { borderRadius: 17, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', paddingBottom: BAND + 1 },
+  button: { borderRadius: 17, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', paddingBottom: 9 },
   pressed: { transform: [{ scale: 0.92 }] },
   word: { ...Typography.micro, lineHeight: 14, fontWeight: '700' },
-  band: { position: 'absolute', left: 0, right: 0, bottom: 0, height: BAND + 1.5, borderTopWidth: 1.5 },
+  band: { position: 'absolute', left: 4, right: 4, bottom: 4 },
   veil: { backgroundColor: PlayColors.clothShade },
 });

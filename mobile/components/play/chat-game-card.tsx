@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useWindowDimensions } from 'react-native';
 
-import { ClothCard } from '@/components/play/cloth-card';
+import { GameCard } from '@/components/play/game-card';
 import { playError } from '@/components/play/consent';
 import type { GameId } from '@/data/api/play';
 import { useCurrentUser } from '@/data/auth-store';
@@ -59,7 +59,7 @@ export function ChatGameCard({ chatId, game, tell, onLongPress }: Props) {
     }
   };
   return (
-    <ClothCard
+    <GameCard
       game={game}
       people={people}
       line={line}

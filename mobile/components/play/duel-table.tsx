@@ -5,7 +5,7 @@ import { TableButton, useNow } from '@/components/play/bits';
 import { CheckersBoard } from '@/components/play/checkers-board';
 import { ChessBoard } from '@/components/play/chess-board';
 import { Connect4Board } from '@/components/play/connect4-board';
-import { ChessPiece, Disc } from '@/components/play/pieces';
+import { Cap, ChessPiece, SewnButton } from '@/components/play/pieces';
 import { useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
@@ -30,8 +30,10 @@ export function SideMark({ game, match, side, skew }: { game: GameId; match: Pla
         <View style={styles.square}>
           <ChessPiece piece={side === 0 ? 'K' : 'k'} size={17} />
         </View>
+      ) : game === 'checkers' ? (
+        <Cap side={side === 0 ? 0 : 1} size={18} />
       ) : (
-        <Disc tone={game === 'checkers' ? (side === 0 ? 'ivory' : 'red') : side === 0 ? 'red' : 'yellow'} size={16} />
+        <SewnButton side={side === 0 ? 0 : 1} size={16} />
       )}
       {timed ? <Text style={[styles.clock, ms < 30000 && { color: PlayColors.clockLow }]}>{clockText(ms)}</Text> : null}
     </View>

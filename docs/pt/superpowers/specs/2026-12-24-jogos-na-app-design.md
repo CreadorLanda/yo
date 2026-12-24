@@ -6,6 +6,13 @@ O desenho está aprovado: [a folha](2026-12-24-jogos-na-app/mesa.webp), [a mesma
 
 A construção da primeira entrega corrigiu quatro pontos deste documento. Estão no seu lugar, marcados com "Corrigido ao construir".
 
+**Mudou depois da primeira entrega, a 24 de dezembro de 2026: limpo, nas cores do tema.** Visto na app, um pano tecido e uma cor para cada jogo eram demais ao mesmo tempo. Onde este documento fala de panos com chão, franja e fio próprios, vale isto:
+
+- A lista é uma página lisa com um quadro por jogo: as peças, o nome e uma linha. O quadro onde alguém espera leva um rebordo na cor do tema.
+- O canto continua pendurado, puxa-se e abre a lista, numa só cor lisa, a do tema, rematada por uma linha fina de losangos em degraus. Essa linha é o único enfeite.
+- O que é africano está nas peças, que agora estão também nas mesas e não só na lista: o soba e a palanca no Xadrez, as rolhas nas Damas, os botões de camisa no 4 em linha, e a flor, o sol, a folha e a lua no Maka.
+- O tabuleiro é impresso na cor do tema. O anel de quem joga leva a mesma cor. O dourado fica para um só grito: Maka!
+
 Para aprovar chegam "Em poucas linhas" e "O que ficou decidido aqui". O resto é para quem constrói, que tem ao lado [o código do protótipo](2026-12-24-jogos-na-app/codigo/): as regras com os seus testes (`regras/`), as contas de cor, os desenhos das cartas e das peças, os gestos (`jogo/`). É para ler e portar, não para copiar para a app.
 
 ## Em poucas linhas

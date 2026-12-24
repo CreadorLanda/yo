@@ -5,8 +5,8 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Radii, Shadows } from '@/constants/theme';
-import { tableColors, type ClothId, type TableColors } from '@/data/play-theme';
-import { isLiquidLayout, withAlpha, type ThemeLayout, type ThemeTokens } from '@/data/theme-model';
+import { tableColors, type TableColors } from '@/data/play-theme';
+import { isLiquidLayout, type ThemeLayout, type ThemeTokens } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
 
 const Dark = createContext(false);
@@ -63,16 +63,6 @@ export function useTable(): TableColors {
 export function useTableStyles<T>(make: (c: TableColors) => T): T {
   const c = useTable();
   return useMemo(() => make(c), [make, c]);
-}
-
-/**
- * What a game stands on: its cloth. Under Liquid the cloth is thin where only
- * the screen's own ground is behind it, and whole over a sheet or a story.
- * Whatever is written on it takes the cloth's `ink` and `soft`.
- */
-export function GameGlass({ game, over = 'screen' }: { game: ClothId; over?: 'screen' | 'sheet' | 'story' }) {
-  const { ground, solid } = useTable().cloth[game];
-  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: over === 'screen' ? withAlpha(ground, solid) : ground }]} />;
 }
 
 /** What comes and goes over the game: a question, a request, the reactions. */

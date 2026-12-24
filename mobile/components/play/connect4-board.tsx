@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Defs, Mask, Rect } from 'react-native-svg';
 
-import { Disc } from '@/components/play/pieces';
+import { SewnButton } from '@/components/play/pieces';
 import { useTable } from '@/components/play/table-theme';
 import { PlayColors } from '@/constants/theme';
 import type { Connect4View, PlayMove } from '@/data/api/play';
@@ -12,7 +12,8 @@ const COLS = 7;
 const ROWS = 6;
 
 /**
- * The rack of connect four, a sheet of glass the counters fall behind. A whole column is the button: aim is for darts.
+ * The rack of 4 in a row, a sheet with holes that the buttons fall behind. A
+ * whole column is what is pressed: aim is for darts.
  */
 export function Connect4Board({
   view,
@@ -31,15 +32,16 @@ export function Connect4Board({
 
   return (
     <View style={{ width, height }}>
-      {/* The counters fall behind the rack, which is a sheet with holes. */}
+      {/* Behind the holes it is darker than any button, mother-of-pearl too. */}
+      <View style={[styles.at, { left: pad, top: pad, right: pad, bottom: pad, borderRadius: cell * 0.3, backgroundColor: c.rackHole }]} />
       {[...view.board].map((mark, i) =>
         mark === '.' ? null : (
           <Animated.View
             key={i}
             entering={i === view.last ? dropFrom((Math.floor(i / COLS) + 1.2) * cell) : undefined}
-            style={[styles.at, { left: pad + (i % COLS) * cell + cell * 0.05, top: pad + Math.floor(i / COLS) * cell + cell * 0.05 }]}
+            style={[styles.at, { left: pad + (i % COLS) * cell + cell * 0.05, top: pad + Math.floor(i / COLS) * cell + cell * 0.05 }, won.size > 0 && !won.has(i) && styles.lost]}
           >
-            <Disc tone={mark === '0' ? 'red' : 'yellow'} size={cell * 0.9} />
+            <SewnButton side={mark === '0' ? 0 : 1} size={cell * 0.9} />
           </Animated.View>
         ),
       )}
@@ -60,7 +62,7 @@ export function Connect4Board({
             cy={pad + (Math.floor(i / COLS) + 0.5) * cell}
             r={cell * 0.39}
             fill="none"
-            stroke={won.has(i) ? PlayColors.paper : c.rackRim}
+            stroke={won.has(i) ? PlayColors.gold : c.rackRim}
             strokeWidth={won.has(i) ? cell * 0.09 : cell * 0.03}
           />
         ))}
@@ -98,6 +100,8 @@ function dropFrom(distance: number) {
 
 const styles = StyleSheet.create({
   at: { position: 'absolute' },
+  // The four that won are told by the others going back: one kind of button is nearly white, as a mark would be.
+  lost: { opacity: 0.35 },
   columns: { ...StyleSheet.absoluteFillObject, flexDirection: 'row' },
   column: { flex: 1 },
   pressed: { backgroundColor: 'rgba(255,255,255,0.14)' },

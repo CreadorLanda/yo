@@ -1,14 +1,14 @@
 import { useMemo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { Drawing, useDrawingId } from '@/components/play/drawing';
-import { arrange, type Placed } from '@/components/play/drawings/arrange';
 import { CARD_RATIO, makaCard, slip } from '@/components/play/drawings/cards';
 import { bowlingBall } from '@/components/play/drawings/pins';
 import { bottleCap, button4, chessPiece } from '@/components/play/drawings/pieces';
+import { pose, type Placed } from '@/components/play/drawings/pose';
 import { PlayColors } from '@/constants/theme';
 import { MAKA } from '@/data/play-model';
-import type { ClothId } from '@/data/play-theme';
+import type { GameKind } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
 
@@ -34,20 +34,17 @@ export const placeOf = (p: Placed) =>
   }) as const;
 
 /** Cards lie flat and throw a little shadow; the other pieces have theirs in the drawing. */
-export const lying = (game: ClothId, p: Placed) =>
+export const lying = (game: GameKind, p: Placed) =>
   game === MAKA || game === 'truths' ? { borderRadius: p.w * 0.092, boxShadow: CARD_SHADOW } : null;
 const CARD_SHADOW = `0 1px 1px ${withAlpha(PlayColors.clothShade, 0.25)}, 0 5px 10px ${withAlpha(PlayColors.clothShade, 0.28)}`;
 
-/** The pieces of a fold that lies still, at the bottom right of what holds it. */
-export function StillArt({ game, w, h, words }: { game: ClothId; w: number; h: number; words: number }) {
+/** The pieces of a game, lying still, in the middle of a box `w` by `h`. */
+export function StillArt({ game, w, h }: { game: GameKind; w: number; h: number }) {
   const id = useDrawingId();
   const letters = useSlipLetters();
-  const { items, squares } = useMemo(() => arrange(game, w, h, id, letters, words), [game, w, h, id, letters, words]);
+  const items = useMemo(() => pose(game, w, h, id, letters), [game, w, h, id, letters]);
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      {squares.map((s) => (
-        <View key={s.x} style={{ position: 'absolute', left: s.x, top: s.y, width: s.size, height: s.size, backgroundColor: s.fill }} />
-      ))}
+    <View pointerEvents="none" style={{ width: w, height: h }}>
       {items.map((p, i) => (
         <View key={i} style={[placeOf(p), { width: p.w, height: p.h }, lying(game, p)]}>
           <Drawing svg={p.svg} w={p.w} h={p.h} />
@@ -58,7 +55,7 @@ export function StillArt({ game, w, h, words }: { game: ClothId; w: number; h: n
 }
 
 /** The one piece that stands for a game where there is no room for more. */
-export function GameMark({ game, size }: { game: ClothId; size: number }) {
+export function GameMark({ game, size }: { game: GameKind; size: number }) {
   const id = useDrawingId();
   const [yes] = useSlipLetters();
   switch (game) {
@@ -67,7 +64,7 @@ export function GameMark({ game, size }: { game: ClothId; size: number }) {
     case 'chess':
       return <Drawing svg={chessPiece('n', true, id)} w={size} h={size} />;
     case 'checkers':
-      return <Drawing svg={bottleCap(true, true, id)} w={size} h={size} />;
+      return <Drawing svg={bottleCap(true, true)} w={size} h={size} />;
     case 'connect4':
       return <Drawing svg={button4(true)} w={size} h={size} />;
     case 'bowling':

@@ -12,14 +12,14 @@ import { PlayColors, Typography } from '@/constants/theme';
 import { opened, smooth } from '@/data/cloth-shape';
 import { CORNER_SIZE, cornerRest, type CornerForm, type Door } from '@/data/games-door';
 import type { Fold } from '@/data/play-list';
-import type { ClothId } from '@/data/play-theme';
+import type { GameKind } from '@/data/play-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
 
 /** What is under the cloth goes back a little and loses its light, as the cloth comes over it. */
 export const RECEDES = { size: 0.035, light: 0.5 };
 /** The label hangs in the widest part of the corner, this far above its tip. */
-const LABEL = { above: 57, w: 120 };
+const LABEL = { above: 60, w: 120 };
 
 export type GamesCornerHandle = {
   open: () => void;
@@ -40,8 +40,8 @@ type Props = {
   h: number;
   folds: Fold[];
   safeBottom: number;
-  busy: ClothId | null;
-  onPick: (id: ClothId) => void;
+  busy: GameKind | null;
+  onPick: (id: GameKind) => void;
   onOpenChange?: (open: boolean) => void;
   /** From the first touch until it is back at rest. */
   onShownChange?: (shown: boolean) => void;
