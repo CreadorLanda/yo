@@ -281,7 +281,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
-import { gamesDoor } from '@/data/games-door';
+import { gamesDoor, roomAbove } from '@/data/games-door';
 import { GAME_IDS, gameNameKey, readGameId } from '@/data/play-model';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
@@ -2974,7 +2974,8 @@ useEffect(() => {
           return;
         }
         markSendFailed(tempId, () => void send());
-        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+        // Its sender is at the table by now, which did open; the bubble keeps the retry.
+        if (attachment.kind !== 'game') appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       }
     };
     await send();
@@ -4135,7 +4136,7 @@ useEffect(() => {
               // clear of the header either way.
               searchMode
                 ? { paddingTop: headerH + Spacing.md }
-                : { paddingTop: composerH + Spacing.sm, paddingBottom: headerH + Spacing.md },
+                : { paddingTop: composerH + Spacing.sm, paddingBottom: headerH + Math.max(Spacing.md, roomAbove(door)) },
             ]}
             keyboardShouldPersistTaps="handled"
             onScroll={searchMode ? undefined : thread.onScroll}

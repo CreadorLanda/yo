@@ -22,6 +22,8 @@ export type CornerForm = 'full' | 'small' | 'tucked' | 'gone';
 
 /** What the finger gets, against the top right corner. */
 export const CORNER_SIZE = { full: { w: 126, h: 70 }, small: { w: 76, h: 44 } } as const;
+/** What a thread leaves empty above its first message, so that it can be read clear of the corner. */
+export const roomAbove = (door: Door) => (door === 'corner' ? CORNER_SIZE.full.h + 8 : 0);
 /** How far back in the thread the corner is still whole. */
 const READING_BACK = 48;
 /** The smallest that is comfortable to tap. */

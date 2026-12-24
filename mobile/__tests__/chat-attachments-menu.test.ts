@@ -45,6 +45,13 @@ test('a sent game is a card that plays, and still a card for older versions', as
   expect(bubbles.indexOf('readGameId(attachment.game)')).toBeLessThan(bubbles.indexOf('messages of the previous game'));
 });
 
+test('a card that could not be sent waits in the chat, and says nothing over the open table', async () => {
+  const src = await Bun.file('app/chat/[id].tsx').text();
+  const send = src.slice(src.indexOf('const sendAttachment = async'), src.indexOf('const waitBeforeWink'));
+  expect(send).toContain('markSendFailed(tempId, () => void send());');
+  expect(send).toContain("if (attachment.kind !== 'game') appAlert(");
+});
+
 test('winks and the nudge have a tab in the sticker tray, and a group gets no nudge (#126)', async () => {
   const chat = await Bun.file('app/chat/[id].tsx').text();
   const tray = await Bun.file('components/chat/sticker-picker.tsx').text();

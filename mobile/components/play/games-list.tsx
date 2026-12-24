@@ -223,7 +223,8 @@ function FoldView({ ref, fold, part, w, h, top, tall, tight, up, busy, onPick, c
           ]}
         >
           <View style={part && id === 'connect4' ? { maxWidth: inner * 0.62 * Math.max(1, fontScale) } : null}>
-            <GameName id={id} size={size} color={ground.ink} />
+            {/* Drawn to fit at the usual size of type; larger, a long name gives way rather than break. */}
+            <GameName id={id} size={size} color={ground.ink} room={fontScale > 1.15 ? inner - left - (part ? Spacing.sm : left) : undefined} />
           </View>
           {small ? null : <Text style={[styles.line, { marginTop: tight || slim || part ? 3 : 6, color: ground.ink }]}>{part && state ? (table?.state === 'waiting' ? first : second) : first}</Text>}
           {part || (!second && busy !== id) ? null : (

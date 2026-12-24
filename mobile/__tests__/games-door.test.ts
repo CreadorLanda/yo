@@ -13,7 +13,7 @@ mock.module('expo-secure-store', () => ({
   },
 }));
 
-const { cornerForm, cornerRest, gamesDoor, oneAtATime, sendsCard } = await import('../data/games-door');
+const { CORNER_SIZE, cornerForm, cornerRest, gamesDoor, oneAtATime, roomAbove, sendsCard } = await import('../data/games-door');
 const { takeFirstSwing } = await import('../data/games-seen');
 type Rect = import('../data/games-door').Rect;
 
@@ -59,6 +59,14 @@ test('where it hangs in each form', () => {
   expect(cornerRest('small', 390)).toEqual({ ax: 352, ay: 36, m: 1.15 });
   expect(cornerRest('tucked', 390)).toEqual({ ax: 352, ay: -46, m: 1.1 });
   expect(cornerRest('gone', 390, 300)).toEqual({ ax: 300, ay: -46, m: 1.1 });
+});
+
+test('the start of a conversation can always be scrolled clear of the corner', async () => {
+  expect(roomAbove('corner')).toBeGreaterThanOrEqual(CORNER_SIZE.full.h);
+  expect(roomAbove('icon')).toBe(0);
+  expect(roomAbove(null)).toBe(0);
+  // Inverted, so the padding at its bottom is above the first message.
+  expect(await Bun.file('app/chat/[id].tsx').text()).toContain('paddingBottom: headerH + Math.max(Spacing.md, roomAbove(door))');
 });
 
 test('which conversations have a door to the games', () => {
