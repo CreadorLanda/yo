@@ -192,6 +192,8 @@ function FoldView({ ref, fold, part, w, h, top, tall, tight, up, busy, onPick, c
   const words = (slim ? 230 : FOLD_WORDS) * fontScale;
   // Where the type leaves the pieces no room, the words have it all.
   const room = part ? true : inner - left - words > (slim ? 40 : 80);
+  // The column the words have.
+  const column = part ? inner - left - Spacing.sm : room ? Math.max(words, inner * 0.45) : inner - left * 2;
   const state = table || off;
   // On a low screen its name takes two lines, and says it all: a third would run into the pieces.
   const small = (tight || h < 175) && id === 'connect4' && !table;
@@ -219,12 +221,12 @@ function FoldView({ ref, fold, part, w, h, top, tall, tight, up, busy, onPick, c
         <View
           style={[
             { paddingLeft: left, paddingTop: (tight ? 18 : 24) - (slim ? 1 : 0), paddingBottom: Spacing.sm },
-            part ? { paddingRight: Spacing.sm } : room ? { width: left + Math.max(words, inner * 0.45) } : { paddingRight: left },
+            part ? { paddingRight: Spacing.sm } : room ? { width: left + column } : { paddingRight: left },
           ]}
         >
           <View style={part && id === 'connect4' ? { maxWidth: inner * 0.62 * Math.max(1, fontScale) } : null}>
-            {/* Drawn to fit at the usual size of type; larger, a long name gives way rather than break. */}
-            <GameName id={id} size={size} color={ground.ink} room={fontScale > 1.15 ? inner - left - (part ? Spacing.sm : left) : undefined} />
+            {/* A long name gives way rather than break. Half a fold is drawn to fit at the usual size of type. */}
+            <GameName id={id} size={size} color={ground.ink} room={part && fontScale <= 1.15 ? undefined : column} whole={slim} />
           </View>
           {small ? null : <Text style={[styles.line, { marginTop: tight || slim || part ? 3 : 6, color: ground.ink }]}>{part && state ? (table?.state === 'waiting' ? first : second) : first}</Text>}
           {part || (!second && busy !== id) ? null : (
