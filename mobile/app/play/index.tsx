@@ -119,7 +119,7 @@ export default function PlayHomeScreen() {
         ) : null}
 
         <View style={styles.posters}>
-          {poster('uno', styles.wide, 164)}
+          {poster('maka', styles.wide, 164)}
           <View style={styles.pair}>
             {poster('chess', styles.tall, 172)}
             <View style={styles.stack}>
@@ -198,7 +198,7 @@ export default function PlayHomeScreen() {
 function Poster({ game, style, art, onPress, onBell }: { game: PlayGame; style: object; art: number; onPress: () => void; onBell: () => void }) {
   const c = useTable();
   const name = t(gameNameKey(game.id));
-  const wide = game.id === 'uno';
+  const wide = game.id === 'maka';
   // The bell sits beside the poster's button, not in it: a button inside a
   // button is one a screen reader cannot reach.
   return (

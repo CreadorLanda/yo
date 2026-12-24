@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -13,10 +13,10 @@ import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { stopMatching } from '@/data/api/play';
+import { stopMatching, type GameId } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
-import { clockText, gameNameKey, isGameId } from '@/data/play-model';
+import { clockText, gameNameKey, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { clearMatched, lookForMatch, toggleFavorite, usePlay } from '@/data/play-store';
 import { useProfile } from '@/data/profile-store';
@@ -28,10 +28,14 @@ import { t } from '@/i18n';
  * other with the turn line going round it: the table is set, it wants a person.
  */
 export default function MatchScreen() {
+  const game = readGameId(useLocalSearchParams<{ game: string }>().game);
+  // A link to a game this version does not know leads to the ones it does.
+  return game ? <Looking game={game} /> : <Redirect href="/play" />;
+}
+
+function Looking({ game }: { game: GameId }) {
   const styles = useTableStyles(make);
   const c = useTable();
-  const params = useLocalSearchParams<{ game: string }>();
-  const game = isGameId(params.game) ? params.game : 'uno';
   const me = useCurrentUser();
   const profile = useProfile();
   const { matched, home } = usePlay();

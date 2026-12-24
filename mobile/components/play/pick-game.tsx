@@ -53,7 +53,7 @@ function Choices({ kind, onPick, onTruths }: Pick<Props, 'kind' | 'onPick' | 'on
     <>
       <Text style={[styles.hint, { color: c.soft }]}>{t(`play.pick_in_${kind}_hint`)}</Text>
       <View style={styles.posters}>
-        {poster('uno', 118, true)}
+        {poster('maka', 118, true)}
         <View style={styles.row}>
           {poster('chess', 84)}
           {poster('checkers', 74)}

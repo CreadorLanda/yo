@@ -142,7 +142,7 @@ export const CallColors = {
  * panels, the boards, the back of a card) comes from the theme, through
  * `tableColors` in data/play-theme.ts.
  *
- * Each UNO colour also has a shape (see components/play/uno-card.tsx), so
+ * Each Maka colour also has a shape (see components/play/maka-card.tsx), so
  * nobody has to tell red from green to play.
  */
 export const PlayColors = {
@@ -154,7 +154,7 @@ export const PlayColors = {
   onScrimMuted: 'rgba(250,250,255,0.72)',
   clockLow: '#FF8A8A',
   // The four card colours, dark enough for white numerals (yellow takes ink).
-  uno: { r: '#DE3F48', y: '#F2B01E', g: '#1F8F5F', b: '#3563E9' },
+  maka: { r: '#DE3F48', y: '#F2B01E', g: '#1F8F5F', b: '#3563E9' },
   lastMove: 'rgba(242,176,30,0.66)',
   check: 'rgba(222,63,72,0.75)',
   pieceLight: '#FFFFFF',

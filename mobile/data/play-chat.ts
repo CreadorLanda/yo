@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { chatTables, type PlayCard } from '@/data/api/play';
+import { knownGames } from '@/data/play-model';
 
 /**
  * The tables open in the chat on screen, for the game cards in it. One look
@@ -21,7 +22,7 @@ export async function refreshChatTables(): Promise<void> {
   try {
     const { tables } = await chatTables(asked);
     if (chat !== asked) return;
-    cards = tables;
+    cards = knownGames(tables);
     listeners.forEach((l) => l());
   } catch {
     // The card still opens a table; it only cannot say who is there.

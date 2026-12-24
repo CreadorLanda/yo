@@ -96,12 +96,12 @@ export function tableColors(colors: ThemeTokens, layout: ThemeLayout, dark: bool
 /** The colour a game washes its glass with, to be told apart at a glance. */
 export function gameTint(game: GameId, colors: Pick<ThemeTokens, 'info'>): string {
   switch (game) {
-    case 'uno':
-      return PlayColors.uno.r;
+    case 'maka':
+      return PlayColors.maka.r;
     case 'chess':
       return colors.info;
     case 'checkers':
-      return PlayColors.uno.g;
+      return PlayColors.maka.g;
     // Orange and not the counters' yellow, which goes olive on dark glass.
     case 'connect4':
       return '#E07A12';
@@ -113,7 +113,7 @@ export const GAME_WASH = { dark: 0.42, light: 0.3 } as const;
 
 /** The game's colour where only a flat one can go: a message for old apps. */
 export const GAME_FLAT: Record<GameId, string> = {
-  uno: '#C9303A',
+  maka: '#C9303A',
   chess: '#2B6FA8',
   checkers: '#1C7650',
   connect4: '#8A5A00',

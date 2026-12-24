@@ -41,7 +41,7 @@ test('a sent game is a card that plays, and still a card for older versions', as
   const send = src.slice(src.indexOf('const sendGameCard'), src.indexOf('const handleVote'));
   for (const field of ["kind: 'game'", 'game,', 'name:', 'tagline:', 'color:', 'icon:']) expect(send).toContain(field);
   const bubbles = await Bun.file('components/chat/attachment-bubbles.tsx').text();
-  expect(bubbles.indexOf('isGameId(attachment.game)')).toBeLessThan(bubbles.indexOf('messages of the previous game'));
+  expect(bubbles.indexOf('readGameId(attachment.game)')).toBeLessThan(bubbles.indexOf('messages of the previous game'));
 });
 
 test('winks and the nudge have a tab in the sticker tray, and a group gets no nudge (#126)', async () => {

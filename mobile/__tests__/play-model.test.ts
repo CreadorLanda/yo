@@ -1,15 +1,20 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
-import type { PlayTable, UnoCard } from '../data/api/play';
+import type { MakaCard, PlayTable } from '../data/api/play';
 import {
   bankOf,
   clockText,
   faceGrid,
   facesOf,
   firstName,
+  GAME_IDS,
+  GAME_PLAYERS,
+  gameNameKey,
   handLayout,
+  knownGames,
   newerTable,
+  readGameId,
   sortHand,
   trackPieces,
   turnLeft,
@@ -19,6 +24,27 @@ import { buildPlayCaption, parseStoryCaption } from '../data/story-composition';
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const table = (over: Partial<PlayTable>) => ({ id: 't1', version: 1, people: [], ...over }) as unknown as PlayTable;
 const person = (user_id: string, seat: number) => ({ user_id, seat, name: user_id, username: user_id });
+
+describe('which game', () => {
+  test('an old card opens as Maka, and a game yet to come breaks nothing', () => {
+    expect(['uno', 'maka', 'chess'].map(readGameId)).toEqual(['maka', 'maka', 'chess']);
+    expect(['sueca', '', null, 7, { game: 'chess' }].map(readGameId)).toEqual([null, null, null, null, null]);
+    expect(knownGames([{ game: 'sueca' }, { game: 'maka' }])).toEqual([{ game: 'maka' }]);
+    expect(gameNameKey('uno')).toBe('play.game_maka');
+    expect(gameNameKey('sueca')).toBe('play.title');
+  });
+
+  test('the app and the server count the same people', () => {
+    const dir = new URL('../../server/internal/modules/play/engine/', import.meta.url);
+    const seats: Record<string, number[]> = {};
+    for (const file of readdirSync(dir)) {
+      const m = /func \((\w+)Rules\) Seats\(\) \(int, int\) \{ return (\d+), (\d+) \}/.exec(readFileSync(new URL(file, dir), 'utf8'));
+      if (m) seats[m[1]] = [Number(m[2]), Number(m[3])];
+    }
+    expect(Object.keys(seats).sort()).toEqual([...GAME_IDS].sort());
+    for (const id of GAME_IDS) expect(seats[id]).toEqual([GAME_PLAYERS[id].min, GAME_PLAYERS[id].max]);
+  });
+});
 
 describe('a table on screen', () => {
   test('an older copy never undoes a move, a different table always shows', () => {
@@ -64,7 +90,7 @@ describe('the clocks', () => {
 
 describe('cards and faces in the space there is', () => {
   test('a hand is held by colour, then value, wild cards last', () => {
-    const card = (id: number, color: string, value: string) => ({ id, color, value }) as unknown as UnoCard;
+    const card = (id: number, color: string, value: string) => ({ id, color, value }) as unknown as MakaCard;
     const hand = [card(1, '', '+4'), card(2, 'b', '3'), card(3, 'r', 'skip'), card(4, 'r', '2')];
     expect(sortHand(hand).map((c) => c.id)).toEqual([4, 3, 2, 1]);
   });
@@ -115,9 +141,9 @@ describe('a chess piece keeps its name when it moves', () => {
 });
 
 test('a table shared on a story comes back as the same table', () => {
-  const story = parseStoryCaption('text', buildPlayCaption(' Quem joga? ', 'abc', 'uno'));
+  const story = parseStoryCaption('text', buildPlayCaption(' Quem joga? ', 'abc', 'maka'));
   expect(story.displayCaption).toBe('Quem joga?');
-  expect(story.stickers?.[0]).toMatchObject({ type: 'play', tableId: 'abc', game: 'uno' });
+  expect(story.stickers?.[0]).toMatchObject({ type: 'play', tableId: 'abc', game: 'maka' });
 });
 
 /**

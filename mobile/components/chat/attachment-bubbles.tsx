@@ -14,7 +14,8 @@ import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
 import { isVideoWink } from '@/data/custom-wink';
 import { winkById } from '@/data/msn-fun';
-import { isGameId } from '@/data/play-model';
+import { GAME_ID, LEGACY_GAME_ID } from '@/data/game';
+import { readGameId } from '@/data/play-model';
 import * as Sharing from 'expo-sharing';
 
 import { LocationMap } from '@/components/chat/location-map';
@@ -292,13 +293,14 @@ export function AttachmentBubble({
     );
   }
 
-  if (attachment.kind === 'game' && isGameId(attachment.game)) {
-    return <ChatGameCard chatId={chatId} game={attachment.game} onLongPress={onLongPress} />;
-  }
+  const tableGame = attachment.kind === 'game' ? readGameId(attachment.game) : null;
+  if (tableGame) return <ChatGameCard chatId={chatId} game={tableGame} onLongPress={onLongPress} />;
 
   // game — messages of the previous game (Truth or Dare) stay readable but
-  // cannot be played any more.
-  const legacyGame = attachment.game === 'truth-or-dare';
+  // cannot be played any more. Nor can one from a newer version of the app,
+  // which says so under the name it came with.
+  const legacyGame = attachment.game === LEGACY_GAME_ID;
+  const newerGame = !legacyGame && !!attachment.game && attachment.game !== GAME_ID;
   return (
     <View style={styles.card}>
       <View style={styles.gameRow}>
@@ -310,12 +312,12 @@ export function AttachmentBubble({
           <Text style={[styles.gameName, { color: tint }]} numberOfLines={1}>
             {attachment.name}
           </Text>
-          <Text style={[styles.gameTagline, { color: subtle }]} numberOfLines={1}>
-            {legacyGame ? t('game.legacy') : attachment.tagline}
+          <Text style={[styles.gameTagline, { color: subtle }]} numberOfLines={newerGame ? 3 : 1}>
+            {legacyGame ? t('game.legacy') : newerGame ? t('play.update_app') : attachment.tagline}
           </Text>
         </View>
       </View>
-      {legacyGame ? null : (
+      {legacyGame || newerGame ? null : (
       <Pressable
         style={[
           styles.gamePlay,

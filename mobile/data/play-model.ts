@@ -1,18 +1,43 @@
-import type { GameId, PlayMatch, PlayPerson, PlayTable, UnoCard, UnoColor } from '@/data/api/play';
+import type { GameId, PlayMatch, PlayPerson, PlayTable, MakaCard, MakaColor } from '@/data/api/play';
 
 /**
  * The parts of a game table that are decisions rather than pictures. Pure, so
  * they can be tested without a socket or a screen.
  */
 
-export const GAME_IDS: readonly GameId[] = ['uno', 'chess', 'checkers', 'connect4'];
+export const GAME_IDS: readonly GameId[] = ['maka', 'chess', 'checkers', 'connect4'];
 
-export function isGameId(v: unknown): v is GameId {
-  return typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
+/** How many people each game is dealt to. The server says the same (engine/*.go). */
+export const GAME_PLAYERS: Record<GameId, { min: number; max: number }> = {
+  maka: { min: 2, max: 4 },
+  chess: { min: 2, max: 2 },
+  checkers: { min: 2, max: 2 },
+  connect4: { min: 2, max: 2 },
+};
+
+/**
+ * A game id that came from outside: a card, a link, the server. `uno` is what
+ * Maka was called in the first cards sent. Null is a game this version of the
+ * app does not know, which may well exist in a newer one.
+ */
+export function readGameId(v: unknown): GameId | null {
+  if (v === 'uno') return 'maka';
+  return GAME_IDS.find((id) => id === v) ?? null;
+}
+
+/** Leave out what this version of the app cannot play. */
+export function knownGames<T extends { game: string }>(list: readonly T[]): (T & { game: GameId })[] {
+  return list.flatMap((x) => {
+    const game = readGameId(x.game);
+    return game ? [{ ...x, game }] : [];
+  });
 }
 
 /** The i18n key of a game's name. */
-export const gameNameKey = (game: string) => (isGameId(game) ? `play.game_${game}` : 'play.title');
+export function gameNameKey(game: string): string {
+  const id = readGameId(game);
+  return id ? `play.game_${id}` : 'play.title';
+}
 
 /**
  * Keep the newer of two copies of a table. Updates come over the socket and
@@ -33,7 +58,8 @@ export function playersOf(table: PlayTable): string[] {
   const view = table.match?.view;
   if (!view) return table.people.slice(0, table.max_players).map((p) => p.user_id);
   if ('seats' in view) return view.seats.map((s) => s.user_id);
-  return [...view.players];
+  // A game this version does not know may say it some other way.
+  return [...(view.players ?? [])];
 }
 
 /** People in the order their faces are shown: the others first, me last. */
@@ -72,12 +98,12 @@ export function clockText(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const COLOR_ORDER: Record<UnoColor, number> = { r: 0, y: 1, g: 2, b: 3 };
+const COLOR_ORDER: Record<MakaColor, number> = { r: 0, y: 1, g: 2, b: 3 };
 const VALUE_ORDER = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'reverse', '+2', 'wild', '+4'];
 
 /** A hand the way people hold it: by colour, then value, wild cards last. */
-export function sortHand(hand: readonly UnoCard[]): UnoCard[] {
-  const rank = (c: UnoCard) => (c.color ? COLOR_ORDER[c.color] : 4) * 100 + VALUE_ORDER.indexOf(c.value);
+export function sortHand(hand: readonly MakaCard[]): MakaCard[] {
+  const rank = (c: MakaCard) => (c.color ? COLOR_ORDER[c.color] : 4) * 100 + VALUE_ORDER.indexOf(c.value);
   return [...hand].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
 }
 

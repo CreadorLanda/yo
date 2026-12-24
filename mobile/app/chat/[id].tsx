@@ -281,7 +281,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
-import { GAME_IDS, gameNameKey, isGameId } from '@/data/play-model';
+import { GAME_IDS, gameNameKey, readGameId } from '@/data/play-model';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
 import { GameMark } from '@/components/play/game-art';
@@ -5264,7 +5264,7 @@ function bubbleKind(msg: Message, query: string) {
   const gone = !!msg.deletedAt;
   const sealed = !!msg.viewOnce && !gone;
   const sticker = !gone && !sealed && msg.attachment?.kind === 'sticker';
-  const game = !gone && msg.attachment?.kind === 'game' && isGameId(msg.attachment.game);
+  const game = !gone && msg.attachment?.kind === 'game' && !!readGameId(msg.attachment.game);
   // The picture or the clip itself, edge to edge in its bubble.
   const picture = !gone && !sealed && !!msg.media && msg.media.type !== 'audio';
   // Only emoji, said on its own: drawn big, with nothing behind it.

@@ -7,7 +7,7 @@ const { PlayColors } = await import('../constants/theme');
 const { GAME_WASH, gameTint, tableColors } = await import('../data/play-theme');
 const { amoledizeTokens, DEFAULT_LAYOUT, SCREEN_VEIL } = await import('../data/theme-model');
 
-const GAME_IDS = ['uno', 'chess', 'checkers', 'connect4'] as const;
+const GAME_IDS = ['maka', 'chess', 'checkers', 'connect4'] as const;
 const LIQUID = { ...DEFAULT_LAYOUT, wallpaperAnimation: 'liquid' as const, glassChrome: true, glassIntensity: 70 };
 
 // The official Liquid pack's, which cannot be imported here: its store reaches

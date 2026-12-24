@@ -8,7 +8,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = 'uno' | 'chess' | 'checkers' | 'connect4';
+export type GameId = 'maka' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -66,36 +66,36 @@ export type Connect4View = DuelView & {
   legal: number[];
 };
 
-export type UnoColor = 'r' | 'y' | 'g' | 'b';
-export type UnoCard = { id: number; color?: UnoColor; value: string };
-export type UnoEvent = {
+export type MakaColor = 'r' | 'y' | 'g' | 'b';
+export type MakaCard = { id: number; color?: MakaColor; value: string };
+export type MakaEvent = {
   seq: number;
-  kind: 'deal' | 'play' | 'draw' | 'pass' | 'uno' | 'catch' | 'left';
+  kind: 'deal' | 'play' | 'draw' | 'pass' | 'maka' | 'catch' | 'left';
   by?: string;
   target?: string;
   count?: number;
-  card?: UnoCard;
+  card?: MakaCard;
   auto?: boolean;
 };
-export type UnoView = {
+export type MakaView = {
   seats: { user_id: string; cards: number; called: boolean }[];
-  hand: UnoCard[];
+  hand: MakaCard[];
   playable: number[];
   can_draw: boolean;
   can_pass: boolean;
   can_call: boolean;
   /** Who went down to one card without saying it, and can be caught. */
   exposed: string;
-  top: UnoCard;
-  color: UnoColor;
+  top: MakaCard;
+  color: MakaColor;
   dir: 1 | -1;
   deck_size: number;
   drew?: number;
-  event: UnoEvent;
+  event: MakaEvent;
 };
 
 export type PlayMatch = {
-  view: UnoView | ChessView | CheckersView | Connect4View;
+  view: MakaView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;

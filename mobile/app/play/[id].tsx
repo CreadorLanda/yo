@@ -11,7 +11,7 @@ import { playError, useStrangerRules } from '@/components/play/consent';
 import { GameArt } from '@/components/play/game-art';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
-import { handHeight } from '@/components/play/uno-table';
+import { handHeight } from '@/components/play/maka-table';
 import { Avatar } from '@/components/ui/avatar';
 import { Floating, GameGlass, useTable, useTableStyles } from '@/components/play/table-theme';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -33,7 +33,7 @@ import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
-import { firstName, gameNameKey, playersOf } from '@/data/play-model';
+import { firstName, gameNameKey, playersOf, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -110,11 +110,15 @@ export default function TableScreen() {
     void look();
   }, [ended, look]);
 
-  if (table && !ended) return <Room table={table} me={me} />;
+  // The host can choose a game this version does not know.
+  const game = (table ?? card)?.game;
+  const old = !!game && !readGameId(game);
+  if (table && !ended && !old) return <Room table={table} me={me} />;
   return (
     <Outside
       card={card}
       kicked={ended === 'kicked'}
+      old={old}
       failed={failed}
       onRetry={() => void look()}
       onEnter={() =>
@@ -133,6 +137,7 @@ export default function TableScreen() {
 function Outside({
   card,
   kicked,
+  old,
   failed,
   onRetry,
   onEnter,
@@ -140,6 +145,8 @@ function Outside({
 }: {
   card: PlayCard | null;
   kicked: boolean;
+  /** A game from a newer version of the app. */
+  old: boolean;
   failed: boolean;
   onRetry: () => void;
   onEnter: () => Promise<void>;
@@ -149,8 +156,8 @@ function Outside({
   const c = useTable();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
-  const can = kicked ? 'kicked' : card?.can;
-  const live = !!card?.people?.length && can !== 'closed' && can !== 'kicked';
+  const can = kicked ? 'kicked' : old ? 'old' : card?.can;
+  const live = !!card?.people?.length && can !== 'closed' && can !== 'kicked' && can !== 'old';
   const host = card?.people?.find((p) => p.user_id === card.host_id) ?? card?.people?.[0];
   const enter = async () => {
     setBusy(true);
@@ -192,6 +199,8 @@ function Outside({
               ))}
             </View>
           </Animated.View>
+        ) : can === 'old' ? (
+          <Text style={styles.doorTitle}>{t('play.update_app')}</Text>
         ) : (
           <>
             <Text style={styles.doorTitle}>{t(can === 'kicked' ? 'play.kicked' : 'play.closed')}</Text>
@@ -466,7 +475,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         pointerEvents="box-none"
         style={[
           styles.floating,
-          { bottom: insets.bottom + 76 + (inGame && !over && table.game === 'uno' && seats.includes(me) ? handHeight(Math.min(wide ? width * 0.66 : width, 640)) : 0) },
+          { bottom: insets.bottom + 76 + (inGame && !over && table.game === 'maka' && seats.includes(me) ? handHeight(Math.min(wide ? width * 0.66 : width, 640)) : 0) },
         ]}
       >
         {table.requests.length && !people ? <Request loose table={table} asker={table.requests[0]} /> : null}

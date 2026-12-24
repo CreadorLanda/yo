@@ -212,7 +212,7 @@ function CallStage({
   const [adding, setAdding] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
 
-  // UNO, chess and the others: for everyone in the call, over its own video.
+  // Maka, chess and the others: for everyone in the call, over its own video.
   const [picking, setPicking] = useState(false);
   const faces = useRoomFaces(room);
   const pickGame = (game: GameId) => {

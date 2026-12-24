@@ -467,7 +467,7 @@ A game table follows the theme like any other screen, in light and in dark. Its 
 | `on`, `onInk` | A control that is on, and its icon |
 | `main`, `mainInk` | The theme's `primary` and `onPrimary` |
 | `squareLight`, `squareDark`, `boardBase` | Board squares: two strengths of glass over the flow under Liquid; the theme's `primary` printed on paper elsewhere |
-| `rack`, `rackRim`, `rackHole` | The connect 4 board: glass in the theme's `info`, with the counters behind it |
+| `rack`, `rackRim`, `rackHole` | The 4 in a row board: glass in the theme's `info`, with the counters behind it |
 | `backFrom`, `backTo`, `backInk` | The back of a card, in the two hues of the flow |
 
 `PlayColors` in `constants/theme.ts` keeps only what belongs to the game or sits over a camera, the same in every theme:
@@ -475,18 +475,18 @@ A game table follows the theme like any other screen, in light and in dark. Its 
 | Token | Use |
 |-------|-----|
 | `paper`, `ink` | Card faces and what is printed on them |
-| `uno.r`, `uno.y`, `uno.g`, `uno.b` | The four card colours. White numerals, `ink` on yellow |
+| `maka.r`, `maka.y`, `maka.g`, `maka.b` | The four card colours. White numerals, `ink` on yellow |
 | `scrim`, `onScrim`, `onScrimMuted` | Names, clocks and card counts over a camera |
 | `lastMove`, `check` | Where the last move went, a king in check |
 | `pieceLight`, `pieceDark` and their `Edge` | Chess pieces |
-| `discRed`, `discIvory`, `discYellow` and their `Deep` | Checkers and connect 4 discs, face and rim |
+| `discRed`, `discIvory`, `discYellow` and their `Deep` | Checkers and 4 in a row discs, face and rim |
 | `clockLow`, `win`, `leave` | Time running out, the result, leaving the table |
 
 A game is told from another by `<GameGlass game={…} />`: the theme's card washed with the game's colour (`gameTint`, at `GAME_WASH`), as the first child of a poster, a chat card or a story card. `__tests__/play-theme.test.ts` lays the colours the flow can take under each of these and keeps text over 4.5:1.
 
 A call is dark whatever the theme is, so a game inside one uses the theme's dark side: `<PlaceGround />` replaces the video, `<DarkTable>` makes `useTable()` answer in dark, and `ScreenBackdrop` and `SheetGlass` take `dark`. A live on the phone follows the theme, and so does a game in it (`dark={false}` on `PlaceTable` and `PickGameSheet`). The faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay.
 
-Colour is never the only sign: each UNO colour also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
+Colour is never the only sign: each Maka colour also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
 
 ---
 

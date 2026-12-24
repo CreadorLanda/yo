@@ -2,22 +2,22 @@ import { StyleSheet, View } from 'react-native';
 
 import { ChessPiece, Disc } from '@/components/play/pieces';
 import { useTable } from '@/components/play/table-theme';
-import { UnoCardView } from '@/components/play/uno-card';
-import type { GameId, UnoCard } from '@/data/api/play';
+import { MakaCardView } from '@/components/play/maka-card';
+import type { GameId, MakaCard } from '@/data/api/play';
 
 /**
  * What a game looks like: its own pieces, arranged. The same drawings as in
  * the game, so what someone taps is what they get.
  */
 
-const FAN: UnoCard[] = [
+const FAN: MakaCard[] = [
   { id: 1, color: 'b', value: '7' },
   { id: 2, color: 'g', value: 'reverse' },
   { id: 3, color: 'y', value: '4' },
   { id: 4, color: 'r', value: '+2' },
 ];
 
-function UnoArt({ size }: { size: number }) {
+function MakaArt({ size }: { size: number }) {
   const card = size * 0.46;
   const mid = (FAN.length - 1) / 2;
   return (
@@ -34,7 +34,7 @@ function UnoArt({ size }: { size: number }) {
               transform: [{ rotate: `${off * 11}deg` }],
             }}
           >
-            <UnoCardView card={c} width={card} />
+            <MakaCardView card={c} width={card} />
           </View>
         );
       })}
@@ -91,8 +91,8 @@ function ChessArt({ size }: { size: number }) {
 
 export function GameArt({ game, size }: { game: GameId; size: number }) {
   switch (game) {
-    case 'uno':
-      return <UnoArt size={size} />;
+    case 'maka':
+      return <MakaArt size={size} />;
     case 'chess':
       return <ChessArt size={size} />;
     case 'checkers':
@@ -112,8 +112,8 @@ export function GameMark({ game, size }: { game: GameId; size: number }) {
 
 function mark(game: GameId, size: number) {
   switch (game) {
-    case 'uno':
-      return <UnoCardView card={FAN[3]} width={size * 0.66} />;
+    case 'maka':
+      return <MakaCardView card={FAN[3]} width={size * 0.66} />;
     case 'chess':
       return <ChessPiece piece="N" size={size} />;
     case 'checkers':

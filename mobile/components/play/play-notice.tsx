@@ -12,7 +12,7 @@ import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
-import { gameNameKey, isGameId } from '@/data/play-model';
+import { gameNameKey, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { catchUpPlay, dismissPlayNotice, handlePlayEvent, usePlay, type PlayNotice } from '@/data/play-store';
 import { keepRealtime } from '@/data/realtime-socket';
@@ -53,7 +53,7 @@ export function PlayNoticeHost() {
     const id = setTimeout(() => dismissPlayNotice(notice.id), notice.kind === 'declined' ? 5000 : 12000);
     return () => clearTimeout(id);
   }, [notice]);
-  if (!notice || !isGameId(notice.game)) return null;
+  if (!notice || !readGameId(notice.game)) return null;
 
   const open = () => {
     dismissPlayNotice(notice.id);
