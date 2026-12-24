@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PlaySheet, plural, TableButton } from '@/components/play/bits';
 import { useStrangerRules } from '@/components/play/consent';
-import { GamePatch } from '@/components/play/game-patch';
+import { GameTile } from '@/components/play/game-tile';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
@@ -84,7 +84,7 @@ export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClos
   return (
     <>
       <PlaySheet visible={!!game} onClose={onClose}>
-        <GamePatch game={shown.id} line={t(`play.about_${gameWord(shown.id)}`)} tall={148} style={styles.head} />
+        <GameTile bare game={shown.id} line={t(`play.about_${gameWord(shown.id)}`)} height={148} style={styles.head} />
         <AccessPicker value={access} onChange={setAccess} />
         <View style={styles.actions}>
           <TableButton tone="main" label={t('play.open_table')} busy={busy} onPress={() => void open()} />
@@ -110,7 +110,7 @@ export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClos
 }
 
 const styles = StyleSheet.create({
-  head: { borderRadius: Radii.xl, marginBottom: Spacing.xl },
+  head: { marginBottom: Spacing.lg },
   segments: { flexDirection: 'row', borderRadius: Radii.lg, padding: 3 },
   segment: { flex: 1, minHeight: Sizes.iconButton, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.md, padding: Spacing.xs },
   segmentText: { textAlign: 'center' },

@@ -322,11 +322,15 @@ func notHidden(viewer string) string {
 }
 
 // momentAudience is who may see a story kept on its author's profile, at any
-// age. The media module repeats this rule for the story's pictures; the two
-// must agree, or a moment shows up whose picture will not load.
+// age: the moment's own audience, inside the story's. Decided on reading, so
+// it holds for moments kept before this rule and follows the close-friends
+// list as it stands now. The media module repeats this rule for the story's
+// pictures; the two must agree, or a moment shows up whose picture will not
+// load.
 func momentAudience(viewer string) string {
 	return `(
 		s.moment_visibility IS NOT NULL
+		AND ` + storyAudience(viewer) + `
 		AND (
 		  s.author_id = ` + viewer + `
 		  OR (

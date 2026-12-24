@@ -37,9 +37,9 @@ type Audience struct {
 	Hide  []uuid.UUID
 }
 
-// MomentVisibility is who sees a story kept on its author's profile. It is
-// chosen apart from the story's own audience: a story for close friends can
-// still become a moment everyone sees, and the other way round.
+// MomentVisibility is who sees a story kept on its author's profile, among
+// the people who may see the story itself. It narrows that audience and never
+// widens it: MomentPublic on a close-friends story reaches close friends only.
 type MomentVisibility string
 
 const (

@@ -19,6 +19,7 @@
 - [Social Features](./features/social.md)
 - [Innovations](./features/innovations.md)
 - [Fun Features (MSN-style)](./features/fun.md)
+- [Table Games](./features/games.md)
 
 ### Technical
 - [Architecture](./tech/architecture.md)

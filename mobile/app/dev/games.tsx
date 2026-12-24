@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,22 +7,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ControlDock, RoundControl } from '@/components/call/call-ui';
 import { LiveGround } from '@/components/live/live-parts';
 import { TableButton } from '@/components/play/bits';
-import { ClothCard } from '@/components/play/cloth-card';
-import { ClothGround } from '@/components/play/cloth-ground';
+import { GameCard } from '@/components/play/game-card';
 import { GameMark } from '@/components/play/game-art';
-import { GameName } from '@/components/play/game-name';
+import { GameTile } from '@/components/play/game-tile';
 import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { GamesCorner, RECEDES, type GamesCornerHandle } from '@/components/play/games-corner';
+import { GameOptions } from '@/components/play/table-options';
 import { GameRow, ResultCard, TableMain } from '@/components/play/table-view';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { GameId, PlayCard, PlayMatch, PlayPerson, PlayTable } from '@/data/api/play';
+import type { BurroView, FrenchCard, GameId, PlayCard, PlayMatch, PlayPerson, PlayTable } from '@/data/api/play';
 import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
-import { foldsFor } from '@/data/play-list';
-import { MAKA, readGameId } from '@/data/play-model';
-import { tableColors, type ClothId } from '@/data/play-theme';
+import { foldLineKey, foldsFor } from '@/data/play-list';
+import { GAME_IDS, MAKA, readGameId } from '@/data/play-model';
+import { tableColors, type GameKind } from '@/data/play-theme';
 import { DEFAULT_LAYOUT } from '@/data/theme-model';
 import { packTokens, THEME_PACKS } from '@/data/theme-packs';
 import { setLocale, t } from '@/i18n';
@@ -35,12 +35,13 @@ import { setLocale, t } from '@/i18n';
  *   /dev/games?scene=corner&form=small
  *   /dev/games?scene=button&picture=1
  *   /dev/games?scene=table&game=chess
+ *   /dev/games?scene=table&game=burro&n=5&phase=give&cards=14
  */
 
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
-const GAMES: readonly ClothId[] = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+const GAMES: readonly GameKind[] = [MAKA, 'burro', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
 const person = (id: string, name: string): PlayPerson => ({
@@ -49,6 +50,7 @@ const person = (id: string, name: string): PlayPerson => ({
 const NELO = person('n', 'Nelo');
 const TETA = person('t', 'Teta');
 const DOMINGAS = person('d', 'Domingas');
+const MORE = [NELO, TETA, DOMINGAS, person('k', 'Kiluanji'), person('w', 'Weza')];
 const table = (game: GameId, people: PlayPerson[], status: PlayCard['status'] = 'lobby'): PlayCard => ({
   id: game, game, access: 'friends', status, host_id: people[0].user_id, from_chat: true, people, max_people: 8, can: 'join', friend: true, created_at: '2026-01-01T00:00:00Z',
 });
@@ -78,6 +80,8 @@ export default function GamesGallery() {
           <Names />
         ) : scene === 'card' ? (
           <Cards w={w} top={top} />
+        ) : (scene === 'table' || scene === 'over') && q.game === 'burro' ? (
+          <AtBurro key={`${scene} ${q.phase} ${q.n} ${q.cards}`} over={scene === 'over'} n={Number(q.n) || 4} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 6} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'table' || scene === 'over' ? (
           <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? MAKA} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'call' || scene === 'button' ? (
@@ -107,6 +111,7 @@ const foldsOf = (scene: Scene) =>
     me: 'me',
     truths: true,
     bowling: true,
+    offered: GAME_IDS,
     tables: scene === 'waiting' ? [table(MAKA, [NELO, TETA]), table('chess', [DOMINGAS]), table('checkers', [TETA, NELO], 'playing')] : [],
   });
 
@@ -186,7 +191,7 @@ function OverCall({ scene, w, bottom, picture }: Pick<HungProps, 'scene' | 'w' |
 function Cards({ w, top }: { w: number; top: number }) {
   const at = (count: number, max: number) => t('play.at_table', { count, max });
   const card = (game: GameId, people: PlayPerson[], line: string, label: string, more: object = {}) => (
-    <ClothCard key={`${game} ${label}`} game={game} people={people} line={line} label={label} name={`${game}. ${line}`} width={Math.min(236, w * 0.62)} onPress={() => {}} {...more} />
+    <GameCard key={`${game} ${label}`} game={game} people={people} line={line} label={label} name={`${game}. ${line}`} width={Math.min(236, w * 0.62)} onPress={() => {}} {...more} />
   );
   return (
     <ScrollView contentContainerStyle={[styles.cards, { paddingTop: top + Spacing.md }]}>
@@ -243,15 +248,52 @@ function AtTable({ game, over, w, h, top, bottom }: { game: GameId; over: boolea
   );
 }
 
-const Patch = ({ id, style, children }: { id: ClothId; style: object; children: ReactNode }) => {
-  const c = useTable().cloth[id];
+/** Burro with `n` people: following, drawing, giving the lead away, out of the game, and the ways it ends. */
+function AtBurro({ over, n, phase, cards, w, h, top, bottom }: { over: boolean; n: number; phase: string; cards: number; w: number; h: number; top: number; bottom: number }) {
+  const [now] = useState(() => Date.now());
+  const [foot, setFoot] = useState(0);
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  const people = [ME, ...MORE.slice(0, n - 1)].map((p, seat) => ({ ...p, seat }));
+  const card = (id: number): FrenchCard => ({ id, suit: (['h', 'd', 's', 'c'] as const)[Math.floor(id / 13)], rank: (id % 13) + 2 });
+  const ids = [11, 8, 2, 50, 37, 22, 27, 12, 45, 5, 33, 18, 41, 25, 0, 30, 47, 16, 9, 36, 3, 21, 43, 14, 28];
+  const draw = phase === 'draw';
+  const suit = draw ? ('c' as const) : ('h' as const);
+  const none = phase === 'give' || phase === 'out' || phase === 'late' || over;
+  const hand = none ? [] : ids.slice(0, cards).map(card).filter((c) => !draw || c.suit !== 'c');
+  const lead = phase === 'lead' || phase === 'give';
+  const trick = lead ? [] : people.slice(1).map((p, i) => ({ by: p.user_id, card: card(draw ? 42 + i * 2 : [6, 10, 1, 4, 7][i]) }));
+  const stuck = phase === 'stuck';
+  const places = over || phase === 'out' ? people.map((_, i) => (i === (over && phase === 'lost' ? n - 1 : 0) ? 1 : 0)) : people.map((_, i) => (n > 3 && i === 2 ? 1 : 0));
+  const order = [...people.map((p) => p.user_id)];
+  if (phase === 'lost') order.reverse();
+  const view: BurroView = {
+    seats: people.map((p, i) => ({ user_id: p.user_id, cards: places[i] ? 0 : [hand.length, 3, 1, 12, 5, 2][i], place: over && !stuck ? (order.indexOf(p.user_id) + 1) % n : places[i], gone: phase === 'late' && !i })),
+    hand, phase: over ? (stuck ? 'stuck' : 'over') : lead ? (phase as 'lead' | 'give') : 'follow', ply: 9, suit: lead ? '' : suit, trick, stock: over ? 9 : 17, discard: 8,
+    playable: draw || none ? [] : hand.filter((c) => lead || c.suit === suit).map((c) => c.id), can_draw: draw, can_give: phase === 'give', left: people[n - 1].user_id, right: 'n',
+    event: { seq: 12, kind: phase === 'deal' ? 'deal' : 'play', by: 'n' }, standings: over && !stuck ? order : undefined, burro: over && !stuck ? order[n - 1] : undefined,
+  };
+  const turn = phase === 'out' || phase === 'late' ? 'n' : 'me';
+  const table: PlayTable = {
+    id: 'x', host_id: 'me', game: 'burro', access: 'friends', origin: 'table', status: over ? 'finished' : 'playing', from_chat: true, version: 1, people: phase === 'more' ? [...people, MORE[4]] : people, requests: [],
+    match: { view, turn: over ? undefined : turn, turn_started_at: at(-8000), turn_deadline: at(17000), over, winner: over && !stuck ? order[0] : undefined, reason: over ? (stuck ? 'no_card' : 'win') : undefined },
+    can_run: true, media_open: false, min_players: 2, max_players: 6, options: { hand: 6 }, now: at(0),
+  };
   return (
-    <View style={[styles.patch, style]}>
-      <ClothGround cloth={c} />
-      {children}
+    <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Spacing.md }}>
+      <TableMain table={table} me="me" media={{}} skew={0} reactions={[]} width={w} space={h - top - bottom - foot - Spacing.md} wide={w >= 900} onMove={async () => false} />
+      <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
+        {over ? (
+          <>
+            <ResultCard table={table} me="me" />
+            <GameRow value="burro" onChange={() => {}} />
+            <GameOptions table={table} host onFail={() => {}} />
+            <TableButton tone="main" label={t('play.again')} onPress={() => {}} />
+          </>
+        ) : null}
+      </View>
     </View>
   );
-};
+}
 
 /** Names and art on their own, in the sizes they are used at. */
 function Names() {
@@ -259,14 +301,12 @@ function Names() {
   return (
     <ScrollView contentContainerStyle={styles.names}>
       {GAMES.map((id) => (
-        <Patch key={id} id={id} style={styles.wide}>
-          <GameName id={id} size={34} color={c.cloth[id].ink} />
-          <View style={styles.marks}>
-            <GameMark game={id} size={76} />
-            <GameMark game={id} size={38} />
-            <GameMark game={id} size={30} />
-          </View>
-        </Patch>
+        <View key={id} style={[styles.marks, { backgroundColor: c.tile }]}>
+          <GameTile bare game={id} height={148} line={t(foldLineKey(id))} style={{ flex: 1 }} />
+          <GameMark game={id} size={76} />
+          <GameMark game={id} size={38} />
+          <GameMark game={id} size={30} />
+        </View>
       ))}
     </ScrollView>
   );
@@ -292,11 +332,11 @@ function ThemeTile({ name }: { name: string }) {
   return (
     <View style={[styles.tile, { backgroundColor: c.ground, borderColor: c.line }]}>
       <Text style={[Typography.micro, { color: c.text }]} numberOfLines={1}>{name}</Text>
-      <View style={styles.marks}>
+      <View style={[styles.themePage, { backgroundColor: c.page }]}>
         {GAMES.map((id) => (
-          <Patch key={id} id={id} style={styles.small}>
-            <GameName id={id} size={13} color={c.cloth[id].ink} />
-          </Patch>
+          <View key={id} style={[styles.small, { backgroundColor: c.tile }]}>
+            <GameMark game={id} size={26} />
+          </View>
         ))}
       </View>
       <View style={[styles.tileButton, { backgroundColor: c.main }]}>
@@ -321,11 +361,10 @@ const styles = StyleSheet.create({
   cards: { gap: Spacing.md, padding: Spacing.md, alignItems: 'flex-start' },
   foot: { paddingHorizontal: Spacing.md, gap: Spacing.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },
   names: { gap: Spacing.sm, padding: Spacing.sm },
-  patch: { overflow: 'hidden' },
-  wide: { padding: Spacing.lg, paddingTop: 26, gap: Spacing.sm },
-  marks: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: Spacing.sm },
+  marks: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.md, borderRadius: Radii.xl },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, padding: Spacing.sm },
   tile: { width: 300, padding: Spacing.md, gap: Spacing.sm, borderWidth: 1, borderRadius: Radii.lg },
-  small: { width: 84, height: 48, paddingTop: 18, paddingHorizontal: Spacing.xs },
+  themePage: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 6, borderRadius: Radii.md },
+  small: { width: 82, height: 48, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
   tileButton: { alignSelf: 'flex-start', paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, borderRadius: Radii.pill },
 });

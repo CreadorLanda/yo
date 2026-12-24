@@ -2,22 +2,24 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { plural } from '@/components/play/bits';
-import { ClothGround } from '@/components/play/cloth-ground';
+import { BurroResult } from '@/components/play/burro-result';
+import { BurroTable, burroFoot } from '@/components/play/burro-table';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
 import { FaceTile, reactionText } from '@/components/play/face-tile';
 import { GameMark } from '@/components/play/game-art';
 import { MakaCardView } from '@/components/play/maka-card';
-import { MakaTable } from '@/components/play/maka-table';
+import { handHeight, MakaTable } from '@/components/play/maka-table';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { GameId, PlayMove, PlayPerson, PlayTable, MakaView } from '@/data/api/play';
+import type { BurroView, GameId, MakaView, PlayMove, PlayPerson, PlayTable } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
-import { faceGrid, facesOf, firstName, GAME_IDS, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
+import { useOffered } from '@/data/play-offered';
+import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
@@ -71,6 +73,24 @@ export function useAtTheTable(myTurn: boolean): void {
 /** Less height than this and a game cannot be played, only squeezed. */
 const LEAST_GAME = 250;
 const LEAST_RESULT = 130;
+/** The same where people sit round the table, which holds their faces too. */
+const LEAST_ROUND = 350;
+const LEAST_ROUND_RESULT = 150;
+/** Someone who watches a round table, over it. */
+const WATCHER = 52;
+/** Wider than this and a round table has people too far apart to be at it. */
+const ROUND_WIDE = 940;
+
+/** Games where people sit round the table instead of over a board. */
+export const isRound = (game: string) => game === 'burro';
+
+/** What my cards take at the bottom of a table, for what floats above them. */
+export function handRoom(table: PlayTable, me: string, { width, space, wide }: { width: number; space: number; wide: boolean }): number {
+  const on = table.status !== 'lobby' && !!table.match && !table.match.over;
+  if (!on || !playersOf(table).includes(me)) return 0;
+  if (table.game === MAKA) return handHeight(Math.min(wide ? width * 0.66 : width, 640));
+  return isRound(table.game) ? burroFoot(Math.min(width, ROUND_WIDE), space) : 0;
+}
 
 export function TableMain({
   table,
@@ -119,7 +139,8 @@ export function TableMain({
   const cells = Math.max(1, shown.length + (onInvite ? 1 : 0));
   // Someone is writing and the keyboard took the room: the faces stay, with
   // whose turn it is, and the game is back when the keyboard goes.
-  const board = inGame && (!!wide || space >= leastFaces + (over ? LEAST_RESULT : LEAST_GAME));
+  const round = isRound(table.game);
+  const board = inGame && (round ? space >= (over ? LEAST_ROUND_RESULT : LEAST_ROUND) : !!wide || space >= leastFaces + (over ? LEAST_RESULT : LEAST_GAME));
   const row = board && !wide;
   // During a game the faces get what the game leaves, up to a portrait each.
   const portrait = ((width - Spacing.md * 2 - GAP * (cells - 1)) / cells) * 1.35;
@@ -129,39 +150,68 @@ export function TableMain({
     ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: faces.h }
     : faceGrid(cells, faces.w, faces.h, GAP);
 
-  const tile = (p: PlayPerson) => {
+  const face = (p: PlayPerson, w: number, h: number) => {
     const side = seats.indexOf(p.user_id);
     const isTurn = match && !over && match.turn === p.user_id;
-    const hands = match && 'seats' in match.view ? (match.view as MakaView) : null;
+    const hands = match && table.game === MAKA ? (match.view as MakaView) : null;
     const held = hands?.seats.find((s) => s.user_id === p.user_id);
     const said = reactions.filter((r) => r.userId === p.user_id).at(-1);
+    // My own cards are in front of me, and at the end the result has everyone's place.
+    const dealt = match && round && !over && p.user_id !== me ? (match.view as BurroView).seats.find((s) => s.user_id === p.user_id) : undefined;
     return (
-      <Animated.View key={p.user_id} layout={LinearTransition.duration(200)}>
-        <FaceTile
-          person={p}
-          me={p.user_id === me}
-          face={media[p.user_id]}
-          w={grid.w}
-          h={grid.h}
-          match={isTurn ? match : undefined}
-          skew={skew}
-          reaction={said}
-          note={inGame && side < 0 ? t('play.watching') : inGame ? undefined : noteOf?.(p)}
-          onPress={onFace ? () => onFace(p) : undefined}
-          corner={
-            held ? (
-              <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]} accessibilityLabel={plural('play.cards', held.cards)}>
-                <MakaCardView width={11} />
-                <Text style={[styles.heldText, lastOne(held) && { color: c.goldInk }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
-              </View>
-            ) : match && !hands && side >= 0 ? (
-              <SideMark game={table.game} match={match} side={side} skew={skew} />
-            ) : undefined
-          }
-        />
-      </Animated.View>
+      <FaceTile
+        person={p}
+        me={p.user_id === me}
+        face={media[p.user_id]}
+        w={w}
+        h={h}
+        match={isTurn ? match : undefined}
+        skew={skew}
+        reaction={said}
+        note={inGame && side < 0 ? t('play.watching') : inGame ? undefined : noteOf?.(p)}
+        onPress={onFace ? () => onFace(p) : undefined}
+        cornerLabel={dealt?.place ? t('play.place_n', { n: dealt.place }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : undefined}
+        corner={
+          held ? (
+            <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]}>
+              <MakaCardView width={11} />
+              <Text style={[styles.heldText, lastOne(held) && { color: c.goldInk }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
+            </View>
+          ) : dealt ? (
+            <Dealt seat={dealt} />
+          ) : match && !hands && !round && side >= 0 ? (
+            <SideMark game={table.game} match={match} side={side} skew={skew} />
+          ) : undefined
+        }
+      />
     );
   };
+  const tile = (p: PlayPerson) => (
+    <Animated.View key={p.user_id} layout={LinearTransition.duration(200)}>
+      {face(p, grid.w, grid.h)}
+    </Animated.View>
+  );
+
+  if (board && round) {
+    const w = Math.min(play.w, ROUND_WIDE);
+    // Whoever sat down after the cards were dealt is with us, and not at the table.
+    const watching = table.people.filter((p) => !seats.includes(p.user_id) && p.user_id !== me);
+    const strip = watching.length > 0 && space - WATCHER - GAP >= (over ? LEAST_ROUND_RESULT : LEAST_ROUND);
+    return (
+      <View style={styles.fill}>
+        {strip ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.runs} contentContainerStyle={styles.watching}>
+            {watching.map((p) => <View key={p.user_id}>{face(p, WATCHER, WATCHER)}</View>)}
+          </ScrollView>
+        ) : null}
+        <View style={styles.round} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+          {play.w > 0 ? (
+            <BurroTable view={match.view as BurroView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.main, wide && board && styles.mainWide]}>
@@ -189,7 +239,7 @@ export function TableMain({
       {board ? (
         <View style={styles.fill} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {play.w > 0 ? (
-            'seats' in match.view ? (
+            table.game === MAKA ? (
               <MakaTable
                 view={match.view as MakaView}
                 me={me}
@@ -197,6 +247,7 @@ export function TableMain({
                 turn={match.turn}
                 over={over}
                 width={Math.min(play.w, 640)}
+                height={play.h}
                 onMove={onMove}
               />
             ) : (
@@ -210,6 +261,24 @@ export function TableMain({
   );
 }
 
+/** How many cards someone has, or the place they went out in. */
+function Dealt({ seat }: { seat: { cards: number; place: number } }) {
+  const styles = useTableStyles(make);
+  const c = useTable();
+  if (seat.place)
+    return (
+      <View style={[styles.held, styles.medal, { backgroundColor: c.gold }]}>
+        <Text style={[styles.heldText, { color: c.goldInk }]}>{t('play.place_n', { n: seat.place })}</Text>
+      </View>
+    );
+  return (
+    <View style={styles.held}>
+      <MakaCardView width={11} />
+      <Text style={styles.heldText}>{seat.cards}</Text>
+    </View>
+  );
+}
+
 /** Who won and how, once a game is over. */
 export function ResultCard({ table, me, children }: { table: PlayTable; me: string; children?: ReactNode }) {
   const styles = useTableStyles(make);
@@ -217,6 +286,7 @@ export function ResultCard({ table, me, children }: { table: PlayTable; me: stri
   const match = table.match;
   const outcome = outcomeFor(table, me);
   if (!match?.over || !outcome) return null;
+  if (table.game === 'burro') return <BurroResult table={table} me={me}>{children}</BurroResult>;
   const winner = table.people.find((p) => p.user_id === match.winner);
   const reasonKey = match.reason === 'win' ? `play.reason_win_${gameWord(table.game)}` : `play.reason_${match.reason}`;
   return (
@@ -248,27 +318,29 @@ export function ResultCard({ table, me, children }: { table: PlayTable; me: stri
 export function GameRow({ value, onChange }: { value?: GameId; onChange: (g: GameId) => void }) {
   const styles = useTableStyles(make);
   const c = useTable();
-  return (
-    <View style={styles.games} accessibilityRole="radiogroup" accessibilityLabel={t('play.change_game')}>
-      {GAME_IDS.map((g) => (
+  const offered = useOffered();
+  // The one on the table is there, whatever this server offers.
+  const games = value && !offered.includes(value) ? [value, ...offered] : offered;
+  const fits = games.length <= 5;
+  const row = (
+    <View style={[styles.games, fits ? null : styles.gamesRun]} accessibilityRole="radiogroup" accessibilityLabel={t('play.change_game')}>
+      {games.map((g) => (
         <Pressable
           key={g}
           onPress={() => g !== value && onChange(g)}
-          style={({ pressed }) => [styles.game, pressed && { opacity: 0.8 }]}
+          style={({ pressed }) => [fits ? styles.game : styles.gameRuns, pressed && { opacity: 0.8 }]}
           accessibilityRole="radio"
           aria-checked={g === value}
         >
-          <View style={[styles.gameRing, g === value && styles.gameOn]}>
-            <View style={styles.gamePatch}>
-              <ClothGround cloth={c.cloth[g]} />
-              <GameMark game={g} size={30} />
-            </View>
+          <View style={[styles.gameBox, g === value && styles.gameOn]}>
+            <GameMark game={g} size={36} />
           </View>
           <Text style={[styles.gameName, g === value && { color: c.text }]} numberOfLines={2}>{t(gameNameKey(g))}</Text>
         </Pressable>
       ))}
     </View>
   );
+  return fits ? row : <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.runs}>{row}</ScrollView>;
 }
 
 /** What can be thrown at the table. */
@@ -296,6 +368,9 @@ const make = (c: TableColors) => StyleSheet.create({
   strong: { ...Typography.bodyStrong, color: c.text },
   soft: { ...Typography.caption, color: c.soft },
   main: { flex: 1 },
+  round: { flex: 1, alignItems: 'center' },
+  watching: { flexGrow: 1, justifyContent: 'center', gap: GAP, paddingHorizontal: Spacing.md, paddingBottom: GAP },
+  medal: { paddingLeft: 8 },
   old: { ...Typography.body, color: c.text, textAlign: 'center', padding: Spacing.lg },
   mainWide: { flexDirection: 'row' },
   faces: { paddingHorizontal: Spacing.md },
@@ -315,11 +390,12 @@ const make = (c: TableColors) => StyleSheet.create({
   resultHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   resultTitle: { ...Typography.h2, color: c.text },
   games: { flexDirection: 'row', gap: Spacing.xs, marginTop: Spacing.xs },
+  gamesRun: { gap: Spacing.sm },
+  runs: { flexGrow: 0 },
   game: { flex: 1, alignItems: 'center', gap: Spacing.xs },
-  gameRing: { alignSelf: 'stretch', padding: 2, borderRadius: Radii.lg, borderWidth: 2, borderColor: 'transparent' },
-  gameOn: { borderColor: c.text },
-  // Its band takes the top; the piece stands under it.
-  gamePatch: { height: 56, paddingTop: 14, borderRadius: Radii.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  gameRuns: { width: 72, alignItems: 'center', gap: Spacing.xs },
+  gameBox: { alignSelf: 'stretch', height: 60, borderRadius: Radii.lg, borderWidth: 2, borderColor: 'transparent', backgroundColor: c.quiet, alignItems: 'center', justifyContent: 'center' },
+  gameOn: { borderColor: c.focus },
   gameName: { ...Typography.micro, color: c.soft, textAlign: 'center' },
   tray: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.md },
   emoji: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' },

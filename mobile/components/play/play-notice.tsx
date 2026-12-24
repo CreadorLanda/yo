@@ -70,7 +70,7 @@ export function PlayNoticeHost() {
         <Text style={styles.text} numberOfLines={2}>
           {words(notice)}
         </Text>
-        {notice.kind === 'declined' ? null : <TableButton small tone="call" label={t('play.join')} onPress={open} />}
+        {notice.kind === 'declined' ? null : <TableButton small tone="main" label={t('play.join')} onPress={open} />}
         <Pressable
           onPress={() => dismissPlayNotice(notice.id)}
           hitSlop={10}

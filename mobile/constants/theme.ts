@@ -142,8 +142,8 @@ export const CallColors = {
  * panels, the boards, the back of a card) comes from the theme, through
  * `tableColors` in data/play-theme.ts.
  *
- * Each Maka colour also has a shape (see components/play/maka-card.tsx), so
- * nobody has to tell red from green to play.
+ * Each force of Maka also has a shape (see components/play/drawings/cards.ts),
+ * so nobody has to tell red from green to play.
  */
 export const PlayColors = {
   paper: '#FAFAFF',
@@ -153,20 +153,8 @@ export const PlayColors = {
   onScrim: '#FAFAFF',
   onScrimMuted: 'rgba(250,250,255,0.72)',
   clockLow: '#FF8A8A',
-  // The four card colours, dark enough for white numerals (yellow takes ink).
-  maka: { r: '#DE3F48', y: '#F2B01E', g: '#1F8F5F', b: '#3563E9' },
   lastMove: 'rgba(242,176,30,0.66)',
   check: 'rgba(222,63,72,0.75)',
-  pieceLight: '#FFFFFF',
-  pieceLightEdge: '#2B2A3A',
-  pieceDark: '#1F1D2C',
-  pieceDarkEdge: '#0B0914',
-  discRed: '#DE3F48',
-  discRedDeep: '#B32C35',
-  discIvory: '#FAFAFF',
-  discIvoryDeep: '#C3C8D6',
-  discYellow: '#F2B01E',
-  discYellowDeep: '#C98A0B',
   win: '#F2B01E',
   leave: '#E5484D',
   // The house gold and the ink on it. Gold is a ground or a mark, never the
@@ -203,24 +191,29 @@ export const PlayColors = {
     pink: { body: '#FF6FA5', edge: '#B92563', ring: '#D93F80', light: '#FFC1D8', hole: '#7A1040' },
     pearl: { body: '#FBF4EC', edge: '#A99BB5', ring: '#DCCFE0', light: '#FFFFFF', hole: '#5B4A6B', mint: '#CFEBDF', blush: '#FFD3E2' },
   },
+  // The playing cards: two inks, the edge that tells one card from the next,
+  // the ground behind a figure, and the skins, the hair and the gold of the figures.
+  deck: {
+    red: '#D3224A',
+    black: '#1B1026',
+    edge: '#D6CCDD',
+    redGround: '#FCE9EC',
+    blackGround: '#ECE8F2',
+    skin: { J: '#8A4B28', Q: '#6E3A20', K: '#5C2F1A' },
+    hair: '#1B1026',
+    gold: '#FFB90F',
+    pale: '#FFFCF6',
+  },
+  // The donkey of Burro.
+  donkey: { coat: '#8E8798', shade: '#6F687B', muzzle: '#F1E9E4', inner: '#E9B7B9', line: '#1B1026' },
   /** A pin and a ball, where they are drawn flat. */
-  pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73' },
-  ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026' },
-  /** Two squares of the chess board, behind the pieces on its cloth. */
-  boardPatch: ['#DB6440', '#FBCFA9'],
+  pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73', line: '#1B1026' },
+  ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026', line: '#1B1026' },
   /** A sheet at a table under Liquid, where the theme's own is glass. */
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
-  // Each game is a cloth: its ground, a tone of it for pattern, its dark, the
-  // letters on it, and three threads for the drawings. `tableColors` moves
-  // them to suit the theme.
-  cloth: {
-    maka: { ground: '#FFB90F', tone: '#F0A000', dark: '#1B1026', ink: '#1B1026', soft: '#5A4300', a: '#FF3D73', b: '#0FAE62', c: '#FFFCF6' },
-    chess: { ground: '#A93F22', tone: '#B94D2E', dark: '#87290F', ink: '#FFFCF6', soft: '#FFD3BF', a: '#FFB90F', b: '#1B1026', c: '#FFFCF6' },
-    checkers: { ground: '#0B4F5C', tone: '#12707A', dark: '#083B45', ink: '#FFFCF6', soft: '#BFE3E0', a: '#FFB90F', b: '#FF7A59', c: '#CDEBDD' },
-    connect4: { ground: '#1B3FA8', tone: '#2950C4', dark: '#142F80', ink: '#FFFCF6', soft: '#C9D6FF', a: '#FF6FA5', b: '#FFB90F', c: '#FFFCF6' },
-    bowling: { ground: '#5A2A8C', tone: '#6C3BA1', dark: '#3F1A68', ink: '#FFFCF6', soft: '#DCC9F5', a: '#FFB90F', b: '#FF7A59', c: '#FFFCF6' },
-    truths: { ground: '#067A44', tone: '#0E8B51', dark: '#045530', ink: '#FFFCF6', soft: '#BDEBD3', a: '#FFB90F', b: '#5FD69A', c: '#FFFCF6' },
-  },
+  // A game's one flat colour, under white letters. Only for a message that an
+  // app without these games shows: here a game takes the theme's colours.
+  flat: { maka: '#8A5A00', burro: '#7A2E4D', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**

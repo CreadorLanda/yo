@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
-import { GameName } from '@/components/play/game-name';
+import { GameOptions } from '@/components/play/table-options';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -13,7 +13,7 @@ import { patchTable, playMove, reactAtTable, startGame, type PlayMove } from '@/
 import { ApiError } from '@/data/api/client';
 import { appAlert } from '@/data/dialog-store';
 import type { FaceMedia } from '@/data/play-media';
-import { gameNameKey } from '@/data/play-model';
+import { gameNameKey, LATE_MOVES } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { closePlace, dropPlaceReaction, PLACE_SEATS, rereadPlace, seatedAt, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
@@ -73,7 +73,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
       return true;
     } catch (e) {
       void rereadPlace(place);
-      if (!(e instanceof ApiError && e.code === 'game_over')) fail(e);
+      if (!(e instanceof ApiError && LATE_MOVES.includes(e.code))) fail(e);
       return false;
     }
   };
@@ -103,11 +103,11 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
     <View style={styles.fill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <View style={styles.bar}>
         <View style={styles.name}>
-          <View accessible accessibilityRole="header"><GameName id={table.game} size={22} color={c.text} /></View>
+          <Text style={[Typography.h2, { color: c.text }]} accessibilityRole="header">{t(gameNameKey(table.game))}</Text>
           {seated || !playing ? null : <Text style={styles.soft}>{t('play.watching')}</Text>}
         </View>
         {place.canSit && !seated && table.people.length < PLACE_SEATS ? (
-          <TableButton small tone="call" label={t('play.sit')} onPress={() => void sitAtPlace(place).catch(fail)} />
+          <TableButton small tone="main" label={t('play.sit')} onPress={() => void sitAtPlace(place).catch(fail)} />
         ) : null}
         {seated ? (
           <BarButton icon="happy-outline" on={reacting} label={t('play.react')} onPress={() => setReacting(!reacting)} />
@@ -136,6 +136,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
         {playing ? null : place.canRun ? (
           <>
             <GameRow value={table.game} onChange={(g) => void patchTable(id, { game: g }).catch(fail)} />
+            <GameOptions table={table} host onFail={fail} />
             <TableButton
               tone="main"
               busy={starting}

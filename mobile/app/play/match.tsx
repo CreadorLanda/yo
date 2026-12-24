@@ -5,10 +5,8 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TableButton, useNow } from '@/components/play/bits';
-import { ClothGround } from '@/components/play/cloth-ground';
 import { playError, RulesSheet } from '@/components/play/consent';
 import { GameMark } from '@/components/play/game-art';
-import { GameName } from '@/components/play/game-name';
 import { SearchRing } from '@/components/play/turn-ring';
 import { Avatar } from '@/components/ui/avatar';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
@@ -26,9 +24,8 @@ import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
 /**
- * Looking for someone to play. The game's cloth is laid with my seat on one
- * side and an empty one on the other, the turn's thread going round it: the
- * table is set, it wants a person.
+ * Looking for someone to play: my seat on one side, the game's own piece in the
+ * middle and an empty seat on the other, the turn's thread going round it.
  */
 export default function MatchScreen() {
   const game = readGameId(useLocalSearchParams<{ game: string }>().game);
@@ -98,14 +95,12 @@ function Looking({ game }: { game: GameId }) {
       <StatusBar style={c.dark ? 'light' : 'dark'} />
       <ScreenBackdrop veil={c.veil} />
       <View style={styles.middle}>
-        <View style={styles.cloth}>
-          <ClothGround cloth={c.cloth[game]} />
-          <GameName id={game} size={34} color={c.cloth[game].ink} />
+        <View style={styles.table}>
           <View style={styles.seats}>
-            <View style={[styles.seat, { backgroundColor: c.sheet }]}>
+            <View style={[styles.seat, { backgroundColor: c.quiet }]}>
               <Avatar uri={profile.avatarUri} id={me?.id} username={profile.username} size={64} />
             </View>
-            <GameMark game={game} size={48} />
+            <GameMark game={game} size={56} />
             <View style={styles.seat}>{table ? null : <SearchRing w={SEAT_W} h={SEAT_H} radius={Radii.xl} />}</View>
           </View>
         </View>
@@ -158,7 +153,7 @@ const SEAT_H = 120;
 const make = (c: TableColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.ground },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xl },
-  cloth: { width: '100%', maxWidth: 400, borderRadius: Radii.xl, overflow: 'hidden', alignItems: 'center', gap: Spacing.lg, paddingTop: 28, paddingBottom: Spacing.xl, marginBottom: Spacing.xxl },
+  table: { marginBottom: Spacing.xxl },
   seats: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
   seat: { width: SEAT_W, height: SEAT_H, borderRadius: Radii.xl, alignItems: 'center', justifyContent: 'center' },
   title: { ...Typography.h2, color: c.text, textAlign: 'center' },
