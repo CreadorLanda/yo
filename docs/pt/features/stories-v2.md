@@ -115,6 +115,13 @@ Fontes Suportadas: Spotify, Apple Music, Deezer, Arquivos Locais
 | Filtros | Aplicar filtros |
 | Cortar | Redimensionar |
 | Aparar | Aparar vídeo |
+| Disposição | Uma encolhida sobre o próprio desfoque, ou até seis fotos e vídeos (no máximo três vídeos) em quadrados ou espalhados |
+
+Todas as ferramentas estão numa só fila por cima da barra de partilha. Ao abrir uma, as opções aparecem nesse mesmo sítio, com *Concluído* para voltar; a imagem fica com o resto do ecrã.
+
+**Disposição.** O que vem da galeria e não tem a forma do ecrã entra inteiro, sobre o próprio desfoque; o que a câmara tirou enche o ecrã. Arrasta-se, aproxima-se e roda-se diretamente no story, ou escolhe-se *Inteira* / *Encher o ecrã*. Em quadrados, os dedos escolhem a parte de cada foto que aparece. O fundo é o primeiro item desfocado, ou uma cor.
+
+Os lugares são só números (`data/story-layout.ts`), partilhados pelo editor, pela imagem que o telemóvel escreve (`data/bake-layout.ts`, só fotos) e pelo vídeo que o servidor faz (`POST /media/compose`, ver `docs/pt/tech/api.md`), por isso publica-se o que está no ecrã. Onde o servidor não tem `ffmpeg`, os vídeos só enchem o ecrã.
 
 ---
 

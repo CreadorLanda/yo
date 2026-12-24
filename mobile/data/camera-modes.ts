@@ -42,9 +42,31 @@ export type CapturedItem = {
   height?: number;
   /** What the library says the file is. Camera output is JPEG or MP4. */
   mimeType?: string;
+  /** Chosen rather than shot: its shape may be nothing like the screen's. */
+  fromLibrary?: boolean;
   /** Boomerang plays differently in the editor's badge. */
   boomerang?: boolean;
 };
+
+/** An asset the system's picker handed over. */
+export function fromLibrary(asset: {
+  uri: string;
+  type?: string | null;
+  duration?: number | null;
+  width?: number;
+  height?: number;
+  mimeType?: string | null;
+}): CapturedItem {
+  return {
+    uri: asset.uri,
+    kind: asset.type === 'video' ? 'video' : 'image',
+    durationMs: asset.duration ?? undefined,
+    width: asset.width || undefined,
+    height: asset.height || undefined,
+    mimeType: asset.mimeType ?? undefined,
+    fromLibrary: true,
+  };
+}
 
 export type ShutterPlan = {
   /** `photo` takes a still; `record` starts or stops a video; `voice` the same for sound. */

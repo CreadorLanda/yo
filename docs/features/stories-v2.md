@@ -124,6 +124,13 @@ Show what you're listening to:
 | Filters | Apply filters |
 | Crop | Resize |
 | Trim | Trim video |
+| Layout | One shrunk over its blur, or up to six photos and videos (at most three of them videos) in a grid or scattered |
+
+All the tools are in one row above the share bar. Opening one puts its choices in that same place, with *Done* to go back; the picture keeps the rest of the screen.
+
+**Layout.** What comes from the library and is not the shape of the screen starts whole, over its own blur; what the camera shot fills the screen. Drag, pinch and turn it directly on the story, or choose *Whole* / *Fill the screen*. In a grid the fingers choose which part of each photo shows. The background is the first item blurred, or a colour.
+
+The places are plain numbers (`data/story-layout.ts`) shared by the editor, the picture the phone writes (`data/bake-layout.ts`, photos only) and the video the server makes (`POST /media/compose`, see `docs/tech/api.md`), so what is on screen is what is published. Where the server has no `ffmpeg`, videos only fill the screen.
 
 ---
 

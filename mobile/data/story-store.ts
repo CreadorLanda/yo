@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState } from 'react-native';
 
 import { mediaFileURL, uploadMedia } from '@/data/api/media';
+import { renderStory } from '@/data/story-render';
 import { prepareVideo } from '@/data/video-upload';
 import {
   createStory,
@@ -105,6 +106,11 @@ export type StoryPublishInput = {
   caption: string;
   /** Local file URI for image/video/audio or a text-story background. */
   localMediaUri?: string | null;
+  /**
+   * Several files, or a shrunk video, the server makes into the one video
+   * published. `localMediaUri` is then only what the card shows meanwhile.
+   */
+  render?: import('./story-layout').StoryRender;
   mediaMimeType?: string;
   audioDurationMs?: number;
   accent?: string;
@@ -450,7 +456,11 @@ export function retryStoryPublish(localId: string): boolean {
 async function runPublish(localId: string, input: StoryPublishInput): Promise<void> {
   try {
     let mediaUrl: string | undefined;
-    if (
+    if (input.render) {
+      showToast(t('stories.composing'), 'info', 0);
+      mediaUrl = (await renderStory(input.render)).url;
+      showToast(sendingLabel(input), 'info', 0);
+    } else if (
       input.localMediaUri &&
       (input.kind === 'image' || input.kind === 'video' || input.kind === 'audio' || input.kind === 'text')
     ) {
