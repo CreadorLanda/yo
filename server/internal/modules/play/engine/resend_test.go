@@ -118,3 +118,85 @@ func TestAMakaCardSentTwiceIsOneCard(t *testing.T) {
 		t.Error("a new draw is taken for the last one")
 	}
 }
+
+// Two people, so that a card that skips gives the turn back.
+func makaPair(t *testing.T) (makaState, string, string) {
+	t.Helper()
+	raw, err := makaRules{}.Start([]string{"a", "b"}, t0, seeded(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := decode[makaState](raw)
+	s.Color, s.Pile = "r", []makaCard{{ID: 200, Color: "r", Value: "9"}}
+	s.Hands["a"] = []makaCard{{ID: 201, Color: "r", Value: "skip"}, {ID: 202, Color: "r", Value: "1"}, {ID: 203, Color: "r", Value: "2"}, {ID: 204, Color: "r", Value: "3"}}
+	s.Hands["b"] = []makaCard{{ID: 211, Color: "r", Value: "4"}, {ID: 212, Color: "r", Value: "5"}, {ID: 213, Color: "g", Value: "6"}}
+	s.Turn = indexOf(s.Players, "a")
+	return s, "a", "b"
+}
+
+func TestMakaRefusesAMoveForATurnThatIsOver(t *testing.T) {
+	r := makaRules{}
+	s, me, other := makaPair(t)
+	late := mustJSON(t, map[string]any{"type": "play", "card": 202, "ply": s.Event.Seq})
+	// Mine ran out, and it came round again.
+	raw, err := r.Timeout(mustJSON(t, s), t0, seeded(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ = decode[makaState](raw)
+	raw, err = r.Move(raw, other, mustJSON(t, map[string]any{"type": "play", "card": 211, "ply": s.Event.Seq}), t0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Move(raw, me, late, t0, nil); !errors.Is(err, ErrStale) {
+		t.Fatalf("the move of the turn before came out as %v", err)
+	}
+	s, _ = decode[makaState](raw)
+	if _, err := r.Move(raw, me, mustJSON(t, map[string]any{"type": "play", "card": 202, "ply": s.Event.Seq}), t0, nil); err != nil {
+		t.Fatalf("the move of this turn: %v", err)
+	}
+	if _, err := r.Move(raw, me, mustJSON(t, map[string]any{"type": "play", "card": 202}), t0, nil); err != nil {
+		t.Fatalf("a move with no turn on it: %v", err)
+	}
+}
+
+func TestMakaRefusesAMoveMadeOnTopOfOneThatNeverCame(t *testing.T) {
+	r := makaRules{}
+	s, me, _ := makaPair(t)
+	// The skip was lost on the way: the card after it was for a turn that is not there.
+	if _, err := r.Move(mustJSON(t, s), me, mustJSON(t, map[string]any{"type": "play", "card": 202, "ply": s.Event.Seq + 1}), t0, nil); !errors.Is(err, ErrStale) {
+		t.Fatalf("it came out as %v", err)
+	}
+}
+
+func TestMakaTakesAMoveWhenSomeoneSpokeInBetween(t *testing.T) {
+	r := makaRules{}
+	s, me, other := makaPair(t)
+	seen := s.Event.Seq
+	raw, err := r.Move(mustJSON(t, s), me, mustJSON(t, map[string]any{"type": "play", "card": 201, "ply": seen}), t0, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ = decode[makaState](raw)
+	// The turn is mine still, and the other one said something meanwhile.
+	s.event(makaCall, other)
+	if _, err := r.Move(mustJSON(t, s), me, mustJSON(t, map[string]any{"type": "play", "card": 202, "ply": seen + 1}), t0, nil); err != nil {
+		t.Fatalf("it came out as %v", err)
+	}
+}
+
+func TestMakaSaysWhenAPersonWhoLeavesPassesTheTurnOn(t *testing.T) {
+	r := makaRules{}
+	raw, err := r.Start([]string{"a", "b", "c"}, t0, seeded(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, _ := decode[makaState](raw)
+	up, next, before := s.up(), s.Players[s.seatAfter(1)], s.Event.Seq
+	if raw, err = r.Leave(raw, up, t0, seeded(1)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Move(raw, next, mustJSON(t, map[string]any{"type": "draw", "ply": before}), t0, seeded(1)); !errors.Is(err, ErrStale) {
+		t.Fatalf("a move from before it was their turn came out as %v", err)
+	}
+}

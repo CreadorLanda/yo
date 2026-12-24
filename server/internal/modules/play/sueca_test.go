@@ -105,6 +105,19 @@ func (e *env) untilSueca(id, watching uuid.UUID, there func(suecaSeen, TableView
 	return suecaSeen{}, TableView{}
 }
 
+// suecaCounted is a table of four with one hand over and the match not: now and
+// then one hand is worth all the games there are.
+func (e *env) suecaCounted() (id uuid.UUID, people []uuid.UUID) {
+	e.t.Helper()
+	for {
+		id, people = e.suecaTable(4, nil)
+		s, _ := e.untilSueca(id, people[0], func(s suecaSeen, v TableView) bool { return s.Phase == "count" || finished(s, v) })
+		if s.Phase == "count" {
+			return id, people
+		}
+	}
+}
+
 // lastHand puts a short match at one game each, so that the hand being played
 // ends it.
 func (e *env) lastHand(id uuid.UUID) {
@@ -180,8 +193,7 @@ func TestSuecaLeavingAndComingBack(t *testing.T) {
 // goes on by itself when there are four, the newcomer in the empty place.
 func TestSuecaWaitsForAFourth(t *testing.T) {
 	e := setup(t)
-	id, people := e.suecaTable(4, nil)
-	e.untilSueca(id, people[0], func(s suecaSeen, _ TableView) bool { return s.Phase == "count" })
+	id, people := e.suecaCounted()
 	kept, _ := e.sueca(id, people[0])
 	e.ok(e.svc.Leave(bg, id, people[1]))
 	e.turnSueca(id, people[0])
@@ -257,8 +269,7 @@ func TestSuecaChangingWhileItWaits(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := setup(t)
-			id, people := e.suecaTable(4, nil)
-			e.untilSueca(id, people[0], func(s suecaSeen, _ TableView) bool { return s.Phase == "count" })
+			id, people := e.suecaCounted()
 			e.ok(e.svc.Leave(bg, id, people[1]))
 			e.turnSueca(id, people[0])
 			e.want(e.svc.Patch(bg, id, people[0], TablePatch{Seats: []uuid.UUID{people[2], people[0], people[3]}}), ErrPlaying)

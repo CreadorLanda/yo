@@ -9,7 +9,7 @@ mock.module('@/data/api/play', () => ({
     return (answers.shift() ?? (async () => {}))();
   },
 }));
-mock.module('@/data/connection', () => ({ isNetworkError: (e: unknown) => (e as Error).message === 'net' }));
+mock.module('@/data/connection', () => ({ isNetworkError: (e: unknown) => /net|timed out/.test((e as Error).message) }));
 const { sendMove } = await import('../data/play-send');
 
 const lost = async () => { throw new Error('net'); };
@@ -54,4 +54,22 @@ test('a second move waits for the first, also when that one fails; another table
   expect(await one).toBe('no');
   await two;
   expect(sent.map((s) => s.move.type)).toEqual(['play', 'play', 'draw']);
+});
+
+const silence = () => new Promise<void>(() => {});
+
+test('one that nobody ever answers is given up on and sent again, and holds back none of the next', async () => {
+  answers = [silence];
+  void sendMove('t', { type: 'move', from: 1, ply: 10 }, [1], 20);
+  await sendMove('t', { type: 'move', from: 2, ply: 12 }, [1], 20);
+  expect(sent.map((s) => s.move.from)).toEqual([1, 1, 2]);
+});
+
+test('and one that cannot be sent twice says that it was lost, and lets the next go', async () => {
+  answers = [silence];
+  const first = sendMove('t', { type: 'draw_offer' }, [1], 20);
+  const next = sendMove('t', { type: 'resign' }, [1], 20);
+  expect(first).rejects.toThrow('timed out');
+  await next;
+  expect(sent.map((s) => s.move.type)).toEqual(['draw_offer', 'resign']);
 });

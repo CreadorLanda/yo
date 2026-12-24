@@ -99,6 +99,8 @@ export function TrickCard({ at, width, from, lands, to, leaving, ring, tilt, chi
   tilt: number;
   children: ReactNode;
 }) {
+  // How it came here does not change when my hand brings another one.
+  const [brought] = useState(lands);
   const q = useSharedValue(0);
   const lifted = useSharedValue(0);
   useEffect(() => {
@@ -126,7 +128,7 @@ export function TrickCard({ at, width, from, lands, to, leaving, ring, tilt, chi
       pointerEvents="none"
       style={[styles.at, { left: at.x - width / 2, top: at.y - tall / 2, width, height: tall, zIndex: Math.round(at.y) + (ring ? 1000 : 0) }, style]}
     >
-      {lands ? <Lands at={lands}>{children}</Lands> : <Arrive from={from}>{children}</Arrive>}
+      {brought ? <Lands at={brought}>{children}</Lands> : <Arrive from={from}>{children}</Arrive>}
       {ring ? <Animated.View style={[styles.ring, { borderColor: ring, borderRadius: width * 0.1 + 4 }, glow]} /> : null}
     </Animated.View>
   );

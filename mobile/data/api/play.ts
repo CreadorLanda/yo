@@ -389,7 +389,8 @@ export const heartbeatTable = (id: string) => api.post<{ version: number }>(`${t
 export const inviteToTable = (id: string, userIds: string[]) =>
   api.post<void>(`${table(id)}/invite`, { user_ids: userIds });
 export const startGame = (id: string) => api.post<void>(`${table(id)}/start`);
-export const playMove = (id: string, move: PlayMove) => api.post<void>(`${table(id)}/move`, move);
+/** `signal` gives up on it. */
+export const playMove = (id: string, move: PlayMove, signal?: AbortSignal) => api.post<void>(`${table(id)}/move`, move, { signal });
 export const reactAtTable = (id: string, reaction: string) => api.post<void>(`${table(id)}/react`, { reaction });
 export const tableMedia = (id: string) =>
   api.get<{ url: string; token: string; publish: boolean }>(`${table(id)}/media`);

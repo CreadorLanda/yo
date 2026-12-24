@@ -63,6 +63,8 @@ export function useCarry({ cell, holds, onPick, onDrop }: {
     .manualActivation(true)
     .maxPointers(1)
     .onTouchesDown((e, touch) => {
+      // Another finger: what the first one holds is still what is held.
+      if (e.allTouches.length > 1) return;
       const at = e.allTouches[0];
       const spot = spotAt(at.x, at.y, cell);
       x0.value = at.x;
@@ -96,8 +98,8 @@ export function useCarry({ cell, holds, onPick, onDrop }: {
       const to = over.value;
       over.value = -1;
       up.value = withSpring(0, Springs.settle);
-      if (!held) return;
-      const lands = whole && to >= 0;
+      // It may be of nobody any more: the game can end while it is in the air.
+      const lands = !!held && whole && to >= 0;
       // To the middle of the square, or back home.
       dx.value = withSpring(lands ? ((to % 8) - (from.value % 8)) * cell : 0, Springs.settle);
       dy.value = withSpring(lands ? (Math.floor(to / 8) - Math.floor(from.value / 8)) * cell : 0, Springs.settle);

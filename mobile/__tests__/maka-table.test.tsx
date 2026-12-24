@@ -23,7 +23,7 @@ mock.module('react-native-reanimated', () => ({
   default: { View: 'Moving' }, LinearTransition: plain, FadeIn: plain, FadeInDown: plain, ZoomIn: plain,
   Easing: new Proxy({}, { get: () => () => 0 }),
   useSharedValue: (v: unknown) => { const r = React.useRef({ value: v, set(to: unknown) { this.value = to; }, get() { return this.value; } }); return r.current; },
-  useAnimatedStyle: () => ({}), runOnJS: (f: unknown) => f, runOnUI: (f: unknown) => f, cancelAnimation: () => {},
+  useAnimatedStyle: (f: () => object) => f(), runOnJS: (f: unknown) => f, runOnUI: (f: unknown) => f, cancelAnimation: () => {},
   withTiming: (v: unknown) => v, withSpring: (v: unknown) => v, withDelay: (_: number, v: unknown) => v, withSequence: (...v: unknown[]) => v.at(-1), withRepeat: (v: unknown) => v,
 }));
 mock.module('react-native-svg', () => ({ default: 'Svg', G: 'G', Path: 'Path' }));
@@ -141,4 +141,41 @@ test('what was there when the table opened does not happen again, and with less 
 test('the cards are dealt to everyone', () => {
   const root = show(view({ event: { seq: 1, kind: 'deal' } }));
   expect(new Set(byId(root, 'flight').map((n) => String(n.props.nativeID).split(' ')[1]))).toEqual(new Set(['ana', 'rui']));
+});
+
+const flat = (n: ReactTestInstance) => Object.assign({}, ...[n.props.style].flat(9).filter(Boolean)) as Record<string, number> & { transform?: Record<string, number>[] };
+/** Where the middle of a card of mine is across the table, with all that moves it, and whether it has left the hand. */
+function across(root: ReactTestInstance, label: string) {
+  const it = all(root, 'Pressable').find((n) => String(n.props.accessibilityLabel).includes(label))!;
+  let x = all(it, 'Card')[0].props.width / 2;
+  let [moved, inRow, row]: [number, boolean, number | null] = [0, false, null];
+  for (let n: ReactTestInstance | null = it; n && row === null; n = n.parent) {
+    const s = flat(n);
+    if ((n.type as unknown) === 'Moving' && !inRow) {
+      moved += s.transform?.find((t) => 'translateX' in t)?.translateX ?? 0;
+      if (s.left !== undefined) { x += s.left; inRow = true; }
+    } else if (inRow && (n.type as unknown) === 'View' && s.width) row = s.width;
+  }
+  return { middle: (390 - row!) / 2 + x + moved, moved, away: !!it.props.disabled };
+}
+
+const many = (n: number) => Array.from({ length: n }, (_, i) => card(i + 1, String(i % 10), 'r'));
+const mine = (n: number) => { const hand = many(n); return show(view({ hand, playable: hand.map((c) => c.id) })); };
+
+for (const n of [9, 5, 4, 3, 2])
+  test(`thrown out of ${n} cards it comes down on the pile, however the others close up`, () => {
+    const root = mine(n);
+    press(root, 'play.card_a11y 1 ');
+    const it = across(root, 'play.card_a11y 1 ');
+    expect([Math.round(it.middle), it.away]).toEqual([195, true]);
+  });
+
+test('a hand that stops scrolling lets the one that was thrown get there first', async () => {
+  let n = 9;
+  const scrolls = () => all(made!.root, 'ScrollView').length > 0;
+  for (mine(n); !scrolls(); mine(n)) n += 1;
+  press(made!.root, 'play.card_a11y 1 ');
+  expect(across(made!.root, 'play.card_a11y 1 ').moved).not.toBe(0);
+  await act(async () => { await new Promise((r) => setTimeout(r, 600)); });
+  expect(scrolls()).toBe(false);
 });

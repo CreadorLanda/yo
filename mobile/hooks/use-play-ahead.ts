@@ -41,7 +41,9 @@ export function usePlayAhead(table: PlayTable, me: string, skew: number, onMove:
     now.current = { ...now.current, shown: next };
     setGoing((list) => [...list, made]);
     const ok = await send(made.move);
-    if (!ok) setGoing([]);
+    // It takes with it what was made on top of it. One the table already has is
+    // not here any more, and what came later has nothing to do with it.
+    if (!ok) setGoing((list) => (list.includes(made) ? list.slice(0, list.indexOf(made)) : list));
     return ok;
   }, [me]);
   return { table: shown, move };

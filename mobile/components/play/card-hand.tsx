@@ -4,7 +4,7 @@ import { useSharedValue } from 'react-native-reanimated';
 
 import { Arrive } from '@/components/play/card-motion';
 import { FrenchCardView } from '@/components/play/french-card';
-import { HandCard, LIFT, useFlying, type Let, type Lies } from '@/components/play/hand-card';
+import { HandCard, LIFT, useFlying, useScrolls, type Let, type Lies } from '@/components/play/hand-card';
 import { Spacing } from '@/constants/theme';
 import type { FrenchCard } from '@/data/api/play';
 import { CARD_TALL, handRows, oneRow, sortCards } from '@/data/play-cards';
@@ -79,22 +79,24 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
     if (goal !== null) list.current?.scrollTo({ x: goal, animated: true });
   }, [goal]);
 
-  /** What is left at the side of the cards. */
-  const edge = scrolls ? Spacing.md : (Math.min(width, HAND_WIDE) - total) / 2;
+  /** The hand from side to side, and what is left there beside the cards. */
+  const wide = Math.min(width, HAND_WIDE);
+  const edge = scrolls ? Spacing.md : (wide - total) / 2;
   const places = laid.flatMap((row, r) =>
     // One row alone lies where the front one does.
-    row.cards.map((c, i) => ({ id: c.id, c, z: r * 100 + i, left: (total - row.total) / 2 + i * row.step, top: (laid.length === rows ? r : rows - 1) * front + LIFT })),
+    row.cards.map((c, i) => ({ id: c.id, c, z: r * 100 + i, left: edge + (total - row.total) / 2 + i * row.step, top: (laid.length === rows ? r : rows - 1) * front + LIFT })),
   );
-  const { drawn, send } = useFlying(places);
+  const { drawn, send } = useFlying<(typeof places)[number]>(places);
+  const inList = useScrolls(scrolls, drawn.length > places.length, scrolled);
   const body = (
-    <View style={{ width: total, height: tall }}>
+    <View style={{ width: scrolls ? total + Spacing.md * 2 : wide, height: tall }}>
       {drawn.map(({ item, away }) => {
         const { c, left, top } = item;
         const can = !away && (playable?.includes(c.id) ?? false);
         const at = last.fresh.indexOf(c.id);
         const from =
           stock && at >= 0
-            ? { x: stock.x - ((Math.min(width, HAND_WIDE) - total) / 2 + left + card / 2), y: stock.y - (top + (card * CARD_TALL) / 2), scale: stock.width / card }
+            ? { x: stock.x - (left + card / 2), y: stock.y - (top + (card * CARD_TALL) / 2), scale: stock.width / card }
             : undefined;
         return (
           <HandCard
@@ -108,8 +110,8 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
             raised={can || away}
             sideways={scrolls}
             away={away}
-            to={to && { ...to, x: to.x - edge }}
-            shift={scrolled}
+            to={to}
+            shift={scrolls ? scrolled : undefined}
             onThrow={(p) => {
               if (to) send(item);
               onPlay(c, p);
@@ -128,9 +130,9 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
     </View>
   );
   return (
-    <View style={[styles.hand, { width: Math.min(width, HAND_WIDE), height: tall }]}>
-      {scrolls ? (
-        <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} style={styles.open} contentContainerStyle={{ paddingHorizontal: Spacing.md }} onScroll={(e) => { scrolled.value = e.nativeEvent.contentOffset.x; }} scrollEventThrottle={32}>
+    <View style={[styles.hand, { width: wide, height: tall }]}>
+      {inList ? (
+        <ScrollView ref={list} horizontal scrollEnabled={scrolls} showsHorizontalScrollIndicator={false} style={styles.open} onScroll={(e) => { scrolled.value = e.nativeEvent.contentOffset.x; }} scrollEventThrottle={32}>
           {body}
         </ScrollView>
       ) : (

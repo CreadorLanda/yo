@@ -32,7 +32,7 @@ mock.module('react-native-reanimated', () => ({
   useAnimatedStyle: (f: () => object) => f(),
   runOnUI: (f: (...a: unknown[]) => void) => f, runOnJS: (f: (...a: unknown[]) => void) => f,
   withSpring: go('spring'), withTiming: go('time'), withDelay: (_: number, v: unknown) => v,
-  withSequence: (...v: unknown[]) => v.at(-1), withRepeat: (v: unknown) => v, cancelAnimation() {},
+  withSequence: (...v: unknown[]) => v.at(-1), withRepeat: (v: unknown) => { ran.push('forever'); return v; }, cancelAnimation() {},
 }));
 mock.module('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle', Defs: 'Defs', Mask: 'Mask', Rect: 'Rect' }));
 mock.module('expo-haptics', () => ({ selectionAsync: async () => {}, impactAsync: async () => {}, ImpactFeedbackStyle: {} }));
@@ -175,4 +175,45 @@ test('the finger goes along the rack, and lets go over a column that is open', (
   carry({ x: 8, y: 30 }, { x: 36, y: 40 }); // full
   carry({ x: 8, y: 30 }, { x: 24, y: 400 }); // taken off the rack: thought better of it
   expect(moves).toHaveLength(1);
+});
+
+const touches = (...p: { x: number; y: number }[]) => ({ ...p[0], allTouches: p });
+const up = (name: string) => act(() => {
+  pan.onTouchesDown(touches(mid('e2')) as never, touch as never);
+  pan.onStart(touches(mid('e2')) as never);
+  pan.onUpdate(touches(mid(name)) as never);
+});
+const at = (root: ReactTestInstance) => { const p = placed(root, 'ChessPiece')[0]; return [p.translateX, p.translateY]; };
+
+test('a game that ends while a piece is in the air sets it down where it was', () => {
+  const view = chess({ e2: 'P' }, { e2: ['e3', 'e4'] });
+  const root = draw(board(view));
+  up('a6');
+  draw(board({ ...view, legal: {} }));
+  act(() => pan.onEnd(touches(mid('a6')) as never, true as never));
+  draw(board({ ...view, legal: {} }));
+  expect(at(root)).toEqual([40, 60]);
+});
+
+test('a second finger on the board does not leave it hanging', () => {
+  const view = chess({ e2: 'P' }, { e2: ['e3', 'e4'] });
+  const root = draw(board(view));
+  up('a6');
+  act(() => {
+    pan.onTouchesDown(touches(mid('a6'), mid('h8')) as never, touch as never);
+    pan.onEnd(touches(mid('a6')) as never, false as never);
+  });
+  draw(board({ ...view }));
+  expect([at(root), moves.length]).toEqual([[40, 60], 0]);
+});
+
+test('the square of a king in danger breathes while the game goes on, and is still when it is over', () => {
+  const view = chess({ e1: 'K' }, {}, { check: true });
+  draw(board(view));
+  expect(ran).toContain('forever');
+  act(() => made?.unmount());
+  made = null;
+  ran.length = 0;
+  draw(<ChessBoard view={view} size={80} over onMove={(m) => moves.push(m)} />);
+  expect(ran).not.toContain('forever');
 });

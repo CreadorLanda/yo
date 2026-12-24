@@ -52,11 +52,14 @@ type makaState struct {
 	Idle    map[string]int `json:"idle"`
 	// Done is the last move each player made on their own turn, by the event
 	// they had seen last.
-	Done      map[string]cardDone `json:"done,omitempty"`
-	TurnStart time.Time           `json:"turn_start"`
-	Over      bool                `json:"over"`
-	Winner    string              `json:"winner,omitempty"`
-	Reason    string              `json:"reason,omitempty"`
+	Done map[string]cardDone `json:"done,omitempty"`
+	// Since is the event that brought the turn to whoever is up. It stays when
+	// a card of theirs gives them the turn again.
+	Since     int       `json:"since,omitempty"`
+	TurnStart time.Time `json:"turn_start"`
+	Over      bool      `json:"over"`
+	Winner    string    `json:"winner,omitempty"`
+	Reason    string    `json:"reason,omitempty"`
 	// Event is the last thing that happened, for the clients to show.
 	Event makaEvent `json:"event"`
 }
@@ -205,9 +208,19 @@ func (s *makaState) seatAfter(n int) int {
 }
 
 func (s *makaState) advance(n int, now time.Time) {
+	before := s.Turn
 	s.Turn = s.seatAfter(n)
+	if s.Turn != before {
+		s.Since = s.Event.Seq
+	}
 	s.Drew = nil
 	s.TurnStart = now
+}
+
+// late: a move for a turn that is over, or one made on top of another that
+// never got here.
+func (s *makaState) late(ply *int) bool {
+	return ply != nil && (*ply < s.Since || *ply > s.Event.Seq)
 }
 
 type makaRequest struct {
@@ -276,6 +289,9 @@ func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, 
 
 	if s.up() != player {
 		return nil, ErrNotYourTurn
+	}
+	if s.late(m.Ply) {
+		return nil, ErrStale
 	}
 	switch m.Type {
 	case "play":
@@ -476,6 +492,7 @@ func (s *makaState) remove(player string, now time.Time, rnd *rand.Rand) {
 	if wasUp {
 		s.Drew = nil
 		s.TurnStart = now
+		s.Since = s.Event.Seq
 	}
 }
 

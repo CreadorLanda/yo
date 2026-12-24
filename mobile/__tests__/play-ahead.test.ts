@@ -124,6 +124,14 @@ describe('Maka', () => {
     expect(foresee(maka([card(7, 'wild'), ...rest]), 'me', { type: 'play', card: 7 }, NOW)).toBeNull();
   });
 
+  test('with two left and the turn mine again it may be said already', () => {
+    const says = (hand: object[], id: number) => seen<MakaView>(play(hand, id, {}, ['me', 'ana'])).can_call;
+    expect(says([card(7, 'skip', 'r'), card(8, '1', 'r'), card(9, '2', 'g')], 7)).toBe(true);
+    // Neither of them could go down.
+    expect(says([card(7, 'skip', 'r'), ...rest], 7)).toBe(false);
+    expect(says([card(7, '9', 'r'), card(8, '1', 'r'), card(9, '2', 'g')], 7)).toBe(false);
+  });
+
   test('turning round, skipping and giving cards', () => {
     const back = play([card(7, 'reverse', 'r'), ...rest], 7);
     expect([seen<MakaView>(back).dir, back.match!.turn]).toEqual([-1, 'rui']);

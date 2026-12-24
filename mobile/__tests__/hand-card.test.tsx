@@ -10,6 +10,8 @@ let pan: Pan;
 let waits: number[] = [];
 /** Where the card was sent by itself: 1 is the table. */
 let went: unknown[] = [];
+/** Everything the card remembers. */
+const kept = new Set<{ value: unknown }>();
 mock.module('react-native', () => ({ View: 'View', Platform: { OS: 'android', select: (o: Record<string, unknown>) => o.default }, StyleSheet: { create: (s: unknown) => s, absoluteFill: {} } }));
 mock.module('react-native-gesture-handler', () => ({
   GestureDetector: ({ children }: { children: React.ReactNode }) => children,
@@ -21,7 +23,7 @@ mock.module('react-native-gesture-handler', () => ({
 }));
 mock.module('react-native-reanimated', () => ({
   default: { View: 'Moving' }, LinearTransition: { duration: () => 0 },
-  useSharedValue: (v: unknown) => React.useRef({ value: v }).current, useAnimatedStyle: (f: () => object) => f(), runOnUI: (f: unknown) => f, Easing: { out: () => 0, cubic: 0 }, withTiming: (v: unknown) => { went.push(v); return v; },
+  useSharedValue: (v: unknown) => { const it = React.useRef({ value: v }).current; kept.add(it); return it; }, useAnimatedStyle: (f: () => object) => f(), runOnUI: (f: unknown) => f, Easing: { out: () => 0, cubic: 0 }, withTiming: (v: unknown) => { went.push(v); return v; },
   runOnJS: (f: unknown) => f, withSpring: (v: unknown) => v, withDelay: (ms: number, v: unknown) => { waits.push(ms); return v; },
 }));
 mock.module('expo-haptics', () => ({ selectionAsync: async () => {}, impactAsync: async () => {}, ImpactFeedbackStyle: {} }));
@@ -112,4 +114,14 @@ test('one that has left the hand is drawn until it has landed', async () => {
   expect(seen).toEqual([1, 3, -2]);
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
   expect(seen).toEqual([1, 3]);
+});
+
+test('refused, it comes home to its place and not to where it was let go', async () => {
+  kept.clear();
+  show();
+  drag(30, -140);
+  const heights = () => [...kept].map((k) => (k.value as { y?: number } | null)?.y).filter((y) => y !== undefined);
+  expect(heights()).toContain(-140);
+  await act(async () => { await new Promise((r) => setTimeout(r, 720)); });
+  expect(heights()).not.toContain(-140);
 });

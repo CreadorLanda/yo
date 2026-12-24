@@ -5,7 +5,7 @@ import Animated, { FadeInDown, useAnimatedStyle, useSharedValue, withDelay, with
 
 import { TableButton } from '@/components/play/bits';
 import { Arrive, Flights, TRICK, type Flight } from '@/components/play/card-motion';
-import { HandCard, LIFT, useFlying, type Let, type Lies } from '@/components/play/hand-card';
+import { HandCard, LIFT, useFlying, useScrolls, type Let, type Lies } from '@/components/play/hand-card';
 import { cardHeight, ForceMark, MAKA_FORCES, MakaCardView } from '@/components/play/maka-card';
 import { Deck, Pile, ringOf, Stamp, tiltOf, type Mark } from '@/components/play/maka-pile';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
@@ -374,6 +374,7 @@ function Hand({
   const room = width - Spacing.lg * 2;
   const { step, total, scrolls } = handLayout(hand.length, room, card);
   const scrolled = useSharedValue(0);
+  /** Where the first one is, from the side of the table. */
   const edge = scrolls ? Spacing.lg : (width - total) / 2;
 
   // Which came since the last time: those set off from the deck, in turn.
@@ -385,17 +386,18 @@ function Hand({
   const middle = (hand.length - 1) / 2;
   const places = hand.map((c, i) => {
     const off = i - middle;
-    return { id: c.id, c, z: i, left: i * step, top: LIFT + (scrolls || middle < 1 ? 0 : DROP * (off / middle) ** 2), tilt: scrolls ? 0 : off * Math.min(2.4, 9 / Math.max(1, middle)) };
+    return { id: c.id, c, z: i, left: edge + i * step, top: LIFT + (scrolls || middle < 1 ? 0 : DROP * (off / middle) ** 2), tilt: scrolls ? 0 : off * Math.min(2.4, 9 / Math.max(1, middle)) };
   });
-  const { drawn, send } = useFlying(places);
+  const { drawn, send } = useFlying<(typeof places)[number]>(places);
+  const list = useScrolls(scrolls, drawn.length > places.length, scrolled);
   const row = (
-    <View style={{ width: total, height: tall + LIFT }}>
+    <View style={{ width: scrolls ? total + Spacing.lg * 2 : width, height: tall + LIFT }}>
       {drawn.map(({ item, away }) => {
         const { c, left, top, tilt } = item;
         const can = !away && (playable?.includes(c.id) ?? false);
         const value = /^\d$|^\+/.test(c.value) ? c.value : t(`play.value_${c.value}`);
         const at = last.fresh.indexOf(c.id);
-        const lies = { x: (width - total) / 2 + left + card / 2, y: top + tall / 2 };
+        const lies = { x: left + card / 2, y: top + tall / 2 };
         return (
           <HandCard
             key={c.id}
@@ -409,12 +411,12 @@ function Hand({
             tilt={tilt}
             sideways={scrolls}
             away={away}
-            to={to && c.color ? { ...to, x: to.x - edge, turn: tiltOf(c.id) } : undefined}
-            shift={scrolled}
+            to={to && c.color ? { ...to, turn: tiltOf(c.id) } : undefined}
+            shift={scrolls ? scrolled : undefined}
             onThrow={(p) => {
               if (to && c.color) send(item);
               // One that waits for its colour is home by the time it has it, and sets off from there.
-              onPlay(c, { at: p.at, x: edge + left + card / 2 - (scrolls ? scrolled.value : 0), y: top - LIFT + tall / 2 });
+              onPlay(c, { at: p.at, x: left + card / 2 - (scrolls ? scrolled.value : 0), y: top - LIFT + tall / 2 });
             }}
           >
             {(play) => (
@@ -436,12 +438,12 @@ function Hand({
   );
   return (
     <View style={[styles.hand, { height: tall + LIFT + Spacing.sm }]}>
-      {scrolls ? (
+      {list ? (
         <ScrollView
           horizontal
+          scrollEnabled={scrolls}
           showsHorizontalScrollIndicator={false}
           style={styles.open}
-          contentContainerStyle={{ paddingHorizontal: Spacing.lg }}
           onScroll={(e) => { scrolled.value = e.nativeEvent.contentOffset.x; }}
           scrollEventThrottle={32}
         >

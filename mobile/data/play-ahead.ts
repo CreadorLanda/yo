@@ -165,6 +165,7 @@ function maka(match: PlayMatch, me: string, move: PlayMove, now: number): PlayMa
   const turn = hand.length ? after(dir, skips ? 2 : 1) : me;
   const follows = hand.some((c) => c.color === color);
   const again = turn === me && hand.length > 0;
+  const playable = again ? hand.filter((c) => c.value === 'wild' || (c.value === '+4' && !follows) || (!!c.color && (c.color === color || c.value === card.value))).map((c) => c.id) : [];
   return {
     ...match,
     ...clock,
@@ -180,9 +181,10 @@ function maka(match: PlayMatch, me: string, move: PlayMove, now: number): PlayMa
       seats: view.seats.map((s) =>
         s.user_id === me ? { ...s, cards: hand.length, called } : s.user_id === target && gives ? { ...s, cards: s.cards + gives, called: false } : s,
       ),
-      playable: again ? hand.filter((c) => c.value === 'wild' || (c.value === '+4' && !follows) || (!!c.color && (c.color === color || c.value === card.value))).map((c) => c.id) : [],
+      playable,
       can_draw: again,
-      can_call: hand.length === 1 && !called,
+      // With two left it can be said before the next one goes down.
+      can_call: !called && (hand.length === 1 || (hand.length === 2 && playable.length > 0)),
       exposed: hand.length === 1 && !called ? me : '',
       event: { seq, kind: 'play', by: me, card, ...(target ? { target } : {}), ...(gives && target ? { count: gives } : {}) },
     },

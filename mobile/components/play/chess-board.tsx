@@ -24,13 +24,14 @@ export const isDark = (sq: number) => (Math.floor(sq / 8) + (sq % 8)) % 2 === 1;
 export function ChessBoard({
   view,
   size,
-  fell,
+  fell, over,
   onMove,
 }: {
   view: ChessView;
   size: number;
   /** The side whose king goes down: it lost. */
   fell?: number;
+  over?: boolean;
   onMove: (move: PlayMove) => void;
 }) {
   const c = useTable();
@@ -115,7 +116,7 @@ export function ChessBoard({
             {view.last.includes(sq) || sq === from ? (
               <View style={[StyleSheet.absoluteFill, { backgroundColor: PlayColors.lastMove }]} />
             ) : null}
-            {sq === kingInCheck ? <Check /> : null}
+            {sq === kingInCheck ? <Check still={over} /> : null}
             {i % 8 === 0 ? (
               <Text style={[styles.rank, { color: coord }]}>{8 - Math.floor(sq / 8)}</Text>
             ) : null}
@@ -195,12 +196,13 @@ export function ChessBoard({
 /** From the middle out, the nearer side first. */
 const comesAfter = (spot: number) => Math.abs((spot % 8) - 3.5) * 28 + (spot < 32 ? 90 : 0);
 
-/** The king is in danger: its square breathes. */
-function Check() {
+/** The king is in danger: its square breathes, until the game is over. */
+function Check({ still }: { still?: boolean }) {
   const lit = useSharedValue(0.35);
   useEffect(() => {
-    lit.value = withRepeat(withTiming(1, { duration: 620, easing: Easing.inOut(Easing.quad) }), -1, true);
-  }, [lit]);
+    const full = withTiming(1, { duration: 620, easing: Easing.inOut(Easing.quad) });
+    lit.value = still ? full : withRepeat(full, -1, true);
+  }, [lit, still]);
   const style = useAnimatedStyle(() => ({ opacity: lit.value }));
   return <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: PlayColors.check }, style]} />;
 }

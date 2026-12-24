@@ -28,6 +28,8 @@ export type Let = { x: number; y: number; at: number };
  * A card that was thrown has left my hand before it has landed: the hand draws
  * it until then, and by that time the table has it in the same place. So it
  * sets off with the finger, however long the rest takes to be drawn again.
+ * Where it is drawn must not depend on how many are left: the others close up,
+ * and it stays on its way.
  */
 export function useFlying<T extends { id: number }>(items: readonly T[], lasts = TRICK.flies + 160) {
   const [flying, setFlying] = useState<T | null>(null);
@@ -41,6 +43,21 @@ export function useFlying<T extends { id: number }>(items: readonly T[], lasts =
     return flying && !items.some((x) => x.id === flying.id) ? [...here, { item: flying, away: true }] : here;
   }, [items, flying]);
   return { drawn, send: setFlying };
+}
+
+/**
+ * Whether the hand is drawn in a list that scrolls. It goes on being one while
+ * a card is on its way: taking the list away would draw every card anew.
+ */
+export function useScrolls(scrolls: boolean, flying: boolean, scrolled: SharedValue<number>): boolean {
+  const [listed, setListed] = useState(scrolls);
+  if (listed !== scrolls && (scrolls || !flying)) setListed(scrolls);
+  const list = listed || scrolls;
+  useEffect(() => {
+    // A new list starts at its beginning.
+    if (!list) scrolled.value = 0;
+  }, [list, scrolled]);
+  return list;
 }
 
 /** How much larger it is under the finger. */
@@ -113,8 +130,11 @@ export function HandCard({ left, top, z, width, height, can, raised, tilt = 0, s
   };
   const gone = useRef(away);
   const home = useCallback(() => {
-    if (!gone.current) fly.value = withSpring(0, Springs.settle);
-  }, [fly]);
+    if (gone.current) return;
+    // To its place in the hand, and not to where the finger let go of it.
+    start.value = withSpring({ x: 0, y: raised ? -LIFT : 0, turn: tilt, scale: 1 }, Springs.settle);
+    fly.value = withSpring(0, Springs.settle);
+  }, [fly, start, raised, tilt]);
   useEffect(() => {
     const back = gone.current && !away;
     gone.current = away;

@@ -77,3 +77,18 @@ test('a new game at the table forgets what was on its way', () => {
   show(again);
   expect(seen.table).toBe(again);
 });
+
+test('an old move that fails late does not take a newer one off the board', async () => {
+  show(table(empty, 4));
+  act(() => { void seen.move({ type: 'drop', col: 0 }); });
+  const first = answer;
+  // The server had it after all, and the other one has answered.
+  show(table(mine.slice(0, 41) + '1', 6));
+  act(() => { void seen.move({ type: 'drop', col: 1 }); });
+  const mineNow = board();
+  expect(mineNow).not.toBe(mine.slice(0, 41) + '1');
+  await act(async () => first(false));
+  expect(board()).toBe(mineNow);
+  await act(async () => answer(false));
+  expect(board()).toBe(mine.slice(0, 41) + '1');
+});
