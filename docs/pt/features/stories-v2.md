@@ -316,6 +316,20 @@ POST /api/stories/music
 
 ---
 
+## Música
+
+Um story de foto, vídeo ou texto pode levar uma canção do próprio dispositivo. Os stories de voz não: já têm o seu som.
+
+- **Escolher**: *Música*, na fila das ferramentas, pergunta de onde vem (`data/music-sources.ts`) e só mostra o que a versão instalada sabe fazer:
+  - *Biblioteca do iPhone*: as canções da app Música cujo ficheiro está no telemóvel, compradas ou passadas do computador (`modules/music-library`). O que vem do Apple Music é protegido e não aparece. O título é a canção e o artista.
+  - *Som de um vídeo*: qualquer vídeo da galeria; só fica o som, como *Som original*.
+  - *Ficheiros*: o seletor do sistema, só ficheiros de áudio. O título é o nome do ficheiro sem a extensão.
+- **Limites e privacidade**: até 25 MB. Um MP4 ou M4A vai sem as etiquetas (`data/mp4-tags.ts`): as de um vídeo dizem onde foi filmado, as de uma canção comprada dizem quem a comprou.
+- **A parte que toca** é uma janela com a duração do story: a do vídeo, ou 15 s numa foto ou texto. A onda desliza por baixo da janela e o que lá fica toca em repetição.
+- **O ficheiro** é um upload à parte, nunca misturado na foto ou no vídeo. Quem pode ver o story pode descarregá-lo.
+
+---
+
 ## 9. Ações Rápidas
 
 | Ação | Como |

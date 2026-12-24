@@ -2,7 +2,7 @@ import { describe, expect, mock, test } from 'bun:test';
 
 mock.module('expo-document-picker', () => ({ getDocumentAsync: async () => ({ canceled: true }) }));
 
-const { clampMusicStart, formatMusicClock, musicBars, musicTitleFromName, musicWindowMs } = await import(
+const { clampMusicStart, formatMusicClock, musicBars, musicTitle, musicTitleFromName, musicWindowMs } = await import(
   '@/data/story-music'
 );
 
@@ -12,6 +12,13 @@ describe('story music', () => {
     expect(musicTitleFromName('/x/y/track.m4a')).toBe('track');
     expect(musicTitleFromName('no-extension')).toBe('no-extension');
     expect(musicTitleFromName('a'.repeat(200) + '.mp3')).toHaveLength(120);
+  });
+
+  test('a library song is named with its artist', () => {
+    expect(musicTitle('Kalemba', 'Buraka')).toBe('Kalemba - Buraka');
+    expect(musicTitle(' Kalemba ', '')).toBe('Kalemba');
+    expect(musicTitle('', '')).toBe('');
+    expect(musicTitle('a'.repeat(200), 'b')).toHaveLength(120);
   });
 
   test('window is the story length', () => {

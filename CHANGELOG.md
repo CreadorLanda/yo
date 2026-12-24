@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Música dos stories de mais sítios: o som de um vídeo da galeria e, no iPhone, a biblioteca da app Música (canções compradas ou passadas do computador; as do Apple Music são protegidas e não aparecem). A biblioteca precisa de uma versão nova da app
+- O som de um story vai sem os dados privados do ficheiro original, como o sítio onde o vídeo foi filmado ou o e-mail de quem comprou a canção
+- Os vídeos dos stories, canais e winks deixam de levar o sítio onde foram filmados. O servidor tira-o também aos que chegam de versões antigas da app
 - Stories: encolher uma foto ou um vídeo com o fundo desfocado, como no Instagram, em vez de encher o ecrã à força. O que vem da galeria e não tem a forma do ecrã entra já inteiro; com dois dedos aproxima-se, afasta-se, roda-se e arrasta-se
 - Stories com até seis fotos e vídeos juntos (Disposição): em quadrados, em várias grelhas ou espalhados, com fundo desfocado ou de cor. As fotos juntam-se no telemóvel; com vídeos, o servidor faz um só vídeo (precisa de `ffmpeg` instalado, ver `docs/pt/tech/api.md`)
 - Bot oficial do GitHub (#340): `/issue` e `/pr` escrevem uma issue ou um pull request para confirmar, editar ou cancelar antes de criar, e `/gh` lista, mostra, fecha, reabre, comenta e junta. Cada pessoa age com a sua própria conta, os admins escolhem o repositório e quem pode mudar coisas, e uma IA opcional escreve as descrições

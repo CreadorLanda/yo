@@ -595,7 +595,7 @@ videos; a `reel` is exactly one video. Media is uploaded first with
 
 #### Preparing videos (#535)
 
-With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the background and one video at a time, rewrites an uploaded MP4 or QuickTime file with its index first (`-c copy -movflags +faststart`: nothing is re-encoded, only the layout changes, and `size_bytes` is updated) and writes a poster, served by `GET /media/:id/poster` to whoever may read the video (`404` until it exists, or for anyone else). Without ffmpeg nothing changes. Only MP4/QuickTime is processed, never the opaque bytes of encrypted chat attachments. The input is held to one local MP4 demuxer with every network protocol off and a time limit, because it is a file a stranger sent. The poster and the rewritten file are removed with the video.
+With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the background and one video at a time, rewrites an uploaded MP4 or QuickTime file with its index first (`-c copy -movflags +faststart`: nothing is re-encoded, only picture and sound are kept, without tags such as the place it was filmed, and `size_bytes` is updated) and writes a poster, served by `GET /media/:id/poster` to whoever may read the video (`404` until it exists, or for anyone else). Without ffmpeg nothing changes. Only MP4/QuickTime is processed, never the opaque bytes of encrypted chat attachments. The input is held to one local MP4 demuxer with every network protocol off and a time limit, because it is a file a stranger sent. The poster and the rewritten file are removed with the video.
 
 ### Stories made of several files
 
