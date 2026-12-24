@@ -12,6 +12,8 @@ export const LUDO_LAP = 50;
 export const LUDO_END = 56;
 const TRACK = 52;
 const QUARTER = 13;
+/** In each quarter, the other square where nobody is sent home. */
+const STAR = 8;
 
 /** The four colours in the order they sit, with the shape each has at Maka: two people get two that nobody mixes up. */
 export const LUDO_FORCES: readonly MakaColor[] = ['r', 'y', 'b', 'g'];
@@ -106,6 +108,14 @@ export const walkOf = (side: number, from: number, to: number): Point[] =>
 
 /** Where a piece would go with this die. */
 export const goesTo = (at: number, die: number) => (at === LUDO_HOME ? 0 : at + die);
+
+/** Who stands where this piece gets to, and goes home. Where a colour comes out, and on a star, nobody does. */
+export function sentHome(seats: readonly LudoSeat[], seat: number, to: number): { by: string; piece: number; from: number }[] {
+  const square = (color: number, at: number) => (at < 0 || at > LUDO_LAP ? -1 : (color * QUARTER + at) % TRACK);
+  const here = square(seats[seat].color, to);
+  if (here < 0 || here % QUARTER === 0 || here % QUARTER === STAR) return [];
+  return seats.flatMap((s, i) => (i === seat || s.gone ? [] : s.pieces.flatMap((at, piece) => (square(s.color, at) === here ? [{ by: s.user_id, piece, from: at }] : []))));
+}
 
 /** How long the die takes to fall, and a piece to go over one square, in milliseconds. */
 export const LUDO_FALLS = 520;

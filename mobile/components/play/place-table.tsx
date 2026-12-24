@@ -10,11 +10,12 @@ import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading 
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { playMove, reactAtTable, startGame, type PlayMove } from '@/data/api/play';
+import { reactAtTable, startGame, type PlayMove } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
 import { appAlert } from '@/data/dialog-store';
 import type { FaceMedia } from '@/data/play-media';
 import { gameNameKey, LATE_MOVES, leaveKey, waitingMatch } from '@/data/play-model';
+import { sendMove } from '@/data/play-send';
 import type { TableColors } from '@/data/play-theme';
 import { closePlace, dropPlaceReaction, PLACE_SEATS, rereadPlace, seatedAt, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
@@ -74,7 +75,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   };
   const move = async (m: PlayMove): Promise<boolean> => {
     try {
-      await playMove(id, m);
+      await sendMove(id, m);
       return true;
     } catch (e) {
       void rereadPlace(place);

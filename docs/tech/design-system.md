@@ -538,10 +538,15 @@ What opens comes out of what was touched and goes back into it. A screen that wo
 | A story out of its card | `useZoomFrom` on the card, `ZoomStage` on the page | The same, for a route. Between people the page turns like a cube |
 | Words that change in place | `CrossFade` | One fades over the other, with no jump |
 | Something small, or a row one by one | `Pop`, `OneByOne` | |
+| A piece on a game board | `BoardPiece` and `usePieces`, with `useCarry` for the finger | A move of mine is seen at once; everyone else's slides from where it was. What is taken fades where it stood |
+| A card in my hand | `HandCard` with `useFlying`, and `Lands` where it ends up | Follows the finger, and flies to the table by itself when it is let go, without waiting for the screen to be drawn again |
+| Someone else's card, and one from the stock | `Arrive`, `Flights` | From a face or the stock, with a small arc |
 
 A sheet needs a `SheetGlass`, a `PanelGlass` or a `SheetEdge` in it, which say how tall it is, and no colour of its own behind it. When what it shows is gone before it has left the screen, `useLast` keeps the last of it. A sheet with a map or a long text field takes `grip="top"`, so that only its top edge moves it. `EmojiGrid` is the one way to show the whole list of emoji: there are thousands, and drawn at once they hold a sheet for seconds.
 
 On Android, a page that opens over another and can be pulled to refresh calls `useSettledPage()`. Taken off the screen while it is still coming in, the system's refresh control closes the app.
+
+In a game, nobody waits for the network to see their own move. `foresee` (`data/play-ahead.ts`) works out what the board looks like after it, the table draws that, and the server's answer takes its place; if the server says no, it goes back. What only the server knows, such as a die or the next card, is never guessed. An effect says something that happened (cards given, a turn lost, the way the game goes, a win), lasts under a second and never covers what is to be read.
 
 `__tests__/sheets-everywhere.test.ts` keeps every sheet to these rules.
 

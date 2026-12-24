@@ -12,6 +12,7 @@ import { LudoResult } from '@/components/play/ludo-result';
 import { LudoTable, ludoFoot } from '@/components/play/ludo-table';
 import { SuecaResult } from '@/components/play/sueca-result';
 import { SuecaTable, suecaFoot } from '@/components/play/sueca-table';
+import { Cheer } from '@/components/play/cheer';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
 import { FaceTile, reactionText } from '@/components/play/face-tile';
 import { GameMark } from '@/components/play/game-art';
@@ -23,9 +24,10 @@ import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { BurroView, GameId, LudoView, MakaView, PlayMove, PlayPerson, PlayTable, SuecaView } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
 import { useOffered } from '@/data/play-offered';
-import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
+import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId, tilesAt } from '@/data/play-model';
 import { suecaSides } from '@/data/play-sueca';
 import type { TableColors } from '@/data/play-theme';
+import { usePlayAhead } from '@/hooks/use-play-ahead';
 import { t } from '@/i18n';
 
 /**
@@ -101,7 +103,7 @@ export function handRoom(table: PlayTable, me: string, { width, space, wide }: {
 }
 
 export function TableMain({
-  table,
+  table: given,
   me,
   media,
   skew,
@@ -113,7 +115,7 @@ export function TableMain({
   noteOf,
   onFace,
   onInvite,
-  onMove,
+  onMove: send,
 }: {
   table: PlayTable;
   me: string;
@@ -137,6 +139,7 @@ export function TableMain({
   const c = useTable();
   const [faces, setFaces] = useState({ w: 0, h: 0 });
   const [play, setPlay] = useState({ w: 0, h: 0 });
+  const { table, move: onMove } = usePlayAhead(given, me, skew, send);
   const match = table.match;
   // A newer version can start a game here that this one does not know.
   const known = readGameId(table.game) !== null;
@@ -155,8 +158,17 @@ export function TableMain({
   const wanted = over ? 112 : table.game === MAKA ? space * 0.36 : space - duelHeight(table.game, width);
   const rowHeight = Math.max(leastFaces, Math.min(wanted, portrait, 260));
   const grid = row
-    ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: faces.h }
+    // As tall as the row is made, not as it was a moment ago: a game that begins squeezes the faces in one go.
+    ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: rowHeight }
     : faceGrid(cells, faces.w, faces.h, GAP);
+
+  // Where a face is from the top left of the game: over it, or to its left.
+  const seatAt = (id: string) => {
+    const box = tilesAt(cells, grid, { w: faces.w, h: row ? rowHeight : faces.h }, GAP)[shown.findIndex((p) => p.user_id === id)];
+    if (!box) return undefined;
+    const table = (play.w - Math.min(play.w, 640)) / 2;
+    return { ...box, x: box.x + Spacing.md - table - (wide ? faces.w + Spacing.md * 2 : 0), y: box.y - (wide ? 0 : rowHeight) };
+  };
 
   const face = (p: PlayPerson, w: number, h: number, up = match?.turn === p.user_id, placed = 0) => {
     const side = seats.indexOf(p.user_id);
@@ -213,6 +225,8 @@ export function TableMain({
     </Animated.View>
   );
 
+  const cheer = <Cheer won={outcomeFor(table, me) === 'won'} over={over} />;
+
   if (board && round) {
     const w = Math.min(play.w, ROUND_WIDE);
     // Whoever sat down after the cards were dealt is with us, and not at the table.
@@ -236,6 +250,7 @@ export function TableMain({
             )
           ) : null}
         </View>
+        {cheer}
       </View>
     );
   }
@@ -264,7 +279,7 @@ export function TableMain({
       </View>
 
       {board ? (
-        <View style={styles.fill} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        <View style={table.game === MAKA ? styles.play : styles.fill} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {play.w > 0 ? (
             table.game === MAKA ? (
               <MakaTable
@@ -275,6 +290,7 @@ export function TableMain({
                 over={over}
                 width={Math.min(play.w, 640)}
                 height={play.h}
+                seatAt={seatAt}
                 onMove={onMove}
               />
             ) : (
@@ -284,6 +300,7 @@ export function TableMain({
         </View>
       ) : null}
       {known ? null : <Text style={styles.old}>{t('play.update_app')}</Text>}
+      {cheer}
     </View>
   );
 }
@@ -399,6 +416,8 @@ export function ReactionTray({ onPick }: { onPick: (reaction: string) => void })
 
 const make = (c: TableColors) => StyleSheet.create({
   fill: { flex: 1 },
+  /** What flies from a face, or to one, is over it. */
+  play: { flex: 1, alignItems: 'center', zIndex: 1 },
   strong: { ...Typography.bodyStrong, color: c.text },
   soft: { ...Typography.caption, color: c.soft },
   main: { flex: 1 },

@@ -84,7 +84,7 @@ export function DuelTable({
     <View style={styles.wrap}>
       {game === 'chess' ? <Taken view={view as ChessView} top /> : null}
       {game === 'chess' ? (
-        <ChessBoard view={view as ChessView} size={side} onMove={send} />
+        <ChessBoard view={view as ChessView} size={side} over={match.over} fell={match.over && match.winner ? 1 - view.players.indexOf(match.winner) : undefined} onMove={send} />
       ) : game === 'checkers' ? (
         <CheckersBoard view={view as CheckersView} size={side} onMove={send} />
       ) : (
