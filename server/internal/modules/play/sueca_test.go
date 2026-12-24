@@ -105,6 +105,18 @@ func (e *env) untilSueca(id, watching uuid.UUID, there func(suecaSeen, TableView
 	return suecaSeen{}, TableView{}
 }
 
+// lastHand puts a short match at one game each, so that the hand being played
+// ends it.
+func (e *env) lastHand(id uuid.UUID) {
+	e.t.Helper()
+	e.ok(e.svc.play(bg, id, func(tt *TableTx, _ engine.Rules) (json.RawMessage, error) {
+		var s map[string]any
+		e.ok(json.Unmarshal(tt.T.State, &s))
+		s["games"] = []int{1, 1}
+		return raw(s), nil
+	}))
+}
+
 func finished(_ suecaSeen, v TableView) bool { return v.Status == StatusFinished }
 
 func order(v TableView) []uuid.UUID {
@@ -263,6 +275,7 @@ func TestSuecaLosersGiveUpTheirPlaces(t *testing.T) {
 	for _, n := range []int{5, 6} {
 		e := setup(t)
 		id, people := e.suecaTable(n, map[string]any{"short": true})
+		e.lastHand(id)
 		_, v := e.untilSueca(id, people[0], finished)
 		pair := 0
 		if v.Match.Winners[0] != people[0].String() {
@@ -281,6 +294,113 @@ func TestSuecaLosersGiveUpTheirPlaces(t *testing.T) {
 		if len(now) != n || slices.Contains(people[4:], now[4]) {
 			t.Errorf("%d people: the back of the line: %v", n, now)
 		}
+	}
+}
+
+// Leaving and coming back seats someone last at the table, and that is not
+// where they play: the pairs are still the ones of the match when it ends.
+func TestSuecaSeatsAfterSomeoneCameBack(t *testing.T) {
+	for _, n := range []int{4, 5} {
+		for range 2 {
+			e := setup(t)
+			id, people := e.suecaTable(n, map[string]any{"short": true})
+			e.lastHand(id)
+			e.ok(e.svc.Leave(bg, id, people[1]))
+			_, err := e.svc.Join(bg, id, people[1])
+			e.ok(err)
+			_, v := e.untilSueca(id, people[0], finished)
+			now := order(v)
+			if n == 4 {
+				if !slices.Equal(now, people) {
+					t.Fatalf("the pairs changed: %v, were %v", now, people)
+				}
+				continue
+			}
+			pair := slices.Index(people, uuid.MustParse(v.Match.Winners[0])) % 2
+			if now[pair] != people[pair] || now[pair+2] != people[pair+2] || !slices.Contains(now[:4], people[4]) {
+				t.Fatalf("the winners moved, or who waited still does: %v, were %v, won by %v", now, people, v.Match.Winners)
+			}
+		}
+	}
+}
+
+// Someone who left for good leaves an empty seat, and it is the first to go to
+// whoever waits.
+func TestSuecaSeatsAfterSomeoneLeft(t *testing.T) {
+	for range 12 {
+		e := setup(t)
+		id, people := e.suecaTable(6, map[string]any{"short": true})
+		e.lastHand(id)
+		e.ok(e.svc.Leave(bg, id, people[1]))
+		seen, v := e.untilSueca(id, people[0], func(s suecaSeen, v TableView) bool { return v.Status == StatusFinished || s.Phase == "count" })
+		if seen.Phase == "count" || slices.Contains(v.Match.Winners, people[1].String()) {
+			continue // A tie, or it was theirs all the same.
+		}
+		now := order(v)
+		if now[0] != people[0] || now[2] != people[2] {
+			t.Fatalf("the winners are not across: %v, were %v", now, people)
+		}
+		if !slices.Contains(now[:4], people[4]) || !slices.Contains(now[:4], people[5]) {
+			t.Fatalf("they still wait: %v, were %v", now, people)
+		}
+		return
+	}
+	t.Fatal("the pair of whoever stayed never won")
+}
+
+// While the match keeps someone's cards, their seat is theirs, whoever is the
+// host by now. Once it is over the door is the table's again.
+func TestSuecaTheSeatIsTheirs(t *testing.T) {
+	e := setup(t)
+	id, people := e.suecaTable(4, map[string]any{"short": true})
+	e.ok(e.svc.Leave(bg, id, people[0]))
+	e.ok(e.svc.Leave(bg, id, people[2]))
+	if v := e.view(id, people[1]); v.HostID != people[1] {
+		t.Fatalf("the host is %v", v.HostID)
+	}
+	_, err := e.svc.Join(bg, id, people[2])
+	e.ok(err)
+	if seen, _ := e.sueca(id, people[2]); len(seen.Hand) != 10 || seen.CanBack {
+		t.Errorf("their cards: %+v", seen)
+	}
+	res, err := e.svc.Join(bg, id, e.user())
+	if err == nil && res.Table != nil {
+		t.Error("someone else came in by the same door")
+	}
+	_, err = e.svc.Join(bg, id, people[0])
+	e.ok(err)
+	e.lastHand(id)
+	_, v := e.untilSueca(id, people[1], finished)
+	e.ok(e.svc.Leave(bg, id, people[2]))
+	if _, err = e.svc.Join(bg, id, people[2]); err == nil {
+		t.Errorf("the match is over, and the table is friends only: %+v", v.Access)
+	}
+}
+
+// With one winner nothing changes: one person gives up the place, the first of
+// those who lost.
+func TestOneWinnerRotation(t *testing.T) {
+	e := setup(t)
+	host := e.user()
+	id := e.open(host, engine.GameMaka, AccessFriends)
+	people := []uuid.UUID{host}
+	for range 5 {
+		p := e.user()
+		e.befriend(host, p)
+		_, err := e.svc.Join(bg, id, p)
+		e.ok(err)
+		people = append(people, p)
+	}
+	e.ok(e.svc.Start(bg, id, host))
+	e.ok(e.svc.play(bg, id, func(tt *TableTx, _ engine.Rules) (json.RawMessage, error) {
+		var s map[string]any
+		e.ok(json.Unmarshal(tt.T.State, &s))
+		s["over"], s["winner"], s["reason"] = true, people[0].String(), engine.ReasonWin
+		return raw(s), nil
+	}))
+	want := []uuid.UUID{people[0], people[2], people[3], people[4], people[5], people[1]}
+	if now := order(e.view(id, host)); !slices.Equal(now, want) {
+		t.Errorf("seats %v, want %v", now, want)
 	}
 }
 

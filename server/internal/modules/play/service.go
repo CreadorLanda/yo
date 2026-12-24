@@ -200,7 +200,7 @@ func can(t Table, people []Person, st standing, user uuid.UUID) string {
 		return CanClosed
 	case len(people) >= MaxPeople:
 		return CanFull
-	case st.known(t), t.Access == AccessOpen:
+	case st.known(t), t.Access == AccessOpen, keepsSeat(t, user):
 		return CanJoin
 	case st.Request == "pending":
 		return CanPending
@@ -210,6 +210,21 @@ func can(t Table, people []Person, st standing, user uuid.UUID) string {
 		return CanAsk
 	}
 	return CanFriendsOnly
+}
+
+// keepsSeat: a match that has not ended is keeping their place for them, so the
+// door is open to them whoever the host is by now.
+func keepsSeat(t Table, user uuid.UUID) bool {
+	rules, err := engine.Get(t.Game)
+	if err != nil || len(t.State) == 0 || t.Status == StatusFinished {
+		return false
+	}
+	lasting, ok := rules.(engine.Lasting)
+	if !ok {
+		return false
+	}
+	seated, err := lasting.Seated(t.State)
+	return err == nil && slices.Contains(seated, user.String())
 }
 
 func (s *Service) SetFavorite(ctx context.Context, user uuid.UUID, game string, on bool) error {
@@ -327,7 +342,7 @@ func (s *Service) Join(ctx context.Context, id, user uuid.UUID) (JoinResult, err
 	if err != nil {
 		return JoinResult{}, err
 	}
-	stranger := !st.known(t)
+	stranger := !st.known(t) && !keepsSeat(t, user)
 	switch can(t, people, st, user) {
 	case CanIn:
 		// Back after a while away: they count as here from now on, not from the next heartbeat.
@@ -799,26 +814,59 @@ func (s *Service) settle(tt *TableTx) error {
 			tt.People[i].Wins++
 		}
 	}
-	// With people waiting to play, whoever lost gives them their very places,
-	// so that the winners stay across from each other, and goes to the back of
-	// the line. When fewer wait than lost, who gives up theirs is drawn.
+	if lasting, ok := rules.(engine.Lasting); ok {
+		return s.reseat(tt, lasting, won)
+	}
+	// With people waiting to play, one who lost gives up the seat and goes to
+	// the back of the line.
 	if _, hi := rules.Seats(); len(tt.People) > hi && st.Winner != "" {
-		lost := []int{}
-		for i, p := range tt.People[:hi] {
-			if !won(p) {
-				lost = append(lost, i)
-			}
-		}
-		s.rnd().Shuffle(len(lost), func(i, j int) { lost[i], lost[j] = lost[j], lost[i] })
-		for i, w := range slices.Clone(tt.People[hi:]) {
-			if i == len(lost) {
+		for i := range tt.People[:hi] {
+			if !won(tt.People[i]) {
+				tt.People[i].Seat = tt.lastSeat() + 1
 				break
 			}
-			out := &tt.People[lost[i]]
-			tt.find(w.UserID).Seat, out.Seat = out.Seat, tt.lastSeat()+1
 		}
 		slices.SortStableFunc(tt.People, func(a, b Person) int { return a.Seat - b.Seat })
 	}
+	return nil
+}
+
+// reseat is who sits where after a match that people may have left and come
+// back to: everyone where they played, so that partners stay across from each
+// other. Whoever waited takes the seats left empty, and then those of whoever
+// lost, drawn when there are more of them, who go to the back of the line.
+func (s *Service) reseat(tt *TableTx, rules engine.Lasting, won func(Person) bool) error {
+	order, err := rules.Seated(tt.T.State)
+	if err != nil {
+		return err
+	}
+	order = slices.Clone(order)
+	line := []string{}
+	for _, p := range tt.People {
+		if id := p.UserID.String(); !slices.Contains(order, id) {
+			line = append(line, id)
+		}
+	}
+	empty, lost := []int{}, []int{}
+	for i, id := range order {
+		p := tt.find(uuid.MustParse(id))
+		switch {
+		case p == nil:
+			empty = append(empty, i)
+		case !won(*p):
+			lost = append(lost, i)
+		}
+	}
+	s.rnd().Shuffle(len(lost), func(i, j int) { lost[i], lost[j] = lost[j], lost[i] })
+	out := []string{}
+	for _, seat := range slices.Concat(empty, lost) {
+		if len(line) == 0 {
+			break
+		}
+		out = append(out, order[seat])
+		order[seat], line = line[0], line[1:]
+	}
+	tt.arrange(slices.Concat(order, line, out))
 	return nil
 }
 

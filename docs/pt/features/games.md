@@ -59,7 +59,7 @@ Quatro pessoas em dois pares, cada uma em frente do seu par. Quarenta cartas, se
 5. Ganha a partida o primeiro par a chegar a quatro jogos, ou a dois em **partida curta** (`options.short`). Os pontos vão-se vendo durante a mão, ou só no fim (`options.points`).
 6. Quando quem abre só tem cartas que ninguém bate, a mão acaba ali: as cartas mostram-se e as vazas que faltavam são suas.
 
-Quem se senta em frente de quem é a ordem dos lugares: o 1.º joga com o 3.º e o 2.º com o 4.º. Antes da partida, o anfitrião troca os pares com `PATCH /play/tables/:id {"seats"}`. Com gente à espera, quem perde dá os seus lugares a quem espera; se só espera uma pessoa, sai uma das duas, à sorte.
+Quem se senta em frente de quem é a ordem dos lugares: o 1.º joga com o 3.º e o 2.º com o 4.º. Antes da partida, o anfitrião troca os pares com `PATCH /play/tables/:id {"seats"}`. No fim da partida cada pessoa fica onde jogou. Quem espera ocupa primeiro os lugares de quem saiu, e depois os de quem perdeu; se só espera uma pessoa, sai uma das duas, à sorte.
 
 ### Os estados de uma partida
 
@@ -72,7 +72,7 @@ Quem se senta em frente de quem é a ordem dos lugares: o 1.º joga com o 3.º e
 
 ### Quem falta
 
-Sair da mesa, ou 45 segundos sem sinal da app, não perde a partida: a mesa joga por essa pessoa até ao fim da mão, com a carta que menos dá. Se voltar, retoma as suas cartas. No fim da mão, se ainda faltar, a partida espera, e continua sozinha assim que houver quatro pessoas: com ela, ou com quem se sentar no lugar vago, que fica com os jogos desse par. Mudar de jogo ou de opções nessa altura deita fora a partida.
+Sair da mesa, ou 45 segundos sem sinal da app, não perde a partida: a mesa joga por essa pessoa até ao fim da mão, com a carta que menos dá. Se voltar, retoma as suas cartas: enquanto a partida durar o lugar é dessa pessoa, mesmo numa mesa só de amigos. No fim da mão, se ainda faltar, a partida espera, e continua sozinha assim que houver quatro pessoas: com ela, ou com quem se sentar no lugar vago, que fica com os jogos desse par. Mudar de jogo ou de opções nessa altura deita fora a partida.
 
 A Sueca não entra na procura de desconhecidos, que junta duas pessoas.
 

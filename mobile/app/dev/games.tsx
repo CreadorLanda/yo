@@ -13,6 +13,7 @@ import { GameTile } from '@/components/play/game-tile';
 import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { GamesCorner, RECEDES, type GamesCornerHandle } from '@/components/play/games-corner';
 import { GameOptions } from '@/components/play/table-options';
+import { PlaceTable } from '@/components/play/place-table';
 import { GameRow, ResultCard, TableMain } from '@/components/play/table-view';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -84,7 +85,7 @@ export default function GamesGallery() {
         ) : (scene === 'table' || scene === 'over') && q.game === 'burro' ? (
           <AtBurro key={`${scene} ${q.phase} ${q.n} ${q.cards}`} over={scene === 'over'} n={Number(q.n) || 4} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 6} w={w} h={h} top={top} bottom={bottom} />
         ) : (scene === 'table' || scene === 'over') && q.game === 'sueca' ? (
-          <AtSueca key={`${scene} ${q.phase} ${q.cards}`} over={scene === 'over'} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 10} w={w} h={h} top={top} bottom={bottom} />
+          <AtSueca key={`${scene} ${q.phase} ${q.cards} ${q.place}`} place={q.place === '1'} over={scene === 'over'} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 10} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'table' || scene === 'over' ? (
           <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? MAKA} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'call' || scene === 'button' ? (
@@ -299,7 +300,7 @@ function AtBurro({ over, n, phase, cards, w, h, top, bottom }: { over: boolean; 
 }
 
 /** Sueca: my turn in each of its ways, the count of a hand, someone away, watching, the room before it, and how a match ends. */
-function AtSueca({ over, phase, cards, w, h, top, bottom }: { over: boolean; phase: string; cards: number; w: number; h: number; top: number; bottom: number }) {
+function AtSueca({ place, over, phase, cards, w, h, top, bottom }: { place: boolean; over: boolean; phase: string; cards: number; w: number; h: number; top: number; bottom: number }) {
   const [now] = useState(() => Date.now());
   const [foot, setFoot] = useState(0);
   const at = (ms: number) => new Date(now + ms).toISOString();
@@ -332,6 +333,8 @@ function AtSueca({ over, phase, cards, w, h, top, bottom }: { over: boolean; pha
     match: phase === 'lobby' ? undefined : { view, turn: over || count || lobby ? undefined : turn, turn_started_at: at(-8000), turn_deadline: at(22000), over, winner: over ? (phase === 'lost' ? 'n' : 'me') : undefined, winners: over ? (phase === 'lost' ? ['n', 'd'] : ['me', 't']) : undefined, reason: over ? 'win' : undefined },
     can_run: true, media_open: false, min_players: 4, max_players: 4, options: { short: false, points: true }, now: at(0),
   };
+  // In a call or a live: the same table, in the room it has there.
+  if (place) return <PlaceTable place={{ kind: 'live', id: 'x', canRun: true, canSit: true, table: { ...table, origin: 'live' }, standing: false, skew: 0, reactions: [] }} me={me} media={{}} />;
   return (
     <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Spacing.md }}>
       <TableMain table={table} me={me} media={{}} skew={0} reactions={[]} width={w} space={h - top - bottom - foot - Spacing.md} wide={w >= 900} onMove={async () => false} />

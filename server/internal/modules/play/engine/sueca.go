@@ -298,6 +298,9 @@ func (r suecaRules) Move(raw json.RawMessage, player string, move json.RawMessag
 	case seat < 0 || (s.Phase == suecaPlay && s.Up != player):
 		return nil, ErrNotYourTurn
 	case s.Phase == suecaCount && mv.Type == "next":
+		// Asking for the next hand is being here for it.
+		s.Idle[player] = 0
+		delete(s.Away, player)
 		s.next(now, rnd)
 	case s.Phase == suecaPlay && mv.Type == "play":
 		c, _, ok := take(s.playable(player), mv.Card)

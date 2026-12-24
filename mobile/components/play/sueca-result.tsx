@@ -45,7 +45,7 @@ export function SuecaResult({ table, me, children }: { table: PlayTable; me: str
             <View
               key={i}
               accessible
-              accessibilityLabel={`${hand.points[mine]}, ${hand.points[theirs]}. ${hand.pair === -1 ? t('play.hand_tie') : t(ours ? 'play.hand_won' : 'play.hand_lost')}`}
+              accessibilityLabel={`${hand.points[mine]}, ${hand.points[theirs]}. ${hand.pair === -1 ? t('play.hand_tie') : !seated ? t('play.match_won_by', { names: names(hand.pair) }) : t(ours ? 'play.hand_won' : 'play.hand_lost')}`}
               style={[styles.hand, ours && styles.ours]}
             >
               <Text style={styles.points}>{hand.points[mine]}–{hand.points[theirs]}</Text>

@@ -59,7 +59,7 @@ Four people in two pairs, each across from their partner. Forty cards, with no 8
 5. The first pair to four games wins the match, or to two in a **short match** (`options.short`). The points are in sight during the hand, or only at its end (`options.points`).
 6. When whoever opens holds only cards that nobody can beat, the hand ends there: the cards are shown and the tricks left are theirs.
 
-Who sits across from whom is the order of the seats: the 1st plays with the 3rd and the 2nd with the 4th. Before the match the host changes the pairs with `PATCH /play/tables/:id {"seats"}`. When people are waiting, whoever loses gives them their seats; when only one waits, one of the two leaves, drawn at random.
+Who sits across from whom is the order of the seats: the 1st plays with the 3rd and the 2nd with the 4th. Before the match the host changes the pairs with `PATCH /play/tables/:id {"seats"}`. When the match ends everyone stays where they played. Whoever waits takes the seats of people who left first, and then those of the pair that lost; when only one waits, one of the two leaves, drawn at random.
 
 ### The states of a match
 
@@ -72,7 +72,7 @@ Who sits across from whom is the order of the seats: the 1st plays with the 3rd 
 
 ### Someone missing
 
-Leaving the table, or 45 seconds without a sign from the app, does not lose the match: the table plays for that person until the hand ends, with the card that gives the least away. If they come back they take their cards again. At the end of the hand, if they are still missing, the match waits, and goes on by itself once there are four people: with them, or with whoever sits in the empty seat, who takes on that pair's games. Changing the game or its options at that point throws the match away.
+Leaving the table, or 45 seconds without a sign from the app, does not lose the match: the table plays for that person until the hand ends, with the card that gives the least away. If they come back they take their cards again: while the match lasts the seat is theirs, even at a table for friends only. At the end of the hand, if they are still missing, the match waits, and goes on by itself once there are four people: with them, or with whoever sits in the empty seat, who takes on that pair's games. Changing the game or its options at that point throws the match away.
 
 Sueca is not part of the search for strangers, which puts two people together.
 

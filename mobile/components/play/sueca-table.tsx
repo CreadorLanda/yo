@@ -18,6 +18,8 @@ import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
 
 const HAND = 10;
+/** What the count of a hand needs over the row it takes the place of. */
+const COUNT = 44;
 
 /** What my cards and the row over them take of a table, for what floats above them. The same for a whole match. */
 export const suecaFoot = (width: number, height: number) => STATUS + handArea(width, height, HAND).tall;
@@ -61,7 +63,8 @@ export function SuecaTable({ view, me, people, turn, over, width, height, face, 
   // ── where things are ──
   const others = aroundMe(view.seats, from);
   const area = handArea(width, height, HAND);
-  const foot = over ? 0 : STATUS + (seated ? area.tall : 0);
+  // Whoever watches has no hand under the table, and the count of one needs the room.
+  const foot = over ? 0 : STATUS + (seated ? area.tall : view.phase === 'count' ? COUNT : 0);
   const h = Math.max(0, height - foot);
   const at = aroundTable({ w: width, h, others: others.length, me: true });
   const small = at.tiles[0].w < 72;
@@ -100,7 +103,7 @@ export function SuecaTable({ view, me, people, turn, over, width, height, face, 
   const suitOf = (suit: string) => t(`play.suit_${suit}`);
   const lead = view.trick[0]?.card.suit;
   const follows = lead ? view.hand.some((x) => x.suit === lead) : false;
-  const title = view.can_back ? t('play.away_you') : my ? t('play.your_turn') : t('play.turn_of', { name: nameOf(turn) });
+  const title = view.can_back ? t('play.away_you') : my ? t('play.your_turn') : turn ? t('play.turn_of', { name: nameOf(turn) }) : '';
   const line =
     view.can_back ? t('play.away_you_hint')
     : past && !leaving ? took(past, me, nameOf)
@@ -175,7 +178,7 @@ export function SuecaTable({ view, me, people, turn, over, width, height, face, 
                 </Animated.View>
               ) : null}
             </View>
-            {view.can_back ? <TableButton tone="call" icon="hand-left-outline" label={t('play.back_in')} onPress={() => void send({ type: 'back' })} /> : null}
+            {view.can_back ? <TableButton tone="call" icon="hand-left-outline" label={t('play.back_in')} onPress={() => void onMove({ type: 'back' })} /> : null}
           </View>
           {seated ? (
             view.phase === 'play' ? (

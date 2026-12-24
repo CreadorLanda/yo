@@ -602,3 +602,22 @@ func TestSuecaNobodyLeft(t *testing.T) {
 		g.timeout()
 	}
 }
+
+// Someone the table plays for who moves on to the next hand is here.
+func TestSuecaNextIsBeingHere(t *testing.T) {
+	g := sueca(t, 3, "")
+	g.leave("b")
+	for g.state().Phase == suecaPlay {
+		if g.state().Away[g.state().Up] {
+			g.timeout()
+		} else {
+			g.anyCard()
+		}
+	}
+	if err := g.try("b", map[string]any{"type": "next", "ply": g.state().Ply}); err != nil {
+		t.Fatal(err)
+	}
+	if s := g.state(); s.Phase != suecaPlay || s.Away["b"] {
+		t.Errorf("b asked for the next hand: %s, away %v", s.Phase, s.Away)
+	}
+}

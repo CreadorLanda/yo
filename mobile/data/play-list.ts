@@ -61,7 +61,9 @@ export function foldsFor({ people, tables, me, truths, bowling = false, offered 
   offered?: readonly GameId[];
 }): Fold[] {
   const here = (id: GameKind) => (id === 'truths' ? truths : id === 'bowling' ? bowling : offered.includes(id));
-  return ORDER.filter(here).map((id) => ({
+  // Between two people, a game for more is not one that lacks somebody: it is another kind of game.
+  const fits = (id: GameKind) => people !== 2 || FOLD_PLAYERS[id].min <= 2 || !!tableOf(id, tables, me);
+  return ORDER.filter((id) => here(id) && fits(id)).map((id) => ({
     id,
     lacks: people === undefined ? 0 : Math.max(0, FOLD_PLAYERS[id].min - people),
     table: tableOf(id, tables, me),

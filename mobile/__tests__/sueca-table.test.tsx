@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
 import React from 'react';
 import { act, create, type ReactTestInstance } from 'react-test-renderer';
 
-import type { FrenchCard, PlayMove, PlayPerson, SuecaView } from '../data/api/play';
+import type { FrenchCard, PlayMove, PlayPerson, PlayTable, SuecaView } from '../data/api/play';
 
 /** The table of Sueca as someone meets it: what may be touched, what it sends, and how a hand ends. */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -29,6 +29,7 @@ mock.module('@expo/vector-icons/Ionicons', () => ({ default: 'Icon' }));
 mock.module('../hooks/use-reduce-motion', () => ({ useReduceMotion: () => false }));
 mock.module('../i18n', () => ({ t: (k: string, o?: object) => (o ? `${k} ${Object.values(o).join(' ')}` : k) }));
 const { SuecaTable } = await import('../components/play/sueca-table');
+const { SuecaResult } = await import('../components/play/sueca-result');
 
 const card = (suit: FrenchCard['suit'], rank: number): FrenchCard => ({ id: 'hdsc'.indexOf(suit) * 13 + rank - 1, suit, rank });
 const people = ['me', 'b', 'c', 'd'].map((user_id, seat) => ({ user_id, name: user_id.toUpperCase(), username: user_id, seat })) as PlayPerson[];
@@ -49,10 +50,11 @@ const table = (v: SuecaView, turn: string | undefined, over: boolean, me: string
     onMove={async (m) => { sent.push(m); return accept; }}
   />
 );
-const show = (v: SuecaView, turn: string | undefined = 'me', over = false, me = 'me'): ReactTestInstance => {
+/** `turn` null: it is nobody's. */
+const show = (v: SuecaView, turn: string | null = 'me', over = false, me = 'me'): ReactTestInstance => {
   act(() => {
-    if (made) made.update(table(v, turn, over, me));
-    else made = create(table(v, turn, over, me));
+    if (made) made.update(table(v, turn ?? undefined, over, me));
+    else made = create(table(v, turn ?? undefined, over, me));
   });
   return made!.root;
 };
@@ -124,8 +126,11 @@ test('after the last trick the count of the hand takes the place of the cards, a
     hand: [], phase: 'count', ply: 31, can_next: true, points: [74, 46], games: [2, 2], result, played: [result],
     last_trick: { cards: [...before, { by: 'me', card: H7 }], winner: 'me', seq: 41 }, event: { seq: 41, kind: 'play', by: 'me' },
   });
-  show(end, undefined);
+  show(end, null);
   expect(words(root)).not.toContain('play.hand_won');
+  // The trick is still being looked at, and it is nobody's turn.
+  expect(words(root)).not.toContain('play.turn_of');
+  expect(words(root)).not.toContain('play.your_turn');
   await wait(1800);
   expect(words(root)).toContain('play.hand_won');
   expect(words(root)).toContain('play.hand_worth_one 1');
@@ -135,13 +140,13 @@ test('after the last trick the count of the hand takes the place of the cards, a
 
 test('a tie, all the tricks, and cards that were shown', () => {
   const hand = { points: [60, 60] as [number, number], tricks: [5, 5] as [number, number], pair: -1 as const, games: 0 };
-  let root = show(view({ hand: [], phase: 'count', result: hand, played: [hand], stake: 2 }), undefined);
+  let root = show(view({ hand: [], phase: 'count', result: hand, played: [hand], stake: 2 }), null);
   expect(words(root)).toContain('play.hand_tie');
   expect(labels(root)).toContain('play.stake_a11y 1');
   act(() => made!.unmount());
   made = null;
   const all10 = { points: [0, 120] as [number, number], tricks: [0, 10] as [number, number], pair: 1 as const, games: 4, shown: { by: 'b', cards: [card('s', 14), card('s', 7)] } };
-  root = show(view({ hand: [], phase: 'count', result: all10, played: [all10] }), undefined);
+  root = show(view({ hand: [], phase: 'count', result: all10, played: [all10] }), null);
   expect(words(root)).toContain('play.hand_lost');
   expect(words(root)).toContain('play.all_tricks play.hand_worth_other 4');
   expect(words(root)).toContain('play.shown B');
@@ -152,6 +157,9 @@ test('whoever was away takes their cards back', async () => {
   expect(words(root)).toContain('play.away_you');
   await press(root, 'play.back_in');
   expect(sent[0].type).toBe('back');
+  // Back on their own turn, the cards are theirs to play: coming back is no turn, so the count of turns stays.
+  show(view({ playable: [H4.id, H7.id, S2.id] }));
+  expect(live(root)).toHaveLength(3);
 });
 
 test('someone watching sees both pairs by name and touches nothing', () => {
@@ -159,4 +167,19 @@ test('someone watching sees both pairs by name and touches nothing', () => {
   expect(live(root)).toEqual([]);
   expect(labels(root)).toContain('ME + C, play.games_of 1 4, play.points_n 20');
   expect(all(root, 'Face').map((f) => f.props.id)).toEqual(['b', 'c', 'd', 'me']);
+});
+
+test('the hands of a match are told to whoever watched it by the names of the pairs', () => {
+  const played = [{ points: [74, 46], tricks: [6, 4], pair: 0, games: 1 }, { points: [30, 90], tricks: [2, 8], pair: 1, games: 1 }, { points: [60, 60], tricks: [5, 5], pair: -1, games: 0 }] as SuecaView['played'];
+  const end = view({ phase: 'over', hand: [], games: [4, 1], played });
+  const at = { game: 'sueca', people, match: { over: true, winner: 'me', winners: ['me', 'c'], view: end } } as unknown as PlayTable;
+  const heard = (me: string) => {
+    let r!: ReturnType<typeof create>;
+    act(() => { r = create(<SuecaResult table={at} me={me} />); });
+    const out = labels(r.root).filter((l) => l.includes(', '));
+    act(() => r.unmount());
+    return out;
+  };
+  expect(heard('me')).toEqual(['74, 46. play.hand_won', '30, 90. play.hand_lost', '60, 60. play.hand_tie']);
+  expect(heard('z')).toEqual(['74, 46. play.match_won_by ME + C', '30, 90. play.match_won_by B + D', '60, 60. play.hand_tie']);
 });

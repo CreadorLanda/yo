@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
@@ -20,6 +20,8 @@ import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
 const BAR = 44;
+/** The button under the game, with the space over it. */
+const BUTTON = 60;
 const fail = (e: unknown) => showToast(playError(e), 'error');
 
 type Props = {
@@ -56,6 +58,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   const playing = table.status === 'playing';
   const missing = table.min_players - table.people.length;
   const waits = waitingMatch(table);
+  const starts = !playing && place.canRun && !waits;
   const wide = size.w >= 760 && size.w > size.h;
 
   const begin = async () => {
@@ -133,31 +136,36 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
       ) : null}
 
       <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
-        {over ? <ResultCard table={table} me={me} /> : null}
-        {playing ? null : place.canRun ? (
-          <>
-            <GameRow value={table.game} onChange={(g) => changeGame(table, g, fail)} />
-            <GameOptions table={table} me={me} host onFail={fail} />
-            {waits ? null : (
-              <TableButton
-                tone="main"
-                busy={starting}
-                disabled={missing > 0}
-                label={missing > 0 ? plural('play.need_more', missing) : over ? t('play.again') : t('play.start', { game: t(gameNameKey(table.game)) })}
-                onPress={() => void begin()}
-              />
-            )}
-          </>
-        ) : (
-          <View style={styles.wait}>
-            {waits ? (
-              <GameOptions table={table} me={me} host={false} onFail={fail} />
+        {/* A live leaves little height: what does not fit scrolls, and the button stays. */}
+        {over || !playing ? (
+          <ScrollView style={{ flexGrow: 0, maxHeight: Math.max(0, size.h - BAR - (starts ? BUTTON : 0)) }} contentContainerStyle={styles.above} showsVerticalScrollIndicator={false}>
+            {over ? <ResultCard table={table} me={me} /> : null}
+            {playing ? null : place.canRun ? (
+              <>
+                <GameRow value={table.game} onChange={(g) => changeGame(table, g, fail)} />
+                <GameOptions table={table} me={me} host onFail={fail} />
+              </>
             ) : (
-              <Text style={styles.waitText}>{missing > 0 ? plural('play.need_more', missing) : t('play.soon')}</Text>
+              <View style={styles.wait}>
+                {waits ? (
+                  <GameOptions table={table} me={me} host={false} onFail={fail} />
+                ) : (
+                  <Text style={styles.waitText}>{missing > 0 ? plural('play.need_more', missing) : t('play.soon')}</Text>
+                )}
+                {!place.canSit && table.people.length < PLACE_SEATS ? <Text style={styles.waitText}>{t('play.ask_stage')}</Text> : null}
+              </View>
             )}
-            {!place.canSit && table.people.length < PLACE_SEATS ? <Text style={styles.waitText}>{t('play.ask_stage')}</Text> : null}
-          </View>
-        )}
+          </ScrollView>
+        ) : null}
+        {starts ? (
+          <TableButton
+            tone="main"
+            busy={starting}
+            disabled={missing > 0}
+            label={missing > 0 ? plural('play.need_more', missing) : over ? t('play.again') : t('play.start', { game: t(gameNameKey(table.game)) })}
+            onPress={() => void begin()}
+          />
+        ) : null}
       </View>
 
       {reacting ? (
@@ -198,6 +206,7 @@ const make = (c: TableColors) => StyleSheet.create({
   soft: { ...Typography.caption, color: c.soft },
   barBtn: { width: 36, height: 36, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.pane },
   foot: { paddingHorizontal: Spacing.md, gap: Spacing.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  above: { gap: Spacing.sm },
   wait: { gap: 2, paddingVertical: Spacing.md },
   waitText: { ...Typography.caption, color: c.soft, textAlign: 'center' },
   tray: { position: 'absolute', top: BAR + Spacing.xs, left: Spacing.md, right: Spacing.md, alignItems: 'center' },
