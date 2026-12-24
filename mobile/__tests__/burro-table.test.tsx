@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, mock, setSystemTime, test } from 'bun:te
 import React from 'react';
 import { act, create, type ReactTestInstance } from 'react-test-renderer';
 
-import type { BurroView, FrenchCard, PlayMove, PlayPerson } from '../data/api/play';
+import type { BurroView, FrenchCard, PlayMove, PlayPerson, PlayTable } from '../data/api/play';
 
 /** The table of Burro as someone meets it: what may be touched, what it sends, and what it shows of a trick that is over. */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,7 +16,7 @@ mock.module('react-native', () => ({
   StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, absoluteFillObject: {} },
 }));
 mock.module('react-native-reanimated', () => ({
-  default: { View: 'Moving' }, LinearTransition: plain, FadeIn: plain, FadeInDown: plain, FadeOut: plain,
+  default: { View: 'Moving' }, LinearTransition: plain, FadeIn: plain, FadeInDown: plain, FadeOut: plain, ZoomIn: plain,
   Easing: { out: () => 0, in: () => 0, inOut: () => 0, cubic: 0, quad: 0 },
   useSharedValue: shared, useAnimatedStyle: () => ({}), withTiming: (v: unknown) => v, withDelay: (_: number, v: unknown) => v, withSpring: (v: unknown) => v,
 }));
@@ -28,7 +28,10 @@ mock.module('../components/ui/avatar', () => ({ Avatar: 'Avatar' }));
 mock.module('@expo/vector-icons/Ionicons', () => ({ default: 'Icon' }));
 mock.module('../hooks/use-reduce-motion', () => ({ useReduceMotion: () => false }));
 mock.module('../i18n', () => ({ t: (k: string, o?: object) => (o ? `${k} ${Object.values(o).join(' ')}` : k) }));
+mock.module('../data/api/play', () => ({}));
 const { BurroTable } = await import('../components/play/burro-table');
+const { BurroResult } = await import('../components/play/burro-result');
+const { rememberPeople } = await import('../data/play-people');
 
 const card = (suit: FrenchCard['suit'], rank: number): FrenchCard => ({ id: 'hdsc'.indexOf(suit) * 13 + rank - 2, suit, rank });
 const people = ['me', 'b', 'c', 'd'].map((user_id, seat) => ({ user_id, name: user_id.toUpperCase(), username: user_id, seat })) as PlayPerson[];
@@ -164,4 +167,43 @@ test('everyone else is round the table once, and I am with my hand', () => {
 test('at the end nothing is left to press', () => {
   const root = show(view({ phase: 'over', burro: 'c', standings: ['me', 'b', 'd', 'c'], playable: [] }), '', true);
   expect(live(root)).toEqual([]);
+});
+
+test('a card sent in one game does not hold the next one back', async () => {
+  const first = view({ ply: 0, playable: [H4.id, H10.id, S9.id] });
+  const root = show(first);
+  await press(root, '10');
+  show(view({ ply: 1, hand: [H4, S9], trick: [{ by: 'me', card: H10 }], event: { seq: 10, kind: 'play', by: 'me', card: H10 } }), 'b');
+  show(view({ ply: 0, playable: [H4.id, H10.id, S9.id], event: { seq: 1, kind: 'deal' } }));
+  expect(live(root).filter((l) => l.includes('play.french_card'))).toHaveLength(3);
+  expect(middle(root)).toEqual([]);
+});
+
+test('whoever the clock took out is told so, instead of holding nothing', () => {
+  const seats = people.map((p) => ({ user_id: p.user_id, cards: p.user_id === 'me' ? 0 : 3, place: 0, gone: p.user_id === 'me' }));
+  const root = show(view({ seats, hand: [], event: { seq: 9, kind: 'left', by: 'me' } }), 'b');
+  expect(words(root)).toContain('play.late_out');
+  expect(words(root)).not.toContain('play.ev_left ME');
+});
+
+const ended = (over: Partial<BurroView>, there = people): PlayTable =>
+  ({ people: there, match: { over: true, view: view({ phase: 'over', hand: [], ...over }) } }) as unknown as PlayTable;
+const result = (t: PlayTable): string => {
+  act(() => { made = create(<BurroResult table={t} me="me" />); });
+  return words(made!.root);
+};
+
+test('the Burro keeps their name after going home', () => {
+  rememberPeople(people);
+  const seats = people.map((p, i) => ({ user_id: p.user_id, cards: 0, place: i === 2 ? 0 : i + 1, gone: false }));
+  const text = result(ended({ seats, burro: 'c', standings: ['me', 'b', 'd', 'c'] }, people.filter((p) => p.user_id !== 'c')));
+  expect(text).toContain('play.burro_is C');
+  expect(text.split(' / ')).toContain('C');
+});
+
+test('at the end, whoever the clock took out is not told that the others left', () => {
+  const seats = people.slice(0, 2).map((p) => ({ user_id: p.user_id, cards: 0, place: 0, gone: p.user_id === 'me' }));
+  const text = result(ended({ seats, standings: ['b', 'me'] }));
+  expect(text).toContain('play.late_out');
+  expect(text).not.toContain('play.burro_left');
 });

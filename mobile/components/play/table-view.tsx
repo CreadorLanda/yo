@@ -74,8 +74,10 @@ export function useAtTheTable(myTurn: boolean): void {
 const LEAST_GAME = 250;
 const LEAST_RESULT = 130;
 /** The same where people sit round the table, which holds their faces too. */
-const LEAST_ROUND = 390;
-const LEAST_ROUND_RESULT = 230;
+const LEAST_ROUND = 350;
+const LEAST_ROUND_RESULT = 150;
+/** Someone who watches a round table, over it. */
+const WATCHER = 52;
 /** Wider than this and a round table has people too far apart to be at it. */
 const ROUND_WIDE = 940;
 
@@ -87,7 +89,7 @@ export function handRoom(table: PlayTable, me: string, { width, space, wide }: {
   const on = table.status !== 'lobby' && !!table.match && !table.match.over;
   if (!on || !playersOf(table).includes(me)) return 0;
   if (table.game === MAKA) return handHeight(Math.min(wide ? width * 0.66 : width, 640));
-  return isRound(table.game) ? burroFoot(Math.min(width, ROUND_WIDE), space, (table.match!.view as BurroView).hand.length) : 0;
+  return isRound(table.game) ? burroFoot(Math.min(width, ROUND_WIDE), space) : 0;
 }
 
 export function TableMain({
@@ -168,9 +170,10 @@ export function TableMain({
         reaction={said}
         note={inGame && side < 0 ? t('play.watching') : inGame ? undefined : noteOf?.(p)}
         onPress={onFace ? () => onFace(p) : undefined}
+        cornerLabel={dealt?.place ? t('play.place_n', { n: dealt.place }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : undefined}
         corner={
           held ? (
-            <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]} accessibilityLabel={plural('play.cards', held.cards)}>
+            <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]}>
               <MakaCardView width={11} />
               <Text style={[styles.heldText, lastOne(held) && { color: c.goldInk }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
             </View>
@@ -191,11 +194,21 @@ export function TableMain({
 
   if (board && round) {
     const w = Math.min(play.w, ROUND_WIDE);
+    // Whoever sat down after the cards were dealt is with us, and not at the table.
+    const watching = table.people.filter((p) => !seats.includes(p.user_id) && p.user_id !== me);
+    const strip = watching.length > 0 && space - WATCHER - GAP >= (over ? LEAST_ROUND_RESULT : LEAST_ROUND);
     return (
-      <View style={styles.round} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
-        {play.w > 0 ? (
-          <BurroTable view={match.view as BurroView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
+      <View style={styles.fill}>
+        {strip ? (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.runs} contentContainerStyle={styles.watching}>
+            {watching.map((p) => <View key={p.user_id}>{face(p, WATCHER, WATCHER)}</View>)}
+          </ScrollView>
         ) : null}
+        <View style={styles.round} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+          {play.w > 0 ? (
+            <BurroTable view={match.view as BurroView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
+          ) : null}
+        </View>
       </View>
     );
   }
@@ -259,7 +272,7 @@ function Dealt({ seat }: { seat: { cards: number; place: number } }) {
       </View>
     );
   return (
-    <View style={styles.held} accessibilityLabel={plural('play.cards', seat.cards)}>
+    <View style={styles.held}>
       <MakaCardView width={11} />
       <Text style={styles.heldText}>{seat.cards}</Text>
     </View>
@@ -356,6 +369,7 @@ const make = (c: TableColors) => StyleSheet.create({
   soft: { ...Typography.caption, color: c.soft },
   main: { flex: 1 },
   round: { flex: 1, alignItems: 'center' },
+  watching: { flexGrow: 1, justifyContent: 'center', gap: GAP, paddingHorizontal: Spacing.md, paddingBottom: GAP },
   medal: { paddingLeft: 8 },
   old: { ...Typography.body, color: c.text, textAlign: 'center', padding: Spacing.lg },
   mainWide: { flexDirection: 'row' },

@@ -108,6 +108,17 @@ export function playersOf(table: PlayTable): string[] {
   return [...(view.players ?? [])];
 }
 
+/** Still has something to lose by leaving: dealt in, and neither out of cards nor out of the game. */
+export function stillPlaying(table: PlayTable, me: string): boolean {
+  if (table.status !== 'playing' || !playersOf(table).includes(me)) return false;
+  const view = table.match?.view;
+  const seat = view && 'seats' in view ? view.seats.find((s) => s.user_id === me) : undefined;
+  return !(seat && (('place' in seat && seat.place > 0) || ('gone' in seat && seat.gone)));
+}
+
+/** Refused because the game had already moved on: what is on screen now says it all. */
+export const LATE_MOVES: readonly string[] = ['game_over', 'stale_move', 'no_game_running'];
+
 /** The seats of a game and who has them, empty ones last. More may be at the table: they watch. */
 export function seatsOf<T>(game: GameId, people: readonly T[]): (T | null)[] {
   return Array.from({ length: GAME_PLAYERS[game].max }, (_, i) => people[i] ?? null);

@@ -258,7 +258,7 @@ function AtBurro({ over, n, phase, cards, w, h, top, bottom }: { over: boolean; 
   const ids = [11, 8, 2, 50, 37, 22, 27, 12, 45, 5, 33, 18, 41, 25, 0, 30, 47, 16, 9, 36, 3, 21, 43, 14, 28];
   const draw = phase === 'draw';
   const suit = draw ? ('c' as const) : ('h' as const);
-  const none = phase === 'give' || phase === 'out' || over;
+  const none = phase === 'give' || phase === 'out' || phase === 'late' || over;
   const hand = none ? [] : ids.slice(0, cards).map(card).filter((c) => !draw || c.suit !== 'c');
   const lead = phase === 'lead' || phase === 'give';
   const trick = lead ? [] : people.slice(1).map((p, i) => ({ by: p.user_id, card: card(draw ? 42 + i * 2 : [6, 10, 1, 4, 7][i]) }));
@@ -267,14 +267,14 @@ function AtBurro({ over, n, phase, cards, w, h, top, bottom }: { over: boolean; 
   const order = [...people.map((p) => p.user_id)];
   if (phase === 'lost') order.reverse();
   const view: BurroView = {
-    seats: people.map((p, i) => ({ user_id: p.user_id, cards: places[i] ? 0 : [hand.length, 3, 1, 12, 5, 2][i], place: over && !stuck ? (order.indexOf(p.user_id) + 1) % n : places[i], gone: false })),
+    seats: people.map((p, i) => ({ user_id: p.user_id, cards: places[i] ? 0 : [hand.length, 3, 1, 12, 5, 2][i], place: over && !stuck ? (order.indexOf(p.user_id) + 1) % n : places[i], gone: phase === 'late' && !i })),
     hand, phase: over ? (stuck ? 'stuck' : 'over') : lead ? (phase as 'lead' | 'give') : 'follow', ply: 9, suit: lead ? '' : suit, trick, stock: over ? 9 : 17, discard: 8,
     playable: draw || none ? [] : hand.filter((c) => lead || c.suit === suit).map((c) => c.id), can_draw: draw, can_give: phase === 'give', left: people[n - 1].user_id, right: 'n',
     event: { seq: 12, kind: phase === 'deal' ? 'deal' : 'play', by: 'n' }, standings: over && !stuck ? order : undefined, burro: over && !stuck ? order[n - 1] : undefined,
   };
-  const turn = phase === 'out' ? 'n' : 'me';
+  const turn = phase === 'out' || phase === 'late' ? 'n' : 'me';
   const table: PlayTable = {
-    id: 'x', host_id: 'me', game: 'burro', access: 'friends', origin: 'table', status: over ? 'finished' : 'playing', from_chat: true, version: 1, people, requests: [],
+    id: 'x', host_id: 'me', game: 'burro', access: 'friends', origin: 'table', status: over ? 'finished' : 'playing', from_chat: true, version: 1, people: phase === 'more' ? [...people, MORE[4]] : people, requests: [],
     match: { view, turn: over ? undefined : turn, turn_started_at: at(-8000), turn_deadline: at(17000), over, winner: over && !stuck ? order[0] : undefined, reason: over ? (stuck ? 'no_card' : 'win') : undefined },
     can_run: true, media_open: false, min_players: 2, max_players: 6, options: { hand: 6 }, now: at(0),
   };

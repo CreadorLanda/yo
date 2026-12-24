@@ -11,7 +11,7 @@ import { playError, useStrangerRules } from '@/components/play/consent';
 import { GameTile } from '@/components/play/game-tile';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
 import { GameOptions } from '@/components/play/table-options';
-import { GameRow, handRoom, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
+import { GameRow, handRoom, isRound, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { Avatar } from '@/components/ui/avatar';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -33,7 +33,7 @@ import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
-import { accessKey, doorKey, firstName, gameNameKey, playersOf, readGameId } from '@/data/play-model';
+import { accessKey, doorKey, firstName, gameNameKey, LATE_MOVES, stillPlaying, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -232,8 +232,6 @@ function Outside({
 // ── the room ────────────────────────────────────────────────────────────────
 
 /** The title above and the controls below. */
-/** Refused because the game had already moved on: what is on screen now says it all. */
-const LATE = ['game_over', 'stale_move'];
 const BARS = 44 + 72 + Spacing.sm;
 
 function Room({ table, me }: { table: PlayTable; me: string }) {
@@ -270,7 +268,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
     };
   }, [id]);
 
-  const running = table.status === 'playing' && playersOf(table).includes(me);
+  const running = stillPlaying(table, me);
   const leave = useCallback(() => {
     if (!running) return leaveScreen();
     appAlert(t('play.leave_title'), t('play.leave_body'), [
@@ -362,7 +360,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
     } catch (e) {
       // Often a move that crossed with the clock: show how things stand.
       void refreshTable(id);
-      if (!(e instanceof ApiError && LATE.includes(e.code))) fail(e);
+      if (!(e instanceof ApiError && LATE_MOVES.includes(e.code))) fail(e);
       return false;
     }
   };
@@ -370,7 +368,9 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
   // Alone, the empty seat is what the room is about. After that the dock has it.
   const canInvite = !matched && !inGame && table.people.length < 2;
   const missing = table.min_players - table.people.length;
-  const space = height - insets.top - insets.bottom - BARS;
+  // Round a table people keep their places at the end, with what the result leaves.
+  const [foot, setFoot] = useState(0);
+  const space = height - insets.top - insets.bottom - BARS - (over && isRound(table.game) ? foot : 0);
 
   return (
     <View style={[styles.stage, { paddingTop: insets.top }]}>
@@ -403,7 +403,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         onMove={move}
       />
 
-      <View style={styles.foot}>
+      <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
         {over ? (
           <ResultCard table={table} me={me}>
             {matched && other && !other.friend ? (

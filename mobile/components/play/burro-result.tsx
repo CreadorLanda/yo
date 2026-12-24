@@ -10,6 +10,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { BurroView, PlayTable } from '@/data/api/play';
 import { firstName } from '@/data/play-model';
+import { whoIs } from '@/data/play-people';
 import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
@@ -22,7 +23,7 @@ export function BurroResult({ table, me, children }: { table: PlayTable; me: str
   const c = useTable();
   const view = table.match?.view as BurroView | undefined;
   if (!view) return null;
-  const nameOf = (id: string) => (id === me ? t('play.you') : firstName(table.people.find((p) => p.user_id === id)));
+  const nameOf = (id: string) => (id === me ? t('play.you') : firstName(whoIs(id, table.people)) || t('play.someone'));
   const seat = view.seats.find((s) => s.user_id === me);
   const place = (n: number) => t('play.place_n', { n });
   const none = !view.burro;
@@ -35,7 +36,9 @@ export function BurroResult({ table, me, children }: { table: PlayTable; me: str
         ? t('play.you_won')
         : seat?.place
           ? t('play.out_you', { place: place(seat.place) })
-          : none
+          : seat?.gone
+            ? t('play.late_out')
+            : none
             ? t('play.burro_left')
             : t('play.burro_is', { name: nameOf(view.burro!) });
   const line = none ? t('play.burro_none') : view.burro === me || !seat ? '' : t('play.burro_is', { name: nameOf(view.burro!) });
@@ -60,16 +63,15 @@ export function BurroResult({ table, me, children }: { table: PlayTable; me: str
       {order.length ? (
         <View style={styles.order} accessibilityLabel={t('play.standings')}>
           {order.map((id, i) => {
-            const person = table.people.find((p) => p.user_id === id);
+            const person = whoIs(id, table.people);
             const s = view.seats.find((x) => x.user_id === id);
             const burro = id === view.burro;
             const mark = s?.place ? place(s.place) : burro ? t('play.game_burro') : s?.gone ? t('play.gone') : place(i + 1);
             const name = nameOf(id);
-            if (!name) return null;
             return (
               <View key={id} accessible accessibilityLabel={`${mark}: ${name}`} style={[styles.one, id === me && styles.mine]}>
                 {burro ? <Donkey size={20} /> : <Text style={styles.mark}>{mark}</Text>}
-                <Avatar uri={person?.avatar} id={id} username={person?.username} size={22} />
+                <Avatar uri={person.avatar} id={id} username={person.username} size={22} />
                 <Text style={styles.name} numberOfLines={1}>{name}</Text>
               </View>
             );

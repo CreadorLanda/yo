@@ -23,6 +23,7 @@ import {
   seatsOf,
   sharing,
   sortHand,
+  stillPlaying,
   trackPieces,
   turnLeft,
 } from '../data/play-model';
@@ -219,4 +220,14 @@ test('the invitations follow that rule, and say what will happen', async () => {
   const src = await Bun.file('components/play/table-sheets.tsx').text();
   expect(src).toContain("sharing(table, host, visibility) === 'opens'");
   expect(src).toContain('play.share_chat_note');
+});
+
+test('leaving costs nothing to whoever is already out, or only watches', () => {
+  const at = (seat: object, status = 'playing') =>
+    table({ status, max_players: 6, match: { view: { seats: [{ user_id: 'a', cards: 2, place: 0, gone: false }, { user_id: 'b', cards: 2, place: 0, gone: false, ...seat }] } } } as unknown as Partial<PlayTable>);
+  expect(stillPlaying(at({}), 'b')).toBe(true);
+  expect(stillPlaying(at({ place: 1 }), 'b')).toBe(false);
+  expect(stillPlaying(at({ gone: true }), 'b')).toBe(false);
+  expect(stillPlaying(at({}), 'z')).toBe(false);
+  expect(stillPlaying(at({}, 'finished'), 'b')).toBe(false);
 });

@@ -13,7 +13,7 @@ import { patchTable, playMove, reactAtTable, startGame, type PlayMove } from '@/
 import { ApiError } from '@/data/api/client';
 import { appAlert } from '@/data/dialog-store';
 import type { FaceMedia } from '@/data/play-media';
-import { gameNameKey } from '@/data/play-model';
+import { gameNameKey, LATE_MOVES } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { closePlace, dropPlaceReaction, PLACE_SEATS, rereadPlace, seatedAt, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
@@ -73,7 +73,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
       return true;
     } catch (e) {
       void rereadPlace(place);
-      if (!(e instanceof ApiError && (e.code === 'game_over' || e.code === 'stale_move'))) fail(e);
+      if (!(e instanceof ApiError && LATE_MOVES.includes(e.code))) fail(e);
       return false;
     }
   };

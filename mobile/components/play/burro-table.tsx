@@ -14,6 +14,7 @@ import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { BurroView, FrenchCard, PlayMove, PlayPerson } from '@/data/api/play';
 import { aroundMe, aroundTable, CARD_TALL, UNDER } from '@/data/play-cards';
 import { firstName } from '@/data/play-model';
+import { whoIs } from '@/data/play-people';
 import type { TableColors } from '@/data/play-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
@@ -27,7 +28,7 @@ const SEEN = 1200;
 const IN_THE_AIR = 5;
 
 /** What my cards and the row over them take of a table, for what floats above them. */
-export const burroFoot = (width: number, height: number, cards: number) => STATUS + handArea(width, height, cards).tall;
+export const burroFoot = (width: number, height: number) => STATUS + handArea(width, height, 52).tall;
 
 /**
  * Burro: the others round the table, each with their card before them, the
@@ -54,13 +55,13 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
   const seat = view.seats.find((s) => s.user_id === me);
 
   // Whoever leaves keeps their place at the table until the end.
-  const [known, setKnown] = useState<Record<string, PlayPerson>>({});
-  if (people.some((p) => known[p.user_id] !== p)) setKnown({ ...known, ...Object.fromEntries(people.map((p) => [p.user_id, p])) });
-  const personOf = (id: string): PlayPerson => known[id] ?? ({ user_id: id, name: '', username: '', avatar: '', seat: -1 } as PlayPerson);
-  const nameOf = (id?: string) => (id ? firstName(personOf(id)) : '');
+  const personOf = (id: string): PlayPerson => whoIs(id, people);
+  const nameOf = (id?: string) => (id ? firstName(personOf(id)) || t('play.someone') : '');
 
   // One move for each turn: what was sent, until the table answers or moves on.
   const [asked, setAsked] = useState<{ ply: number; card?: FrenchCard } | null>(null);
+  // Forgotten once the turn is over: the next game counts its turns from the start again.
+  if (asked && asked.ply !== view.ply) setAsked(null);
   const waiting = asked?.ply === view.ply ? asked : null;
   const free = mine && !waiting;
   const send = async (move: PlayMove, card?: FrenchCard) => {
@@ -142,6 +143,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
     : said(view, me, nameOf);
 
   const draws = free && view.can_draw;
+  const seen = people.find((p) => p.user_id === me);
   const drawIt = () => void send({ type: 'draw' });
 
   return (
@@ -193,6 +195,9 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           </Animated.View>
         ) : null}
 
+        {/* With no row of my own under the table, my face takes the corner the suit left. */}
+        {over && seen ? <View style={[styles.at, { right: width - at.suit.x - at.suit.w, bottom: h - at.suit.y - at.suit.h }]}>{face(seen, MINE, MINE)}</View> : null}
+
         {middle.map(({ by, card, old }) => {
           const spot = spotOf(by);
           const from = handOf(by);
@@ -225,7 +230,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
 
       {over ? null : (
         <View style={styles.status}>
-          {people.some((p) => p.user_id === me) ? face(personOf(me), MINE, MINE) : null}
+          {seen ? face(seen, MINE, MINE) : null}
           <View style={styles.words}>
             <Text style={[styles.title, mine && styles.titleMine]} numberOfLines={giving ? 2 : 1} adjustsFontSizeToFit minimumFontScale={0.8} accessibilityLiveRegion="polite">{title}</Text>
             {line ? (
@@ -250,6 +255,12 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           <Ionicons name="trophy" size={26} color={c.win} />
           <Text style={styles.titleMine}>{t('play.out_you', { place: place(seat.place) })}</Text>
           <Text style={styles.line}>{t('play.out_hint')}</Text>
+        </View>
+      ) : seat.gone ? (
+        <View style={[styles.done, { height: area.tall }]}>
+          <Ionicons name="time-outline" size={28} color={c.soft} />
+          <Text style={styles.titleMine}>{t('play.late_out')}</Text>
+          <Text style={styles.line}>{t('play.late_out_hint')}</Text>
         </View>
       ) : (
         <CardHand
@@ -305,7 +316,7 @@ function said(view: BurroView, me: string, nameOf: (id?: string) => string): str
       if (e.target === me) return t('play.ev_give_you', { name });
       return by ? t('play.ev_give_me', { to: nameOf(e.target) }) : t('play.ev_give', { name, to: nameOf(e.target) });
     case 'left':
-      return t('play.ev_left', { name });
+      return by ? '' : t('play.ev_left', { name });
     case 'play': {
       const place = view.seats.find((s) => s.user_id === e.by)?.place;
       if (place) return by ? '' : t('play.ev_out', { name, place: t('play.place_n', { n: place }) });

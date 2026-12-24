@@ -35,6 +35,7 @@ export function FaceTile({
   skew,
   note,
   corner,
+  cornerLabel,
   reaction,
   onPress,
 }: {
@@ -50,6 +51,8 @@ export function FaceTile({
   note?: string;
   /** What they hold: cards left, their colour and clock. */
   corner?: ReactNode;
+  /** The same in words: the tile is read as one thing. */
+  cornerLabel?: string;
   reaction?: { id: string; reaction: string };
   onPress?: () => void;
 }) {
@@ -66,7 +69,7 @@ export function FaceTile({
       disabled={!onPress}
       style={[styles.tile, { width: w, height: h, borderRadius: radius, backgroundColor: c.pane }]}
       accessibilityRole={onPress ? 'button' : undefined}
-      accessibilityLabel={[full, match ? t('play.turn_of', { name: full }) : note].filter(Boolean).join('. ')}
+      accessibilityLabel={[full, match ? t('play.turn_of', { name: full }) : note, cornerLabel].filter(Boolean).join('. ')}
     >
       {live && face ? (
         <FaceVideo face={face} mirror={me} />
