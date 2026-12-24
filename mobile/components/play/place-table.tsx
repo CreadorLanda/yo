@@ -19,6 +19,7 @@ import { sendMove } from '@/data/play-send';
 import type { TableColors } from '@/data/play-theme';
 import { closePlace, dropPlaceReaction, PLACE_SEATS, rereadPlace, seatedAt, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
+import { useSize } from '@/hooks/use-size';
 import { t } from '@/i18n';
 
 const BAR = 44;
@@ -44,7 +45,7 @@ type Props = {
 export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   const styles = useTableStyles(make);
   const c = useTable();
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const { size, ref, onLayout } = useSize();
   const [foot, setFoot] = useState(0);
   const [reacting, setReacting] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -106,7 +107,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   };
 
   return (
-    <View style={styles.fill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View style={styles.fill} ref={ref} onLayout={onLayout}>
       <View style={styles.bar}>
         <View style={styles.name}>
           <Text style={[Typography.h2, { color: c.text }]} accessibilityRole="header">{t(gameNameKey(table.game))}</Text>
