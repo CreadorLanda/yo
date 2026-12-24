@@ -173,6 +173,8 @@ export const PlayColors = {
   // colour of letters on something light.
   gold: '#FFB90F',
   goldInk: '#1B1026',
+  /** The shadow a pulled cloth throws on what it covers. */
+  clothShade: '#0E0A18',
   /** What cards are printed on, and pale letters on cloth. */
   cardPaper: '#FFFCF6',
   /** A sheet at a table under Liquid, where the theme's own is glass. */
