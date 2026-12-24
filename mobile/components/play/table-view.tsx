@@ -26,6 +26,7 @@ import { useOffered } from '@/data/play-offered';
 import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
 import { suecaSides } from '@/data/play-sueca';
 import type { TableColors } from '@/data/play-theme';
+import { usePlayAhead } from '@/hooks/use-play-ahead';
 import { t } from '@/i18n';
 
 /**
@@ -101,7 +102,7 @@ export function handRoom(table: PlayTable, me: string, { width, space, wide }: {
 }
 
 export function TableMain({
-  table,
+  table: given,
   me,
   media,
   skew,
@@ -113,7 +114,7 @@ export function TableMain({
   noteOf,
   onFace,
   onInvite,
-  onMove,
+  onMove: send,
 }: {
   table: PlayTable;
   me: string;
@@ -137,6 +138,7 @@ export function TableMain({
   const c = useTable();
   const [faces, setFaces] = useState({ w: 0, h: 0 });
   const [play, setPlay] = useState({ w: 0, h: 0 });
+  const { table, move: onMove } = usePlayAhead(given, me, skew, send);
   const match = table.match;
   // A newer version can start a game here that this one does not know.
   const known = readGameId(table.game) !== null;

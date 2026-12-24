@@ -14,6 +14,7 @@ import {
   GAME_PLAYERS,
   gameNameKey,
   gameWord,
+  gonePieces,
   handLayout,
   knownGames,
   MAKA,
@@ -230,4 +231,18 @@ test('leaving costs nothing to whoever is already out, or only watches', () => {
   expect(stillPlaying(at({ gone: true }), 'b')).toBe(false);
   expect(stillPlaying(at({}), 'z')).toBe(false);
   expect(stillPlaying(at({}, 'finished'), 'b')).toBe(false);
+});
+
+describe('what leaves a board', () => {
+  test('the one that was taken, where it was; not the one that moved', () => {
+    const before = trackPieces([], 'P.p.', []);
+    const after = trackPieces(before, '..P.', [0, 2]);
+    expect(gonePieces(before, after)).toEqual([{ key: 'p2', piece: 'p', sq: 2 }]);
+    expect(gonePieces(after, trackPieces(after, '..Q.', [2, 2]))).toEqual([]);
+  });
+});
+
+test('a turn that began after the clock was last read has no more than all of its time', () => {
+  const match = { over: false, turn_started_at: '2026-12-24T12:00:01.000Z', turn_deadline: '2026-12-24T12:10:01.000Z' } as never;
+  expect(turnLeft(match, Date.parse('2026-12-24T12:00:00.600Z'), 0)).toEqual({ ms: 600_000, part: 1 });
 });
