@@ -362,7 +362,7 @@ export function listenForNotificationReplies(): () => void {
         const messageId = Number(data?.message_id);
         if (Number.isFinite(messageId) && messageId > 0) {
           void markRead(chatId, messageId)
-            .then(() => markChatRead(chatId))
+            .then(() => markChatRead(chatId, messageId))
             .catch(() => {});
         }
       }

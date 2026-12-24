@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from 'bun:test';
 
-import { applyReceipts, withEdit } from '@/data/message-events';
+import { applyReceipts, receiptLog, withEdit } from '@/data/message-events';
 import type { Message } from '@/data/mock';
 
 mock.module('@/i18n', () => ({ t: (key: string) => key }));
@@ -27,6 +27,31 @@ describe('receipts', () => {
   });
   test('about nothing on screen, the list stays the same one', () => {
     expect(applyReceipts(list, { message_id: 9, status: 'read' })).toBe(list);
+  });
+});
+
+describe('a receipt that beats its message', () => {
+  test('ticks it when it lands, and only it', () => {
+    const log = receiptLog();
+    log.add({ message_id: 8, status: 'delivered' });
+    const list = [msg('7', { status: 'sent' }), msg('8', { status: 'sent' })];
+    expect(log.over(list).map((m) => m.status)).toEqual(['sent', 'delivered']);
+    log.add({ message_id: 9, status: 'read', earlier: [{ message_id: 7 }] });
+    expect(log.over(list).map((m) => m.status)).toEqual(['read', 'delivered']);
+  });
+  test('never walks a tick back, and changes nothing when there is nothing to change', () => {
+    const log = receiptLog();
+    log.add({ message_id: 8, status: 'delivered' });
+    const read = [msg('8', { status: 'read' })];
+    expect(log.over(read)).toBe(read);
+    const delivered = [msg('8', { status: 'delivered' })];
+    expect(log.over(delivered)).toBe(delivered);
+  });
+  test('keeps only the last ones', () => {
+    const log = receiptLog(2);
+    for (const message_id of [1, 2, 3]) log.add({ message_id, status: 'read' });
+    const list = ['1', '2', '3'].map((id) => msg(id, { status: 'sent' }));
+    expect(log.over(list).map((m) => m.status)).toEqual(['sent', 'read', 'read']);
   });
 });
 

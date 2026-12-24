@@ -297,7 +297,7 @@ import { callHistory, type CallLogEntry } from '@/data/api/calls';
 import { getOpenChat, setOpenChat } from '@/data/notification-builder';
 import { createReadGate } from '@/data/read-gate';
 import { noteDelivered } from '@/data/delivery-ack';
-import { applyReceipts, withEdit, type ReceiptEvent } from '@/data/message-events';
+import { applyReceipts, receiptLog, withEdit, type ReceiptEvent } from '@/data/message-events';
 import { lastSeenWhen } from '@/data/last-seen';
 import { reportE2EEBlocked } from '@/data/e2ee-blocked';
 import { getGroup, removeGroupMember, setGroupMemberRole, type GroupMemberDTO } from '@/data/api/groups';
@@ -425,7 +425,7 @@ const readGate = createReadGate(
     // clears it at once, but the list fetched on the way in can land after
     // that with the count from before the read, and put it back.
     markRead(chatId, messageId)
-      .then(() => markChatRead(chatId))
+      .then(() => markChatRead(chatId, messageId))
       .catch(() => {});
     postReceipts(chatId, [messageId], 'read').catch(() => {});
   },
@@ -710,6 +710,7 @@ useEffect(() => {
   }, [mentionIdentifiers]);
   // From memory when it can be, so the first frame already has the thread.
   const [messages, setMessages] = useState<Message[]>(() => peekThread(id)?.messages ?? []);
+  const [receipts] = useState(() => receiptLog());
   // Bumped when the app or the realtime socket comes back after a gap: reloads
   // the latest page, so nothing sent meanwhile is missing (#544).
   const [resyncTick, setResyncTick] = useState(0);
@@ -1106,12 +1107,12 @@ useEffect(() => {
           const list = existing
             ? prev.map((m) => (m.id === mapped.id ? { ...m, ...mapped, status: m.status } : m))
             : prev;
-          return landSent(list, event.messageId, mapped);
+          return receipts.over(landSent(list, event.messageId, mapped));
         }
-        return [...prev, mapped];
+        return receipts.over([...prev, mapped]);
       });
     });
-  }, [id, meId]);
+  }, [id, meId, receipts]);
 
   // Reconcile with the API.
   useEffect(() => {
@@ -1186,7 +1187,8 @@ useEffect(() => {
         const mapped = decrypted.map((d) => d.msg);
         // Nothing new means nothing to paint: the thread from disk stays put.
         setMessages((prev) => {
-          const next = linkReplies(mergeThread(prev, mapped, stale, HISTORY_PAGE));
+          // Ticks that came while this was being read are newer than it.
+          const next = receipts.over(linkReplies(mergeThread(prev, mapped, stale, HISTORY_PAGE)));
           return sameThread(prev, next) ? prev : next;
         });
 
@@ -1233,7 +1235,7 @@ useEffect(() => {
       cancelled = true;
       if (retry) clearTimeout(retry);
     };
-  }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn, resyncTick]);
+  }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn, resyncTick, receipts]);
 
   // Load chat info from the API + ensure E2EE keys are ready.
   useEffect(() => {
@@ -1370,10 +1372,12 @@ useEffect(() => {
               );
               // On the row it had, so its way up is not cut short.
               if (i >= 0) {
-                return appendLinked([...prev.slice(0, i), ...prev.slice(i + 1)], { ...mapped, rowId: rowKey(prev[i]) });
+                return receipts.over(
+                  appendLinked([...prev.slice(0, i), ...prev.slice(i + 1)], { ...mapped, rowId: rowKey(prev[i]) }),
+                );
               }
             }
-            return appendLinked(prev, mapped);
+            return receipts.over(appendLinked(prev, mapped));
           });
           // Only what has just arrived shakes: a nudge delivered after an hour
           // offline is history, and history does not shake (#126).
@@ -1508,7 +1512,9 @@ useEffect(() => {
 
       if (ev.type === 'receipt' && payload) {
         const r = payload as ReceiptEvent;
-        if (r.message_id && r.status) setMessages((prev) => applyReceipts(prev, r));
+        if (!r.message_id || !r.status) return;
+        receipts.add(r);
+        setMessages((prev) => applyReceipts(prev, r));
         return;
       }
 
@@ -1557,7 +1563,7 @@ useEffect(() => {
     };
 
     realtimeHandlerRef.current = handleEvent;
-  }, [id, meId, isGroup, apiChatInfo?.peer_user_id, mentionsIn]);
+  }, [id, meId, isGroup, apiChatInfo?.peer_user_id, mentionsIn, receipts]);
 
   // Scrolling back. What is already on disk comes first, then the server a page
   // at a time; the list ends when the server has nothing older.
@@ -3151,7 +3157,7 @@ useEffect(() => {
         const mapped = { ...mapApiMessage(dto, meId), attachment };
         setMessages((prev) => {
           const sent = prev.find((m) => m.id === tempId);
-          return landSent(prev, tempId, { ...sent, ...mapped });
+          return receipts.over(landSent(prev, tempId, { ...sent, ...mapped }));
         });
         await refreshChats();
       } catch (err) {
@@ -3248,7 +3254,7 @@ useEffect(() => {
         const mapped = { ...mapApiMessage(dto, meId), attachment };
         setMessages((prev) => {
           const sent = prev.find((m) => m.id === tempId);
-          return landSent(prev, tempId, { ...sent, ...mapped });
+          return receipts.over(landSent(prev, tempId, { ...sent, ...mapped }));
         });
         void refreshChats();
       } catch (err) {
@@ -3307,7 +3313,7 @@ useEffect(() => {
       const mapped: Message = { ...mapApiMessage(dto, meId), attachment: { kind: 'nudge' } };
       setMessages((prev) => {
         const sent = prev.find((m) => m.id === tempId);
-        return landSent(prev, tempId, { ...sent, ...mapped });
+        return receipts.over(landSent(prev, tempId, { ...sent, ...mapped }));
       });
       void refreshChats();
     } catch (err) {

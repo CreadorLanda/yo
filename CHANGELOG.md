@@ -98,7 +98,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Um aviso sobre uma story que já acabou diz isso mesmo, em vez de abrir a story de outra pessoa
 - Uma mensagem recusada já não trava as que escreveste a seguir
 - Stickers, localizações, contactos, sondagens e eventos esperam pela ligação como o texto, e tentar outra vez não os envia a dobrar
-- Na versão web, as mensagens já não ficam presas no relógio
+- Ler uma mensagem no mini chat marca a conversa como lida até à mais recente. Marcava a mais antiga da página, e as outras voltavam a aparecer por ler
+- O número de mensagens por ler não volta a uma conversa que acabaste de ler, quando a lista se atualiza ao mesmo tempo
+- Os vistos de uma mensagem acabada de enviar já não se perdem quando a outra pessoa a recebe antes de o teu telemóvel ter a confirmação do envio
 - A lista de conversas traz todas as conversas, e não só as 50 primeiras, e não perde uma mensagem que chegue enquanto se atualiza
 - Editar uma mensagem não lhe tira a estrela, os vistos nem as reações, e mensagens que abrem fora de ordem ficam no seu lugar
 - Ler a última mensagem marca como lidas todas as anteriores, também no telemóvel de quem as enviou

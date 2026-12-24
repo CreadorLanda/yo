@@ -50,3 +50,23 @@ export function applyReceipts<T extends Pick<Message, 'id' | 'status' | 'fromMe'
   });
   return changed ? next : list;
 }
+
+/**
+ * The last receipts, laid over messages as they land.
+ *
+ * A receipt can beat the message it is about: the other phone says "got it"
+ * while this one still waits for the answer to its send, or opens the echo.
+ * Nothing on screen had that id yet, and the tick was lost until the chat was
+ * opened again.
+ */
+export function receiptLog(keep = 50) {
+  let last: ReceiptEvent[] = [];
+  return {
+    add(ev: ReceiptEvent) {
+      last = [...last, ev].slice(-keep);
+    },
+    over<T extends Pick<Message, 'id' | 'status' | 'fromMe'> & Partial<Message>>(list: T[]): T[] {
+      return last.reduce((l, ev) => applyReceipts(l, ev), list);
+    },
+  };
+}
