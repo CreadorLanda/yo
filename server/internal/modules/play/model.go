@@ -149,7 +149,9 @@ type Match struct {
 	Deadline *time.Time `json:"turn_deadline,omitempty"`
 	Over     bool       `json:"over"`
 	Winner   string     `json:"winner,omitempty"`
-	Reason   string     `json:"reason,omitempty"`
+	// Winners is everyone who won, in a game that pairs win.
+	Winners []string `json:"winners,omitempty"`
+	Reason  string   `json:"reason,omitempty"`
 }
 
 // TableView is a table as someone at it sees it.
@@ -241,6 +243,8 @@ type TablePatch struct {
 	Game    *string         `json:"game"`
 	Access  *Access         `json:"access"`
 	Options json.RawMessage `json:"options"`
+	// Seats is everyone at the table, in the order they are to sit.
+	Seats []uuid.UUID `json:"seats"`
 }
 
 type Home struct {

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -238,6 +239,20 @@ func (tt *TableTx) lastSeat() int {
 
 func (tt *TableTx) sit(user uuid.UUID, mediaOK bool) {
 	tt.People = append(tt.People, Person{UserID: user, Seat: tt.lastSeat() + 1, MediaOK: mediaOK})
+}
+
+// arrange seats people in this order, whoever is not in it after them.
+func (tt *TableTx) arrange(order []string) {
+	place := func(p Person) int {
+		if i := slices.Index(order, p.UserID.String()); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
+	slices.SortStableFunc(tt.People, func(a, b Person) int { return place(a) - place(b) })
+	for i := range tt.People {
+		tt.People[i].Seat = i
+	}
 }
 
 // remove takes someone from the table. A kicked person may not come back.

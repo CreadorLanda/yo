@@ -62,7 +62,11 @@ type Status struct {
 	Over    bool
 	// Winner is empty on a draw.
 	Winner string
-	Reason string
+	// Winners is everyone who won, in a game that pairs win.
+	Winners []string
+	Reason  string
+	// Paused: the match goes on once there are enough people again.
+	Paused bool
 }
 
 // Rules is one game. State is opaque JSON, so the table stores every game the
@@ -91,6 +95,19 @@ type Configurable interface {
 	StartWith(players []string, options json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error)
 }
 
+// Lasting is a game that outlives someone leaving it: the table plays for them,
+// and their seat may be taken by another between hands.
+type Lasting interface {
+	Rules
+	// Back is someone who had left taking their place again.
+	Back(state json.RawMessage, player string, now time.Time) (json.RawMessage, error)
+	// Resume goes on with a paused match with whoever is here now. ErrPlayers
+	// when they are too few.
+	Resume(state json.RawMessage, people []string, now time.Time, rnd *rand.Rand) (json.RawMessage, error)
+	// Seated is who plays, in the order they sit.
+	Seated(state json.RawMessage) ([]string, error)
+}
+
 // Once is a game that knows a move it has already played, so a request that
 // was sent twice counts once.
 type Once interface {
@@ -105,9 +122,10 @@ const (
 	GameCheckers = "checkers"
 	GameConnect4 = "connect4"
 	GameBurro    = "burro"
+	GameSueca    = "sueca"
 )
 
-var all = []Rules{makaRules{}, burroRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
+var all = []Rules{makaRules{}, burroRules{}, suecaRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
 
 // Released is the games every app people have can draw. One that does not know
 // a game fails to show its table, so a new one is held back until the update

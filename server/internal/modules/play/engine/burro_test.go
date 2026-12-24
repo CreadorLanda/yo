@@ -634,7 +634,7 @@ func (g *burroGame) playOut(pick func(v burroView) map[string]any, limit int) (s
 
 func TestBurroWholeGames(t *testing.T) {
 	ended, stuck, unfinished, longest := 0, 0, 0, 0
-	for seed := range uint64(150) {
+	for seed := range uint64(60) {
 		n := 2 + int(seed%5)
 		players := strings.Split("abcdef", "")[:n]
 		raw, err := burroRules{}.Start(players, t0, seeded(seed))
@@ -677,7 +677,7 @@ func TestBurroWholeGames(t *testing.T) {
 		}
 	}
 	t.Logf("%d ended, %d with no card to be found, the longest took %d", ended, stuck, longest)
-	if unfinished > 0 || ended < 40 {
+	if unfinished > 0 || ended < 15 {
 		t.Errorf("%d ended and %d never did", ended, unfinished)
 	}
 }

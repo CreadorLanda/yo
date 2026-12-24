@@ -47,3 +47,35 @@ Three ways out, with 600 simulated games for each number of people:
 **Leaving.** 45 seconds without a sign from the app, or leaving the table, is leaving the game. The cards go to the discard, and the person comes last in the result. If only one person stays, the game ends and nobody is the Burro.
 
 **Which way round.** Play goes to the right.
+
+## Sueca
+
+Four people in two pairs, each across from their partner. Forty cards, with no 8s, 9s or 10s. From strongest to weakest, with what each is worth to whoever takes it: ace 11, *manilha* (the 7) 10, king 4, jack 3, queen 2, and 6, 5, 4, 3 and 2 nothing. The deck holds 120 points.
+
+1. The first dealer is drawn at random; after that the deal always goes to the right. Ten cards each, and the last one, which is the dealer's, stays in sight: its suit is trumps.
+2. Whoever sits to the dealer's right opens, and play goes round to the right. Whoever holds the suit follows it: the server takes no other card, so there is no revoke to catch.
+3. The highest trump takes the trick or, with no trumps, the highest card of the suit that opened. The taker opens the next one.
+4. A hand is worth one game at 61 to 90 points, two at 91 to 120, and four to a pair that takes all ten tricks. At 60 points nobody wins it, and the next hand is worth one game more.
+5. The first pair to four games wins the match, or to two in a **short match** (`options.short`). The points are in sight during the hand, or only at its end (`options.points`).
+6. When whoever opens holds only cards that nobody can beat, the hand ends there: the cards are shown and the tricks left are theirs.
+
+Who sits across from whom is the order of the seats: the 1st plays with the 3rd and the 2nd with the 4th. Before the match the host changes the pairs with `PATCH /play/tables/:id {"seats"}`. When people are waiting, whoever loses gives them their seats; when only one waits, one of the two leaves, drawn at random.
+
+### The states of a match
+
+| `phase` | What can be done | Goes to |
+|---|---|---|
+| `play` | Whoever's turn it is plays a card | `play`, `count`, `over` |
+| `count` | Any of the four moves on to the next hand; after 15 s it does so by itself | `play`, `wait` |
+| `wait` | Someone is missing. The table goes back to the waiting room with the games kept | `play` |
+| `over` | Nothing: a pair has the games it needed | |
+
+### Someone missing
+
+Leaving the table, or 45 seconds without a sign from the app, does not lose the match: the table plays for that person until the hand ends, with the card that gives the least away. If they come back they take their cards again. At the end of the hand, if they are still missing, the match waits, and goes on by itself once there are four people: with them, or with whoever sits in the empty seat, who takes on that pair's games. Changing the game or its options at that point throws the match away.
+
+Sueca is not part of the search for strangers, which puts two people together.
+
+### Waiting for a decision
+
+**Time.** 30 seconds a card. After that the table plays the card that gives the least away. The third time in a row, the table starts playing for that person, as if they had left, until they tap "I'm back" or play a card.

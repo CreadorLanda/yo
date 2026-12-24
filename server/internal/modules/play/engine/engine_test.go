@@ -537,7 +537,7 @@ func TestReleasedAppsKnowEveryGame(t *testing.T) {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
-	if _, err := Get("sueca"); !errors.Is(err, ErrUnknownGame) {
+	if _, err := Get("poker"); !errors.Is(err, ErrUnknownGame) {
 		t.Errorf("a game nobody wrote: %v", err)
 	}
 }

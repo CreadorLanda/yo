@@ -47,3 +47,35 @@ Três saídas, com 600 partidas simuladas para cada número de pessoas:
 **Sair.** 45 segundos sem sinal da app, ou sair da mesa, é sair da partida. As cartas vão para o descarte e a pessoa fica no fim da classificação. Se só ficar uma pessoa, a partida acaba e ninguém é o Burro.
 
 **Sentido.** Joga-se para a direita.
+
+## Sueca
+
+Quatro pessoas em dois pares, cada uma em frente do seu par. Quarenta cartas, sem 8, 9 nem 10. Da mais forte para a mais fraca, com o que valem para quem as leva: ás 11, manilha (o 7) 10, rei 4, valete 3, dama 2, e 6, 5, 4, 3 e 2 sem valor. O baralho tem 120 pontos.
+
+1. O primeiro a dar é escolhido ao acaso; depois dá sempre quem está à direita. Dez cartas a cada um, e a última, que é de quem dá, fica à vista: o naipe dela é o trunfo.
+2. Abre quem está à direita de quem deu, e joga-se para a direita. Quem tem do naipe segue o naipe: o servidor não aceita outra carta, por isso não há renúncia para apanhar.
+3. Ganha a vaza o trunfo mais alto ou, sem trunfos, a carta mais alta do naipe que abriu. Quem ganha abre a seguinte.
+4. A mão vale um jogo de 61 a 90 pontos, dois de 91 a 120 e quatro a quem fizer as dez vazas. A 60 pontos não ganha ninguém, e a mão seguinte vale mais um jogo.
+5. Ganha a partida o primeiro par a chegar a quatro jogos, ou a dois em **partida curta** (`options.short`). Os pontos vão-se vendo durante a mão, ou só no fim (`options.points`).
+6. Quando quem abre só tem cartas que ninguém bate, a mão acaba ali: as cartas mostram-se e as vazas que faltavam são suas.
+
+Quem se senta em frente de quem é a ordem dos lugares: o 1.º joga com o 3.º e o 2.º com o 4.º. Antes da partida, o anfitrião troca os pares com `PATCH /play/tables/:id {"seats"}`. Com gente à espera, quem perde dá os seus lugares a quem espera; se só espera uma pessoa, sai uma das duas, à sorte.
+
+### Os estados de uma partida
+
+| `phase` | O que se pode fazer | Passa a |
+|---|---|---|
+| `play` | Quem está na vez joga uma carta | `play`, `count`, `over` |
+| `count` | Qualquer uma das quatro pessoas passa à mão seguinte; ao fim de 15 s passa sozinha | `play`, `wait` |
+| `wait` | Falta alguém. A mesa volta à sala de espera com os jogos guardados | `play` |
+| `over` | Nada: um par chegou aos jogos que eram precisos | |
+
+### Quem falta
+
+Sair da mesa, ou 45 segundos sem sinal da app, não perde a partida: a mesa joga por essa pessoa até ao fim da mão, com a carta que menos dá. Se voltar, retoma as suas cartas. No fim da mão, se ainda faltar, a partida espera, e continua sozinha assim que houver quatro pessoas: com ela, ou com quem se sentar no lugar vago, que fica com os jogos desse par. Mudar de jogo ou de opções nessa altura deita fora a partida.
+
+A Sueca não entra na procura de desconhecidos, que junta duas pessoas.
+
+### À espera de decisão
+
+**Tempo.** 30 segundos por carta. Depois a mesa joga a carta que menos dá. À terceira vez seguida, a mesa passa a jogar por essa pessoa, como se tivesse saído, até ela tocar em «Voltei» ou jogar uma carta.
