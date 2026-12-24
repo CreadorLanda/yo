@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
 
 /** Hand the keyboard's or the screen reader's place over to something, without moving the page. */
@@ -31,7 +32,7 @@ export function useNow(every: number): number {
 
 /**
  * A button at the table: the theme's own colours, in the sizes a game needs.
- * The app's `PrimaryButton` does not know that a call is always dark.
+ * `call` is the game calling for you: the house gold, whatever the theme is.
  */
 export function TableButton({
   label,
@@ -54,7 +55,7 @@ export function TableButton({
   const [back, tint] = {
     main: [c.main, c.mainInk],
     quiet: [c.quiet, c.text],
-    call: [PlayColors.win, PlayColors.ink],
+    call: [c.gold, c.goldInk],
     danger: [PlayColors.leave, PlayColors.paper],
   }[tone];
   const ink = disabled ? c.soft : tint;
@@ -153,7 +154,7 @@ const styles = StyleSheet.create({
   smallText: { ...Typography.label },
   pressed: { opacity: 0.82 },
   modal: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { backgroundColor: 'rgba(11,9,20,0.5)' },
+  scrim: { backgroundColor: withAlpha(PlayColors.clothShade, 0.5) },
   sheet: {
     width: '100%',
     maxWidth: 560,

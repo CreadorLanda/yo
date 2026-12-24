@@ -1,4 +1,4 @@
-import type { GameId, PlayMatch, PlayPerson, PlayTable, MakaCard, MakaColor } from '@/data/api/play';
+import type { GameId, MakaCard, MakaColor, PlayCan, PlayMatch, PlayPerson, PlayTable, TableAccess } from '@/data/api/play';
 
 /**
  * The parts of a game table that are decisions rather than pictures. Pure, so
@@ -39,6 +39,27 @@ export function gameNameKey(game: string): string {
   return id ? `play.game_${id}` : 'play.title';
 }
 
+/** The i18n key of who may sit. A table opened in a chat is for that chat, not for the host's friends. */
+export function accessKey(table: { access: TableAccess; from_chat?: boolean }): string {
+  return table.from_chat && table.access === 'friends' ? 'play.only_chat' : `play.access_${table.access}`;
+}
+
+const DOOR: Record<PlayCan, string> = {
+  in: 'play.resume',
+  join: 'play.join',
+  ask: 'play.ask',
+  pending: 'play.asked',
+  declined: 'play.declined',
+  full: 'play.full',
+  friends_only: 'play.friends_only',
+  closed: 'play.closed',
+};
+
+/** The i18n key of what a table's door says to someone: the way in, or why there is none. */
+export function doorKey(table: { can: PlayCan; from_chat?: boolean }): string {
+  return table.can === 'friends_only' && table.from_chat ? 'play.chat_only' : DOOR[table.can];
+}
+
 /**
  * Keep the newer of two copies of a table. Updates come over the socket and
  * from fetches, and can cross; an older one must not undo a move on screen.
@@ -60,6 +81,11 @@ export function playersOf(table: PlayTable): string[] {
   if ('seats' in view) return view.seats.map((s) => s.user_id);
   // A game this version does not know may say it some other way.
   return [...(view.players ?? [])];
+}
+
+/** The seats of a game and who has them, empty ones last. More may be at the table: they watch. */
+export function seatsOf<T>(game: GameId, people: readonly T[]): (T | null)[] {
+  return Array.from({ length: GAME_PLAYERS[game].max }, (_, i) => people[i] ?? null);
 }
 
 /** People in the order their faces are shown: the others first, me last. */

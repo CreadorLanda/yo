@@ -19,14 +19,10 @@ export type Placed = {
   y: number;
   r: number;
   foot: number;
-  /** The part of the drawing with something on it: left, top, right, bottom, from 0 to 1. */
-  box: readonly [number, number, number, number];
 };
 export type Square = { x: number; y: number; size: number; fill: string };
 export type Arrangement = { items: Placed[]; squares: Square[] };
 
-const WHOLE = [0, 0, 1, 1] as const;
-const CHESSMAN = [0.18, 0.02, 0.88, 0.95] as const;
 /** The width the words of a fold take, on the left of its art. */
 export const FOLD_WORDS = 172;
 
@@ -44,7 +40,7 @@ export function arrange(
   letters: readonly [string, string],
   words = FOLD_WORDS,
 ): Arrangement {
-  const at = (svg: string, size: number, x: number, y: number, r = 0): Placed => ({ svg, w: size, h: size, x, y, r, foot: 0.5, box: WHOLE });
+  const at = (svg: string, size: number, x: number, y: number, r = 0): Placed => ({ svg, w: size, h: size, x, y, r, foot: 0.5 });
   switch (game) {
     case 'maka': {
       const card = Math.min(h * 0.55, (w - words) * 0.48);
@@ -68,7 +64,6 @@ export function arrange(
             y: h * 0.72 + reach - Math.cos(a) * reach,
             r,
             foot: 0.5,
-            box: WHOLE,
           };
         }),
       };
@@ -84,7 +79,7 @@ export function arrange(
         squares: men.map((_, i) => ({ x: w - u * (3 - i), y: h - u, size: u, fill: PlayColors.boardPatch[i % 2] })),
         items: men.map(([kind, white], i) => {
           const size = u * (kind === 'p' ? 1.3 : 1.78);
-          return { svg: chessPiece(kind, white, `${id}${i}`), w: size, h: size, x: w - u * (2.5 - i), y: h - u * 0.14, r: 0, foot: 0.92, box: CHESSMAN };
+          return { svg: chessPiece(kind, white, `${id}${i}`), w: size, h: size, x: w - u * (2.5 - i), y: h - u * 0.14, r: 0, foot: 0.92 };
         }),
       };
     }
@@ -118,39 +113,8 @@ export function arrange(
           y: h * 0.56 + (i === 1 ? -5 : 3),
           r,
           foot: 0.5,
-          box: WHOLE,
         })),
       };
     }
   }
-}
-
-/** The same art on its own, all of it in view and as large as its box allows. */
-export function fitted(game: ClothId, w: number, h: number, id: string, letters: readonly [string, string]): Arrangement {
-  let { items, squares } = arrange(game, 390, 160, id, letters);
-  // Three in a row are small in a square box; the king and the knight do.
-  if (game === 'chess' && w < h * 1.4) [items, squares] = [items.slice(0, 2), squares.slice(0, 2)];
-  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
-  const reach = (x: number, y: number) => {
-    [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
-  };
-  for (const p of items) {
-    const a = (p.r * Math.PI) / 180;
-    for (const across of [p.box[0], p.box[2]]) {
-      for (const down of [p.box[1], p.box[3]]) {
-        const [dx, dy] = [(across - 0.5) * p.w, (down - p.foot) * p.h];
-        reach(p.x + dx * Math.cos(a) - dy * Math.sin(a), p.y + dx * Math.sin(a) + dy * Math.cos(a));
-      }
-    }
-  }
-  for (const s of squares) {
-    reach(s.x, s.y);
-    reach(s.x + s.size, s.y + s.size);
-  }
-  const k = Math.min(w / (x1 - x0), h / (y1 - y0));
-  const [left, top] = [(w - (x1 - x0) * k) / 2 - x0 * k, (h - (y1 - y0) * k) / 2 - y0 * k];
-  return {
-    items: items.map((p) => ({ ...p, w: p.w * k, h: p.h * k, x: left + p.x * k, y: top + p.y * k })),
-    squares: squares.map((s) => ({ ...s, x: left + s.x * k, y: top + s.y * k, size: s.size * k })),
-  };
 }

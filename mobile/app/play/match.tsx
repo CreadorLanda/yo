@@ -5,8 +5,10 @@ import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TableButton, useNow } from '@/components/play/bits';
+import { ClothGround } from '@/components/play/cloth-ground';
 import { playError, RulesSheet } from '@/components/play/consent';
 import { GameMark } from '@/components/play/game-art';
+import { GameName } from '@/components/play/game-name';
 import { SearchRing } from '@/components/play/turn-ring';
 import { Avatar } from '@/components/ui/avatar';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
@@ -24,8 +26,9 @@ import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
 /**
- * Looking for someone to play. My seat on one side, an empty one on the
- * other with the turn line going round it: the table is set, it wants a person.
+ * Looking for someone to play. The game's cloth is laid with my seat on one
+ * side and an empty one on the other, the turn's thread going round it: the
+ * table is set, it wants a person.
  */
 export default function MatchScreen() {
   const game = readGameId(useLocalSearchParams<{ game: string }>().game);
@@ -95,14 +98,16 @@ function Looking({ game }: { game: GameId }) {
       <StatusBar style={c.dark ? 'light' : 'dark'} />
       <ScreenBackdrop veil={c.veil} />
       <View style={styles.middle}>
-        <View style={styles.seats}>
-          <View style={styles.seat}>
-            <Avatar uri={profile.avatarUri} id={me?.id} username={profile.username} size={76} />
+        <View style={styles.cloth}>
+          <ClothGround cloth={c.cloth[game]} />
+          <GameName id={game} size={34} color={c.cloth[game].ink} />
+          <View style={styles.seats}>
+            <View style={[styles.seat, { backgroundColor: c.sheet }]}>
+              <Avatar uri={profile.avatarUri} id={me?.id} username={profile.username} size={64} />
+            </View>
+            <GameMark game={game} size={48} />
+            <View style={styles.seat}>{table ? null : <SearchRing w={SEAT_W} h={SEAT_H} radius={Radii.xl} />}</View>
           </View>
-          <View style={styles.mark}>
-            <GameMark game={game} size={52} />
-          </View>
-          <View style={[styles.seat, styles.empty]}>{table ? null : <SearchRing w={SEAT_W} h={SEAT_H} radius={Radii.xl} />}</View>
         </View>
         <Text style={styles.title} accessibilityLiveRegion="polite">
           {table ? t('play.found') : t('play.searching', { game: name })}
@@ -147,16 +152,15 @@ function Looking({ game }: { game: GameId }) {
   );
 }
 
-const SEAT_W = 124;
-const SEAT_H = 156;
+const SEAT_W = 96;
+const SEAT_H = 120;
 
 const make = (c: TableColors) => StyleSheet.create({
   screen: { flex: 1, backgroundColor: c.ground },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: Spacing.xl },
-  seats: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.xxl },
-  seat: { width: SEAT_W, height: SEAT_H, borderRadius: Radii.xl, backgroundColor: c.pane, alignItems: 'center', justifyContent: 'center' },
-  empty: { backgroundColor: 'transparent' },
-  mark: { width: 56, alignItems: 'center' },
+  cloth: { width: '100%', maxWidth: 400, borderRadius: Radii.xl, overflow: 'hidden', alignItems: 'center', gap: Spacing.lg, paddingTop: 28, paddingBottom: Spacing.xl, marginBottom: Spacing.xxl },
+  seats: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
+  seat: { width: SEAT_W, height: SEAT_H, borderRadius: Radii.xl, alignItems: 'center', justifyContent: 'center' },
   title: { ...Typography.h2, color: c.text, textAlign: 'center' },
   sub: { ...Typography.callout, color: c.soft, textAlign: 'center', marginTop: Spacing.sm, minHeight: 60, maxWidth: 340 },
   actions: { gap: Spacing.md, padding: Spacing.xl, width: '100%', maxWidth: 480, alignSelf: 'center' },

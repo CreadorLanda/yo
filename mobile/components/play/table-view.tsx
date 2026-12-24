@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { plural } from '@/components/play/bits';
+import { ClothGround } from '@/components/play/cloth-ground';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
 import { FaceTile, reactionText } from '@/components/play/face-tile';
 import { GameMark } from '@/components/play/game-art';
@@ -149,9 +150,9 @@ export function TableMain({
           onPress={onFace ? () => onFace(p) : undefined}
           corner={
             held ? (
-              <View style={[styles.held, lastOne(held) && { backgroundColor: PlayColors.win }]} accessibilityLabel={plural('play.cards', held.cards)}>
+              <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]} accessibilityLabel={plural('play.cards', held.cards)}>
                 <MakaCardView width={11} />
-                <Text style={[styles.heldText, lastOne(held) && { color: PlayColors.ink }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
+                <Text style={[styles.heldText, lastOne(held) && { color: c.goldInk }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
               </View>
             ) : match && !hands && side >= 0 ? (
               <SideMark game={table.game} match={match} side={side} skew={skew} />
@@ -253,12 +254,17 @@ export function GameRow({ value, onChange }: { value?: GameId; onChange: (g: Gam
         <Pressable
           key={g}
           onPress={() => g !== value && onChange(g)}
-          style={[styles.game, g === value && styles.gameOn]}
+          style={({ pressed }) => [styles.game, pressed && { opacity: 0.8 }]}
           accessibilityRole="radio"
           aria-checked={g === value}
         >
-          <GameMark game={g} size={30} />
-          <Text style={[styles.gameName, g === value && { color: c.text }]} numberOfLines={1}>{t(gameNameKey(g))}</Text>
+          <View style={[styles.gameRing, g === value && styles.gameOn]}>
+            <View style={styles.gamePatch}>
+              <ClothGround cloth={c.cloth[g]} />
+              <GameMark game={g} size={30} />
+            </View>
+          </View>
+          <Text style={[styles.gameName, g === value && { color: c.text }]} numberOfLines={2}>{t(gameNameKey(g))}</Text>
         </Pressable>
       ))}
     </View>
@@ -309,9 +315,12 @@ const make = (c: TableColors) => StyleSheet.create({
   resultHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   resultTitle: { ...Typography.h2, color: c.text },
   games: { flexDirection: 'row', gap: Spacing.xs, marginTop: Spacing.xs },
-  game: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: Spacing.sm, borderRadius: Radii.lg, borderWidth: 1.5, borderColor: 'transparent' },
-  gameOn: { borderColor: c.text, backgroundColor: c.pane },
-  gameName: { ...Typography.micro, color: c.soft },
+  game: { flex: 1, alignItems: 'center', gap: Spacing.xs },
+  gameRing: { alignSelf: 'stretch', padding: 2, borderRadius: Radii.lg, borderWidth: 2, borderColor: 'transparent' },
+  gameOn: { borderColor: c.text },
+  // Its band takes the top; the piece stands under it.
+  gamePatch: { height: 56, paddingTop: 14, borderRadius: Radii.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  gameName: { ...Typography.micro, color: c.soft, textAlign: 'center' },
   tray: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.md },
   emoji: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' },
   emojiText: { fontSize: 28, lineHeight: 36 },

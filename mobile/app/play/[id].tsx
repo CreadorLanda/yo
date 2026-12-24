@@ -8,12 +8,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TableButton, plural } from '@/components/play/bits';
 import { playError, useStrangerRules } from '@/components/play/consent';
-import { GameArt } from '@/components/play/game-art';
+import { GameName } from '@/components/play/game-name';
+import { GamePatch } from '@/components/play/game-patch';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { handHeight } from '@/components/play/maka-table';
 import { Avatar } from '@/components/ui/avatar';
-import { Floating, GameGlass, useTable, useTableStyles } from '@/components/play/table-theme';
+import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
@@ -33,7 +34,7 @@ import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
-import { firstName, gameNameKey, playersOf, readGameId } from '@/data/play-model';
+import { accessKey, doorKey, firstName, gameNameKey, playersOf, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -124,7 +125,7 @@ export default function TableScreen() {
       onEnter={() =>
         guard(async () => {
           if ((await sitDown(id)) === 'requested') await look();
-        })
+        }, card ?? undefined)
       }
     >
       {sheet}
@@ -181,15 +182,15 @@ function Outside({
           <ActivityIndicator color={c.text} />
         ) : live && card ? (
           <Animated.View entering={FadeIn.duration(180)} style={styles.doorIn}>
-            <View style={styles.doorArt}>
-              <GameGlass game={card.game} />
-              <GameArt game={card.game} size={132} />
-            </View>
+            <GamePatch
+              game={card.game}
+              size={44}
+              long
+              tall={176}
+              line={`${t('play.at_table', { count: card.people.length, max: card.max_people })}, ${t(card.status === 'playing' ? 'play.playing_now' : 'play.waiting_now')}`}
+              style={styles.doorArt}
+            />
             <Text style={styles.doorTitle}>{t('play.table_of', { name: host?.name || host?.username || '' })}</Text>
-            <Text style={styles.doorSub}>
-              {t(gameNameKey(card.game))} · {t('play.at_table', { count: card.people.length, max: card.max_people })} ·{' '}
-              {t(card.status === 'playing' ? 'play.playing_now' : 'play.waiting_now')}
-            </Text>
             <View style={styles.doorFaces}>
               {card.people.map((p) => (
                 <View key={p.user_id} style={styles.doorFace}>
@@ -219,8 +220,8 @@ function Outside({
               <Text style={styles.soft}>{t('play.asking_body')}</Text>
             </View>
           </View>
-        ) : can === 'full' || can === 'declined' || can === 'friends_only' ? (
-          <Text style={[styles.strong, { textAlign: 'center' }]}>{t(`play.${can}`)}</Text>
+        ) : card && (can === 'full' || can === 'declined' || can === 'friends_only') ? (
+          <Text style={[styles.strong, { textAlign: 'center' }]}>{t(doorKey(card))}</Text>
         ) : can ? (
           <TableButton label={t('play.back_to_play')} onPress={() => router.replace('/play')} />
         ) : null}
@@ -376,10 +377,10 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
       <StatusBar style={c.dark ? 'light' : 'dark'} />
       <ScreenBackdrop veil={c.veil} />
       <View style={styles.bar}>
-        <Text style={styles.barTitle} numberOfLines={1} accessibilityRole="header">
-          {t(gameNameKey(table.game))}
-          {matched ? '' : <Text style={styles.barSoft}>{`  ${t(`play.access_${table.access}`)}`}</Text>}
-        </Text>
+        <View style={styles.barTitle} accessible accessibilityRole="header">
+          <GameName id={table.game} size={22} color={c.text} />
+          {matched ? null : <Text style={styles.barSoft} numberOfLines={1}>{t(accessKey(table))}</Text>}
+        </View>
         <Pressable onPress={() => setPeople(true)} hitSlop={8} style={styles.count} accessibilityRole="button" accessibilityLabel={t('play.people')}>
           <Ionicons name="people" size={18} color={c.text} />
           <Text style={styles.strong}>{table.people.length}</Text>
@@ -420,7 +421,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
               {other ? (
                 <View style={{ flex: 1 }}>
                   <TableButton
-                    tone="main"
+                    tone={other.ready && !mine?.ready ? 'call' : 'main'}
                     busy={starting}
                     disabled={mine?.ready}
                     label={mine?.ready ? t('play.again_waiting', { name: nameOf(other) }) : t('play.again')}
@@ -564,9 +565,9 @@ function IconButton({
 
 const make = (c: TableColors) => StyleSheet.create({
   stage: { flex: 1, backgroundColor: c.ground },
-  bar: { height: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md },
-  barTitle: { ...Typography.h3, color: c.text, flex: 1, paddingLeft: Spacing.xs },
-  barSoft: { ...Typography.caption, color: c.soft },
+  bar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md },
+  barTitle: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, paddingLeft: Spacing.xs },
+  barSoft: { ...Typography.caption, color: c.soft, flexShrink: 1 },
   count: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: Spacing.md, borderRadius: Radii.pill, backgroundColor: c.pane },
   dot: { position: 'absolute', top: 0, right: 2, width: 10, height: 10, borderRadius: 5, backgroundColor: c.win },
   strong: { ...Typography.bodyStrong, color: c.text },
@@ -586,7 +587,7 @@ const make = (c: TableColors) => StyleSheet.create({
 
   door: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl, gap: Spacing.md },
   doorIn: { alignItems: 'center', width: '100%' },
-  doorArt: { width: '100%', maxWidth: 340, height: 200, borderRadius: Radii.xl, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.xl },
+  doorArt: { width: '100%', maxWidth: 400, borderRadius: Radii.xl, marginBottom: Spacing.xl },
   doorTitle: { ...Typography.h1, color: c.text, textAlign: 'center' },
   doorSub: { ...Typography.callout, color: c.soft, textAlign: 'center', marginTop: Spacing.xs, maxWidth: 340 },
   doorFaces: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.lg, marginTop: Spacing.xl },

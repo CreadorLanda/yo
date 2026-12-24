@@ -1454,6 +1454,7 @@ export default {
     tap_to_sit: 'Tap to sit down',
     only_chat: 'This chat only',
     only_chat_hint: 'People in the chat, and anyone you invite.',
+    chat_only: 'Only people in the chat can join',
     dev_gallery: 'Games (dev)',
     game_maka: 'Maka',
     game_chess: 'Chess',

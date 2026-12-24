@@ -8,11 +8,19 @@ import { gameNameKey } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 import { t } from '@/i18n';
 
-/** A game's name on its cloth, in the games' own face; in the theme's bold until that arrives. */
-export function GameName({ id, size, color }: { id: ClothId; size: number; color: string }) {
+/** How wide a letter of the face gets, on average over a word, in its own size. */
+const WIDE = 0.64;
+
+/**
+ * A game's name on its cloth, in the games' own face; in the theme's bold until
+ * that arrives. Given the `room` it has, it gives way to it: no word is cut in two.
+ */
+export function GameName({ id, size: wanted, color, room }: { id: ClothId; size: number; color: string; room?: number }) {
   const { fontScale } = useWindowDimensions();
   const ready = useGameFont() === 'ready';
   const name = t(id === 'truths' ? 'game.title' : gameNameKey(id));
+  const longest = Math.max(...name.split(' ').map((word) => word.length));
+  const size = room ? Math.min(wanted, room / (longest * WIDE * fontScale)) : wanted;
   const letters = [styles.name, ready ? styles.face : styles.bold, { color, fontSize: size, lineHeight: size * 1.06 }];
   if (!ready || !name.startsWith('V')) return <Text style={letters}>{name}</Text>;
 

@@ -3,8 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 import type { MakaCard, PlayTable } from '../data/api/play';
 import {
+  accessKey,
   bankOf,
   clockText,
+  doorKey,
   faceGrid,
   facesOf,
   firstName,
@@ -15,6 +17,7 @@ import {
   knownGames,
   newerTable,
   readGameId,
+  seatsOf,
   sortHand,
   trackPieces,
   turnLeft,
@@ -163,4 +166,25 @@ describe('on a phone', () => {
     expect(src).toMatch(/const quiet = .*type\?\.startsWith\('play\.'\)/);
     expect(src).toContain("if (quiet && AppState.currentState === 'active')");
   });
+});
+
+test("a chat's table says it is only for that chat", () => {
+  expect(accessKey({ access: 'friends', from_chat: true })).toBe('play.only_chat');
+  expect(accessKey({ access: 'friends' })).toBe('play.access_friends');
+  expect(accessKey({ access: 'ask', from_chat: true })).toBe('play.access_ask');
+});
+
+test('who is left out of it is told so, and not that they need to be friends', () => {
+  expect(doorKey({ can: 'friends_only', from_chat: true })).toBe('play.chat_only');
+  expect(doorKey({ can: 'friends_only' })).toBe('play.friends_only');
+  expect(doorKey({ can: 'join', from_chat: true })).toBe('play.join');
+  expect(doorKey({ can: 'pending' })).toBe('play.asked');
+});
+
+test('the seats of a game are its players: who watches from the table takes none', () => {
+  const people = ['a', 'b', 'c', 'd', 'e', 'f'];
+  expect(seatsOf('maka', people)).toEqual(['a', 'b', 'c', 'd']);
+  expect(seatsOf('maka', ['a'])).toEqual(['a', null, null, null]);
+  expect(seatsOf('chess', people)).toEqual(['a', 'b']);
+  expect(seatsOf('connect4', [])).toEqual([null, null]);
 });

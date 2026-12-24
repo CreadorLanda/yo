@@ -38,7 +38,7 @@ const MIN = {
   'text on quiet': 4.5,
   soft: 4.5, 'soft on pane': 4.5, 'soft on card': 4.5, 'soft on sheet': 4.5,
   button: 4.5, focus: 3, fringe: 1.9, thread: 3.4, back: 3.2, error: 4.5, win: 4.5, clockLow: 4.5,
-  'cloth ink': 4.6, 'cloth soft': 4.6, stitch: 3,
+  'cloth ink': 4.6, 'cloth soft': 4.6, stitch: 3, 'call ink': 4.5, call: 1.6, turnLow: 4.5,
 };
 /** Rounding a flow's colour to whole steps moves a ratio by this much at most. */
 const SLACK = 0.03;
@@ -61,6 +61,9 @@ function check(name: string, colors: ThemeTokens, layout: ThemeLayout, dark: boo
     'cloth ink': Math.min(...cloths.map((k) => worst(k.ink, seen(k)))),
     'cloth soft': Math.min(...cloths.map((k) => worst(k.soft, [k.ground]))),
     stitch: Math.min(...cloths.map((k) => worst(k.stitch, [k.dark]))),
+    'call ink': Math.min(...cloths.map((k) => worst(k.callInk, [k.call]))),
+    call: Math.min(...cloths.map((k) => worst(k.call, seen(k)))),
+    turnLow: worst(c.turnLow, [c.goldInk]),
   };
   const short = Object.entries(MIN).filter(([k, min]) => !(got[k as keyof typeof MIN] >= min - SLACK));
   expect(short.map(([k, min]) => `${name}: ${k} ${got[k as keyof typeof MIN].toFixed(2)} < ${min}`)).toEqual([]);

@@ -2,14 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { PlaySheet } from '@/components/play/bits';
-import { PrimaryButton } from '@/components/ui/primary-button';
+import { PlaySheet, TableButton } from '@/components/play/bits';
+import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Sizes, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
+import { doorKey } from '@/data/play-model';
 import { changePlaySettings } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
-import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 const RULES = [
@@ -25,16 +25,16 @@ const RULES = [
  */
 export function useStrangerRules() {
   const [then, setThen] = useState<(() => void) | null>(null);
-  /** Runs an action; shows the rules if that is what stopped it. */
-  const guard = async (action: () => Promise<void>) => {
+  /** Runs an action; shows the rules if that is what stopped it. `at`: the table it is about, if any. */
+  const guard = async (action: () => Promise<void>, at?: { from_chat: boolean }) => {
     try {
       await action();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'consent_required') {
-        setThen(() => () => void guard(action));
+        setThen(() => () => void guard(action, at));
         return;
       }
-      showToast(playError(e), 'error');
+      showToast(playError(e, at), 'error');
     }
   };
   const sheet = <RulesSheet visible={!!then} onClose={() => setThen(null)} onAgreed={() => {
@@ -46,7 +46,7 @@ export function useStrangerRules() {
 }
 
 /** What to tell someone about a refusal they can do something about. */
-export function playError(e: unknown): string {
+export function playError(e: unknown, at?: { from_chat: boolean }): string {
   const code = e instanceof ApiError ? e.code : '';
   switch (code) {
     case 'table_full':
@@ -54,7 +54,7 @@ export function playError(e: unknown): string {
     case 'no_table':
       return t('play.closed');
     case 'friends_only':
-      return t('play.friends_only');
+      return t(doorKey({ can: 'friends_only', ...at }));
     case 'declined':
       return t('play.declined');
     case 'illegal_move':
@@ -67,7 +67,7 @@ export function playError(e: unknown): string {
 
 /** Closing it is a no. */
 export function RulesSheet({ visible, onClose, onAgreed }: { visible: boolean; onClose: () => void; onAgreed: () => void }) {
-  const { colors } = useTheme();
+  const c = useTable();
   const [adult, setAdult] = useState(false);
   const [busy, setBusy] = useState(false);
   // Said each time it is asked, never left ticked from the last.
@@ -92,8 +92,8 @@ export function RulesSheet({ visible, onClose, onAgreed }: { visible: boolean; o
       <View style={styles.rules}>
         {RULES.map(([icon, key]) => (
           <View key={key} style={styles.rule}>
-            <Ionicons name={icon} size={22} color={colors.primary} />
-            <Text style={[styles.ruleText, { color: colors.text }]}>{t(key)}</Text>
+            <Ionicons name={icon} size={22} color={c.main} />
+            <Text style={[styles.ruleText, { color: c.text }]}>{t(key)}</Text>
           </View>
         ))}
       </View>
@@ -104,10 +104,10 @@ export function RulesSheet({ visible, onClose, onAgreed }: { visible: boolean; o
         aria-checked={adult}
         accessibilityLabel={t('play.rules_age')}
       >
-        <Ionicons name={adult ? 'checkbox' : 'square-outline'} size={24} color={adult ? colors.primary : colors.textSecondary} />
-        <Text style={[Typography.bodyStrong, { color: colors.text }]}>{t('play.rules_age')}</Text>
+        <Ionicons name={adult ? 'checkbox' : 'square-outline'} size={24} color={adult ? c.text : c.soft} />
+        <Text style={[Typography.bodyStrong, { color: c.text }]}>{t('play.rules_age')}</Text>
       </Pressable>
-      <PrimaryButton label={t('play.rules_accept')} disabled={!adult} loading={busy} onPress={() => void agree()} />
+      <TableButton tone="main" label={t('play.rules_accept')} disabled={!adult} busy={busy} onPress={() => void agree()} />
     </PlaySheet>
   );
 }

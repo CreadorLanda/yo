@@ -6,18 +6,22 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ControlDock, RoundControl } from '@/components/call/call-ui';
 import { LiveGround } from '@/components/live/live-parts';
+import { TableButton } from '@/components/play/bits';
+import { ClothCard } from '@/components/play/cloth-card';
 import { ClothGround } from '@/components/play/cloth-ground';
-import { GameArt, GameMark } from '@/components/play/game-art';
+import { GameMark } from '@/components/play/game-art';
 import { GameName } from '@/components/play/game-name';
 import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { GamesCorner, RECEDES, type GamesCornerHandle } from '@/components/play/games-corner';
+import { GameRow, ResultCard, TableMain } from '@/components/play/table-view';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { GameId, PlayCard, PlayPerson } from '@/data/api/play';
+import type { GameId, PlayCard, PlayMatch, PlayPerson, PlayTable } from '@/data/api/play';
 import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
 import { foldsFor } from '@/data/play-list';
+import { readGameId } from '@/data/play-model';
 import { tableColors, type ClothId } from '@/data/play-theme';
 import { DEFAULT_LAYOUT } from '@/data/theme-model';
 import { packTokens, THEME_PACKS } from '@/data/theme-packs';
@@ -30,9 +34,10 @@ import { setLocale, t } from '@/i18n';
  *   /dev/games?scene=list&theme=<pack>&scheme=dark&black=1&w=320&h=640&lang=pt
  *   /dev/games?scene=corner&form=small
  *   /dev/games?scene=button&picture=1
+ *   /dev/games?scene=table&game=chess
  */
 
-const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'names', 'themes'] as const;
+const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
 const GAMES: readonly ClothId[] = ['maka', 'chess', 'checkers', 'connect4', 'truths'];
@@ -71,6 +76,10 @@ export default function GamesGallery() {
       <View style={[styles.stage, { width: w, height: h, backgroundColor: colors.ground }]}>
         {scene === 'names' ? (
           <Names />
+        ) : scene === 'card' ? (
+          <Cards w={w} top={top} />
+        ) : scene === 'table' || scene === 'over' ? (
+          <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? 'maka'} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'call' || scene === 'button' ? (
           <OverCall key={scene} scene={scene} w={w} bottom={bottom} picture={q.picture === '1'} />
         ) : (
@@ -172,6 +181,67 @@ function OverCall({ scene, w, bottom, picture }: Pick<HungProps, 'scene' | 'w' |
   );
 }
 
+/** What a chat and a story show of a table: empty, waiting, playing, and with no way in. */
+function Cards({ w, top }: { w: number; top: number }) {
+  const at = (count: number, max: number) => t('play.at_table', { count, max });
+  const card = (game: GameId, people: PlayPerson[], line: string, label: string, more: object = {}) => (
+    <ClothCard key={`${game} ${label}`} game={game} people={people} line={line} label={label} name={`${game}. ${line}`} width={Math.min(236, w * 0.62)} onPress={() => {}} {...more} />
+  );
+  return (
+    <ScrollView contentContainerStyle={[styles.cards, { paddingTop: top + Spacing.md }]}>
+      {card('maka', [NELO, TETA, DOMINGAS], at(3, 4), t('play.join'))}
+      {card('checkers', [], t('play.about_checkers'), t('play.play_now'))}
+      {card('chess', [DOMINGAS], t('play.waiting_you', { name: 'Domingas' }), t('play.join'))}
+      {card('connect4', [NELO, TETA], `${at(2, 2)}, ${t('play.playing_now')}`, t('play.resume'))}
+      {card('maka', [NELO], `${at(1, 4)}, ${t('play.waiting_now')}`, t('play.ask'), { large: true, width: undefined })}
+      {card('chess', [NELO, TETA], `${at(2, 2)}, ${t('play.playing_now')}`, t('play.chat_only'), { large: true, width: undefined, off: true })}
+    </ScrollView>
+  );
+}
+
+const ME = person('me', 'Eu');
+const HAND = [['r', '7'], ['r', '2'], ['y', 'skip'], ['g', '4'], ['b', '9'], ['b', 'reverse']] as const;
+
+/** A table in the middle of a game, or right after one. */
+function AtTable({ game, over, w, h, top, bottom }: { game: GameId; over: boolean; w: number; h: number; top: number; bottom: number }) {
+  const [now] = useState(() => Date.now());
+  const [foot, setFoot] = useState(0);
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  const people = game === 'maka' ? [ME, NELO, TETA].map((p, seat) => ({ ...p, seat })) : [ME, NELO];
+  const duel = { players: ['me', 'n'] as [string, string], bank_ms: [512000, 377000] as [number, number], side: 0, draw_by: -1, plies: 12 };
+  const view: PlayMatch['view'] =
+    game === 'maka'
+      ? {
+          seats: [{ user_id: 'me', cards: 6, called: false }, { user_id: 'n', cards: 1, called: true }, { user_id: 't', cards: 4, called: false }],
+          hand: HAND.map(([color, value], id) => ({ id, color, value })), playable: [0, 1, 4], can_draw: true, can_pass: false, can_call: true, exposed: '',
+          top: { id: 40, color: 'r', value: '9' }, color: 'r', dir: 1, deck_size: 61, event: { seq: 4, kind: 'play', by: 't', card: { id: 40, color: 'r', value: '9' } },
+        }
+      : game === 'chess'
+        ? { ...duel, board: 'r.bqkb.r.pppp...p.n..n.p...Np.....B.P.....N..P..PPPP..PPR.BQK..R'.padEnd(64, '.').slice(0, 64), last: [62, 45], check: false, legal: {}, moves: [], taken: 'pP' }
+        : game === 'checkers'
+          ? { ...duel, board: '.b.b.b.bb.b.b.b..b.b.b.b................w.w.w.w..w.w.w.ww.w.w.w.', last_path: [], last_taken: [], legal: [] }
+          : { ...duel, board: '...................0......10.....0110..'.padEnd(42, '.').slice(0, 42), last: 33, legal: [0, 1, 2, 3, 4, 5, 6] };
+  const table: PlayTable = {
+    id: 'x', host_id: 'me', game, access: 'friends', origin: 'table', status: over ? 'finished' : 'playing', from_chat: true, version: 1, people, requests: [],
+    match: { view, turn: 'me', turn_started_at: at(-8000), turn_deadline: at(17000), over, winner: over ? 'me' : undefined, reason: over ? (game === 'chess' ? 'checkmate' : 'win') : undefined },
+    can_run: true, media_open: false, min_players: 2, max_players: people.length, now: at(0),
+  };
+  return (
+    <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Spacing.md }}>
+      <TableMain table={table} me="me" media={{}} skew={0} reactions={[]} width={w} space={h - top - bottom - foot - Spacing.md} wide={w >= 900} onMove={async () => true} />
+      <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
+        {over ? (
+          <>
+            <ResultCard table={table} me="me" />
+            <GameRow value={game} onChange={() => {}} />
+            <TableButton tone="main" label={t('play.again')} onPress={() => {}} />
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
 const Patch = ({ id, style, children }: { id: ClothId; style: object; children: ReactNode }) => {
   const c = useTable().cloth[id];
   return (
@@ -191,8 +261,7 @@ function Names() {
         <Patch key={id} id={id} style={styles.wide}>
           <GameName id={id} size={34} color={c.cloth[id].ink} />
           <View style={styles.marks}>
-            <GameArt game={id} size={132} />
-            <GameArt game={id} size={76} />
+            <GameMark game={id} size={76} />
             <GameMark game={id} size={38} />
             <GameMark game={id} size={30} />
           </View>
@@ -248,6 +317,8 @@ const styles = StyleSheet.create({
   area: { position: 'absolute', left: 0 },
   call: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end' },
   camera: { backgroundColor: CameraColors.stage },
+  cards: { gap: Spacing.md, padding: Spacing.md, alignItems: 'flex-start' },
+  foot: { paddingHorizontal: Spacing.md, gap: Spacing.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },
   names: { gap: Spacing.sm, padding: Spacing.sm },
   patch: { overflow: 'hidden' },
   wide: { padding: Spacing.lg, paddingTop: 26, gap: Spacing.sm },

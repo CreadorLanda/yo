@@ -17,14 +17,14 @@ import type { ClothControls } from '@/components/play/cloth';
 import { ClothGround } from '@/components/play/cloth-ground';
 import { Drawing, useDrawingId } from '@/components/play/drawing';
 import { arrange, FOLD_WORDS, type Placed } from '@/components/play/drawings/arrange';
-import { placeOf, useSlipLetters } from '@/components/play/game-art';
+import { lying, placeOf, useSlipLetters } from '@/components/play/game-art';
 import { GameName } from '@/components/play/game-name';
 import { useTable } from '@/components/play/table-theme';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { smooth, spring, SPRINGS } from '@/data/cloth-shape';
-import { FOLD_PLAYERS, foldHeights, TIGHT, type Fold } from '@/data/play-list';
+import { FOLD_PLAYERS, foldHeights, foldLineKey, TIGHT, type Fold } from '@/data/play-list';
 import { firstName, gameNameKey } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
@@ -139,16 +139,18 @@ const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 function linesOf({ id, lacks, table }: Fold): { first: string; second: string } {
   const { min, max } = FOLD_PLAYERS[id];
   if (table) {
-    if (table.state === 'mine') return { first: t('play.at_table', { count: table.people.length, max }), second: t('play.resume') };
-    if (table.state === 'playing') return { first: t('play.at_table', { count: table.people.length, max }), second: sentence(t('play.playing_now')) };
+    // Who only watches is at the table too, and has no seat.
+    const at = t('play.at_table', { count: Math.min(table.people.length, max ?? Infinity), max });
+    if (table.state === 'mine') return { first: at, second: t('play.resume') };
+    if (table.state === 'playing') return { first: at, second: sentence(t('play.playing_now')) };
     // Everyone it takes is there, and it has not begun: nobody waits for you.
-    if (max && table.people.length >= max) return { first: t('play.at_table', { count: table.people.length, max }), second: sentence(t('play.waiting_now')) };
+    if (max && table.people.length >= max) return { first: at, second: sentence(t('play.waiting_now')) };
     return {
       first: t('play.waiting_you', { name: firstName(table.people[0]) }),
       second: table.missing > 0 ? plural('play.need_more', table.missing) : t('play.tap_to_sit'),
     };
   }
-  const first = t(id === 'maka' ? 'play.fold_maka' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel');
+  const first = t(foldLineKey(id));
   if (lacks > 0) return { first, second: plural('play.lacks', lacks) };
   if (id === 'maka') return { first, second: t('play.people_range', { min, max }) };
   if (id === 'chess') return { first, second: t('play.ten_minutes') };
@@ -298,7 +300,6 @@ function FoldArt({ id: game, w, h, scale, words, top, tall, up, cloth, pressed, 
 }
 
 const ROLLS: readonly ClothId[] = ['checkers', 'connect4'];
-const CARDS: readonly ClothId[] = ['maka', 'truths'];
 
 function Arriving({ piece, game, i, mid, here, pressed }: { piece: Placed; game: ClothId; i: number; mid: number; here: SharedValue<number>; pressed: SharedValue<number> }) {
   const still = useReduceMotion();
@@ -321,9 +322,8 @@ function Arriving({ piece, game, i, mid, here, pressed }: { piece: Placed; game:
       ],
     };
   });
-  const card = CARDS.includes(game);
   return (
-    <Animated.View style={[placeOf(piece), { width: piece.w, height: piece.h }, card && [styles.card, { borderRadius: piece.w * 0.092 }], at]}>
+    <Animated.View style={[placeOf(piece), { width: piece.w, height: piece.h }, lying(game, piece), at]}>
       <Drawing svg={piece.svg} w={piece.w} h={piece.h} />
     </Animated.View>
   );
@@ -353,7 +353,6 @@ const styles = StyleSheet.create({
   spin: { alignSelf: 'flex-start', marginTop: Spacing.xs },
   art: { position: 'absolute', right: 0, bottom: 0 },
   dim: { opacity: 0.34 },
-  card: { boxShadow: `0 1px 1px ${shade(0.25)}, 0 5px 10px ${shade(0.28)}` },
   close: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: Spacing.sm },
   closeWords: { fontWeight: '600' },
 });

@@ -5,7 +5,7 @@ const { PlayColors } = await import('../constants/theme');
 const { cardBack, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
 const { bottleCap, button4, chessPiece } = await import('../components/play/drawings/pieces');
 const { woven } = await import('../components/play/drawings/weave');
-const { arrange, fitted } = await import('../components/play/drawings/arrange');
+const { arrange } = await import('../components/play/drawings/arrange');
 const { GAME_FONT } = await import('../data/play-font-name');
 
 const FORCES = ['r', 'y', 'g', 'b'] as const;
@@ -85,29 +85,6 @@ test('the pieces of a game stay clear of its words', () => {
       expect(items.length, game).toBeGreaterThan(2);
       // Across the whole width the words have the left of it to themselves.
       if (!half) for (const p of items) expect(p.x - p.w * 0.3, `${game} ${w}`).toBeGreaterThan(game === 'truths' ? w * 0.6 : 172);
-    }
-  }
-});
-
-test('on its own, all of the art is inside its box', () => {
-  for (const game of GAMES) {
-    for (const [w, h] of [[34, 34], [99, 76], [132, 132]]) {
-      const { items, squares } = fitted(game, w, h, 'x', ['V', 'M']);
-      const edges = items.flatMap((p) => {
-        const a = (p.r * Math.PI) / 180;
-        return [[0, 0], [1, 0], [0, 1], [1, 1]].map(([i, j]) => {
-          const [dx, dy] = [(p.box[0] + (p.box[2] - p.box[0]) * i - 0.5) * p.w, (p.box[1] + (p.box[3] - p.box[1]) * j - p.foot) * p.h];
-          return [p.x + dx * Math.cos(a) - dy * Math.sin(a), p.y + dx * Math.sin(a) + dy * Math.cos(a)];
-        });
-      });
-      squares.forEach((s) => edges.push([s.x, s.y], [s.x + s.size, s.y + s.size]));
-      const [xs, ys] = [edges.map((e) => e[0]), edges.map((e) => e[1])];
-      expect(Math.min(...xs), game).toBeGreaterThan(-0.01);
-      expect(Math.min(...ys), game).toBeGreaterThan(-0.01);
-      expect(Math.max(...xs), game).toBeLessThan(w + 0.01);
-      expect(Math.max(...ys), game).toBeLessThan(h + 0.01);
-      // And fills it one way or the other.
-      expect(Math.max((Math.max(...xs) - Math.min(...xs)) / w, (Math.max(...ys) - Math.min(...ys)) / h), game).toBeCloseTo(1, 2);
     }
   }
 });

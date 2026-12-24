@@ -16,6 +16,8 @@ export type Fold = {
 };
 
 export const FOLD_PLAYERS: Record<ClothId, { min: number; max?: number }> = { ...GAME_PLAYERS, truths: { min: 2 } };
+/** The i18n key of what a game is, in a few words. */
+export const foldLineKey = (id: ClothId) => (id === 'maka' ? 'play.fold_maka' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel');
 const ORDER: readonly ClothId[] = ['maka', 'chess', 'checkers', 'connect4', 'truths'];
 
 /** Which of several tables of one game to offer: mine, then one that waits, then one that plays. */
@@ -52,7 +54,7 @@ export const TIGHT = 570;
 /** Below this its lowest fold, two truths and a lie, takes a larger share: it has as many lines as the others. */
 const SNUG = 640;
 /** From this size of type on, two games no longer fit side by side. */
-const SHARES_UNTIL = 1.3;
+export const SHARES_UNTIL = 1.3;
 
 /**
  * The rows of the list in the room there is. They share it out; when that

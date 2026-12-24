@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PlaySheet, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
+import { AccessPicker } from '@/components/play/new-table-sheet';
 import { Avatar } from '@/components/ui/avatar';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -18,7 +19,6 @@ import {
   type PlayPerson,
   type PlayReportReason,
   type PlayTable,
-  type TableAccess,
 } from '@/data/api/play';
 import { createChat } from '@/data/api/messages';
 import { createStory } from '@/data/api/stories';
@@ -212,8 +212,6 @@ function ReportSheet({ table, person, visible, onClose }: { table: PlayTable; pe
   );
 }
 
-const ACCESS: TableAccess[] = ['friends', 'ask', 'open'];
-
 /** Fill the table: friends by name, or everyone who sees my story. */
 export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable; me: string; visible: boolean; onClose: () => void }) {
   const styles = useTableStyles(make);
@@ -263,21 +261,7 @@ export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable;
     <PlaySheet visible={visible} onClose={onClose} title={t('play.invite')}>
       {host ? (
         <View style={styles.block}>
-          <Text style={styles.heading}>{t('play.who_joins')}</Text>
-          <View style={styles.segments}>
-            {ACCESS.map((a) => (
-              <Pressable
-                key={a}
-                onPress={() => void patchTable(table.id, { access: a }).catch(fail)}
-                style={[styles.segment, a === table.access && { backgroundColor: c.on }]}
-                accessibilityRole="radio"
-                aria-checked={a === table.access}
-              >
-                <Text style={[Typography.label, { color: a === table.access ? c.onInk : c.text }]}>{t(`play.access_${a}`)}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.sub}>{t(`play.access_${table.access}_hint`)}</Text>
+          <AccessPicker value={table.access} fromChat={table.from_chat} onChange={(access) => void patchTable(table.id, { access }).catch(fail)} />
         </View>
       ) : null}
 
@@ -349,8 +333,6 @@ const make = (c: TableColors) => StyleSheet.create({
   reason: { flexDirection: 'row', alignItems: 'center', minHeight: Sizes.control },
   block: { gap: Spacing.sm, marginBottom: Spacing.xl },
   heading: { ...Typography.h3, color: c.text },
-  segments: { flexDirection: 'row', borderRadius: Radii.lg, padding: 3, backgroundColor: c.quiet },
-  segment: { flex: 1, minHeight: Sizes.iconButton, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.md },
   pair: { flexDirection: 'row', gap: Spacing.sm },
   sharedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 36 },
 });

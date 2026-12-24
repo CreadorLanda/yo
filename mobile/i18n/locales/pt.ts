@@ -1454,6 +1454,7 @@ export default {
     tap_to_sit: 'Toca para te sentares',
     only_chat: 'Só esta conversa',
     only_chat_hint: 'Entra quem está na conversa, e quem convidares.',
+    chat_only: 'Só entra quem está na conversa',
     dev_gallery: 'Jogos (dev)',
     game_maka: 'Maka',
     game_chess: 'Xadrez',

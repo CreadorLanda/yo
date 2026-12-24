@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
+import { GameName } from '@/components/play/game-name';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -38,6 +39,7 @@ type Props = {
  */
 export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   const styles = useTableStyles(make);
+  const c = useTable();
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [foot, setFoot] = useState(0);
   const [reacting, setReacting] = useState(false);
@@ -101,11 +103,11 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
     <View style={styles.fill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <View style={styles.bar}>
         <View style={styles.name}>
-          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{t(gameNameKey(table.game))}</Text>
+          <View accessible accessibilityRole="header"><GameName id={table.game} size={22} color={c.text} /></View>
           {seated || !playing ? null : <Text style={styles.soft}>{t('play.watching')}</Text>}
         </View>
         {place.canSit && !seated && table.people.length < PLACE_SEATS ? (
-          <TableButton small tone="main" label={t('play.sit')} onPress={() => void sitAtPlace(place).catch(fail)} />
+          <TableButton small tone="call" label={t('play.sit')} onPress={() => void sitAtPlace(place).catch(fail)} />
         ) : null}
         {seated ? (
           <BarButton icon="happy-outline" on={reacting} label={t('play.react')} onPress={() => setReacting(!reacting)} />
@@ -185,7 +187,6 @@ const make = (c: TableColors) => StyleSheet.create({
   fill: { flex: 1, width: '100%', overflow: 'hidden' },
   bar: { height: BAR, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.md },
   name: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, paddingLeft: Spacing.xs },
-  title: { ...Typography.h3, color: c.text, flexShrink: 1 },
   soft: { ...Typography.caption, color: c.soft },
   barBtn: { width: 36, height: 36, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.pane },
   foot: { paddingHorizontal: Spacing.md, gap: Spacing.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },

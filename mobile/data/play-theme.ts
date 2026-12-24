@@ -20,6 +20,9 @@ export type Cloth = {
   c: string;
   /** The theme's thread, sewn along the band. */
   stitch: string;
+  /** The button on it that calls for you, and its letters: gold, or paper where the cloth is gold. */
+  call: string;
+  callInk: string;
 };
 
 /**
@@ -63,6 +66,8 @@ export type TableColors = {
   /** Something wrong, as text on a sheet. */
   error: string;
   clockLow: string;
+  /** A turn about to run out, on the dark ribbon round a face. */
+  turnLow: string;
   /** Winning, in the colour of the trophy, as text or a mark on the ground. */
   win: string;
   /** The threads that hang from a cloth's hem. */
@@ -180,6 +185,7 @@ export function tableColors(colors: ThemeTokens, layout: ThemeLayout, dark: bool
     focus: tune(primary, grounds, 3),
     error: tune(danger, [sheet], 4.5),
     clockLow: tune(danger, [...grounds, ...onPane], 4.5),
+    turnLow: tune(danger, [PlayColors.goldInk], 4.5),
     win: tune(PlayColors.gold, grounds, 4.5),
     fringe: tune(primary, grounds, 1.9),
     thread: tune(primary, [PlayColors.goldInk], 3.4),
@@ -238,6 +244,8 @@ function clothsFor(primary: string, flow: readonly string[] | null, dark: boolea
       dark: deep,
       soft: tune(cut.soft, [ground], 4.6),
       stitch: tune(primary, [deep], 3),
+      call: contrast(PlayColors.gold, ground) >= 2 ? PlayColors.gold : PlayColors.cardPaper,
+      callInk: PlayColors.goldInk,
     };
   };
   const { maka, chess, checkers, connect4, truths } = PlayColors.cloth;
