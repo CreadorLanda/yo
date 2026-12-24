@@ -12,7 +12,7 @@ import { PlayColors, Typography } from '@/constants/theme';
 import { opened, smooth } from '@/data/cloth-shape';
 import { CORNER_SIZE, cornerRest, type CornerForm, type Door } from '@/data/games-door';
 import type { Fold } from '@/data/play-list';
-import type { ClothId } from '@/data/play-theme';
+import type { GameKind } from '@/data/play-theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
 
@@ -40,8 +40,8 @@ type Props = {
   h: number;
   folds: Fold[];
   safeBottom: number;
-  busy: ClothId | null;
-  onPick: (id: ClothId) => void;
+  busy: GameKind | null;
+  onPick: (id: GameKind) => void;
   onOpenChange?: (open: boolean) => void;
   /** From the first touch until it is back at rest. */
   onShownChange?: (shown: boolean) => void;

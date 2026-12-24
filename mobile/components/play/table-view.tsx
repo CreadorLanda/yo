@@ -6,7 +6,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { plural } from '@/components/play/bits';
-import { ClothGround } from '@/components/play/cloth-ground';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
 import { FaceTile, reactionText } from '@/components/play/face-tile';
 import { GameMark } from '@/components/play/game-art';
@@ -258,11 +257,8 @@ export function GameRow({ value, onChange }: { value?: GameId; onChange: (g: Gam
           accessibilityRole="radio"
           aria-checked={g === value}
         >
-          <View style={[styles.gameRing, g === value && styles.gameOn]}>
-            <View style={styles.gamePatch}>
-              <ClothGround cloth={c.cloth[g]} />
-              <GameMark game={g} size={30} />
-            </View>
+          <View style={[styles.gameBox, g === value && styles.gameOn]}>
+            <GameMark game={g} size={36} />
           </View>
           <Text style={[styles.gameName, g === value && { color: c.text }]} numberOfLines={2}>{t(gameNameKey(g))}</Text>
         </Pressable>
@@ -316,10 +312,8 @@ const make = (c: TableColors) => StyleSheet.create({
   resultTitle: { ...Typography.h2, color: c.text },
   games: { flexDirection: 'row', gap: Spacing.xs, marginTop: Spacing.xs },
   game: { flex: 1, alignItems: 'center', gap: Spacing.xs },
-  gameRing: { alignSelf: 'stretch', padding: 2, borderRadius: Radii.lg, borderWidth: 2, borderColor: 'transparent' },
-  gameOn: { borderColor: c.text },
-  // Its band takes the top; the piece stands under it.
-  gamePatch: { height: 56, paddingTop: 14, borderRadius: Radii.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  gameBox: { alignSelf: 'stretch', height: 60, borderRadius: Radii.lg, borderWidth: 2, borderColor: 'transparent', backgroundColor: c.quiet, alignItems: 'center', justifyContent: 'center' },
+  gameOn: { borderColor: c.focus },
   gameName: { ...Typography.micro, color: c.soft, textAlign: 'center' },
   tray: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.md },
   emoji: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' },

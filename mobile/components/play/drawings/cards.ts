@@ -152,7 +152,7 @@ export const LETTER_V = 'M0 0 H23 L30.5 33 L38 0 H60 L42 60 H18 Z';
 
 /** A slip of paper, 60 by 78, with the first letter of what it says is so, or is not. */
 export function slip(letter: string, truth: boolean): string {
-  const [ground, ink] = truth ? [PAPER, PlayColors.cloth.truths.ground] : [PlayColors.force.r.face, PAPER];
+  const [ground, ink] = truth ? [PAPER, PlayColors.flat.truths] : [PlayColors.force.r.face, PAPER];
   const mark =
     letter === 'V'
       ? `<path d="${LETTER_V}" transform="translate(12 21) scale(0.6)" fill="${ink}"/>`

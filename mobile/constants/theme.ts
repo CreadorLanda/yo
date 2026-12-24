@@ -206,21 +206,11 @@ export const PlayColors = {
   /** A pin and a ball, where they are drawn flat. */
   pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73' },
   ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026' },
-  /** Two squares of the chess board, behind the pieces on its cloth. */
-  boardPatch: ['#DB6440', '#FBCFA9'],
   /** A sheet at a table under Liquid, where the theme's own is glass. */
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
-  // Each game is a cloth: its ground, a tone of it for pattern, its dark, the
-  // letters on it, and three threads for the drawings. `tableColors` moves
-  // them to suit the theme.
-  cloth: {
-    maka: { ground: '#FFB90F', tone: '#F0A000', dark: '#1B1026', ink: '#1B1026', soft: '#5A4300', a: '#FF3D73', b: '#0FAE62', c: '#FFFCF6' },
-    chess: { ground: '#A93F22', tone: '#B94D2E', dark: '#87290F', ink: '#FFFCF6', soft: '#FFD3BF', a: '#FFB90F', b: '#1B1026', c: '#FFFCF6' },
-    checkers: { ground: '#0B4F5C', tone: '#12707A', dark: '#083B45', ink: '#FFFCF6', soft: '#BFE3E0', a: '#FFB90F', b: '#FF7A59', c: '#CDEBDD' },
-    connect4: { ground: '#1B3FA8', tone: '#2950C4', dark: '#142F80', ink: '#FFFCF6', soft: '#C9D6FF', a: '#FF6FA5', b: '#FFB90F', c: '#FFFCF6' },
-    bowling: { ground: '#5A2A8C', tone: '#6C3BA1', dark: '#3F1A68', ink: '#FFFCF6', soft: '#DCC9F5', a: '#FFB90F', b: '#FF7A59', c: '#FFFCF6' },
-    truths: { ground: '#067A44', tone: '#0E8B51', dark: '#045530', ink: '#FFFCF6', soft: '#BDEBD3', a: '#FFB90F', b: '#5FD69A', c: '#FFFCF6' },
-  },
+  // A game's one flat colour, under white letters. Only for a message that an
+  // app without these games shows: here a game takes the theme's colours.
+  flat: { maka: '#8A5A00', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**

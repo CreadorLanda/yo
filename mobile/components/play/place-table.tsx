@@ -4,7 +4,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
-import { GameName } from '@/components/play/game-name';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -103,11 +102,11 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
     <View style={styles.fill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <View style={styles.bar}>
         <View style={styles.name}>
-          <View accessible accessibilityRole="header"><GameName id={table.game} size={22} color={c.text} /></View>
+          <Text style={[Typography.h2, { color: c.text }]} accessibilityRole="header">{t(gameNameKey(table.game))}</Text>
           {seated || !playing ? null : <Text style={styles.soft}>{t('play.watching')}</Text>}
         </View>
         {place.canSit && !seated && table.people.length < PLACE_SEATS ? (
-          <TableButton small tone="call" label={t('play.sit')} onPress={() => void sitAtPlace(place).catch(fail)} />
+          <TableButton small tone="main" label={t('play.sit')} onPress={() => void sitAtPlace(place).catch(fail)} />
         ) : null}
         {seated ? (
           <BarButton icon="happy-outline" on={reacting} label={t('play.react')} onPress={() => setReacting(!reacting)} />

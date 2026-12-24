@@ -5,14 +5,14 @@ mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unkn
 const { PlayColors } = await import('../constants/theme');
 const { cardBack, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
 const { bottleCap, button4, chessPiece } = await import('../components/play/drawings/pieces');
-const { woven } = await import('../components/play/drawings/weave');
-const { arrange } = await import('../components/play/drawings/arrange');
+const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
+const { band } = await import('../components/play/drawings/band');
+const { pose } = await import('../components/play/drawings/pose');
 const { GAME_FONT } = await import('../data/play-font-name');
 
 const FORCES = ['r', 'y', 'g', 'b'] as const;
 const PIECES = ['k', 'q', 'r', 'b', 'n', 'p'] as const;
 const back = { backFrom: '#352361', backTo: '#917eea', backInk: '#d3cdfd' };
-const cloth = { ...PlayColors.cloth.chess, solid: 1, stitch: '#a391ff' };
 
 /** Every drawing there is, by name, with the ids inside it made from `id`. */
 const all = (id: string): [string, string][] => [
@@ -24,7 +24,9 @@ const all = (id: string): [string, string][] => [
   ...PIECES.flatMap((p) => [true, false].map((w): [string, string] => [`${w ? 'white' : 'black'} ${p}`, chessPiece(p, w, id)])),
   ...[true, false].flatMap((w) => [true, false].map((k): [string, string] => [`cap ${w} ${k}`, bottleCap(w, k, id)])),
   ...[true, false].map((a): [string, string] => [`button ${a}`, button4(a)]),
-  ...[60, 178, 390, 1440].map((w): [string, string] => [`woven ${w}`, woven(cloth, w)]),
+  ['pin', bowlingPin()],
+  ['ball', bowlingBall(id)],
+  ...[60, 178, 390, 1440].map((w): [string, string] => [`band ${w}`, band(w, '#a391ff')]),
 ];
 const ids = (svg: string) => [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
 
@@ -40,7 +42,7 @@ function tagsClose(svg: string): boolean {
 
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 8 + 12 + 4 + 2 + 4);
+  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 8 + 12 + 4 + 2 + 2 + 4);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.
@@ -68,24 +70,38 @@ test('the numbers read, on every force', () => {
   for (const f of FORCES) expect(makaCard(f, '7', 'x')).toContain(`fill="${PlayColors.force[f].ink}"`);
 });
 
-test('the woven band ends on a whole tooth, whatever the width', () => {
+test('the band is whole at both ends, whatever the width', () => {
   for (const w of [60, 178.4, 390, 1023.7]) {
-    const xs = [...woven(cloth, w).matchAll(/M(-?[\d.]+)/g)].map((m) => Number(m[1]));
-    expect(Math.max(...xs)).toBeCloseTo(w, 1);
+    const tips = [...band(w, '#000000').matchAll(/M(-?[\d.]+) /g)].map((m) => Number(m[1]));
+    // As far from one end as from the other, and none cut.
+    expect(Math.min(...tips) + Math.max(...tips)).toBeCloseTo(w, 1);
+    expect(Math.min(...tips)).toBeGreaterThan(3);
   }
 });
 
 const GAMES = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
-test('the pieces of a game stay clear of its words', () => {
-  // The narrowest phone, a common one, and the widest the list gets.
-  for (const [w, h] of [[320, 112], [390, 160], [640, 190]]) {
+test('the pieces of a game are few, in the middle, and inside what holds them', () => {
+  for (const [w, h] of [[150, 60], [170, 110], [366, 130], [72, 72]]) {
     for (const game of GAMES) {
-      const half = game === 'checkers' || game === 'connect4';
-      const { items } = arrange(game, half ? w / 2 : w, h, 'x', ['V', 'M']);
-      expect(items.length, game).toBeGreaterThan(2);
-      // Across the whole width the words have the left of it to themselves.
-      if (!half) for (const p of items) expect(p.x - p.w * 0.3, `${game} ${w}`).toBeGreaterThan(game === 'truths' ? w * 0.6 : 172);
+      const items = pose(game, w, h, 'x', ['V', 'M']);
+      expect(items.length, game).toBeLessThanOrEqual(4);
+      const edges = items.map((p) => {
+        // A cap, a button and a ball are round: turned, they take no more room.
+        const r = p.w === p.h ? 0 : (Math.abs(p.r) * Math.PI) / 180;
+        // The box of the turned piece, about its own middle.
+        const [hw, hh] = [(p.w * Math.cos(r) + p.h * Math.sin(r)) / 2, (p.w * Math.sin(r) + p.h * Math.cos(r)) / 2];
+        const y = p.y + p.h * (0.5 - p.foot);
+        return { l: p.x - hw, r: p.x + hw, t: y - hh, b: y + hh };
+      });
+      const [l, r] = [Math.min(...edges.map((e) => e.l)), Math.max(...edges.map((e) => e.r))];
+      const [t, b] = [Math.min(...edges.map((e) => e.t)), Math.max(...edges.map((e) => e.b))];
+      const where = `${game} in ${w} by ${h}`;
+      expect(l, where).toBeGreaterThanOrEqual(-1);
+      expect(r, where).toBeLessThanOrEqual(w + 1);
+      expect(t, where).toBeGreaterThanOrEqual(-1);
+      expect(b, where).toBeLessThanOrEqual(h + 1);
+      expect(Math.abs((l + r) / 2 - w / 2), where).toBeLessThan(w * 0.06);
     }
   }
 });

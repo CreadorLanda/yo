@@ -1,30 +1,11 @@
 import { PlayColors } from '@/constants/theme';
 import type { GameId } from '@/data/api/play';
-import { contrast, fromLab, mix, over, toLab, toRgba, tune, worst } from '@/data/color-math';
+import { contrast, mix, over, toRgba, tune, worst } from '@/data/color-math';
 import { MAKA } from '@/data/play-model';
 import { cardColor, isLiquidLayout, SCREEN_VEIL, withAlpha, type ThemeLayout, type ThemeTokens } from '@/data/theme-model';
 
-/** What has a cloth of its own: the table games, and the two played in a chat's own messages. */
-export type ClothId = GameId | 'bowling' | 'truths';
-
-/** A game's cloth, moved to suit the theme and to be read under its own ink. */
-export type Cloth = {
-  ground: string;
-  /** How much it covers: thin cloth under Liquid, whole elsewhere. */
-  solid: number;
-  tone: string;
-  dark: string;
-  ink: string;
-  soft: string;
-  a: string;
-  b: string;
-  c: string;
-  /** The theme's thread, sewn along the band. */
-  stitch: string;
-  /** The button on it that calls for you, and its letters: gold, or paper where the cloth is gold. */
-  call: string;
-  callInk: string;
-};
+/** Every game there is: those played at a table, and the two played in a chat's own messages. */
+export type GameKind = GameId | 'bowling' | 'truths';
 
 /**
  * The colours of a game table, taken from the theme in force (#260).
@@ -71,13 +52,14 @@ export type TableColors = {
   turnLow: string;
   /** Winning, in the colour of the trophy, as text or a mark on the ground. */
   win: string;
-  /** The threads that hang from a cloth's hem. */
-  fringe: string;
-  /** The theme's colour, sewn on `goldInk`. */
-  thread: string;
   gold: string;
   goldInk: string;
-  cloth: Record<ClothId, Cloth>;
+  /** Under the list of the games. Opaque: it covers a chat or a call. */
+  page: string;
+  /** One game on it. Opaque, and always told from the page. */
+  tile: string;
+  /** The line of diamonds, on a sheet or on the page. */
+  band: string;
 
   /** Under the squares. */
   boardBase: string;
@@ -153,7 +135,19 @@ export function tableColors(colors: ThemeTokens, layout: ThemeLayout, dark: bool
   const card = liquid ? giveWay((t) => withAlpha(colors.surface, toRgba(glass)[3] * (1 - t))) : towardsHarbour(surface);
   const sheet = towardsHarbour(liquid ? PlayColors.sheet[dark ? 'dark' : 'light'] : surface);
   const onPane = grounds.map((g) => over(pane, g));
-  const read = [...grounds, ...onPane, ...grounds.map((g) => over(card, g)), sheet];
+  const page = liquid ? sheet : ground;
+  // The theme's card. Where it is the colour of the page it moves towards the
+  // text; where the text would no longer read, away from it.
+  const from = liquid ? page : over(card, ground);
+  const away = contrast(text, '#000000') > contrast(page, '#000000') ? '#000000' : '#FFFFFF';
+  const told = (c: string) => contrast(c, page) >= 1.05 && contrast(text, c) >= 4.5;
+  let tile = [text, away].flatMap((to) => TWENTY.map((t) => mix(from, to, t))).find(told);
+  if (!tile) {
+    // The text only just reads on a page that cannot get further from it: both give way.
+    tile = TWENTY.map((t) => mix(page, away === '#000000' ? '#FFFFFF' : '#000000', t)).find((c) => contrast(c, page) >= 1.05)!;
+    text = tune(text, [page, tile], 4.5);
+  }
+  const read = [...grounds, ...onPane, ...grounds.map((g) => over(card, g)), sheet, page, tile];
 
   // Under Liquid the second line is the text let through, not the theme's own:
   // a fixed grey fell to 2.8:1 on the glass.
@@ -188,11 +182,11 @@ export function tableColors(colors: ThemeTokens, layout: ThemeLayout, dark: bool
     clockLow: tune(danger, [...grounds, ...onPane], 4.5),
     turnLow: tune(danger, [PlayColors.goldInk], 4.5),
     win: tune(PlayColors.gold, grounds, 4.5),
-    fringe: tune(primary, grounds, 1.9),
-    thread: tune(primary, [PlayColors.goldInk], 3.4),
     gold: PlayColors.gold,
     goldInk: PlayColors.goldInk,
-    cloth: clothsFor(primary, liquid ? grounds : null, dark),
+    page,
+    tile,
+    band: tune(primary, [page, tile, sheet], 3),
 
     boardBase: liquid ? 'transparent' : PlayColors.paper,
     squareLight: liquid ? withAlpha(PlayColors.paper, dark ? 0.8 : 0.9) : withAlpha(colors.primary, 0.08),
@@ -210,53 +204,5 @@ export function tableColors(colors: ThemeTokens, layout: ThemeLayout, dark: bool
   };
 }
 
-/** How much of the flow a thin cloth stops, with pale letters and with dark ones. */
-const THIN = { pale: 0.86, dark: 0.95 } as const;
-
-/**
- * Every cloth, a little deeper on the dark side and quieter in a theme without
- * colour, then moved until its letters read: over the flow too, where there is
- * one. The pattern and the band move with the ground.
- */
-function clothsFor(primary: string, flow: readonly string[] | null, dark: boolean): Record<ClothId, Cloth> {
-  const [, pa, pb] = toLab(primary);
-  const strength = Math.hypot(pa, pb) < 0.035 ? 0.82 : 1;
-  const dress = (cut: (typeof PlayColors.cloth)[keyof typeof PlayColors.cloth]): Cloth => {
-    const paleInk = cut.ink !== PlayColors.goldInk;
-    const solid = flow ? (paleInk ? THIN.pale : THIN.dark) : 1;
-    const start = toLab(cut.ground)[0];
-    const moved = (c: string, by: number) => {
-      const [l, a, b] = toLab(c);
-      return fromLab([Math.min(1, Math.max(0, l + by)), a * strength, b * strength]);
-    };
-    const seen = (c: string) => (flow ? flow.map((g) => over(withAlpha(c, solid), g)) : [c]);
-    let by = dark ? start * -0.03 : 0;
-    let ground = moved(cut.ground, by);
-    for (let i = 0; i < 120 && worst(cut.ink, seen(ground)) < 4.6; i += 1) {
-      by += paleInk ? -0.008 : 0.008;
-      ground = moved(cut.ground, by);
-    }
-    const deep = moved(cut.dark, by);
-    return {
-      ...cut,
-      ground,
-      solid,
-      tone: moved(cut.tone, by),
-      dark: deep,
-      soft: tune(cut.soft, [ground], 4.6),
-      stitch: tune(primary, [deep], 3),
-      call: contrast(PlayColors.gold, ground) >= 2 ? PlayColors.gold : PlayColors.cardPaper,
-      callInk: PlayColors.goldInk,
-    };
-  };
-  const { maka, chess, checkers, connect4, bowling, truths } = PlayColors.cloth;
-  return { [MAKA]: dress(maka), chess: dress(chess), checkers: dress(checkers), connect4: dress(connect4), bowling: dress(bowling), truths: dress(truths) };
-}
-
 /** The game's colour where only a flat one can go, under white: a message for old apps. */
-export const GAME_FLAT: Record<GameId, string> = {
-  [MAKA]: '#8A5A00',
-  chess: PlayColors.cloth.chess.ground,
-  checkers: PlayColors.cloth.checkers.ground,
-  connect4: PlayColors.cloth.connect4.ground,
-};
+export const GAME_FLAT: Record<GameKind, string> = (({ maka, ...others }) => ({ ...others, [MAKA]: maka }))(PlayColors.flat);

@@ -8,8 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TableButton, plural } from '@/components/play/bits';
 import { playError, useStrangerRules } from '@/components/play/consent';
-import { GameName } from '@/components/play/game-name';
-import { GamePatch } from '@/components/play/game-patch';
+import { GameTile } from '@/components/play/game-tile';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { handHeight } from '@/components/play/maka-table';
@@ -182,11 +181,10 @@ function Outside({
           <ActivityIndicator color={c.text} />
         ) : live && card ? (
           <Animated.View entering={FadeIn.duration(180)} style={styles.doorIn}>
-            <GamePatch
+            <GameTile
+              bare
               game={card.game}
-              size={44}
-              long
-              tall={176}
+              height={176}
               line={`${t('play.at_table', { count: card.people.length, max: card.max_people })}, ${t(card.status === 'playing' ? 'play.playing_now' : 'play.waiting_now')}`}
               style={styles.doorArt}
             />
@@ -378,7 +376,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
       <ScreenBackdrop veil={c.veil} />
       <View style={styles.bar}>
         <View style={styles.barTitle} accessible accessibilityRole="header">
-          <GameName id={table.game} size={22} color={c.text} />
+          <Text style={[Typography.h2, { color: c.text }]}>{t(gameNameKey(table.game))}</Text>
           {matched ? null : <Text style={styles.barSoft} numberOfLines={1}>{t(accessKey(table))}</Text>}
         </View>
         <Pressable onPress={() => setPeople(true)} hitSlop={8} style={styles.count} accessibilityRole="button" accessibilityLabel={t('play.people')}>
