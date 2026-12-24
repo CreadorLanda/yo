@@ -33,10 +33,8 @@ import {
   type ViewToken,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-native-keyboard-controller';
 import Animated, {
   Extrapolation,
-  FadeIn,
   interpolate,
   runOnJS,
   type SharedValue,
@@ -80,7 +78,9 @@ import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
-import { SendEntrance } from '@/components/chat/send-entrance';
+import { FIELD_ID, KeyboardLift, THREAD_DRAG } from '@/components/chat/keyboard-lift';
+import { OneByOne, Unfold, cornerOf, useMenuMotion } from '@/components/chat/menu-motion';
+import { SendEntrance, useThreadSlide } from '@/components/chat/send-entrance';
 import { StickerPicker } from '@/components/chat/sticker-picker';
 import { encodeStickerContent, stickerMediaIds } from '@/data/sticker-audio';
 import { StoryReplyQuote } from '@/components/chat/story-reply-quote';
@@ -109,6 +109,7 @@ import {
 import { phoneIsSilent } from '@/data/wink-sound';
 import { bootstrapWinkPrefs, getWinkAutoplay, markWinksPlayed, wasWinkPlayed } from '@/data/wink-prefs';
 import { playNudgeFeedback } from '@/data/nudge-feedback';
+import { Pop } from '@/components/motion/pop';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import {
   GameRoom,
@@ -237,6 +238,7 @@ import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
+import { landSent, rowKey } from '@/data/land-sent';
 import { discardSend, queueMediaMessage, queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
 import { putBack, withoutMessages } from '@/data/message-delete';
 import type { MediaJob } from '@/data/outbox-media';
@@ -381,10 +383,8 @@ type MenuTarget = {
   mine: boolean;
 };
 
-function nowTime(): string {
-  const now = new Date();
-  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-}
+/** Written as the server's will be, so the bubble does not change when it answers. */
+const nowTime = () => formatMsgTime(new Date().toISOString());
 
 /**
  * Hops after which a message reads as "forwarded many times".
@@ -875,6 +875,7 @@ useEffect(() => {
   const recordStartRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const recordPermRef = useRef(false);
+  const [openedAt] = useState(() => Date.now());
   const listRef = useRef<FlatList<GroupedMessage>>(null);
   // Measured, not assumed — see the header block in the tree below.
   const [headerH, setHeaderHeight] = useState(lastHeaderH);
@@ -882,11 +883,6 @@ useEffect(() => {
   // underneath and is padded by its measured height.
   const [composerH, setComposerH] = useState(0);
   const bottomInset = useSafeAreaInsets().bottom;
-  const keyboard = useReanimatedKeyboardAnimation();
-  // Room for the home indicator, given back while the keyboard covers it.
-  const composerInsetStyle = useAnimatedStyle(() => ({
-    paddingBottom: bottomInset * (1 - keyboard.progress.value),
-  }));
   const setHeaderH = useCallback((height: number) => {
     lastHeaderH = height;
     setHeaderHeight(height);
@@ -1022,15 +1018,7 @@ useEffect(() => {
               }
             : existing.media;
         }
-        if (prev.some((m) => m.id === mapped.id)) {
-          return prev.filter((m) => m.id !== event.messageId);
-        }
-        const idx = prev.findIndex((m) => m.id === event.messageId);
-        if (idx >= 0) {
-          const next = [...prev];
-          next[idx] = mapped;
-          return next;
-        }
+        if (existing || prev.some((m) => m.id === mapped.id)) return landSent(prev, event.messageId, mapped);
         return [...prev, mapped];
       });
     });
@@ -1278,7 +1266,10 @@ useEffect(() => {
                 (m) =>
                   m.fromMe && m.id.startsWith('tmp_') && !m.media && !m.attachment && m.text === mapped.text,
               );
-              if (i >= 0) return appendLinked([...prev.slice(0, i), ...prev.slice(i + 1)], mapped);
+              // On the row it had, so its way up is not cut short.
+              if (i >= 0) {
+                return appendLinked([...prev.slice(0, i), ...prev.slice(i + 1)], { ...mapped, rowId: rowKey(prev[i]) });
+              }
             }
             return appendLinked(prev, mapped);
           });
@@ -1923,7 +1914,7 @@ useEffect(() => {
   };
   // FlatList wants these two stable for its whole life.
   const onViewableItemsChanged = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
-    const ids = viewableItems.map((v) => String(v.key));
+    const ids = viewableItems.map((v) => (v.item as GroupedMessage).id);
     seeVisibleMentions.current(ids);
     visibleIds.current = ids;
     playReadWinks.current();
@@ -2812,8 +2803,8 @@ useEffect(() => {
       setMessages((prev) => {
         const mapped = mapApiMessage(dto, meId);
         mapped.attachment = { kind: 'sticker', uri, audioUri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE };
-        const without = prev.filter((m) => m.id !== tempId);
-        return without.some((m) => m.id === mapped.id) ? without : [...without, mapped];
+        if (!prev.some((m) => m.id === tempId || m.id === mapped.id)) return [...prev, mapped];
+        return landSent(prev, tempId, mapped);
       });
       await refreshChats();
     } catch {
@@ -3027,8 +3018,8 @@ useEffect(() => {
         // text, which also cleared any photo still uploading.
         const mapped = { ...mapApiMessage(dto, meId), attachment };
         setMessages((prev) => {
-          if (prev.some((m) => m.id === mapped.id)) return prev.filter((m) => m.id !== tempId);
-          return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
+          const sent = prev.find((m) => m.id === tempId);
+          return landSent(prev, tempId, { ...sent, ...mapped });
         });
         await refreshChats();
       } catch (err) {
@@ -3124,8 +3115,8 @@ useEffect(() => {
         const attachment: MessageAttachment = { kind: 'wink', custom: ref, localUri: uri };
         const mapped = { ...mapApiMessage(dto, meId), attachment };
         setMessages((prev) => {
-          if (prev.some((m) => m.id === mapped.id)) return prev.filter((m) => m.id !== tempId);
-          return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
+          const sent = prev.find((m) => m.id === tempId);
+          return landSent(prev, tempId, { ...sent, ...mapped });
         });
         void refreshChats();
       } catch (err) {
@@ -3183,8 +3174,8 @@ useEffect(() => {
       );
       const mapped: Message = { ...mapApiMessage(dto, meId), attachment: { kind: 'nudge' } };
       setMessages((prev) => {
-        if (prev.some((m) => m.id === mapped.id)) return prev.filter((m) => m.id !== tempId);
-        return prev.map((m) => (m.id === tempId ? { ...m, ...mapped } : m));
+        const sent = prev.find((m) => m.id === tempId);
+        return landSent(prev, tempId, { ...sent, ...mapped });
       });
       void refreshChats();
     } catch (err) {
@@ -3700,7 +3691,7 @@ useEffect(() => {
    * Hidden while typing, as on Instagram, so the text has the room.
    */
   const attachControls =
-    canCompose && !hasDraft ? (
+    canCompose ? (
       <Pressable
         hitSlop={8}
         style={styles.composerIconBtn}
@@ -3710,6 +3701,24 @@ useEffect(() => {
         <AppIcon slot="attach" size={22} color={colors.text} />
       </Pressable>
     ) : null;
+
+  const stickerToggle = (
+    <Pressable
+      hitSlop={8}
+      style={styles.composerIconBtn}
+      onPress={() => {
+        Haptics.selectionAsync().catch(() => {});
+        // The tray takes the keyboard's place, and gives it back.
+        if (showStickers) composerInputRef.current?.focus();
+        else Keyboard.dismiss();
+        setShowStickers(!showStickers);
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={t('stickers.title')}
+    >
+      <Ionicons name={showStickers ? 'keypad-outline' : 'happy-outline'} size={23} color={colors.text} />
+    </Pressable>
+  );
 
   // In the composer row, not above it: the platform's edit menu opens just
   // above a selection and would cover a bar there (#543).
@@ -3834,6 +3843,7 @@ useEffect(() => {
   const [gamesIconX, setGamesIconX] = useState<number>();
   const [gamesOut, setGamesOut] = useState(false);
   const thread = useThreadWatch();
+  const slide = useThreadSlide();
   const gamesOver = useSharedValue(0);
   const recede = useAnimatedStyle(() => ({
     transform: [{ scale: 1 - gamesOver.value * RECEDES.size }],
@@ -3842,6 +3852,8 @@ useEffect(() => {
   }));
 
   const attachLeft = recordPhase === 'idle' && layout.attachSide === 'left' && canCompose;
+  // While the finger is on the mic, words left in the field do not swap it.
+  const sendShown = recordPhase === 'locked' || (recordPhase === 'idle' && hasDraft);
   const quoting = recordPhase === 'idle' && !!(editingMsgId || replyTargets.length);
   const composeOpened = useOpenedOnce(composeKind != null);
 
@@ -4109,49 +4121,54 @@ useEffect(() => {
         )}
       </View>
 
-      <KeyboardAvoidingView
-        style={[styles.flex, recede]}
-        behavior="padding"
+      <KeyboardLift
+        style={recede}
+        inset={bottomInset}
+        bar={composerH}
         accessibilityElementsHidden={gamesOut}
         importantForAccessibility={gamesOut ? 'no-hide-descendants' : 'auto'}
+        backdrop={
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: chrome.wallpaper || colors.surfaceMuted }]}>
+            {chrome.wallpaperImage ? (
+              <Image
+                source={{ uri: chrome.wallpaperImage }}
+                style={StyleSheet.absoluteFillObject}
+                contentFit="cover"
+                blurRadius={layout.wallpaperBlur ? 12 : 0}
+              />
+            ) : null}
+            {/* Over the photo, under the dim: the movement is part of the
+                wallpaper, so it gets darkened along with it. `info` is the
+                second hue on purpose — it is a token a pack can set, which is
+                the only handle a theme author has on what the aurora does. */}
+            <AnimatedWallpaper
+              animation={layout.wallpaperAnimation}
+              tint={colors.primary}
+              accent={colors.info}
+              base={chrome.wallpaper || colors.surfaceMuted}
+              dark={isDark}
+            />
+            {chrome.wallpaperImage || layout.wallpaperDim > 0 ? (
+              <View
+                pointerEvents="none"
+                style={[
+                  StyleSheet.absoluteFillObject,
+                  {
+                    backgroundColor: `rgba(0,0,0,${
+                      chrome.wallpaperImage ? layout.wallpaperDim / 100 : 0
+                    })`,
+                  },
+                ]}
+              />
+            ) : null}
+          </View>
+        }
       >
-        <View style={[styles.thread, { backgroundColor: chrome.wallpaper || colors.surfaceMuted }]}>
-          {chrome.wallpaperImage ? (
-            <Image
-              source={{ uri: chrome.wallpaperImage }}
-              style={StyleSheet.absoluteFillObject}
-              contentFit="cover"
-              blurRadius={layout.wallpaperBlur ? 12 : 0}
-            />
-          ) : null}
-          {/* Over the photo, under the dim: the movement is part of the
-              wallpaper, so it gets darkened along with it. `info` is the
-              second hue on purpose — it is a token a pack can set, which is
-              the only handle a theme author has on what the aurora does. */}
-          <AnimatedWallpaper
-            animation={layout.wallpaperAnimation}
-            tint={colors.primary}
-            accent={colors.info}
-            base={chrome.wallpaper || colors.surfaceMuted}
-            dark={isDark}
-          />
-          {chrome.wallpaperImage || layout.wallpaperDim > 0 ? (
-            <View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFillObject,
-                {
-                  backgroundColor: `rgba(0,0,0,${
-                    chrome.wallpaperImage ? layout.wallpaperDim / 100 : 0
-                  })`,
-                },
-              ]}
-            />
-          ) : null}
+        <View style={styles.thread}>
           {searchMode ? null : <SealedMessagesBanner count={sealedCount} top={headerH} beside={door === 'corner'} />}
           <StateTransition transitionKey={searchMode} style={styles.flex}>
           <FlatList
-            keyboardDismissMode={DRAG_AWAY}
+            keyboardDismissMode={THREAD_DRAG}
             ref={listRef}
             data={searchMode ? grouped : newestFirst}
             inverted={!searchMode}
@@ -4161,7 +4178,7 @@ useEffect(() => {
             maxToRenderPerBatch={3}
             updateCellsBatchingPeriod={120}
             windowSize={5}
-            keyExtractor={(item) => item.id}
+            keyExtractor={rowKey}
             onEndReached={searchMode ? undefined : loadOlder}
             onEndReachedThreshold={0.5}
             renderItem={({ item }) => {
@@ -4195,7 +4212,8 @@ useEffect(() => {
                 />
               ) : (
                 // Just sent: rises from the composer instead of landing in place.
-                <SendEntrance id={item.id} mine={item.fromMe}>
+                // Just arrived: the same, from closer.
+                <SendEntrance id={item.id} mine={item.fromMe} sentAt={item.sentAt} openedAt={openedAt} shift={slide.shift}>
                 <Bubble
                   msg={item}
                   isGroup={isGroup}
@@ -4227,12 +4245,11 @@ useEffect(() => {
                 />
                 </SendEntrance>
               );
-              if (!item.dayStart) return row;
               return (
-                <View>
-                  <DayPill at={item.dayStart} />
+                <Animated.View style={slide.style}>
+                  {item.dayStart ? <DayPill at={item.dayStart} /> : null}
                   {row}
-                </View>
+                </Animated.View>
               );
             }}
             contentContainerStyle={[
@@ -4297,7 +4314,7 @@ useEffect(() => {
             onLayout={(e) => setComposerH(e.nativeEvent.layout.height)}
             // Over the thread: the negative margin lets the wallpaper and the
             // messages carry on behind it.
-            style={[styles.composerWrap, { marginTop: -composerH }, composerInsetStyle]}
+            style={[styles.composerWrap, { marginTop: -composerH, paddingBottom: bottomInset }]}
             {...KEEP_KEYBOARD}
           >
             {/* Only the `flat` composer style keeps a bar behind it. */}
@@ -4494,6 +4511,7 @@ useEffect(() => {
                         in the pill instead of taking over the long-press (#434, #543). */}
                     <TextInput
                       ref={composerInputRef}
+                      nativeID={FIELD_ID}
                       onFocus={() => setShowStickers(false)}
                       value={draft}
                       onChangeText={setDraft}
@@ -4521,31 +4539,13 @@ useEffect(() => {
                       editable={canCompose}
                       style={[styles.composerInput, COMPOSER_WEB, { color: canCompose ? colors.text : colors.textMuted }]}
                     />
-                    {hasComposerSelection ? (
-                      formatControls
-                    ) : canCompose && (!hasDraft || showStickers) ? (
-                      <Pressable
-                        hitSlop={8}
-                        style={styles.composerIconBtn}
-                        onPress={() => {
-                          Haptics.selectionAsync().catch(() => {});
-                          // The tray takes the keyboard's place, and gives it back.
-                          if (showStickers) composerInputRef.current?.focus();
-                          else Keyboard.dismiss();
-                          setShowStickers(!showStickers);
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('stickers.title')}
-                      >
-                        <Ionicons
-                          name={showStickers ? 'keypad-outline' : 'happy-outline'}
-                          size={23}
-                          color={colors.text}
-                        />
-                      </Pressable>
-                    ) : null}
-                    {layout.attachSide === 'right' && !hasComposerSelection ? attachControls : null}
-                    {canCompose && !hasDraft && !hasComposerSelection ? (
+                    {hasComposerSelection ? formatControls : null}
+                    {/* With the tray out, what is written keeps the way back to the keyboard. */}
+                    {hasDraft && showStickers && canCompose && !hasComposerSelection ? stickerToggle : null}
+                    {/* Written over, these fade where they stand and the text takes their room. */}
+                    <Pop show={canCompose && !hasDraft && !hasComposerSelection} style={styles.composerIcons} away={styles.composerIconsAway}>
+                      {stickerToggle}
+                      {layout.attachSide === 'right' ? attachControls : null}
                       <Pressable
                         hitSlop={8}
                         onPress={openCamera}
@@ -4555,7 +4555,7 @@ useEffect(() => {
                       >
                         <AppIcon slot="camera" size={22} color={colors.text} />
                       </Pressable>
-                    ) : null}
+                    </Pop>
                   </>
                 ) : (
                   <RecordingStrip
@@ -4574,11 +4574,33 @@ useEffect(() => {
                 </View>
               </View>
 
-                {canCompose ? (
-                  recordPhase === 'locked' ? (
+              {canCompose ? (
+                <View style={styles.micWrap}>
+                  {/* The mic never leaves: the finger recording on it would be cut. */}
+                  <Pop show={!sendShown} style={styles.endSlot}>
+                    {recordPhase === 'recording' ? <MicHalo halo={micHalo} /> : null}
+                    {recordPhase === 'recording' ? <LockIndicator dragY={dragY} /> : null}
+                    <GestureDetector gesture={recordGesture}>
+                      <Animated.View
+                        accessibilityLabel={t('chat.record_voice')}
+                        style={[
+                          styles.sendBtn,
+                          { backgroundColor: withAlpha(chrome.inputBg || colors.surface, 0.9) },
+                          recordPhase === 'recording' && { backgroundColor: colors.primary },
+                          micStyle,
+                        ]}
+                      >
+                        <AppIcon
+                          slot="mic"
+                          size={recordPhase === 'recording' ? 18 : 23}
+                          color={recordPhase === 'recording' ? colors.onPrimary : colors.text}
+                        />
+                      </Animated.View>
+                    </GestureDetector>
+                  </Pop>
+                  <Pop show={sendShown} style={styles.endSlot}>
                     <Pressable
-                      key="send-voice"
-                      onPress={finishRecording}
+                      onPress={recordPhase === 'locked' ? finishRecording : handleSend}
                       style={({ pressed }) => [
                         styles.sendBtn,
                         { backgroundColor: colors.primary },
@@ -4586,45 +4608,11 @@ useEffect(() => {
                       ]}
                       accessibilityLabel={t('chat.send')}
                     >
-                      <AppIcon slot="send" size={18} color={colors.onPrimary} />
+                      <AppIcon slot="send" size={recordPhase === 'locked' ? 18 : 20} color={colors.onPrimary} />
                     </Pressable>
-                  ) : hasDraft ? (
-                    <Pressable
-                      key="send"
-                      onPress={handleSend}
-                      style={({ pressed }) => [
-                        styles.sendBtn,
-                        { backgroundColor: colors.primary },
-                        pressed && styles.sendBtnPressed,
-                      ]}
-                      accessibilityLabel={t('chat.send')}
-                    >
-                      <AppIcon slot="send" size={20} color={colors.onPrimary} />
-                    </Pressable>
-                  ) : (
-                    <View key="mic" style={styles.micWrap}>
-                      {recordPhase === 'recording' ? <MicHalo halo={micHalo} /> : null}
-                      {recordPhase === 'recording' ? <LockIndicator dragY={dragY} /> : null}
-                      <GestureDetector gesture={recordGesture}>
-                        <Animated.View
-                          accessibilityLabel={t('chat.record_voice')}
-                          style={[
-                            styles.sendBtn,
-                            { backgroundColor: withAlpha(chrome.inputBg || colors.surface, 0.9) },
-                            recordPhase === 'recording' && { backgroundColor: colors.primary },
-                            micStyle,
-                          ]}
-                        >
-                          <AppIcon
-                            slot="mic"
-                            size={recordPhase === 'recording' ? 18 : 23}
-                            color={recordPhase === 'recording' ? colors.onPrimary : colors.text}
-                          />
-                        </Animated.View>
-                      </GestureDetector>
-                    </View>
-                  )
-                ) : null}
+                  </Pop>
+                </View>
+              ) : null}
             </View>
 
             {/* Full-screen editor for any picked photo or video */}
@@ -4654,7 +4642,7 @@ useEffect(() => {
             ) : null}
           </Animated.View>
         )}
-      </KeyboardAvoidingView>
+      </KeyboardLift>
 
       {door && headerH > 0 ? (
         <ChatGames
@@ -5986,7 +5974,9 @@ function BubbleView({
 
   const handleLongPress = () => {
     if (msg.deletedAt) return;
-    bubbleRef.current?.measureInWindow((x, y, width, height) => {
+    // On the page, not in the window: on Android the window starts under the
+    // status bar, and the copy in the menu stood that much above its bubble.
+    bubbleRef.current?.measure((_x, _y, width, height, x, y) => {
       if (width > 0 && height > 0) {
         onOpenMenu({ msg, rect: { x, y, width, height }, mine });
       }
@@ -6164,19 +6154,10 @@ function ReactionMenu({
   const { width: screenW, height: screenH } = Dimensions.get('window');
   const { msg, rect, mine } = target;
 
-  const [visible, setVisible] = useState(true);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerQuery, setPickerQuery] = useState('');
-  const progress = useSharedValue(0);
-
-  useEffect(() => {
-    progress.value = withTiming(1, { duration: 240 });
-  }, [progress]);
-
-  const close = () => {
-    setVisible(false);
-    setTimeout(onClose, 200);
-  };
+  // Out of the bubble and back into it.
+  const { p, close } = useMenuMotion(onClose);
 
   const hasText = msg.text.trim().length > 0;
   const { style: box } = useBubbleBox(msg, '', reactions.length > 0);
@@ -6228,36 +6209,20 @@ function ReactionMenu({
   const menuTop = bubbleTop + rect.height + MENU_GAP;
 
   const bubbleStyle = useAnimatedStyle(() => ({
-    transform: [
-      { translateY: interpolate(progress.value, [0, 1], [0, shift]) },
-      { scale: interpolate(progress.value, [0, 1], [1, 1.03]) },
-    ],
+    transform: [{ translateY: shift * p.value }, { scale: 1 + 0.03 * p.value }],
   }));
-  const barStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0.1, 0.7], [0, 1], Extrapolation.CLAMP),
-    transform: [
-      { scale: interpolate(progress.value, [0.1, 1], [0.6, 1], Extrapolation.CLAMP) },
-      { translateY: interpolate(progress.value, [0, 1], [12, 0]) },
-    ],
-  }));
-  const menuStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [0.2, 0.85], [0, 1], Extrapolation.CLAMP),
-    transform: [
-      { scale: interpolate(progress.value, [0.2, 1], [0.82, 1], Extrapolation.CLAMP) },
-      { translateY: interpolate(progress.value, [0, 1], [-10, 0]) },
-    ],
-  }));
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, p.value) }));
 
   const myEmojis = new Set(reactions.filter((r) => r.mine).map((r) => r.emoji));
 
   return (
-    <Modal transparent statusBarTranslucent animationType="fade" visible={visible} onRequestClose={close}>
+    <Modal transparent statusBarTranslucent animationType="none" visible onRequestClose={close}>
       {/* Frosted backdrop, as on iOS: the conversation behind is clearly
           blurred and only lightly dimmed, and the pressed message stays sharp
           above it. Android needs `dimezisBlurView` to blur at all; without it
           expo-blur draws a flat translucent tint and a heavy black layer on
           top was all that was left of the "blur". */}
-      <Animated.View style={StyleSheet.absoluteFill} entering={FadeIn.duration(160)}>
+      <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
         <BlurView
           intensity={100}
           tint={isDark ? 'dark' : 'light'}
@@ -6275,38 +6240,42 @@ function ReactionMenu({
       <Pressable style={StyleSheet.absoluteFill} onPress={close} />
 
       {/* Reaction bar */}
-      <Animated.View
+      <Unfold
+        p={p}
+        from={cornerOf({ mine, above: true })}
         style={[
           styles.menuBar,
           { top: barTop, left: barLeft, width: barW },
           isLiquidLayout(layout) && { elevation: 0 },
-          barStyle,
         ]}
       >
         <SheetGlass color={colors.surface} />
-        {CHAT_REACTIONS.map((emoji) => {
+        {CHAT_REACTIONS.map((emoji, i) => {
           const active = myEmojis.has(emoji);
           return (
-            <Pressable
-              key={emoji}
-              onPress={() => {
-                onReact(emoji);
-                close();
-              }}
-              style={({ pressed }) => [
-                styles.menuBarBtn,
-                active && { backgroundColor: `${colors.primary}22` },
-                pressed && { transform: [{ scale: 1.22 }] },
-              ]}
-            >
-              <Text style={styles.menuBarEmoji}>{emoji}</Text>
-            </Pressable>
+            <OneByOne key={emoji} at={i}>
+              <Pressable
+                onPress={() => {
+                  onReact(emoji);
+                  close();
+                }}
+                style={({ pressed }) => [
+                  styles.menuBarBtn,
+                  active && { backgroundColor: `${colors.primary}22` },
+                  pressed && { transform: [{ scale: 1.22 }] },
+                ]}
+              >
+                <Text style={styles.menuBarEmoji}>{emoji}</Text>
+              </Pressable>
+            </OneByOne>
           );
         })}
-        <Pressable onPress={() => setPickerOpen(true)} style={styles.menuBarBtn} accessibilityLabel="More reactions">
-          <Ionicons name="add" size={22} color={colors.text} />
-        </Pressable>
-      </Animated.View>
+        <OneByOne at={CHAT_REACTIONS.length}>
+          <Pressable onPress={() => setPickerOpen(true)} style={styles.menuBarBtn} accessibilityLabel="More reactions">
+            <Ionicons name="add" size={22} color={colors.text} />
+          </Pressable>
+        </OneByOne>
+      </Unfold>
 
       <Modal transparent visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <Pressable style={styles.emojiPickerScrim} onPress={() => setPickerOpen(false)}>
@@ -6346,7 +6315,10 @@ function ReactionMenu({
         style={[
           styles.bubble,
           box,
-          { position: 'absolute', left: rect.x, top: rect.y, width: rect.width },
+          // As wide as the words make it, as in the thread: held to the width
+          // measured there, a rounding was enough to send the time to a line of
+          // its own, and the copy stood taller than the bubble.
+          { position: 'absolute', left: rect.x, top: rect.y, minWidth: rect.width, maxWidth: rect.width + 1 },
           bubbleStyle,
         ]}
       >
@@ -6367,12 +6339,13 @@ function ReactionMenu({
       </Animated.View>
 
       {/* Context menu */}
-      <Animated.View
+      <Unfold
+        p={p}
+        from={cornerOf({ mine, above: false })}
         style={[
           styles.menuCard,
           { top: menuTop, left: menuLeft, width: menuW },
           isLiquidLayout(layout) && { elevation: 0 },
-          menuStyle,
         ]}
       >
         <SheetGlass color={colors.surface} />
@@ -6443,7 +6416,7 @@ function ReactionMenu({
               ) : null}
             </View>
           ))}
-      </Animated.View>
+      </Unfold>
     </Modal>
   );
 }
@@ -6925,6 +6898,8 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   composerField: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  composerIcons: { flexDirection: 'row', gap: 2 },
+  composerIconsAway: { position: 'absolute', right: 0, bottom: 0 },
   frost: { ...StyleSheet.absoluteFillObject, borderRadius: Radii.xl, overflow: 'hidden' },
   composerCircle: { width: 44, height: 44, borderRadius: Radii.pill },
   // Lines the field's text up with where it is beside the circle.
@@ -6965,6 +6940,7 @@ const styles = StyleSheet.create({
   },
   // The composer stays still under the finger: it dims, it does not bounce.
   sendBtnPressed: { opacity: 0.7 },
+  endSlot: { position: 'absolute', width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 
   // ── Voice recording ──────────────────────────────────────────────────────────
   micWrap: {

@@ -256,8 +256,10 @@ function App() {
             screenOptions={{
               contentStyle: { backgroundColor: palette.background },
               // Slides keep both screens adjacent and opaque, so neither push
-              // nor pop ever reveals the window. Fades would expose it.
-              animation: 'slide_from_right',
+              // nor pop ever reveals the window. Fades would expose it. This
+              // one moves the screen behind a third of the way, as an iPhone
+              // does by itself: there it is the system's own.
+              animation: 'ios_from_right',
             }}
           >
             <Stack.Screen name="onboarding" options={{ headerShown: false }} />

@@ -254,6 +254,8 @@ export type MessageAttachment =
     };
 
 export type Message = {
+  /** The id it was sent under: the list keeps knowing its row by it (data/land-sent.ts). */
+  rowId?: string;
   /** When it was sent, for the day it belongs to. `timestamp` is only the clock. */
   sentAt?: string;
   /** 0 when written here; 1+ once passed along. Drives the forwarded label. */

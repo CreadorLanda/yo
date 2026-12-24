@@ -13,6 +13,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { AppIcon } from '@/components/ui/app-icon';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LiquidBackdrop } from '@/components/ui/liquid-backdrop';
+import { tabTrack } from '@/components/ui/tab-track';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { isLiquidLayout, withAlpha } from '@/data/theme-model';
@@ -269,14 +270,19 @@ function BottomNavBar({
   state,
   descriptors,
   navigation,
+  position,
   showLabels,
   showIcons,
 }: MaterialTopTabBarProps & { showLabels: boolean; showIcons: boolean }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const [width, setWidth] = useState(0);
+  const itemW = width / state.routes.length;
+  const track = showIcons ? tabTrack(state.routes.length, itemW, 1.25) : null;
 
   return (
     <View
+      onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
       style={[
         styles.bottomBar,
         {
@@ -287,6 +293,33 @@ function BottomNavBar({
       ]}
       accessibilityRole="tablist"
     >
+      {/* One pill for the whole bar, on the pager's own position: it goes with
+          the finger from tab to tab instead of appearing under the next. */}
+      {track ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.bottomItem,
+            styles.bottomMark,
+            {
+              width: itemW,
+              transform: [{ translateX: position.interpolate({ inputRange: track.inputRange, outputRange: track.shift }) }],
+            },
+          ]}
+        >
+          <Animated.View
+            style={[
+              styles.bottomPill,
+              {
+                backgroundColor: withAlpha(colors.primary, 0.14),
+                transform: [{ scaleX: position.interpolate({ inputRange: track.inputRange, outputRange: track.stretch }) }],
+              },
+            ]}
+          />
+          {/* Holds the room of a label, so the pill stands level with the icons. */}
+          {showLabels ? <Text style={styles.bottomLabel}> </Text> : null}
+        </Animated.View>
+      ) : null}
       {state.routes.map((route, index) => {
         const focused = state.index === index;
         const { options } = descriptors[route.key];
@@ -315,7 +348,8 @@ function BottomNavBar({
               <View
                 style={[
                   styles.bottomPill,
-                  focused && { backgroundColor: withAlpha(colors.primary, 0.14) },
+                  // Until the bar is measured.
+                  focused && !track && { backgroundColor: withAlpha(colors.primary, 0.14) },
                 ]}
               >
                 {options.tabBarIcon?.({ focused, color })}
@@ -383,20 +417,7 @@ function LiquidNavBar({
   const count = state.routes.length;
   const itemW = width > 0 ? (width - CAPSULE_PAD * 2) / count : 0;
 
-  const steps: number[] = [];
-  const shifts: number[] = [];
-  const stretch: number[] = [];
-  for (let i = 0; i < count; i++) {
-    steps.push(i);
-    shifts.push(i * itemW);
-    stretch.push(1);
-    if (i < count - 1) {
-      steps.push(i + 0.5);
-      shifts.push((i + 0.5) * itemW);
-      stretch.push(1.32);
-    }
-  }
-  const animated = count > 1 && itemW > 0;
+  const track = tabTrack(count, itemW, 1.32);
 
   return (
     <View
@@ -411,7 +432,7 @@ function LiquidNavBar({
           style={styles.capsuleRow}
           onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}
         >
-          {animated ? (
+          {track ? (
             <Animated.View
               pointerEvents="none"
               style={[
@@ -421,8 +442,8 @@ function LiquidNavBar({
                   backgroundColor: withAlpha(colors.primary, 0.2),
                   borderColor: withAlpha(colors.primary, 0.35),
                   transform: [
-                    { translateX: position.interpolate({ inputRange: steps, outputRange: shifts }) },
-                    { scaleX: position.interpolate({ inputRange: steps, outputRange: stretch }) },
+                    { translateX: position.interpolate({ inputRange: track.inputRange, outputRange: track.shift }) },
+                    { scaleX: position.interpolate({ inputRange: track.inputRange, outputRange: track.stretch }) },
                   ],
                 },
               ]}
@@ -569,6 +590,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.xs,
   },
+  bottomMark: { position: 'absolute', left: 0, top: 0, flex: 0 },
   bottomPill: {
     width: 56,
     height: 30,
