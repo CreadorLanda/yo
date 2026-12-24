@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { cardName } from '@/components/play/card-hand';
+import { cardName, HAND_WIDE } from '@/components/play/card-hand';
 import { Halo, TRICK, TrickCard } from '@/components/play/card-motion';
 import { FrenchCardView } from '@/components/play/french-card';
+import type { Lies } from '@/components/play/hand-card';
 import { Radii } from '@/constants/theme';
 import type { FrenchCard, PlayedCard } from '@/data/api/play';
 import type { RoundTable } from '@/data/play-cards';
@@ -45,8 +46,19 @@ export function useTaken(last?: Taken): { taken: Taken | null; leaving: boolean;
   return { taken, leaving, hurry: () => setLeaving(true) };
 }
 
+/** A card lies a little to the side it was played from. */
+const tiltAt = (spot: Spot, width: number, card: number) => ((spot.x - width / 2) / card) * 5;
+
+/** Where mine lies, for the hand to bring it there. */
+export const liesAt = (spot: Spot, width: number, card: number, hand: { card: number; top: number }): Lies => ({
+  x: spot.x - (width - Math.min(width, HAND_WIDE)) / 2,
+  y: spot.y - hand.top,
+  scale: card / hand.card,
+  turn: tiltAt(spot, width, card),
+});
+
 /** The cards in the middle: those of the trick that is over, on their way out, and those of the one being played. */
-export function Trick({ now, past, winner, leaving, me, nameOf, width, card, color, still, moves, spotOf, handOf, to }: {
+export function Trick({ now, past, winner, leaving, me, nameOf, width, card, color, still, moves, spotOf, handOf, lands, to }: {
   now: readonly PlayedCard[];
   past: Taken | null;
   winner?: string;
@@ -64,6 +76,8 @@ export function Trick({ now, past, winner, leaving, me, nameOf, width, card, col
   spotOf: (id: string) => Spot;
   /** Where someone's cards leave from: their face, or my hand. */
   handOf: (id: string) => Spot & { scale: number };
+  /** The card my hand is bringing, and when it lands. */
+  lands?: { id: number; at: number };
   /** Where a trick goes when it is over. */
   to: Spot;
 }) {
@@ -77,10 +91,11 @@ export function Trick({ now, past, winner, leaving, me, nameOf, width, card, col
         at={spot}
         width={card}
         from={!still && moves(c) ? { x: from.x - spot.x, y: from.y - spot.y, scale: from.scale } : undefined}
+        lands={lands?.id === c.id ? lands.at : undefined}
         to={still ? spot : to}
         leaving={old && leaving}
         ring={(old || !past) && by === winner ? color : undefined}
-        tilt={((spot.x - width / 2) / card) * 5}
+        tilt={tiltAt(spot, width, card)}
       >
         <View accessible accessibilityLabel={by === me ? t('play.trick_a11y_you', { card: cardName(c) }) : t('play.trick_a11y', { card: cardName(c), name: nameOf(by) })}>
           <FrenchCardView card={c} width={card} />

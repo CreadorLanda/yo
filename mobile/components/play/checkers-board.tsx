@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PixelRatio, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { LinearTransition, withTiming } from 'react-native-reanimated';
+import { GestureDetector } from 'react-native-gesture-handler';
 
+import { BoardPiece, HOP_MS, Landing, useCarry, usePieces, type Holds } from '@/components/play/board-piece';
 import { isDark, squareName } from '@/components/play/chess-board';
 import { Cap } from '@/components/play/pieces';
 import { useTable } from '@/components/play/table-theme';
@@ -15,7 +16,8 @@ import { t } from '@/i18n';
  * are marked: without it, a tap that does nothing looks like a broken app.
  *
  * A capture of several pieces is played square by square, or in one tap when
- * only one line ends where the finger is.
+ * only one line ends where the finger is. Carried, it goes the whole line to
+ * where it is let go.
  */
 export function CheckersBoard({
   view,
@@ -45,6 +47,12 @@ export function CheckersBoard({
     onMove({ type: 'move', path: m.path });
   };
 
+  /** What was picked up before the finger came down: a second tap puts it back. */
+  const held = useRef<number | undefined>(undefined);
+  const press = (sq: number) => {
+    held.current = path[0];
+    if (movable.has(sq) && !ends.has(sq) && !next.has(sq)) setPath([sq]);
+  };
   const tap = (sq: number) => {
     if (path.length) {
       const toEnd = lines.filter((m) => m.path[m.path.length - 1] === sq);
@@ -56,11 +64,41 @@ export function CheckersBoard({
         return setPath(walked);
       }
     }
-    setPath(movable.has(sq) && sq !== path[0] ? [sq] : []);
+    setPath(movable.has(sq) && sq !== held.current ? [sq] : []);
   };
 
+  const { pieces, gone } = usePieces(view.board, view.last_path);
+  /** Put on the board one after the other, when the game is seen to begin. */
+  const [begins] = useState(view.plies === 0);
+  /** The piece that was let go last, how many were before it, and the turn it was let go on. */
+  const [dropped, setDropped] = useState({ key: '', n: 0, plies: -1 });
+  const spotOf = (sq: number) => (view.side === 1 ? 63 - sq : sq);
+  const holds: Holds = {};
+  for (const p of pieces) {
+    const from = view.legal.filter((m) => m.path[0] === p.sq);
+    // Where two lines end on the same square they are told apart by walking them, one square at a time.
+    const to = from.map((m) => m.path[m.path.length - 1]).filter((sq, i, all) => all.indexOf(sq) === i && all.lastIndexOf(sq) === i);
+    if (to.length) holds[spotOf(p.sq)] = { key: p.key, to: to.map(spotOf) };
+  }
+  const { gesture, hand } = useCarry({
+    cell,
+    holds,
+    onPick: (spot) => setPath([spotOf(spot)]),
+    onDrop: (a, b) => {
+      setDropped((d) => ({ key: holds[a]?.key ?? '', n: d.n + 1, plies: view.plies }));
+      const line = view.legal.find((m) => m.path[0] === spotOf(a) && m.path[m.path.length - 1] === spotOf(b));
+      if (line) play(line);
+    },
+  });
+  /** By hand it is already there: nothing to walk, and what it took goes at once. */
+  const byHand = dropped.plies >= 0 && dropped.plies === view.plies - 1;
+  const steps = useMemo(() => view.last_path.map((sq) => (view.side === 1 ? 63 - sq : sq)), [view.last_path, view.side]);
+
   return (
-    <View style={[styles.board, { width: cell * 8, height: cell * 8, backgroundColor: c.boardBase }]}>
+    <GestureDetector gesture={gesture}>
+    {/* Not cut at the edge: what is carried is over the board, not in it. */}
+    <View style={{ width: cell * 8, height: cell * 8 }} collapsable={false}>
+      <View style={[StyleSheet.absoluteFill, styles.board, { backgroundColor: c.boardBase }]}>
       {order.map((sq, at) => {
         const piece = view.board[sq];
         const dark = isDark(sq);
@@ -69,6 +107,7 @@ export function CheckersBoard({
           <Pressable
             key={sq}
             disabled={!dark}
+            onPressIn={() => press(sq)}
             onPress={() => tap(sq)}
             style={[
               styles.square,
@@ -89,19 +128,30 @@ export function CheckersBoard({
           </Pressable>
         );
       })}
-      {order.map((sq, at) => {
-        const piece = view.board[sq];
-        if (piece === '.') return null;
+      </View>
+      <Landing hand={hand} cell={cell} color={PlayColors.gold} />
+
+      {gone.map(({ key, piece, sq }) => (
+        // Each as it is jumped over.
+        <BoardPiece key={`${key}-${view.plies}`} id="" spot={spotOf(sq)} cell={cell} hand={hand} leaves={byHand ? 0 : 60 + Math.max(0, view.last_taken.indexOf(sq)) * HOP_MS}>
+          <Cap side={piece.toLowerCase() === 'w' ? 0 : 1} size={cell * 0.92} king={piece === piece.toUpperCase()} />
+        </BoardPiece>
+      ))}
+      {pieces.map(({ key, piece, sq }) => {
         const free = movable.has(sq) && !path.length;
-        // The piece that just moved slides in from where it came.
         const moved = view.last_path[view.last_path.length - 1] === sq;
         return (
-          <Animated.View
-            key={moved ? `moved-${view.plies}` : `sq${sq}`}
-            pointerEvents="none"
-            layout={LinearTransition.duration(180)}
-            entering={moved ? slideFrom(order, view.last_path, cell, at) : undefined}
-            style={[styles.piece, { left: (at % 8) * cell, top: Math.floor(at / 8) * cell, width: cell, height: cell }]}
+          <BoardPiece
+            key={key}
+            id={key}
+            spot={spotOf(sq)}
+            cell={cell}
+            hand={hand}
+            path={moved ? steps.slice(1) : undefined}
+            turn={dropped.key === key ? dropped.n : 0}
+            over={sq === path[0] || moved}
+            comes={begins ? 40 + (spotOf(sq) < 32 ? spotOf(sq) : 63 - spotOf(sq)) * 14 : undefined}
+            changed={piece}
           >
             <Cap side={piece.toLowerCase() === 'w' ? 0 : 1} size={cell * 0.92} king={piece === piece.toUpperCase()} />
             {free ? (
@@ -112,34 +162,18 @@ export function CheckersBoard({
                 </View>
               </View>
             ) : null}
-          </Animated.View>
+          </BoardPiece>
         );
       })}
     </View>
+    </GestureDetector>
   );
-}
-
-/** Enter from the square the move started on. */
-function slideFrom(order: number[], path: readonly number[], cell: number, at: number) {
-  const from = order.indexOf(path[0]);
-  const dx = ((from % 8) - (at % 8)) * cell;
-  const dy = (Math.floor(from / 8) - Math.floor(at / 8)) * cell;
-  return () => {
-    'worklet';
-    return {
-      initialValues: { transform: [{ translateX: dx }, { translateY: dy }] },
-      animations: {
-        transform: [{ translateX: withTiming(0, { duration: 220 }) }, { translateY: withTiming(0, { duration: 220 }) }],
-      },
-    };
-  };
 }
 
 const styles = StyleSheet.create({
   board: { borderRadius: Radii.sm, overflow: 'hidden' },
   // Placed, not wrapped: eight rounded widths can add up to more than the row.
   square: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  piece: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   free: { position: 'absolute', borderWidth: 1, borderColor: PlayColors.violetInk },
   mark: { flex: 1 },
   inside: { flex: 1, borderWidth: 1, borderColor: PlayColors.violetInk },

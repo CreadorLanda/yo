@@ -58,6 +58,18 @@ As ações da mensagem aparecem ao manter a mensagem pressionada. Deslizar a men
 📄 Documento  → Anexar arquivo
 ```
 
+### Onde abrem
+
+O "+" abre os anexos no lugar do teclado, com a mesma altura, por isso a conversa não salta. Por baixo fica a fila dos jogos, onde a conversa os pode ter. O mesmo botão devolve o teclado.
+
+A carinha no campo da mensagem abre emojis e figurinhas num só toque. Está sempre lá, também com texto escrito:
+
+- **Emojis**: primeiro os últimos usados, depois todos os grupos. Um toque escreve o emoji onde está o cursor, e manter o dedo numa mão ou numa pessoa mostra os tons de pele. A tecla de cima apaga um emoji inteiro, e continua a apagar enquanto se carrega.
+- **Figurinhas**: abre nas últimas usadas, ou no primeiro pacote que tenha alguma. O painel fica aberto depois de enviar uma.
+- O painel lembra-se de qual dos dois estava aberto. Puxado para cima, mostra mais; puxado para baixo, fecha-se.
+
+A app não mostra aqui as últimas fotos. Não pede acesso à galeria, e "Fotos e vídeos" abre o seletor do próprio telemóvel.
+
 ---
 
 ## 4. Suporte a Stickers

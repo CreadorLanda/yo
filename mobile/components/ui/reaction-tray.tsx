@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useMemo, useState } from 'react';
-import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -12,14 +12,14 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
+import { EmojiGrid } from '@/components/ui/emoji-grid';
+import { Modal } from '@/components/ui/keyboard-away';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { isLiquidLayout } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
-import { searchEmojiCatalogue } from '@/data/reactions';
 
 const DEFAULT_EMOJIS = ['❤️', '😂', '😮', '😢', '😡', '👍', '🔥', '👏'] as const;
 
@@ -56,7 +56,6 @@ export function ReactionTray({
   const { colors, layout } = useTheme();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const found = useMemo(() => searchEmojiCatalogue(query), [query]);
 
   // A tray opened again starts on the quick row, not on last time's search.
   useEffect(() => {
@@ -187,24 +186,13 @@ export function ReactionTray({
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
-                <FlatList
-                  keyboardDismissMode={DRAG_AWAY}
-                  data={found}
-                  keyExtractor={(item) => item.emoji}
-                  numColumns={7}
-                  initialNumToRender={56}
-                  maxToRenderPerBatch={56}
-                  windowSize={5}
-                  removeClippedSubviews
-                  keyboardShouldPersistTaps="handled"
-                  columnWrapperStyle={styles.pickerRow}
-                  contentContainerStyle={styles.pickerGrid}
-                  renderItem={({ item }) => (
-                    <Pressable onPress={() => pick(item.emoji)} style={styles.pickerCell}>
-                      <Text style={styles.pickerEmoji}>{item.emoji}</Text>
+                <EmojiGrid query={query}>
+                  {(emoji) => (
+                    <Pressable onPress={() => pick(emoji)} style={styles.pickerCell}>
+                      <Text style={styles.pickerEmoji}>{emoji}</Text>
                     </Pressable>
                   )}
-                />
+                </EmojiGrid>
               </View>
             </KeyboardAvoidingView>
           </Animated.View>
@@ -308,8 +296,6 @@ const styles = StyleSheet.create({
   picker: { height: '62%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
   pickerTitle: { ...Typography.h3, marginBottom: Spacing.sm },
   pickerSearch: { height: 42, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: Spacing.md, marginBottom: Spacing.md },
-  pickerGrid: { paddingBottom: Spacing.xl },
-  pickerRow: { justifyContent: 'space-between', marginBottom: Spacing.xs },
   pickerCell: { width: 44, height: 44, borderRadius: Radii.sm, alignItems: 'center', justifyContent: 'center' },
   pickerEmoji: { fontSize: 25 },
 });

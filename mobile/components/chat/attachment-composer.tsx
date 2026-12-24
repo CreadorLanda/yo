@@ -1,22 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Switch, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
 import { LocationMap } from '@/components/chat/location-map';
 import { EmptyState } from '@/components/ui/empty-state';
-import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
+import { ScrollView, SheetModal } from '@/components/ui/sheet';
+import { SheetEdge } from '@/components/ui/sheet-edge';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { searchUsers, type PublicUser } from '@/data/api/users';
@@ -83,7 +77,7 @@ export function AttachmentComposer({
   }, [kind]);
 
   return (
-    <Modal transparent animationType="slide" visible={kind !== null} onRequestClose={onClose}>
+    <SheetModal visible={kind !== null} grip={kind === 'location' ? 'top' : 'all'} onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView behavior="padding">
@@ -98,7 +92,7 @@ export function AttachmentComposer({
           ) : null}
         </KeyboardAvoidingView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -114,6 +108,7 @@ function SheetShell({
   const { colors } = useTheme();
   return (
     <View style={[styles.sheet, { backgroundColor: colors.surfaceElevated }]}>
+      <SheetEdge />
       <View style={styles.handle}>
         <View style={[styles.handleBar, { backgroundColor: colors.border }]} />
       </View>
@@ -703,7 +698,6 @@ const styles = StyleSheet.create({
   overlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   sheet: {
     borderTopLeftRadius: Radii.xl,

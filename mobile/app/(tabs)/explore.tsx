@@ -17,7 +17,6 @@ import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FollowButton, formatCount } from '@/components/ui/follow-button';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
-import { TabScene } from '@/components/ui/tab-scene';
 import { Text, TextInput } from '@/components/ui/text';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
@@ -83,7 +82,7 @@ export default function DiscoverScreen() {
   );
 
   return (
-    <TabScene>
+    <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
         <FlatList
           keyboardDismissMode={DRAG_AWAY}
@@ -252,7 +251,7 @@ export default function DiscoverScreen() {
           <Ionicons name="add" size={28} color={colors.onPrimary} />
         </Pressable>
       </View>
-    </TabScene>
+    </View>
   );
 }
 
@@ -411,6 +410,7 @@ function ChannelRow({ channel }: { channel: Channel }) {
 }
 
 const styles = StyleSheet.create({
+  scene: { flex: 1 },
   container: { flex: 1 },
   list: { paddingBottom: Spacing.xxxl, paddingHorizontal: Spacing.xl, gap: Spacing.md },
   // Only grows the list; the horizontal padding stays on `list` so an empty

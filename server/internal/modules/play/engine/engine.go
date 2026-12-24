@@ -161,6 +161,8 @@ func decode[T any](raw json.RawMessage) (T, error) {
 // moveKind is the part every move shares.
 type moveKind struct {
 	Type string `json:"type"`
+	// Ply is the turn the move was made for. Older apps do not say it.
+	Ply *int `json:"ply"`
 }
 
 func indexOf(list []string, v string) int {
@@ -189,6 +191,8 @@ type duel struct {
 	Winner int    `json:"winner"` // -1 on a draw
 	Reason string `json:"reason,omitempty"`
 	Plies  int    `json:"plies"`
+	// Done is the last move each side made.
+	Done [2]cardDone `json:"done"`
 }
 
 func newDuel(players []string, bank time.Duration, perTurn bool, now time.Time, rnd *rand.Rand) (duel, error) {
@@ -231,6 +235,16 @@ func (d *duel) spend(now time.Time) {
 	d.TurnStart = now
 	d.Plies++
 }
+
+// repeated reports whether this side made this very move for that turn. A move
+// that does not say its turn cannot be told from another.
+func (d *duel) repeated(player string, ply *int, what string) bool {
+	side := d.side(player)
+	return side >= 0 && ply != nil && d.Done[side] == cardDone{Ply: *ply, What: what}
+}
+
+// late reports whether a move was made for a turn that has gone by.
+func (d *duel) late(ply *int) bool { return ply != nil && *ply != d.Plies }
 
 // common handles the moves that are not about the board. done says the move
 // was one of them.

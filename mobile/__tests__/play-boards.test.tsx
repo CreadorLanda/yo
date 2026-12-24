@@ -12,9 +12,17 @@ mock.module('react-native', () => ({
   Platform: { OS: 'android', select: (o: Record<string, unknown>) => o.default },
   StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, absoluteFillObject: {} },
 }));
+mock.module('react-native-gesture-handler', () => {
+  const pan: unknown = new Proxy({}, { get: () => () => pan });
+  return { Gesture: { Pan: () => pan }, GestureDetector: ({ children }: { children: React.ReactNode }) => children };
+});
 mock.module('react-native-reanimated', () => ({
-  default: { View: 'Moving' }, withTiming: (v: unknown) => v, LinearTransition: { duration: () => undefined }, Easing: { in: () => undefined, quad: 0 },
+  default: { View: 'Moving' }, Easing: new Proxy({}, { get: () => () => 0 }),
+  useSharedValue: (v: unknown) => React.useRef({ value: v }).current, useAnimatedStyle: () => ({}),
+  runOnUI: (f: unknown) => f, runOnJS: (f: unknown) => f,
+  withTiming: (v: unknown) => v, withSpring: (v: unknown) => v, withDelay: (_: number, v: unknown) => v, withSequence: (...v: unknown[]) => v.at(-1), withRepeat: (v: unknown) => v,
 }));
+mock.module('expo-haptics', () => ({ selectionAsync: async () => {}, impactAsync: async () => {}, ImpactFeedbackStyle: {} }));
 mock.module('react-native-svg', () => ({ default: 'Svg', Circle: 'Circle', Defs: 'Defs', Mask: 'Mask', Rect: 'Rect' }));
 mock.module('../components/play/pieces', () => ({ Cap: 'Cap', SewnButton: 'SewnButton', ChessPiece: 'ChessPiece' }));
 mock.module('../components/play/table-theme', () => ({ useTable: () => ({}) }));
@@ -37,7 +45,8 @@ test('what must capture is marked over its cap, not under it', () => {
   board[62] = 'w';
   const view = { board: board.join(''), side: 0, plies: 4, last_path: [], legal: [{ path: [42, 24], taken: [33] }] } as unknown as CheckersView;
   const root = draw(<CheckersBoard view={view} size={320} onMove={() => {}} />);
-  const pieces = root.findAll((n) => (n.type as unknown) === 'Moving');
+  // The mark of where it would land is one more thing that moves.
+  const pieces = root.findAll((n) => (n.type as unknown) === 'Moving').filter((p) => p.children.length > 0);
   expect(pieces).toHaveLength(3);
   const marked = pieces.filter((p) => p.children.length > 1);
   expect(marked).toHaveLength(1);

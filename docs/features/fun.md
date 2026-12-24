@@ -25,7 +25,7 @@ it a joke between two people:
 In the thread a nudge is a centred line, not a bubble: "Ana nudged you!". When
 the app is closed it arrives as a notification saying the same.
 
-Sending: the sticker tray → the **winks** tab (sparkles, first on the left) → **Nudge**, beside the title. It is not offered where a nudge cannot go.
+Sending: the face in the message field → **Stickers** → the **winks** tab (sparkles, first on the left) → **Nudge**, beside the title. It is not offered where a nudge cannot go.
 
 ## Winks
 
@@ -47,7 +47,7 @@ then wait in the thread.
 In the thread a wink is a bubble with its tile and name and a **Play again**
 button. Under reduced motion it fades in and out with nothing flying.
 
-Sending: the sticker tray → the **winks** tab → tap one. It plays for the
+Sending: the face in the message field → **Stickers** → the **winks** tab → tap one. It plays for the
 sender too.
 
 ### Your own winks

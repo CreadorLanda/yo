@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PreviewLine } from '@/components/chat/preview-line';
+import { SheetModal } from '@/components/ui/sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -13,6 +14,7 @@ import { type PeekContent, peekContent, selectPeek } from '@/data/chat-peek';
 import { textOfBody } from '@/data/link-preview';
 import { decryptMessageContent } from '@/data/message-map';
 import { countParts, type PersonCounts } from '@/data/person-counts';
+import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -33,7 +35,7 @@ type Line = { id: number; mine: boolean; sender: string; at: string; content: Pe
  * list only offers it for a chat it would show, so a locked chat has none.
  */
 export function ChatPeekSheet({
-  target,
+  target: asked,
   onClose,
   onOpen,
 }: {
@@ -46,8 +48,9 @@ export function ChatPeekSheet({
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [lines, setLines] = useState<Line[]>([]);
 
-  const chatId = target?.id;
-  const peerUserId = target?.peerUserId;
+  const target = useLast(asked);
+  const chatId = asked?.id;
+  const peerUserId = asked?.peerUserId;
   useEffect(() => {
     if (!chatId) return;
     let cancelled = false;
@@ -91,7 +94,7 @@ export function ChatPeekSheet({
   const waiting = target.counts ? countParts(target.counts) : [];
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+    <SheetModal visible={asked != null} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable
           style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.md }]}
@@ -158,7 +161,7 @@ export function ChatPeekSheet({
           </Pressable>
         </Pressable>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -174,7 +177,7 @@ function lineText(c: PeekContent): string {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: Radii.xxl,
     borderTopRightRadius: Radii.xxl,

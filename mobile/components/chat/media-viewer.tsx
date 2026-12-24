@@ -28,15 +28,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
+import { useScreenKey } from '@/hooks/use-zoom-from';
 import { t } from '@/i18n';
 
+import { PhotoOut, usePhotoStage } from './photo-stage';
 import { SpeedControl, SPEEDS } from './speed-control';
 
 /**
  * Fullscreen gallery for the photos and videos in a thread.
  *
  * Opens on the tapped item and pages sideways through the rest, so the
- * whole conversation's media is reachable without going back each time.
+ * whole conversation's media is reachable without going back each time. It
+ * leaves its bubble and goes back into it, or is thrown away with the finger;
+ * whatever draws a photo says where it is with `useSpot(photoKey(id), …)`.
  * Video streams over byte ranges rather than downloading first.
  */
 
@@ -50,6 +54,9 @@ export type ViewerItem = {
   mediaKey?: { key: string; nonce: string } | null;
   mime?: string;
 };
+
+/** What a photo is called when it is looked for on its page. */
+export const photoKey = (id: string) => `photo:${id}`;
 
 export function MediaViewer({
   items,
@@ -75,6 +82,37 @@ export function MediaViewer({
 
   const open = items.length > 0;
   const current = items[index];
+  /** The photo is made larger, and the finger moves it about instead. */
+  const [zoomed, setZoomed] = useState(false);
+  const stage = usePhotoStage({
+    screen: useScreenKey(),
+    at: current ? photoKey(current.id) : '',
+    onClosed: onClose,
+  });
+  const { p, dy: thrown } = stage;
+  const around = useAnimatedStyle(() => ({
+    opacity: p.value * Math.max(0, 1 - Math.abs(thrown.value) / 80),
+  }));
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
+  const throwAway = Gesture.Pan()
+    .enabled(!zoomed)
+    .maxPointers(1)
+    .activeOffsetY([-14, 14])
+    // Sideways is for the next photo.
+    .failOffsetX([-14, 14])
+    .onStart((e) => {
+      startX.value = e.translationX;
+      startY.value = e.translationY;
+      runOnJS(stage.aim)();
+    })
+    .onUpdate((e) => {
+      stage.drag(e.translationX - startX.value, e.translationY - startY.value);
+    })
+    .onEnd((e, whole) => {
+      if (!whole) stage.drag(0, 0);
+      stage.release(e.velocityY);
+    });
 
   useEffect(() => {
     setIndex(startIndex);
@@ -83,43 +121,59 @@ export function MediaViewer({
   if (!open || !current) return null;
 
   return (
-    <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible
+      transparent
+      animationType="none"
+      onRequestClose={() => stage.close()}
+      statusBarTranslucent
+      navigationBarTranslucent
+    >
       {/* Gestures need their own root: a Modal renders outside the app's. */}
       <GestureHandlerRootView style={styles.root}>
         <StatusBar hidden={!chrome} />
 
-        <FlatList
-          ref={listRef}
-          data={items}
-          horizontal
-          pagingEnabled
-          initialScrollIndex={startIndex}
-          getItemLayout={(_d, i) => ({ length: screenW, offset: screenW * i, index: i })}
-          keyExtractor={(it) => it.id}
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={(e) => {
-            const next = Math.round(e.nativeEvent.contentOffset.x / screenW);
-            if (next !== index) setIndex(next);
-          }}
-          renderItem={({ item, index: i }) => (
-            <Page
-              item={item}
-              active={i === index}
-              width={screenW}
-              height={screenH}
-              speed={speed}
-              onToggleChrome={() => setChrome((c) => !c)}
-              chromeVisible={chrome}
-              controlsBottom={insets.bottom + 78}
-              onRateChange={setSpeed}
-            />
-          )}
-        />
+        <PhotoOut stage={stage}>
+          <GestureDetector gesture={throwAway}>
+            <View style={styles.pages}>
+              <FlatList
+                ref={listRef}
+                data={items}
+                horizontal
+                pagingEnabled
+                scrollEnabled={!zoomed}
+                initialScrollIndex={startIndex}
+                getItemLayout={(_d, i) => ({ length: screenW, offset: screenW * i, index: i })}
+                keyExtractor={(it) => it.id}
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={(e) => {
+                  const next = Math.round(e.nativeEvent.contentOffset.x / screenW);
+                  if (next !== index) setIndex(next);
+                }}
+                renderItem={({ item, index: i }) => (
+                  <Page
+                    item={item}
+                    active={i === index}
+                    width={screenW}
+                    height={screenH}
+                    speed={speed}
+                    onToggleChrome={() => setChrome((c) => !c)}
+                    chromeVisible={chrome}
+                    controlsBottom={insets.bottom + 78}
+                    onRateChange={setSpeed}
+                    onZoomed={setZoomed}
+                    onShown={(w, h) => stage.shown(photoKey(item.id), w, h)}
+                  />
+                )}
+              />
+            </View>
+          </GestureDetector>
+        </PhotoOut>
 
         {chrome ? (
-          <>
+          <Animated.View style={[StyleSheet.absoluteFill, around]} pointerEvents="box-none">
             <View style={[styles.header, { paddingTop: insets.top + Spacing.xs }]}>
-              <Pressable onPress={onClose} hitSlop={12} style={styles.iconBtn}>
+              <Pressable onPress={() => stage.close()} hitSlop={12} style={styles.iconBtn}>
                 <Ionicons name="arrow-back" size={26} color="#fff" />
               </Pressable>
               <View style={{ flex: 1 }}>
@@ -145,16 +199,16 @@ export function MediaViewer({
             </View>
 
             <View style={[styles.footer, { paddingBottom: insets.bottom + Spacing.md }]}>
-              <Pressable onPress={() => onReply(current.id)} style={styles.action}>
+              <Pressable onPress={() => stage.close(() => onReply(current.id))} style={styles.action}>
                 <Ionicons name="arrow-undo-outline" size={22} color="#fff" />
                 <Text style={styles.actionLabel}>{t('chat.reply')}</Text>
               </Pressable>
-              <Pressable onPress={() => onForward(current.id)} style={styles.action}>
+              <Pressable onPress={() => stage.close(() => onForward(current.id))} style={styles.action}>
                 <Ionicons name="arrow-redo-outline" size={22} color="#fff" />
                 <Text style={styles.actionLabel}>{t('chat.forward')}</Text>
               </Pressable>
             </View>
-          </>
+          </Animated.View>
         ) : null}
 
         {showSpeed && current.type === 'video' ? (
@@ -170,9 +224,12 @@ export function MediaViewer({
   );
 }
 
+/** How far a finger may stray and still be a tap. Further, it is moving the photo. */
+const TAP_REACH = 12;
+
 /**
- * One page. Images get pinch-zoom and swipe-down-to-close; video autoplays
- * when it becomes the active page and pauses when it leaves.
+ * One page. Images get pinch-zoom; video autoplays when it becomes the active
+ * page and pauses when it leaves. Throwing it away is up to the viewer.
  */
 function Page({
   item,
@@ -184,6 +241,8 @@ function Page({
   chromeVisible,
   controlsBottom,
   onRateChange,
+  onZoomed,
+  onShown,
 }: {
   item: ViewerItem;
   active: boolean;
@@ -194,6 +253,9 @@ function Page({
   chromeVisible: boolean;
   controlsBottom: number;
   onRateChange: (s: number) => void;
+  onZoomed: (zoomed: boolean) => void;
+  /** It is on the glass, at this size of its own. */
+  onShown: (w: number, h: number) => void;
 }) {
   const [loading, setLoading] = useState(true);
 
@@ -236,6 +298,19 @@ function Page({
     if (item.type === 'video') player.playbackRate = speed;
   }, [speed, item.type, player]);
 
+  // Off the screen it is back at its own size, for when it comes round again.
+  useEffect(() => {
+    if (active) return;
+    scale.value = 1;
+    tx.value = 0;
+    ty.value = 0;
+  }, [active, scale, tx, ty]);
+  const [larger, setLarger] = useState(false);
+  const enlarged = (now: boolean) => {
+    setLarger(now);
+    onZoomed(now);
+  };
+
   const pinch = Gesture.Pinch()
     .onStart(() => {
       saved.value = scale.value;
@@ -249,10 +324,12 @@ function Page({
         tx.value = withTiming(0);
         ty.value = withTiming(0);
       }
+      runOnJS(enlarged)(scale.value > 1.02);
     });
 
   // Only active while zoomed, so the horizontal pager keeps working at 1x.
   const pan = Gesture.Pan()
+    .enabled(larger)
     .onStart(() => {
       sx.value = tx.value;
       sy.value = ty.value;
@@ -266,13 +343,16 @@ function Page({
 
   const doubleTap = Gesture.Tap()
     .numberOfTaps(2)
+    .maxDistance(TAP_REACH)
     .onEnd(() => {
       if (scale.value > 1) {
         scale.value = withTiming(1);
         tx.value = withTiming(0);
         ty.value = withTiming(0);
+        runOnJS(enlarged)(false);
       } else {
         scale.value = withTiming(2.5);
+        runOnJS(enlarged)(true);
       }
     });
 
@@ -280,6 +360,7 @@ function Page({
   // uncaught error, which a release build turns into a crash on the first tap.
   const singleTap = Gesture.Tap()
     .numberOfTaps(1)
+    .maxDistance(TAP_REACH)
     .onEnd(() => runOnJS(onToggleChrome)());
 
   const gesture = Gesture.Exclusive(
@@ -300,6 +381,12 @@ function Page({
             player={player}
             style={{ width, height }}
             contentFit="contain"
+            // Part of the page, so that it moves, shrinks and is cut with it.
+            surfaceType="textureView"
+            onFirstFrameRender={() => {
+              const size = player.videoTrack?.size;
+              onShown(size?.width ?? 0, size?.height ?? 0);
+            }}
             // Own controls: the native overlay fought with the header and
             // the speed zones, leaving neither usable.
             nativeControls={false}
@@ -333,7 +420,8 @@ function Page({
                 source={{ uri: localUri }}
                 style={{ width, height }}
                 contentFit="contain"
-                transition={150}
+                transition={0}
+                onLoad={(e) => onShown(e.source.width, e.source.height)}
                 onLoadEnd={() => setLoading(false)}
               />
             ) : null}
@@ -505,7 +593,8 @@ function fmt(sec: number): string {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1 },
+  pages: { flex: 1 },
   header: {
     position: 'absolute',
     left: 0,

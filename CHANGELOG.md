@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Na conversa, o "+" e os emojis abrem no lugar do teclado, com a mesma altura: a conversa não salta, e o mesmo botão devolve o teclado. Emojis e figurinhas ficam a um toque, na carinha do campo, sempre à vista; dá para escrever vários emojis seguidos, com tons de pele e os últimos usados primeiro, e enviar várias figurinhas sem voltar a abrir. O painel puxa-se para cima para ver mais e para baixo para fechar
+- Todos os jogos se mexem com o dedo e sem esperar pela rede. No xadrez, nas damas e no 4 em linha arrasta-se a peça, e ela fica onde a pousas no mesmo instante; as dos outros deslizam de casa em casa, e as comidas desaparecem onde estavam. No Maka, no Burro e na Sueca a carta segue o dedo, atira-se para a mesa e voa sozinha até lá, e as dos outros saem da cara de quem as jogou. Tocar continua a servir. O Maka mostra o que cada carta faz a quem: o sentido que vira, as cartas que alguém leva, a vez que se perde. E quem ganha tem festa
+- O servidor decide uma jogada com três idas à base de dados em vez de dez a catorze, e reconhece a mesma jogada mandada duas vezes: se a rede falhar a meio, a app volta a mandá-la sem a jogar outra vez
+- A app inteira mexe-se com o dedo. Um estado sai do cartão onde tocaste e volta para ele, passa de pessoa para pessoa a rodar, e fecha-se a puxar para baixo; dentro do estado, o toque passa de um para o seguinte e deslizar passa à pessoa seguinte. Uma foto sai da sua bolha, atira-se para cima ou para baixo e volta à bolha da foto que está à vista. As folhas sobem com a página a escurecer atrás e puxam-se para fechar. Na conversa, o teclado leva as mensagens com ele, a mensagem que envias sobe da caixa de texto, e o menu de uma mensagem abre-se a partir dela
 - Partilhar um estado, uma publicação ou um live, a lista de amigos chegados, e as folhas de visualizações, respostas, comentários, reações, menções e mensagens anónimas seguem o teu tema, claro ou escuro, em vez de serem sempre pretas
 - Uma mesa aberta numa conversa é só dessa conversa: os amigos de quem a abriu deixam de a ver, de receber aviso e de se poder sentar, a não ser por convite ou se quem manda na mesa mudar o acesso. Pô-la no estado passa-a a aceitar pedidos, e só quem manda nela o pode fazer. E abrir uma mesa num grupo dá um só aviso, o da mensagem, que respeita quem silenciou o grupo
 - Os jogos têm desenho próprio: cada um é um pano com a sua cor, a sua barra de losangos e as suas peças, que se ajusta ao tema para se ler sempre. Mudam a lista, o cartão na conversa e nos estados, as mesas, a página Jogar e os botões; o dourado quer dizer que o jogo está à tua espera
@@ -82,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- No fim de uma partida de xadrez, de damas ou de 4 em linha, o tabuleiro encolhe com as peças em cima, sem parar o ecrã. Antes, a app ficava parada enquanto as desenhava noutro tamanho, e as peças apareciam fora das casas
+- No Android, a app fechava-se quando se saía da página Jogar, do ranking ou de um bot enquanto a página ainda entrava, com o botão de voltar ou com um toque num separador
+- «Mais reações» abre logo: a lista desenhava os milhares de emojis de uma vez e demorava segundos. Na conversa, a folha fica por cima do teclado enquanto procuras
+- Uma foto aumentada segue o dedo de imediato, em vez de esperar para ver se era um segundo toque
+- As horas e a bateria no topo do ecrã seguem o tema da app, e não o do telemóvel, onde ficavam escuras sobre fundo escuro
 - O «+» das reações de um estado abre a lista completa: fechava-se logo a seguir se ainda não tivesses escrito nada
 - A caixa de mensagens anónimas mostra as palavras do estado, ou a pergunta, em vez de código, quando ele tem autocolantes
 - Em telemóveis com barra de botões, a última linha de quem viu, das respostas e das mensagens anónimas já não fica por baixo dela

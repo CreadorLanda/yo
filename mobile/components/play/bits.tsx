@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTable } from '@/components/play/table-theme';
+import { ScrollView, SheetModal } from '@/components/ui/sheet';
+import { SheetEdge } from '@/components/ui/sheet-edge';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
-import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
 
 /** Hand the keyboard's or the screen reader's place over to something, without moving the page. */
@@ -102,10 +103,10 @@ export function PlaySheet({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <View style={styles.modal}>
         <Pressable
-          style={[StyleSheet.absoluteFill, styles.scrim]}
+          style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.close')}
@@ -114,7 +115,7 @@ export function PlaySheet({
           {children}
         </SheetBody>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -122,6 +123,7 @@ function SheetBody({ title, bottom, children }: { title?: string; bottom: number
   const c = useTable();
   return (
     <View style={[styles.sheet, { backgroundColor: c.sheet }]}>
+      <SheetEdge />
       <View style={[styles.grabber, { backgroundColor: c.line }]} />
       {title ? (
         <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">
@@ -154,7 +156,6 @@ const styles = StyleSheet.create({
   smallText: { ...Typography.label },
   pressed: { opacity: 0.82 },
   modal: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { backgroundColor: withAlpha(PlayColors.clothShade, 0.5) },
   sheet: {
     width: '100%',
     maxWidth: 560,

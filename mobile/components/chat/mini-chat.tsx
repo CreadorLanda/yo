@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,7 +15,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PreviewLine } from '@/components/chat/preview-line';
 import { Avatar } from '@/components/ui/avatar';
 import { CachedImage } from '@/components/ui/cached-image';
-import { DRAG_AWAY, KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY, KEEP_KEYBOARD } from '@/components/ui/keyboard-away';
+import { FlatList, SheetModal } from '@/components/ui/sheet';
+import { SheetEdge } from '@/components/ui/sheet-edge';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { listMessages, markRead, type MessageDTO } from '@/data/api/messages';
@@ -70,9 +71,12 @@ async function toLine(m: MessageDTO, me: string | null, peer: string | null): Pr
 
 /** Mounted once at the root, like the dialog host: opened from the banner. */
 export function MiniChatHost() {
-  const chat = useMiniChat();
+  const asked = useMiniChat();
+  // The one that is closing stays until it is off the screen.
+  const [chat, setChat] = useState(asked);
+  if (asked && asked !== chat) setChat(asked);
   if (!chat) return null;
-  return <MiniChatSheet key={chat.chatId} chat={chat} />;
+  return <MiniChatSheet key={chat.chatId} chat={chat} open={asked != null} onGone={() => setChat(null)} />;
 }
 
 /**
@@ -81,7 +85,7 @@ export function MiniChatHost() {
  * as if it were open; a reply goes through the same outbox and encryption as
  * the notification's quick reply.
  */
-function MiniChatSheet({ chat }: { chat: MiniChat }) {
+function MiniChatSheet({ chat, open, onGone }: { chat: MiniChat; open: boolean; onGone: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
@@ -99,10 +103,11 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
   // While it is open this conversation counts as on screen: no banner for
   // it, and whatever was on screen before gets its place back on close.
   useEffect(() => {
+    if (!open) return;
     const before = getOpenChat();
     setOpenChat(chat.chatId);
     return () => setOpenChat(before);
-  }, [chat.chatId]);
+  }, [chat.chatId, open]);
 
   const load = useCallback(async () => {
     try {
@@ -125,8 +130,8 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
 
   // On open, and again whenever a message for it arrives.
   useEffect(() => {
-    void load();
-  }, [load, tick]);
+    if (open) void load();
+  }, [load, tick, open]);
 
   const loadOlder = async () => {
     if (loadingOlder || noMore || lines.length === 0) return;
@@ -165,7 +170,7 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
   const data = [...lines].reverse();
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={closeMiniChat} statusBarTranslucent>
+    <SheetModal visible={open} onGone={onGone} onRequestClose={closeMiniChat} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={closeMiniChat} accessibilityLabel={t('mini_chat.close')} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.avoid} pointerEvents="box-none">
         <View
@@ -174,6 +179,7 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
             { backgroundColor: colors.background, borderColor: colors.border, height: Math.round(height * 0.66), paddingBottom: insets.bottom + Spacing.sm },
           ]}
         >
+          <SheetEdge />
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <Avatar uri={chat.avatarUri} id={chat.peerUserId ?? chat.chatId} username={chat.name} size={36} />
             <Pressable onPress={openFull} style={styles.headerText} accessibilityRole="button" accessibilityLabel={t('mini_chat.open')}>
@@ -253,7 +259,7 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
           </View>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -300,7 +306,7 @@ function Bubble({ line, isGroup }: { line: Line; isGroup: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.4)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, },
   avoid: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: Radii.xxl,

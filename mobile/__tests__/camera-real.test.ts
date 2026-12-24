@@ -75,8 +75,8 @@ test('nenhum plugin de camara fantasma na config', async () => {
  */
 test('so a media roda; o cromado fica quieto', async () => {
   const viewer = await Bun.file('app/story/[id].tsx').text();
-  const open = viewer.indexOf('<SlideSwap');
-  const close = viewer.indexOf('</SlideSwap>');
+  const open = viewer.indexOf('<StoryCube');
+  const close = viewer.indexOf('/>\n\n', open);
   expect(open).toBeGreaterThan(-1);
   const inside = viewer.slice(open, close);
   expect(inside).not.toContain('styles.progressRow');
@@ -89,7 +89,7 @@ test('da para passar de story com o dedo', async () => {
   // The hold-to-pause must survive: a swipe that ate it would cost a feature
   // to add one.
   expect(viewer).toContain('Gesture.LongPress()');
-  expect(viewer).toContain('Gesture.Race(');
+  expect(viewer).toContain('longPress.simultaneousWithExternalGesture(swipe)');
 });
 
 /**

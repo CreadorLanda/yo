@@ -1,0 +1,42 @@
+import type { Story } from '@/data/mock';
+
+type Told = Pick<Story, 'id' | 'authorId' | 'user' | 'isViewed'>;
+
+/** The stories of one person that come one after the other: one face of the cube. */
+export type StoryRun = { key: string; first: number; last: number };
+
+/** `alone` gives each story a face of its own, for the moments of one person. */
+export function runsOf(stories: readonly Told[], alone = false): StoryRun[] {
+  const runs: StoryRun[] = [];
+  const times = new Map<string, number>();
+  let who: string | null = null;
+  stories.forEach((story, i) => {
+    const author = alone ? story.id : (story.authorId ?? story.user);
+    if (author === who) {
+      runs[runs.length - 1].last = i;
+      return;
+    }
+    who = author;
+    const nth = times.get(author) ?? 0;
+    times.set(author, nth + 1);
+    runs.push({ key: nth ? `${author}#${nth}` : author, first: i, last: i });
+  });
+  return runs;
+}
+
+/** Which story to show on turning to a run: where it was left, else the first not seen. */
+export function landing(stories: readonly Told[], run: StoryRun, left: Record<string, string>): string {
+  const own = stories.slice(run.first, run.last + 1);
+  const was = own.find((s) => s.id === left[run.key]);
+  return (was ?? own.find((s) => !s.isViewed) ?? own[0]).id;
+}
+
+/**
+ * The place of every run on the cube, counted from the one on screen: the list
+ * can grow or shrink before it without anything on the glass moving. Null when
+ * that one is no longer in the list.
+ */
+export function placesFor(runs: readonly StoryRun[], at: { key: string; place: number }): number[] | null {
+  const here = runs.findIndex((r) => r.key === at.key);
+  return here < 0 ? null : runs.map((_, i) => at.place + i - here);
+}

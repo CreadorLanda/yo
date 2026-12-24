@@ -154,6 +154,9 @@ export function StoryVideo({
           player={player}
           style={StyleSheet.absoluteFill}
           contentFit="cover"
+          // It is drawn as part of the page. The other kind has a surface of its
+          // own, which does not fade, turn or round its corners with the rest.
+          surfaceType="textureView"
           nativeControls={false}
           allowsFullscreen={false}
           allowsPictureInPicture={false}

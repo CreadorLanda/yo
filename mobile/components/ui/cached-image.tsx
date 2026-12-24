@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image, type ImageContentFit, type ImageStyle } from 'expo-image';
-import { useEffect } from 'react';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Text } from '@/components/ui/text';
@@ -9,6 +9,10 @@ import type { MediaKey } from '@/data/crypto/media-crypto';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+
+/** Around images that nobody can see now: the animated ones stop until they are seen again. */
+const StillContext = createContext(false);
+export const Still = StillContext.Provider;
 
 /**
  * Image backed by the media cache.
@@ -68,6 +72,16 @@ export function CachedImage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [expired]);
 
+  const still = useContext(StillContext);
+  const image = useRef<Image>(null);
+  const was = useRef(still);
+  useEffect(() => {
+    if (was.current === still) return;
+    was.current = still;
+    // A page has no way to stop them.
+    (still ? image.current?.stopAnimating() : image.current?.startAnimating())?.catch(() => {});
+  }, [still]);
+
   useEffect(() => {
     if (!id || manual) return;
     void ensureLocal(id, { key: mediaKey, mime });
@@ -81,7 +95,7 @@ export function CachedImage({
 
   if (state.status === 'ready') {
     return (
-      <Image source={{ uri: state.uri }} style={style} contentFit={contentFit} transition={transition} />
+      <Image ref={image} autoplay={!still} source={{ uri: state.uri }} style={style} contentFit={contentFit} transition={transition} />
     );
   }
 

@@ -9,6 +9,7 @@ import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { Story } from '@/data/mock';
 import { momentReach, type MomentAudience } from '@/data/moment-audience';
 import { refreshMoments, useMoments } from '@/data/moment-store';
+import { useZoomFrom } from '@/hooks/use-zoom-from';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -118,10 +119,12 @@ function Tile({
   const { colors } = useTheme();
   const media = moment.coverUri && (moment.kind === 'image' || moment.kind === 'video' || moment.kind === 'text');
   const text = moment.composition?.displayCaption ?? moment.caption;
+  const { ref, open } = useZoomFrom(moment.id, 0);
 
   return (
     <Pressable
-      onPress={() => router.push(`/story/${moment.id}?moments=${encodeURIComponent(author)}`)}
+      ref={ref}
+      onPress={() => void open('/story/[id]', { id: moment.id, moments: author })}
       style={[styles.tile, { width: size, height: Math.round((size * 16) / 9), backgroundColor: moment.accent || colors.surfaceMuted }]}
       accessibilityRole="button"
       accessibilityLabel={t('moments.open')}

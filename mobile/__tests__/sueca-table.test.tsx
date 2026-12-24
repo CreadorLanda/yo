@@ -15,10 +15,15 @@ mock.module('react-native', () => ({
   AccessibilityInfo: { announceForAccessibility: () => {} },
   StyleSheet: { create: (s: unknown) => s, absoluteFill: {}, absoluteFillObject: {} },
 }));
+mock.module('expo-haptics', () => ({ selectionAsync: async () => {}, impactAsync: async () => {}, ImpactFeedbackStyle: {} }));
+mock.module('react-native-gesture-handler', () => {
+  const pan: unknown = new Proxy({}, { get: () => () => pan });
+  return { Gesture: { Pan: () => pan }, GestureDetector: ({ children }: { children: React.ReactNode }) => children };
+});
 mock.module('react-native-reanimated', () => ({
   default: { View: 'Moving' }, LinearTransition: plain, FadeIn: plain, FadeInDown: plain, FadeOut: plain,
   Easing: { out: () => 0, in: () => 0, inOut: () => 0, cubic: 0, quad: 0 },
-  useSharedValue: shared, useAnimatedStyle: () => ({}), withTiming: (v: unknown) => v, withDelay: (_: number, v: unknown) => v, withSpring: (v: unknown) => v,
+  useSharedValue: shared, useAnimatedStyle: (f: () => object) => f(), withTiming: (v: unknown) => v, withDelay: (_: number, v: unknown) => v, withSpring: (v: unknown) => v, runOnJS: (f: unknown) => f, runOnUI: (f: unknown) => f,
 }));
 mock.module('../components/play/french-card', () => ({ FrenchCardView: 'Card', CardBack: 'Back', SuitMark: 'Suit', Donkey: 'Donkey' }));
 mock.module('../components/play/bits', () => ({ TableButton: 'Button' }));
@@ -182,4 +187,21 @@ test('the hands of a match are told to whoever watched it by the names of the pa
   };
   expect(heard('me')).toEqual(['74, 46. play.hand_won', '30, 90. play.hand_lost', '60, 60. play.hand_tie']);
   expect(heard('z')).toEqual(['74, 46. play.match_won_by ME + C', '30, 90. play.match_won_by B + D', '60, 60. play.hand_tie']);
+});
+
+/** What moves a card of the trick inside its place there. */
+const inside = (root: ReactTestInstance, id: number) => {
+  const it = root.findAll((n) => n.props.testID === 'trick-card' && typeof n.type === 'string').find((n) => all(n, 'Card').some((c) => c.props.card.id === id))!;
+  return JSON.stringify(it.findAll((n) => (n.type as unknown) === 'Moving' && n !== it).map((n) => n.props.style));
+};
+test('the card I took a trick with stays where it lies when I lead the next at once', async () => {
+  const root = show(view({ playable: [H7.id], hand: [H7, S2] }));
+  await press(root, 'play.suit_h');
+  show(view({ trick: [{ by: 'me', card: H7 }], hand: [S2], ply: 31, event: { seq: 41, kind: 'play', by: 'me' } }), 'b');
+  const cards = [{ by: 'me', card: H7 }, { by: 'b', card: H4 }, { by: 'c', card: card('h', 3) }, { by: 'd', card: card('h', 2) }];
+  show(view({ hand: [S2], playable: [S2.id], ply: 34, last_trick: { cards, winner: 'me', seq: 44 }, event: { seq: 44, kind: 'play', by: 'd' } } as Partial<SuecaView>));
+  const lies = inside(root, H7.id);
+  expect(lies).not.toContain('translateY');
+  await press(root, 'play.suit_s');
+  expect(inside(root, H7.id)).toBe(lies);
 });

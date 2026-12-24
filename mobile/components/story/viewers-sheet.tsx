@@ -1,19 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Avatar } from '@/components/ui/avatar';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
 import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
+import { FlatList, ScrollView, SheetModal } from '@/components/ui/sheet';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { storyViewers, type StoryViewer } from '@/data/api/stories';
 import { emojisLeft, viewersToShow } from '@/data/story-viewers';
@@ -66,7 +59,7 @@ export function ViewersSheet({
   }, [visible, storyId]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
         <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.lg }]} onPress={() => {}}>
           <PanelGlass />
@@ -164,12 +157,12 @@ export function ViewersSheet({
           )}
         </Pressable>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
 const make = (c: PanelColors) => StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  scrim: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     overflow: 'hidden',
     borderTopLeftRadius: Radii.xl,

@@ -156,7 +156,8 @@ export function turnLeft(match: PlayMatch | undefined, now: number, skew: number
   if (!match || match.over || !match.turn_started_at || !match.turn_deadline) return null;
   const start = Date.parse(match.turn_started_at);
   const end = Date.parse(match.turn_deadline);
-  const ms = Math.max(0, end - (now + skew));
+  // The clock on screen ticks by itself: it can be a moment behind the turn.
+  const ms = Math.max(0, Math.min(end - (now + skew), Math.max(0, end - start)));
   return { ms, part: end > start ? Math.min(1, ms / (end - start)) : 0 };
 }
 
@@ -211,6 +212,18 @@ export function faceGrid(count: number, width: number, height: number, gap: numb
     if (area > best.area) best = { columns, w, h, area };
   }
   return { columns: best.columns, w: best.w, h: best.h };
+}
+
+/** Where each of `count` faces is, in the space they are laid out in: rows in the middle of it, the last one too. */
+export function tilesAt(count: number, { columns, w, h }: { columns: number; w: number; h: number }, space: { w: number; h: number }, gap: number): { x: number; y: number; w: number; h: number }[] {
+  const rows = Math.ceil(count / columns);
+  const top = (space.h - rows * h - (rows - 1) * gap) / 2;
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / columns);
+    const here = Math.min(columns, count - row * columns);
+    const left = (space.w - here * w - (here - 1) * gap) / 2;
+    return { x: left + (i % columns) * (w + gap), y: top + row * (h + gap), w, h };
+  });
 }
 
 /** Did this person win, lose, draw, or only watch. */
@@ -278,4 +291,10 @@ export function trackPieces(before: Placed[], board: string, last: readonly numb
       return { ...p, key };
     })
     .sort((a, b) => (a.key < b.key ? -1 : 1));
+}
+
+/** The pieces that left the board between two positions, where they were. */
+export function gonePieces(before: readonly Placed[], after: readonly Placed[]): Placed[] {
+  const here = new Set(after.map((p) => p.key));
+  return before.filter((p) => !here.has(p.key));
 }
