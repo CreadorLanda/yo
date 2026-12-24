@@ -143,7 +143,8 @@ export function BoardPiece({ id, spot, cell, hand, path, turn = 0, delay = 0, ov
   fallen?: boolean;
   children: ReactNode;
 }) {
-  const [toX, toY] = [(spot % 8) * cell, Math.floor(spot / 8) * cell];
+  // In squares and not in points: a board that changes size takes them with it.
+  const [toX, toY] = [spot % 8, Math.floor(spot / 8)];
   const x = useSharedValue(toX);
   const y = useSharedValue(toY);
   const seen = useSharedValue(comes === undefined ? 1 : 0);
@@ -151,25 +152,19 @@ export function BoardPiece({ id, spot, cell, hand, path, turn = 0, delay = 0, ov
   const tip = useSharedValue(0);
   const { key, dx, dy, up } = hand;
 
-  const was = useRef({ cell, toX, toY, turn });
+  const was = useRef({ toX, toY, turn });
   useEffect(() => {
     const before = was.current;
-    was.current = { cell, toX, toY, turn };
-    if (before.cell !== cell) {
-      // The board was resized and everything on it with it.
-      x.value = toX;
-      y.value = toY;
-      return;
-    }
+    was.current = { toX, toY, turn };
     if (before.toX === toX && before.toY === toY && before.turn === turn) return;
-    const through = (path ?? []).map((p) => [(p % 8) * cell, Math.floor(p / 8) * cell]);
+    const through = (path ?? []).map((p) => [p % 8, Math.floor(p / 8)]);
     runOnUI((gx: number, gy: number, xs: number[], ys: number[], wait: number) => {
       'worklet';
       const carried = key.value === id;
       if (carried) {
         // What the finger did is its own from here on.
-        x.value += dx.value;
-        y.value += dy.value;
+        x.value += dx.value / cell;
+        y.value += dy.value / cell;
         key.value = '';
         dx.value = 0;
         dy.value = 0;
@@ -208,9 +203,9 @@ export function BoardPiece({ id, spot, cell, hand, path, turn = 0, delay = 0, ov
     return {
       opacity: Math.min(1, seen.value) * (1 - 0.35 * tip.value),
       transform: [
-        { translateX: x.value + (held ? dx.value : 0) },
+        { translateX: x.value * cell + (held ? dx.value : 0) },
         // Over the finger, which would hide it.
-        { translateY: y.value + (held ? dy.value : 0) - lift * cell * 0.55 },
+        { translateY: y.value * cell + (held ? dy.value : 0) - lift * cell * 0.55 },
         { rotate: `${tip.value * 82}deg` },
         { scale: (0.6 + 0.4 * seen.value) * pop.value * (1 + 0.38 * lift) },
       ],

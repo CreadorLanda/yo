@@ -137,12 +137,19 @@ test('a tap picks up on the way down and puts back on a second one', () => {
   expect(moves).toEqual([{ type: 'move', from: sq('e2'), to: sq('e3') }]);
 });
 
+test('the board is made another size and what is on it is in its square in that same drawing', () => {
+  const view = chess({ e4: 'P', h1: 'R' }, {});
+  const at = (size: number) => placed(draw(<ChessBoard view={view} size={size} onMove={() => {}} />), 'ChessPiece').map((p) => [p.translateX, p.translateY]);
+  expect(at(80)).toEqual([[40, 40], [70, 70]]);
+  expect(at(40)).toEqual([[20, 20], [35, 35]]);
+});
+
 test('what moved goes from where it was, and what it took is seen to go', () => {
   const root = draw(board(chess({ e4: 'P', d5: 'p' }, {})));
   expect(placed(root, 'ChessPiece')).toHaveLength(2);
   ran.length = 0;
   draw(board(chess({ d5: 'P' }, {}, { last: [sq('e4'), sq('d5')], plies: 5 })));
-  expect(ran).toContain('spring:30'); // across, to the fourth file
+  expect(ran).toContain('spring:3'); // across, to the fourth file
   expect(root.findAll((n) => (n.type as unknown) === 'ChessPiece').map((n) => n.props.piece).sort()).toEqual(['P', 'p']);
   // and is gone with the next move
   draw(board(chess({ d6: 'P' }, {}, { last: [sq('d5'), sq('d6')], plies: 6 })));
@@ -164,7 +171,7 @@ test('one that is moved by the other goes over each it takes, square by square',
   ran.length = 0;
   draw(caps(damas({ g7: 'w' }, [], { last_path: ['c3', 'e5', 'g7'].map(sq), last_taken: ['d4', 'f6'].map(sq), plies: 5 })));
   // across: e, then g
-  expect(ran.filter((r) => r === 'time:40' || r === 'time:60')).toEqual(['time:40', 'time:60']);
+  expect(ran.filter((r) => r === 'time:4' || r === 'time:6')).toEqual(['time:4', 'time:6']);
 });
 
 const rack = (more: object = {}) => ({ board: '.'.repeat(42), side: 0, legal: [0, 1, 2, 4], last: -1, plies: 0, ...more }) as unknown as Connect4View;
