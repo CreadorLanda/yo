@@ -3,7 +3,7 @@ import { PixelRatio, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { LinearTransition, withTiming } from 'react-native-reanimated';
 
 import { isDark, squareName } from '@/components/play/chess-board';
-import { Disc } from '@/components/play/pieces';
+import { Cap } from '@/components/play/pieces';
 import { useTable } from '@/components/play/table-theme';
 import { PlayColors, Radii } from '@/constants/theme';
 import type { CheckersMove, CheckersView, PlayMove } from '@/data/api/play';
@@ -78,7 +78,7 @@ export function CheckersBoard({
             accessibilityLabel={`${squareName(sq)}, ${
               piece === '.'
                 ? t('play.square_empty')
-                : t(piece.toLowerCase() === 'w' ? 'play.piece_ivory' : 'play.piece_red')
+                : t(piece.toLowerCase() === 'w' ? 'play.piece_metal' : 'play.piece_cork')
             }`}
             aria-selected={path[0] === sq}
           >
@@ -103,15 +103,15 @@ export function CheckersBoard({
             entering={moved ? slideFrom(order, view.last_path, cell, at) : undefined}
             style={[styles.piece, { left: (at % 8) * cell, top: Math.floor(at / 8) * cell, width: cell, height: cell }]}
           >
+            <Cap side={piece.toLowerCase() === 'w' ? 0 : 1} size={cell * 0.92} king={piece === piece.toUpperCase()} />
             {free ? (
-              <View
-                style={[
-                  styles.free,
-                  { borderRadius: cell, width: cell * 0.98, height: cell * 0.98, borderColor: mustTake ? PlayColors.win : 'rgba(255,255,255,0.7)' },
-                ]}
-              />
+              // Over the teeth of the cap, which nearly fill the square, and dark on both sides: it is told on metal and on cork.
+              <View style={[styles.free, { borderRadius: cell, width: cell * 0.98, height: cell * 0.98 }]}>
+                <View style={[styles.mark, { borderRadius: cell, borderWidth: Math.max(2, cell * (mustTake ? 0.06 : 0.045)), borderColor: mustTake ? PlayColors.gold : PlayColors.paper }]}>
+                  <View style={[styles.inside, { borderRadius: cell }]} />
+                </View>
+              </View>
             ) : null}
-            <Disc tone={piece.toLowerCase() === 'w' ? 'ivory' : 'red'} size={cell * 0.88} king={piece === piece.toUpperCase()} />
           </Animated.View>
         );
       })}
@@ -140,5 +140,7 @@ const styles = StyleSheet.create({
   // Placed, not wrapped: eight rounded widths can add up to more than the row.
   square: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   piece: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
-  free: { position: 'absolute', borderWidth: 2.5 },
+  free: { position: 'absolute', borderWidth: 1, borderColor: PlayColors.violetInk },
+  mark: { flex: 1 },
+  inside: { flex: 1, borderWidth: 1, borderColor: PlayColors.violetInk },
 });

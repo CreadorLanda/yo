@@ -445,7 +445,7 @@ func New(cfg config.Config) (*Server, error) {
 	// A phone that dies in a room reports nothing; this takes it out.
 	roomSweeper := rooms.NewSweeper(roomsSvc, 15*time.Second, 45*time.Second, 12*time.Hour)
 
-	// Game tables (#260, #501): Maka, chess, draughts and connect four in a
+	// Game tables (#260, #501): cards, chess, draughts and connect four in a
 	// video room, with friends or with whoever else wants to play. The server
 	// holds the game and judges every move.
 	lkConfig := lkplatform.Config{
@@ -457,6 +457,9 @@ func New(cfg config.Config) (*Server, error) {
 		WithPush(notifSvc).WithActivity(activitySvc).
 		WithMedia(lkplatform.NewSigner(lkConfig), playSFU(lkplatform.NewRoom(lkConfig))).
 		WithPlaces(playPlaces{calls: callsHistory, lives: livesSvc})
+	if !cfg.PlayNewGames {
+		playSvc.WithoutNewGames()
+	}
 	play.Register(authed, play.NewController(playSvc))
 
 	return &Server{

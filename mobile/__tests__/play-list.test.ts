@@ -2,7 +2,7 @@ import { expect, mock, test } from 'bun:test';
 import { MAKA } from '../data/play-model';
 
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
-const { foldHeights, foldsFor, isTableGame, peopleIn, tableFor } = await import('../data/play-list');
+const { foldsFor, isTableGame, isTileOut, peopleIn, tableFor, tileLines, tilesFor } = await import('../data/play-list');
 type Fold = import('../data/play-list').Fold;
 type PlayCard = import('../data/api/play').PlayCard;
 
@@ -20,6 +20,7 @@ test('bowling comes after Maka, and only where a chat carries it', () => {
   expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true, bowling: true }))).toEqual([MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths']);
   // Over a call or a live nobody asks for it.
   expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true }))).not.toContain('bowling');
+  expect(isTableGame('burro')).toBe(true);
   expect(isTableGame('bowling')).toBe(false);
   expect(isTableGame('chess')).toBe(true);
 });
@@ -73,6 +74,12 @@ test('while nobody knows how many are in the group, no game says that people are
   expect(foldsFor({ people: undefined, tables: [], me: 'a', truths: true }).every((f) => f.lacks === 0)).toBe(true);
 });
 
+test('a game the server does not offer yet is not on the list', () => {
+  const at = (offered?: readonly string[]) => ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true, offered: offered as never }));
+  expect(at()).not.toContain('burro');
+  expect(at([MAKA, 'burro', 'chess'])).toEqual([MAKA, 'burro', 'chess', 'truths']);
+});
+
 test('who counts as people in a group: not its bots, and nothing until they have loaded', () => {
   expect(peopleIn(undefined)).toBeUndefined();
   expect(peopleIn([])).toBeUndefined();
@@ -85,50 +92,63 @@ test('the two games sent as messages are offered only to whoever may write', asy
 
 const all = [MAKA, 'chess', 'checkers', 'connect4', 'truths'] as const;
 const six = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
+/** The room under a chat's header and over the strip that closes the list. */
+const under = (tall: number) => tall - 80 - 44;
 
-test('at 640 tall it fits; with large type or a lower screen it scrolls', () => {
-  expect(foldHeights({ space: 640 - 80 - 44, ids: all, fontScale: 1 }).scrolls).toBe(false);
-  expect(foldHeights({ space: 640 - 80 - 44, ids: all, fontScale: 1.5 }).scrolls).toBe(true);
-  expect(foldHeights({ space: 480 - 80 - 44, ids: all, fontScale: 1 }).scrolls).toBe(true);
-});
-
-test('what fits fills the space, and what scrolls gives each game its least', () => {
-  for (const space of [516, 700, 1100]) {
-    for (const ids of [all, all.slice(0, 4)]) {
-      const { rows, scrolls } = foldHeights({ space, ids, fontScale: 1 });
-      expect(scrolls).toBe(false);
-      expect(rows.reduce((s, r) => s + r.h, 0)).toBeCloseTo(space, 5);
-      expect(rows.flatMap((r) => r.ids)).toEqual([...ids]);
-      expect(rows[2].ids).toEqual(['checkers', 'connect4']);
-    }
+test('the six games fit on a common phone and on a small one, two by two', () => {
+  for (const [w, h] of [[360, 640], [390, 844], [411, 914]]) {
+    const { rows, height, scrolls } = tilesFor({ width: w, space: under(h), ids: six, fontScale: 1 });
+    expect(scrolls, `${w} by ${h}`).toBe(false);
+    expect(rows).toEqual([[MAKA, 'bowling'], ['chess', 'checkers'], ['connect4', 'truths']]);
+    expect(height).toBeGreaterThanOrEqual(132);
   }
-  const { rows } = foldHeights({ space: 356, ids: all, fontScale: 1 });
-  expect(rows.map((r) => r.h)).toEqual([112, 112, 118, 84]);
 });
 
-test('with bowling it fits a common phone, and scrolls on a small one', () => {
-  // A phone 844 tall, under the header and over the strip that closes the list.
-  const { rows, scrolls } = foldHeights({ space: 650, ids: six, fontScale: 1 });
-  expect(scrolls).toBe(false);
-  expect(rows.map((r) => r.ids)).toEqual([[MAKA], ['bowling'], ['chess'], ['checkers', 'connect4'], ['truths']]);
-  expect(rows.reduce((s, r) => s + r.h, 0)).toBeCloseTo(650, 5);
-  expect(foldHeights({ space: 516, ids: six, fontScale: 1 }).scrolls).toBe(true);
+test('an odd game out is the first, across the whole width', () => {
+  expect(tilesFor({ width: 390, space: under(844), ids: all, fontScale: 1 }).rows).toEqual([[MAKA], ['chess', 'checkers'], ['connect4', 'truths']]);
+  expect(tilesFor({ width: 390, space: under(844), ids: all.slice(0, 4), fontScale: 1 }).rows).toEqual([[MAKA, 'chess'], ['checkers', 'connect4']]);
 });
 
-test('with very large type the two that share a row take one each', () => {
-  const { rows } = foldHeights({ space: 700, ids: all, fontScale: 1.6 });
-  expect(rows.map((r) => r.ids)).toEqual([[MAKA], ['chess'], ['checkers'], ['connect4'], ['truths']]);
+test('a tile never gets taller than it is worth, nor lower than its words', () => {
+  const tall = tilesFor({ width: 390, space: 2000, ids: six, fontScale: 1 });
+  expect(tall.scrolls).toBe(false);
+  expect(tall.height).toBeLessThan(240);
+  const low = tilesFor({ width: 700, space: 200, ids: six, fontScale: 1 });
+  expect(low.scrolls).toBe(true);
+  expect(low.height).toBe(132);
 });
 
-test('the lowest fold has room for its name and both its lines, in any room there is', () => {
-  // Its margin above, the name, and two lines of 20 with what parts them.
-  const least = (tight: boolean) => (tight ? 17 + 21 : 23 + 28) + 3 + 20 + 2 + 20;
-  for (const ids of [all, six]) {
-    for (let space = 400; space <= 1000; space += 5) {
-      const { rows, tight } = foldHeights({ space, ids, fontScale: 1 });
-      const last = rows.at(-1)!;
-      expect(last.ids).toEqual(['truths']);
-      expect(`${ids.length} ${space}: ${last.h >= least(tight)}`).toBe(`${ids.length} ${space}: true`);
-    }
-  }
+test('a wide screen puts three in a row, and very large type one', () => {
+  expect(tilesFor({ width: 640, space: 900, ids: six, fontScale: 1 }).rows.map((r) => r.length)).toEqual([3, 3]);
+  const large = tilesFor({ width: 390, space: under(844), ids: six, fontScale: 1.6 });
+  expect(large.rows).toHaveLength(6);
+  expect(large.scrolls).toBe(true);
+});
+
+test('every game is there once, in order, whatever the screen', () => {
+  for (const ids of [all, six, all.slice(0, 4)])
+    for (const width of [320, 390, 640])
+      for (const fontScale of [1, 1.3, 2]) expect(tilesFor({ width, space: 500, ids, fontScale }).rows.flat()).toEqual([...ids]);
+});
+
+test('the line under a name has two lines of room where one would cut it', () => {
+  const tile = (screen: number) => (screen - 12 * 2 - 12) / 2;
+  expect(tileLines(tile(390), 1)).toBe(1);
+  expect(tileLines(tile(360), 1)).toBe(1);
+  // "Needs one more person", the reason a game is off, was cut on these.
+  expect(tileLines(tile(360), 1.15)).toBe(2);
+  expect(tileLines(tile(390), 1.3)).toBe(2);
+  expect(tileLines(tile(320), 1)).toBe(2);
+});
+
+test('with the list open every game has its pieces, those further down too', () => {
+  const tile = { h: 160, tall: 700, up: true };
+  // Half of it has to be out while the cloth is on its way.
+  expect(isTileOut({ ...tile, ay: 100, top: 80 })).toBe(false);
+  expect(isTileOut({ ...tile, ay: 500, top: 80 })).toBe(true);
+  // The last one begins below the screen: whoever scrolls to it finds it whole.
+  expect(isTileOut({ ...tile, ay: 500, top: 860 })).toBe(false);
+  expect(isTileOut({ ...tile, ay: 700, top: 860 })).toBe(true);
+  expect(isTileOut({ ...tile, up: false, ay: 700, top: 860 })).toBe(true);
+  expect(isTileOut({ ...tile, up: false, ay: 90, top: 860 })).toBe(false);
 });

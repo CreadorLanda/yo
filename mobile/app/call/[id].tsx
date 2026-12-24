@@ -54,7 +54,7 @@ import { appAlert } from '@/data/dialog-store';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { startPlace, usePlace } from '@/data/play-place';
-import type { ClothId } from '@/data/play-theme';
+import type { GameKind } from '@/data/play-theme';
 import { useProfile } from '@/data/profile-store';
 import { showToast } from '@/data/toast-store';
 import { useGamesWish } from '@/hooks/use-games-wish';
@@ -224,7 +224,7 @@ function CallStage({
   const [picking, setPicking] = useState(false);
   const gamesButton = useRef<View>(null);
   const faces = useRoomFaces(room);
-  const pickGame = (game: ClothId) => {
+  const pickGame = (game: GameKind) => {
     if (!isTableGame(game)) return openTruths();
     setPicking(false);
     void startPlace('call', chatId, game).catch((e) => showToast(playError(e), 'error'));

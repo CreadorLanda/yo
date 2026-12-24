@@ -6,6 +6,13 @@ The drawing is approved: [the sheet](../../pt/superpowers/specs/2026-12-24-jogos
 
 Building the first delivery corrected four points of this document. They are in their places, marked "Corrected while building".
 
+**Changed after the first delivery, on 24 December 2026: clean, in the colours of the theme.** Seen in the app, a woven cloth and a colour for each game were too much at once. Where this document speaks of cloths with a ground, fringe and thread of their own, this holds instead:
+
+- The list is a plain page with a tile for each game: its pieces, its name, one line. A tile where somebody waits has an edge in the theme's colour.
+- The corner still hangs, is pulled and opens the list, in one plain colour, the theme's, finished by one thin line of stepped diamonds. That line is the only ornament.
+- What is African is in the pieces, and they are now on the tables too, not only in the list: the soba and the palanca in chess, bottle caps in Damas, shirt buttons in 4 in a row, and flower, sun, leaf and moon in Maka.
+- The board is printed in the theme's colour. The ring round whose turn it is takes that colour too. Gold is left for one shout: Maka!
+
 "In a few lines" and "What was decided here" are enough to approve it. The rest is for whoever builds it, who has [the prototype's code](../../pt/superpowers/specs/2026-12-24-jogos-na-app/codigo/) alongside: the rules with their tests (`regras/`), the colour sums, the drawings of the cards and the pieces, the gestures (`jogo/`). It is there to be read and ported, not copied into the app.
 
 ## In a few lines

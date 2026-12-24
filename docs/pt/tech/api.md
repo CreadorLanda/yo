@@ -293,17 +293,18 @@ Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As
 
 ## Mesas de jogo
 
-Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `burro` (2 a 6), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). [Como se joga cada um](../features/games.md). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
 
 | Método | Rota | O que faz |
 |---|---|---|
+| GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro` fica de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes dele não o sabem desenhar |
 | GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
 | PUT, DELETE | `/play/favorites/:game` | Ser avisado quando alguém quer este jogo |
 | POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
 | DELETE | `/play/match` | Parar de procurar |
 | POST | `/play/tables` `{game, access, chat_id?}` | Abrir uma mesa. A que se abre numa conversa é da conversa: ver abaixo |
-| GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game` ou `access` entre jogos |
+| GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game`, `access` ou `options` entre jogos. `options` é do jogo: `{"hand": 3 a 8}` no `burro`, as cartas dadas a cada um |
 | GET | `/play/tables/:id/card` | A mesa vista de fora (um estado, um link). `can` é `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` ou `closed` |
 | POST | `/play/tables/:id/join` | `{table}` quando se senta, `{requested: true}` quando o anfitrião tem de responder |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | A resposta do anfitrião |
@@ -328,11 +329,11 @@ Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membr
 
 **Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
 
-**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e 30 s no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. O Burro aceita `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` e `{"type": "give", "to": "left" ou "right", "ply"}`, em que `ply` é a vez a que a jogada diz respeito, como vem na vista: repetida, conta uma vez. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e no Burro (depois joga a carta mais baixa) e 30 s no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
 
 **Eventos.** `play.table {table}` depois de cada mudança (uma `version` mais baixa do que a do ecrã é antiga), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` e `play.wanted`. Os tipos de push são `play.invite`, `play.request`, `play.accepted`, `play.wanted` e `play.wanted_anyone`; o último nunca diz o nome do desconhecido. Os favoritos avisam cada pessoa no máximo uma vez por hora, e uma mesa avisa no máximo 30.
 
-Erros: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`; `422 illegal_move`; `503 media_disabled`.
+Erros: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`, `stale_move` (para uma vez que já passou); `422 illegal_move`; `503 media_disabled`.
 
 ## Entrega de push nos iPhones (#477, #478, #479)
 

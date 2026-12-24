@@ -1,5 +1,4 @@
 import { describe, expect, mock, test } from 'bun:test';
-import { MAKA } from '../data/play-model';
 
 import type { ThemeLayout, ThemeTokens } from '../data/theme-model';
 
@@ -12,7 +11,6 @@ const { packTokens, THEME_PACKS } = await import('../data/theme-packs');
 
 const LIQUID = { ...DEFAULT_LAYOUT, wallpaperAnimation: 'liquid' as const, glassChrome: true, glassIntensity: 70 };
 const FLAT = { ...DEFAULT_LAYOUT, wallpaperAnimation: 'none' as const, glassChrome: false };
-const CLOTHS = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 /**
  * A table under Liquid is glass over a moving ground, so nothing on it has one
@@ -38,8 +36,9 @@ const MIN = {
   text: 4.5, 'text on pane': 4.5, 'text on card': 4.5, 'text on sheet': 4.5,
   'text on quiet': 4.5,
   soft: 4.5, 'soft on pane': 4.5, 'soft on card': 4.5, 'soft on sheet': 4.5,
-  button: 4.5, focus: 3, fringe: 1.9, thread: 3.4, back: 3.2, error: 4.5, win: 4.5, clockLow: 4.5,
-  'cloth ink': 4.6, 'cloth soft': 4.6, stitch: 3, 'call ink': 4.5, call: 1.6, turnLow: 4.5,
+  // The list of the games: its page, and the tiles on it.
+  'text on page': 4.5, 'soft on page': 4.5, 'text on tile': 4.5, 'soft on tile': 4.5, tile: 1.05,
+  button: 4.5, focus: 3, band: 3, back: 3.2, error: 4.5, win: 4.5, clockLow: 4.5, turn: 3, turnLow: 3, hole: 3,
 };
 /** Rounding a flow's colour to whole steps moves a ratio by this much at most. */
 const SLACK = 0.03;
@@ -48,27 +47,19 @@ function check(name: string, colors: ThemeTokens, layout: ThemeLayout, dark: boo
   const c = tableColors(colors, layout, dark);
   const gs = grounds(colors, layout, dark, c.veil, c.ground);
   const on = (layer: string) => gs.map((g) => over(layer, g));
-  const cloths = CLOTHS.map((id) => c.cloth[id]);
-  const liquid = isLiquidLayout(layout);
-  // Thin cloth: a little of the flow comes through it.
-  const seen = (k: (typeof cloths)[number]) =>
-    liquid ? gs.map((g) => over(withAlpha(k.ground, k.ink === PlayColors.goldInk ? 0.95 : 0.86), g)) : [k.ground];
   const got: Record<keyof typeof MIN, number> = {
     text: worst(c.text, gs), 'text on pane': worst(c.text, on(c.pane)), 'text on card': worst(c.text, on(c.card)), 'text on sheet': worst(c.text, [c.sheet]),
     'text on quiet': worst(c.text, [...on(c.quiet), over(c.quiet, c.sheet)]),
     soft: worst(c.soft, gs), 'soft on pane': worst(c.soft, on(c.pane)), 'soft on card': worst(c.soft, on(c.card)), 'soft on sheet': worst(c.soft, [c.sheet]),
-    button: worst(c.mainInk, [c.main]), focus: worst(c.focus, gs), fringe: worst(c.fringe, gs), thread: worst(c.thread, [c.goldInk]),
+    'text on page': worst(c.text, [c.page]), 'soft on page': worst(c.soft, [c.page]), 'text on tile': worst(c.text, [c.tile]), 'soft on tile': worst(c.soft, [c.tile]), tile: worst(c.tile, [c.page]),
+    button: worst(c.mainInk, [c.main]), focus: worst(c.focus, gs), band: worst(c.band, [c.page, c.tile, c.sheet]),
     back: worst(c.backTo, [PlayColors.cardPaper]), error: worst(c.error, [c.sheet]), win: worst(c.win, gs), clockLow: worst(c.clockLow, [...gs, ...on(c.pane)]),
-    'cloth ink': Math.min(...cloths.map((k) => worst(k.ink, seen(k)))),
-    'cloth soft': Math.min(...cloths.map((k) => worst(k.soft, [k.ground]))),
-    stitch: Math.min(...cloths.map((k) => worst(k.stitch, [k.dark]))),
-    'call ink': Math.min(...cloths.map((k) => worst(k.callInk, [k.call]))),
-    call: Math.min(...cloths.map((k) => worst(k.call, seen(k)))),
-    turnLow: worst(c.turnLow, [c.goldInk]),
+    turn: worst(c.band, [c.page]), turnLow: worst(c.turnLow, [c.page]),
+    hole: worst(c.rackHole, [PlayColors.sewn.pearl.body, PlayColors.sewn.pink.body]),
   };
   const short = Object.entries(MIN).filter(([k, min]) => !(got[k as keyof typeof MIN] >= min - SLACK));
   expect(short.map(([k, min]) => `${name}: ${k} ${got[k as keyof typeof MIN].toFixed(2)} < ${min}`)).toEqual([]);
-  expect(toRgba(c.sheet)[3], `${name}: a sheet is opaque`).toBe(1);
+  for (const k of ['sheet', 'page', 'tile'] as const) expect(toRgba(c[k])[3], `${name}: ${k} is opaque`).toBe(1);
   return c;
 }
 
@@ -103,7 +94,7 @@ describe("the app's twenty themes, light, dark and true black", () => {
       expect(c.veil, name).toBe(SCREEN_VEIL);
       // The second line too, wherever it already read on all it lies on.
       const gs = grounds(colors, layout, dark, c.veil, c.ground);
-      const read = [...gs, ...gs.map((g) => over(c.pane, g)), ...gs.map((g) => over(c.card, g)), c.sheet];
+      const read = [...gs, ...gs.map((g) => over(c.pane, g)), ...gs.map((g) => over(c.card, g)), c.sheet, c.page, c.tile];
       const softRead = worst(was.soft, read) >= 4.5;
       if (!softRead) moved.push(name);
       for (const k of ['text', 'pane', 'card', 'sheet', ...(softRead ? (['soft'] as const) : [])] as const)
@@ -167,10 +158,11 @@ describe('the boards', () => {
         const [l, d] = [c.squareLight, c.squareDark].map((s) => over(s, over(c.boardBase, g)));
         expect(worst(l, [d])).toBeGreaterThan(1.6);
         // White is told by its dark edge, black by its body.
-        expect(worst(PlayColors.pieceLightEdge, [l])).toBeGreaterThan(4.5);
-        expect(worst(PlayColors.pieceLight, [d])).toBeGreaterThan(1.8);
-        expect(worst(PlayColors.pieceDark, [l])).toBeGreaterThan(4.5);
-        expect(worst(PlayColors.pieceDark, [d])).toBeGreaterThan(2.4);
+        const { white, black } = PlayColors.chessmen;
+        expect(worst(white.line, [l])).toBeGreaterThan(4.5);
+        expect(worst(white.body, [d])).toBeGreaterThan(1.7);
+        expect(worst(black.body, [l])).toBeGreaterThan(4.5);
+        expect(worst(black.body, [d])).toBeGreaterThan(2.4);
       }
     });
 

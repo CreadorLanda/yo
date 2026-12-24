@@ -7,20 +7,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { PlaySheet, plural } from '@/components/play/bits';
 import { playError, useStrangerRules } from '@/components/play/consent';
 import { GameMark } from '@/components/play/game-art';
-import { GamePatch } from '@/components/play/game-patch';
-import { GameGlass, useTable } from '@/components/play/table-theme';
+import { GameTile } from '@/components/play/game-tile';
+import { useTable } from '@/components/play/table-theme';
 import { NewTableSheet } from '@/components/play/new-table-sheet';
 import { Avatar } from '@/components/ui/avatar';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
-import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
 import type { GameId, PlayCard, PlayGame, PlaySettings } from '@/data/api/play';
-import { foldLineKey, SHARES_UNTIL } from '@/data/play-list';
-import { doorKey, GAME_IDS, gameNameKey, gameWord, MAKA } from '@/data/play-model';
+import { foldLineKey, SHARES_UNTIL, TILE_GAP } from '@/data/play-list';
+import { doorKey, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
+import { useOffered } from '@/data/play-offered';
 import { changePlaySettings, getPlay, refreshPlayHome, sitDown, toggleFavorite, usePlay } from '@/data/play-store';
-import { withAlpha } from '@/data/theme-model';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -47,10 +47,11 @@ export default function PlayHomeScreen() {
     }, []),
   );
 
+  const offered = useOffered();
   const games: Record<string, PlayGame> = Object.fromEntries(
-    GAME_IDS.map((id) => [
+    offered.map((id) => [
       id,
-      home?.games.find((g) => g.id === id) ?? { id, min_players: 2, max_players: 2, favorite: false, active: 0, waiting: 0 },
+      home?.games.find((g) => g.id === id) ?? { id, min_players: GAME_PLAYERS[id].min, max_players: GAME_PLAYERS[id].max, favorite: false, active: 0, waiting: 0 },
     ]),
   );
   const favorite = async (game: GameId) => {
@@ -68,18 +69,8 @@ export default function PlayHomeScreen() {
       if (!getPlay().home?.settings.strangers_ok) throw new ApiError(403, 'consent_required', '');
       router.push({ pathname: '/play/match', params: { game } });
     });
-  // Large type needs the whole width: the two that share a row take one each.
-  const pairs = fontScale <= SHARES_UNTIL;
-  const poster = (game: GameId, half = false) => (
-    <Poster
-      key={game}
-      game={games[game]}
-      half={half}
-      style={[styles.fold, half && styles.half, game !== MAKA && styles.lip]}
-      onPress={() => setPicked(game)}
-      onBell={() => void favorite(game)}
-    />
-  );
+  // Large type needs the whole width: two that share a row take one each.
+  const share = fontScale <= SHARES_UNTIL ? styles.half : styles.whole;
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]} edges={['top']}>
@@ -122,29 +113,26 @@ export default function PlayHomeScreen() {
         {home?.current ? (
           <Pressable
             onPress={() => router.push(`/play/${home.current!}`)}
-            style={({ pressed }) => [styles.resume, { backgroundColor: table.gold }, pressed && { opacity: 0.88 }]}
+            style={({ pressed }) => [styles.resume, { backgroundColor: table.main }, pressed && { opacity: 0.88 }]}
             accessibilityRole="button"
           >
-            <Ionicons name="enter-outline" size={22} color={table.goldInk} />
-            <Text style={[Typography.bodyStrong, { color: table.goldInk, flex: 1 }]}>{t('play.resume')}</Text>
-            <Ionicons name="chevron-forward" size={18} color={table.goldInk} />
+            <Ionicons name="enter-outline" size={22} color={table.mainInk} />
+            <Text style={[Typography.bodyStrong, { color: table.mainInk, flex: 1 }]}>{t('play.resume')}</Text>
+            <Ionicons name="chevron-forward" size={18} color={table.mainInk} />
           </Pressable>
         ) : null}
 
         <View style={styles.posters}>
-          {poster(MAKA)}
-          {poster('chess')}
-          <View style={pairs ? styles.pair : null}>
-            {poster('checkers', pairs)}
-            {poster('connect4', pairs)}
-          </View>
+          {offered.map((id) => (
+            <Poster key={id} game={games[id]} style={share} onPress={() => setPicked(id)} onBell={() => void favorite(id)} />
+          ))}
         </View>
 
         <View style={styles.section}>
           <Text style={[Typography.h3, { color: colors.text }]}>{t('play.quick')}</Text>
           <Text style={[Typography.callout, { color: colors.textSecondary }]}>{t('play.quick_hint')}</Text>
           <View style={styles.marks}>
-            {GAME_IDS.map((id) => (
+            {offered.map((id) => (
               <Pressable
                 key={id}
                 onPress={() => void match(id)}
@@ -152,10 +140,7 @@ export default function PlayHomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={`${t('play.quick')}: ${t(gameNameKey(id))}`}
               >
-                <View style={styles.markDisc}>
-                  <View style={styles.markGlass}>
-                    <GameGlass game={id} />
-                  </View>
+                <View style={[styles.markDisc, { backgroundColor: table.tile }]}>
                   <GameMark game={id} size={38} />
                   {games[id].waiting > 0 ? (
                     <View style={[styles.waiting, { backgroundColor: colors.success, borderColor: colors.background }]}>
@@ -203,9 +188,9 @@ export default function PlayHomeScreen() {
   );
 }
 
-/** A game as a fold of cloth: its name, what it is or who is playing it now, its pieces. */
-function Poster({ game, half, style, onPress, onBell }: { game: PlayGame; half?: boolean; style: StyleProp<ViewStyle>; onPress: () => void; onBell: () => void }) {
-  const { ink } = useTable().cloth[game.id];
+/** A game on its tile: its pieces, its name, and what it is or who is playing it now. */
+function Poster({ game, style, onPress, onBell }: { game: PlayGame; style: StyleProp<ViewStyle>; onPress: () => void; onBell: () => void }) {
+  const { soft, focus } = useTable();
   const name = t(gameNameKey(game.id));
   const line = game.active > 0 ? plural('play.active', game.active) : t(foldLineKey(game.id));
   // The bell sits beside the poster's button, not in it: a button inside a
@@ -214,11 +199,11 @@ function Poster({ game, half, style, onPress, onBell }: { game: PlayGame; half?:
     <View style={style}>
       <Pressable
         onPress={onPress}
-        style={({ pressed }) => [styles.poster, pressed && { opacity: 0.9 }]}
+        style={({ pressed }) => pressed && { opacity: 0.9 }}
         accessibilityRole="button"
         accessibilityLabel={`${name}. ${line}. ${t(`play.about_${gameWord(game.id)}`)}`}
       >
-        <GamePatch game={game.id} half={half} size={half ? 32 : 44} line={line} style={styles.poster} />
+        <GameTile game={game.id} height={172} line={line} />
       </Pressable>
       <Pressable
         onPress={onBell}
@@ -227,7 +212,7 @@ function Poster({ game, half, style, onPress, onBell }: { game: PlayGame; half?:
         aria-checked={game.favorite}
         accessibilityLabel={t('play.favorite_add', { game: name })}
       >
-        <Ionicons name={game.favorite ? 'notifications' : 'notifications-outline'} size={20} color={ink} />
+        <Ionicons name={game.favorite ? 'notifications' : 'notifications-outline'} size={20} color={game.favorite ? focus : soft} />
       </Pressable>
     </View>
   );
@@ -323,20 +308,15 @@ const styles = StyleSheet.create({
   title: { flex: 1 },
   body: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xxxl },
   resume: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radii.lg, paddingHorizontal: Spacing.lg, minHeight: Sizes.control, marginBottom: Spacing.md },
-  // One cloth in folds, as in the list a chat opens.
-  posters: { borderRadius: Radii.xl, overflow: 'hidden' },
-  pair: { flexDirection: 'row' },
-  fold: { minHeight: 152 },
-  half: { flex: 1 },
-  lip: { boxShadow: `0 -3px 12px ${withAlpha(PlayColors.clothShade, 0.22)}` },
-  poster: { flex: 1 },
-  bell: { position: 'absolute', top: Spacing.md, right: Spacing.xs, width: Sizes.hitTarget, height: Sizes.hitTarget, alignItems: 'center', justifyContent: 'center' },
+  // The same tiles as in the list a chat opens.
+  posters: { flexDirection: 'row', flexWrap: 'wrap', gap: TILE_GAP },
+  half: { flexBasis: '45%', flexGrow: 1 },
+  whole: { flexBasis: '100%' },
+  bell: { position: 'absolute', top: 0, right: 0, width: Sizes.hitTarget, height: Sizes.hitTarget, alignItems: 'center', justifyContent: 'center' },
   section: { marginTop: Spacing.xl, gap: Spacing.xs },
-  marks: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.md },
-  mark: { alignItems: 'center', gap: 6, width: '24%' },
+  marks: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Spacing.lg, marginTop: Spacing.md },
+  mark: { alignItems: 'center', gap: 6, width: '25%' },
   markDisc: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
-  // Clipped by itself: the count hangs over the edge.
-  markGlass: { ...StyleSheet.absoluteFillObject, borderRadius: 34, overflow: 'hidden' },
   waiting: { position: 'absolute', top: -2, right: -2, minWidth: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 68 },
   faces: { height: 44 },

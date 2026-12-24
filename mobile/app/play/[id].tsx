@@ -8,11 +8,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TableButton, plural } from '@/components/play/bits';
 import { playError, useStrangerRules } from '@/components/play/consent';
-import { GameName } from '@/components/play/game-name';
-import { GamePatch } from '@/components/play/game-patch';
+import { GameTile } from '@/components/play/game-tile';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
-import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
-import { handHeight } from '@/components/play/maka-table';
+import { GameOptions } from '@/components/play/table-options';
+import { GameRow, handRoom, isRound, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { Avatar } from '@/components/ui/avatar';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -34,7 +33,7 @@ import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
-import { accessKey, doorKey, firstName, gameNameKey, MAKA, playersOf, readGameId } from '@/data/play-model';
+import { accessKey, doorKey, firstName, gameNameKey, LATE_MOVES, stillPlaying, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -182,11 +181,10 @@ function Outside({
           <ActivityIndicator color={c.text} />
         ) : live && card ? (
           <Animated.View entering={FadeIn.duration(180)} style={styles.doorIn}>
-            <GamePatch
+            <GameTile
+              bare
               game={card.game}
-              size={44}
-              long
-              tall={176}
+              height={176}
               line={`${t('play.at_table', { count: card.people.length, max: card.max_people })}, ${t(card.status === 'playing' ? 'play.playing_now' : 'play.waiting_now')}`}
               style={styles.doorArt}
             />
@@ -270,7 +268,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
     };
   }, [id]);
 
-  const running = table.status === 'playing' && playersOf(table).includes(me);
+  const running = stillPlaying(table, me);
   const leave = useCallback(() => {
     if (!running) return leaveScreen();
     appAlert(t('play.leave_title'), t('play.leave_body'), [
@@ -362,15 +360,17 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
     } catch (e) {
       // Often a move that crossed with the clock: show how things stand.
       void refreshTable(id);
-      if (!(e instanceof ApiError && e.code === 'game_over')) fail(e);
+      if (!(e instanceof ApiError && LATE_MOVES.includes(e.code))) fail(e);
       return false;
     }
   };
 
   // Alone, the empty seat is what the room is about. After that the dock has it.
   const canInvite = !matched && !inGame && table.people.length < 2;
-  const seats = inGame ? playersOf(table) : [];
   const missing = table.min_players - table.people.length;
+  // Round a table people keep their places at the end, with what the result leaves.
+  const [foot, setFoot] = useState(0);
+  const space = height - insets.top - insets.bottom - BARS - (over && isRound(table.game) ? foot : 0);
 
   return (
     <View style={[styles.stage, { paddingTop: insets.top }]}>
@@ -378,7 +378,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
       <ScreenBackdrop veil={c.veil} />
       <View style={styles.bar}>
         <View style={styles.barTitle} accessible accessibilityRole="header">
-          <GameName id={table.game} size={22} color={c.text} />
+          <Text style={[Typography.h2, { color: c.text }]}>{t(gameNameKey(table.game))}</Text>
           {matched ? null : <Text style={styles.barSoft} numberOfLines={1}>{t(accessKey(table))}</Text>}
         </View>
         <Pressable onPress={() => setPeople(true)} hitSlop={8} style={styles.count} accessibilityRole="button" accessibilityLabel={t('play.people')}>
@@ -395,7 +395,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         skew={skew}
         reactions={reactions}
         width={width}
-        space={height - insets.top - insets.bottom - BARS}
+        space={space}
         wide={wide}
         noteOf={(p) => (!matched && p.user_id === table.host_id ? t('play.host') : undefined)}
         onFace={(p) => (p.user_id === me ? toggle('cam') : setPeople(true))}
@@ -403,7 +403,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         onMove={move}
       />
 
-      <View style={styles.foot}>
+      <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
         {over ? (
           <ResultCard table={table} me={me}>
             {matched && other && !other.friend ? (
@@ -435,6 +435,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
               {host ? (
                 <GameRow value={table.game} onChange={(g) => void patchTable(id, { game: g }).catch(fail)} />
               ) : null}
+              <GameOptions table={table} host={host} onFail={fail} />
               {host ? (
                 <TableButton
                   tone="main"
@@ -476,7 +477,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         pointerEvents="box-none"
         style={[
           styles.floating,
-          { bottom: insets.bottom + 76 + (inGame && !over && table.game === MAKA && seats.includes(me) ? handHeight(Math.min(wide ? width * 0.66 : width, 640)) : 0) },
+          { bottom: insets.bottom + 76 + handRoom(table, me, { width, space, wide }) },
         ]}
       >
         {table.requests.length && !people ? <Request loose table={table} asker={table.requests[0]} /> : null}

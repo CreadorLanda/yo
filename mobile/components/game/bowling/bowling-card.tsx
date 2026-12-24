@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useWindowDimensions } from 'react-native';
 
 import { CARD_MOST } from '@/components/play/chat-game-card';
-import { ClothCard } from '@/components/play/cloth-card';
+import { GameCard } from '@/components/play/game-card';
 import { useCurrentUser } from '@/data/auth-store';
 import { MIN_PLAYERS, replayMatch } from '@/data/bowling/match';
 import { useGameBridge } from '@/data/game-bridge';
@@ -47,7 +47,7 @@ export function BowlingCard({ chatId, gameId, onPress, onLongPress }: {
         ? t(mine ? 'bowling.resume' : 'bowling.watch')
         : t('play.play_now');
   return (
-    <ClothCard
+    <GameCard
       game="bowling"
       people={people}
       seats={now ? Math.max(now.seats, people.length) : MIN_PLAYERS}

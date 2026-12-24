@@ -58,12 +58,12 @@ func apart(a, b string) string {
 		  AND cd.until > NOW()))`
 }
 
-const tableColumns = `t.id, t.host_id, t.game, t.access, t.origin, t.chat_id, t.place_id, t.status, t.state,
+const tableColumns = `t.id, t.host_id, t.game, t.access, t.origin, t.chat_id, t.place_id, t.status, t.state, t.options,
 	t.version, t.deadline, t.created_at, t.closed_at`
 
 func scanTable(row pgx.Row) (Table, error) {
 	var t Table
-	err := row.Scan(&t.ID, &t.HostID, &t.Game, &t.Access, &t.Origin, &t.ChatID, &t.PlaceID, &t.Status, &t.State,
+	err := row.Scan(&t.ID, &t.HostID, &t.Game, &t.Access, &t.Origin, &t.ChatID, &t.PlaceID, &t.Status, &t.State, &t.Options,
 		&t.Version, &t.Deadline, &t.CreatedAt, &t.ClosedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Table{}, ErrNoTable
@@ -189,10 +189,10 @@ func (tt *TableTx) save(ctx context.Context) error {
 	tt.T.Version++
 	if _, err := tt.tx.Exec(ctx, `
 		UPDATE play_tables SET host_id = $2, game = $3, access = $4, status = $5, state = $6::jsonb,
-		       version = $7, deadline = $8, closed_at = $9
+		       version = $7, deadline = $8, closed_at = $9, options = $10::jsonb
 		WHERE id = $1`,
 		tt.T.ID, tt.T.HostID, tt.T.Game, tt.T.Access, tt.T.Status, jsonOrNil(tt.T.State),
-		tt.T.Version, tt.T.Deadline, tt.T.ClosedAt); err != nil {
+		tt.T.Version, tt.T.Deadline, tt.T.ClosedAt, jsonOrNil(tt.T.Options)); err != nil {
 		return fmt.Errorf("save table: %w", err)
 	}
 	for _, p := range tt.People {

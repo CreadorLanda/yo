@@ -120,7 +120,7 @@ import { clearGameBridge, setGameBridge } from '@/data/game-bridge';
 import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { BubbleColors, Fonts, PlayColors, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { BubbleColors, Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { applyPresence, getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
@@ -287,12 +287,12 @@ import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { gamesDoor, roomAbove, sendsCard } from '@/data/games-door';
 import { peopleIn } from '@/data/play-list';
-import { GAME_IDS, gameNameKey, gameWord, readGameId } from '@/data/play-model';
+import { gameNameKey, gameWord, readGameId } from '@/data/play-model';
+import { useOffered } from '@/data/play-offered';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
 import { GameMark } from '@/components/play/game-art';
 import { RECEDES } from '@/components/play/games-corner';
-import { GameGlass } from '@/components/play/table-theme';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
 import { ChatGames, useThreadWatch, type ChatGamesHandle } from '@/components/chat/chat-games';
 import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
@@ -3495,7 +3495,7 @@ useEffect(() => {
       match,
       name: t('bowling.row'),
       tagline: t('bowling.invite'),
-      color: PlayColors.cloth.bowling.ground,
+      color: GAME_FLAT.bowling,
       icon: 'bowling-ball',
     });
   });
@@ -5260,6 +5260,7 @@ function AttachSheet({
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const offered = useOffered();
   return (
     <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
       <View style={styles.attachOverlay}>
@@ -5296,7 +5297,7 @@ function AttachSheet({
             <View style={[styles.attachGames, { borderTopColor: colors.divider }]}>
               <Text style={[styles.attachGamesTitle, { color: colors.textSecondary }]}>{t('play.in_chat')}</Text>
               <View style={styles.attachGrid}>
-                {GAME_IDS.map((game) => (
+                {offered.map((game) => (
                   <Pressable
                     key={game}
                     onPress={() => onGame(game)}
@@ -5304,8 +5305,7 @@ function AttachSheet({
                     accessibilityRole="button"
                     accessibilityLabel={`${t('play.in_chat')}: ${t(gameNameKey(game))}`}
                   >
-                    <View style={styles.attachGameDisc}>
-                      <GameGlass game={game} over="sheet" />
+                    <View style={[styles.attachGameDisc, { backgroundColor: colors.surfaceMuted }]}>
                       <GameMark game={game} size={32} />
                     </View>
                     <Text style={[styles.attachLabel, { color: colors.textSecondary }]} numberOfLines={1}>

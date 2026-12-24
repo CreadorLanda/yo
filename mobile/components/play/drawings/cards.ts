@@ -1,12 +1,12 @@
 import { PlayColors } from '@/constants/theme';
 import type { MakaColor } from '@/data/api/play';
+import { CARD_TALL } from '@/data/play-cards';
 import { GAME_FONT } from '@/data/play-font-name';
-import type { TableColors } from '@/data/play-theme';
 
 /**
  * The cards, drawn: SVG as text, 240 by 364, sharp at any size. They are the
- * game's own and look the same in every theme; only the back takes the
- * theme's colour.
+ * game's own and look the same in every theme. The back, which takes the
+ * theme's colour, is in components/play/maka-card.tsx.
  *
  * `id` makes the ids inside a drawing its own. In a browser they are shared by
  * the whole page, and two cards with one id cut each other's corners.
@@ -15,7 +15,7 @@ import type { TableColors } from '@/data/play-theme';
 export const CARD_W = 240;
 export const CARD_H = 364;
 /** How tall a card is, to one of width. */
-export const CARD_RATIO = CARD_H / CARD_W;
+export const CARD_RATIO = CARD_TALL;
 
 export type Force = MakaColor;
 export const FORCES: readonly Force[] = ['r', 'y', 'g', 'b'];
@@ -121,38 +121,16 @@ export function makaCard(force: Force | null, value: string, id: string): string
   );
 }
 
-/** The back of every card: Zwo's own cloth, in the theme's colour. */
-export function cardBack(c: Pick<TableColors, 'backFrom' | 'backTo' | 'backInk'>, id: string): string {
-  const [T, half] = [40, 20];
-  const around = [0, 9, 15.5];
-  const diamonds = around.map(() => '');
-  let corners = '';
-  // One path to a colour, not a repeated tile: Android draws a tile once, small, and stretches it.
-  for (let y = 0; y < CARD_H; y += T) {
-    for (let x = 0; x < CARD_W; x += T) {
-      around.forEach((q, i) => {
-        diamonds[i] += `M${x + half} ${y + q}L${x + T - q} ${y + half}L${x + half} ${y + T - q}L${x + q} ${y + half}Z`;
-      });
-      corners += `M${x} ${y}h10l-10 10ZM${x + T} ${y}h-10l10 10ZM${x} ${y + T}h10l-10 -10ZM${x + T} ${y + T}h-10l10 -10Z`;
-    }
-  }
-  const weave =
-    sheet(c.backFrom) +
-    `<path d="${diamonds[0]}" fill="${c.backTo}"/><path d="${diamonds[1]}" fill="${c.backFrom}"/><path d="${diamonds[2]}${corners}" fill="${c.backInk}"/>`;
-  return card(
-    rounded(`${id}r`, 0, 22) + rounded(`${id}i`, 13, 12),
-    `<g clip-path="url(#${id}r)">${sheet(PAPER)}<g clip-path="url(#${id}i)">${weave}</g>` +
-      `<path d="M120 98 L176 182 L120 266 L64 182 Z" fill="${PAPER}"/><path d="M120 116 L164 182 L120 248 L76 182 Z" fill="${INK}"/>` +
-      `<path d="M102 162 H138 L102 202 H138" stroke="${PAPER}" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`,
-  );
-}
+/** A force by itself, 100 by 100: the one in play, and the choice of one. */
+export const forceMark = (force: Force): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">${forceShape(force, 50, 50, 94, PlayColors.force[force].face)}</svg>`;
 
 /** The face's V reads as a U, so where a V matters it is drawn: 60 by 60, as tall as a capital. */
 export const LETTER_V = 'M0 0 H23 L30.5 33 L38 0 H60 L42 60 H18 Z';
 
 /** A slip of paper, 60 by 78, with the first letter of what it says is so, or is not. */
 export function slip(letter: string, truth: boolean): string {
-  const [ground, ink] = truth ? [PAPER, PlayColors.cloth.truths.ground] : [PlayColors.force.r.face, PAPER];
+  const [ground, ink] = truth ? [PAPER, PlayColors.flat.truths] : [PlayColors.force.r.face, PAPER];
   const mark =
     letter === 'V'
       ? `<path d="${LETTER_V}" transform="translate(12 21) scale(0.6)" fill="${ink}"/>`

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { ClothCard } from '@/components/play/cloth-card';
+import { GameCard } from '@/components/play/game-card';
 import { DarkTable, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -59,7 +59,7 @@ function Card({ tableId, game, onOpen }: Props) {
   const label = closed ? t('play.closed') : t(card ? doorKey(card) : 'play.join');
   const usable = !!card && !closed && ['in', 'join', 'ask', 'pending'].includes(card.can);
   return (
-    <ClothCard
+    <GameCard
       large
       game={now}
       people={people}
