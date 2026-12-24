@@ -3,6 +3,8 @@ package stories
 import (
 	"encoding/json"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 // MaxStickers bounds the stickers on one story. More than this would cover
@@ -18,6 +20,9 @@ const (
 	// author on a story of their own: the question and the answer, without
 	// who wrote it.
 	StickerAnswer = "answer"
+	// StickerPlay is a game table (#260): whoever sees the story can sit
+	// down, or ask to. The table's own rules decide which.
+	StickerPlay = "play"
 )
 
 // Sticker is one interactive element placed on a story. The stickers live in
@@ -29,6 +34,8 @@ type Sticker struct {
 	Options  []string `json:"options,omitempty"`
 	Username string   `json:"username,omitempty"`
 	Answer   string   `json:"answer,omitempty"`
+	TableID  string   `json:"table_id,omitempty"`
+	Game     string   `json:"game,omitempty"`
 }
 
 // composedCaption is the caption of a story with a list of stickers
@@ -93,6 +100,9 @@ func validSticker(st Sticker) bool {
 	case StickerAnswer:
 		return strings.TrimSpace(st.Question) != "" && strings.TrimSpace(st.Answer) != "" &&
 			len([]rune(st.Answer)) <= MaxAnswerLen
+	case StickerPlay:
+		_, err := uuid.Parse(st.TableID)
+		return err == nil && st.Game != "" && len(st.Game) <= 20
 	}
 	return false
 }

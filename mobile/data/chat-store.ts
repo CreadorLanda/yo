@@ -18,6 +18,7 @@ import {
 } from './db/chats';
 import { clearCachedChat } from './db/messages';
 import { getCurrentUser } from './auth-store';
+import { keepCallKeys } from './crypto/call-key';
 import { ackDelivered } from './delivery-ack';
 import { forgetThread } from './thread-cache';
 
@@ -124,6 +125,7 @@ export async function refreshChats(opts: { archived?: boolean } = {}): Promise<v
       loaded = true;
       persist(list, false);
       emit();
+      void keepCallKeys(list);
     } catch {
       // Leave the previous list in place; an empty list would look like
       // "you have no chats" when it is really "the network blipped".
@@ -144,10 +146,16 @@ export function applyRealtimeEvent(type: string): void {
   switch (type) {
     case 'message.new':
     case 'message.deleted':
+    case 'message.hidden':
     case 'message.edited':
     case 'receipt.read':
     // A group's name or photo changed (#587): the list shows the new ones.
     case 'group.updated':
+    // Someone put me in a group, or took me out: the list gains or loses it now
+    // and not when the next message happens to arrive.
+    case 'group.members.changed':
+    // My request was accepted: the row stops being a pending one.
+    case 'chat.accepted':
       void refreshChats();
       break;
     default:

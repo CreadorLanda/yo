@@ -31,10 +31,3 @@ export function callGrid(count: number, width: number, height: number, gap: numb
     scrolls: fit < MIN_TILE_HEIGHT,
   };
 }
-
-/** A steady colour for someone with no video, so a tile is recognisable. */
-export function tileHueIndex(identity: string, hues: number): number {
-  let sum = 0;
-  for (let i = 0; i < identity.length; i += 1) sum = (sum * 31 + identity.charCodeAt(i)) >>> 0;
-  return sum % hues;
-}

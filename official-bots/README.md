@@ -7,6 +7,7 @@ The bots ZwoSocial runs itself. They are ordinary bots built on the published Ty
 | Reminders and Scheduler | `bun run reminders` | #332 |
 | Moderation | `bun run moderation` | #333 |
 | Tasks and Standup | `bun run tasks` | #334 |
+| GitHub | `bun run github` | #340 |
 
 ## Running
 
@@ -35,11 +36,12 @@ docker build -f official-bots/Dockerfile -t zwosocial-reminders .
 docker run -d -e BOT_TOKEN=zsb_… -v reminders-data:/data zwosocial-reminders              # reminders
 docker run -d -e BOT_TOKEN=zsb_… -v moderation-data:/data zwosocial-reminders moderation   # moderation
 docker run -d -e BOT_TOKEN=zsb_… -v tasks-data:/data zwosocial-reminders tasks             # tasks and standups
+docker run -d -e BOT_TOKEN=zsb_… -e AI_API_KEY=gsk_… -v github-data:/data zwosocial-reminders github   # GitHub
 ```
 
 Each bot has its own account, token and data volume.
 
-To run all three on one host, put `docker-compose.yml` next to `reminders.env`, `moderation.env` and `tasks.env` (mode `600`, each with `BOT_TOKEN`, `API_URL=http://127.0.0.1:8080` on the API's host, and optionally `DEFAULT_TZ` and `DEFAULT_LANG`) and run `docker compose up -d`. Production runs them this way from `/opt/yo-bots`.
+To run them all on one host, put `docker-compose.yml` next to `reminders.env`, `moderation.env`, `tasks.env` and `github.env` (mode `600`, each with `BOT_TOKEN`, `API_URL=http://127.0.0.1:8080` on the API's host, and optionally `DEFAULT_TZ` and `DEFAULT_LANG`) and run `docker compose up -d`. Production runs them this way from `/opt/yo-bots`.
 
 ## Reminders and Scheduler
 
@@ -146,3 +148,39 @@ A standup missed by more than its window (the bot was down) is skipped, not run 
 ### Integrations
 
 Exporting tasks to Notion, Trello or GitHub comes with the integration connectors (#337). The bot works fully without them.
+
+## GitHub
+
+| Command | |
+|---|---|
+| `/repo name` | The repository this chat uses: `owner/name`, or `off`. Also `who:everyone\|admins`, `ai:on\|off` and `lang:pt\|en`. In a group, admins only. Alone, it shows the settings. |
+| `/issue text [title]` | A draft to check, edit, have written again, create or cancel. |
+| `/pr from [to] [text] [title]` | The same for a pull request. `to` is the default branch unless you say otherwise. |
+| `/gh action [number] [text]` | `issues`, `prs`, `show`, `close`, `reopen`, `comment`, `merge`. |
+
+They can also be typed loosely: `/issue the send button disappears`, `/pr my-branch`, `/gh close 12`.
+
+**Before it can run**
+
+1. The server needs the connected-apps module, `COMPOSIO_API_KEY` and `COMPOSIO_AUTH_CONFIG_GITHUB` (an auth config that uses Composio-managed OAuth).
+2. The bot's account must be **verified**: the server lets only verified bots use people's accounts.
+
+It keeps no GitHub token. Each action goes to `POST /api/bot/v1/integrations/github/execute` with the person it is for, and the server runs it with that person's linked account if they let the bot in.
+
+| Variable | Default | |
+|---|---|---|
+| `AI_API_KEY` | none | Without it the bot arranges the person's own words. |
+| `AI_BASE_URL` | `https://api.groq.com/openai/v1` | Any OpenAI-compatible API. |
+| `AI_MODEL` | `openai/gpt-oss-120b,openai/gpt-oss-20b` | Tried in order: when one is out of requests, the next. |
+| `AI_DAILY_PER_PERSON` | `10` | AI requests one person gets per day. `0` turns the AI off. |
+| `LINK_HOST` | `https://zwosocial.com` | Where the link to Connected apps points. |
+
+Free AI plans count requests per organisation, so everyone who uses the bot shares them. Check your account's limits before opening it to many people, and lower `AI_DAILY_PER_PERSON` if they run out.
+
+If another provider than Groq is used, name it in the privacy policy (`docs/security/privacy-policy.md` and its Portuguese twin).
+
+**What to know when something goes wrong**
+
+- A change is sent once. If the answer is lost, the job is marked `unsure` and is never sent again, not even after a restart.
+- `github.db` holds the repository of each chat and the drafts of the last day. Texts are deleted once they are on GitHub.
+- "Could not reach GitHub" for everyone usually means the bot is not verified or Composio is not set up: look for `bot_not_verified` or `integration_unavailable` in the API's answers.

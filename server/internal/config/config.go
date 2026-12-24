@@ -32,6 +32,8 @@ type Config struct {
 	LiveKit  LiveKitConfig
 	Bots     BotsConfig
 	ProxyPay ProxyPayConfig
+	// Connected apps (#337).
+	Integrations IntegrationsConfig
 }
 
 // ProxyPayConfig turns on Multicaixa references for paid verification.
@@ -57,6 +59,17 @@ type BotsConfig struct {
 //
 // Empty means calls are disabled: the token endpoint answers 503 rather than
 // handing out a token to a room nobody can reach.
+// IntegrationsConfig: connected apps (#337) through Composio. Without an API
+// key, or a toolkit's auth config, that toolkit is listed as unavailable.
+type IntegrationsConfig struct {
+	ComposioAPIKey  string
+	ComposioBaseURL string
+	// Toolkit slug → Composio auth config id ("ac_…").
+	AuthConfigs map[string]string
+	// Where the provider sends the person back: the app's deep link.
+	CallbackURL string
+}
+
 type LiveKitConfig struct {
 	// URL the client dials, e.g. wss://calls.example.com.
 	URL string
@@ -244,6 +257,14 @@ func Load() (Config, error) {
 			URL:       os.Getenv("LIVEKIT_URL"),
 			APIKey:    os.Getenv("LIVEKIT_API_KEY"),
 			APISecret: os.Getenv("LIVEKIT_API_SECRET"),
+		},
+		Integrations: IntegrationsConfig{
+			ComposioAPIKey:  os.Getenv("COMPOSIO_API_KEY"),
+			ComposioBaseURL: os.Getenv("COMPOSIO_BASE_URL"),
+			AuthConfigs: map[string]string{
+				"github": os.Getenv("COMPOSIO_AUTH_CONFIG_GITHUB"),
+			},
+			CallbackURL: getenv("INTEGRATIONS_CALLBACK_URL", "zwosocial://connections/callback"),
 		},
 		Push: PushConfig{
 			WebhookURL:         os.Getenv("PUSH_WEBHOOK_URL"),

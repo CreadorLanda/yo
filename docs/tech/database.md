@@ -78,6 +78,8 @@ CREATE TABLE one_time_pre_keys (
 
 Clients top up one-time pre-keys in batches; the server warns when stock falls low.
 
+When a device publishes a different identity key, its earlier signed and one-time pre-keys are deleted in the same transaction: a reinstalled iPhone is still the same device, but it no longer has their private halves.
+
 ### Messages
 
 Server only stores **ciphertext envelopes pending delivery** — never plaintext, never long-term.

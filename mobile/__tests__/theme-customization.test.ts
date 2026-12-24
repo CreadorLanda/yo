@@ -17,6 +17,7 @@ import {
   THEME_CATEGORIES,
   amoledizeChat,
   amoledizeTokens,
+  bubbleRadii,
   cardColor,
   sheetColor,
   defaultChatChrome,
@@ -256,4 +257,21 @@ test('folhas e diálogos são vidro legível no Liquid e sólidos nos outros tem
   const liquid = { wallpaperAnimation: 'liquid' as const, glassChrome: true };
   expect(sheetColor('#201C2B', liquid)).toBe('rgba(32,28,43,0.86)');
   expect(sheetColor('#201C2B', { ...liquid, glassChrome: false })).toBe('#201C2B');
+});
+
+test('messages in a row from one person draw in their corners on that side', () => {
+  const layout = { ...DEFAULT_LAYOUT, bubbleShape: 'rounded' as const, bubbleRadius: 18 };
+  const middle = bubbleRadii(layout, true, false, 'right', false);
+  expect(middle).toEqual({
+    borderTopLeftRadius: 18,
+    borderBottomLeftRadius: 18,
+    borderTopRightRadius: 6,
+    borderBottomRightRadius: 6,
+  });
+  const theirs = bubbleRadii(layout, false, false, 'right', true);
+  expect(theirs.borderTopLeftRadius).toBe(18);
+  expect(theirs.borderBottomLeftRadius).toBe(6);
+  expect(theirs.borderTopRightRadius).toBe(18);
+  // On its own it keeps every corner.
+  expect(new Set(Object.values(bubbleRadii(layout, true, true, 'right'))).size).toBe(1);
 });

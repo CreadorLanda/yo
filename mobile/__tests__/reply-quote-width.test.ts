@@ -15,10 +15,10 @@ import { expect, test } from 'bun:test';
  * bubble's max width is reached: `flexShrink`, never `flex: 1`.
  */
 
-const SCREEN = 'app/chat/[id].tsx';
+const QUOTE = 'components/chat/reply-quote.tsx';
 
 async function quoteTextStyle() {
-  const src = await Bun.file(SCREEN).text();
+  const src = await Bun.file(QUOTE).text();
   const match = /^\s*replyQuoteText: \{(.*?)\},?$/m.exec(src);
   expect(match).not.toBeNull();
   return match![1];
@@ -32,7 +32,7 @@ test('the quoted snippet has an automatic flex basis', async () => {
 });
 
 test('the quoted snippet still wraps instead of growing past the bubble', async () => {
-  const src = await Bun.file(SCREEN).text();
+  const src = await Bun.file(QUOTE).text();
 
   // Two lines, so a quote that does not fit on one is readable rather than cut.
   expect(src).toContain('styles.replyQuoteText');

@@ -6,6 +6,7 @@ import { CachedImage } from '@/components/ui/cached-image';
 import { Text } from '@/components/ui/text';
 import { Radii, Typography } from '@/constants/theme';
 import { mediaFileURL } from '@/data/api/media';
+import { bubbleInk } from '@/data/bubble-ink';
 import type { StoryReplyRef } from '@/data/link-preview';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -26,10 +27,9 @@ export function StoryReplyQuote({
   mine: boolean;
   onPress?: (story: StoryReplyRef) => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, chat, layout } = useTheme();
+  const ink = bubbleInk(colors, chat, mine);
   const [gone, setGone] = useState(false);
-  const accent = mine ? 'rgba(255,255,255,0.9)' : colors.primary;
-  const soft = mine ? 'rgba(255,255,255,0.7)' : colors.textSecondary;
   const showPicture = !gone && !!story.media && story.kind !== 'video';
 
   return (
@@ -39,15 +39,12 @@ export function StoryReplyQuote({
       accessibilityRole="button"
       accessibilityLabel={t('chat.story_reply_label')}
       accessibilityHint={t('chat.story_reply_hint')}
-      style={[
+      style={({ pressed }) => [
         styles.quote,
-        {
-          backgroundColor: mine ? 'rgba(0,0,0,0.12)' : colors.surfaceMuted,
-          borderLeftColor: mine ? 'rgba(255,255,255,0.55)' : colors.primary,
-        },
+        { backgroundColor: ink.fill, borderRadius: Math.max(6, layout.bubbleRadius - 9), opacity: pressed ? 0.7 : 1 },
       ]}
     >
-      <View style={[styles.thumb, { backgroundColor: mine ? 'rgba(0,0,0,0.2)' : colors.surface }]}>
+      <View style={[styles.thumb, { backgroundColor: ink.fill }]}>
         {showPicture ? (
           <CachedImage
             url={mediaFileURL(story.media!)}
@@ -59,15 +56,15 @@ export function StoryReplyQuote({
           <Ionicons
             name={gone ? 'time-outline' : story.kind === 'video' ? 'play' : 'aperture-outline'}
             size={16}
-            color={soft}
+            color={ink.soft}
           />
         )}
       </View>
       <View style={styles.words}>
-        <Text style={[styles.title, { color: accent }]} numberOfLines={1}>
+        <Text style={[styles.title, { color: ink.accent }]} numberOfLines={1}>
           {t('chat.story_reply_label')}
         </Text>
-        <Text style={[styles.detail, { color: soft }]} numberOfLines={1}>
+        <Text style={[styles.detail, { color: ink.soft }]} numberOfLines={1}>
           {gone ? t('chat.story_reply_gone') : mine ? t('chat.story_reply_mine') : t('chat.story_reply_theirs')}
         </Text>
       </View>
@@ -79,22 +76,22 @@ const styles = StyleSheet.create({
   quote: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    borderLeftWidth: 3,
-    borderRadius: Radii.sm,
-    padding: 5,
-    paddingRight: 10,
-    marginBottom: 5,
+    gap: 10,
+    padding: 6,
+    paddingRight: 12,
+    marginHorizontal: -5,
+    marginTop: -1,
+    marginBottom: 6,
   },
   thumb: {
     width: 30,
     height: 44,
-    borderRadius: 4,
+    borderRadius: Radii.sm,
     overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },
   words: { flexShrink: 1, gap: 2 },
-  title: { ...Typography.micro, fontWeight: '700' },
-  detail: { ...Typography.micro, lineHeight: 16 },
+  title: { ...Typography.caption, fontWeight: '700' },
+  detail: { ...Typography.caption },
 });

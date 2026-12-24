@@ -2,7 +2,7 @@ import nacl from 'tweetnacl';
 
 import './prng';
 
-import { fetchSenderKeys, publishSenderKeys, requestSenderKeys } from '@/data/api/groups';
+import { fetchSenderKeys, getGroup, publishSenderKeys, requestSenderKeys } from '@/data/api/groups';
 import { getCurrentUser } from '@/data/auth-store';
 import { excludedFromGroupKey } from '@/data/bot-store';
 import { getDB } from '@/data/db';
@@ -18,6 +18,7 @@ import {
   encryptForPeerOrFail,
   messageKey,
   nonceFromCounter,
+  renewUnprovenSession,
 } from './session';
 
 /**
@@ -130,10 +131,23 @@ async function loadKey(
   const raw = await getSecret(storeKey(chatId, senderId, epoch));
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as GroupKeyRecord;
+    const rec = JSON.parse(raw) as GroupKeyRecord;
+    return isRootKey(rec.key) ? rec : null;
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether a string is a group key: 32 bytes in base64url.
+ *
+ * Opening a sealed key never throws. When it fails it returns the sentence
+ * shown in place of a message, and that sentence used to be saved as the key:
+ * the sender stayed unreadable for good, because a key was "already there".
+ * Checked on reading as well, so phones that saved one recover.
+ */
+function isRootKey(key: unknown): key is string {
+  return typeof key === 'string' && /^[A-Za-z0-9_-]{43}$/.test(key);
 }
 
 async function saveKey(senderId: string, rec: GroupKeyRecord): Promise<void> {
@@ -280,6 +294,12 @@ export async function answerKeyRequest(chatId: string, requesterId: string): Pro
     const epoch = await groupEpoch(chatId);
     const rec = await loadKey(chatId, me, epoch);
     if (!rec) return;
+    // The key we sealed did not open for them. If they never answered under
+    // our session, sealing it again the same way would not open either.
+    await renewUnprovenSession(requesterId, async () => {
+      const group = await getGroup(chatId);
+      return group.members?.find((m) => m.user_id === requesterId)?.username;
+    }).catch(() => false);
     await withSendLock(chatId, () => deliverToMissing(chatId, me, rec, [{ user_id: requesterId }], true));
   } catch {
     // Best effort: they ask again, or get it at our next send.
@@ -405,7 +425,7 @@ export async function syncGroupKeys(chatId: string): Promise<number> {
     } catch {
       continue;
     }
-    if (!key || key === k.ciphertext) continue; // never opened
+    if (!isRootKey(key)) continue; // never opened
     await saveKey(k.user_id, { chatId, epoch: k.epoch, key, sendN: 0 });
   }
   return res.epoch;

@@ -1,5 +1,5 @@
 import { BlurView } from 'expo-blur';
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { withAlpha } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
@@ -26,12 +26,15 @@ export function GlassSurface({
   style,
   children,
   pointerEvents,
+  overText,
 }: {
   /** The colour this surface would be if it were solid. */
   color: string;
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
   pointerEvents?: 'auto' | 'none' | 'box-none' | 'box-only';
+  /** Text scrolls right behind it, as under the chat header. */
+  overText?: boolean;
 }) {
   const { layout, isDark } = useTheme();
 
@@ -46,7 +49,10 @@ export function GlassSurface({
   const intensity = Math.max(10, Math.min(100, layout.glassIntensity));
   // 45 → 0.55, 100 → 0.30. Never fully clear: a bar you cannot read is not a
   // style choice, it is a bug with a name.
-  const tint = 0.72 - (intensity / 100) * 0.42;
+  // Android draws no blur here (it would have to redraw on every scrolled
+  // frame), so text passing behind stays sharp and runs into the label. The
+  // colour does the work instead.
+  const tint = overText && Platform.OS === 'android' ? ANDROID_TINT : 0.72 - (intensity / 100) * 0.42;
 
   return (
     <View pointerEvents={pointerEvents} style={[style, styles.clip]}>
@@ -63,6 +69,9 @@ export function GlassSurface({
     </View>
   );
 }
+
+/** Opacity of the surface colour where there is no blur to lean on. */
+const ANDROID_TINT = 0.84;
 
 const styles = StyleSheet.create({
   // Without this the blur paints past a rounded corner, because it is a

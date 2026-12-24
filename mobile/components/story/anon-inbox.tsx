@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
 } from 'react-native';
 
 import { CachedImage } from '@/components/ui/cached-image';
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { mediaFileURL } from '@/data/api/media';
@@ -63,7 +63,7 @@ export function AnonInbox({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => {}}>
+        <Pressable style={styles.sheet} onPress={closeKeyboard}>
           <View style={styles.grabber} />
 
           {open ? (
@@ -103,6 +103,8 @@ export function AnonInbox({
                 </View>
               ) : (
                 <FlatList
+                  keyboardDismissMode={DRAG_AWAY}
+                  keyboardShouldPersistTaps="handled"
                   data={threads}
                   keyExtractor={(x) => x.id}
                   contentContainerStyle={styles.list}
@@ -223,6 +225,8 @@ function AnonThreadView({
         </View>
       ) : (
         <FlatList
+          keyboardDismissMode={DRAG_AWAY}
+          keyboardShouldPersistTaps="handled"
           data={messages}
           keyExtractor={(m) => String(m.id)}
           contentContainerStyle={styles.list}
@@ -271,7 +275,7 @@ function AnonThreadView({
         </Text>
       </Pressable>
 
-      <View style={styles.composer}>
+      <View style={styles.composer} {...KEEP_KEYBOARD}>
         <TextInput
           value={draft}
           onChangeText={setDraft}

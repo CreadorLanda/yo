@@ -40,6 +40,10 @@ export type BotFormField = {
   type: 'text' | 'number' | 'date' | 'choice';
   required?: boolean;
   placeholder?: string;
+  /** What the field starts with. */
+  value?: string;
+  /** Text with room for more than one line. */
+  multiline?: boolean;
   choices?: { label: string; value: string }[];
 };
 
@@ -174,7 +178,19 @@ function sanitizeComponent(raw: unknown): BotComponent | null {
               : undefined;
           if (type === 'choice' && !choices?.length) return null;
           const placeholder = str(r.placeholder, LIMITS.label);
-          return { id: fid, label, type, ...(bool(r.required) ? { required: true } : {}), ...(placeholder ? { placeholder } : {}), ...(choices ? { choices } : {}) };
+          const multiline = type === 'text' && bool(r.multiline);
+          const start = str(r.value, multiline ? LIMITS.text : LIMITS.title);
+          const value = !choices || choices.some((c) => c.value === start) ? start : '';
+          return {
+            id: fid,
+            label,
+            type,
+            ...(bool(r.required) ? { required: true } : {}),
+            ...(placeholder ? { placeholder } : {}),
+            ...(value ? { value } : {}),
+            ...(multiline ? { multiline } : {}),
+            ...(choices ? { choices } : {}),
+          };
         })
         .filter((f): f is BotFormField => !!f);
       if (fields.length === 0) return null;

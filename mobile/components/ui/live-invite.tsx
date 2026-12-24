@@ -5,6 +5,9 @@ import { useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LiveBackdrop, useLiveLook } from '@/components/live/live-parts';
+import { Avatar } from '@/components/ui/avatar';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { respondLive } from '@/data/api/lives';
@@ -24,6 +27,7 @@ import { t } from '@/i18n';
  */
 export function LiveInviteHost() {
   const invite = useLiveInvite();
+  const look = useLiveLook();
 
   useEffect(() => {
     if (!invite) return;
@@ -50,13 +54,14 @@ export function LiveInviteHost() {
   if (invite.kind === 'watch') {
     return (
       <SafeAreaView style={styles.bannerWrap} edges={['top']} pointerEvents="box-none">
-        <View style={styles.banner}>
-          <View style={styles.bannerDot} />
-          <Text style={styles.bannerText} numberOfLines={2}>
+        <View style={[styles.banner, { borderColor: look.line }]}>
+          <SheetGlass color={look.sheet} />
+          <Avatar uri={live.host_avatar} id={live.host_id} username={host} size={36} />
+          <Text style={[styles.bannerText, { color: look.text }]} numberOfLines={2}>
             {t('live.watch_invite', { name: invite.by || host })}
           </Text>
-          <Pressable onPress={open} style={styles.bannerBtn} accessibilityRole="button">
-            <Text style={styles.bannerBtnText}>{t('live.watch')}</Text>
+          <Pressable onPress={open} style={[styles.bannerBtn, { backgroundColor: look.main }]} accessibilityRole="button">
+            <Text style={[styles.bannerBtnText, { color: look.mainInk }]}>{t('live.watch')}</Text>
           </Pressable>
           <Pressable
             onPress={dismissLiveInvite}
@@ -64,7 +69,7 @@ export function LiveInviteHost() {
             accessibilityRole="button"
             accessibilityLabel={t('common.close')}
           >
-            <Ionicons name="close" size={18} color="rgba(255,255,255,0.7)" />
+            <Ionicons name="close" size={18} color={look.soft} />
           </Pressable>
         </View>
       </SafeAreaView>
@@ -78,49 +83,48 @@ export function LiveInviteHost() {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={notNow}>
+      <LiveBackdrop />
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <View style={styles.who}>
-          <View style={styles.ring}>
-            <View style={styles.avatar}>
-              <Text style={styles.initial}>{host.slice(0, 1).toUpperCase()}</Text>
-            </View>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{t('live.badge')}</Text>
+          <View style={[styles.ring, { borderColor: look.live }]}>
+            <Avatar uri={live.host_avatar} id={live.host_id} username={host} size={128} />
+            <View style={[styles.badge, { backgroundColor: look.live }]}>
+              <Text style={[styles.badgeText, { color: look.liveInk }]}>{t('live.badge')}</Text>
             </View>
           </View>
-          <Text style={styles.name} numberOfLines={2}>
+          <Text style={[styles.name, { color: look.text }]} numberOfLines={2}>
             {t('live.cohost_invite_title', { name: host })}
           </Text>
           {live.title ? (
-            <Text style={styles.title} numberOfLines={2}>
+            <Text style={[styles.title, { color: look.text }]} numberOfLines={2}>
               {live.title}
             </Text>
           ) : null}
-          <Text style={styles.sub}>{t('live.cohost_invite_body')}</Text>
+          <Text style={[styles.sub, { color: look.soft }]}>{t('live.cohost_invite_body')}</Text>
         </View>
 
         <View style={styles.actions}>
           <View style={styles.action}>
             <Pressable
               onPress={notNow}
-              style={({ pressed }) => [styles.circle, styles.decline, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.circle, { backgroundColor: look.chipOn }, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={t('live.not_now')}
             >
-              <Ionicons name="close" size={30} color="#FFFFFF" />
+              <Ionicons name="close" size={30} color={look.text} />
             </Pressable>
-            <Text style={styles.actionLabel}>{t('live.not_now')}</Text>
+            <Text style={[styles.actionLabel, { color: look.soft }]}>{t('live.not_now')}</Text>
           </View>
           <View style={styles.action}>
             <Pressable
               onPress={open}
-              style={({ pressed }) => [styles.circle, styles.accept, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.circle, { backgroundColor: look.live }, pressed && styles.pressed]}
               accessibilityRole="button"
               accessibilityLabel={t('live.join')}
             >
-              <Ionicons name="radio" size={28} color="#FFFFFF" />
+              <Ionicons name="radio" size={28} color={look.liveInk} />
             </Pressable>
-            <Text style={styles.actionLabel}>{t('live.join')}</Text>
+            <Text style={[styles.actionLabel, { color: look.soft }]}>{t('live.join')}</Text>
           </View>
         </View>
       </SafeAreaView>
@@ -128,49 +132,34 @@ export function LiveInviteHost() {
   );
 }
 
-const LIVE_RED = '#FE2C55';
-
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0B0C10', justifyContent: 'space-between' },
+  screen: { flex: 1, justifyContent: 'space-between' },
   who: { alignItems: 'center', paddingTop: 96, paddingHorizontal: Spacing.xl, gap: Spacing.md },
   ring: {
     width: 148,
     height: 148,
     borderRadius: Radii.pill,
     borderWidth: 3,
-    borderColor: LIVE_RED,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Spacing.sm,
   },
-  avatar: {
-    width: 128,
-    height: 128,
-    borderRadius: Radii.pill,
-    backgroundColor: '#1C1D24',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  initial: { fontSize: 52, fontWeight: '700', color: '#FFFFFF' },
   badge: {
     position: 'absolute',
     bottom: -10,
-    backgroundColor: LIVE_RED,
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  badgeText: { ...Typography.micro, color: '#FFFFFF', fontWeight: '800', letterSpacing: 0.5 },
-  name: { ...Typography.h2, color: '#FFFFFF', textAlign: 'center' },
-  title: { ...Typography.body, color: 'rgba(255,255,255,0.85)', textAlign: 'center' },
-  sub: { ...Typography.callout, color: 'rgba(255,255,255,0.6)', textAlign: 'center' },
+  badgeText: { ...Typography.micro, fontWeight: '700' },
+  name: { ...Typography.h2, textAlign: 'center' },
+  title: { ...Typography.body, textAlign: 'center' },
+  sub: { ...Typography.callout, textAlign: 'center' },
   actions: { flexDirection: 'row', justifyContent: 'space-evenly', paddingBottom: 72 },
   action: { alignItems: 'center', gap: Spacing.sm },
   circle: { width: 72, height: 72, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
-  accept: { backgroundColor: LIVE_RED },
-  decline: { backgroundColor: 'rgba(255,255,255,0.16)' },
   pressed: { opacity: 0.8 },
-  actionLabel: { ...Typography.caption, color: 'rgba(255,255,255,0.7)' },
+  actionLabel: { ...Typography.caption },
 
   bannerWrap: { position: 'absolute', top: 0, left: 0, right: 0 },
   banner: {
@@ -182,16 +171,16 @@ const styles = StyleSheet.create({
     paddingLeft: Spacing.md,
     paddingRight: Spacing.sm,
     paddingVertical: Spacing.sm,
-    borderRadius: Radii.lg,
-    backgroundColor: 'rgba(17,18,24,0.96)',
+    minHeight: 60,
+    borderRadius: Radii.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
-  bannerDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: LIVE_RED },
-  bannerText: { ...Typography.callout, color: '#FFFFFF', flex: 1 },
+  bannerText: { ...Typography.callout, flex: 1 },
   bannerBtn: {
-    backgroundColor: LIVE_RED,
     borderRadius: Radii.pill,
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
   },
-  bannerBtnText: { ...Typography.label, color: '#FFFFFF' },
+  bannerBtnText: { ...Typography.label },
 });

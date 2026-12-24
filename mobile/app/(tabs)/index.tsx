@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AppState,
   FlatList,
-  Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -15,6 +15,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
+import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { TabScene } from '@/components/ui/tab-scene';
 import { Avatar } from '@/components/ui/avatar';
 import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
@@ -66,7 +67,7 @@ import { anonInbox, type AnonThread } from '@/data/api/stories';
 import { useRevealedChats } from '@/data/chat-lock';
 import { textOfBody } from '@/data/link-preview';
 import { decryptMessageContent } from '@/data/message-map';
-import { isMachineText, previewShape } from '@/data/message-preview';
+import { isMachineText, type PreviewIcon, previewShape } from '@/data/message-preview';
 import { isSealedBody } from '@/data/message-sync';
 import { prefetchThreads } from '@/data/thread-prefetch';
 import { bootstrapGroups } from '@/data/group-store';
@@ -78,9 +79,11 @@ import {
   type CustomFilter,
 } from '@/data/filter-store';
 import type { ChatPreview } from '@/data/mock';
+import { PreviewLine } from '@/components/chat/preview-line';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
+import { catchUpPlay, handlePlayEvent } from '@/data/play-store';
 import { handleActivityEvent, refreshActivity } from '@/data/activity-store';
 import { handleCollabEvent } from '@/data/collab-store';
 import { handleNoContactEvent } from '@/data/no-contact';
@@ -112,7 +115,6 @@ export default function ChatsScreen() {
 
   const [activeFilter, setActiveFilter] = useState('all');
   const [showCreate, setShowCreate] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<CustomFilter | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [manageTarget, setManageTarget] = useState<ChatPreview | null>(null);
   const [peekTarget, setPeekTarget] = useState<PeekTarget | null>(null);
@@ -147,7 +149,7 @@ export default function ChatsScreen() {
     if (user?.id && stage) void markPinReminderShown(user.id, stage);
   }, [pinReminder]);
   // Message previews arrive as E2EE envelopes; decrypt them off the render path.
-  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [previews, setPreviews] = useState<Record<string, RowPreview>>({});
 
   const { chats: apiChats, loaded: apiLoaded } = useChats();
 
@@ -203,6 +205,9 @@ export default function ChatsScreen() {
         if (handleCallEvent(evt?.type, evt?.payload)) return;
         // A broadcast likewise: it starts, ends and changes size on any screen.
         if (handleLiveEvent(evt?.type, evt?.payload)) return;
+        // A game table: moves, invitations, someone wanting to play (#260).
+        // The browser hears these at the root instead: see PlayNoticeHost.
+        if (Platform.OS !== 'web' && handlePlayEvent(evt?.type, evt?.payload)) return;
         // A no-contact period starts for both people wherever they are.
         if (handleNoContactEvent(evt?.type, evt?.payload)) return;
         // Anonymous conversations keep their own list and badge (#514).
@@ -248,6 +253,7 @@ export default function ChatsScreen() {
         void refreshChats();
         void refreshAnon();
         void refreshActivity();
+        if (Platform.OS !== 'web') catchUpPlay();
       },
     );
   }, []);
@@ -256,16 +262,16 @@ export default function ChatsScreen() {
    * Non-text messages carry an encoded payload, not something readable.
    * Label them instead — otherwise the list shows raw {"url":…} JSON.
    */
-  const previewLabel = useCallback((c: ChatDTO): string | null => {
+  const previewLabel = useCallback((c: ChatDTO): RowPreview | null => {
     const shape = previewShape(c.last_message?.message_type);
     if (shape.kind === 'text') return null;
     // A photo or video with a caption reads better as the caption itself —
     // "Photos and videos" tells you nothing the icon does not.
     if (shape.kind === 'captioned') {
       const caption = mediaCaption(c.last_message?.content);
-      return `${shape.icon} ${caption || t(shape.key)}`;
+      return { icon: shape.icon, text: caption || t(shape.key) };
     }
-    return `${shape.icon} ${t(shape.key)}`;
+    return { icon: shape.icon, text: t(shape.key) };
   }, []);
 
   // The chats at the top are the ones about to be opened: having them in memory
@@ -304,7 +310,7 @@ export default function ChatsScreen() {
           const known = getCachedPreview(c.id, lm.content);
           if (known != null) {
             noteMention(c, known);
-            return [c.id, known] as const;
+            return [c.id, { text: known }] as const;
           }
           const text = textOfBody(await decryptMessageContent(
           {
@@ -321,13 +327,13 @@ export default function ChatsScreen() {
           // The net. A type this build does not know about, or one added
           // without a case, still must not put a record in front of anybody
           // — which is exactly how {"kind":"poll",…} reached this list once.
-          if (isMachineText(text)) return [c.id, t('chat.message')] as const;
+          if (isMachineText(text)) return [c.id, { text: t('chat.message') }] as const;
           if (!isSealedBody(text)) rememberPreview(c.id, lm.content, text);
           noteMention(c, text);
-          return [c.id, text] as const;
+          return [c.id, { text }] as const;
         }),
       );
-      const next = Object.fromEntries(entries.filter(Boolean) as (readonly [string, string])[]);
+      const next = Object.fromEntries(entries.filter(Boolean) as (readonly [string, RowPreview])[]);
       if (!cancelled) setPreviews(next);
     })();
     return () => {
@@ -412,7 +418,8 @@ export default function ChatsScreen() {
       // Prefer the decrypted preview; the raw value is an E2EE envelope.
       lastMessage: lockedIds.has(c.id)
         ? t('chats.locked_preview')
-        : previews[c.id] ?? (c.last_message ? '…' : ''),
+        : previews[c.id]?.text ?? (c.last_message ? '…' : ''),
+      lastMessageIcon: lockedIds.has(c.id) ? 'lock-closed-outline' : previews[c.id]?.icon,
       timestamp: c.last_message
         ? listTime(c.last_message.created_at, new Date(), getLocale(), t('chat.yesterday'))
         : '',
@@ -501,15 +508,18 @@ export default function ChatsScreen() {
     setShowCreate(false);
   };
 
-  const handleConfirmDelete = () => {
-    if (deleteTarget) void removeCustomFilter(deleteTarget.id);
-    setDeleteTarget(null);
-  };
+  const askDeleteFilter = (filter: CustomFilter) =>
+    appAlert(t('chats.filter_delete_title'), filter.name, [
+      { text: t('chats.filter_cancel'), style: 'cancel' },
+      { text: t('chats.filter_delete'), style: 'destructive', onPress: () => void removeCustomFilter(filter.id) },
+    ]);
 
   return (
     <TabScene>
       <View style={[styles.container, { backgroundColor: canvas }]}>
         <FlatList
+          keyboardDismissMode={DRAG_AWAY}
+          keyboardShouldPersistTaps="handled"
           data={chats}
           keyExtractor={(item) => item.id}
           ListHeaderComponent={
@@ -519,7 +529,7 @@ export default function ChatsScreen() {
                 custom={customFilters}
                 onSelect={setActiveFilter}
                 onCreate={() => setShowCreate(true)}
-                onDeleteRequest={setDeleteTarget}
+                onDeleteRequest={askDeleteFilter}
               />
               {/* Only once something is in there. An always-present row for an
                   empty archive is noise at the top of every list. */}
@@ -715,11 +725,6 @@ export default function ChatsScreen() {
         onClose={() => setShowCreate(false)}
         onSave={handleSaveFilter}
       />
-      <DeleteFilterModal
-        target={deleteTarget}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleConfirmDelete}
-      />
       <ManageChatSheet
         chat={manageTarget}
         onClose={() => setManageTarget(null)}
@@ -793,7 +798,10 @@ function ManageChatSheet({
             styles.manageSheet,
             { paddingBottom: insets.bottom + Spacing.md },
           ]}
-          onPress={(e) => e.stopPropagation()}
+          onPress={(e) => {
+            e.stopPropagation();
+            closeKeyboard();
+          }}
         >
           <SheetGlass color={colors.surface} />
           <View style={styles.sheetHandle}>
@@ -1001,7 +1009,7 @@ function CreateFilterSheet({
               {t('chats.filter_select_chats')}
             </Text>
 
-            <ScrollView style={styles.chatSelectScroll} showsVerticalScrollIndicator={false}>
+            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" style={styles.chatSelectScroll} showsVerticalScrollIndicator={false}>
               {chats.map((chat) => {
                 const on = selected.has(chat.id);
                 return (
@@ -1055,54 +1063,6 @@ function CreateFilterSheet({
   );
 }
 
-function DeleteFilterModal({
-  target,
-  onCancel,
-  onConfirm,
-}: {
-  target: CustomFilter | null;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Modal transparent animationType="fade" visible={!!target} onRequestClose={onCancel}>
-      <View style={styles.dimOverlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-        <View style={[styles.promptCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.promptIcon, { backgroundColor: colors.surfaceMuted }]}>
-            <Ionicons name="trash-outline" size={20} color={colors.danger} />
-          </View>
-          <Text style={[styles.promptTitle, { color: colors.text }]}>
-            {t('chats.filter_delete_title')}
-          </Text>
-          <Text style={[styles.promptBody, { color: colors.textSecondary }]} numberOfLines={1}>
-            {target?.name}
-          </Text>
-          <View style={styles.promptActions}>
-            <Pressable
-              onPress={onCancel}
-              style={({ pressed }) => [styles.promptBtn, { borderColor: colors.border }, pressed && { opacity: 0.8 }]}
-            >
-              <Text style={[styles.promptBtnText, { color: colors.text }]}>{t('chats.filter_cancel')}</Text>
-            </Pressable>
-            <Pressable
-              onPress={onConfirm}
-              style={({ pressed }) => [
-                styles.promptBtn,
-                { backgroundColor: colors.danger, borderColor: colors.danger },
-                pressed && { opacity: 0.85 },
-              ]}
-            >
-              <Text style={[styles.promptBtnText, { color: '#FFFFFF' }]}>{t('chats.filter_delete')}</Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 function ChatSeparator() {
   const { colors, layout } = useTheme();
   const avatar = layout.listAvatarSize || Sizes.listAvatar;
@@ -1115,6 +1075,9 @@ function ChatSeparator() {
     />
   );
 }
+
+/** What a row shows for its last message. */
+type RowPreview = { icon?: PreviewIcon; text: string };
 
 function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }) {
   const { colors, layout, canvas } = useTheme();
@@ -1185,16 +1148,16 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
           </Text>
         </View>
         <View style={styles.rowBottom}>
-          <Text
+          <PreviewLine
+            icon={chat.lastMessageIcon}
+            text={stripFormatting(chat.lastMessage)}
             style={[
               styles.preview,
               { color: colors.textSecondary },
               unread && [styles.previewUnread, { color: colors.text }],
             ]}
             numberOfLines={1}
-          >
-            {stripFormatting(chat.lastMessage)}
-          </Text>
+          />
           <View style={styles.badges}>
             {chat.pinned ? (
               <Ionicons name="pin" size={14} color={colors.textMuted} />
@@ -1465,43 +1428,6 @@ const styles = StyleSheet.create({
   saveBtnText: {
     ...Typography.bodyStrong,
   },
-
-  // ── Delete confirm ───────────────────────────────────────────────────────────
-  dimOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-  },
-  promptCard: {
-    borderRadius: Radii.xl,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: Spacing.xl,
-    alignItems: 'center',
-    gap: Spacing.sm,
-    width: '100%',
-  },
-  promptIcon: {
-    width: 52,
-    height: 52,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.xs,
-  },
-  promptTitle: { ...Typography.h3, textAlign: 'center' },
-  promptBody: { ...Typography.caption, textAlign: 'center' },
-  promptActions: { flexDirection: 'row', gap: Spacing.sm, marginTop: Spacing.sm, width: '100%' },
-  promptBtn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 46,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-  },
-  promptBtnText: { ...Typography.label, fontSize: 15 },
 
   fab: {
     position: 'absolute',

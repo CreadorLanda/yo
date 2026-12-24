@@ -11,7 +11,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { LIVE_RED } from '@/components/live/live-overlay';
+import { LiveGround } from '@/components/live/live-parts';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
+import { playError } from '@/components/play/consent';
+import { PickGameSheet } from '@/components/play/pick-game';
+import { PlaceTable } from '@/components/play/place-table';
+import { PlaceGround } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import {
   banFromLive,
@@ -36,9 +41,15 @@ import {
 import { ApiError } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
+import { isInCall, useInCall } from '@/data/incoming-call';
+import { silencedByCall } from '@/data/live-call';
 import { addOwnComment, closeRoom, openRoom, patchRoom, useLiveRoom } from '@/data/live-room';
 import { refreshRunningLives, useLiveViewers } from '@/data/live-store';
 import { availableMedia } from '@/data/media-devices';
+import { useRoomFaces } from '@/data/play-media';
+import { refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { playingElsewhere } from '@/data/play-store';
+import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
 /**
@@ -97,6 +108,16 @@ export default function LiveScreen() {
   const moderator = !!grant?.moderator || !!meMember?.moderator;
   const onStage = roomState.myStage === 'on';
   const publisher = isHost || onStage;
+
+  // A game on the live: the hosts choose it, the stage plays, the rest watch.
+  const [mediaRoom, setMediaRoom] = useState<Room | null>(null);
+  const [picking, setPicking] = useState(false);
+  usePlaceKeeper('live', liveId, !!liveId, playingElsewhere);
+  const place = usePlace('live', liveId);
+  const faces = useRoomFaces(mediaRoom);
+  useEffect(() => {
+    if (liveId) void refreshPlace('live', liveId, publisher);
+  }, [liveId, publisher]);
 
   const reportLeaving = useCallback((live: string) => {
     if (left.current || !live) return;
@@ -166,7 +187,9 @@ export default function LiveScreen() {
 
     const countTiles = () => setTiles(stageEl.current?.querySelectorAll('video').length ?? 0);
     const attach = (track: RemoteTrack) => {
-      if (!stageEl.current) return;
+      // A track that arrives while connecting comes twice: by its event and in
+      // the pass over the people already here.
+      if (!stageEl.current || track.attachedElements.length) return;
       const el = track.attach();
       if (track.kind === Track.Kind.Video) el.className = 'zwo-tile';
       stageEl.current.appendChild(el);
@@ -190,11 +213,12 @@ export default function LiveScreen() {
       try {
         await room.connect(grant.url, grant.token);
         if (cancelled) return;
+        setMediaRoom(room);
         // Hosts start with the microphone, if there is one, and the camera
         // off, the same as on the phone.
         if (grant.host) {
           const devices = await availableMedia();
-          if (devices.microphone) {
+          if (devices.microphone && !isInCall()) {
             await room.localParticipant.setMicrophoneEnabled(true).catch(() => {});
             setMicOn(true);
           }
@@ -256,12 +280,12 @@ export default function LiveScreen() {
   useEffect(() => {
     const room = roomRef.current;
     if (!room || isHost) return;
-    if (onStage) {
+    if (onStage && !isInCall()) {
       void room.localParticipant
         .setMicrophoneEnabled(true)
         .then(() => setMicOn(true))
         .catch(() => appAlert(t('live.mic_failed'), t('call.camera_permission')));
-    } else {
+    } else if (!onStage) {
       void room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
       void room.localParticipant.setCameraEnabled(false).catch(() => {});
       setMicOn(false);
@@ -344,8 +368,25 @@ export default function LiveScreen() {
     void respondLive(liveId, accept).catch(() => patchRoom({ myStage: undefined }));
   };
 
+  // A call and a live share the microphone: see `data/live-call`.
+  const inCall = useInCall();
+  useEffect(() => {
+    const room = roomRef.current;
+    const off = silencedByCall(inCall, { microphone: micOn, camera: camOn, screen: false });
+    if (!room || !off.length) return;
+    void room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+    void room.localParticipant.setCameraEnabled(false).catch(() => {});
+    setMicOn(false);
+    setCamOn(false);
+  }, [inCall, micOn, camOn]);
+  const blockedByCall = () => {
+    if (inCall) appAlert(t('live.in_call_title'), t('live.in_call_body'));
+    return inCall;
+  };
+
   const toggleMic = async () => {
     const next = !micOn;
+    if (next && blockedByCall()) return;
     try {
       await roomRef.current?.localParticipant.setMicrophoneEnabled(next);
       setMicOn(next);
@@ -356,6 +397,7 @@ export default function LiveScreen() {
 
   const toggleCamera = async () => {
     const next = !camOn;
+    if (next && blockedByCall()) return;
     try {
       await roomRef.current?.localParticipant.setCameraEnabled(next);
       setCamOn(next);
@@ -431,12 +473,15 @@ export default function LiveScreen() {
           </View>
           <Text style={styles.summaryHeading}>{live.title || hosts}</Text>
           <Text style={styles.status}>{formatDuration(summary.duration_seconds)}</Text>
-          <View style={styles.summaryGrid}>
-            <Stat icon="people" value={summary.unique_viewers} label={t('live.stat_unique')} />
-            <Stat icon="trending-up" value={summary.peak_viewers} label={t('live.stat_peak')} />
-            <Stat icon="heart" value={summary.hearts} label={t('live.stat_hearts')} />
-            <Stat icon="chatbubble" value={summary.comments} label={t('live.stat_comments')} />
-          </View>
+          {/* The browser's live is dark in every theme, its numbers too. */}
+          <LiveGround picture>
+            <View style={styles.summaryGrid}>
+              <Stat icon="people" value={summary.unique_viewers} label={t('live.stat_unique')} />
+              <Stat icon="trending-up" value={summary.peak_viewers} label={t('live.stat_peak')} />
+              <Stat icon="heart" value={summary.hearts} label={t('live.stat_hearts')} />
+              <Stat icon="chatbubble" value={summary.comments} label={t('live.stat_comments')} />
+            </View>
+          </LiveGround>
           <Pressable onPress={() => router.back()} style={styles.summaryClose}>
             <Text style={styles.link}>{t('common.done')}</Text>
           </Pressable>
@@ -459,7 +504,7 @@ export default function LiveScreen() {
     );
   }
 
-  const comments = roomState.comments.slice(-VISIBLE_COMMENTS);
+  const comments = roomState.comments.slice(place?.table ? -3 : -VISIBLE_COMMENTS);
   const requests = roomState.members.filter((m) => m.stage === 'requested').length;
   const showEmpty = tiles === 0 && !(publisher && camOn);
   const handLabel = onStage
@@ -471,7 +516,8 @@ export default function LiveScreen() {
   return (
     <View style={styles.page}>
       <style>{CSS}</style>
-      <div className="zwo-live-stage" onDoubleClick={heart}>
+      <div className={`zwo-live-stage${place?.table ? ' zwo-live-playing' : ''}`} onDoubleClick={place?.table ? undefined : heart}>
+        {place?.table ? <PlaceGround /> : null}
         {/* Remote video is appended here by the room; the grid splits the
             stage when more than one person is on it. */}
         <div ref={stageEl} className="zwo-live-media" />
@@ -522,6 +568,18 @@ export default function LiveScreen() {
         </div>
         {isHost ? <div className="zwo-timer">{formatDuration(elapsed)}</div> : null}
 
+        {place?.table ? (
+          <div className="zwo-live-game">
+            <PlaceTable
+              place={place}
+              me={me ?? ''}
+              media={faces}
+              leastFaces={84}
+              onMyFace={publisher && live.mode !== 'voice' ? () => void toggleCamera() : undefined}
+            />
+          </div>
+        ) : null}
+
         {roomState.myStage === 'invited' ? (
           <div className="zwo-invite">
             <Ionicons name="mic" size={18} color="#FFF" />
@@ -536,7 +594,7 @@ export default function LiveScreen() {
         ) : null}
 
         <div className="zwo-live-comments">
-          {comments.length < VISIBLE_COMMENTS ? (
+          {comments.length < (place?.table ? 1 : VISIBLE_COMMENTS) ? (
             <div className="zwo-comment zwo-note">{t('live.not_e2ee')}</div>
           ) : null}
           {comments.map((c, i) => (
@@ -544,9 +602,15 @@ export default function LiveScreen() {
               key={c.id}
               className="zwo-comment"
               style={{ opacity: 0.45 + (0.55 * (i + 1)) / comments.length }}
-              onClick={() => commentMenu(c)}
+              onClick={() => (c.joined ? undefined : commentMenu(c))}
             >
-              <b>{c.name || '…'}</b> <span>{c.body}</span>
+              {c.joined ? (
+                <span>{t('live.came_in', { name: c.name || t('call.someone') })}</span>
+              ) : (
+                <>
+                  <b>{c.name || '…'}</b> <span>{c.body}</span>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -556,6 +620,11 @@ export default function LiveScreen() {
             <button className="zwo-icon" aria-label={t('live.tools')} title={t('live.tools')} onClick={() => setTools(true)}>
               <Ionicons name="people" size={22} color="#FFF" />
               {requests ? <i className="zwo-rail-badge">{requests}</i> : null}
+            </button>
+          ) : null}
+          {place?.canRun && !place.table ? (
+            <button className="zwo-icon" aria-label={t('play.open_game')} title={t('play.open_game')} onClick={() => setPicking(true)}>
+              <Ionicons name="game-controller" size={22} color="#FFF" />
             </button>
           ) : null}
           {publisher ? (
@@ -594,7 +663,7 @@ export default function LiveScreen() {
 
         {hearts.map((h) => (
           <span key={h.id} className="zwo-heart" style={{ right: `${h.x}px` }}>
-            ♥
+            <Ionicons name="heart" size={26} color="#FF3B5C" />
           </span>
         ))}
 
@@ -610,11 +679,21 @@ export default function LiveScreen() {
               if (e.key === 'Enter') submit();
             }}
           />
-          <button className="zwo-icon zwo-heart-btn" aria-label="♥" onClick={heart}>
+          <button className="zwo-icon zwo-heart-btn" aria-label={t('live.send_heart')} onClick={heart}>
             <Ionicons name="heart" size={22} color="#FFF" />
           </button>
         </div>
       </div>
+
+      <PickGameSheet
+        visible={picking && !place?.table}
+        kind="live"
+        onClose={() => setPicking(false)}
+        onPick={(game) => {
+          setPicking(false);
+          void startPlace('live', liveId, game).catch((e) => showToast(playError(e), 'error'));
+        }}
+      />
 
       {moderator ? (
         <LiveToolsSheet
@@ -672,6 +751,13 @@ const CSS = `
 .zwo-heart-btn{width:44px;height:44px;background:${LIVE_RED}}
 .zwo-heart{position:absolute;bottom:70px;color:${LIVE_RED};font-size:30px;pointer-events:none;animation:zwo-float 2.2s ease-out forwards}
 @keyframes zwo-float{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-320px) scale(1.2);opacity:0}}
+/* A game takes the stage. The pictures move to its faces; the elements stay,
+   because they are also what plays the sound. */
+.zwo-live-playing .zwo-live-media,.zwo-live-playing .zwo-live-self,.zwo-live-playing .zwo-live-pip,.zwo-live-playing .zwo-live-empty,.zwo-live-playing .zwo-timer{visibility:hidden}
+.zwo-live-playing .zwo-live-top,.zwo-live-playing .zwo-live-bottom{background:none}
+.zwo-live-game{position:absolute;inset:58px 0 174px;display:flex}
+.zwo-live-playing .zwo-live-comments{height:98px;max-height:98px;bottom:70px;right:124px}
+.zwo-live-playing .zwo-rail{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:8px;width:100px;bottom:70px}
 @media (prefers-reduced-motion:reduce){.zwo-heart{animation-duration:.01s}}
 `;
 

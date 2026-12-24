@@ -32,9 +32,11 @@ bot.onInteraction('where', (ctx) => ctx.replyPrivately(`Escolheste ${ctx.values}
 | `button` | `id`, `label`, `style` (`primary`, `secondary`, `danger`, `link`), `url` para `link` (só https), `disabled` | `componentId` |
 | `select` | `id`, `options [{label, value}]`, `max`, `placeholder` | `values`: os valores escolhidos |
 | `user_select` | `id`, `max`, `placeholder` | `values`: ids de utilizadores |
-| `form` | `id`, `title`, `submit_label`, `fields [{id, label, type: text\|number\|date\|choice, required}]` | `values`: `{campo: valor}` |
+| `form` | `id`, `title`, `submit_label`, `fields [{id, label, type: text\|number\|date\|choice, required, value, multiline}]` | `values`: `{campo: valor}` |
 
 Cartão: `title`, `description`, `fields [{name, value, inline}]`, `thumbnail`, `footer` e `color`, que é uma das cores do tema `primary`, `success`, `warning`, `danger` ou `info`.
+
+Um campo de formulário pode começar com um `value`, e um campo de texto com `multiline: true` tem espaço para um parágrafo. As versões da app que não os conhecem mostram um campo vazio de uma linha, por isso trata uma resposta vazia como "não mudou".
 
 ## Limites
 

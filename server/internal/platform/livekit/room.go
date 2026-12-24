@@ -74,6 +74,25 @@ func (r *Room) Remove(ctx context.Context, room, identity string) error {
 	return ignoreNotFound(err)
 }
 
+// Present is who is connected to a room now, by identity.
+func (r *Room) Present(ctx context.Context, room string) (map[string]bool, error) {
+	ctx, err := r.admin(ctx, room)
+	if err != nil {
+		return nil, err
+	}
+	res, err := r.client.ListParticipants(ctx, &lk.ListParticipantsRequest{Room: room})
+	if err := ignoreNotFound(err); err != nil {
+		return nil, err
+	}
+	present := map[string]bool{}
+	for _, p := range res.GetParticipants() {
+		if p.GetState() != lk.ParticipantInfo_DISCONNECTED {
+			present[p.GetIdentity()] = true
+		}
+	}
+	return present, nil
+}
+
 // admin signs a short token allowed to administer this one room, and puts it
 // on the request. Scoped to the room so a leaked header is worth one live.
 func (r *Room) admin(ctx context.Context, room string) (context.Context, error) {

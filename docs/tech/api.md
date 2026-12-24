@@ -161,6 +161,8 @@ Content-Type: application/json
 }
 ```
 
+A refresh token works once. If the answer is lost on the way, the phone still holds the old one and sends it again: as long as nothing was done with the session it had been exchanged for, the server hands out new tokens. If that session was used, somebody else holds a copy, and the whole session is revoked. `401 invalid_refresh` means the session is over for good, and is the only answer the app takes that way: it signs the person out, says so, and keeps the messages stored on the phone.
+
 ---
 
 ### 2. Users
@@ -487,21 +489,32 @@ In the chat list, a direct chat carries `peer_online` and `peer_last_seen_at` (o
 
 #### DELETE /chats/:id/messages/:message_id
 
-Delete a message.
+Delete one of your own messages for everyone. It takes no body. Everyone in the chat gets the `message.deleted` realtime event.
 
 ```http
-DELETE /api/chats/chat_uuid/messages/message_uuid
+DELETE /api/chats/chat_uuid/messages/184
+Authorization: Bearer <token>
+```
+
+---
+
+#### POST /chats/:id/messages/hide
+
+Delete messages for the caller only: anyone's messages, 1 to 500 ids of this chat. The others keep them and are not told. A hidden message is gone from the caller's thread, chat list preview and unread count on every device, and their open devices get the `message.hidden` realtime event (payload `{message_ids}`).
+
+```http
+POST /api/chats/chat_uuid/messages/hide
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
 
-**Request:**
-
 ```json
-{
-  "delete_for": "everyone"
-}
+{ "message_ids": [184, 186] }
 ```
+
+Returns `204`, or `404` when none of the ids belong to the chat. It is an endpoint of its own, and not an option of `DELETE`, because a server that did not know the option would delete the message for everyone.
+
+`POST /chats/:id/clear` empties the caller's copy of the whole chat the same way: messages up to that moment are no longer returned to them.
 
 ---
 
@@ -582,7 +595,30 @@ videos; a `reel` is exactly one video. Media is uploaded first with
 
 #### Preparing videos (#535)
 
-With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the background and one video at a time, rewrites an uploaded MP4 or QuickTime file with its index first (`-c copy -movflags +faststart`: nothing is re-encoded, only the layout changes, and `size_bytes` is updated) and writes a poster, served by `GET /media/:id/poster` to whoever may read the video (`404` until it exists, or for anyone else). Without ffmpeg nothing changes. Only MP4/QuickTime is processed, never the opaque bytes of encrypted chat attachments. The input is held to one local MP4 demuxer with every network protocol off and a time limit, because it is a file a stranger sent. The poster and the rewritten file are removed with the video.
+With `ffmpeg` installed (`FFMPEG_PATH`, else the PATH) the server, in the background and one video at a time, rewrites an uploaded MP4 or QuickTime file with its index first (`-c copy -movflags +faststart`: nothing is re-encoded, only picture and sound are kept, without tags such as the place it was filmed, and `size_bytes` is updated) and writes a poster, served by `GET /media/:id/poster` to whoever may read the video (`404` until it exists, or for anyone else). Without ffmpeg nothing changes. Only MP4/QuickTime is processed, never the opaque bytes of encrypted chat attachments. The input is held to one local MP4 demuxer with every network protocol off and a time limit, because it is a file a stranger sent. The poster and the rewritten file are removed with the video.
+
+### Stories made of several files
+
+One shrunk video over a blurred background, or up to six photos and videos in a grid or scattered, become a single video on the server. Stories with only photos are put together on the phone and never come here.
+
+`GET /media/compose` answers `{available}`: `false` without `ffmpeg`, and the app then offers no layouts for videos. The files go up first as ordinary uploads (`video/mp4`, `video/quicktime` or `image/jpeg`, the caller's own). `POST /media/compose` then says where each one goes:
+
+```json
+{
+  "width": 720, "height": 1560, "duration_ms": 8000,
+  "blur": 0,
+  "audio": 0,
+  "items": [
+    { "media_id": "…", "cx": 360, "cy": 780, "w": 720, "h": 405, "rotation": 0, "radius": 0,
+      "crop": { "x": 0, "y": 0, "w": 1, "h": 1 } }
+  ]
+}
+```
+
+Sizes are canvas pixels, `cx`/`cy` the middle of the item, `rotation` degrees clockwise and `crop` the part shown, as fractions of the file. Items are drawn in order. `blur` is the item the background is made of; without it, `color` (`#RRGGBB`). `audio` is the video heard; without it the result is silent. Clips shorter than `duration_ms` (at most five minutes) start over.
+
+The answer is `202 {id, state}`, and `GET /media/compose/:id` tells how it goes: `queued`, `working`, `done` with the finished `media` object, or `failed`. One is made at a time. Jobs are the caller's alone, live in memory for 30 minutes after they end and are lost on a restart (`404 media_compose_not_found`: ask again). Other errors: `400 media_compose_invalid`, `404 media_not_found` for a file that is not the caller's, `429 media_compose_busy`, `501 media_compose_unavailable`. The result carries no metadata from the originals, such as where they were filmed, and one range and matrix of colour (BT.709, limited); clips filmed in HDR are converted.
+
 
 #### Resumable uploads (#535)
 
@@ -786,7 +822,7 @@ Served at the root of the link host, not under `/api`, so the reverse proxy must
 
 The pages (`internal/platform/linkpage`) use the app's Liquid look: the dark background with its slow coloured light (still under reduced motion), a glass card, the logo, and on a profile the first letter of the name with the person's badge, never their photo. They speak Portuguese or English from `Accept-Language`, carry Open Graph tags (not on a not-found page), and have no script: their CSP allows only inline style and images from the page itself.
 
-The app side is switched on by building with `EXPO_PUBLIC_LINK_HOST` set: the `with-link-host` config plugin adds the Android intent filter (`autoVerify`) and the iOS associated domain. Without it the app keeps only its `zwosocial://` scheme. Updates published to `preview` and `production` get the host from `eas-update.yml`, because `eas.json` is part of the native fingerprint and changing it would move the runtime away from the installed builds; it moves into the profiles with the next store build (#703). Release builds and their updates use `zwosocial.com`, so shared links read `https://zwosocial.com/u/ana` and `https://zwosocial.com/i/<code>`. The app still reads links on `www.zwosocial.com` and on the API's host, so links shared before keep working.
+The app side is switched on by building with `EXPO_PUBLIC_LINK_HOST` set: the `with-link-host` config plugin adds the Android intent filter (`autoVerify`) and the iOS associated domains, for the host and its `www.` form and for every link path, anonymous invites (`/a/`) included. Both hosts must serve the two `.well-known` files. Without it the app keeps only its `zwosocial://` scheme. The release profiles in `eas.json` set it (#703); `eas-update.yml` supplies the same host only to a profile without it. `eas.json` is part of the native fingerprint, so a change to it reaches phones only with a new store build (#705). Release builds and their updates use `zwosocial.com`, so shared links read `https://zwosocial.com/u/ana` and `https://zwosocial.com/i/<code>`. The app still reads links on `www.zwosocial.com` and on the API's host, so links shared before keep working.
 
 **The link domain.** `zwosocial.com` must send `/.well-known/assetlinks.json`, `/.well-known/apple-app-site-association`, `/_zwo/*` and `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*` to the API server, unchanged and without a redirect (Android and iOS refuse a redirected `.well-known` file). The rest of the site stays where it is. On Vercel (the site's `vercel.json`) that is a rewrite per path to `https://api.zwosocial.com/<same path>`, with `zwosocial.com` set to serve the site rather than redirect to www and a `vercel.json` redirect sending every other path on it to `www.zwosocial.com`; the API then sees Vercel's address, not the visitor's, so the pages' per-IP limit is shared by everyone coming through the same Vercel edge; with Caddy on the VPS, a `zwosocial.com` site whose `handle` for those paths does `reverse_proxy 127.0.0.1:8080`. Until this is in place, a shared link opens the site rather than the page; the app itself still recognises the link. An installed app opens `zwosocial.com` links directly only from a build made with `EXPO_PUBLIC_LINK_HOST`; an older build gets the page, whose button opens the app.
 
@@ -816,7 +852,7 @@ A bot's card, buttons, menus and forms travel inside its end-to-end encrypted me
   "expires_at": "2026-12-01T00:00:00Z"}}
 ```
 
-Button styles: `primary`, `secondary`, `danger`, `link` (https only, opened under the chat's link rules). Card colours are theme tokens: `primary`, `success`, `warning`, `danger`, `info`. Form fields: `text`, `number`, `date`, `choice`. Limits: 5 rows, 5 buttons a row (a menu or form takes a row alone), 25 options, 5 form fields, 10 card fields, labels 80 characters, ids `[A-Za-z0-9_:.-]{1,64}` and unique. Anything else is dropped; text is plain, never HTML or markdown. Past `expires_at`, or with `disabled: true`, components show disabled — a bot disables them by editing its message.
+Button styles: `primary`, `secondary`, `danger`, `link` (https only, opened under the chat's link rules). Card colours are theme tokens: `primary`, `success`, `warning`, `danger`, `info`. Form fields: `text`, `number`, `date`, `choice`; each may start with a `value`, and a text field with `multiline: true` has room for a paragraph (app versions without them show the field empty, on one line). Limits: 5 rows, 5 buttons a row (a menu or form takes a row alone), 25 options, 5 form fields, 10 card fields, labels 80 characters, ids `[A-Za-z0-9_:.-]{1,64}` and unique. Anything else is dropped; text is plain, never HTML or markdown. Past `expires_at`, or with `disabled: true`, components show disabled — a bot disables them by editing its message.
 
 A click is an `interaction` update (`POST /chats/:id/bots/:botId/updates`, also in a direct chat with the bot) whose envelope carries `{v: 1, kind: "interaction", message_id, component_id, values?}` — `values` is the picked options or user ids, or a form's `{field: value}`. The bot gets it as `interaction.created`.
 
@@ -940,6 +976,92 @@ In a `voice` live every publishing token and stage permission is limited to the 
 
 Someone going on stage gets the lowest free seat and keeps it until they leave, so the layout does not shuffle; members carry `seat` and `hearts`, and `live.stage` events carry `seat`. A full house is `409 seats_full` and leaves a request as it was. `POST /lives/:id/hearts {"n", "to"?}` with `to` set to a guest on a seat counts the hearts for the live and for that guest, and the room gets `live.seat_hearts {user_id, hearts}`.
 
+#### When the hosts are gone
+
+A live ends when a host ends it, or two minutes after the last host left its room. The phone is not asked: one that crashed or was closed cannot answer. Every 15 seconds the server asks the SFU who is in the room (`RoomService/ListParticipants`), so it works with every version of the app. Coming back within the two minutes keeps the live; an SFU that does not answer is not counted as an absence. Everyone who saw the live start gets `live.ended`, the host included. The sweep after six hours stays for a server without an SFU.
+
+#### Who is watching
+
+Lives and join answers carry `host_avatar`, people on stage and comments carry `avatar_url`, and a join answer carries `watchers`: up to 3 `{user_id, name, avatar_url}`, the faces at the top of the screen. When someone comes in the room gets `live.joined {viewer, first}` (`first` is false for someone coming back) and `live.left {user_id}` when they go. A group's live tells everyone in it. In any other live the audience are strangers to each other, so only its hosts and moderators get names; the rest see the count. A photo follows its owner's privacy setting.
+
+#### Telling people about a live
+
+A push under the category `lives`, a switch in `GET`/`PATCH /notifications/prefs` (`lives`), on by default. The data is `{type, live_id, host_name}` and tapping it opens the live.
+
+| `type` | Sent to |
+|---|---|
+| `live.started` | The group, or the host's contacts for a live in Stories. Not repeated when the same host starts again in the same place within 10 minutes |
+| `live.cohost_invite` | The person asked to host it together |
+| `live.invite` | People a host invites, once per live, and only contacts of theirs or members of the live's group |
+
+Whoever muted the conversation, or is blocked in either direction, is left out. A channel's lives reach its followers through their activity (`PUT /channels/:id/notifications`), under the same switch.
+
+### 12. Game tables
+
+Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`, `checkers` or `connect4` (two play, the others watch). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
+
+| Method | Route | What it does |
+|---|---|---|
+| GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PUT, DELETE | `/play/favorites/:game` | Be told when someone wants this game |
+| POST | `/play/match` `{game}` | Look for a stranger: `{table_id?, waiting}`. Sent again every few seconds; a search 20 s old is dropped |
+| DELETE | `/play/match` | Stop looking |
+| POST | `/play/tables` `{game, access, chat_id?}` | Open a table. Members of `chat_id` may sit down without asking |
+| GET, PATCH | `/play/tables/:id` | The table; the host changes `game` or `access` between games |
+| GET | `/play/tables/:id/card` | The outside of a table (a story, a link). `can` is `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` or `closed` |
+| POST | `/play/tables/:id/join` | `{table}` when seated, `{requested: true}` when the host has to answer |
+| POST | `/play/tables/:id/requests/:uid` `{accept}` | The host's answer |
+| POST | `/play/tables/:id/invite` `{user_ids, chat_id?}` | Up to 30 people |
+| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it |
+| POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
+| GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
+| PUT | `/play/tables/:id/people/:uid/media` `{on}` | Let someone be seen and heard, or stop it |
+| DELETE | `/play/tables/:id/people/:uid` | The host removes someone, who cannot come back |
+| POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` or `other` |
+| GET, POST | `/play/places/:kind/:id` `{game}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open |
+| DELETE | `/play/tables/:id` | Close the game of a call or a live for everyone |
+| GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens it and tells the chat |
+
+`access` is `friends` (the host's contacts and whoever is invited), `ask` (anyone may ask) or `open` (anyone may sit down). A story carries a table as a `play` sticker: `{"type": "play", "table_id", "game"}`.
+
+**In a call or a live.** The table belongs to the place: one at a time, with no media room of its own, since people already see and hear each other there. Nobody is invited to it. In a call everyone present may choose, start and close the game, and sits down as it opens, up to six; the rest watch. In a live only the host and co-hosts may (`can_run`), whoever is on stage plays (`can_sit`), and the viewers get the table as seen from outside: no hands, no legal moves, and only the photos that are public. Hanging up or leaving the stage gives up the seat at the next heartbeat. Everyone in the place receives `play.place {kind, place_id, table_id, table}`; a null `table` means the game closed. At these tables inviting and removing people answer `403 forbidden`, changing `access` answers `400 invalid_request`, and `media` answers `503 media_disabled`.
+
+**In a chat.** A game sent from the attachments is a `game` message, encrypted like any other: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. It is an invitation and not a table, so it works again next week.
+
+**Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
+
+**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` and `catch` for UNO; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for connect 4. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in UNO (then the server draws and passes) and 30 s in connect 4; chess gives each side 10 minutes and checkers 8.
+
+**Events.** `play.table {table}` after every change (a lower `version` than the one on screen is old news), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` and `play.wanted`. Push types are `play.invite`, `play.request`, `play.accepted`, `play.wanted` and `play.wanted_anyone`; the last never names the stranger. Favourites tell a person at most once an hour, and one table tells at most 30.
+
+Errors: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`; `422 illegal_move`; `503 media_disabled`.
+
+### 13. Connected apps (#337)
+
+A person links an account at another service (GitHub first) and may let **verified** bots act with it. Linking goes through the connector provider (Composio, with its own OAuth apps): the server keeps only the provider's id for the account, never a token. Without `COMPOSIO_API_KEY` and a toolkit's `COMPOSIO_AUTH_CONFIG_<TOOLKIT>`, that toolkit is listed with `available: false`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/integrations` | `{toolkits: [{slug, name, available, connection?}]}`. `connection` is `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, only once active. |
+| `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, the provider's consent screen. The callback must be one of the app's schemes (`zwosocial://`, `exp+yo://`), otherwise the configured one is used. `409 already_connected`. |
+| `POST` | `/integrations/:toolkit/confirm` | After the redirect: the server asks the provider whether the account is active. `409 connection_pending`, `400 connection_failed`. Returns the toolkit. |
+| `DELETE` | `/integrations/:toolkit` | Revokes at the provider and forgets the account and its grants. `204`. |
+| `PUT` | `/integrations/:toolkit/bots/:bot` | `{allowed}`; `:bot` is an id or username. Only verified bots: `403 bot_not_verified`. |
+
+Bot API (`/api/bot/v1`), for verified bots only:
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/integrations/:toolkit/users/:userId` | `{connected, granted, account?}`; `account` only when granted. |
+| `POST` | `/integrations/:toolkit/execute` | `{user_id, action, arguments}` → `{data}`. The action must be on the toolkit's allowlist (`403 action_not_allowed`), the person must have granted the bot (`403 not_granted`). A refusal is `422 action_failed` with the service's answer in `detail`: nothing changed there. A `5xx` means no answer came back, so a change may have happened and must not be repeated blindly. An account that is gone at the provider is forgotten: `404 not_connected`. |
+
+For GitHub the allowlist (`toolkits.go`) covers reading repositories, branches, labels, issues, pull requests and comparisons, and creating or updating issues, commenting, opening and merging pull requests. It has no action that deletes, writes code, or touches settings, secrets or access.
+
+A bot sends people to link an account with `https://<link host>/b/<bot username>?connect=<toolkit>`: inside the app it opens Connected apps, which offers to link the account and to let that bot in. Opening the link allows nothing by itself.
+
+Deleting an account revokes every connected account first.
+
 ## Error Handling
 
 ### Error Response
@@ -1004,7 +1126,7 @@ X-RateLimit-Reset: 1620000000
 Every iPhone token goes through Expo's push service. What the server does with it:
 
 - **Actions (#478).** Message and group pushes carry `categoryId: "yo.message"`, the category the app registers at start-up, so the notification offers Reply and Mark as read. They also set `mutableContent`, which lets a notification service extension rewrite the notification (none exists yet).
-- **Text (#477).** An encrypted message reaches the server with no text. An iPhone has no background task to fill it in, so for devices registered as `ios` the server sends the generic line `New message` instead of nothing; Android keeps the empty alert because the app writes the real one. A muted chat's silent push gets no line. The decrypted text comes from a Notification Service Extension (`mobile/targets/notification-service/`, Swift): it opens the ciphertext with a copy of the keys the app keeps in a keychain group shared with it (`mobile/data/push-keys.ts`), readable after the first unlock and never leaving the device, because the extension runs with the phone locked. Locked chats have a marker instead of text, muted chats are left alone, and anything it cannot open stays the generic line. Sign-out deletes the copy. The extension needs `ios.appleTeamId` in `app.json` and the `group.app.yo.messenger` app group on the app and the extension ids. If a build fails on the extension's signing, build with `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): no extension and no app group, and iPhones show the generic line.
+- **Text (#477).** An encrypted message reaches the server with no text. An iPhone has no background task to fill it in, so for devices registered as `ios` the server sends the generic line `New message` instead of nothing; Android keeps the empty alert because the app writes the real one. A muted chat's silent push gets no line. The decrypted text comes from a Notification Service Extension (`mobile/targets/notification-service/`, Swift): it opens the ciphertext with a copy of the keys the app keeps in a keychain group shared with it (`mobile/data/push-keys.ts`), readable after the first unlock and never leaving the device, because the extension runs with the phone locked. Locked chats have a marker instead of text, muted chats are left alone, and anything it cannot open stays the generic line. Sign-out deletes the copy. The two share a keychain group, `app.yo.messenger.push` (`keychain-access-groups` in `app.json` and in the extension's config), and not an app group: a keychain group needs nothing on the Apple portal, while only the holder of an individual Apple account can create an app group. At run time its name starts with the team id, so `PUSH_ACCESS_GROUP` and the Swift code change with `ios.appleTeamId`. The app's own group stays first in its list, because new keychain items go to the first one. If a build fails on the extension's signing, build with `IOS_NOTIFICATION_EXTENSION=0` (`mobile/app.config.js`): no extension and no shared group, and iPhones show the generic line.
 - **Tickets and receipts (#479).** A ticket only says Expo took the push. The server records each accepted ticket and, 15 minutes or more later, asks `getReceipts` in batches of 300 (every 5 minutes, in memory, so a restart forgets what was pending). Errors are logged with their code in `journalctl -u yo-api`. Only `DeviceNotRegistered` removes a token. `InvalidCredentials` means the APNs/FCM credentials on EAS are wrong, not that the phone is gone, so it is logged at error level and the token is kept.
 
 ## Revoked sessions and the realtime socket (#590)
@@ -1020,6 +1142,15 @@ One rule for every place a photo is returned (`internal/platform/contacts`): `ev
 ## iPhone calls with the app closed (#402)
 
 `PUT /notifications/voip-token` `{token}` stores the PushKit token of the calling device (`404 device_not_found` before the device is registered, `400 invalid_token` for something that is not a token). For a ringing call the server sends a VoIP push to APNs for each iPhone that has one (`APNS_*` settings in `server/.env.example`), with `type`, `chat_id`, `caller_id`, `caller_name` and `mode`; a `call.ended` push follows when the caller gives up. Those iPhones get no banner for the call, and the websocket `call.incoming` carries `voip: "1"`.
+
+## Declined, missed and ended calls
+
+Over the websocket, all with `{type, chat_id}`:
+
+- `call.declined` goes to the caller when everyone they rang said no (`POST /chats/:id/call/decline`), so their phone stops calling at once. Not sent while someone is still being rung, nor once two people are talking.
+- `call.ended` goes to the phones still ringing when the call ends, and to whoever declined it or left before, whose conversation still offers to join. An Android phone with the app closed gets it as a silent data push, with the ring's collapse key, so that it replaces a ring that has not been delivered yet.
+
+When a call ends without anyone having answered, the people still being rung get a push: the caller's name, "Missed call" or "Missed video call" in their language, category `calls`, data `type: "call.missed"` and `chat_id`. Tapping it opens the conversation.
 
 ## PIN key backup
 

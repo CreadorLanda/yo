@@ -17,6 +17,9 @@ import { isUnopenedBody } from '@/data/message-sync';
 import { parseFunPayload } from '@/data/msn-fun';
 import { t } from '@/i18n';
 
+/** What an envelope reads as until it is decrypted. */
+export const PENDING_TEXT = '…';
+
 /**
  * On-screen size of a sticker bubble, shared by send and reload paths.
  * Roughly matches what other messengers use — 160 read as oversized.
@@ -39,6 +42,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
     text: deleted ? '' : m.content,
     fromMe: !!meId && m.sender_id === meId,
     timestamp: formatMsgTime(m.created_at),
+    sentAt: m.created_at,
     // A message whose sender deleted their account keeps its place in the
     // conversation and loses its name. Falling through to the chat title would
     // be worse than blank: it would attribute the message to whoever is left.
@@ -180,6 +184,8 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
         // The wire type is opaque for encrypted blobs, so the cache needs
         // the real one to pick a file extension the players understand.
         mime: mimeForType(mt),
+        ...(decoded.w && decoded.h ? { width: decoded.w, height: decoded.h } : {}),
+        ...(decoded.ms ? { durationSec: Math.max(1, Math.round(decoded.ms / 1000)) } : {}),
       };
       return {
         ...base,
@@ -272,7 +278,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
   }
   // Client-E2EE envelope: keep ciphertext until async decrypt fills in.
   if (isEnvelope(m.content)) {
-    return { ...base, text: '🔒 …' };
+    return { ...base, text: PENDING_TEXT };
   }
   // A text body may carry a link card next to the words (#353).
   if (mt === 'text' || mt === 'reply') {

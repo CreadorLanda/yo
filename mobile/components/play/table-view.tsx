@@ -1,0 +1,316 @@
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import * as Haptics from 'expo-haptics';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
+
+import { plural } from '@/components/play/bits';
+import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
+import { FaceTile, reactionText } from '@/components/play/face-tile';
+import { GameMark } from '@/components/play/game-art';
+import { UnoCardView } from '@/components/play/uno-card';
+import { UnoTable } from '@/components/play/uno-table';
+import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
+import { Text } from '@/components/ui/text';
+import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
+import type { GameId, PlayMove, PlayPerson, PlayTable, UnoView } from '@/data/api/play';
+import type { FaceMedia } from '@/data/play-media';
+import { faceGrid, facesOf, firstName, GAME_IDS, gameNameKey, outcomeFor, playersOf } from '@/data/play-model';
+import type { TableColors } from '@/data/play-theme';
+import { t } from '@/i18n';
+
+/**
+ * The parts of a game table that are the same wherever it is: in a room of its
+ * own, in a call, on a live.
+ */
+
+type Reaction = { id: string; userId: string; reaction: string };
+
+const GAP = Spacing.sm;
+export const REACTIONS = ['😂', '🔥', '👏', '😱', '😭', '❤️', 'hi', 'nice', 'oops', 'hurry', 'gg', 'again'];
+
+/** One card left and said so. At none the game is over. */
+const uno1 = (held: { cards: number; called: boolean }) => held.called && held.cards === 1;
+
+/** Reactions fade on their own. */
+export function useFading(reactions: Reaction[], drop: (id: string) => void): void {
+  const timers = useRef(new Set<string>());
+  useEffect(() => {
+    for (const r of reactions) {
+      if (timers.current.has(r.id)) continue;
+      timers.current.add(r.id);
+      setTimeout(() => {
+        timers.current.delete(r.id);
+        drop(r.id);
+      }, 2600);
+    }
+  }, [reactions, drop]);
+}
+
+/** A game keeps the screen on, and a turn is felt as well as seen. */
+export function useAtTheTable(myTurn: boolean): void {
+  // A dark screen stops the heartbeat, and the seat goes with it. Not every
+  // browser allows it, and that is no reason to stop a game.
+  useEffect(() => {
+    void activateKeepAwakeAsync('play').catch(() => {});
+    return () => {
+      void Promise.resolve(deactivateKeepAwake('play')).catch(() => {});
+    };
+  }, []);
+  useEffect(() => {
+    if (myTurn) Haptics.selectionAsync().catch(() => {});
+  }, [myTurn]);
+}
+
+/**
+ * The faces and the game under them. Before a game the faces have the room to
+ * themselves; during one they get what the board leaves.
+ */
+/** Less height than this and a game cannot be played, only squeezed. */
+const LEAST_GAME = 250;
+const LEAST_RESULT = 130;
+
+export function TableMain({
+  table,
+  me,
+  media,
+  skew,
+  reactions,
+  width,
+  space,
+  wide,
+  leastFaces = 100,
+  noteOf,
+  onFace,
+  onInvite,
+  onMove,
+}: {
+  table: PlayTable;
+  me: string;
+  media: Record<string, FaceMedia>;
+  skew: number;
+  reactions: Reaction[];
+  width: number;
+  /** The height the faces and the game share. */
+  space: number;
+  /** Faces beside the board instead of over it. */
+  wide?: boolean;
+  /** The least the row of faces takes. */
+  leastFaces?: number;
+  noteOf?: (p: PlayPerson) => string | undefined;
+  onFace?: (p: PlayPerson) => void;
+  /** Given when there is a seat to offer: draws the empty one. */
+  onInvite?: () => void;
+  onMove: (m: PlayMove) => Promise<boolean>;
+}) {
+  const styles = useTableStyles(make);
+  const c = useTable();
+  const [faces, setFaces] = useState({ w: 0, h: 0 });
+  const [play, setPlay] = useState({ w: 0, h: 0 });
+  const match = table.match;
+  const inGame = table.status !== 'lobby' && !!match;
+  const over = !!match?.over;
+  const shown = facesOf(table, me);
+  const seats = inGame ? playersOf(table) : [];
+  const cells = Math.max(1, shown.length + (onInvite ? 1 : 0));
+  // Someone is writing and the keyboard took the room: the faces stay, with
+  // whose turn it is, and the game is back when the keyboard goes.
+  const board = inGame && (!!wide || space >= leastFaces + (over ? LEAST_RESULT : LEAST_GAME));
+  const row = board && !wide;
+  // During a game the faces get what the game leaves, up to a portrait each.
+  const portrait = ((width - Spacing.md * 2 - GAP * (cells - 1)) / cells) * 1.35;
+  const wanted = over ? 112 : table.game === 'uno' ? space * 0.36 : space - duelHeight(table.game, width);
+  const rowHeight = Math.max(leastFaces, Math.min(wanted, portrait, 260));
+  const grid = row
+    ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: faces.h }
+    : faceGrid(cells, faces.w, faces.h, GAP);
+
+  const tile = (p: PlayPerson) => {
+    const side = seats.indexOf(p.user_id);
+    const isTurn = match && !over && match.turn === p.user_id;
+    const uno = match && 'seats' in match.view ? (match.view as UnoView) : null;
+    const held = uno?.seats.find((s) => s.user_id === p.user_id);
+    const said = reactions.filter((r) => r.userId === p.user_id).at(-1);
+    return (
+      <Animated.View key={p.user_id} layout={LinearTransition.duration(200)}>
+        <FaceTile
+          person={p}
+          me={p.user_id === me}
+          face={media[p.user_id]}
+          w={grid.w}
+          h={grid.h}
+          match={isTurn ? match : undefined}
+          skew={skew}
+          reaction={said}
+          note={inGame && side < 0 ? t('play.watching') : inGame ? undefined : noteOf?.(p)}
+          onPress={onFace ? () => onFace(p) : undefined}
+          corner={
+            held ? (
+              <View style={[styles.held, uno1(held) && { backgroundColor: PlayColors.win }]} accessibilityLabel={plural('play.cards', held.cards)}>
+                <UnoCardView width={11} />
+                <Text style={[styles.heldText, uno1(held) && { color: PlayColors.ink }]}>{uno1(held) ? 'UNO' : held.cards}</Text>
+              </View>
+            ) : match && !uno && side >= 0 ? (
+              <SideMark game={table.game} match={match} side={side} skew={skew} />
+            ) : undefined
+          }
+        />
+      </Animated.View>
+    );
+  };
+
+  return (
+    <View style={[styles.main, wide && board && styles.mainWide]}>
+      <View
+        style={[styles.faces, wide && board ? { width: Math.min(420, width * 0.34) } : row ? { height: rowHeight } : { flex: 1 }]}
+        onLayout={(e) => setFaces({ w: e.nativeEvent.layout.width - Spacing.md * 2, h: e.nativeEvent.layout.height })}
+      >
+        {faces.w > 0 ? (
+          <View style={[styles.grid, { width: faces.w }]}>
+            {shown.map(tile)}
+            {onInvite ? (
+              <Pressable
+                onPress={onInvite}
+                style={({ pressed }) => [styles.empty, { width: grid.w, height: grid.h }, pressed && { opacity: 0.7 }]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="person-add-outline" size={28} color={c.text} />
+                <Text style={styles.strong}>{t('play.invite')}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </View>
+
+      {board ? (
+        <View style={styles.fill} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+          {play.w > 0 ? (
+            'seats' in match.view ? (
+              <UnoTable
+                view={match.view as UnoView}
+                me={me}
+                people={table.people}
+                turn={match.turn}
+                over={over}
+                width={Math.min(play.w, 640)}
+                onMove={onMove}
+              />
+            ) : (
+              <DuelTable game={table.game} match={match} people={table.people} me={me} width={play.w} height={play.h} onMove={onMove} />
+            )
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** Who won and how, once a game is over. */
+export function ResultCard({ table, me, children }: { table: PlayTable; me: string; children?: ReactNode }) {
+  const styles = useTableStyles(make);
+  const c = useTable();
+  const match = table.match;
+  const outcome = outcomeFor(table, me);
+  if (!match?.over || !outcome) return null;
+  const winner = table.people.find((p) => p.user_id === match.winner);
+  const reasonKey = match.reason === 'win' ? `play.reason_win_${table.game}` : `play.reason_${match.reason}`;
+  return (
+    <Animated.View entering={FadeInDown.duration(220)} style={styles.result}>
+      <View style={styles.resultHead}>
+        {outcome === 'won' ? <Ionicons name="trophy" size={26} color={c.win} /> : null}
+        <View style={{ flex: 1 }}>
+          <Text style={styles.resultTitle}>
+            {outcome === 'won'
+              ? t('play.you_won')
+              : outcome === 'draw' || !winner
+                ? t('play.draw')
+                : outcome === 'lost'
+                  ? t('play.you_lost')
+                  : t('play.winner_is', { name: firstName(winner) })}
+          </Text>
+          <Text style={styles.soft}>
+            {outcome === 'lost' && winner ? `${t('play.winner_is', { name: firstName(winner) })}. ` : ''}
+            {match.reason ? t(reasonKey) : ''}
+          </Text>
+        </View>
+        {children}
+      </View>
+    </Animated.View>
+  );
+}
+
+/** The games in a row, to change the one on the table. */
+export function GameRow({ value, onChange }: { value?: GameId; onChange: (g: GameId) => void }) {
+  const styles = useTableStyles(make);
+  const c = useTable();
+  return (
+    <View style={styles.games} accessibilityRole="radiogroup" accessibilityLabel={t('play.change_game')}>
+      {GAME_IDS.map((g) => (
+        <Pressable
+          key={g}
+          onPress={() => g !== value && onChange(g)}
+          style={[styles.game, g === value && styles.gameOn]}
+          accessibilityRole="radio"
+          aria-checked={g === value}
+        >
+          <GameMark game={g} size={30} />
+          <Text style={[styles.gameName, g === value && { color: c.text }]} numberOfLines={1}>{t(gameNameKey(g))}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+/** What can be thrown at the table. */
+export function ReactionTray({ onPick }: { onPick: (reaction: string) => void }) {
+  const styles = useTableStyles(make);
+  return (
+    <Floating style={styles.tray}>
+      {REACTIONS.map((r) => (
+        <Pressable
+          key={r}
+          onPress={() => onPick(r)}
+          style={({ pressed }) => [/^[a-z]/.test(r) ? styles.say : styles.emoji, pressed && { opacity: 0.6 }]}
+          accessibilityRole="button"
+          accessibilityLabel={reactionText(r)}
+        >
+          <Text style={/^[a-z]/.test(r) ? styles.sayText : styles.emojiText}>{reactionText(r)}</Text>
+        </Pressable>
+      ))}
+    </Floating>
+  );
+}
+
+const make = (c: TableColors) => StyleSheet.create({
+  fill: { flex: 1 },
+  strong: { ...Typography.bodyStrong, color: c.text },
+  soft: { ...Typography.caption, color: c.soft },
+  main: { flex: 1 },
+  mainWide: { flexDirection: 'row' },
+  faces: { paddingHorizontal: Spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, justifyContent: 'center', alignContent: 'center', flex: 1 },
+  empty: {
+    borderRadius: Radii.xl,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: c.line,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: Spacing.sm,
+  },
+  held: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 24, paddingLeft: 6, paddingRight: 8, borderRadius: Radii.pill, backgroundColor: PlayColors.scrim },
+  heldText: { ...Typography.label, color: PlayColors.onScrim, fontVariant: ['tabular-nums'] },
+  result: { padding: Spacing.lg, borderRadius: Radii.xl, backgroundColor: c.pane },
+  resultHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
+  resultTitle: { ...Typography.h2, color: c.text },
+  games: { flexDirection: 'row', gap: Spacing.xs, marginTop: Spacing.xs },
+  game: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: Spacing.sm, borderRadius: Radii.lg, borderWidth: 1.5, borderColor: 'transparent' },
+  gameOn: { borderColor: c.text, backgroundColor: c.pane },
+  gameName: { ...Typography.micro, color: c.soft },
+  tray: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.md },
+  emoji: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' },
+  emojiText: { fontSize: 28, lineHeight: 36 },
+  say: { minHeight: 36, justifyContent: 'center', paddingHorizontal: Spacing.md, borderRadius: Radii.pill, backgroundColor: c.quiet },
+  sayText: { ...Typography.label, color: c.text },
+});

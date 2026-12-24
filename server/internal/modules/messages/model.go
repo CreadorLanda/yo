@@ -302,6 +302,11 @@ type EditMessageRequest struct {
 	Content string `json:"content" binding:"required"`
 }
 
+// HideRequest is a selection the caller deletes for themselves.
+type HideRequest struct {
+	MessageIDs []int64 `json:"message_ids" binding:"required,min=1,max=500"`
+}
+
 type ReceiptRequest struct {
 	// MessageIDs to mark delivered/read in one shot.
 	MessageIDs []int64       `json:"message_ids" binding:"required"`

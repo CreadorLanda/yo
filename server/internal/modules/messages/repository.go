@@ -198,6 +198,7 @@ const chatSelectBaseSQL = `
 		    WHERE m.chat_id = c.id
 		      AND m.deleted_at IS NULL
 		      AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
+		      AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = $1)
 		      -- A member added without history must not see, even as a
 		      -- preview, what was said before they arrived. The list and
 		      -- the thread have to agree on where it starts.
@@ -214,6 +215,7 @@ const chatSelectBaseSQL = `
 		      AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		      AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
 		      AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
+		      AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = $1)
 		) uc ON TRUE
 		-- Direct chats show the other participant, not a stored title.
 		LEFT JOIN LATERAL (
@@ -900,6 +902,15 @@ func (r *Repository) NonGhostParticipantIDs(ctx context.Context, chatID uuid.UUI
 	return ids, rows.Err()
 }
 
+// visibleToReader is what keeps a page of history to what its reader may see:
+// nothing from before they joined, nothing they cleared, and nothing they
+// deleted for themselves. $1 is the reader. In one place because a page is read
+// three ways (newest, older, catching up), and a rule missing from one of them
+// brings the message back.
+const visibleToReader = `AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
+			  AND (cpv.cleared_at IS NULL OR m.created_at > cpv.cleared_at)
+			  AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = $1)`
+
 // ListMessages returns a page of history.
 //
 // hideRead blanks the read counts, for a caller who has turned read receipts
@@ -931,7 +942,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 		// newest-first order would keep the wrong end.
 		q := messageSelectBase + `
 			WHERE m.chat_id = $2 AND m.id > $3 AND m.deleted_at IS NULL
-			  AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
+			  ` + visibleToReader + `
 			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
 			ORDER BY m.id ASC
 			LIMIT $4
@@ -940,7 +951,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 	} else if before > 0 {
 		q := messageSelectBase + `
 			WHERE m.chat_id = $2 AND m.id < $3 AND m.deleted_at IS NULL
-			  AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
+			  ` + visibleToReader + `
 			  -- Past its deadline but not yet swept: hide it now rather
 			  -- than let the sweep interval decide how long it lingers.
 			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
@@ -951,7 +962,7 @@ func (r *Repository) listMessages(ctx context.Context, chatID, viewerID uuid.UUI
 	} else {
 		q := messageSelectBase + `
 			WHERE m.chat_id = $2 AND m.deleted_at IS NULL
-			  AND (cpv.history_from IS NULL OR m.created_at >= cpv.history_from)
+			  ` + visibleToReader + `
 			  AND (m.expires_at IS NULL OR m.expires_at > NOW())
 			ORDER BY m.id DESC
 			LIMIT $3
@@ -1196,6 +1207,26 @@ func (r *Repository) SoftDeleteMessage(ctx context.Context, chatID, senderID uui
 	return nil
 }
 
+// HideMessages takes messages out of one person's copy of the chat. The rows
+// stay for everybody else. Ids that are not in the chat are skipped, and hiding
+// one twice is the same as once.
+func (r *Repository) HideMessages(ctx context.Context, chatID, userID uuid.UUID, ids []int64) ([]int64, error) {
+	rows, err := r.db.Query(ctx, `
+		WITH mine AS (
+			SELECT id FROM messages WHERE chat_id = $1 AND id = ANY($3)
+		), added AS (
+			INSERT INTO message_hides (message_id, user_id)
+			SELECT id, $2 FROM mine
+			ON CONFLICT DO NOTHING
+		)
+		SELECT id FROM mine ORDER BY id
+	`, chatID, userID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[int64])
+}
+
 // UpsertReceipt sets delivered/read for (message, user). Read upgrades delivered.
 func (r *Repository) UpsertReceipt(ctx context.Context, messageID int64, userID uuid.UUID, status ReceiptStatus) error {
 	_, err := r.db.Exec(ctx, `
@@ -1364,6 +1395,8 @@ func (r *Repository) UnreadCount(ctx context.Context, chatID, userID uuid.UUID) 
 		  AND m.sender_id <> $2
 		  AND (cp.history_from IS NULL OR m.created_at >= cp.history_from)
 		  AND (cp.last_read_message_id IS NULL OR m.id > cp.last_read_message_id)
+		  AND (cp.cleared_at IS NULL OR m.created_at > cp.cleared_at)
+		  AND NOT EXISTS (SELECT 1 FROM message_hides mh WHERE mh.message_id = m.id AND mh.user_id = $2)
 	`
 	var n int
 	err := r.db.QueryRow(ctx, q, chatID, userID).Scan(&n)

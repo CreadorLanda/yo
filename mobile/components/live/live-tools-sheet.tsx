@@ -3,10 +3,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Initial, LIVE_RED } from '@/components/live/live-overlay';
+import { useLiveLook } from '@/components/live/live-parts';
+import { Avatar } from '@/components/ui/avatar';
 import { PeoplePicker } from '@/components/ui/people-picker';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import {
   banFromLive,
   inviteToLive,
@@ -54,6 +56,9 @@ export function LiveToolsSheet({
   commentsEnabled: boolean;
   seatPolicy?: SeatPolicy;
 }) {
+  const look = useLiveLook();
+  const soft = { color: look.soft };
+  const ink = { color: look.text };
   const requests = members.filter((m) => m.stage === 'requested');
   const [tab, setTab] = useState<Tab>(requests.length ? 'stage' : 'people');
   const [audience, setAudience] = useState<LiveViewer[]>([]);
@@ -118,7 +123,8 @@ export function LiveToolsSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
       <SafeAreaView style={styles.sheet} edges={['bottom']}>
-        <View style={styles.grabber} />
+        <SheetGlass color={look.sheet} />
+        <View style={[styles.grabber, { backgroundColor: look.soft }]} />
         <View style={styles.tabs}>
           {(
             [
@@ -128,11 +134,14 @@ export function LiveToolsSheet({
               ['settings', t('live.tab_settings')],
             ] as [Tab, string][]
           ).map(([key, label]) => (
-            <Pressable key={key} onPress={() => setTab(key)} style={[styles.tab, tab === key && styles.tabOn]}>
-              <Text style={[styles.tabText, tab === key && styles.tabTextOn]}>{label}</Text>
+            <Pressable key={key} onPress={() => setTab(key)} style={[styles.tab, tab === key && { backgroundColor: look.chipOn }]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === key }}
+            >
+              <Text style={[styles.tabText, tab === key ? ink : soft]}>{label}</Text>
               {key === 'stage' && requests.length ? (
-                <View style={styles.badge}>
-                  <Text style={styles.badgeText}>{requests.length}</Text>
+                <View style={[styles.badge, { backgroundColor: look.live }]}>
+                  <Text style={[styles.badgeText, { color: look.liveInk }]}>{requests.length}</Text>
                 </View>
               ) : null}
             </Pressable>
@@ -142,15 +151,15 @@ export function LiveToolsSheet({
         <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: Spacing.lg }}>
           {tab === 'people' ? (
             <>
-              {audience.length === 0 ? <Text style={styles.empty}>{t('live.nobody_watching')}</Text> : null}
+              {audience.length === 0 ? <Text style={[styles.empty, soft]}>{t('live.nobody_watching')}</Text> : null}
               {audience.map((v) => (
-                <Row key={v.user_id} name={v.name} tag={v.moderator ? t('live.moderator') : v.stage === 'on' ? t('live.on_stage') : undefined}>
+                <Row key={v.user_id} id={v.user_id} avatar={v.avatar_url} name={v.name} tag={v.moderator ? t('live.moderator') : v.stage === 'on' ? t('live.on_stage') : undefined}>
                   <IconBtn icon="ellipsis-horizontal" onPress={() => personMenu(v)} label={t('live.more')} />
                 </Row>
               ))}
-              {bans.length ? <Text style={styles.section}>{t('live.banned_list')}</Text> : null}
+              {bans.length ? <Text style={[styles.section, soft]}>{t('live.banned_list')}</Text> : null}
               {bans.map((b) => (
-                <Row key={b.user_id} name={b.name}>
+                <Row key={b.user_id} id={b.user_id} name={b.name}>
                   <Pill label={t('live.unban')} onPress={() => act(unbanFromLive(liveId, b.user_id), loadPeople)} />
                 </Row>
               ))}
@@ -159,22 +168,22 @@ export function LiveToolsSheet({
 
           {tab === 'stage' ? (
             <>
-              <Text style={styles.section}>{t('live.requests')}</Text>
-              {requests.length === 0 ? <Text style={styles.empty}>{t('live.no_requests')}</Text> : null}
+              <Text style={[styles.section, soft]}>{t('live.requests')}</Text>
+              {requests.length === 0 ? <Text style={[styles.empty, soft]}>{t('live.no_requests')}</Text> : null}
               {requests.map((m) => (
-                <Row key={m.user_id} name={m.name}>
+                <Row key={m.user_id} id={m.user_id} avatar={m.avatar_url} name={m.name}>
                   <Pill label={t('live.decline')} onPress={() => act(removeFromStage(liveId, m.user_id))} />
                   <Pill label={t('live.accept')} strong onPress={() => act(inviteToStage(liveId, m.user_id))} />
                 </Row>
               ))}
-              <Text style={styles.section}>{t('live.tab_stage')}</Text>
-              {onStage.length === 0 ? <Text style={styles.empty}>{t('live.stage_empty')}</Text> : null}
+              <Text style={[styles.section, soft]}>{t('live.tab_stage')}</Text>
+              {onStage.length === 0 ? <Text style={[styles.empty, soft]}>{t('live.stage_empty')}</Text> : null}
               {onStage.map((m) => (
-                <Row key={m.user_id} name={m.name} tag={m.stage === 'invited' ? t('live.invited') : undefined}>
+                <Row key={m.user_id} id={m.user_id} avatar={m.avatar_url} name={m.name} tag={m.stage === 'invited' ? t('live.invited') : undefined}>
                   <Pill label={t('live.remove_from_stage')} onPress={() => act(removeFromStage(liveId, m.user_id))} />
                 </Row>
               ))}
-              <Text style={styles.hint}>{t('live.stage_hint')}</Text>
+              <Text style={[styles.hint, soft]}>{t('live.stage_hint')}</Text>
             </>
           ) : null}
 
@@ -189,26 +198,27 @@ export function LiveToolsSheet({
                 <Stat icon="time" value={formatDuration(stats.duration_seconds)} label={t('live.stat_duration')} />
               </View>
             ) : (
-              <Text style={styles.empty}>…</Text>
+              <Text style={[styles.empty, soft]}>…</Text>
             )
           ) : null}
 
           {tab === 'settings' ? (
             <>
-              <View style={styles.setting}>
+              <View style={[styles.setting, { borderBottomColor: look.chipOn }]}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.settingLabel}>{t('live.comments_on')}</Text>
-                  <Text style={styles.hint}>{t('live.comments_on_hint')}</Text>
+                  <Text style={[styles.settingLabel, ink]}>{t('live.comments_on')}</Text>
+                  <Text style={[styles.hint, soft]}>{t('live.comments_on_hint')}</Text>
                 </View>
                 <Switch
                   value={commentsEnabled}
                   onValueChange={(on) => act(setLiveComments(liveId, on))}
-                  trackColor={{ true: LIVE_RED, false: 'rgba(255,255,255,0.2)' }}
+                  trackColor={{ true: look.main, false: look.chipOn }}
+                  thumbColor={CameraColors.onStage}
                 />
               </View>
-              <View style={[styles.setting, { flexDirection: 'column', alignItems: 'stretch' }]}>
-                <Text style={styles.settingLabel}>{t('live.seats_title')}</Text>
-                <Text style={styles.hint}>{t(`live.seats_${seatPolicy ?? 'request'}_hint`)}</Text>
+              <View style={[styles.setting, { borderBottomColor: look.chipOn, flexDirection: 'column', alignItems: 'stretch' }]}>
+                <Text style={[styles.settingLabel, ink]}>{t('live.seats_title')}</Text>
+                <Text style={[styles.hint, soft]}>{t(`live.seats_${seatPolicy ?? 'request'}_hint`)}</Text>
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                   {(['request', 'free', 'invite'] as const).map((p) => (
                     <Pill
@@ -220,10 +230,10 @@ export function LiveToolsSheet({
                   ))}
                 </View>
               </View>
-              <Pressable style={styles.setting} onPress={() => setInviting(true)}>
-                <Ionicons name="person-add" size={20} color="#FFF" />
-                <Text style={[styles.settingLabel, { flex: 1 }]}>{t('live.invite_people')}</Text>
-                <Ionicons name="chevron-forward" size={18} color="rgba(255,255,255,0.4)" />
+              <Pressable style={[styles.setting, { borderBottomColor: look.chipOn }]} onPress={() => setInviting(true)}>
+                <Ionicons name="person-add" size={20} color={look.text} />
+                <Text style={[styles.settingLabel, ink, { flex: 1 }]}>{t('live.invite_people')}</Text>
+                <Ionicons name="chevron-forward" size={18} color={look.soft} />
               </Pressable>
             </>
           ) : null}
@@ -253,15 +263,16 @@ export function formatDuration(seconds: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-function Row({ name, tag, children }: { name: string; tag?: string; children: React.ReactNode }) {
+function Row({ id, name, avatar, tag, children }: { id: string; name: string; avatar?: string; tag?: string; children: React.ReactNode }) {
+  const look = useLiveLook();
   return (
     <View style={styles.row}>
-      <Initial name={name} size={36} />
+      <Avatar uri={avatar} id={id} username={name} size={40} />
       <View style={{ flex: 1 }}>
-        <Text style={styles.rowName} numberOfLines={1}>
+        <Text style={[styles.rowName, { color: look.text }]} numberOfLines={1}>
           {name || '…'}
         </Text>
-        {tag ? <Text style={styles.rowTag}>{tag}</Text> : null}
+        {tag ? <Text style={[styles.rowTag, { color: look.soft }]}>{tag}</Text> : null}
       </View>
       {children}
     </View>
@@ -269,9 +280,10 @@ function Row({ name, tag, children }: { name: string; tag?: string; children: Re
 }
 
 function Pill({ label, onPress, strong }: { label: string; onPress: () => void; strong?: boolean }) {
+  const look = useLiveLook();
   return (
-    <Pressable onPress={onPress} style={[styles.pill, strong && { backgroundColor: LIVE_RED }]}>
-      <Text style={styles.pillText}>{label}</Text>
+    <Pressable onPress={onPress} style={[styles.pill, { backgroundColor: strong ? look.main : look.chipOn }]} accessibilityRole="button">
+      <Text style={[styles.pillText, { color: strong ? look.mainInk : look.text }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -285,9 +297,10 @@ function IconBtn({
   onPress: () => void;
   label: string;
 }) {
+  const look = useLiveLook();
   return (
-    <Pressable onPress={onPress} hitSlop={8} style={styles.iconBtn} accessibilityLabel={label}>
-      <Ionicons name={icon} size={20} color="#FFF" />
+    <Pressable onPress={onPress} hitSlop={8} style={[styles.iconBtn, { backgroundColor: look.chipOn }]} accessibilityRole="button" accessibilityLabel={label}>
+      <Ionicons name={icon} size={20} color={look.text} />
     </Pressable>
   );
 }
@@ -301,11 +314,12 @@ export function Stat({
   value: number | string;
   label: string;
 }) {
+  const look = useLiveLook();
   return (
-    <View style={styles.stat}>
-      <Ionicons name={icon} size={18} color="rgba(255,255,255,0.6)" />
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+    <View style={[styles.stat, { backgroundColor: look.chip, borderColor: look.line }]}>
+      <Ionicons name={icon} size={18} color={look.soft} />
+      <Text style={[styles.statValue, { color: look.text }]}>{value}</Text>
+      <Text style={[styles.statLabel, { color: look.soft }]}>{label}</Text>
     </View>
   );
 }
@@ -314,7 +328,7 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: {
     maxHeight: '72%',
-    backgroundColor: '#15161C',
+    overflow: 'hidden',
     borderTopLeftRadius: Radii.xxl,
     borderTopRightRadius: Radii.xxl,
   },
@@ -323,7 +337,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.25)',
+    opacity: 0.5,
     marginTop: Spacing.sm,
   },
   tabs: { flexDirection: 'row', paddingHorizontal: Spacing.md, paddingTop: Spacing.md, gap: Spacing.xs },
@@ -336,46 +350,39 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
     borderRadius: Radii.pill,
   },
-  tabOn: { backgroundColor: 'rgba(255,255,255,0.1)' },
-  tabText: { ...Typography.label, color: 'rgba(255,255,255,0.55)' },
-  tabTextOn: { color: '#FFF' },
+  tabText: { ...Typography.label },
   badge: {
     minWidth: 18,
     height: 18,
     borderRadius: 9,
     paddingHorizontal: 5,
-    backgroundColor: LIVE_RED,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: { ...Typography.micro, color: '#FFF', fontWeight: '700' },
+  badgeText: { ...Typography.micro, fontWeight: '700' },
   body: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md },
   section: {
     ...Typography.label,
-    color: 'rgba(255,255,255,0.45)',
-    textTransform: 'uppercase',
     marginTop: Spacing.md,
     marginBottom: Spacing.xs,
   },
-  empty: { ...Typography.callout, color: 'rgba(255,255,255,0.45)', paddingVertical: Spacing.md },
-  hint: { ...Typography.caption, color: 'rgba(255,255,255,0.45)', marginTop: Spacing.sm },
+  empty: { ...Typography.callout, paddingVertical: Spacing.md },
+  hint: { ...Typography.caption, marginTop: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm },
-  rowName: { ...Typography.bodyStrong, color: '#FFF' },
-  rowTag: { ...Typography.micro, color: LIVE_RED },
+  rowName: { ...Typography.bodyStrong },
+  rowTag: { ...Typography.micro },
   pill: {
     paddingHorizontal: Spacing.md,
     paddingVertical: 6,
     borderRadius: Radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  pillText: { ...Typography.label, color: '#FFF' },
+  pillText: { ...Typography.label },
   iconBtn: {
     width: 36,
     height: 36,
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
   },
   statsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   stat: {
@@ -383,18 +390,17 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     padding: Spacing.md,
     borderRadius: Radii.lg,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: StyleSheet.hairlineWidth,
     gap: 2,
   },
-  statValue: { ...Typography.h2, color: '#FFF', fontVariant: ['tabular-nums'] },
-  statLabel: { ...Typography.micro, color: 'rgba(255,255,255,0.55)' },
+  statValue: { ...Typography.h2, fontVariant: ['tabular-nums'] },
+  statLabel: { ...Typography.micro },
   setting: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
     paddingVertical: Spacing.md,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(255,255,255,0.1)',
   },
-  settingLabel: { ...Typography.bodyStrong, color: '#FFF' },
+  settingLabel: { ...Typography.bodyStrong },
 });

@@ -16,6 +16,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { FadeIn, FadeOut, Layout } from 'react-native-reanimated';
 
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -351,7 +352,7 @@ export default function StickersScreen() {
       ) : null}
 
       {customPreview ? (
-        <KeyboardAwareScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+        <KeyboardAwareScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
           <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>{t('stickers.custom_name')}</Text>
           <TextInput
             value={customName}
@@ -387,6 +388,8 @@ export default function StickersScreen() {
         />
       ) : (
         <FlatList
+          keyboardDismissMode={DRAG_AWAY}
+          keyboardShouldPersistTaps="handled"
           data={packs}
           keyExtractor={(p) => p.id}
           contentContainerStyle={styles.list}
@@ -499,7 +502,7 @@ function ImportSheet({
   const enough = preview.stickers.length >= MIN_STICKERS;
 
   return (
-    <KeyboardAwareScrollView contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
+    <KeyboardAwareScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.list} keyboardShouldPersistTaps="handled">
       <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>
         {t('stickers.pack_name')}
       </Text>

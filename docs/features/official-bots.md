@@ -10,6 +10,20 @@ ZwoSocial runs a few bots of its own. They are ordinary bots on the public SDK, 
 
 It works in privacy mode and needs no integration. Exporting tasks comes with the connectors (#337).
 
+## GitHub (#340)
+
+- **`/repo`** chooses the repository a chat uses. In a group only admins can, and they decide who may change things (everyone, or admins and moderators) and whether AI writes the descriptions.
+- **`/issue`** turns what someone says into an issue. **`/pr`** opens a pull request from a branch.
+- **`/gh`** lists, shows, closes, reopens, comments on and merges.
+
+What keeps it safe:
+
+- **Each person acts as themselves.** They link their own GitHub account (Settings → Connected apps) and let the bot in. GitHub decides what they can do, and removing the bot there stops it at once. The bot never sees a token.
+- **Nothing changes without a yes.** The text of an issue or pull request is shown first, can be edited, and only the person who asked can create it. Closing, reopening, merging and commenting ask privately.
+- **Nothing happens twice.** A second tap finds the first. If GitHub's answer is lost, the bot says it may have happened and does not send it again. A merge covers only the commit that was shown.
+- **AI is optional and labelled.** It gets the command's text, commit titles and file names, never the code or other messages. Without it, over the daily share, or when it fails, the person's own words are used.
+- **Little is kept.** The text of an issue is deleted from the bot once it is on GitHub or cancelled, and after a day in any case.
+
 ## Moderation (#333)
 
 - **Welcomes and rules.** It welcomes new members and can keep them muted until they accept the rules.

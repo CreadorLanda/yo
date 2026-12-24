@@ -9,7 +9,7 @@ const T0 = Date.parse('2026-11-26T09:00:00Z'); // Thursday, 10:00 in Luanda
 
 function harness() {
   const handlers = { commands: new Map<string, Function>(), interactions: new Map<string, Function>(), events: new Map<string, Function>() };
-  const sent: { chat: string; reply: any }[] = [];
+  const sent: { chat: string; reply: any; to?: unknown }[] = [];
   const edits: { id: number; reply: any }[] = [];
   const privately: unknown[] = [];
   const list = [
@@ -22,7 +22,7 @@ function harness() {
     onInteraction: (id: string, h: Function) => handlers.interactions.set(id, h),
     onAutocomplete: () => {},
     on: (t: string, h: Function) => handlers.events.set(t, h),
-    send: async (chat: string, reply: unknown) => (sent.push({ chat, reply }), { id: 100 + sent.length }),
+    send: async (chat: string, reply: unknown, to?: unknown) => (sent.push({ chat, reply, to }), { id: 100 + sent.length }),
     edit: async (_c: string, id: number, reply: unknown) => void edits.push({ id, reply }),
     api: { members: async () => list },
   } as unknown as Bot;
@@ -80,6 +80,21 @@ describe('tasks', () => {
 });
 
 describe('standup', () => {
+  test('in a direct chat, what runs on a schedule is sent to its person', async () => {
+    const h = harness();
+    await h.handlers.commands.get('standup')!(h.ctx('ana', { when: 'every weekday 9:30', window: '60' }, { chatId: 'd', isGroup: false }));
+    await h.handlers.commands.get('digest')!(h.ctx('ana', { on: 'on' }, { chatId: 'd', isGroup: false }));
+    h.clock.t = h.store.standup('d')!.nextAt + 1000;
+    await h.tick();
+    h.clock.t += 61 * 60_000;
+    await h.tick();
+    h.clock.t = h.store.chat('d')!.digestNextAt! + 1000;
+    await h.tick();
+    const scheduled = h.sent.filter((s) => s.chat === 'd');
+    expect(scheduled.length).toBeGreaterThanOrEqual(3);
+    for (const s of scheduled) expect(s.to).toEqual({ isGroup: false, to: 'ana' });
+  });
+
   test('posts a form at the time, collects answers, then a summary naming who did not answer', async () => {
     const h = harness();
     await h.handlers.commands.get('standup')!(h.ctx('ana', { when: 'every weekday 9:30', window: '60' }));

@@ -26,7 +26,7 @@ Quem inicia escolhe quem pode assistir:
 
 ## Ferramentas
 
-- **Comentários** ficam guardados, chegam em tempo real pelo websocket, e quem entra tarde vê os últimos 50. Máximo de 300 caracteres. O autor e os moderadores podem apagá-los. Os moderadores podem desligar os comentários e continuar a escrever, para explicar porquê.
+- **Comentários** ficam guardados, chegam em tempo real pelo websocket, e quem entra tarde recebe os últimos 50. A app mostra cerca de quatro de cada vez por cima da live; arrastar a lista traz os anteriores (os últimos 100), e ela fica onde está, com um botão que diz quantos chegaram entretanto. Máximo de 300 caracteres. O autor e os moderadores podem apagá-los. Os moderadores podem desligar os comentários e continuar a escrever, para explicar porquê.
 - **Corações** animam pelo canal de dados do LiveKit; o total vai para a API em lotes de no máximo 50.
 - **Palco**: um espectador pode pedir para falar. Se um moderador chamar quem pediu, entra logo; se chamar outra pessoa, ela recebe um convite que aceita ou recusa. O direito de transmitir é dado e tirado no SFU na hora, não só na próxima ligação.
 - **Moderadores** podem banir, desbanir, convidar pessoas para assistir, gerir o palco e apagar comentários. Só os anfitriões nomeiam moderadores e só eles podem banir um moderador. Os anfitriões não podem ser banidos.

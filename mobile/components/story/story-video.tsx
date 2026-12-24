@@ -29,6 +29,7 @@ export function StoryVideo({
   muted = false,
   style,
   onReady,
+  onExpired,
 }: {
   url: string;
   /** This story is the one on screen. */
@@ -40,6 +41,8 @@ export function StoryVideo({
   style?: StyleProp<ViewStyle>;
   /** Fired once the file is local and playback can start. */
   onReady?: () => void;
+  /** The server no longer has the file: the story is gone too. */
+  onExpired?: () => void;
 }) {
   // Server bytes are authenticated, so the player cannot be handed a bare URL:
   // either the cached local file, or the server URL with the login in the
@@ -65,7 +68,23 @@ export function StoryVideo({
     setStreamFailed(false);
   }, [url]);
 
-  const mode = chooseVideoMode({ cacheReady: cache.status === 'ready', hasToken: !!token, streamFailed });
+  // Which video started from the server, so nothing swaps its source midway.
+  const [streamingUrl, setStreamingUrl] = useState<string | null>(null);
+  const mode = chooseVideoMode({
+    cacheReady: cache.status === 'ready',
+    hasToken: !!token,
+    streamFailed,
+    streaming: streamingUrl === url,
+  });
+  useEffect(() => {
+    if (mode === 'stream') setStreamingUrl(url);
+  }, [mode, url]);
+  const expired = cache.status === 'failed' && cache.reason === 'expired';
+  useEffect(() => {
+    if (expired) onExpired?.();
+    // Once per expiry, not on every new callback identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expired]);
   // Only a failed stream goes to the cache; streaming itself downloads nothing.
   useEffect(() => {
     if (mediaId && mode === 'cache') void ensureLocal(mediaId);

@@ -115,6 +115,13 @@ Fontes Suportadas: Spotify, Apple Music, Deezer, Arquivos Locais
 | Filtros | Aplicar filtros |
 | Cortar | Redimensionar |
 | Aparar | Aparar vídeo |
+| Disposição | Uma encolhida sobre o próprio desfoque, ou até seis fotos e vídeos (no máximo três vídeos) em quadrados ou espalhados |
+
+Todas as ferramentas estão numa só fila por cima da barra de partilha. Ao abrir uma, as opções aparecem nesse mesmo sítio, com *Concluído* para voltar; a imagem fica com o resto do ecrã.
+
+**Disposição.** O que vem da galeria e não tem a forma do ecrã entra inteiro, sobre o próprio desfoque; o que a câmara tirou enche o ecrã. Arrasta-se, aproxima-se e roda-se diretamente no story, ou escolhe-se *Inteira* / *Encher o ecrã*. Em quadrados, os dedos escolhem a parte de cada foto que aparece. O fundo é o primeiro item desfocado, ou uma cor.
+
+Os lugares são só números (`data/story-layout.ts`), partilhados pelo editor, pela imagem que o telemóvel escreve (`data/bake-layout.ts`, só fotos) e pelo vídeo que o servidor faz (`POST /media/compose`, ver `docs/pt/tech/api.md`), por isso publica-se o que está no ecrã. Onde o servidor não tem `ffmpeg`, os vídeos só enchem o ecrã.
 
 ---
 
@@ -306,6 +313,20 @@ POST /api/stories/music
   "media": "spotify_track_id"
 }
 ```
+
+---
+
+## Música
+
+Um story de foto, vídeo ou texto pode levar uma canção do próprio dispositivo. Os stories de voz não: já têm o seu som.
+
+- **Escolher**: *Música*, na fila das ferramentas, pergunta de onde vem (`data/music-sources.ts`) e só mostra o que a versão instalada sabe fazer:
+  - *Biblioteca do iPhone*: as canções da app Música cujo ficheiro está no telemóvel, compradas ou passadas do computador (`modules/music-library`). O que vem do Apple Music é protegido e não aparece. O título é a canção e o artista.
+  - *Som de um vídeo*: qualquer vídeo da galeria; só fica o som, como *Som original*.
+  - *Ficheiros*: o seletor do sistema, só ficheiros de áudio. O título é o nome do ficheiro sem a extensão.
+- **Limites e privacidade**: até 25 MB. Um MP4 ou M4A vai sem as etiquetas (`data/mp4-tags.ts`): as de um vídeo dizem onde foi filmado, as de uma canção comprada dizem quem a comprou.
+- **A parte que toca** é uma janela com a duração do story: a do vídeo, ou 15 s numa foto ou texto. A onda desliza por baixo da janela e o que lá fica toca em repetição.
+- **O ficheiro** é um upload à parte, nunca misturado na foto ou no vídeo. Quem pode ver o story pode descarregá-lo.
 
 ---
 

@@ -99,7 +99,7 @@ enum Secretbox {
       h2 += (UInt64(le32(chunk, 6)) >> 4) & m26
       h3 += (UInt64(le32(chunk, 9)) >> 6) & m26
       h4 += (UInt64(le32(chunk, 12)) >> 8) | hibit
-      var d0 = h0 * r0 + h1 * s4 + h2 * s3 + h3 * s2 + h4 * s1
+      let d0 = h0 * r0 + h1 * s4 + h2 * s3 + h3 * s2 + h4 * s1
       var d1 = h0 * r1 + h1 * r0 + h2 * s4 + h3 * s3 + h4 * s2
       var d2 = h0 * r2 + h1 * r1 + h2 * r0 + h3 * s4 + h4 * s3
       var d3 = h0 * r3 + h1 * r2 + h2 * r1 + h3 * r0 + h4 * s4

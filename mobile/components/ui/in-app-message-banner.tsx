@@ -1,18 +1,18 @@
 import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   runOnJS,
-  SlideInUp,
-  SlideOutUp,
   useAnimatedStyle,
   useSharedValue,
-  withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
+import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
-import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { Radii, Spacing, Typography } from '@/constants/theme';
 import { getCachedChat } from '@/data/chat-store';
 import {
   dismissBanner,
@@ -28,9 +28,27 @@ import { t } from '@/i18n';
 /** How far a drag goes before it counts: up closes, down opens. */
 const DRAG = 36;
 
+/** It settles into place and stops there: no overshoot, no bounce. */
+const EASE = { duration: 320, easing: Easing.bezier(0.22, 1, 0.36, 1) };
+function settleIn() {
+  'worklet';
+  return {
+    initialValues: { opacity: 0, transform: [{ translateY: -28 }] },
+    animations: { opacity: withTiming(1, { duration: 200 }), transform: [{ translateY: withTiming(0, EASE) }] },
+  };
+}
+function liftOut() {
+  'worklet';
+  const go = { duration: 200, easing: Easing.in(Easing.quad) };
+  return {
+    initialValues: { opacity: 1, transform: [{ translateY: 0 }] },
+    animations: { opacity: withTiming(0, go), transform: [{ translateY: withTiming(-28, go) }] },
+  };
+}
+
 /**
  * The app's own banner for a message from another conversation, with the
- * app open (#656). It slides in under the status bar, closes by itself or
+ * app open (#656). It settles in under the status bar, closes by itself or
  * when pushed up, and opens the mini chat when tapped or pulled down: the
  * screen underneath stays where it was.
  */
@@ -75,7 +93,7 @@ function BannerCard({ banner }: { banner: Banner }) {
       } else if (e.translationY > DRAG || e.velocityY > 600) {
         runOnJS(open)(banner);
       } else {
-        y.value = withSpring(0);
+        y.value = withTiming(0, EASE);
         runOnJS(scheduleHide)();
       }
     });
@@ -88,18 +106,19 @@ function BannerCard({ banner }: { banner: Banner }) {
 
   return (
     <Animated.View
-      entering={SlideInUp.springify().damping(18)}
-      exiting={SlideOutUp.duration(180)}
+      entering={settleIn}
+      exiting={liftOut}
       pointerEvents="box-none"
       style={[styles.wrap, { top: insets.top + Spacing.xs }]}
     >
       <GestureDetector gesture={gesture}>
         <Animated.View
-          style={[styles.card, Shadows.md, { backgroundColor: colors.surface, borderColor: colors.border }, moved]}
+          style={[styles.card, { borderColor: colors.border }, moved]}
           accessibilityRole="button"
           accessibilityLabel={`${notice.title}: ${notice.body}`}
           accessibilityHint={t('mini_chat.banner_hint')}
         >
+          <SheetGlass color={colors.surface} />
           <View style={styles.row}>
             <Avatar uri={notice.senderAvatar} id={notice.senderId ?? notice.chatId} username={notice.senderName} size={40} />
             <View style={styles.text}>
@@ -136,6 +155,7 @@ const styles = StyleSheet.create({
   card: {
     borderRadius: Radii.xl,
     borderWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
     paddingHorizontal: Spacing.md,
     paddingTop: Spacing.md,
     paddingBottom: Spacing.xs,

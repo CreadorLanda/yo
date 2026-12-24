@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 
 import { runningLives, type Live } from '@/data/api/lives';
 import { getCurrentUser } from '@/data/auth-store';
+import { closeLive } from '@/data/active-live';
 import { closeRoom, dismissLiveInvite, handleLiveRoomEvent } from '@/data/live-room';
 
 /**
@@ -87,6 +88,7 @@ export function liveFor(where: { channelId?: string; chatId?: string }): Live | 
 export function resetLives(): void {
   running = [];
   viewers.clear();
+  closeLive();
   closeRoom();
   dismissLiveInvite();
   emit();

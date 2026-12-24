@@ -19,7 +19,12 @@ export function officialLinkRoute(link: OfficialLink | null): string | null {
   if (link.type === 'channel') return `/channel-link/${id}`;
   // Bot and live links show what they are first: `/bots/:id` is the owner's
   // management screen, and `/live/:id` joins the broadcast the moment it opens.
-  if (link.type === 'bot') return `/bot-link/${id}`;
+  if (link.type === 'bot') {
+    // A bot asking to use one of the person's accounts: the screen where they
+    // link it and say yes or no. Opening it allows nothing by itself.
+    if (link.connect) return `/connections?toolkit=${encodeURIComponent(link.connect)}&bot=${id}`;
+    return `/bot-link/${id}`;
+  }
   if (link.type === 'live') return `/live-link/${id}`;
   if (link.type === 'post') return `/post/${id}`;
   if (link.type === 'story') return `/story/${id}`;

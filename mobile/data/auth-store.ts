@@ -3,8 +3,11 @@ import { useSyncExternalStore } from 'react';
 
 import { authLogout } from './api/auth';
 import type { ApiUser, Tokens } from './api/auth';
-import { ACCESS_KEY, REFRESH_KEY } from './api/client';
+import { ACCESS_KEY, REFRESH_KEY, SESSION_STORAGE } from './api/client';
 import { clearLies, secureLieStore } from './game-secrets';
+import { makeReadableWhileLocked } from './locked-readable';
+import { phoneIsLocked } from './phone-lock';
+import { sessionStarted } from './session-ended';
 
 /**
  * Authenticated-session store, persisted to the OS keychain via
@@ -22,6 +25,10 @@ const USER_KEY = 'auth.user';
  * The device is the only place that can answer, so it keeps its own copy.
  */
 const PHONE_KEY = 'auth.phone';
+/** Whose history is still on this phone after a session ended by itself. */
+const LEFT_BEHIND_KEY = 'auth.left_behind';
+/** Set once the session was moved to storage a locked iPhone can read. */
+const READABLE_KEY = 'auth.readable_locked.v1';
 
 let cachedUser: ApiUser | null = null;
 let booted = false;
@@ -55,14 +62,65 @@ export async function bootstrapAuth(): Promise<ApiUser | null> {
   // caller arriving mid-read joins it instead of reading a still-null cache.
   if (booting) return booting;
   if (booted) return cachedUser;
-  booting = restoreSession().finally(() => {
+  booting = (async () => {
+    // A call can start the app on a locked iPhone, where most of its storage
+    // cannot be read. That is not an answer to "who is signed in", so it is
+    // not remembered as one: the next caller asks again. What the call itself
+    // needs comes from `storedSession`.
+    if (await phoneIsLocked()) return null;
+    const user = await restoreSession();
     booted = true;
+    return user;
+  })().finally(() => {
     booting = null;
   });
   return booting;
 }
 
+/**
+ * Who is signed in, for a call answered or refused on a locked iPhone. Only a
+ * read: the app itself starts when the phone is unlocked.
+ */
+export async function storedSession(): Promise<ApiUser | null> {
+  if (cachedUser) return cachedUser;
+  try {
+    const json = await SecureStore.getItemAsync(USER_KEY);
+    return json ? (JSON.parse(json) as ApiUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** iPhone only: sessions saved before this could not be read while locked. */
+async function moveSessionForLockedPhone(): Promise<void> {
+  if (!isIOS()) return;
+  try {
+    await makeReadableWhileLocked(
+      {
+        get: (k) => SecureStore.getItemAsync(k),
+        set: (k, v) => SecureStore.setItemAsync(k, v, SESSION_STORAGE),
+        remove: (k) => SecureStore.deleteItemAsync(k),
+      },
+      [ACCESS_KEY, REFRESH_KEY, USER_KEY],
+      READABLE_KEY,
+    );
+  } catch (err) {
+    // Tried again on the next start; until then a locked phone cannot answer.
+    console.warn('[auth] session not readable while locked yet:', err);
+  }
+}
+
+// Read lazily and guarded: the unit tests load this outside React Native.
+function isIOS(): boolean {
+  try {
+    return (require('react-native') as typeof import('react-native')).Platform.OS === 'ios';
+  } catch {
+    return false;
+  }
+}
+
 async function restoreSession(): Promise<ApiUser | null> {
+  await moveSessionForLockedPhone();
   try {
     // The keychain read is inside the try too: on Android it throws outright
     // when the entry cannot be decrypted (restored backup, changed signing
@@ -80,17 +138,42 @@ async function restoreSession(): Promise<ApiUser | null> {
 
 export async function setSession(user: ApiUser, tokens: Tokens, phone?: string): Promise<void> {
   await Promise.all([
-    SecureStore.setItemAsync(ACCESS_KEY, tokens.access_token),
-    SecureStore.setItemAsync(REFRESH_KEY, tokens.refresh_token),
-    SecureStore.setItemAsync(USER_KEY, JSON.stringify(user)),
+    SecureStore.setItemAsync(ACCESS_KEY, tokens.access_token, SESSION_STORAGE),
+    SecureStore.setItemAsync(REFRESH_KEY, tokens.refresh_token, SESSION_STORAGE),
+    SecureStore.setItemAsync(USER_KEY, JSON.stringify(user), SESSION_STORAGE),
     ...(phone ? [SecureStore.setItemAsync(PHONE_KEY, phone)] : []),
+    SecureStore.deleteItemAsync(LEFT_BEHIND_KEY),
   ]);
   cachedUser = user;
+  sessionStarted();
   emit();
 }
 
+/**
+ * The server ended the session. Only the session goes: the messages on this
+ * phone exist nowhere else in readable form, and nobody asked to erase them.
+ * Whose they are is kept, for `leftBehindBySomeoneElse`.
+ */
+export async function dropEndedSession(): Promise<void> {
+  // It can end while the app is still starting, or in a task with no screen,
+  // before anything has read who was signed in.
+  const userId = ((await bootstrapAuth()) ?? (await storedSession()))?.id;
+  if (userId) await SecureStore.setItemAsync(LEFT_BEHIND_KEY, userId).catch(() => {});
+  await Promise.all(
+    [ACCESS_KEY, REFRESH_KEY, USER_KEY].map((k) => SecureStore.deleteItemAsync(k).catch(() => {})),
+  );
+  cachedUser = null;
+  emit();
+}
+
+/** Whether what an ended session left here belongs to another account. */
+export async function leftBehindBySomeoneElse(userId: string): Promise<boolean> {
+  const owner = await SecureStore.getItemAsync(LEFT_BEHIND_KEY).catch(() => null);
+  return !!owner && owner !== userId;
+}
+
 export async function setUser(user: ApiUser): Promise<void> {
-  await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+  await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user), SESSION_STORAGE);
   cachedUser = user;
   emit();
 }

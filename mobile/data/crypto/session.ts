@@ -328,7 +328,13 @@ export async function establishSessionAsInitiator(
 ): Promise<SessionRecord> {
   const existing = await loadSession(peerUserId);
   if (existing) return existing;
+  const session = await newInitiatorSession(peerUserId, peerUsername);
+  await saveSession(session);
+  return session;
+}
 
+/** A session from the peer's current bundle, not stored yet. */
+async function newInitiatorSession(peerUserId: string, peerUsername: string): Promise<SessionRecord> {
   const ikSecret = await getIdentitySecret();
   const ikPublic = await getIdentityPublic();
   if (!ikSecret || !ikPublic) {
@@ -345,7 +351,7 @@ export async function establishSessionAsInitiator(
   const ek = nacl.box.keyPair();
   const root = deriveRoot(ikSecret, ek.secretKey, bobIk, bobSpk, bobOtk);
 
-  const session: SessionRecord = {
+  return {
     peerUserId,
     peerIdentityPublic: bundle.identity_key,
     rootKey: bytesToB64url(root),
@@ -360,9 +366,6 @@ export async function establishSessionAsInitiator(
       spkId: bundle.signed_pre_key.key_id,
     },
   };
-  await saveSession(session);
-
-  return session;
 }
 
 /**
@@ -698,6 +701,35 @@ export async function ensurePeerIdentityCurrent(
   if (current === session.peerIdentityPublic) return false;
   await clearSession(peerUserId);
   return true;
+}
+
+/**
+ * Start over with a peer who says they cannot open what we sealed for them.
+ *
+ * Only while our handshake is unproven: they have never answered under it, so
+ * it may rest on a pre-key they no longer hold (a reinstall leaves the old
+ * ones on the server), and repeating it would fail for ever. A session they
+ * have used is left alone. The old root is kept, for what they may still send
+ * under it. Returns true when a new session replaced the old one.
+ */
+export async function renewUnprovenSession(
+  peerUserId: string,
+  peerUsername: () => Promise<string | undefined>,
+): Promise<boolean> {
+  if (!(await loadSession(peerUserId))?.handshake) return false;
+  const username = await peerUsername();
+  if (!username) return false;
+  return withPeerSendLock(peerUserId, async (assertActive) => {
+    const old = await loadSession(peerUserId);
+    if (!old?.handshake) return false;
+    const fresh = await newInitiatorSession(peerUserId, username);
+    assertActive();
+    await saveSession({
+      ...fresh,
+      pastRoots: [old.rootKey, ...(old.pastRoots ?? [])].slice(0, PAST_ROOT_RETAIN),
+    });
+    return true;
+  });
 }
 
 export async function clearSession(peerUserId: string): Promise<void> {

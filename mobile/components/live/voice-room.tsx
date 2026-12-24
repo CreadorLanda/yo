@@ -1,20 +1,21 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { Initial, LIVE_RED } from '@/components/live/live-overlay';
+import { Speaking, useLiveLook } from '@/components/live/live-parts';
+import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
 import type { LiveMember } from '@/data/api/lives';
 import { t } from '@/i18n';
 
-type Person = { user_id: string; name: string };
+type Person = { user_id: string; name: string; avatar_url?: string };
 
 /**
- * The voice room (#576): no video, a grid of round seats. The hosts come
- * first, marked as presenters; then the numbered seats, each with the
- * speaker's hearts, a ring while they talk and a badge when their
- * microphone is off. An empty seat shows + to whoever can take it or call
- * someone to it.
+ * The voice room (#576): no video, a grid of faces on the theme's ground. The
+ * hosts come first, larger, marked as presenters; then the numbered seats, each
+ * with the speaker's hearts, rings while they talk and a badge when their
+ * microphone is off. An empty seat shows + to whoever can take it or call someone
+ * to it, and is quiet: the people are what to look at.
  */
 export function VoiceRoom({
   hosts,
@@ -35,90 +36,99 @@ export function VoiceRoom({
   onEmpty: () => void;
   onSeat: (guest: LiveMember) => void;
 }) {
+  const look = useLiveLook();
   return (
-    <ScrollView style={styles.area} contentContainerStyle={styles.grid} showsVerticalScrollIndicator={false}>
-      {hosts.map((h) => (
-        <Speaker
-          key={h.user_id}
-          name={h.name}
-          caption={t('live.presenter')}
-          speaking={speaking.has(h.user_id)}
-          muted={!micOn.has(h.user_id)}
-        />
-      ))}
-      {Array.from({ length: seats }, (_, i) => i + 1).map((n) => {
-        const guest = seated.find((m) => m.seat === n);
-        if (!guest) {
+    <ScrollView style={styles.area} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <View style={styles.hosts}>
+        {hosts.map((h) => (
+          <Speaker
+            key={h.user_id}
+            person={h}
+            size={104}
+            caption={t('live.presenter')}
+            speaking={speaking.has(h.user_id)}
+            muted={!micOn.has(h.user_id)}
+          />
+        ))}
+      </View>
+      <View style={styles.grid}>
+        {Array.from({ length: seats }, (_, i) => i + 1).map((n) => {
+          const guest = seated.find((m) => m.seat === n);
           return (
             <View key={n} style={styles.cell}>
-              <Pressable
-                onPress={onEmpty}
-                disabled={!open}
-                style={[styles.circle, styles.empty]}
-                accessibilityRole="button"
-                accessibilityLabel={open ? t('live.take_seat') : t('live.seat_empty')}
-              >
-                {open ? <Ionicons name="add" size={30} color="rgba(255,255,255,0.8)" /> : null}
-              </Pressable>
-              <Text style={styles.caption}>{n}</Text>
+              {guest ? (
+                <Speaker
+                  person={guest}
+                  size={64}
+                  hearts={guest.hearts ?? 0}
+                  speaking={speaking.has(guest.user_id)}
+                  muted={!micOn.has(guest.user_id)}
+                  onPress={() => onSeat(guest)}
+                />
+              ) : (
+                <Pressable
+                  onPress={onEmpty}
+                  disabled={!open}
+                  style={({ pressed }) => [styles.empty, { backgroundColor: look.chip, borderColor: look.line }, pressed && styles.pressed]}
+                  accessibilityRole="button"
+                  accessibilityLabel={open ? t('live.take_seat') : t('live.seat_empty')}
+                >
+                  {open ? <Ionicons name="add" size={26} color={look.soft} /> : null}
+                </Pressable>
+              )}
             </View>
           );
-        }
-        return (
-          <Speaker
-            key={n}
-            name={guest.name}
-            hearts={guest.hearts ?? 0}
-            speaking={speaking.has(guest.user_id)}
-            muted={!micOn.has(guest.user_id)}
-            onPress={() => onSeat(guest)}
-          />
-        );
-      })}
+        })}
+      </View>
     </ScrollView>
   );
 }
 
 function Speaker({
-  name,
+  person,
+  size,
   caption,
   hearts,
   speaking,
   muted,
   onPress,
 }: {
-  name: string;
+  person: Person;
+  size: number;
   caption?: string;
   hearts?: number;
   speaking: boolean;
   muted: boolean;
   onPress?: () => void;
 }) {
+  const look = useLiveLook();
+  const box = size + 10;
   return (
-    <View style={styles.cell}>
+    <View style={styles.speaker}>
       <Pressable
         onPress={onPress}
         disabled={!onPress}
-        style={[styles.ring, speaking && styles.ringOn]}
+        style={[styles.face, { width: box, height: box }]}
         accessibilityRole={onPress ? 'button' : undefined}
-        accessibilityLabel={name}
+        accessibilityLabel={person.name}
       >
-        <Initial name={name} size={72} />
+        <Speaking on={speaking} size={box} />
+        <Avatar uri={person.avatar_url} id={person.user_id} username={person.name} size={size} />
         {muted ? (
-          <View style={styles.muted}>
-            <Ionicons name="mic-off" size={12} color="#FFF" />
+          <View style={[styles.muted, { backgroundColor: look.off }]}>
+            <Ionicons name="mic-off" size={12} color={look.offInk} />
           </View>
         ) : null}
       </Pressable>
-      <Text style={styles.name} numberOfLines={1}>
-        {name}
+      <Text style={[styles.name, { color: look.text }]} numberOfLines={1}>
+        {person.name}
       </Text>
       {caption ? (
-        <Text style={styles.caption}>{caption}</Text>
+        <Text style={[styles.caption, { color: look.soft }]}>{caption}</Text>
       ) : (
         <View style={styles.hearts}>
-          <Ionicons name="heart" size={11} color={LIVE_RED} />
-          <Text style={styles.caption}>{hearts ?? 0}</Text>
+          <Ionicons name="heart" size={11} color={look.live} />
+          <Text style={[styles.caption, { color: look.soft }]}>{hearts ?? 0}</Text>
         </View>
       )}
     </View>
@@ -127,39 +137,33 @@ function Speaker({
 
 const styles = StyleSheet.create({
   area: { flex: 1 },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.md,
-    rowGap: Spacing.md,
-  },
-  cell: { width: '33%', alignItems: 'center', gap: 2 },
-  ring: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
+  content: { paddingVertical: Spacing.lg, gap: Spacing.lg },
+  hosts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: Spacing.xl, rowGap: Spacing.md },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', paddingHorizontal: Spacing.md, rowGap: Spacing.md },
+  cell: { width: '25%', alignItems: 'center' },
+  speaker: { alignItems: 'center', maxWidth: 140 },
+  face: { alignItems: 'center', justifyContent: 'center' },
+  empty: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    margin: 5,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: 'transparent',
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  ringOn: { borderColor: '#34D399' },
-  circle: { width: 72, height: 72, borderRadius: 36, marginVertical: 6 },
-  empty: { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.1)' },
+  pressed: { opacity: 0.7 },
   muted: {
     position: 'absolute',
-    right: 4,
-    bottom: 4,
+    right: 2,
+    bottom: 2,
     width: 22,
     height: 22,
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.7)',
   },
-  name: { ...Typography.label, color: '#FFF', maxWidth: '90%' },
-  caption: { ...Typography.micro, color: 'rgba(255,255,255,0.75)' },
+  name: { ...Typography.label, maxWidth: 104, marginTop: 2 },
+  caption: { ...Typography.micro },
   hearts: { flexDirection: 'row', alignItems: 'center', gap: 3 },
 });

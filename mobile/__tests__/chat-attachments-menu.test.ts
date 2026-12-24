@@ -7,7 +7,7 @@ test('the attachments menu holds photo, camera, document, location, sticker and 
   expect(keys).toEqual(['gallery', 'camera', 'document', 'location', 'make_sticker', 'poll']);
 });
 
-test('no AI or game entry is reachable from the attachments area', async () => {
+test('no AI entry, and none of the old game sheet, is reachable from the attachments area', async () => {
   const chat = await Bun.file('app/chat/[id].tsx').text();
   const composer = await Bun.file('components/chat/attachment-composer.tsx').text();
   for (const src of [chat, composer]) {
@@ -22,6 +22,26 @@ test('six tiles fill rows of three, so no row ends with an empty cell', async ()
   const src = await Bun.file('app/chat/[id].tsx').text();
   const style = src.slice(src.indexOf('attachItem: {'), src.indexOf('attachIcon: {'));
   expect(style).toContain("width: '33.333%'");
+});
+
+test('the table games sit under the tiles, only where a table can be opened', async () => {
+  const src = await Bun.file('app/chat/[id].tsx').text();
+  const sheet = src.slice(src.indexOf('function AttachSheet('), src.indexOf('function AttachSheet(') + 5000);
+  expect(sheet).toContain('GAME_IDS.map((game)');
+  // Never in notes to self, a blocked chat, or a group that refuses games.
+  expect(src).toContain("onGame={canCallByPolicy && !apiChatInfo?.is_self && !apiChatInfo?.peer_is_bot && isMessageTypeAllowed('game') ? sendGameCard : undefined}");
+  const style = src.slice(src.indexOf('attachGame: {'), src.indexOf('attachGameDisc: {'));
+  expect(style).toContain("width: '25%'");
+  // An anonymous chat has no table: sitting at one would show who is who.
+  expect(await Bun.file('app/anon/[id].tsx').text()).not.toContain('sendGameCard');
+});
+
+test('a sent game is a card that plays, and still a card for older versions', async () => {
+  const src = await Bun.file('app/chat/[id].tsx').text();
+  const send = src.slice(src.indexOf('const sendGameCard'), src.indexOf('const handleVote'));
+  for (const field of ["kind: 'game'", 'game,', 'name:', 'tagline:', 'color:', 'icon:']) expect(send).toContain(field);
+  const bubbles = await Bun.file('components/chat/attachment-bubbles.tsx').text();
+  expect(bubbles.indexOf('isGameId(attachment.game)')).toBeLessThan(bubbles.indexOf('messages of the previous game'));
 });
 
 test('winks and the nudge have a tab in the sticker tray, and a group gets no nudge (#126)', async () => {

@@ -15,6 +15,7 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
@@ -415,7 +416,7 @@ export default function ThemeCreatorScreen() {
               {t('themes.preview_mine')}
             </Text>
             <Text style={{ color: `${textMine}AA`, fontSize: layout.metaSize, alignSelf: 'flex-end' }}>
-              10:22 ✓✓
+              10:22 <Ionicons name="checkmark-done" size={layout.metaSize + 2} color={`${textMine}AA`} />
             </Text>
           </View>
         </View>
@@ -454,7 +455,7 @@ export default function ThemeCreatorScreen() {
         })}
       </ScrollView>
 
-      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {tab === 'colors' ? (
           <>
             <Label color={colors.textSecondary}>{t('themes.field_name')}</Label>

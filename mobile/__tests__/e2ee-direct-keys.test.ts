@@ -188,3 +188,31 @@ test('o chat contigo nunca repete nonce, mesmo depois de perder a sessão', asyn
   expect(await session.decryptFromPeer(ana, first)).toBe('nota');
   expect(await session.decryptFromPeer(ana, again)).toBe('nota');
 });
+
+// A reinstall leaves the old one-time keys on the server. Whoever starts a
+// session with one of them seals messages the other side can never open, and
+// repeats the same handshake every time.
+test('uma sessão que o outro lado nunca provou recomeça; uma provada não', async () => {
+  for (const k of [...secureStore.keys()]) if (k.startsWith('e2ee.session')) secureStore.delete(k);
+  as(ana);
+  const a0 = await session.encryptForPeerOrFail(bia, 'primeira', { peerUsername: 'bia' });
+  const before = (await session.loadSession(bia))!;
+  expect(before.handshake).toBeTruthy();
+
+  expect(await session.renewUnprovenSession(bia, async () => 'bia')).toBe(true);
+  const after = (await session.loadSession(bia))!;
+  expect(after.rootKey).not.toBe(before.rootKey);
+  expect(after.pastRoots).toContain(before.rootKey);
+
+  const a1 = await session.encryptForPeerOrFail(bia, 'segunda', { peerUsername: 'bia' });
+  // Our own message under the old root still opens here.
+  expect(await session.decryptFromPeer(bia, a0)).toBe('primeira');
+  as(bia);
+  expect(await session.decryptFromPeer(ana, a1)).toBe('segunda');
+  const b0 = await session.encryptForPeerOrFail(ana, 'resposta', { peerUsername: 'ana' });
+
+  as(ana);
+  expect(await session.decryptFromPeer(bia, b0)).toBe('resposta');
+  // Bia answered under it: proven, so it is left alone.
+  expect(await session.renewUnprovenSession(bia, async () => 'bia')).toBe(false);
+});

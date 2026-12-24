@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import { KeyboardStickyView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PinPad } from '@/components/ui/pin-pad';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StepHeader } from '@/components/ui/step-header';
@@ -31,7 +32,8 @@ import { appAlert } from '@/data/dialog-store';
 import { enterApp } from '@/data/navigation';
 import { ApiError } from '@/data/api/client';
 import { me } from '@/data/api/users';
-import { setSession, setUser } from '@/data/auth-store';
+import { leftBehindBySomeoneElse, setSession, setUser } from '@/data/auth-store';
+import { resetAllStores } from '@/data/reset';
 import { ensureKeysPublished } from '@/data/crypto';
 import { notifyWelcome, registerPushWithServer } from '@/data/push';
 import { useTheme } from '@/hooks/use-theme';
@@ -105,6 +107,9 @@ export default function VerifyScreen() {
     tokens: Tokens,
     emailVerification?: VerificationResponse,
   ) => {
+    // A session that ended by itself left its history here for the same person
+    // to come back to. Somebody else signing in must not find it.
+    if (await leftBehindBySomeoneElse(user.id)) await resetAllStores();
     await setSession(user, tokens, e164);
 
     if (emailVerification?.sent && data.email.trim()) {
@@ -267,7 +272,7 @@ export default function VerifyScreen() {
         style={styles.flex}
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="none"
+        keyboardDismissMode={DRAG_AWAY}
       >
         <StepHeader
           step={2}

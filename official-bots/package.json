@@ -8,7 +8,8 @@
     "test": "bun test",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "moderation": "bun src/moderation/main.ts",
-    "tasks": "bun src/tasks/main.ts"
+    "tasks": "bun src/tasks/main.ts",
+    "github": "bun src/github/main.ts"
   },
   "dependencies": {
     "@zwosocial/bot": "^0.1.0",

@@ -7,12 +7,15 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 )
 
 // Member is someone's part in a live beyond watching it.
 type Member struct {
 	UserID       uuid.UUID `json:"user_id"`
 	Name         string    `json:"name"`
+	AvatarURL    string    `json:"avatar_url,omitempty"`
 	Cohost       bool      `json:"cohost"`
 	CohostAnswer *string   `json:"cohost_answer,omitempty"`
 	Moderator    bool      `json:"moderator"`
@@ -38,6 +41,7 @@ type Comment struct {
 	LiveID    uuid.UUID `json:"live_id"`
 	UserID    uuid.UUID `json:"user_id"`
 	Name      string    `json:"name"`
+	AvatarURL string    `json:"avatar_url,omitempty"`
 	Body      string    `json:"body"`
 	CreatedAt time.Time `json:"created_at"`
 }
@@ -46,6 +50,7 @@ type Comment struct {
 type Viewer struct {
 	UserID    uuid.UUID `json:"user_id"`
 	Name      string    `json:"name"`
+	AvatarURL string    `json:"avatar_url,omitempty"`
 	Moderator bool      `json:"moderator"`
 	Stage     *string   `json:"stage,omitempty"`
 }
@@ -66,14 +71,14 @@ type Stats struct {
 	DurationSecond int64 `json:"duration_seconds"`
 }
 
-const memberColumns = `
-	m.user_id, COALESCE(u.display_name, ''), m.cohost, m.cohost_answer,
+var memberColumns = `
+	m.user_id, COALESCE(u.display_name, ''), ` + contacts.PublicAvatar("u") + `, m.cohost, m.cohost_answer,
 	m.moderator, m.allowed, m.stage, m.seat, m.hearts
 `
 
 func scanMember(row pgx.Row) (Member, error) {
 	var m Member
-	err := row.Scan(&m.UserID, &m.Name, &m.Cohost, &m.CohostAnswer, &m.Moderator, &m.Allowed, &m.Stage,
+	err := row.Scan(&m.UserID, &m.Name, &m.AvatarURL, &m.Cohost, &m.CohostAnswer, &m.Moderator, &m.Allowed, &m.Stage,
 		&m.Seat, &m.Hearts)
 	return m, err
 }
@@ -329,7 +334,7 @@ func (r *Repo) Bans(ctx context.Context, liveID uuid.UUID) ([]Banned, error) {
 // on them.
 func (r *Repo) Audience(ctx context.Context, liveID uuid.UUID) ([]Viewer, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT v.user_id, COALESCE(u.display_name, ''),
+		SELECT v.user_id, COALESCE(u.display_name, ''), `+contacts.PublicAvatar("u")+`,
 		       COALESCE(m.moderator, FALSE), m.stage
 		FROM live_viewers v
 		LEFT JOIN users u ON u.id = v.user_id
@@ -344,7 +349,7 @@ func (r *Repo) Audience(ctx context.Context, liveID uuid.UUID) ([]Viewer, error)
 	out := []Viewer{}
 	for rows.Next() {
 		var v Viewer
-		if err := rows.Scan(&v.UserID, &v.Name, &v.Moderator, &v.Stage); err != nil {
+		if err := rows.Scan(&v.UserID, &v.Name, &v.AvatarURL, &v.Moderator, &v.Stage); err != nil {
 			return nil, err
 		}
 		out = append(out, v)
@@ -359,9 +364,9 @@ func (r *Repo) AddComment(ctx context.Context, liveID, userID uuid.UUID, body st
 			INSERT INTO live_comments (live_id, user_id, body) VALUES ($1, $2, $3)
 			RETURNING id, created_at
 		)
-		SELECT ins.id, ins.created_at, COALESCE(u.display_name, '')
+		SELECT ins.id, ins.created_at, COALESCE(u.display_name, ''), `+contacts.PublicAvatar("u")+`
 		FROM ins LEFT JOIN users u ON u.id = $2
-	`, liveID, userID, body).Scan(&c.ID, &c.CreatedAt, &c.Name)
+	`, liveID, userID, body).Scan(&c.ID, &c.CreatedAt, &c.Name, &c.AvatarURL)
 	return c, err
 }
 
@@ -369,7 +374,7 @@ func (r *Repo) AddComment(ctx context.Context, liveID, userID uuid.UUID, body st
 func (r *Repo) Comments(ctx context.Context, liveID uuid.UUID, limit int) ([]Comment, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT * FROM (
-			SELECT c.id, c.live_id, c.user_id, COALESCE(u.display_name, ''), c.body, c.created_at
+			SELECT c.id, c.live_id, c.user_id, COALESCE(u.display_name, ''), `+contacts.PublicAvatar("u")+`, c.body, c.created_at
 			FROM live_comments c LEFT JOIN users u ON u.id = c.user_id
 			WHERE c.live_id = $1 AND c.deleted_at IS NULL
 			ORDER BY c.id DESC LIMIT $2
@@ -382,7 +387,7 @@ func (r *Repo) Comments(ctx context.Context, liveID uuid.UUID, limit int) ([]Com
 	out := []Comment{}
 	for rows.Next() {
 		var c Comment
-		if err := rows.Scan(&c.ID, &c.LiveID, &c.UserID, &c.Name, &c.Body, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.LiveID, &c.UserID, &c.Name, &c.AvatarURL, &c.Body, &c.CreatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

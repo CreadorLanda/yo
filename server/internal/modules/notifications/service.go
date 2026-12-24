@@ -112,6 +112,21 @@ func (s *Service) EndCallVoip(ctx context.Context, userID uuid.UUID, data map[st
 	}
 }
 
+// EndCallNative tells an Android phone that is still ringing with the app closed
+// that the call is over. Data only: the app stops the ring and shows nothing.
+func (s *Service) EndCallNative(ctx context.Context, userID uuid.UUID, data map[string]string) {
+	if s.rdb == nil {
+		return
+	}
+	raw, err := json.Marshal(PushJob{UserID: userID.String(), Category: "calls", Data: data, NativeOnly: true})
+	if err != nil {
+		return
+	}
+	if err := s.rdb.LPush(ctx, pushQueueKey, raw).Err(); err != nil {
+		log.Warn().Err(err).Msg("call end enqueue failed")
+	}
+}
+
 func (s *Service) UnregisterDevice(ctx context.Context, userID, deviceID uuid.UUID) error {
 	err := s.repo.DeleteDevice(ctx, userID, deviceID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -141,6 +156,9 @@ func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPre
 	if req.Stories != nil {
 		cur.Stories = *req.Stories
 	}
+	if req.Lives != nil {
+		cur.Lives = *req.Lives
+	}
 	return s.repo.UpsertPrefs(ctx, cur)
 }
 
@@ -154,6 +172,8 @@ func categoryEnabled(prefs Prefs, category string) bool {
 		return prefs.Calls
 	case "stories":
 		return prefs.Stories
+	case "lives":
+		return prefs.Lives
 	default:
 		return true
 	}
