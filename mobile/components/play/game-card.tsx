@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { StillArt } from '@/components/play/game-art';
@@ -9,6 +8,7 @@ import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { PlayPerson } from '@/data/api/play';
 import { FOLD_PLAYERS, foldNameKey } from '@/data/play-list';
 import type { GameKind } from '@/data/play-theme';
+import { useSize } from '@/hooks/use-size';
 import { t } from '@/i18n';
 
 /**
@@ -37,7 +37,8 @@ export function GameCard({ game, people, seats = FOLD_PLAYERS[game].max ?? peopl
   onLongPress?: () => void;
 }) {
   const c = useTable();
-  const [inner, setInner] = useState(0);
+  const { size, ref, onLayout } = useSize();
+  const inner = Math.round(size.w);
   const here = people.slice(0, MOST);
   const art = large ? 104 : 84;
   return (
@@ -51,7 +52,7 @@ export function GameCard({ game, people, seats = FOLD_PLAYERS[game].max ?? peopl
       aria-disabled={!!off}
       aria-busy={!!busy}
     >
-      <View style={{ height: art, alignItems: 'center' }} onLayout={(e) => setInner(Math.round(e.nativeEvent.layout.width))}>
+      <View style={{ height: art, alignItems: 'center' }} ref={ref} onLayout={onLayout}>
         {inner > 0 ? <StillArt game={game} w={Math.min(inner, art * 1.8)} h={art} /> : null}
       </View>
       <View style={styles.words}>

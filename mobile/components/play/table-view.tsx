@@ -1,7 +1,7 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import * as Haptics from 'expo-haptics';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 
@@ -28,6 +28,7 @@ import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, 
 import { suecaSides } from '@/data/play-sueca';
 import type { TableColors } from '@/data/play-theme';
 import { usePlayAhead } from '@/hooks/use-play-ahead';
+import { useSize } from '@/hooks/use-size';
 import { t } from '@/i18n';
 
 /**
@@ -90,6 +91,9 @@ const SMALL_FACE = 72;
 /** Wider than this and a round table has people too far apart to be at it. */
 const ROUND_WIDE = 940;
 
+/** What the faces take when they are beside the board. */
+const beside = (width: number) => Math.min(420, width * 0.34);
+
 /** Games where people sit round the table instead of over a board. */
 export const isRound = (game: string) => game === 'burro' || game === 'sueca' || game === 'ludo';
 
@@ -137,8 +141,9 @@ export function TableMain({
 }) {
   const styles = useTableStyles(make);
   const c = useTable();
-  const [faces, setFaces] = useState({ w: 0, h: 0 });
-  const [play, setPlay] = useState({ w: 0, h: 0 });
+  const faceRoom = useSize();
+  // Its sides have room round the faces.
+  const faces = { w: Math.max(0, faceRoom.size.w - Spacing.md * 2), h: faceRoom.size.h };
   const { table, move: onMove } = usePlayAhead(given, me, skew, send);
   const match = table.match;
   // A newer version can start a game here that this one does not know.
@@ -161,6 +166,14 @@ export function TableMain({
     // As tall as the row is made, not as it was a moment ago: a game that begins squeezes the faces in one go.
     ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: rowHeight }
     : faceGrid(cells, faces.w, faces.h, GAP);
+  // Whoever sat down after the cards were dealt is with us, and not at the table.
+  const watching = board && round ? table.people.filter((p) => !seats.includes(p.user_id) && (p.user_id !== me || table.game !== 'burro')) : [];
+  const strip = watching.length > 0 && space - WATCHER - GAP >= (over ? LEAST_ROUND_RESULT : LEAST_ROUND);
+  // What the faces leave: the table comes with the match, not after it.
+  const { size: play, ref: playRef, onLayout: onPlay } = useSize({
+    w: width - (wide && board && !round ? beside(width) : 0),
+    h: space - (row && !round ? rowHeight : strip ? WATCHER + GAP : 0),
+  });
 
   // Where a face is from the top left of the game: over it, or to its left.
   const seatAt = (id: string) => {
@@ -229,9 +242,6 @@ export function TableMain({
 
   if (board && round) {
     const w = Math.min(play.w, ROUND_WIDE);
-    // Whoever sat down after the cards were dealt is with us, and not at the table.
-    const watching = table.people.filter((p) => !seats.includes(p.user_id) && (p.user_id !== me || table.game !== 'burro'));
-    const strip = watching.length > 0 && space - WATCHER - GAP >= (over ? LEAST_ROUND_RESULT : LEAST_ROUND);
     return (
       <View style={styles.fill}>
         {strip ? (
@@ -239,7 +249,7 @@ export function TableMain({
             {watching.map((p) => <View key={p.user_id}>{face(p, WATCHER, WATCHER)}</View>)}
           </ScrollView>
         ) : null}
-        <View style={styles.round} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        <View style={styles.round} ref={playRef} onLayout={onPlay}>
           {play.w > 0 ? (
             table.game === 'sueca' ? (
               <SuecaTable view={match.view as SuecaView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
@@ -258,8 +268,9 @@ export function TableMain({
   return (
     <View style={[styles.main, wide && board && styles.mainWide]}>
       <View
-        style={[styles.faces, wide && board ? { width: Math.min(420, width * 0.34) } : row ? { height: rowHeight } : { flex: 1 }]}
-        onLayout={(e) => setFaces({ w: e.nativeEvent.layout.width - Spacing.md * 2, h: e.nativeEvent.layout.height })}
+        style={[styles.faces, wide && board ? { width: beside(width) } : row ? { height: rowHeight } : { flex: 1 }]}
+        ref={faceRoom.ref}
+        onLayout={faceRoom.onLayout}
       >
         {faces.w > 0 ? (
           <View style={[styles.grid, { width: faces.w }]}>
@@ -279,7 +290,7 @@ export function TableMain({
       </View>
 
       {board ? (
-        <View style={table.game === MAKA ? styles.play : styles.fill} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        <View style={table.game === MAKA ? styles.play : styles.fill} ref={playRef} onLayout={onPlay}>
           {play.w > 0 ? (
             table.game === MAKA ? (
               <MakaTable
