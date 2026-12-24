@@ -47,11 +47,11 @@ test('a second move waits for the first, also when that one fails; another table
   let first = () => {};
   answers = [() => new Promise<void>((_, no) => { first = () => no(new Error('illegal_move')); })];
   const one = sendMove('t', { type: 'play', ply: 1 }, []).catch(() => 'no');
-  const two = sendMove('t', { type: 'uno' }, []);
+  const two = sendMove('t', { type: 'draw' }, []);
   await sendMove('other', { type: 'play', ply: 1 }, []);
   expect(sent.map((s) => s.id)).toEqual(['t', 'other']);
   first();
   expect(await one).toBe('no');
   await two;
-  expect(sent.map((s) => s.move.type)).toEqual(['play', 'play', 'uno']);
+  expect(sent.map((s) => s.move.type)).toEqual(['play', 'play', 'draw']);
 });
