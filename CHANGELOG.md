@@ -47,6 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Partilhar um estado, uma publicação ou um live, a lista de amigos chegados, e as folhas de visualizações, respostas, comentários, reações, menções e mensagens anónimas seguem o teu tema, claro ou escuro, em vez de serem sempre pretas
 - Uma mesa aberta numa conversa é só dessa conversa: os amigos de quem a abriu deixam de a ver, de receber aviso e de se poder sentar, a não ser por convite ou se quem manda na mesa mudar o acesso. Pô-la no estado passa-a a aceitar pedidos, e só quem manda nela o pode fazer. E abrir uma mesa num grupo dá um só aviso, o da mensagem, que respeita quem silenciou o grupo
 - Os jogos têm desenho próprio: cada um é um pano com a sua cor, a sua barra de losangos e as suas peças, que se ajusta ao tema para se ler sempre. Mudam a lista, o cartão na conversa e nos estados, as mesas, a página Jogar e os botões; o dourado quer dizer que o jogo está à tua espera
 - Editor de stories arrumado: todas as ferramentas numa só fila em baixo, sempre à vista, e as opções de cada uma abrem nesse mesmo sítio com um "Concluído". O ecrã fica livre para a imagem
@@ -73,6 +74,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- O «+» das reações de um estado abre a lista completa: fechava-se logo a seguir se ainda não tivesses escrito nada
+- A caixa de mensagens anónimas mostra as palavras do estado, ou a pergunta, em vez de código, quando ele tem autocolantes
+- Em telemóveis com barra de botões, a última linha de quem viu, das respostas e das mensagens anónimas já não fica por baixo dela
+- Na câmara, os tipos de live voltam a caber numa linha em vez de ocuparem meio ecrã
 - Sondagens, perguntas e outros autocolantes de um estado ficam onde os puseste: o editor mostrava-os meia altura abaixo do sítio onde apareciam depois de publicados
 - Chamadas perdidas: o número no ícone do telefone desaparece quando as vês, na lista de chamadas ou na própria conversa, e já não volta ao reabrir a app. No telemóvel, as chamadas já vistas nunca chegavam a ficar guardadas
 - No iPhone o teclado não se conseguia fechar em quase nenhum ecrã. Agora fecha ao tocar fora do campo ou ao arrastar a lista, em toda a app: conversas, stories, comentários, pesquisas e folhas

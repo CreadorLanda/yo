@@ -15,6 +15,7 @@ import {
   clampStoryPosition,
   parseStoryCaption,
   pollValidationError,
+  storyWords,
 } from '@/data/story-composition';
 import {
   nextVisibleCommentCount,
@@ -108,4 +109,13 @@ test('comments show five at a time without skipping or duplicating rows', () => 
   expect(visibleCommentBatch(comments, 10)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   expect(nextVisibleCommentCount(comments.length, 10)).toBe(12);
   expect(visibleCommentBatch(comments, 12)).toEqual(comments);
+});
+
+test('a list shows what a story says, never how it is written', () => {
+  const question = { type: 'question' as const, question: 'O que jogamos hoje?', position: { x: 0.5, y: 0.5 } };
+  expect(storyWords('text', buildStickersCaption('Noite de jogos', [question]))).toBe('Noite de jogos');
+  expect(storyWords('image', buildStickersCaption('', [question]))).toBe('O que jogamos hoje?');
+  expect(storyWords('image', buildStickersCaption('', [{ type: 'mention', username: 'ana' }]))).toBe('');
+  expect(storyWords('text', ' Só palavras ')).toBe('Só palavras');
+  expect(storyWords('', '')).toBe('');
 });

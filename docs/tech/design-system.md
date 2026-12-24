@@ -413,12 +413,14 @@ The component that knows which one it is wraps the rest in `LiveGround`. Hanging
 
 ## 5.3 Camera colours
 
-`CameraColors` in `constants/theme.ts`. The camera, its composers and the post viewer are dark whatever the app's theme is: their chrome sits on a picture.
+`CameraColors` in `constants/theme.ts`. The camera, the story editor's tools and the story and post viewers are dark whatever the app's theme is: their chrome sits on a picture.
+
+**What has no picture under it follows the theme.** Where a story, a post or a live is set up (who sees it, for how long, the close-friends list), and every sheet that opens over a story to be read (views, answers, comments, all the reactions, a mention, the anonymous inbox), is a screen of the app like any other. The pieces are in `components/story/story-panel.tsx`: `PanelGround` for a full screen, `PanelGlass` as the first child of a sheet, and `usePanel()` / `usePanelStyles(make)` for the colours, which are the ones of a game table (§5.5) and read at 4.5:1 in every theme. `components/live/live-setup-form.tsx` is used both ways, so it takes its colours from `useLiveLook()`. Over a colour someone picked, like the ring of a close-friends list, `inkOn(color)` (`data/ink-on.ts`) says whether to write in white or dark. `__tests__/story-panel.test.ts` keeps fixed colours out of these files.
 
 | Token | Use |
 |-------|-----|
 | `stage` | Behind the viewfinder and behind a post being viewed |
-| `surface` | Composer panels and sheets |
+| `surface` | The editor's own panels, over the picture |
 | `onStage`, `onStageMuted`, `onStageFaint` | Text and icons over the picture: active, inactive, hint |
 | `control`, `controlActive` | Round buttons over the picture, resting and switched on |
 | `hairline` | Borders and dividers on the stage |
