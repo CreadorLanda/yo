@@ -62,7 +62,7 @@ import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/c
 import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
 import { Avatar } from '@/components/ui/avatar';
 import { GlassSurface } from '@/components/ui/glass-surface';
-import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { withAlpha, isLiquidLayout } from '@/data/theme-model';
@@ -75,7 +75,7 @@ import { AppIcon } from '@/components/ui/app-icon';
 import { CachedImage } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
-import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
+import { MediaViewer, photoKey, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
 import { FIELD_ID, KeyboardLift, THREAD_DRAG } from '@/components/chat/keyboard-lift';
@@ -128,7 +128,7 @@ import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useSticke
 import { StickerPrepareError } from '@/data/sticker-from-image';
 import { removeSticker, saveSticker } from '@/data/api/stickers';
 import { showToast } from '@/data/toast-store';
-import { MAX_REACTIONS_PER_ITEM, searchEmojiCatalogue } from '@/data/reactions';
+import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { refreshGroup, useGroup } from '@/data/group-store';
 import { groupEventTargetName, groupMemberRemovalLabel } from '@/data/group-membership-policy';
 import { openInApp, prepareLink } from '@/data/browser';
@@ -284,7 +284,7 @@ import { bootstrapChatPrefs, chatPrefsReady, useChatPrefs } from '@/data/chat-pr
 import { canOpenChat } from '@/data/chat-lock-policy';
 import { unlockWithCode, useRevealedChats } from '@/data/chat-lock';
 import { bubbleRadii } from '@/data/theme-store';
-import type { ZoomOpen } from '@/hooks/use-zoom-from';
+import { useSpot, type ZoomOpen } from '@/hooks/use-zoom-from';
 import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
@@ -300,6 +300,9 @@ import { RECEDES } from '@/components/play/games-corner';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
 import { ChatGames, useThreadWatch, type ChatGamesHandle } from '@/components/chat/chat-games';
 import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
+import { EmojiGrid } from '@/components/ui/emoji-grid';
+import { SheetModal } from '@/components/ui/sheet';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
 import { t } from '@/i18n';
@@ -3822,6 +3825,7 @@ useEffect(() => {
   const editorOpened = useOpenedOnce(!!editorAsset);
   const stickersOpened = useOpenedOnce(showStickers);
   const infoOpened = useOpenedOnce(infoMessageId != null);
+  const commandOpened = useOpenedOnce(activeCommand != null);
   const forwardOpened = useOpenedOnce(forwardTargets.length > 0);
   const attachOpened = useOpenedOnce(showAttach);
   // The games of this conversation: a corner of cloth in a group, an icon one to one.
@@ -4738,13 +4742,13 @@ useEffect(() => {
         />
 
       {/* A bot command's options (#324) */}
-      {activeCommand && id ? (
+      {id && commandOpened ? (
         <CommandSheet
           command={activeCommand}
           chatId={id}
           members={commandMembers}
           onCancel={() => setActiveCommand(null)}
-          onSubmit={(values) => sendCommand(activeCommand, values)}
+          onSubmit={(values) => activeCommand && sendCommand(activeCommand, values)}
         />
       ) : null}
 
@@ -5137,11 +5141,13 @@ function HighlightedText({
 
 // Short remaining-time label for ephemeral / live-location countdowns.
 function MediaContent({
+  id,
   media,
   corners,
   onOpen,
   onLongPress,
 }: {
+  id: string;
   media: MediaAttachment;
   corners: ViewStyle;
   onOpen?: () => void;
@@ -5153,9 +5159,12 @@ function MediaContent({
 }) {
   const { colors } = useTheme();
   const box = { ...usePictureBox(media), ...corners };
+  // Where the viewer lets it out of, and where it comes back to.
+  const spot = useSpot(photoKey(id), Number(corners.borderTopLeftRadius ?? 0));
   if (media.type === 'video') {
     return (
       <Pressable
+        ref={spot}
         onPress={onOpen}
         onLongPress={onLongPress}
         delayLongPress={260}
@@ -5182,6 +5191,7 @@ function MediaContent({
   }
   return (
     <Pressable
+      ref={spot}
       onPress={onOpen}
       onLongPress={onLongPress}
       delayLongPress={260}
@@ -5321,7 +5331,7 @@ function AttachSheet({
   const insets = useSafeAreaInsets();
   const offered = useOffered();
   return (
-    <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <View style={styles.attachOverlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View
@@ -5377,7 +5387,7 @@ function AttachSheet({
           ) : null}
         </View>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -5749,6 +5759,7 @@ function BubbleBody({
 
       {kind.picture ? (
         <MediaContent
+          id={msg.id}
           media={msg.media!}
           corners={pictureCorners(
             bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
@@ -6278,37 +6289,38 @@ function ReactionMenu({
         </OneByOne>
       </Unfold>
 
-      <Modal transparent visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
-        <Pressable style={styles.emojiPickerScrim} onPress={() => setPickerOpen(false)}>
-          <Pressable style={styles.emojiPicker} onPress={closeKeyboard}>
-            <SheetGlass color={colors.surface} />
-            <Text style={[styles.emojiPickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
-            <TextInput
-              value={pickerQuery}
-              onChangeText={setPickerQuery}
-              placeholder={t('reactions.picker_search')}
-              placeholderTextColor={colors.textSecondary}
-              style={[styles.emojiPickerSearch, { color: colors.text, borderColor: colors.border }]}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.emojiPickerGrid}>
-              {searchEmojiCatalogue(pickerQuery).map(({ emoji }) => (
-                <Pressable
-                  key={emoji}
-                  onPress={() => {
-                    onReact(emoji);
-                    if (!myEmojis.has(emoji)) setPickerOpen(false);
-                  }}
-                  style={[styles.emojiPickerCell, myEmojis.has(emoji) && { backgroundColor: `${colors.primary}22` }]}
-                >
-                  <Text style={styles.emojiPickerEmoji}>{emoji}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+      <SheetModal visible={pickerOpen} onRequestClose={() => setPickerOpen(false)}>
+        <KeyboardAvoidingView behavior="padding" style={styles.emojiPickerFill}>
+          <Pressable style={styles.emojiPickerScrim} onPress={() => setPickerOpen(false)}>
+            <Pressable style={styles.emojiPicker} onPress={closeKeyboard}>
+              <SheetGlass color={colors.surface} />
+              <Text style={[styles.emojiPickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
+              <TextInput
+                value={pickerQuery}
+                onChangeText={setPickerQuery}
+                placeholder={t('reactions.picker_search')}
+                placeholderTextColor={colors.textSecondary}
+                style={[styles.emojiPickerSearch, { color: colors.text, borderColor: colors.border }]}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <EmojiGrid query={pickerQuery}>
+                {(emoji) => (
+                  <Pressable
+                    onPress={() => {
+                      onReact(emoji);
+                      if (!myEmojis.has(emoji)) setPickerOpen(false);
+                    }}
+                    style={[styles.emojiPickerCell, myEmojis.has(emoji) && { backgroundColor: `${colors.primary}22` }]}
+                  >
+                    <Text style={styles.emojiPickerEmoji}>{emoji}</Text>
+                  </Pressable>
+                )}
+              </EmojiGrid>
+            </Pressable>
           </Pressable>
-        </Pressable>
-      </Modal>
+        </KeyboardAvoidingView>
+      </SheetModal>
 
       {/* Cloned message bubble — stays crisp above the blur */}
       <Animated.View
@@ -6715,11 +6727,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   menuBarEmoji: { fontSize: 27 },
-	 emojiPickerScrim: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
-	 emojiPicker: { maxHeight: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
+	 emojiPickerFill: { flex: 1 },
+	 emojiPickerScrim: { flex: 1, justifyContent: 'flex-end' },
+	 emojiPicker: { height: '70%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, padding: Spacing.lg, overflow: 'hidden' },
 	 emojiPickerTitle: { ...Typography.h3, marginBottom: Spacing.sm },
 	 emojiPickerSearch: { height: 42, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: Spacing.md, marginBottom: Spacing.md },
-	 emojiPickerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, paddingBottom: Spacing.xl },
 	 emojiPickerCell: { width: 44, height: 44, borderRadius: Radii.sm, alignItems: 'center', justifyContent: 'center' },
 	 emojiPickerEmoji: { fontSize: 25 },
 
@@ -7014,7 +7026,6 @@ const styles = StyleSheet.create({
   attachOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   attachSheet: {
     borderTopLeftRadius: Radii.xl,

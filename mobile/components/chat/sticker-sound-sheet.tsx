@@ -7,12 +7,13 @@ import {
   useAudioRecorder,
 } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { CachedImage } from '@/components/ui/cached-image';
+import { SheetModal } from '@/components/ui/sheet';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { uploadMedia } from '@/data/api/media';
 import { clearStickerAudio, setStickerAudio, type StickerDTO } from '@/data/api/stickers';
@@ -21,6 +22,7 @@ import { useHoldCapture } from '@/data/capture-hold';
 import { readFileBytes } from '@/data/file-bytes';
 import { STICKER_AUDIO_MAX_MS, checkRecording } from '@/data/sticker-audio';
 import { refreshStickerPacks } from '@/data/sticker-store';
+import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -33,7 +35,7 @@ type Phase = 'idle' | 'recording' | 'recorded' | 'saving';
  * uploaded until you press Save, and nothing plays until you press play.
  */
 export function StickerSoundSheet({
-  sticker,
+  sticker: asked,
   onClose,
 }: {
   sticker: StickerDTO | null;
@@ -52,7 +54,8 @@ export function StickerSoundSheet({
   const player = useAudioPlayer(clip?.uri ?? null);
   const status = useAudioPlayerStatus(player);
 
-  const stickerId = sticker?.id;
+  const sticker = useLast(asked);
+  const stickerId = asked?.id;
   useEffect(() => {
     // A different sticker, or closed: nothing carries over.
     setPhase('idle');
@@ -154,7 +157,7 @@ export function StickerSoundSheet({
   };
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+    <SheetModal visible={asked != null} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={phase === 'recording' || phase === 'saving' ? undefined : onClose}>
         <Pressable
           style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.md }]}
@@ -190,7 +193,7 @@ export function StickerSoundSheet({
           </View>
         </Pressable>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -221,7 +224,7 @@ function Action({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: Radii.xxl,
     borderTopRightRadius: Radii.xxl,

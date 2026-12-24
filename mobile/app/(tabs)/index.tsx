@@ -15,7 +15,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
-import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY, closeKeyboard } from '@/components/ui/keyboard-away';
 import { Avatar } from '@/components/ui/avatar';
 import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
@@ -79,6 +79,8 @@ import {
 } from '@/data/filter-store';
 import type { ChatPreview } from '@/data/mock';
 import { PreviewLine } from '@/components/chat/preview-line';
+import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
+import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
@@ -765,7 +767,7 @@ export default function ChatsScreen() {
 
 // ── Long-press chat management ────────────────────────────────────────────────
 function ManageChatSheet({
-  chat,
+  chat: asked,
   onClose,
   onAction,
 }: {
@@ -775,6 +777,7 @@ function ManageChatSheet({
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const chat = useLast(asked);
   if (!chat) return null;
 
   const items: {
@@ -799,7 +802,7 @@ function ManageChatSheet({
   ];
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+    <SheetModal visible={asked != null} onRequestClose={onClose}>
       <Pressable style={styles.manageBackdrop} onPress={onClose}>
         <Pressable
           style={[
@@ -843,7 +846,7 @@ function ManageChatSheet({
           ))}
         </Pressable>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -982,7 +985,7 @@ function CreateFilterSheet({
   const canSave = name.trim().length > 0 && selected.size > 0;
 
   return (
-    <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <View style={styles.sheetOverlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView behavior="padding">
@@ -1017,7 +1020,7 @@ function CreateFilterSheet({
               {t('chats.filter_select_chats')}
             </Text>
 
-            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" style={styles.chatSelectScroll} showsVerticalScrollIndicator={false}>
+            <SheetScroll keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" style={styles.chatSelectScroll} showsVerticalScrollIndicator={false}>
               {chats.map((chat) => {
                 const on = selected.has(chat.id);
                 return (
@@ -1048,7 +1051,7 @@ function CreateFilterSheet({
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </SheetScroll>
 
             <Pressable
               onPress={canSave ? () => onSave(name.trim(), [...selected]) : undefined}
@@ -1067,7 +1070,7 @@ function CreateFilterSheet({
           </View>
         </KeyboardAvoidingView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -1272,7 +1275,6 @@ const styles = StyleSheet.create({
   },
   manageBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
   manageSheet: {
@@ -1363,7 +1365,6 @@ const styles = StyleSheet.create({
   sheetOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   sheet: {
     borderTopLeftRadius: Radii.xxl,

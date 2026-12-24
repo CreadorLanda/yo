@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BotBadge } from '@/components/bots/bot-badge';
 import { Avatar } from '@/components/ui/avatar';
-import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { ScrollView, SheetModal } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -22,6 +23,7 @@ import {
   type CommandValues,
 } from '@/data/bot-commands';
 import { encryptForPeerOrFail } from '@/data/crypto';
+import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 import { SheetGlass } from '@/components/ui/sheet-glass';
@@ -35,7 +37,7 @@ export type CommandMember = { id: string; name: string; username: string; avatar
  * bot alone.
  */
 export function CommandSheet({
-  command,
+  command: asked,
   chatId,
   members,
   onCancel,
@@ -48,6 +50,7 @@ export function CommandSheet({
   onSubmit: (values: CommandValues) => void;
 }) {
   const { colors } = useTheme();
+  const command = useLast(asked);
   const [values, setValues] = useState<CommandValues>({});
   const lang = getLocale();
 
@@ -60,7 +63,7 @@ export function CommandSheet({
   const set = (name: string, v: string | number | undefined) => setValues((cur) => ({ ...cur, [name]: v }));
 
   return (
-    <Modal visible animationType="slide" transparent onRequestClose={onCancel}>
+    <SheetModal visible={asked != null} onRequestClose={onCancel}>
       <Pressable style={styles.backdrop} onPress={onCancel} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheetWrap}>
         <SafeAreaView edges={['bottom']} style={styles.sheet}>
@@ -101,7 +104,7 @@ export function CommandSheet({
           />
         </SafeAreaView>
       </KeyboardAvoidingView>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -346,7 +349,7 @@ function Chips({
 
 const styles = StyleSheet.create({
   // Same scrim as the app's dialogs (components/ui/dialog-host.tsx).
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, },
   sheetWrap: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: Radii.xxl,

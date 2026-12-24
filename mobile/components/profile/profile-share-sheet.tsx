@@ -3,11 +3,12 @@ import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import * as Sharing from 'expo-sharing';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, Share, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import QRCode from 'react-native-qrcode-svg';
 import ViewShot, { captureRef } from 'react-native-view-shot';
 
+import { ScrollView, SheetModal } from '@/components/ui/sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { CallColors, QRColors, Radii, Spacing, Typography } from '@/constants/theme';
@@ -111,7 +112,7 @@ export function ProfileShareSheet({
   const initials = name.trim().slice(0, 1).toLocaleUpperCase() || '?';
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <View style={[styles.scrim, { backgroundColor: CallColors.scrim }]}>
         <View style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.xl }]}>
           <SheetGlass color={colors.surfaceElevated} />
@@ -191,7 +192,7 @@ export function ProfileShareSheet({
           </Pressable>
         </View>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 

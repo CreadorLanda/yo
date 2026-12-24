@@ -23,8 +23,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { AnonMedia } from '@/components/anon/anon-media';
 import { Avatar } from '@/components/ui/avatar';
-import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY, KEEP_KEYBOARD, closeKeyboard } from '@/components/ui/keyboard-away';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { FlatList as SheetList, SheetModal } from '@/components/ui/sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -588,13 +589,13 @@ function MembersSheet({
   const isAdmin = conv.me.role === 'admin';
   const people = conv.participants ?? [];
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
         <View style={styles.sheetWrap}>
           <Pressable style={[styles.sheet, { paddingBottom: Spacing.xl + insets.bottom }]} onPress={closeKeyboard}>
             <SheetGlass color={colors.surface} />
             <Text style={[styles.title, { color: colors.text }]}>{t('anon_conv.members', { count: people.length })}</Text>
-            <FlatList
+            <SheetList
               keyboardDismissMode={DRAG_AWAY}
               keyboardShouldPersistTaps="handled"
               data={people}
@@ -635,7 +636,7 @@ function MembersSheet({
           </Pressable>
         </View>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -683,7 +684,7 @@ const styles = StyleSheet.create({
   },
   input: { ...Typography.body, flex: 1, maxHeight: 120, borderRadius: Radii.xl, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
   send: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  scrim: { flex: 1, },
   sheetWrap: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: Radii.xl,

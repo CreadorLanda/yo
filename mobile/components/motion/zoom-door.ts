@@ -109,6 +109,12 @@ export async function openDoor(touched: Holder): Promise<string | undefined> {
 
 export const doorOf = (id: string | undefined): Door | undefined => (id ? doors.get(id) : undefined);
 
+/** Where something is right now on a page that is still there, if it can be seen. */
+export async function spotOn(screen: string, key: string): Promise<Spot | null> {
+  const spots = await Promise.all([...holders].filter((h) => h.key === key && h.screen === screen).map(spotOf));
+  return spots.find((s) => s != null) ?? null;
+}
+
 /**
  * Where to go back to for what is on screen now, which may not be what was
  * touched. The first of `keys` that can be seen.
@@ -117,8 +123,7 @@ export async function findSpot(id: string | undefined, keys: readonly string[]):
   const door = doorOf(id);
   if (!door) return null;
   for (const key of keys) {
-    const here = [...holders].filter((h) => h.key === key && h.screen === door.screen);
-    const spot = door.were ? door.were.get(key) : (await Promise.all(here.map(spotOf))).find((s) => s != null);
+    const spot = door.were ? door.were.get(key) : await spotOn(door.screen, key);
     if (spot) return spot;
   }
   return null;

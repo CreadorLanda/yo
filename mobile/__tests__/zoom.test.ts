@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { axisOf, cubeFace, letGo, pulled, turnOf, zoomFrame } from '../components/motion/zoom';
+import { axisOf, cubeFace, fitIn, letGo, photoFrame, pulled, turnOf, zoomFrame } from '../components/motion/zoom';
 
 const W = 400;
 const H = 800;
@@ -60,7 +60,8 @@ test('something as small as a dot still starts at a size that can be drawn', () 
 });
 
 test('a long pull or a quick flick closes it; a hesitation does not', () => {
-  expect(letGo(160, 0)).toBe(true);
+  expect(letGo(95, 0)).toBe(true);
+  expect(letGo(80, 0)).toBe(false);
   expect(letGo(40, 900)).toBe(true);
   expect(letGo(40, 100)).toBe(false);
   expect(letGo(160, -600)).toBe(false); // pushed back up on the way out
@@ -108,4 +109,42 @@ test('a turn is taken by going far enough or fast enough, the way it was going',
   expect(turnOf(-40, -700, W)).toBe(1);
   expect(turnOf(-40, 0, W)).toBe(0);
   expect(turnOf(-160, 700, W)).toBe(0); // thrown back
+});
+
+/** A photo that opens out of its bubble, where only part of it was showing. */
+const thumb = { x: 20, y: 100, w: 200, h: 200, r: 12 };
+const wide = { w: 400, h: 225 };
+
+test('a photo starts as what was seen of it in the bubble, to the pixel', () => {
+  const f = photoFrame(0, 0, 0, thumb, wide, W, H);
+  expect(f.w * f.scale).toBeCloseTo(200);
+  expect(f.h * f.scale).toBeCloseTo(200);
+  expect(wide.h * f.scale).toBeCloseTo(200); // it fills the bubble, and the sides are cut
+  expect(W / 2 + f.x).toBeCloseTo(120);
+  expect(H / 2 + f.y).toBeCloseTo(200);
+  expect(f.radius * f.scale).toBeCloseTo(12);
+  expect(f.opacity).toBe(1); // it is the bubble's own picture that moves
+});
+
+test('open, nothing of it is cut', () => {
+  expect(photoFrame(1, 0, 0, thumb, wide, W, H)).toEqual({ x: 0, y: 0, scale: 1, w: W, h: H, radius: 0, opacity: 1, shade: 1 });
+});
+
+test('a photo can be thrown away upwards too', () => {
+  const up = photoFrame(1, 12, -200, thumb, wide, W, H);
+  expect([up.x, up.y]).toEqual([12, -200]);
+  expect(up.shade).toBeLessThan(0.7);
+});
+
+test('with no bubble to go back to it fades where it is', () => {
+  const gone = photoFrame(0, 12, -200, null, wide, W, H);
+  expect([gone.x, gone.y]).toEqual([12, -200]);
+  expect(gone.opacity).toBe(0);
+  expect([gone.w, gone.h]).toEqual([W, H]);
+});
+
+test('a photo is as large as the screen lets it be without cutting it', () => {
+  expect(fitIn(1600, 900, W, H)).toEqual({ w: 400, h: 225 });
+  expect(fitIn(300, 1200, W, H)).toEqual({ w: 200, h: 800 });
+  expect(fitIn(0, 0, W, H)).toEqual({ w: W, h: H });
 });

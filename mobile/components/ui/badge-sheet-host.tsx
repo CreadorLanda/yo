@@ -1,13 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
+import { SheetModal } from '@/components/ui/sheet';
+import { SheetEdge } from '@/components/ui/sheet-edge';
 import { Text } from '@/components/ui/text';
 import { VerificationBadge } from '@/components/ui/verification-badge';
 import { BadgeHues, Radii, Spacing, Typography } from '@/constants/theme';
 import { closeBadgeSheet, useBadgeSheet } from '@/data/badge-sheet-store';
 import { openInApp } from '@/data/browser';
 import { badgeArticleUrl } from '@/data/verification';
+import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 
@@ -19,7 +22,8 @@ import { getLocale, t } from '@/i18n';
  * kind means, how badges are given, and a way to the article on the site.
  */
 export function BadgeSheetHost() {
-  const req = useBadgeSheet();
+  const asked = useBadgeSheet();
+  const req = useLast(asked);
   const { colors } = useTheme();
   if (!req) return null;
 
@@ -32,9 +36,10 @@ export function BadgeSheetHost() {
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={closeBadgeSheet}>
+    <SheetModal visible={asked != null} onRequestClose={closeBadgeSheet}>
       <Pressable style={styles.backdrop} onPress={closeBadgeSheet} accessibilityRole="button" />
       <ScreenSafeArea edges={['bottom']} style={[styles.sheet, { backgroundColor: colors.surface }]}>
+        <SheetEdge />
         <Pressable
           onPress={closeBadgeSheet}
           hitSlop={10}
@@ -77,12 +82,12 @@ export function BadgeSheetHost() {
           <Ionicons name="open-outline" size={15} color={colors.primary} />
         </Pressable>
       </ScreenSafeArea>
-    </Modal>
+    </SheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  backdrop: { flex: 1, },
   sheet: {
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,

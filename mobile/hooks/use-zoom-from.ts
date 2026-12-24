@@ -5,6 +5,21 @@ import type { View } from 'react-native';
 
 import { holdSpot, openDoor } from '@/components/motion/zoom-door';
 
+/** The page something is on, for telling it from the same thing on another. */
+export function useScreenKey(): string {
+  // Not `useRoute`, which throws where there is no page: the chat that opens
+  // from a banner is drawn over all of them.
+  return useContext(NavigationRouteContext)?.key ?? '';
+}
+
+/** Put it on a photo that opens out of its place, so that it finds its way back. */
+export function useSpot(key: string, radius: number) {
+  const ref = useRef<View>(null);
+  const screen = useScreenKey();
+  useEffect(() => holdSpot({ key, screen, r: radius, node: () => ref.current }), [key, screen, radius]);
+  return ref;
+}
+
 export type ZoomOpen = (pathname: string, params: Record<string, string>) => Promise<void>;
 
 /**
@@ -13,12 +28,9 @@ export type ZoomOpen = (pathname: string, params: Record<string, string>) => Pro
  * what the page calls the thing, so that it can find its way back.
  */
 export function useZoomFrom(key: string, radius: number) {
-  const ref = useRef<View>(null);
-  // Not `useRoute`, which throws where there is no page: the chat that opens
-  // from a banner is drawn over all of them.
-  const screen = useContext(NavigationRouteContext)?.key ?? '';
+  const ref = useSpot(key, radius);
+  const screen = useScreenKey();
   const busy = useRef(false);
-  useEffect(() => holdSpot({ key, screen, r: radius, node: () => ref.current }), [key, screen, radius]);
 
   const open: ZoomOpen = async (pathname, params) => {
     // A second tap while the first is on its way opened the page twice.

@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
+import { SheetModal } from '@/components/ui/sheet';
+import { SheetEdge } from '@/components/ui/sheet-edge';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -46,9 +48,10 @@ export function SealedMessagesBanner({ count, top, beside }: { count: number; to
         <Ionicons name="chevron-forward" size={14} color={colors.textMuted} />
       </Pressable>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
+      <SheetModal visible={open} onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityRole="button" />
         <ScreenSafeArea edges={['bottom']} style={[styles.sheet, { backgroundColor: colors.surface }]}>
+          <SheetEdge />
           <Pressable
             onPress={() => setOpen(false)}
             hitSlop={10}
@@ -91,7 +94,7 @@ export function SealedMessagesBanner({ count, top, beside }: { count: number; to
             <Text style={[styles.primaryText, { color: colors.textSecondary }]}>{t('common.ok')}</Text>
           </Pressable>
         </ScreenSafeArea>
-      </Modal>
+      </SheetModal>
     </>
   );
 }
@@ -112,7 +115,7 @@ const styles = StyleSheet.create({
   beside: { left: Spacing.sm, right: 84 },
   pressed: { opacity: 0.7 },
   pillText: { ...Typography.caption, flexShrink: 1 },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  backdrop: { flex: 1, },
   sheet: {
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,

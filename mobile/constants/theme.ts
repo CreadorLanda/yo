@@ -129,6 +129,11 @@ export const BubbleColors = {
   mediaScrim: 'rgba(11,11,16,0.56)',
 } as const;
 
+/** What darkens the page behind a sheet that comes up from the bottom. */
+export const SheetColors = {
+  shade: 'rgba(0,0,0,0.5)',
+} as const;
+
 /** The two colours a call lends to other screens. The call itself follows the theme: see `useLiveLook`. */
 export const CallColors = {
   scrim: 'rgba(0,0,0,0.55)',

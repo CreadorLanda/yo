@@ -7,7 +7,7 @@
 /** Where something is on the page, and how round its corners are. */
 export type Spot = { x: number; y: number; w: number; h: number; r: number };
 
-const clamp = (v: number, lo: number, hi: number) => {
+export const clamp = (v: number, lo: number, hi: number) => {
   'worklet';
   return Math.min(hi, Math.max(lo, v));
 };
@@ -38,11 +38,50 @@ export function zoomFrame(p: number, dx: number, dy: number, from: Spot | null, 
   };
 }
 
+/** How large something of `w` by `h` is when all of it is shown on the screen. */
+export function fitIn(w: number, h: number, W: number, H: number) {
+  'worklet';
+  if (!(w > 0 && h > 0)) return { w: W, h: H };
+  const k = Math.min(W / w, H / h);
+  return { w: w * k, h: h * k };
+}
+
+/**
+ * A photo on its way out of the bubble it was in, or back. The bubble shows it
+ * cut to its own shape, so it is let out of that shape as it grows: `w` by `h`
+ * is how much of the page is seen, `fit` the photo's own size on it. Unlike a
+ * page it can go either up or down.
+ */
+export function photoFrame(
+  p: number,
+  dx: number,
+  dy: number,
+  from: Spot | null,
+  fit: { w: number; h: number },
+  W: number,
+  H: number,
+) {
+  'worklet';
+  const far = Math.abs(dy);
+  const small = from ? Math.max(from.w / fit.w, from.h / fit.h) : 0.9;
+  const mix = (a: number, b: number) => a + (b - a) * p;
+  return {
+    x: mix(from ? from.x + from.w / 2 - W / 2 : dx, dx),
+    y: mix(from ? from.y + from.h / 2 - H / 2 : dy, dy),
+    scale: mix(small, 1 - 0.32 * clamp(far / H, 0, 1)),
+    w: from ? mix(from.w / small, W) : W,
+    h: from ? mix(from.h / small, H) : H,
+    radius: from ? Math.max(0, mix(from.r / small, 0)) : 0,
+    opacity: from ? 1 : clamp(p / 0.35, 0, 1),
+    shade: clamp(p, 0, 1) * (1 - 0.8 * clamp(far / (H * 0.5), 0, 1)),
+  };
+}
+
 /** Whether a drag that ends `dy` down, going at `vy`, closes the page. */
 export function letGo(dy: number, vy: number): boolean {
   'worklet';
   if (dy <= 0 || vy < -200) return false;
-  return dy > 110 || vy > 700;
+  return dy > 90 || vy > 600;
 }
 
 /** Which way a drag that has just begun is going. Up is nowhere. */
