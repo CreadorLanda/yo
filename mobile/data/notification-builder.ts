@@ -10,7 +10,7 @@ import { bootstrapAuth, getCurrentUser } from '@/data/auth-store';
 import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { canNotifyForChat } from '@/data/chat-lock-policy';
 import { isRevealed } from '@/data/chat-lock';
-import { getCachedChat } from '@/data/chat-store';
+import { getCachedChat, hydrateChats } from '@/data/chat-store';
 import { recordMention } from '@/data/mention-store';
 import { recordMentionActivity } from '@/data/activity-store';
 import { mentionNotice } from '@/data/mentions';
@@ -176,6 +176,10 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
   // A mention is the one thing a muted chat still announces, as in WhatsApp.
   // The server cannot see it, so it sent a muted chat's message silently and
   // the decision is made here, on the decrypted text (#385).
+  //
+  // Started by the push, the app has no list in memory yet. Without it a group
+  // is not known to be one, and its mentions were left out of the activity tab.
+  if (!getCachedChat(data.chat_id)) await hydrateChats();
   const chat = getCachedChat(data.chat_id);
   const notice = mentionNotice({
     text: body,

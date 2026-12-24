@@ -20,6 +20,7 @@ type Broadcaster interface {
 // Notifier sends a push. The notifications service, behind an interface.
 type Notifier interface {
 	NotifyUser(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error
+	NotifyUserNative(ctx context.Context, userID uuid.UUID, category, title, body string, data map[string]string) error
 }
 
 // Locales says which language someone's app is in ("pt", "en"), so a push
@@ -99,6 +100,11 @@ func (s *Service) MarkRead(ctx context.Context, userID uuid.UUID, req ReadReques
 	if len(req.IDs) > 500 {
 		req.IDs = req.IDs[:500]
 	}
+	if req.Kind != "" && !req.All {
+		if err := s.repo.MarkKindRead(ctx, userID, req.Kind, req.ChatID); err != nil {
+			return err
+		}
+	}
 	return s.repo.MarkRead(ctx, userID, req.IDs, req.All)
 }
 
@@ -114,10 +120,13 @@ func (s *Service) Record(ctx context.Context, items ...activityfeed.Item) {
 		id, err := s.repo.Insert(ctx, it)
 		if err != nil {
 			log.Warn().Err(err).Str("kind", string(it.Kind)).Msg("activity not recorded")
+			// A missed call or a new sign-in must reach the phone even so.
+			s.pushOwn(ctx, it, 0)
 			continue
 		}
 		full, err := s.repo.One(ctx, id)
 		if err != nil {
+			s.pushOwn(ctx, it, id)
 			continue
 		}
 		if s.broadcaster != nil {
@@ -125,9 +134,34 @@ func (s *Service) Record(ctx context.Context, items ...activityfeed.Item) {
 				"type": "activity.new", "item": full,
 			})
 		}
-		if s.push != nil && !it.Silent {
+		if it.Push != nil {
+			s.pushOwn(ctx, it, id)
+		} else if s.push != nil && !it.Silent {
 			s.pushItem(ctx, it, full)
 		}
+	}
+}
+
+// pushOwn sends the push an entry brought with it, naming the entry when there
+// is one. Nothing for an entry without a push of its own, or a silent one.
+func (s *Service) pushOwn(ctx context.Context, it activityfeed.Item, id int64) {
+	if s.push == nil || it.Push == nil || it.Silent {
+		return
+	}
+	// Copied: whoever records one thing for many people shares the map.
+	data := make(map[string]string, len(it.Push.Data)+1)
+	for k, v := range it.Push.Data {
+		data[k] = v
+	}
+	if id > 0 {
+		data["activity_id"] = itoa(id)
+	}
+	send := s.push.NotifyUser
+	if it.Push.NativeOnly {
+		send = s.push.NotifyUserNative
+	}
+	if err := send(ctx, it.UserID, it.Push.Category, it.Push.Title, it.Push.Body, data); err != nil {
+		log.Warn().Err(err).Str("kind", string(it.Kind)).Msg("activity push not sent")
 	}
 }
 

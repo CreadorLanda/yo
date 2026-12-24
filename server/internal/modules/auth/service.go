@@ -18,6 +18,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/tokens"
 )
 
@@ -84,6 +85,7 @@ type Service struct {
 	emailSender   EmailSender
 	phoneSender   PhoneSender
 	notifier      CredentialNotifier
+	activity      activityfeed.Recorder
 	sockets       SocketCloser
 	allowDevCodes bool
 }
@@ -116,6 +118,13 @@ func (s *Service) WithSocketCloser(c SocketCloser) *Service {
 
 func (s *Service) WithCredentialNotifier(notifier CredentialNotifier) *Service {
 	s.notifier = notifier
+	return s
+}
+
+// WithActivity keeps security notices in the activity tab, which sends their
+// push. A push that was swiped away is otherwise the only trace of a sign-in.
+func (s *Service) WithActivity(a activityfeed.Recorder) *Service {
+	s.activity = a
 	return s
 }
 
@@ -430,13 +439,25 @@ func (s *Service) DeviceHasSession(ctx context.Context, userID, deviceID uuid.UU
 
 func (s *Service) notifyCredentialChange(ctx context.Context, userID uuid.UUID, change string) {
 	s.closeStaleSockets(ctx, userID)
-	if s.notifier == nil {
+	s.tellSecurity(ctx, activityfeed.Item{
+		UserID: userID, Kind: activityfeed.CredentialChanged, Detail: change,
+		Push: &activityfeed.Push{
+			Title: "ZwoSocial", Body: "Your account credentials changed",
+			Data: map[string]string{"type": "credential_changed", "change": change},
+		},
+	})
+}
+
+// tellSecurity sends a security notice, and keeps it in the activity tab.
+func (s *Service) tellSecurity(ctx context.Context, it activityfeed.Item) {
+	it.Push.Category = "security"
+	if s.activity != nil {
+		s.activity.Record(ctx, it)
 		return
 	}
-	_ = s.notifier.NotifyUser(ctx, userID, "security", "ZwoSocial", "Your account credentials changed", map[string]string{
-		"type":   "credential_changed",
-		"change": change,
-	})
+	if s.notifier != nil {
+		_ = s.notifier.NotifyUser(ctx, it.UserID, it.Push.Category, it.Push.Title, it.Push.Body, it.Push.Data)
+	}
 }
 
 // notifyNewLogin warns existing sessions that a new login completed
@@ -446,17 +467,16 @@ func (s *Service) notifyCredentialChange(ctx context.Context, userID uuid.UUID, 
 // not exist yet. Callers only invoke this when another live session already
 // existed, so a first login stays silent.
 func (s *Service) notifyNewLogin(ctx context.Context, userID uuid.UUID, device string) {
-	if s.notifier == nil {
-		return
-	}
 	body := "Novo início de sessão. Foste tu?"
 	if device != "" {
 		body = fmt.Sprintf("Novo início de sessão em %s. Foste tu?", device)
 	}
-	_ = s.notifier.NotifyUser(ctx, userID, "security", "Novo início de sessão", body, map[string]string{
-		"type":   "new_login",
-		"change": "new_login",
-		"device": device,
+	s.tellSecurity(ctx, activityfeed.Item{
+		UserID: userID, Kind: activityfeed.NewLogin, Preview: device,
+		Push: &activityfeed.Push{
+			Title: "Novo início de sessão", Body: body,
+			Data: map[string]string{"type": "new_login", "change": "new_login", "device": device},
+		},
 	})
 }
 

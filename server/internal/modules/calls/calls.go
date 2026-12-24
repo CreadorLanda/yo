@@ -123,7 +123,7 @@ type Ringer interface {
 	Declined(ctx context.Context, chatID, caller uuid.UUID)
 	// Missed leaves a notification with the people who were rung by a call that
 	// nobody answered. The ring itself leaves nothing behind on the phone.
-	Missed(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string)
+	Missed(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, caller uuid.UUID, callerName, mode string)
 }
 
 type Config struct {
@@ -405,7 +405,7 @@ func (s *Service) Hangup(ctx context.Context, chatID, userID uuid.UUID) error {
 			if err != nil || name == "" {
 				name = "…"
 			}
-			s.ring.Missed(ctx, chatID, ringing, name, mode)
+			s.ring.Missed(ctx, chatID, ringing, caller, name, mode)
 		}
 	}
 	return nil

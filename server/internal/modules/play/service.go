@@ -16,6 +16,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 )
 
@@ -52,13 +53,14 @@ type SFU interface {
 }
 
 type Service struct {
-	repo   *Repository
-	live   Live
-	push   Push
-	names  Names
-	signer Signer
-	sfu    SFU
-	places Places
+	repo     *Repository
+	live     Live
+	push     Push
+	activity activityfeed.Recorder
+	names    Names
+	signer   Signer
+	sfu      SFU
+	places   Places
 	// meeting is held while someone opens or joins a chat's table.
 	meeting [64]sync.Mutex
 	// held: only the games every app knows are offered.
@@ -75,6 +77,10 @@ func NewService(repo *Repository, live Live, names Names) *Service {
 }
 
 func (s *Service) WithPush(p Push) *Service { s.push = p; return s }
+
+// WithActivity leaves each notice in the person's activity tab, which then
+// sends the push.
+func (s *Service) WithActivity(a activityfeed.Recorder) *Service { s.activity = a; return s }
 
 // WithMedia adds voice and video. Without it tables work, silently.
 func (s *Service) WithMedia(signer Signer, sfu SFU) *Service {
@@ -235,6 +241,9 @@ func (s *Service) SetFavorite(ctx context.Context, user uuid.UUID, game string, 
 }
 
 func (s *Service) PatchSettings(ctx context.Context, user uuid.UUID, p SettingsPatch) (Settings, error) {
+	if p.Ranking != nil && *p.Ranking != RankFriends && *p.Ranking != RankEveryone && *p.Ranking != RankNobody {
+		return Settings{}, ErrInvalid
+	}
 	return s.repo.PatchSettings(ctx, user, p)
 }
 
@@ -393,7 +402,7 @@ func (s *Service) Join(ctx context.Context, id, user uuid.UUID) (JoinResult, err
 		// Someone nobody at the table knows sits down muted, until the host
 		// lets them be heard and seen.
 		tt.sit(user, !stranger)
-		return s.arrived(tt, user)
+		return s.arrived(ctx, tt, user)
 	})
 	if err != nil {
 		return JoinResult{}, err
@@ -418,7 +427,7 @@ func (s *Service) Answer(ctx context.Context, id, host, user uuid.UUID, accept b
 	s.tell([]uuid.UUID{user}, "play.answer", map[string]any{"table_id": id, "accepted": accept, "game": tt.T.Game})
 	if accept {
 		name := s.name(ctx, host)
-		s.notify(ctx, user, pushAccepted, name, tt.T.Game, id)
+		s.notify(ctx, user, pushAccepted, &host, name, tt.T.Game, id)
 	}
 	return nil
 }
@@ -427,7 +436,7 @@ func (s *Service) requested(ctx context.Context, t Table, user uuid.UUID) {
 	if tt, err := s.repo.Change(ctx, t.ID, func(*TableTx) error { return nil }); err == nil {
 		s.broadcast(ctx, tt)
 	}
-	s.notify(ctx, t.HostID, pushRequest, s.name(ctx, user), t.Game, t.ID)
+	s.notify(ctx, t.HostID, pushRequest, &user, s.name(ctx, user), t.Game, t.ID)
 }
 
 // Invite tells friends, by name, that there is a place for them.
@@ -457,7 +466,7 @@ func (s *Service) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUI
 		s.tell([]uuid.UUID{uid}, "play.invite", map[string]any{
 			"table_id": id, "game": tt.T.Game, "from": name, "from_id": by,
 		})
-		s.notify(ctx, uid, pushInvite, name, tt.T.Game, id)
+		s.notify(ctx, uid, pushInvite, &by, name, tt.T.Game, id)
 	}
 	return nil
 }
@@ -504,7 +513,7 @@ func (s *Service) out(ctx context.Context, id, user uuid.UUID, kicked bool) erro
 				halfway = tt.ids()
 			}
 			// Settled with them still seated, so whoever is left gets the win.
-			if err := s.settle(tt); err != nil {
+			if err := s.settle(ctx, tt); err != nil {
 				return err
 			}
 		}
@@ -779,7 +788,7 @@ func (s *Service) play(ctx context.Context, id uuid.UUID, do func(*TableTx, engi
 		if tt.T.State, err = do(tt, rules); err != nil {
 			return err
 		}
-		return s.settle(tt)
+		return s.settle(ctx, tt)
 	})
 	if err != nil {
 		return err
@@ -789,7 +798,7 @@ func (s *Service) play(ctx context.Context, id uuid.UUID, do func(*TableTx, engi
 }
 
 // settle reads the game after a change: whose clock runs now, or who won.
-func (s *Service) settle(tt *TableTx) error {
+func (s *Service) settle(ctx context.Context, tt *TableTx) error {
 	rules, err := engine.Get(tt.T.Game)
 	if err != nil {
 		return err
@@ -799,13 +808,16 @@ func (s *Service) settle(tt *TableTx) error {
 		return fmt.Errorf("read game: %w", err)
 	}
 	if st.Paused {
-		return s.wait(tt, rules)
+		return s.wait(ctx, tt, rules)
 	}
 	if !st.Over {
 		tt.T.Status, tt.T.Deadline = StatusPlaying, &st.Deadline
 		return nil
 	}
 	tt.T.Status, tt.T.Deadline = StatusFinished, nil
+	if err := tt.rank(ctx, st); err != nil {
+		return err
+	}
 	won := func(p Person) bool {
 		return p.UserID.String() == st.Winner || slices.Contains(st.Winners, p.UserID.String())
 	}
@@ -875,7 +887,7 @@ func (tt *TableTx) waiting() bool { return tt.T.Status == StatusLobby && len(tt.
 
 // wait goes on with a match that stopped for lack of people, if there are
 // enough now, and keeps it in the waiting room if not.
-func (s *Service) wait(tt *TableTx, rules engine.Rules) error {
+func (s *Service) wait(ctx context.Context, tt *TableTx, rules engine.Rules) error {
 	lasting, ok := rules.(engine.Lasting)
 	if !ok {
 		return fmt.Errorf("%s stopped and cannot go on", rules.ID())
@@ -898,12 +910,12 @@ func (s *Service) wait(tt *TableTx, rules engine.Rules) error {
 		return err
 	}
 	tt.arrange(order)
-	return s.settle(tt)
+	return s.settle(ctx, tt)
 }
 
 // arrived tells a match that outlives people leaving it who has just sat down:
 // one of its own, back for their cards, or the one it was waiting for.
-func (s *Service) arrived(tt *TableTx, user uuid.UUID) error {
+func (s *Service) arrived(ctx context.Context, tt *TableTx, user uuid.UUID) error {
 	if tt.T.Status != StatusPlaying && !tt.waiting() {
 		return nil
 	}
@@ -918,7 +930,7 @@ func (s *Service) arrived(tt *TableTx, user uuid.UUID) error {
 	if tt.T.State, err = lasting.Back(tt.T.State, user.String(), s.now()); err != nil {
 		return fmt.Errorf("back in the game: %w", err)
 	}
-	return s.settle(tt)
+	return s.settle(ctx, tt)
 }
 
 func (s *Service) React(ctx context.Context, id, user uuid.UUID, what string) error {
@@ -1253,16 +1265,16 @@ func (s *Service) tellFans(ctx context.Context, user uuid.UUID, game string, toA
 	}
 	name := s.name(ctx, user)
 	for _, uid := range people {
-		who, kind := name, pushWantedFriend
+		actor, who, kind := &user, name, pushWantedFriend
 		if !known[uid] {
-			who, kind = "", pushWantedAnyone
+			actor, who, kind = nil, "", pushWantedAnyone
 		}
 		body := map[string]any{"game": game, "from": who}
 		if table != uuid.Nil {
 			body["table_id"] = table
 		}
 		s.tell([]uuid.UUID{uid}, "play.wanted", body)
-		s.notify(ctx, uid, kind, who, game, table)
+		s.notify(ctx, uid, kind, actor, who, game, table)
 	}
 }
 
@@ -1274,7 +1286,9 @@ func (s *Service) name(ctx context.Context, user uuid.UUID) string {
 	return name
 }
 
-func (s *Service) notify(ctx context.Context, to uuid.UUID, kind pushKind, from, game string, table uuid.UUID) {
+// notify pushes a notice and leaves it in the person's activity tab. actor is
+// nil for a stranger, who is never named.
+func (s *Service) notify(ctx context.Context, to uuid.UUID, kind pushKind, actor *uuid.UUID, from, game string, table uuid.UUID) {
 	if s.push == nil {
 		return
 	}
@@ -1283,9 +1297,21 @@ func (s *Service) notify(ctx context.Context, to uuid.UUID, kind pushKind, from,
 	if table != uuid.Nil {
 		data["table_id"] = table.String()
 	}
+	// They have it on screen already, unless the app is in the background.
+	online := s.live.Online(to)
+	if s.activity != nil {
+		it := activityfeed.Item{
+			UserID: to, ActorID: actor, Kind: activityKinds[kind], Detail: game,
+			Push: &activityfeed.Push{Category: "games", Title: title, Body: body, Data: data, NativeOnly: online},
+		}
+		if table != uuid.Nil {
+			it.TableID = &table
+		}
+		s.activity.Record(ctx, it)
+		return
+	}
 	send := s.push.NotifyUser
-	if s.live.Online(to) {
-		// They have it on screen already, unless the app is in the background.
+	if online {
 		send = s.push.NotifyUserNative
 	}
 	if err := send(ctx, to, "games", title, body, data); err != nil {

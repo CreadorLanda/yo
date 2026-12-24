@@ -67,6 +67,11 @@ type Status struct {
 	Reason  string
 	// Paused: the match goes on once there are enough people again.
 	Paused bool
+	// Players is everyone who was dealt in, whoever left since included. Filled
+	// once the game is over.
+	Players []string
+	// Played: it went on long enough for the result to mean something.
+	Played bool
 }
 
 // Rules is one game. State is opaque JSON, so the table stores every game the
@@ -265,7 +270,7 @@ func (d *duel) leave(player string) {
 
 func (d *duel) status() Status {
 	if d.Over {
-		s := Status{Over: true, Reason: d.Reason}
+		s := Status{Over: true, Reason: d.Reason, Players: d.Players[:], Played: d.Plies >= 2}
 		if d.Winner >= 0 {
 			s.Winner = d.Players[d.Winner]
 		}

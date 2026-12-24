@@ -949,16 +949,28 @@ Websocket: `anon.message` (the message), `anon.roster` (reload participants), `a
 
 ### 10. Activity (#547)
 
-What happened around the caller that is not a chat message: replies to their comments and mentions on stories and channel posts, mentions in stories, and new posts and lives in channels they follow. Each entry is also pushed (category `stories` or `channels`) with `data.type = "activity"` and the ids below, so a tap opens where it happened. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
+Everything that is pushed and is not a chat message: replies and mentions, news from the channels they follow, lives, game tables, missed calls and what happens to the account. Replies, mentions, channels and collaborative stories are pushed with `data.type = "activity"` and the ids below, so a tap opens where it happened. The kinds in the table keep the push type they always had, which released apps route by, and carry the entry's `activity_id`, so opening the push reads the entry. An entry is recorded even with its push category switched off; a conversation the caller muted leaves none. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
 
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/activity?before=&limit=` | Newest first, 30 a page (max 50); `before` is the last `id` seen. Returns `{items, unread}`. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Only the caller's own entries. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` reads every entry of that kind, in one chat with `chat_id`: the app sends `call_missed` when the missed calls are seen in the call list or in their chat. Only the caller's own entries. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |
 
-An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (a group's name, only while the caller is in it), `conversation_id`, `table_id`, `detail` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+
+| `kind` | Push `type` | Carries |
+|---|---|---|
+| `live_started`, `live_invite`, `live_cohost_invite` | `live.started`, `live.invite`, `live.cohost_invite` | `live_id`, `chat_id` in a group; `preview` is the live's title |
+| `game_invite`, `game_request`, `game_accepted`, `game_wanted`, `game_wanted_anyone` | `play.invite`, `play.request`, `play.accepted`, `play.wanted`, `play.wanted_anyone` | `table_id` when there is one; `detail` is the game. `game_wanted_anyone` has no `actor`: a stranger is never named |
+| `call_missed` | `call.missed` | `chat_id`; `detail` is `voice` or `video` |
+| `chat_accepted` | `chat.accepted` | `chat_id`. Not pushed to someone online |
+| `chat_no_contact` | `chat.no_contact` | `chat_id`, no `actor` |
+| `anon_invite` | `anon.invite` | `conversation_id`; `preview` is the group's name. No `actor`: it never says who invited |
+| `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `new_login` | `new_login` | `preview` is the device |
+| `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
 Collaborative stories (#654): an invite goes to each person invited, an accept to the owner, a decline or a leave to the owner, a new part to the owner and everyone who accepted (never its author), a removal to the person removed, the end to everyone who accepted. Declines, leaves and ends are not pushed. Pushes of new parts of one collab are grouped: at most one per person every 3 minutes, saying "N people added" when more than one did. Someone who accepted and has added nothing gets one push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 hours before the story ends. Pushes are written in the language the app sent with its push token (`locale` on `PUT /notifications/devices`), English when none.
 
@@ -1004,7 +1016,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 |---|---|---|
 | GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro` and `sueca` are left out while `PLAY_NEW_GAMES` is off, because apps released before them cannot draw them |
 | GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
-| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (who sees me in rankings: `friends`, `everyone` or `nobody`) |
+| GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, best first, up to 100. See Ranking below |
 | PUT, DELETE | `/play/favorites/:game` | Be told when someone wants this game |
 | POST | `/play/match` `{game}` | Look for a stranger: `{table_id?, waiting}`. Sent again every few seconds; a search 20 s old is dropped |
 | DELETE | `/play/match` | Stop looking |
@@ -1025,6 +1038,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
 
 `access` is `friends` (the host's contacts and whoever is invited), `ask` (anyone may ask) or `open` (anyone may sit down). A story carries a table as a `play` sticker: `{"type": "play", "table_id", "game"}`.
+
+**Ranking.** Each game has its own points, from 1000, moved only when a game ends at the server and in the same transaction. They are Elo with at most 32 at stake: the winner is set against every other player, and at Sueca each of the pair that won against each of the other, so beating the same weaker person again is worth less each time. Whoever leaves halfway loses, also in Maka when the others go on. A game that ends before everyone had a turn does not count. `people` and `me` carry `place`, `points`, `played`, `won`, `drawn`, `streak` and `best_streak`; `me` is absent until the first game that counted. Friends are people with an accepted direct chat, and see each other unless one chose `nobody`; only who chose `everyone` is in everyone's list. A block hides both ways. Bowling is not ranked: it is played in encrypted messages and the server never learns the score. A story carries someone's place as a `rank` sticker, with the numbers as they were when shared: `{"type": "rank", "game", "look": "place"\|"points"\|"streak", "scope", "place", "points", "played", "won", "streak"}`.
 
 **In a call or a live.** The table belongs to the place: one at a time, with no media room of its own, since people already see and hear each other there. Nobody is invited to it. In a call everyone present may choose, start and close the game, and sits down as it opens, up to six; the rest watch. In a live only the host and co-hosts may (`can_run`), whoever is on stage plays (`can_sit`), and the viewers get the table as seen from outside: no hands, no legal moves, and only the photos that are public. Hanging up or leaving the stage gives up the seat at the next heartbeat. Everyone in the place receives `play.place {kind, place_id, table_id, table}`; a null `table` means the game closed. At these tables inviting and removing people answer `403 forbidden`, changing `access` answers `400 invalid_request`, and `media` answers `503 media_disabled`.
 

@@ -1,6 +1,8 @@
 // Package activityfeed is the shape of an entry in someone's activity tab
-// (#547): a reply, a mention, a channel post. Modules that cause activity
-// record it through Recorder, so none of them imports the activity module.
+// (#547): a reply, a mention, a live, a game. Everything that is pushed and is
+// not a message goes through here, so what buzzed can be found again. Modules
+// that cause activity record it through Recorder, so none of them imports the
+// activity module.
 package activityfeed
 
 import (
@@ -34,6 +36,36 @@ const (
 	StoryCollabLeft         Kind = "story_collab_left"
 	StoryCollabRemoved      Kind = "story_collab_removed"
 	StoryCollabEnded        Kind = "story_collab_ended"
+	// StoryCollabExpiring: it ends soon and the person has added nothing.
+	StoryCollabExpiring Kind = "story_collab_expiring"
+
+	// Lives outside a channel: someone in your chats is on air, asks you to
+	// watch, or asks you to host with them.
+	LiveStarted      Kind = "live_started"
+	LiveInvite       Kind = "live_invite"
+	LiveCohostInvite Kind = "live_cohost_invite"
+
+	// Game tables (#260). Detail is the game.
+	GameInvite       Kind = "game_invite"
+	GameRequest      Kind = "game_request"
+	GameAccepted     Kind = "game_accepted"
+	GameWanted       Kind = "game_wanted"
+	GameWantedAnyone Kind = "game_wanted_anyone"
+
+	// CallMissed: Detail is "voice" or "video".
+	CallMissed Kind = "call_missed"
+
+	// ChatAccepted: the person you wrote to took the conversation.
+	ChatAccepted Kind = "chat_accepted"
+	// ChatNoContact: a no-contact period applies. Names nobody.
+	ChatNoContact Kind = "chat_no_contact"
+	// AnonInvite: into an anonymous group. Never says by whom.
+	AnonInvite Kind = "anon_invite"
+
+	// The account's security. Detail is what changed; for a new sign-in, the
+	// preview is the device.
+	NewLogin          Kind = "new_login"
+	CredentialChanged Kind = "credential_changed"
 )
 
 // Item is one entry for one person. Only the target that applies is set.
@@ -50,6 +82,13 @@ type Item struct {
 	ChannelCommentID *uuid.UUID
 	LiveID           *uuid.UUID
 	CollabID         *uuid.UUID
+	ChatID           *uuid.UUID
+	ConversationID   *uuid.UUID
+	TableID          *uuid.UUID
+
+	// Detail is the machine word a kind needs to read right, translated by
+	// the app: a game, "voice" or "video", what changed in the account.
+	Detail string
 
 	// Silent entries go to the activity tab and the open apps, never to a
 	// push: news worth seeing, not worth a buzz.
@@ -58,6 +97,22 @@ type Item struct {
 	// Plain text the server already holds (a comment, a post). Never an
 	// end-to-end encrypted message: the server cannot read those.
 	Preview string
+
+	// Push replaces the words and data the kind would get by itself. Released
+	// apps route these pushes by the type they always had.
+	Push *Push
+}
+
+// Push is a push written by whoever caused the entry. The entry's id is added
+// to Data as activity_id, so opening the push reads the entry.
+type Push struct {
+	Category string
+	Title    string
+	Body     string
+	Data     map[string]string
+	// NativeOnly is for someone online: on Android the app may be in the
+	// background with its socket open, and only a push shows there.
+	NativeOnly bool
 }
 
 // Recorder stores items, tells the person live and sends the push.

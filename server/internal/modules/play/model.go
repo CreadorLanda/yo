@@ -230,12 +230,15 @@ type Settings struct {
 	NotifyFriends bool `json:"notify_friends"`
 	NotifyAnyone  bool `json:"notify_anyone"`
 	StrangersOK   bool `json:"strangers_ok"`
+	// Ranking is who sees this person in rankings: friends, everyone or nobody.
+	Ranking string `json:"ranking"`
 }
 
 type SettingsPatch struct {
-	NotifyFriends *bool `json:"notify_friends"`
-	NotifyAnyone  *bool `json:"notify_anyone"`
-	StrangersOK   *bool `json:"strangers_ok"`
+	NotifyFriends *bool   `json:"notify_friends"`
+	NotifyAnyone  *bool   `json:"notify_anyone"`
+	StrangersOK   *bool   `json:"strangers_ok"`
+	Ranking       *string `json:"ranking"`
 }
 
 // TablePatch is what the host changes. Nil is left as it is.

@@ -232,16 +232,28 @@ Websocket: `anon.message` (a mensagem), `anon.roster` (recarregar participantes)
 
 ## Atividade (#547)
 
-O que aconteceu à volta de quem pede e não é uma mensagem de conversa: respostas aos seus comentários e menções em estados e posts de canais, menções em estados, e posts e lives novos nos canais que segue. Cada entrada também chega por push (categoria `stories` ou `channels`) com `data.type = "activity"` e os ids abaixo, para o toque abrir onde aconteceu. As mensagens de conversa continuam só por push. As menções em grupos são encontradas pelo aparelho no texto decifrado e ficam nele: o servidor não as consegue ler.
+Tudo o que chega por push e não é uma mensagem de conversa: respostas e menções, novidades dos canais que segue, lives, mesas de jogo, chamadas perdidas e o que acontece à conta. As respostas, as menções, os canais e as stories colaborativas chegam por push com `data.type = "activity"` e os ids abaixo, para o toque abrir onde aconteceu. Os tipos da tabela mantêm o `type` de push que sempre tiveram, porque as apps lançadas dependem dele, e levam o `activity_id` da entrada, para que abrir o push a marque como lida. A entrada fica registada mesmo com a categoria de push desligada; uma conversa silenciada não deixa nenhuma. As mensagens de conversa continuam só por push. As menções em grupos são encontradas pelo aparelho no texto decifrado e ficam nele: o servidor não as consegue ler.
 
 | Método | Caminho | Notas |
 |---|---|---|
 | `GET` | `/activity?before=&limit=` | Da mais recente, 30 por página (máx. 50); `before` é o último `id` visto. Devolve `{items, unread}`. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Só as entradas de quem pede. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa. Só as entradas de quem pede. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
 
-Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+
+| `kind` | `type` do push | Traz |
+|---|---|---|
+| `live_started`, `live_invite`, `live_cohost_invite` | `live.started`, `live.invite`, `live.cohost_invite` | `live_id`, `chat_id` num grupo; `preview` é o título da live |
+| `game_invite`, `game_request`, `game_accepted`, `game_wanted`, `game_wanted_anyone` | `play.invite`, `play.request`, `play.accepted`, `play.wanted`, `play.wanted_anyone` | `table_id` quando há mesa; `detail` é o jogo. `game_wanted_anyone` não tem `actor`: um desconhecido nunca é nomeado |
+| `call_missed` | `call.missed` | `chat_id`; `detail` é `voice` ou `video` |
+| `chat_accepted` | `chat.accepted` | `chat_id`. Sem push para quem está ligado |
+| `chat_no_contact` | `chat.no_contact` | `chat_id`, sem `actor` |
+| `anon_invite` | `anon.invite` | `conversation_id`; `preview` é o nome do grupo. Sem `actor`: nunca diz quem convidou |
+| `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `new_login` | `new_login` | `preview` é o aparelho |
+| `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
 Stories colaborativas (#654): o convite vai para cada convidado, a aceitação para o dono, a recusa ou a saída para o dono, uma parte nova para o dono e para quem aceitou (nunca para quem a publicou), a remoção para quem foi removido, o fim para quem aceitou. Recusas, saídas e fins não geram push. Os pushes de partes novas da mesma story são agrupados: no máximo um por pessoa a cada 3 minutos, com "N pessoas acrescentaram" quando foi mais do que uma. Quem aceitou e ainda não acrescentou recebe um push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 horas antes de a story terminar. Os pushes são escritos no idioma que a app enviou com o token (`locale` em `PUT /notifications/devices`), em inglês quando não enviou nenhum.
 
@@ -287,7 +299,8 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 |---|---|---|
 | GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro` e `sueca` ficam de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes deles não os sabem desenhar |
 | GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
-| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (quem me vê nos rankings: `friends`, `everyone` ou `nobody`) |
+| GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, do melhor para o pior, até 100. Ver Ranking abaixo |
 | PUT, DELETE | `/play/favorites/:game` | Ser avisado quando alguém quer este jogo |
 | POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
 | DELETE | `/play/match` | Parar de procurar |
@@ -308,6 +321,8 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 | GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre uma, e responde a mesa com `opened`: true quando a abriu agora, que é quando a app manda uma mensagem `game` à conversa |
 
 `access` é `friends` (os contactos do anfitrião e quem for convidado), `ask` (qualquer pessoa pode pedir) ou `open` (qualquer pessoa se senta). Um estado leva uma mesa como autocolante `play`: `{"type": "play", "table_id", "game"}`.
+
+**Ranking.** Cada jogo tem os seus pontos, a partir de 1000, que só mudam quando uma partida acaba no servidor e na mesma transação. São Elo, com 32 em jogo no máximo: quem ganha é comparado com cada um dos outros, e na Sueca cada pessoa do par que ganhou com cada uma do outro, por isso ganhar sempre à mesma pessoa mais fraca vale cada vez menos. Quem sai a meio perde, também no Maka quando os outros continuam. Uma partida que acaba antes de todos jogarem não conta. `people` e `me` levam `place`, `points`, `played`, `won`, `drawn`, `streak` e `best_streak`; `me` só existe depois da primeira partida que contou. Amigos são as pessoas com uma conversa direta aceite, e veem-se uns aos outros, salvo quem escolheu `nobody`; na lista de todos só está quem escolheu `everyone`. Um bloqueio esconde os dois lados. O bowling não tem ranking: joga-se em mensagens cifradas e o servidor nunca sabe a pontuação. Um estado leva o lugar de alguém como autocolante `rank`, com os números de quando foi partilhado: `{"type": "rank", "game", "look": "place"\|"points"\|"streak", "scope", "place", "points", "played", "won", "streak"}`.
 
 **Numa chamada ou num direto.** A mesa pertence ao sítio: uma de cada vez, sem sala de media própria, porque as pessoas já se veem e ouvem ali. Ninguém é convidado para ela. Numa chamada qualquer pessoa presente escolhe, começa e fecha o jogo, e senta-se quando ele abre, até seis; as outras veem. Num direto só o anfitrião e os co-anfitriões o fazem (`can_run`), joga quem está em palco (`can_sit`), e quem assiste recebe a mesa vista de fora: sem mãos, sem jogadas possíveis e só com as fotos públicas. Desligar ou sair do palco perde o lugar no heartbeat seguinte. Toda a gente no sítio recebe `play.place {kind, place_id, table_id, table}`; `table` a null quer dizer que o jogo fechou. Nestas mesas, convidar e tirar pessoas responde `403 forbidden`, mudar o `access` responde `400 invalid_request` e `media` responde `503 media_disabled`.
 

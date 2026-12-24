@@ -546,7 +546,7 @@ func (suecaRules) Status(raw json.RawMessage) (Status, error) {
 	switch s.Phase {
 	case suecaOver:
 		pair := s.Result.Pair
-		return Status{Over: true, Winner: s.Players[pair], Winners: []string{s.Players[pair], s.Players[pair+2]}, Reason: ReasonWin}, nil
+		return Status{Over: true, Winner: s.Players[pair], Winners: []string{s.Players[pair], s.Players[pair+2]}, Reason: ReasonWin, Players: s.Players, Played: true}, nil
 	case suecaWait:
 		return Status{Paused: true}, nil
 	case suecaCount:

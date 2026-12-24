@@ -404,6 +404,20 @@ func TestOneWinnerRotation(t *testing.T) {
 	}
 }
 
+// Both of a pair win, and it counts for both in the ranking.
+func TestSuecaInTheRanking(t *testing.T) {
+	e := setup(t)
+	id, people := e.suecaTable(4, map[string]any{"short": true})
+	e.lastHand(id)
+	_, v := e.untilSueca(id, people[0], finished)
+	for _, p := range people {
+		r, won := e.rating(p, engine.GameSueca), slices.Contains(v.Match.Winners, p.String())
+		if r.Played != 1 || (r.Won == 1) != won || (r.Streak == 1) != won || (r.Points == firstPoints+16) != won || r.Drawn != 0 {
+			t.Errorf("won %v: %+v", won, r)
+		}
+	}
+}
+
 func TestSuecaPairsAreTheHosts(t *testing.T) {
 	e := setup(t)
 	host := e.user()

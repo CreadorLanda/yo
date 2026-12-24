@@ -503,7 +503,9 @@ func (burroRules) Status(raw json.RawMessage) (Status, error) {
 		return Status{}, fmt.Errorf("read game: %w", err)
 	}
 	if s.Over {
-		return Status{Over: true, Winner: s.Winner, Reason: s.Reason}, nil
+		// Everyone had a turn. A game that got stuck was cut short, not drawn.
+		played := s.Phase == burroOver && s.Ply >= len(s.Players)
+		return Status{Over: true, Winner: s.Winner, Reason: s.Reason, Players: s.Players, Played: played}, nil
 	}
 	return Status{Turn: s.Up, Started: s.TurnStart, Deadline: s.TurnStart.Add(burroTurn)}, nil
 }

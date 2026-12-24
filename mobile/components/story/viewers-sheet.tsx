@@ -9,19 +9,15 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/text';
+import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { storyViewers, type StoryViewer } from '@/data/api/stories';
 import { t } from '@/i18n';
 
-/**
- * Who has seen a story.
- *
- * Deliberately dark and self-contained rather than theme-aware: it opens on
- * top of the story viewer, which is always dark, and a light sheet over a
- * photo is a flash in the face at whatever hour people watch these.
- */
+/** Who has seen a story. */
 export function ViewersSheet({
   visible,
   storyId,
@@ -37,6 +33,9 @@ export function ViewersSheet({
   pollOptions?: Record<number, string[]>;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   const [viewers, setViewers] = useState<StoryViewer[] | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -60,11 +59,12 @@ export function ViewersSheet({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.lg }]} onPress={() => {}}>
+          <PanelGlass />
           <View style={styles.grabber} />
 
           <View style={styles.header}>
-            <Ionicons name="eye-outline" size={18} color="#FFFFFF" />
+            <Ionicons name="eye-outline" size={18} color={c.text} />
             <Text style={styles.title}>
               {t('stories.views', { count: viewers?.length ?? totalViewers })}
             </Text>
@@ -72,7 +72,7 @@ export function ViewersSheet({
 
           {viewers === null && !failed ? (
             <View style={styles.center}>
-              <ActivityIndicator color="#FFFFFF" />
+              <ActivityIndicator color={c.text} />
             </View>
           ) : failed ? (
             <View style={styles.center}>
@@ -80,7 +80,7 @@ export function ViewersSheet({
             </View>
           ) : (viewers?.length ?? 0) === 0 ? (
             <View style={styles.center}>
-              <Ionicons name="eye-off-outline" size={32} color="rgba(255,255,255,0.35)" />
+              <Ionicons name="eye-off-outline" size={32} color={c.soft} />
               <Text style={styles.muted}>{t('stories.viewers_empty')}</Text>
             </View>
           ) : (
@@ -137,14 +137,13 @@ export function ViewersSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const make = (c: PanelColors) => StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#14161C',
+    overflow: 'hidden',
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.xl,
     maxHeight: '70%',
     minHeight: 220,
   },
@@ -152,7 +151,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: c.line,
     alignSelf: 'center',
   },
   header: {
@@ -162,13 +161,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
-  title: { ...Typography.bodyStrong, color: '#FFFFFF' },
+  title: { ...Typography.bodyStrong, color: c.text },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.xl },
-  muted: { ...Typography.body, color: 'rgba(255,255,255,0.55)', textAlign: 'center' },
+  muted: { ...Typography.body, color: c.soft, textAlign: 'center' },
   list: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm },
-  avatar: { width: 44, height: 44, borderRadius: Radii.pill, backgroundColor: 'rgba(255,255,255,0.08)' },
-  name: { ...Typography.body, color: '#FFFFFF' },
-  handle: { ...Typography.caption, color: 'rgba(255,255,255,0.5)' },
+  name: { ...Typography.body, color: c.text },
+  handle: { ...Typography.caption, color: c.soft },
   emoji: { fontSize: 22 },
 });
