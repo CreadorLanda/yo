@@ -26,7 +26,7 @@ regras que o mantêm uma brincadeira entre duas pessoas:
 Na conversa, um abanão é uma linha ao centro, não uma bolha: "A Ana deu-te um
 abanão!". Com a app fechada chega como notificação com o mesmo texto.
 
-Para enviar: a gaveta dos stickers → a aba das **piscadelas** (brilhos, a primeira à esquerda) → **Abanão**, ao lado do título. Não aparece onde um abanão não pode ir.
+Para enviar: a carinha no campo da mensagem → **Figurinhas** → a aba das **piscadelas** (brilhos, a primeira à esquerda) → **Abanão**, ao lado do título. Não aparece onde um abanão não pode ir.
 
 ## Piscadelas (winks)
 
@@ -48,7 +48,7 @@ piscadelas ao ler** isto desliga-se; as piscadelas ficam à espera na conversa.
 Na conversa, uma piscadela é uma bolha com o seu quadrado, o nome e um botão
 **Ver de novo**. Com "reduzir movimento" aparece e desaparece sem nada a voar.
 
-Para enviar: a gaveta dos stickers → a aba das **piscadelas** → tocar numa.
+Para enviar: a carinha no campo da mensagem → **Figurinhas** → a aba das **piscadelas** → tocar numa.
 Também toca para quem envia.
 
 ### As tuas piscadelas

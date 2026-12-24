@@ -536,6 +536,8 @@ What opens comes out of what was touched and goes back into it. A screen that wo
 | A sheet from the bottom | `SheetModal`, with the `ScrollView` and `FlatList` of [`components/ui/sheet.tsx`](../../mobile/components/ui/sheet.tsx) | The page darkens where it is while the sheet rises, and the finger pulls it down. A list on it keeps the finger until it is at the top |
 | A photo out of its bubble | `useSpot(photoKey(id))` on the bubble, `usePhotoStage` in the viewer | Goes back to the bubble of the photo on screen, not of the one that was opened |
 | A story out of its card | `useZoomFrom` on the card, `ZoomStage` on the page | The same, for a route. Between people the page turns like a cube |
+| A panel where the keyboard is | `KeyboardLift` with `useDock` ([`keyboard-lift.tsx`](../../mobile/components/chat/keyboard-lift.tsx)) | As tall as the keyboard was, so what is above it stays still while one takes the other's place. The finger pulls it down to close it, and up where there is more to see |
+| A button that turns into another | `SwapIcon` | A quarter turn from one drawing to the other |
 | Words that change in place | `CrossFade` | One fades over the other, with no jump |
 | Something small, or a row one by one | `Pop`, `OneByOne` | |
 | A piece on a game board | `BoardPiece` and `usePieces`, with `useCarry` for the finger | A move of mine is seen at once; everyone else's slides from where it was. What is taken fades where it stood |
@@ -543,6 +545,8 @@ What opens comes out of what was touched and goes back into it. A screen that wo
 | Someone else's card, and one from the stock | `Arrive`, `Flights` | From a face or the stock, with a small arc |
 
 A sheet needs a `SheetGlass`, a `PanelGlass` or a `SheetEdge` in it, which say how tall it is, and no colour of its own behind it. When what it shows is gone before it has left the screen, `useLast` keeps the last of it. A sheet with a map or a long text field takes `grip="top"`, so that only its top edge moves it. `EmojiGrid` is the one way to show the whole list of emoji: there are thousands, and drawn at once they hold a sheet for seconds.
+
+What goes with writing opens in the keyboard's place, not in a sheet over the conversation: what is being answered stays in sight, and the same button gives the keyboard back. A panel is up before the heavy things in it are drawn, which then come in one at a time.
 
 On Android, a page that opens over another and can be pulled to refresh calls `useSettledPage()`. Taken off the screen while it is still coming in, the system's refresh control closes the app.
 

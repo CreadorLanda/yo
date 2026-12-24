@@ -72,14 +72,27 @@ export function Unfold({
 }
 
 /** One of a row that comes up in turn, each a moment after the one before. */
-export function OneByOne({ at, children }: { at: number; children: ReactNode }) {
+export function OneByOne({
+  at,
+  when = true,
+  style,
+  children,
+}: {
+  at: number;
+  /** For something that is kept and shown again: each time this turns true they come in anew. */
+  when?: boolean;
+  style?: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
   const up = useSharedValue(0);
   useEffect(() => {
+    if (!when) return;
+    up.value = 0;
     up.value = withDelay(40 + at * Times.step, withSpring(1, Springs.pop));
-  }, [at, up]);
+  }, [at, when, up]);
   const rising = useAnimatedStyle(() => ({
     opacity: interpolate(up.value, [0, 0.5], [0, 1], 'clamp'),
     transform: [{ translateY: (1 - up.value) * 14 }, { scale: 0.4 + 0.6 * up.value }],
   }));
-  return <Animated.View style={rising}>{children}</Animated.View>;
+  return <Animated.View style={[style, rising]}>{children}</Animated.View>;
 }
