@@ -88,3 +88,9 @@ test('the way to the stickers stays while something is being written', async () 
   expect(src.slice(icons, src.indexOf('</Pop>', icons))).not.toContain('trayToggle');
   expect(src.slice(src.indexOf('</Pop>', icons), src.indexOf('<RecordingStrip'))).toContain('{canCompose && (dock.shown || !hasComposerSelection) ? trayToggle : null}');
 });
+
+test('a tap on any message puts the panel away: no view takes the touches of the list for it', async () => {
+  const src = await Bun.file('app/chat/[id].tsx').text();
+  expect(src).toContain('<AwayOnTap dock={dock} style={styles.thread}>');
+  expect(src).not.toContain('onStartShouldSetResponder={() => dock.shown}');
+});

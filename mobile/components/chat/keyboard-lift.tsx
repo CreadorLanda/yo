@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BackHandler, Keyboard, Platform, StyleSheet, View, type LayoutChangeEvent, type ScrollViewProps, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { BackHandler, Keyboard, Platform, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent, type ScrollViewProps, type StyleProp, type ViewProps, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { KeyboardGestureArea, useKeyboardHandler, useReanimatedKeyboardAnimation, useWindowDimensions } from 'react-native-keyboard-controller';
+import { KeyboardGestureArea, useKeyboardHandler, useReanimatedKeyboardAnimation, useWindowDimensions as useWholeWindow } from 'react-native-keyboard-controller';
 import Animated, { runOnJS, runOnUI, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 
+import { reach } from '@/components/chat/dock-pages';
 import { liftOf, restOf, settleAt, tallOf } from '@/components/chat/dock-motion';
 import { Springs } from '@/constants/motion';
 import { Radii, Spacing } from '@/constants/theme';
@@ -30,6 +32,10 @@ export const DOCK_GRIP = 24;
 let lastRise = 0;
 /** A keyboard that was asked for has started coming up by then. With one plugged in, none does. */
 const COMES_MS = Platform.OS === 'web' ? 0 : 700;
+/** A keyboard that says it is coming this soon after the panel was opened was asked for before it. */
+const BEFORE_MS = 400;
+/** On Android the keyboard is measured against the whole window, bars included. A page has only the one it is in. */
+const useWindow = Platform.OS === 'web' ? useWindowDimensions : useWholeWindow;
 
 type Values = {
   /** How high the panel holds the conversation, now. */
@@ -42,6 +48,8 @@ type Values = {
   risen: SharedValue<number>;
   /** The panel is wanted: a keyboard still on its way up does not take it away. */
   holds: SharedValue<boolean>;
+  /** When it was opened. */
+  since: SharedValue<number>;
   window: SharedValue<number>;
 };
 export type Dock = {
@@ -68,7 +76,7 @@ export type Dock = {
  * conversation does not move between the two.
  */
 export function useDock(): Dock {
-  const { height } = useWindowDimensions();
+  const { height } = useWindow();
   const [shown, setShown] = useState(false);
   const [grown, setGrown] = useState(false);
   const [rest, setRest] = useState(() => restOf(lastRise, height));
@@ -77,16 +85,17 @@ export function useDock(): Dock {
   const keyboard = useSharedValue(0);
   const risen = useSharedValue(lastRise);
   const holds = useSharedValue(false);
+  const since = useSharedValue(0);
   const windowTall = useSharedValue(height);
-  useEffect(() => {
-    windowTall.value = height;
-  }, [height, windowTall]);
 
+  /** Still wanted by the time the other thread answers. */
+  const wanted = useRef(false);
   const late = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(late.current), []);
 
   const gone = useCallback(() => {
     clearTimeout(late.current);
+    wanted.current = false;
     setShown(false);
   }, []);
   const close = useCallback(() => {
@@ -100,15 +109,20 @@ export function useDock(): Dock {
   }, [gone, holds, room, at]);
   const open = useCallback(() => {
     clearTimeout(late.current);
+    wanted.current = true;
     setShown(true);
     setGrown(false);
     // The keyboard is sent away from in there: the panel has to be holding by then.
-    const away = () => Keyboard.dismiss();
+    const away = () => {
+      if (wanted.current) Keyboard.dismiss();
+    };
+    const now = Date.now();
     runOnUI(() => {
       'worklet';
       const to = restOf(risen.value, windowTall.value);
       runOnJS(setRest)(to);
       holds.value = true;
+      since.value = now;
       at.value = liftOf(keyboard.value, at.value);
       if (at.value === to) room.value = to;
       else
@@ -117,10 +131,19 @@ export function useDock(): Dock {
         });
       runOnJS(away)();
     })();
-  }, [at, room, keyboard, risen, holds, windowTall]);
+  }, [at, room, keyboard, risen, holds, since, windowTall]);
+  const measured = useRef(height);
+  useEffect(() => {
+    windowTall.value = height;
+    if (measured.current === height) return;
+    measured.current = height;
+    // Turned, folded or split in two: it takes its place again.
+    if (wanted.current) open();
+  }, [height, windowTall, open]);
   const leaveToKeyboard = useCallback(
     (wait = COMES_MS) => {
       clearTimeout(late.current);
+      wanted.current = false;
       setShown(false);
       holds.value = false;
       late.current = setTimeout(close, wait);
@@ -128,16 +151,19 @@ export function useDock(): Dock {
     [close, holds],
   );
 
-  useEffect(() => {
-    if (!shown || Platform.OS !== 'android') return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      close();
-      return true;
-    });
-    return () => sub.remove();
-  }, [shown, close]);
+  // Not while another page is over this one: back is that page's then.
+  useFocusEffect(
+    useCallback(() => {
+      if (!shown || Platform.OS !== 'android') return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        close();
+        return true;
+      });
+      return () => sub.remove();
+    }, [shown, close]),
+  );
 
-  const [values] = useState<Values>(() => ({ at, room, keyboard, risen, holds, window: windowTall }));
+  const [values] = useState<Values>(() => ({ at, room, keyboard, risen, holds, since, window: windowTall }));
   return { shown, rest, tall: tallOf(height), grown, setGrown, open, close, leaveToKeyboard, gone, values };
 }
 
@@ -178,13 +204,13 @@ export function KeyboardLift({
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
-  const { at, room, keyboard, risen, holds, window } = dock.values;
+  const { at, room, keyboard, risen, holds, since, window } = dock.values;
   const shut = useReanimatedKeyboardAnimation();
   const os = Platform.OS;
   /** Where the block ends, in the window. */
   const bottom = useSharedValue(0);
   /** The keyboard as the phone tells it: how tall it is when it is up, how far up it is, and the room for it. */
-  const [firstTall, firstUp] = [-shut.height.value, shut.progress.value];
+  const [[firstTall, firstUp]] = useState(() => [-shut.height.value, shut.progress.value]);
   const full = useSharedValue(firstTall);
   const up = useSharedValue(firstUp);
   const padded = useSharedValue(firstUp);
@@ -201,17 +227,26 @@ export function KeyboardLift({
     up.value = progress;
     keyboard.value = progress * riseOf(full.value);
   };
-  const { gone, setGrown } = dock;
+  const { gone, close, leaveToKeyboard, setGrown } = dock;
   useKeyboardHandler(
     {
       onStart: (e) => {
         'worklet';
         if (e.height > 0) {
           full.value = e.height;
-          // Whoever asked for it, it takes the panel's place.
-          holds.value = false;
-          runOnJS(gone)();
-        } else padded.value = 0;
+          // Whoever asked for it, it takes the panel's place, unless the panel
+          // was asked for since. It may still turn back: the panel waits for it.
+          if (!holds.value || Date.now() - since.value > BEFORE_MS) {
+            holds.value = false;
+            runOnJS(leaveToKeyboard)();
+            // A lower one takes the conversation down as it comes up.
+            const rise = riseOf(e.height);
+            if (at.value > rise) at.value = withSpring(rise, Springs.settle);
+          }
+        } else {
+          padded.value = 0;
+          if (!holds.value && at.value > 0) runOnJS(close)();
+        }
         if (os === 'ios') upTo(e.progress);
       },
       onMove: (e) => {
@@ -225,21 +260,23 @@ export function KeyboardLift({
       },
       onEnd: (e) => {
         'worklet';
-        // A bar of suggestions can come over it after it has started.
-        if (e.height > 0) full.value = e.height;
+        // A bar of suggestions can come over it after it has started. An iPhone
+        // can say this before it is all the way up, with how far it has come.
+        if (e.height > 0 && e.progress === 1) full.value = e.height;
         padded.value = e.progress;
         if (os === 'android') upTo(e.progress);
         if (e.height <= 0) return;
-        const rise = riseOf(e.height);
+        const rise = riseOf(full.value);
         risen.value = rise;
         runOnJS(remember)(rise);
         if (holds.value) return;
-        // It is behind the keyboard by now.
-        at.value = 0;
+        runOnJS(gone)();
+        // It is behind the keyboard by now, or still on its way down to it.
+        at.value = at.value > rise + 1 ? withSpring(0, Springs.settle) : 0;
         room.value = 0;
       },
     },
-    [os, inset, gone],
+    [os, inset, gone, close, leaveToKeyboard],
   );
 
   const lifted = useAnimatedStyle(() => {
@@ -253,6 +290,7 @@ export function KeyboardLift({
   const under = useAnimatedStyle(() => ({
     // The home bar's own room comes with the first of it.
     transform: [{ translateY: tall + inset - at.value - inset * Math.min(1, at.value / Math.max(1, inset * 2)) }],
+    ...reach(at.value > 0),
   }));
 
   const y0 = useSharedValue(0);
@@ -323,6 +361,35 @@ export function KeyboardLift({
         </Animated.View>
       ) : null}
     </Animated.View>
+  );
+}
+
+/**
+ * A tap on the conversation puts the panel away and does nothing else, as with
+ * the keyboard. It is a gesture because every message already takes the touches
+ * on it, and because on Android a view that takes one keeps the list from scrolling.
+ */
+export function AwayOnTap({ dock, style, children }: { dock: Dock; style?: StyleProp<ViewStyle>; children: ReactNode }) {
+  const { shown, close } = dock;
+  const tap = useMemo(
+    () =>
+      Gesture.Tap()
+        .enabled(shown)
+        // Held it is the menu of a message, and moved it is the list.
+        .maxDuration(220)
+        .maxDistance(10)
+        .onEnd((_, done) => {
+          'worklet';
+          if (done) runOnJS(close)();
+        }),
+    [shown, close],
+  );
+  return (
+    <GestureDetector gesture={tap}>
+      <View style={style} collapsable={false}>
+        {children}
+      </View>
+    </GestureDetector>
   );
 }
 

@@ -74,7 +74,7 @@ import { ApiError } from '@/data/api/client';
 import { CALL_ACTIONS } from '@/data/call-actions';
 import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
-import { CachedImage } from '@/components/ui/cached-image';
+import { CachedImage, Still } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
 import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { MediaViewer, photoKey, type ViewerItem } from '@/components/chat/media-viewer';
@@ -83,7 +83,7 @@ import { MessageInfoSheet } from '@/components/chat/message-info';
 import { AttachPanel } from '@/components/chat/attach-panel';
 import { DockPages, type DockPage } from '@/components/chat/dock-pages';
 import { EmojiPage, TrayHead, TrayPages, type Tray } from '@/components/chat/emoji-tray';
-import { FIELD_ID, KeyboardLift, THREAD_DRAG, useDock } from '@/components/chat/keyboard-lift';
+import { AwayOnTap, FIELD_ID, KeyboardLift, THREAD_DRAG, useDock } from '@/components/chat/keyboard-lift';
 import { KeyboardGlyph, SwapIcon } from '@/components/chat/swap-icon';
 import { OneByOne, Unfold, cornerOf, useMenuMotion } from '@/components/chat/menu-motion';
 import { SendEntrance, useThreadSlide } from '@/components/chat/send-entrance';
@@ -268,6 +268,7 @@ import {
   activeMention,
   EVERYONE_HANDLES,
   everyoneSuggestion,
+  afterMention,
   insertMention,
   matchMentionables,
   mentionsMe,
@@ -847,6 +848,12 @@ useEffect(() => {
   // Mentions (#374): where the cursor is, and the person whose card is open.
   const [composerCursor, setComposerCursor] = useState<number | null>(null);
   const [composerSelection, setComposerSelection] = useState<{ start: number; end: number } | null>(null);
+  /** Puts other words in the field: the cursor goes where it is said, or to the end, and never stays where the old ones had it. */
+  const write = (text: string, start: number | null = null, end = start) => {
+    setDraft(text);
+    setComposerSelection(start === null || end === null ? null : { start, end });
+    setComposerCursor(end);
+  };
   const [sheetPerson, setSheetPerson] = useState<Mentionable | null>(null);
   const { colors, isDark, chat: themeChrome, layout: themeLayout } = useTheme();
   const chrome = useMemo(() => {
@@ -1719,7 +1726,7 @@ useEffect(() => {
 
   const sendCommand = (command: ChatCommand, values: Record<string, string | number | undefined>) => {
     submitText(buildInvocation(command, values, isAmbiguous(commands, command)));
-    setDraft('');
+    write('');
     setActiveCommand(null);
   };
 
@@ -1766,8 +1773,7 @@ useEffect(() => {
   const pickMention = (person: Mentionable) => {
     if (!typingMention) return;
     Haptics.selectionAsync().catch(() => {});
-    setDraft(insertMention(draft, typingMention, person.username));
-    setComposerCursor(null);
+    write(insertMention(draft, typingMention, person.username), afterMention(typingMention, person.username));
   };
 
   const myRole = mentionables.find((p) => p.id === meId)?.role;
@@ -2297,7 +2303,7 @@ useEffect(() => {
     if (!menuTarget) return;
     const msg = menuTarget.msg;
     setEditingMsgId(msg.id);
-    setDraft(msg.text);
+    write(msg.text);
     setReplyTargets([]);
     openKeyboard(() => composerInputRef.current);
   };
@@ -2308,7 +2314,7 @@ useEffect(() => {
 
   const cancelEdit = () => {
     setEditingMsgId(null);
-    setDraft('');
+    write('');
   };
 
   /**
@@ -2649,9 +2655,7 @@ useEffect(() => {
     const fallback = composerCursor ?? draft.length;
     const sel = composerSelection ?? { start: fallback, end: fallback };
     const wrapped = wrapSelection(draft, sel.start, sel.end, marker);
-    setDraft(wrapped.text);
-    setComposerSelection({ start: wrapped.selectionStart, end: wrapped.selectionEnd });
-    setComposerCursor(wrapped.selectionEnd);
+    write(wrapped.text, wrapped.selectionStart, wrapped.selectionEnd);
   };
 
   // Offered while text is selected, so the field keeps the platform's own
@@ -2763,7 +2767,7 @@ useEffect(() => {
     const text = draft.trim();
     if (!text || !canCompose) return;
     submitText(text);
-    setDraft('');
+    write('');
     setDismissedPreviewUrl(null);
     typingSentRef.current = false;
     if (id) apiSetTyping(id, false).catch(() => {});
@@ -2851,7 +2855,7 @@ useEffect(() => {
         ? quoteOf(replyTarget)
         : undefined,
     });
-    setDraft('');
+    write('');
     clearSingleReply();
     if (!id) return;
     if (!meId) return;
@@ -3700,16 +3704,13 @@ useEffect(() => {
   const out = dock.shown ? panel : null;
   const keys = <KeyboardGlyph size={24} color={colors.text} />;
 
-  const write = ({ text, cursor }: { text: string; cursor: number }) => {
-    setDraft(text);
-    setComposerSelection({ start: cursor, end: cursor });
-    setComposerCursor(cursor);
-  };
-
   // The panels are not drawn again with every letter that is written.
   const stableAttachPick = useStableCallback(handleAttachPick);
   const stableGameCard = useStableCallback((game: GameId) => sendGameCard(game));
-  const stableEmoji = useStableCallback((emoji: string) => write(insertAt(draft, composerSelection, emoji)));
+  const stableEmoji = useStableCallback((emoji: string) => {
+    const now = insertAt(draft, composerSelection, emoji);
+    write(now.text, now.cursor);
+  });
   const stableSticker = useStableCallback((sticker: StickerDTO) => void sendSticker(sticker));
   const stableWink = useStableCallback((wink: WinkId) => void sendAttachment({ kind: 'wink', wink }));
   const stableCustomWink = useStableCallback((wink: SavedWink) => void sendCustomWink(wink));
@@ -4170,7 +4171,10 @@ useEffect(() => {
                 lastTray = to;
                 setTray(to);
               }}
-              onErase={() => write(eraseAt(draft, composerSelection))}
+              onErase={() => {
+                const now = eraseAt(draft, composerSelection);
+                write(now.text, now.cursor);
+              }}
             />
           ) : null
         }
@@ -4191,15 +4195,17 @@ useEffect(() => {
                     tray={tray}
                     emojis={<EmojiPage shown={out === 'tray'} below={underEdge} onPick={stableEmoji} />}
                     stickers={
-                      <StickerPicker
-                        visible
-                        docked={underEdge}
-                        onPick={stableSticker}
-                        // Winks and the nudge have their own tab in the tray (#126).
-                        onWink={stableWink}
-                        onCustomWink={stableCustomWink}
-                        onNudge={isGroup || isPending || apiChatInfo?.is_self ? undefined : stableNudge}
-                      />
+                      <Still value={out !== 'tray' || tray !== 'stickers'}>
+                        <StickerPicker
+                          visible
+                          docked={underEdge}
+                          onPick={stableSticker}
+                          // Winks and the nudge have their own tab in the tray (#126).
+                          onWink={stableWink}
+                          onCustomWink={stableCustomWink}
+                          onNudge={isGroup || isPending || apiChatInfo?.is_self ? undefined : stableNudge}
+                        />
+                      </Still>
                     }
                   />
                 )
@@ -4246,8 +4252,7 @@ useEffect(() => {
           </View>
         }
       >
-        {/* A tap nothing else wanted puts the panel away, as it does the keyboard. */}
-        <View style={styles.thread} onStartShouldSetResponder={() => dock.shown} onResponderRelease={dock.close}>
+        <AwayOnTap dock={dock} style={styles.thread}>
           {searchMode ? null : <SealedMessagesBanner count={sealedCount} top={headerH} beside={door === 'corner'} />}
           <StateTransition transitionKey={searchMode} style={styles.flex}>
           <FlatList
@@ -4390,7 +4395,7 @@ useEffect(() => {
               ) : null}
             </Pressable>
           ) : null}
-        </View>
+        </AwayOnTap>
 
         {searchMode ? null : (
           <Animated.View
@@ -4596,10 +4601,7 @@ useEffect(() => {
                       ref={composerInputRef}
                       nativeID={FIELD_ID}
                       onFocus={() => {
-                        if (!dock.shown) return;
-                        dock.leaveToKeyboard();
-                        // Emojis were written without it: it goes on from the last one.
-                        if (composerCursor !== null) composerInputRef.current?.setSelection(composerCursor, composerCursor);
+                        if (dock.shown) dock.leaveToKeyboard();
                       }}
                       value={draft}
                       onChangeText={setDraft}

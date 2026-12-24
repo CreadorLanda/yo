@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { emojiGroups, emojiRows, eraseAt, groupAt, insertAt, rowTops, tonesOf, TOO_NEW, withRecent } from '../data/composer-emoji';
 import { EMOJI_CATALOGUE } from '../data/emoji-catalogue';
+import { afterMention, insertMention } from '../data/mentions';
 
 /** Emojis for the panel under the composer: what is in it, and what a tap does to what is written. */
 describe('what is in the panel', () => {
@@ -108,4 +109,21 @@ test('the last emojis used go with the account that is left', async () => {
   // Read, not run: signing out reaches every store there is.
   const reset = await Bun.file(`${import.meta.dir}/../data/reset.ts`).text();
   expect(reset.match(/\['emojis', forgetEmojis\]/)).not.toBeNull();
+});
+
+test('an emoji after picking someone to mention goes after the name, and not into it', () => {
+  const at = { start: 4, query: 'an' };
+  for (const [typed, then] of [['olá @an', 'olá @anasilva 😀'], ['olá @an tudo bem?', 'olá @anasilva 😀tudo bem?']]) {
+    const cursor = afterMention(at, 'anasilva');
+    expect(insertAt(insertMention(typed, at, 'anasilva'), { start: cursor, end: cursor }, '😀').text).toBe(then);
+  }
+});
+
+test('whatever puts other words in the field says where the cursor is, so an emoji does not land in the old place', async () => {
+  const src = await Bun.file('app/chat/[id].tsx').text();
+  // Typing is the one that is told by the field itself.
+  const bare = [...src.matchAll(/^.*setDraft\(.*$/gm)].map((m) => m[0].trim());
+  expect(bare).toEqual(['setDraft(text);']);
+  // The caret is where the field has it: put anywhere else, the first tap to move it is lost.
+  expect(src).not.toContain('.setSelection(');
 });

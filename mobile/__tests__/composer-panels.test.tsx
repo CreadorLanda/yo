@@ -155,3 +155,25 @@ test('writing in the field does not draw the panels again', async () => {
   await show(<AttachPanel shown onPick={pick} />);
   expect(labelled(root, 'chat.attach_poll')[0].props.onPress).toBe(before);
 });
+
+test('a screen reader takes one away too: it never presses, it only says "activate"', async () => {
+  let erased = 0;
+  const root = await show(<TrayHead tray="emojis" onTray={() => {}} onErase={() => { erased += 1; }} />);
+  const key = labelled(root, 'emoji.erase')[0].props;
+  expect(key.accessibilityActions).toEqual([{ name: 'activate' }]);
+  // Pressed as well, everyone else would take two away.
+  expect(key.onPress).toBeUndefined();
+  act(() => key.onAccessibilityAction({ nativeEvent: { actionName: 'activate' } }));
+  expect(erased).toBe(1);
+});
+
+test('the skin tones do not wait there for the next time it opens', async () => {
+  const page = (shown: boolean) => <EmojiPage shown={shown} below={0} onPick={() => {}} />;
+  act(() => recents.noteEmoji('👋'));
+  const root = await show(page(true));
+  press(root, '👋', 'onLongPress');
+  expect(labelled(root, 'emoji.tones_close')).toHaveLength(1);
+  await show(page(false));
+  await show(page(true));
+  expect(labelled(root, 'emoji.tones_close')).toHaveLength(0);
+});

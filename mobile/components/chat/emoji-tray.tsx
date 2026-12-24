@@ -2,8 +2,9 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
 
+import { reach } from '@/components/chat/dock-pages';
 import { Text } from '@/components/ui/text';
 import { Springs } from '@/constants/motion';
 import { Radii, Shadows, Spacing, Typography } from '@/constants/theme';
@@ -82,6 +83,9 @@ export function TrayHead({ tray, onTray, onErase }: { tray: Tray; onTray: (tray:
               again(HELD_MS);
             }}
             onPressOut={letGo}
+            // A screen reader does not press: it only says what it wants done.
+            accessibilityActions={[{ name: 'activate' }]}
+            onAccessibilityAction={erase}
             hitSlop={4}
             style={({ pressed }) => [styles.erase, pressed && styles.pressed]}
             accessibilityRole="button"
@@ -106,19 +110,27 @@ export function TrayPages({ tray, emojis, stickers }: { tray: Tray; emojis: Reac
   // Each is made the first time it is seen, and kept.
   const [made, setMade] = useState<Tray[]>([tray]);
   if (!made.includes(tray)) setMade([...made, tray]);
-  const page = (id: Tray, what: ReactNode) => (
-    <View
-      style={{ width }}
-      accessibilityElementsHidden={tray !== id}
-      importantForAccessibility={tray === id ? 'auto' : 'no-hide-descendants'}
-    >
-      {made.includes(id) ? what : null}
-    </View>
-  );
   return (
     <Animated.View style={[styles.pages, { width: width * 2 }, moved]}>
-      {page('emojis', emojis)}
-      {page('stickers', stickers)}
+      <TrayPage id="emojis" front={tray === 'emojis'} x={x} width={width}>
+        {made.includes('emojis') ? emojis : null}
+      </TrayPage>
+      <TrayPage id="stickers" front={tray === 'stickers'} x={x} width={width}>
+        {made.includes('stickers') ? stickers : null}
+      </TrayPage>
+    </Animated.View>
+  );
+}
+
+function TrayPage({ id, front, x, width, children }: { id: Tray; front: boolean; x: SharedValue<number>; width: number; children: ReactNode }) {
+  const reached = useAnimatedStyle(() => reach(id === 'emojis' ? x.value < 1 : x.value > 0));
+  return (
+    <Animated.View
+      style={[{ width }, reached]}
+      accessibilityElementsHidden={!front}
+      importantForAccessibility={front ? 'auto' : 'no-hide-descendants'}
+    >
+      {children}
     </Animated.View>
   );
 }
@@ -153,8 +165,12 @@ export const EmojiPage = memo(function EmojiPage({ shown, below, onPick }: { sho
   // The last ones used are put in order when it opens, and not while they are
   // being picked: the next one would no longer be under the finger.
   const [recent, setRecent] = useState(recentEmojis);
+  const [tones, setTones] = useState<{ all: string[]; top: number; left: number } | null>(null);
   useEffect(() => {
-    if (!shown) return;
+    if (!shown) {
+      setTones(null);
+      return;
+    }
     setRecent(recentEmojis());
     let here = true;
     void loadEmojiRecents().then(() => {
@@ -175,8 +191,6 @@ export const EmojiPage = memo(function EmojiPage({ shown, below, onPick }: { sho
   const going = useRef(0);
   const [group, setGroup] = useState<EmojiGroupId | 'recent'>(starts[0].id);
   useEffect(() => setGroup(groupAt(starts, tops, y.current + HEAD)), [starts, tops]);
-  const [tones, setTones] = useState<{ all: string[]; top: number; left: number } | null>(null);
-
   const pick = useStableCallback((emoji: string) => {
     Haptics.selectionAsync().catch(() => {});
     noteEmoji(emoji);
