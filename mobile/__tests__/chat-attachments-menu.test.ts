@@ -27,7 +27,7 @@ test('six tiles fill rows of three, so no row ends with an empty cell', async ()
 test('the table games sit under the tiles, only where a table can be opened', async () => {
   const src = await Bun.file('app/chat/[id].tsx').text();
   const sheet = src.slice(src.indexOf('function AttachSheet('), src.indexOf('function AttachSheet(') + 5000);
-  expect(sheet).toContain('GAME_IDS.map((game)');
+  expect(sheet).toContain('offered.map((game)');
   // Never in notes to self, a blocked chat, or a group that refuses games.
   expect(src).toContain('onGame={door ? sendGameCard : undefined}');
   for (const asked of ['self: !!apiChatInfo?.is_self', 'bot: !!apiChatInfo?.peer_is_bot', 'canCall: canCallByPolicy', "isMessageTypeAllowed('game')"]) expect(src).toContain(asked);

@@ -17,6 +17,9 @@ import { t } from '@/i18n';
 /** What a reaction reads as: an emoji is itself, a phrase is translated. */
 export const reactionText = (reaction: string) => (/^[a-z]+$/.test(reaction) ? t(`play.say_${reaction}`) : reaction);
 
+/** In a tile narrower than this the name needs the room of a microphone that is off. */
+const NARROW = 100;
+
 /**
  * One person at the table. Large in the room, small in the row above a game,
  * always the same thing: their camera or their picture, their name, and the
@@ -75,9 +78,9 @@ export function FaceTile({
       <View style={[styles.label, small && styles.labelSmall]} pointerEvents="none">
         {face?.micOn ? (
           <Ionicons name="mic" size={small ? 12 : 14} color={face.speaking ? CallColors.speaking : PlayColors.onScrim} />
-        ) : (
+        ) : w >= NARROW ? (
           <Ionicons name="mic-off" size={small ? 12 : 14} color={PlayColors.onScrimMuted} />
-        )}
+        ) : null}
         <Text style={[small ? styles.nameSmall : styles.name]} numberOfLines={1}>
           {name}
         </Text>

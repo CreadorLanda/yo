@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
+import { GameOptions } from '@/components/play/table-options';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -72,7 +73,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
       return true;
     } catch (e) {
       void rereadPlace(place);
-      if (!(e instanceof ApiError && e.code === 'game_over')) fail(e);
+      if (!(e instanceof ApiError && (e.code === 'game_over' || e.code === 'stale_move'))) fail(e);
       return false;
     }
   };
@@ -135,6 +136,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
         {playing ? null : place.canRun ? (
           <>
             <GameRow value={table.game} onChange={(g) => void patchTable(id, { game: g }).catch(fail)} />
+            <GameOptions table={table} host onFail={fail} />
             <TableButton
               tone="main"
               busy={starting}

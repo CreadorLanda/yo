@@ -19,6 +19,7 @@ import {
   MAKA,
   newerTable,
   readGameId,
+  RELEASED,
   seatsOf,
   sharing,
   sortHand,
@@ -32,8 +33,9 @@ const table = (over: Partial<PlayTable>) => ({ id: 't1', version: 1, people: [],
 const person = (user_id: string, seat: number) => ({ user_id, seat, name: user_id, username: user_id });
 
 describe('which game', () => {
-  test('released apps know every id we send', () => {
-    expect([...GAME_IDS]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
+  test('the ids are the ones the server stores, and the four that every app has are among them', () => {
+    expect([...GAME_IDS]).toEqual(['uno', 'burro', 'chess', 'checkers', 'connect4']);
+    expect([...RELEASED]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
   });
 
   test('an old card opens as Maka, and a game yet to come breaks nothing', () => {

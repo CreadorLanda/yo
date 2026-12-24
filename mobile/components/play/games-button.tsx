@@ -15,6 +15,7 @@ import { Text } from '@/components/ui/text';
 import { PlayColors, Typography } from '@/constants/theme';
 import { contrast } from '@/data/color-math';
 import { foldsFor } from '@/data/play-list';
+import { useOffered } from '@/data/play-offered';
 import type { GameKind } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
@@ -85,7 +86,8 @@ export function GamesFromBelow(props: FromBelowProps) {
 function Risen({ visible, button, people, truths, place, onPick, onClose, w, h, x, onGone }: FromBelowProps & { w: number; h: number; x: number; onGone: () => void }) {
   const c = useTable();
   const insets = useSafeAreaInsets();
-  const folds = useMemo(() => foldsFor({ people, truths, tables: [], me: undefined }), [people, truths]);
+  const offered = useOffered();
+  const folds = useMemo(() => foldsFor({ people, truths, tables: [], me: undefined, offered }), [people, truths, offered]);
   const cloth = useCloth({ w, h, rest: { ax: x, ...BELOW }, up: true, onOpen: () => {}, onClose });
   const { progress, fade, shown, show, hide } = cloth;
 

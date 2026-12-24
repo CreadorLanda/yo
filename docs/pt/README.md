@@ -19,6 +19,7 @@
 - [Recursos Sociais](./features/social.md)
 - [Inovações](./features/innovations.md)
 - [Recursos Divertidos](./features/fun.md)
+- [Jogos de mesa](./features/games.md)
 
 ### Técnico
 - [Arquitetura](./tech/architecture.md)

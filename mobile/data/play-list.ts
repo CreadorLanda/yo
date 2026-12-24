@@ -1,5 +1,5 @@
 import type { GameId, PlayCard, PlayPerson } from '@/data/api/play';
-import { GAME_PLAYERS, gameNameKey, MAKA } from '@/data/play-model';
+import { GAME_PLAYERS, gameNameKey, MAKA, RELEASED } from '@/data/play-model';
 import type { GameKind } from '@/data/play-theme';
 
 /**
@@ -20,8 +20,8 @@ export const FOLD_PLAYERS: Record<GameKind, { min: number; max?: number }> = { .
 export const foldNameKey = (id: GameKind) => (id === 'truths' ? 'game.title' : id === 'bowling' ? 'bowling.title' : gameNameKey(id));
 /** The i18n key of what a game is, in a few words. */
 export const foldLineKey = (id: GameKind) =>
-  id === MAKA ? 'play.fold_maka' : id === 'bowling' ? 'play.fold_bowling' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel';
-const ORDER: readonly GameKind[] = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+  id === MAKA ? 'play.fold_maka' : id === 'burro' ? 'play.fold_burro' : id === 'bowling' ? 'play.fold_bowling' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel';
+const ORDER: readonly GameKind[] = [MAKA, 'burro', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 
 const stateOf = (t: PlayCard, me: string | undefined) =>
   t.people.some((p) => p.user_id === me) ? ('mine' as const) : t.status === 'playing' ? ('playing' as const) : ('waiting' as const);
@@ -48,7 +48,7 @@ export function peopleIn(members: readonly { isBot?: boolean }[] | undefined): n
   return members?.length ? members.filter((m) => !m.isBot).length : undefined;
 }
 
-export function foldsFor({ people, tables, me, truths, bowling = false }: {
+export function foldsFor({ people, tables, me, truths, bowling = false, offered = RELEASED }: {
   /** How many are in the chat or in the call, you included. While that is unknown, nobody is said to be missing. */
   people: number | undefined;
   tables: readonly PlayCard[];
@@ -57,8 +57,11 @@ export function foldsFor({ people, tables, me, truths, bowling = false }: {
   truths: boolean;
   /** Bowling is played here: in a chat, never over a call or a live. */
   bowling?: boolean;
+  /** The table games there are to start (`useOffered`). */
+  offered?: readonly GameId[];
 }): Fold[] {
-  return ORDER.filter((id) => (id !== 'truths' || truths) && (id !== 'bowling' || bowling)).map((id) => ({
+  const here = (id: GameKind) => (id === 'truths' ? truths : id === 'bowling' ? bowling : offered.includes(id));
+  return ORDER.filter(here).map((id) => ({
     id,
     lacks: people === undefined ? 0 : Math.max(0, FOLD_PLAYERS[id].min - people),
     table: tableOf(id, tables, me),

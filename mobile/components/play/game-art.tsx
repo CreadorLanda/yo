@@ -3,6 +3,7 @@ import { View } from 'react-native';
 
 import { Drawing, useDrawingId } from '@/components/play/drawing';
 import { CARD_RATIO, makaCard, slip } from '@/components/play/drawings/cards';
+import { donkey } from '@/components/play/drawings/deck';
 import { bowlingBall } from '@/components/play/drawings/pins';
 import { bottleCap, button4, chessPiece } from '@/components/play/drawings/pieces';
 import { pose, type Placed } from '@/components/play/drawings/pose';
@@ -34,8 +35,8 @@ export const placeOf = (p: Placed) =>
   }) as const;
 
 /** Cards lie flat and throw a little shadow; the other pieces have theirs in the drawing. */
-export const lying = (game: GameKind, p: Placed) =>
-  game === MAKA || game === 'truths' ? { borderRadius: p.w * 0.092, boxShadow: CARD_SHADOW } : null;
+export const lying = (p: Placed) =>
+  p.flat ? { borderRadius: p.w * 0.092, boxShadow: CARD_SHADOW } : null;
 const CARD_SHADOW = `0 1px 1px ${withAlpha(PlayColors.clothShade, 0.25)}, 0 5px 10px ${withAlpha(PlayColors.clothShade, 0.28)}`;
 
 /** The pieces of a game, lying still, in the middle of a box `w` by `h`. */
@@ -46,7 +47,7 @@ export function StillArt({ game, w, h }: { game: GameKind; w: number; h: number 
   return (
     <View pointerEvents="none" style={{ width: w, height: h }}>
       {items.map((p, i) => (
-        <View key={i} style={[placeOf(p), { width: p.w, height: p.h }, lying(game, p)]}>
+        <View key={i} style={[placeOf(p), { width: p.w, height: p.h }, lying(p)]}>
           <Drawing svg={p.svg} w={p.w} h={p.h} />
         </View>
       ))}
@@ -61,6 +62,8 @@ export function GameMark({ game, size }: { game: GameKind; size: number }) {
   switch (game) {
     case MAKA:
       return <Drawing svg={makaCard('r', '7', id)} w={size / CARD_RATIO} h={size} />;
+    case 'burro':
+      return <Drawing svg={donkey()} w={size} h={size} />;
     case 'chess':
       return <Drawing svg={chessPiece('n', true, id)} w={size} h={size} />;
     case 'checkers':
