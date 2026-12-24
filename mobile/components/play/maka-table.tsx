@@ -4,12 +4,12 @@ import Animated, { Easing, FadeIn, FadeInDown, LinearTransition, withTiming } fr
 import Svg, { G, Path } from 'react-native-svg';
 
 import { TableButton } from '@/components/play/bits';
-import { cardHeight, ColorChip, UNO_COLORS, UnoCardView } from '@/components/play/uno-card';
+import { cardHeight, ColorChip, MAKA_COLORS, MakaCardView } from '@/components/play/maka-card';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { PlayMove, PlayPerson, UnoCard, UnoColor, UnoView } from '@/data/api/play';
-import { firstName, handLayout, sortHand } from '@/data/play-model';
+import type { PlayMove, PlayPerson, MakaCard, MakaColor, MakaView } from '@/data/api/play';
+import { firstName, handLayout, MAKA, sortHand } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
@@ -18,7 +18,7 @@ import { t } from '@/i18n';
  * along the bottom. A ring in the colour to follow goes round the pile, and
  * its arrows are the direction of play.
  */
-export function UnoTable({
+export function MakaTable({
   view,
   me,
   people,
@@ -27,7 +27,7 @@ export function UnoTable({
   width,
   onMove,
 }: {
-  view: UnoView;
+  view: MakaView;
   me: string;
   people: PlayPerson[];
   turn?: string;
@@ -56,12 +56,12 @@ export function UnoTable({
     setSent(null);
   }, [view.event.seq]);
 
-  const play = async (card: UnoCard, color?: UnoColor) => {
+  const play = async (card: MakaCard, color?: MakaColor) => {
     setPicking(null);
     setSent(card.id);
     if (!(await onMove({ type: 'play', card: card.id, ...(color ? { color } : {}) }))) setSent(null);
   };
-  const tap = (card: UnoCard) => {
+  const tap = (card: MakaCard) => {
     if (!mine || !view.playable.includes(card.id)) return;
     if (card.color) void play(card);
     else setPicking(card.id);
@@ -79,7 +79,7 @@ export function UnoTable({
           <Animated.View entering={FadeIn.duration(140)} style={styles.picker}>
             <Text style={styles.pickTitle}>{t('play.pick_color')}</Text>
             <View style={styles.pickRow}>
-              {UNO_COLORS.map((color) => (
+              {MAKA_COLORS.map((color) => (
                 <Pressable
                   key={color}
                   onPress={() => void play(picked, color)}
@@ -106,9 +106,9 @@ export function UnoTable({
               >
                 <View>
                   <View style={[styles.under, { transform: [{ translateX: -4 }, { translateY: 4 }] }]}>
-                    <UnoCardView width={pile * 0.72} dim />
+                    <MakaCardView width={pile * 0.72} dim />
                   </View>
-                  <UnoCardView width={pile * 0.72} />
+                  <MakaCardView width={pile * 0.72} />
                 </View>
                 <Text style={[styles.sideText, mine && view.can_draw && styles.sideOn]} numberOfLines={1}>
                   {mine && view.can_draw ? t('play.draw_card') : String(view.deck_size)}
@@ -134,7 +134,7 @@ export function UnoTable({
           <TableButton small tone="danger" label={t('play.catch', { name: nameOf(exposed) })} onPress={() => void onMove({ type: 'catch', player: exposed })} />
         ) : null}
         {view.can_pass && mine ? <TableButton small label={t('play.pass')} onPress={() => void onMove({ type: 'pass' })} /> : null}
-        {view.can_call ? <TableButton small tone="call" label={t('play.call_uno')} onPress={() => void onMove({ type: 'uno' })} /> : null}
+        {view.can_call ? <TableButton small tone="call" label={t('play.call_maka')} onPress={() => void onMove({ type: MAKA })} /> : null}
       </View>
       )}
 
@@ -144,14 +144,14 @@ export function UnoTable({
 }
 
 /** The last two cards played, the newer one landing on the other. */
-function Pile({ view, size, mine }: { view: UnoView; size: number; mine: boolean }) {
+function Pile({ view, size, mine }: { view: MakaView; size: number; mine: boolean }) {
   const styles = useTableStyles(make);
-  const [stack, setStack] = useState<UnoCard[]>([view.top]);
+  const [stack, setStack] = useState<MakaCard[]>([view.top]);
   if (stack[stack.length - 1].id !== view.top.id) setStack([stack[stack.length - 1], view.top]);
   const ring = cardHeight(size) * 1.24;
   return (
     <View style={{ width: ring, height: ring, alignItems: 'center', justifyContent: 'center' }}>
-      <Direction size={ring} color={PlayColors.uno[view.color]} dir={view.dir} />
+      <Direction size={ring} color={PlayColors.maka[view.color]} dir={view.dir} />
       {stack.map((c, i) => (
         <Animated.View
           key={c.id}
@@ -160,7 +160,7 @@ function Pile({ view, size, mine }: { view: UnoView; size: number; mine: boolean
         >
           {/* The tilt is the card's own, so it does not shift when covered. */}
           <View style={{ transform: [{ rotate: `${((c.id * 37) % 15) - 7}deg` }] }}>
-            <UnoCardView card={c} width={size} />
+            <MakaCardView card={c} width={size} />
           </View>
         </Animated.View>
       ))}
@@ -218,7 +218,7 @@ function Direction({ size, color, dir }: { size: number; color: string; dir: 1 |
   );
 }
 
-function EventLine({ view, me, nameOf }: { view: UnoView; me: string; nameOf: (id?: string) => string }) {
+function EventLine({ view, me, nameOf }: { view: MakaView; me: string; nameOf: (id?: string) => string }) {
   const styles = useTableStyles(make);
   const e = view.event;
   const text = (() => {
@@ -229,8 +229,8 @@ function EventLine({ view, me, nameOf }: { view: UnoView; me: string; nameOf: (i
       case 'draw':
         if (e.auto && !by) return t('play.ev_late', { name: nameOf(e.by) });
         return by ? t('play.ev_draw_you', { count }) : t('play.ev_draw', { name: nameOf(e.by), count });
-      case 'uno':
-        return t('play.ev_uno', { name: by ? t('play.you') : nameOf(e.by) });
+      case MAKA:
+        return t('play.ev_maka', { name: by ? t('play.you') : nameOf(e.by) });
       case 'catch':
         return target ? t('play.ev_catch_you', { count }) : t('play.ev_catch', { name: nameOf(e.target), count });
       case 'left':
@@ -272,12 +272,12 @@ function Hand({
   drew,
   onTap,
 }: {
-  hand: UnoCard[];
+  hand: MakaCard[];
   /** Null when it is someone else's turn: nothing is dimmed then. */
   playable: number[] | null;
   width: number;
   drew?: number;
-  onTap: (card: UnoCard) => void;
+  onTap: (card: MakaCard) => void;
 }) {
   const styles = useTableStyles(make);
   const card = handCard(width);
@@ -302,7 +302,7 @@ function Hand({
               accessibilityLabel={t('play.card_a11y', { value, color: c.color ? t(`play.color_${c.color}`) : '' }).trim()}
               disabled={!can}
             >
-              <UnoCardView card={c} width={card} dim={playable !== null && !can} />
+              <MakaCardView card={c} width={card} dim={playable !== null && !can} />
             </Pressable>
           </Animated.View>
         );

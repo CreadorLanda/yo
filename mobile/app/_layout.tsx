@@ -140,6 +140,8 @@ function App() {
     Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock()])
       .then(([user]) => {
         if (!mounted) return;
+        // The galleries of a dev build need no session, and are opened by address.
+        if (__DEV__ && Platform.OS === 'web' && window.location.pathname.startsWith('/dev/')) return;
         // Asked again: the session may have ended while the rest was loading.
         if (user && getCurrentUser()) {
           // In a browser the address is where the person was, and the chat list
@@ -367,6 +369,7 @@ function App() {
             <Stack.Screen name="connections/index" options={{ headerShown: false }} />
             <Stack.Screen name="connections/callback" options={{ headerShown: false }} />
             <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />
+            <Stack.Screen name="dev/games" options={{ headerShown: false }} />
             <Stack.Screen
               name="themes/create"
               options={{

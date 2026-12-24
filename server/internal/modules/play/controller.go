@@ -111,8 +111,11 @@ func (c *Controller) PostChat(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		var req gameRequest
 		if bind(ctx, &req) {
-			t, err := c.svc.Meet(ctx.Request.Context(), id, user, req.Game)
-			reply(ctx, t, err)
+			t, opened, err := c.svc.Meet(ctx.Request.Context(), id, user, req.Game)
+			reply(ctx, struct {
+				TableView
+				Opened bool `json:"opened"`
+			}{t, opened}, err)
 		}
 	})
 }
@@ -167,9 +170,15 @@ func (c *Controller) PostInvite(ctx *gin.Context) {
 			UserIDs []uuid.UUID `json:"user_ids"`
 			ChatID  *uuid.UUID  `json:"chat_id"`
 		}
-		if bind(ctx, &req) {
-			done(ctx, c.svc.Invite(ctx.Request.Context(), id, user, req.UserIDs, req.ChatID))
+		if !bind(ctx, &req) {
+			return
 		}
+		// Invitations are to people. A chat is told by a message in it.
+		if req.ChatID != nil {
+			done(ctx, ErrInvalid)
+			return
+		}
+		done(ctx, c.svc.Invite(ctx.Request.Context(), id, user, req.UserIDs))
 	})
 }
 

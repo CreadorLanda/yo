@@ -4,7 +4,7 @@ import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop, Text as SvgText
 
 import { useTable } from '@/components/play/table-theme';
 import { Fonts, PlayColors } from '@/constants/theme';
-import type { UnoCard as Card, UnoColor } from '@/data/api/play';
+import type { MakaCard as Card, MakaColor } from '@/data/api/play';
 
 /**
  * One card, drawn rather than shipped as a picture: it is sharp at any size
@@ -20,10 +20,10 @@ const W = 100;
 const H = 150;
 // A browser draws SVG text in the page's own serif unless told otherwise.
 const FACE = Platform.OS === 'web' ? Fonts?.sans : undefined;
-const COLORS: readonly UnoColor[] = ['r', 'y', 'g', 'b'];
+const COLORS: readonly MakaColor[] = ['r', 'y', 'g', 'b'];
 
 /** The shape of a colour, centred on x, y and about 2r across. */
-export function ColorShape({ color, x, y, r, fill }: { color: UnoColor; x: number; y: number; r: number; fill: string }) {
+export function ColorShape({ color, x, y, r, fill }: { color: MakaColor; x: number; y: number; r: number; fill: string }) {
   switch (color) {
     case 'r':
       return <Circle cx={x} cy={y} r={r} fill={fill} />;
@@ -55,15 +55,15 @@ export function ColorShape({ color, x, y, r, fill }: { color: UnoColor; x: numbe
 }
 
 /** A colour and its shape, on their own: the picker, the colour in play. */
-export function ColorChip({ color, size }: { color: UnoColor; size: number }) {
+export function ColorChip({ color, size }: { color: MakaColor; size: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 40 40">
-      <ColorShape color={color} x={20} y={color === 'y' ? 21 : 20} r={14} fill={PlayColors.uno[color]} />
+      <ColorShape color={color} x={20} y={color === 'y' ? 21 : 20} r={14} fill={PlayColors.maka[color]} />
     </Svg>
   );
 }
 
-const inkOn = (color?: UnoColor) => (color === 'y' ? PlayColors.ink : PlayColors.paper);
+const inkOn = (color?: MakaColor) => (color === 'y' ? PlayColors.ink : PlayColors.paper);
 
 function Value({ value, ink, x, y, size }: { value: string; ink: string; x: number; y: number; size: number }) {
   if (value === 'skip') {
@@ -105,7 +105,7 @@ function Value({ value, ink, x, y, size }: { value: string; ink: string; x: numb
 function WildFace({ value }: { value: string }) {
   const four = value === '+4';
   const cy = four ? 58 : 75;
-  const spots: [UnoColor, number, number][] = [
+  const spots: [MakaColor, number, number][] = [
     ['r', 33, cy - 17],
     ['y', 67, cy - 17],
     ['b', 33, cy + 17],
@@ -114,7 +114,7 @@ function WildFace({ value }: { value: string }) {
   return (
     <G>
       {spots.map(([c, x, y]) => (
-        <ColorShape key={c} color={c} x={x} y={c === 'y' ? y + 1 : y} r={12.5} fill={PlayColors.uno[c]} />
+        <ColorShape key={c} color={c} x={x} y={c === 'y' ? y + 1 : y} r={12.5} fill={PlayColors.maka[c]} />
       ))}
       {four ? <Value value="+4" ink={PlayColors.paper} x={50} y={114} size={38} /> : null}
     </G>
@@ -125,7 +125,7 @@ function Face({ card }: { card: Card }) {
   const { color, value } = card;
   const wild = value === 'wild' || value === '+4';
   const ink = inkOn(wild ? undefined : color);
-  const back = wild ? PlayColors.ink : PlayColors.uno[color ?? 'r'];
+  const back = wild ? PlayColors.ink : PlayColors.maka[color ?? 'r'];
   const word = value === 'skip' || value === 'reverse';
   return (
     <>
@@ -173,7 +173,7 @@ function Back() {
   );
 }
 
-export const UnoCardView = memo(function UnoCardView({
+export const MakaCardView = memo(function MakaCardView({
   card,
   width,
   dim,
@@ -196,5 +196,5 @@ export const UnoCardView = memo(function UnoCardView({
   );
 });
 
-export const UNO_COLORS = COLORS;
+export const MAKA_COLORS = COLORS;
 export const cardHeight = (width: number) => width * (H / W);

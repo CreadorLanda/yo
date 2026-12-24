@@ -1,15 +1,26 @@
 import { describe, expect, test } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
-import type { PlayTable, UnoCard } from '../data/api/play';
+import type { MakaCard, PlayTable } from '../data/api/play';
 import {
+  accessKey,
   bankOf,
   clockText,
+  doorKey,
   faceGrid,
   facesOf,
   firstName,
+  GAME_IDS,
+  GAME_PLAYERS,
+  gameNameKey,
+  gameWord,
   handLayout,
+  knownGames,
+  MAKA,
   newerTable,
+  readGameId,
+  seatsOf,
+  sharing,
   sortHand,
   trackPieces,
   turnLeft,
@@ -19,6 +30,31 @@ import { buildPlayCaption, parseStoryCaption } from '../data/story-composition';
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 const table = (over: Partial<PlayTable>) => ({ id: 't1', version: 1, people: [], ...over }) as unknown as PlayTable;
 const person = (user_id: string, seat: number) => ({ user_id, seat, name: user_id, username: user_id });
+
+describe('which game', () => {
+  test('released apps know every id we send', () => {
+    expect([...GAME_IDS]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
+  });
+
+  test('an old card opens as Maka, and a game yet to come breaks nothing', () => {
+    expect(['uno', 'chess'].map(readGameId)).toEqual([MAKA, 'chess']);
+    expect(['sueca', '', null, 7, { game: 'chess' }].map(readGameId)).toEqual([null, null, null, null, null]);
+    expect(knownGames([{ game: 'sueca' }, { game: MAKA }])).toEqual([{ game: MAKA }]);
+    expect(gameNameKey('uno')).toBe('play.game_maka');
+    expect(gameNameKey('sueca')).toBe('play.title');
+  });
+
+  test('the app and the server count the same people', () => {
+    const dir = new URL('../../server/internal/modules/play/engine/', import.meta.url);
+    const seats: Record<string, number[]> = {};
+    for (const file of readdirSync(dir)) {
+      const m = /func \((\w+)Rules\) Seats\(\) \(int, int\) \{ return (\d+), (\d+) \}/.exec(readFileSync(new URL(file, dir), 'utf8'));
+      if (m) seats[m[1]] = [Number(m[2]), Number(m[3])];
+    }
+    expect(Object.keys(seats).sort()).toEqual(GAME_IDS.map(gameWord).sort());
+    for (const id of GAME_IDS) expect(seats[gameWord(id)]).toEqual([GAME_PLAYERS[id].min, GAME_PLAYERS[id].max]);
+  });
+});
 
 describe('a table on screen', () => {
   test('an older copy never undoes a move, a different table always shows', () => {
@@ -64,7 +100,7 @@ describe('the clocks', () => {
 
 describe('cards and faces in the space there is', () => {
   test('a hand is held by colour, then value, wild cards last', () => {
-    const card = (id: number, color: string, value: string) => ({ id, color, value }) as unknown as UnoCard;
+    const card = (id: number, color: string, value: string) => ({ id, color, value }) as unknown as MakaCard;
     const hand = [card(1, '', '+4'), card(2, 'b', '3'), card(3, 'r', 'skip'), card(4, 'r', '2')];
     expect(sortHand(hand).map((c) => c.id)).toEqual([4, 3, 2, 1]);
   });
@@ -115,9 +151,9 @@ describe('a chess piece keeps its name when it moves', () => {
 });
 
 test('a table shared on a story comes back as the same table', () => {
-  const story = parseStoryCaption('text', buildPlayCaption(' Quem joga? ', 'abc', 'uno'));
+  const story = parseStoryCaption('text', buildPlayCaption(' Quem joga? ', 'abc', MAKA));
   expect(story.displayCaption).toBe('Quem joga?');
-  expect(story.stickers?.[0]).toMatchObject({ type: 'play', tableId: 'abc', game: 'uno' });
+  expect(story.stickers?.[0]).toMatchObject({ type: 'play', tableId: 'abc', game: MAKA });
 });
 
 /**
@@ -137,4 +173,48 @@ describe('on a phone', () => {
     expect(src).toMatch(/const quiet = .*type\?\.startsWith\('play\.'\)/);
     expect(src).toContain("if (quiet && AppState.currentState === 'active')");
   });
+});
+
+test("a chat's table says it is only for that chat", () => {
+  expect(accessKey({ access: 'friends', from_chat: true })).toBe('play.only_chat');
+  expect(accessKey({ access: 'friends' })).toBe('play.access_friends');
+  expect(accessKey({ access: 'ask', from_chat: true })).toBe('play.access_ask');
+});
+
+test('who is left out of it is told so, and not that they need to be friends', () => {
+  expect(doorKey({ can: 'friends_only', from_chat: true })).toBe('play.chat_only');
+  expect(doorKey({ can: 'friends_only' })).toBe('play.friends_only');
+  expect(doorKey({ can: 'join', from_chat: true })).toBe('play.join');
+  expect(doorKey({ can: 'pending' })).toBe('play.asked');
+});
+
+test('the seats of a game are its players: who watches from the table takes none', () => {
+  const people = ['a', 'b', 'c', 'd', 'e', 'f'];
+  expect(seatsOf(MAKA, people)).toEqual(['a', 'b', 'c', 'd']);
+  expect(seatsOf(MAKA, ['a'])).toEqual(['a', null, null, null]);
+  expect(seatsOf('chess', people)).toEqual(['a', 'b']);
+  expect(seatsOf('connect4', [])).toEqual([null, null]);
+});
+
+test("sharing a chat's table opens its door to whoever will see it, contacts too", () => {
+  const chat = { access: 'friends', from_chat: true } as const;
+  // Friends are of a table of mine, but not of one that belongs to a chat.
+  expect(sharing(chat, true, 'contacts')).toBe('opens');
+  expect(sharing(chat, true, 'public')).toBe('opens');
+  expect(sharing({ access: 'friends', from_chat: false }, true, 'contacts')).toBe('as_is');
+  expect(sharing({ access: 'friends', from_chat: false }, true, 'public')).toBe('opens');
+  for (const access of ['ask', 'open'] as const) expect(sharing({ access, from_chat: true }, true, 'public')).toBe('as_is');
+});
+
+test('whoever cannot open its door does not share an invitation nobody can use', () => {
+  expect(sharing({ access: 'friends', from_chat: true }, false, 'contacts')).toBe('no');
+  expect(sharing({ access: 'friends', from_chat: true }, false, 'public')).toBe('no');
+  expect(sharing({ access: 'ask', from_chat: true }, false, 'contacts')).toBe('as_is');
+  expect(sharing({ access: 'friends', from_chat: false }, false, 'contacts')).toBe('as_is');
+});
+
+test('the invitations follow that rule, and say what will happen', async () => {
+  const src = await Bun.file('components/play/table-sheets.tsx').text();
+  expect(src).toContain("sharing(table, host, visibility) === 'opens'");
+  expect(src).toContain('play.share_chat_note');
 });

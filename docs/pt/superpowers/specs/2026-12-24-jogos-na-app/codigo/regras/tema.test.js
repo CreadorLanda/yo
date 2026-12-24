@@ -1,0 +1,21 @@
+// Os vinte temas da app, claro, escuro e preto real: o que se lê na mesa tem de se ler em todos.
+import { test } from "node:test"; import assert from "node:assert/strict"; import { deriva, lido, correntes, TEMAS, SEDA } from "../jogo/tema-cores.js"; import { contraste, sobrepoe, rgba } from "../jogo/cor.js"; import { PANOS } from "../jogo/pano.js"; import { COR } from "../jogo/cartas.js";
+const INK = "#1B1026", OURO = "#FFB90F", PAPEL = "#FFFCF6", com = (c, a) => { const [r, g, b] = rgba(c); return `rgba(${r},${g},${b},${a})`; }, pior = (cor, fundos) => Math.min(...fundos.map((f) => contraste(rgba(cor)[3] < 1 ? sobrepoe(cor, f) : cor, f)));
+const casos = TEMAS.flatMap((t) => [[t, false], [t, true], ...(t.preto ? [] : [[{ ...t, preto: true, nome: t.nome + " (preto real)" }, true]])]);
+const mede = (nome, f, min) => { const l = casos.map(([t, e]) => [f(t, e), `${t.nome} ${e ? "escuro" : "claro"}`]).sort((a, b) => a[0] - b[0]); test(`${nome}: pior ${l[0][0].toFixed(2)} em ${l[0][1]}`, () => assert.ok(l[0][0] >= min, `${l[0][0]} < ${min} em ${l[0][1]}`)); };
+const chaos = (t, e) => { const c = lido(t, e); return t.liquido ? Object.values(correntes(c, e)) : [c.background]; }, paineis = (t, e, v) => chaos(t, e).map((f) => (rgba(v["cor-superficie"])[3] < 1 ? sobrepoe(v["cor-superficie"], f) : v["cor-superficie"]));
+const panoVisto = (t, e, v, k, claro) => { const a = t.liquido ? (claro ? SEDA.claro : SEDA.escuro) : 1; return chaos(t, e).map((f) => sobrepoe(com(v[`pano-${k}`], a), f)); };
+mede("texto no chão", (t, e) => pior(deriva(t, e)["cor-texto"], chaos(t, e)), 4.5);
+mede("texto fraco no chão", (t, e) => pior(deriva(t, e)["cor-texto-fraco"], chaos(t, e)), 4.5);
+mede("texto nos painéis", (t, e) => { const v = deriva(t, e); return pior(v["cor-texto"], paineis(t, e, v)); }, 4.5);
+mede("texto do botão principal", (t, e) => { const v = deriva(t, e); return contraste(v["cor-sobre-acao"], v["cor-acao"]); }, 4.5);
+mede("aviso de erro", (t, e) => { const v = deriva(t, e); return contraste(v["cor-erro"], v.folha); }, 4.5);
+for (const [k, p] of Object.entries(PANOS)) mede(`texto no pano de ${k}`, (t, e) => { const v = deriva(t, e); return pior(p.texto, panoVisto(t, e, v, k, p.texto === INK)); }, 4.5);
+for (const [k, p] of Object.entries(COR)) mede(`texto no pano com ${p.nome}`, (t, e) => { const v = deriva(t, e); return pior(p.sobre, panoVisto(t, e, v, k, p.sobre === INK)); }, 4.5);
+mede("ouro na Sueca", (t, e) => pior(OURO, panoVisto(t, e, deriva(t, e), "sueca")), 4.5);
+mede("trunfo na Sueca", (t, e) => pior(PANOS.sueca.suave, panoVisto(t, e, deriva(t, e), "sueca")), 4.5);
+mede("franja contra o chão", (t, e) => pior(deriva(t, e).franja, chaos(t, e)), 1.5);
+mede("linha do tema na barra", (t, e) => contraste(deriva(t, e)["fio-pano"], INK), 3);
+mede("foco no chão", (t, e) => pior(deriva(t, e)["cor-destaque"], chaos(t, e)), 3);
+test("relógio da vez: ouro sobre tinta", () => assert.ok(contraste(OURO, INK) > 7)); test("tinta sobre papel", () => assert.ok(contraste(INK, PAPEL) > 12));
+test("o tema de origem dá o verso violeta já aprovado", () => assert.ok(/%235B3DF5/i.test(deriva(TEMAS[0], false).verso)));

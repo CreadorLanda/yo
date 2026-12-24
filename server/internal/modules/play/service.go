@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -147,11 +148,15 @@ func card(t Table, people []Person, st standing, user uuid.UUID) Card {
 	if people == nil {
 		people = []Person{}
 	}
-	return Card{
-		ID: t.ID, Game: t.Game, Access: t.Access, Status: t.Status, HostID: t.HostID,
+	c := Card{
+		ID: t.ID, Game: t.Game, Access: t.Access, Status: t.Status, HostID: t.HostID, FromChat: t.ofChat(),
 		People: people, MaxPeople: MaxPeople, Friend: st.Friend, CreatedAt: t.CreatedAt,
 		Can: can(t, people, st, user),
 	}
+	if c.FromChat && st.InChat {
+		c.ChatID = t.ChatID
+	}
+	return c
 }
 
 // can is the one answer to "what may this person do about this table". Join
@@ -168,7 +173,7 @@ func can(t Table, people []Person, st standing, user uuid.UUID) string {
 		return CanClosed
 	case len(people) >= MaxPeople:
 		return CanFull
-	case st.known(), t.Access == AccessOpen:
+	case st.known(t), t.Access == AccessOpen:
 		return CanJoin
 	case st.Request == "pending":
 		return CanPending
@@ -218,19 +223,17 @@ func (s *Service) Open(ctx context.Context, user uuid.UUID, game string, access 
 	if err := s.leaveOthers(ctx, user, uuid.Nil); err != nil {
 		return TableView{}, err
 	}
-	id, err := s.repo.Create(ctx, Table{
-		HostID: user, Game: game, Access: access, Origin: OriginTable, Status: StatusLobby, ChatID: chat,
-	}, []Person{{UserID: user, MediaOK: true}})
+	t := Table{HostID: user, Game: game, Access: access, Origin: OriginTable, Status: StatusLobby, ChatID: chat}
+	id, err := s.repo.Create(ctx, t, []Person{{UserID: user, MediaOK: true}})
 	if err != nil {
 		return TableView{}, err
 	}
-	if chat != nil {
-		if err := s.Invite(ctx, id, user, nil, chat); err != nil {
-			return TableView{}, err
-		}
+	t.ID = id
+	s.tellHomes(ctx, user, t)
+	// A chat's own table is the chat's news: the app sends a message there.
+	if !t.chatOnly() {
+		go s.tellFans(context.WithoutCancel(ctx), user, game, access != AccessFriends, id)
 	}
-	s.tellFriends(ctx, user, id)
-	go s.tellFans(context.WithoutCancel(ctx), user, game, access != AccessFriends, id)
 	return s.View(ctx, id, user)
 }
 
@@ -297,7 +300,7 @@ func (s *Service) Join(ctx context.Context, id, user uuid.UUID) (JoinResult, err
 	if err != nil {
 		return JoinResult{}, err
 	}
-	stranger := !st.known()
+	stranger := !st.known(t)
 	switch can(t, people, st, user) {
 	case CanIn:
 		view, err := s.View(ctx, id, user)
@@ -381,13 +384,10 @@ func (s *Service) requested(ctx context.Context, t Table, user uuid.UUID) {
 	s.notify(ctx, t.HostID, pushRequest, s.name(ctx, user), t.Game, t.ID)
 }
 
-// Invite tells people there is a place for them: named friends, or a chat.
-func (s *Service) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUID, chat *uuid.UUID) error {
-	if len(users) > MaxInvites || (len(users) == 0 && chat == nil) {
+// Invite tells friends, by name, that there is a place for them.
+func (s *Service) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUID) error {
+	if len(users) == 0 || len(users) > MaxInvites {
 		return ErrInvalid
-	}
-	if users == nil {
-		users = []uuid.UUID{}
 	}
 	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
 		if tt.find(by) == nil {
@@ -402,7 +402,7 @@ func (s *Service) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUI
 	if err != nil {
 		return err
 	}
-	invited, err := s.repo.Invite(ctx, id, by, users, chat)
+	invited, err := s.repo.Invite(ctx, id, by, users)
 	if err != nil {
 		return err
 	}
@@ -493,7 +493,7 @@ func (s *Service) out(ctx context.Context, id, user uuid.UUID, kicked bool) erro
 	s.broadcast(ctx, tt)
 	s.syncMedia(ctx, tt)
 	if tt.T.ClosedAt != nil && !tt.T.Origin.placed() {
-		s.tellFriends(ctx, user, id)
+		s.tellHomes(ctx, user, tt.T)
 	}
 	return nil
 }
@@ -921,6 +921,16 @@ func (s *Service) viewOf(ctx context.Context, t Table, user uuid.UUID) (TableVie
 	if v.CanRun, err = s.mayRun(ctx, t, user); err != nil && !errors.Is(err, ErrNoTable) {
 		return TableView{}, err
 	}
+	if v.FromChat {
+		// Someone invited from outside knows it is a chat's, not whose.
+		in, err := s.repo.InChat(ctx, *t.ChatID, user)
+		if err != nil {
+			return TableView{}, err
+		}
+		if in {
+			v.ChatID = t.ChatID
+		}
+	}
 	return v, nil
 }
 
@@ -933,7 +943,7 @@ func (s *Service) draw(t Table, people []Person, user uuid.UUID) (TableView, err
 	}
 	v := TableView{
 		ID: t.ID, HostID: t.HostID, Game: t.Game, Access: t.Access, Origin: t.Origin, Status: t.Status,
-		Version: t.Version, People: people, Requests: []Asker{}, Now: s.now(),
+		Version: t.Version, People: people, Requests: []Asker{}, Now: s.now(), FromChat: t.ofChat(),
 		MediaOpen: mayPublish(t, people, user),
 	}
 	v.MinPlayers, v.MaxPlayers = rules.Seats()
@@ -985,17 +995,29 @@ func (s *Service) tell(users []uuid.UUID, event string, body map[string]any) {
 	s.live.PublishJSON(users, event, "", body)
 }
 
-// tellFriends says a table opened or closed, so an open home screen refreshes.
-// No push: this is not news to anyone who did not ask for it.
-func (s *Service) tellFriends(ctx context.Context, user, id uuid.UUID) {
-	ids, err := s.repo.FriendsOf(ctx, user)
-	if err != nil {
-		log.Warn().Err(err).Msg("play: friends not told")
-		return
+// tellHomes says a table opened or closed, so whatever lists it refreshes: the
+// members of the chat it was opened in, and the person's friends when it is
+// not the chat's alone. No push: this is not news to anyone who did not ask.
+func (s *Service) tellHomes(ctx context.Context, user uuid.UUID, t Table) {
+	ids := map[uuid.UUID]bool{}
+	add := func(people []uuid.UUID, err error) {
+		if err != nil {
+			log.Warn().Err(err).Str("table", t.ID.String()).Msg("play: homes not told")
+		}
+		for _, u := range people {
+			if u != user && s.live.Online(u) {
+				ids[u] = true
+			}
+		}
 	}
-	ids = slices.DeleteFunc(ids, func(u uuid.UUID) bool { return !s.live.Online(u) })
+	if t.ofChat() {
+		add(s.repo.ChatPeople(ctx, *t.ChatID))
+	}
+	if !t.chatOnly() {
+		add(s.repo.FriendsOf(ctx, user))
+	}
 	if len(ids) > 0 {
-		s.tell(ids, "play.home", map[string]any{"table_id": id})
+		s.tell(slices.Collect(maps.Keys(ids)), "play.home", map[string]any{"table_id": t.ID})
 	}
 }
 

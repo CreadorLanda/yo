@@ -998,7 +998,7 @@ Whoever muted the conversation, or is blocked in either direction, is left out. 
 
 ### 12. Game tables
 
-Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`, `checkers` or `connect4` (two play, the others watch). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
+Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `chess`, `checkers` or `connect4` (two play, the others watch). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
 
 | Method | Route | What it does |
 |---|---|---|
@@ -1007,12 +1007,12 @@ Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`,
 | PUT, DELETE | `/play/favorites/:game` | Be told when someone wants this game |
 | POST | `/play/match` `{game}` | Look for a stranger: `{table_id?, waiting}`. Sent again every few seconds; a search 20 s old is dropped |
 | DELETE | `/play/match` | Stop looking |
-| POST | `/play/tables` `{game, access, chat_id?}` | Open a table. Members of `chat_id` may sit down without asking |
+| POST | `/play/tables` `{game, access, chat_id?}` | Open a table. One opened in a chat is the chat's: see below |
 | GET, PATCH | `/play/tables/:id` | The table; the host changes `game` or `access` between games |
 | GET | `/play/tables/:id/card` | The outside of a table (a story, a link). `can` is `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` or `closed` |
 | POST | `/play/tables/:id/join` | `{table}` when seated, `{requested: true}` when the host has to answer |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | The host's answer |
-| POST | `/play/tables/:id/invite` `{user_ids, chat_id?}` | Up to 30 people |
+| POST | `/play/tables/:id/invite` `{user_ids}` | Up to 30 friends. Invitations are to people: a `chat_id` answers `400 invalid_request` |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it |
 | POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
@@ -1021,7 +1021,7 @@ Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`,
 | POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` or `other` |
 | GET, POST | `/play/places/:kind/:id` `{game}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open |
 | DELETE | `/play/tables/:id` | Close the game of a call or a live for everyone |
-| GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens it and tells the chat |
+| GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
 
 `access` is `friends` (the host's contacts and whoever is invited), `ask` (anyone may ask) or `open` (anyone may sit down). A story carries a table as a `play` sticker: `{"type": "play", "table_id", "game"}`.
 
@@ -1029,9 +1029,11 @@ Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`,
 
 **In a chat.** A game sent from the attachments is a `game` message, encrypted like any other: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. It is an invitation and not a table, so it works again next week.
 
+A table opened in a chat with `access` `friends` belongs to that chat. Its members sit down without asking; anyone else has to be invited, the host's friends included, who get `friends_only` and do not see it on their home. The members who are online get `play.home` when it opens and closes, with no `play.invite` and no push: the notice is the message. When the host changes `access` to `ask` or `open` it becomes a table like any other. Tables and cards carry `from_chat`, for everyone, and `chat_id`, only for that chat's members.
+
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
-**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` and `catch` for UNO; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for connect 4. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in UNO (then the server draws and passes) and 30 s in connect 4; chess gives each side 10 minutes and checkers 8.
+**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and 30 s in 4 in a row; chess gives each side 10 minutes and checkers 8.
 
 **Events.** `play.table {table}` after every change (a lower `version` than the one on screen is old news), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` and `play.wanted`. Push types are `play.invite`, `play.request`, `play.accepted`, `play.wanted` and `play.wanted_anyone`; the last never names the stranger. Favourites tell a person at most once an hour, and one table tells at most 30.
 

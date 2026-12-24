@@ -1,13 +1,20 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DarkTable, useDarkTable, useTable } from '@/components/play/table-theme';
-import { SheetGlass } from '@/components/ui/sheet-glass';
+import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
+
+/** Hand the keyboard's or the screen reader's place over to something, without moving the page. */
+export function goTo(view: View | null | undefined) {
+  if (!view) return;
+  if (Platform.OS === 'web') (view as unknown as HTMLElement).focus({ preventScroll: true });
+  else AccessibilityInfo.sendAccessibilityEvent(view, 'focus');
+}
 
 /** `key_one` or `key_other`, with the count in it. */
 export const plural = (key: string, count: number, more?: Record<string, unknown>) =>
@@ -25,7 +32,7 @@ export function useNow(every: number): number {
 
 /**
  * A button at the table: the theme's own colours, in the sizes a game needs.
- * The app's `PrimaryButton` does not know that a call is always dark.
+ * `call` is the game calling for you: the house gold, whatever the theme is.
  */
 export function TableButton({
   label,
@@ -48,7 +55,7 @@ export function TableButton({
   const [back, tint] = {
     main: [c.main, c.mainInk],
     quiet: [c.quiet, c.text],
-    call: [PlayColors.win, PlayColors.ink],
+    call: [c.gold, c.goldInk],
     danger: [PlayColors.leave, PlayColors.paper],
   }[tone];
   const ink = disabled ? c.soft : tint;
@@ -81,23 +88,20 @@ export function TableButton({
   );
 }
 
-/** A sheet from the bottom. `dark` when it opens inside a call or a live. */
+/** A sheet from the bottom. */
 export function PlaySheet({
   visible,
   onClose,
   title,
-  dark: asked,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   title?: string;
-  dark?: boolean;
   children: ReactNode;
 }) {
-  const dark = useDarkTable() || !!asked;
   const insets = useSafeAreaInsets();
-  const sheet = (
+  return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modal}>
         <Pressable
@@ -112,14 +116,12 @@ export function PlaySheet({
       </View>
     </Modal>
   );
-  return dark ? <DarkTable>{sheet}</DarkTable> : sheet;
 }
 
 function SheetBody({ title, bottom, children }: { title?: string; bottom: number; children: ReactNode }) {
   const c = useTable();
   return (
-    <View style={styles.sheet}>
-      <SheetGlass color={c.sheet} dark={c.dark} />
+    <View style={[styles.sheet, { backgroundColor: c.sheet }]}>
       <View style={[styles.grabber, { backgroundColor: c.line }]} />
       {title ? (
         <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">
@@ -152,7 +154,7 @@ const styles = StyleSheet.create({
   smallText: { ...Typography.label },
   pressed: { opacity: 0.82 },
   modal: { flex: 1, justifyContent: 'flex-end' },
-  scrim: { backgroundColor: 'rgba(11,9,20,0.5)' },
+  scrim: { backgroundColor: withAlpha(PlayColors.clothShade, 0.5) },
   sheet: {
     width: '100%',
     maxWidth: 560,

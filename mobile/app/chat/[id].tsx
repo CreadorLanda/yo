@@ -281,12 +281,16 @@ import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
 import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
-import { GAME_IDS, gameNameKey, isGameId } from '@/data/play-model';
+import { gamesDoor, roomAbove, sendsCard } from '@/data/games-door';
+import { peopleIn } from '@/data/play-list';
+import { GAME_IDS, gameNameKey, gameWord, readGameId } from '@/data/play-model';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
 import { GameMark } from '@/components/play/game-art';
+import { RECEDES } from '@/components/play/games-corner';
 import { GameGlass } from '@/components/play/table-theme';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
+import { ChatGames, useThreadWatch, type ChatGamesHandle } from '@/components/chat/chat-games';
 import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
@@ -2919,7 +2923,7 @@ useEffect(() => {
    * the bubble vanished on reload. The payload is JSON in the message
    * body, using the message_type the schema already allowed.
    */
-  const sendAttachment = async (attachment: MessageAttachment) => {
+  const sendAttachment = async (attachment: MessageAttachment, { quiet = false }: { quiet?: boolean } = {}) => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
     if (attachment.kind === 'wink' && waitBeforeWink()) return;
@@ -2971,7 +2975,8 @@ useEffect(() => {
           return;
         }
         markSendFailed(tempId, () => void send());
-        appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
+        // `quiet`: the screen has moved on, and the bubble keeps the retry.
+        if (!quiet) appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
       }
     };
     await send();
@@ -3222,16 +3227,19 @@ useEffect(() => {
    * nothing starts until someone does. The words travel with it for versions
    * of the app that do not know these games.
    */
-  const sendGameCard = (game: GameId) => {
+  const sendGameCard = (game: GameId, how?: { quiet: boolean }) => {
     setShowAttach(false);
-    void sendAttachment({
-      kind: 'game',
-      game,
-      name: t(gameNameKey(game)),
-      tagline: t(`play.about_${game}`),
-      color: GAME_FLAT[game],
-      icon: 'game-controller',
-    });
+    void sendAttachment(
+      {
+        kind: 'game',
+        game,
+        name: t(gameNameKey(game)),
+        tagline: t(`play.about_${gameWord(game)}`),
+        color: GAME_FLAT[game],
+        icon: 'game-controller',
+      },
+      how,
+    );
   };
 
   const handleVote = (msgId: string, optionId: string) => {
@@ -3722,6 +3730,33 @@ useEffect(() => {
   const infoOpened = useOpenedOnce(infoMessageId != null);
   const forwardOpened = useOpenedOnce(forwardTargets.length > 0);
   const attachOpened = useOpenedOnce(showAttach);
+  // The games of this conversation: a corner of cloth in a group, an icon one to one.
+  const gameAllowed = isMessageTypeAllowed('game');
+  const door = gamesDoor({
+    group: isGroup,
+    channel: false,
+    self: !!apiChatInfo?.is_self,
+    bot: !!apiChatInfo?.peer_is_bot,
+    canCall: canCallByPolicy,
+    gameAllowed,
+  });
+  // Whoever opens a table, from the list or from a card, tells the chat. They
+  // are at it by now, so a card that cannot be sent says nothing over it.
+  const tellOfTable = useStableCallback((game: GameId, opened: boolean) => {
+    if (sendsCard({ opened, canWrite: canCompose, gameAllowed })) sendGameCard(game, { quiet: true });
+  });
+  const games = useRef<ChatGamesHandle>(null);
+  const gamesIcon = useRef<View>(null);
+  const [gamesIconX, setGamesIconX] = useState<number>();
+  const [gamesOut, setGamesOut] = useState(false);
+  const thread = useThreadWatch();
+  const gamesOver = useSharedValue(0);
+  const recede = useAnimatedStyle(() => ({
+    transform: [{ scale: 1 - gamesOver.value * RECEDES.size }],
+    // Under the whole cloth, a page has to be told that this cannot be reached.
+    ...(Platform.OS === 'web' ? { visibility: gamesOver.value === 1 ? 'hidden' : 'visible' } : null),
+  }));
+
   const attachLeft = recordPhase === 'idle' && layout.attachSide === 'left' && canCompose;
   const quoting = recordPhase === 'idle' && !!(editingMsgId || replyTarget);
   const composeOpened = useOpenedOnce(composeKind != null);
@@ -3946,12 +3981,17 @@ useEffect(() => {
                     </Pressable>
                   ))
                 : null}
-              {canCallByPolicy && !apiChatInfo?.peer_is_bot ? (
+              {door === 'icon' ? (
                 <Pressable
+                  ref={gamesIcon}
                   hitSlop={8}
                   style={styles.iconBtn}
-                  onPress={() => router.push({ pathname: '/play', params: { chat: id! } })}
-                  accessibilityLabel={t('play.play_with')}
+                  onPress={() => games.current?.open()}
+                  // The cloth comes down from under it.
+                  onLayout={() => gamesIcon.current?.measureInWindow((x, _y, w) => setGamesIconX(x + w / 2))}
+                  accessibilityRole="button"
+                  aria-expanded={gamesOut}
+                  accessibilityLabel={t('play.open_games')}
                 >
                   <Ionicons name="game-controller-outline" size={21} color={colors.text} />
                 </Pressable>
@@ -3974,7 +4014,12 @@ useEffect(() => {
         )}
       </View>
 
-      <KeyboardAvoidingView style={styles.flex} behavior="padding">
+      <KeyboardAvoidingView
+        style={[styles.flex, recede]}
+        behavior="padding"
+        accessibilityElementsHidden={gamesOut}
+        importantForAccessibility={gamesOut ? 'no-hide-descendants' : 'auto'}
+      >
         <View style={[styles.thread, { backgroundColor: chrome.wallpaper || colors.surfaceMuted }]}>
           {chrome.wallpaperImage ? (
             <Image
@@ -4008,7 +4053,7 @@ useEffect(() => {
               ]}
             />
           ) : null}
-          {searchMode ? null : <SealedMessagesBanner count={sealedCount} />}
+          {searchMode ? null : <SealedMessagesBanner count={sealedCount} top={headerH} beside={door === 'corner'} />}
           <StateTransition transitionKey={searchMode} style={styles.flex}>
           <FlatList
             keyboardDismissMode={DRAG_AWAY}
@@ -4070,6 +4115,7 @@ useEffect(() => {
                   onReply={stableReply}
                   onVote={stableVote}
                   onPlay={stablePlay}
+                  onTable={tellOfTable}
                   chatId={id!}
                   onViewOnce={stableViewOnce}
                   onRetry={stableRetry}
@@ -4082,6 +4128,7 @@ useEffect(() => {
                   onQuotePress={stableQuotePress}
                   flash={flashId === item.id}
                   onStoryPress={stableStoryPress}
+                  onBubble={thread.bubble}
                 />
                 </SendEntrance>
               );
@@ -4099,9 +4146,11 @@ useEffect(() => {
               // clear of the header either way.
               searchMode
                 ? { paddingTop: headerH + Spacing.md }
-                : { paddingTop: composerH + Spacing.sm, paddingBottom: headerH + Spacing.md },
+                : { paddingTop: composerH + Spacing.sm, paddingBottom: headerH + Math.max(Spacing.md, roomAbove(door)) },
             ]}
             keyboardShouldPersistTaps="handled"
+            onScroll={searchMode ? undefined : thread.onScroll}
+            scrollEventThrottle={64}
             onViewableItemsChanged={onViewableItemsChanged}
             viewabilityConfig={MENTION_VIEWABILITY}
             // Rows have no fixed height, so a far jump lands short first: get
@@ -4481,6 +4530,28 @@ useEffect(() => {
         )}
       </KeyboardAvoidingView>
 
+      {door && headerH > 0 ? (
+        <ChatGames
+          ref={games}
+          chatId={id!}
+          door={door}
+          headerH={headerH}
+          people={isGroup ? peopleIn(group?.members) : 2}
+          canWrite={canCompose}
+          watch={thread}
+          newest={newestFirst[0]?.id}
+          searching={searchMode}
+          selecting={selectionMode}
+          pill={sealedCount > 0}
+          icon={gamesIcon}
+          iconX={gamesIconX}
+          over={gamesOver}
+          tell={tellOfTable}
+          onTruths={() => handlePlayGame()}
+          onOpenChange={setGamesOut}
+        />
+      ) : null}
+
       {/* iOS-style reaction & context menu */}
       {menuTarget ? (
         <ReactionMenu
@@ -4588,7 +4659,7 @@ useEffect(() => {
           visible={showAttach}
           onClose={() => setShowAttach(false)}
           onPick={handleAttachPick}
-          onGame={canCallByPolicy && !apiChatInfo?.is_self && !apiChatInfo?.peer_is_bot && isMessageTypeAllowed('game') ? sendGameCard : undefined}
+          onGame={door ? sendGameCard : undefined}
         />
       ) : null}
 
@@ -5264,7 +5335,7 @@ function bubbleKind(msg: Message, query: string) {
   const gone = !!msg.deletedAt;
   const sealed = !!msg.viewOnce && !gone;
   const sticker = !gone && !sealed && msg.attachment?.kind === 'sticker';
-  const game = !gone && msg.attachment?.kind === 'game' && isGameId(msg.attachment.game);
+  const game = !gone && msg.attachment?.kind === 'game' && !!readGameId(msg.attachment.game);
   // The picture or the clip itself, edge to edge in its bubble.
   const picture = !gone && !sealed && !!msg.media && msg.media.type !== 'audio';
   // Only emoji, said on its own: drawn big, with nothing behind it.
@@ -5340,6 +5411,7 @@ function BubbleBody({
   query,
   onVote,
   onPlay,
+  onTable,
   chatId,
   onViewOnce,
   onOpenMedia,
@@ -5364,6 +5436,7 @@ function BubbleBody({
   onStoryPress?: (story: StoryReplyRef) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
+  onTable?: (game: GameId, opened: boolean) => void;
   /** Absent in a preview, where nothing can be opened. */
   chatId?: string;
   onViewOnce?: (msgId: string) => void;
@@ -5589,6 +5662,7 @@ function BubbleBody({
           onStopLive={onStopLive}
           onVote={onVote}
           onPlay={onPlay}
+          onTable={onTable}
           onLongPress={onLongPressMedia}
         />
       ) : null}
@@ -5682,6 +5756,7 @@ function BubbleView({
   onReply,
   onVote,
   onPlay,
+  onTable,
   chatId,
   onViewOnce,
   onOpenMedia,
@@ -5695,10 +5770,13 @@ function BubbleView({
   onQuotePress,
   flash = false,
   onStoryPress,
+  onBubble,
 }: {
   msg: GroupedMessage;
   isGroup: boolean;
   query: string;
+  /** The bubble itself, while it is there: what hangs over the thread asks where it is. */
+  onBubble?: (msgId: string, view: View | null) => void;
   onMentionPress?: (username: string) => void;
   onSenderPress?: (userId: string) => void;
   onQuotePress?: (msgId: string) => void;
@@ -5714,6 +5792,7 @@ function BubbleView({
   onReply: (msg: GroupedMessage) => void;
   onVote: (msgId: string, optionId: string) => void;
   onPlay?: (msg: Message) => void;
+  onTable?: (game: GameId, opened: boolean) => void;
   chatId: string;
   onViewOnce: (msgId: string) => void;
   onOpenMedia: (msg: Message) => void;
@@ -5735,6 +5814,14 @@ function BubbleView({
   // Mine aligns to myBubbleSide; theirs to the opposite.
   const alignEnd = mine ? mineEnd : !mineEnd;
   const checkOnLeft = layout.selectionCheckSide === 'left';
+
+  // Only a bubble on the right can lie under the corner of the games.
+  const { id: msgId } = msg;
+  useEffect(() => {
+    if (!alignEnd || !onBubble) return;
+    onBubble(msgId, bubbleRef.current);
+    return () => onBubble(msgId, null);
+  }, [alignEnd, msgId, onBubble]);
 
   // Swipe right to reply — drag the bubble, release past the threshold.
   // Disabled in selection mode (taps toggle selection instead).
@@ -5873,6 +5960,7 @@ function BubbleView({
               query={query}
               onVote={(optId) => onVote(msg.id, optId)}
               onPlay={onPlay ? () => onPlay(msg) : undefined}
+              onTable={onTable}
               chatId={chatId}
               onViewOnce={onViewOnce}
               onOpenMedia={onOpenMedia}

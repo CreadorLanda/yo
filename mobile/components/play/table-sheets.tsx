@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { PlaySheet, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
+import { AccessPicker } from '@/components/play/new-table-sheet';
 import { Avatar } from '@/components/ui/avatar';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -18,13 +19,12 @@ import {
   type PlayPerson,
   type PlayReportReason,
   type PlayTable,
-  type TableAccess,
 } from '@/data/api/play';
 import { createChat } from '@/data/api/messages';
 import { createStory } from '@/data/api/stories';
 import { useChats } from '@/data/chat-store';
 import { appAlert } from '@/data/dialog-store';
-import { gameNameKey, playersOf } from '@/data/play-model';
+import { gameNameKey, playersOf, sharing } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { buildPlayCaption } from '@/data/story-composition';
 import { prependStoryFromDTO } from '@/data/story-store';
@@ -212,15 +212,13 @@ function ReportSheet({ table, person, visible, onClose }: { table: PlayTable; pe
   );
 }
 
-const ACCESS: TableAccess[] = ['friends', 'ask', 'open'];
-
 /** Fill the table: friends by name, or everyone who sees my story. */
 export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable; me: string; visible: boolean; onClose: () => void }) {
   const styles = useTableStyles(make);
   const c = useTable();
   const { chats } = useChats();
   const [asked, setAsked] = useState<string[]>([]);
-  const [sharing, setSharing] = useState<'contacts' | 'public' | null>(null);
+  const [sending, setSending] = useState<'contacts' | 'public' | null>(null);
   const [shared, setShared] = useState(false);
   const host = table.host_id === me;
   const here = new Set(table.people.map((p) => p.user_id));
@@ -232,17 +230,17 @@ export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable;
   const invite = async (user: string) => {
     setAsked((a) => [...a, user]);
     try {
-      await inviteToTable(table.id, { user_ids: [user] });
+      await inviteToTable(table.id, [user]);
     } catch (e) {
       setAsked((a) => a.filter((x) => x !== user));
       fail(e);
     }
   };
   const share = async (visibility: 'contacts' | 'public') => {
-    setSharing(visibility);
+    setSending(visibility);
     try {
-      // Strangers will see it, so they need a way in: asking, at the least.
-      if (visibility === 'public' && host && table.access === 'friends') await patchTable(table.id, { access: 'ask' });
+      // Whoever will see it needs a way in: asking, at the least.
+      if (sharing(table, host, visibility) === 'opens') await patchTable(table.id, { access: 'ask' });
       const dto = await createStory({
         kind: 'text',
         accent: '#14121F',
@@ -255,7 +253,7 @@ export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable;
     } catch (e) {
       fail(e);
     } finally {
-      setSharing(null);
+      setSending(null);
     }
   };
 
@@ -263,53 +261,41 @@ export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable;
     <PlaySheet visible={visible} onClose={onClose} title={t('play.invite')}>
       {host ? (
         <View style={styles.block}>
-          <Text style={styles.heading}>{t('play.who_joins')}</Text>
-          <View style={styles.segments}>
-            {ACCESS.map((a) => (
-              <Pressable
-                key={a}
-                onPress={() => void patchTable(table.id, { access: a }).catch(fail)}
-                style={[styles.segment, a === table.access && { backgroundColor: c.on }]}
-                accessibilityRole="radio"
-                aria-checked={a === table.access}
-              >
-                <Text style={[Typography.label, { color: a === table.access ? c.onInk : c.text }]}>{t(`play.access_${a}`)}</Text>
-              </Pressable>
-            ))}
-          </View>
-          <Text style={styles.sub}>{t(`play.access_${table.access}_hint`)}</Text>
+          <AccessPicker value={table.access} fromChat={table.from_chat} onChange={(access) => void patchTable(table.id, { access }).catch(fail)} />
         </View>
       ) : null}
 
-      <View style={styles.block}>
-        <Text style={styles.heading}>{t('play.share_status')}</Text>
-        {shared ? (
-          <View style={styles.sharedRow}>
-            <Ionicons name="checkmark-circle" size={20} color={c.win} />
-            <Text style={styles.name}>{t('play.shared')}</Text>
-          </View>
-        ) : (
-          <>
-            <View style={styles.pair}>
-              {(['contacts', 'public'] as const).map((v) => (
-                <View key={v} style={{ flex: 1 }}>
-                  <TableButton
-                    small
-                    icon={v === 'contacts' ? 'people-outline' : 'earth'}
-                    label={t(`play.share_${v}`)}
-                    busy={sharing === v}
-                    disabled={sharing !== null}
-                    onPress={() => void share(v)}
-                  />
-                </View>
-              ))}
+      {sharing(table, host, 'contacts') !== 'no' ? (
+        <View style={styles.block}>
+          <Text style={styles.heading}>{t('play.share_status')}</Text>
+          {shared ? (
+            <View style={styles.sharedRow}>
+              <Ionicons name="checkmark-circle" size={20} color={c.win} />
+              <Text style={styles.name}>{t('play.shared')}</Text>
             </View>
-            <Text style={styles.sub}>
-              {t(host && table.access === 'friends' ? 'play.share_public_note' : 'play.share_status_hint')}
-            </Text>
-          </>
-        )}
-      </View>
+          ) : (
+            <>
+              <View style={styles.pair}>
+                {(['contacts', 'public'] as const).map((v) => (
+                  <View key={v} style={{ flex: 1 }}>
+                    <TableButton
+                      small
+                      icon={v === 'contacts' ? 'people-outline' : 'earth'}
+                      label={t(`play.share_${v}`)}
+                      busy={sending === v}
+                      disabled={sending !== null}
+                      onPress={() => void share(v)}
+                    />
+                  </View>
+                ))}
+              </View>
+              <Text style={styles.sub}>
+                {t(!host || table.access !== 'friends' ? 'play.share_status_hint' : table.from_chat ? 'play.share_chat_note' : 'play.share_public_note')}
+              </Text>
+            </>
+          )}
+        </View>
+      ) : null}
 
       <Text style={styles.heading}>{t('play.invite_friends')}</Text>
       {friends.length === 0 ? <Text style={[styles.sub, { marginTop: Spacing.sm }]}>{t('play.invite_none')}</Text> : null}
@@ -349,8 +335,6 @@ const make = (c: TableColors) => StyleSheet.create({
   reason: { flexDirection: 'row', alignItems: 'center', minHeight: Sizes.control },
   block: { gap: Spacing.sm, marginBottom: Spacing.xl },
   heading: { ...Typography.h3, color: c.text },
-  segments: { flexDirection: 'row', borderRadius: Radii.lg, padding: 3, backgroundColor: c.quiet },
-  segment: { flex: 1, minHeight: Sizes.iconButton, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.md },
   pair: { flexDirection: 'row', gap: Spacing.sm },
   sharedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, minHeight: 36 },
 });

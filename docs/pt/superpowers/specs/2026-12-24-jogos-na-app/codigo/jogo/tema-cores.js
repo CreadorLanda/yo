@@ -1,0 +1,22 @@
+// O tema da app nos jogos. Entra o que o tema já tem (cor principal, fundo, superfície, texto); saem as cores da mesa, do canto, dos panos e do verso das cartas.
+// Regra: o chão, as caras e os botões são o tema. O pano é do jogo, mas cose-se com a linha do tema. As cartas e as peças não mudam: são as regras do jogo.
+import { mistura, comLuz, contraste, afina, rgba, sobrepoe, lab, deLab } from "./cor.js"; import { PANOS, barra } from "./pano.js"; import { COR, verso } from "./cartas.js"; import { TEMAS, CHAVES } from "./temas.js";
+export { TEMAS }; const PAPEL = "#FFFCF6", TINTA = "#1B1026", opaca = (c, f) => (rgba(c)[3] < 1 ? sobrepoe(c, f) : c), alfa = (c, a) => { const [r, g, b] = rgba(c); return `rgba(${r},${g},${b},${a})`; };
+export const lido = (t, escuro) => { const c = Object.fromEntries(CHAVES.map((k, i) => [k, t[escuro ? "escuro" : "claro"][i]])); return escuro && t.preto ? { ...c, background: "#000000", surfaceMuted: "#000000" } : c; };
+// O pano guarda o matiz do jogo; num tema sem cor (preto, branco, cinza) perde força, para não gritar. Com o Liquid por trás é tecido fino: escurece ou clareia o que for preciso para a letra se ler na pior cor que lá passe.
+export const SEDA = { escuro: .86, claro: .95 }; // quanto tapa um pano de letra clara e um de letra escura
+export function pano(cor, letra, principal, escuro, fluxo, puxa = 0) {
+  const [L, a, b] = lab(cor), [, pa, pb] = lab(principal), sem = Math.hypot(pa, pb) < .035 ? .82 : 1; let c = deLab([escuro ? L * .97 : L, a * sem, b * sem]); if (puxa) c = mistura(c, comLuz(principal, () => L), puxa);
+  const s = letra === TINTA ? SEDA.claro : SEDA.escuro, passo = letra === TINTA ? .008 : -.008, le = (x) => Math.min(...(fluxo ? fluxo.map((f) => sobrepoe(alfa(x, s), f)) : [x]).map((f) => contraste(letra, f))); for (let i = 0; i < 60 && le(c) < 4.6; i++) c = comLuz(c, (l) => l + passo); return c;
+}
+// As cores que o Liquid faz correr por trás, como a app as mistura, já com o véu do ecrã por cima.
+export function correntes(c, escuro) { const n = (x) => rgba(x).slice(0, 3), a = n(c.primary), b = n(c.info), base = n(c.background), meio = a.map((v, i) => Math.min(255, (v + b[i]) / 2 + 46)), m = (escuro ? .62 : .5) * .55, brilho = 255 * (escuro ? .12 : .22); const f = (x) => "#" + x.map((v, i) => Math.round(base[i] + (Math.min(255, v) - base[i]) * m).toString(16).padStart(2, "0")).join(""); return { a: f(a), b: f(b), meio: f(meio), luz: f(meio.map((v) => v + brilho)) }; }
+export function deriva(t, escuro, modo = "linha") {
+  const c = lido(t, escuro), chao = c.background, sup = opaca(c.surface, chao), vidro = !!t.liquido, forte = modo !== "crua", puxa = modo === "tinge" ? .16 : 0, f = vidro ? correntes(c, escuro) : null;
+  const botao = afina(c.primary, c.onPrimary, 4.5), v = { "cor-fundo": chao, "cor-superficie": vidro ? alfa("#FFFFFF", escuro ? .1 : .46) : sup, "folha": vidro ? (escuro ? "#1E1A2C" : "#FFFFFF") : sup, "cor-muda": opaca(c.surfaceMuted, chao), "cor-linha": vidro ? c.border : opaca(c.border, chao), "cor-texto": c.text, "cor-texto-fraco": vidro ? alfa(c.text, escuro ? .84 : .8) : afina(opaca(c.textSecondary, chao), chao, 4.6), "cor-acao": botao, "cor-sobre-acao": c.onPrimary, "cor-destaque": afina(c.primary, chao, 3), "cor-campo": afina(opaca(c.textMuted, chao), sup, 3), "cor-erro": afina(c.danger, sup, 4.6), "cor-palco": chao, "cor-bainha": botao, "bainha-letra": c.onPrimary, seda: vidro ? SEDA.escuro : 1, fluxo: f ? `radial-gradient(90% 60% at 12% 8%, ${f.a}, transparent 70%), radial-gradient(80% 55% at 92% 30%, ${f.b}, transparent 70%), radial-gradient(70% 45% at 30% 62%, ${f.luz}, transparent 72%), radial-gradient(110% 60% at 80% 96%, ${f.a}, transparent 70%), linear-gradient(${f.meio}, ${f.meio})` : "none" };
+  if (forte) Object.assign(v, { "fio-pano": afina(c.primary, TINTA, 3.4), botao, "botao-letra": c.onPrimary, franja: afina(c.primary, chao, 1.9) });
+  for (const [k, p] of Object.entries(PANOS)) { const x = pano(p.fundo, p.texto, c.primary, escuro, f && Object.values(f), puxa); v[`pano-${k}`] = x; v[`barra-${k}`] = barra({ ...p, fundo: x, ...(forte ? { b: afina(c.primary, p.escuro, 3) } : {}) }); }
+  for (const [k, p] of Object.entries(COR)) v[`pano-${k}`] = pano(p.pano, p.sobre, c.primary, escuro, f && Object.values(f), puxa);
+  const u = forte ? { escuro: mistura(afina(c.primary, PAPEL, 9), TINTA, .45), a: afina(c.primary, PAPEL, 3.2), b: mistura(c.primary, PAPEL, .55) } : undefined;
+  v.verso = `url("data:image/svg+xml,${encodeURIComponent(verso(u))}")`; return v;
+}

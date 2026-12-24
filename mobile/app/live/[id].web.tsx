@@ -7,17 +7,18 @@ import {
   type RemoteParticipant,
   type RemoteTrack,
 } from 'livekit-client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { LIVE_RED } from '@/components/live/live-overlay';
-import { LiveGround } from '@/components/live/live-parts';
+import { LiveGround, useLiveLook } from '@/components/live/live-parts';
 import { formatDuration, LiveToolsSheet, Stat } from '@/components/live/live-tools-sheet';
 import { playError } from '@/components/play/consent';
-import { PickGameSheet } from '@/components/play/pick-game';
+import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { PlaceTable } from '@/components/play/place-table';
 import { PlaceGround } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
+import { CameraColors } from '@/constants/theme';
 import {
   banFromLive,
   deleteLiveComment,
@@ -46,6 +47,7 @@ import { silencedByCall } from '@/data/live-call';
 import { addOwnComment, closeRoom, openRoom, patchRoom, useLiveRoom } from '@/data/live-room';
 import { refreshRunningLives, useLiveViewers } from '@/data/live-store';
 import { availableMedia } from '@/data/media-devices';
+import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
 import { playingElsewhere } from '@/data/play-store';
@@ -112,9 +114,12 @@ export default function LiveScreen() {
   // A game on the live: the hosts choose it, the stage plays, the rest watch.
   const [mediaRoom, setMediaRoom] = useState<Room | null>(null);
   const [picking, setPicking] = useState(false);
+  const gamesButton = useRef<View>(null);
   usePlaceKeeper('live', liveId, !!liveId, playingElsewhere);
   const place = usePlace('live', liveId);
   const faces = useRoomFaces(mediaRoom);
+  const inGame = !!place?.table;
+  const plain = useLiveLook(false);
   useEffect(() => {
     if (liveId) void refreshPlace('live', liveId, publisher);
   }, [liveId, publisher]);
@@ -504,7 +509,7 @@ export default function LiveScreen() {
     );
   }
 
-  const comments = roomState.comments.slice(place?.table ? -3 : -VISIBLE_COMMENTS);
+  const comments = roomState.comments.slice(inGame ? -3 : -VISIBLE_COMMENTS);
   const requests = roomState.members.filter((m) => m.stage === 'requested').length;
   const showEmpty = tiles === 0 && !(publisher && camOn);
   const handLabel = onStage
@@ -513,11 +518,18 @@ export default function LiveScreen() {
       ? t('live.cancel_request')
       : t('live.ask_to_speak');
 
+  // With a game the pictures are inside it, and the ground is the theme's:
+  // what is written around it takes the theme's colours too.
+  const ink = inGame ? plain.text : CameraColors.onStage;
+  const look = inGame
+    ? ({ '--ink': plain.text, '--ground': plain.ground, '--soft': plain.soft, '--chip': plain.chip, '--line': plain.line, '--field': plain.field } as CSSProperties)
+    : undefined;
+
   return (
     <View style={styles.page}>
       <style>{CSS}</style>
-      <div className={`zwo-live-stage${place?.table ? ' zwo-live-playing' : ''}`} onDoubleClick={place?.table ? undefined : heart}>
-        {place?.table ? <PlaceGround /> : null}
+      <div className={`zwo-live-stage${inGame ? ' zwo-live-playing' : ''}`} style={look} inert={picking && !inGame} onDoubleClick={inGame ? undefined : heart}>
+        {inGame ? <PlaceGround /> : null}
         {/* Remote video is appended here by the room; the grid splits the
             stage when more than one person is on it. */}
         <div ref={stageEl} className="zwo-live-media" />
@@ -555,7 +567,7 @@ export default function LiveScreen() {
             style={{ cursor: moderator ? 'pointer' : 'default' }}
           >
             <i className="zwo-dot" />
-            <Ionicons name="eye" size={13} color="#FFF" />
+            <Ionicons name="eye" size={13} color={ink} />
             <span>{viewerCount}</span>
           </button>
           <button
@@ -563,12 +575,12 @@ export default function LiveScreen() {
             aria-label={isHost ? t('live.end') : t('common.close')}
             onClick={isHost ? finish : leave}
           >
-            <Ionicons name="close" size={20} color="#FFF" />
+            <Ionicons name="close" size={20} color={ink} />
           </button>
         </div>
         {isHost ? <div className="zwo-timer">{formatDuration(elapsed)}</div> : null}
 
-        {place?.table ? (
+        {inGame ? (
           <div className="zwo-live-game">
             <PlaceTable
               place={place}
@@ -594,7 +606,7 @@ export default function LiveScreen() {
         ) : null}
 
         <div className="zwo-live-comments">
-          {comments.length < (place?.table ? 1 : VISIBLE_COMMENTS) ? (
+          {comments.length < (inGame ? 1 : VISIBLE_COMMENTS) ? (
             <div className="zwo-comment zwo-note">{t('live.not_e2ee')}</div>
           ) : null}
           {comments.map((c, i) => (
@@ -618,14 +630,12 @@ export default function LiveScreen() {
         <div className="zwo-rail">
           {moderator ? (
             <button className="zwo-icon" aria-label={t('live.tools')} title={t('live.tools')} onClick={() => setTools(true)}>
-              <Ionicons name="people" size={22} color="#FFF" />
+              <Ionicons name="people" size={22} color={ink} />
               {requests ? <i className="zwo-rail-badge">{requests}</i> : null}
             </button>
           ) : null}
           {place?.canRun && !place.table ? (
-            <button className="zwo-icon" aria-label={t('play.open_game')} title={t('play.open_game')} onClick={() => setPicking(true)}>
-              <Ionicons name="game-controller" size={22} color="#FFF" />
-            </button>
+            <GamesButton ref={gamesButton} size={54} expanded={picking} onPress={() => setPicking(true)} />
           ) : null}
           {publisher ? (
             <>
@@ -634,14 +644,14 @@ export default function LiveScreen() {
                 aria-label={t('call.mute')}
                 onClick={toggleMic}
               >
-                <Ionicons name={micOn ? 'mic' : 'mic-off'} size={22} color="#FFF" />
+                <Ionicons name={micOn ? 'mic' : 'mic-off'} size={22} color={micOn ? ink : '#FFF'} />
               </button>
               <button
                 className={`zwo-icon${camOn ? '' : ' zwo-off'}`}
                 aria-label={t('call.camera')}
                 onClick={toggleCamera}
               >
-                <Ionicons name={camOn ? 'videocam' : 'videocam-off'} size={22} color="#FFF" />
+                <Ionicons name={camOn ? 'videocam' : 'videocam-off'} size={22} color={camOn ? ink : '#FFF'} />
               </button>
             </>
           ) : null}
@@ -655,7 +665,7 @@ export default function LiveScreen() {
               <Ionicons
                 name={onStage ? 'exit-outline' : roomState.myStage === 'requested' ? 'hand-left' : 'hand-left-outline'}
                 size={22}
-                color="#FFF"
+                color={roomState.myStage === 'requested' ? '#FFF' : ink}
               />
             </button>
           ) : null}
@@ -685,13 +695,17 @@ export default function LiveScreen() {
         </div>
       </div>
 
-      <PickGameSheet
-        visible={picking && !place?.table}
-        kind="live"
+      <GamesFromBelow
+        visible={picking && !inGame}
+        button={gamesButton}
+        // Whoever watches may ask for the stage once a game is open.
+        people={1 + cohosts.length + viewerCount}
+        truths={false}
+        place="live"
         onClose={() => setPicking(false)}
         onPick={(game) => {
           setPicking(false);
-          void startPlace('live', liveId, game).catch((e) => showToast(playError(e), 'error'));
+          if (isTableGame(game)) void startPlace('live', liveId, game).catch((e) => showToast(playError(e), 'error'));
         }}
       />
 
@@ -755,6 +769,11 @@ const CSS = `
    because they are also what plays the sound. */
 .zwo-live-playing .zwo-live-media,.zwo-live-playing .zwo-live-self,.zwo-live-playing .zwo-live-pip,.zwo-live-playing .zwo-live-empty,.zwo-live-playing .zwo-timer{visibility:hidden}
 .zwo-live-playing .zwo-live-top,.zwo-live-playing .zwo-live-bottom{background:none}
+.zwo-live-playing .zwo-host,.zwo-live-playing .zwo-pill,.zwo-live-playing .zwo-comment,.zwo-live-playing .zwo-icon:not(.zwo-off,.zwo-on,.zwo-heart-btn){background:var(--chip);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.zwo-live-playing .zwo-host-text{color:var(--ink)}
+.zwo-live-playing .zwo-avatar{background:var(--ink);color:var(--ground)}
+.zwo-live-playing .zwo-input{background:var(--field);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.zwo-live-playing .zwo-input::placeholder{color:var(--soft)}
 .zwo-live-game{position:absolute;inset:58px 0 174px;display:flex}
 .zwo-live-playing .zwo-live-comments{height:98px;max-height:98px;bottom:70px;right:124px}
 .zwo-live-playing .zwo-rail{flex-direction:row;flex-wrap:wrap;justify-content:flex-end;gap:8px;width:100px;bottom:70px}

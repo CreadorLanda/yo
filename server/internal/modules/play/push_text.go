@@ -37,8 +37,8 @@ var pushWords = map[string]map[pushKind]words{
 }
 
 var gameNames = map[string]map[string]string{
-	"en": {engine.GameUno: "UNO", engine.GameChess: "Chess", engine.GameCheckers: "Checkers", engine.GameConnect4: "Connect 4"},
-	"pt": {engine.GameUno: "UNO", engine.GameChess: "Xadrez", engine.GameCheckers: "Damas", engine.GameConnect4: "4 em linha"},
+	"en": {engine.GameMaka: "Maka", engine.GameChess: "Chess", engine.GameCheckers: "Checkers", engine.GameConnect4: "4 in a row"},
+	"pt": {engine.GameMaka: "Maka", engine.GameChess: "Xadrez", engine.GameCheckers: "Damas", engine.GameConnect4: "4 em linha"},
 }
 
 // pushText is a notification in the reader's language, English when unknown.

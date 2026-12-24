@@ -1,0 +1,28 @@
+// A tua mão: as cartas seguem o dedo, voam com a velocidade com que as largas e dizem porque é que não servem.
+import { tel, carta, app } from "./nucleo.js"; import { No, arrasta, lim, vibra, depois, reduz } from "./mola.js";
+export class Mao {
+  constructor(mesa, { pode, porque, joga, nome, ordena }) {
+    Object.assign(this, { mesa, pode, porque, joga, nome, ordena }); this.l = []; this.foco = null; this.modo = ""; const z = mesa.maoEl;
+    arrasta(z, { semClique: true, inicio: (g) => { const [x, y] = tel.local(g); g.c = this.em(x, y); if (!g.c || g.c.preso) return false; this.foca(g.c); vibra(3); }, move: (g) => {
+      const [x, y] = tel.local(g), c = g.c; if (!g.leva) { if (-g.dy > 14 && -g.dy > Math.abs(g.dx) * .75) { g.leva = true; g.ox = c.no.get("x") - x + g.dx - lim(g.dx, -14, 14); g.oy = c.no.get("y") - y + g.dy - lim(g.dy, -14, 14); /* conta desde onde o dedo pousou: se o ecrã prender e o gesto vier num salto, a carta não fica para trás */ c.preso = true; c.el.classList.add("solta"); this.foco = null; this.arruma(); vibra(6); } else { const n = this.em(x, y); if (n && n !== c) { g.c = n; g.mudou = true; this.foca(n); vibra(3); } return; } }
+      const a = g.l.at(-2) || g.l[0], b = g.l.at(-1), vx = (b[1] - a[1]) / Math.max(4, b[0] - a[0]); g.ox *= .94; g.oy += (-this.mesa.g.ch * .12 - g.oy) * .05; c.no.ja({ x: x + g.ox, y: y + g.oy }); c.no.vai({ r: lim(vx * 13, -20, 20), e: 1.14 }, { k: 260, z: .7 }); mesa.pilhaEl.classList.toggle("chama", this.serve(c) && c.no.get("y") < this.limite());
+    }, fim: (g) => { const c = g.c; mesa.pilhaEl.classList.remove("chama"); if (!g.leva) { this.foca(g.cancelado ? null : g.mudou ? c : null); return; } c.preso = false; c.el.classList.remove("solta"); const vai = !g.cancelado && (c.no.get("y") < this.limite() || g.vy < -650); if (vai && this.serve(c)) this.joga(c, { x: lim(g.vx, -2600, 2600), y: lim(g.vy, -3400, 1200) }); else { c.no.m.x.s = g.vx; c.no.m.y.s = g.vy; this.arruma(); if (vai) this.nega(c); } }, toque: (g) => this.toca(g.c) });
+    z.addEventListener("click", (e) => { if (e.detail) return; const c = this.l.find((q) => q.el === e.target.closest(".carta")); if (c) this.toca(c); }); z.addEventListener("focusin", (e) => { if (!app.teclado) return; const c = this.l.find((q) => q.el === e.target); if (c) this.foca(c); }); z.addEventListener("focusout", () => app.teclado && this.foca(null));
+  }
+  serve(c) { return !!this.modo && this.pode(c.d); }
+  limite() { const g = this.mesa.g; return g.maoY - g.ch * .72; }
+  toca(c) { if (!c) return; if (this.serve(c)) return this.joga(c, { x: 0, y: -500 }); this.nega(c); }
+  nega(c) { this.foca(null); vibra([12, 30, 12]); const n = c.no, x = n.alvo("x"); if (!reduz) { n.m.x.s = 420; n.vai({ x }, { k: 900, z: .28 }); } if (this.modo === "minha") this.mesa.diz(this.porque(c.d), true); else this.mesa.sopra_("Espera pela tua vez"); }
+  em(x, y) { let m = null; const { cw, ch } = this.mesa.g, f1 = this.filas === 2 ? this.l.find((c) => c.fila)?.pos : null, fila = f1 && y < f1.y - ch * .84 * .5 + 6 ? 0 : 1; for (const c of this.l) if (!c.preso && c.pos && (this.filas === 1 || c.fila === fila)) if (!m || x >= c.pos.x - cw * c.base / 2) m = c; return m || this.l[0]; }
+  poe(d, svg, de, { atraso = 0 } = {}) { const g = this.mesa.g, e = carta(svg, g.cw, "button"); e.setAttribute("aria-label", this.nome(d)); const no = new No(e, { x: de.x, y: de.y, r: de.r ?? -5, e: de.e ?? .92, g: 0, o: atraso && !reduz ? 0 : 1 }), c = { d, el: e, no, base: 1 }; this.l.push(c); if (this.ordena) this.l.sort((a, b) => this.ordena(a.d, b.d)); this.ordem(); if (atraso && !reduz) { c.preso = true; depois(atraso, () => { c.preso = false; no.ja({ o: 1 }); no.vai({ g: 1 }, { k: 170, z: 1 }); this.arruma({ k: 190, z: .86 }); }); } else { no.vai({ g: 1 }, { k: 170, z: 1 }); this.arruma({ k: 190, z: .86 }); } return c; }
+  ordem() { const z = this.mesa.maoEl; this.l.forEach((c, i) => { if (z.children[i] !== c.el) z.insertBefore(c.el, z.children[i] || null); }); }
+  larga(c) { this.l.splice(this.l.indexOf(c), 1); this.foco = null; this.arruma(); return c.no; }
+  // modo: "minha" (escurece o que não serve), "entra" (fora da vez, só levanta o que pode entrar) ou nada
+  atualiza(modo = "") { this.modo = modo; for (const c of this.l) { const s = this.serve(c); c.el.classList.toggle("nao", modo === "minha" && !s); c.el.classList.toggle("entra", modo === "entra" && s); c.el.setAttribute("aria-disabled", String(!s)); } this.arruma(); }
+  foca(c) { if (this.foco === c) return; this.foco = c; this.arruma({ k: 620, z: .74 }); }
+  arruma({ k = 330, z = .8 } = {}) {
+    const g = this.mesa.g, v = this.l, n = v.length; if (!n) return; const dois = n > 13, f1 = dois ? Math.ceil(n / 2) : 0, b = dois ? .84 : 1, cw = g.cw * b; this.filas = dois ? 2 : 1;
+    v.forEach((c, j) => { const fila = dois && j < f1 ? 0 : 1, i = fila ? j - f1 : j, m = fila ? n - f1 : f1, passo = Math.min(cw * .52, (g.W - 14 - cw) / Math.max(1, m - 1)), dx = (i - (m - 1) / 2) * passo, R = g.W * 3.4; let x = g.W / 2 + dx, y = g.maoY + (R - Math.sqrt(R * R - dx * dx)) + (dois ? (fila ? g.ch * .1 : g.ch * .1 - g.ch * .27) : 0), r = Math.asin(dx / R) * 57.3, e = b; c.fila = fila; c.base = b; c.pos = { x, y };
+      if (c === this.foco) { y -= g.ch * .26; e = b * 1.16; r *= .3; } else if (this.foco) { const q = j - v.indexOf(this.foco); if (Math.abs(q) < 5 && this.foco.fila === fila) x += Math.sign(q) * passo * .34 / Math.abs(q); } if (this.modo && c !== this.foco) { const s = this.serve(c); y += s ? -g.ch * (this.modo === "entra" ? .14 : .085) : this.modo === "minha" ? g.ch * .035 : 0; } if (!c.preso) c.no.vai({ x, y, r, e }, { k, z }); });
+  }
+}

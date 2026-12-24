@@ -8,15 +8,18 @@ import (
 )
 
 const (
-	unoHand = 7
-	unoTurn = 25 * time.Second
+	makaHand = 7
+	makaTurn = 25 * time.Second
+	// makaCall is saying it with one card left, as a move and as an event. Sent,
+	// so it keeps the name it was released with, like the game's id.
+	makaCall = GameMaka
 )
 
-type unoRules struct{}
+type makaRules struct{}
 
-// unoCard is one physical card. The id tells two equal cards apart, so a
+// makaCard is one physical card. The id tells two equal cards apart, so a
 // client can animate the one that was played.
-type unoCard struct {
+type makaCard struct {
 	ID int `json:"id"`
 	// Color is r, y, g or b; empty for a wild card.
 	Color string `json:"color,omitempty"`
@@ -24,14 +27,14 @@ type unoCard struct {
 	Value string `json:"value"`
 }
 
-func (c unoCard) wild() bool { return c.Value == "wild" || c.Value == "+4" }
+func (c makaCard) wild() bool { return c.Value == "wild" || c.Value == "+4" }
 
-type unoState struct {
+type makaState struct {
 	Players []string `json:"players"`
 	// Hands is keyed by player. Never leaves the server whole.
-	Hands map[string][]unoCard `json:"hands"`
-	Deck  []unoCard            `json:"deck"`
-	Pile  []unoCard            `json:"pile"`
+	Hands map[string][]makaCard `json:"hands"`
+	Deck  []makaCard            `json:"deck"`
+	Pile  []makaCard            `json:"pile"`
 	// Color is the one to follow, which a wild card sets.
 	Color string `json:"color"`
 	Turn  int    `json:"turn"`
@@ -49,52 +52,52 @@ type unoState struct {
 	Winner    string         `json:"winner,omitempty"`
 	Reason    string         `json:"reason,omitempty"`
 	// Event is the last thing that happened, for the clients to show.
-	Event unoEvent `json:"event"`
+	Event makaEvent `json:"event"`
 }
 
-type unoEvent struct {
-	Seq    int      `json:"seq"`
-	Kind   string   `json:"kind"` // deal, play, draw, pass, uno, catch, left
-	By     string   `json:"by,omitempty"`
-	Target string   `json:"target,omitempty"`
-	Count  int      `json:"count,omitempty"`
-	Card   *unoCard `json:"card,omitempty"`
-	Auto   bool     `json:"auto,omitempty"`
+type makaEvent struct {
+	Seq    int       `json:"seq"`
+	Kind   string    `json:"kind"` // deal, play, draw, pass, makaCall, catch, left
+	By     string    `json:"by,omitempty"`
+	Target string    `json:"target,omitempty"`
+	Count  int       `json:"count,omitempty"`
+	Card   *makaCard `json:"card,omitempty"`
+	Auto   bool      `json:"auto,omitempty"`
 }
 
-type unoSeat struct {
+type makaSeat struct {
 	UserID string `json:"user_id"`
 	Cards  int    `json:"cards"`
 	Called bool   `json:"called"`
 }
 
-type unoView struct {
-	Seats []unoSeat `json:"seats"`
-	Hand  []unoCard `json:"hand"`
+type makaView struct {
+	Seats []makaSeat `json:"seats"`
+	Hand  []makaCard `json:"hand"`
 	// Playable is the ids in hand that may go down now.
 	Playable []int `json:"playable"`
 	CanDraw  bool  `json:"can_draw"`
 	CanPass  bool  `json:"can_pass"`
 	// CanCall: saying "one" would count now.
-	CanCall  bool     `json:"can_call"`
-	Exposed  string   `json:"exposed"`
-	Top      unoCard  `json:"top"`
-	Color    string   `json:"color"`
-	Dir      int      `json:"dir"`
-	DeckSize int      `json:"deck_size"`
-	Drew     *int     `json:"drew,omitempty"`
-	Event    unoEvent `json:"event"`
+	CanCall  bool      `json:"can_call"`
+	Exposed  string    `json:"exposed"`
+	Top      makaCard  `json:"top"`
+	Color    string    `json:"color"`
+	Dir      int       `json:"dir"`
+	DeckSize int       `json:"deck_size"`
+	Drew     *int      `json:"drew,omitempty"`
+	Event    makaEvent `json:"event"`
 }
 
-func (unoRules) ID() string        { return GameUno }
-func (unoRules) Seats() (int, int) { return 2, 4 }
+func (makaRules) ID() string        { return GameMaka }
+func (makaRules) Seats() (int, int) { return 2, 4 }
 
-// unoDeck is the 108 cards: one zero and two of everything else per colour,
+// makaDeck is the 108 cards: one zero and two of everything else per colour,
 // four of each wild.
-func unoDeck() []unoCard {
-	deck := make([]unoCard, 0, 108)
+func makaDeck() []makaCard {
+	deck := make([]makaCard, 0, 108)
 	add := func(color, value string) {
-		deck = append(deck, unoCard{ID: len(deck) + 1, Color: color, Value: value})
+		deck = append(deck, makaCard{ID: len(deck) + 1, Color: color, Value: value})
 	}
 	for _, color := range []string{"r", "y", "g", "b"} {
 		add(color, "0")
@@ -110,46 +113,46 @@ func unoDeck() []unoCard {
 	return deck
 }
 
-func (unoRules) Start(players []string, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
+func (makaRules) Start(players []string, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
 	if len(players) < 2 || len(players) > 4 {
 		return nil, ErrPlayers
 	}
-	s := unoState{
-		Players: slices.Clone(players), Hands: map[string][]unoCard{}, Dir: 1,
+	s := makaState{
+		Players: slices.Clone(players), Hands: map[string][]makaCard{}, Dir: 1,
 		Called: map[string]bool{}, Idle: map[string]int{}, TurnStart: now,
-		Deck: unoDeck(), Event: unoEvent{Seq: 1, Kind: "deal"},
+		Deck: makaDeck(), Event: makaEvent{Seq: 1, Kind: "deal"},
 	}
 	rnd.Shuffle(len(s.Deck), func(i, j int) { s.Deck[i], s.Deck[j] = s.Deck[j], s.Deck[i] })
 	for _, p := range s.Players {
 		if _, dup := s.Hands[p]; dup {
 			return nil, ErrPlayers
 		}
-		s.Hands[p] = slices.Clone(s.Deck[:unoHand])
-		s.Deck = s.Deck[unoHand:]
+		s.Hands[p] = slices.Clone(s.Deck[:makaHand])
+		s.Deck = s.Deck[makaHand:]
 	}
 	// The first card up is a number, so nobody is hit before they play.
-	i := slices.IndexFunc(s.Deck, func(c unoCard) bool { return len(c.Value) == 1 })
-	s.Pile = []unoCard{s.Deck[i]}
+	i := slices.IndexFunc(s.Deck, func(c makaCard) bool { return len(c.Value) == 1 })
+	s.Pile = []makaCard{s.Deck[i]}
 	s.Color = s.Deck[i].Color
 	s.Deck = slices.Delete(s.Deck, i, i+1)
 	s.Turn = rnd.IntN(len(s.Players))
 	return json.Marshal(s)
 }
 
-func (s *unoState) top() unoCard { return s.Pile[len(s.Pile)-1] }
-func (s *unoState) up() string   { return s.Players[s.Turn] }
+func (s *makaState) top() makaCard { return s.Pile[len(s.Pile)-1] }
+func (s *makaState) up() string    { return s.Players[s.Turn] }
 
-func (s *unoState) event(kind, by string) *unoEvent {
-	s.Event = unoEvent{Seq: s.Event.Seq + 1, Kind: kind, By: by}
+func (s *makaState) event(kind, by string) *makaEvent {
+	s.Event = makaEvent{Seq: s.Event.Seq + 1, Kind: kind, By: by}
 	return &s.Event
 }
 
 // playable is what a hand may put down. A +4 only when nothing in the hand
 // follows the colour, as the printed rules say.
-func (s *unoState) playable(player string) []int {
+func (s *makaState) playable(player string) []int {
 	out := []int{}
 	hand := s.Hands[player]
-	follows := slices.ContainsFunc(hand, func(c unoCard) bool { return c.Color == s.Color })
+	follows := slices.ContainsFunc(hand, func(c makaCard) bool { return c.Color == s.Color })
 	for _, c := range hand {
 		if s.Drew != nil && c.ID != *s.Drew {
 			continue
@@ -165,12 +168,12 @@ func (s *unoState) playable(player string) []int {
 // draw moves n cards from the deck to a hand. When the deck runs out, the pile
 // under the top card is shuffled back in. It can draw fewer than n when every
 // card is in someone's hand.
-func (s *unoState) draw(player string, n int, rnd *rand.Rand) []unoCard {
-	var got []unoCard
+func (s *makaState) draw(player string, n int, rnd *rand.Rand) []makaCard {
+	var got []makaCard
 	for range n {
 		if len(s.Deck) == 0 {
 			s.Deck = slices.Clone(s.Pile[:len(s.Pile)-1])
-			s.Pile = []unoCard{s.top()}
+			s.Pile = []makaCard{s.top()}
 			rnd.Shuffle(len(s.Deck), func(i, j int) { s.Deck[i], s.Deck[j] = s.Deck[j], s.Deck[i] })
 		}
 		if len(s.Deck) == 0 {
@@ -190,19 +193,19 @@ func (s *unoState) draw(player string, n int, rnd *rand.Rand) []unoCard {
 }
 
 // seatAfter is the seat n places on in the direction of play.
-func (s *unoState) seatAfter(n int) int {
+func (s *makaState) seatAfter(n int) int {
 	l := len(s.Players)
 	return ((s.Turn+n*s.Dir)%l + l) % l
 }
 
-func (s *unoState) advance(n int, now time.Time) {
+func (s *makaState) advance(n int, now time.Time) {
 	s.Turn = s.seatAfter(n)
 	s.Drew = nil
 	s.TurnStart = now
 }
 
-func (unoRules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
-	s, err := decode[unoState](raw)
+func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
+	s, err := decode[makaState](raw)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +227,7 @@ func (unoRules) Move(raw json.RawMessage, player string, move json.RawMessage, n
 
 	// Saying "one" and catching someone are not turns: anyone, any time.
 	switch m.Type {
-	case "uno":
+	case makaCall:
 		if !s.canCall(player) {
 			return nil, ErrIllegalMove
 		}
@@ -232,7 +235,7 @@ func (unoRules) Move(raw json.RawMessage, player string, move json.RawMessage, n
 		if s.Exposed == player {
 			s.Exposed = ""
 		}
-		s.event("uno", player)
+		s.event(makaCall, player)
 		return json.Marshal(s)
 	case "catch":
 		if s.Exposed == "" || s.Exposed == player || m.Player != s.Exposed {
@@ -272,14 +275,14 @@ func (unoRules) Move(raw json.RawMessage, player string, move json.RawMessage, n
 }
 
 // moved closes the window for catching the previous player: the next one acted.
-func (s *unoState) moved(player string) {
+func (s *makaState) moved(player string) {
 	if s.Exposed != player {
 		s.Exposed = ""
 	}
 }
 
 // canCall: with one card left, or with two when one of them can be played.
-func (s *unoState) canCall(player string) bool {
+func (s *makaState) canCall(player string) bool {
 	if s.Called[player] {
 		return false
 	}
@@ -292,12 +295,12 @@ func (s *unoState) canCall(player string) bool {
 	return false
 }
 
-func (s *unoState) play(player string, id int, color string, now time.Time, rnd *rand.Rand) error {
+func (s *makaState) play(player string, id int, color string, now time.Time, rnd *rand.Rand) error {
 	if !slices.Contains(s.playable(player), id) {
 		return ErrIllegalMove
 	}
 	hand := s.Hands[player]
-	i := slices.IndexFunc(hand, func(c unoCard) bool { return c.ID == id })
+	i := slices.IndexFunc(hand, func(c makaCard) bool { return c.ID == id })
 	card := hand[i]
 	if card.wild() {
 		if indexOf([]string{"r", "y", "g", "b"}, color) < 0 {
@@ -352,7 +355,7 @@ func (s *unoState) play(player string, id int, color string, now time.Time, rnd 
 
 // drawOne takes a card. One that can be played may be, at once; otherwise the
 // turn passes by itself.
-func (s *unoState) drawOne(player string, now time.Time, rnd *rand.Rand) error {
+func (s *makaState) drawOne(player string, now time.Time, rnd *rand.Rand) error {
 	if s.Drew != nil {
 		return ErrIllegalMove
 	}
@@ -372,8 +375,8 @@ func (s *unoState) drawOne(player string, now time.Time, rnd *rand.Rand) error {
 
 // Timeout draws and passes for whoever is up. Someone away for several turns
 // in a row is taken out, so the others can go on.
-func (r unoRules) Timeout(raw json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
-	s, err := decode[unoState](raw)
+func (r makaRules) Timeout(raw json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
+	s, err := decode[makaState](raw)
 	if err != nil {
 		return nil, err
 	}
@@ -400,8 +403,8 @@ func (r unoRules) Timeout(raw json.RawMessage, now time.Time, rnd *rand.Rand) (j
 	return json.Marshal(s)
 }
 
-func (unoRules) Leave(raw json.RawMessage, player string, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
-	s, err := decode[unoState](raw)
+func (makaRules) Leave(raw json.RawMessage, player string, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
+	s, err := decode[makaState](raw)
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +416,7 @@ func (unoRules) Leave(raw json.RawMessage, player string, now time.Time, rnd *ra
 
 // remove takes a player out: their cards go under the deck, and the last one
 // left wins.
-func (s *unoState) remove(player string, now time.Time, rnd *rand.Rand) {
+func (s *makaState) remove(player string, now time.Time, rnd *rand.Rand) {
 	i := indexOf(s.Players, player)
 	if i < 0 {
 		return
@@ -445,18 +448,18 @@ func (s *unoState) remove(player string, now time.Time, rnd *rand.Rand) {
 	}
 }
 
-func (unoRules) View(raw json.RawMessage, viewer string) (any, error) {
-	s, err := decode[unoState](raw)
+func (makaRules) View(raw json.RawMessage, viewer string) (any, error) {
+	s, err := decode[makaState](raw)
 	if err != nil {
 		return nil, err
 	}
-	v := unoView{
-		Seats: make([]unoSeat, 0, len(s.Players)), Hand: []unoCard{}, Playable: []int{},
+	v := makaView{
+		Seats: make([]makaSeat, 0, len(s.Players)), Hand: []makaCard{}, Playable: []int{},
 		Exposed: s.Exposed, Top: s.top(), Color: s.Color, Dir: s.Dir,
 		DeckSize: len(s.Deck), Event: s.Event,
 	}
 	for _, p := range s.Players {
-		v.Seats = append(v.Seats, unoSeat{UserID: p, Cards: len(s.Hands[p]), Called: s.Called[p]})
+		v.Seats = append(v.Seats, makaSeat{UserID: p, Cards: len(s.Hands[p]), Called: s.Called[p]})
 	}
 	hand, playing := s.Hands[viewer]
 	if !playing {
@@ -476,13 +479,13 @@ func (unoRules) View(raw json.RawMessage, viewer string) (any, error) {
 	return v, nil
 }
 
-func (unoRules) Status(raw json.RawMessage) (Status, error) {
-	s, err := decode[unoState](raw)
+func (makaRules) Status(raw json.RawMessage) (Status, error) {
+	s, err := decode[makaState](raw)
 	if err != nil {
 		return Status{}, err
 	}
 	if s.Over {
 		return Status{Over: true, Winner: s.Winner, Reason: s.Reason}, nil
 	}
-	return Status{Turn: s.up(), Started: s.TurnStart, Deadline: s.TurnStart.Add(unoTurn)}, nil
+	return Status{Turn: s.up(), Started: s.TurnStart, Deadline: s.TurnStart.Add(makaTurn)}, nil
 }
