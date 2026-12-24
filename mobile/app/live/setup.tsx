@@ -4,9 +4,10 @@ import { StatusBar } from 'expo-status-bar';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { LiveBackdrop, LiveGround, useLiveLook } from '@/components/live/live-parts';
 import { LiveSetupForm } from '@/components/live/live-setup-form';
 import { Text } from '@/components/ui/text';
-import { CameraColors, Spacing, Typography } from '@/constants/theme';
+import { Spacing, Typography } from '@/constants/theme';
 import { t } from '@/i18n';
 
 /**
@@ -21,32 +22,37 @@ import { t } from '@/i18n';
 export default function LiveSetupScreen() {
   const params = useLocalSearchParams<{ chat?: string; channel?: string; title?: string }>();
 
-  return (
-    <View style={styles.root}>
-      <StatusBar style="light" />
-      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
-        <View style={styles.top}>
-          <Pressable
-            onPress={() => router.back()}
-            hitSlop={10}
-            style={styles.iconBtn}
-            accessibilityRole="button"
-            accessibilityLabel={t('common.close')}
-          >
-            <Ionicons name="close" size={24} color={CameraColors.onStage} />
-          </Pressable>
-          <Text style={styles.heading}>{t('live.setup_title')}</Text>
-          <View style={styles.iconBtn} />
-        </View>
+  const look = useLiveLook(false);
 
-        <LiveSetupForm chat={params.chat} channel={params.channel} initialTitle={params.title} />
-      </SafeAreaView>
-    </View>
+  return (
+    <LiveGround picture={false}>
+      <View style={styles.root}>
+        <LiveBackdrop />
+        <StatusBar style={look.dark ? 'light' : 'dark'} />
+        <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+          <View style={styles.top}>
+            <Pressable
+              onPress={() => router.back()}
+              hitSlop={10}
+              style={styles.iconBtn}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.close')}
+            >
+              <Ionicons name="close" size={24} color={look.text} />
+            </Pressable>
+            <Text style={[styles.heading, { color: look.text }]}>{t('live.setup_title')}</Text>
+            <View style={styles.iconBtn} />
+          </View>
+
+          <LiveSetupForm chat={params.chat} channel={params.channel} initialTitle={params.title} />
+        </SafeAreaView>
+      </View>
+    </LiveGround>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: CameraColors.stage },
+  root: { flex: 1 },
   safe: { flex: 1 },
   top: {
     flexDirection: 'row',
@@ -56,5 +62,5 @@ const styles = StyleSheet.create({
     height: 56,
   },
   iconBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  heading: { ...Typography.h3, color: CameraColors.onStage },
+  heading: { ...Typography.h3 },
 });

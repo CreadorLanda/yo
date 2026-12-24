@@ -1159,6 +1159,7 @@ export function StoryComposer({
           previewUri={(!plain && !hasVideo && composed) || mediaUri}
           previewKind={story.items[0]?.kind ?? 'image'}
           previewAccent={isAudio ? '#12141A' : accent}
+          previewWords={textOnly ? caption.trim() : undefined}
         />
       ) : null}
     </View>

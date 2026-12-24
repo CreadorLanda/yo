@@ -4,10 +4,10 @@ import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-nat
 import { Avatar } from '@/components/ui/avatar';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { Text } from '@/components/ui/text';
-import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
+import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { Story } from '@/data/mock';
 import { mentionWhereKey } from '@/data/story-reshare-policy';
-import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /**
@@ -29,7 +29,8 @@ export function MentionSheet({
   onReshare: () => void;
   onClose: () => void;
 }) {
-  const { colors } = useTheme();
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   const name = story.user || story.username;
   const fromComment = story.mentionKind === 'comment';
   // Only a mention by the author lets you reshare; one in a comment is not
@@ -40,6 +41,7 @@ export function MentionSheet({
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
       <ScreenSafeArea edges={['bottom']} style={styles.sheet}>
+        <PanelGlass />
         <Pressable
           onPress={onClose}
           hitSlop={10}
@@ -47,19 +49,19 @@ export function MentionSheet({
           accessibilityRole="button"
           accessibilityLabel={t('common.close')}
         >
-          <Ionicons name="close" size={22} color={CameraColors.onStage} />
+          <Ionicons name="close" size={22} color={c.text} />
         </Pressable>
 
         <View style={styles.hero}>
           {fromComment ? (
-            <View style={[styles.badge, { backgroundColor: colors.primary }]}>
-              <Ionicons name="chatbubble-outline" size={40} color={colors.onPrimary} />
+            <View style={[styles.badge, { backgroundColor: c.main }]}>
+              <Ionicons name="chatbubble-outline" size={40} color={c.mainInk} />
             </View>
           ) : (
             <Avatar uri={story.avatarUri} id={story.authorId} username={story.username} size={88} />
           )}
-          <View style={[styles.at, { backgroundColor: colors.primary }]}>
-            <Ionicons name="at" size={16} color={colors.onPrimary} />
+          <View style={[styles.at, { backgroundColor: c.main }]}>
+            <Ionicons name="at" size={16} color={c.mainInk} />
           </View>
         </View>
 
@@ -73,18 +75,18 @@ export function MentionSheet({
             disabled={busy}
             style={({ pressed }) => [
               styles.primary,
-              { backgroundColor: colors.primary },
+              { backgroundColor: c.main },
               pressed && { opacity: 0.9 },
             ]}
             accessibilityRole="button"
             accessibilityState={{ disabled: busy }}
           >
             {busy ? (
-              <ActivityIndicator color={colors.onPrimary} />
+              <ActivityIndicator color={c.mainInk} />
             ) : (
               <View style={styles.primaryRow}>
-                <Ionicons name="add-circle-outline" size={18} color={colors.onPrimary} />
-                <Text style={[styles.primaryText, { color: colors.onPrimary }]}>{t('stories.reshare_add')}</Text>
+                <Ionicons name="add-circle-outline" size={18} color={c.mainInk} />
+                <Text style={[styles.primaryText, { color: c.mainInk }]}>{t('stories.reshare_add')}</Text>
               </View>
             )}
           </Pressable>
@@ -97,10 +99,10 @@ export function MentionSheet({
   );
 }
 
-const styles = StyleSheet.create({
+const make = (c: PanelColors) => StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: {
-    backgroundColor: CameraColors.surface,
+    overflow: 'hidden',
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     paddingHorizontal: Spacing.xl,
@@ -114,7 +116,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: CameraColors.controlActive,
+    backgroundColor: c.quiet,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1,
@@ -131,11 +133,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: CameraColors.surface,
+    borderColor: c.sheet,
   },
-  title: { ...Typography.h2, color: CameraColors.onStage, textAlign: 'center', marginTop: Spacing.lg },
-  body: { ...Typography.body, color: CameraColors.onStageMuted, textAlign: 'center', marginTop: Spacing.sm },
-  hint: { ...Typography.caption, color: CameraColors.onStageFaint, textAlign: 'center', marginTop: Spacing.sm },
+  title: { ...Typography.h2, color: c.text, textAlign: 'center', marginTop: Spacing.lg },
+  body: { ...Typography.body, color: c.soft, textAlign: 'center', marginTop: Spacing.sm },
+  hint: { ...Typography.caption, color: c.soft, textAlign: 'center', marginTop: Spacing.sm },
   primary: {
     marginTop: Spacing.xl,
     height: 52,
@@ -147,5 +149,5 @@ const styles = StyleSheet.create({
   primaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   primaryText: { ...Typography.bodyStrong },
   secondary: { alignItems: 'center', paddingVertical: Spacing.md },
-  secondaryText: { ...Typography.bodyStrong, color: CameraColors.onStageMuted },
+  secondaryText: { ...Typography.bodyStrong, color: c.soft },
 });

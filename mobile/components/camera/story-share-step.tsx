@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
@@ -6,14 +7,15 @@ import Animated, { SlideInRight, SlideOutRight } from 'react-native-reanimated';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { CloseFriendsSheet } from '@/components/story/close-friends-sheet';
+import { PanelGround, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
-import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { MomentVisibility } from '@/data/api/stories';
 import { momentAudiences, momentReach, momentRequest, type MomentAudience } from '@/data/moment-audience';
 import { refreshCloseFriends, useCloseFriends } from '@/data/close-friends-store';
 import type { StoryVisibility } from '@/data/mock';
-import { useTheme } from '@/hooks/use-theme';
+import { inkOn } from '@/data/ink-on';
 import { t } from '@/i18n';
 
 /**
@@ -119,6 +121,7 @@ export function StoryShareStep({
   previewUri,
   previewKind = 'image',
   previewAccent,
+  previewWords,
 }: {
   options: StoryShareOptions;
   onChange: (next: StoryShareOptions) => void;
@@ -138,8 +141,11 @@ export function StoryShareStep({
   /** A video's thumbnail is its first frame, taken on the device. */
   previewKind?: 'image' | 'video';
   previewAccent: string;
+  /** The words of a story that is only text: its colour alone said nothing. */
+  previewWords?: string;
 }) {
-  const { colors } = useTheme();
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   const set = (patch: Partial<StoryShareOptions>) => onChange({ ...options, ...patch });
   const moment = keepsMoment(options);
   const momentChoices = momentAudiences(options.audience).map((who) => ({ id: momentRequest(who), ...MOMENT_AUDIENCES[who] }));
@@ -161,10 +167,12 @@ export function StoryShareStep({
 
   return (
     <Animated.View entering={SlideInRight.duration(240)} exiting={SlideOutRight.duration(200)} style={styles.root}>
+      <PanelGround />
+      <StatusBar style={c.dark ? 'light' : 'dark'} />
       <ScreenSafeArea style={styles.safe} edges={['top', 'bottom']} extraTop={Spacing.sm}>
         <View style={styles.header}>
           <Pressable onPress={onBack} hitSlop={12} style={styles.back} accessibilityRole="button" accessibilityLabel={t('auth.back')}>
-            <Ionicons name="chevron-back" size={26} color={CameraColors.onStage} />
+            <Ionicons name="chevron-back" size={26} color={c.text} />
           </Pressable>
           <Text style={styles.title}>{t('stories.share_step_title')}</Text>
           <View style={styles.back} />
@@ -173,7 +181,13 @@ export function StoryShareStep({
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <View style={styles.preview}>
             <View style={[styles.thumb, { backgroundColor: previewAccent }]}>
-              {previewUri ? <SlideThumb uri={previewUri} kind={previewKind} style={StyleSheet.absoluteFill} /> : null}
+              {previewUri ? (
+                <SlideThumb uri={previewUri} kind={previewKind} style={StyleSheet.absoluteFill} />
+              ) : previewWords ? (
+                <Text style={[styles.thumbWords, { color: inkOn(previewAccent) }]} numberOfLines={5} maxFontSizeMultiplier={1}>
+                  {previewWords}
+                </Text>
+              ) : null}
             </View>
             <View style={styles.previewText}>
               <Text style={styles.previewTitle}>{t('stories.share_step_preview')}</Text>
@@ -210,15 +224,19 @@ export function StoryShareStep({
                         styles.rowIcon,
                         active && {
                           backgroundColor:
-                            a.id === 'close' && closeFriends ? closeFriends.color : colors.primary,
+                            a.id === 'close' && closeFriends ? closeFriends.color : c.main,
                         },
                       ]}
                     >
-                      <Ionicons name={a.icon} size={17} color={CameraColors.onStage} />
+                      <Ionicons
+                        name={a.icon}
+                        size={17}
+                        color={!active ? c.text : a.id === 'close' && closeFriends ? inkOn(closeFriends.color, 3) : c.mainInk}
+                      />
                     </View>
                     <View style={styles.rowText}>
                       <Text style={styles.rowTitle}>{t(a.title)}</Text>
-                      <Text style={styles.rowHint} numberOfLines={1}>
+                      <Text style={styles.rowHint} numberOfLines={2}>
                         {active && people.length > 0
                           ? namesOf(people)
                           : a.id === 'close' && closeCount != null
@@ -231,7 +249,7 @@ export function StoryShareStep({
                     <Ionicons
                       name={active ? 'radio-button-on' : 'radio-button-off'}
                       size={22}
-                      color={active ? colors.primary : CameraColors.onStageFaint}
+                      color={active ? c.focus : c.soft}
                     />
                   </Pressable>
                 </View>
@@ -241,7 +259,7 @@ export function StoryShareStep({
 
           {reshareOf != null ? (
             <View style={styles.reshareNote}>
-              <Ionicons name="repeat" size={18} color={CameraColors.onStageMuted} />
+              <Ionicons name="repeat" size={18} color={c.soft} />
               <Text style={styles.reshareNoteText} numberOfLines={2}>
                 {reshareOf
                   ? t('stories.reshare_of', { name: reshareOf })
@@ -268,16 +286,16 @@ export function StoryShareStep({
                     <Pressable
                       key={m.id}
                       onPress={() => set({ momentAudience: m.id })}
-                      style={[styles.segmentItem, active && { backgroundColor: colors.primary }]}
+                      style={[styles.segmentItem, active && styles.chosen]}
                       accessibilityRole="radio"
                       accessibilityState={{ selected: active }}
                     >
                       <Ionicons
                         name={m.icon}
                         size={15}
-                        color={active ? colors.onPrimary : CameraColors.onStageMuted}
+                        color={active ? c.onInk : c.text}
                       />
-                      <Text style={[styles.segmentText, { color: active ? colors.onPrimary : CameraColors.onStageMuted }]}>
+                      <Text style={[styles.segmentText, active && styles.chosenText]} numberOfLines={1}>
                         {t(m.label)}
                       </Text>
                     </Pressable>
@@ -296,14 +314,11 @@ export function StoryShareStep({
                   <Pressable
                     key={h}
                     onPress={() => set({ ttlHours: h })}
-                    style={[
-                      styles.ttlChip,
-                      active && { backgroundColor: colors.primary, borderColor: colors.primary },
-                    ]}
+                    style={[styles.ttlChip, active && styles.chosen]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected: active }}
                   >
-                    <Text style={[styles.ttlText, { color: active ? colors.onPrimary : CameraColors.onStageMuted }]}>
+                    <Text style={[styles.ttlText, active && styles.chosenText]}>
                       {ttlLabel(h)}
                     </Text>
                   </Pressable>
@@ -375,15 +390,14 @@ export function StoryShareStep({
             disabled={!canShare}
             style={({ pressed }) => [
               styles.shareBtn,
-              { backgroundColor: colors.primary },
               !canShare && { opacity: 0.4 },
               pressed && { transform: [{ scale: 0.98 }], opacity: 0.92 },
             ]}
             accessibilityRole="button"
             accessibilityState={{ disabled: !canShare }}
           >
-            <Ionicons name="paper-plane" size={18} color={colors.onPrimary} />
-            <Text style={[styles.shareText, { color: colors.onPrimary }]}>{t('stories.share_story')}</Text>
+            <Ionicons name="paper-plane" size={18} color={c.mainInk} />
+            <Text style={styles.shareText}>{t('stories.share_story')}</Text>
           </Pressable>
           {onSaveDraft ? (
             <Pressable
@@ -391,8 +405,8 @@ export function StoryShareStep({
               style={({ pressed }) => [styles.draftBtn, pressed && { opacity: 0.7 }]}
               accessibilityRole="button"
             >
-              <Ionicons name="download-outline" size={17} color={colors.text} />
-              <Text style={[styles.draftText, { color: colors.text }]}>{t('stories.save_draft')}</Text>
+              <Ionicons name="download-outline" size={17} color={c.text} />
+              <Text style={styles.draftText}>{t('stories.save_draft')}</Text>
             </Pressable>
           ) : null}
         </View>
@@ -420,6 +434,7 @@ export function StoryShareStep({
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  const styles = usePanelStyles(make);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -443,7 +458,8 @@ function ToggleRow({
   disabled?: boolean;
   onChange: (v: boolean) => void;
 }) {
-  const { colors } = useTheme();
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   return (
     <Pressable
       onPress={() => !disabled && onChange(!value)}
@@ -452,7 +468,7 @@ function ToggleRow({
       accessibilityState={{ checked: value, disabled }}
     >
       <View style={styles.rowIcon}>
-        <Ionicons name={icon} size={17} color={CameraColors.onStage} />
+        <Ionicons name={icon} size={17} color={c.text} />
       </View>
       <View style={styles.rowText}>
         <Text style={styles.rowTitle}>{title}</Text>
@@ -462,15 +478,15 @@ function ToggleRow({
         value={value}
         disabled={disabled}
         onValueChange={onChange}
-        trackColor={{ false: CameraColors.hairline, true: colors.primary }}
-        thumbColor={CameraColors.onStage}
+        trackColor={{ false: c.line, true: c.main }}
+        thumbColor={PlayColors.paper}
       />
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  root: { ...StyleSheet.absoluteFillObject, backgroundColor: CameraColors.stage },
+const make = (c: PanelColors) => StyleSheet.create({
+  root: { ...StyleSheet.absoluteFillObject, backgroundColor: c.ground },
   safe: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -480,26 +496,23 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.sm,
   },
   back: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  title: { ...Typography.h3, color: CameraColors.onStage },
+  title: { ...Typography.h3, color: c.text },
   scroll: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.xl, gap: Spacing.xl },
   preview: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingTop: Spacing.sm },
-  thumb: { width: 54, height: 92, borderRadius: Radii.md, overflow: 'hidden' },
+  thumb: { width: 60, height: 104, borderRadius: Radii.lg, overflow: 'hidden', justifyContent: 'center', padding: Spacing.xs },
+  thumbWords: { fontSize: 9, lineHeight: 11, fontWeight: '800', textAlign: 'center' },
   previewText: { flex: 1, gap: 2 },
-  previewTitle: { ...Typography.bodyStrong, color: CameraColors.onStage },
-  previewHint: { ...Typography.caption, color: CameraColors.onStageMuted },
+  previewTitle: { ...Typography.h3, color: c.text },
+  previewHint: { ...Typography.callout, color: c.soft },
   section: { gap: Spacing.sm },
   sectionTitle: {
-    ...Typography.micro,
-    color: CameraColors.onStageFaint,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
+    ...Typography.label,
+    color: c.soft,
     paddingHorizontal: Spacing.xs,
   },
   card: {
     borderRadius: Radii.xl,
-    backgroundColor: CameraColors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: CameraColors.hairline,
+    backgroundColor: c.pane,
     overflow: 'hidden',
   },
   row: {
@@ -509,19 +522,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.md,
   },
-  rowPressed: { backgroundColor: CameraColors.controlActive },
+  rowPressed: { backgroundColor: c.quiet },
   rowDisabled: { opacity: 0.5 },
   rowIcon: {
     width: 34,
     height: 34,
     borderRadius: Radii.pill,
-    backgroundColor: CameraColors.controlActive,
+    backgroundColor: c.quiet,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rowText: { flex: 1, gap: 2 },
-  rowTitle: { ...Typography.bodyStrong, color: CameraColors.onStage },
-  rowHint: { ...Typography.caption, color: CameraColors.onStageMuted },
+  rowTitle: { ...Typography.bodyStrong, color: c.text },
+  rowHint: { ...Typography.caption, color: c.soft },
   reshareNote: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -529,20 +542,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Radii.xl,
-    backgroundColor: CameraColors.surface,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: CameraColors.hairline,
+    backgroundColor: c.pane,
   },
-  reshareNoteText: { ...Typography.caption, color: CameraColors.onStageMuted, flex: 1 },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: CameraColors.hairline, marginLeft: 34 + Spacing.md * 2 },
+  reshareNoteText: { ...Typography.caption, color: c.soft, flex: 1 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginLeft: 34 + Spacing.md * 2 },
   segment: {
     flexDirection: 'row',
-    gap: Spacing.xs,
     marginHorizontal: Spacing.md,
     marginBottom: Spacing.md,
-    padding: Spacing.xs,
-    borderRadius: Radii.pill,
-    backgroundColor: CameraColors.control,
+    padding: 3,
+    borderRadius: Radii.lg,
+    backgroundColor: c.quiet,
   },
   segmentItem: {
     flex: 1,
@@ -550,29 +560,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radii.pill,
+    minHeight: Sizes.iconButton,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: Radii.md,
   },
-  segmentText: { ...Typography.caption, fontWeight: '700' },
+  segmentText: { ...Typography.label, color: c.text, flexShrink: 1 },
+  chosen: { backgroundColor: c.on },
+  chosenText: { color: c.onInk },
   ttlRow: { gap: Spacing.sm, padding: Spacing.md },
   ttlChip: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-    borderColor: CameraColors.hairline,
+    minHeight: Sizes.iconButton,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radii.md,
+    backgroundColor: c.quiet,
   },
-  ttlText: { ...Typography.caption, fontWeight: '700' },
+  ttlText: { ...Typography.label, color: c.text },
   footer: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.sm },
   shareBtn: {
-    minHeight: 54,
-    borderRadius: Radii.pill,
+    minHeight: Sizes.control,
+    borderRadius: Radii.lg,
+    backgroundColor: c.main,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.sm,
   },
-  shareText: { ...Typography.bodyStrong, fontSize: 16 },
+  shareText: { ...Typography.bodyStrong, color: c.mainInk },
   draftBtn: {
     minHeight: 44,
     marginTop: Spacing.xs,
@@ -581,5 +595,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.xs,
   },
-  draftText: { ...Typography.bodyStrong },
+  draftText: { ...Typography.bodyStrong, color: c.text },
 });

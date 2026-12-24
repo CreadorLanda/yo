@@ -281,6 +281,12 @@ export function parseStoryCaption(kind: string, caption: string): ParsedStoryCap
   return { ...parsed, stickers };
 }
 
+/** What a story says, for a list: its words, or its question when that is all it has. */
+export function storyWords(kind: string, caption: string): string {
+  const { displayCaption, stickers } = parseStoryCaption(kind, caption);
+  return displayCaption.trim() || stickers.find((s) => s.question)?.question?.trim() || '';
+}
+
 function readTextPosition(caption: string): StoryPosition | undefined {
   const raw = (caption || '').trim();
   if (!raw.startsWith('{')) return undefined;

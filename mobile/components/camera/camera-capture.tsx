@@ -31,6 +31,7 @@ import { useCameraPermission, useMicrophonePermission } from 'react-native-visio
 
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
+import { LiveGround } from '@/components/live/live-parts';
 import { LiveSetupForm } from '@/components/live/live-setup-form';
 import { FilteredCamera, type FilteredCameraHandle } from '@/components/media/filtered-camera';
 import { SlideThumb } from '@/components/post/slide-thumb';
@@ -502,18 +503,20 @@ export function CameraCapture({
           {filterOpen && filterOffered && !busy ? <FilterChips value={filter} onChange={setFilter} /> : null}
 
           {mode === 'live' ? (
-            <LiveSetupForm
-              compact
-              initialTitle={liveTitle}
-              snapshot={async () => {
-                // A still of what the lens sees now, for the live's cover (#349).
-                try {
-                  return (await cameraRef.current?.takePhoto()) ?? null;
-                } catch {
-                  return null;
-                }
-              }}
-            />
+            <LiveGround picture>
+              <LiveSetupForm
+                compact
+                initialTitle={liveTitle}
+                snapshot={async () => {
+                  // A still of what the lens sees now, for the live's cover (#349).
+                  try {
+                    return (await cameraRef.current?.takePhoto()) ?? null;
+                  } catch {
+                    return null;
+                  }
+                }}
+              />
+            </LiveGround>
           ) : (
             <>
               {mode === 'post' && tray.length > 0 && !busy ? (

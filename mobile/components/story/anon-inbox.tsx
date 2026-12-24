@@ -10,10 +10,12 @@ import {
   StyleSheet,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CachedImage } from '@/components/ui/cached-image';
 import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
+import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { mediaFileURL } from '@/data/api/media';
 import {
@@ -25,6 +27,7 @@ import {
   type AnonMessage,
   type AnonThread,
 } from '@/data/api/stories';
+import { storyWords } from '@/data/story-composition';
 import { t } from '@/i18n';
 
 /**
@@ -34,8 +37,6 @@ import { t } from '@/i18n';
  * so threads are distinguished by their first line and their time. That is
  * the cost of the guarantee, and dressing it up with a fake identity would
  * only imply one exists.
- *
- * Dark and self-contained like the viewer it opens over.
  */
 export function AnonInbox({
   visible,
@@ -44,6 +45,9 @@ export function AnonInbox({
   visible: boolean;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   const [threads, setThreads] = useState<AnonThread[] | null>(null);
   const [open, setOpen] = useState<AnonThread | null>(null);
 
@@ -63,7 +67,8 @@ export function AnonInbox({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
-        <Pressable style={styles.sheet} onPress={closeKeyboard}>
+        <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.lg }]} onPress={closeKeyboard}>
+          <PanelGlass />
           <View style={styles.grabber} />
 
           {open ? (
@@ -87,18 +92,18 @@ export function AnonInbox({
           ) : (
             <>
               <View style={styles.header}>
-                <Ionicons name="eye-off-outline" size={18} color="#FFFFFF" />
+                <Ionicons name="eye-off-outline" size={18} color={c.text} />
                 <Text style={styles.title}>{t('anon.inbox_title')}</Text>
               </View>
               <Text style={styles.subtitle}>{t('anon.inbox_hint')}</Text>
 
               {threads === null ? (
                 <View style={styles.center}>
-                  <ActivityIndicator color="#FFFFFF" />
+                  <ActivityIndicator color={c.text} />
                 </View>
               ) : threads.length === 0 ? (
                 <View style={styles.center}>
-                  <Ionicons name="mail-outline" size={32} color="rgba(255,255,255,0.35)" />
+                  <Ionicons name="mail-outline" size={32} color={c.soft} />
                   <Text style={styles.muted}>{t('anon.inbox_empty')}</Text>
                 </View>
               ) : (
@@ -113,7 +118,7 @@ export function AnonInbox({
                       onPress={() => setOpen(item)}
                       style={({ pressed }) => [
                         styles.threadRow,
-                        pressed && { backgroundColor: 'rgba(255,255,255,0.06)' },
+                        pressed && { backgroundColor: c.quiet },
                       ]}
                     >
                       {/* The story, not the person. There is no person to
@@ -127,7 +132,7 @@ export function AnonInbox({
                         />
                       ) : (
                         <View style={styles.mask}>
-                          <Ionicons name="chatbubble-outline" size={18} color="rgba(255,255,255,0.6)" />
+                          <Ionicons name="chatbubble-outline" size={18} color={c.soft} />
                         </View>
                       )}
                       <View style={{ flex: 1 }}>
@@ -138,7 +143,7 @@ export function AnonInbox({
                           {item.preview || t('anon.no_messages')}
                         </Text>
                       </View>
-                      <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.4)" />
+                      <Ionicons name="chevron-forward" size={16} color={c.soft} />
                     </Pressable>
                   )}
                 />
@@ -166,6 +171,8 @@ function AnonThreadView({
   /** Both sides agreed; the thread is gone and a chat exists. */
   onGraduated: (chatId: string) => void;
 }) {
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   const [messages, setMessages] = useState<AnonMessage[] | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -202,7 +209,7 @@ function AnonThreadView({
     >
       <View style={styles.header}>
         <Pressable onPress={onBack} hitSlop={10}>
-          <Ionicons name="chevron-back" size={22} color="#FFFFFF" />
+          <Ionicons name="chevron-back" size={22} color={c.text} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={styles.title} numberOfLines={1}>
@@ -214,14 +221,14 @@ function AnonThreadView({
         </View>
         {asAuthor ? (
           <Pressable onPress={() => blockAnon(thread.id).then(onBlocked).catch(() => {})} hitSlop={10}>
-            <Ionicons name="ban-outline" size={20} color="#F87171" />
+            <Ionicons name="ban-outline" size={20} color={c.error} />
           </Pressable>
         ) : null}
       </View>
 
       {messages === null ? (
         <View style={styles.center}>
-          <ActivityIndicator color="#FFFFFF" />
+          <ActivityIndicator color={c.text} />
         </View>
       ) : (
         <FlatList
@@ -237,7 +244,7 @@ function AnonThreadView({
                 item.from_author === asAuthor ? styles.bubbleMine : styles.bubbleTheirs,
               ]}
             >
-              <Text style={styles.bubbleText}>{item.body}</Text>
+              <Text style={[styles.bubbleText, item.from_author === asAuthor && styles.bubbleTextMine]}>{item.body}</Text>
             </View>
           )}
         />
@@ -264,7 +271,7 @@ function AnonThreadView({
         <Ionicons
           name={bothKnown ? 'people' : revealed ? 'hourglass-outline' : 'eye-outline'}
           size={15}
-          color="rgba(255,255,255,0.7)"
+          color={c.soft}
         />
         <Text style={styles.revealText}>
           {bothKnown
@@ -280,7 +287,7 @@ function AnonThreadView({
           value={draft}
           onChangeText={setDraft}
           placeholder={t('anon.reply_placeholder')}
-          placeholderTextColor="rgba(255,255,255,0.4)"
+          placeholderTextColor={c.soft}
           style={styles.input}
           multiline
         />
@@ -289,7 +296,7 @@ function AnonThreadView({
           disabled={!draft.trim() || sending}
           style={[styles.send, { opacity: draft.trim() && !sending ? 1 : 0.4 }]}
         >
-          <Ionicons name="arrow-up" size={18} color="#0B0C10" />
+          <Ionicons name="arrow-up" size={18} color={c.mainInk} />
         </Pressable>
       </View>
     </KeyboardAvoidingView>
@@ -303,27 +310,26 @@ function AnonThreadView({
  * words still has to be distinguishable from the three others beside it.
  */
 function storyLabel(thread: AnonThread): string {
-  const caption = thread.story_caption?.trim();
-  if (caption) return caption;
+  const words = storyWords(thread.story_kind ?? '', thread.story_caption ?? '');
+  if (words) return words;
   if (thread.story_kind) return t(`anon.kind_${thread.story_kind}` as never);
   return t('anon.story_gone');
 }
 
-const styles = StyleSheet.create({
+const make = (c: PanelColors) => StyleSheet.create({
   scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
   sheet: {
-    backgroundColor: '#14161C',
+    overflow: 'hidden',
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     paddingTop: Spacing.sm,
-    paddingBottom: Spacing.lg,
     height: '75%',
   },
   grabber: {
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.25)',
+    backgroundColor: c.line,
     alignSelf: 'center',
   },
   header: {
@@ -333,32 +339,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
   },
-  title: { ...Typography.bodyStrong, color: '#FFFFFF' },
+  title: { ...Typography.bodyStrong, color: c.text },
   subtitle: {
     ...Typography.caption,
-    color: 'rgba(255,255,255,0.5)',
+    color: c.soft,
     paddingHorizontal: Spacing.lg,
     paddingBottom: Spacing.sm,
   },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.sm },
-  muted: { ...Typography.body, color: 'rgba(255,255,255,0.55)' },
+  muted: { ...Typography.body, color: c.soft },
   list: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md, gap: Spacing.xs },
   threadRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.sm },
   mask: {
     width: 42,
     height: 42,
     borderRadius: Radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: c.quiet,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  threadName: { ...Typography.body, color: '#FFFFFF' },
-  storyThumb: { width: 42, height: 42, borderRadius: Radii.md, backgroundColor: 'rgba(255,255,255,0.08)' },
-  threadPreview: { ...Typography.caption, color: 'rgba(255,255,255,0.5)', marginTop: 2 },
+  threadName: { ...Typography.body, color: c.text },
+  storyThumb: { width: 42, height: 42, borderRadius: Radii.md, backgroundColor: c.quiet },
+  threadPreview: { ...Typography.caption, color: c.soft, marginTop: 2 },
   bubble: { maxWidth: '82%', borderRadius: Radii.lg, paddingHorizontal: 12, paddingVertical: 8 },
-  bubbleMine: { alignSelf: 'flex-end', backgroundColor: '#3B82F6' },
-  bubbleTheirs: { alignSelf: 'flex-start', backgroundColor: 'rgba(255,255,255,0.1)' },
-  bubbleText: { ...Typography.body, color: '#FFFFFF' },
+  bubbleMine: { alignSelf: 'flex-end', backgroundColor: c.main },
+  bubbleTheirs: { alignSelf: 'flex-start', backgroundColor: c.quiet },
+  bubbleText: { ...Typography.body, color: c.text },
+  bubbleTextMine: { color: c.mainInk },
   revealRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -366,7 +373,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
   },
-  revealText: { ...Typography.caption, color: 'rgba(255,255,255,0.7)' },
+  revealText: { ...Typography.caption, color: c.soft },
   composer: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -376,18 +383,18 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     maxHeight: 100,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: c.quiet,
     borderRadius: Radii.lg,
     paddingHorizontal: 14,
     paddingVertical: 10,
     ...Typography.body,
-    color: '#FFFFFF',
+    color: c.text,
   },
   send: {
     width: 38,
     height: 38,
     borderRadius: Radii.pill,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: c.main,
     alignItems: 'center',
     justifyContent: 'center',
   },
