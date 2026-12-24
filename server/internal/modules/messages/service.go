@@ -563,6 +563,10 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	if err != nil {
 		return Message{}, err
 	}
+	// Stored: from here everyone has to hear of it, even if the sender's
+	// connection drops now and cancels the request. The retry would find a
+	// duplicate and announce nothing, so nobody would ever be told.
+	ctx = context.WithoutCancel(ctx)
 	msg, err := s.getMessage(ctx, chatID, id)
 	if err != nil {
 		return Message{}, err
