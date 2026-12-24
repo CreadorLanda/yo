@@ -320,9 +320,14 @@ A moment is a story its author keeps on their profile. It replaces the Posts
 grid on the profile, and stays after the story itself expires.
 
 - **On by default.** The share step has *Save to Moments*, switched on.
-- **Its own audience**, chosen on the share step and separate from the
-  story's: *Everyone* (default), *Contacts* or *Only me*. A story for close
-  friends can be a moment everyone sees, and the other way round.
+- **Never wider than the story.** A moment reaches only people who may see the
+  story, and the share step offers only what the story allows: a public story
+  can be kept for *Everyone*, *Contacts* or *Only me*; one for contacts, for
+  *Contacts* or *Only me*; one for close friends or chosen people, for *Who
+  sees the story* or *Only me*. The widest is picked at first.
+- **Decided when it is opened**, so it also covers moments kept before this
+  rule, and someone taken off the close-friends list loses the moments kept
+  for it.
 - **Not for anonymous stories**: a profile names its owner, so the server
   refuses it.
 - **Where it shows**: on your profile, and on the chat info of a direct chat

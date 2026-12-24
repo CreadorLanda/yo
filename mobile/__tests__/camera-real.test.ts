@@ -311,11 +311,11 @@ test('a story envia a audiencia escolhida ate ao pedido de publicacao', () => {
   expect(storyStore).toContain('createStory(storyRequest(input, mediaUrl, musicUrl))');
 });
 
-test('a story guarda-se nos Momentos para todos, salvo escolha em contrario', () => {
-  // Pedido de produto: ligado por omissao, publico proprio a comecar em Todos.
+test('a story guarda-se nos Momentos por omissao, para o maximo que a story deixa', () => {
+  // Pedido de produto: ligado por omissao. Quem ve a story e o limite.
   expect(storyComposer).toContain('keepMoment: true');
   expect(storyComposer).toContain("momentAudience: 'public'");
-  expect(storyComposer).toContain('momentVisibility: keepsMoment(share) ? share.momentAudience : undefined');
+  expect(storyComposer).toContain('momentRequest(momentReach(share.audience, share.momentAudience))');
   expect(storyRequest).toContain('moment_visibility: input.momentVisibility');
 });
 

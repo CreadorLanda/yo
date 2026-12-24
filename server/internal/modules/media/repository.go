@@ -139,7 +139,8 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			    OR EXISTS (
 			      SELECT 1 FROM stories s
 			      WHERE (
-			        (s.expires_at > NOW() AND (
+			        -- The story's own audience, live or kept as a moment.
+			        (
 			          s.author_id = $2
 			          OR (
 			          -- A reshare of a mention (#655): never to anyone the
@@ -234,11 +235,12 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			          )
 			          )
 			          )
-			        ))
-			        -- A moment: kept on the author's profile at any age, for the
-			        -- audience the author chose there. The same rule as the
-			        -- stories module's momentAudience.
-			        OR (
+			        )
+			        -- And still live, or a moment: kept on the author's profile
+			        -- at any age, for whom the author chose there among that
+			        -- audience. The same rule as the stories module's
+			        -- momentAudience.
+			        AND (s.expires_at > NOW() OR (
 			          s.moment_visibility IS NOT NULL
 			          AND (
 			            s.author_id = $2
@@ -269,7 +271,7 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			              )
 			            )
 			          )
-			        )
+			        ))
 			      )
 			        -- The story's picture or video, or the track played under it.
 			        AND (
