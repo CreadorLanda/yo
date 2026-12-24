@@ -600,6 +600,30 @@ func TestBurroNobodyIsBurroByAnothersLeaving(t *testing.T) {
 	}
 }
 
+// What the ranking goes by: everyone who was dealt in, and whether it counts.
+func TestBurroWhenAGameCounts(t *testing.T) {
+	for name, c := range map[string]struct {
+		g      *burroGame
+		played bool
+		winner string
+	}{
+		"to the end":         {burroAt(t, "", "Ah Kh", "7h 3c").game(t).play("a", "Ah").play("b", "7h").play("a", "Kh"), true, "a"},
+		"left before a turn": {burroAt(t, "", "4h 3s", "10h 9c").game(t).leave("b"), false, "a"},
+		"left halfway":       {burroAt(t, "", "4h 3s", "10h 9c").game(t).play("a", "4h").play("b", "10h").leave("a"), true, "b"},
+	} {
+		st, err := burroRules{}.Status(c.g.raw)
+		if err != nil || !st.Over || st.Played != c.played || st.Winner != c.winner || !slices.Equal(st.Players, []string{"a", "b"}) {
+			t.Errorf("%s: %+v %v", name, st, err)
+		}
+	}
+	stuck := burroAt(t, "", "4h 3s", "9c 8c")
+	stuck.Ply = 20
+	g := stuck.game(t).play("a", "4h").do("b", map[string]any{"type": "draw"})
+	if st, _ := (burroRules{}).Status(g.raw); !st.Over || st.Reason != ReasonNoCard || st.Played {
+		t.Errorf("stuck: %+v", st)
+	}
+}
+
 // ── whole games ─────────────────────────────────────────────────────────────
 
 // playOut plays a game to its end with moves taken from what each person sees.
