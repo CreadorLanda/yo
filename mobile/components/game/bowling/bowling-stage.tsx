@@ -3,17 +3,27 @@ import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeOut, ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { TableButton } from '@/components/play/bits';
+import { Floating, PlaceGround, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
-import { BowlingColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
-import { CLOTHS } from '@/data/bowling/scene';
-import { saveBowling, useBowlingPrefs } from '@/data/bowling/store';
+import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
+import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
-/** Everything around the lane that practice and a match have in common. */
+import { BallButton } from './ball-picker';
+import type { Callout } from './callout';
+
+/**
+ * Everything around the lane that practice and a match have in common: the
+ * theme's own ground, whose turn it is at the top, the score at the bottom, and
+ * nothing over the lane but what a ball did.
+ */
 export function BowlingStage({
   lane,
+  title,
   aside,
   top,
   callout,
@@ -21,163 +31,108 @@ export function BowlingStage({
   footer,
 }: {
   lane: ReactNode;
+  /** Whose turn it is, or the name of the game. */
+  title?: string;
   /** Right of the title. */
   aside?: ReactNode;
-  /** Score sheet and standings. */
+  /** Who is playing. */
   top?: ReactNode;
-  callout?: string | null;
-  /** A panel in the middle, instead of play. */
+  callout?: Callout | null;
+  /** A panel at the bottom, instead of play. */
   card?: ReactNode;
   footer?: ReactNode;
 }) {
-  const { cloth } = useBowlingPrefs();
+  const styles = useTableStyles(make);
+  const c = useTable();
   return (
     <View style={styles.root}>
-      <StatusBar style="light" />
+      <StatusBar style={c.dark ? 'light' : 'dark'} />
+      <PlaceGround />
       {lane}
       <SafeAreaView style={styles.safe} edges={['top', 'bottom']} pointerEvents="box-none">
         <View style={styles.top} pointerEvents="box-none">
           <View style={styles.header} pointerEvents="box-none">
-            <Pressable
-              onPress={() => router.back()}
-              style={styles.close}
-              accessibilityRole="button"
-              accessibilityLabel={t('common.close')}
-            >
-              <Ionicons name="close" size={24} color={BowlingColors.onStage} />
-            </Pressable>
-            <Text style={styles.title}>{t('bowling.title')}</Text>
+            <StageIcon name="close" label={t('common.close')} onPress={() => router.back()} />
+            <Text style={styles.title} numberOfLines={1} accessibilityLiveRegion="polite">
+              {title ?? t('bowling.title')}
+            </Text>
             {aside}
+            {lane ? <BallButton /> : null}
           </View>
           {top}
         </View>
 
         {callout ? (
-          <View style={styles.center} pointerEvents="none">
-            <Text style={styles.callout}>{callout}</Text>
-          </View>
-        ) : null}
-        {card ? (
-          <View style={styles.center} pointerEvents="box-none">
-            <View style={styles.card}>{card}</View>
-          </View>
+          <Animated.View key={callout.text} entering={ZoomIn.duration(180)} exiting={FadeOut.duration(160)} style={styles.said} pointerEvents="none">
+            <Text style={[styles.callout, callout.gold && styles.gold]}>{callout.text}</Text>
+          </Animated.View>
         ) : null}
 
         <View style={styles.bottom} pointerEvents="box-none">
           {footer}
-          <View style={styles.cloths} accessibilityRole="radiogroup" accessibilityLabel={t('bowling.cloth')}>
-            {CLOTHS.map((name) => {
-              const on = name === cloth;
-              return (
-                <Pressable
-                  key={name}
-                  onPress={() => saveBowling({ cloth: name })}
-                  style={[styles.chip, on && styles.chipOn]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                >
-                  <View style={styles.swatch}>
-                    {BowlingColors.cloths[name].map((color) => (
-                      <View key={color} style={[styles.thread, { backgroundColor: color }]} />
-                    ))}
-                  </View>
-                  <Text style={[styles.chipText, on && styles.chipTextOn]}>{t(`bowling.${name}`)}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {card ? <Floating style={styles.card}>{card}</Floating> : null}
         </View>
       </SafeAreaView>
     </View>
   );
 }
 
-export function StageButton({
-  label,
-  onPress,
-  main,
-  disabled,
-}: {
-  label: string;
-  onPress: () => void;
-  main?: boolean;
-  disabled?: boolean;
-}) {
+/** A round button of the header. */
+export function StageIcon({ name, label, onPress }: { name: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void }) {
+  const styles = useTableStyles(make);
   return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={({ pressed }) => [styles.button, main && styles.buttonMain, (pressed || disabled) && styles.dim]}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !!disabled }}
-    >
-      <Text style={[styles.buttonText, main && styles.buttonMainText]}>{label}</Text>
+    <Pressable onPress={onPress} hitSlop={4} style={({ pressed }) => [styles.close, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={label}>
+      <Ionicons name={name} size={22} color={useTable().text} />
     </Pressable>
   );
 }
 
+export function StageButton({ label, onPress, main, disabled }: { label: string; onPress: () => void; main?: boolean; disabled?: boolean }) {
+  return <TableButton label={label} onPress={onPress} tone={main ? 'main' : 'quiet'} disabled={disabled} />;
+}
+
 export function StageTitle({ children }: { children: ReactNode }) {
-  return <Text style={styles.headline}>{children}</Text>;
+  return <Text style={useTableStyles(make).headline}>{children}</Text>;
 }
 
 export function StageHint({ children }: { children: ReactNode }) {
-  return <Text style={styles.hint}>{children}</Text>;
+  return <Text style={useTableStyles(make).hint}>{children}</Text>;
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BowlingColors.stage },
+/** How to throw, where the score will be: there is none before the first ball. */
+export function StageHow() {
+  const styles = useTableStyles(make);
+  return (
+    <View style={styles.how}>
+      <Text style={styles.howText}>{t('bowling.hint')}</Text>
+    </View>
+  );
+}
+
+const make = (c: TableColors) => StyleSheet.create({
+  root: { flex: 1, backgroundColor: c.ground },
   safe: { flex: 1, justifyContent: 'space-between' },
   top: { paddingHorizontal: Spacing.md, gap: Spacing.sm },
-  header: { flexDirection: 'row', alignItems: 'center', height: Sizes.control },
-  close: { width: Sizes.hitTarget, height: Sizes.hitTarget, justifyContent: 'center' },
-  title: { ...Typography.h3, color: BowlingColors.onStage, flex: 1 },
-  center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl },
+  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, height: Sizes.control },
+  close: { width: 40, height: 40, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.pane },
+  pressed: { opacity: 0.7 },
+  title: { ...Typography.h3, color: c.text, flex: 1 },
+  // On the panel, between its dots and the pins.
+  said: { position: 'absolute', top: '41%', left: 0, right: 0, alignItems: 'center' },
   callout: {
-    ...Typography.display,
-    color: BowlingColors.onActive,
-    backgroundColor: BowlingColors.panelActive,
+    ...Typography.h1,
+    color: c.text,
+    backgroundColor: c.sheet,
     paddingHorizontal: Spacing.xl,
     paddingVertical: Spacing.sm,
-    borderRadius: Radii.md,
+    borderRadius: Radii.xl,
     overflow: 'hidden',
   },
-  card: {
-    alignSelf: 'stretch',
-    padding: Spacing.xl,
-    gap: Spacing.md,
-    borderRadius: Radii.xl,
-    backgroundColor: BowlingColors.stage,
-  },
-  headline: { ...Typography.display, color: BowlingColors.onStage, textAlign: 'center' },
-  hint: { ...Typography.callout, color: BowlingColors.onStage, textAlign: 'center' },
-  button: {
-    minHeight: Sizes.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.lg,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    borderColor: BowlingColors.hairline,
-    backgroundColor: BowlingColors.panel,
-  },
-  buttonMain: { backgroundColor: BowlingColors.panelActive, borderColor: BowlingColors.panelActive },
-  buttonText: { ...Typography.bodyStrong, color: BowlingColors.onStage },
-  buttonMainText: { color: BowlingColors.onActive },
-  dim: { opacity: 0.6 },
-  bottom: { padding: Spacing.md, gap: Spacing.md },
-  cloths: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.sm },
-  chip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    minHeight: Sizes.hitTarget,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Radii.md,
-    backgroundColor: BowlingColors.panel,
-  },
-  chipOn: { backgroundColor: BowlingColors.panelActive },
-  chipText: { ...Typography.label, color: BowlingColors.onStage },
-  chipTextOn: { color: BowlingColors.onActive },
-  swatch: { width: 16, height: 16, borderRadius: Radii.sm, overflow: 'hidden' },
-  thread: { flex: 1 },
+  gold: { color: c.goldInk, backgroundColor: c.gold },
+  bottom: { padding: Spacing.md, gap: Spacing.sm },
+  card: { padding: Spacing.xl, gap: Spacing.md },
+  headline: { ...Typography.h1, color: c.text, textAlign: 'center' },
+  hint: { ...Typography.callout, color: c.text, textAlign: 'center' },
+  how: { minHeight: 52, justifyContent: 'center', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.xs, borderRadius: Radii.xl, backgroundColor: c.sheet },
+  howText: { ...Typography.label, color: c.text, textAlign: 'center' },
 });

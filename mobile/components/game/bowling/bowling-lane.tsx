@@ -1,130 +1,206 @@
 import { Canvas, Fill, Shader, Skia } from '@shopify/react-native-skia';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, PixelRatio, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import {
-  cancelAnimation,
-  Easing,
-  ReduceMotion,
-  runOnJS,
-  useDerivedValue,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import { runOnJS, useDerivedValue, useFrameCallback, useSharedValue } from 'react-native-reanimated';
 
-import { Text } from '@/components/ui/text';
-import { BowlingColors, Spacing, Typography } from '@/constants/theme';
+import { LaneUnavailable } from '@/components/game/bowling/lane-unavailable';
+import { useTable } from '@/components/play/table-theme';
 import { clampAim, flickToThrow } from '@/data/bowling/aim';
+import { LANE_SKSL } from '@/data/bowling/lane-sksl';
 import { roundThrow } from '@/data/bowling/match';
-import { FPS, simulateThrow, writeRest, type Throw } from '@/data/bowling/physics';
-import { BOWLING_SKSL, CLOTHS, hexToRgb, sampleFrame, sceneUniforms, type SceneColors } from '@/data/bowling/scene';
+import { paintOf } from '@/data/bowling/paint';
+import { beginThrow, FPS, FRAME_FLOATS, restFrame, type Throw } from '@/data/bowling/physics';
+import { directThrow, ROLLING, simAt } from '@/data/bowling/playback';
+import { ballOnScreen, rackDots, restShot, sceneUniforms, throwShot } from '@/data/bowling/scene';
+import { crash, openSounds, type BowlingSounds } from '@/data/bowling/sounds';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { t } from '@/i18n';
 
 import type { BowlingLaneProps } from './lane-props';
 
-const EFFECT = Skia.RuntimeEffect.Make(BOWLING_SKSL);
+const EFFECT = Skia.RuntimeEffect.Make(LANE_SKSL);
+
+const NO_DOTS = rackDots([]).map((v, i) => (i % 3 === 2 ? 0 : v));
 
 /** A look at the rack before somebody else's ball is thrown. */
-const DEMO_DELAY_MS = 600;
-
+const DEMO_DELAY_MS = 900;
 /** Points of upward travel that turn aiming into a throw. */
 const STROKE_START = 24;
+/** The camera is back behind the line and the pins are down. */
+const RESTED = 1.3;
+
+/** Of a throw, worked out before it starts to roll; and for how long at a time after that. */
+const AHEAD = 0.2;
+const SLICE_MS = 7;
+const PUBLISH_EVERY = 0.4;
 
 /**
- * The lane: aiming, the throw and its playback.
- *
- * The throw is simulated once on the JS thread when the ball leaves the
- * finger; from there the UI thread only plays recorded frames.
+ * Real pixels to a point: sharp enough to be a picture, and no more than the
+ * phone can draw. One that falls behind keeps the lower one until the app closes.
  */
-export function BowlingLane({ cloth, standing, enabled, demo, onResult }: BowlingLaneProps) {
+const DETAILS = [2, 1.5, 1.1];
+const SLOW_FRAME_MS = 24;
+let detail = 0;
+
+/**
+ * The lane: aiming, the throw and how it is seen.
+ *
+ * The throw is worked out on the JS thread, a slice at a time, while the ball
+ * already rolls; the UI thread only plays what is there.
+ */
+export function BowlingLane({ cloth, standing, oil, enabled, demo, onThrown, onShown, onDone }: BowlingLaneProps) {
+  const c = useTable();
   const [size, setSize] = useState({ w: 0, h: 0 });
-  const { w, h } = size;
-  const follow = useSharedValue(1);
+  const [level, setLevel] = useState(detail);
+  const density = PixelRatio.get();
+  const k = Math.min(1, DETAILS[level] / density);
+  const w = Math.max(1, size.w * k);
+  const h = Math.max(1, size.h * k);
+
+  const still = useSharedValue(false);
   const aimX = useSharedValue(0);
   const grabX = useSharedValue(0);
   /** Where the upward stroke began; y is NaN while still aiming. */
   const strokeX = useSharedValue(0);
   const strokeY = useSharedValue(NaN);
+  /** Seconds since the ball was let go; while aiming, since the pins were set. */
+  const time = useSharedValue(0);
   const rolling = useSharedValue(false);
-  const position = useSharedValue(0);
-  const frames = useSharedValue<number[]>(writeRest(standing, 0));
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const rest = useSharedValue(restFrame(standing, 0));
+  const frames = useSharedValue(restFrame(standing, 0));
+  const script = useSharedValue(ROLLING);
+  const party = useSharedValue(false);
+  const dots = useSharedValue(rackDots(standing));
+  const drawn = useSharedValue(0);
+
+  const work = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
+  const sounds = useRef<BowlingSounds | null>(null);
+  const outcome = useRef<{ pins: number; left: boolean[]; party: boolean } | null>(null);
 
   useEffect(() => {
     let alive = true;
     AccessibilityInfo.isReduceMotionEnabled()
       .then((on) => {
-        if (alive) follow.value = on ? 0 : 1;
+        if (alive) still.value = on;
       })
       .catch(() => {});
-    const pending = timers.current;
+    const open = openSounds();
+    sounds.current = open;
     return () => {
       alive = false;
-      cancelAnimation(position);
-      pending.forEach(clearTimeout);
+      open.close();
+      if (work.current) clearTimeout(work.current);
     };
-  }, [follow, position]);
+  }, [still]);
 
-  // A new rack, or the pins left for the second ball.
-  useEffect(() => {
-    cancelAnimation(position);
+  const hit = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+    sounds.current?.stop('roll');
+    sounds.current?.play(crash(outcome.current?.pins ?? 5));
+  };
+  const shown = () => {
+    if (outcome.current) dots.value = rackDots(outcome.current.left);
+    if (outcome.current?.party) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      sounds.current?.play('strike');
+    }
+    onShown();
+  };
+  const ended = (frameMs: number) => {
+    clock.setActive(false);
+    if (frameMs > SLOW_FRAME_MS && detail < DETAILS.length - 1) {
+      detail += 1;
+      setLevel(detail);
+    }
+    onDone();
+  };
+  const onHit = useStableCallback(hit);
+  const onSeen = useStableCallback(shown);
+  const onEnded = useStableCallback(ended);
+  const onRested = useStableCallback(() => clock.setActive(false));
+
+  const clock = useFrameCallback(({ timeSincePreviousFrame }) => {
+    const ms = timeSincePreviousFrame ?? 16;
+    const was = time.value;
+    const next = was + Math.min(0.05, ms / 1000);
+    if (!rolling.value) {
+      time.value = next;
+      if (next > RESTED) runOnJS(onRested)();
+      return;
+    }
+    const s = script.value;
+    // Not worked out so far yet: it waits there, on a phone that slow.
+    if (s.total === Infinity && simAt(next, s.hit) * FPS > frames.value.length / FRAME_FLOATS - 1) return;
+    time.value = next;
+    drawn.value += 1;
+    if (was < s.hit && next >= s.hit) runOnJS(onHit)();
+    if (was < s.showAt && next >= s.showAt) runOnJS(onSeen)();
+    if (was < s.total && next >= s.total) runOnJS(onEnded)((next * 1000) / Math.max(1, drawn.value));
+  }, false);
+
+  // A new rack, or the pins left for the second ball. The same pins twice, with
+  // no throw between (a turn that passes to somebody else), are set down once.
+  const rack = useRef('');
+  const setRack = useStableCallback((pins: boolean[]) => {
+    if (!busy.current && rack.current === pins.join()) return;
+    rack.current = pins.join();
+    if (work.current) clearTimeout(work.current);
+    rest.value = restFrame(pins, 0);
+    dots.value = rackDots(pins);
     aimX.value = 0;
-    frames.value = writeRest(standing, 0);
-    position.value = 0;
+    time.value = 0;
     rolling.value = false;
     busy.current = false;
-  }, [standing, aimX, frames, position, rolling]);
-
-  const colors = useMemo<SceneColors>(() => {
-    const [c0, c1, c2, c3] = BowlingColors.cloths[cloth].map(hexToRgb);
-    return {
-      u_cloth: CLOTHS.indexOf(cloth),
-      u_c0: c0,
-      u_c1: c1,
-      u_c2: c2,
-      u_c3: c3,
-      u_wood: hexToRgb(BowlingColors.wood),
-      u_white: hexToRgb(BowlingColors.pin),
-      u_dark: hexToRgb(BowlingColors.stage),
-    };
-  }, [cloth]);
-
-  const uniforms = useDerivedValue(() => {
-    const frame = sampleFrame(frames.value, position.value);
-    if (!rolling.value) frame[0] = aimX.value;
-    return sceneUniforms(frame, Math.max(w, 1), Math.max(h, 1), colors, rolling.value ? 0 : 1, follow.value);
-  }, [w, h, colors]);
+    clock.setActive(true);
+  });
+  useEffect(() => setRack(standing), [standing, setRack]);
 
   const roll = (thrown: Throw) => {
     if (busy.current) return;
     busy.current = true;
+    outcome.current = null;
     const input = roundThrow(thrown);
-    const result = simulateThrow(standing, input);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    if (result.hitFrame >= 0) {
-      timers.current.push(
-        setTimeout(() => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
-        }, (result.hitFrame / FPS) * 1000),
-      );
-    }
-    frames.value = result.frames;
-    position.value = 0;
+    const { result, advance } = beginThrow(standing, input, oil);
+    let at = AHEAD;
+    let sent = 0;
+    // A shared value is copied whole, so only what is filled in goes.
+    const publish = () => {
+      frames.value = result.frames.slice(0, result.count * FRAME_FLOATS);
+      sent = at;
+    };
+    const slice = () => {
+      const until = performance.now() + SLICE_MS;
+      let over = false;
+      while (!over && performance.now() < until) over = advance((at += 1 / 60));
+      if (!over) {
+        if (result.hitTime > 0 && script.value.hit === Infinity) {
+          publish();
+          script.value = { ...ROLLING, hit: result.hitTime };
+        } else if (at - sent > PUBLISH_EVERY) publish();
+        work.current = setTimeout(slice, 0);
+        return;
+      }
+      const verdict = onThrown(result, input);
+      outcome.current = { pins: result.knocked.filter(Boolean).length, left: verdict.standing, party: verdict.party };
+      publish();
+      party.value = verdict.party;
+      script.value = directThrow(result, verdict.replay && !still.value);
+      if (result.gutter) sounds.current?.play('gutter');
+    };
+    advance(at);
+    publish();
+    script.value = ROLLING;
+    party.value = false;
+    time.value = 0;
+    drawn.value = 0;
     rolling.value = true;
-    const finish = () => onResult(result, input);
-    position.value = withTiming(
-      result.count - 1,
-      // The roll is the game, not decoration: reduced motion keeps the camera
-      // still (see `follow`) but does not skip the throw.
-      { duration: (result.count / FPS) * 1000, easing: Easing.linear, reduceMotion: ReduceMotion.Never },
-      (finished) => {
-        'worklet';
-        if (finished) runOnJS(finish)();
-      },
-    );
+    clock.setActive(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    sounds.current?.play('roll');
+    work.current = setTimeout(slice, 0);
   };
 
   const throwBall = (input: Throw) => {
@@ -142,6 +218,17 @@ export function BowlingLane({ cloth, standing, enabled, demo, onResult }: Bowlin
     return () => clearTimeout(timer);
   }, [demoKey, playDemo]);
 
+  const paint = useMemo(() => paintOf(c, cloth), [c, cloth]);
+  const uniforms = useDerivedValue(() => {
+    const shot = rolling.value
+      ? throwShot(time.value, frames.value, frames.value.length / FRAME_FLOATS, script.value, party.value, still.value)
+      : restShot(rest.value, aimX.value, time.value, still.value);
+    if (!enabled) shot.look.aim = 0;
+    return { ...paint, u_dot: shot.again ? NO_DOTS : dots.value, ...sceneUniforms(shot, w, h, density, oil) };
+  }, [w, h, density, paint, enabled, oil]);
+
+  // The ball stays under the finger: points of travel to a metre of lane.
+  const perMetre = Math.max(1, (ballOnScreen(0.1, size.w, size.h).x - ballOnScreen(0, size.w, size.h).x) * 10);
   const pan = Gesture.Pan()
     .enabled(enabled)
     .maxPointers(1)
@@ -157,7 +244,7 @@ export function BowlingLane({ cloth, standing, enabled, demo, onResult }: Bowlin
           strokeX.value = e.translationX;
           strokeY.value = e.translationY;
         } else {
-          aimX.value = clampAim(grabX.value + (e.translationX / Math.max(w, 1)) * 1.2);
+          aimX.value = clampAim(grabX.value + e.translationX / perMetre);
         }
       }
     })
@@ -172,17 +259,15 @@ export function BowlingLane({ cloth, standing, enabled, demo, onResult }: Bowlin
       );
       if (input) runOnJS(throwBall)(input);
     });
+  // Seen it: a touch goes on to the next ball.
+  const tap = Gesture.Tap().onEnd(() => {
+    if (rolling.value && time.value > script.value.showAt + 0.3) time.value = Math.max(time.value, script.value.total - 0.001);
+  });
 
-  if (!EFFECT) {
-    return (
-      <View style={styles.failed}>
-        <Text style={styles.failedText}>{t('bowling.unavailable')}</Text>
-      </View>
-    );
-  }
+  if (!EFFECT) return <LaneUnavailable />;
 
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={Gesture.Simultaneous(pan, tap)}>
       <View
         style={StyleSheet.absoluteFill}
         onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
@@ -203,8 +288,8 @@ export function BowlingLane({ cloth, standing, enabled, demo, onResult }: Bowlin
           }
         }}
       >
-        {w > 0 ? (
-          <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
+        {size.w > 0 ? (
+          <Canvas style={[styles.canvas, { width: w, height: h, transform: [{ scale: 1 / k }] }]} pointerEvents="none">
             <Fill>
               <Shader source={EFFECT} uniforms={uniforms} />
             </Fill>
@@ -216,6 +301,5 @@ export function BowlingLane({ cloth, standing, enabled, demo, onResult }: Bowlin
 }
 
 const styles = StyleSheet.create({
-  failed: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl },
-  failedText: { ...Typography.body, color: BowlingColors.onStage, textAlign: 'center' },
+  canvas: { position: 'absolute', left: 0, top: 0, transformOrigin: 'top left' },
 });

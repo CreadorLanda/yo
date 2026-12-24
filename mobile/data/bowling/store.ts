@@ -1,9 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 import { useSyncExternalStore } from 'react';
 
-import type { BowlingCloth } from '@/constants/theme';
 import type { Ball } from './match';
-import { CLOTHS } from './scene';
+import { isCloth, type BowlingCloth } from './paint';
 
 /** Best score and chosen cloth, on this device only. */
 const KEY = 'zwo.bowling.v1';
@@ -13,7 +12,7 @@ interface Prefs {
   cloth: BowlingCloth;
 }
 
-const INITIAL: Prefs = { best: 0, cloth: 'samakaka' };
+const INITIAL: Prefs = { best: 0, cloth: 'theme' };
 let prefs = INITIAL;
 let loaded: Promise<void> | null = null;
 const listeners = new Set<() => void>();
@@ -31,11 +30,10 @@ export function bootstrapBowling(): Promise<void> {
   loaded ??= (async () => {
     try {
       const raw = JSON.parse((await SecureStore.getItemAsync(KEY)) ?? '{}') as Partial<Prefs>;
-      const cloth = CLOTHS.find((c) => c === raw.cloth);
       // Math.max: a game may already have ended while this was loading.
       update({
         best: Math.max(prefs.best, typeof raw.best === 'number' ? raw.best : 0),
-        ...(cloth ? { cloth } : {}),
+        ...(isCloth(raw.cloth) ? { cloth: raw.cloth } : {}),
       });
     } catch {
       // Unreadable storage: the record starts again.

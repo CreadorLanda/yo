@@ -2,20 +2,28 @@ import { AccessibilityInfo } from 'react-native';
 
 import { t } from '@/i18n';
 
-/** How long the call-out stays before the next ball. */
-export const CALLOUT_MS = 1100;
+export interface Callout {
+  text: string;
+  /** All the pins: said in gold, as the tables do when a game calls. */
+  gold: boolean;
+}
 
 /** Says what a ball did. `fresh` is a ball thrown at a full new rack. */
-export function callOut(pins: number, cleared: boolean, fresh: boolean, gutter: boolean): string {
+export function callOut(pins: number, cleared: boolean, fresh: boolean, gutter: boolean): Callout {
   const text = cleared
     ? t(fresh ? 'bowling.strike' : 'bowling.spare')
-    : gutter
-      ? t('bowling.gutter')
-      : pins === 0
-        ? t('bowling.none')
-        : pins === 1
-          ? t('bowling.pins_one')
-          : t('bowling.pins', { n: pins });
+    : fresh && pins === 9
+      ? t('bowling.almost')
+      : gutter && pins === 0
+        ? t('bowling.gutter')
+        : pins === 0
+          ? t('bowling.none')
+          : pins === 1
+            ? t('bowling.pins_one')
+            : t('bowling.pins', { n: pins });
   AccessibilityInfo.announceForAccessibility(text);
-  return text;
+  return { text, gold: cleared };
 }
+
+/** Worth seeing again: all of them, or all but one of a full rack. */
+export const worthReplay = (pins: number, cleared: boolean, fresh: boolean) => cleared || (fresh && pins === 9);

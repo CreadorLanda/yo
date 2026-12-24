@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, StyleSheet, View } from 'react-native';
 
+import { useTableStyles } from '@/components/play/table-theme';
+import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
-import { BowlingColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { Spacing, Typography } from '@/constants/theme';
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
   dropEvent,
   fromMask,
+  laneOil,
   playBalls,
   popcount,
   replayMatch,
@@ -22,12 +25,15 @@ import { loadPendingTurn, savePendingTurn, useBowlingPrefs, type PendingTurn } f
 import { appAlert } from '@/data/dialog-store';
 import { newSeed } from '@/data/game';
 import type { GameBridge } from '@/data/game-bridge';
+import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
 import { BowlingLane } from './bowling-lane';
-import { BowlingStage, StageButton, StageHint, StageTitle } from './bowling-stage';
-import { CALLOUT_MS, callOut } from './callout';
+import { BowlingStage, StageButton, StageHint, StageHow, StageIcon, StageTitle } from './bowling-stage';
+import { callOut, worthReplay, type Callout } from './callout';
+import type { Verdict } from './lane-props';
 import { ScoreSheet } from './score-sheet';
+import { Seats } from './seats';
 
 /** How long a turn may sit still before the others can go on without it. */
 const IDLE_MS = 2 * 60 * 1000;
@@ -41,11 +47,12 @@ const FULL_MASK = 1023;
  * balls of their own unfinished frame.
  */
 export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPractice: () => void }) {
+  const styles = useTableStyles(make);
   const { cloth } = useBowlingPrefs();
   const { meId, players, sendBowling } = bridge;
   const match = useMemo(() => replayMatch(bridge.bowling), [bridge.bowling]);
-  const name = (id: string) =>
-    id === meId ? t('bowling.you') : players.find((p) => p.id === id)?.name || '—';
+  const person = (id: string) => players.find((p) => p.id === id);
+  const name = (id: string) => (id === meId ? t('bowling.you') : person(id)?.name || '—');
 
   // ── Watching: turns are shown in order, from the latest one on arrival.
   const latest = match.turns[match.turns.length - 1]?.turn ?? 0;
@@ -87,15 +94,12 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const standing = useMemo(() => fromMask(mask), [mask, ballKey]);
   const demoBall = watching?.balls[view.ball];
+  const game = viewGame(lineRolls);
+  const fresh = game.rerack;
 
-  const [callout, setCallout] = useState<string | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
+  const [callout, setCallout] = useState<Callout | null>(null);
+  /** The ball that is rolling: what it did, and what to do once it has been seen. */
+  const outcome = useRef<{ down: number; gutter: boolean; commit: () => void } | null>(null);
 
   const advanceWatch = () => {
     if (!watching) return;
@@ -107,30 +111,39 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
     );
   };
 
-  const onResult = (result: ThrowResult, input: Throw) => {
+  const onThrown = (result: ThrowResult, input: Throw): Verdict => {
     // For somebody else's ball the message says what fell, not this phone.
     const down = demoBall ? demoBall.down : toMask(result.knocked);
-    setCallout(callOut(popcount(down), down === mask, viewGame(lineRolls).rerack, result.gutter));
-
     let commit = advanceWatch;
     if (!watching) {
-      const ball: Ball = { ...input, down };
-      const next = { gameId: match.gameId, turn: match.turn, balls: [...myBalls, ball] };
+      const next = { gameId: match.gameId, turn: match.turn, balls: [...myBalls, { ...input, down } satisfies Ball] };
+      // Before it is seen: closing the app on a bad ball does not take it back.
       savePendingTurn(next);
       commit = () => {
         setPending(next);
         if (meId && playBalls(sheet, next.balls)?.frameDone) sendBowling(turnEvent(match, meId, next.balls));
       };
     }
-    timer.current = setTimeout(() => {
-      setCallout(null);
-      commit();
-    }, CALLOUT_MS);
+    outcome.current = { down, gutter: result.gutter, commit };
+    const cleared = down === mask;
+    return { standing: fromMask(mask & ~down), party: cleared, replay: worthReplay(popcount(down), cleared, fresh) };
+  };
+
+  const onShown = () => {
+    const o = outcome.current;
+    if (o) setCallout(callOut(popcount(o.down), o.down === mask, fresh, o.gutter));
+  };
+
+  const onDone = () => {
+    const o = outcome.current;
+    outcome.current = null;
+    setCallout(null);
+    o?.commit();
   };
 
   const skip = () => {
     if (!watching) return;
-    if (timer.current) clearTimeout(timer.current);
+    outcome.current = null;
     setCallout(null);
     setView({ gameId: match.gameId, from: watching.turn + 1, ball: 0 });
   };
@@ -205,11 +218,14 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
       <>
         <StageTitle>{t('bowling.lobby')}</StageTitle>
         <StageHint>{t('bowling.lobby_count', { n: match.playerIds.length, max: match.seats })}</StageHint>
-        <View>
+        <View style={styles.faces}>
           {match.playerIds.map((id) => (
-            <Text key={id} style={styles.row} numberOfLines={1}>
-              {name(id)}
-            </Text>
+            <View key={id} style={styles.face}>
+              <Avatar uri={person(id)?.avatarUri} id={id} username={person(id)?.username} size={48} />
+              <Text style={styles.faceName} numberOfLines={1}>
+                {name(id)}
+              </Text>
+            </View>
           ))}
         </View>
         {seated ? (
@@ -241,6 +257,7 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
         <View>
           {scores.map((s) => (
             <View key={s.id} style={styles.resultRow}>
+              <Avatar uri={person(s.id)?.avatarUri} id={s.id} username={person(s.id)?.username} size={28} />
               <Text style={[styles.row, styles.grow]} numberOfLines={1}>
                 {name(s.id)}
                 {s.out ? ` (${t('bowling.out')})` : ''}
@@ -255,30 +272,6 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
     );
   }
 
-  let footer = null;
-  if (!card && watching) {
-    footer = <StageButton label={t('bowling.skip')} onPress={skip} />;
-  } else if (!card && myTurn && frameDone) {
-    footer = (
-      <>
-        <StageHint>{t('bowling.resend_hint')}</StageHint>
-        <StageButton
-          main
-          label={t('bowling.resend')}
-          onPress={() => meId && sendBowling(turnEvent(match, meId, myBalls))}
-        />
-      </>
-    );
-  } else if (!card && myTurn) {
-    footer = match.rolls[seat].length + myBalls.length === 0 ? <StageHint>{t('bowling.hint')}</StageHint> : null;
-  } else if (!card && idle && match.currentId) {
-    footer = seated ? (
-      <StageButton label={t('bowling.drop', { name: name(match.currentId) })} onPress={drop} />
-    ) : (
-      <StageButton label={t('bowling.rematch')} onPress={create} />
-    );
-  }
-
   const status = watching
     ? t('bowling.watching', { name: name(watching.playerId) })
     : myTurn
@@ -287,79 +280,82 @@ export function BowlingMatch({ bridge, onPractice }: { bridge: GameBridge; onPra
         ? t('bowling.turn_of', { name: name(match.currentId) })
         : '';
 
+  // Something stopped, and what can be done about it.
+  let stuck = null;
+  if (myTurn && frameDone) {
+    stuck = (
+      <>
+        <StageHint>{t('bowling.resend_hint')}</StageHint>
+        <StageButton main label={t('bowling.resend')} onPress={() => meId && sendBowling(turnEvent(match, meId, myBalls))} />
+      </>
+    );
+  } else if (idle && !watching && match.currentId) {
+    stuck = seated ? (
+      <StageButton label={t('bowling.drop', { name: name(match.currentId) })} onPress={drop} />
+    ) : (
+      <StageButton label={t('bowling.rematch')} onPress={create} />
+    );
+  }
+  const firstBall = myTurn && !frameDone && match.rolls[seat].length + myBalls.length === 0;
+
   return (
     <BowlingStage
       lane={
         <BowlingLane
           cloth={cloth}
           standing={standing}
+          oil={laneOil(match.gameId, game.current)}
           enabled={myTurn && ready && !frameDone && !callout}
           demo={demoBall ? { key: ballKey, input: demoBall } : null}
-          onResult={onResult}
+          onThrown={onThrown}
+          onShown={onShown}
+          onDone={onDone}
         />
       }
+      title={card ? undefined : status}
       aside={
-        match.phase === 'playing' && seated ? (
-          <Text style={styles.leave} onPress={leave} accessibilityRole="button">
-            {t('bowling.leave')}
+        watching ? (
+          <StageIcon name="play-skip-forward" label={t('bowling.skip')} onPress={skip} />
+        ) : match.phase === 'playing' && seated ? (
+          <Text style={styles.leave} onPress={leave} accessibilityRole="button" accessibilityLabel={t('bowling.leave')}>
+            {t('bowling.leave_short')}
           </Text>
         ) : null
       }
       top={
         card ? null : (
-          <>
-            <ScoreSheet game={viewGame(lineRolls)} />
-            <View style={styles.table}>
-              {match.playerIds.map((id, i) => {
-                const on = id === throwerId;
-                const gone = match.out.includes(id);
-                const ink = on ? styles.seatTextOn : styles.seatText;
-                return (
-                  <View key={id} style={[styles.seat, on && styles.seatOn, gone && styles.gone]} accessible>
-                    <Text style={[styles.seatName, ink]} numberOfLines={1}>
-                      {name(id)}
-                    </Text>
-                    <Text style={[styles.seatScore, ink]}>{viewGame(rolls[i]).score}</Text>
-                  </View>
-                );
-              })}
-            </View>
-            <Text style={styles.status} accessibilityLiveRegion="polite">
-              {status}
-            </Text>
-          </>
+          <Seats
+            turnId={throwerId ?? null}
+            seats={match.playerIds.map((id, i) => ({
+              id,
+              name: name(id),
+              avatar: person(id)?.avatarUri,
+              score: viewGame(rolls[i]).score,
+              gone: match.out.includes(id),
+            }))}
+          />
         )
       }
       callout={callout}
       card={card}
-      footer={footer}
+      footer={
+        card ? null : (
+          <>
+            {stuck}
+            {firstBall ? <StageHow /> : <ScoreSheet game={game} />}
+          </>
+        )
+      }
     />
   );
 }
 
-const styles = StyleSheet.create({
-  leave: { ...Typography.label, color: BowlingColors.onStageMuted, paddingVertical: Spacing.md },
-  table: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
-  // Three to a row, so six names stay readable on a narrow phone.
-  seat: {
-    flexGrow: 1,
-    flexBasis: '30%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 6,
-    borderRadius: Radii.sm,
-    backgroundColor: BowlingColors.panel,
-  },
-  seatOn: { backgroundColor: BowlingColors.panelActive },
-  gone: { opacity: 0.5 },
-  seatName: { ...Typography.label, flex: 1 },
-  seatScore: { ...Typography.label, fontVariant: ['tabular-nums'] },
-  seatText: { color: BowlingColors.onStage },
-  seatTextOn: { color: BowlingColors.onActive },
-  status: { ...Typography.bodyStrong, color: BowlingColors.onStage, textAlign: 'center' },
-  row: { ...Typography.body, color: BowlingColors.onStage, paddingVertical: Spacing.xs, textAlign: 'left' },
-  resultRow: { flexDirection: 'row', gap: Spacing.md },
+const make = (c: TableColors) => StyleSheet.create({
+  leave: { ...Typography.label, color: c.soft, paddingVertical: Spacing.md },
+  faces: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.md },
+  face: { alignItems: 'center', gap: Spacing.xs, width: 72 },
+  faceName: { ...Typography.caption, color: c.text },
+  row: { ...Typography.body, color: c.text, paddingVertical: Spacing.xs, fontVariant: ['tabular-nums'] },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   grow: { flex: 1 },
 });
