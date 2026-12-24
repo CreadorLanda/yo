@@ -63,11 +63,11 @@ export interface PendingTurn {
   balls: Ball[];
 }
 
-const PENDING_KEY = 'zwo.bowling.turn.v1';
+const PENDING_TURN = 'zwo.bowling.turn.v1';
 
 export async function loadPendingTurn(): Promise<PendingTurn | null> {
   try {
-    const v = JSON.parse((await SecureStore.getItemAsync(PENDING_KEY)) ?? 'null') as PendingTurn | null;
+    const v = JSON.parse((await SecureStore.getItemAsync(PENDING_TURN)) ?? 'null') as PendingTurn | null;
     return v && Array.isArray(v.balls) ? v : null;
   } catch {
     return null;
@@ -75,7 +75,7 @@ export async function loadPendingTurn(): Promise<PendingTurn | null> {
 }
 
 export function savePendingTurn(pending: PendingTurn): void {
-  SecureStore.setItemAsync(PENDING_KEY, JSON.stringify(pending)).catch(() => {});
+  SecureStore.setItemAsync(PENDING_TURN, JSON.stringify(pending)).catch(() => {});
 }
 
 /** Sign-out: another account on this phone starts with its own record. */
@@ -83,5 +83,5 @@ export async function resetBowling(): Promise<void> {
   update(INITIAL);
   loaded = null;
   await SecureStore.deleteItemAsync(KEY).catch(() => {});
-  await SecureStore.deleteItemAsync(PENDING_KEY).catch(() => {});
+  await SecureStore.deleteItemAsync(PENDING_TURN).catch(() => {});
 }
