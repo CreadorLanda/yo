@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -169,15 +170,28 @@ func capturesFrom(board []byte, from, side int) []checkersMove {
 	return out
 }
 
+type checkersRequest struct {
+	moveKind
+	Path []int `json:"path"`
+}
+
+func (m checkersRequest) what() string { return fmt.Sprint(m.Type, m.Path) }
+
+func (checkersRules) Repeated(raw json.RawMessage, player string, move json.RawMessage) bool {
+	s, err := decode[checkersState](raw)
+	if err != nil {
+		return false
+	}
+	m, err := decode[checkersRequest](move)
+	return err == nil && s.repeated(player, m.Ply, m.what())
+}
+
 func (checkersRules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, _ *rand.Rand) (json.RawMessage, error) {
 	s, err := decode[checkersState](raw)
 	if err != nil {
 		return nil, err
 	}
-	m, err := decode[struct {
-		moveKind
-		Path []int `json:"path"`
-	}](move)
+	m, err := decode[checkersRequest](move)
 	if err != nil {
 		return nil, ErrIllegalMove
 	}
@@ -193,6 +207,9 @@ func (checkersRules) Move(raw json.RawMessage, player string, move json.RawMessa
 			return nil, err
 		}
 		return json.Marshal(s)
+	}
+	if s.late(m.Ply) {
+		return nil, ErrStale
 	}
 	if side != s.Turn {
 		return nil, ErrNotYourTurn
@@ -228,6 +245,7 @@ func (checkersRules) Move(raw json.RawMessage, player string, move json.RawMessa
 	if s.DrawBy == 1-side {
 		s.DrawBy = -1 // playing on is declining
 	}
+	s.Done[side] = cardDone{Ply: s.Plies, What: m.what()}
 	s.spend(now)
 	switch {
 	case !hasPieces(s.Board, s.Turn):

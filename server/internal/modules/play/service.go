@@ -1132,35 +1132,28 @@ func (s *Service) View(ctx context.Context, id, user uuid.UUID) (TableView, erro
 }
 
 func (s *Service) viewOf(ctx context.Context, t Table, user uuid.UUID) (TableView, error) {
-	byTable, err := s.repo.PeopleFor(ctx, user, t.ID)
+	seen, err := s.repo.Look(ctx, t, user)
 	if err != nil {
 		return TableView{}, err
 	}
-	people := byTable[t.ID]
-	if !slices.ContainsFunc(people, func(p Person) bool { return p.UserID == user }) {
+	return s.viewFrom(ctx, t, user, seen[0])
+}
+
+func (s *Service) viewFrom(ctx context.Context, t Table, user uuid.UUID, seen look) (TableView, error) {
+	if !slices.ContainsFunc(seen.People, func(p Person) bool { return p.UserID == user }) {
 		return TableView{}, ErrNotAtTable
 	}
-	v, err := s.draw(t, people, user)
+	v, err := s.draw(t, seen.People, user)
 	if err != nil {
 		return TableView{}, err
 	}
-	if t.HostID == user && !t.Origin.placed() {
-		if v.Requests, err = s.repo.Askers(ctx, t.ID, user); err != nil {
-			return TableView{}, err
-		}
-	}
+	v.Requests = seen.Askers
 	if v.CanRun, err = s.mayRun(ctx, t, user); err != nil && !errors.Is(err, ErrNoTable) {
 		return TableView{}, err
 	}
-	if v.FromChat {
-		// Someone invited from outside knows it is a chat's, not whose.
-		in, err := s.repo.InChat(ctx, *t.ChatID, user)
-		if err != nil {
-			return TableView{}, err
-		}
-		if in {
-			v.ChatID = t.ChatID
-		}
+	// Someone invited from outside knows it is a chat's, not whose.
+	if v.FromChat && seen.InChat {
+		v.ChatID = t.ChatID
 	}
 	return v, nil
 }
@@ -1205,22 +1198,34 @@ func matchOf(rules engine.Rules, state json.RawMessage, user uuid.UUID) (*Match,
 	return m, nil
 }
 
-// broadcast sends everyone at the table their own view of it.
+// broadcast sends everyone at the table their own view of it, all at once:
+// nobody waits for the others' to be drawn.
 func (s *Service) broadcast(ctx context.Context, tt *TableTx) {
 	ctx = context.WithoutCancel(ctx)
+	online := []uuid.UUID{}
 	for _, p := range tt.People {
-		if !s.live.Online(p.UserID) {
-			continue
+		if s.live.Online(p.UserID) {
+			online = append(online, p.UserID)
 		}
-		view, err := s.viewOf(ctx, tt.T, p.UserID)
-		if err != nil {
-			if !errors.Is(err, ErrNotAtTable) {
-				log.Warn().Err(err).Str("table", tt.T.ID.String()).Msg("play: update not sent")
-			}
-			continue
-		}
-		s.tell([]uuid.UUID{p.UserID}, "play.table", map[string]any{"table": view})
 	}
+	seen, err := s.repo.Look(ctx, tt.T, online...)
+	if err != nil {
+		log.Warn().Err(err).Str("table", tt.T.ID.String()).Msg("play: update not sent")
+	}
+	var wg sync.WaitGroup
+	for i := range seen {
+		wg.Go(func() {
+			view, err := s.viewFrom(ctx, tt.T, online[i], seen[i])
+			if err != nil {
+				if !errors.Is(err, ErrNotAtTable) {
+					log.Warn().Err(err).Str("table", tt.T.ID.String()).Msg("play: update not sent")
+				}
+				return
+			}
+			s.tell([]uuid.UUID{online[i]}, "play.table", map[string]any{"table": view})
+		})
+	}
+	wg.Wait()
 	s.tellPlace(ctx, tt.T, tt.People)
 }
 
