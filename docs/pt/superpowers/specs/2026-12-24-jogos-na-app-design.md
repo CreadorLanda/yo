@@ -2,7 +2,9 @@
 
 **Estado:** aprovado a 24 de dezembro de 2026 · **Parte de:** `dev` em `d4c0611` · **Primeira entrega:** [o plano](../plans/2026-12-24-jogos-1-portas-e-tema.md)
 
-O desenho está aprovado: [a folha](2026-12-24-jogos-na-app/mesa.webp), [a mesma mesa nos 20 temas](2026-12-24-jogos-na-app/temas.webp) e [o protótipo, que se joga no telemóvel](2026-12-24-jogos-na-app/prototipo.html). Este documento diz como ele passa para a app: o que muda para quem usa, o que se constrói, por que ordem, e o que fica de fora. Onde o texto e o protótipo não disserem o mesmo, vale o texto.
+O desenho está aprovado: [a folha](2026-12-24-jogos-na-app/mesa.webp), [a mesma mesa nos 20 temas](2026-12-24-jogos-na-app/temas.webp) e [o protótipo, que se joga no telemóvel](2026-12-24-jogos-na-app/prototipo.html). Este documento diz como ele passa para a app: o que muda para quem usa, o que se constrói, por que ordem, e o que fica de fora. Onde o texto e o protótipo não disserem o mesmo, vale o texto. Em inglês: [Games in Zwo](../../../superpowers/specs/2026-12-24-jogos-na-app-design.md).
+
+A construção da primeira entrega corrigiu quatro pontos deste documento. Estão no seu lugar, marcados com "Corrigido ao construir".
 
 Para aprovar chegam "Em poucas linhas" e "O que ficou decidido aqui". O resto é para quem constrói, que tem ao lado [o código do protótipo](2026-12-24-jogos-na-app/codigo/): as regras com os seus testes (`regras/`), as contas de cor, os desenhos das cartas e das peças, os gestos (`jogo/`). É para ler e portar, não para copiar para a app.
 
@@ -54,11 +56,11 @@ As Damas têm uma razão a mais. Em Angola joga-se com tampas de garrafa, as rol
 
 | | Como | Ganha-se | Perde-se |
 |---|---|---|---|
-| **A. Componentes da app** | Cartas, peças e caras são componentes React Native com `react-native-svg`. Mexem-se com Reanimated e `gesture-handler`, fora da thread do JavaScript. Só o pano (trama, franja, tinta a alastrar) se desenha em Skia no telemóvel e em SVG na web. | Vídeo dentro das caras; leitor de ecrã e teclado sem trabalho a dobrar; a web sai do mesmo código; aproveitam-se as mesas que existem | Há mais peças soltas para afinar em telemóveis fracos |
+| **A. Componentes da app** | Cartas, peças e caras são componentes React Native com `react-native-svg`. Mexem-se com Reanimated e `gesture-handler`, fora da thread do JavaScript. O pano (trama, franja, tinta a alastrar) desenha-se em SVG, no telemóvel e na web. | Vídeo dentro das caras; leitor de ecrã e teclado sem trabalho a dobrar; a web sai do mesmo código; aproveitam-se as mesas que existem | Há mais peças soltas para afinar em telemóveis fracos |
 | **B. A mesa toda em Skia** | Um só desenho, como num jogo | O movimento mais fluido | O vídeo fica fora do desenho; o leitor de ecrã precisa de uma segunda mesa, invisível; a web teria de carregar o motor do Skia, que hoje não carrega |
 | **C. O protótipo dentro da app** | Uma página web numa janela | O mais rápido a ficar igual | Arrasta-se em telemóveis fracos, não recebe o vídeo da chamada, e o tema entra à força |
 
-**Vai a A.** As caras com vídeo são metade da mesa, e só ela as trata como parte do desenho. O movimento que falta ganhar em relação a B está quase todo no pano, e esse vai mesmo em Skia. O precedente já está na app: `components/ui/liquid-backdrop.tsx` e o seu par `.web.tsx`.
+**Vai a A.** As caras com vídeo são metade da mesa, e só ela as trata como parte do desenho. O movimento que falta ganhar em relação a B está quase todo no pano. (Corrigido ao construir: o pano ia em Skia no telemóvel. Vai em SVG nos dois lados, para a borda se mexer no mesmo quadro que as dobras; no Android uma tela do Skia tem superfície própria e pode atrasar-se um quadro num puxão rápido. Está isolado em `components/play/hem.tsx`: se num Android verdadeiro o puxão não aguentar os quadros, troca-se só esse ficheiro.)
 
 ## O desenho
 
@@ -88,7 +90,7 @@ As contas:
 - Num tema sem cor, o pano perde um pouco de força (fica com 82 % do croma), para não gritar.
 - No Liquid o pano é tecido fino. Deixa passar 14 % da corrente, ou 5 % nos panos de letra escura, e a sua luminosidade ajusta-se à pior cor que a corrente lá possa pôr. A borda é opaca.
 - As contas correm uma vez por tema, na altura. Um tema feito por uma pessoa tem as mesmas garantias dos da app.
-- Nas chamadas e nas lives, no telemóvel e na web, a mesa segue o tema claro ou escuro de cada pessoa, como o resto do ecrã. (Corrigido depois da aprovação: a `dev` passou a fazê-lo nas chamadas.)
+- Nas chamadas e nas lives, no telemóvel e na web, a mesa segue o tema claro ou escuro de cada pessoa, como o resto do ecrã. (Corrigido ao construir: o texto dizia o lado escuro, que era o que a app fazia; a `dev` mudou entretanto.)
 
 `tableColors()` (`mobile/data/play-theme.ts`) ganha estes papéis e continua a ser uma função pura. `useTable()` continua a ser a única maneira de uma mesa ter uma cor. As fórmulas estão em `codigo/jogo/tema-cores.js` e `cor.js`, e o que têm de garantir em `codigo/regras/tema.test.js`. As cores próprias de cada jogo estão no fim deste documento. A secção "Game table colours" de `docs/tech/design-system.md` reescreve-se com esta tabela.
 
@@ -99,7 +101,7 @@ Isto muda uma decisão da `dev`: hoje as casas dos tabuleiros são impressas na 
 **Grupos.** Uma ponta de pano pendurada por baixo do cabeçalho, à direita, com a palavra GAMES.
 
 - Aparece onde a pessoa pode ligar e o grupo aceita jogos. Não aparece em canais nem com bots. Nos grupos, o ícone de comando sai do cabeçalho: uma porta só.
-- Fica por baixo dos avisos presos no topo. Encolhe quando se rola para mensagens antigas e quando o teclado abre. Esconde-se na pesquisa e ao selecionar mensagens.
+- Fica por baixo dos avisos presos no topo. Encolhe quando se rola para mensagens antigas e quando o teclado abre. Esconde-se na pesquisa e ao selecionar mensagens. (Corrigido ao construir: tem mais uma forma. Quando até o canto encolhido tiraria espaço a alguma coisa em que se toca, recolhe-se para trás do cabeçalho.)
 - Balança uma vez, na primeira vez que a pessoa abre um grupo depois da atualização, para dizer que se puxa. Depois não volta a mexer-se sozinha.
 - Com uma mesa recolhida, a ponta veste o pano desse jogo e diz Mesa. Quando é a tua vez, fica dourada.
 - Para quem está numa chamada dessa conversa, o canto abre os jogos da chamada: é lá que estão as pessoas.
@@ -203,6 +205,8 @@ Com "reduzir movimento" ligado, nada voa nem se desdobra: aparece e desaparece e
 "UNO" sai dos textos da app, dos avisos do telemóvel (`push_text.go`), da documentação e do CHANGELOG, onde ainda está em "Não lançado". "Connect 4", nos textos em inglês, também é marca de terceiros e sai com ele.
 
 O id também muda, já na primeira entrega. As mesas novas só existem na `dev`: enquanto não chegarem à `main`, mudar custa uma migração e uma troca de nomes; depois, custaria manter os dois para sempre. Os cartões `uno` que quem testa a `dev` já mandou, em conversas encriptadas, continuam a abrir, como Maka. Na mesma entrega a app passa a ignorar jogos que não conhece, para a Sueca não estragar uma app por atualizar.
+
+Um teste, `mobile/__tests__/names.test.ts`, procura os dois nomes na app, no servidor, no CHANGELOG e na documentação técnica, e falha se voltarem. Não olha para esta pasta: aqui os nomes ficam escritos uma vez, para se perceber porque saíram.
 
 Os gritos passam a ser "Aiué!", "Boa!", "Eish!", "Calma" e "Já era"; em inglês, "Aiué!", "Nice!", "Eish!", "Easy" e "It's over". Vêm primeiro, depois os emojis, depois "Olá!", "Joga lá!", "Bom jogo" e "Outra?", que ficam. A lista fechada do servidor ganha os que faltam. Com desconhecidos continua a só se poder dizer o que está na lista.
 
@@ -322,7 +326,7 @@ Decisões minhas, tomadas ao escrever. Cada uma se pode contestar antes de aprov
 
 ## Fica para quem constrói
 
-Como partir os ficheiros e os componentes; os nomes dos papéis de cor em `tableColors()`; como a mesa se desdobra por cima da conversa e como vive fora do ecrã; onde guardar o resultado da partida entre rondas; como o servidor distingue quem está ausente de quem deixou passar a vez; a forma exata dos pedidos novos. O código do protótipo pode sair do repositório quando a quarta entrega entrar. Vale o que está em `AGENTS.md`: cores só por papéis, módulos do servidor sem se importarem uns aos outros, `bun`, e as páginas de `docs/` e `docs/pt/` a par. Este documento está em português; a versão inglesa entra com a primeira entrega.
+Como partir os ficheiros e os componentes; os nomes dos papéis de cor em `tableColors()`; como a mesa se desdobra por cima da conversa e como vive fora do ecrã; onde guardar o resultado da partida entre rondas; como o servidor distingue quem está ausente de quem deixou passar a vez; a forma exata dos pedidos novos. O código do protótipo pode sair do repositório quando a quarta entrega entrar. Vale o que está em `AGENTS.md`: cores só por papéis, módulos do servidor sem se importarem uns aos outros, `bun`, e as páginas de `docs/` e `docs/pt/` a par. Este documento e a sua versão inglesa mudam a par.
 
 ## As cores de cada jogo
 
@@ -336,6 +340,8 @@ São iguais em todos os temas, antes dos ajustes ditos em "O tema, papel a papel
 | Damas | `#0B4F5C` | `#12707A` | `#083B45` | `#FFFCF6` | `#CDEBDD` e `#12707A` |
 | 4 em linha | `#1B3FA8` | `#2950C4` | `#142F80` | `#FFFCF6` | |
 | Verdade ou mentira | `#067A44` | `#0E8B51` | `#045530` | `#FFFCF6` | |
+
+Cada pano tem também uma segunda linha, mais clara do que ele e com 4,6:1 no mínimo. (Corrigido ao construir: a da Verdade ou mentira, `#BDEBD3`, dava 4,1:1 sobre o seu pano; as contas clareiam-na até chegar.)
 
 No Maka, a carta e o pano que ela tinge são dois tons da mesma cor:
 

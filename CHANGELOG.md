@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- GAMES: nos grupos há um canto de pano por baixo do cabeçalho, que se puxa ou se toca, e a lista dos jogos desdobra-se por cima da conversa nas cores do teu tema. Cada dobra diz quem já está à mesa e quantos faltam, e um toque senta-te ou abre a mesa. Nas chamadas e nas lives o botão dos jogos passa a dizer GAMES e abre a mesma lista. Faz-se tudo também com o teclado e com o leitor de ecrã. Precisa da migração 0105 e, para quem testa a `dev`, de atualizar a app e o servidor ao mesmo tempo, porque o nome interno do jogo de cartas mudou nos dois
 - Links com `www.zwosocial.com` e convites anónimos (`/a/…`) passam a abrir a app diretamente, como os outros links do nosso domínio (#703). Só numa build nova: muda o código nativo (o plugin e o `EXPO_PUBLIC_LINK_HOST` no `eas.json`), não vai por OTA
 - Música dos stories de mais sítios: o som de um vídeo da galeria e, no iPhone, a biblioteca da app Música (canções compradas ou passadas do computador; as do Apple Music são protegidas e não aparecem). A biblioteca precisa de uma versão nova da app
 - O som de um story vai sem os dados privados do ficheiro original, como o sítio onde o vídeo foi filmado ou o e-mail de quem comprou a canção
@@ -42,6 +43,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Uma mesa aberta numa conversa é só dessa conversa: os amigos de quem a abriu deixam de a ver, de receber aviso e de se poder sentar, a não ser por convite ou se quem manda na mesa mudar o acesso. E abrir uma mesa num grupo dá um só aviso, o da mensagem, que respeita quem silenciou o grupo
+- Os jogos têm desenho próprio: cada um é um pano com a sua cor, a sua barra de losangos e as suas peças, que se ajusta ao tema para se ler sempre. Mudam a lista, o cartão na conversa e nos estados, as mesas, a página Jogar e os botões; o dourado quer dizer que o jogo está à tua espera
 - Editor de stories arrumado: todas as ferramentas numa só fila em baixo, sempre à vista, e as opções de cada uma abrem nesse mesmo sítio com um "Concluído". O ecrã fica livre para a imagem
 - As chamadas seguem o teu tema, como as lives: sem vídeo, o fundo, os botões e o texto são os do tema (Liquid ou liso, claro ou escuro), com a foto de cada pessoa em vez da letra, e o nome de quem estás a chamar enquanto toca. Vale também para o ecrã de chamada a tocar e para a versão web
 - O banner de mensagem dentro da app desce com um movimento suave, sem o salto que tinha
