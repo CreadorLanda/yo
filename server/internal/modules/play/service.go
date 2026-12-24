@@ -61,8 +61,10 @@ type Service struct {
 	places Places
 	// meeting is held while someone opens or joins a chat's table.
 	meeting [64]sync.Mutex
-	now     func() time.Time
-	rnd     func() *rand.Rand
+	// held: only the games every app knows are offered.
+	held bool
+	now  func() time.Time
+	rnd  func() *rand.Rand
 }
 
 func NewService(repo *Repository, live Live, names Names) *Service {
@@ -78,6 +80,28 @@ func (s *Service) WithPush(p Push) *Service { s.push = p; return s }
 func (s *Service) WithMedia(signer Signer, sfu SFU) *Service {
 	s.signer, s.sfu = signer, sfu
 	return s
+}
+
+// WithoutNewGames offers only the games the apps people have can draw, until
+// the one that knows the rest has reached them.
+func (s *Service) WithoutNewGames() *Service { s.held = true; return s }
+
+// Games is what may be played here, in the order the app shows it.
+func (s *Service) Games() []string {
+	out := []string{}
+	for _, r := range engine.All() {
+		if !s.held || slices.Contains(engine.Released, r.ID()) {
+			out = append(out, r.ID())
+		}
+	}
+	return out
+}
+
+func (s *Service) offers(game string) error {
+	if !slices.Contains(s.Games(), game) {
+		return engine.ErrUnknownGame
+	}
+	return nil
 }
 
 // roomName keeps tables apart from calls, lives and hangout rooms on the SFU.
@@ -112,6 +136,9 @@ func (s *Service) Home(ctx context.Context, user uuid.UUID) (Home, error) {
 	}
 	h := Home{Tables: cards, Settings: settings}
 	for _, r := range engine.All() {
+		if s.offers(r.ID()) != nil {
+			continue
+		}
 		lo, hi := r.Seats()
 		h.Games = append(h.Games, GameInfo{
 			ID: r.ID(), MinPlayers: lo, MaxPlayers: hi, Favorite: favorites[r.ID()],
@@ -186,7 +213,7 @@ func can(t Table, people []Person, st standing, user uuid.UUID) string {
 }
 
 func (s *Service) SetFavorite(ctx context.Context, user uuid.UUID, game string, on bool) error {
-	if _, err := engine.Get(game); err != nil {
+	if err := s.offers(game); err != nil {
 		return err
 	}
 	return s.repo.SetFavorite(ctx, user, game, on)
@@ -200,7 +227,7 @@ func (s *Service) PatchSettings(ctx context.Context, user uuid.UUID, p SettingsP
 
 // Open starts a table and tells the people who may want to know.
 func (s *Service) Open(ctx context.Context, user uuid.UUID, game string, access Access, chat *uuid.UUID) (TableView, error) {
-	if _, err := engine.Get(game); err != nil {
+	if err := s.offers(game); err != nil {
 		return TableView{}, err
 	}
 	if !access.valid() {
@@ -498,8 +525,9 @@ func (s *Service) out(ctx context.Context, id, user uuid.UUID, kicked bool) erro
 	return nil
 }
 
-// Patch changes the game or who may come in. The host's to decide.
-func (s *Service) Patch(ctx context.Context, id, host uuid.UUID, game *string, access *Access) error {
+// Patch changes the game, its options or who may come in. The host's to decide.
+func (s *Service) Patch(ctx context.Context, id, host uuid.UUID, p TablePatch) error {
+	game, access := p.Game, p.Access
 	if access != nil && *access == AccessOpen {
 		if err := s.consented(ctx, host); err != nil {
 			return err
@@ -525,14 +553,26 @@ func (s *Service) Patch(ctx context.Context, id, host uuid.UUID, game *string, a
 			tt.T.Access = *access
 		}
 		if game != nil && *game != tt.T.Game {
-			if _, err := engine.Get(*game); err != nil {
+			if err := s.offers(*game); err != nil {
 				return err
 			}
 			if tt.T.Status == StatusPlaying {
 				return ErrPlaying
 			}
-			// The old result belongs to the old game.
-			tt.T.Game, tt.T.Status, tt.T.State = *game, StatusLobby, nil
+			// The old result and the old options belong to the old game.
+			tt.T.Game, tt.T.Status, tt.T.State, tt.T.Options = *game, StatusLobby, nil, nil
+		}
+		if len(p.Options) > 0 {
+			if tt.T.Status == StatusPlaying {
+				return ErrPlaying
+			}
+			var err error
+			if tt.T.Options, err = options(tt.T.Game, p.Options); err != nil {
+				return err
+			}
+			if tt.T.Options == nil {
+				return engine.ErrOptions
+			}
 		}
 		return nil
 	})
@@ -588,7 +628,7 @@ func (s *Service) Start(ctx context.Context, id, user uuid.UUID) error {
 			tt.People[i].Ready = false
 			players = append(players, tt.People[i].UserID)
 		}
-		state, deadline, err := s.deal(tt.T.Game, players)
+		state, deadline, err := s.deal(tt.T.Game, tt.T.Options, players)
 		if err != nil {
 			return err
 		}
@@ -602,8 +642,21 @@ func (s *Service) Start(ctx context.Context, id, user uuid.UUID) error {
 	return nil
 }
 
+// options is all the options of a game, with what was asked for in them. Nil
+// for a game that has none.
+func options(game string, asked json.RawMessage) (json.RawMessage, error) {
+	rules, err := engine.Get(game)
+	if err != nil {
+		return nil, err
+	}
+	if c, ok := rules.(engine.Configurable); ok {
+		return c.Options(asked)
+	}
+	return nil, nil
+}
+
 // deal starts a game for as many of these people as it takes, in order.
-func (s *Service) deal(game string, people []uuid.UUID) (json.RawMessage, *time.Time, error) {
+func (s *Service) deal(game string, asked json.RawMessage, people []uuid.UUID) (json.RawMessage, *time.Time, error) {
 	rules, err := engine.Get(game)
 	if err != nil {
 		return nil, nil, err
@@ -616,7 +669,12 @@ func (s *Service) deal(game string, people []uuid.UUID) (json.RawMessage, *time.
 	for _, p := range people[:min(hi, len(people))] {
 		players = append(players, p.String())
 	}
-	state, err := rules.Start(players, s.now(), s.rnd())
+	var state json.RawMessage
+	if c, ok := rules.(engine.Configurable); ok {
+		state, err = c.StartWith(players, asked, s.now(), s.rnd())
+	} else {
+		state, err = rules.Start(players, s.now(), s.rnd())
+	}
 	if err != nil {
 		return nil, nil, fmt.Errorf("deal %s: %w", game, err)
 	}
@@ -627,14 +685,29 @@ func (s *Service) deal(game string, people []uuid.UUID) (json.RawMessage, *time.
 	return state, &st.Deadline, nil
 }
 
-// Move plays one move. The engine is the only judge of it.
+// errAgain: this very move was played already.
+var errAgain = errors.New("played already")
+
+// Move plays one move. The engine is the only judge of it. The same request
+// sent again, because its answer got lost, is one move and no error.
 func (s *Service) Move(ctx context.Context, id, user uuid.UUID, move json.RawMessage) error {
-	return s.play(ctx, id, func(tt *TableTx, rules engine.Rules) (json.RawMessage, error) {
+	err := s.play(ctx, id, func(tt *TableTx, rules engine.Rules) (json.RawMessage, error) {
 		if tt.find(user) == nil {
 			return nil, ErrNotAtTable
 		}
+		// Asked before anything else: it may have been the last of the game.
+		if once, ok := rules.(engine.Once); ok && len(tt.T.State) > 0 && once.Repeated(tt.T.State, user.String(), move) {
+			return nil, errAgain
+		}
+		if tt.T.Status != StatusPlaying {
+			return nil, ErrNotPlaying
+		}
 		return rules.Move(tt.T.State, user.String(), move, s.now(), s.rnd())
 	})
+	if errors.Is(err, errAgain) {
+		return nil
+	}
+	return err
 }
 
 // errOnTime: the move arrived just before the sweeper did.
@@ -642,12 +715,12 @@ var errOnTime = errors.New("on time after all")
 
 func (s *Service) timeout(ctx context.Context, id uuid.UUID) error {
 	err := s.play(ctx, id, func(tt *TableTx, rules engine.Rules) (json.RawMessage, error) {
-		if tt.T.Deadline == nil || tt.T.Deadline.After(s.now()) {
+		if tt.T.Status != StatusPlaying || tt.T.Deadline == nil || tt.T.Deadline.After(s.now()) {
 			return nil, errOnTime
 		}
 		return rules.Timeout(tt.T.State, s.now(), s.rnd())
 	})
-	if errors.Is(err, errOnTime) || errors.Is(err, ErrNotPlaying) || errors.Is(err, ErrNoTable) {
+	if errors.Is(err, errOnTime) || errors.Is(err, ErrNoTable) {
 		return nil
 	}
 	return err
@@ -655,9 +728,6 @@ func (s *Service) timeout(ctx context.Context, id uuid.UUID) error {
 
 func (s *Service) play(ctx context.Context, id uuid.UUID, do func(*TableTx, engine.Rules) (json.RawMessage, error)) error {
 	tt, err := s.repo.Change(ctx, id, func(tt *TableTx) error {
-		if tt.T.Status != StatusPlaying {
-			return ErrNotPlaying
-		}
 		rules, err := engine.Get(tt.T.Game)
 		if err != nil {
 			return err
@@ -737,7 +807,7 @@ func (s *Service) React(ctx context.Context, id, user uuid.UUID, what string) er
 // Match looks for someone who wants the same game. Called again every few
 // seconds while searching, which is also what keeps the place in the queue.
 func (s *Service) Match(ctx context.Context, user uuid.UUID, game string) (MatchResult, error) {
-	if _, err := engine.Get(game); err != nil {
+	if err := s.offers(game); err != nil {
 		return MatchResult{}, err
 	}
 	if err := s.consented(ctx, user); err != nil {
@@ -764,7 +834,7 @@ func (s *Service) Match(ctx context.Context, user uuid.UUID, game string) (Match
 		}
 	}
 	f, err := s.repo.FindMatch(ctx, user, game, func(players []uuid.UUID) (json.RawMessage, *time.Time, error) {
-		return s.deal(game, players)
+		return s.deal(game, nil, players)
 	})
 	if err != nil {
 		return MatchResult{}, err
@@ -947,6 +1017,9 @@ func (s *Service) draw(t Table, people []Person, user uuid.UUID) (TableView, err
 		MediaOpen: mayPublish(t, people, user),
 	}
 	v.MinPlayers, v.MaxPlayers = rules.Seats()
+	if v.Options, err = options(t.Game, t.Options); err != nil {
+		return TableView{}, err
+	}
 	if len(t.State) > 0 {
 		if v.Match, err = matchOf(rules, t.State, user); err != nil {
 			return TableView{}, err
