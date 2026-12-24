@@ -125,7 +125,7 @@ export function GamesCorner({ ref, door, form, iconX, icon, w, h, folds, safeBot
       ref={corner}
       accessibilityRole="button"
       accessibilityLabel={t('play.open_games')}
-      accessibilityState={{ expanded: open }}
+      aria-expanded={open}
       onPress={elsewhere ?? (() => cloth.press(true))}
       onFocus={(e: FocusEvent) => onAimed?.(byKeyboard(e))}
       onBlur={() => onAimed?.(false)}

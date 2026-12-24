@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
-import { DarkTable, useTable, useTableStyles } from '@/components/play/table-theme';
+import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { patchTable, playMove, reactAtTable, startGame, type PlayMove } from '@/data/api/play';
@@ -29,8 +29,6 @@ type Props = {
   leastFaces?: number;
   /** A tap on one's own tile. */
   onMyFace?: () => void;
-  /** Dark whatever the theme is, for a call. A live on the phone follows it. */
-  dark?: boolean;
 };
 
 /**
@@ -38,16 +36,7 @@ type Props = {
  * person may do about it. It fills the space it is given; the call's or the
  * live's own controls stay around it, over the ground they stand on.
  */
-export function PlaceTable({ dark = true, ...props }: Props) {
-  if (!dark) return <Place {...props} />;
-  return (
-    <DarkTable>
-      <Place {...props} />
-    </DarkTable>
-  );
-}
-
-function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) {
+export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   const styles = useTableStyles(make);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [foot, setFoot] = useState(0);

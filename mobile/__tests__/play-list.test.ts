@@ -1,7 +1,7 @@
 import { expect, mock, test } from 'bun:test';
 
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
-const { foldHeights, foldsFor } = await import('../data/play-list');
+const { foldHeights, foldsFor, TIGHT } = await import('../data/play-list');
 type Fold = import('../data/play-list').Fold;
 type PlayCard = import('../data/api/play').PlayCard;
 
@@ -69,4 +69,15 @@ test('what fits fills the space, and what scrolls gives each game its least', ()
 test('with very large type the two that share a row take one each', () => {
   const { rows } = foldHeights({ space: 700, ids: all, fontScale: 1.6 });
   expect(rows.map((r) => r.ids)).toEqual([['maka'], ['chess'], ['checkers'], ['connect4'], ['truths']]);
+});
+
+test('the lowest fold has room for its name and both its lines, in any room there is', () => {
+  const ids = foldsFor({ people: 6, tables: [], me: undefined, truths: true }).map((f) => f.id);
+  // Its margin above, the name, and two lines of 20 with what parts them.
+  const least = (tight: boolean) => (tight ? 17 + 21 : 23 + 28) + 3 + 20 + 2 + 20;
+  for (let space = 500; space <= 900; space += 5) {
+    const last = foldHeights({ space, ids, fontScale: 1 }).rows.at(-1)!;
+    expect(last.ids).toEqual(['truths']);
+    expect(`${space}: ${last.h >= least(space < TIGHT)}`).toBe(`${space}: true`);
+  }
 });

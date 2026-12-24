@@ -14,7 +14,7 @@ import { useTheme } from '@/hooks/use-theme';
  * would show through. So each screen draws its own flow, opaque, as its first
  * child; it pauses itself while the screen is covered. Other themes draw
  * nothing here and keep the screen's own background. `dark` is for a call or a
- * live, which are dark whatever the app is set to. `veil` is how much of the
+ * live over a picture, which is dark whatever the app is set to. `veil` is how much of the
  * ground lies over the flow, for a screen whose text asks for more.
  */
 export function ScreenBackdrop({ dark, veil = SCREEN_VEIL }: { dark?: boolean; veil?: number }) {

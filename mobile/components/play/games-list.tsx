@@ -185,14 +185,14 @@ function FoldView({ ref, fold, part, w, h, top, tall, tight, up, busy, onPick, c
   const slim = id === 'truths';
   const inner = Math.min(w, part ? MOST / 2 : MOST);
 
-  const size = slim ? (tight ? 20 : 26) : part ? (tight ? 30 : 34) : tight ? 36 : Math.min(52, Math.max(34, inner * 0.134));
+  const size = slim ? (tight ? 20 : Math.min(26, inner * 0.064)) : part ? (tight ? 30 : 34) : tight ? 36 : Math.min(52, Math.max(34, inner * 0.134));
   const left = part ? (tight ? 14 : 16) : 20;
   const words = (slim ? 230 : FOLD_WORDS) * fontScale;
   // Where the type leaves the pieces no room, the words have it all.
   const room = part ? true : inner - left - words > (slim ? 40 : 80);
   const state = table || off;
-  // On a low screen its name takes two lines, and says it all.
-  const small = tight && id === 'connect4' && !table;
+  // On a low screen its name takes two lines, and says it all: a third would run into the pieces.
+  const small = (tight || h < 175) && id === 'connect4' && !table;
   // The fan of Maka reaches furthest, and who waits is a longer line than what the game is.
   const reach = id === 'maka' ? words + (table ? 38 : 12) : words;
   // Two lines about people take the room of some of the art, where there is half of it.
@@ -206,7 +206,8 @@ function FoldView({ ref, fold, part, w, h, top, tall, tight, up, busy, onPick, c
       onPressOut={() => pressed.set(0)}
       disabled={off || busy !== null}
       accessibilityRole="button"
-      accessibilityState={{ disabled: off, busy: busy === id }}
+      aria-disabled={off}
+      aria-busy={busy === id}
       accessibilityLabel={[t(slim ? 'game.title' : gameNameKey(id)), first, second].filter(Boolean).join('. ')}
       style={[styles.fold, lip && styles.lip, part === 'right' && styles.over, ring(ground.ink)]}
     >

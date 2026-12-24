@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DarkTable, useDarkTable, useTable } from '@/components/play/table-theme';
+import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { t } from '@/i18n';
@@ -87,23 +87,20 @@ export function TableButton({
   );
 }
 
-/** A sheet from the bottom. `dark` when it opens inside a call or a live. */
+/** A sheet from the bottom. */
 export function PlaySheet({
   visible,
   onClose,
   title,
-  dark: asked,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   title?: string;
-  dark?: boolean;
   children: ReactNode;
 }) {
-  const dark = useDarkTable() || !!asked;
   const insets = useSafeAreaInsets();
-  const sheet = (
+  return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.modal}>
         <Pressable
@@ -118,7 +115,6 @@ export function PlaySheet({
       </View>
     </Modal>
   );
-  return dark ? <DarkTable>{sheet}</DarkTable> : sheet;
 }
 
 function SheetBody({ title, bottom, children }: { title?: string; bottom: number; children: ReactNode }) {

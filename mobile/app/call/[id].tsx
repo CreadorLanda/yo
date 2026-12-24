@@ -11,8 +11,8 @@ import {
 } from '@livekit/react-native';
 import { Track, type LocalVideoTrack, type Room } from 'livekit-client';
 import { isTrackReference, type TrackReferenceOrPlaceholder } from '@livekit/react-native';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -26,8 +26,8 @@ import {
 import { CallGameSheet } from '@/components/call/call-game';
 import { GroupStage } from '@/components/call/group-stage';
 import { LiveBackdrop, LiveGround, Shade, useLiveLook } from '@/components/live/live-parts';
-import { PickGameSheet } from '@/components/play/pick-game';
 import { playError } from '@/components/play/consent';
+import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { PlaceTable } from '@/components/play/place-table';
 import { PlaceGround, useTable } from '@/components/play/table-theme';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
@@ -43,7 +43,7 @@ import {
   type CallMode,
 } from '@/data/active-call';
 import { inviteToCall } from '@/data/api/calls';
-import type { GameId } from '@/data/api/play';
+import { dockSizes } from '@/data/call-grid';
 import { getGameBridge } from '@/data/game-bridge';
 import { useChat } from '@/data/chat-store';
 import { useGroup } from '@/data/group-store';
@@ -51,8 +51,10 @@ import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-
 import { getCallSecurityState } from '@/data/call-security';
 import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
+import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { startPlace, usePlace } from '@/data/play-place';
+import type { ClothId } from '@/data/play-theme';
 import { useProfile } from '@/data/profile-store';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
@@ -66,10 +68,12 @@ import { t } from '@/i18n';
  * going, with the green bar as the way back.
  */
 export default function CallScreen() {
-  const { id, mode, incoming } = useLocalSearchParams<{
+  const { id, mode, incoming, games } = useLocalSearchParams<{
     id: string;
     mode?: string;
     incoming?: string;
+    /** Came here from the chat's GAMES corner, to choose a game. */
+    games?: string;
   }>();
   const callMode: CallMode = mode === 'video' ? 'video' : 'voice';
   const { colors, isDark } = useTheme();
@@ -142,6 +146,7 @@ export default function CallScreen() {
         title={call.peerName}
         connectedAt={call.connectedAt}
         speakerOn={call.speaker}
+        askedForGames={games === '1'}
         onDropE2EE={() => patchCall(id!, { e2eeKey: null })}
       />
     </RoomContext.Provider>
@@ -167,6 +172,7 @@ function CallStage({
   title,
   connectedAt,
   speakerOn,
+  askedForGames,
   onDropE2EE,
 }: {
   chatId: string;
@@ -176,6 +182,7 @@ function CallStage({
   title: string;
   connectedAt: number | null;
   speakerOn: boolean;
+  askedForGames: boolean;
   /**
    * Give up the derived media key.
    *
@@ -186,7 +193,7 @@ function CallStage({
 }) {
   const room = useContext(RoomContext);
   const participants = useParticipants();
-  const table = useTable(true);
+  const table = useTable();
   const profile = useProfile();
   const chat = useChat(chatId);
   const group = useGroup(isGroup ? chatId : undefined);
@@ -214,8 +221,10 @@ function CallStage({
 
   // Maka, chess and the others: for everyone in the call, over its own video.
   const [picking, setPicking] = useState(false);
+  const gamesButton = useRef<View>(null);
   const faces = useRoomFaces(room);
-  const pickGame = (game: GameId) => {
+  const pickGame = (game: ClothId) => {
+    if (!isTableGame(game)) return openTruths();
     setPicking(false);
     void startPlace('call', chatId, game).catch((e) => showToast(playError(e), 'error'));
   };
@@ -241,6 +250,17 @@ function CallStage({
   const [chrome, setChrome] = useState(true);
   const place = usePlace('call', chatId);
   const inGame = !!place?.table;
+  const choosing = picking && !inGame;
+  const dock = dockSizes(useWindowDimensions().width);
+  // Asked for from the chat, and only as they arrive: a list that opens by
+  // itself minutes later, when somebody answers, would be nobody's wish.
+  const canChoose = connected && others.length > 0 && !inGame;
+  useEffect(() => {
+    if (!askedForGames) return;
+    router.setParams({ games: undefined });
+    if (canChoose) setPicking(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askedForGames]);
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
 
   /**
@@ -286,10 +306,11 @@ function CallStage({
   useEffect(() => {
     // A game has its own controls. When it closes, the call's are in view.
     if (inGame) return () => setChrome(true);
-    if (!video || !connected || !chrome) return;
+    // The list comes out of one of these controls, and goes back to it.
+    if (!video || !connected || !chrome || choosing) return;
     const hide = setTimeout(() => setChrome(false), 5000);
     return () => clearTimeout(hide);
-  }, [video, connected, chrome, inGame]);
+  }, [video, connected, chrome, inGame, choosing]);
   const showChrome = !video || !connected || chrome;
 
   // Video calls start on the speaker, voice calls at the ear, as on a phone.
@@ -413,8 +434,8 @@ function CallStage({
         label={t('call.mute')}
         onPress={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
       />
-      {connected && others.length > 0 && !place?.table ? (
-        <RoundControl icon="game-controller" label={t('play.open_game')} onPress={() => setPicking(true)} />
+      {canChoose ? (
+        <GamesButton ref={gamesButton} size={dock.games} expanded={choosing} onPress={() => setPicking(true)} />
       ) : null}
       {isCameraEnabled ? (
         <RoundControl icon="camera-reverse" label={t('call.flip_camera')} onPress={() => void flipCamera()} />
@@ -441,14 +462,16 @@ function CallStage({
       </View>
     ) : null;
 
-  const peoplePicker = (
+  const sheets = (
     <>
-    <PickGameSheet
-      visible={picking && !place?.table}
-      kind="call"
-      onClose={() => setPicking(false)}
+    <GamesFromBelow
+      visible={choosing}
+      button={gamesButton}
+      people={participants.length}
+      truths={canPlayTruths}
+      place="call"
       onPick={pickGame}
-      onTruths={canPlayTruths ? openTruths : undefined}
+      onClose={() => setPicking(false)}
     />
     <PeoplePicker
       visible={adding}
@@ -466,8 +489,9 @@ function CallStage({
   if (place?.table) {
     const safe = callSecurity === 'encrypted' && !!e2eeKey;
     return (
+      <Under sheets={sheets} covered={choosing}>
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-        <StatusBar style="light" />
+        <StatusBar style={table.dark ? 'light' : 'dark'} />
         <PlaceGround />
         <View style={styles.gameHeader}>
           <Pressable
@@ -491,16 +515,16 @@ function CallStage({
             }
             accessibilityRole="button"
           >
-            <Text style={styles.gamePeer} numberOfLines={1}>{(isGroup && title) || peerName}</Text>
+            <Text style={[styles.gamePeer, { color: table.text }]} numberOfLines={1}>{(isGroup && title) || peerName}</Text>
             <View style={styles.gameStatus}>
-              <Text style={styles.gameTimer}>{status}</Text>
+              <Text style={[styles.gameTimer, { color: table.soft }]}>{status}</Text>
               <Ionicons
                 name={safe ? 'lock-closed' : 'warning-outline'}
                 size={12}
                 color={safe ? table.soft : Palette.semantic.warning}
               />
               {safe ? null : (
-                <Text style={[styles.gameTimer, { flexShrink: 1 }]} numberOfLines={1}>
+                <Text style={[styles.gameTimer, { color: table.soft, flexShrink: 1 }]} numberOfLines={1}>
                   {t(callSecurity === 'group-unencrypted' ? 'call.group_not_e2ee_title' : 'call.not_e2ee_title')}
                 </Text>
               )}
@@ -518,15 +542,15 @@ function CallStage({
         </View>
         <PlaceTable place={place} me={localParticipant.identity} media={faces} onMyFace={() => void toggleCamera()} />
         <ControlDock style={styles.gamePanel}>{controls}</ControlDock>
-        {peoplePicker}
       </SafeAreaView>
+      </Under>
     );
   }
 
   // More than two people is a room, not a conversation, and gets a tile each.
   if (isGroup || others.length > 1) {
     return (
-      <>
+      <Under sheets={sheets} covered={choosing}>
         <GroupStage
           title={title || peerName}
           status={
@@ -541,12 +565,12 @@ function CallStage({
           onMinimize={leaveCallScreen}
           onAddPeople={() => setAdding(true)}
         />
-        {peoplePicker}
-      </>
+      </Under>
     );
   }
 
   return (
+    <Under sheets={sheets} covered={choosing}>
     <LiveGround picture={picture}>
     <View style={styles.screen}>
       <StatusBar style={look.dark ? 'light' : 'dark'} />
@@ -703,10 +727,25 @@ function CallStage({
           </Animated.View>
         ) : null}
       </SafeAreaView>
-
-      {peoplePicker}
     </View>
     </LiveGround>
+    </Under>
+  );
+}
+
+/**
+ * The call in any of its looks, under what opens over it. The sheets keep their
+ * place when the look changes, so the cloth finishes coming down over the table
+ * it has just opened. Covered, the call is nothing to a screen reader.
+ */
+function Under({ sheets, covered, children }: { sheets: ReactNode; covered: boolean; children: ReactNode }) {
+  return (
+    <>
+      <View style={styles.screen} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+        {children}
+      </View>
+      {sheets}
+    </>
   );
 }
 
@@ -724,9 +763,9 @@ const styles = StyleSheet.create({
   headerText: { flex: 1, gap: 2, alignItems: 'center' },
   gameHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, height: 48, paddingHorizontal: Spacing.md },
   gameHeaderBtn: { width: 40, height: 40, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
-  gamePeer: { ...Typography.bodyStrong, color: CameraColors.onStage },
+  gamePeer: { ...Typography.bodyStrong },
   gameStatus: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
-  gameTimer: { ...Typography.micro, color: 'rgba(255,255,255,0.7)', fontVariant: ['tabular-nums'] },
+  gameTimer: { ...Typography.micro, fontVariant: ['tabular-nums'] },
   gamePanel: { paddingVertical: Spacing.sm },
   peerName: { ...Typography.h2 },
   timer: { ...Typography.callout, fontVariant: ['tabular-nums'] },

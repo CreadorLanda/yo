@@ -49,6 +49,8 @@ export type FoldRow = { ids: ClothId[]; h: number };
 
 /** Below this the list is short of room: smaller names, tighter margins. */
 export const TIGHT = 570;
+/** Below this its lowest fold, two truths and a lie, takes a larger share: it has as many lines as the others. */
+const SNUG = 640;
 /** From this size of type on, two games no longer fit side by side. */
 const SHARES_UNTIL = 1.3;
 
@@ -63,7 +65,7 @@ export function foldHeights({ space, ids, fontScale }: { space: number; ids: rea
     { ids: ids.filter((id) => id === 'maka'), share: 1, least: 112 },
     { ids: ids.filter((id) => id === 'chess'), share: 1, least: 112 },
     ...(shared ? [pair] : pair.map((id) => [id])).map((row) => ({ ids: row, share: 1.06, least: 118 })),
-    { ids: ids.filter((id) => id === 'truths'), share: space < TIGHT ? 0.62 : 0.56, least: 72 },
+    { ids: ids.filter((id) => id === 'truths'), share: space < SNUG ? 0.62 : 0.56, least: 72 },
   ].filter((row) => row.ids.length > 0);
   const shares = plan.reduce((sum, row) => sum + row.share, 0);
   const fits = plan.every((row) => (space * row.share) / shares >= row.least * fontScale);

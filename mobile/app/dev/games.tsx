@@ -4,16 +4,18 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { PulledCloth, useCloth } from '@/components/play/cloth';
+import { ControlDock, RoundControl } from '@/components/call/call-ui';
+import { LiveGround } from '@/components/live/live-parts';
 import { ClothGround } from '@/components/play/cloth-ground';
 import { GameArt, GameMark } from '@/components/play/game-art';
 import { GameName } from '@/components/play/game-name';
+import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { GamesCorner, RECEDES, type GamesCornerHandle } from '@/components/play/games-corner';
-import { GamesList } from '@/components/play/games-list';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { GameId, PlayCard, PlayPerson } from '@/data/api/play';
+import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
 import { foldsFor } from '@/data/play-list';
 import { tableColors, type ClothId } from '@/data/play-theme';
@@ -27,9 +29,10 @@ import { setLocale, t } from '@/i18n';
  *
  *   /dev/games?scene=list&theme=<pack>&scheme=dark&black=1&w=320&h=640&lang=pt
  *   /dev/games?scene=corner&form=small
+ *   /dev/games?scene=button&picture=1
  */
 
-const SCENES = ['corner', 'list', 'waiting', 'lacking', 'call', 'names', 'themes'] as const;
+const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
 const GAMES: readonly ClothId[] = ['maka', 'chess', 'checkers', 'connect4', 'truths'];
@@ -68,8 +71,8 @@ export default function GamesGallery() {
       <View style={[styles.stage, { width: w, height: h, backgroundColor: colors.ground }]}>
         {scene === 'names' ? (
           <Names />
-        ) : scene === 'call' ? (
-          <OverCall scene={scene} w={w} h={h} top={top} bottom={bottom} />
+        ) : scene === 'call' || scene === 'button' ? (
+          <OverCall key={scene} scene={scene} w={w} bottom={bottom} picture={q.picture === '1'} />
         ) : (
           <OverChat key={scene} scene={scene} w={w} h={h} top={top} bottom={bottom} form={FORMS.find((f) => f === q.form) ?? 'full'} />
         )}
@@ -137,24 +140,34 @@ function OverChat({ scene, w, h, top, bottom, form }: HungProps & { form: Corner
   );
 }
 
-/** The list over a call, up from its button. */
-function OverCall({ scene, w, h, top, bottom }: HungProps) {
-  const c = useTable();
-  const cloth = useCloth({ w, h, rest: { ax: w / 2, ay: -46, m: 1.1 }, up: true, onOpen: () => {}, onClose: () => {} });
-  const { show } = cloth;
-  useEffect(() => {
-    show();
-    // Once: afterwards it is pulled and put away by hand.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+/** The row of a call with its games' button, over a camera or not, and the list that comes up from it. */
+function OverCall({ scene, w, bottom, picture }: Pick<HungProps, 'scene' | 'w' | 'bottom'> & { picture: boolean }) {
+  const button = useRef<View>(null);
+  const [picking, setPicking] = useState(scene === 'call');
+  const nothing = () => {};
   return (
     <>
-      <Pressable accessibilityRole="button" onPress={cloth.show} style={[styles.button, { backgroundColor: c.main, bottom: bottom + 14 }]}>
-        <Text style={[Typography.micro, { color: c.mainInk }]}>{t('play.games')}</Text>
-      </Pressable>
-      <PulledCloth cloth={cloth} w={w} h={h} up>
-        <GamesList folds={foldsOf(scene)} w={w} h={h} place="call" safeTop={top} safeBottom={bottom} busy={null} onPick={cloth.hide} cloth={cloth} />
-      </PulledCloth>
+      <LiveGround picture={picture}>
+        <View style={[styles.call, picture && styles.camera, { paddingBottom: bottom }]}>
+          <ControlDock>
+            <RoundControl icon="volume-high" active label={t('call.speaker')} onPress={nothing} />
+            <RoundControl icon="videocam" label={t('call.camera')} onPress={nothing} />
+            <RoundControl icon="mic" label={t('call.mute')} onPress={nothing} />
+            <GamesButton ref={button} size={dockSizes(w).games} expanded={picking} onPress={() => setPicking(true)} />
+            <RoundControl icon="camera-reverse" label={t('call.flip_camera')} onPress={nothing} />
+            <RoundControl icon="call" label={t('call.hang_up')} danger onPress={nothing} />
+          </ControlDock>
+        </View>
+      </LiveGround>
+      <GamesFromBelow
+        visible={picking}
+        button={button}
+        people={6}
+        truths
+        place="call"
+        onPick={() => setPicking(false)}
+        onClose={() => setPicking(false)}
+      />
     </>
   );
 }
@@ -233,7 +246,8 @@ const styles = StyleSheet.create({
   bubble: { alignSelf: 'flex-start', paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm, borderRadius: Radii.lg },
   mine: { alignSelf: 'flex-end' },
   area: { position: 'absolute', left: 0 },
-  button: { position: 'absolute', alignSelf: 'center', width: 62, height: 58, borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center' },
+  call: { ...StyleSheet.absoluteFillObject, justifyContent: 'flex-end' },
+  camera: { backgroundColor: CameraColors.stage },
   names: { gap: Spacing.sm, padding: Spacing.sm },
   patch: { overflow: 'hidden' },
   wide: { padding: Spacing.lg, paddingTop: 26, gap: Spacing.sm },

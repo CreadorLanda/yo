@@ -37,29 +37,25 @@ function tableOf(colors: ThemeTokens, layout: ThemeLayout, dark: boolean): Table
   return made;
 }
 
-/** Around a game in a call, which is dark whatever the theme is. */
+/** Around a game told in a story, which is dark whatever the theme is. */
 export function DarkTable({ children }: { children: ReactNode }) {
   return <Dark.Provider value>{children}</Dark.Provider>;
 }
 
-/** What a call stands on while there is a game in it. */
+/** What a call or a live stands on while there is a game in it: the theme's own ground. */
 export function PlaceGround() {
-  const { ground, veil } = useTable(true);
+  const { ground, veil } = useTable();
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: ground }]}>
-      <ScreenBackdrop dark veil={veil} />
+      <ScreenBackdrop veil={veil} />
     </View>
   );
 }
 
-/** True inside `DarkTable`, for what takes `dark` as a prop. */
-export const useDarkTable = () => useContext(Dark);
-
-/** `dark` is for the call's own parts, outside `DarkTable`. */
-export function useTable(dark?: boolean): TableColors {
-  const inside = useContext(Dark);
+export function useTable(): TableColors {
+  const dark = useContext(Dark);
   const preview = useContext(TablePreview);
-  const { colors, layout, isDark } = useTheme(dark || inside ? 'dark' : undefined);
+  const { colors, layout, isDark } = useTheme(dark ? 'dark' : undefined);
   return preview ?? tableOf(colors, layout, isDark);
 }
 

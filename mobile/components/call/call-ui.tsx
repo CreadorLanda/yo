@@ -1,12 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { Speaking, useLiveLook } from '@/components/live/live-parts';
 import { Avatar } from '@/components/ui/avatar';
 import { CameraColors, Radii, Spacing } from '@/constants/theme';
+import { dockSizes } from '@/data/call-grid';
 
 /**
  * The pieces of the call screen that are about looks rather than calls:
@@ -34,6 +35,7 @@ export function RoundControl({
   danger?: boolean;
 }) {
   const look = useLiveLook();
+  const { round: size } = dockSizes(useWindowDimensions().width);
   const [ground, ink] = danger ? [CALL_RED, look.liveInk] : active ? [look.off, look.offInk] : [look.chip, look.text];
   return (
     <Pressable
@@ -43,11 +45,11 @@ export function RoundControl({
       accessibilityState={active === undefined ? undefined : { selected: active }}
       style={({ pressed }) => [
         styles.control,
-        { backgroundColor: ground, borderColor: danger || active ? 'transparent' : look.line },
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: ground, borderColor: danger || active ? 'transparent' : look.line },
         pressed && { opacity: 0.75 },
       ]}
     >
-      <Ionicons name={icon} size={26} color={ink} style={danger ? { transform: [{ rotate: '135deg' }] } : undefined} />
+      <Ionicons name={icon} size={Math.round(size * 0.46)} color={ink} style={danger ? { transform: [{ rotate: '135deg' }] } : undefined} />
     </Pressable>
   );
 }
@@ -163,15 +165,13 @@ export function PictureInPicture({
 
 const styles = StyleSheet.create({
   control: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
   },
   dock: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-evenly',
     marginHorizontal: Spacing.md,
     marginVertical: Spacing.sm,

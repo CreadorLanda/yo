@@ -3980,7 +3980,7 @@ useEffect(() => {
                   // The cloth comes down from under it.
                   onLayout={() => gamesIcon.current?.measureInWindow((x, _y, w) => setGamesIconX(x + w / 2))}
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: gamesOut }}
+                  aria-expanded={gamesOut}
                   accessibilityLabel={t('play.open_games')}
                 >
                   <Ionicons name="game-controller-outline" size={21} color={colors.text} />
