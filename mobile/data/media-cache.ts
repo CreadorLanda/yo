@@ -5,6 +5,7 @@ import { api } from './api/client';
 import { AppState } from 'react-native';
 
 import { dropNetworkFailures } from './media-cache-policy';
+import { extFromMime, mediaExt } from './media-ext';
 import { saveMedia, savedMedia } from './media-file';
 import { onRealtimeOpen } from './realtime-keeper';
 import { decryptMediaBytes, hasMediaKey, type MediaKey } from './crypto/media-crypto';
@@ -72,19 +73,6 @@ AppState.addEventListener('change', (state) => {
 });
 onRealtimeOpen(retryNetworkFailures);
 
-function extFor(mime: string): string {
-  if (mime.includes('webp')) return '.webp';
-  if (mime.includes('png')) return '.png';
-  if (mime.includes('jpeg') || mime.includes('jpg')) return '.jpg';
-  if (mime.includes('gif')) return '.gif';
-  if (mime.includes('mp4')) return '.mp4';
-  if (mime.includes('quicktime')) return '.mov';
-  if (mime.includes('mpeg') || mime.includes('mp3')) return '.mp3';
-  if (mime.includes('m4a') || mime.includes('aac')) return '.m4a';
-  if (mime.includes('pdf')) return '.pdf';
-  return '.bin';
-}
-
 export function cacheState(id: string): CacheState {
   return states.get(id) ?? { status: 'idle' };
 }
@@ -125,9 +113,8 @@ export async function ensureLocal(
   if (running) return running;
 
   const job = (async () => {
-    const ext = extFor(opts.mime ?? '');
     try {
-      const uri = savedMedia(mediaId, ext);
+      const uri = savedMedia(mediaId, extFromMime(opts.mime ?? ''));
       if (uri) {
         setState(mediaId, { status: 'ready', uri });
         return uri;
@@ -169,7 +156,8 @@ export async function ensureLocal(
         }
       }
 
-      const uri = saveMedia(mediaId, ext, bytes, opts.mime);
+      const mime = opts.mime ?? res.headers?.get?.('content-type') ?? '';
+      const uri = saveMedia(mediaId, mediaExt(bytes, mime), bytes, mime || undefined);
       setState(mediaId, { status: 'ready', uri });
       return uri;
     } catch {
