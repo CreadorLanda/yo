@@ -13,7 +13,7 @@ import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
 /** As wide as a photo in the chat, and never more than this. */
-const MOST = 236;
+export const CARD_MOST = 236;
 
 type Props = {
   chatId?: string;
@@ -65,7 +65,7 @@ export function ChatGameCard({ chatId, game, tell, onLongPress }: Props) {
       line={line}
       label={label}
       // Large type takes the room a long message would.
-      width={Math.min(MOST * Math.max(1, fontScale), width * (fontScale > 1.3 ? 0.72 : 0.62))}
+      width={Math.min(CARD_MOST * Math.max(1, fontScale), width * (fontScale > 1.3 ? 0.72 : 0.62))}
       busy={busy}
       disabled={!chatId}
       name={`${name}. ${line.replace(/\.$/, '')}. ${label}`}

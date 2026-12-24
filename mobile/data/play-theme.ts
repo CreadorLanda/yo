@@ -4,8 +4,8 @@ import { contrast, fromLab, mix, over, toLab, toRgba, tune, worst } from '@/data
 import { MAKA } from '@/data/play-model';
 import { cardColor, isLiquidLayout, SCREEN_VEIL, withAlpha, type ThemeLayout, type ThemeTokens } from '@/data/theme-model';
 
-/** What has a cloth of its own: the table games, and Two truths and a lie. */
-export type ClothId = GameId | 'truths';
+/** What has a cloth of its own: the table games, and the two played in a chat's own messages. */
+export type ClothId = GameId | 'bowling' | 'truths';
 
 /** A game's cloth, moved to suit the theme and to be read under its own ink. */
 export type Cloth = {
@@ -249,8 +249,8 @@ function clothsFor(primary: string, flow: readonly string[] | null, dark: boolea
       callInk: PlayColors.goldInk,
     };
   };
-  const { maka, chess, checkers, connect4, truths } = PlayColors.cloth;
-  return { [MAKA]: dress(maka), chess: dress(chess), checkers: dress(checkers), connect4: dress(connect4), truths: dress(truths) };
+  const { maka, chess, checkers, connect4, bowling, truths } = PlayColors.cloth;
+  return { [MAKA]: dress(maka), chess: dress(chess), checkers: dress(checkers), connect4: dress(connect4), bowling: dress(bowling), truths: dress(truths) };
 }
 
 /** The game's colour where only a flat one can go, under white: a message for old apps. */

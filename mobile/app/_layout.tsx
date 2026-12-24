@@ -360,6 +360,11 @@ function App() {
             <Stack.Screen name="play/[id]" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
             <Stack.Screen name="live/setup" options={{ headerShown: false }} />
             <Stack.Screen name="live/[id]" options={{ headerShown: false }} />
+            {/* No back swipe: aiming drags the ball from edge to edge. */}
+            <Stack.Screen
+              name="games/bowling"
+              options={{ headerShown: false, gestureEnabled: false }}
+            />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />

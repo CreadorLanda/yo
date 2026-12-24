@@ -237,7 +237,9 @@ export type MessageAttachment =
        * is the previous game: its messages still load, as an inert card.
        * One of the table games is an invitation to play it in this chat.
        */
-      game?: 'two-truths' | 'truth-or-dare' | GameId;
+      game?: 'two-truths' | 'truth-or-dare' | 'bowling' | GameId;
+      /** A move of a bowling match (data/bowling/match.ts). */
+      match?: import('@/data/bowling/match').MatchEvent;
       action?: string;
       seed?: string;
       maxRounds?: number;

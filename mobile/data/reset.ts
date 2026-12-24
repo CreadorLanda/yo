@@ -28,6 +28,7 @@ import { resetStoryDrafts } from './story-drafts';
 import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
+import { resetBowling } from './bowling/store';
 import { resetWinkPlayed } from './wink-prefs';
 
 /**
@@ -79,6 +80,7 @@ export async function resetAllStores(): Promise<void> {
     ['story reshare', resetStoryReshare],
     ['posts', resetPostStore],
     ['winks played', resetWinkPlayed],
+    ['bowling', resetBowling],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],
     ['media cache', clearMediaCache],

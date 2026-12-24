@@ -8,12 +8,14 @@ import { Text } from '@/components/ui/text';
 import { BubbleColors, Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import { bubbleInk, type BubbleInk } from '@/data/bubble-ink';
 import { contactCardRoute } from '@/data/contact-card';
+import { BowlingCard } from '@/components/game/bowling/bowling-card';
 import { ChatGameCard } from '@/components/play/chat-game-card';
 import { StickerSoundButton } from '@/components/chat/sticker-sound-button';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
 import { isVideoWink } from '@/data/custom-wink';
 import { winkById } from '@/data/msn-fun';
+import { BOWLING_ID } from '@/data/bowling/match';
 import { GAME_ID, LEGACY_GAME_ID } from '@/data/game';
 import type { GameId } from '@/data/api/play';
 import { readGameId } from '@/data/play-model';
@@ -299,6 +301,9 @@ export function AttachmentBubble({
 
   const tableGame = attachment.kind === 'game' ? readGameId(attachment.game) : null;
   if (tableGame) return <ChatGameCard chatId={chatId} game={tableGame} tell={onTable} onLongPress={onLongPress} />;
+  if (attachment.kind === 'game' && attachment.game === BOWLING_ID) {
+    return <BowlingCard chatId={chatId} gameId={attachment.match?.gameId} onPress={onPlay} onLongPress={onLongPress} />;
+  }
 
   // game — messages of the previous game (Truth or Dare) stay readable but
   // cannot be played any more. Nor can one from a newer version of the app,

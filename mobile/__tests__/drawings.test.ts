@@ -75,7 +75,7 @@ test('the woven band ends on a whole tooth, whatever the width', () => {
   }
 });
 
-const GAMES = [MAKA, 'chess', 'checkers', 'connect4', 'truths'] as const;
+const GAMES = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 test('the pieces of a game stay clear of its words', () => {
   // The narrowest phone, a common one, and the widest the list gets.
