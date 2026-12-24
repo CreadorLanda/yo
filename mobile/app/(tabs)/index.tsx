@@ -70,6 +70,7 @@ import { decryptMessageContent } from '@/data/message-map';
 import { isMachineText, type PreviewIcon, previewShape } from '@/data/message-preview';
 import { isSealedBody } from '@/data/message-sync';
 import { prefetchThreads } from '@/data/thread-prefetch';
+import { syncUnreadThreads } from '@/data/thread-sync';
 import { bootstrapGroups } from '@/data/group-store';
 import {
   addCustomFilter,
@@ -279,8 +280,10 @@ export default function ChatsScreen() {
   useEffect(() => {
     const me = getCurrentUser()?.id;
     if (!me) return;
-    const ids = apiChats.filter((c) => !lockedIds.has(c.id)).slice(0, 12).map((c) => c.id);
-    void prefetchThreads(ids, me);
+    const open = apiChats.filter((c) => !lockedIds.has(c.id));
+    // Disk first, then the network for the unread ones: the message someone
+    // was just notified of is there when they open the chat.
+    void prefetchThreads(open.slice(0, 12).map((c) => c.id), me).then(() => syncUnreadThreads(open));
   }, [apiChats, lockedIds]);
 
   // Decrypt the last-message previews. The server decrypts its own at-rest

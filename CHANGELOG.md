@@ -78,6 +78,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Uma mensagem que já apareceu na notificação está na conversa assim que esta se abre. A app decifrava-a para a notificação e não a guardava, por isso só voltava a aparecer depois de ir ao servidor. Agora fica guardada quando a notificação chega (Android) ou quando a lista de conversas se atualiza (iPhone e Android), sem ser marcada como lida. Ao voltar à app com uma conversa aberta, o que falta é pedido logo, mesmo com a sessão por renovar, e um carregamento que falhe por falta de rede repete-se sozinho
+- Uma mensagem guardada no servidor é sempre anunciada a quem a recebe, mesmo que quem a enviou perca a ligação nesse instante. Antes podia ficar guardada sem aviso nenhum
 - O «+» das reações de um estado abre a lista completa: fechava-se logo a seguir se ainda não tivesses escrito nada
 - A caixa de mensagens anónimas mostra as palavras do estado, ou a pergunta, em vez de código, quando ele tem autocolantes
 - Em telemóveis com barra de botões, a última linha de quem viu, das respostas e das mensagens anónimas já não fica por baixo dela

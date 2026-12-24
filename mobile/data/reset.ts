@@ -28,6 +28,7 @@ import { resetStoryDrafts } from './story-drafts';
 import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
+import { resetThreadSync } from './thread-sync';
 import { resetBowling } from './bowling/store';
 import { resetWinkPlayed } from './wink-prefs';
 
@@ -67,6 +68,7 @@ export async function resetAllStores(): Promise<void> {
     ['mentions', resetMentionStore],
     ['activity', resetActivity],
     ['threads', resetThreads],
+    ['thread sync', resetThreadSync],
     ['chat prefs', resetChatPrefsCache],
     ['locks', relockAll],
     ['app-lock', resetAppLock],

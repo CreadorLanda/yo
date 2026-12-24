@@ -232,9 +232,13 @@ import {
   reusableBody,
   sameThread,
   staleCachedIds,
+  withNewerFromDisk,
 } from '@/data/message-sync';
 import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
+import { onThreadSynced } from '@/data/thread-sync';
+import { isNetworkError } from '@/data/connection';
+import { retryDelay } from '@/data/realtime-keeper';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
 import { discardSend, queueMediaMessage, queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
@@ -663,9 +667,12 @@ useEffect(() => {
   }, [mentionIdentifiers]);
   // From memory when it can be, so the first frame already has the thread.
   const [messages, setMessages] = useState<Message[]>(() => peekThread(id)?.messages ?? []);
-  // Bumped when the realtime socket comes back after a gap: reloads the
-  // latest page, so nothing sent meanwhile is missing (#544).
+  // Bumped when the app or the realtime socket comes back after a gap: reloads
+  // the latest page, so nothing sent meanwhile is missing (#544).
   const [resyncTick, setResyncTick] = useState(0);
+  // The newest message the last load of the history saw; null if it failed.
+  const historyLoad = useRef<Promise<number | null> | null>(null);
+  const historyFailures = useRef(0);
   const [draft, setDraft] = useState('');
   // The card for the first link in the draft (#353), and the link whose card
   // the person dismissed, so it does not come back while they keep typing.
@@ -957,8 +964,9 @@ useEffect(() => {
         });
         setMessages((prev) => {
           if (prev.length === 0) return linkReplies([...cachedMapped, ...pendingMapped]);
+          const next = withNewerFromDisk(prev, cachedMapped);
           const missing = pendingMapped.filter((p) => !prev.some((m) => m.id === p.id));
-          return missing.length > 0 ? linkReplies([...prev, ...missing]) : prev;
+          return missing.length > 0 || next !== prev ? linkReplies([...next, ...missing]) : prev;
         });
         setReactionsMap((prev) => {
           const next = { ...prev };
@@ -979,6 +987,31 @@ useEffect(() => {
       });
     return () => {
       cancelled = true;
+    };
+  }, [id, meId]);
+
+  // A push or the chat list stored messages of this chat while it was behind
+  // another screen or in the background: they are here on the way back in,
+  // before any request.
+  useEffect(() => {
+    if (!id || !meId) return;
+    let cancelled = false;
+    const stop = onThreadSynced((chatId) => {
+      if (chatId !== id) return;
+      loadCachedMessages(id, HISTORY_PAGE)
+        .then((cached) => {
+          if (cancelled) return;
+          const mapped = cached.map((m) => mapApiMessage(m, meId));
+          setMessages((prev) => {
+            const next = withNewerFromDisk(prev, mapped);
+            return next === prev ? prev : linkReplies(next);
+          });
+        })
+        .catch(() => {});
+    });
+    return () => {
+      cancelled = true;
+      stop();
     };
   }, [id, meId]);
 
@@ -1040,6 +1073,7 @@ useEffect(() => {
   useEffect(() => {
     if (!id || !meId) return;
     let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | null = null;
 
     // Wait until the chat is known at all, not merely until it is known to
     // be direct. `isDirect` is false while apiChatInfo is still null, so
@@ -1055,7 +1089,7 @@ useEffect(() => {
 
     // The page, plus anything between it and the newest message already on
     // disk: more than a page can arrive while the socket is down.
-    loadCachedMessages(id, HISTORY_PAGE * 2)
+    historyLoad.current = loadCachedMessages(id, HISTORY_PAGE * 2)
       .catch(() => [] as MessageDTO[])
       .then((cached) =>
         fetchWithGapFill(
@@ -1068,7 +1102,8 @@ useEffect(() => {
         ).then((apiMsgs) => [apiMsgs, cached] as const),
       )
       .then(async ([apiMsgs, cached]) => {
-        if (cancelled || !apiMsgs) return;
+        if (cancelled || !apiMsgs) return null;
+        historyFailures.current = 0;
         // Whatever the server stopped returning goes from disk and screen, or
         // a message deleted while this chat was closed would come back on
         // every open.
@@ -1076,8 +1111,9 @@ useEffect(() => {
         removeCachedMessages(stale).catch(() => {});
         if (apiMsgs.length === 0) {
           if (stale.length > 0) setMessages((prev) => mergeThread(prev, [], stale));
-          return;
+          return 0;
         }
+        const newest = Math.max(...apiMsgs.map((m) => m.id));
         const cachedById = new Map(cached.map((c) => [c.id, c]));
         // API returns newest-first; UI expects chronological (oldest first).
         const ordered = [...apiMsgs].reverse();
@@ -1102,7 +1138,7 @@ useEffect(() => {
           }
           return sameThread(Object.entries(prev), Object.entries(next)) ? prev : next;
         });
-        if (cancelled) return;
+        if (cancelled) return null;
         const mapped = decrypted.map((d) => d.msg);
         // Nothing new means nothing to paint: the thread from disk stays put.
         setMessages((prev) => {
@@ -1134,14 +1170,24 @@ useEffect(() => {
           const last = inboundIds[inboundIds.length - 1];
           readGate.readOrDefer(id, last);
         }
+        return newest;
       })
       .catch((err) => {
         // Offline keeps what is on screen. Anything else is worth seeing in
         // the logs: a thread that opens empty is otherwise silent.
         console.warn('[chat] history load failed', err);
+        // The first request after a tap on a notification can go out before
+        // the phone has a network. Nothing asked again, and the chat stayed on
+        // its old history until it was reopened.
+        if (!cancelled && isNetworkError(err)) {
+          retry = setTimeout(() => setResyncTick((n) => n + 1), retryDelay(historyFailures.current));
+          historyFailures.current += 1;
+        }
+        return null;
       });
     return () => {
       cancelled = true;
+      if (retry) clearTimeout(retry);
     };
   }, [id, meId, apiChatInfo?.peer_user_id, chatType, mentionsIn, resyncTick]);
 
@@ -1517,11 +1563,34 @@ useEffect(() => {
   // sent while the socket was down reaches the screen without a reopen.
   useEffect(() => {
     if (!id || !meId) return;
+    let stopped = false;
     const stop = keepRealtime(
       (ev) => realtimeHandlerRef.current(ev),
       () => setResyncTick((n) => n + 1),
+      // A message sent after the history was read and before this socket was
+      // up is in neither. One small question tells whether there is any.
+      () => {
+        void historyLoad.current
+          ?.then(async (newest) => {
+            if (newest == null) return;
+            const missed = await listMessages(id, 1, undefined, newest || undefined);
+            if (missed.length > 0 && !stopped) setResyncTick((n) => n + 1);
+          })
+          .catch(() => {});
+      },
     );
+    // Back from the background: ask at once, not when the socket is up again.
+    let wasAway = false;
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'background') wasAway = true;
+      else if (state === 'active' && wasAway) {
+        wasAway = false;
+        setResyncTick((n) => n + 1);
+      }
+    });
     return () => {
+      stopped = true;
+      app.remove();
       stop();
       if (peerTypingClearRef.current) clearTimeout(peerTypingClearRef.current);
       // Stop typing on leave.
