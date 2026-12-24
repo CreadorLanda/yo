@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,10 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ControlDock, RoundControl } from '@/components/call/call-ui';
 import { LiveGround } from '@/components/live/live-parts';
 import { TableButton } from '@/components/play/bits';
-import { ClothCard } from '@/components/play/cloth-card';
-import { ClothGround } from '@/components/play/cloth-ground';
+import { GameCard } from '@/components/play/game-card';
 import { GameMark } from '@/components/play/game-art';
-import { GameName } from '@/components/play/game-name';
+import { GameTile } from '@/components/play/game-tile';
 import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { GamesCorner, RECEDES, type GamesCornerHandle } from '@/components/play/games-corner';
 import { GameRow, ResultCard, TableMain } from '@/components/play/table-view';
@@ -20,9 +19,9 @@ import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { GameId, PlayCard, PlayMatch, PlayPerson, PlayTable } from '@/data/api/play';
 import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
-import { foldsFor } from '@/data/play-list';
+import { foldLineKey, foldsFor } from '@/data/play-list';
 import { MAKA, readGameId } from '@/data/play-model';
-import { tableColors, type ClothId } from '@/data/play-theme';
+import { tableColors, type GameKind } from '@/data/play-theme';
 import { DEFAULT_LAYOUT } from '@/data/theme-model';
 import { packTokens, THEME_PACKS } from '@/data/theme-packs';
 import { setLocale, t } from '@/i18n';
@@ -40,7 +39,7 @@ import { setLocale, t } from '@/i18n';
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
-const GAMES: readonly ClothId[] = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+const GAMES: readonly GameKind[] = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
 const person = (id: string, name: string): PlayPerson => ({
@@ -186,7 +185,7 @@ function OverCall({ scene, w, bottom, picture }: Pick<HungProps, 'scene' | 'w' |
 function Cards({ w, top }: { w: number; top: number }) {
   const at = (count: number, max: number) => t('play.at_table', { count, max });
   const card = (game: GameId, people: PlayPerson[], line: string, label: string, more: object = {}) => (
-    <ClothCard key={`${game} ${label}`} game={game} people={people} line={line} label={label} name={`${game}. ${line}`} width={Math.min(236, w * 0.62)} onPress={() => {}} {...more} />
+    <GameCard key={`${game} ${label}`} game={game} people={people} line={line} label={label} name={`${game}. ${line}`} width={Math.min(236, w * 0.62)} onPress={() => {}} {...more} />
   );
   return (
     <ScrollView contentContainerStyle={[styles.cards, { paddingTop: top + Spacing.md }]}>
@@ -243,30 +242,18 @@ function AtTable({ game, over, w, h, top, bottom }: { game: GameId; over: boolea
   );
 }
 
-const Patch = ({ id, style, children }: { id: ClothId; style: object; children: ReactNode }) => {
-  const c = useTable().cloth[id];
-  return (
-    <View style={[styles.patch, style]}>
-      <ClothGround cloth={c} />
-      {children}
-    </View>
-  );
-};
-
 /** Names and art on their own, in the sizes they are used at. */
 function Names() {
   const c = useTable();
   return (
     <ScrollView contentContainerStyle={styles.names}>
       {GAMES.map((id) => (
-        <Patch key={id} id={id} style={styles.wide}>
-          <GameName id={id} size={34} color={c.cloth[id].ink} />
-          <View style={styles.marks}>
-            <GameMark game={id} size={76} />
-            <GameMark game={id} size={38} />
-            <GameMark game={id} size={30} />
-          </View>
-        </Patch>
+        <View key={id} style={[styles.marks, { backgroundColor: c.tile }]}>
+          <GameTile bare game={id} height={148} line={t(foldLineKey(id))} style={{ flex: 1 }} />
+          <GameMark game={id} size={76} />
+          <GameMark game={id} size={38} />
+          <GameMark game={id} size={30} />
+        </View>
       ))}
     </ScrollView>
   );
@@ -292,11 +279,11 @@ function ThemeTile({ name }: { name: string }) {
   return (
     <View style={[styles.tile, { backgroundColor: c.ground, borderColor: c.line }]}>
       <Text style={[Typography.micro, { color: c.text }]} numberOfLines={1}>{name}</Text>
-      <View style={styles.marks}>
+      <View style={[styles.themePage, { backgroundColor: c.page }]}>
         {GAMES.map((id) => (
-          <Patch key={id} id={id} style={styles.small}>
-            <GameName id={id} size={13} color={c.cloth[id].ink} />
-          </Patch>
+          <View key={id} style={[styles.small, { backgroundColor: c.tile }]}>
+            <GameMark game={id} size={26} />
+          </View>
         ))}
       </View>
       <View style={[styles.tileButton, { backgroundColor: c.main }]}>
@@ -321,11 +308,10 @@ const styles = StyleSheet.create({
   cards: { gap: Spacing.md, padding: Spacing.md, alignItems: 'flex-start' },
   foot: { paddingHorizontal: Spacing.md, gap: Spacing.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },
   names: { gap: Spacing.sm, padding: Spacing.sm },
-  patch: { overflow: 'hidden' },
-  wide: { padding: Spacing.lg, paddingTop: 26, gap: Spacing.sm },
-  marks: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-end', gap: Spacing.sm },
+  marks: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, padding: Spacing.md, borderRadius: Radii.xl },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm, padding: Spacing.sm },
   tile: { width: 300, padding: Spacing.md, gap: Spacing.sm, borderWidth: 1, borderRadius: Radii.lg },
-  small: { width: 84, height: 48, paddingTop: 18, paddingHorizontal: Spacing.xs },
+  themePage: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, padding: 6, borderRadius: Radii.md },
+  small: { width: 82, height: 48, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
   tileButton: { alignSelf: 'flex-start', paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, borderRadius: Radii.pill },
 });

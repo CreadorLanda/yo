@@ -16,7 +16,7 @@ import { takeFirstSwing } from '@/data/games-seen';
 import { useChatTables } from '@/data/play-chat';
 import { foldsFor, isTableGame } from '@/data/play-list';
 import { goToGame } from '@/data/play-meet';
-import type { ClothId } from '@/data/play-theme';
+import type { GameKind } from '@/data/play-theme';
 import { showToast } from '@/data/toast-store';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 
@@ -87,7 +87,7 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
   const keyboard = useKeyboardState((k) => k.isVisible);
   const listening = useScreenReader();
   const [aimed, setAimed] = useState(false);
-  const [busy, setBusy] = useState<ClothId | null>(null);
+  const [busy, setBusy] = useState<GameKind | null>(null);
   const [once] = useState(() => oneAtATime((work: () => Promise<void>) => work()));
   const corner = useRef<GamesCornerHandle>(null);
 
@@ -140,7 +140,7 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
   const elsewhere = inCall ? () => router.push(`/call/${chatId}?mode=${inCall}&games=1`) : undefined;
   useImperativeHandle(ref, () => ({ open: () => corner.current?.open() }));
 
-  const pick = (id: ClothId) =>
+  const pick = (id: GameKind) =>
     void once(async () => {
       if (!isTableGame(id)) {
         corner.current?.leave();
