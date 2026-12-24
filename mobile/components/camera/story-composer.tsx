@@ -37,6 +37,7 @@ import { Chip, ChoiceRow, ColorDot, PanelAction, ToolPanel, ToolRow, type DockTo
 import { StoryLayoutTool } from '@/components/camera/story-layout-tool';
 import { StoryTrim } from '@/components/camera/story-trim';
 import { StoryMusicEditor } from '@/components/camera/story-music-editor';
+import { StoryMusicSources } from '@/components/camera/story-music-sources';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
 import { useStoryLayout } from '@/components/camera/use-story-layout';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
@@ -88,7 +89,6 @@ import {
   clampMusicStart,
   MUSIC_STILL_SEC,
   musicWindowMs,
-  pickDeviceMusic,
   type StoryMusicDraft,
 } from '@/data/story-music';
 import { refreshCollabs } from '@/data/collab-store';
@@ -264,23 +264,10 @@ export function StoryComposer({
     musicPaused,
   );
   const trackMs = Math.round((musicStatus.duration || 0) * 1000);
-  const chooseMusic = async () => {
-    Keyboard.dismiss();
-    const picked = await pickDeviceMusic();
-    if (!picked.ok) {
-      if (picked.reason === 'too_big') appAlert(t('stories.music'), t('stories.music_too_big'));
-      else if (picked.reason === 'failed') showToast(t('stories.music_pick_failed'), 'error');
-      return;
-    }
-    setMusic(picked.music);
-    setMusicPaused(false);
-    setActiveTool('music');
-  };
+  /** Going back to where songs come from, with one already chosen. */
+  const [changingMusic, setChangingMusic] = useState(false);
   const openMusic = () => {
-    if (!music) {
-      void chooseMusic();
-      return;
-    }
+    setChangingMusic(false);
     openTool('music');
   };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
@@ -988,6 +975,15 @@ export function StoryComposer({
             </ToolPanel>
           ) : activeTool === 'layout' && visual ? (
             <StoryLayoutTool story={story} onDone={closeTool} />
+          ) : activeTool === 'music' && (!music || changingMusic) ? (
+            <StoryMusicSources
+              onPicked={(picked) => {
+                setMusic(picked);
+                setMusicPaused(false);
+                setChangingMusic(false);
+              }}
+              onDone={music ? () => setChangingMusic(false) : closeTool}
+            />
           ) : activeTool === 'music' && music ? (
             <View style={styles.musicPanel}>
               <StoryMusicEditor
@@ -1001,7 +997,7 @@ export function StoryComposer({
                   setMusicPaused(false);
                 }}
                 onTogglePlay={() => setMusicPaused((p) => !p)}
-                onReplace={() => void chooseMusic()}
+                onReplace={() => setChangingMusic(true)}
                 onRemove={() => {
                   setMusic(null);
                   setActiveTool(null);

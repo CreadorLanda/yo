@@ -348,8 +348,18 @@ absent means the story is not kept.
 A photo, video or text story can carry a song from the author's own device.
 Voice stories cannot: they have a sound of their own.
 
-- **Choosing**: *Music* on the side rail opens the system file picker, audio
-  files only, up to 25 MB. The title is the file name without its extension.
+- **Choosing**: *Music* in the dock asks where it comes from
+  (`data/music-sources.ts`), and offers only what the phone's build can do:
+  - *iPhone library*: the songs in the Music app whose file is on the phone,
+    bought or synced from a computer (`modules/music-library`). What Apple
+    Music streams is protected and is left out. The title is song and artist.
+  - *Sound of a video*: any video of the gallery; only its sound is kept, as
+    *Original sound*.
+  - *Files*: the system file picker, audio files only. The title is the file
+    name without its extension.
+- **Limits and privacy**: up to 25 MB. An MP4 or M4A goes without its tags
+  (`data/mp4-tags.ts`): a video's say where it was filmed, a bought song's who
+  bought it.
 - **The part that plays** is a window as long as the story: the video's length,
   or 15 s for a photo or text story (which then stays on screen for 15 s). The
   waveform slides under the window; what is in it when the finger lifts plays,
