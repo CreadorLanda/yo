@@ -232,7 +232,7 @@ function Outside({
 // ── the room ────────────────────────────────────────────────────────────────
 
 /** The title above and the controls below. */
-const BARS = 44 + 72 + Spacing.sm;
+const BARS = 44 + 72;
 
 function Room({ table: now, me }: { table: PlayTable; me: string }) {
   const table = useLastMove(now);

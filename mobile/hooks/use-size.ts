@@ -1,9 +1,11 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import type { LayoutChangeEvent, View } from 'react-native';
 
 type Size = { w: number; h: number };
+/** A size, and what had been worked out when it was measured. */
+type Known = Size & { gw?: number; gh?: number };
 /** Nearer than this is the same: a phone rounds to its own pixels. */
-const near = (d: number) => (Math.abs(d) < 1 ? 0 : d);
+const near = (said: number, guess?: number) => (guess !== undefined && Math.abs(said - guess) < 1 ? guess : said);
 
 /**
  * The room something has, for what cannot be drawn without knowing it: `ref`
@@ -16,20 +18,19 @@ const near = (d: number) => (Math.abs(d) < 1 ? 0 : d);
  *
  * Even that is a second step, and something moving elsewhere on the screen may
  * show the first. Whoever can work the room out gives it as `guess`, and then
- * there is one step. What it was wrong by is kept, for when it changes.
+ * there is one step. What was measured holds until there is another guess: what
+ * the last one was wrong by may be the very thing the new one counts on.
  */
 export function useSize(guess?: Size) {
-  const gw = guess?.w ?? 0;
-  const gh = guess?.h ?? 0;
-  const [off, setOff] = useState<Size>({ w: 0, h: 0 });
-  const last = useRef(off);
+  const gw = guess?.w;
+  const gh = guess?.h;
+  const [size, setSize] = useState<Known>({ w: gw ?? 0, h: gh ?? 0, gw, gh });
+  if (gw !== undefined && gh !== undefined && (size.gw !== gw || size.gh !== gh)) setSize({ w: gw, h: gh, gw, gh });
   const put = useCallback((w: number, h: number) => {
-    const next = { w: near(w - gw), h: near(h - gh) };
-    if (last.current.w === next.w && last.current.h === next.h) return;
-    last.current = next;
-    setOff(next);
+    const next = { w: near(w, gw), h: near(h, gh), gw, gh };
+    setSize((is) => (is.w === next.w && is.h === next.h && is.gw === gw && is.gh === gh ? is : next));
   }, [gw, gh]);
   const ref = useCallback((view: View | null) => view?.measureLayout?.(view, (_x, _y, w, h) => put(w, h)), [put]);
   const onLayout = useCallback((e: LayoutChangeEvent) => put(e.nativeEvent.layout.width, e.nativeEvent.layout.height), [put]);
-  return { size: { w: gw + off.w, h: gh + off.h }, ref, onLayout };
+  return { size, ref, onLayout };
 }

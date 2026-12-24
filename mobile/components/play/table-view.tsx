@@ -141,9 +141,6 @@ export function TableMain({
 }) {
   const styles = useTableStyles(make);
   const c = useTable();
-  const faceRoom = useSize();
-  // Its sides have room round the faces.
-  const faces = { w: Math.max(0, faceRoom.size.w - Spacing.md * 2), h: faceRoom.size.h };
   const { table, move: onMove } = usePlayAhead(given, me, skew, send);
   const match = table.match;
   // A newer version can start a game here that this one does not know.
@@ -162,6 +159,10 @@ export function TableMain({
   const portrait = ((width - Spacing.md * 2 - GAP * (cells - 1)) / cells) * 1.35;
   const wanted = over ? 112 : table.game === MAKA ? space * 0.36 : space - duelHeight(table.game, width);
   const rowHeight = Math.max(leastFaces, Math.min(wanted, portrait, 260));
+  // A game gives them their room, and deals its cards towards them as it comes: there is no asking first.
+  const faceRoom = useSize(board && !round ? { w: wide ? beside(width) : width, h: row ? rowHeight : space } : undefined);
+  // Its sides have room round the faces.
+  const faces = { w: Math.max(0, faceRoom.size.w - Spacing.md * 2), h: faceRoom.size.h };
   const grid = row
     // As tall as the row is made, not as it was a moment ago: a game that begins squeezes the faces in one go.
     ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: rowHeight }
