@@ -70,6 +70,7 @@ type Props = {
   /** Tells the chat, which knows who may write in it, that someone sat down. */
   tell: (game: GameId, opened: boolean) => void;
   onTruths: () => void;
+  onBowling: () => void;
   onOpenChange: (open: boolean) => void;
 };
 
@@ -78,7 +79,7 @@ type Props = {
  * group, or what comes down from the icon one to one. A tap on a game sits you
  * at the chat's table for it, or opens it and tells the chat.
  */
-export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch, newest, searching, selecting, pill, icon, iconX, over, tell, onTruths, onOpenChange }: Props) {
+export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch, newest, searching, selecting, pill, icon, iconX, over, tell, onTruths, onBowling, onOpenChange }: Props) {
   const me = useCurrentUser()?.id;
   const window = useWindowDimensions();
   const safeBottom = useSafeAreaInsets().bottom;
@@ -93,8 +94,8 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
   // Asked for only while the cloth is out: the corner itself says nothing of the tables.
   const [shown, setShown] = useState(false);
   const tables = useChatTables(shown ? chatId : undefined);
-  // Two truths and a lie is played in messages.
-  const folds = useMemo(() => foldsFor({ people, tables, me: me ?? '', truths: canWrite }), [people, tables, me, canWrite]);
+  // Bowling and two truths and a lie are played in messages.
+  const folds = useMemo(() => foldsFor({ people, tables, me: me ?? '', truths: canWrite, bowling: canWrite }), [people, tables, me, canWrite]);
 
   // It hangs out of sight until what is under it has been looked at.
   const area = useRef<View>(null);
@@ -143,7 +144,8 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
     void once(async () => {
       if (!isTableGame(id)) {
         corner.current?.leave();
-        onTruths();
+        if (id === 'bowling') onBowling();
+        else onTruths();
         return;
       }
       setBusy(id);

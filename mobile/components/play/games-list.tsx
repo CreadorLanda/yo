@@ -18,14 +18,14 @@ import { ClothGround } from '@/components/play/cloth-ground';
 import { Drawing, useDrawingId } from '@/components/play/drawing';
 import { arrange, FOLD_WORDS, type Placed } from '@/components/play/drawings/arrange';
 import { lying, placeOf, useSlipLetters } from '@/components/play/game-art';
-import { GameName } from '@/components/play/game-name';
+import { foldNameKey, GameName } from '@/components/play/game-name';
 import { useTable } from '@/components/play/table-theme';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { smooth, spring, SPRINGS } from '@/data/cloth-shape';
-import { FOLD_PLAYERS, foldHeights, foldLineKey, TIGHT, type Fold } from '@/data/play-list';
-import { firstName, gameNameKey, MAKA } from '@/data/play-model';
+import { FOLD_PLAYERS, foldHeights, foldLineKey, LOW, type Fold } from '@/data/play-list';
+import { firstName, MAKA } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
@@ -60,12 +60,12 @@ export function GamesList({ folds, w, h, place, safeTop, safeBottom, busy, onPic
   const { fontScale } = useWindowDimensions();
   const c = useTable();
   const up = place !== 'chat';
-  const low = h - (up ? safeTop + safeBottom : safeBottom) < TIGHT + 50;
+  const low = h - (up ? safeTop + safeBottom : safeBottom) < LOW;
   const strip = low ? STRIP.tight : STRIP.roomy;
   // What is left of the strip under the thumb is the phone's own margin.
   const margin = up ? safeTop : Math.max(safeBottom, low ? 4 : 8);
   const space = h - strip - margin - (up ? safeBottom : 0);
-  const { rows, scrolls } = useMemo(() => foldHeights({ space, ids: folds.map((f) => f.id), fontScale }), [space, folds, fontScale]);
+  const { rows, scrolls, tight } = useMemo(() => foldHeights({ space, ids: folds.map((f) => f.id), fontScale }), [space, folds, fontScale]);
 
   // Someone who came by keyboard or by ear goes on from the first game.
   const first = useRef<View>(null);
@@ -111,7 +111,7 @@ export function GamesList({ folds, w, h, place, safeTop, safeBottom, busy, onPic
               h={row.h}
               top={at}
               tall={h}
-              tight={space < TIGHT}
+              tight={tight}
               up={up}
               busy={busy}
               onPick={onPick}
@@ -152,7 +152,7 @@ function linesOf({ id, lacks, table }: Fold): { first: string; second: string } 
   }
   const first = t(foldLineKey(id));
   if (lacks > 0) return { first, second: plural('play.lacks', lacks) };
-  if (id === MAKA) return { first, second: t('play.people_range', { min, max }) };
+  if (id === MAKA || id === 'bowling') return { first, second: t('play.people_range', { min, max }) };
   if (id === 'chess') return { first, second: t('play.ten_minutes') };
   if (id === 'truths') return { first, second: t('play.people_min', { min }) };
   return { first, second: '' };
@@ -210,7 +210,7 @@ function FoldView({ ref, fold, part, w, h, top, tall, tight, up, busy, onPick, c
       accessibilityRole="button"
       aria-disabled={off}
       aria-busy={busy === id}
-      accessibilityLabel={[t(slim ? 'game.title' : gameNameKey(id)), first, second].filter(Boolean).join('. ')}
+      accessibilityLabel={[t(foldNameKey(id)), first, second].filter(Boolean).join('. ')}
       style={[styles.fold, lip && styles.lip, part === 'right' && styles.over, ring(ground.ink)]}
     >
       <ClothGround cloth={ground} />

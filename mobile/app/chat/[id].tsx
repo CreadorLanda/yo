@@ -120,7 +120,7 @@ import { clearGameBridge, setGameBridge } from '@/data/game-bridge';
 import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { BowlingColors, BubbleColors, Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { BubbleColors, Fonts, PlayColors, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { applyPresence, getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
@@ -3459,7 +3459,7 @@ useEffect(() => {
       match,
       name: t('bowling.row'),
       tagline: t('bowling.invite'),
-      color: BowlingColors.cloths.samakaka[1],
+      color: PlayColors.cloth.bowling.ground,
       icon: 'bowling-ball',
     });
   });
@@ -4568,6 +4568,7 @@ useEffect(() => {
           over={gamesOver}
           tell={tellOfTable}
           onTruths={() => handlePlayGame()}
+          onBowling={() => router.push(`/games/bowling?chat=${id}`)}
           onOpenChange={setGamesOut}
         />
       ) : null}

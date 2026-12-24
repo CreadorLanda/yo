@@ -48,7 +48,6 @@ import { cancelIncomingCallRing, ensureIncomingCallChannel } from '@/modules/inc
 import { dismissVoipRinging, endVoipCall } from '@/modules/voip-calls';
 import { ensureOutboxRunning } from '@/data/outbox';
 import { registerPushWithServer } from '@/data/push';
-import { BowlingColors } from '@/constants/theme';
 import { bootstrapThemes } from '@/data/theme-store';
 import { setOfficialLinkHandler, warmUpBrowser } from '@/data/browser';
 import { useTheme } from '@/hooks/use-theme';
@@ -364,11 +363,7 @@ function App() {
             {/* No back swipe: aiming drags the ball from edge to edge. */}
             <Stack.Screen
               name="games/bowling"
-              options={{
-                headerShown: false,
-                gestureEnabled: false,
-                contentStyle: { backgroundColor: BowlingColors.stage },
-              }}
+              options={{ headerShown: false, gestureEnabled: false }}
             />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />

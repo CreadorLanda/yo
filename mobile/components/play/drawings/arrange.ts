@@ -4,6 +4,7 @@ import type { ClothId } from '@/data/play-theme';
 
 import { CARD_RATIO, makaCard, slip } from './cards';
 import { bottleCap, button4, chessPiece } from './pieces';
+import { bowlingBall, bowlingPin, PIN_WIDE } from './pins';
 
 /**
  * A game shown by its own pieces: the art of its fold in the list, of its
@@ -99,6 +100,15 @@ export function arrange(
       const t = Math.min(h * 0.3, w * 0.245);
       const row = [[2.45, 0.3], [1.42, 0.92], [0.76, 1.82], [0.4, 2.76]];
       return { squares: [], items: row.map(([x, y], i) => at(button4(i !== 1), t, w - t * x, h - t * y, i * 24)) };
+    }
+    case 'bowling': {
+      const u = Math.min(h * 0.74, (w - words - 14) / 1.55);
+      const pin = (x: number, s: number): Placed => ({ svg: bowlingPin(), w: u * s * PIN_WIDE, h: u * s, x: w - u * x, y: h - u * 0.1 * s, r: 0, foot: 0.98 });
+      // The two behind first: the one in front and the ball lie over them.
+      return {
+        squares: [],
+        items: [pin(0.98, 0.84), pin(0.3, 0.84), pin(0.64, 1), at(bowlingBall(`${id}0`), u * 0.5, w - u * 1.18, h - u * 0.33, -18)],
+      };
     }
     case 'truths': {
       const g = Math.min(h * 0.56, w * 0.118);

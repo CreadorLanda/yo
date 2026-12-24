@@ -40,7 +40,7 @@ import { setLocale, t } from '@/i18n';
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
-const GAMES: readonly ClothId[] = [MAKA, 'chess', 'checkers', 'connect4', 'truths'];
+const GAMES: readonly ClothId[] = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
 const person = (id: string, name: string): PlayPerson => ({
@@ -106,6 +106,7 @@ const foldsOf = (scene: Scene) =>
     people: scene === 'lacking' ? 1 : 6,
     me: 'me',
     truths: true,
+    bowling: true,
     tables: scene === 'waiting' ? [table(MAKA, [NELO, TETA]), table('chess', [DOMINGAS]), table('checkers', [TETA, NELO], 'playing')] : [],
   });
 

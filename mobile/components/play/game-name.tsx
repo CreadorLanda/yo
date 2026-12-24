@@ -8,6 +8,9 @@ import { gameNameKey } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 import { t } from '@/i18n';
 
+/** The i18n key of a game's name, the two played in a chat's messages included. */
+export const foldNameKey = (id: ClothId) => (id === 'truths' ? 'game.title' : id === 'bowling' ? 'bowling.title' : gameNameKey(id));
+
 /** How wide a letter of the face gets, on average over a word, in its own size. */
 const WIDE = 0.64;
 
@@ -18,7 +21,7 @@ const WIDE = 0.64;
 export function GameName({ id, size: wanted, color, room }: { id: ClothId; size: number; color: string; room?: number }) {
   const { fontScale } = useWindowDimensions();
   const ready = useGameFont() === 'ready';
-  const name = t(id === 'truths' ? 'game.title' : gameNameKey(id));
+  const name = t(foldNameKey(id));
   const longest = Math.max(...name.split(' ').map((word) => word.length));
   const size = room ? Math.min(wanted, room / (longest * WIDE * fontScale)) : wanted;
   const letters = [styles.name, ready ? styles.face : styles.bold, { color, fontSize: size, lineHeight: size * 1.06 }];
