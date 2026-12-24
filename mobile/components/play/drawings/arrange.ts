@@ -33,13 +33,21 @@ export const FOLD_WORDS = 172;
 /**
  * The art of a fold `w` by `h`, at its bottom right. The cards of Maka run
  * over the edges on purpose. `letters` are those of true and lie in the
- * language of the app.
+ * language of the app; `words` is the room the text needs, which grows with
+ * the size of the type.
  */
-export function arrange(game: ClothId, w: number, h: number, id: string, letters: readonly [string, string]): Arrangement {
+export function arrange(
+  game: ClothId,
+  w: number,
+  h: number,
+  id: string,
+  letters: readonly [string, string],
+  words = FOLD_WORDS,
+): Arrangement {
   const at = (svg: string, size: number, x: number, y: number, r = 0): Placed => ({ svg, w: size, h: size, x, y, r, foot: 0.5, box: WHOLE });
   switch (game) {
     case 'maka': {
-      const card = Math.min(h * 0.55, (w - FOLD_WORDS) * 0.48);
+      const card = Math.min(h * 0.55, (w - words) * 0.48);
       const reach = card * 2.7;
       const hand = [
         makaCard('r', '7', `${id}0`),
@@ -66,7 +74,7 @@ export function arrange(game: ClothId, w: number, h: number, id: string, letters
       };
     }
     case 'chess': {
-      const u = Math.min(h * 0.4, (w - FOLD_WORDS - 14) / 3);
+      const u = Math.min(h * 0.4, (w - words - 14) / 3);
       const men = [
         ['k', true],
         ['n', false],

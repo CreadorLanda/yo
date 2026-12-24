@@ -23,7 +23,7 @@ export function GameName({ id, size, color }: { id: ClothId; size: number; color
   return (
     <View accessible accessibilityRole="text" accessibilityLabel={name} style={[styles.words, { columnGap: size * fontScale * 0.25 }]}>
       <View style={styles.word}>
-        <Svg width={cap} height={cap} viewBox="0 0 60 60" style={{ marginRight: size * fontScale * 0.04 }}>
+        <Svg width={cap} height={cap} viewBox="0 0 60 60">
           <Path d={LETTER_V} fill={color} />
         </Svg>
         <Text style={letters}>{first.slice(1)}</Text>

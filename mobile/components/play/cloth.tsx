@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { BackHandler, Platform, StyleSheet, View } from 'react-native';
 import { Gesture, type ComposedGesture } from 'react-native-gesture-handler';
 import Animated, {
   ReduceMotion,
@@ -55,6 +55,8 @@ export type ClothControls = {
   strip: ComposedGesture;
   show: () => void;
   hide: () => void;
+  /** The same two for a button's `onPress`, on the parts that are also pulled. */
+  press: (opens: boolean) => void;
   /** One swing, to say it can be pulled. */
   swing: () => void;
 };
@@ -101,6 +103,11 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
     } else {
       onClose();
     }
+  };
+  const released = useRef(0);
+  const release = (opens: boolean) => {
+    released.current = Date.now();
+    mark(opens);
   };
   const grab = () => {
     held.current = true;
@@ -154,6 +161,12 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
     if (still) fade.value = withTiming(0, FADE, () => runOnJS(away)());
     else goRest(-900);
   };
+  const press = (opens: boolean) => {
+    // A browser makes a click out of the end of a drag, and it is not one.
+    if (Date.now() - released.current < 300) return;
+    if (opens) show();
+    else hide();
+  };
   const swing = () => {
     if (still || isOpen.current || held.current) return;
     const there = spring(...SPRINGS.swing);
@@ -180,6 +193,27 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [w, h, rest.ax, rest.ay, rest.m]);
 
+  // The phone's back button and a keyboard's Escape put it away.
+  const put = useRef(hide);
+  useEffect(() => {
+    put.current = hide;
+  });
+  useEffect(() => {
+    if (!open) return;
+    if (Platform.OS === 'web') {
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') put.current();
+      };
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      put.current();
+      return true;
+    });
+    return () => sub.remove();
+  }, [open]);
+
   const sign = up ? -1 : 1;
   const pull = Gesture.Pan()
     .enabled(!still)
@@ -200,7 +234,7 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
       const opens = done && opensOnRelease({ dy: ay.value - rest.ay, vy, h });
       if (opens) goOpen(vy);
       else goRest(vy);
-      runOnJS(mark)(opens);
+      runOnJS(release)(opens);
     });
 
   const push = Gesture.Pan()
@@ -228,7 +262,7 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
       const closes = done && closesOnRelease({ dy: ay.value - h, vy, h });
       if (closes) goRest(vy);
       else goOpen(vy);
-      runOnJS(mark)(!closes);
+      runOnJS(release)(!closes);
     });
 
   return {
@@ -241,6 +275,7 @@ export function useCloth({ w, h, rest, up = false, onOpen, onClose }: Options): 
     strip: Gesture.Exclusive(push, Gesture.Tap().onEnd(() => runOnJS(hide)())),
     show,
     hide,
+    press,
     swing,
   };
 }
