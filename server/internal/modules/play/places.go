@@ -328,22 +328,23 @@ func (s *Service) member(ctx context.Context, chat, user uuid.UUID) error {
 	return nil
 }
 
-// Meet is a tap on a game card: sit at the chat's table for that game, or open
-// it and tell the chat. The card outlives any table, so it always leads to one.
-func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (TableView, error) {
+// Meet is a tap on a game in a chat: sit at the chat's table for it, or open
+// one. It always leads to a table. `opened` says it was opened now, which is
+// when the app sends the chat a message about it.
+func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (v TableView, opened bool, err error) {
 	if _, err := engine.Get(game); err != nil {
-		return TableView{}, err
+		return TableView{}, false, err
 	}
 	if err := s.member(ctx, chat, user); err != nil {
-		return TableView{}, err
+		return TableView{}, false, err
 	}
-	// Two people who tap the card together end up at one table.
+	// Two people who tap together end up at one table.
 	turn := &s.meeting[int(chat[15])%len(s.meeting)]
 	turn.Lock()
 	defer turn.Unlock()
 	tables, err := s.repo.InChatTables(ctx, chat)
 	if err != nil {
-		return TableView{}, err
+		return TableView{}, false, err
 	}
 	for _, t := range tables {
 		if t.Game != game {
@@ -351,14 +352,15 @@ func (s *Service) Meet(ctx context.Context, chat, user uuid.UUID, game string) (
 		}
 		r, err := s.Join(ctx, t.ID, user)
 		if err == nil && r.Table != nil {
-			return *r.Table, nil
+			return *r.Table, false, nil
 		}
 		// Full, or gone in between: another table will do.
 		if err != nil && !errors.Is(err, ErrFull) && !errors.Is(err, ErrNoTable) {
-			return TableView{}, err
+			return TableView{}, false, err
 		}
 	}
-	return s.Open(ctx, user, game, AccessFriends, &chat)
+	v, err = s.Open(ctx, user, game, AccessFriends, &chat)
+	return v, err == nil, err
 }
 
 func jsonOrNil(state json.RawMessage) any {

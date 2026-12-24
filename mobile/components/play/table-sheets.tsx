@@ -232,7 +232,7 @@ export function InviteSheet({ table, me, visible, onClose }: { table: PlayTable;
   const invite = async (user: string) => {
     setAsked((a) => [...a, user]);
     try {
-      await inviteToTable(table.id, { user_ids: [user] });
+      await inviteToTable(table.id, [user]);
     } catch (e) {
       setAsked((a) => a.filter((x) => x !== user));
       fail(e);

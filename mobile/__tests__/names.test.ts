@@ -12,7 +12,9 @@ const WHERE = [
   'mobile/{app,components,constants,data,i18n,__tests__}/**/*.{ts,tsx,json}',
   'server/{cmd,internal,migrations}/**/*.{go,sql}',
   'CHANGELOG.md',
-  'docs/{tech,pt/tech}/**/*.md',
+  // One each: Bun's Glob reads nothing when a brace holds a slash.
+  'docs/tech/**/*.md',
+  'docs/pt/tech/**/*.md',
 ];
 const THIRD_PARTY = [/(^|[^A-Za-z])uno(?![a-z])/, /Uno(?![a-z])/, /\bUNO\b/, /Connect 4/i];
 /** The one reader of old cards, its tests, and the migrations that knew the name. */
@@ -27,8 +29,8 @@ const MAY_KNOW = [
 
 test("no game carries someone else's name", async () => {
   const hits: string[] = [];
-  let read = 0;
-  for (const pattern of WHERE)
+  for (const pattern of WHERE) {
+    let read = 0;
     for await (const file of new Glob(pattern).scan(ROOT)) {
       if (MAY_KNOW.some((known) => file.startsWith(known))) continue;
       read += 1;
@@ -37,6 +39,7 @@ test("no game carries someone else's name", async () => {
         if (THIRD_PARTY.some((name) => name.test(line))) hits.push(`${file}:${i + 1}: ${line.trim().slice(0, 120)}`);
       });
     }
-  expect(read).toBeGreaterThan(500);
+    expect(read, `files read by ${pattern}`).toBeGreaterThan(0);
+  }
   expect(hits).toEqual([]);
 });

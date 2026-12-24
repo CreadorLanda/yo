@@ -267,8 +267,12 @@ type standing struct {
 	Request       string
 }
 
-// known: may sit down whatever the table's access is.
-func (s standing) known() bool { return s.Friend || s.Invited || s.InChat || s.Request == "accepted" }
+// known: may sit down whatever the table's access is. The host's friends are
+// not of a table that belongs to a chat they are not in. `OpenFor` says the
+// same in SQL.
+func (s standing) known(t Table) bool {
+	return s.Invited || s.InChat || s.Request == "accepted" || (s.Friend && !t.chatOnly())
+}
 
 func standingOf(ctx context.Context, q querier, t Table, user uuid.UUID) (standing, error) {
 	var s standing
@@ -361,6 +365,13 @@ func (r *Repository) InChat(ctx context.Context, chat, user uuid.UUID) (bool, er
 	return ok, nil
 }
 
+// ChatPeople is the members of an active chat.
+func (r *Repository) ChatPeople(ctx context.Context, chat uuid.UUID) ([]uuid.UUID, error) {
+	return r.uuids(ctx, `
+		SELECT p.user_id FROM chat_participants p JOIN chats c ON c.id = p.chat_id
+		WHERE p.chat_id = $1 AND c.status = 'active'`, chat)
+}
+
 // ReturnTo is the table to offer a way back to. One in a call or a live is
 // reached through it.
 func (r *Repository) ReturnTo(ctx context.Context, user uuid.UUID) ([]uuid.UUID, error) {
@@ -395,8 +406,9 @@ func (r *Repository) uuids(ctx context.Context, sql string, args ...any) ([]uuid
 func (r *Repository) OpenFor(ctx context.Context, user uuid.UUID) ([]Table, error) {
 	return r.tables(ctx, `
 		SELECT `+tableColumns+` FROM play_tables t
-		CROSS JOIN LATERAL (SELECT (`+friends("t.host_id", "$1::uuid")+`
+		CROSS JOIN LATERAL (SELECT ((`+friends("t.host_id", "$1::uuid")+` AND NOT (t.chat_id IS NOT NULL AND t.access = 'friends'))
 			OR EXISTS (SELECT 1 FROM play_invites i WHERE i.table_id = t.id AND i.user_id = $1)
+			OR EXISTS (SELECT 1 FROM play_requests r WHERE r.table_id = t.id AND r.user_id = $1 AND r.status = 'accepted')
 			OR EXISTS (SELECT 1 FROM chat_participants cp WHERE cp.chat_id = t.chat_id AND cp.user_id = $1)) AS known) k
 		WHERE t.closed_at IS NULL AND t.origin = 'table'
 		  AND (k.known OR t.access <> 'friends')
@@ -532,22 +544,19 @@ func (tt *TableTx) answer(ctx context.Context, user uuid.UUID, accept bool) erro
 	return nil
 }
 
-// Invite records invitations and returns who was newly invited: people the
-// inviter knows, or members of a chat both are in.
-func (r *Repository) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUID, chat *uuid.UUID) ([]uuid.UUID, error) {
+// Invite records invitations and returns who was newly invited: only people
+// the inviter knows.
+func (r *Repository) Invite(ctx context.Context, id, by uuid.UUID, users []uuid.UUID) ([]uuid.UUID, error) {
 	return r.uuids(ctx, `
 		INSERT INTO play_invites (table_id, user_id, invited_by)
 		SELECT $1, u.id, $2 FROM users u
 		WHERE u.id <> $2 AND u.kind = 'person'
-		  AND ((u.id = ANY($3::uuid[]) AND `+friends("u.id", "$2::uuid")+`)
-		    OR (EXISTS (SELECT 1 FROM chat_participants a WHERE a.chat_id = $4 AND a.user_id = u.id)
-		        AND EXISTS (SELECT 1 FROM chat_participants b WHERE b.chat_id = $4 AND b.user_id = $2)
-		        AND EXISTS (SELECT 1 FROM chats c WHERE c.id = $4 AND c.status = 'active')))
+		  AND u.id = ANY($3::uuid[]) AND `+friends("u.id", "$2::uuid")+`
 		  AND NOT `+apart("u.id", "$2::uuid")+`
 		  AND NOT EXISTS (SELECT 1 FROM play_people p WHERE p.table_id = $1 AND p.user_id = u.id
 		                  AND (p.left_at IS NULL OR p.kicked_at IS NOT NULL))
-		LIMIT $5
-		ON CONFLICT DO NOTHING RETURNING user_id`, id, by, texts(users), chat, MaxInvites)
+		LIMIT $4
+		ON CONFLICT DO NOTHING RETURNING user_id`, id, by, texts(users), MaxInvites)
 }
 
 func (r *Repository) Heartbeat(ctx context.Context, id, user uuid.UUID) (int64, error) {

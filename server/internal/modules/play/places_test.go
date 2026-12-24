@@ -126,7 +126,7 @@ func TestGameInACall(t *testing.T) {
 	e.ok(e.svc.Move(bg, id, uuid.MustParse(seen.Match.Turn), raw(map[string]any{"type": "move", "from": 52, "to": 36})))
 
 	// None of the ways of a table of its own.
-	e.want(e.svc.Invite(bg, id, a, []uuid.UUID{out}, nil), ErrForbidden)
+	e.want(e.svc.Invite(bg, id, a, []uuid.UUID{out}), ErrForbidden)
 	e.want(e.svc.Kick(bg, id, a, b), ErrForbidden)
 	open := AccessOpen
 	e.want(e.svc.Patch(bg, id, a, nil, &open), ErrInvalid)
@@ -302,28 +302,31 @@ func TestGameCardInAChat(t *testing.T) {
 	a, b, out := e.user(), e.user(), e.user()
 	chat := e.befriend(a, b)
 
-	_, err := e.svc.Meet(bg, chat, out, engine.GameChess)
+	_, _, err := e.svc.Meet(bg, chat, out, engine.GameChess)
 	e.want(err, ErrInvalid)
 	_, err = e.svc.InChat(bg, chat, out)
 	e.want(err, ErrInvalid)
 
-	// Both tap at once: one table, with both at it.
+	// Both tap at once: one table, opened by one of them, with both at it.
 	var wg sync.WaitGroup
-	ids := make([]uuid.UUID, 2)
+	ids, opened := make([]uuid.UUID, 2), make([]bool, 2)
 	for i, u := range []uuid.UUID{a, b} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			v, err := e.svc.Meet(bg, chat, u, engine.GameChess)
+			v, fresh, err := e.svc.Meet(bg, chat, u, engine.GameChess)
 			if err != nil {
 				t.Error(err)
 			}
-			ids[i] = v.ID
+			ids[i], opened[i] = v.ID, fresh
 		}()
 	}
 	wg.Wait()
 	if ids[0] != ids[1] || len(e.view(ids[0], a).People) != 2 {
 		t.Fatalf("tables %v", ids)
+	}
+	if opened[0] == opened[1] {
+		t.Errorf("opened by %v, want exactly one", opened)
 	}
 	cards, err := e.svc.InChat(bg, chat, a)
 	e.ok(err)
@@ -332,17 +335,18 @@ func TestGameCardInAChat(t *testing.T) {
 	}
 
 	// Another game is another table, and nobody is at two.
-	v, err := e.svc.Meet(bg, chat, b, engine.GameMaka)
+	v, _, err := e.svc.Meet(bg, chat, b, engine.GameMaka)
 	e.ok(err)
 	if v.ID == ids[0] {
 		t.Error("sat at the wrong game")
 	}
-	if !e.w.got(a, "play.invite") {
-		t.Error("a was not told about it")
+	// The card itself is a message in the chat: one notice is enough.
+	if e.w.got(a, "play.invite") {
+		t.Error("a was told twice")
 	}
 	e.ok(e.svc.Leave(bg, ids[0], a))
 	// Long after: the card opens a new one.
-	v, err = e.svc.Meet(bg, chat, a, engine.GameChess)
+	v, _, err = e.svc.Meet(bg, chat, a, engine.GameChess)
 	e.ok(err)
 	if v.ID == ids[0] || v.Status != StatusLobby {
 		t.Errorf("reopened: %+v", v)
@@ -350,6 +354,137 @@ func TestGameCardInAChat(t *testing.T) {
 }
 
 // The clock of a game in a live runs out like any other, and viewers see it.
+func TestAChatsTableIsItsOwn(t *testing.T) {
+	e := setup(t)
+	a, member, friend := e.user(), e.user(), e.user()
+	e.befriend(a, friend)
+	e.exec(`INSERT INTO play_favorites (user_id, game) VALUES ($1, 'chess')`, friend)
+	group := e.chat("group", a, member)
+	onHome := func(u, id uuid.UUID) string {
+		h, err := e.svc.Home(bg, u)
+		e.ok(err)
+		for _, c := range h.Tables {
+			if c.ID == id {
+				return c.Can
+			}
+		}
+		return ""
+	}
+
+	v, opened, err := e.svc.Meet(bg, group, a, engine.GameChess)
+	e.ok(err)
+	if !opened || v.ChatID == nil || *v.ChatID != group || !v.FromChat {
+		t.Fatalf("a's table: opened %v, %+v", opened, v)
+	}
+
+	// The members learn of it, with no notice of its own.
+	if !e.w.got(member, "play.home") || e.w.got(member, "play.invite") || e.w.buzzed(member) {
+		t.Error("a member should be told quietly, and only so")
+	}
+	cards, err := e.svc.InChat(bg, group, member)
+	e.ok(err)
+	if len(cards) != 1 || cards[0].Can != CanJoin || cards[0].ChatID == nil || *cards[0].ChatID != group || !cards[0].FromChat {
+		t.Errorf("the chat's cards: %+v", cards)
+	}
+
+	// Friends outside the chat do not, not even through a favourite. That is
+	// told from its own goroutine, so there is time for it to be wrong.
+	time.Sleep(150 * time.Millisecond)
+	if e.w.got(friend, "play.home") || e.w.got(friend, "play.wanted") || e.w.buzzed(friend) {
+		t.Error("a friend outside the chat heard of its table")
+	}
+	if got := onHome(friend, v.ID); got != "" {
+		t.Errorf("on a friend's home: %q", got)
+	}
+	look, err := e.svc.Look(bg, v.ID, friend)
+	e.ok(err)
+	if look.Can != CanFriendsOnly || !look.FromChat || look.ChatID != nil {
+		t.Errorf("a friend looks: %+v", look)
+	}
+	_, err = e.svc.Join(bg, v.ID, friend)
+	e.want(err, ErrFriendsOnly)
+
+	// Unless someone at it asks them in. Which chat it is stays the chat's.
+	e.ok(e.svc.Invite(bg, v.ID, a, []uuid.UUID{friend}))
+	if !e.w.got(friend, "play.invite") {
+		t.Error("the friend was not invited")
+	}
+	if got := onHome(friend, v.ID); got != CanJoin {
+		t.Errorf("on the invited friend's home: %q", got)
+	}
+	r, err := e.svc.Join(bg, v.ID, friend)
+	e.ok(err)
+	if !r.Table.FromChat || r.Table.ChatID != nil {
+		t.Errorf("the guest sees %+v", r.Table)
+	}
+
+	// Closing it is told to the same people.
+	other := e.user()
+	e.befriend(friend, other)
+	e.w.forget()
+	e.ok(e.svc.Leave(bg, v.ID, a))
+	e.ok(e.svc.Leave(bg, v.ID, friend))
+	if !e.w.got(member, "play.home") || e.w.got(other, "play.home") {
+		t.Error("closing should be told to the chat, not to friends")
+	}
+
+	// Opened up, it is a table like any other.
+	v, _, err = e.svc.Meet(bg, group, a, engine.GameChess)
+	e.ok(err)
+	ask := AccessAsk
+	e.ok(e.svc.Patch(bg, v.ID, a, nil, &ask))
+	if got := onHome(friend, v.ID); got != CanJoin {
+		t.Errorf("opened up, on a friend's home: %q", got)
+	}
+	if _, err := e.svc.Join(bg, v.ID, friend); err != nil {
+		t.Errorf("a friend at a table opened up: %v", err)
+	}
+}
+
+func TestMeetingTwice(t *testing.T) {
+	e := setup(t)
+	a, b := e.user(), e.user()
+	chat := e.befriend(a, b)
+	meet := func(chat, u uuid.UUID) (uuid.UUID, bool) {
+		t.Helper()
+		v, opened, err := e.svc.Meet(bg, chat, u, engine.GameChess)
+		e.ok(err)
+		return v.ID, opened
+	}
+
+	first, opened := meet(chat, a)
+	if !opened {
+		t.Error("the first tap opens")
+	}
+	if again, opened := meet(chat, a); opened || again != first {
+		t.Errorf("a second tap: %v, opened %v", again, opened)
+	}
+	if theirs, opened := meet(chat, b); opened || theirs != first || len(e.view(first, b).People) != 2 {
+		t.Errorf("the other one: %v, opened %v", theirs, opened)
+	}
+	e.ok(e.svc.Leave(bg, first, a))
+	e.ok(e.svc.Leave(bg, first, b))
+	if third, opened := meet(chat, b); !opened || third == first {
+		t.Errorf("after it closed: %v, opened %v", third, opened)
+	}
+
+	// Seven in a group: six fit, the seventh gets a table of their own.
+	var seven []uuid.UUID
+	for range MaxPeople + 1 {
+		seven = append(seven, e.user())
+	}
+	group := e.chat("group", seven...)
+	full, _ := meet(group, seven[0])
+	for _, u := range seven[1:MaxPeople] {
+		if id, opened := meet(group, u); opened || id != full {
+			t.Fatalf("%v, opened %v", id, opened)
+		}
+	}
+	if id, opened := meet(group, seven[MaxPeople]); !opened || id == full {
+		t.Errorf("the seventh: %v, opened %v", id, opened)
+	}
+}
+
 func TestTimeRunsOutOnAir(t *testing.T) {
 	e := setup(t)
 	host, guest, viewer := e.user(), e.user(), e.user()

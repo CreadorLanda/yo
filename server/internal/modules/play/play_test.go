@@ -88,6 +88,20 @@ func (f *fakeWorld) pushed(to uuid.UUID, typ string) string {
 	return ""
 }
 
+// buzzed: any push at all went to this person.
+func (f *fakeWorld) buzzed(to uuid.UUID) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.ContainsFunc(f.pushes, func(s sent) bool { return s.to == to })
+}
+
+// forget what was sent so far, to look only at what comes next.
+func (f *fakeWorld) forget() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.events, f.pushes = nil, nil
+}
+
 type env struct {
 	t   *testing.T
 	db  *pgxpool.Pool
@@ -464,7 +478,7 @@ func TestMatch(t *testing.T) {
 	}
 	_, err = e.svc.Join(bg, id, c)
 	e.want(err, ErrNoTable)
-	e.want(e.svc.Invite(bg, id, a, []uuid.UUID{c}, nil), ErrForbidden)
+	e.want(e.svc.Invite(bg, id, a, []uuid.UUID{c}), ErrForbidden)
 
 	// Voice and video need both, and either can take it back.
 	e.ok(e.svc.SetMedia(bg, id, a, a, true))
@@ -573,8 +587,9 @@ func TestInvitesAndHome(t *testing.T) {
 	host, friend, stranger, member := e.user(), e.user(), e.user(), e.user()
 	e.befriend(host, friend)
 	group := e.chat("group", host, member)
+	e.befriend(host, member)
 	id := e.open(host, engine.GameMaka, AccessFriends)
-	e.ok(e.svc.Invite(bg, id, host, []uuid.UUID{friend, stranger}, nil))
+	e.ok(e.svc.Invite(bg, id, host, []uuid.UUID{friend, stranger}))
 	if !e.w.got(friend, "play.invite") || e.w.got(stranger, "play.invite") {
 		t.Error("invitations go to friends only")
 	}
@@ -594,9 +609,10 @@ func TestInvitesAndHome(t *testing.T) {
 	if got := home(stranger); got != "" {
 		t.Errorf("a friends' table on a stranger's home: %q", got)
 	}
-	e.ok(e.svc.Invite(bg, id, host, nil, &group))
+	e.ok(e.svc.Invite(bg, id, host, []uuid.UUID{member}))
+	e.want(e.svc.Invite(bg, id, host, nil), ErrInvalid)
 	if _, err := e.svc.Join(bg, id, member); err != nil {
-		t.Errorf("group member invited: %v", err)
+		t.Errorf("invited by name: %v", err)
 	}
 	_, err := e.svc.Open(bg, stranger, engine.GameMaka, AccessFriends, &group)
 	e.want(err, ErrInvalid)

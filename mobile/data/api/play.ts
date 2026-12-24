@@ -112,6 +112,10 @@ export type PlayTable = {
   /** match: two people the queue put together. call, live: a game inside one. */
   origin: 'table' | 'match' | PlaceKind;
   status: TableStatus;
+  /** The chat it was opened in, only for people of that chat. */
+  chat_id?: string;
+  /** Opened in a chat, whichever that is. */
+  from_chat: boolean;
   version: number;
   people: PlayPerson[];
   /** Filled for the host alone. */
@@ -135,6 +139,8 @@ export type PlayCard = {
   access: TableAccess;
   status: TableStatus;
   host_id: string;
+  chat_id?: string;
+  from_chat: boolean;
   people: PlayPerson[];
   max_people: number;
   can: PlayCan;
@@ -191,8 +197,9 @@ export const joinTable = (id: string) =>
   api.post<{ requested: boolean; table?: PlayTable }>(`${table(id)}/join`);
 export const leaveTable = (id: string) => api.post<void>(`${table(id)}/leave`);
 export const heartbeatTable = (id: string) => api.post<{ version: number }>(`${table(id)}/heartbeat`);
-export const inviteToTable = (id: string, to: { user_ids?: string[]; chat_id?: string }) =>
-  api.post<void>(`${table(id)}/invite`, to);
+/** Friends, by name. A chat is told by a message in it, not from here. */
+export const inviteToTable = (id: string, userIds: string[]) =>
+  api.post<void>(`${table(id)}/invite`, { user_ids: userIds });
 export const startGame = (id: string) => api.post<void>(`${table(id)}/start`);
 export const playMove = (id: string, move: PlayMove) => api.post<void>(`${table(id)}/move`, move);
 export const reactAtTable = (id: string, reaction: string) => api.post<void>(`${table(id)}/react`, { reaction });
@@ -213,8 +220,9 @@ export const openAtPlace = (kind: PlaceKind, id: string, game: GameId) =>
 export const closeTable = (id: string) => api.del<void>(table(id));
 
 export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}`);
-/** Sit at the chat's table for a game, or open it and tell the chat. */
-export const meetInChat = (chatId: string, game: GameId) => api.post<PlayTable>(`/api/play/chats/${chatId}`, { game });
+/** Sit at the chat's table for a game, or open one. `opened`: it was opened now, so the chat has yet to hear of it. */
+export const meetInChat = (chatId: string, game: GameId) =>
+  api.post<PlayTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game });
 
 /** Look for someone, or keep looking. Sent again every few seconds. */
 export const findMatch = (game: GameId) =>

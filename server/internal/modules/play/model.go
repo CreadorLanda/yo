@@ -108,6 +108,13 @@ type Table struct {
 	ClosedAt  *time.Time
 }
 
+// ofChat: opened from a chat, not inside its call.
+func (t Table) ofChat() bool { return t.ChatID != nil && t.Origin == OriginTable }
+
+// chatOnly: opened in a chat and never opened up. Only its members, and
+// whoever was invited, are of it.
+func (t Table) chatOnly() bool { return t.ofChat() && t.Access == AccessFriends }
+
 // Person is someone at a table. The names are filled only when it is read to
 // be shown.
 type Person struct {
@@ -145,14 +152,18 @@ type Match struct {
 
 // TableView is a table as someone at it sees it.
 type TableView struct {
-	ID      uuid.UUID `json:"id"`
-	HostID  uuid.UUID `json:"host_id"`
-	Game    string    `json:"game"`
-	Access  Access    `json:"access"`
-	Origin  Origin    `json:"origin"`
-	Status  Status    `json:"status"`
-	Version int64     `json:"version"`
-	People  []Person  `json:"people"`
+	ID     uuid.UUID `json:"id"`
+	HostID uuid.UUID `json:"host_id"`
+	Game   string    `json:"game"`
+	Access Access    `json:"access"`
+	Origin Origin    `json:"origin"`
+	Status Status    `json:"status"`
+	// ChatID is the chat the table was opened in, for its members alone.
+	ChatID *uuid.UUID `json:"chat_id,omitempty"`
+	// FromChat: it was opened in a chat, whichever that is.
+	FromChat bool     `json:"from_chat"`
+	Version  int64    `json:"version"`
+	People   []Person `json:"people"`
 	// Requests is filled for the host alone.
 	Requests []Asker `json:"requests"`
 	Match    *Match  `json:"match,omitempty"`
@@ -181,14 +192,17 @@ const (
 
 // Card is a table from the outside: on the home screen, in a story, in a link.
 type Card struct {
-	ID        uuid.UUID `json:"id"`
-	Game      string    `json:"game"`
-	Access    Access    `json:"access"`
-	Status    Status    `json:"status"`
-	HostID    uuid.UUID `json:"host_id"`
-	People    []Person  `json:"people"`
-	MaxPeople int       `json:"max_people"`
-	Can       string    `json:"can"`
+	ID     uuid.UUID `json:"id"`
+	Game   string    `json:"game"`
+	Access Access    `json:"access"`
+	Status Status    `json:"status"`
+	HostID uuid.UUID `json:"host_id"`
+	// ChatID and FromChat are as in TableView.
+	ChatID    *uuid.UUID `json:"chat_id,omitempty"`
+	FromChat  bool       `json:"from_chat"`
+	People    []Person   `json:"people"`
+	MaxPeople int        `json:"max_people"`
+	Can       string     `json:"can"`
 	// Friend: the host is someone the viewer knows.
 	Friend    bool      `json:"friend"`
 	CreatedAt time.Time `json:"created_at"`
