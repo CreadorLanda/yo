@@ -1,9 +1,8 @@
 import { PlayColors } from '@/constants/theme';
 import type { MakaColor } from '@/data/api/play';
 import { CARD_TALL } from '@/data/play-cards';
-import { GAME_FONT } from '@/data/play-font-name';
 
-import { NUMERALS } from './numerals';
+import { GLYPHS } from './glyphs';
 
 /**
  * The cards, drawn: SVG as text, 240 by 364, sharp at any size. They are the
@@ -59,15 +58,18 @@ const reverse = (x: number, y: number, s: number, fill: string) =>
 // The face's own zero reads as a letter in the corner of a card, so this one is drawn.
 const ZERO =
   'M17 0C28.5 0 34 7.5 34 20S28.5 40 17 40 0 32.5 0 20 5.5 0 17 0Zm0 10.5c-3.4 0-4.6 3.6-4.6 9.5s1.2 9.5 4.6 9.5 4.6-3.6 4.6-9.5-1.2-9.5-4.6-9.5Z';
+/** One letter or number, `s` tall, on the line at `y`. */
+const glyph = (v: string, x: number, y: number, s: number, fill: string, anchor: 'middle' | 'start' = 'middle') => {
+  const [wide, d] = GLYPHS[v];
+  const k = s / 1000;
+  return `<path transform="translate(${+(x - (anchor === 'middle' ? (wide * k) / 2 : 0)).toFixed(2)} ${+y.toFixed(2)}) scale(${k})" d="${d}" fill="${fill}"/>`;
+};
 function numeral(v: string, x: number, y: number, s: number, fill: string, anchor: 'middle' | 'start' = 'middle') {
   if (v === '0') {
     const k = s * 0.0175;
     return `<path transform="translate(${x - (anchor === 'middle' ? 17 * k : 0)} ${y - s * 0.7}) scale(${k})" fill-rule="evenodd" d="${ZERO}" fill="${fill}"/>`;
   }
-  const [wide, d] = NUMERALS[v];
-  const k = s / 1000;
-  const left = x - (anchor === 'middle' ? (wide * k) / 2 : 0);
-  return `<path transform="translate(${+left.toFixed(2)} ${+y.toFixed(2)}) scale(${k})" d="${d}" fill="${fill}"/>`;
+  return glyph(v, x, y, s, fill, anchor);
 }
 
 function symbol(v: string, x: number, y: number, s: number, fill: string) {
@@ -151,6 +153,6 @@ export function slip(letter: string, truth: boolean): string {
   const mark =
     letter === 'V'
       ? `<path d="${LETTER_V}" transform="translate(12 21) scale(0.6)" fill="${ink}"/>`
-      : `<text x="30" y="55" text-anchor="middle" font-family="${GAME_FONT}" font-size="46" fill="${ink}">${letter}</text>`;
+      : glyph(letter, 30, 55, 46, ink);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 78"><rect width="60" height="78" rx="6" fill="${ground}"/>${mark}</svg>`;
 }

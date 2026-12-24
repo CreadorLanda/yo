@@ -9,7 +9,6 @@ const { donkey, frenchCard, suitMark } = await import('../components/play/drawin
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
 const { band } = await import('../components/play/drawings/band');
 const { pose } = await import('../components/play/drawings/pose');
-const { GAME_FONT } = await import('../data/play-font-name');
 
 const FORCES = ['r', 'y', 'g', 'b'] as const;
 const PIECES = ['k', 'q', 'r', 'b', 'n', 'p'] as const;
@@ -55,9 +54,8 @@ test('every drawing is SVG that a phone can draw', () => {
     expect(svg, name).not.toMatch(/<(filter|mask|style|foreignObject)|class=|var\(|currentColor|paint-order/);
     expect(svg, name).not.toMatch(/NaN|undefined|null|Infinity/);
     expect(tagsClose(svg), name).toBe(true);
-    for (const f of svg.matchAll(/font-family="([^"]+)"/g)) expect(f[1], name).toBe(GAME_FONT);
-    // The face is already extra bold: asked for again, Android thickens it.
-    expect(svg, name).not.toContain('font-weight');
+    // Letters are outlines: painted as pictures, these have no typeface to write with.
+    expect(svg, name).not.toContain('<text');
     // What is cut by a shape finds that shape.
     for (const [, id] of svg.matchAll(/url\(#([^)]+)\)/g)) expect(ids(svg), name).toContain(id);
   }

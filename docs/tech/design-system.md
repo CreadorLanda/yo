@@ -500,7 +500,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 | `lastMove`, `check` | Where the last move went, a king in check |
 | `clockLow`, `win`, `leave` | Over a camera: time running out, the result, leaving the table |
 
-A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card.
+A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card, and is there as outlines, not as a typeface.
 
 A call and a live follow the theme, and so does a game in one: `<PlaceGround />` replaces the video, the faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay. Only a story is dark whatever the theme is, and `<DarkTable>` makes `useTable()` answer in dark there.
 
@@ -548,7 +548,7 @@ A sheet needs a `SheetGlass`, a `PanelGlass` or a `SheetEdge` in it, which say h
 
 What goes with writing opens in the keyboard's place, not in a sheet over the conversation: what is being answered stays in sight, and the same button gives the keyboard back. A panel is up before the heavy things in it are drawn.
 
-What has many shapes and does not change is shown as a picture of itself: `Painted` ([`components/ui/painted.tsx`](../../mobile/components/ui/painted.tsx)) paints an SVG once, at the size it is seen, and it is a file from then on. The faces of those with no photo and every piece in `components/play/drawings/` go through it. As SVG each shape is a view that the thread moving the screen fills in, and a page of faces held it for a third of a second. `react-native-svg` by itself is for what changes as it moves, such as a ring that empties, and for a drawing seen once.
+What has many shapes and does not change is shown as a picture of itself: `Painted` ([`components/ui/painted.tsx`](../../mobile/components/ui/painted.tsx)) paints an SVG once, at the size it is seen, and it is a file from then on. The faces of those with no photo and every piece in `components/play/drawings/` go through it. As SVG each shape is a view that the thread moving the screen fills in, and a page of faces held it for a third of a second. Letters in such a drawing are outlines, in `drawings/glyphs.ts`. `react-native-svg` by itself is for what changes as it moves, such as a ring that empties, and for something as large as a board: there the part that changes is a view of its own, so that the board is drawn once.
 
 On Android, a page that opens over another and can be pulled to refresh calls `useSettledPage()`. Taken off the screen while it is still coming in, the system's refresh control closes the app.
 

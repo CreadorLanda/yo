@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, type ViewStyle } from 'react-native';
 import Animated, { Easing, FadeInDown, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 
 import { Drawing } from '@/components/play/drawing';
-import { ludoBoard, ludoPiece } from '@/components/play/drawings/ludo';
+import { litCorner, ludoBoard, ludoPiece } from '@/components/play/drawings/ludo';
 import { Die } from '@/components/play/ludo-die';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { namesAt, useOneMove } from '@/components/play/table-moves';
 import { Text } from '@/components/ui/text';
+import { Times } from '@/constants/motion';
 import { PlayColors, Spacing, Typography } from '@/constants/theme';
 import type { LudoView, PlayMove, PlayPerson } from '@/data/api/play';
 import { cornerOf, goesTo, HOME, LUDO_END, LUDO_FALLS, LUDO_FORCES, LUDO_HOME, LUDO_STEP, ludoLasts, ludoLayout, ludoSpots, nearestPiece, sideOf, walkOf, type LudoSpot, type Point } from '@/data/play-ludo';
@@ -78,7 +79,7 @@ export function LudoTable({ view, me, people, turn, over, width, height, face, o
     return there ? LUDO_FORCES[there.color] : null;
   });
   const board = ludoBoard({
-    sides, up: side && !over ? sideOf(side.color, mine) : -1, pieces: view.seats[0].pieces.length,
+    sides, pieces: view.seats[0].pieces.length,
     look: { cell: withAlpha(c.text, c.dark ? 0.13 : 0.085), empty: withAlpha(c.text, c.dark ? 0.06 : 0.035), mark: withAlpha(c.text, 0.42), dark: c.dark },
   });
 
@@ -92,6 +93,9 @@ export function LudoTable({ view, me, people, turn, over, width, height, face, o
   return (
     <View style={[styles.table, { width, height }]}>
       <View style={{ width: size, height: size }}>
+        {sides.map((force, i) =>
+          force ? <Lit key={force} testID={`ludo-lit-${i}`} on={!over && !!side && sideOf(side.color, mine) === i} at={litCorner(i, force, size, c.dark)} /> : null,
+        )}
         <Drawing svg={board} w={size} h={size} />
         {/* A square is small for a finger: anywhere near a piece that may go is that piece. Read out, each is a button of its own. */}
         <Pressable
@@ -180,6 +184,17 @@ export function LudoTable({ view, me, people, turn, over, width, height, face, o
     </View>
   );
 }
+
+/** The light that goes from corner to corner with the turn. */
+function Lit({ on, at, testID }: { on: boolean; at: ViewStyle; testID: string }) {
+  const light = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    light.set(withTiming(on ? 1 : 0, { duration: Times.leave }));
+  }, [on, light]);
+  const lit = useAnimatedStyle(() => ({ opacity: light.get() }));
+  return <Animated.View testID={testID} style={[styles.lit, at, lit]} />;
+}
+const styles = StyleSheet.create({ lit: { position: 'absolute' } });
 
 /** False until this long after an event: while its die is in the air, or its piece on the way. */
 function useLanded(seq: number, after: number): boolean {

@@ -17,6 +17,10 @@ import { paintSvg } from './paint-svg';
 const dir = () => new Directory(Paths.cache, 'painted-1');
 /** Where each one is, or null for one that could not be made. */
 const known = new Map<string, string | null>();
+/** How many times each was found missing. */
+const missed = new Map<string, number>();
+/** Missing more often than this, there is something wrong with it, and it is drawn. */
+const TRIES = 2;
 /** More than this and it starts again: they are made anew as they are seen. */
 const MOST = 3000;
 let tidied = false;
@@ -25,27 +29,31 @@ let tidied = false;
  * The picture of a drawing, `w` by `h`, made now if there is none. Null when
  * there cannot be one: it is drawn as SVG then. `make` is only called for one
  * that was never painted, so what it takes to write the drawing is spent once.
+ *
+ * `gone` is an address given here that turned out to hold nothing: the phone
+ * may throw away what is kept in this place. It is painted again, at another
+ * one, since what shows it would not read the same address twice.
  */
-export function paintingOf(name: string, make: () => string, w: number, h: number): string | null {
+export function paintingOf(name: string, make: () => string, w: number, h: number, gone: string | null = null): string | null {
   if (Platform.OS === 'web') return null;
   const ratio = PixelRatio.get();
   const [across, down] = [Math.round(w * ratio), Math.round(h * ratio)];
   if (!(across > 0 && down > 0)) return null;
   const key = `${name}-${across}x${down}`;
   const was = known.get(key);
-  if (was !== undefined) return was;
+  if (was !== undefined && (was === null || was !== gone)) return was;
   let uri: string | null = null;
   try {
-    const file = new File(dir(), `${key}.png`);
-    if (!file.exists) {
-      const bytes = paintSvg(make(), across, down);
-      if (bytes) {
-        file.create({ intermediates: true, overwrite: true });
-        file.write(bytes);
-        uri = file.uri;
-        tidyLater();
-      }
-    } else uri = file.uri;
+    if (was) {
+      missed.set(key, (missed.get(key) ?? 0) + 1);
+      const bad = new File(was);
+      if (bad.exists) bad.delete();
+    }
+    const times = missed.get(key) ?? 0;
+    if (times <= TRIES) {
+      const file = new File(dir(), times ? `${key}-${times}.png` : `${key}.png`);
+      if (file.exists || keep(file, paintSvg(make(), across, down))) uri = file.uri;
+    }
   } catch (error) {
     console.warn('[painted] not painted', error);
   }
@@ -53,9 +61,19 @@ export function paintingOf(name: string, make: () => string, w: number, h: numbe
   return uri;
 }
 
-/** The phone may throw away what is kept here. The next to ask has it painted again. */
-export function forgetPainting(uri: string) {
-  for (const [key, value] of known) if (value === uri) known.delete(key);
+/** Written somewhere else first: half a picture must never be found in its place. */
+function keep(file: File, bytes: Uint8Array): boolean {
+  const draft = new File(`${file.uri}.new`);
+  draft.create({ intermediates: true, overwrite: true });
+  draft.write(bytes);
+  // A phone with no room left writes what it can, and may not say so.
+  if (draft.size !== bytes.length) {
+    draft.delete();
+    return false;
+  }
+  draft.move(file);
+  tidyLater();
+  return true;
 }
 
 const names = new Map<string, string>();
@@ -97,5 +115,6 @@ export function tidyPaintings(most: number) {
 /** Exposed for tests: as when the app opens. */
 export function startAfresh() {
   known.clear();
+  missed.clear();
   tidied = true;
 }

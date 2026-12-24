@@ -28,6 +28,7 @@ export function Avatar({
   id,
   username,
   size = 48,
+  changing,
   style,
 }: {
   /** Their photo. Absent, empty, or hidden by their settings — all the same here. */
@@ -35,6 +36,8 @@ export function Avatar({
   id?: string;
   username?: string;
   size?: number;
+  /** Someone else with each letter being written: drawn, since a picture of each would be made for nothing. */
+  changing?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const { colors } = useTheme();
@@ -57,7 +60,9 @@ export function Avatar({
   // Rounded to a few sizes rather than the exact pixel value: a list, a header
   // and a picker ask for 40, 44 and 48, and caching three near-identical SVGs
   // per person is three times the work for a difference nobody can see.
-  const bucket = size <= 32 ? 32 : size <= 48 ? 48 : size <= 72 ? 72 : size <= 128 ? 128 : 256;
+  const bucket = size <= 32 ? 32 : size <= 48 ? 48 : size <= 72 ? 72 : size <= 144 ? 144 : 256;
+
+  const drawn = () => <SvgXml xml={defaultAvatarSvg(seed, bucket)} width={size} height={size} />;
 
   // The two branches want different style types — expo-image takes an
   // ImageStyle, a View takes a ViewStyle — and the shared shape is the
@@ -82,14 +87,11 @@ export function Avatar({
 
   return (
     <View style={[frame, style]}>
-      <Painted
-        name={`face-${nameOf(seed)}`}
-        make={() => defaultAvatarSvg(seed, bucket)}
-        w={size}
-        h={size}
-        at={[bucket, bucket]}
-        otherwise={() => <SvgXml xml={defaultAvatarSvg(seed, bucket)} width={size} height={size} />}
-      />
+      {changing ? (
+        drawn()
+      ) : (
+        <Painted name={`face-${nameOf(seed)}`} make={() => defaultAvatarSvg(seed, bucket)} w={size} h={size} at={[bucket, bucket]} otherwise={drawn} />
+      )}
     </View>
   );
 }
