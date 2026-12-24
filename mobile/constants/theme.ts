@@ -203,6 +203,9 @@ export const PlayColors = {
     pink: { body: '#FF6FA5', edge: '#B92563', ring: '#D93F80', light: '#FFC1D8', hole: '#7A1040' },
     pearl: { body: '#FBF4EC', edge: '#A99BB5', ring: '#DCCFE0', light: '#FFFFFF', hole: '#5B4A6B', mint: '#CFEBDF', blush: '#FFD3E2' },
   },
+  /** A pin and a ball, where they are drawn flat. */
+  pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73' },
+  ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026' },
   /** Two squares of the chess board, behind the pieces on its cloth. */
   boardPatch: ['#DB6440', '#FBCFA9'],
   /** A sheet at a table under Liquid, where the theme's own is glass. */
@@ -215,6 +218,7 @@ export const PlayColors = {
     chess: { ground: '#A93F22', tone: '#B94D2E', dark: '#87290F', ink: '#FFFCF6', soft: '#FFD3BF', a: '#FFB90F', b: '#1B1026', c: '#FFFCF6' },
     checkers: { ground: '#0B4F5C', tone: '#12707A', dark: '#083B45', ink: '#FFFCF6', soft: '#BFE3E0', a: '#FFB90F', b: '#FF7A59', c: '#CDEBDD' },
     connect4: { ground: '#1B3FA8', tone: '#2950C4', dark: '#142F80', ink: '#FFFCF6', soft: '#C9D6FF', a: '#FF6FA5', b: '#FFB90F', c: '#FFFCF6' },
+    bowling: { ground: '#5A2A8C', tone: '#6C3BA1', dark: '#3F1A68', ink: '#FFFCF6', soft: '#DCC9F5', a: '#FFB90F', b: '#FF7A59', c: '#FFFCF6' },
     truths: { ground: '#067A44', tone: '#0E8B51', dark: '#045530', ink: '#FFFCF6', soft: '#BDEBD3', a: '#FFB90F', b: '#5FD69A', c: '#FFFCF6' },
   },
 } as const;
@@ -261,6 +265,23 @@ export const BadgeHues = {
   brand: { from: '#F59E0B', to: '#FCD34D', rim: '#FFF1B8', ink: '#2A1D00' },
   institution: { from: '#0FA37F', to: '#2DD4BF', rim: '#B5F5E3', ink: '#04302A' },
   official: { from: '#7C5CFF', to: '#A391FF', rim: '#38BDF8', ink: '#FFFFFF' },
+} as const;
+
+/**
+ * The bowling game (`app/games/bowling.tsx`). Its lane, pins and ball take the
+ * theme's own colours (`data/bowling/paint.ts`); what is here is only for the
+ * person who dresses their ball in a cloth, each a named African textile: the
+ * resin first, then the ground of its one woven band and the band's threads.
+ */
+export const BowlingColors = {
+  balls: {
+    /** Angola: red, with black, white and gold geometry. */
+    samakaka: ['#C8201F', '#17110F', '#FFF6E6', '#F2B632'],
+    /** Ghana: woven gold, green and red. */
+    kente: ['#E39A12', '#14120E', '#F0A81C', '#1F9A4E'],
+    /** Mali: mud-dyed brown with pale lines. */
+    bogolan: ['#8E4A24', '#2B1710', '#E9D8B4', '#D79A4E'],
+  },
 } as const;
 
 export const Spacing = {

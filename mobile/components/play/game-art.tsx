@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { Drawing, useDrawingId } from '@/components/play/drawing';
 import { arrange, type Placed } from '@/components/play/drawings/arrange';
 import { CARD_RATIO, makaCard, slip } from '@/components/play/drawings/cards';
+import { bowlingBall } from '@/components/play/drawings/pins';
 import { bottleCap, button4, chessPiece } from '@/components/play/drawings/pieces';
 import { PlayColors } from '@/constants/theme';
 import { MAKA } from '@/data/play-model';
@@ -69,6 +70,8 @@ export function GameMark({ game, size }: { game: ClothId; size: number }) {
       return <Drawing svg={bottleCap(true, true, id)} w={size} h={size} />;
     case 'connect4':
       return <Drawing svg={button4(true)} w={size} h={size} />;
+    case 'bowling':
+      return <Drawing svg={bowlingBall(id)} w={size} h={size} />;
     case 'truths':
       return <Drawing svg={slip(yes, true)} w={size / 1.3} h={size} />;
   }

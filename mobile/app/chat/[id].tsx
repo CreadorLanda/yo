@@ -115,11 +115,12 @@ import {
   type GameChatMessage,
   type GamePlayer,
 } from '@/components/game/game-room';
+import { BOWLING_ID, extractMatchEvents, type MatchEvent } from '@/data/bowling/match';
 import { clearGameBridge, setGameBridge } from '@/data/game-bridge';
 import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { BubbleColors, Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { BubbleColors, Fonts, PlayColors, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { applyPresence, getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
@@ -3424,17 +3425,18 @@ useEffect(() => {
    */
   const gameRouteHandled = useRef(false);
   useEffect(() => {
-    if (openGame !== '1' || gameRouteHandled.current) return;
+    if ((openGame !== '1' && openGame !== BOWLING_ID) || gameRouteHandled.current) return;
     if (gamePlayers.length >= 2) {
       gameRouteHandled.current = true;
-      setGameOpen(true);
+      if (openGame === BOWLING_ID) router.push(`/games/bowling?chat=${id}`);
+      else setGameOpen(true);
       return;
     }
     if (!apiChatInfo) return; // chat not loaded yet
     if (isGroup && !group) return; // members still arriving
     gameRouteHandled.current = true;
-    appAlert(t('game.title'), t('game.need_two'));
-  }, [openGame, gamePlayers.length, apiChatInfo, isGroup, group]);
+    appAlert(t(openGame === BOWLING_ID ? 'bowling.title' : 'game.title'), t('game.need_two'));
+  }, [id, openGame, gamePlayers.length, apiChatInfo, isGroup, group]);
 
   const sendGame = (payload: GameMessagePayload) => {
     // The invite bubble and the engine share the same message shape; the
@@ -3447,6 +3449,20 @@ useEffect(() => {
       icon: 'help-circle',
     });
   };
+
+  const bowlingEvents = useMemo(() => extractMatchEvents(messages, meId ?? null), [messages, meId]);
+  const sendBowling = useStableCallback((match: MatchEvent) => {
+    void sendAttachment({
+      kind: 'game',
+      game: BOWLING_ID,
+      action: match.action,
+      match,
+      name: t('bowling.row'),
+      tagline: t('bowling.invite'),
+      color: PlayColors.cloth.bowling.ground,
+      icon: 'bowling-ball',
+    });
+  });
 
   // Lets the call screen play this same game over this chat (see data/game-bridge.ts).
   const bridgeSend = useStableCallback((payload: GameMessagePayload) => sendGame(payload));
@@ -3461,8 +3477,10 @@ useEffect(() => {
       meId: meId ?? null,
       send: bridgeSend,
       sendText: bridgeSendText,
+      bowling: bowlingEvents,
+      sendBowling,
     });
-  }, [id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText]);
+  }, [id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling]);
   useEffect(() => {
     if (!id) return;
     return () => clearGameBridge(id);
@@ -3476,11 +3494,13 @@ useEffect(() => {
       else if (a.wink) playWink(a.wink);
       return;
     }
+    const bowling = msg?.attachment?.kind === 'game' && msg.attachment.game === BOWLING_ID;
     if (gamePlayers.length < 2) {
-      appAlert(t('game.title'), t('game.need_two'));
+      appAlert(t(bowling ? 'bowling.title' : 'game.title'), t('game.need_two'));
       return;
     }
-    setGameOpen(true);
+    if (bowling) router.push(`/games/bowling?chat=${id}`);
+    else setGameOpen(true);
   };
 
   // Mark a view-once message as opened. On a real backend this would also
@@ -4548,6 +4568,7 @@ useEffect(() => {
           over={gamesOver}
           tell={tellOfTable}
           onTruths={() => handlePlayGame()}
+          onBowling={() => router.push(`/games/bowling?chat=${id}`)}
           onOpenChange={setGamesOut}
         />
       ) : null}

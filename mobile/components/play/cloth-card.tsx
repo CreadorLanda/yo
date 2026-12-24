@@ -7,17 +7,20 @@ import { useTable } from '@/components/play/table-theme';
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
-import type { GameId, PlayPerson } from '@/data/api/play';
-import { seatsOf } from '@/data/play-model';
+import type { PlayPerson } from '@/data/api/play';
+import { FOLD_PLAYERS } from '@/data/play-list';
+import type { ClothId } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
 
 /**
  * An invitation to a game, in a chat or on a story: a patch of its cloth, the
  * seats with who has them, and the way in. All of it is one button.
  */
-export function ClothCard({ game, people, line, label, width, large, busy, off, disabled, name, onPress, onLongPress }: {
-  game: GameId;
-  people: readonly PlayPerson[];
+export function ClothCard({ game, people, seats = FOLD_PLAYERS[game].max ?? people.length, line, label, width, large, busy, off, disabled, name, onPress, onLongPress }: {
+  game: ClothId;
+  people: readonly Pick<PlayPerson, 'user_id' | 'username' | 'avatar'>[];
+  /** How many it has; left out, as many as the game takes. */
+  seats?: number;
   /** What is going on at the table. */
   line: string;
   /** What a tap does, or why it does nothing. */
@@ -52,7 +55,7 @@ export function ClothCard({ game, people, line, label, width, large, busy, off, 
         <GameName id={game} size={large ? 44 : 34} color={c.ink} room={inner} />
       </View>
       <View style={styles.seats}>
-        {seatsOf(game, people).map((p, i) =>
+        {Array.from({ length: seats }, (_, i) => people[i]).map((p, i) =>
           p ? (
             <Avatar key={p.user_id} uri={p.avatar} id={p.user_id} username={p.username} size={SEAT} />
           ) : (

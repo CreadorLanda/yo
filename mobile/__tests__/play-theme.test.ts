@@ -12,7 +12,7 @@ const { packTokens, THEME_PACKS } = await import('../data/theme-packs');
 
 const LIQUID = { ...DEFAULT_LAYOUT, wallpaperAnimation: 'liquid' as const, glassChrome: true, glassIntensity: 70 };
 const FLAT = { ...DEFAULT_LAYOUT, wallpaperAnimation: 'none' as const, glassChrome: false };
-const CLOTHS = [MAKA, 'chess', 'checkers', 'connect4', 'truths'] as const;
+const CLOTHS = [MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 /**
  * A table under Liquid is glass over a moving ground, so nothing on it has one

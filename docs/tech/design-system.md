@@ -505,6 +505,23 @@ A call and a live follow the theme, and so does a game in one: `<PlaceGround />`
 
 Colour is never the only sign: each Maka colour also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
 
+## 5.6 Bowling colours
+
+The lane is the same table as the others: clean, in the colours of the theme in force. `sceneColors()` ([`data/bowling/paint.ts`](../../mobile/data/bowling/paint.ts)) takes them from `useTable()`, and there is nothing in the scene that a theme did not colour, except the pins.
+
+| In the scene | Comes from |
+|-------|-----|
+| The room | `ground` |
+| The lane | `card`, moved towards `text` until it stands 1.12:1 off the ground, so that the black theme has a lane too |
+| The lights along the rails, and the beads that show the aim | `main`, tuned to 2.4:1 on the lane |
+| The panel behind the pins | `backFrom` and `backTo`, the back of our cards |
+| The arrows and the foul line | `soft` |
+| The ball | `main`, with one band in `cardPaper` |
+
+`BowlingColors.balls` in `constants/theme.ts` holds the only colours of its own: the three cloths a person may choose for their ball (samakaka, kente, bogolan), as resin, band and the two threads of its figures. Use a cloth whole; do not mix threads between them. This is the African touch of the game: one band on the ball, and nothing on the lane, the walls or the pins.
+
+`PlayColors.pin` and `PlayColors.ball` are for the flat drawing in the GAMES list and on the invite. `__tests__/bowling-scene.test.ts` checks the lane in every theme.
+
 ---
 
 ## 6. Component recipes
