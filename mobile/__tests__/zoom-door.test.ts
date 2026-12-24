@@ -12,7 +12,8 @@ mock.module('react-native-view-shot', () => ({
   captureScreen: () => (shot ? shot() : Promise.reject(new Error('no'))),
   releaseCapture: (uri: string) => thrown.push(uri),
 }));
-mock.module('expo-image', () => ({ Image: { loadAsync: async (uri: string) => ({ drawn: uri }) } }));
+let reads = true;
+mock.module('expo-image', () => ({ Image: { loadAsync: async (uri: string) => { if (!reads) throw new Error('no'); return { drawn: uri }; } } }));
 
 const { closeDoor, doorOf, findSpot, holdSpot, openDoor } = await import('../components/motion/zoom-door');
 
@@ -27,6 +28,7 @@ beforeEach(() => {
   os = 'android';
   shot = null;
   thrown.length = 0;
+  reads = true;
 });
 
 test('it opens from the one that was touched, though the same story is twice on the page', async () => {
@@ -110,4 +112,12 @@ test('a page that cannot be measured still opens', async () => {
 test('a browser opens it as it always did', async () => {
   os = 'web';
   expect(await openDoor({ key: 's1', screen: 'feed', r: 8, node: () => node(10, 10) })).toBeUndefined();
+});
+
+test('a picture of the page that cannot be read is not left behind on the phone', async () => {
+  os = 'ios';
+  shot = async () => '/page.jpg';
+  reads = false;
+  expect(await openDoor({ key: 's1', screen: 'feed', r: 8, node: () => node(10, 10) })).toBeUndefined();
+  expect(thrown).toEqual(['/page.jpg']);
 });

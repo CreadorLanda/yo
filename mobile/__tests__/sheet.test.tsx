@@ -11,6 +11,7 @@ const moves: Move[] = [];
 const go = (to: number, _: unknown, done?: (ok: boolean) => void) => { moves.push({ to, done }); return to; };
 type Pan = Record<string, (...a: unknown[]) => void>;
 let pan: Pan;
+const at: { y?: { value: unknown } } = {};
 const recorder = () => {
   const calls: Pan = {};
   const g: Record<string, unknown> = {};
@@ -33,7 +34,12 @@ mock.module('react-native-gesture-handler', () => ({
 mock.module('react-native-reanimated', () => ({
   default: { View: 'Moving' },
   Easing: { in: (e: unknown) => e, out: (e: unknown) => e, cubic: 0 },
-  useSharedValue: (v: unknown) => React.useRef({ value: v }).current,
+  useSharedValue: (v: unknown) => {
+    const held = React.useRef({ value: v }).current;
+    // The first one is where the sheet is.
+    if (v === 800) at.y ??= held;
+    return held;
+  },
   useAnimatedStyle: () => ({}),
   runOnUI: (f: (...a: unknown[]) => void) => f,
   runOnJS: (f: (...a: unknown[]) => void) => f,
@@ -59,7 +65,7 @@ const modal = () => made!.root.findAll((n) => n.type === ('Modal' as never))[0]?
 /** What the phone answers once it has laid the sheet out. */
 const lay = (h: number) =>
   act(() => { made!.root.findAll((n) => n.type === ('View' as never) && !!n.props.onLayout).at(-1)!.props.onLayout({ nativeEvent: { layout: { height: h } } }); });
-afterEach(() => { act(() => made?.unmount()); made = null; asked = moves.length = 0; phone.OS = 'android'; });
+afterEach(() => { act(() => made?.unmount()); made = null; asked = moves.length = 0; at.y = undefined; phone.OS = 'android'; });
 
 test('it comes up once it is known how tall it is', () => {
   show(true, 'a');
@@ -149,4 +155,23 @@ test('it says when it has left, and only then', () => {
   expect([left, moves.length]).toEqual([0, 1]);
   act(() => moves[0].done?.(true));
   expect(left).toBe(1);
+});
+
+const moving = () => made!.root.findAll((n) => n.type === ('Moving' as never)).at(-1)!.props;
+
+test('opened a second time, it starts from below again', () => {
+  phone.OS = 'ios';
+  show(true, 'a');
+  lay(300);
+  show(false, null);
+  act(() => modal().onDismiss());
+  expect(at.y!.value).toBe(800);
+});
+
+test('on its way out it takes no more touches', () => {
+  show(true, 'a');
+  lay(300);
+  expect(moving().pointerEvents).toBe('auto');
+  show(false, null);
+  expect(moving().pointerEvents).toBe('none');
 });

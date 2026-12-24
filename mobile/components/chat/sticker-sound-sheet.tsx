@@ -28,6 +28,9 @@ import { t } from '@/i18n';
 
 type Phase = 'idle' | 'recording' | 'recorded' | 'saving';
 
+/** Asked to close and not doing it: the sheet comes back up by itself. */
+const stay = () => {};
+
 /**
  * Add, listen to or remove the sound of one of your stickers (#462).
  *
@@ -156,9 +159,10 @@ export function StickerSoundSheet({
     }
   };
 
+  const busy = phase === 'recording' || phase === 'saving';
   return (
-    <SheetModal visible={asked != null} onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={phase === 'recording' || phase === 'saving' ? undefined : onClose}>
+    <SheetModal visible={asked != null} onRequestClose={busy ? stay : onClose}>
+      <Pressable style={styles.backdrop} onPress={busy ? undefined : onClose}>
         <Pressable
           style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.md }]}
           onPress={(e) => e.stopPropagation()}

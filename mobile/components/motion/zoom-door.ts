@@ -75,10 +75,12 @@ function picture(): Promise<{ behind: ImageRef; file: string } | null> {
     }, WAIT_MS);
     captureScreen({ format: 'jpg', quality: 0.85, result: 'tmpfile' })
       .then(async (file) => {
-        const behind = late ? null : await Image.loadAsync(file.startsWith('/') ? `file://${file}` : file);
+        const behind = late ? null : await Image.loadAsync(file.startsWith('/') ? `file://${file}` : file).catch(() => null);
         clearTimeout(timer);
-        if (late || !behind) releaseCapture(file);
-        else done({ behind, file });
+        if (late || !behind) {
+          releaseCapture(file);
+          done(null);
+        } else done({ behind, file });
       })
       .catch(() => done(null));
   });

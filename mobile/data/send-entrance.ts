@@ -35,7 +35,8 @@ const ARRIVAL_MS = 8000;
 export function takeArrival(id: string, sentAtIso: string | undefined, openedAt: number, now = Date.now()): boolean {
   if (!sentAtIso || sentAt(id) != null || played.has(id)) return false;
   const at = Date.parse(sentAtIso);
-  if (!(at > openedAt) || now - at > ARRIVAL_MS) return false;
+  // From the future, for a phone whose clock is behind: there is no telling when it came.
+  if (!(at > openedAt) || now - at > ARRIVAL_MS || at - now > 1500) return false;
   spend(id);
   return true;
 }

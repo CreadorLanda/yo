@@ -39,3 +39,9 @@ test('o que já lá estava, o que chega atrasado e o que não tem hora aparecem 
   expect(takeArrival('603', undefined, opened, now)).toBe(false);
   expect(takeArrival('tmp_1', new Date(now).toISOString(), opened, now)).toBe(false); // uma minha a caminho
 });
+
+test('on a phone whose clock is behind, what was there already does not look as if it had just come', () => {
+  const now = Date.UTC(2026, 11, 24, 20, 0, 0);
+  const there = new Date(now + 40_000).toISOString(); // twenty seconds old, for a phone a minute behind
+  expect(takeArrival('701', there, now - 100, now)).toBe(false);
+});
