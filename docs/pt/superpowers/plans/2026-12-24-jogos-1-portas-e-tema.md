@@ -4,6 +4,8 @@
 
 **Goal:** Num grupo puxa-se o canto GAMES, numa chamada toca-se no botão GAMES, e a lista dos jogos desdobra-se nas cores do tema de cada pessoa. A mesa aberta numa conversa passa a ser só dessa conversa, e "UNO" sai de todo o lado.
 
+> **Depois do plano:** a mudança do id `uno` para `maka` (tarefa 2, migração 0105) foi desfeita antes de o ramo entrar na `dev`. Os jogos já tinham chegado à `main` com `uno`, e as apps lançadas não aceitam outro id. O nome que as pessoas leem continua a ser Maka. O porquê está no desenho, na parte dos nomes.
+
 **Architecture:** As contas (cores, forma do pano, dobras, quando o canto aparece) são funções puras em `mobile/data/`, com testes que correm sem ecrã. Os componentes em `mobile/components/play/` só as desenham, com o mesmo código no telemóvel e na web, e as conversas, chamadas e lives só lhes dizem quem lá está. No servidor muda apenas o módulo `play`: o id `maka`, uma migração, e a regra de quem é da mesa.
 
 **Tech Stack:** Expo 54, React Native 0.81, Reanimated 4.1, Gesture Handler 2.28, react-native-svg 15.12, `@expo-google-fonts/ojuju` 0.4.1 (única dependência nova). Go 1.26, pgx, Postgres 16.

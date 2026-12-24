@@ -1,5 +1,5 @@
 import type { GameId, PlayCard, PlayPerson } from '@/data/api/play';
-import { GAME_PLAYERS } from '@/data/play-model';
+import { GAME_PLAYERS, MAKA } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 
 /**
@@ -17,8 +17,8 @@ export type Fold = {
 
 export const FOLD_PLAYERS: Record<ClothId, { min: number; max?: number }> = { ...GAME_PLAYERS, truths: { min: 2 } };
 /** The i18n key of what a game is, in a few words. */
-export const foldLineKey = (id: ClothId) => (id === 'maka' ? 'play.fold_maka' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel');
-const ORDER: readonly ClothId[] = ['maka', 'chess', 'checkers', 'connect4', 'truths'];
+export const foldLineKey = (id: ClothId) => (id === MAKA ? 'play.fold_maka' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel');
+const ORDER: readonly ClothId[] = [MAKA, 'chess', 'checkers', 'connect4', 'truths'];
 
 const stateOf = (t: PlayCard, me: string | undefined) =>
   t.people.some((p) => p.user_id === me) ? ('mine' as const) : t.status === 'playing' ? ('playing' as const) : ('waiting' as const);
@@ -77,7 +77,7 @@ export function foldHeights({ space, ids, fontScale }: { space: number; ids: rea
   const shared = fontScale <= SHARES_UNTIL;
   const pair = ids.filter((id) => id === 'checkers' || id === 'connect4');
   const plan = [
-    { ids: ids.filter((id) => id === 'maka'), share: 1, least: 112 },
+    { ids: ids.filter((id) => id === MAKA), share: 1, least: 112 },
     { ids: ids.filter((id) => id === 'chess'), share: 1, least: 112 },
     ...(shared ? [pair] : pair.map((id) => [id])).map((row) => ({ ids: row, share: 1.06, least: 118 })),
     { ids: ids.filter((id) => id === 'truths'), share: space < SNUG ? 0.62 : 0.56, least: 72 },

@@ -1,3 +1,5 @@
+import type { MAKA } from '@/data/play-model';
+
 import { api } from './client';
 
 /**
@@ -8,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = 'maka' | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -70,7 +72,8 @@ export type MakaColor = 'r' | 'y' | 'g' | 'b';
 export type MakaCard = { id: number; color?: MakaColor; value: string };
 export type MakaEvent = {
   seq: number;
-  kind: 'deal' | 'play' | 'draw' | 'pass' | 'maka' | 'catch' | 'left';
+  /** MAKA: someone said it, with one card left. */
+  kind: 'deal' | 'play' | 'draw' | 'pass' | typeof MAKA | 'catch' | 'left';
   by?: string;
   target?: string;
   count?: number;

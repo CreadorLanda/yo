@@ -15,7 +15,6 @@ import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
 import { decodeTextBody } from '@/data/link-preview';
 import { isUnopenedBody } from '@/data/message-sync';
 import { parseFunPayload } from '@/data/msn-fun';
-import { readGameId } from '@/data/play-model';
 import { t } from '@/i18n';
 
 /** What an envelope reads as until it is decrypted. */
@@ -245,10 +244,6 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
             })),
           },
         };
-      }
-      if (parsed?.kind === 'game') {
-        // The first cards called Maka something else.
-        return { ...base, text: '', attachment: { ...parsed, game: readGameId(parsed.game) ?? parsed.game } };
       }
       if (parsed?.kind) return { ...base, text: '', attachment: parsed };
     } catch {

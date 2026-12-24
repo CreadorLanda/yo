@@ -1,4 +1,5 @@
 import { beforeEach, expect, mock, test } from 'bun:test';
+import { MAKA } from '../data/play-model';
 
 const calls: string[] = [];
 /** What each address answers: a value, or an error to throw. */
@@ -53,13 +54,13 @@ test('the table that was shown is the one to sit at, not the fullest one', async
 test('if it closed or filled up meanwhile, another table will do, without an error', async () => {
   answers['/api/play/tables/gone/join'] = new Error('no_table');
   answers[MEET] = { id: 't2', opened: true };
-  await goToGame({ chatId: 'c1', game: 'maka', seat: 'gone', tell });
+  await goToGame({ chatId: 'c1', game: MAKA, seat: 'gone', tell });
   expect(went).toEqual(['/play/t2']);
-  expect(told).toEqual([['maka', true]]);
+  expect(told).toEqual([[MAKA, true]]);
 });
 
 test('without a network it says so, and nobody is told or taken anywhere', async () => {
-  await expect(goToGame({ chatId: 'c1', game: 'maka', seat: 'gone', tell })).rejects.toThrow();
+  await expect(goToGame({ chatId: 'c1', game: MAKA, seat: 'gone', tell })).rejects.toThrow();
   expect([told, went, shown]).toEqual([[], [], []]);
 });
 

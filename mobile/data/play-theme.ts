@@ -1,6 +1,7 @@
 import { PlayColors } from '@/constants/theme';
 import type { GameId } from '@/data/api/play';
 import { contrast, fromLab, mix, over, toLab, toRgba, tune, worst } from '@/data/color-math';
+import { MAKA } from '@/data/play-model';
 import { cardColor, isLiquidLayout, SCREEN_VEIL, withAlpha, type ThemeLayout, type ThemeTokens } from '@/data/theme-model';
 
 /** What has a cloth of its own: the table games, and Two truths and a lie. */
@@ -220,7 +221,7 @@ const THIN = { pale: 0.86, dark: 0.95 } as const;
 function clothsFor(primary: string, flow: readonly string[] | null, dark: boolean): Record<ClothId, Cloth> {
   const [, pa, pb] = toLab(primary);
   const strength = Math.hypot(pa, pb) < 0.035 ? 0.82 : 1;
-  const dress = (cut: (typeof PlayColors.cloth)[ClothId]): Cloth => {
+  const dress = (cut: (typeof PlayColors.cloth)[keyof typeof PlayColors.cloth]): Cloth => {
     const paleInk = cut.ink !== PlayColors.goldInk;
     const solid = flow ? (paleInk ? THIN.pale : THIN.dark) : 1;
     const start = toLab(cut.ground)[0];
@@ -249,12 +250,12 @@ function clothsFor(primary: string, flow: readonly string[] | null, dark: boolea
     };
   };
   const { maka, chess, checkers, connect4, truths } = PlayColors.cloth;
-  return { maka: dress(maka), chess: dress(chess), checkers: dress(checkers), connect4: dress(connect4), truths: dress(truths) };
+  return { [MAKA]: dress(maka), chess: dress(chess), checkers: dress(checkers), connect4: dress(connect4), truths: dress(truths) };
 }
 
 /** The game's colour where only a flat one can go, under white: a message for old apps. */
 export const GAME_FLAT: Record<GameId, string> = {
-  maka: '#8A5A00',
+  [MAKA]: '#8A5A00',
   chess: PlayColors.cloth.chess.ground,
   checkers: PlayColors.cloth.checkers.ground,
   connect4: PlayColors.cloth.connect4.ground,

@@ -10,6 +10,9 @@ import (
 const (
 	makaHand = 7
 	makaTurn = 25 * time.Second
+	// makaCall is saying it with one card left, as a move and as an event. Sent,
+	// so it keeps the name it was released with, like the game's id.
+	makaCall = GameMaka
 )
 
 type makaRules struct{}
@@ -54,7 +57,7 @@ type makaState struct {
 
 type makaEvent struct {
 	Seq    int       `json:"seq"`
-	Kind   string    `json:"kind"` // deal, play, draw, pass, maka, catch, left
+	Kind   string    `json:"kind"` // deal, play, draw, pass, makaCall, catch, left
 	By     string    `json:"by,omitempty"`
 	Target string    `json:"target,omitempty"`
 	Count  int       `json:"count,omitempty"`
@@ -224,7 +227,7 @@ func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, 
 
 	// Saying "one" and catching someone are not turns: anyone, any time.
 	switch m.Type {
-	case "maka":
+	case makaCall:
 		if !s.canCall(player) {
 			return nil, ErrIllegalMove
 		}
@@ -232,7 +235,7 @@ func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, 
 		if s.Exposed == player {
 			s.Exposed = ""
 		}
-		s.event("maka", player)
+		s.event(makaCall, player)
 		return json.Marshal(s)
 	case "catch":
 		if s.Exposed == "" || s.Exposed == player || m.Player != s.Exposed {

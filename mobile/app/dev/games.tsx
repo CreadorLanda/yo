@@ -21,7 +21,7 @@ import type { GameId, PlayCard, PlayMatch, PlayPerson, PlayTable } from '@/data/
 import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
 import { foldsFor } from '@/data/play-list';
-import { readGameId } from '@/data/play-model';
+import { MAKA, readGameId } from '@/data/play-model';
 import { tableColors, type ClothId } from '@/data/play-theme';
 import { DEFAULT_LAYOUT } from '@/data/theme-model';
 import { packTokens, THEME_PACKS } from '@/data/theme-packs';
@@ -40,7 +40,7 @@ import { setLocale, t } from '@/i18n';
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
-const GAMES: readonly ClothId[] = ['maka', 'chess', 'checkers', 'connect4', 'truths'];
+const GAMES: readonly ClothId[] = [MAKA, 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
 const person = (id: string, name: string): PlayPerson => ({
@@ -79,7 +79,7 @@ export default function GamesGallery() {
         ) : scene === 'card' ? (
           <Cards w={w} top={top} />
         ) : scene === 'table' || scene === 'over' ? (
-          <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? 'maka'} w={w} h={h} top={top} bottom={bottom} />
+          <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? MAKA} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'call' || scene === 'button' ? (
           <OverCall key={scene} scene={scene} w={w} bottom={bottom} picture={q.picture === '1'} />
         ) : (
@@ -106,7 +106,7 @@ const foldsOf = (scene: Scene) =>
     people: scene === 'lacking' ? 1 : 6,
     me: 'me',
     truths: true,
-    tables: scene === 'waiting' ? [table('maka', [NELO, TETA]), table('chess', [DOMINGAS]), table('checkers', [TETA, NELO], 'playing')] : [],
+    tables: scene === 'waiting' ? [table(MAKA, [NELO, TETA]), table('chess', [DOMINGAS]), table('checkers', [TETA, NELO], 'playing')] : [],
   });
 
 /** The corner of a group, and the list over the chat. */
@@ -189,11 +189,11 @@ function Cards({ w, top }: { w: number; top: number }) {
   );
   return (
     <ScrollView contentContainerStyle={[styles.cards, { paddingTop: top + Spacing.md }]}>
-      {card('maka', [NELO, TETA, DOMINGAS], at(3, 4), t('play.join'))}
+      {card(MAKA, [NELO, TETA, DOMINGAS], at(3, 4), t('play.join'))}
       {card('checkers', [], t('play.about_checkers'), t('play.play_now'))}
       {card('chess', [DOMINGAS], t('play.waiting_you', { name: 'Domingas' }), t('play.join'))}
       {card('connect4', [NELO, TETA], `${at(2, 2)}, ${t('play.playing_now')}`, t('play.resume'))}
-      {card('maka', [NELO], `${at(1, 4)}, ${t('play.waiting_now')}`, t('play.ask'), { large: true, width: undefined })}
+      {card(MAKA, [NELO], `${at(1, 4)}, ${t('play.waiting_now')}`, t('play.ask'), { large: true, width: undefined })}
       {card('chess', [NELO, TETA], `${at(2, 2)}, ${t('play.playing_now')}`, t('play.chat_only'), { large: true, width: undefined, off: true })}
     </ScrollView>
   );
@@ -207,10 +207,10 @@ function AtTable({ game, over, w, h, top, bottom }: { game: GameId; over: boolea
   const [now] = useState(() => Date.now());
   const [foot, setFoot] = useState(0);
   const at = (ms: number) => new Date(now + ms).toISOString();
-  const people = game === 'maka' ? [ME, NELO, TETA].map((p, seat) => ({ ...p, seat })) : [ME, NELO];
+  const people = game === MAKA ? [ME, NELO, TETA].map((p, seat) => ({ ...p, seat })) : [ME, NELO];
   const duel = { players: ['me', 'n'] as [string, string], bank_ms: [512000, 377000] as [number, number], side: 0, draw_by: -1, plies: 12 };
   const view: PlayMatch['view'] =
-    game === 'maka'
+    game === MAKA
       ? {
           seats: [{ user_id: 'me', cards: 6, called: false }, { user_id: 'n', cards: 1, called: true }, { user_id: 't', cards: 4, called: false }],
           hand: HAND.map(([color, value], id) => ({ id, color, value })), playable: [0, 1, 4], can_draw: true, can_pass: false, can_call: true, exposed: '',

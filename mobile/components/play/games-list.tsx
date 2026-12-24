@@ -25,7 +25,7 @@ import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { smooth, spring, SPRINGS } from '@/data/cloth-shape';
 import { FOLD_PLAYERS, foldHeights, foldLineKey, TIGHT, type Fold } from '@/data/play-list';
-import { firstName, gameNameKey } from '@/data/play-model';
+import { firstName, gameNameKey, MAKA } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
@@ -152,7 +152,7 @@ function linesOf({ id, lacks, table }: Fold): { first: string; second: string } 
   }
   const first = t(foldLineKey(id));
   if (lacks > 0) return { first, second: plural('play.lacks', lacks) };
-  if (id === 'maka') return { first, second: t('play.people_range', { min, max }) };
+  if (id === MAKA) return { first, second: t('play.people_range', { min, max }) };
   if (id === 'chess') return { first, second: t('play.ten_minutes') };
   if (id === 'truths') return { first, second: t('play.people_min', { min }) };
   return { first, second: '' };
@@ -196,7 +196,7 @@ function FoldView({ ref, fold, part, w, h, top, tall, tight, up, busy, onPick, c
   // On a low screen its name takes two lines, and says it all: a third would run into the pieces.
   const small = (tight || h < 175) && id === 'connect4' && !table;
   // The fan of Maka reaches furthest, and who waits is a longer line than what the game is.
-  const reach = id === 'maka' ? words + (table ? 38 : 12) : words;
+  const reach = id === MAKA ? words + (table ? 38 : 12) : words;
   // Two lines about people take the room of some of the art, where there is half of it.
   const scale = part && state ? 0.72 : 1;
 

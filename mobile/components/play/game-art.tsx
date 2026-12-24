@@ -6,6 +6,7 @@ import { arrange, type Placed } from '@/components/play/drawings/arrange';
 import { CARD_RATIO, makaCard, slip } from '@/components/play/drawings/cards';
 import { bottleCap, button4, chessPiece } from '@/components/play/drawings/pieces';
 import { PlayColors } from '@/constants/theme';
+import { MAKA } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 import { withAlpha } from '@/data/theme-model';
 import { t } from '@/i18n';
@@ -33,7 +34,7 @@ export const placeOf = (p: Placed) =>
 
 /** Cards lie flat and throw a little shadow; the other pieces have theirs in the drawing. */
 export const lying = (game: ClothId, p: Placed) =>
-  game === 'maka' || game === 'truths' ? { borderRadius: p.w * 0.092, boxShadow: CARD_SHADOW } : null;
+  game === MAKA || game === 'truths' ? { borderRadius: p.w * 0.092, boxShadow: CARD_SHADOW } : null;
 const CARD_SHADOW = `0 1px 1px ${withAlpha(PlayColors.clothShade, 0.25)}, 0 5px 10px ${withAlpha(PlayColors.clothShade, 0.28)}`;
 
 /** The pieces of a fold that lies still, at the bottom right of what holds it. */
@@ -60,7 +61,7 @@ export function GameMark({ game, size }: { game: ClothId; size: number }) {
   const id = useDrawingId();
   const [yes] = useSlipLetters();
   switch (game) {
-    case 'maka':
+    case MAKA:
       return <Drawing svg={makaCard('r', '7', id)} w={size / CARD_RATIO} h={size} />;
     case 'chess':
       return <Drawing svg={chessPiece('n', true, id)} w={size} h={size} />;

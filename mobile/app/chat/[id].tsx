@@ -283,7 +283,7 @@ import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { gamesDoor, roomAbove, sendsCard } from '@/data/games-door';
 import { peopleIn } from '@/data/play-list';
-import { GAME_IDS, gameNameKey, readGameId } from '@/data/play-model';
+import { GAME_IDS, gameNameKey, gameWord, readGameId } from '@/data/play-model';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
 import { GameMark } from '@/components/play/game-art';
@@ -3234,7 +3234,7 @@ useEffect(() => {
         kind: 'game',
         game,
         name: t(gameNameKey(game)),
-        tagline: t(`play.about_${game}`),
+        tagline: t(`play.about_${gameWord(game)}`),
         color: GAME_FLAT[game],
         icon: 'game-controller',
       },

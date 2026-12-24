@@ -196,7 +196,7 @@ Com "reduzir movimento" ligado, nada voa nem se desdobra: aparece e desaparece e
 
 | Id | Português | Inglês |
 |---|---|---|
-| `maka` (hoje `uno`) | Maka | Maka |
+| `uno` | Maka | Maka |
 | `sueca` | Sueca | Sueca |
 | `chess` | Xadrez | Chess |
 | `checkers` | Damas | Checkers |
@@ -204,7 +204,7 @@ Com "reduzir movimento" ligado, nada voa nem se desdobra: aparece e desaparece e
 
 "UNO" sai dos textos da app, dos avisos do telemóvel (`push_text.go`), da documentação e do CHANGELOG, onde ainda está em "Não lançado". "Connect 4", nos textos em inglês, também é marca de terceiros e sai com ele.
 
-O id também muda, já na primeira entrega. As mesas novas só existem na `dev`: enquanto não chegarem à `main`, mudar custa uma migração e uma troca de nomes; depois, custaria manter os dois para sempre. Os cartões `uno` que quem testa a `dev` já mandou, em conversas encriptadas, continuam a abrir, como Maka. Na mesma entrega a app passa a ignorar jogos que não conhece, para a Sueca não estragar uma app por atualizar.
+O id continua a ser `uno`, e ninguém o vê. Ia mudar na primeira entrega, enquanto as mesas só existiam na `dev`, mas a 24 de dezembro chegaram à `main` com esse id. As apps lançadas a partir daí não conhecem outro: são recusadas quando o mandam a um servidor que chama outra coisa ao jogo, e falham ao desenhar uma mesa, ou um story que a mostre, com um id que não conhecem. Cada lado guarda-o numa só constante (`GameMaka` no servidor, `MAKA` na app), e os cartões já mandados continuam a abrir, como Maka. Na primeira entrega a app passa a ignorar jogos que não conhece, para a Sueca não estragar uma app por atualizar.
 
 Um teste, `mobile/__tests__/names.test.ts`, procura os dois nomes na app, no servidor, no CHANGELOG e na documentação técnica, e falha se voltarem. Não olha para esta pasta: aqui os nomes ficam escritos uma vez, para se perceber porque saíram.
 
@@ -271,7 +271,7 @@ Sem opção, para todas as mesas:
 3. **Vários vencedores.** O fim de um jogo traz a lista de quem ganhou, e cada um soma a vitória.
 4. **Cadeiras.** Quem manda na mesa muda a ordem das cadeiras entre partidas. Serve para os pares da Sueca e para escolher quem joga a dois quando há mais gente à mesa.
 5. **Sem prazo.** Uma vez sem relógio deixa de ser impossível.
-6. **Duas migrações**, a seguir à `0104`. Na primeira entrega, `uno` passa a `maka` nas linhas e nas listas de `play_tables`, `play_favorites` e `play_queue`. Na terceira, a coluna das opções, e `sueca` nas listas de `play_tables` e `play_favorites`.
+6. **Uma migração**, a seguir à `0104`, na terceira entrega: a coluna das opções, e `sueca` nas listas de `play_tables` e `play_favorites`.
 7. **Quem falha a vez e quem está ausente**, como se diz em "Deixar a app": muda o `Timeout` do 4 em linha e do Maka, e o tempo que uma cadeira se guarda.
 8. **Pequenas coisas.** A vista diz de que conversa é a mesa, a quem é dessa conversa, para se poder mandar o resultado. `docs/tech/api.md` e a sua página em português acompanham cada mudança.
 
@@ -316,7 +316,7 @@ Decisões minhas, tomadas ao escrever. Cada uma se pode contestar antes de aprov
 12. Componentes da app, em vez de um motor de jogo ou de uma página web.
 13. Quatro entregas, com a Sueca antes das regras da casa.
 14. O tabuleiro é do jogo e deixa de mudar com o tema. O que está à volta muda.
-15. "Connect 4" sai com "UNO", e o id `uno` também, enquanto só a `dev` o usa.
+15. "Connect 4" sai com "UNO". O id `uno` fica, fora da vista, porque as apps lançadas o usam.
 
 ## Por confirmar
 

@@ -11,7 +11,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { openTable, playHome, type PlayGame, type TableAccess } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
-import { accessKey } from '@/data/play-model';
+import { accessKey, gameWord } from '@/data/play-model';
 import { showTable } from '@/data/play-store';
 import { t } from '@/i18n';
 
@@ -84,7 +84,7 @@ export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClos
   return (
     <>
       <PlaySheet visible={!!game} onClose={onClose}>
-        <GamePatch game={shown.id} line={t(`play.about_${shown.id}`)} tall={148} style={styles.head} />
+        <GamePatch game={shown.id} line={t(`play.about_${gameWord(shown.id)}`)} tall={148} style={styles.head} />
         <AccessPicker value={access} onChange={setAccess} />
         <View style={styles.actions}>
           <TableButton tone="main" label={t('play.open_table')} busy={busy} onPress={() => void open()} />

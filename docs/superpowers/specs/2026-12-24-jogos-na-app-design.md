@@ -196,7 +196,7 @@ With "reduce motion" on, nothing flies or unfolds: it comes and goes in 120 ms. 
 
 | Id | Portuguese | English |
 |---|---|---|
-| `maka` (today `uno`) | Maka | Maka |
+| `uno` | Maka | Maka |
 | `sueca` | Sueca | Sueca |
 | `chess` | Xadrez | Chess |
 | `checkers` | Damas | Checkers |
@@ -204,7 +204,7 @@ With "reduce motion" on, nothing flies or unfolds: it comes and goes in 120 ms. 
 
 "UNO" leaves the app's texts, the phone's notices (`push_text.go`), the documentation and the CHANGELOG, where it is still under "Não lançado". "Connect 4", in the English texts, is somebody else's trademark too and leaves with it.
 
-The id changes as well, in the first delivery. The new tables exist only on `dev`: until they reach `main`, changing it costs a migration and a swap of names; afterwards it would cost keeping both forever. The `uno` cards that people testing `dev` have already sent, in encrypted conversations, still open, as Maka. In the same delivery the app starts to ignore games it does not know, so that Sueca does not break an app that was not updated.
+The id stays `uno`, and nobody sees it. It was going to change in the first delivery, while the tables existed only on `dev`, but they reached `main` with that id on 24 December. The apps released from there know no other: they are refused when they send it to a server that calls the game something else, and they fail to draw a table, or a story that shows one, under an id they do not know. Each side keeps it in a single constant (`GameMaka` on the server, `MAKA` in the app), and the cards already sent still open, as Maka. In the first delivery the app starts to ignore games it does not know, so that Sueca does not break an app that was not updated.
 
 A test, `mobile/__tests__/names.test.ts`, looks for both names in the app, the server, the CHANGELOG and the technical documentation, and fails if they come back. It does not look at this folder: here the names stay written once, to explain why they left.
 
@@ -271,7 +271,7 @@ With no option, for every table:
 3. **Several winners.** The end of a game brings the list of who won, and each of them adds the win.
 4. **Seats.** Whoever runs the table changes the order of the seats between matches. It serves for Sueca's pairs and to choose who plays when a game for two has more people at the table.
 5. **No deadline.** A turn with no clock stops being impossible.
-6. **Two migrations**, after `0104`. In the first delivery, `uno` becomes `maka` in the rows and lists of `play_tables`, `play_favorites` and `play_queue`. In the third, the column for the options, and `sueca` in the lists of `play_tables` and `play_favorites`.
+6. **One migration**, after `0104`, in the third delivery: the column for the options, and `sueca` in the lists of `play_tables` and `play_favorites`.
 7. **Who misses their turn and who is away**, as "Leaving the app" says: the `Timeout` of 4 in a row and Maka changes, and so does how long a seat is kept.
 8. **Small things.** The view says which conversation the table is from, to whoever is in that conversation, so that the result can be sent. `docs/tech/api.md` and its page in Portuguese go along with every change.
 
@@ -316,7 +316,7 @@ Decisions taken while writing. Each can be contested before approving.
 12. Components of the app, instead of a game engine or a web page.
 13. Four deliveries, with Sueca before the house rules.
 14. The board belongs to the game and stops changing with the theme. What is around it changes.
-15. "Connect 4" leaves with "UNO", and the id `uno` too, while only `dev` uses it.
+15. "Connect 4" leaves with "UNO". The id `uno` stays, out of sight, because released apps use it.
 
 ## To be confirmed
 

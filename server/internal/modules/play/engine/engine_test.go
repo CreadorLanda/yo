@@ -410,9 +410,13 @@ func TestMakaCallingAndWinning(t *testing.T) {
 		t.Errorf("catch after the next play: %v", err)
 	}
 
-	called, err := makaDo(t, start, "a", map[string]any{"type": "maka"})
+	// The move and the event are named as released apps name them.
+	called, err := makaDo(t, start, "a", map[string]any{"type": "uno"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	if called.Event.Kind != "uno" {
+		t.Errorf("event %q, which released apps do not show", called.Event.Kind)
 	}
 	called, _ = makaDo(t, called, "a", map[string]any{"type": "play", "card": 1})
 	if called.Exposed != "" {
@@ -521,13 +525,21 @@ func TestSpectatorSeesNoHand(t *testing.T) {
 	}
 }
 
-func TestGamesByName(t *testing.T) {
-	for _, id := range []string{"maka", "chess", "checkers", "connect4"} {
+// The apps people already have send and read these. An id they do not know
+// makes the card of a table, and a story that shows one, fail to draw.
+func TestReleasedAppsKnowEveryGame(t *testing.T) {
+	released := []string{"uno", "chess", "checkers", "connect4"}
+	for _, id := range released {
 		if r, err := Get(id); err != nil || r.ID() != id {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
-	if _, err := Get("uno"); !errors.Is(err, ErrUnknownGame) {
-		t.Errorf("the old name still opens a table: %v", err)
+	for _, r := range All() {
+		if !slices.Contains(released, r.ID()) {
+			t.Errorf("released apps cannot show %q", r.ID())
+		}
+	}
+	if _, err := Get("sueca"); !errors.Is(err, ErrUnknownGame) {
+		t.Errorf("a game nobody wrote: %v", err)
 	}
 }

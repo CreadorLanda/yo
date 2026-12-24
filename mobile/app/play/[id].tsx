@@ -34,7 +34,7 @@ import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
-import { accessKey, doorKey, firstName, gameNameKey, playersOf, readGameId } from '@/data/play-model';
+import { accessKey, doorKey, firstName, gameNameKey, MAKA, playersOf, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -476,7 +476,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         pointerEvents="box-none"
         style={[
           styles.floating,
-          { bottom: insets.bottom + 76 + (inGame && !over && table.game === 'maka' && seats.includes(me) ? handHeight(Math.min(wide ? width * 0.66 : width, 640)) : 0) },
+          { bottom: insets.bottom + 76 + (inGame && !over && table.game === MAKA && seats.includes(me) ? handHeight(Math.min(wide ? width * 0.66 : width, 640)) : 0) },
         ]}
       >
         {table.requests.length && !people ? <Request loose table={table} asker={table.requests[0]} /> : null}

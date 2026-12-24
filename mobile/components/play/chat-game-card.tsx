@@ -8,7 +8,7 @@ import { useCurrentUser } from '@/data/auth-store';
 import { useChatTables } from '@/data/play-chat';
 import { tableFor } from '@/data/play-list';
 import { goToGame } from '@/data/play-meet';
-import { doorKey, firstName, GAME_PLAYERS, gameNameKey } from '@/data/play-model';
+import { doorKey, firstName, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
 
@@ -39,7 +39,7 @@ export function ChatGameCard({ chatId, game, tell, onLongPress }: Props) {
   const others = people.filter((p) => p.user_id !== me);
   const seated = t('play.at_table', { count: Math.min(people.length, max), max });
   const line = !table
-    ? t(`play.about_${game}`)
+    ? t(`play.about_${gameWord(game)}`)
     : table.status === 'playing'
       ? `${seated}, ${t('play.playing_now')}`
       : others.length === 1

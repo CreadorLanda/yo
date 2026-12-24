@@ -75,9 +75,10 @@ type Rules interface {
 	Status(state json.RawMessage) (Status, error)
 }
 
-// Game ids. They are stored and sent, so they never change.
+// Game ids. They are stored and sent, so they never change. Maka's is the one
+// it was released with: the apps people have know no other, and nobody sees it.
 const (
-	GameMaka     = "maka"
+	GameMaka     = "uno"
 	GameChess    = "chess"
 	GameCheckers = "checkers"
 	GameConnect4 = "connect4"

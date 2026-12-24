@@ -17,7 +17,7 @@ import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { GameId, PlayMove, PlayPerson, PlayTable, MakaView } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
-import { faceGrid, facesOf, firstName, GAME_IDS, gameNameKey, outcomeFor, playersOf, readGameId } from '@/data/play-model';
+import { faceGrid, facesOf, firstName, GAME_IDS, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
@@ -123,7 +123,7 @@ export function TableMain({
   const row = board && !wide;
   // During a game the faces get what the game leaves, up to a portrait each.
   const portrait = ((width - Spacing.md * 2 - GAP * (cells - 1)) / cells) * 1.35;
-  const wanted = over ? 112 : table.game === 'maka' ? space * 0.36 : space - duelHeight(table.game, width);
+  const wanted = over ? 112 : table.game === MAKA ? space * 0.36 : space - duelHeight(table.game, width);
   const rowHeight = Math.max(leastFaces, Math.min(wanted, portrait, 260));
   const grid = row
     ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: faces.h }
@@ -218,7 +218,7 @@ export function ResultCard({ table, me, children }: { table: PlayTable; me: stri
   const outcome = outcomeFor(table, me);
   if (!match?.over || !outcome) return null;
   const winner = table.people.find((p) => p.user_id === match.winner);
-  const reasonKey = match.reason === 'win' ? `play.reason_win_${table.game}` : `play.reason_${match.reason}`;
+  const reasonKey = match.reason === 'win' ? `play.reason_win_${gameWord(table.game)}` : `play.reason_${match.reason}`;
   return (
     <Animated.View entering={FadeInDown.duration(220)} style={styles.result}>
       <View style={styles.resultHead}>

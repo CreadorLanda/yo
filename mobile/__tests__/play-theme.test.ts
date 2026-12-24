@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from 'bun:test';
+import { MAKA } from '../data/play-model';
 
 import type { ThemeLayout, ThemeTokens } from '../data/theme-model';
 
@@ -11,7 +12,7 @@ const { packTokens, THEME_PACKS } = await import('../data/theme-packs');
 
 const LIQUID = { ...DEFAULT_LAYOUT, wallpaperAnimation: 'liquid' as const, glassChrome: true, glassIntensity: 70 };
 const FLAT = { ...DEFAULT_LAYOUT, wallpaperAnimation: 'none' as const, glassChrome: false };
-const CLOTHS = ['maka', 'chess', 'checkers', 'connect4', 'truths'] as const;
+const CLOTHS = [MAKA, 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 /**
  * A table under Liquid is glass over a moving ground, so nothing on it has one
@@ -152,7 +153,7 @@ describe('themes people make by hand', () => {
       const colors = { ...tokens(''), primary: any(), onPrimary: any(), info: any(), background: any(), surface: any(), text: any(), textSecondary: any(), danger: any() };
       check(`random ${i} ${JSON.stringify(colors)}`, colors, i % 2 ? LIQUID : FLAT, i % 4 < 2);
     }
-  });
+  }, 20_000);
 });
 
 describe('the boards', () => {

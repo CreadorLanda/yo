@@ -5,23 +5,28 @@ import type { GameId, MakaCard, MakaColor, PlayCan, PlayMatch, PlayPerson, PlayT
  * they can be tested without a socket or a screen.
  */
 
-export const GAME_IDS: readonly GameId[] = ['maka', 'chess', 'checkers', 'connect4'];
+/**
+ * Maka's id, as the server stores it and as it goes in cards, stories and links.
+ * It is the one it was released with: older apps know no other and fail to draw
+ * one they do not know. Nobody sees it; our texts go by `gameWord`.
+ */
+export const MAKA = 'uno';
+
+export const GAME_IDS: readonly GameId[] = [MAKA, 'chess', 'checkers', 'connect4'];
 
 /** How many people each game is dealt to. The server says the same (engine/*.go). */
 export const GAME_PLAYERS: Record<GameId, { min: number; max: number }> = {
-  maka: { min: 2, max: 4 },
+  [MAKA]: { min: 2, max: 4 },
   chess: { min: 2, max: 2 },
   checkers: { min: 2, max: 2 },
   connect4: { min: 2, max: 2 },
 };
 
 /**
- * A game id that came from outside: a card, a link, the server. `uno` is what
- * Maka was called in the first cards sent. Null is a game this version of the
- * app does not know, which may well exist in a newer one.
+ * A game id that came from outside: a card, a link, the server. Null is a game
+ * this version of the app does not know, which may well exist in a newer one.
  */
 export function readGameId(v: unknown): GameId | null {
-  if (v === 'uno') return 'maka';
   return GAME_IDS.find((id) => id === v) ?? null;
 }
 
@@ -33,10 +38,13 @@ export function knownGames<T extends { game: string }>(list: readonly T[]): (T &
   });
 }
 
+/** How the i18n keys call a game: `play.about_…`, `play.reason_win_…`. */
+export const gameWord = (id: GameId) => (id === MAKA ? 'maka' : id);
+
 /** The i18n key of a game's name. */
 export function gameNameKey(game: string): string {
   const id = readGameId(game);
-  return id ? `play.game_${id}` : 'play.title';
+  return id ? `play.game_${gameWord(id)}` : 'play.title';
 }
 
 /** The i18n key of who may sit. A table opened in a chat is for that chat, not for the host's friends. */

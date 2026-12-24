@@ -17,14 +17,17 @@ const WHERE = [
   'docs/pt/tech/**/*.md',
 ];
 const THIRD_PARTY = [/(^|[^A-Za-z])uno(?![a-z])/, /Uno(?![a-z])/, /\bUNO\b/, /Connect 4/i];
-/** The one reader of old cards, its tests, and the migrations that knew the name. */
+/**
+ * Where each side keeps the id that released apps send and read, which nobody
+ * sees, with its tests and the migration that first stored it.
+ */
 const MAY_KNOW = [
   'mobile/data/play-model.ts',
   'mobile/__tests__/play-model.test.ts',
   'mobile/__tests__/names.test.ts',
+  'server/internal/modules/play/engine/engine.go',
   'server/internal/modules/play/engine/engine_test.go',
   'server/migrations/0100_play.',
-  'server/migrations/0105_play_maka.',
 ];
 
 test("no game carries someone else's name", async () => {
@@ -36,7 +39,9 @@ test("no game carries someone else's name", async () => {
       read += 1;
       const lines = (await Bun.file(join(ROOT, file)).text()).split('\n');
       lines.forEach((line, i) => {
-        if (THIRD_PARTY.some((name) => name.test(line))) hits.push(`${file}:${i + 1}: ${line.trim().slice(0, 120)}`);
+        // The API page has to say which id goes over the wire, as code.
+        const said = file.endsWith('/api.md') ? line.replaceAll('`uno`', '') : line;
+        if (THIRD_PARTY.some((name) => name.test(said))) hits.push(`${file}:${i + 1}: ${line.trim().slice(0, 120)}`);
       });
     }
     expect(read, `files read by ${pattern}`).toBeGreaterThan(0);

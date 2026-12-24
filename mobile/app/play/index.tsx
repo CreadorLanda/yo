@@ -18,7 +18,7 @@ import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme
 import { ApiError } from '@/data/api/client';
 import type { GameId, PlayCard, PlayGame, PlaySettings } from '@/data/api/play';
 import { foldLineKey, SHARES_UNTIL } from '@/data/play-list';
-import { doorKey, GAME_IDS, gameNameKey } from '@/data/play-model';
+import { doorKey, GAME_IDS, gameNameKey, gameWord, MAKA } from '@/data/play-model';
 import { changePlaySettings, getPlay, refreshPlayHome, sitDown, toggleFavorite, usePlay } from '@/data/play-store';
 import { withAlpha } from '@/data/theme-model';
 import { showToast } from '@/data/toast-store';
@@ -75,7 +75,7 @@ export default function PlayHomeScreen() {
       key={game}
       game={games[game]}
       half={half}
-      style={[styles.fold, half && styles.half, game !== 'maka' && styles.lip]}
+      style={[styles.fold, half && styles.half, game !== MAKA && styles.lip]}
       onPress={() => setPicked(game)}
       onBell={() => void favorite(game)}
     />
@@ -132,7 +132,7 @@ export default function PlayHomeScreen() {
         ) : null}
 
         <View style={styles.posters}>
-          {poster('maka')}
+          {poster(MAKA)}
           {poster('chess')}
           <View style={pairs ? styles.pair : null}>
             {poster('checkers', pairs)}
@@ -216,7 +216,7 @@ function Poster({ game, half, style, onPress, onBell }: { game: PlayGame; half?:
         onPress={onPress}
         style={({ pressed }) => [styles.poster, pressed && { opacity: 0.9 }]}
         accessibilityRole="button"
-        accessibilityLabel={`${name}. ${line}. ${t(`play.about_${game.id}`)}`}
+        accessibilityLabel={`${name}. ${line}. ${t(`play.about_${gameWord(game.id)}`)}`}
       >
         <GamePatch game={game.id} half={half} size={half ? 32 : 44} line={line} style={styles.poster} />
       </Pressable>

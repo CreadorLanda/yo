@@ -13,8 +13,10 @@ import {
   GAME_IDS,
   GAME_PLAYERS,
   gameNameKey,
+  gameWord,
   handLayout,
   knownGames,
+  MAKA,
   newerTable,
   readGameId,
   seatsOf,
@@ -30,10 +32,14 @@ const table = (over: Partial<PlayTable>) => ({ id: 't1', version: 1, people: [],
 const person = (user_id: string, seat: number) => ({ user_id, seat, name: user_id, username: user_id });
 
 describe('which game', () => {
+  test('released apps know every id we send', () => {
+    expect([...GAME_IDS]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
+  });
+
   test('an old card opens as Maka, and a game yet to come breaks nothing', () => {
-    expect(['uno', 'maka', 'chess'].map(readGameId)).toEqual(['maka', 'maka', 'chess']);
+    expect(['uno', 'chess'].map(readGameId)).toEqual([MAKA, 'chess']);
     expect(['sueca', '', null, 7, { game: 'chess' }].map(readGameId)).toEqual([null, null, null, null, null]);
-    expect(knownGames([{ game: 'sueca' }, { game: 'maka' }])).toEqual([{ game: 'maka' }]);
+    expect(knownGames([{ game: 'sueca' }, { game: MAKA }])).toEqual([{ game: MAKA }]);
     expect(gameNameKey('uno')).toBe('play.game_maka');
     expect(gameNameKey('sueca')).toBe('play.title');
   });
@@ -45,8 +51,8 @@ describe('which game', () => {
       const m = /func \((\w+)Rules\) Seats\(\) \(int, int\) \{ return (\d+), (\d+) \}/.exec(readFileSync(new URL(file, dir), 'utf8'));
       if (m) seats[m[1]] = [Number(m[2]), Number(m[3])];
     }
-    expect(Object.keys(seats).sort()).toEqual([...GAME_IDS].sort());
-    for (const id of GAME_IDS) expect(seats[id]).toEqual([GAME_PLAYERS[id].min, GAME_PLAYERS[id].max]);
+    expect(Object.keys(seats).sort()).toEqual(GAME_IDS.map(gameWord).sort());
+    for (const id of GAME_IDS) expect(seats[gameWord(id)]).toEqual([GAME_PLAYERS[id].min, GAME_PLAYERS[id].max]);
   });
 });
 
@@ -145,9 +151,9 @@ describe('a chess piece keeps its name when it moves', () => {
 });
 
 test('a table shared on a story comes back as the same table', () => {
-  const story = parseStoryCaption('text', buildPlayCaption(' Quem joga? ', 'abc', 'maka'));
+  const story = parseStoryCaption('text', buildPlayCaption(' Quem joga? ', 'abc', MAKA));
   expect(story.displayCaption).toBe('Quem joga?');
-  expect(story.stickers?.[0]).toMatchObject({ type: 'play', tableId: 'abc', game: 'maka' });
+  expect(story.stickers?.[0]).toMatchObject({ type: 'play', tableId: 'abc', game: MAKA });
 });
 
 /**
@@ -184,8 +190,8 @@ test('who is left out of it is told so, and not that they need to be friends', (
 
 test('the seats of a game are its players: who watches from the table takes none', () => {
   const people = ['a', 'b', 'c', 'd', 'e', 'f'];
-  expect(seatsOf('maka', people)).toEqual(['a', 'b', 'c', 'd']);
-  expect(seatsOf('maka', ['a'])).toEqual(['a', null, null, null]);
+  expect(seatsOf(MAKA, people)).toEqual(['a', 'b', 'c', 'd']);
+  expect(seatsOf(MAKA, ['a'])).toEqual(['a', null, null, null]);
   expect(seatsOf('chess', people)).toEqual(['a', 'b']);
   expect(seatsOf('connect4', [])).toEqual([null, null]);
 });

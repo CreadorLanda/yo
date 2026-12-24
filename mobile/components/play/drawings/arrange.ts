@@ -1,4 +1,5 @@
 import { PlayColors } from '@/constants/theme';
+import { MAKA } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 
 import { CARD_RATIO, makaCard, slip } from './cards';
@@ -42,7 +43,7 @@ export function arrange(
 ): Arrangement {
   const at = (svg: string, size: number, x: number, y: number, r = 0): Placed => ({ svg, w: size, h: size, x, y, r, foot: 0.5 });
   switch (game) {
-    case 'maka': {
+    case MAKA: {
       const card = Math.min(h * 0.55, (w - words) * 0.48);
       const reach = card * 2.7;
       const hand = [

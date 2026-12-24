@@ -8,6 +8,7 @@ import { GameName } from '@/components/play/game-name';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
+import { MAKA } from '@/data/play-model';
 import type { ClothId } from '@/data/play-theme';
 
 /**
@@ -42,7 +43,7 @@ export function GamePatch({ game, line, size = 40, half, long, tall, style }: {
       <ClothGround cloth={cloth} />
       {art ? (
         <View style={[styles.art, { width: box.w * share, height: box.h * share }]}>
-          <StillArt game={game} w={box.w * share} h={box.h * share} words={game === 'maka' ? words + (long ? 38 : 12) : words} />
+          <StillArt game={game} w={box.w * share} h={box.h * share} words={game === MAKA ? words + (long ? 38 : 12) : words} />
         </View>
       ) : null}
       <View style={[styles.words, { paddingLeft: left }, art && !half ? { width: left + Math.max(words, box.w * 0.45) } : { paddingRight: half ? Spacing.sm : left }]}>

@@ -1,4 +1,5 @@
 import { expect, mock, test } from 'bun:test';
+import { MAKA } from '../data/play-model';
 
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
 const { foldHeights, foldsFor, peopleIn, tableFor, TIGHT } = await import('../data/play-list');
@@ -11,7 +12,7 @@ const card = (game: PlayCard['game'], people: string[], status: PlayCard['status
 const ids = (folds: Fold[]) => folds.map((f) => f.id);
 
 test('the order, and two truths and a lie only where it is played', () => {
-  expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true }))).toEqual(['maka', 'chess', 'checkers', 'connect4', 'truths']);
+  expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true }))).toEqual([MAKA, 'chess', 'checkers', 'connect4', 'truths']);
   expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: false }))).not.toContain('truths');
 });
 
@@ -25,7 +26,7 @@ test('an open table says who waits, and how many are missing once I sit', () => 
     people: 5,
     me: 'a',
     truths: false,
-    tables: [card('maka', ['b']), card('chess', ['b', 'c'], 'playing'), card('chess', ['d'])],
+    tables: [card(MAKA, ['b']), card('chess', ['b', 'c'], 'playing'), card('chess', ['d'])],
   });
   expect(maka.table).toMatchObject({ state: 'waiting', missing: 0 });
   // The one that waits, not the one that plays.
@@ -34,13 +35,13 @@ test('an open table says who waits, and how many are missing once I sit', () => 
 });
 
 test('my own table comes before the others', () => {
-  const [maka] = foldsFor({ people: 5, me: 'a', truths: false, tables: [card('maka', ['b']), card('maka', ['a'])] });
+  const [maka] = foldsFor({ people: 5, me: 'a', truths: false, tables: [card(MAKA, ['b']), card(MAKA, ['a'])] });
   expect(maka.table).toMatchObject({ state: 'mine', missing: 1 });
 });
 
 test('a table open when everyone else has left is still one to go back to', () => {
   // Alone in the group, with a table of mine: nobody is told there is nobody.
-  const [maka] = foldsFor({ people: 1, me: 'a', truths: false, tables: [card('maka', ['a'])] });
+  const [maka] = foldsFor({ people: 1, me: 'a', truths: false, tables: [card(MAKA, ['a'])] });
   expect(maka.table?.state).toBe('mine');
 });
 
@@ -55,7 +56,7 @@ test('only a table I can sit at is offered: nobody waits for whoever may not com
 });
 
 test('the card in the chat offers the same table as the list', () => {
-  const tables = [card('chess', ['b', 'c'], 'playing'), card('chess', ['d']), card('maka', ['a'])];
+  const tables = [card('chess', ['b', 'c'], 'playing'), card('chess', ['d']), card(MAKA, ['a'])];
   expect(tableFor('chess', tables, 'a')?.id).toBe(foldsFor({ people: 5, me: 'a', truths: false, tables })[1].table!.id);
   expect(tableFor('checkers', tables, 'a')).toBeUndefined();
 });
@@ -74,7 +75,7 @@ test('two truths and a lie is sent as messages, so it is offered only to whoever
   expect(await Bun.file('components/chat/chat-games.tsx').text()).toContain('truths: canWrite');
 });
 
-const all = ['maka', 'chess', 'checkers', 'connect4', 'truths'] as const;
+const all = [MAKA, 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 test('at 640 tall it fits; with large type or a lower screen it scrolls', () => {
   expect(foldHeights({ space: 640 - 80 - 44, ids: all, fontScale: 1 }).scrolls).toBe(false);
@@ -98,7 +99,7 @@ test('what fits fills the space, and what scrolls gives each game its least', ()
 
 test('with very large type the two that share a row take one each', () => {
   const { rows } = foldHeights({ space: 700, ids: all, fontScale: 1.6 });
-  expect(rows.map((r) => r.ids)).toEqual([['maka'], ['chess'], ['checkers'], ['connect4'], ['truths']]);
+  expect(rows.map((r) => r.ids)).toEqual([[MAKA], ['chess'], ['checkers'], ['connect4'], ['truths']]);
 });
 
 test('the lowest fold has room for its name and both its lines, in any room there is', () => {
