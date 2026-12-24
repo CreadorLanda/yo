@@ -76,6 +76,10 @@ function musicPostCopy(draft: StoryDraft): File {
   return new File(tmpDir(), `${draft.id}.music.post${draft.musicExt ?? ''}`);
 }
 
+function partPostCopy(draft: StoryDraft, i: number): File {
+  return new File(tmpDir(), `${draft.id}.part${i}.post${draft.partExts?.[i] ?? ''}`);
+}
+
 function ensure(d: Directory) {
   if (!d.exists) d.create({ intermediates: true });
 }
@@ -225,6 +229,7 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
   const id = newDraftId();
   let sealed: File | null = null;
   let sealedMusic: File | null = null;
+  const sealedParts: File[] = [];
   try {
     ensure(dir());
     const key = await getDraftKey();
@@ -249,12 +254,33 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
       await withSource(new File(music.uri), (src) => withSink(target, (sink) => sealStream(src, sink, key)));
       music = { ...music, uri: sealedMusic.uri };
     }
+    // Each file of a story still to be put together. The one the card shows
+    // is among them and is already sealed: it is not kept twice.
+    let render = input.render;
+    let partExts: string[] | undefined;
+    if (render) {
+      const sources: typeof render.sources = [];
+      partExts = [];
+      for (const [i, src] of render.sources.entries()) {
+        partExts.push(extensionOf(src.uri));
+        if (sealed && src.uri === input.localMediaUri) {
+          sources.push({ ...src, uri: sealed.uri });
+          continue;
+        }
+        const target = new File(dir(), `${id}.part${i}.sealed`);
+        sealedParts.push(target);
+        await withSource(new File(src.uri), (from) => withSink(target, (sink) => sealStream(from, sink, key)));
+        sources.push({ ...src, uri: target.uri });
+      }
+      render = { ...render, sources };
+    }
     const draft: StoryDraft = {
       id,
       savedAt: Date.now(),
       mediaExt,
       musicExt,
-      input: { ...input, localMediaUri, music },
+      partExts,
+      input: { ...input, localMediaUri, music, render },
     };
     drafts = addDraft(drafts, draft);
     await persist(acc);
@@ -267,6 +293,7 @@ export async function saveStoryDraft(input: StoryPublishInput): Promise<StoryDra
     drafts = before;
     if (sealed) remove(sealed.uri);
     if (sealedMusic) remove(sealedMusic.uri);
+    sealedParts.forEach((f) => remove(f.uri));
     return null;
   }
 }
@@ -312,11 +339,11 @@ export async function discardStoryDraft(id: string): Promise<void> {
     emit();
     return;
   }
-  if (draft.input.localMediaUri) remove(draft.input.localMediaUri);
-  if (draft.input.music?.uri) remove(draft.input.music.uri);
+  draftMediaUris([draft]).forEach(remove);
   remove(new File(tmpDir(), `${draft.id}${draft.mediaExt ?? ''}`).uri);
   remove(postCopy(draft).uri);
   remove(musicPostCopy(draft).uri);
+  draft.input.render?.sources.forEach((_, i) => remove(partPostCopy(draft, i).uri));
   emit();
 }
 
@@ -338,6 +365,7 @@ export async function postStoryDraft(id: string): Promise<PostDraftResult> {
   const finish = () => {
     if (copy) remove(copy.uri);
     if (musicCopy) remove(musicCopy.uri);
+    draft.input.render?.sources.forEach((_, i) => remove(partPostCopy(draft, i).uri));
     setPublishing(id, false);
   };
   try {
@@ -356,6 +384,19 @@ export async function postStoryDraft(id: string): Promise<PostDraftResult> {
         return 'unreadable';
       }
       input = { ...input, music: { ...draft.input.music, uri } };
+    }
+    const { render } = draft.input;
+    if (render) {
+      const sources: typeof render.sources = [];
+      for (const [i, src] of render.sources.entries()) {
+        const uri = await materialize(draft, partPostCopy(draft, i), src.uri);
+        if (!uri) {
+          finish();
+          return 'unreadable';
+        }
+        sources.push({ ...src, uri });
+      }
+      input = { ...input, render: { ...render, sources } };
     }
     queueStoryPublish(input, {
       onPublished: () => {

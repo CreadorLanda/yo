@@ -48,6 +48,10 @@ type Service struct {
 	prepSem chan struct{}
 	prepN   atomic.Int32
 	prepWG  sync.WaitGroup
+	// composeJobs are the stories being put together from several files.
+	composeMu   sync.Mutex
+	composeJobs map[uuid.UUID]*ComposeJob
+	composeSem  chan struct{}
 }
 
 func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Duration) *Service {
@@ -57,7 +61,7 @@ func NewService(repo *Repository, rootDir string, maxSize int64, ttl time.Durati
 	if ttl <= 0 {
 		ttl = DefaultMediaTTL
 	}
-	return &Service{repo: repo, rootDir: rootDir, maxSize: maxSize, maxVideo: maxSize, ttl: ttl, prepSem: make(chan struct{}, 1)}
+	return &Service{repo: repo, rootDir: rootDir, maxSize: maxSize, maxVideo: maxSize, ttl: ttl, prepSem: make(chan struct{}, 1), composeSem: make(chan struct{}, 1)}
 }
 
 // WithVideoPrep turns on preparing uploaded videos (faststart and a poster).

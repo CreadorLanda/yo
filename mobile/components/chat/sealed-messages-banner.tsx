@@ -15,8 +15,11 @@ import { t } from '@/i18n';
  *
  * It says what happened and what helps, and leads to the PIN key backup,
  * which brings the keys of another phone onto this one.
+ *
+ * `top` is the bottom of the header, which floats over the thread. `beside`
+ * leaves room on the right for the corner of the games.
  */
-export function SealedMessagesBanner({ count }: { count: number }) {
+export function SealedMessagesBanner({ count, top, beside }: { count: number; top: number; beside: boolean }) {
   const { colors } = useTheme();
   const [open, setOpen] = useState(false);
   if (count <= 0) return null;
@@ -29,7 +32,8 @@ export function SealedMessagesBanner({ count }: { count: number }) {
         onPress={() => setOpen(true)}
         style={({ pressed }) => [
           styles.pill,
-          { backgroundColor: colors.surfaceElevated, borderColor: colors.border },
+          beside ? styles.beside : styles.middle,
+          { top: top + Spacing.sm, backgroundColor: colors.surfaceElevated, borderColor: colors.border },
           pressed && styles.pressed,
         ]}
         accessibilityRole="button"
@@ -95,18 +99,17 @@ export function SealedMessagesBanner({ count }: { count: number }) {
 const styles = StyleSheet.create({
   pill: {
     position: 'absolute',
-    top: Spacing.sm,
-    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    maxWidth: '90%',
     paddingHorizontal: Spacing.md,
     paddingVertical: 7,
     borderRadius: Radii.pill,
     borderWidth: StyleSheet.hairlineWidth,
     zIndex: 2,
   },
+  middle: { alignSelf: 'center', maxWidth: '90%' },
+  beside: { left: Spacing.sm, right: 84 },
   pressed: { opacity: 0.7 },
   pillText: { ...Typography.caption, flexShrink: 1 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },

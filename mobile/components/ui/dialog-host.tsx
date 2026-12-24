@@ -5,7 +5,6 @@ import {
   Animated,
   Easing,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -15,6 +14,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Palette, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
@@ -121,7 +121,7 @@ function Dialog({ dialog }: { dialog: DialogRequest }) {
               {dialog.title}
             </Text>
             {dialog.message ? (
-              <ScrollView style={styles.scroll} bounces={false}>
+              <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" style={styles.scroll} bounces={false}>
                 <Text style={[styles.message, { color: colors.textSecondary }]}>{dialog.message}</Text>
               </ScrollView>
             ) : null}
@@ -220,6 +220,8 @@ function Choices({ dialog, actions, cancel }: { dialog: DialogRequest; actions: 
   return (
     <>
       <ScrollView
+        keyboardDismissMode={DRAG_AWAY}
+        keyboardShouldPersistTaps="handled"
         bounces={false}
         style={[styles.list, { backgroundColor: withAlpha(colors.text, 0.06) }]}
       >

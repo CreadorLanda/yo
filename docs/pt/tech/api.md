@@ -36,7 +36,30 @@ Posts permanentes no perfil. Um `post` é um carrossel de 1 a 10 fotos ou vídeo
 
 #### Preparar vídeos (#535)
 
-Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano e um vídeo de cada vez, reescreve um MP4 ou QuickTime enviado com o índice à frente (`-c copy -movflags +faststart`: nada é recodificado, só muda a disposição, e o `size_bytes` é atualizado) e escreve uma capa, servida por `GET /media/:id/poster` a quem pode ler o vídeo (`404` até existir, ou para qualquer outra pessoa). Sem ffmpeg nada muda. Só se processa MP4/QuickTime, nunca os bytes opacos dos anexos cifrados dos chats. A entrada fica presa a um só demuxer MP4 local, com todos os protocolos de rede desligados e um limite de tempo, porque é um ficheiro enviado por um desconhecido. A capa e o ficheiro reescrito saem com o vídeo.
+Com o `ffmpeg` instalado (`FFMPEG_PATH`, ou o PATH) o servidor, em segundo plano e um vídeo de cada vez, reescreve um MP4 ou QuickTime enviado com o índice à frente (`-c copy -movflags +faststart`: nada é recodificado, ficam só a imagem e o som, sem etiquetas como o sítio onde foi filmado, e o `size_bytes` é atualizado) e escreve uma capa, servida por `GET /media/:id/poster` a quem pode ler o vídeo (`404` até existir, ou para qualquer outra pessoa). Sem ffmpeg nada muda. Só se processa MP4/QuickTime, nunca os bytes opacos dos anexos cifrados dos chats. A entrada fica presa a um só demuxer MP4 local, com todos os protocolos de rede desligados e um limite de tempo, porque é um ficheiro enviado por um desconhecido. A capa e o ficheiro reescrito saem com o vídeo.
+
+### Stories feitos de vários ficheiros
+
+Um vídeo encolhido sobre fundo desfocado, ou até seis fotos e vídeos em quadrados ou espalhados, passam a um só vídeo no servidor. Os stories só com fotos são montados no telemóvel e nunca chegam aqui.
+
+`GET /media/compose` responde `{available}`: `false` sem `ffmpeg`, e a app então não oferece disposições para vídeos. Os ficheiros são enviados primeiro como uploads normais (`video/mp4`, `video/quicktime` ou `image/jpeg`, da própria pessoa). `POST /media/compose` diz depois onde fica cada um:
+
+```json
+{
+  "width": 720, "height": 1560, "duration_ms": 8000,
+  "blur": 0,
+  "audio": 0,
+  "items": [
+    { "media_id": "…", "cx": 360, "cy": 780, "w": 720, "h": 405, "rotation": 0, "radius": 0,
+      "crop": { "x": 0, "y": 0, "w": 1, "h": 1 } }
+  ]
+}
+```
+
+As medidas são píxeis da tela, `cx`/`cy` o meio do item, `rotation` graus no sentido dos ponteiros do relógio e `crop` a parte mostrada, em frações do ficheiro. Os itens são desenhados por ordem. `blur` é o item de que se faz o fundo; sem ele, `color` (`#RRGGBB`). `audio` é o vídeo que se ouve; sem ele o resultado fica mudo. Os clipes mais curtos do que `duration_ms` (no máximo cinco minutos) recomeçam.
+
+A resposta é `202 {id, state}`, e `GET /media/compose/:id` diz como vai: `queued`, `working`, `done` com o objeto `media` pronto, ou `failed`. Faz-se um de cada vez. Os trabalhos são só de quem os pediu, ficam em memória até 30 minutos depois de acabarem e perdem-se num reinício (`404 media_compose_not_found`: pede-se outra vez). Outros erros: `400 media_compose_invalid`, `404 media_not_found` para um ficheiro que não é da pessoa, `429 media_compose_busy`, `501 media_compose_unavailable`. O resultado não leva metadados dos originais, como o sítio onde foram filmados, e tem uma só gama e matriz de cor (BT.709, limitada); os clipes filmados em HDR são convertidos.
+
 
 #### Uploads retomáveis (#535)
 
@@ -137,7 +160,7 @@ Servidos na raiz do host dos links, não em `/api`, por isso o proxy tem de mand
 
 As páginas (`internal/platform/linkpage`) usam o aspeto Liquid da app: o fundo escuro com a luz colorida que se move devagar (parada com "reduzir movimento"), um cartão de vidro, o logo e, num perfil, a primeira letra do nome com o selo da pessoa, nunca a foto. Falam português ou inglês conforme o `Accept-Language`, têm etiquetas Open Graph (não numa página de não encontrado) e não têm script: a CSP só deixa o estilo da própria página e imagens dela.
 
-Do lado da app, liga-se compilando com `EXPO_PUBLIC_LINK_HOST` definido: o plugin `with-link-host` acrescenta o filtro de intents do Android (`autoVerify`) e o domínio associado do iOS. Sem isso a app fica só com o esquema `zwosocial://`. As atualizações publicadas em `preview` e `production` recebem o host do `eas-update.yml`, porque o `eas.json` entra no fingerprint nativo e mudá-lo afastava o runtime das builds instaladas; passa para os perfis com a próxima build das lojas (#703). As builds de lançamento e as suas atualizações usam `zwosocial.com`, por isso os links partilhados ficam `https://zwosocial.com/u/ana` e `https://zwosocial.com/i/<código>`. A app continua a reconhecer links em `www.zwosocial.com` e no host da API, para os links já partilhados continuarem a abrir.
+Do lado da app, liga-se compilando com `EXPO_PUBLIC_LINK_HOST` definido: o plugin `with-link-host` acrescenta o filtro de intents do Android (`autoVerify`) e os domínios associados do iOS, para o host e a forma com `www.` e para todos os caminhos de link, incluindo os convites anónimos (`/a/`). Os dois hosts têm de servir os dois ficheiros `.well-known`. Sem isso a app fica só com o esquema `zwosocial://`. Os perfis de lançamento do `eas.json` definem-no (#703); o `eas-update.yml` só dá o mesmo host a um perfil que não o tenha. O `eas.json` entra no fingerprint nativo, por isso uma mudança nele só chega aos telemóveis com uma build nova das lojas (#705). As builds de lançamento e as suas atualizações usam `zwosocial.com`, por isso os links partilhados ficam `https://zwosocial.com/u/ana` e `https://zwosocial.com/i/<código>`. A app continua a reconhecer links em `www.zwosocial.com` e no host da API, para os links já partilhados continuarem a abrir.
 
 **O domínio dos links.** `zwosocial.com` tem de mandar `/.well-known/assetlinks.json`, `/.well-known/apple-app-site-association`, `/_zwo/*` e `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*` para o servidor da API, sem mudar o caminho e sem redirecionar (o Android e o iOS recusam um ficheiro `.well-known` redirecionado). O resto do site fica onde está. Na Vercel (o `vercel.json` do site) é um rewrite por caminho para `https://api.zwosocial.com/<mesmo caminho>`, com `zwosocial.com` a servir o site em vez de redirecionar para www e um redirect no `vercel.json` que manda todos os outros caminhos dele para `www.zwosocial.com`; a API vê então o endereço da Vercel e não o do visitante, por isso o limite por IP das páginas é partilhado por quem passa pelo mesmo ponto da Vercel; com o Caddy na VPS, um site `zwosocial.com` com um `handle` para esses caminhos que faz `reverse_proxy 127.0.0.1:8080`. Enquanto isto não estiver feito, um link partilhado abre o site em vez da página; a app reconhece o link na mesma. Uma app instalada só abre links de `zwosocial.com` diretamente numa build feita com `EXPO_PUBLIC_LINK_HOST`; uma build anterior vê a página, cujo botão abre a app.
 
@@ -258,7 +281,7 @@ Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As
 
 ## Mesas de jogo
 
-Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
 
 | Método | Rota | O que faz |
 |---|---|---|
@@ -267,12 +290,12 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `chec
 | PUT, DELETE | `/play/favorites/:game` | Ser avisado quando alguém quer este jogo |
 | POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
 | DELETE | `/play/match` | Parar de procurar |
-| POST | `/play/tables` `{game, access, chat_id?}` | Abrir uma mesa. Os membros de `chat_id` sentam-se sem pedir |
+| POST | `/play/tables` `{game, access, chat_id?}` | Abrir uma mesa. A que se abre numa conversa é da conversa: ver abaixo |
 | GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game` ou `access` entre jogos |
 | GET | `/play/tables/:id/card` | A mesa vista de fora (um estado, um link). `can` é `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` ou `closed` |
 | POST | `/play/tables/:id/join` | `{table}` quando se senta, `{requested: true}` quando o anfitrião tem de responder |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | A resposta do anfitrião |
-| POST | `/play/tables/:id/invite` `{user_ids, chat_id?}` | Até 30 pessoas |
+| POST | `/play/tables/:id/invite` `{user_ids}` | Até 30 amigos. Os convites são a pessoas: um `chat_id` responde `400 invalid_request` |
 | POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo |
 | POST | `/play/tables/:id/heartbeat` | De 15 em 15 s, responde `{version}`; 45 s de silêncio perdem o lugar |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
@@ -281,7 +304,7 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `chec
 | POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` ou `other` |
 | GET, POST | `/play/places/:kind/:id` `{game}` | O jogo de uma chamada (`kind` `call`, `id` a conversa) ou de um direto (`live`): `{kind, id, can_run, can_sit, table}`. O POST abre um, ou responde com o que já está aberto |
 | DELETE | `/play/tables/:id` | Fechar para todos o jogo de uma chamada ou de um direto |
-| GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre-a e avisa a conversa |
+| GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre uma, e responde a mesa com `opened`: true quando a abriu agora, que é quando a app manda uma mensagem `game` à conversa |
 
 `access` é `friends` (os contactos do anfitrião e quem for convidado), `ask` (qualquer pessoa pode pedir) ou `open` (qualquer pessoa se senta). Um estado leva uma mesa como autocolante `play`: `{"type": "play", "table_id", "game"}`.
 
@@ -289,9 +312,11 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `chec
 
 **Numa conversa.** Um jogo enviado pelos anexos é uma mensagem `game`, cifrada como as outras: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. É um convite e não uma mesa, por isso volta a funcionar na semana seguinte.
 
+Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membros sentam-se sem pedir; quem é de fora tem de ser convidado, incluindo os amigos do anfitrião, que recebem `friends_only` e não a veem no início. Os membros que estão ligados recebem `play.home` quando ela abre e quando fecha, sem `play.invite` e sem push: o aviso é a mensagem. Quando o anfitrião muda `access` para `ask` ou `open`, passa a ser uma mesa como as outras. As mesas e os cartões levam `from_chat`, para todos, e `chat_id`, só para os membros dessa conversa.
+
 **Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
 
-**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` e `catch` no UNO; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no UNO (depois o servidor tira uma carta e passa) e 30 s no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e 30 s no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
 
 **Eventos.** `play.table {table}` depois de cada mudança (uma `version` mais baixa do que a do ecrã é antiga), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` e `play.wanted`. Os tipos de push são `play.invite`, `play.request`, `play.accepted`, `play.wanted` e `play.wanted_anyone`; o último nunca diz o nome do desconhecido. Os favoritos avisam cada pessoa no máximo uma vez por hora, e uma mesa avisa no máximo 30.
 

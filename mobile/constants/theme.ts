@@ -129,26 +129,10 @@ export const BubbleColors = {
   mediaScrim: 'rgba(11,11,16,0.56)',
 } as const;
 
-/**
- * Calls, which are dark whatever the app's theme is: a picture of someone's face
- * should not sit in a white frame. Tile hues are muted so white text and a green
- * ring both read on them.
- */
+/** The two colours a call lends to other screens. The call itself follows the theme: see `useLiveLook`. */
 export const CallColors = {
-  // Charcoal with the brand violet in it.
-  stage: '#0F0D18',
-  tile: '#1D1A2B',
-  dock: 'rgba(34,30,52,0.94)',
-  control: 'rgba(255,255,255,0.10)',
-  avatar: 'rgba(139,124,246,0.28)',
-  onStage: Palette.neutral[0],
-  onStageInverse: '#0F0D18',
-  onStageMuted: 'rgba(255,255,255,0.65)',
   scrim: 'rgba(0,0,0,0.55)',
   speaking: Palette.semantic.success,
-  muted: '#FF8A8A',
-  // One per person in a room: their name, and the ring while they talk.
-  tileHues: ['#B7A8FF', '#8FD3FF', '#FFB0CC', '#8CE6C3', '#FFD58A', '#C3CBFF'],
 } as const;
 
 /**
@@ -158,7 +142,7 @@ export const CallColors = {
  * panels, the boards, the back of a card) comes from the theme, through
  * `tableColors` in data/play-theme.ts.
  *
- * Each UNO colour also has a shape (see components/play/uno-card.tsx), so
+ * Each Maka colour also has a shape (see components/play/maka-card.tsx), so
  * nobody has to tell red from green to play.
  */
 export const PlayColors = {
@@ -170,7 +154,7 @@ export const PlayColors = {
   onScrimMuted: 'rgba(250,250,255,0.72)',
   clockLow: '#FF8A8A',
   // The four card colours, dark enough for white numerals (yellow takes ink).
-  uno: { r: '#DE3F48', y: '#F2B01E', g: '#1F8F5F', b: '#3563E9' },
+  maka: { r: '#DE3F48', y: '#F2B01E', g: '#1F8F5F', b: '#3563E9' },
   lastMove: 'rgba(242,176,30,0.66)',
   check: 'rgba(222,63,72,0.75)',
   pieceLight: '#FFFFFF',
@@ -185,6 +169,54 @@ export const PlayColors = {
   discYellowDeep: '#C98A0B',
   win: '#F2B01E',
   leave: '#E5484D',
+  // The house gold and the ink on it. Gold is a ground or a mark, never the
+  // colour of letters on something light.
+  gold: '#FFB90F',
+  goldInk: '#1B1026',
+  /** The shadow a pulled cloth throws on what it covers. */
+  clothShade: '#0E0A18',
+  /** What cards are printed on, and pale letters on cloth. */
+  cardPaper: '#FFFCF6',
+  /** The dark that Maka's knot, the black pieces and the outlines share. */
+  violetInk: '#1B1026',
+  // Maka's four forces: the face of the card, the shape large on it, and the
+  // ink. Each has a shape of its own, so none is told by colour alone.
+  force: {
+    r: { face: '#FF3D73', shape: '#E8285F', ink: '#FFFCF6' },
+    y: { face: '#FFBE1A', shape: '#F7A800', ink: '#1B1026' },
+    g: { face: '#0FAE62', shape: '#089653', ink: '#FFFCF6' },
+    b: { face: '#5B3DF5', shape: '#4A2FD1', ink: '#FFFCF6' },
+  },
+  // The chess pieces, by side: body, its shaded half, outline, trim, thread,
+  // eye, the notch of a bishop, and the skin of the king and the queen.
+  chessmen: {
+    white: { body: '#FFFCF6', shade: '#E8D9CC', line: '#1B1026', trim: '#FFB90F', thread: '#D8291C', eye: '#1B1026', notch: '#1B1026', skin: '#94562F', blaze: '#E8D9CC' },
+    black: { body: '#24143A', shade: '#160B26', line: '#160B26', trim: '#FFB90F', thread: '#FF3D73', eye: '#FFFCF6', notch: '#FFB90F', skin: '#5C2F1A', blaze: '#FFFCF6' },
+  },
+  // Bottle caps: metal side up for one player, cork side up for the other.
+  cap: {
+    metal: { lit: '#FFFFFF', dim: '#7C7F92', rim: '#5E6072', face: '#F7F8FC', steel: '#A9ACBC', glint: '#D3D6E1', glint2: '#C2C5D3', shade: '#8F92A5' },
+    cork: { lit: '#A9A6BA', dim: '#3E3850', rim: '#241A33', face: '#E9A24B', shade: '#B96F22', pit: '#A85F1B' },
+  },
+  // The buttons of 4 in a row: pink with four holes, mother-of-pearl with two.
+  sewn: {
+    pink: { body: '#FF6FA5', edge: '#B92563', ring: '#D93F80', light: '#FFC1D8', hole: '#7A1040' },
+    pearl: { body: '#FBF4EC', edge: '#A99BB5', ring: '#DCCFE0', light: '#FFFFFF', hole: '#5B4A6B', mint: '#CFEBDF', blush: '#FFD3E2' },
+  },
+  /** Two squares of the chess board, behind the pieces on its cloth. */
+  boardPatch: ['#DB6440', '#FBCFA9'],
+  /** A sheet at a table under Liquid, where the theme's own is glass. */
+  sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
+  // Each game is a cloth: its ground, a tone of it for pattern, its dark, the
+  // letters on it, and three threads for the drawings. `tableColors` moves
+  // them to suit the theme.
+  cloth: {
+    maka: { ground: '#FFB90F', tone: '#F0A000', dark: '#1B1026', ink: '#1B1026', soft: '#5A4300', a: '#FF3D73', b: '#0FAE62', c: '#FFFCF6' },
+    chess: { ground: '#A93F22', tone: '#B94D2E', dark: '#87290F', ink: '#FFFCF6', soft: '#FFD3BF', a: '#FFB90F', b: '#1B1026', c: '#FFFCF6' },
+    checkers: { ground: '#0B4F5C', tone: '#12707A', dark: '#083B45', ink: '#FFFCF6', soft: '#BFE3E0', a: '#FFB90F', b: '#FF7A59', c: '#CDEBDD' },
+    connect4: { ground: '#1B3FA8', tone: '#2950C4', dark: '#142F80', ink: '#FFFCF6', soft: '#C9D6FF', a: '#FF6FA5', b: '#FFB90F', c: '#FFFCF6' },
+    truths: { ground: '#067A44', tone: '#0E8B51', dark: '#045530', ink: '#FFFCF6', soft: '#BDEBD3', a: '#FFB90F', b: '#5FD69A', c: '#FFFCF6' },
+  },
 } as const;
 
 /**

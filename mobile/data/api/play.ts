@@ -1,3 +1,5 @@
+import type { MAKA } from '@/data/play-model';
+
 import { api } from './client';
 
 /**
@@ -8,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = 'uno' | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -66,36 +68,37 @@ export type Connect4View = DuelView & {
   legal: number[];
 };
 
-export type UnoColor = 'r' | 'y' | 'g' | 'b';
-export type UnoCard = { id: number; color?: UnoColor; value: string };
-export type UnoEvent = {
+export type MakaColor = 'r' | 'y' | 'g' | 'b';
+export type MakaCard = { id: number; color?: MakaColor; value: string };
+export type MakaEvent = {
   seq: number;
-  kind: 'deal' | 'play' | 'draw' | 'pass' | 'uno' | 'catch' | 'left';
+  /** MAKA: someone said it, with one card left. */
+  kind: 'deal' | 'play' | 'draw' | 'pass' | typeof MAKA | 'catch' | 'left';
   by?: string;
   target?: string;
   count?: number;
-  card?: UnoCard;
+  card?: MakaCard;
   auto?: boolean;
 };
-export type UnoView = {
+export type MakaView = {
   seats: { user_id: string; cards: number; called: boolean }[];
-  hand: UnoCard[];
+  hand: MakaCard[];
   playable: number[];
   can_draw: boolean;
   can_pass: boolean;
   can_call: boolean;
   /** Who went down to one card without saying it, and can be caught. */
   exposed: string;
-  top: UnoCard;
-  color: UnoColor;
+  top: MakaCard;
+  color: MakaColor;
   dir: 1 | -1;
   deck_size: number;
   drew?: number;
-  event: UnoEvent;
+  event: MakaEvent;
 };
 
 export type PlayMatch = {
-  view: UnoView | ChessView | CheckersView | Connect4View;
+  view: MakaView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;
@@ -112,6 +115,10 @@ export type PlayTable = {
   /** match: two people the queue put together. call, live: a game inside one. */
   origin: 'table' | 'match' | PlaceKind;
   status: TableStatus;
+  /** The chat it was opened in, only for people of that chat. */
+  chat_id?: string;
+  /** Opened in a chat, whichever that is. */
+  from_chat: boolean;
   version: number;
   people: PlayPerson[];
   /** Filled for the host alone. */
@@ -135,6 +142,8 @@ export type PlayCard = {
   access: TableAccess;
   status: TableStatus;
   host_id: string;
+  chat_id?: string;
+  from_chat: boolean;
   people: PlayPerson[];
   max_people: number;
   can: PlayCan;
@@ -191,8 +200,9 @@ export const joinTable = (id: string) =>
   api.post<{ requested: boolean; table?: PlayTable }>(`${table(id)}/join`);
 export const leaveTable = (id: string) => api.post<void>(`${table(id)}/leave`);
 export const heartbeatTable = (id: string) => api.post<{ version: number }>(`${table(id)}/heartbeat`);
-export const inviteToTable = (id: string, to: { user_ids?: string[]; chat_id?: string }) =>
-  api.post<void>(`${table(id)}/invite`, to);
+/** Friends, by name. A chat is told by a message in it, not from here. */
+export const inviteToTable = (id: string, userIds: string[]) =>
+  api.post<void>(`${table(id)}/invite`, { user_ids: userIds });
 export const startGame = (id: string) => api.post<void>(`${table(id)}/start`);
 export const playMove = (id: string, move: PlayMove) => api.post<void>(`${table(id)}/move`, move);
 export const reactAtTable = (id: string, reaction: string) => api.post<void>(`${table(id)}/react`, { reaction });
@@ -213,8 +223,9 @@ export const openAtPlace = (kind: PlaceKind, id: string, game: GameId) =>
 export const closeTable = (id: string) => api.del<void>(table(id));
 
 export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}`);
-/** Sit at the chat's table for a game, or open it and tell the chat. */
-export const meetInChat = (chatId: string, game: GameId) => api.post<PlayTable>(`/api/play/chats/${chatId}`, { game });
+/** Sit at the chat's table for a game, or open one. `opened`: it was opened now, so the chat has yet to hear of it. */
+export const meetInChat = (chatId: string, game: GameId) =>
+  api.post<PlayTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game });
 
 /** Look for someone, or keep looking. Sent again every few seconds. */
 export const findMatch = (game: GameId) =>

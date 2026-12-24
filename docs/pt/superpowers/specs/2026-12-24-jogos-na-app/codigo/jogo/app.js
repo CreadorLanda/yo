@@ -1,0 +1,30 @@
+import { $, html, tel, raiz, app, clica, foca } from "./nucleo.js"; import { montaConversa } from "./conversa.js";
+const { veste, TEMAS } = await import("./tema.js"), { abreTemas } = await import("./temas-folha.js"); veste(raiz.dataset.pack || new URLSearchParams(location.search).get("pack") || undefined, raiz.dataset.modo); montaConversa(); const L = await import("./lista.js"), { Maka } = await import("./maka.js"), { Sueca } = await import("./sueca.js"), { Mesa, fantasma } = await import("./mesa.js"), { abreChamada } = await import("./chamada.js"), { tempo, medidas, vibra } = await import("./mola.js"), { cartao } = await import("./cartao.js"), { icone } = await import("./icones.js");
+const D = { xadrez: (await import("./xadrez.js")).Xadrez, damas: (await import("./damas.js")).Damas, quatro: (await import("./quatro.js")).Quatro };
+const roda = (m, r, o) => { if (r) m.desdobra(r); m.comeca(o); return m; }, c = (o) => (app.chamada ? { gente: app.chamada.gente, origem: o.seguida ? undefined : app.chamada.origem(), ...o } : o);
+const duelo = (k) => (r, o = {}) => roda(new D[k]({ ...c(o), gente: undefined, ...(app.chamada?.par ? { fixo: "yara" } : {}) }), r, o);
+export const abre = {
+  maka: (r, o = {}) => roda(new Maka(c(o)), r, o), sueca: (r, o = {}) => roda(new Sueca(c(o)), r, o), xadrez: duelo("xadrez"), damas: duelo("damas"), quatro: duelo("quatro"),
+  verdade(r) { const m = new Mesa({ jogo: "verdade", gente: ["tu"] }); m.fia_ = () => {}; const b = html(`<div class="centro no-pano" style="top:${m.g.cy}px"><b class="palavra">Já está<br>no Zwo</b><p>Aqui muda só a entrada: passa a viver no canto dos jogos.</p></div>`); b.append(m.botao("Ver os outros", () => { m.sai(true); L.listaJa(true); })); m.sobreEl.append(b); if (r) m.desdobra(r); return m; },
+};
+// Trocar de jogo no fim: a malta fica sentada e cai outro pano por cima
+app.troca = (k, r) => { const m = app.mesa, g = (k === "maka" || k === "sueca") && m.gente.length === 4 ? m.gente : undefined, onde = Object.fromEntries(m.lug.map((l) => [l.q, { x: l.no.get("x"), y: l.no.get("y"), e: l.no.get("e") }])); fantasma(); abre[k](r, { ...(g ? { gente: g, seguida: onde } : {}), por: m.gente[1], veem: m.gente.length > 2 }); };
+L.aoEscolher((k, r, d) => { if (d.classList.contains("ja")) return senta(r); if (d.classList.contains("nao")) { vibra([10, 30, 10]); d.animate([{ translate: "0" }, { translate: "-9px" }, { translate: "7px" }, { translate: "-4px" }, { translate: "0" }], 280); return; } abre[k](r); });
+for (const b of document.querySelectorAll("[data-chama]")) clica(b, () => abreChamada("grupo", b));
+// O Nelo já abriu uma mesa: senta-te e o retalho desdobra-se
+const avisa = (t) => { $("#conversa .aviso")?.remove(); const e = html(`<div class="aviso sim" role="status"></div>`); e.textContent = t; $("#conversa").append(e); setTimeout(() => e.remove(), 2600); };
+const senta = (x) => { // uma mesa de cada vez: sair a meio é perder, por isso nunca acontece sem querer
+  if (app.mesa?.aSerio) { avisa(`Já estás numa mesa de ${app.mesa.titulo}`); vibra([10, 30, 10]); return app.mesa.abana(); } const m = abre.maka(x.nodeType ? tel.rect(x) : x, { entrar: true }); m.cartao = conv; L.espera(null); conv.senta("tu"); conv.aoTocar(() => m.volta());
+}, conv = cartao("nelo", "maka", ["nelo", "yara", "kiluanji"], 4, (x) => senta(x));
+const falta1 = () => L.espera("maka", ["nelo", "yara", "kiluanji"], 1); falta1();
+conv.larga = () => { if (conv.el.classList.contains("feito")) return; conv.poe(["nelo", "yara", "kiluanji"]); conv.aoTocar(senta); falta1(); };
+// menu da conversa: aqui serve para mostrar os outros casos do protótipo
+const menu = $("#menu"); let aberto = null; const fecha = () => { aberto?.remove(); aberto = null; menu.setAttribute("aria-expanded", "false"); };
+clica(menu, () => { if (aberto) return fecha(); const esc = raiz.dataset.tema === "escuro"; aberto = html(`<div class="folha" role="menu"><button type="button" role="menuitem" data-x="par">${icone("video", 22)}Chamada a dois</button><button type="button" role="menuitem" data-x="tema">${icone("cara", 22)}Tema ${esc ? "claro" : "escuro"}</button><button type="button" role="menuitem" data-x="temas">${icone("pano", 22)}Experimentar temas</button></div>`); tel.el.append(aberto); menu.setAttribute("aria-expanded", "true"); foca($("button", aberto)); aberto.addEventListener("click", (e) => { const x = e.target.closest("button")?.dataset.x; fecha(); if (x === "par") abreChamada("par", menu); if (x === "temas") abreTemas(menu); if (x === "tema") { raiz.dataset.tema = esc ? "claro" : "escuro"; $("meta[name=theme-color]").content = esc ? "#F8F8FB" : "#0E0F13"; } }); });
+addEventListener("pointerdown", (e) => { if (aberto && !aberto.contains(e.target) && !menu.contains(e.target)) fecha(); });
+addEventListener("keydown", (e) => { if (e.key !== "Escape") return; if (aberto) return fecha(), foca(menu); if (app.mesa && !app.mesa.recolhida) app.mesa.ab ? app.mesa.fechaSobre() : app.mesa.recolhe(); else if (L.lista.aberto) L.fechaLista(); });
+let espera; addEventListener("resize", () => { clearTimeout(espera); espera = setTimeout(() => { if (document.activeElement?.matches("input:not([type=radio])")) return; const w = tel.W, h = tel.H; tel.mede(); if (w !== tel.W || h !== tel.H) { L.remede(); app.mesa?.remede?.(); } }, 60); });
+// estados para as folhas de prova
+const lances = ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "f6d5"];
+const E = { jogos: () => L.listaJa(true), sala: () => abre.maka(null, {}), maka: () => abre.maka(null, { ja: true, semente: 7 }), sueca: () => abre.sueca(null, { ja: true, semente: 4 }), escolher: () => abre.xadrez(null, {}), xadrez: () => abre.xadrez(null, { ja: true, semente: 3, lances }), damas: () => abre.damas(null, { ja: true, semente: 5 }), quatro: () => abre.quatro(null, { ja: true, semente: 5 }), fim: () => abre.maka(null, { ja: true, semente: 7, acaba: true }), chamada: () => abreChamada("grupo"), par: () => abreChamada("par") };
+window.jogos = { veste, TEMAS, app, abre, L, tel, tempo, medidas, abreChamada }; E[raiz.dataset.estado]?.(); setTimeout(() => window.__pronto?.(), 700);

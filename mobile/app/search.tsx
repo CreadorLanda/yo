@@ -5,6 +5,7 @@ import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/ui/avatar';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { createChat, createSelfChat } from '@/data/api/messages';
@@ -175,6 +176,8 @@ export default function SearchScreen() {
       </View>
 
       <FlatList
+        keyboardDismissMode={DRAG_AWAY}
+        keyboardShouldPersistTaps="handled"
         data={results}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (

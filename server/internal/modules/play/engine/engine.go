@@ -75,15 +75,16 @@ type Rules interface {
 	Status(state json.RawMessage) (Status, error)
 }
 
-// Game ids. They are stored and sent, so they never change.
+// Game ids. They are stored and sent, so they never change. Maka's is the one
+// it was released with: the apps people have know no other, and nobody sees it.
 const (
-	GameUno      = "uno"
+	GameMaka     = "uno"
 	GameChess    = "chess"
 	GameCheckers = "checkers"
 	GameConnect4 = "connect4"
 )
 
-var all = []Rules{unoRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
+var all = []Rules{makaRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
 
 // All lists the games in the order the app shows them.
 func All() []Rules { return all }

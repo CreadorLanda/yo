@@ -14,6 +14,7 @@ import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
+import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
 import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
@@ -140,6 +141,8 @@ function App() {
     Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock()])
       .then(([user]) => {
         if (!mounted) return;
+        // The galleries of a dev build need no session, and are opened by address.
+        if (__DEV__ && Platform.OS === 'web' && window.location.pathname.startsWith('/dev/')) return;
         // Asked again: the session may have ended while the rest was loading.
         if (user && getCurrentUser()) {
           // In a browser the address is where the person was, and the chat list
@@ -241,7 +244,7 @@ function App() {
       <ThemeProvider value={navTheme}>
         {/* Opaque app-coloured backstop behind every native screen — if a
             transition ever exposes a gap, this shows, never the white window. */}
-        <View style={{ flex: 1, backgroundColor: palette.background }}>
+        <View style={{ flex: 1, backgroundColor: palette.background }} {...TAP_AWAY}>
           {/* Above the call bar and, like it, in the flow, so neither covers a header. */}
           <OfflineBanner />
           <BelowOfflineBanner>
@@ -376,6 +379,7 @@ function App() {
             <Stack.Screen name="connections/index" options={{ headerShown: false }} />
             <Stack.Screen name="connections/callback" options={{ headerShown: false }} />
             <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />
+            <Stack.Screen name="dev/games" options={{ headerShown: false }} />
             <Stack.Screen
               name="themes/create"
               options={{

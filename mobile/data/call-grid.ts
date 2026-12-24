@@ -32,9 +32,13 @@ export function callGrid(count: number, width: number, height: number, gap: numb
   };
 }
 
-/** A steady colour for someone with no video, so a tile is recognisable. */
-export function tileHueIndex(identity: string, hues: number): number {
-  let sum = 0;
-  for (let i = 0; i < identity.length; i += 1) sum = (sum * 31 + identity.charCodeAt(i)) >>> 0;
-  return sum % hues;
+const between = (least: number, v: number, most: number) => Math.min(most, Math.max(least, v));
+
+/**
+ * The buttons below a call, six of them at most, on a screen this wide. The
+ * games' is a little wider than the round ones. On a small phone they all give
+ * way, instead of leaving the screen, down to what is still easy to hit.
+ */
+export function dockSizes(width: number): { round: number; games: number } {
+  return { round: between(46, width * 0.143, 56), games: between(54, width * 0.154, 62) };
 }

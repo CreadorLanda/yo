@@ -1,11 +1,12 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Canvas, Image as SkiaImage, type SkImage } from '@shopify/react-native-skia';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, Pattern, Rect } from 'react-native-svg';
 
+import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -171,7 +172,7 @@ export function StickerEditor({
           ))}
         </View>
 
-        <ScrollView contentContainerStyle={styles.tools} keyboardShouldPersistTaps="handled">
+        <ScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.tools} keyboardShouldPersistTaps="handled">
           {tool === 'turn' ? (
             <View style={styles.row}>
               <Pressable style={styles.chip} onPress={() => setEdit((c) => rotateBy(c, -1))} accessibilityRole="button" accessibilityLabel={t('stickers.editor_turn_left')}>

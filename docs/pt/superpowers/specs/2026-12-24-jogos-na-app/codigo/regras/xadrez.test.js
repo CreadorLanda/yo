@@ -1,0 +1,13 @@
+import { test } from "node:test"; import assert from "node:assert/strict"; import { sorteio } from "./sorte.js"; import * as X from "./xadrez.js";
+test("Xadrez: perft confere com os valores conhecidos", () => {
+  assert.deepEqual([1, 2, 3, 4].map((n) => X.perft(X.deFen(), n)), [20, 400, 8902, 197281]);
+  const k = X.deFen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"); assert.deepEqual([1, 2, 3].map((n) => X.perft(k, n)), [48, 2039, 97862]);
+  const p3 = X.deFen("8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1"); assert.deepEqual([1, 2, 3, 4].map((n) => X.perft(p3, n)), [14, 191, 2812, 43238]);
+  const p4 = X.deFen("r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1"); assert.deepEqual([1, 2, 3].map((n) => X.perft(p4, n)), [6, 264, 9467]); });
+test("Xadrez: notação portuguesa, mate e afogamento", () => {
+  let e = X.deFen(); const l = (de, a, prom) => (e = X.joga(e, { de: X.indice(de), a: X.indice(a), prom })); l("e2", "e4"); l("e7", "e5"); l("f1", "c4"); l("b8", "c6"); l("d1", "h5"); l("g8", "f6"); l("h5", "f7"); assert.equal(e.hist.map((m) => m.san).join(" "), "e4 e5 Bc4 Cc6 Dh5 Cf6 Dxf7#"); assert.equal(X.estado(e), "mate");
+  assert.equal(X.estado(X.deFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1")), "afogado"); let p = X.deFen("8/P6k/8/8/8/8/8/K7 w - - 0 1"); p = X.joga(p, { de: X.indice("a7"), a: X.indice("a8"), prom: "Q" }); assert.equal(p.hist[0].san, "a8=D"); assert.throws(() => X.joga(X.deFen(), { de: X.indice("e2"), a: X.indice("e5") }), /ilegal/); });
+test("Xadrez: o adversário responde depressa e com lances legais", () => { let e = X.deFen(); const r = sorteio(4); let pior = 0; for (let i = 0; i < 40 && !X.estado(e); i++) { const t = performance.now(), m = X.pensa(e, { r }); pior = Math.max(pior, performance.now() - t); e = X.joga(e, m); } console.log("lance mais lento:", Math.round(pior), "ms · ", e.hist.slice(0, 12).map((m) => m.san).join(" ")); assert.ok(pior < 1500); });
+test("Xadrez: tempo contra rei sozinho é empate, bispos da mesma cor também, e voltar atrás repõe tudo", () => {
+  assert.equal(X.semTempo(X.deFen("7k/8/8/8/8/8/8/KQ6 w - - 0 1"), "w"), "empate"); assert.equal(X.semTempo(X.deFen("7k/8/8/8/8/8/8/KQ6 b - - 0 1"), "b"), "tempo"); assert.equal(X.estado(X.deFen("5b1k/8/8/8/8/8/8/K1B5 w - - 0 1")), "material"); assert.equal(X.estado(X.deFen("2b4k/8/8/8/8/8/8/K1B5 w - - 0 1")), null);
+  let e = X.deFen(); const r = sorteio(9); for (let i = 0; i < 24; i++) { const l = X.lances(e); e = X.joga(e, l[Math.floor(r() * l.length)]); } const v = X.ate(e, 10); let f = X.deFen(); for (const m of e.hist.slice(0, 10)) f = X.joga(f, m); assert.deepEqual(v.b, f.b); assert.equal(v.vez, "w"); assert.equal(v.roque, f.roque); assert.equal(v.hist.length, 10); });

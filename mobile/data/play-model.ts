@@ -1,18 +1,83 @@
-import type { GameId, PlayMatch, PlayPerson, PlayTable, UnoCard, UnoColor } from '@/data/api/play';
+import type { GameId, MakaCard, MakaColor, PlayCan, PlayMatch, PlayPerson, PlayTable, TableAccess } from '@/data/api/play';
 
 /**
  * The parts of a game table that are decisions rather than pictures. Pure, so
  * they can be tested without a socket or a screen.
  */
 
-export const GAME_IDS: readonly GameId[] = ['uno', 'chess', 'checkers', 'connect4'];
+/**
+ * Maka's id, as the server stores it and as it goes in cards, stories and links.
+ * It is the one it was released with: older apps know no other and fail to draw
+ * one they do not know. Nobody sees it; our texts go by `gameWord`.
+ */
+export const MAKA = 'uno';
 
-export function isGameId(v: unknown): v is GameId {
-  return typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
+export const GAME_IDS: readonly GameId[] = [MAKA, 'chess', 'checkers', 'connect4'];
+
+/** How many people each game is dealt to. The server says the same (engine/*.go). */
+export const GAME_PLAYERS: Record<GameId, { min: number; max: number }> = {
+  [MAKA]: { min: 2, max: 4 },
+  chess: { min: 2, max: 2 },
+  checkers: { min: 2, max: 2 },
+  connect4: { min: 2, max: 2 },
+};
+
+/**
+ * A game id that came from outside: a card, a link, the server. Null is a game
+ * this version of the app does not know, which may well exist in a newer one.
+ */
+export function readGameId(v: unknown): GameId | null {
+  return GAME_IDS.find((id) => id === v) ?? null;
 }
 
+/** Leave out what this version of the app cannot play. */
+export function knownGames<T extends { game: string }>(list: readonly T[]): (T & { game: GameId })[] {
+  return list.flatMap((x) => {
+    const game = readGameId(x.game);
+    return game ? [{ ...x, game }] : [];
+  });
+}
+
+/** How the i18n keys call a game: `play.about_…`, `play.reason_win_…`. */
+export const gameWord = (id: GameId) => (id === MAKA ? 'maka' : id);
+
 /** The i18n key of a game's name. */
-export const gameNameKey = (game: string) => (isGameId(game) ? `play.game_${game}` : 'play.title');
+export function gameNameKey(game: string): string {
+  const id = readGameId(game);
+  return id ? `play.game_${gameWord(id)}` : 'play.title';
+}
+
+/** The i18n key of who may sit. A table opened in a chat is for that chat, not for the host's friends. */
+export function accessKey(table: { access: TableAccess; from_chat?: boolean }): string {
+  return table.from_chat && table.access === 'friends' ? 'play.only_chat' : `play.access_${table.access}`;
+}
+
+const DOOR: Record<PlayCan, string> = {
+  in: 'play.resume',
+  join: 'play.join',
+  ask: 'play.ask',
+  pending: 'play.asked',
+  declined: 'play.declined',
+  full: 'play.full',
+  friends_only: 'play.friends_only',
+  closed: 'play.closed',
+};
+
+/** The i18n key of what a table's door says to someone: the way in, or why there is none. */
+export function doorKey(table: { can: PlayCan; from_chat?: boolean }): string {
+  return table.can === 'friends_only' && table.from_chat ? 'play.chat_only' : DOOR[table.can];
+}
+
+/**
+ * What sharing a table in a story does to its door: nothing, open it to
+ * requests, or no sharing at all. Contacts are of a table of mine, but not of
+ * one that belongs to a chat, and only the host can open it up.
+ */
+export function sharing(table: { access: TableAccess; from_chat: boolean }, host: boolean, visibility: 'contacts' | 'public'): 'as_is' | 'opens' | 'no' {
+  if (table.access !== 'friends') return 'as_is';
+  if (!host) return table.from_chat ? 'no' : 'as_is';
+  return table.from_chat || visibility === 'public' ? 'opens' : 'as_is';
+}
 
 /**
  * Keep the newer of two copies of a table. Updates come over the socket and
@@ -33,7 +98,13 @@ export function playersOf(table: PlayTable): string[] {
   const view = table.match?.view;
   if (!view) return table.people.slice(0, table.max_players).map((p) => p.user_id);
   if ('seats' in view) return view.seats.map((s) => s.user_id);
-  return [...view.players];
+  // A game this version does not know may say it some other way.
+  return [...(view.players ?? [])];
+}
+
+/** The seats of a game and who has them, empty ones last. More may be at the table: they watch. */
+export function seatsOf<T>(game: GameId, people: readonly T[]): (T | null)[] {
+  return Array.from({ length: GAME_PLAYERS[game].max }, (_, i) => people[i] ?? null);
 }
 
 /** People in the order their faces are shown: the others first, me last. */
@@ -72,12 +143,12 @@ export function clockText(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const COLOR_ORDER: Record<UnoColor, number> = { r: 0, y: 1, g: 2, b: 3 };
+const COLOR_ORDER: Record<MakaColor, number> = { r: 0, y: 1, g: 2, b: 3 };
 const VALUE_ORDER = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'reverse', '+2', 'wild', '+4'];
 
 /** A hand the way people hold it: by colour, then value, wild cards last. */
-export function sortHand(hand: readonly UnoCard[]): UnoCard[] {
-  const rank = (c: UnoCard) => (c.color ? COLOR_ORDER[c.color] : 4) * 100 + VALUE_ORDER.indexOf(c.value);
+export function sortHand(hand: readonly MakaCard[]): MakaCard[] {
+  const rank = (c: MakaCard) => (c.color ? COLOR_ORDER[c.color] : 4) * 100 + VALUE_ORDER.indexOf(c.value);
   return [...hand].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
 }
 

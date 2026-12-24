@@ -16,7 +16,7 @@ import {
 } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
 import { refreshChatTables } from '@/data/play-chat';
-import { newerTable } from '@/data/play-model';
+import { knownGames, newerTable, readGameId } from '@/data/play-model';
 import { handlePlaceEvent, refreshPlaces, resetPlaces } from '@/data/play-place';
 
 /**
@@ -85,7 +85,11 @@ export const usePlay = (): State => useSyncExternalStore(subscribe, getPlay, get
 
 export async function refreshPlayHome(): Promise<void> {
   try {
-    patch({ home: await playHome(), homeFailed: false });
+    const home = await playHome();
+    patch({
+      home: { ...home, games: home.games.filter((g) => readGameId(g.id)), tables: knownGames(home.tables) },
+      homeFailed: false,
+    });
   } catch {
     // What was there stays; only an empty screen has to say it failed.
     patch({ homeFailed: true });

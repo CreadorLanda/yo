@@ -1,15 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
-import { Text } from '@/components/ui/text';
-import { CallColors, Radii } from '@/constants/theme';
+import { Speaking, useLiveLook } from '@/components/live/live-parts';
+import { Avatar } from '@/components/ui/avatar';
+import { CameraColors, Radii, Spacing } from '@/constants/theme';
+import { dockSizes } from '@/data/call-grid';
 
 /**
  * The pieces of the call screen that are about looks rather than calls:
- * round controls, avatar tiles and the draggable picture of yourself.
+ * round controls, faces and the draggable picture of yourself. The colours are
+ * the live's (`useLiveLook`), so both follow the theme the same way.
  */
 
 export const CALL_RED = '#E5484D';
@@ -17,7 +20,7 @@ export const PIP_W = 104;
 export const PIP_H = 148;
 const PIP_GAP = 12;
 
-/** A round control on the bottom panel. `active` is the "off" look: white. */
+/** A round control of the call. `active` is switched off, or switched over. */
 export function RoundControl({
   icon,
   label,
@@ -31,6 +34,9 @@ export function RoundControl({
   active?: boolean;
   danger?: boolean;
 }) {
+  const look = useLiveLook();
+  const { round: size } = dockSizes(useWindowDimensions().width);
+  const [ground, ink] = danger ? [CALL_RED, look.liveInk] : active ? [look.off, look.offInk] : [look.chip, look.text];
   return (
     <Pressable
       onPress={onPress}
@@ -39,28 +45,35 @@ export function RoundControl({
       accessibilityState={active === undefined ? undefined : { selected: active }}
       style={({ pressed }) => [
         styles.control,
-        active && styles.controlActive,
-        danger && styles.controlDanger,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: ground, borderColor: danger || active ? 'transparent' : look.line },
         pressed && { opacity: 0.75 },
       ]}
     >
-      <Ionicons
-        name={icon}
-        size={26}
-        color={active && !danger ? CallColors.onStageInverse : CallColors.onStage}
-        style={danger ? { transform: [{ rotate: '135deg' }] } : undefined}
-      />
+      <Ionicons name={icon} size={Math.round(size * 0.46)} color={ink} style={danger ? { transform: [{ rotate: '135deg' }] } : undefined} />
     </Pressable>
   );
 }
 
-/** A round initial, for people whose camera is off. */
-export function CallAvatar({ name, size }: { name: string; size: number }) {
+/** The row of controls. Over a picture it has a ground of its own. */
+export function ControlDock({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  const look = useLiveLook();
+  return <View style={[styles.dock, look.picture && { backgroundColor: look.field }, style]}>{children}</View>;
+}
+
+/** A person of the call without a picture: their photo, and rings while they talk. */
+export function CallFace({
+  person,
+  size,
+  speaking,
+}: {
+  person: { id?: string; name: string; uri?: string | null };
+  size: number;
+  speaking?: boolean;
+}) {
   return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2 }]}>
-      <Text style={[styles.avatarText, { fontSize: size * 0.42 }]}>
-        {(name || '?').trim().slice(0, 1).toUpperCase()}
-      </Text>
+    <View style={{ width: size, height: size }}>
+      <Speaking on={!!speaking} size={size} />
+      <Avatar uri={person.uri} id={person.id} username={person.name} size={size} />
     </View>
   );
 }
@@ -99,7 +112,7 @@ export function PictureInPicture({
   corner: Corner;
   onCorner: (c: Corner) => void;
   onPress: () => void;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const start = cornerPosition(corner, area, reserve);
   const x = useSharedValue(start.x);
@@ -152,21 +165,19 @@ export function PictureInPicture({
 
 const styles = StyleSheet.create({
   control: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: CallColors.control,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  controlActive: { backgroundColor: '#FFFFFF' },
-  controlDanger: { backgroundColor: CALL_RED },
-  avatar: {
-    backgroundColor: CallColors.avatar,
+  dock: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-evenly',
+    marginHorizontal: Spacing.md,
+    marginVertical: Spacing.sm,
+    paddingVertical: Spacing.md,
+    borderRadius: Radii.pill,
   },
-  avatarText: { color: '#FFFFFF', fontWeight: '700' },
   pip: {
     position: 'absolute',
     left: 0,
@@ -175,9 +186,9 @@ const styles = StyleSheet.create({
     height: PIP_H,
     borderRadius: Radii.lg,
     overflow: 'hidden',
-    backgroundColor: '#1B1C22',
+    backgroundColor: CameraColors.stage,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.35)',
+    borderColor: CameraColors.onStageFaint,
     shadowColor: '#000',
     shadowOpacity: 0.35,
     shadowRadius: 8,

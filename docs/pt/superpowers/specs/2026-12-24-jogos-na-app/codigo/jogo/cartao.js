@@ -1,0 +1,8 @@
+// O convite na conversa: um retalho do pano, com as cadeiras. Serve para entrar, voltar à mesa e, no fim, guardar o resultado.
+import { $, html, clica } from "./nucleo.js"; import { NOME, retrato } from "./gente.js"; import { escreve } from "./conversa.js"; import { JOGOS } from "./jogos.js";
+export function cartao(q, jogo, sentados, total, f) {
+  const j = JOGOS[jogo], x = html(`<div class="retalho" style='--c:${j.c};--s:${j.s};--barra:var(--barra-${jogo})'><b class="nome-jogo">${j.nome}</b><div class="cads"></div><span class="quantos"></span><button type="button" class="grande"></button></div>`), m = escreve(q, "", x), cads = $(".cads", x), n = $(".quantos", x), b = $(".grande", x); $("p", m).remove(); $(".bal", m).classList.add("com-retalho"); clica(b, () => f?.(x));
+  const c = { el: x, total, l: [], poe(l) { this.l = [...l]; cads.innerHTML = Array.from({ length: total }, (_, i) => (l[i] ? `<span class="cara">${retrato(l[i])}</span>` : `<span class="cara livre"></span>`)).join(""); const v = total - l.length; n.textContent = v ? (v === 1 ? "Falta 1 pessoa" : `Faltam ${v} pessoas`) : "A jogar agora"; b.textContent = l.includes("tu") ? "Voltar à mesa" : "Sentar-me"; }, senta(p) { if (!this.l.includes(p)) this.poe([...this.l, p]); }, aoTocar(g) { f = g; }, larga(t) { if (x.classList.contains("feito") || !b.isConnected) return; this.total = total; this.poe(this.l.filter((p) => p !== "tu")); n.textContent = t; b.remove(); },
+    fim(svg, texto) { x.classList.add("feito"); x.innerHTML = `<b class="nome-jogo">${j.nome}</b><span class="quantos"></span><span class="trofeu">${svg}</span>`; $(".quantos", x).textContent = texto; } };
+  c.poe(sentados); return c;
+}

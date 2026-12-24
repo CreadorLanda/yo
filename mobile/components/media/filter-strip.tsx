@@ -7,7 +7,7 @@ import {
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { FILTERS, type FilterId } from '@/data/photo-filters';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -73,7 +73,7 @@ export function FilterStrip({
             <Text
               style={[
                 styles.label,
-                { color: active ? colors.primary : colors.textSecondary },
+                { color: active ? colors.primary : CameraColors.onStage },
               ]}
               numberOfLines={1}
             >

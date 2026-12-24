@@ -11,26 +11,28 @@ import {
 } from '@livekit/react-native';
 import { Track, type LocalVideoTrack, type Room } from 'livekit-client';
 import { isTrackReference, type TrackReferenceOrPlaceholder } from '@livekit/react-native';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
-  CallAvatar,
+  CallFace,
+  ControlDock,
   PictureInPicture,
   RoundControl,
   type Corner,
 } from '@/components/call/call-ui';
 import { CallGameSheet } from '@/components/call/call-game';
 import { GroupStage } from '@/components/call/group-stage';
-import { PickGameSheet } from '@/components/play/pick-game';
+import { LiveBackdrop, LiveGround, Shade, useLiveLook } from '@/components/live/live-parts';
 import { playError } from '@/components/play/consent';
+import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { PlaceTable } from '@/components/play/place-table';
 import { PlaceGround, useTable } from '@/components/play/table-theme';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
-import { CallColors, Palette, Radii, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import {
   beginCall,
   endCall,
@@ -41,15 +43,21 @@ import {
   type CallMode,
 } from '@/data/active-call';
 import { inviteToCall } from '@/data/api/calls';
-import type { GameId } from '@/data/api/play';
+import { dockSizes } from '@/data/call-grid';
 import { getGameBridge } from '@/data/game-bridge';
+import { useChat } from '@/data/chat-store';
+import { useGroup } from '@/data/group-store';
 import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-call';
 import { getCallSecurityState } from '@/data/call-security';
 import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
+import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { startPlace, usePlace } from '@/data/play-place';
+import type { ClothId } from '@/data/play-theme';
+import { useProfile } from '@/data/profile-store';
 import { showToast } from '@/data/toast-store';
+import { useGamesWish } from '@/hooks/use-games-wish';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -61,13 +69,15 @@ import { t } from '@/i18n';
  * going, with the green bar as the way back.
  */
 export default function CallScreen() {
-  const { id, mode, incoming } = useLocalSearchParams<{
+  const { id, mode, incoming, games } = useLocalSearchParams<{
     id: string;
     mode?: string;
     incoming?: string;
+    /** Came here from the chat's GAMES corner, to choose a game. */
+    games?: string;
   }>();
   const callMode: CallMode = mode === 'video' ? 'video' : 'voice';
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const active = useActiveCall();
   const call = active?.chatId === id ? active : null;
 
@@ -99,7 +109,8 @@ export default function CallScreen() {
   if (call?.failure) {
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-        <StatusBar style="light" />
+        <LiveBackdrop />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <View style={styles.center}>
           <Ionicons name="cloud-offline-outline" size={44} color={colors.textMuted} />
           <Text style={[styles.status, { color: colors.text }]}>{call.failure}</Text>
@@ -114,7 +125,8 @@ export default function CallScreen() {
   if (!call?.room) {
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
-        <StatusBar style="light" />
+        <LiveBackdrop />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} size="large" />
           <Text style={[styles.status, { color: colors.textSecondary }]}>
@@ -135,6 +147,7 @@ export default function CallScreen() {
         title={call.peerName}
         connectedAt={call.connectedAt}
         speakerOn={call.speaker}
+        askedForGames={games === '1'}
         onDropE2EE={() => patchCall(id!, { e2eeKey: null })}
       />
     </RoomContext.Provider>
@@ -160,6 +173,7 @@ function CallStage({
   title,
   connectedAt,
   speakerOn,
+  askedForGames,
   onDropE2EE,
 }: {
   chatId: string;
@@ -169,6 +183,7 @@ function CallStage({
   title: string;
   connectedAt: number | null;
   speakerOn: boolean;
+  askedForGames: boolean;
   /**
    * Give up the derived media key.
    *
@@ -179,7 +194,10 @@ function CallStage({
 }) {
   const room = useContext(RoomContext);
   const participants = useParticipants();
-  const table = useTable(true);
+  const table = useTable();
+  const profile = useProfile();
+  const chat = useChat(chatId);
+  const group = useGroup(isGroup ? chatId : undefined);
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
 
   const tracks = useTracks(
@@ -191,16 +209,23 @@ function CallStage({
   );
 
   const others = participants.filter((p) => p.identity !== localParticipant.identity);
+  const photoOf = (identity: string): string | undefined => {
+    if (identity === localParticipant.identity) return profile.avatarUri || undefined;
+    if (!isGroup && identity === chat?.peer_user_id) return chat.avatar_url || undefined;
+    return group?.members.find((m) => m.id === identity)?.avatarUri || undefined;
+  };
 
   const seconds = useCallSeconds(connectedAt);
   const connected = !!connectedAt;
   const [adding, setAdding] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
 
-  // UNO, chess and the others: for everyone in the call, over its own video.
+  // Maka, chess and the others: for everyone in the call, over its own video.
   const [picking, setPicking] = useState(false);
+  const gamesButton = useRef<View>(null);
   const faces = useRoomFaces(room);
-  const pickGame = (game: GameId) => {
+  const pickGame = (game: ClothId) => {
+    if (!isTableGame(game)) return openTruths();
     setPicking(false);
     void startPlace('call', chatId, game).catch((e) => showToast(playError(e), 'error'));
   };
@@ -226,6 +251,15 @@ function CallStage({
   const [chrome, setChrome] = useState(true);
   const place = usePlace('call', chatId);
   const inGame = !!place?.table;
+  const choosing = picking && !inGame;
+  const dock = dockSizes(useWindowDimensions().width);
+  const canChoose = connected && others.length > 0 && !inGame;
+  useGamesWish({
+    asked: askedForGames,
+    can: canChoose,
+    onTaken: () => router.setParams({ games: undefined }),
+    onGrant: () => setPicking(true),
+  });
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
 
   /**
@@ -271,10 +305,11 @@ function CallStage({
   useEffect(() => {
     // A game has its own controls. When it closes, the call's are in view.
     if (inGame) return () => setChrome(true);
-    if (!video || !connected || !chrome) return;
+    // The list comes out of one of these controls, and goes back to it.
+    if (!video || !connected || !chrome || choosing) return;
     const hide = setTimeout(() => setChrome(false), 5000);
     return () => clearTimeout(hide);
-  }, [video, connected, chrome, inGame]);
+  }, [video, connected, chrome, inGame, choosing]);
   const showChrome = !video || !connected || chrome;
 
   // Video calls start on the speaker, voice calls at the ear, as on a phone.
@@ -348,7 +383,7 @@ function CallStage({
 
   const peerName =
     others.length === 0
-      ? t('call.waiting_for_others')
+      ? (!connected && !isGroup && (title || chat?.title)) || t('call.waiting_for_others')
       : others.length === 1
         ? others[0].name || others[0].identity
         : t('call.participants', { count: others.length + 1 });
@@ -366,9 +401,16 @@ function CallStage({
   const mainTile = one ? (swapped && localVideoOn ? localTile : remoteTiles[0]) : undefined;
   const pipTile = one && localVideoOn ? (swapped ? remoteTiles[0] : localTile) : undefined;
   const grid = video && remoteTiles.length > 1;
+  const peerSpeaking = !!others[0]?.isSpeaking;
   // Known once the room exists: before that, no key only means not asked yet.
   const warnUnencrypted = !!room && callSecurity !== 'encrypted';
   const headerH = warnUnencrypted ? 150 : 96;
+  // A camera filling the screen, whoever's: white on a shade. Otherwise the
+  // call is a screen of the app, on the theme's ground.
+  const mainVideo = !!mainTile && hasVideo(mainTile);
+  const callingVideo = !one && video && localVideoOn;
+  const picture = grid || mainVideo || callingVideo;
+  const look = useLiveLook(picture);
   const reserve = { top: headerH, bottom: showChrome ? 150 : 24 };
 
   const controls = (
@@ -391,8 +433,8 @@ function CallStage({
         label={t('call.mute')}
         onPress={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
       />
-      {connected && others.length > 0 && !place?.table ? (
-        <RoundControl icon="game-controller" label={t('play.open_game')} onPress={() => setPicking(true)} />
+      {canChoose ? (
+        <GamesButton ref={gamesButton} size={dock.games} expanded={choosing} onPress={() => setPicking(true)} />
       ) : null}
       {isCameraEnabled ? (
         <RoundControl icon="camera-reverse" label={t('call.flip_camera')} onPress={() => void flipCamera()} />
@@ -401,29 +443,34 @@ function CallStage({
     </>
   );
 
+  // A group's notice sits on the theme's ground, over the tiles.
+  const plain = useLiveLook(false);
+  const noticeInk = isGroup || others.length > 1 ? plain : look;
   const securityNotice =
     warnUnencrypted ? (
       <View style={styles.e2eeWarning} accessibilityRole="alert" accessibilityLiveRegion="polite">
         <Ionicons name="warning-outline" size={16} color={Palette.semantic.warning} />
         <View style={styles.e2eeWarningCopy}>
-          <Text style={styles.e2eeWarningTitle}>
+          <Text style={[styles.e2eeWarningTitle, { color: noticeInk.text }]}>
             {callSecurity === 'group-unencrypted'
               ? t('call.group_not_e2ee_title')
               : t('call.not_e2ee_title')}
           </Text>
-          <Text style={styles.e2eeWarningBody}>{t('call.not_e2ee_body')}</Text>
+          <Text style={[styles.e2eeWarningBody, { color: noticeInk.soft }]}>{t('call.not_e2ee_body')}</Text>
         </View>
       </View>
     ) : null;
 
-  const peoplePicker = (
+  const sheets = (
     <>
-    <PickGameSheet
-      visible={picking && !place?.table}
-      kind="call"
-      onClose={() => setPicking(false)}
+    <GamesFromBelow
+      visible={choosing}
+      button={gamesButton}
+      people={participants.length}
+      truths={canPlayTruths}
+      place="call"
       onPick={pickGame}
-      onTruths={canPlayTruths ? openTruths : undefined}
+      onClose={() => setPicking(false)}
     />
     <PeoplePicker
       visible={adding}
@@ -441,8 +488,9 @@ function CallStage({
   if (place?.table) {
     const safe = callSecurity === 'encrypted' && !!e2eeKey;
     return (
+      <Under sheets={sheets} covered={choosing}>
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
-        <StatusBar style="light" />
+        <StatusBar style={table.dark ? 'light' : 'dark'} />
         <PlaceGround />
         <View style={styles.gameHeader}>
           <Pressable
@@ -466,16 +514,16 @@ function CallStage({
             }
             accessibilityRole="button"
           >
-            <Text style={styles.gamePeer} numberOfLines={1}>{(isGroup && title) || peerName}</Text>
+            <Text style={[styles.gamePeer, { color: table.text }]} numberOfLines={1}>{(isGroup && title) || peerName}</Text>
             <View style={styles.gameStatus}>
-              <Text style={styles.gameTimer}>{status}</Text>
+              <Text style={[styles.gameTimer, { color: table.soft }]}>{status}</Text>
               <Ionicons
                 name={safe ? 'lock-closed' : 'warning-outline'}
                 size={12}
                 color={safe ? table.soft : Palette.semantic.warning}
               />
               {safe ? null : (
-                <Text style={[styles.gameTimer, { flexShrink: 1 }]} numberOfLines={1}>
+                <Text style={[styles.gameTimer, { color: table.soft, flexShrink: 1 }]} numberOfLines={1}>
                   {t(callSecurity === 'group-unencrypted' ? 'call.group_not_e2ee_title' : 'call.not_e2ee_title')}
                 </Text>
               )}
@@ -492,16 +540,16 @@ function CallStage({
           </Pressable>
         </View>
         <PlaceTable place={place} me={localParticipant.identity} media={faces} onMyFace={() => void toggleCamera()} />
-        <View style={[styles.panel, styles.gamePanel]}>{controls}</View>
-        {peoplePicker}
+        <ControlDock style={styles.gamePanel}>{controls}</ControlDock>
       </SafeAreaView>
+      </Under>
     );
   }
 
   // More than two people is a room, not a conversation, and gets a tile each.
   if (isGroup || others.length > 1) {
     return (
-      <>
+      <Under sheets={sheets} covered={choosing}>
         <GroupStage
           title={title || peerName}
           status={
@@ -512,17 +560,20 @@ function CallStage({
           tiles={cameraTiles}
           notice={securityNotice}
           controls={controls}
+          photoOf={photoOf}
           onMinimize={leaveCallScreen}
           onAddPeople={() => setAdding(true)}
         />
-        {peoplePicker}
-      </>
+      </Under>
     );
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: CallColors.stage }]}>
-      <StatusBar style="light" />
+    <Under sheets={sheets} covered={choosing}>
+    <LiveGround picture={picture}>
+    <View style={styles.screen}>
+      <StatusBar style={look.dark ? 'light' : 'dark'} />
+      <LiveBackdrop />
       <CallGameSheet
         chatId={chatId}
         visible={gameOpen}
@@ -545,7 +596,10 @@ function CallStage({
                   <VideoTrack trackRef={tr} style={StyleSheet.absoluteFillObject} objectFit="cover" />
                 ) : (
                   <View style={styles.tileEmpty}>
-                    <CallAvatar name={tr.participant.name || tr.participant.identity} size={72} />
+                    <CallFace
+                      person={{ id: tr.participant.identity, name: tr.participant.name || '', uri: photoOf(tr.participant.identity) }}
+                      size={72}
+                    />
                   </View>
                 )}
                 <View style={styles.tileName}>
@@ -559,24 +613,32 @@ function CallStage({
               </View>
             ))}
           </View>
-        ) : mainTile && hasVideo(mainTile) && isTrackReference(mainTile) ? (
+        ) : mainTile && mainVideo && isTrackReference(mainTile) ? (
           <VideoTrack trackRef={mainTile} style={StyleSheet.absoluteFillObject} objectFit="cover" />
-        ) : !one && video && localVideoOn && localTile && isTrackReference(localTile) ? (
+        ) : callingVideo && localTile && isTrackReference(localTile) ? (
           // Calling: your own camera until the other person answers.
           <VideoTrack trackRef={localTile} style={StyleSheet.absoluteFillObject} objectFit="cover" />
         ) : (
           <View style={styles.center}>
-            <CallAvatar name={others[0]?.name || others[0]?.identity || peerName} size={184} />
+            <CallFace
+              person={{
+                id: others[0]?.identity ?? chat?.peer_user_id,
+                name: others[0]?.name || title || peerName,
+                uri: chat?.avatar_url,
+              }}
+              size={184}
+              speaking={peerSpeaking}
+            />
             {/* The header already says ringing and the time; this adds only
                 why there is no picture. */}
-            {connected && video ? <Text style={styles.status}>{t('call.camera_off_peer')}</Text> : null}
+            {connected && video ? <Text style={[styles.status, { color: look.soft }]}>{t('call.camera_off_peer')}</Text> : null}
           </View>
         )}
       </Pressable>
 
-      {/* Scrims, so white text reads over any picture. */}
-      <View style={[styles.scrim, styles.scrimTop]} pointerEvents="none" />
-      {showChrome ? <View style={[styles.scrim, styles.scrimBottom]} pointerEvents="none" /> : null}
+      {/* So white text reads over any picture; nothing on the theme's ground. */}
+      <Shade edge="top" height={190} />
+      {showChrome ? <Shade edge="bottom" height={260} /> : null}
 
       {pipTile && area.w > 0 ? (
         <PictureInPicture
@@ -595,7 +657,10 @@ function CallStage({
             />
           ) : (
             <View style={styles.tileEmpty}>
-              <CallAvatar name={pipTile.participant.name || pipTile.participant.identity} size={48} />
+              <CallFace
+                person={{ id: pipTile.participant.identity, name: pipTile.participant.name || '', uri: photoOf(pipTile.participant.identity) }}
+                size={48}
+              />
             </View>
           )}
         </PictureInPicture>
@@ -607,21 +672,21 @@ function CallStage({
             <Pressable
               onPress={leaveCallScreen}
               hitSlop={10}
-              style={styles.headerBtn}
+              style={[styles.headerBtn, { backgroundColor: look.chip, borderColor: look.line }]}
               accessibilityRole="button"
               accessibilityLabel={t('call.minimize')}
             >
-              <Ionicons name="contract-outline" size={22} color="#FFFFFF" />
+              <Ionicons name="contract-outline" size={22} color={look.text} />
             </Pressable>
             <View style={styles.headerText}>
-              <Text style={styles.peerName} numberOfLines={1}>
+              <Text style={[styles.peerName, { color: look.text }]} numberOfLines={1}>
                 {peerName}
               </Text>
               {/* Three states, not two. "Connecting" is reaching the SFU;
                   "calling" is being there alone while the other phone
                   rings. Collapsing them told the caller they were in a call
                   nobody had answered. */}
-              <Text style={styles.timer}>{status}</Text>
+              <Text style={[styles.timer, { color: look.soft }]}>{status}</Text>
               {callSecurity === 'encrypted' && e2eeKey ? (
                 // Shown, not assumed. The fingerprint comes from the same key
                 // on both phones, so two people reading it to each other is a
@@ -632,19 +697,19 @@ function CallStage({
                   accessibilityRole="button"
                   accessibilityLabel={t('call.encrypted')}
                 >
-                  <Ionicons name="lock-closed" size={11} color="rgba(255,255,255,0.8)" />
-                  <Text style={styles.lockText}>{t('call.encrypted')}</Text>
+                  <Ionicons name="lock-closed" size={11} color={look.soft} />
+                  <Text style={[styles.lockText, { color: look.soft }]}>{t('call.encrypted')}</Text>
                 </Pressable>
               ) : null}
             </View>
             <Pressable
               onPress={() => setAdding(true)}
               hitSlop={10}
-              style={styles.headerBtn}
+              style={[styles.headerBtn, { backgroundColor: look.chip, borderColor: look.line }]}
               accessibilityRole="button"
               accessibilityLabel={t('call.add_people')}
             >
-              <Ionicons name="person-add" size={20} color="#FFFFFF" />
+              <Ionicons name="person-add" size={20} color={look.text} />
             </Pressable>
           </Animated.View>
         ) : (
@@ -656,14 +721,30 @@ function CallStage({
         <View style={{ flex: 1 }} pointerEvents="none" />
 
         {showChrome ? (
-          <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)} style={styles.panel}>
-            {controls}
+          <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)}>
+            <ControlDock>{controls}</ControlDock>
           </Animated.View>
         ) : null}
       </SafeAreaView>
-
-      {peoplePicker}
     </View>
+    </LiveGround>
+    </Under>
+  );
+}
+
+/**
+ * The call in any of its looks, under what opens over it. The sheets keep their
+ * place when the look changes, so the cloth finishes coming down over the table
+ * it has just opened. Covered, the call is nothing to a screen reader.
+ */
+function Under({ sheets, covered, children }: { sheets: ReactNode; covered: boolean; children: ReactNode }) {
+  return (
+    <>
+      <View style={styles.screen} accessibilityElementsHidden={covered} importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}>
+        {children}
+      </View>
+      {sheets}
+    </>
   );
 }
 
@@ -671,9 +752,6 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md },
   chrome: { flex: 1 },
-  scrim: { position: 'absolute', left: 0, right: 0 },
-  scrimTop: { top: 0, height: 170, backgroundColor: 'rgba(0,0,0,0.28)' },
-  scrimBottom: { bottom: 0, height: 240, backgroundColor: 'rgba(0,0,0,0.3)' },
   header: {
     flexDirection: 'row',
     alignItems: 'flex-start',
@@ -684,21 +762,21 @@ const styles = StyleSheet.create({
   headerText: { flex: 1, gap: 2, alignItems: 'center' },
   gameHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, height: 48, paddingHorizontal: Spacing.md },
   gameHeaderBtn: { width: 40, height: 40, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
-  gamePeer: { ...Typography.bodyStrong, color: CallColors.onStage },
+  gamePeer: { ...Typography.bodyStrong },
   gameStatus: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
-  gameTimer: { ...Typography.micro, color: 'rgba(255,255,255,0.7)', fontVariant: ['tabular-nums'] },
-  gamePanel: { marginTop: Spacing.sm, paddingVertical: Spacing.sm, backgroundColor: 'transparent' },
-  peerName: { ...Typography.h2, color: '#FFFFFF' },
-  timer: { ...Typography.callout, color: 'rgba(255,255,255,0.8)', fontVariant: ['tabular-nums'] },
+  gameTimer: { ...Typography.micro, fontVariant: ['tabular-nums'] },
+  gamePanel: { paddingVertical: Spacing.sm },
+  peerName: { ...Typography.h2 },
+  timer: { ...Typography.callout, fontVariant: ['tabular-nums'] },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
-  lockText: { ...Typography.micro, color: 'rgba(255,255,255,0.8)' },
+  lockText: { ...Typography.micro },
   headerBtn: {
     width: 48,
     height: 48,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.3)',
+    borderWidth: StyleSheet.hairlineWidth,
   },
   e2eeWarning: {
     flexDirection: 'row',
@@ -713,11 +791,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(245,158,11,0.16)',
   },
   e2eeWarningCopy: { flex: 1, gap: 2 },
-  e2eeWarningTitle: { ...Typography.caption, color: '#FFFFFF' },
-  e2eeWarningBody: { ...Typography.micro, color: 'rgba(255,255,255,0.8)' },
-  grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', backgroundColor: '#0B0C10' },
-  tile: { width: '50%', height: '50%', backgroundColor: '#15161C', overflow: 'hidden' },
-  tileEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1B1C22' },
+  e2eeWarningTitle: { ...Typography.caption },
+  e2eeWarningBody: { ...Typography.micro },
+  grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', backgroundColor: CameraColors.stage },
+  tile: { width: '50%', height: '50%', backgroundColor: CameraColors.stage, overflow: 'hidden' },
+  tileEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: CameraColors.stage },
   tileName: {
     position: 'absolute',
     left: Spacing.sm,
@@ -728,18 +806,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.sm,
     paddingVertical: 2,
     borderRadius: Radii.pill,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: CameraColors.scrim,
   },
-  tileNameText: { ...Typography.micro, color: '#FFFFFF' },
-  status: { ...Typography.body, color: 'rgba(255,255,255,0.75)' },
+  tileNameText: { ...Typography.micro, color: CameraColors.onStage },
+  status: { ...Typography.body },
   link: { ...Typography.bodyStrong },
-  panel: {
-    flexDirection: 'row',
-    justifyContent: 'space-evenly',
-    marginHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
-    paddingVertical: Spacing.md,
-    borderRadius: Radii.pill,
-    backgroundColor: CallColors.dock,
-  },
 });

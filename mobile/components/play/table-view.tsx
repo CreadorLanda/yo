@@ -6,17 +6,18 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { plural } from '@/components/play/bits';
+import { ClothGround } from '@/components/play/cloth-ground';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
 import { FaceTile, reactionText } from '@/components/play/face-tile';
 import { GameMark } from '@/components/play/game-art';
-import { UnoCardView } from '@/components/play/uno-card';
-import { UnoTable } from '@/components/play/uno-table';
+import { MakaCardView } from '@/components/play/maka-card';
+import { MakaTable } from '@/components/play/maka-table';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { GameId, PlayMove, PlayPerson, PlayTable, UnoView } from '@/data/api/play';
+import type { GameId, PlayMove, PlayPerson, PlayTable, MakaView } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
-import { faceGrid, facesOf, firstName, GAME_IDS, gameNameKey, outcomeFor, playersOf } from '@/data/play-model';
+import { faceGrid, facesOf, firstName, GAME_IDS, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { t } from '@/i18n';
 
@@ -31,7 +32,7 @@ const GAP = Spacing.sm;
 export const REACTIONS = ['😂', '🔥', '👏', '😱', '😭', '❤️', 'hi', 'nice', 'oops', 'hurry', 'gg', 'again'];
 
 /** One card left and said so. At none the game is over. */
-const uno1 = (held: { cards: number; called: boolean }) => held.called && held.cards === 1;
+const lastOne = (held: { cards: number; called: boolean }) => held.called && held.cards === 1;
 
 /** Reactions fade on their own. */
 export function useFading(reactions: Reaction[], drop: (id: string) => void): void {
@@ -109,7 +110,9 @@ export function TableMain({
   const [faces, setFaces] = useState({ w: 0, h: 0 });
   const [play, setPlay] = useState({ w: 0, h: 0 });
   const match = table.match;
-  const inGame = table.status !== 'lobby' && !!match;
+  // A newer version can start a game here that this one does not know.
+  const known = readGameId(table.game) !== null;
+  const inGame = known && table.status !== 'lobby' && !!match;
   const over = !!match?.over;
   const shown = facesOf(table, me);
   const seats = inGame ? playersOf(table) : [];
@@ -120,7 +123,7 @@ export function TableMain({
   const row = board && !wide;
   // During a game the faces get what the game leaves, up to a portrait each.
   const portrait = ((width - Spacing.md * 2 - GAP * (cells - 1)) / cells) * 1.35;
-  const wanted = over ? 112 : table.game === 'uno' ? space * 0.36 : space - duelHeight(table.game, width);
+  const wanted = over ? 112 : table.game === MAKA ? space * 0.36 : space - duelHeight(table.game, width);
   const rowHeight = Math.max(leastFaces, Math.min(wanted, portrait, 260));
   const grid = row
     ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: faces.h }
@@ -129,8 +132,8 @@ export function TableMain({
   const tile = (p: PlayPerson) => {
     const side = seats.indexOf(p.user_id);
     const isTurn = match && !over && match.turn === p.user_id;
-    const uno = match && 'seats' in match.view ? (match.view as UnoView) : null;
-    const held = uno?.seats.find((s) => s.user_id === p.user_id);
+    const hands = match && 'seats' in match.view ? (match.view as MakaView) : null;
+    const held = hands?.seats.find((s) => s.user_id === p.user_id);
     const said = reactions.filter((r) => r.userId === p.user_id).at(-1);
     return (
       <Animated.View key={p.user_id} layout={LinearTransition.duration(200)}>
@@ -147,11 +150,11 @@ export function TableMain({
           onPress={onFace ? () => onFace(p) : undefined}
           corner={
             held ? (
-              <View style={[styles.held, uno1(held) && { backgroundColor: PlayColors.win }]} accessibilityLabel={plural('play.cards', held.cards)}>
-                <UnoCardView width={11} />
-                <Text style={[styles.heldText, uno1(held) && { color: PlayColors.ink }]}>{uno1(held) ? 'UNO' : held.cards}</Text>
+              <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]} accessibilityLabel={plural('play.cards', held.cards)}>
+                <MakaCardView width={11} />
+                <Text style={[styles.heldText, lastOne(held) && { color: c.goldInk }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
               </View>
-            ) : match && !uno && side >= 0 ? (
+            ) : match && !hands && side >= 0 ? (
               <SideMark game={table.game} match={match} side={side} skew={skew} />
             ) : undefined
           }
@@ -187,8 +190,8 @@ export function TableMain({
         <View style={styles.fill} onLayout={(e) => setPlay({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
           {play.w > 0 ? (
             'seats' in match.view ? (
-              <UnoTable
-                view={match.view as UnoView}
+              <MakaTable
+                view={match.view as MakaView}
                 me={me}
                 people={table.people}
                 turn={match.turn}
@@ -202,6 +205,7 @@ export function TableMain({
           ) : null}
         </View>
       ) : null}
+      {known ? null : <Text style={styles.old}>{t('play.update_app')}</Text>}
     </View>
   );
 }
@@ -214,7 +218,7 @@ export function ResultCard({ table, me, children }: { table: PlayTable; me: stri
   const outcome = outcomeFor(table, me);
   if (!match?.over || !outcome) return null;
   const winner = table.people.find((p) => p.user_id === match.winner);
-  const reasonKey = match.reason === 'win' ? `play.reason_win_${table.game}` : `play.reason_${match.reason}`;
+  const reasonKey = match.reason === 'win' ? `play.reason_win_${gameWord(table.game)}` : `play.reason_${match.reason}`;
   return (
     <Animated.View entering={FadeInDown.duration(220)} style={styles.result}>
       <View style={styles.resultHead}>
@@ -250,12 +254,17 @@ export function GameRow({ value, onChange }: { value?: GameId; onChange: (g: Gam
         <Pressable
           key={g}
           onPress={() => g !== value && onChange(g)}
-          style={[styles.game, g === value && styles.gameOn]}
+          style={({ pressed }) => [styles.game, pressed && { opacity: 0.8 }]}
           accessibilityRole="radio"
           aria-checked={g === value}
         >
-          <GameMark game={g} size={30} />
-          <Text style={[styles.gameName, g === value && { color: c.text }]} numberOfLines={1}>{t(gameNameKey(g))}</Text>
+          <View style={[styles.gameRing, g === value && styles.gameOn]}>
+            <View style={styles.gamePatch}>
+              <ClothGround cloth={c.cloth[g]} />
+              <GameMark game={g} size={30} />
+            </View>
+          </View>
+          <Text style={[styles.gameName, g === value && { color: c.text }]} numberOfLines={2}>{t(gameNameKey(g))}</Text>
         </Pressable>
       ))}
     </View>
@@ -287,6 +296,7 @@ const make = (c: TableColors) => StyleSheet.create({
   strong: { ...Typography.bodyStrong, color: c.text },
   soft: { ...Typography.caption, color: c.soft },
   main: { flex: 1 },
+  old: { ...Typography.body, color: c.text, textAlign: 'center', padding: Spacing.lg },
   mainWide: { flexDirection: 'row' },
   faces: { paddingHorizontal: Spacing.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP, justifyContent: 'center', alignContent: 'center', flex: 1 },
@@ -305,9 +315,12 @@ const make = (c: TableColors) => StyleSheet.create({
   resultHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   resultTitle: { ...Typography.h2, color: c.text },
   games: { flexDirection: 'row', gap: Spacing.xs, marginTop: Spacing.xs },
-  game: { flex: 1, alignItems: 'center', gap: 5, paddingVertical: Spacing.sm, borderRadius: Radii.lg, borderWidth: 1.5, borderColor: 'transparent' },
-  gameOn: { borderColor: c.text, backgroundColor: c.pane },
-  gameName: { ...Typography.micro, color: c.soft },
+  game: { flex: 1, alignItems: 'center', gap: Spacing.xs },
+  gameRing: { alignSelf: 'stretch', padding: 2, borderRadius: Radii.lg, borderWidth: 2, borderColor: 'transparent' },
+  gameOn: { borderColor: c.text },
+  // Its band takes the top; the piece stands under it.
+  gamePatch: { height: 56, paddingTop: 14, borderRadius: Radii.md, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
+  gameName: { ...Typography.micro, color: c.soft, textAlign: 'center' },
   tray: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.sm, padding: Spacing.md },
   emoji: { width: 46, height: 44, alignItems: 'center', justifyContent: 'center' },
   emojiText: { fontSize: 28, lineHeight: 36 },

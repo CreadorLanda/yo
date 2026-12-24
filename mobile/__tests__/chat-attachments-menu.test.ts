@@ -29,7 +29,8 @@ test('the table games sit under the tiles, only where a table can be opened', as
   const sheet = src.slice(src.indexOf('function AttachSheet('), src.indexOf('function AttachSheet(') + 5000);
   expect(sheet).toContain('GAME_IDS.map((game)');
   // Never in notes to self, a blocked chat, or a group that refuses games.
-  expect(src).toContain("onGame={canCallByPolicy && !apiChatInfo?.is_self && !apiChatInfo?.peer_is_bot && isMessageTypeAllowed('game') ? sendGameCard : undefined}");
+  expect(src).toContain('onGame={door ? sendGameCard : undefined}');
+  for (const asked of ['self: !!apiChatInfo?.is_self', 'bot: !!apiChatInfo?.peer_is_bot', 'canCall: canCallByPolicy', "isMessageTypeAllowed('game')"]) expect(src).toContain(asked);
   const style = src.slice(src.indexOf('attachGame: {'), src.indexOf('attachGameDisc: {'));
   expect(style).toContain("width: '25%'");
   // An anonymous chat has no table: sitting at one would show who is who.
@@ -41,7 +42,21 @@ test('a sent game is a card that plays, and still a card for older versions', as
   const send = src.slice(src.indexOf('const sendGameCard'), src.indexOf('const handleVote'));
   for (const field of ["kind: 'game'", 'game,', 'name:', 'tagline:', 'color:', 'icon:']) expect(send).toContain(field);
   const bubbles = await Bun.file('components/chat/attachment-bubbles.tsx').text();
-  expect(bubbles.indexOf('isGameId(attachment.game)')).toBeLessThan(bubbles.indexOf('messages of the previous game'));
+  expect(bubbles.indexOf('readGameId(attachment.game)')).toBeLessThan(bubbles.indexOf('messages of the previous game'));
+});
+
+test('only the card of a table that is already open fails without a word; everything else says so', async () => {
+  const src = await Bun.file('app/chat/[id].tsx').text();
+  const send = src.slice(src.indexOf('const sendAttachment = async'), src.indexOf('const waitBeforeWink'));
+  expect(send).toContain('markSendFailed(tempId, () => void send());');
+  expect(send).toContain('if (!quiet) appAlert(');
+  // A move in two truths and a lie has no bubble to try again from: the notice is all there is.
+  const move = src.slice(src.indexOf('const sendGame = '), src.indexOf('const bridgeSend '));
+  expect(move).toContain('sendAttachment({');
+  expect(move).not.toContain('quiet');
+  // Nor is whoever sends a game from the attachments at a table by then.
+  expect(src).toContain('onGame={door ? sendGameCard : undefined}');
+  expect(src.match(/quiet: true/g)).toHaveLength(1);
 });
 
 test('winks and the nudge have a tab in the sticker tray, and a group gets no nudge (#126)', async () => {

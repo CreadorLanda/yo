@@ -2,9 +2,9 @@ import { CameraColors } from '@/constants/theme';
 import { isLiquidLayout, withAlpha, type ThemeLayout, type ThemeTokens } from '@/data/theme-model';
 
 /**
- * The colours of a live, taken from the theme in force.
+ * The colours of a live or a call, taken from the theme in force.
  *
- * A live stands on one of two things. With a picture on it (a camera, a shared
+ * Both stand on one of two things. With a picture on it (a camera, a shared
  * screen, a cover) nothing about the ground is known, so what is written over it
  * is white on a dark scrim and only the accents are the theme's. With no
  * picture, as in a voice room or a camera that is off, it is a screen of the app

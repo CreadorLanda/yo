@@ -398,18 +398,18 @@ already says "this is the action".
 
 ---
 
-## 5.2 Call colours
+## 5.2 Calls and lives
 
-`CallColors` in `constants/theme.ts`. Calls are dark whatever the app's theme is.
+A call and a live follow the theme, through `useLiveLook` (`data/live-look.ts`). They stand on one of two things:
 
-| Token | Use |
-|-------|-----|
-| `stage` | Screen background of a group call |
-| `tile` | Control dock and header buttons |
-| `tileHues` | Tile background for someone with no video, chosen from their identity |
-| `speaking` | Ring around whoever is talking |
-| `muted` | Muted microphone icon on a tile |
-| `scrim` | Name tag over a tile |
+| Ground | Look |
+|--------|------|
+| No picture: a voice call, a camera that is off, a group's grid | The theme's own ground, text and glass, light or dark |
+| A camera filling the screen | White on a shade; only the accents are the theme's |
+
+The component that knows which one it is wraps the rest in `LiveGround`. Hanging up and declining are the same red (`CALL_RED`) in every theme.
+
+`CallColors` keeps only `scrim` (behind a dialog over a picture) and `speaking` (whoever is talking at a game table).
 
 ## 5.3 Camera colours
 
@@ -426,6 +426,8 @@ already says "this is the action".
 | `mask` | The area outside the 4:5 frame in post mode |
 | `recording` | Shutter and timer while a video is being recorded |
 | `live` | The Go live action and the live badge |
+
+**The story dock.** The story editor has one panel at the bottom (`components/camera/story-dock.tsx`), and nothing else sits over the picture but the close button. At rest it shows every tool in one row, those in use filled with `primary`, above the share bar. Opening a tool puts its choices in that same panel, with its name on the left and *Done* on the right (`ToolPanel`); chips and colour dots come from `ChoiceRow`, `Chip` and `ColorDot`. A new tool goes in the row, never in a button of its own over the picture.
 
 ## 5.4 QR colours
 
@@ -454,37 +456,54 @@ already says "this is the action".
 
 ## 5.5 Game table colours
 
-A game table follows the theme like any other screen, in light and in dark. Its colours come from `useTable()` ([`components/play/table-theme.tsx`](../../mobile/components/play/table-theme.tsx)), which works them out of the theme in `tableColors()` ([`data/play-theme.ts`](../../mobile/data/play-theme.ts)). Never write a colour at a table by hand.
+The ground, the faces, the text and the buttons belong to the theme. The cloth, the cards and the pieces belong to the game.
 
-| `useTable()` | Use |
-|-------|-----|
-| `ground` | Under everything, below `<ScreenBackdrop />` |
-| `pane` | Faces, chips and the result: clear glass under Liquid (white at 10%, or 46% in light), `surface` elsewhere |
-| `card`, `sheet` | What a `GameGlass` stands on; what to hand `SheetGlass` |
-| `text`, `soft`, `line`, `quiet` | Text, its second line, hairlines, a quiet button. Under Liquid `soft` is the text let through: the theme's fixed grey fell to 2.8:1 on tinted glass |
-| `on`, `onInk` | A control that is on, and its icon |
-| `main`, `mainInk` | The theme's `primary` and `onPrimary` |
-| `squareLight`, `squareDark`, `boardBase` | Board squares: two strengths of glass over the flow under Liquid; the theme's `primary` printed on paper elsewhere |
-| `rack`, `rackRim`, `rackHole` | The connect 4 board: glass in the theme's `info`, with the counters behind it |
-| `backFrom`, `backTo`, `backInk` | The back of a card, in the two hues of the flow |
+Colours at a table come from `useTable()` ([`components/play/table-theme.tsx`](../../mobile/components/play/table-theme.tsx)), which works them out of the theme in `tableColors()` ([`data/play-theme.ts`](../../mobile/data/play-theme.ts)), once per theme. Never write a colour at a table by hand. The same colours dress everything that leads to one: the GAMES corner, the list, the card in a chat, the notices and the `/play` page.
 
-`PlayColors` in `constants/theme.ts` keeps only what belongs to the game or sits over a camera, the same in every theme:
+| `useTable()` | Use | Reads at |
+|-------|-----|-----|
+| `ground`, `veil` | Under everything, and how much of it lies over the flow under Liquid | |
+| `text`, `soft` | Text, and its second line. Under Liquid `soft` is the text let through: the theme's fixed grey fell to 2.8:1 on tinted glass | 4.5:1 on the ground, a pane, a card and a sheet |
+| `pane`, `card`, `sheet` | Faces, chips and the result; a game's own card; what opens over the game, opaque under Liquid too | |
+| `line`, `quiet`, `on`, `onInk` | Hairlines, a quiet button, a control that is on and its icon | 4.5:1 for what is written on them |
+| `main`, `mainInk` | The main button, the GAMES corner and the bar that folds the list away | 4.5:1 |
+| `focus` | Around what the keyboard is on | 3:1 on the ground |
+| `error`, `clockLow`, `win` | Something wrong on a sheet, time running out, winning | 4.5:1 |
+| `gold`, `goldInk` | The game calling for you: your turn, joining when somebody waits, a rematch the other person asked for. A ground or a mark, never the colour of letters on something light | 10.6:1 |
+| `turnLow` | The last stretch of a turn, on the dark ribbon round a face | 4.5:1 on `goldInk` |
+| `fringe` | The threads that hang from a cloth's hem | 1.9:1 on the ground |
+| `thread` | The theme's colour sewn on the dark band of the corner | 3.4:1 on `goldInk` |
+| `backFrom`, `backTo`, `backInk` | The back of a card, in the theme's own hue | 3.2:1 on the card's paper |
+| `cloth[game]` | A game's cloth: `ground`, `tone`, `dark`, its `ink` and `soft`, three threads for the drawings, the theme's `stitch`, how much of the flow it stops (`solid`), and the button that calls (`call`, `callInk`) | letters 4.6:1, `stitch` 3:1 on `dark` |
+| `boardBase`, `squareLight`, `squareDark`, `rack`, `rackRim`, `rackHole` | The boards: two strengths of glass over the flow under Liquid, the theme's `primary` printed on paper elsewhere | |
+
+The sums run in this order, because each gives way to the one before it:
+
+1. The text is measured on the ground. Under Liquid that means the brightest and the darkest the flow can get, and the veil over it thickens until the text reads.
+2. Panes, cards and sheets move towards the ground until the text reads on them.
+3. The second line is tuned to all of those, or becomes the text let through.
+4. The buttons, the fringe, the threads and the cloths are tuned last, each to its own minimum in the table.
+
+A colour only moves in lightness, never in hue, and by the least that reaches its minimum. In a theme without colour the cloths keep 82% of their strength, so they do not shout. A theme someone made by hand gets the same guarantees: colours that cancel out (text the same as the ground, a see-through surface, `onPrimary` equal to `primary`) still end in something that can be read. `__tests__/play-theme.test.ts` checks every role in the app's twenty themes, in light, dark and black, over the extremes of the flow, and with colours made up on purpose to break it.
+
+`PlayColors` in `constants/theme.ts` keeps what belongs to a game or sits over a camera, the same in every theme:
 
 | Token | Use |
 |-------|-----|
-| `paper`, `ink` | Card faces and what is printed on them |
-| `uno.r`, `uno.y`, `uno.g`, `uno.b` | The four card colours. White numerals, `ink` on yellow |
+| `cloth.*` | Each game's cloth, before the theme moves it |
+| `force`, `chessmen`, `boardPatch`, `cap`, `sewn` | The games' own drawings: Maka's four forces, the chess pieces and the two squares behind them, bottle caps, shirt buttons |
+| `gold`, `goldInk`, `cardPaper`, `clothShade` | The house gold and its ink, what cards are printed on, the shadow of a pulled cloth |
+| `paper`, `ink`, `maka.*` | The card faces in play, and what is printed on them |
 | `scrim`, `onScrim`, `onScrimMuted` | Names, clocks and card counts over a camera |
 | `lastMove`, `check` | Where the last move went, a king in check |
-| `pieceLight`, `pieceDark` and their `Edge` | Chess pieces |
-| `discRed`, `discIvory`, `discYellow` and their `Deep` | Checkers and connect 4 discs, face and rim |
-| `clockLow`, `win`, `leave` | Time running out, the result, leaving the table |
+| `pieceLight`, `pieceDark` and their `Edge`; `discRed`, `discIvory`, `discYellow` and their `Deep` | The pieces and discs on the boards |
+| `clockLow`, `win`, `leave` | Over a camera: time running out, the result, leaving the table |
 
-A game is told from another by `<GameGlass game={…} />`: the theme's card washed with the game's colour (`gameTint`, at `GAME_WASH`), as the first child of a poster, a chat card or a story card. `__tests__/play-theme.test.ts` lays the colours the flow can take under each of these and keeps text over 4.5:1.
+`<GameGlass game={…} />` is a plain ground of a game's cloth, thin under Liquid where only the screen is behind it and whole over a sheet or a story. `<Cloth>` is the pulled one, with its hem and fringe, and `<GamePatch>` a still fold with the game's name and pieces. Game names, shouts and scores are set in Ojuju 800 through `<GameName>`; everything else keeps the theme's letter.
 
-A call is dark whatever the theme is, so a game inside one uses the theme's dark side: `<PlaceGround />` replaces the video, `<DarkTable>` makes `useTable()` answer in dark, and `ScreenBackdrop` and `SheetGlass` take `dark`. A live on the phone follows the theme, and so does a game in it (`dark={false}` on `PlaceTable` and `PickGameSheet`). The faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay.
+A call and a live follow the theme, and so does a game in one: `<PlaceGround />` replaces the video, the faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay. Only a story is dark whatever the theme is, and `<DarkTable>` makes `useTable()` answer in dark there.
 
-Colour is never the only sign: each UNO colour also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
+Colour is never the only sign: each Maka colour also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
 
 ## 5.6 Bowling colours
 

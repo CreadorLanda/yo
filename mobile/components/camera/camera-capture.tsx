@@ -39,6 +39,7 @@ import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import {
   CAMERA_MODES,
   formatClock,
+  fromLibrary,
   libraryRequest,
   offersFilter,
   POST_MAX_ITEMS,
@@ -50,6 +51,7 @@ import {
 import { setAppAudioMode } from '@/data/audio-mode';
 import { useHoldCapture } from '@/data/capture-hold';
 import { appAlert } from '@/data/dialog-store';
+import { portablePhoto } from '@/data/photo-file';
 import { FILTERS, type FilterId } from '@/data/photo-filters';
 import { t } from '@/i18n';
 
@@ -179,16 +181,7 @@ export function CameraCapture({
       orderedSelection: true,
     });
     if (result.canceled || result.assets.length === 0) return;
-    onLibrary(
-      result.assets.slice(0, request.limit).map((asset) => ({
-        uri: asset.uri,
-        kind: asset.type === 'video' ? 'video' : 'image',
-        durationMs: asset.duration ?? undefined,
-        width: asset.width || undefined,
-        height: asset.height || undefined,
-        mimeType: asset.mimeType ?? undefined,
-      })),
-    );
+    onLibrary(await Promise.all(result.assets.slice(0, request.limit).map((a) => portablePhoto(fromLibrary(a)))));
   };
 
   const waitForCameraHandle = async (

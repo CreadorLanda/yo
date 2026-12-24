@@ -3,55 +3,53 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { PlaySheet, plural } from '@/components/play/bits';
+import { PlaySheet, plural, TableButton } from '@/components/play/bits';
 import { useStrangerRules } from '@/components/play/consent';
-import { GameArt } from '@/components/play/game-art';
-import { GameGlass, useTable } from '@/components/play/table-theme';
-import { PrimaryButton } from '@/components/ui/primary-button';
+import { GamePatch } from '@/components/play/game-patch';
+import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { openTable, playHome, type PlayGame, type TableAccess } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
-import { gameNameKey } from '@/data/play-model';
+import { accessKey, gameWord } from '@/data/play-model';
 import { showTable } from '@/data/play-store';
-import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 const ACCESS: TableAccess[] = ['friends', 'ask', 'open'];
 
-/** Who may come in, one choice of three, with what it means under it. */
-export function AccessPicker({ value, onChange }: { value: TableAccess; onChange: (a: TableAccess) => void }) {
-  const { colors } = useTheme();
+/** Who may come in, one choice of three, with what it means under it. A chat's table has that chat where others have friends. */
+export function AccessPicker({ value, fromChat = false, onChange }: { value: TableAccess; fromChat?: boolean; onChange: (a: TableAccess) => void }) {
+  const c = useTable();
+  const words = (access: TableAccess) => accessKey({ access, from_chat: fromChat });
   return (
     <View style={{ gap: Spacing.sm }}>
-      <Text style={[Typography.label, { color: colors.textSecondary }]}>{t('play.who_joins')}</Text>
-      <View style={[styles.segments, { backgroundColor: colors.surfaceMuted }]}>
+      <Text style={[Typography.label, { color: c.soft }]}>{t('play.who_joins')}</Text>
+      <View style={[styles.segments, { backgroundColor: c.quiet }]} accessibilityRole="radiogroup" accessibilityLabel={t('play.who_joins')}>
         {ACCESS.map((a) => {
           const on = a === value;
           return (
             <Pressable
               key={a}
               onPress={() => onChange(a)}
-              style={[styles.segment, on && { backgroundColor: colors.primary }]}
+              style={[styles.segment, on && { backgroundColor: c.on }]}
               accessibilityRole="radio"
               aria-checked={on}
-              accessibilityLabel={`${t(`play.access_${a}`)}. ${t(`play.access_${a}_hint`)}`}
+              accessibilityLabel={`${t(words(a))}. ${t(`${words(a)}_hint`)}`}
             >
-              <Text style={[Typography.label, { color: on ? colors.onPrimary : colors.text }]} numberOfLines={1}>
-                {t(`play.access_${a}`)}
+              <Text style={[Typography.label, styles.segmentText, { color: on ? c.onInk : c.text }]}>
+                {t(words(a))}
               </Text>
             </Pressable>
           );
         })}
       </View>
-      <Text style={[Typography.caption, styles.hint, { color: colors.textSecondary }]}>{t(`play.access_${value}_hint`)}</Text>
+      <Text style={[Typography.caption, styles.hint, { color: c.soft }]}>{t(`${words(value)}_hint`)}</Text>
     </View>
   );
 }
 
 /** From a game to a game: open a table, or be matched with someone. */
-export function NewTableSheet({ game, chatId, onClose }: { game: PlayGame | null; chatId?: string; onClose: () => void }) {
-  const { colors } = useTheme();
+export function NewTableSheet({ game, onClose }: { game: PlayGame | null; onClose: () => void }) {
   const c = useTable();
   const [access, setAccess] = useState<TableAccess>('friends');
   const [busy, setBusy] = useState(false);
@@ -65,7 +63,7 @@ export function NewTableSheet({ game, chatId, onClose }: { game: PlayGame | null
     guard(async () => {
       setBusy(true);
       try {
-        const table = await openTable({ game: shown.id, access, chat_id: chatId });
+        const table = await openTable({ game: shown.id, access });
         showTable(table);
         onClose();
         router.push(`/play/${table.id}`);
@@ -86,35 +84,24 @@ export function NewTableSheet({ game, chatId, onClose }: { game: PlayGame | null
   return (
     <>
       <PlaySheet visible={!!game} onClose={onClose}>
-        <View style={styles.head}>
-          <GameGlass game={shown.id} over="sheet" />
-          <View style={styles.headText}>
-            <Text style={[Typography.h1, { color: colors.text }]} accessibilityRole="header">
-              {t(gameNameKey(shown.id))}
-            </Text>
-            <Text style={[Typography.callout, { color: c.soft }]}>{t(`play.about_${shown.id}`)}</Text>
-          </View>
-          <GameArt game={shown.id} size={92} />
-        </View>
+        <GamePatch game={shown.id} line={t(`play.about_${gameWord(shown.id)}`)} tall={148} style={styles.head} />
         <AccessPicker value={access} onChange={setAccess} />
         <View style={styles.actions}>
-          <PrimaryButton label={t('play.open_table')} loading={busy} onPress={() => void open()} />
-          {chatId ? null : (
-            <Pressable
-              onPress={() => void match()}
-              style={({ pressed }) => [styles.match, { borderColor: colors.border }, pressed && { backgroundColor: colors.surfaceMuted }]}
-              accessibilityRole="button"
-            >
-              <Ionicons name="shuffle" size={22} color={colors.primary} />
-              <View style={{ flex: 1 }}>
-                <Text style={[Typography.bodyStrong, { color: colors.text }]}>{t('play.quick')}</Text>
-                <Text style={[Typography.caption, { color: colors.textSecondary }]}>
-                  {shown.waiting > 0 ? plural('play.quick_waiting', shown.waiting) : t('play.quick_hint')}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-            </Pressable>
-          )}
+          <TableButton tone="main" label={t('play.open_table')} busy={busy} onPress={() => void open()} />
+          <Pressable
+            onPress={() => void match()}
+            style={({ pressed }) => [styles.match, { borderColor: c.line }, pressed && { backgroundColor: c.quiet }]}
+            accessibilityRole="button"
+          >
+            <Ionicons name="shuffle" size={22} color={c.text} />
+            <View style={{ flex: 1 }}>
+              <Text style={[Typography.bodyStrong, { color: c.text }]}>{t('play.quick')}</Text>
+              <Text style={[Typography.caption, { color: c.soft }]}>
+                {shown.waiting > 0 ? plural('play.quick_waiting', shown.waiting) : t('play.quick_hint')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={c.soft} />
+          </Pressable>
         </View>
       </PlaySheet>
       {sheet}
@@ -123,10 +110,10 @@ export function NewTableSheet({ game, chatId, onClose }: { game: PlayGame | null
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', borderRadius: Radii.xl, padding: Spacing.lg, marginBottom: Spacing.xl, overflow: 'hidden' },
-  headText: { flex: 1, gap: Spacing.xs, paddingRight: Spacing.sm },
+  head: { borderRadius: Radii.xl, marginBottom: Spacing.xl },
   segments: { flexDirection: 'row', borderRadius: Radii.lg, padding: 3 },
-  segment: { flex: 1, minHeight: Sizes.iconButton, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.md, paddingHorizontal: Spacing.xs },
+  segment: { flex: 1, minHeight: Sizes.iconButton, alignItems: 'center', justifyContent: 'center', borderRadius: Radii.md, padding: Spacing.xs },
+  segmentText: { textAlign: 'center' },
   hint: { minHeight: 36 },
   actions: { gap: Spacing.md, marginTop: Spacing.lg },
   match: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderWidth: 1, borderRadius: Radii.lg, paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md, minHeight: 60 },

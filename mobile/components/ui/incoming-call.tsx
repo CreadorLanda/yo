@@ -5,9 +5,13 @@ import { useEffect } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { CALL_RED } from '@/components/call/call-ui';
+import { LiveBackdrop, useLiveLook } from '@/components/live/live-parts';
+import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
 import { declineCall } from '@/data/api/calls';
+import { useChat } from '@/data/chat-store';
 import { cancelRing, dismissIncoming, useIncomingCall } from '@/data/incoming-call';
 import { t } from '@/i18n';
 
@@ -24,6 +28,8 @@ import { t } from '@/i18n';
  */
 export function IncomingCallHost() {
   const call = useIncomingCall();
+  const look = useLiveLook(false);
+  const chat = useChat(call?.chatId);
 
   // A pulse rather than a ringtone. A sound needs an audio session, which
   // would fight the one the call screen starts a moment later.
@@ -65,15 +71,19 @@ export function IncomingCallHost() {
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={decline}>
+      <LiveBackdrop />
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
         <View style={styles.who}>
-          <View style={styles.avatar}>
-            <Ionicons name="person" size={48} color="rgba(255,255,255,0.5)" />
-          </View>
-          <Text style={styles.name} numberOfLines={1}>
+          <Avatar
+            uri={chat?.type === 'group' ? undefined : chat?.avatar_url}
+            id={call.callerId}
+            username={call.callerName}
+            size={132}
+          />
+          <Text style={[styles.name, { color: look.text }]} numberOfLines={1}>
             {call.callerName || t('call.someone')}
           </Text>
-          <Text style={styles.sub}>
+          <Text style={[styles.sub, { color: look.soft }]}>
             {call.mode === 'video' ? t('call.incoming_video') : t('call.incoming_voice')}
           </Text>
         </View>
@@ -89,11 +99,11 @@ export function IncomingCallHost() {
               <Ionicons
                 name="call"
                 size={28}
-                color="#FFFFFF"
+                color={look.liveInk}
                 style={{ transform: [{ rotate: '135deg' }] }}
               />
             </Pressable>
-            <Text style={styles.actionLabel}>{t('call.decline')}</Text>
+            <Text style={[styles.actionLabel, { color: look.soft }]}>{t('call.decline')}</Text>
           </View>
 
           <View style={styles.action}>
@@ -103,9 +113,9 @@ export function IncomingCallHost() {
               accessibilityRole="button"
               accessibilityLabel={t('call.answer')}
             >
-              <Ionicons name="call" size={28} color="#FFFFFF" />
+              <Ionicons name="call" size={28} color={look.liveInk} />
             </Pressable>
-            <Text style={styles.actionLabel}>{t('call.answer')}</Text>
+            <Text style={[styles.actionLabel, { color: look.soft }]}>{t('call.answer')}</Text>
           </View>
         </View>
       </SafeAreaView>
@@ -114,18 +124,10 @@ export function IncomingCallHost() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#0B0C10', justifyContent: 'space-between' },
+  screen: { flex: 1, justifyContent: 'space-between' },
   who: { alignItems: 'center', paddingTop: 96, gap: Spacing.md },
-  avatar: {
-    width: 132,
-    height: 132,
-    borderRadius: Radii.pill,
-    backgroundColor: '#15161C',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  name: { ...Typography.h1, color: '#FFFFFF' },
-  sub: { ...Typography.body, color: 'rgba(255,255,255,0.6)' },
+  name: { ...Typography.h1, textAlign: 'center' },
+  sub: { ...Typography.body },
   actions: {
     flexDirection: 'row',
     justifyContent: 'space-evenly',
@@ -133,8 +135,8 @@ const styles = StyleSheet.create({
   },
   action: { alignItems: 'center', gap: Spacing.sm },
   circle: { width: 72, height: 72, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
-  accept: { backgroundColor: '#22C55E' },
-  decline: { backgroundColor: '#EF4444' },
+  accept: { backgroundColor: Palette.semantic.success },
+  decline: { backgroundColor: CALL_RED },
   pressed: { opacity: 0.8 },
-  actionLabel: { ...Typography.caption, color: 'rgba(255,255,255,0.7)' },
+  actionLabel: { ...Typography.caption },
 });

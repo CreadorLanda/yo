@@ -14,6 +14,7 @@ import {
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -125,7 +126,7 @@ export default function CreateGroupScreen() {
         </Pressable>
       </View>
 
-      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <View style={styles.identity}>
           <Pressable onPress={() => void pickAvatar()} style={styles.avatarPick}>
             {avatarUri ? (

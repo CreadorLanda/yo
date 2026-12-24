@@ -175,6 +175,42 @@ func (c *Controller) DeleteUpload(ctx *gin.Context) {
 	ctx.Status(http.StatusNoContent)
 }
 
+// GetComposeInfo — GET /media/compose: whether this server can make videos.
+func (c *Controller) GetComposeInfo(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{"available": c.svc.CanCompose()})
+}
+
+// PostCompose — POST /media/compose
+func (c *Controller) PostCompose(ctx *gin.Context) {
+	ctx.Request.Body = http.MaxBytesReader(ctx.Writer, ctx.Request.Body, 16<<10)
+	var req ComposeRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	job, err := c.svc.StartCompose(ctx.Request.Context(), middleware.UserIDFrom(ctx), req)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusAccepted, job)
+}
+
+// GetCompose — GET /media/compose/:id
+func (c *Controller) GetCompose(ctx *gin.Context) {
+	id, err := uuid.Parse(ctx.Param("id"))
+	if err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
+		return
+	}
+	job, err := c.svc.ComposeStatus(id, middleware.UserIDFrom(ctx))
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, job)
+}
+
 // GetMeta — GET /media/:id
 func (c *Controller) GetMeta(ctx *gin.Context) {
 	id, err := uuid.Parse(ctx.Param("id"))
@@ -306,6 +342,14 @@ func writeErr(ctx *gin.Context, err error) {
 		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrUnsupported), errors.Is(err, ErrInvalidFile):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+	case errors.Is(err, ErrComposeNotFound):
+		ctx.JSON(http.StatusNotFound, gin.H{"error": ErrComposeNotFound.Error()})
+	case errors.Is(err, ErrComposeInvalid):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": ErrComposeInvalid.Error()})
+	case errors.Is(err, ErrComposeBusy):
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": ErrComposeBusy.Error()})
+	case errors.Is(err, ErrComposeUnavailable):
+		ctx.JSON(http.StatusNotImplemented, gin.H{"error": ErrComposeUnavailable.Error()})
 	case errors.Is(err, ErrNotOwner):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
 	default:

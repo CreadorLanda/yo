@@ -12,6 +12,10 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.PUT("/uploads/:id", c.PutUploadChunk)
 	g.POST("/uploads/:id/complete", c.PostUploadComplete)
 	g.DELETE("/uploads/:id", c.DeleteUpload)
+	// Several files made into one video for a story.
+	g.GET("/compose", c.GetComposeInfo)
+	g.POST("/compose", c.PostCompose)
+	g.GET("/compose/:id", c.GetCompose)
 	g.GET("/:id", c.GetMeta)
 	g.GET("/:id/file", c.GetFile)
 	g.GET("/:id/poster", c.GetPoster)

@@ -1113,12 +1113,10 @@ export default function SettingsScreen() {
             last={!__DEV__}
           />
           {__DEV__ ? (
-            <Row
-              icon="grid-outline"
-              label={t('bots.dev_gallery')}
-              onPress={() => router.push('/dev/bot-components')}
-              last
-            />
+            <>
+              <Row icon="grid-outline" label={t('bots.dev_gallery')} onPress={() => router.push('/dev/bot-components')} />
+              <Row icon="game-controller-outline" label={t('play.dev_gallery')} onPress={() => router.push('/dev/games')} last />
+            </>
           ) : null}
         </Group>
 
