@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { callGrid, tileHueIndex } from '@/data/call-grid';
+import { callGrid } from '@/data/call-grid';
 
 const W = 360;
 const H = 600;
@@ -41,9 +41,4 @@ test('a crowd keeps usable tiles and scrolls', () => {
 test('a landscape stage uses its width', () => {
   expect(callGrid(2, 800, 360, G).columns).toBe(2);
   expect(callGrid(6, 800, 360, G).columns).toBe(3);
-});
-
-test('a person keeps their tile colour', () => {
-  expect(tileHueIndex('ana', 6)).toBe(tileHueIndex('ana', 6));
-  expect(tileHueIndex('ana', 6)).toBeLessThan(6);
 });

@@ -129,26 +129,10 @@ export const BubbleColors = {
   mediaScrim: 'rgba(11,11,16,0.56)',
 } as const;
 
-/**
- * Calls, which are dark whatever the app's theme is: a picture of someone's face
- * should not sit in a white frame. Tile hues are muted so white text and a green
- * ring both read on them.
- */
+/** The two colours a call lends to other screens. The call itself follows the theme: see `useLiveLook`. */
 export const CallColors = {
-  // Charcoal with the brand violet in it.
-  stage: '#0F0D18',
-  tile: '#1D1A2B',
-  dock: 'rgba(34,30,52,0.94)',
-  control: 'rgba(255,255,255,0.10)',
-  avatar: 'rgba(139,124,246,0.28)',
-  onStage: Palette.neutral[0],
-  onStageInverse: '#0F0D18',
-  onStageMuted: 'rgba(255,255,255,0.65)',
   scrim: 'rgba(0,0,0,0.55)',
   speaking: Palette.semantic.success,
-  muted: '#FF8A8A',
-  // One per person in a room: their name, and the ring while they talk.
-  tileHues: ['#B7A8FF', '#8FD3FF', '#FFB0CC', '#8CE6C3', '#FFD58A', '#C3CBFF'],
 } as const;
 
 /**

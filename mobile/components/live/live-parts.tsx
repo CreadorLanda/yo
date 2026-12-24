@@ -22,14 +22,17 @@ const Picture = createContext(false);
 
 /**
  * Says whether what is inside is written over a picture. Everything in a live
- * takes its colours from `useLiveLook`, which follows the theme either way.
+ * or a call takes its colours from `useLiveLook`, which follows the theme
+ * either way.
  */
 export function LiveGround({ picture, children }: { picture: boolean; children: ReactNode }) {
   return <Picture.Provider value={picture}>{children}</Picture.Provider>;
 }
 
-export function useLiveLook(): LiveLook {
-  const picture = useContext(Picture);
+/** `over` is for the component that draws the `LiveGround` itself. */
+export function useLiveLook(over?: boolean): LiveLook {
+  const inside = useContext(Picture);
+  const picture = over ?? inside;
   const { colors, layout, isDark } = useTheme(picture ? 'dark' : undefined);
   return useMemo(() => liveLook(colors, layout, isDark, picture), [colors, layout, isDark, picture]);
 }

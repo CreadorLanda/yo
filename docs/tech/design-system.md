@@ -398,18 +398,18 @@ already says "this is the action".
 
 ---
 
-## 5.2 Call colours
+## 5.2 Calls and lives
 
-`CallColors` in `constants/theme.ts`. Calls are dark whatever the app's theme is.
+A call and a live follow the theme, through `useLiveLook` (`data/live-look.ts`). They stand on one of two things:
 
-| Token | Use |
-|-------|-----|
-| `stage` | Screen background of a group call |
-| `tile` | Control dock and header buttons |
-| `tileHues` | Tile background for someone with no video, chosen from their identity |
-| `speaking` | Ring around whoever is talking |
-| `muted` | Muted microphone icon on a tile |
-| `scrim` | Name tag over a tile |
+| Ground | Look |
+|--------|------|
+| No picture: a voice call, a camera that is off, a group's grid | The theme's own ground, text and glass, light or dark |
+| A camera filling the screen | White on a shade; only the accents are the theme's |
+
+The component that knows which one it is wraps the rest in `LiveGround`. Hanging up and declining are the same red (`CALL_RED`) in every theme.
+
+`CallColors` keeps only `scrim` (behind a dialog over a picture) and `speaking` (whoever is talking at a game table).
 
 ## 5.3 Camera colours
 
@@ -426,6 +426,8 @@ already says "this is the action".
 | `mask` | The area outside the 4:5 frame in post mode |
 | `recording` | Shutter and timer while a video is being recorded |
 | `live` | The Go live action and the live badge |
+
+**The story dock.** The story editor has one panel at the bottom (`components/camera/story-dock.tsx`), and nothing else sits over the picture but the close button. At rest it shows every tool in one row, those in use filled with `primary`, above the share bar. Opening a tool puts its choices in that same panel, with its name on the left and *Done* on the right (`ToolPanel`); chips and colour dots come from `ChoiceRow`, `Chip` and `ColorDot`. A new tool goes in the row, never in a button of its own over the picture.
 
 ## 5.4 QR colours
 
