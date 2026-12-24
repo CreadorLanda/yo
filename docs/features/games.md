@@ -87,7 +87,7 @@ Two to four people, four pieces each and one die. The first to bring all of thei
 1. Someone chosen at random starts, and play goes to the left, round the board. Two people sit in opposite corners.
 2. A piece only comes out with a 6, onto the square of its colour. It goes all the way round, 51 squares, turns into the stretch of its colour, where nobody else steps, and ends in the middle with the exact number.
 3. Landing on a square with a piece of another colour sends it home. On the eight squares with a hut, where each colour comes out and another eight squares on, nobody is sent home and every colour fits.
-4. A 6, sending someone home or bringing a piece to the middle gives another throw. The third 6 in a row is not played and loses the turn.
+4. A 6, sending someone home or bringing a piece to the middle gives another throw. The third 6 in a row is not played and loses the turn; any other number in between starts the count again.
 5. **Barriers** (`options.blocks`, on): two pieces of one colour on a square close it to the others, who neither pass nor stop. Squares with a hut never close. Turned off, people pass over, and whoever lands there sends both home.
 6. **Short match** (`options.short`): two pieces each.
 

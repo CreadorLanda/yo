@@ -1795,6 +1795,7 @@ export default {
     ludo_throw: 'Lançar o dado',
     ludo_throw_hint: 'Toca no dado',
     ludo_choose: 'Toca na peça que queres mover',
+    ludo_fell: 'Saiu {{n}}',
     ludo_none: '{{name}} tirou {{n}} e não pode mover',
     ludo_none_you: 'Tiraste {{n}} e não há peça para mover',
     ludo_lost: 'Três seis seguidos: {{name}} perde a vez',

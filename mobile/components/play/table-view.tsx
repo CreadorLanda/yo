@@ -158,7 +158,7 @@ export function TableMain({
     ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: faces.h }
     : faceGrid(cells, faces.w, faces.h, GAP);
 
-  const face = (p: PlayPerson, w: number, h: number, up = match?.turn === p.user_id) => {
+  const face = (p: PlayPerson, w: number, h: number, up = match?.turn === p.user_id, placed = 0) => {
     const side = seats.indexOf(p.user_id);
     const isTurn = match && !over && up;
     const hands = match && table.game === MAKA ? (match.view as MakaView) : null;
@@ -169,7 +169,7 @@ export function TableMain({
     // At Sueca, who is not there and who is with me.
     const chip = sueca?.seats[side]?.away ? 'play.away' : sueca && suecaSides(sueca, me).partner === p.user_id ? 'play.partner' : null;
     const dealt = match && table.game === 'burro' && !over && p.user_id !== me ? (match.view as BurroView).seats.find((s) => s.user_id === p.user_id) : undefined;
-    const placed = match && table.game === 'ludo' && !over ? (match.view as LudoView).seats.find((s) => s.user_id === p.user_id && s.place) : undefined;
+    const medal = over ? 0 : placed;
     return (
       <FaceTile
         person={p}
@@ -182,15 +182,15 @@ export function TableMain({
         reaction={said}
         note={inGame && side < 0 ? t('play.watching') : inGame ? undefined : noteOf?.(p)}
         onPress={onFace ? () => onFace(p) : undefined}
-        cornerLabel={(dealt?.place ?? placed?.place) ? t('play.place_n', { n: (dealt ?? placed)!.place }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : chip ? t(chip) : undefined}
+        cornerLabel={dealt?.place || medal ? t('play.place_n', { n: dealt?.place || medal }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : chip ? t(chip) : undefined}
         corner={
           held ? (
             <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]}>
               <MakaCardView width={11} />
               <Text style={[styles.heldText, lastOne(held) && { color: c.goldInk }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
             </View>
-          ) : placed ? (
-            <Medal place={placed.place} />
+          ) : medal ? (
+            <Medal place={medal} />
           ) : dealt ? (
             <Dealt seat={dealt} />
           ) : chip ? (

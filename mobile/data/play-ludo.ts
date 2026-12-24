@@ -1,4 +1,4 @@
-import type { LudoSeat, MakaColor } from '@/data/api/play';
+import type { LudoSeat, LudoView, MakaColor } from '@/data/api/play';
 
 /**
  * Where everything lies on the board of Ludo. Pure. The rules are the server's
@@ -107,12 +107,21 @@ export const walkOf = (side: number, from: number, to: number): Point[] =>
 /** Where a piece would go with this die. */
 export const goesTo = (at: number, die: number) => (at === LUDO_HOME ? 0 : at + die);
 
+/** How long the die takes to fall, and a piece to go over one square, in milliseconds. */
+export const LUDO_FALLS = 520;
+export const LUDO_STEP = 125;
+/** How long it takes to show what happened, until the piece is where it goes. */
+export function ludoLasts({ kind, piece, from, to }: LudoView['event']): number {
+  const steps = piece === undefined ? 0 : from === LUDO_HOME ? 1 : to - from;
+  return (kind === 'roll' ? LUDO_FALLS : 0) + steps * LUDO_STEP;
+}
+
 /** The least a finger can be asked to hit, in points from the middle of a piece. */
 const FINGER = 30;
 
-/** The piece a finger was after: the nearest, when it is near enough. */
-export function nearestPiece(spots: readonly LudoSpot[], at: Point, cell: number): LudoSpot | undefined {
-  const far = (s: LudoSpot) => Math.hypot(s.x * cell - at.x, s.y * cell - at.y);
+/** What a finger was after: the nearest, when it is near enough. */
+export function nearestPiece<T extends Point>(spots: readonly T[], at: Point, cell: number): T | undefined {
+  const far = (s: T) => Math.hypot(s.x * cell - at.x, s.y * cell - at.y);
   const best = [...spots].sort((a, b) => far(a) - far(b))[0];
   return best && far(best) <= Math.max(FINGER, cell * 1.2) ? best : undefined;
 }

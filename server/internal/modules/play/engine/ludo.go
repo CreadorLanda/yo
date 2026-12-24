@@ -86,8 +86,10 @@ type ludoState struct {
 	Die   int `json:"die"`
 	Sixes int `json:"sixes"`
 	// Out is who has all of them home, in that order. Gone is who left.
-	Out       []string            `json:"out"`
-	Gone      []string            `json:"gone"`
+	Out  []string `json:"out"`
+	Gone []string `json:"gone"`
+	// Threw is who has thrown at least once: a game counts once everyone has.
+	Threw     []string            `json:"threw,omitempty"`
 	Idle      map[string]int      `json:"idle"`
 	Ply       int                 `json:"ply"`
 	Done      map[string]cardDone `json:"done,omitempty"`
@@ -284,6 +286,9 @@ func (s *ludoState) pass() {
 // passes the turn when none can.
 func (s *ludoState) throw(rnd *rand.Rand, e ludoEvent) ludoEvent {
 	seat := indexOf(s.Players, s.Up)
+	if !slices.Contains(s.Threw, s.Up) {
+		s.Threw = append(s.Threw, s.Up)
+	}
 	e.Die = rnd.IntN(6) + 1
 	if e.Die == 6 {
 		if s.Sixes++; s.Sixes == ludoSixes {
@@ -291,6 +296,8 @@ func (s *ludoState) throw(rnd *rand.Rand, e ludoEvent) ludoEvent {
 			s.pass()
 			return e
 		}
+	} else {
+		s.Sixes = 0
 	}
 	switch can := s.choices(seat, e.Die); len(can) {
 	case 0:
@@ -497,8 +504,7 @@ func (ludoRules) Status(raw json.RawMessage) (Status, error) {
 		return Status{}, fmt.Errorf("read game: %w", err)
 	}
 	if s.Phase == ludoOver {
-		// Everyone had a turn.
-		return Status{Over: true, Winner: s.standings()[0], Reason: s.Reason, Players: s.Players, Played: s.Ply >= len(s.Players)}, nil
+		return Status{Over: true, Winner: s.standings()[0], Reason: s.Reason, Players: s.Players, Played: len(s.Threw) == len(s.Players)}, nil
 	}
 	return Status{Turn: s.Up, Started: s.TurnStart, Deadline: s.TurnStart.Add(ludoTurn)}, nil
 }

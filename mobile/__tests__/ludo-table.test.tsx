@@ -3,7 +3,7 @@ import React from 'react';
 import { act, create, type ReactTestInstance } from 'react-test-renderer';
 
 import type { LudoView, PlayMove, PlayPerson, PlayTable } from '../data/api/play';
-import { ludoSpots } from '../data/play-ludo';
+import { cellOf, ludoSpots } from '../data/play-ludo';
 
 /** The table of Ludo as someone meets it: the die, the pieces that may go, and what is said about it. */
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -35,6 +35,8 @@ mock.module('../hooks/use-reduce-motion', () => ({ useReduceMotion: () => still 
 mock.module('../i18n', () => ({ t: (k: string, o?: object) => (o ? `${k} ${Object.values(o).join(' ')}` : k) }));
 const { LudoTable } = await import('../components/play/ludo-table');
 const { LudoResult } = await import('../components/play/ludo-result');
+const { Die } = await import('../components/play/ludo-die');
+const { useLastMove } = await import('../components/play/last-move');
 
 const people = ['me', 'b', 'c'].map((user_id, seat) => ({ user_id, name: user_id.toUpperCase(), username: user_id, seat })) as PlayPerson[];
 const view = (over: Partial<LudoView> = {}): LudoView => ({
@@ -49,7 +51,7 @@ const W = 360;
 const table = (v: LudoView, turn: string | null, over: boolean, me: string, w = W) => (
   <LudoTable
     view={v} me={me} people={people} turn={turn ?? undefined} over={over} width={w} height={540}
-    face={(p, _w, _h, up) => React.createElement('Face', { who: p.user_id, up })}
+    face={(p, _w, _h, up, place) => React.createElement('Face', { who: p.user_id, up, place })}
     onMove={async (m) => { sent.push(m); return accept; }}
   />
 );
@@ -67,6 +69,8 @@ const all = (root: ReactTestInstance, type: string) => root.findAll((n) => (n.ty
 const words = (root: ReactTestInstance) => all(root, 'Text').map((n) => [n.props.children].flat().join(''));
 const button = (root: ReactTestInstance, label: string) => all(root, 'Pressable').find((n) => String(n.props.accessibilityLabel).startsWith(label));
 const press = async (n: ReactTestInstance, at?: { x: number; y: number }) => { await act(async () => { await n.props.onPress({ nativeEvent: { locationX: at?.x, locationY: at?.y } }); }); };
+const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+const heard = (root: ReactTestInstance) => all(root, 'View').filter((n) => n.props.accessibilityLiveRegion).map((n) => n.props.accessibilityLabel);
 const pieces = (root: ReactTestInstance) => all(root, 'Pressable').filter((n) => String(n.props.accessibilityLabel).startsWith('play.ludo_piece'));
 
 test('on my turn the die is mine to throw, once', async () => {
@@ -109,6 +113,55 @@ test('with a choice, the pieces that may go are touched on the board or read out
   expect(sent).toEqual([]);
   await press(board, { x: spot.x * cell + 14, y: spot.y * cell - 12 });
   expect(sent).toEqual([{ type: 'move', piece: 1, ply: 13 }]);
+});
+
+test('once a piece is chosen, nothing asks for the die', async () => {
+  const chosen = view({ phase: 'move', die: 4, movable: [1, 2], event: { seq: 21, kind: 'roll', by: 'me', die: 4, from: 0, to: 0 } });
+  const root = show(chosen);
+  await press(pieces(root)[1]);
+  expect(words(root)).toEqual(['play.your_turn']);
+  expect(words(show(view({ can_roll: true, ply: 14 })))).toEqual(['play.your_turn', 'play.ludo_throw_hint']);
+});
+
+test('where a piece would go is that piece too, and so are all of mine on its square', async () => {
+  const cell = (W - 16) / 15;
+  const v = view({ phase: 'move', die: 3, movable: [0, 1], event: { seq: 21, kind: 'roll', by: 'me', die: 3, from: 0, to: 0 } });
+  v.seats[0] = { ...v.seats[0], pieces: [10, 14, -1, -1] };
+  const root = show(v);
+  const board = () => all(root, 'Pressable').find((n) => n.props.testID === 'ludo-board')!;
+  const tap = (p: { x: number; y: number }) => press(board(), { x: p.x * cell, y: p.y * cell });
+  // The square of 13 is beside the piece at 14, and is where the one at 10 goes.
+  await tap(cellOf(0, 13));
+  expect(sent).toEqual([{ type: 'move', piece: 0, ply: 12 }]);
+  sent = [];
+  const out = view({ ply: 13, phase: 'move', die: 6, movable: [0, 1], event: { seq: 22, kind: 'roll', by: 'me', die: 6, from: 0, to: 0 } });
+  out.seats[0] = { ...out.seats[0], pieces: [-1, 3, -1, -1] };
+  show(out);
+  await tap(ludoSpots(out.seats, 0).find((s) => s.seat === 0 && s.piece === 3)!);
+  expect(sent).toEqual([{ type: 'move', piece: 0, ply: 13 }]);
+});
+
+test('a square with someone on it is marked round them, not hidden under them', () => {
+  const v = view({ phase: 'move', die: 3, movable: [0, 1], event: { seq: 21, kind: 'roll', by: 'me', die: 3, from: 0, to: 0 } });
+  v.seats[0] = { ...v.seats[0], pieces: [10, 20, -1, -1] };
+  const marked = (at: number) => {
+    v.seats[2] = { ...v.seats[2], pieces: [at, -1, 56, 56] };
+    return all(show({ ...v }), 'View').filter((n) => n.props.testID === 'ludo-taken').length;
+  };
+  expect(marked(30)).toBe(0);
+  // 23 steps of mine is 49 of the colour across from me.
+  expect(marked(49)).toBe(1);
+  // Those who are in lie where they all end.
+  v.seats[0] = { ...v.seats[0], pieces: [53, 20, 56, 56] };
+  expect(marked(30)).toBe(0);
+});
+
+test('someone who does not see the die hears what fell', () => {
+  const roll = { seq: 21, kind: 'roll', by: 'me', die: 4, from: 0, to: 0 } as const;
+  expect(heard(show(view({ phase: 'move', die: 4, movable: [1, 2], event: roll })))).toEqual(['play.ludo_fell 4. play.your_turn. play.ludo_choose']);
+  // Said once: these words have the number already.
+  expect(heard(show(view({ ply: 13, event: { ...roll, seq: 22 } }), 'b'))).toEqual(['play.turn_of B. play.ludo_none_you 4']);
+  expect(heard(show(view({ ply: 14, event: { ...roll, seq: 23, by: 'b', piece: 3, from: 4, to: 8 } }), 'c'))).toEqual(['play.ludo_fell 4. play.turn_of C']);
 });
 
 test('what happened is said, mine and theirs', () => {
@@ -154,6 +207,71 @@ test('the turn passes on, and the next throw is mine, only once the die has land
   await act(async () => { await new Promise((r) => setTimeout(r, 700)); });
   expect(up()).toEqual(['me']);
   expect(button(root, 'play.ludo_throw')!.props.disabled).toBe(false);
+});
+
+test('who throws again waits for their own piece, and a place is given once it is home', async () => {
+  still = false;
+  const root = show(view({ can_roll: true }));
+  const v = view({ ply: 13, can_roll: true, event: { seq: 21, kind: 'roll', by: 'me', die: 1, piece: 3, from: 55, to: 56, again: true } });
+  v.seats[0] = { ...v.seats[0], place: 1 };
+  const place = () => all(root, 'Face').find((n) => n.props.who === 'me')!.props.place;
+  show(v);
+  await wait(560);
+  expect(button(root, 'play.ludo_throw')!.props.disabled).toBe(true);
+  expect(place()).toBe(0);
+  await wait(200);
+  expect(button(root, 'play.ludo_throw')!.props.disabled).toBe(false);
+  expect(place()).toBe(1);
+});
+
+test('a die cut short, or thrown while nobody looked, still shows what fell', async () => {
+  let made!: ReturnType<typeof create>;
+  const die = (thrown: number, value?: number) => <Die value={value} thrown={thrown} rolling={false} can={false} mine={false} size={60} color="#000000" still={false} label="" onPress={() => {}} />;
+  const face = () => all(made.root, 'Drawing')[0].props.svg;
+  act(() => { made = create(die(20, 2)); });
+  const two = face();
+  act(() => made.update(die(21, 5)));
+  await wait(200);
+  // Someone leaves before it lands, and that says nothing of a die.
+  act(() => made.update(die(0, undefined)));
+  const five = face();
+  act(() => made.update(die(0, 2)));
+  expect(face()).toBe(two);
+  act(() => made.update(die(0, 5)));
+  expect(face()).toBe(five);
+  expect(five).not.toBe(two);
+  act(() => made.unmount());
+});
+
+test('the last throw is seen before the result', async () => {
+  const at = (v: Partial<LudoView>, over: boolean, game = 'ludo') => ({ id: 't', game, status: over ? 'finished' : 'playing', people, match: { over, winner: over ? 'me' : undefined, view: view(v) } }) as unknown as PlayTable;
+  const roll = { seq: 21, kind: 'roll', by: 'me', die: 1, piece: 3, from: 55, to: 56 } as const;
+  let got: PlayTable | undefined;
+  const Probe = ({ table }: { table: PlayTable }) => { got = useLastMove(table); return null; };
+  let made!: ReturnType<typeof create>;
+  const see = (table: PlayTable) => act(() => { if (made) made.update(<Probe table={table} />); else made = create(<Probe table={table} />); });
+  const end = () => [got!.status, got!.match!.over];
+  still = false;
+  // Opened when it was over already: nothing to wait for.
+  see(at({ event: roll }, true));
+  expect(end()).toEqual(['finished', true]);
+  see(at({}, false));
+  see(at({ event: roll }, true));
+  expect(end()).toEqual(['playing', false]);
+  await wait(1300);
+  expect(end()).toEqual(['finished', true]);
+  // Someone leaving, less motion and any other game end at once.
+  see(at({}, false));
+  see(at({ event: { seq: 22, kind: 'left', by: 'b', from: 0, to: 0 } }, true));
+  expect(end()).toEqual(['finished', true]);
+  see(at({}, false, 'burro'));
+  see(at({ event: roll }, true, 'burro'));
+  expect(end()).toEqual(['finished', true]);
+  still = true;
+  see(at({}, false));
+  see(at({ event: roll }, true));
+  expect(end()).toEqual(['finished', true]);
+  act(() => made.unmount());
 });
 
 test('a piece walks once, not again when the screen turns or changes size', () => {

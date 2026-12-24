@@ -11,6 +11,7 @@ import { playError, useStrangerRules } from '@/components/play/consent';
 import { GameTile } from '@/components/play/game-tile';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
 import { changeGame, GameOptions } from '@/components/play/table-options';
+import { useLastMove } from '@/components/play/last-move';
 import { GameRow, handRoom, isRound, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { Avatar } from '@/components/ui/avatar';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
@@ -233,7 +234,8 @@ function Outside({
 /** The title above and the controls below. */
 const BARS = 44 + 72 + Spacing.sm;
 
-function Room({ table, me }: { table: PlayTable; me: string }) {
+function Room({ table: now, me }: { table: PlayTable; me: string }) {
+  const table = useLastMove(now);
   const styles = useTableStyles(make);
   const c = useTable();
   const insets = useSafeAreaInsets();

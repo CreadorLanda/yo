@@ -327,6 +327,16 @@ func TestLudoThreeSixes(t *testing.T) {
 	g.roll("b", 2).roll("a", 6)
 	g.at("a", 18, 56, 56, 56)
 	g.up("a", ludoRoll)
+
+	// Nor when another number falls between them in the same turn.
+	g = ludoAt(t, []int{0, 56, 56, 56}, []int{2, -1, -1, -1}) // b's piece is on a's 28
+	g.roll("a", 6).roll("a", 6)
+	g.set(func(s *ludoState) { s.Pieces[0][0] = 25 })
+	g.roll("a", 3) // sends it home, and throws again
+	g.at("b", -1, -1, -1, -1)
+	g.roll("a", 6)
+	g.at("a", 34, 56, 56, 56)
+	g.up("a", ludoRoll)
 }
 
 // A six that can move nothing still gives another throw.
@@ -437,14 +447,26 @@ func TestLudoLate(t *testing.T) {
 
 // What the ranking goes by: everyone who was dealt in, and whether each had a turn.
 func TestLudoWhenAGameCounts(t *testing.T) {
-	for ply, played := range map[int]bool{0: false, 2: false, 3: true} {
-		s := ludoState{Players: []string{"a", "b", "c"}, Pieces: [][]int{{-1, -1}, {4, -1}, {-1, -1}}, Options: ludoOptions{Short: true}, Phase: ludoRoll, Up: "a", Idle: map[string]int{}, Ply: ply}
-		s.leave("b", time.Now())
-		s.leave("c", time.Now())
-		raw, _ := json.Marshal(s)
-		st, err := ludoRules{}.Status(raw)
-		if err != nil || !st.Over || st.Winner != "a" || st.Played != played || !slices.Equal(st.Players, []string{"a", "b", "c"}) {
-			t.Errorf("after %d turns: %+v %v", ply, st, err)
+	leave := func(g *ludoGame, who string) *ludoGame {
+		next, err := ludoRules{}.Leave(g.raw, who, t0, seeded(1))
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.raw = next
+		return g
+	}
+	three := func() *ludoGame { return ludoAt(t, []int{-1, -1}, []int{-1, -1}, []int{-1, -1}) }
+	for name, c := range map[string]struct {
+		game   *ludoGame
+		played bool
+	}{
+		"nobody threw":               {leave(leave(three(), "b"), "c"), false},
+		"one threw, the others left": {leave(leave(three().roll("a", 6).roll("a", 4), "b"), "c"), false},
+		"everyone threw":             {leave(leave(three().roll("a", 4).roll("b", 4).roll("c", 4), "b"), "c"), true},
+	} {
+		st := c.game.status()
+		if !st.Over || st.Winner != "a" || st.Played != c.played || !slices.Equal(st.Players, []string{"a", "b", "c"}) {
+			t.Errorf("%s: %+v", name, st)
 		}
 	}
 }

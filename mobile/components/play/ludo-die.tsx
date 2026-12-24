@@ -5,9 +5,8 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSeq
 
 import { Drawing } from '@/components/play/drawing';
 import { dieFace } from '@/components/play/drawings/ludo';
+import { LUDO_FALLS } from '@/data/play-ludo';
 
-/** How long the die takes to fall. Nothing says what fell before it has. */
-export const FALLS = 520;
 /** The last of it, lying still: the value is there to be read before a piece moves. */
 const LIES = 150;
 
@@ -36,12 +35,15 @@ export function Die({ value, thrown, rolling, can, mine, size, color, still, lab
   const [face, setFace] = useState(value ?? 6);
   /** The last throw that fell here. */
   const fell = useRef(thrown);
+  /** What it lies on, for when something else happens before it does. */
+  const lies = useRef(value ?? 6);
   const spin = useSharedValue(0);
   const high = useSharedValue(0);
   const beat = useSharedValue(0);
 
   useEffect(() => {
-    const show = () => setFace((now) => value ?? now);
+    lies.current = value ?? lies.current;
+    const show = () => setFace(lies.current);
     const fresh = thrown > 0 && thrown !== fell.current;
     fell.current = thrown || fell.current;
     const falls = !still && (rolling || fresh);
@@ -58,7 +60,7 @@ export function Die({ value, thrown, rolling, can, mine, size, color, still, lab
       high.set(withTiming(1, { duration: 140, easing: Easing.out(Easing.quad) }));
       return () => clearInterval(tumble);
     }
-    const drop = FALLS - LIES;
+    const drop = LUDO_FALLS - LIES;
     spin.set(withTiming(1, { duration: drop, easing: Easing.out(Easing.quad) }));
     high.set(
       withSequence(
@@ -79,7 +81,7 @@ export function Die({ value, thrown, rolling, can, mine, size, color, still, lab
     };
     // Once for each throw, whatever else changes meanwhile.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [thrown, rolling]);
+  }, [thrown, rolling, value]);
 
   useEffect(() => {
     beat.set(can && !still ? withRepeat(withTiming(1, { duration: 620, easing: Easing.inOut(Easing.quad) }), -1, true) : withTiming(0, { duration: 120 }));

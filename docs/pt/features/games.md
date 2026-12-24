@@ -87,7 +87,7 @@ Duas a quatro pessoas, quatro peças cada uma e um dado. Ganha quem levar primei
 1. Começa alguém escolhido ao acaso, e joga-se para a esquerda, à volta do tabuleiro. A duas pessoas, ficam em cantos opostos.
 2. Uma peça só sai de casa com um 6, para a casa de saída da sua cor. Dá a volta inteira, 51 casas, entra na reta da sua cor, que mais ninguém pisa, e acaba no centro com o número exato.
 3. Cair numa casa onde está uma peça de outra cor manda-a para casa. Nas oito casas com uma cubata, a de saída de cada cor e outra oito casas à frente, ninguém é mandado para casa e cabem todas as cores.
-4. Um 6, mandar alguém para casa ou pôr uma peça no centro dá outro lançamento. O terceiro 6 seguido não se joga e perde a vez.
+4. Um 6, mandar alguém para casa ou pôr uma peça no centro dá outro lançamento. O terceiro 6 seguido não se joga e perde a vez; outro número pelo meio recomeça a conta.
 5. **Barreiras** (`options.blocks`, ligado): duas peças da mesma cor na mesma casa fecham-na às outras, que não passam nem param. As casas com cubata nunca fecham. Desligado, passa-se por cima, e quem lá cair manda as duas para casa.
 6. **Partida curta** (`options.short`): duas peças para cada pessoa.
 

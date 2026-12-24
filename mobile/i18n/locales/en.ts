@@ -1794,6 +1794,7 @@ export default {
     ludo_throw: 'Throw the die',
     ludo_throw_hint: 'Tap the die',
     ludo_choose: 'Tap the piece you want to move',
+    ludo_fell: 'Rolled {{n}}',
     ludo_none: '{{name}} threw {{n}} and cannot move',
     ludo_none_you: 'You threw {{n}} and no piece can move',
     ludo_lost: 'Three sixes in a row: {{name}} loses the turn',
