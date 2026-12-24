@@ -492,10 +492,10 @@ func (r *Repository) SetFavorite(ctx context.Context, user uuid.UUID, game strin
 }
 
 func (r *Repository) Settings(ctx context.Context, user uuid.UUID) (Settings, error) {
-	s := Settings{NotifyFriends: true}
+	s := Settings{NotifyFriends: true, Ranking: RankFriends}
 	err := r.db.QueryRow(ctx, `
-		SELECT notify_friends, notify_anyone, strangers_ok_at IS NOT NULL FROM play_settings WHERE user_id = $1`, user).
-		Scan(&s.NotifyFriends, &s.NotifyAnyone, &s.StrangersOK)
+		SELECT notify_friends, notify_anyone, strangers_ok_at IS NOT NULL, ranking FROM play_settings WHERE user_id = $1`, user).
+		Scan(&s.NotifyFriends, &s.NotifyAnyone, &s.StrangersOK, &s.Ranking)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return s, fmt.Errorf("play settings: %w", err)
 	}
@@ -504,14 +504,15 @@ func (r *Repository) Settings(ctx context.Context, user uuid.UUID) (Settings, er
 
 func (r *Repository) PatchSettings(ctx context.Context, user uuid.UUID, p SettingsPatch) (Settings, error) {
 	if _, err := r.db.Exec(ctx, `
-		INSERT INTO play_settings (user_id, notify_friends, notify_anyone, strangers_ok_at)
-		VALUES ($1, COALESCE($2, TRUE), COALESCE($3, FALSE), CASE WHEN $4 THEN NOW() END)
+		INSERT INTO play_settings (user_id, notify_friends, notify_anyone, strangers_ok_at, ranking)
+		VALUES ($1, COALESCE($2, TRUE), COALESCE($3, FALSE), CASE WHEN $4 THEN NOW() END, COALESCE($5, 'friends'))
 		ON CONFLICT (user_id) DO UPDATE SET
 			notify_friends = COALESCE($2, play_settings.notify_friends),
 			notify_anyone = COALESCE($3, play_settings.notify_anyone),
+			ranking = COALESCE($5, play_settings.ranking),
 			strangers_ok_at = CASE WHEN $4 IS NULL THEN play_settings.strangers_ok_at
 			                       WHEN $4 THEN COALESCE(play_settings.strangers_ok_at, NOW()) END`,
-		user, p.NotifyFriends, p.NotifyAnyone, p.StrangersOK); err != nil {
+		user, p.NotifyFriends, p.NotifyAnyone, p.StrangersOK, p.Ranking); err != nil {
 		return Settings{}, fmt.Errorf("save play settings: %w", err)
 	}
 	return r.Settings(ctx, user)

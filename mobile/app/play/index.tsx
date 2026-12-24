@@ -86,6 +86,14 @@ export default function PlayHomeScreen() {
           {t('play.title')}
         </Text>
         <Pressable
+          onPress={() => router.push('/play/ranking')}
+          style={({ pressed }) => [styles.icon, pressed && { backgroundColor: colors.surfaceMuted }]}
+          accessibilityRole="button"
+          accessibilityLabel={t('play.ranking')}
+        >
+          <Ionicons name="trophy-outline" size={22} color={colors.text} />
+        </Pressable>
+        <Pressable
           onPress={() => setAlerts(true)}
           style={({ pressed }) => [styles.icon, pressed && { backgroundColor: colors.surfaceMuted }]}
           accessibilityRole="button"

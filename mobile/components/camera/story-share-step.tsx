@@ -112,6 +112,7 @@ export function StoryShareStep({
   onShare,
   onSaveDraft,
   reshareOf,
+  namesAuthor,
   previewUri,
   previewKind = 'image',
   previewAccent,
@@ -127,6 +128,8 @@ export function StoryShareStep({
    * neither anonymous nor a moment, so those choices are not offered.
    */
   reshareOf?: string;
+  /** Something on the story says whose it is, so it cannot be anonymous. */
+  namesAuthor?: boolean;
   /** The photo or video frame being shared; absent for a plain text story. */
   previewUri?: string | null;
   /** A video's thumbnail is its first frame, taken on the device. */
@@ -310,8 +313,9 @@ export function StoryShareStep({
                 <ToggleRow
                   icon="eye-off-outline"
                   title={t('stories.post_anonymous')}
-                  hint={t('stories.post_anonymous_hint')}
+                  hint={t(namesAuthor ? 'play.rank_not_anonymous' : 'stories.post_anonymous_hint')}
                   value={options.anonymous}
+                  disabled={namesAuthor}
                   onChange={(v) => set({ anonymous: v })}
                 />
                 <View style={styles.divider} />

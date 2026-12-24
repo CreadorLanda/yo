@@ -31,6 +31,12 @@ func (c *Controller) PatchSettings(ctx *gin.Context) {
 	reply(ctx, s, err)
 }
 
+// GetRanking: GET /play/ranking/:game?scope=friends|everyone.
+func (c *Controller) GetRanking(ctx *gin.Context) {
+	r, err := c.svc.Ranking(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("game"), ctx.DefaultQuery("scope", RankFriends))
+	reply(ctx, r, err)
+}
+
 func (c *Controller) PutFavorite(ctx *gin.Context) {
 	done(ctx, c.svc.SetFavorite(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("game"), true))
 }

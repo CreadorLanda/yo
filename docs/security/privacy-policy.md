@@ -22,6 +22,7 @@ Contact: **creadorlanda@gmail.com**
 | **Location** | Only when you choose to share it in a chat, as a single position or a live position for the time you pick. It is sent inside the encrypted message. The app does not read your location at any other time. |
 | **Device information**: platform, an identifier generated for this installation and a push notification token | Keeping you signed in on each device and sending notifications. |
 | **Metadata**: who talks to whom, when, message sizes and types, and IP addresses in server logs | Delivering messages, preventing abuse and fixing errors. The server can see this even when it cannot read the content. |
+| **Game results**: points, games played and wins in the table games | The ranking of each game. Your friends see yours; you choose in the app whether everyone or nobody does. |
 | **Reports** | When you report a conversation, the messages you choose are decrypted on your phone and sent to the moderation team as a copy, so they can review it. |
 
 We do not sell your data, do not show ads and do not use analytics or advertising SDKs. The app does not read your phone's contact list.
@@ -49,6 +50,7 @@ We disclose data to authorities only when the law requires it, and we can only d
 - **Verification and reset codes** (and the email or number they were sent to): removed a day after they expire or are used.
 - **Activity tab entries**: removed after 90 days.
 - **Notification tokens**: removed if the app has not reopened on that phone for six months.
+- **Game points**: until you delete your account.
 - **Your account**: until you delete it.
 
 ## Your choices and rights

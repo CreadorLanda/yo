@@ -199,6 +199,9 @@ func (s *Service) SetFavorite(ctx context.Context, user uuid.UUID, game string, 
 }
 
 func (s *Service) PatchSettings(ctx context.Context, user uuid.UUID, p SettingsPatch) (Settings, error) {
+	if p.Ranking != nil && *p.Ranking != RankFriends && *p.Ranking != RankEveryone && *p.Ranking != RankNobody {
+		return Settings{}, ErrInvalid
+	}
 	return s.repo.PatchSettings(ctx, user, p)
 }
 
@@ -464,7 +467,7 @@ func (s *Service) out(ctx context.Context, id, user uuid.UUID, kicked bool) erro
 				halfway = tt.ids()
 			}
 			// Settled with them still seated, so whoever is left gets the win.
-			if err := s.settle(tt); err != nil {
+			if err := s.settle(ctx, tt); err != nil {
 				return err
 			}
 		}
@@ -671,7 +674,7 @@ func (s *Service) play(ctx context.Context, id uuid.UUID, do func(*TableTx, engi
 		if tt.T.State, err = do(tt, rules); err != nil {
 			return err
 		}
-		return s.settle(tt)
+		return s.settle(ctx, tt)
 	})
 	if err != nil {
 		return err
@@ -681,7 +684,7 @@ func (s *Service) play(ctx context.Context, id uuid.UUID, do func(*TableTx, engi
 }
 
 // settle reads the game after a change: whose clock runs now, or who won.
-func (s *Service) settle(tt *TableTx) error {
+func (s *Service) settle(ctx context.Context, tt *TableTx) error {
 	rules, err := engine.Get(tt.T.Game)
 	if err != nil {
 		return err
@@ -695,6 +698,9 @@ func (s *Service) settle(tt *TableTx) error {
 		return nil
 	}
 	tt.T.Status, tt.T.Deadline = StatusFinished, nil
+	if err := tt.rank(ctx, st); err != nil {
+		return err
+	}
 	for i := range tt.People {
 		if tt.People[i].UserID.String() == st.Winner {
 			tt.People[i].Wins++

@@ -161,7 +161,40 @@ export type PlayGame = {
   waiting: number;
 };
 
-export type PlaySettings = { notify_friends: boolean; notify_anyone: boolean; strangers_ok: boolean };
+/** A ranking is among my friends, or among everyone who agreed to be in it. */
+export type RankScope = 'friends' | 'everyone';
+/** Who sees me in rankings. */
+export type RankShown = RankScope | 'nobody';
+
+export type PlaySettings = {
+  notify_friends: boolean;
+  notify_anyone: boolean;
+  strangers_ok: boolean;
+  /** Absent on servers from before the ranking. */
+  ranking?: RankShown;
+};
+
+export type PlayRanked = Pick<PlayPerson, 'user_id' | 'name' | 'username' | 'avatar'> & {
+  place: number;
+  points: number;
+  played: number;
+  won: number;
+  drawn: number;
+  /** Wins in a row, now and at best. */
+  streak: number;
+  best_streak: number;
+};
+
+export type PlayRanking = {
+  game: GameId;
+  scope: RankScope;
+  /** Best first, a hundred at most. */
+  people: PlayRanked[];
+  /** Absent until the first game that counted. */
+  me?: PlayRanked;
+  total: number;
+  shown: RankShown;
+};
 
 export type PlayHome = {
   games: PlayGame[];
@@ -189,6 +222,9 @@ export const patchPlaySettings = (patch: Partial<PlaySettings>) =>
   api.patch<PlaySettings>('/api/play/settings', patch);
 export const setPlayFavorite = (game: GameId, on: boolean) =>
   on ? api.put<void>(`/api/play/favorites/${game}`) : api.del<void>(`/api/play/favorites/${game}`);
+
+export const getRanking = (game: GameId, scope: RankScope) =>
+  api.get<PlayRanking>(`/api/play/ranking/${game}?scope=${scope}`);
 
 export const openTable = (body: { game: GameId; access: TableAccess; chat_id?: string }) =>
   api.post<PlayTable>('/api/play/tables', body);

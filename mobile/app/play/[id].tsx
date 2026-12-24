@@ -406,6 +406,8 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
           <ResultCard table={table} me={me}>
             {matched && other && !other.friend ? (
               <TableButton small icon="person-add-outline" label={t('play.add_friend', { name: nameOf(other) })} onPress={() => void addFriend(other)} />
+            ) : seats.includes(me) ? (
+              <TableButton small icon="trophy-outline" label={t('play.ranking')} onPress={() => router.push({ pathname: '/play/ranking', params: { game: table.game } })} />
             ) : null}
           </ResultCard>
         ) : null}

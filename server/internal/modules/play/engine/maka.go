@@ -31,6 +31,8 @@ func (c makaCard) wild() bool { return c.Value == "wild" || c.Value == "+4" }
 
 type makaState struct {
 	Players []string `json:"players"`
+	// Dealt is who started, in the order they sat: Players loses whoever leaves.
+	Dealt []string `json:"dealt,omitempty"`
 	// Hands is keyed by player. Never leaves the server whole.
 	Hands map[string][]makaCard `json:"hands"`
 	Deck  []makaCard            `json:"deck"`
@@ -118,7 +120,7 @@ func (makaRules) Start(players []string, now time.Time, rnd *rand.Rand) (json.Ra
 		return nil, ErrPlayers
 	}
 	s := makaState{
-		Players: slices.Clone(players), Hands: map[string][]makaCard{}, Dir: 1,
+		Players: slices.Clone(players), Dealt: slices.Clone(players), Hands: map[string][]makaCard{}, Dir: 1,
 		Called: map[string]bool{}, Idle: map[string]int{}, TurnStart: now,
 		Deck: makaDeck(), Event: makaEvent{Seq: 1, Kind: "deal"},
 	}
@@ -485,7 +487,13 @@ func (makaRules) Status(raw json.RawMessage) (Status, error) {
 		return Status{}, err
 	}
 	if s.Over {
-		return Status{Over: true, Winner: s.Winner, Reason: s.Reason}, nil
+		dealt := s.Dealt
+		if len(dealt) == 0 {
+			// Dealt by a server from before the ranking.
+			dealt = s.Players
+		}
+		// The deal is the first event; after it, one for each of them.
+		return Status{Over: true, Winner: s.Winner, Reason: s.Reason, Players: dealt, Played: s.Event.Seq > len(dealt)}, nil
 	}
 	return Status{Turn: s.up(), Started: s.TurnStart, Deadline: s.TurnStart.Add(makaTurn)}, nil
 }
