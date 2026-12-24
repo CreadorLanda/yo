@@ -82,9 +82,10 @@ const (
 	GameChess    = "chess"
 	GameCheckers = "checkers"
 	GameConnect4 = "connect4"
+	GameLife     = "life"
 )
 
-var all = []Rules{makaRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
+var all = []Rules{makaRules{}, chessRules{}, checkersRules{}, connect4Rules{}, lifeRules{}}
 
 // All lists the games in the order the app shows them.
 func All() []Rules { return all }

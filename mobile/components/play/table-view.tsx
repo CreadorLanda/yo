@@ -9,12 +9,13 @@ import { plural } from '@/components/play/bits';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
 import { FaceTile, reactionText } from '@/components/play/face-tile';
 import { GameMark } from '@/components/play/game-art';
+import { lifeHeight, LifeMark, LifeTable } from '@/components/play/life-table';
 import { MakaCardView } from '@/components/play/maka-card';
 import { MakaTable } from '@/components/play/maka-table';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { GameId, PlayMove, PlayPerson, PlayTable, MakaView } from '@/data/api/play';
+import type { GameId, LifeView, PlayMove, PlayPerson, PlayTable, MakaView } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
 import { faceGrid, facesOf, firstName, GAME_IDS, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
@@ -122,7 +123,7 @@ export function TableMain({
   const row = board && !wide;
   // During a game the faces get what the game leaves, up to a portrait each.
   const portrait = ((width - Spacing.md * 2 - GAP * (cells - 1)) / cells) * 1.35;
-  const wanted = over ? 112 : table.game === MAKA ? space * 0.36 : space - duelHeight(table.game, width);
+  const wanted = over ? 112 : table.game === MAKA ? space * 0.36 : space - (table.game === 'life' ? lifeHeight(width) : duelHeight(table.game, width));
   const rowHeight = Math.max(leastFaces, Math.min(wanted, portrait, 260));
   const grid = row
     ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: faces.h }
@@ -132,6 +133,7 @@ export function TableMain({
     const side = seats.indexOf(p.user_id);
     const isTurn = match && !over && match.turn === p.user_id;
     const hands = match && 'seats' in match.view ? (match.view as MakaView) : null;
+    const car = match && 'cars' in match.view ? match.view.cars.find((v) => v.user_id === p.user_id) : undefined;
     const held = hands?.seats.find((s) => s.user_id === p.user_id);
     const said = reactions.filter((r) => r.userId === p.user_id).at(-1);
     return (
@@ -153,6 +155,8 @@ export function TableMain({
                 <MakaCardView width={11} />
                 <Text style={[styles.heldText, lastOne(held) && { color: c.goldInk }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
               </View>
+            ) : car ? (
+              <LifeMark car={car} width={grid.w} />
             ) : match && !hands && side >= 0 ? (
               <SideMark game={table.game} match={match} side={side} skew={skew} />
             ) : undefined
@@ -196,6 +200,17 @@ export function TableMain({
                 turn={match.turn}
                 over={over}
                 width={Math.min(play.w, 640)}
+                height={play.h}
+                onMove={onMove}
+              />
+            ) : 'cars' in match.view ? (
+              <LifeTable
+                view={match.view as LifeView}
+                me={me}
+                people={table.people}
+                turn={match.turn}
+                over={over}
+                width={play.w}
                 height={play.h}
                 onMove={onMove}
               />

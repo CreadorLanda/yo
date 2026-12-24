@@ -12,12 +12,12 @@ const card = (game: PlayCard['game'], people: string[], status: PlayCard['status
 const ids = (folds: Fold[]) => folds.map((f) => f.id);
 
 test('the order, and two truths and a lie only where it is played', () => {
-  expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true }))).toEqual([MAKA, 'chess', 'checkers', 'connect4', 'truths']);
+  expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true }))).toEqual([MAKA, 'life', 'chess', 'checkers', 'connect4', 'truths']);
   expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: false }))).not.toContain('truths');
 });
 
 test('bowling comes after Maka, and only where a chat carries it', () => {
-  expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true, bowling: true }))).toEqual([MAKA, 'bowling', 'chess', 'checkers', 'connect4', 'truths']);
+  expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true, bowling: true }))).toEqual([MAKA, 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths']);
   // Over a call or a live nobody asks for it.
   expect(ids(foldsFor({ people: 5, tables: [], me: 'a', truths: true }))).not.toContain('bowling');
   expect(isTableGame('bowling')).toBe(false);
@@ -30,7 +30,7 @@ test('alone, every game lacks one person', () => {
 });
 
 test('an open table says who waits, and how many are missing once I sit', () => {
-  const [maka, chess] = foldsFor({
+  const [maka, , chess] = foldsFor({
     people: 5,
     me: 'a',
     truths: false,
@@ -57,15 +57,15 @@ test('only a table I can sit at is offered: nobody waits for whoever may not com
   // Sent away from it, or apart from someone there; and no room left.
   for (const can of ['closed', 'full'] as const) {
     const shut = card('chess', ['b'], 'lobby', can);
-    expect(foldsFor({ people: 5, me: 'a', truths: false, tables: [shut] })[1].table).toBeUndefined();
+    expect(foldsFor({ people: 5, me: 'a', truths: false, tables: [shut] })[2].table).toBeUndefined();
     const free = card('chess', ['c']);
-    expect(foldsFor({ people: 5, me: 'a', truths: false, tables: [shut, free] })[1].table?.id).toBe(free.id);
+    expect(foldsFor({ people: 5, me: 'a', truths: false, tables: [shut, free] })[2].table?.id).toBe(free.id);
   }
 });
 
 test('the card in the chat offers the same table as the list', () => {
   const tables = [card('chess', ['b', 'c'], 'playing'), card('chess', ['d']), card(MAKA, ['a'])];
-  expect(tableFor('chess', tables, 'a')?.id).toBe(foldsFor({ people: 5, me: 'a', truths: false, tables })[1].table!.id);
+  expect(tableFor('chess', tables, 'a')?.id).toBe(foldsFor({ people: 5, me: 'a', truths: false, tables })[2].table!.id);
   expect(tableFor('checkers', tables, 'a')).toBeUndefined();
 });
 
@@ -95,6 +95,14 @@ test('the six games fit on a common phone and on a small one, two by two', () =>
     expect(rows).toEqual([[MAKA, 'bowling'], ['chess', 'checkers'], ['connect4', 'truths']]);
     expect(height).toBeGreaterThanOrEqual(132);
   }
+});
+
+test('with Kota there are seven: they fit on a common phone, and scroll on a small one', () => {
+  const seven = [MAKA, 'life', ...six.slice(1)] as const;
+  const at = (w: number, h: number) => tilesFor({ width: w, space: under(h), ids: seven, fontScale: 1 });
+  expect(at(390, 844).scrolls).toBe(false);
+  expect(at(390, 844).rows.map((r) => r.length)).toEqual([1, 2, 2, 2]);
+  expect(at(360, 640).scrolls).toBe(true);
 });
 
 test('an odd game out is the first, across the whole width', () => {

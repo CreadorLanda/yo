@@ -150,7 +150,7 @@ function linesOf({ id, lacks, table }: Fold): { first: string; second: string } 
   }
   const first = t(foldLineKey(id));
   if (lacks > 0) return { first, second: plural('play.lacks', lacks) };
-  if (id === MAKA || id === 'bowling') return { first, second: t('play.people_range', { min, max }) };
+  if (id === MAKA || id === 'bowling' || id === 'life') return { first, second: t('play.people_range', { min, max }) };
   if (id === 'chess') return { first, second: t('play.ten_minutes') };
   if (id === 'truths') return { first, second: t('play.people_min', { min }) };
   return { first, second: '' };

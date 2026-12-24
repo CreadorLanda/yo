@@ -281,11 +281,11 @@ Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As
 
 ## Mesas de jogo
 
-Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `life` (Kota, 2 a 6), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
 
 | Método | Rota | O que faz |
 |---|---|---|
-| GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
+| GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar. Uma app que saiba desenhar jogos mais novos do que o Maka, o xadrez, as damas e o 4 em linha diz quais em `?games=life` (separados por vírgulas), aqui e em `GET /play/chats/:id`; sem isso, esses jogos e as suas mesas ficam de fora |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
 | PUT, DELETE | `/play/favorites/:game` | Ser avisado quando alguém quer este jogo |
 | POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
@@ -316,7 +316,7 @@ Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membr
 
 **Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
 
-**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e 30 s no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. No `life`, `{"type": "spin"}` gira a roleta, cujo número o servidor sorteia, `{"type": "choose", "option"}` escolhe uma de `match.view.options`, e `{"type": "repay"}` devolve 50 ao banco antes de girar; o dinheiro é todo só do jogo. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e 30 s no 4 em linha e no `life` (depois o servidor gira e escolhe o mais seguro, e à terceira vez seguida a pessoa sai); o xadrez dá 10 minutos a cada lado e as damas 8.
 
 **Eventos.** `play.table {table}` depois de cada mudança (uma `version` mais baixa do que a do ecrã é antiga), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` e `play.wanted`. Os tipos de push são `play.invite`, `play.request`, `play.accepted`, `play.wanted` e `play.wanted_anyone`; o último nunca diz o nome do desconhecido. Os favoritos avisam cada pessoa no máximo uma vez por hora, e uma mesa avisa no máximo 30.
 

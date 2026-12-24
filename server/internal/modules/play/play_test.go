@@ -618,7 +618,41 @@ func TestInvitesAndHome(t *testing.T) {
 	e.want(err, ErrInvalid)
 	h, err := e.svc.Home(bg, host)
 	e.ok(err)
-	if h.Current == nil || *h.Current != id || len(h.Games) != 4 {
+	if h.Current == nil || *h.Current != id || len(h.Games) != 5 {
 		t.Errorf("host's home: %+v", h)
 	}
+}
+
+// ── the road through life ───────────────────────────────────────────────────
+
+func TestSixPeopleTakeTheRoad(t *testing.T) {
+	e := setup(t)
+	people := []uuid.UUID{e.user(), e.user(), e.user(), e.user(), e.user(), e.user()}
+	host := people[0]
+	id := e.open(host, engine.GameLife, AccessOpen)
+	for _, u := range people[1:] {
+		_, err := e.svc.Join(bg, id, u)
+		e.ok(err)
+	}
+	e.ok(e.svc.Start(bg, id, host))
+	v := e.view(id, host)
+	if v.MaxPlayers != 6 || v.Match == nil || v.Match.Turn == "" {
+		t.Fatalf("started: %+v", v.Match)
+	}
+	up := uuid.MustParse(v.Match.Turn)
+	other := people[0]
+	if other == up {
+		other = people[1]
+	}
+	e.want(e.svc.Move(bg, id, other, raw(map[string]string{"type": "choose", "option": "work"})), engine.ErrNotYourTurn)
+	e.want(e.svc.Move(bg, id, up, raw(map[string]string{"type": "spin"})), engine.ErrIllegalMove)
+	e.ok(e.svc.Move(bg, id, up, raw(map[string]string{"type": "choose", "option": "study"})))
+	e.ok(e.svc.Move(bg, id, up, raw(map[string]string{"type": "spin"})))
+
+	// Whoever leaves is out, and the rest go on.
+	e.ok(e.svc.Leave(bg, id, up))
+	if v = e.view(id, other); v.Status != StatusPlaying || len(v.People) != 5 || v.Match.Turn == up.String() {
+		t.Errorf("after one left: %s, %d people, turn %s", v.Status, len(v.People), v.Match.Turn)
+	}
+	e.ok(e.svc.SetFavorite(bg, host, engine.GameLife, true))
 }

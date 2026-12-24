@@ -14,9 +14,12 @@ package play
 import (
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
 )
 
 var (
@@ -206,6 +209,17 @@ type Card struct {
 	// Friend: the host is someone the viewer knows.
 	Friend    bool      `json:"friend"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+// Released are the games the first apps with tables know. They fail to draw any
+// other, so a list has the rest only when the app asking says it knows them.
+var Released = []string{engine.GameMaka, engine.GameChess, engine.GameCheckers, engine.GameConnect4}
+
+// knownTo leaves out the games an app cannot show.
+func knownTo[T any](games []string, list []T, game func(T) string) []T {
+	return slices.DeleteFunc(list, func(v T) bool {
+		return !slices.Contains(Released, game(v)) && !slices.Contains(games, game(v))
+	})
 }
 
 // GameInfo is one game on the home screen.

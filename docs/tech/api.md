@@ -998,11 +998,11 @@ Whoever muted the conversation, or is blocked in either direction, is left out. 
 
 ### 12. Game tables
 
-Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `chess`, `checkers` or `connect4` (two play, the others watch). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
+Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `life` (Kota, 2 to 6), `chess`, `checkers` or `connect4` (two play, the others watch). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
 
 | Method | Route | What it does |
 |---|---|---|
-| GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
+| GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to. An app that can draw games newer than Maka, chess, checkers and 4 in a row names them in `?games=life` (comma-separated), here and on `GET /play/chats/:id`; without it their games and tables are left out |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
 | PUT, DELETE | `/play/favorites/:game` | Be told when someone wants this game |
 | POST | `/play/match` `{game}` | Look for a stranger: `{table_id?, waiting}`. Sent again every few seconds; a search 20 s old is dropped |
@@ -1033,7 +1033,7 @@ A table opened in a chat with `access` `friends` belongs to that chat. Its membe
 
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
-**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and 30 s in 4 in a row; chess gives each side 10 minutes and checkers 8.
+**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. In `life`, `{"type": "spin"}` turns the wheel, whose number the server draws, `{"type": "choose", "option"}` takes one of `match.view.options`, and `{"type": "repay"}` pays 50 back to the bank before spinning; all the money is the game's alone. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and 30 s in 4 in a row and in `life` (then the server spins and takes the safest choice, and the third time in a row the person is out); chess gives each side 10 minutes and checkers 8.
 
 **Events.** `play.table {table}` after every change (a lower `version` than the one on screen is old news), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` and `play.wanted`. Push types are `play.invite`, `play.request`, `play.accepted`, `play.wanted` and `play.wanted_anyone`; the last never names the stranger. Favourites tell a person at most once an hour, and one table tells at most 30.
 

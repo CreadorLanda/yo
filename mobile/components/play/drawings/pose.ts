@@ -2,6 +2,7 @@ import { MAKA } from '@/data/play-model';
 import type { GameKind } from '@/data/play-theme';
 
 import { CARD_RATIO, makaCard, slip } from './cards';
+import { shell, van, VAN_TALL } from './life';
 import { bottleCap, button4, chessPiece } from './pieces';
 import { bowlingBall, bowlingPin, PIN_WIDE } from './pins';
 
@@ -53,6 +54,12 @@ export function pose(game: GameKind, w: number, h: number, id: string, letters: 
       // Four in a line, going up.
       const u = fit(1.72);
       return [0, 1, 2, 3].map((i) => at(button4(true), u * 0.46, cx + u * (i - 1.5) * 0.42, cy - u * (i - 1.5) * 0.16, i * 24));
+    }
+    case 'life': {
+      // A family on the road, and a shell of money.
+      const u = fit(1.42);
+      const w = u * 1.36;
+      return [{ svg: van(0, 3, `${id}0`), w, h: w * VAN_TALL, x: cx, y: cy - u * 0.05, r: 0, foot: 0.5 }, at(shell(`${id}1`), u * 0.4, cx + u * 0.48, cy + u * 0.28, 14)];
     }
     case 'bowling': {
       const u = fit(1.02);

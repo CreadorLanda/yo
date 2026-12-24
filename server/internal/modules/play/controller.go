@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -17,8 +18,14 @@ type Controller struct{ svc *Service }
 
 func NewController(svc *Service) *Controller { return &Controller{svc: svc} }
 
+// gamesOf is the games the app asking says it can show: `?games=life`.
+func gamesOf(ctx *gin.Context) []string { return strings.Split(ctx.Query("games"), ",") }
+
 func (c *Controller) GetHome(ctx *gin.Context) {
 	home, err := c.svc.Home(ctx.Request.Context(), middleware.UserIDFrom(ctx))
+	games := gamesOf(ctx)
+	home.Games = knownTo(games, home.Games, func(g GameInfo) string { return g.ID })
+	home.Tables = knownTo(games, home.Tables, func(t Card) string { return t.Game })
 	reply(ctx, home, err)
 }
 
@@ -103,7 +110,7 @@ func (c *Controller) PostPlace(ctx *gin.Context) {
 func (c *Controller) GetChat(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		tables, err := c.svc.InChat(ctx.Request.Context(), id, user)
-		reply(ctx, gin.H{"tables": tables}, err)
+		reply(ctx, gin.H{"tables": knownTo(gamesOf(ctx), tables, func(t Card) string { return t.Game })}, err)
 	})
 }
 

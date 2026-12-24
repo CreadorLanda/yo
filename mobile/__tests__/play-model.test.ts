@@ -32,8 +32,8 @@ const table = (over: Partial<PlayTable>) => ({ id: 't1', version: 1, people: [],
 const person = (user_id: string, seat: number) => ({ user_id, seat, name: user_id, username: user_id });
 
 describe('which game', () => {
-  test('released apps know every id we send', () => {
-    expect([...GAME_IDS]).toEqual(['uno', 'chess', 'checkers', 'connect4']);
+  test('released apps know every id we send, and hear of life only by asking', () => {
+    expect([...GAME_IDS]).toEqual(['uno', 'chess', 'checkers', 'connect4', 'life']);
   });
 
   test('an old card opens as Maka, and a game yet to come breaks nothing', () => {

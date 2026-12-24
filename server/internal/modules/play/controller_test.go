@@ -57,3 +57,16 @@ func TestTheChatDoorOverHTTP(t *testing.T) {
 		t.Errorf("inviting a friend: %d %s", w.Code, w.Body)
 	}
 }
+
+// The first apps with tables fail to draw a game they do not know, so they are
+// not told about one.
+func TestOldAppsHearNothingOfNewerGames(t *testing.T) {
+	cards := func() []Card { return []Card{{Game: "chess"}, {Game: "life"}} }
+	game := func(c Card) string { return c.Game }
+	if got := knownTo(strings.Split("", ","), cards(), game); len(got) != 1 || got[0].Game != "chess" {
+		t.Errorf("an app that says nothing: %v", got)
+	}
+	if got := knownTo([]string{"life", "sueca"}, cards(), game); len(got) != 2 {
+		t.Errorf("an app that knows it: %v", got)
+	}
+}

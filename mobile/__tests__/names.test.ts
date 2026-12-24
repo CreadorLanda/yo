@@ -16,7 +16,7 @@ const WHERE = [
   'docs/tech/**/*.md',
   'docs/pt/tech/**/*.md',
 ];
-const THIRD_PARTY = [/(^|[^A-Za-z])uno(?![a-z])/, /Uno(?![a-z])/, /\bUNO\b/, /Connect 4/i];
+const THIRD_PARTY = [/(^|[^A-Za-z])uno(?![a-z])/, /Uno(?![a-z])/, /\bUNO\b/, /Connect 4/i, /Game of Life|Jogo da Vida/i];
 /**
  * Where each side keeps the id that released apps send and read, which nobody
  * sees, with its tests and the migration that first stored it.
@@ -28,6 +28,7 @@ const MAY_KNOW = [
   'server/internal/modules/play/engine/engine.go',
   'server/internal/modules/play/engine/engine_test.go',
   'server/migrations/0100_play.',
+  'server/migrations/0105_play_life.'
 ];
 
 test("no game carries someone else's name", async () => {

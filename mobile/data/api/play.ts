@@ -1,4 +1,4 @@
-import type { MAKA } from '@/data/play-model';
+import { GAME_IDS, type MAKA } from '@/data/play-model';
 
 import { api } from './client';
 
@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'chess' | 'checkers' | 'connect4' | 'life';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -97,8 +97,54 @@ export type MakaView = {
   event: MakaEvent;
 };
 
+/** A place on the road, in squares from the corner. `to`: where it goes on. */
+export type LifeSquare = { kind: string; x: number; y: number; to?: number[] };
+export type LifeCard = { id: string; n: number };
+export type LifeCar = {
+  user_id: string;
+  /** Which of the six cars. */
+  side: number;
+  at: number;
+  money: number;
+  debt: number;
+  career: string;
+  salary: number;
+  married: boolean;
+  kids: number;
+  /** Empty before there is one, `rent` for one who rents. */
+  house: string;
+  /** The order of arrival, from 1. */
+  retired?: number;
+  /** Once everybody is there: what the house sold for, and all of it together. */
+  sale?: number;
+  total?: number;
+};
+export type LifeNote = { kind: string; id?: string; n?: number };
+export type LifeEvent = {
+  seq: number;
+  kind: 'start' | 'turn' | 'repay' | 'left';
+  by?: string;
+  roll?: number;
+  /** The squares driven over, the one it began on first. */
+  path?: number[];
+  notes?: LifeNote[];
+  auto?: boolean;
+};
+export type LifeView = {
+  players: string[];
+  road: LifeSquare[];
+  cars: LifeCar[];
+  /** What whoever is up is choosing. Empty: they spin. */
+  ask: '' | 'path' | 'career' | 'marry' | 'lane' | 'house';
+  /** Only for who has to choose. */
+  options: LifeCard[];
+  can_spin: boolean;
+  can_repay: boolean;
+  event: LifeEvent;
+};
+
 export type PlayMatch = {
-  view: MakaView | ChessView | CheckersView | Connect4View;
+  view: MakaView | ChessView | CheckersView | Connect4View | LifeView;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;
@@ -184,7 +230,10 @@ export type PlayReportReason = 'nudity' | 'abuse' | 'minor' | 'cheating' | 'spam
 
 const table = (id: string) => `/api/play/tables/${id}`;
 
-export const playHome = () => api.get<PlayHome>('/api/play/home');
+/** The games this app can draw: the server lists no newer ones to an app that does not say so. */
+const KNOWN = `games=${GAME_IDS.join(',')}`;
+
+export const playHome = () => api.get<PlayHome>(`/api/play/home?${KNOWN}`);
 export const patchPlaySettings = (patch: Partial<PlaySettings>) =>
   api.patch<PlaySettings>('/api/play/settings', patch);
 export const setPlayFavorite = (game: GameId, on: boolean) =>
@@ -222,7 +271,7 @@ export const openAtPlace = (kind: PlaceKind, id: string, game: GameId) =>
 /** Ends the game in a call or a live, for everyone in it. */
 export const closeTable = (id: string) => api.del<void>(table(id));
 
-export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}`);
+export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}?${KNOWN}`);
 /** Sit at the chat's table for a game, or open one. `opened`: it was opened now, so the chat has yet to hear of it. */
 export const meetInChat = (chatId: string, game: GameId) =>
   api.post<PlayTable & { opened?: boolean }>(`/api/play/chats/${chatId}`, { game });

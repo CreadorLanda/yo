@@ -526,16 +526,18 @@ func TestSpectatorSeesNoHand(t *testing.T) {
 }
 
 // The apps people already have send and read these. An id they do not know
-// makes the card of a table, and a story that shows one, fail to draw.
+// makes the card of a table, and a story that shows one, fail to draw: a newer
+// game is only listed for an app that says it knows it (play.Released).
 func TestReleasedAppsKnowEveryGame(t *testing.T) {
 	released := []string{"uno", "chess", "checkers", "connect4"}
-	for _, id := range released {
+	newer := []string{"life"}
+	for _, id := range slices.Concat(released, newer) {
 		if r, err := Get(id); err != nil || r.ID() != id {
 			t.Errorf("%s: %v", id, err)
 		}
 	}
 	for _, r := range All() {
-		if !slices.Contains(released, r.ID()) {
+		if !slices.Contains(released, r.ID()) && !slices.Contains(newer, r.ID()) {
 			t.Errorf("released apps cannot show %q", r.ID())
 		}
 	}
