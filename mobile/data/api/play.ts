@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'burro' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -97,8 +97,54 @@ export type MakaView = {
   event: MakaEvent;
 };
 
+/** Copas, ouros, espadas, paus. */
+export type Suit = 'h' | 'd' | 's' | 'c';
+/** `rank` is 2 to 14: 11 the jack, 12 the queen, 13 the king, 14 the ace. */
+export type FrenchCard = { id: number; suit: Suit; rank: number };
+export type PlayedCard = { by: string; card: FrenchCard };
+
+export type BurroEvent = {
+  seq: number;
+  kind: 'deal' | 'play' | 'draw' | 'give' | 'left';
+  by?: string;
+  target?: string;
+  card?: FrenchCard;
+  /** How many cards were drawn, also on the way to one played late. */
+  count?: number;
+  /** The cards of past tricks went back to the stock. */
+  shuffled?: boolean;
+  /** Their time ran out, and the table did it for them. */
+  auto?: boolean;
+};
+export type BurroView = {
+  /** In playing order: each sits to the right of the one before. `place` is the order they went out in, 0 while they play. */
+  seats: { user_id: string; cards: number; place: number; gone: boolean }[];
+  hand: FrenchCard[];
+  /** `give`: whoever took a trick with their last card says who opens the next. `stuck`: no card of the suit is left to draw. */
+  phase: 'lead' | 'follow' | 'give' | 'over' | 'stuck';
+  /** The turn a move is for: one that arrives twice, or late, counts once. */
+  ply: number;
+  /** The suit to follow, empty before a trick is opened. */
+  suit: Suit | '';
+  trick: PlayedCard[];
+  /** The trick before, kept to be shown. `seq` is the event that finished it. */
+  last_trick?: { cards: PlayedCard[]; winner: string; seq: number };
+  stock: number;
+  discard: number;
+  playable: number[];
+  can_draw: boolean;
+  can_give: boolean;
+  /** Who may be given the lead, while it is being given. */
+  left?: string;
+  right?: string;
+  event: BurroEvent;
+  /** First to last, once there is a result. */
+  standings?: string[];
+  burro?: string;
+};
+
 export type PlayMatch = {
-  view: MakaView | ChessView | CheckersView | Connect4View;
+  view: MakaView | BurroView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;
@@ -106,6 +152,9 @@ export type PlayMatch = {
   winner?: string;
   reason?: string;
 };
+
+/** Burro: `hand`, how many cards each is dealt. */
+export type TableOptions = { hand?: number };
 
 export type PlayTable = {
   id: string;
@@ -130,6 +179,8 @@ export type PlayTable = {
   media_open: boolean;
   min_players: number;
   max_players: number;
+  /** What the host chose for this game, when it has something to choose. */
+  options?: TableOptions;
   /** The server's clock when this was sent. */
   now: string;
 };
@@ -217,6 +268,8 @@ export type PlayReportReason = 'nudity' | 'abuse' | 'minor' | 'cheating' | 'spam
 
 const table = (id: string) => `/api/play/tables/${id}`;
 
+/** The games this server offers. One an installed app cannot draw may be held back. */
+export const offeredGames = () => api.get<{ games: string[] }>('/api/play/games');
 export const playHome = () => api.get<PlayHome>('/api/play/home');
 export const patchPlaySettings = (patch: Partial<PlaySettings>) =>
   api.patch<PlaySettings>('/api/play/settings', patch);
@@ -230,7 +283,7 @@ export const openTable = (body: { game: GameId; access: TableAccess; chat_id?: s
   api.post<PlayTable>('/api/play/tables', body);
 export const getTable = (id: string) => api.get<PlayTable>(table(id));
 export const getTableCard = (id: string) => api.get<PlayCard>(`${table(id)}/card`);
-export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess }) =>
+export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess; options?: TableOptions }) =>
   api.patch<void>(table(id), patch);
 export const joinTable = (id: string) =>
   api.post<{ requested: boolean; table?: PlayTable }>(`${table(id)}/join`);

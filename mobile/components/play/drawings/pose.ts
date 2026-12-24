@@ -1,7 +1,9 @@
+import type { Suit } from '@/data/api/play';
 import { MAKA } from '@/data/play-model';
 import type { GameKind } from '@/data/play-theme';
 
 import { CARD_RATIO, makaCard, slip } from './cards';
+import { donkey, frenchCard } from './deck';
 import { bottleCap, button4, chessPiece } from './pieces';
 import { bowlingBall, bowlingPin, PIN_WIDE } from './pins';
 
@@ -20,6 +22,8 @@ export type Placed = {
   y: number;
   r: number;
   foot: number;
+  /** A card or a slip of paper: it lies flat, and throws a little shadow. */
+  flat?: boolean;
 };
 
 /** The pieces of a game in the middle of a box `w` by `h`. `letters` are those of true and of lie in the language of the app. */
@@ -36,8 +40,17 @@ export function pose(game: GameKind, w: number, h: number, id: string, letters: 
       return [makaCard('r', '7', `${id}0`), makaCard('g', 'reverse', `${id}1`), makaCard('b', '2', `${id}2`)].map((svg, i) => {
         const r = (i - 1) * 11;
         const a = (r * Math.PI) / 180;
-        return { svg, w: card, h: card * CARD_RATIO, x: cx + Math.sin(a) * reach, y: cy - u * 0.02 + reach - Math.cos(a) * reach, r, foot: 0.5 };
+        return { svg, w: card, h: card * CARD_RATIO, x: cx + Math.sin(a) * reach, y: cy - u * 0.02 + reach - Math.cos(a) * reach, r, foot: 0.5, flat: true };
       });
+    }
+    case 'burro': {
+      // Two of his cards, and the one they are named after.
+      const u = fit(1.2);
+      const card = u * 0.5;
+      const held = (suit: Suit, rank: number, side: 1 | -1): Placed => ({
+        svg: frenchCard({ suit, rank }), w: card, h: card * CARD_RATIO, x: cx + side * u * 0.27, y: cy - u * 0.05, r: side * 13, foot: 0.5, flat: true,
+      });
+      return [held('h', 14, -1), held('s', 13, 1), at(donkey(), u * 0.66, cx, cy + u * 0.16)];
     }
     case 'chess': {
       // The soba and his palanca.
@@ -64,7 +77,7 @@ export function pose(game: GameKind, w: number, h: number, id: string, letters: 
     case 'truths': {
       const u = fit(1.3);
       const [yes, no] = letters;
-      const lie = (letter: string, truth: boolean, x: number, r: number): Placed => ({ svg: slip(letter, truth), w: u * 0.6, h: u * 0.78, x: cx + u * x, y: cy, r, foot: 0.5 });
+      const lie = (letter: string, truth: boolean, x: number, r: number): Placed => ({ svg: slip(letter, truth), w: u * 0.6, h: u * 0.78, x: cx + u * x, y: cy, r, foot: 0.5, flat: true });
       return [lie(yes, true, -0.25, -9), lie(no, false, 0.25, 9)];
     }
   }

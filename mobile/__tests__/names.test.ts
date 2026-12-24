@@ -28,6 +28,8 @@ const MAY_KNOW = [
   'server/internal/modules/play/engine/engine.go',
   'server/internal/modules/play/engine/engine_test.go',
   'server/migrations/0100_play.',
+  // The list of games in the database is written whole each time one joins it.
+  'server/migrations/0105_play_burro.',
 ];
 
 test("no game carries someone else's name", async () => {

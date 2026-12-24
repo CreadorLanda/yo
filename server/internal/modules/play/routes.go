@@ -6,6 +6,7 @@ import "github.com/gin-gonic/gin"
 func Register(rg *gin.RouterGroup, c *Controller) {
 	g := rg.Group("/play")
 	g.GET("/home", c.GetHome)
+	g.GET("/games", c.GetGames)
 	g.PATCH("/settings", c.PatchSettings)
 	g.PUT("/favorites/:game", c.PutFavorite)
 	g.DELETE("/favorites/:game", c.DeleteFavorite)

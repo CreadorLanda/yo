@@ -18,7 +18,8 @@ import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { ApiError } from '@/data/api/client';
 import type { GameId, PlayCard, PlayGame, PlaySettings } from '@/data/api/play';
 import { foldLineKey, SHARES_UNTIL, TILE_GAP } from '@/data/play-list';
-import { doorKey, GAME_IDS, gameNameKey, gameWord } from '@/data/play-model';
+import { doorKey, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
+import { useOffered } from '@/data/play-offered';
 import { changePlaySettings, getPlay, refreshPlayHome, sitDown, toggleFavorite, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
@@ -46,10 +47,11 @@ export default function PlayHomeScreen() {
     }, []),
   );
 
+  const offered = useOffered();
   const games: Record<string, PlayGame> = Object.fromEntries(
-    GAME_IDS.map((id) => [
+    offered.map((id) => [
       id,
-      home?.games.find((g) => g.id === id) ?? { id, min_players: 2, max_players: 2, favorite: false, active: 0, waiting: 0 },
+      home?.games.find((g) => g.id === id) ?? { id, min_players: GAME_PLAYERS[id].min, max_players: GAME_PLAYERS[id].max, favorite: false, active: 0, waiting: 0 },
     ]),
   );
   const favorite = async (game: GameId) => {
@@ -129,7 +131,7 @@ export default function PlayHomeScreen() {
         ) : null}
 
         <View style={styles.posters}>
-          {GAME_IDS.map((id) => (
+          {offered.map((id) => (
             <Poster key={id} game={games[id]} style={share} onPress={() => setPicked(id)} onBell={() => void favorite(id)} />
           ))}
         </View>
@@ -138,7 +140,7 @@ export default function PlayHomeScreen() {
           <Text style={[Typography.h3, { color: colors.text }]}>{t('play.quick')}</Text>
           <Text style={[Typography.callout, { color: colors.textSecondary }]}>{t('play.quick_hint')}</Text>
           <View style={styles.marks}>
-            {GAME_IDS.map((id) => (
+            {offered.map((id) => (
               <Pressable
                 key={id}
                 onPress={() => void match(id)}
@@ -320,8 +322,8 @@ const styles = StyleSheet.create({
   whole: { flexBasis: '100%' },
   bell: { position: 'absolute', top: 0, right: 0, width: Sizes.hitTarget, height: Sizes.hitTarget, alignItems: 'center', justifyContent: 'center' },
   section: { marginTop: Spacing.xl, gap: Spacing.xs },
-  marks: { flexDirection: 'row', justifyContent: 'space-between', marginTop: Spacing.md },
-  mark: { alignItems: 'center', gap: 6, width: '24%' },
+  marks: { flexDirection: 'row', flexWrap: 'wrap', rowGap: Spacing.lg, marginTop: Spacing.md },
+  mark: { alignItems: 'center', gap: 6, width: '25%' },
   markDisc: { width: 68, height: 68, borderRadius: 34, alignItems: 'center', justifyContent: 'center' },
   waiting: { position: 'absolute', top: -2, right: -2, minWidth: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 68 },

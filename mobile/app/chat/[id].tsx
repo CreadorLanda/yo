@@ -287,7 +287,8 @@ import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
 import { gamesDoor, roomAbove, sendsCard } from '@/data/games-door';
 import { peopleIn } from '@/data/play-list';
-import { GAME_IDS, gameNameKey, gameWord, readGameId } from '@/data/play-model';
+import { gameNameKey, gameWord, readGameId } from '@/data/play-model';
+import { useOffered } from '@/data/play-offered';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
 import { GameMark } from '@/components/play/game-art';
@@ -5259,6 +5260,7 @@ function AttachSheet({
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const offered = useOffered();
   return (
     <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
       <View style={styles.attachOverlay}>
@@ -5295,7 +5297,7 @@ function AttachSheet({
             <View style={[styles.attachGames, { borderTopColor: colors.divider }]}>
               <Text style={[styles.attachGamesTitle, { color: colors.textSecondary }]}>{t('play.in_chat')}</Text>
               <View style={styles.attachGrid}>
-                {GAME_IDS.map((game) => (
+                {offered.map((game) => (
                   <Pressable
                     key={game}
                     onPress={() => onGame(game)}

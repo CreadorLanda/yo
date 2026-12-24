@@ -129,7 +129,7 @@ func TestGameInACall(t *testing.T) {
 	e.want(e.svc.Invite(bg, id, a, []uuid.UUID{out}), ErrForbidden)
 	e.want(e.svc.Kick(bg, id, a, b), ErrForbidden)
 	open := AccessOpen
-	e.want(e.svc.Patch(bg, id, a, nil, &open), ErrInvalid)
+	e.want(e.svc.Patch(bg, id, a, TablePatch{Access: &open}), ErrInvalid)
 	_, err = e.svc.Media(bg, id, a)
 	e.want(err, ErrMediaOff)
 	card, err := e.svc.Look(bg, id, out)
@@ -271,7 +271,7 @@ func TestHostRunsWithoutPlaying(t *testing.T) {
 		t.Errorf("x sees %+v", got.Match)
 	}
 	maka := engine.GameMaka
-	e.want(e.svc.Patch(bg, id, host, &maka, nil), ErrPlaying)
+	e.want(e.svc.Patch(bg, id, host, TablePatch{Game: &maka}), ErrPlaying)
 	e.ok(e.svc.Close(bg, id, host))
 }
 
@@ -432,7 +432,7 @@ func TestAChatsTableIsItsOwn(t *testing.T) {
 	v, _, err = e.svc.Meet(bg, group, a, engine.GameChess)
 	e.ok(err)
 	ask := AccessAsk
-	e.ok(e.svc.Patch(bg, v.ID, a, nil, &ask))
+	e.ok(e.svc.Patch(bg, v.ID, a, TablePatch{Access: &ask}))
 	if got := onHome(friend, v.ID); got != CanJoin {
 		t.Errorf("opened up, on a friend's home: %q", got)
 	}
