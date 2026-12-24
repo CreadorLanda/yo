@@ -18,7 +18,7 @@ import { GameRow, ResultCard, TableMain } from '@/components/play/table-view';
 import { TablePreview, useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { BurroView, FrenchCard, GameId, PlayCard, PlayMatch, PlayPerson, PlayTable, SuecaHand, SuecaView } from '@/data/api/play';
+import type { BurroView, FrenchCard, GameId, LudoView, PlayCard, PlayMatch, PlayPerson, PlayTable, SuecaHand, SuecaView } from '@/data/api/play';
 import { dockSizes } from '@/data/call-grid';
 import type { CornerForm } from '@/data/games-door';
 import { foldLineKey, foldsFor } from '@/data/play-list';
@@ -38,12 +38,13 @@ import { setLocale, t } from '@/i18n';
  *   /dev/games?scene=table&game=chess
  *   /dev/games?scene=table&game=burro&n=5&phase=give&cards=14
  *   /dev/games?scene=table&game=sueca&phase=shown&cards=7
+ *   /dev/games?scene=table&game=ludo&phase=choose&n=3
  */
 
 const SCENES = ['corner', 'list', 'waiting', 'lacking', 'button', 'call', 'card', 'table', 'over', 'names', 'themes'] as const;
 type Scene = (typeof SCENES)[number];
 const FORMS: readonly CornerForm[] = ['full', 'small', 'tucked', 'gone'];
-const GAMES: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+const GAMES: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'ludo', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 const HEADER = 80;
 
 const person = (id: string, name: string): PlayPerson => ({
@@ -86,6 +87,8 @@ export default function GamesGallery() {
           <AtBurro key={`${scene} ${q.phase} ${q.n} ${q.cards}`} over={scene === 'over'} n={Number(q.n) || 4} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 6} w={w} h={h} top={top} bottom={bottom} />
         ) : (scene === 'table' || scene === 'over') && q.game === 'sueca' ? (
           <AtSueca key={`${scene} ${q.phase} ${q.cards} ${q.place}`} place={q.place === '1'} over={scene === 'over'} phase={q.phase ?? 'follow'} cards={Number(q.cards) || 10} w={w} h={h} top={top} bottom={bottom} />
+        ) : (scene === 'table' || scene === 'over') && q.game === 'ludo' ? (
+          <AtLudo key={`${scene} ${q.phase} ${q.n} ${q.place}`} place={q.place === '1'} over={scene === 'over'} n={Number(q.n) || 4} phase={q.phase ?? 'roll'} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'table' || scene === 'over' ? (
           <AtTable key={`${scene} ${q.game}`} over={scene === 'over'} game={readGameId(q.game) ?? MAKA} w={w} h={h} top={top} bottom={bottom} />
         ) : scene === 'call' || scene === 'button' ? (
@@ -345,6 +348,50 @@ function AtSueca({ place, over, phase, cards, w, h, top, bottom }: { place: bool
             <GameRow value="sueca" onChange={() => {}} />
             <GameOptions table={table} me={me} host onFail={() => {}} />
             {phase === 'waiting' ? null : <TableButton tone="main" label={over ? t('play.again') : t('play.start', { game: t('play.game_sueca') })} onPress={() => {}} />}
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+/** Ludo: the die to throw, pieces to choose from, someone else's turn, a crowded square, someone gone, watching, the room before it, and the end. */
+function AtLudo({ place, over, n, phase, w, h, top, bottom }: { place: boolean; over: boolean; n: number; phase: string; w: number; h: number; top: number; bottom: number }) {
+  const [now] = useState(() => Date.now());
+  const [foot, setFoot] = useState(0);
+  const at = (ms: number) => new Date(now + ms).toISOString();
+  const people = [ME, NELO, TETA, DOMINGAS].slice(0, n).map((p, seat) => ({ ...p, seat }));
+  const me = phase === 'watch' ? 'z' : 'me';
+  const lobby = phase === 'lobby';
+  const start = phase === 'start';
+  const pieces = start ? people.map(() => [-1, -1, -1, -1]) : phase === 'crowd' ? [[8, 21, 21, 34], [47, 8, 8, 53], [47, 34, -1, 56], [47, 21, 56, 56]] : [[-1, 3, 17, 56], [-1, -1, 9, 52], [22, 22, -1, 56], [-1, 30, 41, -1]];
+  const turn = ['theirs', 'watch', 'gone'].includes(phase) ? 'n' : 'me';
+  const choose = phase === 'choose' || phase === 'crowd';
+  const view: LudoView = {
+    seats: people.map((p, i) => ({
+      user_id: p.user_id, color: n === 2 ? i * 2 : i, pieces: over && !i ? [56, 56, 56, 56] : phase === 'gone' && i === 1 ? [-1, -1, -1, -1] : pieces[i],
+      place: over && !i ? 1 : phase === 'placed' && i === 1 ? 1 : 0, gone: phase === 'gone' && i === 1,
+    })),
+    phase: over ? 'over' : choose ? 'move' : 'roll', ply: 12, die: choose ? (phase === 'crowd' ? 5 : 6) : undefined, can_roll: turn === 'me' && !choose && !over, movable: choose ? [0, 1, 2] : [], blocks: true,
+    event: start ? { seq: 1, kind: 'start', from: 0, to: 0 } : choose ? { seq: 12, kind: 'roll', by: 'me', die: 6, from: 0, to: 0 } : { seq: 12, kind: 'roll', by: 't', die: 4, piece: 0, from: 18, to: 22, sent: [{ by: 'me', piece: 0, from: 48 }], again: false },
+    standings: over ? people.map((p) => p.user_id) : undefined,
+  };
+  const table: PlayTable = {
+    id: 'x', host_id: 'me', game: 'ludo', access: 'friends', origin: 'table', status: lobby ? 'lobby' : over ? 'finished' : 'playing', from_chat: true, version: 1, people, requests: [],
+    match: lobby ? undefined : { view, turn: over ? undefined : phase === 'gone' ? 't' : turn, turn_started_at: at(-6000), turn_deadline: at(14000), over, winner: over ? 'me' : undefined, reason: over ? 'win' : undefined },
+    can_run: true, media_open: false, min_players: 2, max_players: 4, options: { short: false, blocks: true }, now: at(0),
+  };
+  if (place) return <PlaceTable place={{ kind: 'live', id: 'x', canRun: true, canSit: true, table: { ...table, origin: 'live' }, standing: false, skew: 0, reactions: [] }} me={me} media={{}} />;
+  return (
+    <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Spacing.md }}>
+      <TableMain table={table} me={me} media={{}} skew={0} reactions={[]} width={w} space={h - top - bottom - foot - Spacing.md} wide={w >= 900} onMove={async () => false} />
+      <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
+        {over || lobby ? (
+          <>
+            <ResultCard table={table} me={me} />
+            <GameRow value="ludo" onChange={() => {}} />
+            <GameOptions table={table} me={me} host onFail={() => {}} />
+            <TableButton tone="main" label={over ? t('play.again') : t('play.start', { game: t('play.game_ludo') })} onPress={() => {}} />
           </>
         ) : null}
       </View>

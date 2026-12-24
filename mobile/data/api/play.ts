@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'burro' | 'sueca' | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'burro' | 'sueca' | 'ludo' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -192,8 +192,53 @@ export type SuecaView = {
   event: SuecaEvent;
 };
 
+export type LudoSeat = {
+  user_id: string;
+  /** Which of the four corners is theirs, 0 to 3 round the table. */
+  color: number;
+  /** Where each piece is: -1 at home, 0 where it comes out, 56 at the end. */
+  pieces: number[];
+  /** The order they finished in, from 1. 0 while they play. */
+  place: number;
+  gone: boolean;
+};
+export type LudoEvent = {
+  seq: number;
+  /** A `roll` says the move too when there was only one to make. */
+  kind: 'start' | 'roll' | 'move' | 'left';
+  by?: string;
+  die?: number;
+  piece?: number;
+  from: number;
+  to: number;
+  /** Who was sent home. */
+  sent?: { by: string; piece: number; from: number }[];
+  /** The same person throws once more. */
+  again?: boolean;
+  /** The third six in a row, which is not played. */
+  lost?: boolean;
+  /** The table did it for them. */
+  auto?: boolean;
+};
+export type LudoView = {
+  /** In playing order. */
+  seats: LudoSeat[];
+  phase: 'roll' | 'move' | 'over';
+  ply: number;
+  /** What fell, while the piece is being chosen. */
+  die?: number;
+  can_roll: boolean;
+  /** The pieces I may move now. Of those on one square, one. */
+  movable: number[];
+  /** Two of a colour on a square let nobody else through. */
+  blocks: boolean;
+  event: LudoEvent;
+  /** First to last, once there is a result. */
+  standings?: string[];
+};
+
 export type PlayMatch = {
-  view: MakaView | BurroView | SuecaView | ChessView | CheckersView | Connect4View;
+  view: MakaView | BurroView | SuecaView | LudoView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;
@@ -204,8 +249,8 @@ export type PlayMatch = {
   reason?: string;
 };
 
-/** Burro: `hand`, how many cards each is dealt. Sueca: `short`, to two games; `points`, the count in sight during a hand. */
-export type TableOptions = { hand?: number; short?: boolean; points?: boolean };
+/** Burro: `hand`, how many cards each is dealt. Sueca: `short`, to two games; `points`, the count in sight during a hand. Ludo: `short`, two pieces each; `blocks`, two together close the way. */
+export type TableOptions = { hand?: number; short?: boolean; points?: boolean; blocks?: boolean };
 
 export type PlayTable = {
   id: string;

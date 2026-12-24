@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
 import { changeGame, GameOptions } from '@/components/play/table-options';
+import { useLastMove } from '@/components/play/last-move';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -46,7 +47,7 @@ export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   const [foot, setFoot] = useState(0);
   const [reacting, setReacting] = useState(false);
   const [starting, setStarting] = useState(false);
-  const table = place.table;
+  const table = useLastMove(place.table);
   const match = table?.match;
   const over = !!match?.over;
   useAtTheTable(!!match && match.turn === me && !over);

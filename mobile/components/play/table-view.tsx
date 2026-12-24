@@ -8,6 +8,8 @@ import Animated, { FadeInDown, LinearTransition } from 'react-native-reanimated'
 import { plural } from '@/components/play/bits';
 import { BurroResult } from '@/components/play/burro-result';
 import { BurroTable, burroFoot } from '@/components/play/burro-table';
+import { LudoResult } from '@/components/play/ludo-result';
+import { LudoTable, ludoFoot } from '@/components/play/ludo-table';
 import { SuecaResult } from '@/components/play/sueca-result';
 import { SuecaTable, suecaFoot } from '@/components/play/sueca-table';
 import { DuelTable, duelHeight, SideMark } from '@/components/play/duel-table';
@@ -18,7 +20,7 @@ import { handHeight, MakaTable } from '@/components/play/maka-table';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { BurroView, GameId, MakaView, PlayMove, PlayPerson, PlayTable, SuecaView } from '@/data/api/play';
+import type { BurroView, GameId, LudoView, MakaView, PlayMove, PlayPerson, PlayTable, SuecaView } from '@/data/api/play';
 import type { FaceMedia } from '@/data/play-media';
 import { useOffered } from '@/data/play-offered';
 import { faceGrid, facesOf, firstName, gameNameKey, gameWord, MAKA, outcomeFor, playersOf, readGameId } from '@/data/play-model';
@@ -87,7 +89,7 @@ const SMALL_FACE = 72;
 const ROUND_WIDE = 940;
 
 /** Games where people sit round the table instead of over a board. */
-export const isRound = (game: string) => game === 'burro' || game === 'sueca';
+export const isRound = (game: string) => game === 'burro' || game === 'sueca' || game === 'ludo';
 
 /** What my cards take at the bottom of a table, for what floats above them. */
 export function handRoom(table: PlayTable, me: string, { width, space, wide }: { width: number; space: number; wide: boolean }): number {
@@ -95,7 +97,7 @@ export function handRoom(table: PlayTable, me: string, { width, space, wide }: {
   if (!on || !playersOf(table).includes(me)) return 0;
   if (table.game === MAKA) return handHeight(Math.min(wide ? width * 0.66 : width, 640));
   if (!isRound(table.game)) return 0;
-  return (table.game === 'sueca' ? suecaFoot : burroFoot)(Math.min(width, ROUND_WIDE), space);
+  return (table.game === 'sueca' ? suecaFoot : table.game === 'ludo' ? ludoFoot : burroFoot)(Math.min(width, ROUND_WIDE), space);
 }
 
 export function TableMain({
@@ -156,9 +158,9 @@ export function TableMain({
     ? { columns: cells, w: (faces.w - GAP * (cells - 1)) / cells, h: faces.h }
     : faceGrid(cells, faces.w, faces.h, GAP);
 
-  const face = (p: PlayPerson, w: number, h: number) => {
+  const face = (p: PlayPerson, w: number, h: number, up = match?.turn === p.user_id, placed = 0) => {
     const side = seats.indexOf(p.user_id);
-    const isTurn = match && !over && match.turn === p.user_id;
+    const isTurn = match && !over && up;
     const hands = match && table.game === MAKA ? (match.view as MakaView) : null;
     const held = hands?.seats.find((s) => s.user_id === p.user_id);
     const said = reactions.filter((r) => r.userId === p.user_id).at(-1);
@@ -167,6 +169,7 @@ export function TableMain({
     // At Sueca, who is not there and who is with me.
     const chip = sueca?.seats[side]?.away ? 'play.away' : sueca && suecaSides(sueca, me).partner === p.user_id ? 'play.partner' : null;
     const dealt = match && table.game === 'burro' && !over && p.user_id !== me ? (match.view as BurroView).seats.find((s) => s.user_id === p.user_id) : undefined;
+    const medal = over ? 0 : placed;
     return (
       <FaceTile
         person={p}
@@ -179,13 +182,15 @@ export function TableMain({
         reaction={said}
         note={inGame && side < 0 ? t('play.watching') : inGame ? undefined : noteOf?.(p)}
         onPress={onFace ? () => onFace(p) : undefined}
-        cornerLabel={dealt?.place ? t('play.place_n', { n: dealt.place }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : chip ? t(chip) : undefined}
+        cornerLabel={dealt?.place || medal ? t('play.place_n', { n: dealt?.place || medal }) : held || dealt ? plural('play.cards', (held ?? dealt)!.cards) : chip ? t(chip) : undefined}
         corner={
           held ? (
             <View style={[styles.held, lastOne(held) && { backgroundColor: c.gold }]}>
               <MakaCardView width={11} />
               <Text style={[styles.heldText, lastOne(held) && { color: c.goldInk }]}>{lastOne(held) ? t('play.call_maka') : held.cards}</Text>
             </View>
+          ) : medal ? (
+            <Medal place={medal} />
           ) : dealt ? (
             <Dealt seat={dealt} />
           ) : chip ? (
@@ -211,7 +216,7 @@ export function TableMain({
   if (board && round) {
     const w = Math.min(play.w, ROUND_WIDE);
     // Whoever sat down after the cards were dealt is with us, and not at the table.
-    const watching = table.people.filter((p) => !seats.includes(p.user_id) && (p.user_id !== me || table.game === 'sueca'));
+    const watching = table.people.filter((p) => !seats.includes(p.user_id) && (p.user_id !== me || table.game !== 'burro'));
     const strip = watching.length > 0 && space - WATCHER - GAP >= (over ? LEAST_ROUND_RESULT : LEAST_ROUND);
     return (
       <View style={styles.fill}>
@@ -224,6 +229,8 @@ export function TableMain({
           {play.w > 0 ? (
             table.game === 'sueca' ? (
               <SuecaTable view={match.view as SuecaView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
+            ) : table.game === 'ludo' ? (
+              <LudoTable view={match.view as LudoView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
             ) : (
               <BurroTable view={match.view as BurroView} me={me} people={table.people} turn={match.turn} over={over} width={w} height={play.h} face={face} onMove={onMove} />
             )
@@ -284,17 +291,22 @@ export function TableMain({
 /** How many cards someone has, or the place they went out in. */
 function Dealt({ seat }: { seat: { cards: number; place: number } }) {
   const styles = useTableStyles(make);
-  const c = useTable();
-  if (seat.place)
-    return (
-      <View style={[styles.held, styles.medal, { backgroundColor: c.gold }]}>
-        <Text style={[styles.heldText, { color: c.goldInk }]}>{t('play.place_n', { n: seat.place })}</Text>
-      </View>
-    );
+  if (seat.place) return <Medal place={seat.place} />;
   return (
     <View style={styles.held}>
       <MakaCardView width={11} />
       <Text style={styles.heldText}>{seat.cards}</Text>
+    </View>
+  );
+}
+
+/** The place someone finished in, while the others play on. */
+function Medal({ place }: { place: number }) {
+  const styles = useTableStyles(make);
+  const c = useTable();
+  return (
+    <View style={[styles.held, styles.medal, { backgroundColor: c.gold }]}>
+      <Text style={[styles.heldText, { color: c.goldInk }]}>{t('play.place_n', { n: place })}</Text>
     </View>
   );
 }
@@ -307,6 +319,7 @@ export function ResultCard({ table, me, children }: { table: PlayTable; me: stri
   const outcome = outcomeFor(table, me);
   if (!match?.over || !outcome) return null;
   if (table.game === 'sueca') return <SuecaResult table={table} me={me}>{children}</SuecaResult>;
+  if (table.game === 'ludo') return <LudoResult table={table} me={me}>{children}</LudoResult>;
   if (table.game === 'burro') return <BurroResult table={table} me={me}>{children}</BurroResult>;
   const winner = table.people.find((p) => p.user_id === match.winner);
   const reasonKey = match.reason === 'win' ? `play.reason_win_${gameWord(table.game)}` : `play.reason_${match.reason}`;

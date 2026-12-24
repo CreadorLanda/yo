@@ -6,13 +6,11 @@ import { cardName } from '@/components/play/card-hand';
 import { Halo, TRICK, TrickCard } from '@/components/play/card-motion';
 import { FrenchCardView } from '@/components/play/french-card';
 import { Radii } from '@/constants/theme';
-import type { FrenchCard, PlayedCard, PlayMove, PlayPerson } from '@/data/api/play';
+import type { FrenchCard, PlayedCard } from '@/data/api/play';
 import type { RoundTable } from '@/data/play-cards';
-import { firstName } from '@/data/play-model';
-import { whoIs } from '@/data/play-people';
 import { t } from '@/i18n';
 
-/** What the tables where people play tricks have in common: names, one move at a time, and the cards in the middle. */
+/** What the tables where people play tricks have in common: the cards in the middle. */
 
 /** The row between the table and my cards: me, what is going on, and what I can do. */
 export const STATUS = 64;
@@ -23,24 +21,6 @@ const SEEN = 1200;
 
 export type Taken = { cards: PlayedCard[]; winner: string; seq: number };
 export type Spot = { x: number; y: number };
-
-/** Who is who. Whoever leaves keeps their place at the table until the end. */
-export function namesAt(people: readonly PlayPerson[]) {
-  const personOf = (id: string): PlayPerson => whoIs(id, people);
-  return { personOf, nameOf: (id?: string) => (id ? firstName(personOf(id)) || t('play.someone') : '') };
-}
-
-/** One move for each turn: what was sent, until the table answers or moves on. */
-export function useOneMove(ply: number, onMove: (move: PlayMove) => Promise<boolean>) {
-  const [asked, setAsked] = useState<{ ply: number; card?: FrenchCard } | null>(null);
-  // Forgotten once the turn is over: the next game counts its turns from the start again.
-  if (asked && asked.ply !== ply) setAsked(null);
-  const send = async (move: PlayMove, card?: FrenchCard) => {
-    setAsked({ ply, card });
-    if (!(await onMove({ ...move, ply }))) setAsked(null);
-  };
-  return { waiting: asked?.ply === ply ? asked : null, send };
-}
 
 /** The trick that just ended stays for a moment, and then goes. One that was over before this screen opened does not come back. */
 export function useTaken(last?: Taken): { taken: Taken | null; leaving: boolean; hurry: () => void } {
