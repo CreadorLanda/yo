@@ -1,4 +1,5 @@
-import type { Throw } from './physics';
+import { MAX_ANGLE } from './aim';
+import { MAX_AIM_X, MAX_HOOK, MAX_POWER, type Throw } from './physics';
 import { FRAMES, PINS, viewGame } from './score';
 
 /**
@@ -215,6 +216,19 @@ export function dropEvent(state: MatchState, playerId: string): MatchEvent | nul
   return { action: 'drop', gameId: state.gameId, playerId, turn: state.turn, target: state.currentId, board: boardOf(state) };
 }
 
+/**
+ * How far down the lane the oil goes, in metres. It is where the ball stops
+ * sliding and the hook takes hold, and it can be seen on the lane. Each match
+ * has its own, the same for everyone in it, and it dries a little every frame:
+ * a throw that worked at the start has to be found again.
+ */
+export function laneOil(gameId: string, frame: number): number {
+  let h = 2166136261;
+  for (let i = 0; i < gameId.length; i++) h = Math.imul(h ^ gameId.charCodeAt(i), 16777619);
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  return 3.2 + (((h ^ (h >>> 13)) >>> 0) / 2 ** 32) * 0.9 - 0.05 * frame;
+}
+
 /** What the physics is fed: rounded, so the wire carries exactly what was thrown. */
 export function roundThrow(t: Throw): Throw {
   const r = (v: number) => Math.round(v * 1e4) / 1e4;
@@ -241,7 +255,9 @@ function parseBoard(v: unknown): Board | null {
 function parseBall(v: unknown): Ball | null {
   if (!isObject(v) || !isCount(v.down, FULL)) return null;
   const { x, angle, power, hook, down } = v;
-  if (![x, angle, power, hook].every((n) => typeof n === 'number' && Math.abs(n) <= 1)) return null;
+  const within = (n: unknown, most: number) => typeof n === 'number' && Math.abs(n) <= most;
+  if (!within(x, MAX_AIM_X) || !within(angle, MAX_ANGLE) || !within(hook, MAX_HOOK)) return null;
+  if (!within(power, MAX_POWER) || (power as number) < 0) return null;
   return { x, angle, power, hook, down } as Ball;
 }
 

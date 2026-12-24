@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import {
-  dropEvent, extractMatchEvents, fromMask, parseMatchEvent, playBalls, replayMatch, rollsBefore,
+  dropEvent, extractMatchEvents, fromMask, laneOil, parseMatchEvent, playBalls, replayMatch, rollsBefore,
   roundThrow, toMask, turnEvent, type Ball, type MatchEvent,
 } from '../data/bowling/match';
 import { simulateThrow } from '../data/bowling/physics';
@@ -137,4 +137,23 @@ test('na conversa só o convite aparece, e o outro jogo não lê estas mensagens
   expect(isHiddenGameEvent(a)).toBe(true);
   expect(isHiddenGameEvent({ ...a, action: 'start' })).toBe(false);
   expect(parseGamePayload({ ...a, action: 'start', seed: 's', maxRounds: 5 })).toBeNull();
+});
+
+test('uma bola cabe na mensagem até ao limite do dedo, e nem mais um pouco', () => {
+  const s = replayMatch([...lobby(['a', 'b']), begin(['a', 'b'])]);
+  const parse = (b: Partial<Ball>) => parseMatchEvent(turnEvent(s, 'a', [{ ...ball(1), ...b }, ball(2)]));
+  expect(parse({ x: -0.42, angle: 0.2, power: 1.25, hook: -1.6 })).not.toBeNull();
+  for (const b of [{ x: 0.5 }, { angle: 0.3 }, { power: 1.4 }, { power: -0.1 }, { hook: 1.7 }, { hook: NaN }]) expect(parse(b)).toBeNull();
+});
+
+test('o óleo da pista é o mesmo para todos, muda de partida para partida e seca aos poucos', () => {
+  expect(laneOil('partida', 3)).toBe(laneOil('partida', 3));
+  const starts = Array.from({ length: 40 }, (_, i) => laneOil(`p${i}`, 0));
+  expect(Math.max(...starts) - Math.min(...starts)).toBeGreaterThan(0.6);
+  for (const oil of starts) {
+    expect(oil).toBeGreaterThan(3);
+    expect(oil).toBeLessThan(4.2);
+  }
+  expect(laneOil('partida', 9)).toBeLessThan(laneOil('partida', 0) - 0.3);
+  expect(laneOil('partida', 9)).toBeGreaterThan(2.3);
 });

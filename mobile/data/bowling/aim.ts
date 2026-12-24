@@ -1,9 +1,10 @@
-import { MAX_AIM_X, type Throw } from './physics';
+import { MAX_AIM_X, MAX_HOOK, MAX_POWER, type Throw } from './physics';
 
 /** Upward speed, in points per second, below which a lift is not a throw. */
 export const MIN_FLICK = 350;
-const FULL_FLICK = 2600;
-const MAX_ANGLE = 0.085;
+/** Speed over which the force grows to about two thirds of all there is. */
+const FLICK_SCALE = 2000;
+export const MAX_ANGLE = 0.2;
 
 const clamp = (v: number, lo: number, hi: number) => {
   'worklet';
@@ -21,7 +22,9 @@ export function clampAim(x: number): number {
  * `dx`/`dy` go from where the upward stroke began to where the finger left;
  * the velocity is at release. The stroke sets the direction, and the
  * difference between it and the release — the bow of the swipe — is the hook.
- * A finger is far less exact than an arm, so angles are scaled down.
+ * A finger is far less exact than an arm, so angles are scaled down, but not
+ * so far that a wild stroke goes straight. Nor does the force ever reach its
+ * most: a hand that always hits a limit would throw the same ball every time.
  */
 export function flickToThrow(
   x: number, dx: number, dy: number, velocityX: number, velocityY: number,
@@ -32,8 +35,8 @@ export function flickToThrow(
   const release = Math.atan2(velocityX, -velocityY);
   return {
     x: clampAim(x),
-    angle: clamp(stroke * 0.16, -MAX_ANGLE, MAX_ANGLE),
-    power: clamp((-velocityY - MIN_FLICK) / (FULL_FLICK - MIN_FLICK), 0, 1),
-    hook: clamp((release - stroke) * 1.6, -1, 1),
+    angle: clamp(stroke * 0.49, -MAX_ANGLE, MAX_ANGLE),
+    power: MAX_POWER * (1 - Math.exp((velocityY + MIN_FLICK) / FLICK_SCALE)),
+    hook: clamp((release - stroke) * 1.6, -MAX_HOOK, MAX_HOOK),
   };
 }
