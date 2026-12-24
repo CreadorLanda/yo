@@ -29,6 +29,10 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'story_mention':
     case 'story_reshared':
       return t.story_id ? `/story/${enc(t.story_id)}` : null;
+    // Who reacted, and with what.
+    case 'story_reaction':
+      return t.story_id ? `/story/${enc(t.story_id)}?viewers=1` : null;
+    case 'story_comment':
     case 'story_comment_reply':
     case 'story_comment_mention':
       return t.story_id ? `/story/${enc(t.story_id)}?comments=1` : null;
@@ -105,6 +109,7 @@ const SECURITY_CHANGES = new Set([
 
 /** Kinds nobody in particular did: the line is a sentence of its own. */
 const IMPERSONAL = new Set<string>([
+  'story_recap',
   'story_collab_expiring',
   'game_wanted_anyone',
   'chat_no_contact',
@@ -123,6 +128,10 @@ export function activityIcon(kind: ActivityKind | string) {
   if (kind.startsWith('game_')) return 'game-controller' as const;
   if (kind.startsWith('story_comment') || kind.startsWith('channel_comment')) return 'chatbubble' as const;
   switch (kind) {
+    case 'story_reaction':
+      return 'heart' as const;
+    case 'story_recap':
+      return 'stats-chart' as const;
     case 'story_mention':
     case 'group_mention':
       return 'at' as const;
@@ -145,15 +154,55 @@ export function activityIcon(kind: ActivityKind | string) {
   return kind.startsWith('story_') ? ('albums' as const) : ('notifications' as const);
 }
 
+/** Lines that also read of several people, or of the same thing several times. */
+const PLURAL = new Set([
+  'activity.story_reaction',
+  'activity.story_comment',
+  'activity.comment_reply',
+  'activity.comment_mention',
+  'activity.group_mention',
+  'activity.group_mention_unnamed',
+  'activity.collab_contribution',
+  'activity.channel_post',
+  'activity.call_missed',
+  'activity.call_missed_video',
+  'activity.call_missed_in',
+]);
+
+/** Lines about one person, or one place, that count how often instead of how many. */
+const REPEATED = new Set([
+  'activity.channel_post',
+  'activity.group_mention_unnamed',
+  'activity.call_missed',
+  'activity.call_missed_video',
+  'activity.call_missed_in',
+]);
+
 /**
  * i18n key for the line under the name. `where` is the group it happened in,
- * and `detail` the word the server sent with the kind.
+ * and `detail` the word the server sent with the kind. `people` and `times` are
+ * for an entry that stands for many.
  */
 export function activityLabelKey(
   kind: ActivityKind | string,
-  { detail = '', where = '', named = true }: { detail?: string; where?: string; named?: boolean } = {},
+  how: { detail?: string; where?: string; named?: boolean; people?: number; times?: number } = {},
+): string {
+  const key = labelKey(kind, how);
+  const many = REPEATED.has(key) ? (how.times ?? 1) > 1 : (how.people ?? 1) > 1;
+  return many && PLURAL.has(key) ? `${key}_many` : key;
+}
+
+function labelKey(
+  kind: ActivityKind | string,
+  { detail = '', where = '', named = true }: { detail?: string; where?: string; named?: boolean },
 ): string {
   switch (kind) {
+    case 'story_reaction':
+      return 'activity.story_reaction';
+    case 'story_comment':
+      return 'activity.story_comment';
+    case 'story_recap':
+      return 'activity.story_recap';
     case 'story_mention':
       return 'activity.story_mention';
     case 'story_reshared':

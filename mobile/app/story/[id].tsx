@@ -89,7 +89,9 @@ import type { Story, StoryComment } from '@/data/mock';
 import { MAX_REACTIONS_PER_ITEM } from '@/data/reactions';
 import { StoryDrawing } from '@/components/story/story-drawing';
 import { parseStoryCaption, storyPositionTranslation } from '@/data/story-composition';
-import { toggleReaction } from '@/data/story-reactions';
+import { markStoryActivityRead } from '@/data/activity-store';
+import { showToast } from '@/data/toast-store';
+import { busiestReactions, shownReaction, toggleReaction } from '@/data/story-reactions';
 import {
   bootstrapStories,
   ensureStory,
@@ -113,11 +115,13 @@ export default function StoryViewerScreen() {
   // `moments` is set when opened from a profile's moments: the viewer then
   // plays that author's moments, of any age, instead of the stories feed.
   // `comments` opens the comments straight away: a reply or a mention in
-  // them, opened from the activity tab or its push (#547).
-  const { id, moments: momentsOf, comments: openComments } = useLocalSearchParams<{
+  // them, opened from the activity tab or its push (#547). `viewers` likewise
+  // opens who saw it and what they reacted with.
+  const { id, moments: momentsOf, comments: openComments, viewers: openViewers } = useLocalSearchParams<{
     id: string;
     moments?: string;
     comments?: string;
+    viewers?: string;
   }>();
   const insets = useSafeAreaInsets();
   const { colors } = useTheme();
@@ -216,7 +220,17 @@ export default function StoryViewerScreen() {
     }
   }, [id, visibleStories]);
 
-  const story = visibleStories[index];
+  // The story asked for is not in the list: still loading, or over. Whatever
+  // is first in the feed is not it, and showing that marked it as seen.
+  const missing =
+    !!id && at.id === null && /^[0-9a-f-]{36}$/i.test(id) && !visibleStories.some((item) => item.id === id);
+  const story = missing ? undefined : visibleStories[index];
+  useEffect(() => {
+    if (hydrating || !missing) return;
+    showToast(t('chat.story_reply_gone'), 'info');
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)');
+  }, [hydrating, missing]);
   // Volume up turns the sound on, as on other apps (#535). Only on a story that
   // has a sound to turn on.
   const unmute = useCallback(() => setStoryMusicMuted(false), []);
@@ -228,6 +242,12 @@ export default function StoryViewerScreen() {
     commentsShownFor.current = id;
     setCommentsOpen(true);
   }, [openComments, story, id]);
+  const viewersShownFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (openViewers !== '1' || !story?.isOwn || story.id !== id || viewersShownFor.current === id) return;
+    viewersShownFor.current = id;
+    setViewersOpen(true);
+  }, [openViewers, story, id]);
   // Anchor on whatever is showing once the story it followed is gone, so the
   // next change to the list is followed from here.
   const storyIdNow = story?.id;
@@ -238,8 +258,8 @@ export default function StoryViewerScreen() {
   }, [at.id, storyIdNow, found]);
   // Nothing left to watch: close instead of showing an empty screen.
   useEffect(() => {
-    if (!hydrating && visibleStories.length === 0) router.back();
-  }, [hydrating, visibleStories.length]);
+    if (!hydrating && !missing && visibleStories.length === 0) router.back();
+  }, [hydrating, missing, visibleStories.length]);
   // Whether this story belongs to someone else than the last one shown: then
   // the picture turns like a cube and its words wait for the turn.
   const authorKey = story ? (story.authorId ?? story.user) : undefined;
@@ -247,6 +267,7 @@ export default function StoryViewerScreen() {
   if (shown.step !== at.step) setShown({ step: at.step, author: authorKey, turned: shown.author !== authorKey });
   const turnedAuthor = shown.turned;
   const isOwnStory = !!story?.isOwn;
+  const myReaction = shownReaction(story?.myReactions);
   const [replyTo, setReplyTo] = useState<{ id: number; author: string } | null>(null);
   const [viewersOpen, setViewersOpen] = useState(false);
   const [anonOpen, setAnonOpen] = useState(false);
@@ -302,6 +323,14 @@ export default function StoryViewerScreen() {
   useEffect(() => {
     if (viewersOpen) setPaused(true);
   }, [viewersOpen]);
+  // Seen here is seen in the activity tab.
+  const ownStoryId = story?.isOwn ? story.id : undefined;
+  useEffect(() => {
+    if (ownStoryId && viewersOpen) markStoryActivityRead('story_reaction', ownStoryId);
+  }, [ownStoryId, viewersOpen]);
+  useEffect(() => {
+    if (ownStoryId && commentsOpen) markStoryActivityRead('story_comment', ownStoryId);
+  }, [ownStoryId, commentsOpen]);
 
   // Swiping from someone else's story onto your own leaves the mode on
   // 'private', and the tab that would change it back is no longer rendered
@@ -1390,6 +1419,20 @@ export default function StoryViewerScreen() {
               <Ionicons name="eye-outline" size={18} color="#FFF" />
               <Text style={styles.ownStatText}>{t('stories.views', { count: story.viewers })}</Text>
             </Pressable>
+            {story.reactions?.length ? (
+              // What people left, as they left it. The list says who.
+              <Pressable
+                onPress={() => setViewersOpen(true)}
+                hitSlop={8}
+                style={styles.ownStat}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('stories.reactions')}: ${story.reactions.map((r) => `${r.emoji} ${r.count}`).join(', ')}`}
+              >
+                <Text style={styles.ownStatText}>
+                  {`${busiestReactions(story.reactions, 3).join('')} ${story.reactions.reduce((n, r) => n + r.count, 0)}`}
+                </Text>
+              </Pressable>
+            ) : null}
             {commentsEnabled ? (
               <Pressable onPress={() => setCommentsOpen(true)} hitSlop={8} style={styles.ownStat}>
                 <Ionicons name="chatbubble-outline" size={18} color="#FFF" />
@@ -1507,9 +1550,10 @@ export default function StoryViewerScreen() {
                 </Pressable>
               ) : (
                 <>
-                  {/* Tap likes; hold for any other emoji. */}
+                  {/* Tap likes; hold for any other emoji. Once you reacted, it
+                      is the emoji you left, and a tap takes it back. */}
                   <Pressable
-                    onPress={() => onToggleReaction('❤️')}
+                    onPress={() => onToggleReaction(myReaction ?? '❤️')}
                     onLongPress={() => {
                       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
                       setPaused(true);
@@ -1518,14 +1562,20 @@ export default function StoryViewerScreen() {
                     delayLongPress={280}
                     hitSlop={8}
                     style={styles.rowIcon}
-                    accessibilityLabel={t('stories.like')}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: !!myReaction }}
+                    accessibilityLabel={myReaction ? t('stories.reacted_with', { emoji: myReaction }) : t('stories.like')}
                     accessibilityHint={t('stories.like_hold_hint')}
                   >
-                    <Ionicons
-                      name={(story.myReactions ?? []).includes('❤️') ? 'heart' : 'heart-outline'}
-                      size={27}
-                      color={(story.myReactions ?? []).includes('❤️') ? '#FF3B5C' : '#FFFFFF'}
-                    />
+                    {myReaction && myReaction !== '❤️' ? (
+                      <Text style={styles.rowEmoji}>{myReaction}</Text>
+                    ) : (
+                      <Ionicons
+                        name={myReaction ? 'heart' : 'heart-outline'}
+                        size={27}
+                        color={myReaction ? '#FF3B5C' : '#FFFFFF'}
+                      />
+                    )}
                   </Pressable>
                   {commentsEnabled ? (
                     <Pressable
@@ -1579,7 +1629,7 @@ export default function StoryViewerScreen() {
 
       <ReactionTray
         visible={heartTrayOpen}
-        activeEmoji={story.myReactions?.[0]}
+        activeEmoji={myReaction}
         onSelect={(emoji) => {
           setHeartTrayOpen(false);
           setPaused(false);
@@ -1940,6 +1990,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   rowIcon: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center' },
+  rowEmoji: { fontSize: 24, lineHeight: 30 },
   badge: {
     position: 'absolute',
     top: -2,

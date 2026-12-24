@@ -8,7 +8,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { TabScene } from '@/components/ui/tab-scene';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
-import type { ActivityEntry } from '@/data/activity-entries';
+import { activityTitle, type ActivityEntry, type StoryRecap } from '@/data/activity-entries';
 import { activityIcon, activityLabelKey, activityRoute } from '@/data/activity-route';
 import {
   loadMoreActivity,
@@ -29,6 +29,9 @@ import { getLocale, t } from '@/i18n';
  * The activity tab (#547): what happened around you that is not a chat
  * message — replies, mentions, your channels, lives, games, missed calls and
  * your account. Whatever buzzed the phone can be found again here. Newest first; an unread entry carries a dot until it is opened.
+ *
+ * What many people did about one thing is one row: "Ana and 30 others reacted
+ * to your story", with their faces and the emoji they used.
  */
 export default function ActivityScreen() {
   const { colors, canvas } = useTheme();
@@ -96,11 +99,24 @@ export default function ActivityScreen() {
 function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) {
   const { colors } = useTheme();
   const { kind, detail } = entry.target;
-  const line = t(activityLabelKey(kind, { detail, where: entry.where, named: !!entry.where }), {
+  const { people, emojis } = entry;
+  const times = entry.parts?.length ?? 1;
+  const title = activityTitle(entry, t);
+  const line = t(activityLabelKey(kind, { detail, where: entry.where, named: !!entry.where, people, times }), {
     where: entry.where,
-    game: detail ? t(gameNameKey(detail)) : '',
+    count: times,
+    emoji: emojis.map((e) => e.emoji).join(''),
+    game: kind.startsWith('game_') && detail ? t(gameNameKey(detail)) : '',
   });
   const icon = activityIcon(kind);
+  // Many reactions: which emoji, and how many of each. One is in the line.
+  const preview = entry.recap
+    ? recapLine(entry.recap)
+    : kind === 'story_reaction'
+      ? people > 1
+        ? emojis.slice(0, 5).map((e) => `${e.emoji} ${e.count}`).join('   ')
+        : ''
+      : entry.preview;
   return (
     <Pressable
       onPress={onPress}
@@ -110,14 +126,19 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
         pressed && { opacity: 0.7 },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`${entry.name ? `${entry.name}, ` : ''}${line}${entry.read ? '' : `, ${t('activity.unread_one')}`}`}
+      accessibilityLabel={`${title ? `${title}, ` : ''}${line}${preview ? `, ${preview}` : ''}${entry.read ? '' : `, ${t('activity.unread_one')}`}`}
     >
       {entry.name ? (
         <View>
-          <Avatar uri={entry.avatarUri} id={entry.avatarSeed} username={entry.name} size={Sizes.listAvatar} />
-          <View style={[styles.badge, { backgroundColor: colors.primary, borderColor: colors.surface }]}>
-            <Ionicons name={icon} size={11} color={colors.onPrimary} />
-          </View>
+          <Faces entry={entry} />
+          {kind === 'story_reaction' && emojis[0] ? (
+            // The emoji itself: a heart here would say something they did not.
+            <Text style={styles.badgeEmoji}>{emojis[0].emoji}</Text>
+          ) : (
+            <View style={[styles.badge, { backgroundColor: colors.primary, borderColor: colors.surface }]}>
+              <Ionicons name={icon} size={11} color={colors.onPrimary} />
+            </View>
+          )}
         </View>
       ) : (
         <View style={[styles.sign, { backgroundColor: withAlpha(colors.primary, 0.14) }]}>
@@ -126,12 +147,12 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
       )}
       <View style={styles.body}>
         <Text style={[Typography.callout, { color: colors.text }]} numberOfLines={2}>
-          {entry.name ? <Text style={[Typography.bodyStrong, { color: colors.text }]}>{entry.name} </Text> : null}
+          {title ? <Text style={[Typography.bodyStrong, { color: colors.text }]}>{title} </Text> : null}
           {line}
         </Text>
-        {entry.preview ? (
-          <Text style={[Typography.caption, { color: colors.textMuted }]} numberOfLines={2}>
-            {entry.preview}
+        {preview ? (
+          <Text style={[Typography.caption, { color: colors.textMuted }]} numberOfLines={entry.recap ? 4 : 2}>
+            {preview}
           </Text>
         ) : null}
         <Text style={[Typography.micro, { color: colors.textMuted }]}>
@@ -142,6 +163,37 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
     </Pressable>
   );
 }
+
+/** Whoever did it; with several people, the last two of them, one over the other. */
+function Faces({ entry }: { entry: ActivityEntry }) {
+  const { colors } = useTheme();
+  const behind = entry.people > 1 ? entry.faces.find((f) => f.id !== entry.avatarSeed) : undefined;
+  if (!behind) {
+    return <Avatar uri={entry.avatarUri} id={entry.avatarSeed} username={entry.name} size={Sizes.listAvatar} />;
+  }
+  return (
+    <View style={styles.faces}>
+      <Avatar uri={behind.avatarUri} id={behind.id} username={behind.name} size={FACE} />
+      <View style={[styles.front, { borderColor: colors.surface, backgroundColor: colors.surface }]}>
+        <Avatar uri={entry.avatarUri} id={entry.avatarSeed} username={entry.name} size={FACE} />
+      </View>
+    </View>
+  );
+}
+
+function recapLine(r: StoryRecap): string {
+  return [
+    t('activity.recap_views', { count: r.views }),
+    r.reactions > 0 ? t('activity.recap_reactions', { count: r.reactions, emojis: r.emojis.join('') }).trim() : '',
+    r.comments > 0 ? t('activity.recap_comments', { count: r.comments }) : '',
+    r.fan ? t('activity.recap_fan', { name: r.fan }) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** Two faces in the room of one. */
+const FACE = 36;
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
@@ -171,6 +223,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  badgeEmoji: { ...Typography.bodyStrong, position: 'absolute', right: -Spacing.xs, bottom: -Spacing.xs },
+  faces: { width: Sizes.listAvatar, height: Sizes.listAvatar },
+  front: { position: 'absolute', right: 0, bottom: 0, borderWidth: 2, borderRadius: Radii.pill },
   sign: {
     width: Sizes.listAvatar,
     height: Sizes.listAvatar,

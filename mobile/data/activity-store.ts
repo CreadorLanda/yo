@@ -1,7 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
-import { fromLocal, fromServer, mergeActivity, type ActivityEntry } from './activity-entries';
-import { activityUnread, listActivity, markActivityRead, type ActivityItemDTO } from './api/activity';
+import { foldActivity, fromLocal, fromServer, mergeActivity, type ActivityEntry } from './activity-entries';
+import {
+  activityUnread,
+  listActivity,
+  markActivityRead,
+  type ActivityItemDTO,
+  type ServerActivityKind,
+} from './api/activity';
 import {
   addMentionActivity,
   listMentionActivity,
@@ -26,6 +32,8 @@ type State = {
 
 let server: ActivityItemDTO[] = [];
 let serverUnread = 0;
+/** Where the next page starts; undefined on a server that pages by id. */
+let next: number | undefined;
 let local: ActivityEntry[] = [];
 let loading = false;
 let more = true;
@@ -34,8 +42,11 @@ const listeners = new Set<() => void>();
 
 function rebuild() {
   const anonymous = t('activity.anonymous');
-  const entries = mergeActivity(server.map((it) => fromServer(it, anonymous)), local);
-  state = { entries, unread: serverUnread + local.filter((e) => !e.read).length, loading, more };
+  const entries = foldActivity(mergeActivity(server.map((it) => fromServer(it, anonymous)), local));
+  // Counted as it is shown: several entries in one row are one thing to read.
+  const folded = entries.reduce((n, e) => n + (e.read ? 0 : (e.parts?.length ?? 1) - 1), 0);
+  const unread = serverUnread + local.filter((e) => !e.read).length;
+  state = { entries, unread: Math.max(0, unread - folded), loading, more };
   listeners.forEach((l) => l());
 }
 
@@ -54,12 +65,13 @@ export async function refreshActivity(): Promise<void> {
   rebuild();
   try {
     const [page, rows] = await Promise.all([
-      listActivity(0).catch(() => null),
+      listActivity().catch(() => null),
       listMentionActivity().catch(() => null),
     ]);
     if (page) {
       server = page.items;
       serverUnread = page.unread;
+      next = page.next;
       more = page.items.length >= 30;
     }
     if (rows) local = rows.map(fromLocal);
@@ -74,10 +86,11 @@ export async function loadMoreActivity(): Promise<void> {
   loading = true;
   rebuild();
   try {
-    const page = await listActivity(server[server.length - 1].id);
+    const page = await listActivity({ next, lastId: server[server.length - 1].id });
     const known = new Set(server.map((it) => it.id));
     server = [...server, ...page.items.filter((it) => !known.has(it.id))];
     serverUnread = page.unread;
+    next = page.next;
     more = page.items.length >= 30;
   } catch {
     // Kept as is; scrolling again retries.
@@ -92,13 +105,38 @@ export async function loadMoreActivity(): Promise<void> {
  * same contract as handleLiveEvent.
  */
 export function handleActivityEvent(type: string | undefined, payload: unknown): boolean {
-  if (type !== 'activity.new') return false;
+  if (type !== 'activity.new' && type !== 'activity.changed') return false;
   const item = (payload as { item?: ActivityItemDTO } | null)?.item;
-  if (!item?.id || server.some((it) => it.id === item.id)) return true;
-  server = [item, ...server];
-  if (!item.read) serverUnread += 1;
+  if (!item?.id) return true;
+  const known = server.find((it) => it.id === item.id);
+  const gone = item.people === 0;
+  // One entry for many people comes again with each of them: it is still one
+  // thing unread. A correction to one that is not loaded has nothing to correct
+  // here, but may have been the last person to take a reaction back.
+  if (known) serverUnread += Number(!gone && !item.read) - Number(!known.read);
+  else if (type === 'activity.new' && !item.read) serverUnread += 1;
+  else if (type === 'activity.changed') {
+    if (gone) void recountUnread();
+    return true;
+  }
+  if (gone) server = server.filter((it) => it.id !== item.id);
+  else if (type === 'activity.new') server = [item, ...server.filter((it) => it.id !== item.id)];
+  else server = server.map((it) => (it.id === item.id ? item : it));
+  serverUnread = Math.max(0, serverUnread);
   rebuild();
   return true;
+}
+
+/** Ask the server how many are unread, after reading some that may not be loaded here. */
+async function recountUnread(): Promise<void> {
+  try {
+    const { unread } = await activityUnread();
+    if (serverUnread === unread) return;
+    serverUnread = unread;
+    rebuild();
+  } catch {
+    // The next refresh brings it.
+  }
 }
 
 /**
@@ -123,6 +161,19 @@ export function recordMentionActivity(row: Omit<MentionActivityRow, 'read'>, rea
 
 export function markEntryRead(entry: ActivityEntry): void {
   if (entry.read) return;
+  if (entry.parts) {
+    // Folded: each is read where it is kept, the server's in one request.
+    const ids = entry.parts.flatMap((p) => (p.server !== undefined ? [p.server] : []));
+    if (ids.length > 0) {
+      const read = new Set(ids);
+      server = server.map((it) => (read.has(it.id) ? { ...it, read: true } : it));
+      serverUnread = Math.max(0, serverUnread - ids.length);
+      markActivityRead({ ids }).catch(() => {});
+    }
+    for (const p of entry.parts) if (p.local) markEntryRead(p);
+    rebuild();
+    return;
+  }
   if (entry.server !== undefined) {
     const id = entry.server;
     server = server.map((it) => (it.id === id ? { ...it, read: true } : it));
@@ -151,21 +202,29 @@ export function markServerActivityRead(id: number): void {
  * their entries are read too, the ones not loaded here included.
  */
 export function markMissedCallsRead(chatId?: string): void {
+  markSeenElsewhere('call_missed', (it) => !chatId || it.chat_id === chatId, { chat_id: chatId });
+}
+
+/** I am looking at who reacted to my story, or at its comments: that is no longer news. */
+export function markStoryActivityRead(kind: 'story_reaction' | 'story_comment', storyId: string): void {
+  markSeenElsewhere(kind, (it) => it.story_id === storyId, { story_id: storyId });
+}
+
+function markSeenElsewhere(
+  kind: ServerActivityKind,
+  about: (it: ActivityItemDTO) => boolean,
+  where: { chat_id?: string; story_id?: string },
+): void {
   if (serverUnread === 0) return;
-  const seen = (it: ActivityItemDTO) => !it.read && it.kind === 'call_missed' && (!chatId || it.chat_id === chatId);
+  const seen = (it: ActivityItemDTO) => !it.read && it.kind === kind && about(it);
   const hits = server.filter(seen).length;
   if (hits > 0) {
     server = server.map((it) => (seen(it) ? { ...it, read: true } : it));
     serverUnread = Math.max(0, serverUnread - hits);
     rebuild();
   }
-  markActivityRead({ kind: 'call_missed', chat_id: chatId })
-    .then(activityUnread)
-    .then((res) => {
-      if (serverUnread === res.unread) return;
-      serverUnread = res.unread;
-      rebuild();
-    })
+  markActivityRead({ kind, ...where })
+    .then(recountUnread)
     .catch(() => {});
 }
 
@@ -184,6 +243,7 @@ export function resetActivity(): void {
   server = [];
   serverUnread = 0;
   local = [];
+  next = undefined;
   more = true;
   rebuild();
   wipeMentionActivity().catch(() => {});

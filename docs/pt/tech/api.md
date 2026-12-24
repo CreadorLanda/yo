@@ -236,12 +236,12 @@ Tudo o que chega por push e não é uma mensagem de conversa: respostas e menç�
 
 | Método | Caminho | Notas |
 |---|---|---|
-| `GET` | `/activity?before=&limit=` | Da mais recente, 30 por página (máx. 50); `before` é o último `id` visto. Devolve `{items, unread}`. |
+| `GET` | `/activity?cursor=&limit=` | Da mais recente, 30 por página (máx. 50). `cursor` é `0` na primeira página e depois o `next` da página anterior. Devolve `{items, unread, next}`. As apps já lançadas usam `before=<último id>` e nunca recebem `story_recap`. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa. Só as entradas de quem pede. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id` ou sobre uma só story com `story_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa, e `story_reaction` ou `story_comment` quando se abrem as visualizações ou os comentários da story. Só as entradas de quem pede. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
 
-Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `story_comment`, `story_recap`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
 
 | `kind` | `type` do push | Traz |
 |---|---|---|
@@ -255,9 +255,21 @@ Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_
 | `new_login` | `new_login` | `preview` é o aparelho |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
+**Uma entrada para muitas pessoas.** `story_reaction` e `story_comment` são uma entrada por story, reajam ou comentem quantas pessoas for, para a app dizer "Ana e mais 30 pessoas reagiram à tua story". Além dos campos acima trazem:
+
+- `people`: quantas pessoas estão nela (`1` em qualquer outro tipo). Quem reage duas vezes, ou comenta cinco, conta uma. Quem comenta como anónimo conta e nunca é nomeado: não está em `actors`, e `actor` é `null` quando foi o último.
+- `actors`: até três dessas pessoas, da mais recente para a mais antiga. `actor` é a mais recente.
+- `emojis`: `[{emoji, count}]`, do mais usado para o menos, em `story_reaction`. `detail` tem o que `actor` deixou.
+- `preview`: o comentário mais recente, em `story_comment`.
+- `seq`: o lugar da entrada na lista; uma novidade leva-a ao topo. Uma novidade depois de lida volta a pô-la por ler. Trocar de emoji não é novidade, nem retirar a reação ou apagar um comentário: isso só corrige a entrada, que desaparece com a última pessoa.
+
+Os pushes (`data.type = "activity"`) também vão agrupados. O primeiro sai logo; depois a story fica calada 3 minutos, a seguir 10, 30 e 60, e um só push no fim conta tudo o que chegou entretanto, a não ser que a entrada já tenha sido lida. Cada um substitui o anterior no telemóvel (`collapse_key` e `tag` no Android, `apns-collapse-id` no iPhone), por isso há uma notificação por story e por tipo, e não uma por pessoa.
+
+`story_recap` é como correram as stories de quem pede, quando todas acabaram (ou uma vez por dia para quem tem sempre alguma no ar). Chega já lida e nunca gera push. `detail` é JSON, `{stories, views, reactions, comments, emojis}`, e `actor` é quem mais reagiu. Stories com menos de 3 visualizações e mais nada não deixam nenhuma.
+
 Stories colaborativas (#654): o convite vai para cada convidado, a aceitação para o dono, a recusa ou a saída para o dono, uma parte nova para o dono e para quem aceitou (nunca para quem a publicou), a remoção para quem foi removido, o fim para quem aceitou. Recusas, saídas e fins não geram push. Os pushes de partes novas da mesma story são agrupados: no máximo um por pessoa a cada 3 minutos, com "N pessoas acrescentaram" quando foi mais do que uma. Quem aceitou e ainda não acrescentou recebe um push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 horas antes de a story terminar. Os pushes são escritos no idioma que a app enviou com o token (`locale` em `PUT /notifications/devices`), em inglês quando não enviou nenhum.
 
-Websocket: `activity.new` com `{item}`, para quem a recebe. `story.collab` com `{collab_id, event}` (`invited`, `accepted`, `removed`, `contribution`, `ended`) para todos na story, convites incluídos, e para quem acabou de ser removido.
+Websocket: `activity.new` com `{item}`, para quem a recebe; uma entrada partilhada volta a chegar com o mesmo `id` quando entra mais alguém. `activity.changed` com `{item}` corrige uma entrada sem trazer novidade, e `people: 0` quer dizer que desapareceu. `story.collab` com `{collab_id, event}` (`invited`, `accepted`, `removed`, `contribution`, `ended`) para todos na story, convites incluídos, e para quem acabou de ser removido.
 
 ## Modos de live e lugares (#575)
 

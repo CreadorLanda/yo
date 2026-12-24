@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Quando alguém reage ou comenta uma story tua, recebes uma notificação e fica no separador Atividade, com o emoji que a pessoa usou. Tocar abre a story em quem reagiu, ou nos comentários. Precisa da migração 0110 no servidor antes da app
+- Atividade agrupada: "Ana e mais 30 pessoas reagiram à tua story" é uma linha só, com as caras das últimas pessoas e a conta de cada emoji. Vale também para comentários, respostas, menções, publicações de canais e chamadas perdidas da mesma pessoa. As notificações também se juntam: a primeira chega logo, as seguintes vêm cada vez mais espaçadas e cada uma substitui a anterior
+- Quem viu a tua story: quem reagiu aparece primeiro, com o seu emoji, e podes ver só quem deixou um deles. O emoji que a story mais recebeu aparece também por baixo dela
+- Resumo das tuas stories quando acabam, no separador Atividade: visualizações, reações, comentários, os emojis mais usados e quem mais reagiu. Fica lá para quando o quiseres ver, sem notificação
 - Ludo, para 2 a 4 pessoas: quatro peças cada uma, um dado lançado no servidor e o tabuleiro sempre visto do teu canto, com a cara de cada pessoa no seu. O dado cai, a peça anda casa a casa, e quem é apanhado volta para casa a deslizar. As peças têm forma além de cor, e as casas seguras têm uma cubata. O anfitrião escolhe partida curta, com duas peças, e se duas peças juntas fecham o caminho. Conta para o ranking. Precisa da migração 0109. Tal como o Burro, num servidor de produção só aparece com `PLAY_NEW_GAMES=true`.
 - Sueca, a quatro e a pares: quarenta cartas, a manilha a valer 10, trunfo à vista e a contagem de cada mão, com o par sempre à tua frente. O anfitrião troca os pares e escolhe partida curta ou sem os pontos à vista. Se alguém sair, a mesa joga por essa pessoa até ao fim da mão; se voltar, retoma as suas cartas, e se não voltar a partida espera por quem ocupe o lugar, com os jogos guardados. Conta para o ranking das quatro pessoas. Precisa da migração 0108. Tal como o Burro, num servidor de produção só aparece com `PLAY_NEW_GAMES=true`.
 - Ranking por jogo no Maka, Burro, xadrez, damas e 4 em linha: pontos, nível e vitórias seguidas, entre amigos ou entre todos os que escolherem aparecer. O teu lugar abre no editor do estado como um cartão, com as opções de qualquer outro estado (amigos chegados, duração, música, fundo), e quem é teu amigo desafia-te a partir daí. Escolhes quem te vê: amigos, todos ou ninguém
@@ -78,11 +82,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
-- Uma mensagem que já apareceu na notificação está na conversa assim que esta se abre. A app decifrava-a para a notificação e não a guardava, por isso só voltava a aparecer depois de ir ao servidor. Agora fica guardada quando a notificação chega (Android) ou quando a lista de conversas se atualiza (iPhone e Android), sem ser marcada como lida. Ao voltar à app com uma conversa aberta, o que falta é pedido logo, mesmo com a sessão por renovar, e um carregamento que falhe por falta de rede repete-se sozinho
-- Uma mensagem guardada no servidor é sempre anunciada a quem a recebe, mesmo que quem a enviou perca a ligação nesse instante. Antes podia ficar guardada sem aviso nenhum
 - O «+» das reações de um estado abre a lista completa: fechava-se logo a seguir se ainda não tivesses escrito nada
 - A caixa de mensagens anónimas mostra as palavras do estado, ou a pergunta, em vez de código, quando ele tem autocolantes
 - Em telemóveis com barra de botões, a última linha de quem viu, das respostas e das mensagens anónimas já não fica por baixo dela
+- O botão de reagir de uma story mostra o emoji que usaste, e não sempre um coração. Um toque retira-o e um toque longo deixa escolher outro
+- Um aviso sobre uma story que já acabou diz isso mesmo, em vez de abrir a story de outra pessoa
+- Uma mensagem recusada já não trava as que escreveste a seguir
+- Stickers, localizações, contactos, sondagens e eventos esperam pela ligação como o texto, e tentar outra vez não os envia a dobrar
+- Na versão web, as mensagens já não ficam presas no relógio
+- A lista de conversas traz todas as conversas, e não só as 50 primeiras, e não perde uma mensagem que chegue enquanto se atualiza
+- Editar uma mensagem não lhe tira a estrela, os vistos nem as reações, e mensagens que abrem fora de ordem ficam no seu lugar
+- Ler a última mensagem marca como lidas todas as anteriores, também no telemóvel de quem as enviou
+- Mensagens temporárias que já expiraram saem logo da lista de conversas e da conta das não lidas
+- Notificações que o serviço recusou por estar ocupado são tentadas outra vez, e uma pessoa com muitos avisos já não atrasa as dos outros
+- Uma mensagem que já apareceu na notificação está na conversa assim que esta se abre. A app decifrava-a para a notificação e não a guardava, por isso só voltava a aparecer depois de ir ao servidor. Agora fica guardada quando a notificação chega (Android) ou quando a lista de conversas se atualiza (iPhone e Android), sem ser marcada como lida. Ao voltar à app com uma conversa aberta, o que falta é pedido logo, mesmo com a sessão por renovar, e um carregamento que falhe por falta de rede repete-se sozinho
+- Uma mensagem guardada no servidor é sempre anunciada a quem a recebe, mesmo que quem a enviou perca a ligação nesse instante. Antes podia ficar guardada sem aviso nenhum
 - Na câmara, os tipos de live voltam a caber numa linha em vez de ocuparem meio ecrã
 - Sondagens, perguntas e outros autocolantes de um estado ficam onde os puseste: o editor mostrava-os meia altura abaixo do sítio onde apareciam depois de publicados
 - Chamadas perdidas: o número no ícone do telefone desaparece quando as vês, na lista de chamadas ou na própria conversa, e já não volta ao reabrir a app. No telemóvel, as chamadas já vistas nunca chegavam a ficar guardadas
