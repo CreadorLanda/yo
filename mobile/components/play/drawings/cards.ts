@@ -3,10 +3,12 @@ import type { MakaColor } from '@/data/api/play';
 import { CARD_TALL } from '@/data/play-cards';
 import { GAME_FONT } from '@/data/play-font-name';
 
+import { NUMERALS } from './numerals';
+
 /**
  * The cards, drawn: SVG as text, 240 by 364, sharp at any size. They are the
- * game's own and look the same in every theme. The back, which takes the
- * theme's colour, is in components/play/maka-card.tsx.
+ * game's own and look the same in every theme, but for the back, which takes
+ * the theme's colours.
  *
  * `id` makes the ids inside a drawing its own. In a browser they are shared by
  * the whole page, and two cards with one id cut each other's corners.
@@ -62,7 +64,10 @@ function numeral(v: string, x: number, y: number, s: number, fill: string, ancho
     const k = s * 0.0175;
     return `<path transform="translate(${x - (anchor === 'middle' ? 17 * k : 0)} ${y - s * 0.7}) scale(${k})" fill-rule="evenodd" d="${ZERO}" fill="${fill}"/>`;
   }
-  return `<text x="${x}" y="${y}" text-anchor="${anchor}" font-family="${GAME_FONT}" font-size="${s}" fill="${fill}">${v}</text>`;
+  const [wide, d] = NUMERALS[v];
+  const k = s / 1000;
+  const left = x - (anchor === 'middle' ? (wide * k) / 2 : 0);
+  return `<path transform="translate(${+left.toFixed(2)} ${+y.toFixed(2)}) scale(${k})" d="${d}" fill="${fill}"/>`;
 }
 
 function symbol(v: string, x: number, y: number, s: number, fill: string) {
@@ -118,6 +123,18 @@ export function makaCard(force: Force | null, value: string, id: string): string
   return card(
     rounded(`${id}r`, 0, 24) + rounded(`${id}i`, 9, 16),
     `<g clip-path="url(#${id}r)">${sheet(PAPER)}<g clip-path="url(#${id}i)">${face}</g></g>`,
+  );
+}
+
+/** The Z of the logo on the theme's two inks, 100 across: a card nobody may see. */
+export function cardBack(from: string, to: string, id: string): string {
+  const h = 100 * CARD_RATIO;
+  const z = `M33 ${h / 2 - 19} H67 L35 ${h / 2 + 19} H67`;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 ${h}"><defs><linearGradient id="${id}k" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0.1" stop-color="${from}"/><stop offset="0.95" stop-color="${to}"/></linearGradient></defs>` +
+    `<rect x="1.9" y="1.9" width="96.2" height="${h - 3.8}" rx="8.3" fill="url(#${id}k)" stroke="${PAPER}" stroke-width="3.8"/>` +
+    `<path d="${z}" fill="none" stroke="${PAPER}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg>`
   );
 }
 

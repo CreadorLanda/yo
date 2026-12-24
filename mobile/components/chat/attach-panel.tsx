@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { memo, useEffect, useState } from 'react';
+import { memo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { OneByOne } from '@/components/chat/menu-motion';
@@ -37,7 +37,6 @@ export const AttachPanel = memo(function AttachPanel({
 }) {
   const { colors } = useTheme();
   const offered = useOffered();
-  const drawn = useOneMore(shown && !!onGame, offered.length);
   return (
     <ScrollView
       style={styles.fill}
@@ -77,7 +76,7 @@ export const AttachPanel = memo(function AttachPanel({
                   accessibilityLabel={`${t('play.in_chat')}: ${t(gameNameKey(game))}`}
                 >
                   <View style={[styles.disc, { backgroundColor: colors.surfaceMuted }]}>
-                    {i < drawn ? <GameMark game={game} size={34} /> : null}
+                    <GameMark game={game} size={34} />
                   </View>
                   <Text style={[styles.name, { color: colors.textSecondary }]} numberOfLines={1}>
                     {t(gameNameKey(game))}
@@ -91,24 +90,6 @@ export const AttachPanel = memo(function AttachPanel({
     </ScrollView>
   );
 });
-
-/** The panel is on its way up until then, and nothing is to hold it. */
-const ARRIVED_MS = 260;
-const EACH_MS = 30;
-
-/**
- * How many of `all` to draw: one more each time, from when the panel is up.
- * Read all at once, the drawings of the games stopped everything for half a second.
- */
-function useOneMore(on: boolean, all: number): number {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    if (!on || n >= all) return;
-    const timer = setTimeout(() => setN(n + 1), n ? EACH_MS : ARRIVED_MS);
-    return () => clearTimeout(timer);
-  }, [on, n, all]);
-  return n;
-}
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

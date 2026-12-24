@@ -1,11 +1,13 @@
 import { Image } from 'expo-image';
-import { useEffect, useMemo } from 'react';
+import { useEffect } from 'react';
 import { View, type StyleProp, type ViewStyle } from 'react-native';
 import type { ImageStyle } from 'expo-image';
 import { SvgXml } from 'react-native-svg';
 
+import { Painted } from '@/components/ui/painted';
 import { avatarSeed, defaultAvatarSvg } from '@/data/default-avatar';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
+import { nameOf } from '@/data/painted';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
@@ -55,11 +57,7 @@ export function Avatar({
   // Rounded to a few sizes rather than the exact pixel value: a list, a header
   // and a picker ask for 40, 44 and 48, and caching three near-identical SVGs
   // per person is three times the work for a difference nobody can see.
-  const bucket = size <= 32 ? 32 : size <= 48 ? 48 : size <= 72 ? 72 : 128;
-  const svg = useMemo(
-    () => (shown ? null : defaultAvatarSvg(seed, bucket)),
-    [shown, seed, bucket],
-  );
+  const bucket = size <= 32 ? 32 : size <= 48 ? 48 : size <= 72 ? 72 : size <= 128 ? 128 : 256;
 
   // The two branches want different style types — expo-image takes an
   // ImageStyle, a View takes a ViewStyle — and the shared shape is the
@@ -84,7 +82,14 @@ export function Avatar({
 
   return (
     <View style={[frame, style]}>
-      {svg ? <SvgXml xml={svg} width={size} height={size} /> : null}
+      <Painted
+        name={`face-${nameOf(seed)}`}
+        make={() => defaultAvatarSvg(seed, bucket)}
+        w={size}
+        h={size}
+        at={[bucket, bucket]}
+        otherwise={() => <SvgXml xml={defaultAvatarSvg(seed, bucket)} width={size} height={size} />}
+      />
     </View>
   );
 }

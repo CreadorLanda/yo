@@ -546,7 +546,9 @@ What opens comes out of what was touched and goes back into it. A screen that wo
 
 A sheet needs a `SheetGlass`, a `PanelGlass` or a `SheetEdge` in it, which say how tall it is, and no colour of its own behind it. When what it shows is gone before it has left the screen, `useLast` keeps the last of it. A sheet with a map or a long text field takes `grip="top"`, so that only its top edge moves it. `EmojiGrid` is the one way to show the whole list of emoji: there are thousands, and drawn at once they hold a sheet for seconds.
 
-What goes with writing opens in the keyboard's place, not in a sheet over the conversation: what is being answered stays in sight, and the same button gives the keyboard back. A panel is up before the heavy things in it are drawn, which then come in one at a time.
+What goes with writing opens in the keyboard's place, not in a sheet over the conversation: what is being answered stays in sight, and the same button gives the keyboard back. A panel is up before the heavy things in it are drawn.
+
+What has many shapes and does not change is shown as a picture of itself: `Painted` ([`components/ui/painted.tsx`](../../mobile/components/ui/painted.tsx)) paints an SVG once, at the size it is seen, and it is a file from then on. The faces of those with no photo and every piece in `components/play/drawings/` go through it. As SVG each shape is a view that the thread moving the screen fills in, and a page of faces held it for a third of a second. `react-native-svg` by itself is for what changes as it moves, such as a ring that empties, and for a drawing seen once.
 
 On Android, a page that opens over another and can be pulled to refresh calls `useSettledPage()`. Taken off the screen while it is still coming in, the system's refresh control closes the app.
 

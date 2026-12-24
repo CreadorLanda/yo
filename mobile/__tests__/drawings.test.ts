@@ -3,7 +3,7 @@ import { MAKA } from '../data/play-model';
 
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
 const { PlayColors } = await import('../constants/theme');
-const { forceMark, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
+const { cardBack, forceMark, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
 const { bottleCap, button4, chessPiece } = await import('../components/play/drawings/pieces');
 const { donkey, frenchCard, suitMark } = await import('../components/play/drawings/deck');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
@@ -19,6 +19,7 @@ const all = (id: string): [string, string][] => [
   ...FORCES.flatMap((f) => MAKA_VALUES.map((v): [string, string] => [`${f} ${v}`, makaCard(f, v, id)])),
   ['wild', makaCard(null, 'wild', id)],
   ['+4', makaCard(null, '+4', id)],
+  ['back', cardBack('#5b3df5', '#8a7bff', id)],
   ...FORCES.map((f): [string, string] => [`mark ${f}`, forceMark(f)]),
   ...['V', 'M', 'T', 'L'].flatMap((l) => [true, false].map((t): [string, string] => [`slip ${l} ${t}`, slip(l, t)])),
   ...PIECES.flatMap((p) => [true, false].map((w): [string, string] => [`${w ? 'white' : 'black'} ${p}`, chessPiece(p, w, id)])),
@@ -47,7 +48,7 @@ function tagsClose(svg: string): boolean {
 
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 4 + 8 + 12 + 4 + 2 + 2 + 52 + 4 + 1 + 4);
+  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 52 + 4 + 1 + 4);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.
@@ -83,6 +84,12 @@ test('two drawings on one page share no ids', () => {
     expect(ids(svg).filter((id) => theirs.includes(id)), name).toEqual([]);
   });
   expect(ids(makaCard('r', '7', 'a')).length).toBeGreaterThan(0);
+});
+
+test('the back of a card takes the colours of the theme', () => {
+  const back = cardBack('#112233', '#445566', 'x');
+  expect(back).toContain('#112233');
+  expect(back).toContain('#445566');
 });
 
 test('the numbers read, on every force', () => {
