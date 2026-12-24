@@ -354,6 +354,9 @@ export type Message = {
    * trip — without it a reply loaded from history had nothing to link to.
    */
   replyToId?: number;
+  /** The other messages it answers, when it answers several (#377), and their quotes. */
+  moreReplyIds?: number[];
+  moreReplies?: ReplyRef[];
   /**
    * A call that happened in this conversation.
    *

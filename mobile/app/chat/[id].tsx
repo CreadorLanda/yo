@@ -134,6 +134,7 @@ import { openInApp, prepareLink } from '@/data/browser';
 import {
   decodeTextBody,
   encodeTextBody,
+  MAX_REPLY_QUOTES,
   firstLink,
   textOfBody,
   type LinkPreview,
@@ -196,7 +197,7 @@ import {
   formatMsgTime,
   serverMessageId,
 } from '@/data/message-map';
-import { appendLinked, linkReplies } from '@/data/reply-link';
+import { appendLinked, linkReplies, quotesOf } from '@/data/reply-link';
 import { quoteOf, replyIcon, replySnippet } from '@/data/reply-preview';
 import {
   groupThread,
@@ -684,7 +685,12 @@ useEffect(() => {
     () => peekThread(id)?.reactions ?? {},
   );
   const [menuTarget, setMenuTarget] = useState<MenuTarget | null>(null);
-  const [replyTarget, setReplyTarget] = useState<Message | null>(null);
+  // What the next message answers, in the conversation's order (#377).
+  const [replyTargets, setReplyTargets] = useState<Message[]>([]);
+  // Only words can answer several messages at once. A photo or a voice note sent
+  // meanwhile goes without a quote, and the quotes wait for the text.
+  const replyTarget = replyTargets.length === 1 ? replyTargets[0] : null;
+  const clearSingleReply = () => setReplyTargets((prev) => (prev.length > 1 ? prev : []));
   const [showAttach, setShowAttach] = useState(false);
   const [showStickers, setShowStickers] = useState(false);
   const { packs: stickerPacks } = useStickerPacks();
@@ -939,6 +945,7 @@ useEffect(() => {
             text: body.text,
             ...(body.preview ? { linkPreview: body.preview } : {}),
             ...(body.story ? { storyReply: body.story } : {}),
+            ...(body.replies ? { moreReplyIds: body.replies } : {}),
             ...(p.job ? jobBubble(p.job) : {}),
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
@@ -951,7 +958,7 @@ useEffect(() => {
         setMessages((prev) => {
           if (prev.length === 0) return linkReplies([...cachedMapped, ...pendingMapped]);
           const missing = pendingMapped.filter((p) => !prev.some((m) => m.id === p.id));
-          return missing.length > 0 ? [...prev, ...missing] : prev;
+          return missing.length > 0 ? linkReplies([...prev, ...missing]) : prev;
         });
         setReactionsMap((prev) => {
           const next = { ...prev };
@@ -998,6 +1005,10 @@ useEffect(() => {
         // bubble that has been sitting on screen since submit.
         if (existing?.text) mapped.text = existing.text;
         if (existing?.replyTo) mapped.replyTo = existing.replyTo;
+        if (existing?.moreReplies) {
+          mapped.moreReplies = existing.moreReplies;
+          mapped.moreReplyIds = existing.moreReplyIds;
+        }
         // Same for a photo, voice note or document: what the bubble shows is
         // already on it, and the file now lives on the server.
         if (existing?.attachment) mapped.attachment = existing.attachment;
@@ -2128,7 +2139,7 @@ useEffect(() => {
     } catch {
       /* discard on failure */
     }
-    setReplyTarget(null);
+    clearSingleReply();
   };
 
   const cancelRecording = async () => {
@@ -2272,7 +2283,7 @@ useEffect(() => {
   };
 
   const replyFromMenu = () => {
-    if (menuTarget) setReplyTarget(menuTarget.msg);
+    if (menuTarget) setReplyTargets([menuTarget.msg]);
   };
 
   const copyFromMenu = () => {
@@ -2290,7 +2301,7 @@ useEffect(() => {
     const msg = menuTarget.msg;
     setEditingMsgId(msg.id);
     setDraft(msg.text);
-    setReplyTarget(null);
+    setReplyTargets([]);
     setTimeout(() => composerInputRef.current?.focus(), 120);
   };
 
@@ -2356,7 +2367,7 @@ useEffect(() => {
     (msgId: string) => {
       const msg = messages.find((m) => m.id === msgId);
       setViewerStart(null);
-      if (msg) setReplyTarget(msg);
+      if (msg) setReplyTargets([msg]);
     },
     [messages],
   );
@@ -2396,6 +2407,22 @@ useEffect(() => {
   // Resolve currently-selected (and not-deleted) messages — used by bulk actions.
   const selectedMessages = (): Message[] =>
     visible.filter((m) => selectedIds.has(m.id) && !m.deletedAt);
+
+  // One reply to all of them (#377), quoted in the order they were said.
+  const bulkReply = () => {
+    const list = selectedMessages();
+    // A quote points at the server's id, which one still on its way out lacks.
+    const sent = list.length > 1 ? list.filter((m) => serverMessageId(m.id) != null) : list;
+    if (sent.length === 0) return;
+    if (sent.length > MAX_REPLY_QUOTES) {
+      showToast(t('chat.reply_too_many', { count: MAX_REPLY_QUOTES }));
+      return;
+    }
+    if (editingMsgId) cancelEdit();
+    setReplyTargets(sent);
+    clearSelection();
+    setTimeout(() => composerInputRef.current?.focus(), 120);
+  };
 
   const bulkForward = () => {
     if (apiChatInfo?.privacy?.forwarding_disabled) {
@@ -2598,7 +2625,7 @@ useEffect(() => {
 
   const replyFromSwipe = (msg: Message) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    setReplyTarget(msg);
+    setReplyTargets([msg]);
   };
 
   /** Re-arm a message the outbox gave up on. Flips back to the clock icon
@@ -2667,7 +2694,7 @@ useEffect(() => {
                 ms: target!.media!.durationSec ? target!.media!.durationSec * 1000 : undefined,
               },
             )
-          : encodeTextBody(text, keptPreview, target?.storyReply);
+          : encodeTextBody(text, keptPreview, target?.storyReply, target?.moreReplyIds);
 
         // Sealed like a new message: the server takes only an E2EE envelope,
         // and plaintext came back as a 400 that left the edit on this screen
@@ -2681,7 +2708,8 @@ useEffect(() => {
             // Keep the resolved media we already have; the round-trip only
             // needs to confirm the edit.
             if (isMedia && target?.media) mapped.media = { ...target.media };
-            setMessages((prev) => prev.map((m) => (m.id === editId ? mapped : m)));
+            // Linked again: the answer carries what it quotes only as ids.
+            setMessages((prev) => linkReplies(prev.map((m) => (m.id === editId ? mapped : m))));
             saveCachedMessages(id, [{ dto: plainDTO, body }]).catch(() => {});
           })
           .catch(() => {
@@ -2700,9 +2728,8 @@ useEffect(() => {
       draftPreview?.preview && !draftPreview.loading && firstLink(text) === draftPreview.url
         ? draftPreview.preview
         : undefined;
-    const reply = replyTarget
-      ? quoteOf(replyTarget)
-      : undefined;
+    const [reply, ...moreReplies] = replyTargets.map(quoteOf);
+    const moreReplyIds = moreReplies.flatMap((r) => serverMessageId(r.id) ?? []);
     // Queued (not 'sent') for anything that goes through the outbox: the
     // bubble is on screen but the network has not confirmed it yet, and
     // WhatsApp's clock icon — not a checkmark — is what that means.
@@ -2712,9 +2739,10 @@ useEffect(() => {
       ...(linkPreview ? { linkPreview } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
+      ...(moreReplies.length ? { moreReplies, moreReplyIds } : {}),
       status: id ? 'sending' : 'sent',
     });
-    setReplyTarget(null);
+    setReplyTargets([]);
     if (id) {
       // Persist first, network after: this is the whole fix for a message
       // that used to vanish if the app closed before the send finished.
@@ -2728,7 +2756,7 @@ useEffect(() => {
         chatId: id,
         senderId: meId ?? '',
         // The card is sealed with the words, inside the same envelope.
-        text: encodeTextBody(text, linkPreview),
+        text: encodeTextBody(text, linkPreview, null, moreReplyIds),
         replyToId: replyTo,
       });
     }
@@ -2828,7 +2856,7 @@ useEffect(() => {
         : undefined,
     });
     setDraft('');
-    setReplyTarget(null);
+    clearSingleReply();
     if (!id) return;
     if (!meId) return;
     queueMediaMessage({
@@ -2976,7 +3004,7 @@ useEffect(() => {
         ? quoteOf(reply)
         : undefined,
     });
-    setReplyTarget(null);
+    clearSingleReply();
     setComposeKind(null);
 
     // Documents upload their bytes separately and are sent there.
@@ -3070,7 +3098,7 @@ useEffect(() => {
         ? quoteOf(reply)
         : undefined,
     });
-    setReplyTarget(null);
+    clearSingleReply();
     setComposeKind(null);
     // The sender sees it play from the file already here.
     void playCustomWink(placeholder, uri);
@@ -3233,7 +3261,7 @@ useEffect(() => {
         ? quoteOf(reply)
         : undefined,
     });
-    setReplyTarget(null);
+    clearSingleReply();
     queueMediaMessage({
       id: tempId,
       chatId: id,
@@ -3814,7 +3842,7 @@ useEffect(() => {
   }));
 
   const attachLeft = recordPhase === 'idle' && layout.attachSide === 'left' && canCompose;
-  const quoting = recordPhase === 'idle' && !!(editingMsgId || replyTarget);
+  const quoting = recordPhase === 'idle' && !!(editingMsgId || replyTargets.length);
   const composeOpened = useOpenedOnce(composeKind != null);
 
   return (
@@ -3869,6 +3897,17 @@ useEffect(() => {
               {t('chat.selected_count', { count: selectedIds.size })}
             </Text>
             <View style={styles.headerActions}>
+              {canCompose ? (
+                <Pressable
+                  hitSlop={8}
+                  style={styles.iconBtn}
+                  onPress={bulkReply}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('chat.reply')}
+                >
+                  <Ionicons name="arrow-undo-outline" size={20} color={colors.text} />
+                </Pressable>
+              ) : null}
               <Pressable
                 hitSlop={8}
                 style={styles.iconBtn}
@@ -4381,25 +4420,56 @@ useEffect(() => {
             ) : null}
 
             {/* Reply preview bar — hidden while recording or editing */}
-            {!editingMsgId && replyTarget && recordPhase === 'idle' ? (
-              <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
-                <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
-                <View style={styles.replyBarContent}>
-                  <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
-                    {replyTarget.fromMe ? t('chat.you') : replyTarget.senderName ?? chat?.name ?? apiChatInfo?.title ?? 'Chat'}
-                  </Text>
-                  <View style={styles.replyBarLine}>
-                    {replyIcon(replyTarget) ? (
-                      <Ionicons name={replyIcon(replyTarget) as keyof typeof Ionicons.glyphMap} size={13} color={colors.textSecondary} />
-                    ) : null}
-                    <Text style={[styles.replyBarText, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {replySnippet(replyTarget)}
+            {!editingMsgId && replyTargets.length > 0 && recordPhase === 'idle' ? (
+              <View style={[styles.replyBars, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
+                {replyTargets.length > 1 ? (
+                  <View style={styles.replyBarsHead}>
+                    <Text style={[styles.replyBarName, styles.replyBarsCount, { color: colors.text }]} numberOfLines={1}>
+                      {t('chat.replying_to_count', { count: replyTargets.length })}
                     </Text>
+                    <Pressable
+                      onPress={() => setReplyTargets([])}
+                      hitSlop={10}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('chat.reply_cancel')}
+                    >
+                      <Text style={[styles.replyBarName, { color: colors.primary }]}>{t('chat.cancel')}</Text>
+                    </Pressable>
                   </View>
-                </View>
-                <Pressable onPress={() => setReplyTarget(null)} hitSlop={10}>
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
-                </Pressable>
+                ) : null}
+                <ScrollView style={styles.replyBarsList} keyboardShouldPersistTaps="handled">
+                  {/* The bar around takes loose touches, and on Android whoever
+                      takes one stops the lists inside it: here the rows take
+                      it, so the list still scrolls. */}
+                  <View {...KEEP_KEYBOARD}>
+                    {replyTargets.map((target) => (
+                      <View key={target.id} style={styles.replyBar}>
+                        <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
+                        <View style={styles.replyBarContent}>
+                          <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                            {target.fromMe ? t('chat.you') : target.senderName ?? chat?.name ?? apiChatInfo?.title ?? 'Chat'}
+                          </Text>
+                          <View style={styles.replyBarLine}>
+                            {replyIcon(target) ? (
+                              <Ionicons name={replyIcon(target) as keyof typeof Ionicons.glyphMap} size={13} color={colors.textSecondary} />
+                            ) : null}
+                            <Text style={[styles.replyBarText, { color: colors.textSecondary }]} numberOfLines={1}>
+                              {replySnippet(target)}
+                            </Text>
+                          </View>
+                        </View>
+                        <Pressable
+                          onPress={() => setReplyTargets((prev) => prev.filter((m) => m.id !== target.id))}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('chat.reply_remove_quote')}
+                        >
+                          <Ionicons name="close" size={18} color={colors.textMuted} />
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
               </View>
             ) : null}
 
@@ -5397,7 +5467,7 @@ function bubbleKind(msg: Message, query: string) {
   const picture = !gone && !sealed && !!msg.media && msg.media.type !== 'audio';
   // Only emoji, said on its own: drawn big, with nothing behind it.
   const plain =
-    !gone && !sealed && !msg.media && !msg.attachment && !msg.replyTo && !msg.storyReply && !msg.interactive &&
+    !gone && !sealed && !msg.media && !msg.attachment && !msg.replyTo && !msg.moreReplies && !msg.storyReply && !msg.interactive &&
     !msg.forwardCount && !msg.forwarded && !msg.sourceChannelId && !msg.ephemeral && !query;
   const solo = plain ? soloEmoji(msg.text) : 0;
   return { gone, sticker, game, picture, solo, bare: sticker || solo > 0 };
@@ -5572,7 +5642,8 @@ function BubbleBody({
   // On what I forward myself the label only shows once it has a count: I know.
   const forwarded = forwards > 0 || (!!msg.forwarded && !mine);
   const fromPost = !!msg.sourceChannelId && !!msg.sourcePostId;
-  const hasHead = showSender || forwarded || fromPost || !!msg.storyReply || !!msg.replyTo || !!msg.ephemeral;
+  const quotes = quotesOf(msg);
+  const hasHead = showSender || forwarded || fromPost || !!msg.storyReply || quotes.length > 0 || !!msg.ephemeral;
 
   // Above the content: who, where it came from, and what it answers.
   const head = hasHead ? (
@@ -5639,14 +5710,15 @@ function BubbleBody({
       ) : null}
 
       {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={mine} onPress={onStoryPress} /> : null}
-      {msg.replyTo ? (
+      {quotes.map((quote) => (
         <ReplyQuote
-          reply={msg.replyTo}
+          key={quote.id}
+          reply={quote}
           mine={mine}
           group={isGroup}
-          onPress={onQuotePress ? () => onQuotePress(msg.replyTo!.id) : undefined}
+          onPress={onQuotePress ? () => onQuotePress(quote.id) : undefined}
         />
-      ) : null}
+      ))}
     </View>
   ) : null;
 
@@ -6824,6 +6896,17 @@ const styles = StyleSheet.create({
     marginBottom: 4,
     borderRadius: Radii.lg,
   },
+  // The quotes being answered: three fit, more scroll, so the field stays put.
+  replyBars: { marginBottom: 4, borderRadius: Radii.lg, overflow: 'hidden' },
+  replyBarsHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
+  },
+  replyBarsCount: { flex: 1 },
+  replyBarsList: { maxHeight: 168, flexGrow: 0 },
   replyBarStripe: {
     width: 3,
     height: 34,

@@ -157,6 +157,19 @@ Ao responder, mostra:
 - Nome do remetente original
 - Resposta editável
 
+### Responder a Várias Mensagens
+
+Seleciona duas ou mais mensagens (até 10) e toca em responder. O compositor mostra
+uma citação por mensagem, pela ordem da conversa; dá para tirar cada uma ou
+cancelar todas. A mensagem enviada mostra todas as citações, e tocar numa leva à
+mensagem original.
+
+- Só para texto: uma foto, nota de voz ou anexo enviado entretanto segue sem
+  citação, e as citações ficam no compositor à espera do texto.
+- A primeira citação é o `reply_to_id`. As outras viajam como ids de mensagens
+  dentro do corpo encriptado ponta a ponta, por isso o servidor não as conhece.
+  Versões antigas da app mostram só a primeira citação.
+
 ---
 
 ## 10. Busca de Mensagens
