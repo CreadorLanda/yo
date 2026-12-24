@@ -187,7 +187,7 @@ jobs:
           bunx tsc --noEmit
 
       - name: Test
-        run: bun test
+        run: bun scripts/test.mjs
 
       - name: Build
         env:

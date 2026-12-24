@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -31,12 +33,14 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/channels"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/integrations"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keybackup"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/keys"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/lives"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/media"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/play"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
@@ -44,6 +48,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/connectors"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
 	pgplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/postgres"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/proxypay"
@@ -63,6 +68,7 @@ type Server struct {
 	callSweeper  *calls.Sweeper
 	liveSweeper  *lives.Sweeper
 	roomSweeper  *rooms.Sweeper
+	playSweeper  *play.Sweeper
 	mediaSweeper *media.Sweeper
 	msgSweeper   *messages.Sweeper
 	anonSweeper  *anon.Sweeper
@@ -325,8 +331,24 @@ func New(cfg config.Config) (*Server, error) {
 	botsCtl := bots.NewController(botsSvc)
 	bots.Register(authed, botsCtl)
 
+	// Connected apps (#337): a person links a third-party account through the
+	// connector provider, and lets verified bots act with it.
+	integrationsSvc := integrations.NewService(
+		integrations.NewRepository(pg),
+		connectors.NewComposio(connectors.ComposioConfig{
+			APIKey:      cfg.Integrations.ComposioAPIKey,
+			BaseURL:     cfg.Integrations.ComposioBaseURL,
+			AuthConfigs: cfg.Integrations.AuthConfigs,
+		}),
+		cfg.Integrations.CallbackURL,
+	)
+	integrationsCtl := integrations.NewController(integrationsSvc)
+	integrations.Register(authed, integrationsCtl)
+	// Nothing stays connected at a provider for an account that is deleted.
+	usersSvc.WithBeforeDelete(integrationsSvc.DisconnectAll)
+
 	mountBotAPI(api, botsSvc, botsCtl, botGateway, botAPIHandlers{
-		keys: keysCtl, media: mediaCtl, messages: msgCtl, groups: groupsCtl,
+		keys: keysCtl, media: mediaCtl, messages: msgCtl, groups: groupsCtl, integrations: integrationsCtl,
 	}, bots.NewRedisLimiter(rdb))
 
 	// Imported sticker packs (bytes live in media_objects).
@@ -370,7 +392,7 @@ func New(cfg config.Config) (*Server, error) {
 	// A host whose phone dies reports nothing, so a broadcast would stay live
 	// forever and offer an empty room. Same fault calls had, same backstop.
 	liveSweeper := lives.NewSweeper(livesRepo, 10*time.Minute, 6*time.Hour)
-	livesCtl := lives.NewController(lives.NewService(
+	livesSvc := lives.NewService(
 		lkplatform.NewSigner(lkplatform.Config{
 			URL:       cfg.LiveKit.URL,
 			APIKey:    cfg.LiveKit.APIKey,
@@ -384,8 +406,18 @@ func New(cfg config.Config) (*Server, error) {
 		URL:       cfg.LiveKit.URL,
 		APIKey:    cfg.LiveKit.APIKey,
 		APISecret: cfg.LiveKit.APISecret,
-	}))))
-	lives.Register(authed, livesCtl)
+	})))
+	livesSvc.WithAlerts(liveAlerter{
+		push: notifSvc, chats: msgRepo, blocks: callBlocks{blocks: blocksRepo, chats: msgRepo},
+	})
+	// The age sweep is for what nothing else noticed: a host who is no longer in
+	// the room ends the live in two minutes, not six hours.
+	liveSweeper.OnHosts(func(ctx context.Context) {
+		if err := livesSvc.EndAbandoned(ctx, time.Now()); err != nil && ctx.Err() == nil {
+			slog.Warn("lives without a host not checked", "err", err)
+		}
+	})
+	lives.Register(authed, lives.NewController(livesSvc))
 
 	// Hangout rooms (#261): a room in a chat that stays open while anyone is
 	// in it, which people drop into without ringing anyone. Same SFU, same
@@ -411,11 +443,26 @@ func New(cfg config.Config) (*Server, error) {
 	// A phone that dies in a room reports nothing; this takes it out.
 	roomSweeper := rooms.NewSweeper(roomsSvc, 15*time.Second, 45*time.Second, 12*time.Hour)
 
+	// Game tables (#260, #501): UNO, chess, draughts and connect four in a
+	// video room, with friends or with whoever else wants to play. The server
+	// holds the game and judges every move.
+	lkConfig := lkplatform.Config{
+		URL:       cfg.LiveKit.URL,
+		APIKey:    cfg.LiveKit.APIKey,
+		APISecret: cfg.LiveKit.APISecret,
+	}
+	playSvc := play.NewService(play.NewRepository(pg), hub, userNames{usersRepo}).
+		WithPush(notifSvc).
+		WithMedia(lkplatform.NewSigner(lkConfig), playSFU(lkplatform.NewRoom(lkConfig))).
+		WithPlaces(playPlaces{calls: callsHistory, lives: livesSvc})
+	play.Register(authed, play.NewController(playSvc))
+
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
 		pushWorker: pushWorker, mediaSweeper: mediaSweeper, callSweeper: callSweeper,
 		liveSweeper:  liveSweeper,
 		roomSweeper:  roomSweeper,
+		playSweeper:  play.NewSweeper(playSvc, time.Second, 45*time.Second),
 		msgSweeper:   messages.NewSweeper(msgSvc, 5*time.Minute),
 		anonSweeper:  anon.NewSweeper(anonSvc, time.Minute),
 		botSweeper:   bots.NewSweeper(botsSvc, time.Hour),
@@ -522,9 +569,7 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 
 // Stopped tells the phones still ringing that the call is over.
 //
-// Only over the websocket, and deliberately: a push saying "the call you were
-// never told about has ended" is worse than silence. A phone that was asleep
-// gets the missed call in the log, which is where it belongs.
+// Silent: it only stops the ringing. What is left to read is Missed.
 func (c callRinger) Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.UUID) {
 	data := map[string]string{
 		"type":    "call.ended",
@@ -534,11 +579,50 @@ func (c callRinger) Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.
 		if c.hub != nil && c.hub.Online(uid) {
 			c.hub.PublishJSON([]uuid.UUID{uid}, "call.ended", chatID.String(), data)
 		}
-		// A phone that is asleep and ringing through CallKit hears about it
-		// only this way; the push is for that and nothing else.
+		// A phone that is asleep hears about it only this way, an iPhone
+		// ringing through CallKit and an Android ringing with the app closed.
 		if c.push != nil {
 			c.push.EndCallVoip(ctx, uid, data)
+			// Online, the app heard it above and stops the ring itself.
+			if c.hub == nil || !c.hub.Online(uid) {
+				c.push.EndCallNative(ctx, uid, data)
+			}
 		}
+	}
+}
+
+// Ended only over the websocket: nothing is ringing on these phones, so there is
+// nothing to stop on one that is asleep, and it reads the log when it opens.
+func (c callRinger) Ended(_ context.Context, chatID uuid.UUID, users []uuid.UUID) {
+	if c.hub == nil {
+		return
+	}
+	c.hub.PublishJSON(users, "call.ended", chatID.String(), map[string]string{
+		"type":    "call.ended",
+		"chat_id": chatID.String(),
+	})
+}
+
+// Declined tells the caller, who is looking at the call screen: only over the
+// websocket, because a phone that is not connected has no call on screen either.
+func (c callRinger) Declined(_ context.Context, chatID, caller uuid.UUID) {
+	if c.hub == nil {
+		return
+	}
+	c.hub.PublishJSON([]uuid.UUID{caller}, "call.declined", chatID.String(), map[string]string{
+		"type":    "call.declined",
+		"chat_id": chatID.String(),
+	})
+}
+
+// Missed leaves a notification that opens the conversation when it is tapped.
+func (c callRinger) Missed(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string) {
+	if c.push == nil {
+		return
+	}
+	data := map[string]string{"type": "call.missed", "chat_id": chatID.String()}
+	for _, uid := range users {
+		_ = c.push.NotifyUser(ctx, uid, "calls", callerName, missedCallBody(c.push.UserLocale(ctx, uid), mode), data)
 	}
 }
 
@@ -718,6 +802,61 @@ func roomSFU(r *lkplatform.Room) rooms.RoomControl {
 	return r
 }
 
+// playPlaces is where a game can happen besides a table of its own: in a
+// running call, for whoever is in it, and on the stage of a live.
+type playPlaces struct {
+	calls *calls.HistoryRepo
+	lives *lives.Service
+}
+
+func (p playPlaces) Call(ctx context.Context, chat, user uuid.UUID) (play.Place, error) {
+	id, running, err := p.calls.Running(ctx, chat)
+	if err != nil {
+		return play.Place{}, err
+	}
+	if !running {
+		return play.Place{}, play.ErrNoTable
+	}
+	present, err := p.calls.Present(ctx, id)
+	if err != nil {
+		return play.Place{}, err
+	}
+	if !slices.Contains(present, user) {
+		return play.Place{}, play.ErrNoTable
+	}
+	return play.Place{ID: id, ChatID: &chat, Sit: true, Run: true}, nil
+}
+
+func (p playPlaces) Live(ctx context.Context, live, user uuid.UUID) (play.Place, error) {
+	part, err := p.lives.PartOf(ctx, live, user)
+	if errors.Is(err, lives.ErrNoLive) || errors.Is(err, lives.ErrBanned) || errors.Is(err, lives.ErrNotAllowed) {
+		return play.Place{}, play.ErrNoTable
+	}
+	if err != nil {
+		return play.Place{}, err
+	}
+	return play.Place{ID: live, Sit: part.Stage, Run: part.Host}, nil
+}
+
+func (p playPlaces) Present(ctx context.Context, kind play.Origin, id uuid.UUID) ([]uuid.UUID, error) {
+	if kind == play.OriginCall {
+		return p.calls.Present(ctx, id)
+	}
+	ids, err := p.lives.Present(ctx, id)
+	if errors.Is(err, lives.ErrNoLive) {
+		return nil, nil
+	}
+	return ids, err
+}
+
+// playSFU keeps a nil *Room a nil interface, as roomSFU does.
+func playSFU(r *lkplatform.Room) play.SFU {
+	if r == nil {
+		return nil
+	}
+	return r
+}
+
 // roomAnnouncer tells a chat's members over the websocket. No push: opening a
 // room rings nobody (#263 adds an opt-in alert).
 type roomAnnouncer struct{ hub *realtime.Hub }
@@ -739,11 +878,9 @@ func liveRoom(r *lkplatform.Room) lives.RoomControl {
 	return r
 }
 
-// liveAnnouncer tells people over the websocket.
-//
-// No push. A broadcast is worth interrupting someone for only if they asked to
-// be interrupted, and there is no such setting yet; waking every follower of
-// every channel is how an app gets muted. The live shows up when they open it.
+// liveAnnouncer tells people over the websocket. Phones with the app closed are
+// liveAlerter's, except for a channel's followers, who are told through their
+// activity.
 type liveAnnouncer struct {
 	hub      *realtime.Hub
 	activity activityfeed.Recorder
@@ -824,6 +961,19 @@ func callBody(mode string) string {
 		return "Incoming video call"
 	}
 	return "Incoming call"
+}
+
+func missedCallBody(locale, mode string) string {
+	pt := strings.HasPrefix(strings.ToLower(locale), "pt")
+	switch {
+	case pt && mode == "video":
+		return "Videochamada perdida"
+	case pt:
+		return "Chamada perdida"
+	case mode == "video":
+		return "Missed video call"
+	}
+	return "Missed call"
 }
 
 // callTrace writes the row a call leaves in the conversation.
@@ -908,6 +1058,9 @@ func (s *Server) ListenAndServe() {
 	if s.callSweeper != nil {
 		s.callSweeper.Start()
 	}
+	if s.playSweeper != nil {
+		s.playSweeper.Start()
+	}
 	if s.roomSweeper != nil {
 		s.roomSweeper.Start()
 	}
@@ -954,6 +1107,9 @@ func (s *Server) Close() {
 	// thing Close exists to do, done backwards.
 	if s.callSweeper != nil {
 		s.callSweeper.Stop()
+	}
+	if s.playSweeper != nil {
+		s.playSweeper.Stop()
 	}
 	if s.roomSweeper != nil {
 		s.roomSweeper.Stop()
@@ -1047,6 +1203,8 @@ type botAPIHandlers struct {
 	media    *media.Controller
 	messages *messages.Controller
 	groups   *groups.Controller
+	// Optional: the connected-apps calls a verified bot makes (#337).
+	integrations *integrations.Controller
 }
 
 // mountBotAPI is /api/bot/v1: bot-token auth, rate limits, and per-chat
@@ -1058,6 +1216,9 @@ func mountBotAPI(api *gin.RouterGroup, svc *bots.Service, ctl *bots.Controller, 
 	g := api.Group("/bot/v1")
 	g.Use(bots.Auth(svc), bots.RateLimit(limiter, svc.Strike))
 	g.GET("/me", ctl.GetMe)
+	if h.integrations != nil {
+		integrations.RegisterBot(g, h.integrations)
+	}
 	// Slash commands (#324): global, or for one chat it is installed in.
 	g.GET("/commands", ctl.GetBotCommands)
 	g.PUT("/commands", ctl.PutCommands)

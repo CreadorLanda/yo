@@ -12,6 +12,8 @@ export interface NotifPrefs {
   groups: boolean;
   calls: boolean;
   stories: boolean;
+  /** Someone went live, or invited me to one. Older servers send none: on. */
+  lives?: boolean;
 }
 
 export interface PushDevice {
@@ -33,6 +35,7 @@ export function patchNotifPrefs(patch: {
   groups?: boolean;
   calls?: boolean;
   stories?: boolean;
+  lives?: boolean;
 }) {
   return api.patch<NotifPrefs>('/api/notifications/prefs', patch);
 }

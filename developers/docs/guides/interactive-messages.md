@@ -33,9 +33,11 @@ bot.onInteraction('where', (ctx) => ctx.replyPrivately(`You picked ${ctx.values}
 | `button` | `id`, `label`, `style` (`primary`, `secondary`, `danger`, `link`), `url` for `link` (https only), `disabled` | `componentId` |
 | `select` | `id`, `options [{label, value}]`, `max`, `placeholder` | `values`: the picked values |
 | `user_select` | `id`, `max`, `placeholder` | `values`: user ids |
-| `form` | `id`, `title`, `submit_label`, `fields [{id, label, type: text\|number\|date\|choice, required}]` | `values`: `{field: value}` |
+| `form` | `id`, `title`, `submit_label`, `fields [{id, label, type: text\|number\|date\|choice, required, value, multiline}]` | `values`: `{field: value}` |
 
 Card: `title`, `description`, `fields [{name, value, inline}]`, `thumbnail`, `footer`, and `color`, which is one of the theme colours `primary`, `success`, `warning`, `danger` or `info`.
+
+A form field can start with a `value`, and a text field with `multiline: true` has room for a paragraph. App versions that do not know them show an empty field on one line, so treat an empty answer as "not changed".
 
 ## Limits
 

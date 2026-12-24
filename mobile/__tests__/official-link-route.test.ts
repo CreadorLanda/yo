@@ -13,6 +13,13 @@ test('cada tipo de link oficial abre o seu ecrã', () => {
   expect(officialLinkRoute({ type: 'story', id: 'story-1234' })).toBe('/story/story-1234');
 });
 
+test('o link de um bot que pede uma conta abre as apps ligadas, e só esse', () => {
+  expect(routeForUrl('https://zwo.example/b/github_bot?connect=github', hosts)).toBe('/connections?toolkit=github&bot=github_bot');
+  expect(routeForUrl('https://zwo.example/b/github_bot?connect=../x', hosts)).toBe('/bot-link/github_bot');
+  expect(routeForUrl('https://zwo.example/i/AbC_dE?connect=github', hosts)).toBe('/i/AbC_dE');
+  expect(routeForUrl('https://evil.example/b/github_bot?connect=github', hosts)).toBeNull();
+});
+
 test('o código de um convite mantém as maiúsculas, o do perfil não', () => {
   expect(routeForUrl('zwosocial://i/AbC_dE', hosts)).toBe('/i/AbC_dE');
   expect(routeForUrl('https://zwo.example/p/Post_Id', hosts)).toBe('/post/Post_Id');

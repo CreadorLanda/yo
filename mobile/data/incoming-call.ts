@@ -84,6 +84,7 @@ let current: IncomingCall | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
 const callEndedListeners = new Set<() => void>();
+const callDeclinedListeners = new Set<(chatId: string) => void>();
 
 function emit() {
   listeners.forEach((l) => l());
@@ -125,6 +126,40 @@ export function getIncomingCall(): IncomingCall | null {
   return current;
 }
 
+let inCallIn: string | null = null;
+const inCallListeners = new Set<() => void>();
+
+/**
+ * The chat this phone is in a call in. Two people who call each other at the
+ * same moment land in one call, and the ring of the second must not cover it.
+ */
+export function setInCall(chatId: string | null): void {
+  const changed = !!inCallIn !== !!chatId;
+  inCallIn = chatId;
+  if (chatId && current?.chatId === chatId) dismissIncoming();
+  if (changed) inCallListeners.forEach((l) => l());
+}
+
+export function isInCall(): boolean {
+  return inCallIn !== null;
+}
+
+export function onInCallChange(listener: () => void): () => void {
+  inCallListeners.add(listener);
+  return () => void inCallListeners.delete(listener);
+}
+
+/** Whether this phone is in a call, for what cannot go on at the same time. */
+export function useInCall(): boolean {
+  return useSyncExternalStore(onInCallChange, isInCall, () => false);
+}
+
+/** Everyone this phone was calling in a chat said no. */
+export function onCallDeclined(listener: (chatId: string) => void): () => void {
+  callDeclinedListeners.add(listener);
+  return () => void callDeclinedListeners.delete(listener);
+}
+
 /** Subscribe to call completion so other stores can refresh derived state. */
 export function subscribeToCallEnded(listener: () => void): () => void {
   callEndedListeners.add(listener);
@@ -160,10 +195,16 @@ export function handleCallEvent(type: string, payload: unknown): boolean {
     return true;
   }
 
+  if (type === 'call.declined') {
+    if (p?.chat_id) callDeclinedListeners.forEach((listener) => listener(p.chat_id));
+    return true;
+  }
+
   if (type !== 'call.incoming') return false;
   if (!p?.chat_id || !p?.caller_id) return false;
   // Rung through CallKit already: a second ring here would be the same call twice.
   if (!ringsInApp(p, osName())) return true;
+  if (p.chat_id === inCallIn) return true;
   ringIncoming({
     chatId: p.chat_id,
     callerId: p.caller_id,

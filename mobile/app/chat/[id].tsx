@@ -3,9 +3,6 @@ import {
   RecordingPresets,
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioPlayer,
-  useAudioPlayerStatus,
   useAudioRecorder,
 } from 'expo-audio';
 import { BlurView } from 'expo-blur';
@@ -25,12 +22,15 @@ import {
   Dimensions,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type StyleProp,
   type TextStyle,
+  type ViewStyle,
   type ViewToken,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -38,9 +38,6 @@ import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from 'react-nati
 import Animated, {
   Extrapolation,
   FadeIn,
-  LinearTransition,
-  ZoomIn,
-  ZoomOut,
   interpolate,
   runOnJS,
   type SharedValue,
@@ -55,8 +52,15 @@ import Animated, {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { renderFormatted } from '@/components/formatted-text';
+import { setAppAudioMode } from '@/data/audio-mode';
+import { useHoldCapture } from '@/data/capture-hold';
 import { wrapSelection } from '@/data/formatting';
 import { AttachmentBubble } from '@/components/chat/attachment-bubbles';
+import { DayPill } from '@/components/chat/day-pill';
+import { MessageMeta, metaParts } from '@/components/chat/message-meta';
+import { REACTION_OVERLAP, ReactionPills } from '@/components/chat/reaction-pills';
+import { ReplyQuote } from '@/components/chat/reply-quote';
+import { VoiceMessage } from '@/components/chat/voice-message';
 import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/chat/media-editor';
 import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
 import { Avatar } from '@/components/ui/avatar';
@@ -76,7 +80,6 @@ import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
 import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
-import { formatSpeed, nextSpeed } from '@/components/chat/speed-control';
 import { SendEntrance } from '@/components/chat/send-entrance';
 import { StickerPicker } from '@/components/chat/sticker-picker';
 import { encodeStickerContent, stickerMediaIds } from '@/data/sticker-audio';
@@ -117,7 +120,7 @@ import { clearGameBridge, setGameBridge } from '@/data/game-bridge';
 import { extractGamePayloads, isHiddenGameEvent, MAX_ROUNDS, type GameMessagePayload } from '@/data/game';
 import { EmptyState } from '@/components/ui/empty-state';
 import { StateTransition } from '@/components/ui/state-transition';
-import { BowlingColors, Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
+import { BowlingColors, BubbleColors, Fonts, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { applyPresence, getCachedChat, markChatRead, refreshChats, upsertChat, useChat } from '@/data/chat-store';
 import type { StickerDTO } from '@/data/api/stickers';
 import { createStickerFromImage, noteStickerUsed, refreshStickerPacks, useStickerPacks } from '@/data/sticker-store';
@@ -159,6 +162,7 @@ import {
   createChat,
   deleteMessage as apiDeleteMessage,
   editMessage as apiEditMessage,
+  hideMessages,
   listMessages,
   openLimitedMessage,
   setDisappearing,
@@ -187,12 +191,26 @@ import {
   collapseReactions,
   decryptMessageContent,
   mapApiMessage,
+  PENDING_TEXT,
   STICKER_BUBBLE_SIZE,
   formatMsgTime,
   serverMessageId,
 } from '@/data/message-map';
 import { appendLinked, linkReplies } from '@/data/reply-link';
-import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
+import { quoteOf, replyIcon, replySnippet } from '@/data/reply-preview';
+import {
+  groupThread,
+  mediaBox,
+  metaWidth,
+  soloEmoji,
+  soloEmojiSize,
+  timeFitsInline,
+  timeSpacer,
+  type ThreadMessage as GroupedMessage,
+} from '@/data/bubble-layout';
+import { bubbleInk } from '@/data/bubble-ink';
+import { personColor } from '@/data/person-color';
+import { ensureLocal, mediaIdFromURL } from '@/data/media-cache';
 import {
   deleteCachedMessage,
   listPendingSends,
@@ -218,7 +236,8 @@ import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
-import { queueMediaMessage, queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
+import { discardSend, queueMediaMessage, queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
+import { putBack, withoutMessages } from '@/data/message-delete';
 import type { MediaJob } from '@/data/outbox-media';
 import {
   decryptFromPeer,
@@ -261,8 +280,13 @@ import { unlockWithCode, useRevealedChats } from '@/data/chat-lock';
 import { bubbleRadii } from '@/data/theme-store';
 import { useTheme } from '@/hooks/use-theme';
 import { useCurrentUser } from '@/data/auth-store';
-import { handleCallEvent } from '@/data/incoming-call';
+import { handleCallEvent, subscribeToCallEnded } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
+import { GAME_IDS, gameNameKey, isGameId } from '@/data/play-model';
+import { GAME_FLAT } from '@/data/play-theme';
+import type { GameId } from '@/data/api/play';
+import { GameMark } from '@/components/play/game-art';
+import { GameGlass } from '@/components/play/table-theme';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
 import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
@@ -276,7 +300,6 @@ const MENU_GAP = 10;
 const REPLY_THRESHOLD = 56;
 const LOCK_THRESHOLD = 78;
 const CANCEL_THRESHOLD = 96;
-const VOICE_BARS = 26;
 
 /**
  * Message type sent for each rich attachment. The schema has accepted
@@ -344,34 +367,11 @@ const NO_REACTIONS: ReactionEntry[] = [];
 /** The header is the same height in every chat: measured once, it costs no redraw. */
 let lastHeaderH = 0;
 
-type GroupedMessage = Message & {
-  isFirstInGroup: boolean;
-  isLastInGroup: boolean;
-};
-
 type MenuTarget = {
   msg: GroupedMessage;
   rect: { x: number; y: number; width: number; height: number };
   mine: boolean;
 };
-
-function groupMessages(messages: Message[]): GroupedMessage[] {
-  return messages.map((msg, i) => {
-    const breaksWith = (other?: Message) =>
-      !other ||
-      other.system ||
-      msg.system ||
-      other.attachment?.kind === 'nudge' ||
-      msg.attachment?.kind === 'nudge' ||
-      other.fromMe !== msg.fromMe ||
-      other.senderName !== msg.senderName;
-    return {
-      ...msg,
-      isFirstInGroup: breaksWith(messages[i - 1]),
-      isLastInGroup: breaksWith(messages[i + 1]),
-    };
-  });
-}
 
 function nowTime(): string {
   const now = new Date();
@@ -427,7 +427,7 @@ async function decryptOrdered(
       return { dto: plainDTO, body: known, msg: mentions.length > 0 ? { ...mapped, mentions } : mapped };
     }
     const base = mapApiMessage(m, meId);
-    if (base.text === '🔒 …' || needsDecrypt(m.content)) {
+    if (base.text === PENDING_TEXT || needsDecrypt(m.content)) {
       const plain = await decryptMessageContent(m, meId, peerId);
       // Re-map from the decrypted body rather than patching `text`.
       // The cache replays mapApiMessage over exactly this plaintext,
@@ -596,7 +596,6 @@ function ChatScreenContent() {
 useEffect(() => {
   void refreshChats({ archived: true });
 }, []);
-
 
   const chat = useMemo<ChatPreview | undefined>(() => {
     if (!apiChatInfo) return undefined;
@@ -800,7 +799,6 @@ useEffect(() => {
     void bootstrapWinkPrefs();
   }, []);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
-  const [deleteTargets, setDeleteTargets] = useState<Message[]>([]);
   const [forwardTargets, setForwardTargets] = useState<Message[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const selectionMode = selectedIds.size > 0;
@@ -842,6 +840,8 @@ useEffect(() => {
   const topInset = useSafeAreaInsets().top;
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recordPhase, setRecordPhase] = useState<'idle' | 'recording' | 'locked'>('idle');
+  // A live of mine still on the air must not hear it.
+  useHoldCapture('microphone', recordPhase !== 'idle');
   // A voice message the other side can play only once (#498). Chosen while the
   // recording is locked, before sending; every recording starts without it.
   const [voiceOnce, setVoiceOnce] = useState(false);
@@ -888,7 +888,7 @@ useEffect(() => {
   useEffect(() => {
     // The microphone is asked for by beginRecording, when someone goes to record.
     // Asking here put a system dialog over every chat that was merely opened.
-    setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    setAppAudioMode({ playsInSilentMode: true }).catch(() => {});
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
@@ -924,13 +924,7 @@ useEffect(() => {
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
             replyTo: replyToMsg
-              ? {
-                  id: replyToMsg.id,
-                  text: replySnippet(replyToMsg),
-                  fromMe: replyToMsg.fromMe,
-                  senderName: replyToMsg.senderName,
-                  icon: replyIcon(replyToMsg),
-                }
+              ? quoteOf(replyToMsg)
               : undefined,
           };
         });
@@ -968,6 +962,7 @@ useEffect(() => {
   useEffect(() => {
     if (!id) return;
     return subscribeOutbox(id, (event) => {
+      if (event.outcome === 'discarded') return;
       if (event.outcome !== 'sent') {
         const nextStatus = event.outcome === 'gave_up' ? 'failed' : 'sending';
         setMessages((prev) =>
@@ -1222,7 +1217,7 @@ useEffect(() => {
           }
           let mapped = mapApiMessage(dto, meId);
           let plainBody = dto.content;
-          if (mapped.text === '🔒 …' || needsDecrypt(dto.content)) {
+          if (mapped.text === PENDING_TEXT || needsDecrypt(dto.content)) {
             // Re-mapped from the decrypted body, not patched. Assigning to
             // `text` alone left everything else derived from the envelope, so
             // an encrypted attachment arriving live rendered as a message
@@ -1284,7 +1279,7 @@ useEffect(() => {
         void (async () => {
           let mapped = mapApiMessage(dto, meId);
           let plain = dto.content;
-          if (mapped.text === '🔒 …' || needsDecrypt(dto.content)) {
+          if (mapped.text === PENDING_TEXT || needsDecrypt(dto.content)) {
             plain = await decryptMessageContent(dto, meId, apiChatInfo?.peer_user_id);
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
@@ -1335,6 +1330,14 @@ useEffect(() => {
               : m,
           ),
         );
+        return;
+      }
+
+      // Deleted for me, here or on another of my devices: it just goes.
+      if (ev.type === 'message.hidden' && payload) {
+        const ids = (payload as { message_ids?: number[] }).message_ids ?? [];
+        removeCachedMessages(ids).catch(() => {});
+        setMessages((prev) => withoutMessages(prev, ids.map(String)));
         return;
       }
 
@@ -1831,7 +1834,7 @@ useEffect(() => {
     return filterChatMessages(visible, trimmedQuery, searchFilter);
   }, [visible, searchActive, trimmedQuery, searchFilter]);
 
-  const grouped = useMemo(() => groupMessages(filtered), [filtered]);
+  const grouped = useMemo(() => groupThread(filtered), [filtered]);
   // Newest first for the inverted thread. Drawing from the end means a chat
   // opens on its last messages, and older ones are only built as they scroll in.
   const newestFirst = useMemo(() => [...grouped].reverse(), [grouped]);
@@ -1960,6 +1963,7 @@ useEffect(() => {
         id: msg.id ?? `tmp_${Date.now()}`,
         fromMe: true,
         timestamp: nowTime(),
+        sentAt: new Date().toISOString(),
         // A clock until the server has it. Defaulting to 'sent' showed a tick
         // on bubbles that never left the phone, which then vanished on reload.
         status: 'sending',
@@ -2004,7 +2008,7 @@ useEffect(() => {
       askedNow = start === 'locked';
     }
     try {
-      await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: true, playsInSilentMode: true });
       await audioRecorder.prepareToRecordAsync();
       audioRecorder.record();
     } catch {
@@ -2017,7 +2021,7 @@ useEffect(() => {
     setRecordPhase('recording');
     // The other side sees "recording audio" rather than the typing dots.
     if (id) apiSetTyping(id, true, 'recording').catch(() => {});
-    micScale.value = withSpring(1.7, { damping: 12 });
+    micScale.value = withTiming(1.7, { duration: 160 });
     micHalo.value = withRepeat(withTiming(1, { duration: 1100 }), -1, false);
     // Nobody is holding after the dialog: carry on locked, with send and
     // cancel in reach, the same state a swipe up reaches.
@@ -2050,7 +2054,7 @@ useEffect(() => {
     if (id) apiSetTyping(id, false, 'recording').catch(() => {});
     try {
       await audioRecorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: false, playsInSilentMode: true });
       const uri = audioRecorder.uri;
       if (uri && duration >= 1) {
         const tempId = `tmp_${Date.now()}`;
@@ -2060,7 +2064,7 @@ useEffect(() => {
           media: { type: 'audio', uri, durationSec: duration },
           ...(once ? { viewOnce: true } : {}),
           replyTo: replyTarget
-            ? { id: replyTarget.id, text: replySnippet(replyTarget), fromMe: replyTarget.fromMe, senderName: replyTarget.senderName, icon: replyIcon(replyTarget) }
+            ? quoteOf(replyTarget)
             : undefined,
         });
         if (id && meId) {
@@ -2098,7 +2102,7 @@ useEffect(() => {
     micHalo.value = 0;
     try {
       await audioRecorder.stop();
-      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+      await setAppAudioMode({ allowsRecording: false, playsInSilentMode: true });
     } catch {
       /* nothing to discard */
     }
@@ -2251,7 +2255,7 @@ useEffect(() => {
   };
 
   const deleteFromMenu = () => {
-    if (menuTarget) setDeleteTargets([menuTarget.msg]);
+    if (menuTarget) askDelete([menuTarget.msg]);
   };
 
   const cancelEdit = () => {
@@ -2366,7 +2370,7 @@ useEffect(() => {
   const bulkDelete = () => {
     const list = selectedMessages();
     if (list.length === 0) return;
-    setDeleteTargets(list);
+    askDelete(list);
   };
 
   const bulkCopy = () => {
@@ -2378,43 +2382,69 @@ useEffect(() => {
     clearSelection();
   };
 
-  // Apply the delete action chosen from the confirmation modal — handles
-  // single message (from the context menu) and bulk (from selection mode).
-  // 'me'  — local-only soft delete.
-  // 'all' — propagates to the bridge / other clients.
-  const confirmDelete = (scope: 'me' | 'all') => {
-    if (deleteTargets.length === 0) return;
-    const targets = [...deleteTargets];
-    const ids = new Set(targets.map((t) => t.id));
-    setMessages((prev) =>
-      prev.map((m) =>
-        ids.has(m.id)
-          ? { ...m, deletedAt: new Date().toISOString(), text: '' }
-          : m,
-      ),
-    );
-    // Propagate soft-delete to API for own messages with server ids.
-    if (id && scope === 'all') {
-      for (const t of targets) {
-        const mid = serverMessageId(t.id);
-        if (mid != null && t.fromMe) {
-          apiDeleteMessage(id, mid).catch(() => {});
-        }
-      }
-    } else if (id) {
-      // delete for me — still soft-delete on server when we are the sender
-      for (const t of targets) {
-        const mid = serverMessageId(t.id);
-        if (mid != null && t.fromMe) {
-          apiDeleteMessage(id, mid).catch(() => {});
-        }
-      }
+  // "For everyone" is only offered when every one of them is mine. A message
+  // that has not gone out has no "everyone" yet: there is one way to delete it.
+  const askDelete = (targets: Message[]) => {
+    const count = targets.length;
+    const sent = targets.some((m) => serverMessageId(m.id) != null);
+    appAlert(count > 1 ? t('chat.delete_count_title', { count }) : t('chat.delete_confirm_title'), undefined, [
+      ...(sent && targets.every((m) => m.fromMe)
+        ? [{ text: t('chat.delete_for_everyone'), style: 'destructive' as const, onPress: () => confirmDelete(targets, 'all') }]
+        : []),
+      {
+        text: sent ? t('chat.delete_for_me') : t('chat.delete'),
+        style: 'destructive',
+        onPress: () => confirmDelete(targets, 'me'),
+      },
+      { text: t('common.cancel'), style: 'cancel' },
+    ]);
+  };
+
+  // Apply the delete action chosen in the dialog: one message (from the
+  // context menu) or many (from selection mode). Both show at once and are
+  // undone, with a word, if the server does not take them.
+  const confirmDelete = (targets: Message[], scope: 'me' | 'all') => {
+    if (!id) return;
+    const before = messages;
+    const failed = () => appAlert(t('chat.delete_failed'), t('chats.action_failed_body'));
+    const sent = targets.filter((m) => serverMessageId(m.id) != null);
+    // Not on the server yet, so there is nothing to ask it: out of the queue.
+    const local = targets.filter((m) => serverMessageId(m.id) == null).map((m) => m.id);
+    if (local.length > 0) {
+      setMessages((prev) => withoutMessages(prev, local));
+      for (const tempId of local) discardSend(id, tempId).catch(() => {});
     }
     Haptics.impactAsync(
       scope === 'all' ? Haptics.ImpactFeedbackStyle.Rigid : Haptics.ImpactFeedbackStyle.Light,
     ).catch(() => {});
-    setDeleteTargets([]);
     clearSelection();
+    if (sent.length === 0) return;
+
+    if (scope === 'me') {
+      const ids = sent.map((m) => m.id);
+      const serverIds = ids.map(Number);
+      setMessages((prev) => withoutMessages(prev, ids));
+      hideMessages(id, serverIds)
+        .then(() => removeCachedMessages(serverIds).catch(() => {}))
+        .catch(() => {
+          setMessages((prev) => putBack(prev, before, ids));
+          failed();
+        });
+      return;
+    }
+
+    // For everyone: the message is emptied and leaves a line saying so.
+    const deletedAt = new Date().toISOString();
+    const ids = new Set(sent.map((m) => m.id));
+    setMessages((prev) => prev.map((m) => (ids.has(m.id) ? { ...m, deletedAt, text: '' } : m)));
+    void Promise.allSettled(sent.map((m) => apiDeleteMessage(id, Number(m.id)))).then((results) => {
+      const refused = new Set(sent.filter((_, i) => results[i].status === 'rejected').map((m) => m.id));
+      const kept = new Map(before.filter((m) => refused.has(m.id)).map((m) => [m.id, m]));
+      removeCachedMessages(sent.filter((m) => !kept.has(m.id)).map((m) => Number(m.id))).catch(() => {});
+      if (kept.size === 0) return;
+      setMessages((prev) => prev.map((m) => kept.get(m.id) ?? m));
+      failed();
+    });
   };
 
   // Forward for real: one POST per message into the destination chat,
@@ -2444,16 +2474,14 @@ useEffect(() => {
       t('chat_info.disappearing'),
       t('chat_info.disappearing_hint'),
       DISAPPEAR_OPTIONS.map((sec) => ({
-        text:
-          (sec === 0
-            ? t('chat_info.off')
-            : t(`chat_info.disappear_${sec}` as never)) + (sec === current ? '  ✓' : ''),
+        text: sec === 0 ? t('chat_info.off') : t(`chat_info.disappear_${sec}` as never),
+        selected: sec === current,
         onPress: () => {
           setDisappearing(id, sec).catch(() => {
             appAlert(t('chat.edit_failed'), t('chats.action_failed_body'));
           });
         },
-      })).concat([{ text: t('common.cancel'), onPress: () => {} }]),
+      })),
     );
   };
 
@@ -2593,6 +2621,11 @@ useEffect(() => {
               stripApiBase(target!.media!.uri),
               text,
               target!.media!.key ?? null,
+              {
+                w: target!.media!.width,
+                h: target!.media!.height,
+                ms: target!.media!.durationSec ? target!.media!.durationSec * 1000 : undefined,
+              },
             )
           : encodeTextBody(text, keptPreview, target?.storyReply);
 
@@ -2628,13 +2661,7 @@ useEffect(() => {
         ? draftPreview.preview
         : undefined;
     const reply = replyTarget
-      ? {
-          id: replyTarget.id,
-          text: replySnippet(replyTarget),
-          fromMe: replyTarget.fromMe,
-          senderName: replyTarget.senderName,
-          icon: replyIcon(replyTarget),
-        }
+      ? quoteOf(replyTarget)
       : undefined;
     // Queued (not 'sent') for anything that goes through the outbox: the
     // bubble is on screen but the network has not confirmed it yet, and
@@ -2697,6 +2724,7 @@ useEffect(() => {
         text: '',
         fromMe: true,
         timestamp: nowTime(),
+        sentAt: new Date().toISOString(),
         status: 'sending',
         attachment: { kind: 'sticker', uri, audioUri, width: STICKER_BUBBLE_SIZE, height: STICKER_BUBBLE_SIZE },
       },
@@ -2746,6 +2774,8 @@ useEffect(() => {
       type: kind,
       uri: localUri,
       durationSec: asset.duration ? Math.round(asset.duration / 1000) : undefined,
+      width: asset.width,
+      height: asset.height,
     };
     const tempId = `tmp_${Date.now()}`;
     const replyTo = replyTarget ? serverMessageId(replyTarget.id) : null;
@@ -2754,7 +2784,7 @@ useEffect(() => {
       text: caption,
       media,
       replyTo: replyTarget
-        ? { id: replyTarget.id, text: replySnippet(replyTarget), fromMe: replyTarget.fromMe, senderName: replyTarget.senderName, icon: replyIcon(replyTarget) }
+        ? quoteOf(replyTarget)
         : undefined,
     });
     setDraft('');
@@ -2883,53 +2913,6 @@ useEffect(() => {
     }
   };
 
-  // One-line preview for a quoted/replied message.
-  const replySnippet = (m: Message): string => {
-    if (m.deletedAt) return t(m.fromMe ? 'chat.deleted_self' : 'chat.deleted_other');
-    if (m.attachment) {
-      const a = m.attachment;
-      if (a.kind === 'document') return t('chat.attach_document');
-      if (a.kind === 'location') return a.live ? t('chat.live_location') : t('chat.attach_location');
-      if (a.kind === 'contact') return t('chat.attach_contact');
-      if (a.kind === 'sticker') return t('chat.sticker');
-      if (a.kind === 'poll') return t('chat.poll_label');
-      if (a.kind === 'event') return t('chat.event_label');
-      if (a.kind === 'wink') {
-        const name = a.custom ? a.custom.name || t('chat.wink_custom') : t(`chat.wink_${a.wink}`);
-        return `${t('chat.wink_label')}: ${name}`;
-      }
-      if (a.kind === 'nudge') return t('chat.nudge_label');
-      return t('chat.game_invite');
-    }
-    if (m.media) {
-      return m.media.type === 'audio' ? t('chat.voice_message') : t('chat.attach_gallery');
-    }
-    return m.text;
-  };
-
-  // Icon shown next to a quoted/replied message preview.
-  const replyIcon = (m: Message): keyof typeof Ionicons.glyphMap | undefined => {
-    if (m.deletedAt) return 'ban-outline';
-    if (m.attachment) {
-      const k = m.attachment.kind;
-      if (k === 'document') return 'document-text';
-      if (k === 'location') return 'location';
-      if (k === 'contact') return 'person';
-      if (k === 'sticker') return 'happy';
-      if (k === 'poll') return 'stats-chart';
-      if (k === 'event') return 'calendar';
-      if (k === 'wink') return 'happy-outline';
-      if (k === 'nudge') return 'pulse';
-      return 'game-controller';
-    }
-    if (m.media) {
-      if (m.media.type === 'audio') return 'mic';
-      if (m.media.type === 'video') return 'videocam';
-      return 'image';
-    }
-    return undefined;
-  };
-
   /**
    * Send a rich attachment (location, contact, poll, event…).
    *
@@ -2950,7 +2933,7 @@ useEffect(() => {
       text: '',
       attachment,
       replyTo: reply
-        ? { id: reply.id, text: replySnippet(reply), fromMe: reply.fromMe, senderName: reply.senderName, icon: replyIcon(reply) }
+        ? quoteOf(reply)
         : undefined,
     });
     setReplyTarget(null);
@@ -3043,7 +3026,7 @@ useEffect(() => {
       text: '',
       attachment: { kind: 'wink', custom: placeholder, localUri: uri },
       replyTo: reply
-        ? { id: reply.id, text: replySnippet(reply), fromMe: reply.fromMe, senderName: reply.senderName, icon: replyIcon(reply) }
+        ? quoteOf(reply)
         : undefined,
     });
     setReplyTarget(null);
@@ -3206,7 +3189,7 @@ useEffect(() => {
       text: '',
       ...jobBubble(job),
       replyTo: reply
-        ? { id: reply.id, text: replySnippet(reply), fromMe: reply.fromMe, senderName: reply.senderName, icon: replyIcon(reply) }
+        ? quoteOf(reply)
         : undefined,
     });
     setReplyTarget(null);
@@ -3233,6 +3216,23 @@ useEffect(() => {
     } else {
       setTimeout(() => setComposeKind(key), 280);
     }
+  };
+
+  /**
+   * Send a game to the chat. The card opens a table for whoever taps it, so
+   * nothing starts until someone does. The words travel with it for versions
+   * of the app that do not know these games.
+   */
+  const sendGameCard = (game: GameId) => {
+    setShowAttach(false);
+    void sendAttachment({
+      kind: 'game',
+      game,
+      name: t(gameNameKey(game)),
+      tagline: t(`play.about_${game}`),
+      color: GAME_FLAT[game],
+      icon: 'game-controller',
+    });
   };
 
   const handleVote = (msgId: string, optionId: string) => {
@@ -3304,9 +3304,12 @@ useEffect(() => {
    * written, so baking it into the message would make the thread lie.
    *
    * Fetched once per chat open. Cheap, and the alternative — a request per
-   * call row — is not.
+   * call row — is not. And again when a call ends, also one this phone was not
+   * in: whoever declined would keep a button to join a call that is over.
    */
   const callRunning = !!useActiveCall();
+  const [callsEnded, setCallsEnded] = useState(0);
+  useEffect(() => subscribeToCallEnded(() => setCallsEnded((n) => n + 1)), []);
   const [callLog, setCallLog] = useState<Record<string, CallLogEntry>>({});
   useEffect(() => {
     if (!id) return;
@@ -3324,11 +3327,10 @@ useEffect(() => {
     };
     // A call keeps running while this screen is open, so its row is only final
     // once the call ends.
-  }, [id, messages.length, callRunning]);
+  }, [id, messages.length, callRunning, callsEnded]);
 
   // ── Verdade ou mentira room ───────────────────────────────────────────────────
   const [gameOpen, setGameOpen] = useState(false);
-
 
   /**
    * Who is at the table.
@@ -3667,25 +3669,10 @@ useEffect(() => {
           shown={visible.filter((m) => m.historical).length}
           limit={group.historyLimit}
         />
-      ) : layout.datePillStyle === 'hidden' ? null : (
-        <View
-          style={[
-            styles.dayPill,
-            layout.datePillStyle === 'text' && { backgroundColor: 'transparent' },
-            layout.datePillStyle === 'pill' && {
-              backgroundColor: chrome.datePillBg || colors.surface,
-            },
-            !layout.centerDatePills && { alignSelf: 'flex-start' },
-          ]}
-        >
-          <Text style={[styles.dayPillText, { color: chrome.datePillText || colors.textSecondary }]}>
-            {t('chat.today')}
-          </Text>
-        </View>
-      )}
-      <View style={[styles.e2eNotice, { backgroundColor: colors.surface }]}>
-        <Ionicons name="lock-closed" size={11} color={colors.textSecondary} />
-        <Text style={[styles.e2eNoticeText, { color: colors.textSecondary }]}>
+      ) : null}
+      <View style={[styles.e2eNotice, { backgroundColor: chrome.systemBg || colors.surface }]}>
+        <Ionicons name="lock-closed" size={12} color={chrome.systemText || colors.textSecondary} />
+        <Text style={[styles.e2eNoticeText, { color: chrome.systemText || colors.textSecondary }]}>
           {t('chat.encrypted_notice')}
         </Text>
       </View>
@@ -3695,7 +3682,6 @@ useEffect(() => {
     peerTyping && layout.showTypingDots !== false ? (
       <TypingBubble recording={peerActivity === 'recording'} />
     ) : null;
-
 
 
   // Stable, so a memoised bubble keeps its props and only redraws when the
@@ -3754,9 +3740,10 @@ useEffect(() => {
   const editorOpened = useOpenedOnce(!!editorAsset);
   const stickersOpened = useOpenedOnce(showStickers);
   const infoOpened = useOpenedOnce(infoMessageId != null);
-  const deleteOpened = useOpenedOnce(deleteTargets.length > 0);
   const forwardOpened = useOpenedOnce(forwardTargets.length > 0);
   const attachOpened = useOpenedOnce(showAttach);
+  const attachLeft = recordPhase === 'idle' && layout.attachSide === 'left' && canCompose;
+  const quoting = recordPhase === 'idle' && !!(editingMsgId || replyTarget);
   const composeOpened = useOpenedOnce(composeKind != null);
 
   return (
@@ -3795,6 +3782,7 @@ useEffect(() => {
           color={colors.surface}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
+          overText
         />
         {selectionMode ? (
           <View style={[styles.header, { borderBottomColor: colors.divider }]}>
@@ -3978,6 +3966,16 @@ useEffect(() => {
                     </Pressable>
                   ))
                 : null}
+              {canCallByPolicy && !apiChatInfo?.peer_is_bot ? (
+                <Pressable
+                  hitSlop={8}
+                  style={styles.iconBtn}
+                  onPress={() => router.push({ pathname: '/play', params: { chat: id! } })}
+                  accessibilityLabel={t('play.play_with')}
+                >
+                  <Ionicons name="game-controller-outline" size={21} color={colors.text} />
+                </Pressable>
+              ) : null}
               {isGroup ? (
                 <Pressable
                   hitSlop={8}
@@ -4045,8 +4043,8 @@ useEffect(() => {
             keyExtractor={(item) => item.id}
             onEndReached={searchMode ? undefined : loadOlder}
             onEndReachedThreshold={0.5}
-            renderItem={({ item }) =>
-              item.call ? (
+            renderItem={({ item }) => {
+              const row = item.call ? (
                 // A call is neither a bubble nor a divider: it is a row you
                 // can act on, and while the call is running that action is
                 // "join" rather than "call back".
@@ -4091,6 +4089,7 @@ useEffect(() => {
                   onReply={stableReply}
                   onVote={stableVote}
                   onPlay={stablePlay}
+                  chatId={id!}
                   onViewOnce={stableViewOnce}
                   onRetry={stableRetry}
                   onLinkPress={stableLinkPress}
@@ -4104,8 +4103,15 @@ useEffect(() => {
                   onStoryPress={stableStoryPress}
                 />
                 </SendEntrance>
-              )
-            }
+              );
+              if (!item.dayStart) return row;
+              return (
+                <View>
+                  <DayPill at={item.dayStart} />
+                  {row}
+                </View>
+              );
+            }}
             contentContainerStyle={[
               styles.threadContent,
               // Inverted, top and bottom swap: this keeps the first message
@@ -4256,8 +4262,8 @@ useEffect(() => {
                 text) in a circle on the right. The mic stays the same element
                 while it records, so the gesture is not cut. */}
             <View style={styles.composerRow}>
-              {recordPhase === 'idle' && layout.attachSide === 'left' && canCompose ? (
-                <Animated.View entering={ZoomIn.duration(160)} style={styles.composerCircle}>
+              {attachLeft && !quoting ? (
+                <View style={styles.composerCircle}>
                   <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
                   <Pressable
                     onPress={() => setShowAttach(true)}
@@ -4267,9 +4273,9 @@ useEffect(() => {
                   >
                     <Ionicons name="add" size={26} color={colors.text} />
                   </Pressable>
-                </Animated.View>
+                </View>
               ) : null}
-              <Animated.View layout={LinearTransition.springify().damping(18)} style={styles.composer}>
+              <View style={styles.composer}>
                 <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
                 {/* What is being edited or answered sits inside the field. */}
             {/* Editing bar — mutually exclusive with reply */}
@@ -4295,9 +4301,9 @@ useEffect(() => {
                   <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
                     {replyTarget.fromMe ? t('chat.you') : replyTarget.senderName ?? chat?.name ?? apiChatInfo?.title ?? 'Chat'}
                   </Text>
-                  <View style={styles.replySnippetRow}>
+                  <View style={styles.replyBarLine}>
                     {replyIcon(replyTarget) ? (
-                      <Ionicons name={replyIcon(replyTarget)} size={13} color={colors.textSecondary} />
+                      <Ionicons name={replyIcon(replyTarget) as keyof typeof Ionicons.glyphMap} size={13} color={colors.textSecondary} />
                     ) : null}
                     <Text style={[styles.replyBarText, { color: colors.textSecondary }]} numberOfLines={1}>
                       {replySnippet(replyTarget)}
@@ -4311,6 +4317,20 @@ useEffect(() => {
             ) : null}
 
                 <View style={styles.composerField}>
+                {/* Answering or editing, one outline holds the quote and the
+                    whole line under it, attach included. Same spot as the
+                    circle, so nothing moves when the quote appears. */}
+                {attachLeft && quoting ? (
+                  <Pressable
+                    onPress={() => setShowAttach(true)}
+                    hitSlop={4}
+                    style={({ pressed }) => [styles.composerIconBtn, styles.composerAttachIn, pressed && styles.sendBtnPressed]}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('chat.attach')}
+                  >
+                    <Ionicons name="add" size={26} color={colors.text} />
+                  </Pressable>
+                ) : null}
                 {recordPhase === 'idle' ? (
                   <>
                     {/* A plain field: selecting text shows the formatting bar
@@ -4340,8 +4360,9 @@ useEffect(() => {
                       }
                       placeholderTextColor={colors.textMuted}
                       multiline
+                      {...COMPOSER_ROWS}
                       editable={canCompose}
-                      style={[styles.composerInput, { color: canCompose ? colors.text : colors.textMuted }]}
+                      style={[styles.composerInput, COMPOSER_WEB, { color: canCompose ? colors.text : colors.textMuted }]}
                     />
                     {hasComposerSelection ? (
                       formatControls
@@ -4368,17 +4389,15 @@ useEffect(() => {
                     ) : null}
                     {layout.attachSide === 'right' && !hasComposerSelection ? attachControls : null}
                     {canCompose && !hasDraft && !hasComposerSelection ? (
-                      <Animated.View entering={ZoomIn.duration(160)} exiting={ZoomOut.duration(100)}>
-                        <Pressable
-                          hitSlop={8}
-                          onPress={openCamera}
-                          style={styles.composerIconBtn}
-                          accessibilityRole="button"
-                          accessibilityLabel={t('chat.camera')}
-                        >
-                          <AppIcon slot="camera" size={22} color={colors.text} />
-                        </Pressable>
-                      </Animated.View>
+                      <Pressable
+                        hitSlop={8}
+                        onPress={openCamera}
+                        style={styles.composerIconBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('chat.camera')}
+                      >
+                        <AppIcon slot="camera" size={22} color={colors.text} />
+                      </Pressable>
                     ) : null}
                   </>
                 ) : (
@@ -4396,7 +4415,7 @@ useEffect(() => {
                   />
                 )}
                 </View>
-              </Animated.View>
+              </View>
 
                 {canCompose ? (
                   recordPhase === 'locked' ? (
@@ -4413,19 +4432,18 @@ useEffect(() => {
                       <AppIcon slot="send" size={18} color={colors.onPrimary} />
                     </Pressable>
                   ) : hasDraft ? (
-                    <Animated.View key="send" entering={ZoomIn.springify().damping(14)}>
-                      <Pressable
-                        onPress={handleSend}
-                        style={({ pressed }) => [
-                          styles.sendBtn,
-                          { backgroundColor: colors.primary },
-                          pressed && styles.sendBtnPressed,
-                        ]}
-                        accessibilityLabel={t('chat.send')}
-                      >
-                        <AppIcon slot="send" size={20} color={colors.onPrimary} />
-                      </Pressable>
-                    </Animated.View>
+                    <Pressable
+                      key="send"
+                      onPress={handleSend}
+                      style={({ pressed }) => [
+                        styles.sendBtn,
+                        { backgroundColor: colors.primary },
+                        pressed && styles.sendBtnPressed,
+                      ]}
+                      accessibilityLabel={t('chat.send')}
+                    >
+                      <AppIcon slot="send" size={20} color={colors.onPrimary} />
+                    </Pressable>
                   ) : (
                     <View key="mic" style={styles.micWrap}>
                       {recordPhase === 'recording' ? <MicHalo halo={micHalo} /> : null}
@@ -4550,15 +4568,6 @@ useEffect(() => {
           onSendText={submitText}
         />
 
-      {/* Delete confirmation */}
-      {deleteOpened ? (
-        <DeleteMessageModal
-          targets={deleteTargets}
-          onCancel={() => setDeleteTargets([])}
-          onConfirm={confirmDelete}
-        />
-      ) : null}
-
       {/* A bot command's options (#324) */}
       {activeCommand && id ? (
         <CommandSheet
@@ -4597,6 +4606,7 @@ useEffect(() => {
           visible={showAttach}
           onClose={() => setShowAttach(false)}
           onPick={handleAttachPick}
+          onGame={canCallByPolicy && !apiChatInfo?.is_self && !apiChatInfo?.peer_is_bot && isMessageTypeAllowed('game') ? sendGameCard : undefined}
         />
       ) : null}
 
@@ -4652,16 +4662,18 @@ function SystemDivider({
   groupMembers: { id: string; name: string }[];
   onPressDisappearing?: () => void;
 }) {
-  const { colors } = useTheme();
+  const { colors, chat, layout } = useTheme();
+  const noticeBg = layout.systemMsgStyle === 'plain' ? 'transparent' : chat.systemBg || colors.surface;
+  const noticeText = chat.systemText || colors.textSecondary;
   const ev = msg.systemEvent;
 
   if (ev?.kind === 'nickname') {
     const who = mine ? t('chat.you') : peerName;
     return (
       <View style={styles.systemRow}>
-        <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
-          <Ionicons name="person-outline" size={11} color={colors.textSecondary} />
-          <Text style={[styles.systemText, { color: colors.textSecondary }]}>
+        <View style={[styles.systemPill, { backgroundColor: noticeBg }]}>
+          <Ionicons name="person-outline" size={13} color={noticeText} />
+          <Text style={[styles.systemText, { color: noticeText }]}>
             {t('chat.nickname_notice', { name: who })}
           </Text>
         </View>
@@ -4680,9 +4692,9 @@ function SystemDivider({
           });
     return (
       <Pressable onPress={onPressDisappearing} style={styles.systemRow}>
-        <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
-          <Ionicons name="timer-outline" size={11} color={colors.primary} />
-          <Text style={[styles.systemText, { color: colors.textSecondary }]}>
+        <View style={[styles.systemPill, { backgroundColor: noticeBg }]}>
+          <Ionicons name="timer-outline" size={13} color={colors.primary} />
+          <Text style={[styles.systemText, { color: noticeText }]}>
             {label}{' '}
             <Text style={{ color: colors.primary }}>{t('chat.tap_to_change')}</Text>
           </Text>
@@ -4712,13 +4724,13 @@ function SystemDivider({
               : t('bots.system_read_all_off', { actor, bot });
     return (
       <View style={styles.systemRow}>
-        <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
+        <View style={[styles.systemPill, { backgroundColor: noticeBg }]}>
           <Ionicons
             name={ev.event === 'read_all' && ev.on ? 'eye-outline' : ev.event === 'moderate' ? 'shield-outline' : 'hardware-chip-outline'}
-            size={11}
-            color={(ev.event === 'read_all' || ev.event === 'moderate') && ev.on ? colors.warning : colors.textSecondary}
+            size={13}
+            color={(ev.event === 'read_all' || ev.event === 'moderate') && ev.on ? colors.warning : noticeText}
           />
-          <Text style={[styles.systemText, { color: colors.textSecondary }]}>{label}</Text>
+          <Text style={[styles.systemText, { color: noticeText }]}>{label}</Text>
         </View>
       </View>
     );
@@ -4762,9 +4774,9 @@ function SystemDivider({
     if (ev.event === 'permissions_changed') label = t('chat.group_permissions_changed', { actor });
     return (
       <View style={styles.systemRow}>
-        <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
-          <Ionicons name="people-outline" size={11} color={colors.textSecondary} />
-          <Text style={[styles.systemText, { color: colors.textSecondary }]}>{label}</Text>
+        <View style={[styles.systemPill, { backgroundColor: noticeBg }]}>
+          <Ionicons name="people-outline" size={13} color={noticeText} />
+          <Text style={[styles.systemText, { color: noticeText }]}>{label}</Text>
         </View>
       </View>
     );
@@ -4772,9 +4784,9 @@ function SystemDivider({
 
   return (
     <View style={styles.systemRow}>
-      <View style={[styles.systemPill, { backgroundColor: colors.surface }]}>
-        <Ionicons name="person-add" size={11} color={colors.textSecondary} />
-        <Text style={[styles.systemText, { color: colors.textSecondary }]}>
+      <View style={[styles.systemPill, { backgroundColor: noticeBg }]}>
+        <Ionicons name="person-add" size={13} color={noticeText} />
+        <Text style={[styles.systemText, { color: noticeText }]}>
           {t('chat.joined')}
         </Text>
       </View>
@@ -4793,22 +4805,24 @@ function HistoryBanner({
   shown: number;
   limit: number;
 }) {
-  const { colors } = useTheme();
+  const { colors, chat } = useTheme();
   if (!enabled) {
     return (
-      <View style={[styles.historyBanner, { backgroundColor: colors.surface }]}>
-        <Ionicons name="eye-off-outline" size={13} color={colors.textSecondary} />
-        <Text style={[styles.historyBannerText, { color: colors.textSecondary }]}>
+      <View style={[styles.historyBanner, { backgroundColor: chat.systemBg || colors.surface }]}>
+        <Ionicons name="eye-off-outline" size={13} color={chat.systemText || colors.textSecondary} />
+        <Text style={[styles.historyBannerText, { color: chat.systemText || colors.textSecondary }]}>
           {t('chat.history_off')}
         </Text>
       </View>
     );
   }
   const allShown = limit === Infinity;
+  // Nothing from before I joined is here, so there is nothing to explain.
+  if (!allShown && shown === 0) return null;
   return (
-    <View style={[styles.historyBanner, { backgroundColor: colors.surface }]}>
-      <Ionicons name="time-outline" size={13} color={colors.textSecondary} />
-      <Text style={[styles.historyBannerText, { color: colors.textSecondary }]}>
+    <View style={[styles.historyBanner, { backgroundColor: chat.systemBg || colors.surface }]}>
+      <Ionicons name="time-outline" size={13} color={chat.systemText || colors.textSecondary} />
+      <Text style={[styles.historyBannerText, { color: chat.systemText || colors.textSecondary }]}>
         {allShown
           ? t('chat.history_banner_all')
           : t('chat.history_banner', { count: shown })}
@@ -4827,10 +4841,15 @@ function HighlightedText({
   mentionColor,
   onLinkPress,
   onMentionPress,
+  tail,
+  underline = true,
 }: {
   text: string;
   query: string;
   mentions?: string[];
+  /** Blank room after the last word, for the time. */
+  tail?: { text: string; size: number };
+  underline?: boolean;
   style: StyleProp<TextStyle>;
   highlight: string;
   mentionColor?: string;
@@ -4904,7 +4923,7 @@ function HighlightedText({
                 <Text
                   onPressIn={() => prepareLink(matches[index])}
                   onPress={() => onLinkPress(matches[index])}
-                  style={{ textDecorationLine: 'underline' }}
+                  style={underline ? styles.link : undefined}
                 >
                   {matches[index]}
                 </Text>
@@ -4939,110 +4958,23 @@ function HighlightedText({
     );
   };
 
-  return <Text style={style}>{renderFormatted(text, renderLeaf)}</Text>;
+  return (
+    <Text style={style}>
+      {renderFormatted(text, renderLeaf)}
+      {tail ? <Text style={[styles.timeRoom, { fontSize: tail.size }]}>{tail.text}</Text> : null}
+    </Text>
+  );
 }
 
 // Short remaining-time label for ephemeral / live-location countdowns.
-function relativeRemaining(iso?: string): string | null {
-  if (!iso) return null;
-  const ms = new Date(iso).getTime() - Date.now();
-  if (ms <= 0) return '0m';
-  const m = Math.floor(ms / 60000);
-  if (m < 60) return `${m}m`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.floor(h / 24)}d`;
-}
-
-function MetaRow({
-  msg,
-  onMedia,
-  onRetry,
-}: {
-  msg: GroupedMessage;
-  onMedia?: boolean;
-  onRetry?: () => void;
-}) {
-  const { colors, chat } = useTheme();
-  const mine = msg.fromMe;
-  const dim = onMedia
-    ? '#FFFFFF'
-    : mine
-      ? chat.metaMine || 'rgba(255,255,255,0.78)'
-      : chat.metaTheirs || colors.textMuted;
-  const ttl = relativeRemaining(msg.expiresAt);
-  return (
-    <View style={[styles.metaRow, onMedia && styles.metaOverlay]}>
-      {msg.edited && msg.attachment?.kind !== 'location' ? (
-        <Text style={[styles.metaTime, { color: dim }]}>{t('chat.edited')} ·</Text>
-      ) : null}
-      {msg.isStarred ? <Ionicons name="star" size={11} color={onMedia ? '#FFFFFF' : colors.warning} /> : null}
-      {ttl ? (
-        <View style={styles.metaInline}>
-          <Ionicons name="timer-outline" size={11} color={dim} />
-          <Text style={[styles.metaTime, { color: dim }]}>{ttl}</Text>
-        </View>
-      ) : null}
-      <Text
-        style={[
-          styles.metaTime,
-          { color: dim },
-          mine && !onMedia && styles.metaTimeMine,
-          onMedia && styles.metaTimeOnMedia,
-        ]}
-      >
-        {msg.timestamp}
-      </Text>
-      {mine ? (
-        <MessageTick msg={msg} onMedia={onMedia} dim={dim} onRetry={onRetry} />
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * The checkmark, but also everything a still-queued send needs: a clock
- * while it waits its turn (not a checkmark — nothing has confirmed it yet),
- * and a tap-to-retry once the outbox has given up on it. See data/outbox.ts
- * for what "sending" and "failed" actually mean here.
- */
-function MessageTick({
-  msg,
-  onMedia,
-  dim,
-  onRetry,
-}: {
-  msg: GroupedMessage;
-  onMedia?: boolean;
-  dim: string;
-  onRetry?: () => void;
-}) {
-  const { colors } = useTheme();
-  if (msg.status === 'failed') {
-    return (
-      <Pressable onPress={onRetry} hitSlop={8} accessibilityLabel={t('chat.retry_send')}>
-        <Ionicons name="alert-circle" size={14} color={colors.danger} />
-      </Pressable>
-    );
-  }
-  if (msg.status === 'sending') {
-    return <Ionicons name="time-outline" size={14} color={onMedia ? '#FFFFFF' : dim} />;
-  }
-  return (
-    <Ionicons
-      name={msg.status === 'read' ? 'checkmark-done' : 'checkmark'}
-      size={14}
-      color={onMedia ? '#FFFFFF' : msg.status === 'read' ? '#9DC1FF' : dim}
-    />
-  );
-}
-
 function MediaContent({
   media,
+  corners,
   onOpen,
   onLongPress,
 }: {
   media: MediaAttachment;
+  corners: ViewStyle;
   onOpen?: () => void;
   /**
    * The bubble's long-press. A child Pressable swallows the gesture, so
@@ -5051,24 +4983,25 @@ function MediaContent({
   onLongPress?: () => void;
 }) {
   const { colors } = useTheme();
+  const box = { ...usePictureBox(media), ...corners };
   if (media.type === 'video') {
     return (
       <Pressable
         onPress={onOpen}
         onLongPress={onLongPress}
         delayLongPress={260}
-        style={[styles.media, { backgroundColor: colors.surfaceMuted }]}
+        style={[styles.media, box, { backgroundColor: colors.surfaceMuted }]}
       >
         {/* Video posters would mean downloading the clip, which defeats
             tap-to-download; show a dark plate with the size instead. */}
         <View style={[styles.mediaImage, { backgroundColor: colors.surfaceMuted }]} />
         <View style={styles.videoScrim}>
           <View style={styles.playButton}>
-            <Ionicons name="play" size={26} color={colors.text} />
+            <Ionicons name="play" size={26} color={BubbleColors.onMedia} style={styles.playNudge} />
           </View>
         </View>
         <View style={styles.videoBadge}>
-          <Ionicons name="videocam" size={12} color="#FFFFFF" />
+          <Ionicons name="videocam" size={12} color={BubbleColors.onMedia} />
           <Text style={styles.videoBadgeText}>
             {media.durationSec != null
               ? `${Math.floor(media.durationSec / 60)}:${String(media.durationSec % 60).padStart(2, '0')}`
@@ -5083,7 +5016,7 @@ function MediaContent({
       onPress={onOpen}
       onLongPress={onLongPress}
       delayLongPress={260}
-      style={[styles.media, { backgroundColor: colors.surfaceMuted }]}
+      style={[styles.media, box, { backgroundColor: colors.surfaceMuted }]}
     >
       <CachedImage
         url={media.uri}
@@ -5095,122 +5028,6 @@ function MediaContent({
         onLongPress={onLongPress}
       />
     </Pressable>
-  );
-}
-
-// Voice message bubble — play/pause, waveform progress, duration.
-function VoiceMessage({
-  uri,
-  mediaKey,
-  mime,
-  durationSec,
-  mine,
-}: {
-  uri: string;
-  mediaKey?: MediaAttachment['key'];
-  mime?: string;
-  durationSec: number;
-  mine: boolean;
-}) {
-  const { colors } = useTheme();
-
-  // Audio has to go through the cache like every other attachment.
-  //
-  // Handing the remote URL straight to the player looks like it works — the
-  // player accepts any string — but /api/media/:id/file needs an
-  // Authorization header the player never sends, and the bytes behind it are
-  // ciphertext. Locally recorded notes are already a file:// path and play
-  // as they are; only fetched ones need resolving.
-  const remoteId = uri.startsWith('file://') ? null : mediaIdFromURL(uri);
-  const cached = useCacheState(remoteId ?? undefined);
-  useEffect(() => {
-    if (remoteId) void ensureLocal(remoteId, { key: mediaKey, mime: mime ?? 'audio/mp4' });
-  }, [remoteId, mediaKey, mime]);
-
-  const source = remoteId ? (cached.status === 'ready' ? cached.uri : null) : uri;
-  const player = useAudioPlayer(source);
-  const status = useAudioPlayerStatus(player);
-
-  // Playback rate persists across pause/resume for this bubble.
-  const [rate, setRate] = useState(1);
-  useEffect(() => {
-    player.setPlaybackRate(rate);
-  }, [rate, player]);
-
-  const total = status.duration && status.duration > 0 ? status.duration : durationSec || 1;
-  const elapsed = status.currentTime;
-  const playing = status.playing;
-  const progress = total > 0 ? Math.min(1, elapsed / total) : 0;
-
-  useEffect(() => {
-    if (status.didJustFinish) {
-      player.seekTo(0);
-      player.pause();
-    }
-  }, [status.didJustFinish, player]);
-
-  const toggle = () => {
-    if (playing) {
-      player.pause();
-    } else {
-      if (status.didJustFinish || elapsed >= total - 0.05) player.seekTo(0);
-      player.play();
-    }
-  };
-
-  const bars = useMemo(
-    () =>
-      Array.from(
-        { length: VOICE_BARS },
-        (_, i) => 0.34 + 0.66 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.55)),
-      ),
-    [],
-  );
-
-  const tint = mine ? colors.onPrimary : colors.text;
-  const dim = mine ? 'rgba(255,255,255,0.38)' : colors.border;
-  const shownTime = playing || elapsed > 0 ? elapsed : total;
-
-  return (
-    <View style={styles.voiceMsg}>
-      <Pressable onPress={toggle} hitSlop={8} style={styles.voicePlay}>
-        <Ionicons name={playing ? 'pause' : 'play'} size={21} color={tint} />
-      </Pressable>
-      <View style={styles.voiceWave}>
-        {bars.map((h, i) => {
-          const active = i / VOICE_BARS <= progress;
-          return (
-            <View
-              key={i}
-              style={[styles.voiceBar, { height: 5 + h * 15, backgroundColor: active ? tint : dim }]}
-            />
-          );
-        })}
-      </View>
-      <Text style={[styles.voiceTime, { color: mine ? 'rgba(255,255,255,0.8)' : colors.textSecondary }]}>
-        {formatDuration(shownTime)}
-      </Text>
-      {/* Tap cycles the rate; long-press drops straight back to 1x. */}
-      <Pressable
-        onPress={() => setRate((r) => nextSpeed(r))}
-        onLongPress={() => setRate(1)}
-        hitSlop={8}
-        style={[
-          styles.speedPill,
-          { backgroundColor: mine ? 'rgba(255,255,255,0.22)' : colors.surfaceMuted },
-        ]}
-        accessibilityLabel={t('viewer.faster')}
-      >
-        <Text
-          style={[
-            styles.speedPillText,
-            { color: mine ? '#fff' : colors.textSecondary },
-          ]}
-        >
-          {formatSpeed(rate)}
-        </Text>
-      </Pressable>
-    </View>
   );
 }
 
@@ -5323,10 +5140,13 @@ function AttachSheet({
   visible,
   onClose,
   onPick,
+  onGame,
 }: {
   visible: boolean;
   onClose: () => void;
   onPick: (key: string) => void;
+  /** Absent where games are not possible: notes to self, a blocked chat. */
+  onGame?: (game: GameId) => void;
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -5362,6 +5182,30 @@ function AttachSheet({
               </Pressable>
             ))}
           </View>
+          {onGame ? (
+            <View style={[styles.attachGames, { borderTopColor: colors.divider }]}>
+              <Text style={[styles.attachGamesTitle, { color: colors.textSecondary }]}>{t('play.in_chat')}</Text>
+              <View style={styles.attachGrid}>
+                {GAME_IDS.map((game) => (
+                  <Pressable
+                    key={game}
+                    onPress={() => onGame(game)}
+                    style={({ pressed }) => [styles.attachGame, pressed && { opacity: 0.6 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${t('play.in_chat')}: ${t(gameNameKey(game))}`}
+                  >
+                    <View style={styles.attachGameDisc}>
+                      <GameGlass game={game} over="sheet" />
+                      <GameMark game={game} size={32} />
+                    </View>
+                    <Text style={[styles.attachLabel, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {t(gameNameKey(game))}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
         </View>
       </View>
     </Modal>
@@ -5433,6 +5277,79 @@ function TypingBubble({ recording = false }: { recording?: boolean }) {
   );
 }
 
+/** What kind of bubble a message gets. */
+function bubbleKind(msg: Message, query: string) {
+  const gone = !!msg.deletedAt;
+  const sealed = !!msg.viewOnce && !gone;
+  const sticker = !gone && !sealed && msg.attachment?.kind === 'sticker';
+  const game = !gone && msg.attachment?.kind === 'game' && isGameId(msg.attachment.game);
+  // The picture or the clip itself, edge to edge in its bubble.
+  const picture = !gone && !sealed && !!msg.media && msg.media.type !== 'audio';
+  // Only emoji, said on its own: drawn big, with nothing behind it.
+  const plain =
+    !gone && !sealed && !msg.media && !msg.attachment && !msg.replyTo && !msg.storyReply && !msg.interactive &&
+    !msg.forwardCount && !msg.forwarded && !msg.sourceChannelId && !msg.ephemeral && !query;
+  const solo = plain ? soloEmoji(msg.text) : 0;
+  return { gone, sticker, game, picture, solo, bare: sticker || solo > 0 };
+}
+
+/** The bubble's corners seen from inside its frame, and nearly square where words follow. */
+function pictureCorners(bubble: ReturnType<typeof bubbleRadii>, above: boolean, below: boolean): ViewStyle {
+  const inner = (r: number, words: boolean) => (words ? 8 : Math.max(3, r - PICTURE_FRAME));
+  return {
+    borderTopLeftRadius: inner(bubble.borderTopLeftRadius, above),
+    borderTopRightRadius: inner(bubble.borderTopRightRadius, above),
+    borderBottomLeftRadius: inner(bubble.borderBottomLeftRadius, below),
+    borderBottomRightRadius: inner(bubble.borderBottomRightRadius, below),
+  };
+}
+
+/** A photo's box on this screen: a bubble cannot be wider than its share of it. */
+function usePictureBox(media?: MediaAttachment) {
+  const { metrics } = useTheme();
+  const { width } = useWindowDimensions();
+  const room = Math.floor(((width - BESIDE_BUBBLE) * metrics.maxWidthPct) / 100) - PICTURE_FRAME * 2;
+  return mediaBox(media?.width, media?.height, room);
+}
+
+/**
+ * The bubble's own box: ground, corners and room inside. The long-press menu
+ * draws the pressed message again above the blur, and takes the same one, or
+ * it changes colour and shape in the hand.
+ */
+function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
+  const { colors, chat, layout, metrics } = useTheme();
+  const mine = msg.fromMe;
+  const kind = bubbleKind(msg, query);
+  const tight = kind.picture || kind.game;
+  const picture = usePictureBox(msg.media);
+  const style: ViewStyle = {
+    // No wider than its photo: a long caption wraps under it.
+    ...(kind.picture ? { width: picture.width + PICTURE_FRAME * 2 } : {}),
+    backgroundColor: kind.bare
+      ? 'transparent'
+      : mine && !kind.gone
+        ? chat.bubbleMine || colors.primary
+        : chat.bubbleTheirs || colors.surface,
+    ...bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
+    paddingHorizontal: kind.bare ? 0 : tight ? PICTURE_FRAME : metrics.bubblePaddingH,
+    paddingTop: kind.bare ? 0 : tight ? PICTURE_FRAME : metrics.bubblePaddingV,
+    paddingBottom:
+      (kind.bare ? 0 : tight ? PICTURE_FRAME : metrics.bubblePaddingV) + (reacted && !kind.bare ? REACTION_OVERLAP / 2 : 0),
+    opacity: !mine && layout.dimIncoming ? 0.88 : 1,
+    ...(layout.bubbleShadow && !kind.bare
+      ? {
+          shadowColor: '#000',
+          shadowOpacity: metrics.shadowOpacity,
+          shadowRadius: 5,
+          shadowOffset: { width: 0, height: 1 },
+          elevation: layout.bubbleShadowStrength > 0.3 ? 2 : 0,
+        }
+      : { shadowOpacity: 0, elevation: 0 }),
+  };
+  return { kind, style };
+}
+
 // Inner content of a chat bubble — shared by the live bubble and the menu clone.
 function BubbleBody({
   msg,
@@ -5441,6 +5358,7 @@ function BubbleBody({
   query,
   onVote,
   onPlay,
+  chatId,
   onViewOnce,
   onOpenMedia,
   onLongPressMedia,
@@ -5464,6 +5382,8 @@ function BubbleBody({
   onStoryPress?: (story: StoryReplyRef) => void;
   onVote?: (optionId: string) => void;
   onPlay?: () => void;
+  /** Absent in a preview, where nothing can be opened. */
+  chatId?: string;
   onViewOnce?: (msgId: string) => void;
   onOpenMedia?: (msg: Message) => void;
   onLongPressMedia?: () => void;
@@ -5473,41 +5393,24 @@ function BubbleBody({
   onBotInteract?: (msg: Message, componentId: string, values?: InteractValues) => Promise<void>;
   interactMembers?: InteractMember[];
 }) {
-  const { colors, chat, metrics, layout } = useTheme();
+  const { colors, chat, metrics, layout, isDark } = useTheme();
+  const ink = bubbleInk(colors, chat, mine);
+  const kind = bubbleKind(msg, query);
   const isAudio = msg.media?.type === 'audio';
-  const isVisualMedia = !!msg.media && !isAudio;
-  const hasAttachment = !!msg.attachment;
   const hasText = msg.text.trim().length > 0;
   // A group invite link becomes the group's card (#581), in place of the web preview.
   const invite = useMemo(() => (hasText ? findOfficialLink(msg.text, 'invite') : null), [hasText, msg.text]);
-  const mediaOnly = isVisualMedia && !hasText;
-  const showSender = isGroup && !mine && msg.isFirstInGroup && !!msg.senderName;
-  const bodyColor = mine ? chat.textMine || colors.onPrimary : chat.textTheirs || colors.text;
-  const mentionCol = mine ? chat.textMine || colors.onPrimary : colors.primary;
-  // A bot's components (#325): after its words, before the time.
-  const interactiveView = msg.interactive ? (
-    <InteractiveMessage
-      interactive={msg.interactive}
-      members={interactMembers ?? []}
-      onInteract={
-        msg.senderIsBot || msg.ephemeral
-          ? (componentId, values) => onBotInteract?.(msg, componentId, values) ?? Promise.resolve()
-          : undefined
-      }
-      onOpenLink={(url) => onLinkPress?.(url)}
-    />
-  ) : null;
+  const retry = () => onRetry?.(msg.id);
 
-  // Deleted message → italic placeholder, no reactions, no swipe-reply target.
-  if (msg.deletedAt) {
-    const dim = mine ? chat.metaMine || 'rgba(255,255,255,0.75)' : chat.metaTheirs || colors.textMuted;
+  // Deleted: a quiet line in a neutral bubble, whoever wrote it.
+  if (kind.gone) {
     return (
       <View style={styles.deletedRow}>
-        <Ionicons name="ban-outline" size={14} color={dim} />
-        <Text style={[styles.deletedText, { color: dim }]}>
+        <Ionicons name="ban-outline" size={15} color={colors.textSecondary} />
+        <Text style={[styles.deletedText, { color: colors.textSecondary }]}>
           {mine ? t('chat.deleted_self') : t('chat.deleted_other')}
         </Text>
-        <MetaRow msg={msg} onRetry={() => onRetry?.(msg.id)} />
+        <Text style={[styles.deletedTime, { color: colors.textSecondary }]}>{msg.timestamp}</Text>
       </View>
     );
   }
@@ -5521,21 +5424,20 @@ function BubbleBody({
   // for good and says so.
   if (msg.viewOnce) {
     const spent = !!msg.viewed;
-    const accent = mine ? colors.onPrimary : colors.primary;
     const body = (
       <>
-        <View style={[styles.viewOnceIcon, { borderColor: accent }, spent && styles.viewOnceSpent]}>
-          <Ionicons name={spent ? 'eye-off-outline' : 'eye-outline'} size={18} color={accent} />
+        <View style={[styles.viewOnceIcon, { backgroundColor: ink.fill }]}>
+          <Ionicons name={spent ? 'eye-off-outline' : 'eye-outline'} size={20} color={spent ? ink.soft : ink.accent} />
         </View>
         <View style={styles.viewOnceText}>
-          <Text style={[styles.viewOnceTitle, { color: mine ? colors.onPrimary : colors.text }]}>
+          <Text style={[styles.viewOnceTitle, { color: spent ? ink.soft : ink.text }]}>
             {spent ? t('chat.view_once_opened') : t('chat.view_once')}
           </Text>
-          <Text style={[styles.viewOnceHint, { color: mine ? 'rgba(255,255,255,0.75)' : colors.textSecondary }]}>
+          <Text style={[styles.viewOnceHint, { color: ink.soft }]}>
             {spent ? t('chat.view_once_opened_hint') : t('chat.view_once_tap')}
           </Text>
         </View>
-        <MetaRow msg={msg} onRetry={() => onRetry?.(msg.id)} />
+        <MessageMeta msg={msg} onRetry={retry} />
       </>
     );
     // Nothing to tap once it is spent: an affordance that only ever produces
@@ -5553,79 +5455,51 @@ function BubbleBody({
     );
   }
 
-  return (
-    <>
-      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={mine} onPress={onStoryPress} /> : null}
-      {msg.replyTo ? (
+  const showSender = isGroup && !mine && msg.isFirstInGroup && !!msg.senderName;
+  const forwards = msg.forwardCount ?? 0;
+  // On what I forward myself the label only shows once it has a count: I know.
+  const forwarded = forwards > 0 || (!!msg.forwarded && !mine);
+  const fromPost = !!msg.sourceChannelId && !!msg.sourcePostId;
+  const hasHead = showSender || forwarded || fromPost || !!msg.storyReply || !!msg.replyTo || !!msg.ephemeral;
+
+  // Above the content: who, where it came from, and what it answers.
+  const head = hasHead ? (
+    <View style={(kind.picture || kind.game) && styles.headOnPicture}>
+      {showSender ? (
         <Pressable
-          onPress={onQuotePress ? () => onQuotePress(msg.replyTo!.id) : undefined}
-          disabled={!onQuotePress}
-          accessibilityRole="button"
-          accessibilityHint={t('chat.reply_jump_hint')}
           style={[
-            styles.replyQuote,
-            {
-              backgroundColor: mine ? 'rgba(0,0,0,0.12)' : colors.surfaceMuted,
-              borderLeftColor: mine ? 'rgba(255,255,255,0.55)' : colors.primary,
-            },
+            styles.senderRow,
+            kind.bare && [styles.senderFloat, { backgroundColor: chat.datePillBg || colors.surface }],
           ]}
+          disabled={!onSenderPress || !msg.senderId}
+          onPress={() => msg.senderId && onSenderPress?.(msg.senderId)}
+          accessibilityRole="button"
+          hitSlop={6}
         >
           <Text
-            style={[styles.replyQuoteName, { color: mine ? 'rgba(255,255,255,0.9)' : colors.primary }]}
+            style={[
+              styles.senderName,
+              { color: personColor(msg.senderId ?? msg.senderName, isDark), fontWeight: layout.groupSenderBold ? '700' : '500' },
+            ]}
             numberOfLines={1}
           >
-            {msg.replyTo.fromMe ? t('chat.you') : msg.replyTo.senderName ?? ''}
+            {msg.senderName}
           </Text>
-          <View style={styles.replySnippetRow}>
-            {msg.replyTo.icon ? (
-              <Ionicons
-                name={msg.replyTo.icon as keyof typeof Ionicons.glyphMap}
-                size={12}
-                color={mine ? 'rgba(255,255,255,0.7)' : colors.textSecondary}
-              />
-            ) : null}
-            <Text
-              style={[styles.replyQuoteText, { color: mine ? 'rgba(255,255,255,0.7)' : colors.textSecondary }]}
-              numberOfLines={2}
-            >
-              {renderFormatted(msg.replyTo.text, (v, k) => (
-                <Text key={k}>{v}</Text>
-              ))}
-            </Text>
-          </View>
+          {msg.senderIsBot ? <BotBadge /> : null}
         </Pressable>
       ) : null}
 
-      {/* Forwarded marker.
-          Above the sender name, because it qualifies everything below it:
-          what follows is not this person's words. "Many times" is a separate
-          label rather than a count — the number is not actionable, the fact
-          that it has been round the block is. */}
-      {msg.forwardCount && msg.forwardCount > 0 ? (
+      {/* What follows is not this person's words. "Many times" is a separate
+          label rather than a count: the number is not actionable, the fact
+          that it has been round the block is. One arrow, or two. */}
+      {forwarded ? (
         <View style={styles.forwardedRow}>
-          {/* One arrow, or two once it has been round the block, in the same
-              quiet grey and italic as other messengers: a fact about the
-              message, not a warning. */}
-          <Ionicons
-            name="arrow-redo-outline"
-            size={12}
-            color={mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted}
-          />
-          {msg.forwardCount >= FORWARD_MANY ? (
-            <Ionicons
-              name="arrow-redo-outline"
-              size={12}
-              style={{ marginLeft: -7 }}
-              color={mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted}
-            />
+          <Ionicons name="arrow-redo-outline" size={13} color={ink.soft} />
+          {forwards >= FORWARD_MANY ? (
+            <Ionicons name="arrow-redo-outline" size={13} style={styles.secondArrow} color={ink.soft} />
           ) : null}
-          <Text
-            style={[
-              styles.forwardedText,
-              { color: mine ? chat.metaMine || 'rgba(255,255,255,0.7)' : colors.textMuted },
-            ]}
-          >
-            {msg.forwardCount >= FORWARD_MANY ? t('chat.forwarded_many') : t('chat.forwarded')}
+          <Text style={[styles.forwardedText, { color: ink.soft }]}>
+            {forwards >= FORWARD_MANY ? t('chat.forwarded_many') : t('chat.forwarded')}
           </Text>
         </View>
       ) : null}
@@ -5633,51 +5507,81 @@ function BubbleBody({
       {/* A forwarded channel post keeps a way back to where it came from.
           Without it, "forwarded" is a dead end: you can see something was
           passed along and have no way to check the source. */}
-      {msg.sourceChannelId && msg.sourcePostId ? (
+      {fromPost ? (
         <Pressable
-          onPress={() =>
-            router.push(`/channel/${msg.sourceChannelId}?post=${msg.sourcePostId}`)
-          }
+          onPress={() => router.push(`/channel/${msg.sourceChannelId}?post=${msg.sourcePostId}`)}
           hitSlop={6}
           style={styles.forwardedRow}
           accessibilityRole="link"
         >
-          <Ionicons name="megaphone-outline" size={12} color={colors.primary} />
-          <Text style={[styles.forwardedText, { color: colors.primary }]}>
-            {t('chat.open_source_post')}
-          </Text>
+          <Ionicons name="megaphone-outline" size={13} color={ink.accent} />
+          <Text style={[styles.forwardedText, styles.sourceText, { color: ink.accent }]}>{t('chat.open_source_post')}</Text>
         </Pressable>
       ) : null}
 
-      {showSender ? (
-        <Pressable
-          style={styles.senderRow}
-          disabled={!onSenderPress || !msg.senderId}
-          onPress={() => msg.senderId && onSenderPress?.(msg.senderId)}
-          accessibilityRole="button"
-          hitSlop={6}
-        >
-          <Text style={[styles.senderName, { color: colors.primary, flexShrink: 1 }]} numberOfLines={1}>
-            {msg.senderName}
-          </Text>
-          {msg.senderIsBot ? <BotBadge /> : null}
-        </Pressable>
-      ) : null}
-
-      {/* "Reencaminhada" label is only shown on *incoming* forwards — when
-          I forward something, I already know, so we don't tag my own copy. */}
-      {msg.forwarded && !mine ? (
+      {msg.ephemeral ? (
         <View style={styles.forwardedRow}>
-          <Ionicons name="arrow-redo-outline" size={12} color={colors.textMuted} />
-          <Text style={[styles.forwardedText, { color: colors.textMuted }]}>
-            {t('chat.forwarded')}
-          </Text>
+          <Ionicons name="eye-off-outline" size={13} color={ink.soft} />
+          <Text style={[styles.forwardedText, { color: ink.soft }]}>{t('bots.ui_only_you')}</Text>
         </View>
       ) : null}
 
-      {isVisualMedia ? (
+      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={mine} onPress={onStoryPress} /> : null}
+      {msg.replyTo ? (
+        <ReplyQuote
+          reply={msg.replyTo}
+          mine={mine}
+          group={isGroup}
+          onPress={onQuotePress ? () => onQuotePress(msg.replyTo!.id) : undefined}
+        />
+      ) : null}
+    </View>
+  ) : null;
+
+  if (kind.solo) {
+    const size = soloEmojiSize(kind.solo, metrics.emojiScale);
+    return (
+      <>
+        {head}
+        <Text style={{ fontSize: size, lineHeight: Math.round(size * 1.2) }}>{msg.text.trim()}</Text>
+        <MessageMeta msg={msg} place="float" onRetry={retry} />
+      </>
+    );
+  }
+
+  // A bot's components (#325): after its words, before the time.
+  const interactiveView = msg.interactive ? (
+    <InteractiveMessage
+      interactive={msg.interactive}
+      members={interactMembers ?? []}
+      onInteract={
+        msg.senderIsBot || msg.ephemeral
+          ? (componentId, values) => onBotInteract?.(msg, componentId, values) ?? Promise.resolve()
+          : undefined
+      }
+      onOpenLink={(url) => onLinkPress?.(url)}
+    />
+  ) : null;
+
+  // After the last word when it fits there, on a line of its own when not.
+  const inline = layout.timestampInside && !invite && timeFitsInline(msg);
+  const room = inline
+    ? { text: timeSpacer(metaWidth(metaParts(msg), metrics.metaSize), metrics.metaSize), size: metrics.metaSize }
+    : undefined;
+  const under = <MessageMeta msg={msg} place={kind.sticker ? 'float' : 'row'} onRetry={retry} />;
+
+  return (
+    <>
+      {head}
+
+      {kind.picture ? (
         <MediaContent
           media={msg.media!}
+          corners={pictureCorners(
+            bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
+            hasHead,
+            hasText,
+          )}
           onOpen={() => onOpenMedia?.(msg)}
           onLongPress={onLongPressMedia}
         />
@@ -5690,20 +5594,14 @@ function BubbleBody({
           mime={msg.media!.mime}
           durationSec={msg.media!.durationSec ?? 0}
           mine={mine}
+          meta={hasText || msg.interactive ? null : under}
         />
       ) : null}
-
-      {msg.ephemeral ? (
-        <View style={styles.forwardedRow}>
-          <Ionicons name="eye-off-outline" size={12} color={colors.textMuted} />
-          <Text style={[styles.forwardedText, { color: colors.textMuted }]}>{t('bots.ui_only_you')}</Text>
-        </View>
-      ) : null}
-
 
       {msg.attachment ? (
         <AttachmentBubble
           attachment={msg.attachment}
+          chatId={chatId}
           mine={mine}
           messageId={msg.id}
           onStopLive={onStopLive}
@@ -5714,42 +5612,63 @@ function BubbleBody({
       ) : null}
 
       {hasText ? (
-        <View style={isVisualMedia ? styles.captionWrap : undefined}>
-          <HighlightedText
-            text={msg.text}
-            query={query}
-            mentions={msg.mentions}
-            highlight={colors.warning}
-            mentionColor={mentionCol}
-            style={[
-              styles.bubbleText,
-              {
-                color: bodyColor,
-                fontSize: metrics.fontSize,
-                lineHeight: metrics.lineHeight,
-                letterSpacing: metrics.letterSpacing,
-                fontWeight: mine && layout.boldOutgoing ? '700' : '400',
-              },
-            ]}
-            onLinkPress={onLinkPress}
-            onMentionPress={onMentionPress}
-          />
+        <View style={[kind.picture && styles.captionWrap, msg.sealed && styles.sealedRow]}>
+          {msg.sealed ? <Ionicons name="lock-closed-outline" size={metrics.fontSize} color={ink.text} /> : null}
+          <View style={msg.sealed && styles.sealedText}>
+            <HighlightedText
+              text={msg.text}
+              query={query}
+              mentions={msg.mentions}
+              highlight={colors.warning}
+              mentionColor={ink.accent}
+              underline={layout.linkUnderline}
+              tail={room}
+              style={[
+                styles.bubbleText,
+                {
+                  color: ink.text,
+                  fontSize: metrics.fontSize,
+                  lineHeight: metrics.lineHeight,
+                  letterSpacing: metrics.letterSpacing,
+                  fontWeight: mine && layout.boldOutgoing ? '700' : '400',
+                },
+              ]}
+              onLinkPress={onLinkPress}
+              onMentionPress={onMentionPress}
+            />
+            {inline ? (
+              <View style={styles.timeCorner}>
+                <MessageMeta msg={msg} onRetry={retry} />
+              </View>
+            ) : null}
+          </View>
           {invite ? (
             <GroupInviteCard code={invite.id} url={invite.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : msg.linkPreview ? (
             <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : null}
           {interactiveView}
-          <MetaRow msg={msg} onRetry={() => onRetry?.(msg.id)} />
+          {inline ? null : <View style={styles.timeUnder}>{under}</View>}
         </View>
-      ) : null}
-
-
-      {!hasText ? interactiveView : null}
-
-      {(isAudio || hasAttachment || !!msg.interactive) && !hasText ? <MetaRow msg={msg} onRetry={() => onRetry?.(msg.id)} /> : null}
-
-      {mediaOnly ? <MetaRow msg={msg} onMedia onRetry={() => onRetry?.(msg.id)} /> : null}
+      ) : (
+        <>
+          {interactiveView}
+          {kind.picture ? (
+            <MessageMeta msg={msg} place="media" onRetry={retry} />
+          ) : msg.attachment || msg.interactive ? (
+            <View
+              style={[
+                styles.timeUnder,
+                kind.game && styles.timeUnderGame,
+                msg.attachment?.kind === 'poll' && !msg.interactive && styles.timeBesideVotes,
+                msg.attachment?.kind === 'document' && !msg.interactive && styles.timeUnderFile,
+              ]}
+            >
+              {under}
+            </View>
+          ) : null}
+        </>
+      )}
     </>
   );
 }
@@ -5781,6 +5700,7 @@ function BubbleView({
   onReply,
   onVote,
   onPlay,
+  chatId,
   onViewOnce,
   onOpenMedia,
   onRetry,
@@ -5812,6 +5732,7 @@ function BubbleView({
   onReply: (msg: GroupedMessage) => void;
   onVote: (msgId: string, optionId: string) => void;
   onPlay?: (msg: Message) => void;
+  chatId: string;
   onViewOnce: (msgId: string) => void;
   onOpenMedia: (msg: Message) => void;
   onRetry?: (msgId: string) => void;
@@ -5822,7 +5743,7 @@ function BubbleView({
 }) {
   const { colors, chat: chrome, layout, metrics } = useTheme();
   const mine = msg.fromMe;
-  const isVisualMedia = !!msg.media && msg.media.type !== 'audio';
+  const { kind, style: box } = useBubbleBox(msg, query, reactions.length > 0);
   const showAvatar =
     layout.avatarPosition !== 'hidden' && isGroup && !mine;
   const bubbleRef = useRef<View>(null);
@@ -5831,15 +5752,6 @@ function BubbleView({
   const mineEnd = layout.myBubbleSide === 'right';
   // Mine aligns to myBubbleSide; theirs to the opposite.
   const alignEnd = mine ? mineEnd : !mineEnd;
-  const radii = bubbleRadii(layout, mine, !!msg.isLastInGroup, layout.myBubbleSide);
-  // Stickers float on the thread with no bubble behind them — the shape of
-  // the sticker is the message, and a background would box in the alpha.
-  const isSticker = msg.attachment?.kind === 'sticker';
-  const bubbleBg = isSticker
-    ? 'transparent'
-    : mine
-      ? chrome.bubbleMine || colors.primary
-      : chrome.bubbleTheirs || colors.surface;
   const checkOnLeft = layout.selectionCheckSide === 'left';
 
   // Swipe right to reply — drag the bubble, release past the threshold.
@@ -5964,32 +5876,12 @@ function BubbleView({
                 ? () => onToggleSelect(msg.id)
                 : // A sticker has no text to select, so a plain tap opens its
                   // actions (save / remove) rather than doing nothing.
-                  isSticker
+                  kind.sticker
                   ? handleLongPress
                   : undefined
             }
             delayLongPress={260}
-            style={[
-              styles.bubble,
-              {
-                backgroundColor: bubbleBg,
-                ...radii,
-                paddingHorizontal: isSticker ? 0 : metrics.bubblePaddingH,
-                paddingTop: isSticker ? 0 : metrics.bubblePaddingV,
-                paddingBottom: isSticker ? 0 : metrics.bubblePaddingV - 1,
-                opacity: !mine && layout.dimIncoming ? 0.88 : 1,
-                ...(layout.bubbleShadow
-                  ? {
-                      shadowColor: '#000',
-                      shadowOpacity: metrics.shadowOpacity,
-                      shadowRadius: 5,
-                      shadowOffset: { width: 0, height: 1 },
-                      elevation: layout.bubbleShadowStrength > 0.3 ? 2 : 0,
-                    }
-                  : { shadowOpacity: 0, elevation: 0 }),
-              },
-              isVisualMedia && styles.bubbleWithMedia,
-            ]}
+            style={[styles.bubble, box]}
           >
             <BubbleBody
               msg={msg}
@@ -5998,6 +5890,7 @@ function BubbleView({
               query={query}
               onVote={(optId) => onVote(msg.id, optId)}
               onPlay={onPlay ? () => onPlay(msg) : undefined}
+              chatId={chatId}
               onViewOnce={onViewOnce}
               onOpenMedia={onOpenMedia}
               onLongPressMedia={handleLongPress}
@@ -6013,27 +5906,9 @@ function BubbleView({
             />
           </Pressable>
 
-          {/* Reaction pills */}
           {reactions.length > 0 ? (
-            <View style={[styles.reactionPills, alignEnd && styles.reactionPillsMine]}>
-              {reactions.map((r) => (
-                <Pressable
-                  key={r.emoji}
-                  onPress={() => onReact(msg.id, r.emoji)}
-                  style={[
-                    styles.reactionPill,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                    r.mine && { backgroundColor: `${colors.primary}18`, borderColor: `${colors.primary}55` },
-                  ]}
-                >
-                  <Text style={styles.reactionPillEmoji}>{r.emoji}</Text>
-                  {r.count > 1 ? (
-                    <Text style={[styles.reactionPillCount, { color: r.mine ? colors.primary : colors.textSecondary }]}>
-                      {r.count}
-                    </Text>
-                  ) : null}
-                </Pressable>
-              ))}
+            <View style={[styles.reactions, kind.bare && styles.reactionsUnder]}>
+              <ReactionPills reactions={reactions} onReact={(emoji) => onReact(msg.id, emoji)} />
             </View>
           ) : null}
         </Animated.View>
@@ -6104,7 +5979,7 @@ function ReactionMenu({
   };
 
   const hasText = msg.text.trim().length > 0;
-  const isVisualMedia = !!msg.media && msg.media.type !== 'audio';
+  const { style: box } = useBubbleBox(msg, '', reactions.length > 0);
   // Visibility rules — match WhatsApp's conventions.
   const showReply = true;
   const showForward = true;
@@ -6270,14 +6145,24 @@ function ReactionMenu({
         pointerEvents="none"
         style={[
           styles.bubble,
-          mine
-            ? [styles.bubbleMine, styles.bubbleMineTail, { backgroundColor: colors.primary }]
-            : [styles.bubbleTheirs, styles.bubbleTheirsTail, { backgroundColor: colors.surface }],
-          isVisualMedia && styles.bubbleWithMedia,
+          box,
           { position: 'absolute', left: rect.x, top: rect.y, width: rect.width },
           bubbleStyle,
         ]}
       >
+        {/* Lifted off the dimmed screen, where a dark bubble gets lost. Laid
+            under the words, since a border of the bubble's own would take room
+            and wrap them again. */}
+        {mine || bubbleKind(msg, '').bare ? null : (
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
+              isDark && { backgroundColor: withAlpha(colors.text, 0.08) },
+              { borderWidth: StyleSheet.hairlineWidth, borderColor: withAlpha(colors.text, 0.16) },
+            ]}
+          />
+        )}
         <BubbleBody msg={msg} mine={mine} isGroup={isGroup} query="" />
       </Animated.View>
 
@@ -6363,78 +6248,6 @@ function ReactionMenu({
   );
 }
 
-// Confirmation modal for deleting one or many messages.
-// "Delete for everyone" only shows when ALL targets are own.
-function DeleteMessageModal({
-  targets,
-  onCancel,
-  onConfirm,
-}: {
-  targets: Message[];
-  onCancel: () => void;
-  onConfirm: (scope: 'me' | 'all') => void;
-}) {
-  const { colors } = useTheme();
-  if (targets.length === 0) return null;
-  const allMine = targets.every((t) => t.fromMe);
-  const count = targets.length;
-  const title =
-    count > 1 ? t('chat.delete_count_title', { count }) : t('chat.delete_confirm_title');
-  return (
-    <Modal transparent animationType="fade" visible={count > 0} onRequestClose={onCancel}>
-      <View style={styles.dimOverlay}>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onCancel} />
-        <View style={[styles.deleteCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-          <View style={[styles.deleteIcon, { backgroundColor: `${colors.danger}1F` }]}>
-            <Ionicons name="trash-outline" size={22} color={colors.danger} />
-          </View>
-          <Text style={[styles.deleteTitle, { color: colors.text }]}>{title}</Text>
-          <View style={styles.deleteActions}>
-            {allMine ? (
-              <Pressable
-                onPress={() => onConfirm('all')}
-                style={({ pressed }) => [
-                  styles.deleteBtn,
-                  { backgroundColor: colors.danger, borderColor: colors.danger },
-                  pressed && { opacity: 0.85 },
-                ]}
-              >
-                <Text style={[styles.deleteBtnText, { color: '#FFFFFF' }]}>
-                  {t('chat.delete_for_everyone')}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Pressable
-              onPress={() => onConfirm('me')}
-              style={({ pressed }) => [
-                styles.deleteBtn,
-                { borderColor: colors.border },
-                pressed && { backgroundColor: colors.surfaceMuted },
-              ]}
-            >
-              <Text style={[styles.deleteBtnText, { color: colors.text }]}>
-                {t('chat.delete_for_me')}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={onCancel}
-              style={({ pressed }) => [
-                styles.deleteBtn,
-                { borderColor: 'transparent' },
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Text style={[styles.deleteBtnText, { color: colors.textSecondary }]}>
-                {t('chat.cancel')}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 // Sheet to pick a destination chat for one or more forwarded messages.
 
 const MENTION_VIEWABILITY = { itemVisiblePercentThreshold: 50 };
@@ -6447,6 +6260,11 @@ const FORMAT_ACTIONS = [
   { marker: '```', glyph: '</>', labelKey: 'formatting.monospace', glyphStyle: { fontFamily: Fonts.mono } },
 ] as const;
 
+// A browser's text area starts two lines tall, does not grow by itself and
+// draws its own frame on focus. The phone does the right thing without help.
+const COMPOSER_ROWS = Platform.OS === 'web' ? { rows: 1 } : null;
+const COMPOSER_WEB = Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content' } as object) : null;
+
 /** The translucent fill of the composer's floating shapes. */
 function Frost({ color, dark }: { color: string; dark: boolean }) {
   return (
@@ -6457,7 +6275,30 @@ function Frost({ color, dark }: { color: string; dark: boolean }) {
   );
 }
 
+/** The line of bubble around a photo. */
+const PICTURE_FRAME = 3;
+/** The thread's margins and, in a group, the column of avatars. */
+const BESIDE_BUBBLE = Spacing.md * 2 + 40;
+
 const styles = StyleSheet.create({
+  link: { textDecorationLine: 'underline' },
+  timeRoom: { color: 'transparent' },
+  // On the baseline of the last line, a touch lower, as a footnote sits.
+  timeCorner: { position: 'absolute', right: 0, bottom: -1 },
+  timeUnder: { marginTop: 3 },
+  // The count of votes is short, and leaves the end of its line free.
+  timeBesideVotes: { marginTop: -16 },
+  timeUnderFile: { marginTop: -7 },
+  timeUnderGame: { paddingHorizontal: 9, paddingBottom: 4 },
+  headOnPicture: { paddingHorizontal: 9, paddingTop: 5, paddingBottom: 5 },
+  secondArrow: { marginLeft: -8 },
+  sourceText: { fontWeight: '600' },
+  senderFloat: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 2, borderRadius: Radii.pill },
+  // At the start of the bubble: the time is at its end.
+  reactions: { alignSelf: 'flex-start' },
+  reactionsUnder: { marginTop: REACTION_OVERLAP + 4 },
+  playNudge: { marginLeft: 3 },
+  deletedTime: { ...Typography.micro, fontVariant: ['tabular-nums'] },
   mentionFab: {
     position: 'absolute',
     right: Spacing.md,
@@ -6609,30 +6450,16 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     marginBottom: Spacing.md,
   },
-  dayPill: {
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 4,
-    borderRadius: Radii.pill,
-  },
-  dayPillText: {
-    ...Typography.micro,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
   e2eNotice: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 3,
-    borderRadius: Radii.sm,
+    gap: 6,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radii.lg,
     maxWidth: '88%',
   },
-  e2eNoticeText: {
-    ...Typography.micro,
-    fontSize: 10,
-  },
+  e2eNoticeText: { ...Typography.micro, flexShrink: 1 },
   historyBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -6670,11 +6497,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     gap: 6,
   },
-  bubbleRowGrouped: { marginBottom: 2 },
-  bubbleRowMine: { justifyContent: 'flex-end' },
-  bubbleRowTheirs: { justifyContent: 'flex-start' },
   bubbleGroup: { alignItems: 'flex-start', maxWidth: '82%' },
-  bubbleGroupMine: { alignItems: 'flex-end' },
 
   swipeReplyIcon: {
     position: 'absolute',
@@ -6694,49 +6517,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
 
-  replyQuote: {
-    borderLeftWidth: 3,
-    borderRadius: Radii.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-    marginBottom: 5,
-    gap: 2,
-  },
-  replyQuoteName: { ...Typography.micro, fontWeight: '700' },
-  // `flexShrink`, not `flex: 1`. A zero flex basis makes Yoga measure this text
-  // at width 0 while it is sizing the bubble: the quote then reports the
-  // narrowest width it can take (one or two characters per line) and the whole
-  // bubble shrinks to that, clipping the reply and its timestamp (#499). With
-  // an automatic basis the quote keeps its natural width up to the bubble's
-  // max width, and only wraps past it.
-  replyQuoteText: { ...Typography.micro, lineHeight: 16, flexShrink: 1 },
-  replySnippetRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-
-  reactionPills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 4,
-    marginTop: -6,
-    paddingBottom: 4,
-    paddingLeft: 4,
-  },
-  reactionPillsMine: { justifyContent: 'flex-end', paddingLeft: 0, paddingRight: 4 },
-  reactionPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: Radii.pill,
-    borderWidth: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  reactionPillEmoji: { fontSize: 13 },
-  reactionPillCount: { ...Typography.micro, fontWeight: '600' },
 
   menuBar: {
     position: 'absolute',
@@ -6795,57 +6575,30 @@ const styles = StyleSheet.create({
     borderRadius: Radii.pill,
   },
   senderAvatarSpacer: { width: 26 },
-  bubble: {
-    paddingHorizontal: 11,
-    paddingTop: 7,
-    paddingBottom: 6,
-    borderRadius: 16,
-  },
-  bubbleWithMedia: {
-    padding: 4,
-    overflow: 'hidden',
-  },
-  bubbleMine: {},
-  bubbleMineTail: {
-    borderBottomRightRadius: 4,
-  },
-  bubbleTheirs: {
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 1 },
-    elevation: 1,
-  },
-  bubbleTheirsTail: {
-    borderBottomLeftRadius: 4,
-  },
-  senderName: {
-    ...Typography.label,
-  },
+  // Everything about its box comes from the theme (useBubbleBox).
+  bubble: {},
+  replyBarLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  senderName: { ...Typography.label, flexShrink: 1 },
   senderRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    marginBottom: 1,
+    gap: 4,
+    marginBottom: 3,
   },
   bubbleText: {
     ...Typography.body,
+    // A browser lets a long link push the bubble off the screen unless told
+    // that it may break anywhere. The phones already do.
+    ...(Platform.OS === 'web' ? ({ wordBreak: 'break-word' } as object) : {}),
     lineHeight: 21,
   },
+  sealedRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  sealedText: { flexShrink: 1 },
   captionWrap: {
-    paddingHorizontal: 7,
-    paddingTop: 5,
-    paddingBottom: 1,
+    paddingHorizontal: 9,
+    paddingTop: 7,
+    paddingBottom: 4,
   },
-
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-end',
-    gap: 3,
-    marginTop: 2,
-  },
-  metaInline: { flexDirection: 'row', alignItems: 'center', gap: 2 },
 
   // Deleted message placeholder.
   deletedRow: {
@@ -6878,39 +6631,16 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: Radii.pill,
-    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   viewOnceText: { flex: 1, gap: 1 },
-  // Spent: still legible, visibly no longer a thing you can open.
-  viewOnceSpent: { opacity: 0.45 },
   viewOnceTitle: { ...Typography.label },
   viewOnceHint: { ...Typography.micro },
-  metaOverlay: {
-    position: 'absolute',
-    right: 10,
-    bottom: 10,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: Radii.pill,
-    marginTop: 0,
-  },
-  metaTime: {
-    ...Typography.micro,
-    fontSize: 11,
-    lineHeight: 14,
-    fontVariant: ['tabular-nums'],
-  },
-  metaTimeMine: { color: 'rgba(255,255,255,0.85)' },
-  metaTimeOnMedia: { color: '#FFFFFF' },
 
   media: {
-    width: 232,
-    height: 232,
-    borderRadius: 13,
     overflow: 'hidden',
+    alignSelf: 'center',
   },
   mediaImage: { width: '100%', height: '100%' },
   videoScrim: {
@@ -6923,7 +6653,7 @@ const styles = StyleSheet.create({
     width: 54,
     height: 54,
     borderRadius: Radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.92)',
+    backgroundColor: BubbleColors.mediaScrim,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -6986,6 +6716,8 @@ const styles = StyleSheet.create({
   composerField: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   frost: { ...StyleSheet.absoluteFillObject, borderRadius: Radii.xl, overflow: 'hidden' },
   composerCircle: { width: 44, height: 44, borderRadius: Radii.pill },
+  // Lines the field's text up with where it is beside the circle.
+  composerAttachIn: { marginRight: 14 },
   composerCircleHit: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   composerIconBtn: {
     width: 36,
@@ -7020,46 +6752,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendBtnPressed: {
-    transform: [{ scale: 0.94 }],
-  },
-
-  // ── Voice message bubble ─────────────────────────────────────────────────────
-  voiceMsg: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingVertical: 2,
-    minWidth: 196,
-  },
-  voicePlay: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  voiceWave: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 2,
-    height: 22,
-  },
-  voiceBar: {
-    flex: 1,
-    borderRadius: Radii.pill,
-  },
-  speedPill: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: Radii.pill,
-    marginLeft: 6,
-  },
-  speedPillText: { ...Typography.micro, fontWeight: '700' },
-  voiceTime: {
-    ...Typography.micro,
-    fontVariant: ['tabular-nums'],
-  },
+  // The composer stays still under the finger: it dims, it does not bounce.
+  sendBtnPressed: { opacity: 0.7 },
 
   // ── Voice recording ──────────────────────────────────────────────────────────
   micWrap: {
@@ -7168,6 +6862,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  attachGames: { marginTop: Spacing.sm, paddingTop: Spacing.lg, borderTopWidth: StyleSheet.hairlineWidth },
+  attachGamesTitle: { ...Typography.label, paddingHorizontal: Spacing.lg, marginBottom: Spacing.xs },
+  // Four games, one row.
+  attachGame: { width: '25%', alignItems: 'center', gap: Spacing.sm, paddingVertical: Spacing.sm },
+  attachGameDisc: { width: 56, height: 56, borderRadius: 28, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
   attachLabel: {
     ...Typography.caption,
     textAlign: 'center',
@@ -7190,40 +6889,6 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: Radii.pill,
   },
-  // ── Delete confirm modal ────────────────────────────────────────────────────
-  dimOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
-  },
-  deleteCard: {
-    width: '100%',
-    borderRadius: Radii.xl,
-    borderWidth: 1,
-    padding: Spacing.lg,
-    alignItems: 'center',
-    gap: Spacing.sm,
-  },
-  deleteIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: Radii.pill,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  deleteTitle: { ...Typography.h3, textAlign: 'center', marginBottom: Spacing.xs },
-  deleteActions: { width: '100%', gap: Spacing.sm },
-  deleteBtn: {
-    paddingVertical: Spacing.sm + 2,
-    borderRadius: Radii.pill,
-    borderWidth: 1.5,
-    alignItems: 'center',
-  },
-  deleteBtnText: { ...Typography.label },
-
-
   // ── Selection mode ──────────────────────────────────────────────────────────
   bubbleRowSelectable: { paddingLeft: 4, paddingRight: 4, borderRadius: Radii.md },
   selectCheck: {

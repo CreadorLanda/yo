@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS play_reports;
+DROP TABLE IF EXISTS play_skips;
+DROP TABLE IF EXISTS play_queue;
+DROP TABLE IF EXISTS play_settings;
+DROP TABLE IF EXISTS play_favorites;
+DROP TABLE IF EXISTS play_invites;
+DROP TABLE IF EXISTS play_requests;
+DROP TABLE IF EXISTS play_people;
+DROP TABLE IF EXISTS play_tables;

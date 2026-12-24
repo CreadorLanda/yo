@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/tokens"
@@ -417,6 +418,10 @@ func (s *Service) DeviceHasSession(ctx context.Context, userID, deviceID uuid.UU
 	}
 	for _, r := range rows {
 		if r.DeviceID == deviceID {
+			// The device is here with its tokens: see retryRefresh.
+			if err := s.repo.MarkSessionsUsed(ctx, userID, deviceID); err != nil {
+				log.Warn().Err(err).Msg("mark session used failed")
+			}
 			return true, nil
 		}
 	}
@@ -485,12 +490,12 @@ func (s *Service) consumeReauth(ctx context.Context, userID uuid.UUID, code stri
 //   - happy path: present a live refresh token. The old session row is
 //     marked revoked and a new row joins the same family with fresh
 //     hashes. The new tokens go back to the caller.
-//   - reuse: present a *revoked* refresh token. The only legitimate
-//     caller has the live token; the revoked one can only be in the
-//     hands of a thief who captured it before rotation. We kill the
-//     entire family — both the attacker and the legitimate device are
-//     forced to re-auth, but the user finds out their account was
-//     touched (their next refresh fails) and the thief can't pivot.
+//   - reuse: present a *revoked* refresh token. See retryRefresh: the
+//     device asking again for an answer it never got, or a thief, and
+//     then we kill the entire family — both the attacker and the
+//     legitimate device are forced to re-auth, but the user finds out
+//     their account was touched (their next refresh fails) and the thief
+//     can't pivot.
 //   - unknown / expired / wrong-type: ErrInvalidRefresh.
 func (s *Service) Refresh(ctx context.Context, refresh string) (*Tokens, error) {
 	claims, err := tokens.Parse([]byte(s.cfg.Secret), refresh)
@@ -506,11 +511,7 @@ func (s *Service) Refresh(ctx context.Context, refresh string) (*Tokens, error) 
 		return nil, fmt.Errorf("lookup session: %w", err)
 	}
 	if session.Revoked {
-		// Replay! Burn the whole family. The legitimate device will
-		// notice next time it tries to refresh.
-		_ = s.repo.RevokeFamily(ctx, session.FamilyID)
-		s.closeStaleSockets(ctx, session.UserID)
-		return nil, ErrInvalidRefresh
+		return s.retryRefresh(ctx, *session)
 	}
 	if session.ExpiresAt.Before(time.Now()) {
 		return nil, ErrInvalidRefresh
@@ -523,13 +524,44 @@ func (s *Service) Refresh(ctx context.Context, refresh string) (*Tokens, error) 
 	if _, err := s.repo.RotateSession(ctx, *session,
 		sha256Bytes(out.AccessToken), sha256Bytes(out.RefreshToken)); err != nil {
 		if errors.Is(err, ErrAlreadyRevoked) {
-			// Lost the race against another rotation/replay — same
-			// signal as a reuse. Kill the family and refuse.
-			_ = s.repo.RevokeFamily(ctx, session.FamilyID)
-			s.closeStaleSockets(ctx, session.UserID)
-			return nil, ErrInvalidRefresh
+			// Lost the race against another request with the same token.
+			return s.retryRefresh(ctx, *session)
 		}
 		return nil, fmt.Errorf("rotate session: %w", err)
+	}
+	return out, nil
+}
+
+// retryRefresh answers a refresh token that was already exchanged.
+//
+// It is either a thief's copy or the device itself, asking again because the
+// first answer never arrived: a phone that closes the app or loses the network
+// at that moment keeps the old token, and refusing it signed the person out
+// with nothing on screen to say so. The two are told apart by the session the
+// token was exchanged for. Never used, nobody received it, so it is handed out
+// again. Used once, the device moved on and this copy is somebody else's: the
+// whole family goes, and both sides have to sign in.
+//
+// A thief who gets in first is still found out: the device's own next refresh
+// then presents a token whose session was replaced, and that burns the family.
+func (s *Service) retryRefresh(ctx context.Context, session SessionRow) (*Tokens, error) {
+	if session.ExpiresAt.Before(time.Now()) {
+		return nil, ErrInvalidRefresh
+	}
+	out, err := s.issueTokens(session.UserID, session.DeviceID)
+	if err != nil {
+		return nil, err
+	}
+	err = s.repo.ReissueSession(ctx, session, sha256Bytes(out.AccessToken), sha256Bytes(out.RefreshToken))
+	if errors.Is(err, ErrAlreadyRevoked) {
+		log.Warn().Str("user", session.UserID.String()).Str("device", session.DeviceID.String()).
+			Msg("refresh token reused: session family revoked")
+		_ = s.repo.RevokeFamily(ctx, session.FamilyID)
+		s.closeStaleSockets(ctx, session.UserID)
+		return nil, ErrInvalidRefresh
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reissue session: %w", err)
 	}
 	return out, nil
 }

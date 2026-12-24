@@ -27,17 +27,13 @@ func NewService(repo *Repository, usersRepo *users.Repository) *Service {
 	return &Service{repo: repo, users: usersRepo}
 }
 
-// Upload writes the device's published key material. Identity & signed
-// pre-key are upserted; OTKs are appended (UNIQUE de-dupes on key_id).
+// Upload writes the device's published key material. OTKs are appended
+// (UNIQUE de-dupes on key_id), unless the identity changed: see SaveKeys.
 func (s *Service) Upload(ctx context.Context, userID, deviceID uuid.UUID, in UploadRequest) (UploadResponse, error) {
 	identity, err := decode(in.IdentityKey)
 	if err != nil {
 		return UploadResponse{}, ErrInvalidPayload
 	}
-	if err := s.repo.UpsertIdentity(ctx, userID, deviceID, identity); err != nil {
-		return UploadResponse{}, fmt.Errorf("upsert identity: %w", err)
-	}
-
 	spkPub, err := decode(in.SignedPreKey.PublicKey)
 	if err != nil {
 		return UploadResponse{}, ErrInvalidPayload
@@ -46,11 +42,6 @@ func (s *Service) Upload(ctx context.Context, userID, deviceID uuid.UUID, in Upl
 	if err != nil {
 		return UploadResponse{}, ErrInvalidPayload
 	}
-	if err := s.repo.UpsertSignedPreKey(ctx, userID, deviceID,
-		in.SignedPreKey.KeyID, spkPub, spkSig); err != nil {
-		return UploadResponse{}, fmt.Errorf("upsert signed pre-key: %w", err)
-	}
-
 	rows := make([]OneTimePreKeyRow, 0, len(in.OneTimeKeys))
 	for _, k := range in.OneTimeKeys {
 		b, err := decode(k.PublicKey)
@@ -59,9 +50,11 @@ func (s *Service) Upload(ctx context.Context, userID, deviceID uuid.UUID, in Upl
 		}
 		rows = append(rows, OneTimePreKeyRow{KeyID: k.KeyID, PublicKey: b})
 	}
-	n, err := s.repo.InsertOneTimeKeys(ctx, userID, deviceID, rows)
+
+	signed := SignedPreKeyRow{KeyID: in.SignedPreKey.KeyID, PublicKey: spkPub, Signature: spkSig}
+	n, err := s.repo.SaveKeys(ctx, userID, deviceID, identity, signed, rows)
 	if err != nil {
-		return UploadResponse{}, fmt.Errorf("insert one-time keys: %w", err)
+		return UploadResponse{}, fmt.Errorf("save keys: %w", err)
 	}
 	return UploadResponse{OneTimeRemaining: n}, nil
 }

@@ -91,6 +91,10 @@ export type Component =
         type: 'text' | 'number' | 'date' | 'choice';
         required?: boolean;
         placeholder?: string;
+        /** What the field starts with. */
+        value?: string;
+        /** For text: room for more than one line. */
+        multiline?: boolean;
         choices?: { label: string; value: string }[];
       }[];
       disabled?: boolean;

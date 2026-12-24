@@ -1,5 +1,7 @@
+import type { GameId } from '@/data/api/play';
 import type { Verification } from '@/data/api/auth';
 import type { BotInteractive } from '@/data/bot-message';
+import type { PreviewIcon } from '@/data/message-preview';
 import type { CustomWinkRef } from '@/data/custom-wink';
 import type { WinkId } from '@/data/msn-fun';
 import type { LinkPreview, StoryReplyRef } from '@/data/link-preview';
@@ -17,6 +19,8 @@ export type ChatPreview = {
   username: string;
   avatarUri: string;
   lastMessage: string;
+  /** Opens the preview when the last message is not plain text. */
+  lastMessageIcon?: PreviewIcon;
   timestamp: string;
   unreadCount: number;
   online: boolean;
@@ -142,6 +146,21 @@ export type MediaAttachment = {
   mime?: string;
   /** Shown on the placeholder so the user knows before downloading. */
   sizeBytes?: number;
+  /** The picture's own size, when the sender's app said it. */
+  width?: number;
+  height?: number;
+};
+
+/** What a reply shows of the message it answers. */
+export type ReplyRef = {
+  id: string;
+  text: string;
+  fromMe: boolean;
+  senderName?: string;
+  senderId?: string;
+  icon?: string;
+  /** The photo it answers, for the small picture beside the words. */
+  photo?: Pick<MediaAttachment, 'uri' | 'key' | 'mime'>;
 };
 
 /** Rich attachments composed from the chat attachment menu. */
@@ -216,8 +235,9 @@ export type MessageAttachment =
       /**
        * Game engine payload — present on real game messages. `truth-or-dare`
        * is the previous game: its messages still load, as an inert card.
+       * One of the table games is an invitation to play it in this chat.
        */
-      game?: 'two-truths' | 'truth-or-dare' | 'bowling';
+      game?: 'two-truths' | 'truth-or-dare' | 'bowling' | GameId;
       /** A move of a bowling match (data/bowling/match.ts). */
       match?: import('@/data/bowling/match').MatchEvent;
       action?: string;
@@ -234,6 +254,8 @@ export type MessageAttachment =
     };
 
 export type Message = {
+  /** When it was sent, for the day it belongs to. `timestamp` is only the clock. */
+  sentAt?: string;
   /** 0 when written here; 1+ once passed along. Drives the forwarded label. */
   forwardCount?: number;
   /** A forwarded channel post keeps a way back to where it came from. */
@@ -323,7 +345,7 @@ export type Message = {
         botId: string;
         on?: boolean;
       };
-  replyTo?: { id: string; text: string; fromMe: boolean; senderName?: string; icon?: string };
+  replyTo?: ReplyRef;
   /**
    * The message this one answers, as the server knows it.
    *

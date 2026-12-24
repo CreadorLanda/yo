@@ -5,13 +5,16 @@ import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } fro
 
 import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
-import { Palette, Radii, Spacing, Typography } from '@/constants/theme';
+import { BubbleColors, Palette, Radii, Spacing, Typography } from '@/constants/theme';
+import { bubbleInk, type BubbleInk } from '@/data/bubble-ink';
 import { contactCardRoute } from '@/data/contact-card';
+import { ChatGameCard } from '@/components/play/chat-game-card';
 import { StickerSoundButton } from '@/components/chat/sticker-sound-button';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
 import { isVideoWink } from '@/data/custom-wink';
 import { winkById } from '@/data/msn-fun';
+import { isGameId } from '@/data/play-model';
 import * as Sharing from 'expo-sharing';
 
 import { LocationMap } from '@/components/chat/location-map';
@@ -43,8 +46,11 @@ export function AttachmentBubble({
   onLongPress,
   messageId,
   onStopLive,
+  chatId,
 }: {
   attachment: MessageAttachment;
+  /** The chat it is read in, which is where a game sent to it is played. */
+  chatId?: string;
   mine: boolean;
   /** The message this body belongs to, so a live share can tell if it is the running one. */
   messageId?: string;
@@ -56,20 +62,16 @@ export function AttachmentBubble({
   /** Forwarded so a child Pressable does not swallow the bubble's menu. */
   onLongPress?: () => void;
 }) {
-  const { colors } = useTheme();
-
-  const tint = mine ? colors.onPrimary : colors.text;
-  const subtle = mine ? 'rgba(255,255,255,0.72)' : colors.textSecondary;
-  const track = mine ? 'rgba(255,255,255,0.2)' : colors.surfaceMuted;
-  const line = mine ? 'rgba(255,255,255,0.26)' : colors.divider;
-  const fieldBg = mine ? 'rgba(255,255,255,0.16)' : colors.surfaceMuted;
+  const { colors, chat } = useTheme();
+  const ink = bubbleInk(colors, chat, mine);
+  const tint = ink.text;
+  const subtle = ink.soft;
 
   if (attachment.kind === 'document') {
     return (
       <DocumentRow
         attachment={attachment}
-        tint={tint}
-        subtle={subtle}
+        ink={ink}
         onLongPress={onLongPress}
       />
     );
@@ -123,7 +125,7 @@ export function AttachmentBubble({
           {attachment.avatarUri ? (
             <Avatar uri={attachment.avatarUri} username={attachment.name} size={46} style={styles.contactAvatar} />
           ) : (
-            <View style={[styles.contactAvatar, styles.contactInitial, { backgroundColor: track }]}>
+            <View style={[styles.contactAvatar, styles.contactInitial, { backgroundColor: ink.fill }]}>
               <Text style={[styles.contactInitialText, { color: tint }]}>{initial}</Text>
             </View>
           )}
@@ -136,10 +138,10 @@ export function AttachmentBubble({
             </Text>
           </View>
         </View>
-        <View style={[styles.contactDivider, { backgroundColor: line }]} />
+        <View style={[styles.contactDivider, { backgroundColor: ink.line }]} />
         <View style={styles.contactAction}>
-          <Ionicons name="person-circle-outline" size={17} color={mine ? colors.onPrimary : colors.primary} />
-          <Text style={[styles.contactActionText, { color: mine ? colors.onPrimary : colors.primary }]}>
+          <Ionicons name="person-circle-outline" size={17} color={ink.accent} />
+          <Text style={[styles.contactActionText, { color: ink.accent }]}>
             {t('chat.contact_view')}
           </Text>
         </View>
@@ -163,15 +165,18 @@ export function AttachmentBubble({
               <Pressable
                 key={opt.id}
                 onPress={onVote ? () => onVote(opt.id) : undefined}
+                onLongPress={onLongPress}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: !!opt.voted }}
                 style={styles.pollOption}
               >
-                <View style={[styles.pollFill, { backgroundColor: track }]} />
+                <View style={[styles.pollFill, { backgroundColor: ink.fill }]} />
                 <View
                   style={[
                     styles.pollFill,
                     {
                       width: `${Math.round(pct * 100)}%`,
-                      backgroundColor: mine ? 'rgba(255,255,255,0.3)' : `${colors.primary}2E`,
+                      backgroundColor: ink.fillStrong,
                     },
                   ]}
                 />
@@ -180,18 +185,18 @@ export function AttachmentBubble({
                     style={[
                       styles.pollRadio,
                       opt.voted
-                        ? { backgroundColor: mine ? colors.onPrimary : colors.primary, borderColor: mine ? colors.onPrimary : colors.primary }
-                        : { borderColor: line },
+                        ? { backgroundColor: ink.accent, borderColor: ink.accent }
+                        : { borderColor: ink.soft },
                     ]}
                   >
                     {opt.voted ? (
-                      <Ionicons name="checkmark" size={11} color={mine ? colors.primary : colors.onPrimary} />
+                      <Ionicons name="checkmark" size={11} color={ink.onAccent} />
                     ) : null}
                   </View>
                   <Text style={[styles.pollOptionText, { color: tint }]} numberOfLines={2}>
                     {opt.text}
                   </Text>
-                  <Text style={[styles.pollOptionPct, { color: subtle }]}>
+                  <Text style={[styles.pollOptionPct, { color: opt.voted ? tint : subtle }]}>
                     {Math.round(pct * 100)}%
                   </Text>
                 </View>
@@ -210,9 +215,9 @@ export function AttachmentBubble({
     return (
       <View style={styles.card}>
         <View style={styles.eventRow}>
-          <View style={[styles.calBlock, { backgroundColor: fieldBg }]}>
-            <View style={[styles.calTop, { backgroundColor: colors.primary }]}>
-              <Text style={styles.calMonth}>{attachment.month.toUpperCase()}</Text>
+          <View style={[styles.calBlock, { backgroundColor: ink.fill }]}>
+            <View style={[styles.calTop, { backgroundColor: ink.accent }]}>
+              <Text style={[styles.calMonth, { color: ink.onAccent }]}>{attachment.month.toUpperCase()}</Text>
             </View>
             <Text style={[styles.calDay, { color: tint }]}>{attachment.day}</Text>
           </View>
@@ -249,7 +254,7 @@ export function AttachmentBubble({
   // A wink someone made (#680): what kind of file it is, its name, and the
   // way to play it again. The file is fetched when it plays, not before.
   if (attachment.kind === 'wink' && attachment.custom) {
-    return <CustomWinkCard attachment={attachment} mine={mine} tint={tint} subtle={subtle} onPlay={onPlay} onLongPress={onLongPress} />;
+    return <CustomWinkCard attachment={attachment} mine={mine} ink={ink} onPlay={onPlay} onLongPress={onLongPress} />;
   }
 
   if (attachment.kind === 'wink' && attachment.wink) {
@@ -271,7 +276,7 @@ export function AttachmentBubble({
         <Pressable
           style={({ pressed }) => [
             styles.gamePlay,
-            { backgroundColor: mine ? 'rgba(255,255,255,0.18)' : colors.primary },
+            mine ? { backgroundColor: ink.fill } : { backgroundColor: ink.accent },
             pressed && { opacity: 0.75 },
           ]}
           onPress={onPlay}
@@ -280,11 +285,15 @@ export function AttachmentBubble({
           accessibilityRole="button"
           accessibilityLabel={`${t('chat.wink_replay')}: ${name}`}
         >
-          <Ionicons name="play" size={14} color={colors.onPrimary} />
-          <Text style={[styles.gamePlayText, { color: colors.onPrimary }]}>{t('chat.wink_replay')}</Text>
+          <Ionicons name="play" size={14} color={mine ? ink.text : ink.onAccent} />
+          <Text style={[styles.gamePlayText, { color: mine ? ink.text : ink.onAccent }]}>{t('chat.wink_replay')}</Text>
         </Pressable>
       </View>
     );
+  }
+
+  if (attachment.kind === 'game' && isGameId(attachment.game)) {
+    return <ChatGameCard chatId={chatId} game={attachment.game} onLongPress={onLongPress} />;
   }
 
   // game — messages of the previous game (Truth or Dare) stay readable but
@@ -294,7 +303,7 @@ export function AttachmentBubble({
     <View style={styles.card}>
       <View style={styles.gameRow}>
         <View style={[styles.gameTile, { backgroundColor: attachment.color }]}>
-          <Ionicons name={attachment.icon as keyof typeof Ionicons.glyphMap} size={28} color="#FFFFFF" />
+          <Ionicons name={attachment.icon as keyof typeof Ionicons.glyphMap} size={28} color={BubbleColors.onMedia} />
         </View>
         <View style={styles.gameText}>
           <Text style={[styles.gameLabel, { color: subtle }]}>{t('chat.game_invite')}</Text>
@@ -310,15 +319,15 @@ export function AttachmentBubble({
       <Pressable
         style={[
           styles.gamePlay,
-          { backgroundColor: mine ? 'rgba(255,255,255,0.18)' : colors.primary },
+          mine ? { backgroundColor: ink.fill } : { backgroundColor: ink.accent },
         ]}
         onPress={onPlay}
         disabled={!onPlay}
         accessibilityRole="button"
         accessibilityLabel={t('chat.game_play')}
       >
-        <Ionicons name="play" size={14} color={colors.onPrimary} />
-        <Text style={[styles.gamePlayText, { color: colors.onPrimary }]}>{t('chat.game_play')}</Text>
+        <Ionicons name="play" size={14} color={mine ? ink.text : ink.onAccent} />
+        <Text style={[styles.gamePlayText, { color: mine ? ink.text : ink.onAccent }]}>{t('chat.game_play')}</Text>
       </Pressable>
       )}
     </View>
@@ -328,19 +337,16 @@ export function AttachmentBubble({
 function CustomWinkCard({
   attachment,
   mine,
-  tint,
-  subtle,
+  ink,
   onPlay,
   onLongPress,
 }: {
   attachment: Extract<MessageAttachment, { kind: 'wink' }>;
   mine: boolean;
-  tint: string;
-  subtle: string;
+  ink: BubbleInk;
   onPlay?: () => void;
   onLongPress?: () => void;
 }) {
-  const { colors } = useTheme();
   const custom = attachment.custom!;
   const state = useCacheState(mediaIdFromURL(custom.url) ?? undefined);
   // Gone from the server (delivered and swept, or refused for its size) and
@@ -355,12 +361,12 @@ function CustomWinkCard({
           <Ionicons name={icon} size={26} color={Palette.accent.purple} />
         </View>
         <View style={styles.gameText}>
-          <Text style={[styles.gameLabel, { color: subtle }]}>{t('chat.wink_label')}</Text>
-          <Text style={[styles.gameName, { color: tint }]} numberOfLines={1}>
+          <Text style={[styles.gameLabel, { color: ink.soft }]}>{t('chat.wink_label')}</Text>
+          <Text style={[styles.gameName, { color: ink.text }]} numberOfLines={1}>
             {name}
           </Text>
           {gone ? (
-            <Text style={[styles.gameTagline, { color: subtle }]} numberOfLines={2}>
+            <Text style={[styles.gameTagline, { color: ink.soft }]} numberOfLines={2}>
               {t('chat.wink_unavailable')}
             </Text>
           ) : null}
@@ -370,7 +376,7 @@ function CustomWinkCard({
         <Pressable
           style={({ pressed }) => [
             styles.gamePlay,
-            { backgroundColor: mine ? 'rgba(255,255,255,0.18)' : colors.primary },
+            mine ? { backgroundColor: ink.fill } : { backgroundColor: ink.accent },
             pressed && { opacity: 0.75 },
           ]}
           onPress={onPlay}
@@ -380,11 +386,11 @@ function CustomWinkCard({
           accessibilityLabel={`${t('chat.wink_replay')}: ${name}`}
         >
           {state.status === 'downloading' ? (
-            <ActivityIndicator size="small" color={colors.onPrimary} />
+            <ActivityIndicator size="small" color={mine ? ink.text : ink.onAccent} />
           ) : (
-            <Ionicons name="play" size={14} color={colors.onPrimary} />
+            <Ionicons name="play" size={14} color={mine ? ink.text : ink.onAccent} />
           )}
-          <Text style={[styles.gamePlayText, { color: colors.onPrimary }]}>{t('chat.wink_replay')}</Text>
+          <Text style={[styles.gamePlayText, { color: mine ? ink.text : ink.onAccent }]}>{t('chat.wink_replay')}</Text>
         </Pressable>
       )}
     </View>
@@ -477,8 +483,6 @@ const styles = StyleSheet.create({
   pollLabel: {
     ...Typography.micro,
     fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   pollQuestion: { ...Typography.caption, fontWeight: '700', lineHeight: 19 },
   pollOptions: { gap: 6, marginTop: 2 },
@@ -517,14 +521,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   calTop: { width: '100%', alignItems: 'center', paddingVertical: 3 },
-  calMonth: { ...Typography.micro, color: '#FFFFFF', fontWeight: '800', fontSize: 9, letterSpacing: 0.5 },
+  calMonth: { ...Typography.micro, fontWeight: '800', fontSize: 11, lineHeight: 14 },
   calDay: { ...Typography.h3, fontWeight: '800', paddingVertical: 4 },
   eventText: { flex: 1, gap: 2 },
   eventLabel: {
     ...Typography.micro,
     fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   eventTitle: { ...Typography.caption, fontWeight: '700', lineHeight: 19 },
   eventMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
@@ -543,8 +545,6 @@ const styles = StyleSheet.create({
   gameLabel: {
     ...Typography.micro,
     fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   gameName: { ...Typography.label },
   gameTagline: { ...Typography.micro },
@@ -570,16 +570,13 @@ const styles = StyleSheet.create({
  */
 function DocumentRow({
   attachment,
-  tint,
-  subtle,
+  ink,
   onLongPress,
 }: {
   attachment: Extract<MessageAttachment, { kind: 'document' }>;
-  tint: string;
-  subtle: string;
+  ink: BubbleInk;
   onLongPress?: () => void;
 }) {
-  const { colors } = useTheme();
   const color = extColor(attachment.ext);
   const id = attachment.url ? mediaIdFromURL(attachment.url) : null;
   const state = useCacheState(id ?? undefined);
@@ -614,23 +611,23 @@ function DocumentRow({
       delayLongPress={260}
       style={styles.docRow}
     >
-      <View style={[styles.docIcon, { backgroundColor: `${color}26` }]}>
-        <Ionicons name="document-text" size={24} color={color} />
+      <View style={[styles.docIcon, { backgroundColor: color }]}>
+        <Ionicons name="document-text" size={22} color={BubbleColors.onMedia} />
       </View>
       <View style={styles.docText}>
-        <Text style={[styles.docName, { color: tint }]} numberOfLines={2}>
+        <Text style={[styles.docName, { color: ink.text }]} numberOfLines={2}>
           {attachment.name}
         </Text>
-        <Text style={[styles.docMeta, { color: subtle }]} numberOfLines={1}>
-          {attachment.sizeLabel}
-          {attachment.ext ? ` · ${attachment.ext.toUpperCase()}` : ''}
-          {state.status === 'ready' ? ` · ${t('media.open')}` : ''}
+        <Text style={[styles.docMeta, { color: ink.soft }]} numberOfLines={1}>
+          {[attachment.sizeLabel, attachment.ext?.toUpperCase(), state.status === 'ready' ? t('media.open') : '']
+            .filter(Boolean)
+            .join(' · ')}
         </Text>
       </View>
       {state.status === 'downloading' ? (
-        <ActivityIndicator size="small" color={colors.primary} />
+        <ActivityIndicator size="small" color={ink.accent} />
       ) : (
-        <Ionicons name={icon} size={22} color={subtle} />
+        <Ionicons name={icon} size={22} color={ink.accent} />
       )}
     </Pressable>
   );

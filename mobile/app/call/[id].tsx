@@ -24,6 +24,10 @@ import {
 } from '@/components/call/call-ui';
 import { CallGameSheet } from '@/components/call/call-game';
 import { GroupStage } from '@/components/call/group-stage';
+import { PickGameSheet } from '@/components/play/pick-game';
+import { playError } from '@/components/play/consent';
+import { PlaceTable } from '@/components/play/place-table';
+import { PlaceGround, useTable } from '@/components/play/table-theme';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
 import { CallColors, Palette, Radii, Spacing, Typography } from '@/constants/theme';
@@ -37,11 +41,15 @@ import {
   type CallMode,
 } from '@/data/active-call';
 import { inviteToCall } from '@/data/api/calls';
+import type { GameId } from '@/data/api/play';
 import { getGameBridge } from '@/data/game-bridge';
 import { cancelRing, dismissIncoming, endCallEverywhere } from '@/data/incoming-call';
 import { getCallSecurityState } from '@/data/call-security';
 import { callKeyFingerprint } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
+import { useRoomFaces } from '@/data/play-media';
+import { startPlace, usePlace } from '@/data/play-place';
+import { showToast } from '@/data/toast-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -171,6 +179,7 @@ function CallStage({
 }) {
   const room = useContext(RoomContext);
   const participants = useParticipants();
+  const table = useTable(true);
   const { localParticipant, isMicrophoneEnabled, isCameraEnabled } = useLocalParticipant();
 
   const tracks = useTracks(
@@ -188,11 +197,20 @@ function CallStage({
   const [adding, setAdding] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
 
-  // The game is for two: both people must be in the call, and it is offered
+  // UNO, chess and the others: for everyone in the call, over its own video.
+  const [picking, setPicking] = useState(false);
+  const faces = useRoomFaces(room);
+  const pickGame = (game: GameId) => {
+    setPicking(false);
+    void startPlace('call', chatId, game).catch((e) => showToast(playError(e), 'error'));
+  };
+
+  // Two truths is for two: both people must be in the call, and it is offered
   // only then. Group calls are one-to-one only for now (the game's turn order
   // and chat are per conversation, and a call's guest list is not the chat's).
-  const canPlayGame = !isGroup && connected && others.length === 1;
-  const openGame = () => {
+  const canPlayTruths = !isGroup && connected && others.length === 1;
+  const openTruths = () => {
+    setPicking(false);
     // The chat underneath holds the game's messages. Without it (a call
     // answered from a notification) open the chat: the call keeps running and
     // the green bar leads back.
@@ -206,6 +224,8 @@ function CallStage({
   const [corner, setCorner] = useState<Corner>('br');
   const [area, setArea] = useState({ w: 0, h: 0 });
   const [chrome, setChrome] = useState(true);
+  const place = usePlace('call', chatId);
+  const inGame = !!place?.table;
   const [facing, setFacing] = useState<'user' | 'environment'>('user');
 
   /**
@@ -249,10 +269,12 @@ function CallStage({
   // and come back on a tap. A voice call keeps them: there is no picture.
   const video = mode === 'video';
   useEffect(() => {
+    // A game has its own controls. When it closes, the call's are in view.
+    if (inGame) return () => setChrome(true);
     if (!video || !connected || !chrome) return;
     const hide = setTimeout(() => setChrome(false), 5000);
     return () => clearTimeout(hide);
-  }, [video, connected, chrome]);
+  }, [video, connected, chrome, inGame]);
   const showChrome = !video || !connected || chrome;
 
   // Video calls start on the speaker, voice calls at the ear, as on a phone.
@@ -344,7 +366,9 @@ function CallStage({
   const mainTile = one ? (swapped && localVideoOn ? localTile : remoteTiles[0]) : undefined;
   const pipTile = one && localVideoOn ? (swapped ? remoteTiles[0] : localTile) : undefined;
   const grid = video && remoteTiles.length > 1;
-  const headerH = callSecurity === 'encrypted' ? 96 : 150;
+  // Known once the room exists: before that, no key only means not asked yet.
+  const warnUnencrypted = !!room && callSecurity !== 'encrypted';
+  const headerH = warnUnencrypted ? 150 : 96;
   const reserve = { top: headerH, bottom: showChrome ? 150 : 24 };
 
   const controls = (
@@ -367,8 +391,8 @@ function CallStage({
         label={t('call.mute')}
         onPress={() => void localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
       />
-      {canPlayGame ? (
-        <RoundControl icon="game-controller" label={t('game.tt_open')} onPress={openGame} />
+      {connected && others.length > 0 && !place?.table ? (
+        <RoundControl icon="game-controller" label={t('play.open_game')} onPress={() => setPicking(true)} />
       ) : null}
       {isCameraEnabled ? (
         <RoundControl icon="camera-reverse" label={t('call.flip_camera')} onPress={() => void flipCamera()} />
@@ -378,7 +402,7 @@ function CallStage({
   );
 
   const securityNotice =
-    callSecurity !== 'encrypted' ? (
+    warnUnencrypted ? (
       <View style={styles.e2eeWarning} accessibilityRole="alert" accessibilityLiveRegion="polite">
         <Ionicons name="warning-outline" size={16} color={Palette.semantic.warning} />
         <View style={styles.e2eeWarningCopy}>
@@ -393,6 +417,14 @@ function CallStage({
     ) : null;
 
   const peoplePicker = (
+    <>
+    <PickGameSheet
+      visible={picking && !place?.table}
+      kind="call"
+      onClose={() => setPicking(false)}
+      onPick={pickGame}
+      onTruths={canPlayTruths ? openTruths : undefined}
+    />
     <PeoplePicker
       visible={adding}
       title={t('call.add_people')}
@@ -401,7 +433,70 @@ function CallStage({
       onClose={() => setAdding(false)}
       onConfirm={(people) => void inviteMore(people)}
     />
+    </>
   );
+
+  // A game turns the call into its table: the same people, the same controls,
+  // the board between them.
+  if (place?.table) {
+    const safe = callSecurity === 'encrypted' && !!e2eeKey;
+    return (
+      <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
+        <StatusBar style="light" />
+        <PlaceGround />
+        <View style={styles.gameHeader}>
+          <Pressable
+            onPress={leaveCallScreen}
+            hitSlop={10}
+            style={[styles.gameHeaderBtn, { backgroundColor: table.pane }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('call.minimize')}
+          >
+            <Ionicons name="contract-outline" size={20} color={table.text} />
+          </Pressable>
+          <Pressable
+            style={styles.headerText}
+            onPress={() =>
+              safe
+                ? appAlert(t('call.encrypted'), callKeyFingerprint(e2eeKey))
+                : appAlert(
+                    t(callSecurity === 'group-unencrypted' ? 'call.group_not_e2ee_title' : 'call.not_e2ee_title'),
+                    t('call.not_e2ee_body'),
+                  )
+            }
+            accessibilityRole="button"
+          >
+            <Text style={styles.gamePeer} numberOfLines={1}>{(isGroup && title) || peerName}</Text>
+            <View style={styles.gameStatus}>
+              <Text style={styles.gameTimer}>{status}</Text>
+              <Ionicons
+                name={safe ? 'lock-closed' : 'warning-outline'}
+                size={12}
+                color={safe ? table.soft : Palette.semantic.warning}
+              />
+              {safe ? null : (
+                <Text style={[styles.gameTimer, { flexShrink: 1 }]} numberOfLines={1}>
+                  {t(callSecurity === 'group-unencrypted' ? 'call.group_not_e2ee_title' : 'call.not_e2ee_title')}
+                </Text>
+              )}
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={() => setAdding(true)}
+            hitSlop={10}
+            style={[styles.gameHeaderBtn, { backgroundColor: table.pane }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('call.add_people')}
+          >
+            <Ionicons name="person-add" size={18} color={table.text} />
+          </Pressable>
+        </View>
+        <PlaceTable place={place} me={localParticipant.identity} media={faces} onMyFace={() => void toggleCamera()} />
+        <View style={[styles.panel, styles.gamePanel]}>{controls}</View>
+        {peoplePicker}
+      </SafeAreaView>
+    );
+  }
 
   // More than two people is a room, not a conversation, and gets a tile each.
   if (isGroup || others.length > 1) {
@@ -587,6 +682,12 @@ const styles = StyleSheet.create({
     gap: Spacing.md,
   },
   headerText: { flex: 1, gap: 2, alignItems: 'center' },
+  gameHeader: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, height: 48, paddingHorizontal: Spacing.md },
+  gameHeaderBtn: { width: 40, height: 40, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
+  gamePeer: { ...Typography.bodyStrong, color: CallColors.onStage },
+  gameStatus: { flexDirection: 'row', alignItems: 'center', gap: 5, maxWidth: '100%' },
+  gameTimer: { ...Typography.micro, color: 'rgba(255,255,255,0.7)', fontVariant: ['tabular-nums'] },
+  gamePanel: { marginTop: Spacing.sm, paddingVertical: Spacing.sm, backgroundColor: 'transparent' },
   peerName: { ...Typography.h2, color: '#FFFFFF' },
   timer: { ...Typography.callout, color: 'rgba(255,255,255,0.8)', fontVariant: ['tabular-nums'] },
   lockRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },

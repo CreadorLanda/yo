@@ -63,7 +63,7 @@ jobs:
       - name: Check the project
         run: |
           bunx tsc --noEmit
-          bun test
+          bun scripts/test.mjs
 
       - name: Use the build profile's environment
         env:

@@ -2,6 +2,15 @@ import { expect, test } from 'bun:test';
 
 const camera = await Bun.file('components/camera/camera-capture.tsx').text();
 const liveScreen = await Bun.file('app/live/[id].tsx').text();
+const stage = await Bun.file('components/live/live-stage.tsx').text();
+const runner = await Bun.file('components/live/live-runner.tsx').text();
+const ending = await Bun.file('components/live/end-live.ts').text();
+const overlay = await Bun.file('components/live/live-overlay.tsx').text();
+const tools = await Bun.file('components/live/live-tools-sheet.tsx').text();
+const voice = await Bun.file('components/live/voice-room.tsx').text();
+const mini = await Bun.file('components/live/mini-live.tsx').text();
+const invite = await Bun.file('components/ui/live-invite.tsx').text();
+const layout = await Bun.file('app/_layout.tsx').text();
 const setupScreen = await Bun.file('app/live/setup.tsx').text();
 const setup = await Bun.file('components/live/live-setup-form.tsx').text();
 const storiesRail = await Bun.file('app/(tabs)/stories.tsx').text();
@@ -31,18 +40,34 @@ test('o rail lê lives autorizadas e abre o id real', () => {
 });
 
 test('terminar uma live só sai depois da confirmação HTTP', () => {
-  expect(liveScreen).toContain('await endLive(liveId)');
-  expect(liveScreen).toContain('await refreshRunningLives()');
-  expect(liveScreen).toContain("t('live.end_failed')");
-  expect(liveScreen).not.toContain('void endLive(liveId)');
+  expect(ending).toContain('await endLive(liveId)');
+  expect(ending).toContain('await refreshRunningLives()');
+  expect(ending).toContain("t('live.end_failed')");
+  expect(ending.indexOf('await endLive(liveId)')).toBeLessThan(ending.indexOf('closeLive()'));
 });
 
 test('a recusa de media e a reconexão ficam visíveis sem fingir que a emissão acabou', () => {
-  expect(liveScreen).toContain('requestCamera');
-  expect(liveScreen).toContain('requestMicrophone');
-  expect(liveScreen).toContain('audio={grant.host && hostMedia.microphone}');
-  // The camera starts off and is turned on with the button (#236).
-  expect(liveScreen).toContain('video={false}');
-  expect(liveScreen).toContain("t('live.backgrounded')");
-  expect(liveScreen).toContain("t('live.reconnecting')");
+  expect(runner).toContain('cam.requestPermission()');
+  expect(runner).toContain('mic.requestPermission()');
+  // Heard from the start unless in a call (see `live-call`), and not seen: the
+  // camera is turned on with the button (#236).
+  expect(runner).toContain('microphone: grant.host && live.allowed.microphone && !isInCall(), camera: false');
+  expect(stage).toContain("t('live.backgrounded')");
+  expect(stage).toContain("t('live.reconnecting_short')");
+});
+
+test('sair do ecrã encolhe a live; só o X é que sai ou termina', () => {
+  expect(layout).toContain('<LiveHost />');
+  // Under the lock: a locked app shows nothing of itself.
+  expect(layout.indexOf('<LiveHost />')).toBeLessThan(layout.indexOf('<AppLockGate />'));
+  expect(liveScreen).toContain('onMinimize={back}');
+  expect(liveScreen).not.toContain('BackHandler');
+  expect(stage).toContain('(isHost ? endLiveAsking(active) : closeLive())');
+});
+
+test('nada na live usa cores fora do tema', () => {
+  for (const file of [liveScreen, stage, overlay, tools, voice, mini, invite]) {
+    expect(file).not.toMatch(/#[0-9A-Fa-f]{6}\b|#FFF\b/);
+    expect(file).not.toMatch(/rgba\(255/);
+  }
 });

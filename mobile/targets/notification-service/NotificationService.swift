@@ -39,8 +39,9 @@ final class NotificationService: UNNotificationServiceExtension {
 }
 
 enum Shared {
-  static let service = "yo.push"
-  static let group = "group.app.yo.messenger"
+  /// expo-secure-store adds the suffix to the service it is given.
+  static let service = "yo.push:no-auth"
+  static let group = "YVNU4SKRUT.app.yo.messenger.push"
 
   /// One item of the copy the app keeps; nil when absent or unreadable.
   static func read(_ key: String) -> String? {
@@ -102,7 +103,7 @@ enum MessageText {
       guard parts.count == 2, let header = json(parts[0]),
         let sender = header["s"] as? String, let epoch = header["e"] as? Int, let n = header["n"] as? Int,
         let item = Shared.read("pk.g.\(chatId).\(sender).\(epoch)"),
-        let key = field(item, "k"), let root = base64url(key), let body = base64url(parts[1])
+        let key = field(item, "k"), let root = base64url(Substring(key)), let body = base64url(parts[1])
       else { return nil }
       return open(body, root: root, n: UInt32(n))
     }

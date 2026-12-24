@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
+import { setAppAudioMode } from '@/data/audio-mode';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import { nextPlayState } from '@/data/sticker-audio';
 import { useTheme } from '@/hooks/use-theme';
@@ -40,13 +41,13 @@ export function StickerSoundButton({ uri }: { uri: string }) {
       /* the player may already be gone */
     }
     // The chat leaves the silent switch ignored for voice notes; give it back.
-    void setAudioModeAsync({ playsInSilentMode: true }).catch(() => {});
+    void setAppAudioMode({ playsInSilentMode: true }).catch(() => {});
   }, [player]);
   stopRef.current = stop;
 
   const begin = useCallback(async () => {
     // A sticker's sound follows the silent switch; a voice note does not.
-    await setAudioModeAsync({ playsInSilentMode: false, allowsRecording: false }).catch(() => {});
+    await setAppAudioMode({ playsInSilentMode: false, allowsRecording: false }).catch(() => {});
     if (stopCurrent && stopCurrent !== stopRef.current) stopCurrent();
     stopCurrent = () => stopRef.current();
     setFinished(false);

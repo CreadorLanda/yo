@@ -6,6 +6,7 @@ import { bootstrapAuth } from '@/data/auth-store';
 import { declineFromNotification } from '@/data/decline-from-notification';
 import { presentMessageNotification, type MessagePushData } from '@/data/notification-builder';
 import { startVoipCalls } from '@/data/voip-calls';
+import { cancelIncomingCallRing } from '@/modules/incoming-call';
 
 /**
  * Work that runs with no screen: a push arriving while the app is closed.
@@ -37,7 +38,13 @@ export const DECLINE_CALL_TASK = 'ZwoDeclineCall';
 TaskManager.defineTask(MESSAGE_TASK, async ({ data, error }) => {
   if (error) return;
   const payload = (data as { notification?: { data?: MessagePushData } })?.notification?.data;
-  if (payload) await presentMessageNotification(payload);
+  if (!payload) return;
+  // The caller gave up while this phone rings with the app closed.
+  if (payload.type === 'call.ended') {
+    if (payload.chat_id) cancelIncomingCallRing(payload.chat_id);
+    return;
+  }
+  await presentMessageNotification(payload);
 });
 
 /**

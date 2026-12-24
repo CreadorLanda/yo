@@ -7,6 +7,8 @@ import { resetBlocks } from './block-store';
 import { resetCloseFriends } from './close-friends-store';
 import { resetActivity } from './activity-store';
 import { resetLives } from './live-store';
+import { leaveMedia } from './play-media';
+import { resetPlay } from './play-store';
 import { resetMentionStore } from './mention-store';
 import { resetNoContact } from './no-contact';
 import { unregisterPushWithServer } from './push';
@@ -56,6 +58,8 @@ export async function resetAllStores(): Promise<void> {
     ['dialogs', resetDialogs],
     ['incoming call', resetIncomingCall],
     ['lives', resetLives],
+    ['game table media', leaveMedia],
+    ['game tables', resetPlay],
     ['no-contact', resetNoContact],
     ['blocks', resetBlocks],
     ['close friends', resetCloseFriends],

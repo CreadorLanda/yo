@@ -2,13 +2,14 @@ import { DarkTheme, DefaultTheme, ThemeProvider, type Theme } from '@react-navig
 import { router, Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { CallHost } from '@/components/call/call-host';
+import { LiveHost } from '@/components/live/live-host';
 import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
@@ -19,6 +20,7 @@ import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
+import { PlayNoticeHost } from '@/components/play/play-notice';
 import { AppLockGate } from '@/components/ui/app-lock-gate';
 import { ScreenPrivacy } from '@/components/ui/screen-privacy';
 import { AnimatedSplash } from '@/components/ui/splash';
@@ -30,7 +32,11 @@ import {
 } from '@/data/push';
 import { bootstrapAppLock, noteBackgrounded, noteForegrounded } from '@/data/app-lock';
 import * as Linking from 'expo-linking';
-import { bootstrapAuth } from '@/data/auth-store';
+import { endCall } from '@/data/active-call';
+import { bootstrapAuth, dropEndedSession, getCurrentUser } from '@/data/auth-store';
+import { appAlert } from '@/data/dialog-store';
+import { onSessionEnded } from '@/data/session-ended';
+import { useStartedUnlocked } from '@/data/phone-lock';
 import { officialLinkRoute, routeForUrl } from '@/data/official-link-route';
 import { installCallTeardownGuard } from '@/data/call-teardown';
 import { ensureKeysPublished } from '@/data/crypto';
@@ -45,6 +51,7 @@ import { BowlingColors } from '@/constants/theme';
 import { bootstrapThemes } from '@/data/theme-store';
 import { setOfficialLinkHandler, warmUpBrowser } from '@/data/browser';
 import { useTheme } from '@/hooks/use-theme';
+import { t } from '@/i18n';
 
 // Our own links tapped inside the app (a profile, a group invite) open their
 // screen instead of a browser (#565).
@@ -64,7 +71,24 @@ export const unstable_settings = {
   anchor: '(tabs)',
 };
 
+/**
+ * A call can start the app on a locked iPhone, where the session, the theme and
+ * the app lock cannot be read. The app waits for the unlock: going ahead would
+ * show a signed-in person the welcome screen and leave their app lock off for
+ * as long as the app ran. The call does not wait. It has no screen of its own,
+ * so it sits beside the app, where the app appearing does not interrupt it.
+ */
 export default function RootLayout() {
+  const unlocked = useStartedUnlocked();
+  return (
+    <>
+      {unlocked ? <App /> : null}
+      <CallHost />
+    </>
+  );
+}
+
+function App() {
   const { colors: palette, isDark } = useTheme();
   // Restore the persisted session before the first navigation. We always
   // render the Stack (so the navigator is mounted and router.replace works),
@@ -116,10 +140,15 @@ export default function RootLayout() {
     Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock()])
       .then(([user]) => {
         if (!mounted) return;
-        if (user) {
+        // Asked again: the session may have ended while the rest was loading.
+        if (user && getCurrentUser()) {
+          // In a browser the address is where the person was, and the chat list
+          // is already under it. Going back there would close the screen, and
+          // closing a game table gives up the seat.
+          const atTable = Platform.OS === 'web' && window.location.pathname.startsWith('/play');
           // Through the helper, not router.replace: a cold start from a deep link
           // or a notification already has that screen in the stack.
-          enterApp();
+          if (!atTable) enterApp();
           // A cold start from a shared profile or invite link: enterApp()
           // above would otherwise swallow it.
           void Linking.getInitialURL().then((url) => {
@@ -160,6 +189,20 @@ export default function RootLayout() {
       mounted = false;
     };
   }, []);
+
+  // The server ended the session (signed out from another phone, or expired).
+  // Said out loud and back to sign-in, instead of an app where nothing loads.
+  useEffect(
+    () =>
+      onSessionEnded(() => {
+        endCall();
+        void dropEndedSession().then(() => {
+          leaveToOnboarding();
+          appAlert(t('auth.session_ended_title'), t('auth.session_ended_body'));
+        });
+      }),
+    [],
+  );
 
   // The lock's clock. `inactive` counts as leaving: on iOS it is the state
   // the app passes through on the way out, and treating only `background` as
@@ -309,6 +352,10 @@ export default function RootLayout() {
               }}
             />
             {/* Live screens render their own top area + close control (#286). */}
+            <Stack.Screen name="play/index" options={{ headerShown: false }} />
+            <Stack.Screen name="play/match" options={{ headerShown: false, animation: 'fade' }} />
+            {/* No swipe back: leaving a game is losing it, so it is asked. */}
+            <Stack.Screen name="play/[id]" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
             <Stack.Screen name="live/setup" options={{ headerShown: false }} />
             <Stack.Screen name="live/[id]" options={{ headerShown: false }} />
             {/* No back swipe: aiming drags the ball from edge to edge. */}
@@ -326,6 +373,8 @@ export default function RootLayout() {
             <Stack.Screen name="bots/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="bots/add" options={{ headerShown: false }} />
             <Stack.Screen name="bots/audit" options={{ headerShown: false }} />
+            <Stack.Screen name="connections/index" options={{ headerShown: false }} />
+            <Stack.Screen name="connections/callback" options={{ headerShown: false }} />
             <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />
             <Stack.Screen
               name="themes/create"
@@ -338,7 +387,9 @@ export default function RootLayout() {
             <Stack.Screen name="group/settings" options={{ headerShown: false }} />
           </Stack>
           </SafeAreaProvider>
-          <CallHost />
+          {/* A live goes on in a small window over the rest of the app. Under the
+              lock and the splash, which cover everything. */}
+          <LiveHost />
           {/*
             Covers the app until boot resolves, and says so while it does.
             `booted` starts the exit; `splashGone` removes the cover once the
@@ -371,6 +422,7 @@ export default function RootLayout() {
           */}
           <IncomingCallHost />
           <LiveInviteHost />
+          <PlayNoticeHost />
         </View>
         <StatusBar style="auto" />
       </ThemeProvider>

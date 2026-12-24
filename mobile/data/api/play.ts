@@ -1,0 +1,222 @@
+import { api } from './client';
+
+/**
+ * Game tables: a video room with a game in the middle.
+ *
+ * The server holds the game and judges every move. What arrives here is this
+ * person's view of it, with the moves they may make, so no screen carries a
+ * copy of the rules and nobody's hand is ever on someone else's phone.
+ */
+
+export type GameId = 'uno' | 'chess' | 'checkers' | 'connect4';
+export type TableAccess = 'friends' | 'ask' | 'open';
+export type TableStatus = 'lobby' | 'playing' | 'finished';
+/** Where a game can happen besides a table of its own. */
+export type PlaceKind = 'call' | 'live';
+
+export type PlayPerson = {
+  user_id: string;
+  name: string;
+  username: string;
+  avatar: string;
+  seat: number;
+  wins: number;
+  /** May their voice and video reach the table. */
+  media_ok: boolean;
+  /** Wants another game, at a table of two strangers. */
+  ready: boolean;
+  /** The viewer already has a chat with them. */
+  friend: boolean;
+};
+
+export type PlayAsker = Pick<PlayPerson, 'user_id' | 'name' | 'username' | 'avatar'>;
+
+export type DuelView = {
+  /** players[0] moves first. */
+  players: [string, string];
+  bank_ms: [number, number];
+  /** This person's side, -1 when watching. */
+  side: number;
+  /** The side offering a draw, -1 when nobody is. */
+  draw_by: number;
+  plies: number;
+};
+
+export type ChessView = DuelView & {
+  board: string;
+  last: number[];
+  check: boolean;
+  legal: Record<string, number[]>;
+  moves: string[];
+  taken: string;
+};
+
+export type CheckersMove = { path: number[]; taken?: number[] };
+export type CheckersView = DuelView & {
+  board: string;
+  last_path: number[];
+  last_taken: number[];
+  legal: CheckersMove[];
+};
+
+export type Connect4View = DuelView & {
+  board: string;
+  last: number;
+  line?: number[];
+  legal: number[];
+};
+
+export type UnoColor = 'r' | 'y' | 'g' | 'b';
+export type UnoCard = { id: number; color?: UnoColor; value: string };
+export type UnoEvent = {
+  seq: number;
+  kind: 'deal' | 'play' | 'draw' | 'pass' | 'uno' | 'catch' | 'left';
+  by?: string;
+  target?: string;
+  count?: number;
+  card?: UnoCard;
+  auto?: boolean;
+};
+export type UnoView = {
+  seats: { user_id: string; cards: number; called: boolean }[];
+  hand: UnoCard[];
+  playable: number[];
+  can_draw: boolean;
+  can_pass: boolean;
+  can_call: boolean;
+  /** Who went down to one card without saying it, and can be caught. */
+  exposed: string;
+  top: UnoCard;
+  color: UnoColor;
+  dir: 1 | -1;
+  deck_size: number;
+  drew?: number;
+  event: UnoEvent;
+};
+
+export type PlayMatch = {
+  view: UnoView | ChessView | CheckersView | Connect4View;
+  turn?: string;
+  turn_started_at?: string;
+  turn_deadline?: string;
+  over: boolean;
+  winner?: string;
+  reason?: string;
+};
+
+export type PlayTable = {
+  id: string;
+  host_id: string;
+  game: GameId;
+  access: TableAccess;
+  /** match: two people the queue put together. call, live: a game inside one. */
+  origin: 'table' | 'match' | PlaceKind;
+  status: TableStatus;
+  version: number;
+  people: PlayPerson[];
+  /** Filled for the host alone. */
+  requests: PlayAsker[];
+  match?: PlayMatch;
+  /** This person may choose the game and start it. */
+  can_run: boolean;
+  /** This person may send voice and video now. */
+  media_open: boolean;
+  min_players: number;
+  max_players: number;
+  /** The server's clock when this was sent. */
+  now: string;
+};
+
+export type PlayCan = 'in' | 'join' | 'ask' | 'pending' | 'declined' | 'full' | 'friends_only' | 'closed';
+
+export type PlayCard = {
+  id: string;
+  game: GameId;
+  access: TableAccess;
+  status: TableStatus;
+  host_id: string;
+  people: PlayPerson[];
+  max_people: number;
+  can: PlayCan;
+  friend: boolean;
+  created_at: string;
+};
+
+export type PlayGame = {
+  id: GameId;
+  min_players: number;
+  max_players: number;
+  favorite: boolean;
+  /** Playing or looking for someone now. */
+  active: number;
+  waiting: number;
+};
+
+export type PlaySettings = { notify_friends: boolean; notify_anyone: boolean; strangers_ok: boolean };
+
+export type PlayHome = {
+  games: PlayGame[];
+  tables: PlayCard[];
+  settings: PlaySettings;
+  current?: string;
+};
+
+/** The game in a call (by its chat) or a live. */
+export type PlayPlace = {
+  kind: PlaceKind;
+  id: string;
+  can_run: boolean;
+  can_sit: boolean;
+  table: PlayTable | null;
+};
+
+export type PlayMove = { type: string } & Record<string, unknown>;
+export type PlayReportReason = 'nudity' | 'abuse' | 'minor' | 'cheating' | 'spam' | 'other';
+
+const table = (id: string) => `/api/play/tables/${id}`;
+
+export const playHome = () => api.get<PlayHome>('/api/play/home');
+export const patchPlaySettings = (patch: Partial<PlaySettings>) =>
+  api.patch<PlaySettings>('/api/play/settings', patch);
+export const setPlayFavorite = (game: GameId, on: boolean) =>
+  on ? api.put<void>(`/api/play/favorites/${game}`) : api.del<void>(`/api/play/favorites/${game}`);
+
+export const openTable = (body: { game: GameId; access: TableAccess; chat_id?: string }) =>
+  api.post<PlayTable>('/api/play/tables', body);
+export const getTable = (id: string) => api.get<PlayTable>(table(id));
+export const getTableCard = (id: string) => api.get<PlayCard>(`${table(id)}/card`);
+export const patchTable = (id: string, patch: { game?: GameId; access?: TableAccess }) =>
+  api.patch<void>(table(id), patch);
+export const joinTable = (id: string) =>
+  api.post<{ requested: boolean; table?: PlayTable }>(`${table(id)}/join`);
+export const leaveTable = (id: string) => api.post<void>(`${table(id)}/leave`);
+export const heartbeatTable = (id: string) => api.post<{ version: number }>(`${table(id)}/heartbeat`);
+export const inviteToTable = (id: string, to: { user_ids?: string[]; chat_id?: string }) =>
+  api.post<void>(`${table(id)}/invite`, to);
+export const startGame = (id: string) => api.post<void>(`${table(id)}/start`);
+export const playMove = (id: string, move: PlayMove) => api.post<void>(`${table(id)}/move`, move);
+export const reactAtTable = (id: string, reaction: string) => api.post<void>(`${table(id)}/react`, { reaction });
+export const tableMedia = (id: string) =>
+  api.get<{ url: string; token: string; publish: boolean }>(`${table(id)}/media`);
+export const answerRequest = (id: string, user: string, accept: boolean) =>
+  api.post<void>(`${table(id)}/requests/${user}`, { accept });
+export const setPersonMedia = (id: string, user: string, on: boolean) =>
+  api.put<void>(`${table(id)}/people/${user}/media`, { on });
+export const removePerson = (id: string, user: string) => api.del<void>(`${table(id)}/people/${user}`);
+export const reportPerson = (id: string, user: string, reason: PlayReportReason, note = '') =>
+  api.post<void>(`${table(id)}/report`, { user_id: user, reason, note });
+
+export const placeGame = (kind: PlaceKind, id: string) => api.get<PlayPlace>(`/api/play/places/${kind}/${id}`);
+export const openAtPlace = (kind: PlaceKind, id: string, game: GameId) =>
+  api.post<PlayPlace>(`/api/play/places/${kind}/${id}`, { game });
+/** Ends the game in a call or a live, for everyone in it. */
+export const closeTable = (id: string) => api.del<void>(table(id));
+
+export const chatTables = (chatId: string) => api.get<{ tables: PlayCard[] }>(`/api/play/chats/${chatId}`);
+/** Sit at the chat's table for a game, or open it and tell the chat. */
+export const meetInChat = (chatId: string, game: GameId) => api.post<PlayTable>(`/api/play/chats/${chatId}`, { game });
+
+/** Look for someone, or keep looking. Sent again every few seconds. */
+export const findMatch = (game: GameId) =>
+  api.post<{ table_id?: string; waiting: number }>('/api/play/match', { game });
+export const stopMatching = () => api.del<void>('/api/play/match');

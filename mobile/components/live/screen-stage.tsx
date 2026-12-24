@@ -3,9 +3,10 @@ import { isTrackReference, VideoTrack, type TrackReferenceOrPlaceholder } from '
 import { useRef, useState } from 'react';
 import { Animated, PanResponder, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { Initial, LIVE_RED } from '@/components/live/live-overlay';
+import { useLiveLook } from '@/components/live/live-parts';
+import { Avatar } from '@/components/ui/avatar';
 import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
+import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { t } from '@/i18n';
 
 const PIP_W = 108;
@@ -21,47 +22,48 @@ const PIP_H = 156;
 export function ScreenStage({
   screen,
   camera,
-  hostName,
+  host,
   isHost,
   sharing,
   onShare,
 }: {
   screen?: TrackReferenceOrPlaceholder;
   camera?: TrackReferenceOrPlaceholder;
-  hostName: string;
+  host: { id: string; name: string; avatar?: string };
   isHost: boolean;
   sharing: boolean;
   onShare: () => void;
 }) {
+  const look = useLiveLook();
   const showScreen = !isHost && !!screen && isTrackReference(screen) && !screen.publication.isMuted;
   return (
-    <View style={styles.stage}>
+    <View style={[styles.stage, showScreen && styles.behind]}>
       {showScreen ? (
         <VideoTrack trackRef={screen} style={StyleSheet.absoluteFillObject} objectFit="contain" />
       ) : (
         <View style={styles.center}>
           {isHost ? (
             <>
-              <Ionicons name={sharing ? 'phone-portrait' : 'phone-portrait-outline'} size={56} color="#FFF" />
-              <Text style={styles.status}>{sharing ? t('live.screen_sharing') : t('live.screen_not_shared_host')}</Text>
+              <Ionicons name={sharing ? 'phone-portrait' : 'phone-portrait-outline'} size={56} color={look.text} />
+              <Text style={[styles.status, { color: look.soft }]}>{sharing ? t('live.screen_sharing') : t('live.screen_not_shared_host')}</Text>
               <Pressable
                 onPress={onShare}
-                style={[styles.cta, sharing && styles.ctaStop]}
+                style={[styles.cta, { backgroundColor: sharing ? look.chip : look.main, borderColor: sharing ? look.line : 'transparent' }]}
                 accessibilityRole="button"
               >
-                <Ionicons name={sharing ? 'stop-circle' : 'share-outline'} size={20} color="#FFF" />
-                <Text style={styles.ctaText}>{sharing ? t('live.screen_stop') : t('live.screen_share')}</Text>
+                <Ionicons name={sharing ? 'stop-circle' : 'share-outline'} size={20} color={sharing ? look.text : look.mainInk} />
+                <Text style={[styles.ctaText, { color: sharing ? look.text : look.mainInk }]}>{sharing ? t('live.screen_stop') : t('live.screen_share')}</Text>
               </Pressable>
             </>
           ) : (
             <>
-              <Initial name={hostName} size={88} />
-              <Text style={styles.status}>{t('live.screen_not_shared')}</Text>
+              <Avatar uri={host.avatar} id={host.id} username={host.name} size={96} />
+              <Text style={[styles.status, { color: look.soft }]}>{t('live.screen_not_shared')}</Text>
             </>
           )}
         </View>
       )}
-      <CameraBubble camera={camera} name={hostName} />
+      <CameraBubble camera={camera} name={host.name} />
     </View>
   );
 }
@@ -92,7 +94,7 @@ function CameraBubble({ camera, name }: { camera?: TrackReferenceOrPlaceholder; 
         accessibilityRole="button"
         accessibilityLabel={t('live.screen_show_camera')}
       >
-        <Ionicons name="videocam" size={18} color="#FFF" />
+        <Ionicons name="videocam" size={18} color={CameraColors.onStage} />
       </Pressable>
     );
   }
@@ -106,16 +108,17 @@ function CameraBubble({ camera, name }: { camera?: TrackReferenceOrPlaceholder; 
         accessibilityRole="button"
         accessibilityLabel={t('live.screen_hide_camera', { name })}
       >
-        <Ionicons name="close" size={14} color="#FFF" />
+        <Ionicons name="close" size={14} color={CameraColors.onStage} />
       </Pressable>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  stage: { flex: 1, backgroundColor: '#05060A' },
+  stage: { flex: 1 },
+  behind: { backgroundColor: CameraColors.stage },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md, padding: Spacing.xl },
-  status: { ...Typography.body, color: 'rgba(255,255,255,0.8)', textAlign: 'center' },
+  status: { ...Typography.body, textAlign: 'center' },
   cta: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -123,10 +126,9 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: Spacing.xl,
     borderRadius: Radii.pill,
-    backgroundColor: LIVE_RED,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  ctaStop: { backgroundColor: 'rgba(255,255,255,0.18)' },
-  ctaText: { ...Typography.bodyStrong, color: '#FFF' },
+  ctaText: { ...Typography.bodyStrong },
   pip: {
     position: 'absolute',
     left: 0,
@@ -136,8 +138,8 @@ const styles = StyleSheet.create({
     borderRadius: Radii.md,
     overflow: 'hidden',
     borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.6)',
-    backgroundColor: '#111',
+    borderColor: CameraColors.onStageMuted,
+    backgroundColor: CameraColors.surface,
   },
   hide: {
     position: 'absolute',
@@ -148,7 +150,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: CameraColors.scrim,
   },
   showCamera: {
     position: 'absolute',
@@ -159,6 +161,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: CameraColors.scrim,
   },
 });

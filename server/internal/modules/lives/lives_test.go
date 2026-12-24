@@ -154,6 +154,8 @@ type fakeAnnouncer struct {
 	started, ended int
 	lastViewers    int
 	viewerCalls    int
+	// endedTo is who the last end went to.
+	endedTo []uuid.UUID
 	// events is every Notify, by type, with who it went to.
 	events map[string][][]uuid.UUID
 }
@@ -165,8 +167,11 @@ func (f *fakeAnnouncer) Notify(_ context.Context, users []uuid.UUID, event strin
 	f.events[event] = append(f.events[event], users)
 }
 
-func (f *fakeAnnouncer) Started(context.Context, []uuid.UUID, Live)    { f.started++ }
-func (f *fakeAnnouncer) Ended(context.Context, []uuid.UUID, uuid.UUID) { f.ended++ }
+func (f *fakeAnnouncer) Started(context.Context, []uuid.UUID, Live) { f.started++ }
+func (f *fakeAnnouncer) Ended(_ context.Context, users []uuid.UUID, _ uuid.UUID) {
+	f.ended++
+	f.endedTo = users
+}
 func (f *fakeAnnouncer) Viewers(_ context.Context, _ []uuid.UUID, _ uuid.UUID, n int) {
 	f.viewerCalls++
 	f.lastViewers = n

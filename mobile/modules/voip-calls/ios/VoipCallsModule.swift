@@ -41,8 +41,13 @@ public final class VoipCallsModule: Module {
     // from the lock screen of a phone whose app was not running.
     Function("takePendingEvents") { () -> [[String: Any]] in VoipCallCenter.shared.takePending() }
 
-    Function("dismissRinging") { (chatId: String) in VoipCallCenter.shared.dismissRinging(chatId: chatId) }
+    // The call center lives on the main queue: CallKit and PushKit call it there.
+    Function("dismissRinging") { (chatId: String) in
+      DispatchQueue.main.async { VoipCallCenter.shared.dismissRinging(chatId: chatId) }
+    }
 
-    Function("endCall") { (chatId: String) in VoipCallCenter.shared.end(chatId: chatId) }
+    Function("endCall") { (chatId: String) in
+      DispatchQueue.main.async { VoipCallCenter.shared.end(chatId: chatId) }
+    }
   }
 }

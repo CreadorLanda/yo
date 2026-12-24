@@ -15,11 +15,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/livekit/protocol/auth"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 )
@@ -113,6 +115,15 @@ type Ringer interface {
 	// answer. Without it a caller who gives up leaves the other phone ringing
 	// for the full 45 seconds, and answering lands in an empty room.
 	Stopped(ctx context.Context, chatID uuid.UUID, users []uuid.UUID)
+	// Ended tells the people who declined or left before the end that the call
+	// is over. Their conversation still offers to join it.
+	Ended(ctx context.Context, chatID uuid.UUID, users []uuid.UUID)
+	// Declined tells the caller that everyone they rang said no, so their phone
+	// does not go on calling for the rest of the 45 seconds.
+	Declined(ctx context.Context, chatID, caller uuid.UUID)
+	// Missed leaves a notification with the people who were rung by a call that
+	// nobody answered. The ring itself leaves nothing behind on the phone.
+	Missed(ctx context.Context, chatID uuid.UUID, users []uuid.UUID, callerName, mode string)
 }
 
 type Config struct {
@@ -373,10 +384,68 @@ func (s *Service) Hangup(ctx context.Context, chatID, userID uuid.UUID) error {
 	if err != nil {
 		return err
 	}
-	if ended && s.ring != nil && len(ringing) > 0 {
+	if !ended || s.ring == nil {
+		return nil
+	}
+	if invited, err := s.log.Invited(ctx, callID); err == nil {
+		gone := slices.DeleteFunc(invited, func(id uuid.UUID) bool {
+			return id == userID || slices.Contains(ringing, id)
+		})
+		if len(gone) > 0 {
+			s.ring.Ended(ctx, chatID, gone)
+		}
+	}
+	if len(ringing) > 0 {
 		s.ring.Stopped(ctx, chatID, ringing)
+		// Only for a call nobody took. In a group that talked for an hour, the
+		// one who did not join has it in the log; "missed call" an hour later
+		// would be about something else.
+		if caller, mode, unanswered, err := s.log.Unanswered(ctx, callID); err == nil && unanswered {
+			name, err := s.users.DisplayName(ctx, caller)
+			if err != nil || name == "" {
+				name = "…"
+			}
+			s.ring.Missed(ctx, chatID, ringing, name, mode)
+		}
 	}
 	return nil
+}
+
+// Decline is someone saying no to a call that is ringing. When nobody else is
+// still being rung and the caller is alone in the call, the caller is told.
+// Reports false when there is no running call this person was invited to.
+func (s *Service) Decline(ctx context.Context, chatID, userID uuid.UUID) (bool, error) {
+	if s.log == nil {
+		return false, nil
+	}
+	callID, running, err := s.log.Running(ctx, chatID)
+	if err != nil || !running {
+		return false, err
+	}
+	// The call's guest list, not the chat's. Someone pulled into a one-to-one
+	// call is not in that conversation, and could not say no to a call their
+	// phone was ringing for.
+	if ok, _ := s.log.MayJoin(ctx, callID, userID); !ok {
+		return false, nil
+	}
+	if err := s.log.Decline(ctx, callID, userID); err != nil {
+		return true, err
+	}
+	if s.ring == nil {
+		return true, nil
+	}
+	ringing, err := s.log.Ringing(ctx, callID)
+	if err != nil || len(ringing) > 0 {
+		return true, err
+	}
+	present, err := s.log.Present(ctx, callID)
+	if err != nil {
+		return true, err
+	}
+	if len(present) == 1 && present[0] != userID {
+		s.ring.Declined(ctx, chatID, present[0])
+	}
+	return true, nil
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -445,17 +514,13 @@ func (c *Controller) PostDecline(ctx *gin.Context) {
 		return
 	}
 	userID := middleware.UserIDFrom(ctx)
-	if c.svc.log != nil {
-		if callID, running, _ := c.svc.log.Running(ctx.Request.Context(), chatID); running {
-			// The call's guest list, not the chat's. Someone pulled into a
-			// one-to-one call is not in that conversation, and could not say no
-			// to a call their phone was ringing for.
-			if ok, _ := c.svc.log.MayJoin(ctx.Request.Context(), callID, userID); ok {
-				_ = c.svc.log.Decline(ctx.Request.Context(), callID, userID)
-				ctx.Status(http.StatusNoContent)
-				return
-			}
-		}
+	found, err := c.svc.Decline(ctx.Request.Context(), chatID, userID)
+	if err != nil {
+		log.Warn().Err(err).Msg("call decline failed")
+	}
+	if found {
+		ctx.Status(http.StatusNoContent)
+		return
 	}
 	if ok, err := c.svc.chats.IsParticipant(ctx.Request.Context(), chatID, userID); err != nil || !ok {
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "chat_not_found"})

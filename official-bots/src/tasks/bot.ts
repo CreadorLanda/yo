@@ -154,6 +154,12 @@ export function tasks(bot: Bot, store: TaskStore, opts: TasksOptions) {
     return list;
   }
 
+  /** Whom something sent on a schedule is for: a direct chat is sealed to its person. */
+  async function audience(chatId: string): Promise<{ isGroup: boolean; to?: string }> {
+    if (store.chat(chatId)?.isGroup ?? true) return { isGroup: true };
+    return { isGroup: false, to: (await memberList(chatId)).find((m) => !m.is_bot)?.user_id };
+  }
+
   const chatLang = (chatId: string): Lang => store.chat(chatId)?.lang ?? opts.defaultLang;
   const chatTz = (chatId: string): string => store.chat(chatId)?.tz ?? store.standup(chatId)?.tz ?? opts.defaultTz;
   const nameOf = async (chatId: string, userId: string) => {
@@ -309,7 +315,6 @@ export function tasks(bot: Bot, store: TaskStore, opts: TasksOptions) {
     const x = TEXT[lang];
     const endsAt = now() + windowMin * 60_000;
     const run = store.startRun(chatId, now(), endsAt);
-    const isGroup = store.chat(chatId)?.isGroup ?? true;
     const form: Component = {
       type: 'form',
       id: `standup:${run.id}`,
@@ -330,7 +335,7 @@ export function tasks(bot: Bot, store: TaskStore, opts: TasksOptions) {
           components: [[form]],
           expires_at: new Date(endsAt).toISOString(),
         },
-        { isGroup },
+        await audience(chatId),
       )
       .catch((err) => {
         console.error('[tasks] standup', chatId, err);
@@ -362,7 +367,7 @@ export function tasks(bot: Bot, store: TaskStore, opts: TasksOptions) {
           },
         }
       : x.noAnswers;
-    await bot.send(run.chatId, reply, { isGroup: store.chat(run.chatId)?.isGroup ?? true }).catch((err) => console.error('[tasks] summary', err));
+    await bot.send(run.chatId, reply, await audience(run.chatId)).catch((err) => console.error('[tasks] summary', err));
     store.closeRun(runId);
   }
 
@@ -399,7 +404,7 @@ export function tasks(bot: Bot, store: TaskStore, opts: TasksOptions) {
             color: overdue.length ? 'warning' : 'info',
           },
         },
-        { isGroup: store.chat(chatId)?.isGroup ?? true },
+        await audience(chatId),
       )
       .catch((err) => console.error('[tasks] digest', err));
     const next = nextOccurrence({ kind: 'weekly', days: [1], hour: 9, minute: 0 }, new Date(now()), tz).getTime();

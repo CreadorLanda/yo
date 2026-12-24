@@ -283,9 +283,10 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
         : t('chat_info.privacy_who_can_call'),
       t('chat_info.privacy_admin_hint'),
       choices.map((choice) => ({
-        text: choice.label + (privacy[key] === choice.value ? '  ✓' : ''),
+        text: choice.label,
+        selected: privacy[key] === choice.value,
         onPress: () => void applyPrivacy({ [key]: choice.value }),
-      })).concat([{ text: t('common.cancel'), onPress: () => {} }]),
+      })),
     );
   };
 
@@ -514,7 +515,8 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
       t('chat_info.disappearing'),
       t('chat_info.disappearing_hint'),
       DISAPPEAR_OPTIONS.map((sec) => ({
-        text: disappearLabel(sec) + (sec === disappearSeconds ? '  ✓' : ''),
+        text: disappearLabel(sec),
+        selected: sec === disappearSeconds,
         onPress: () => {
           const previous = disappearSeconds;
           setDisappearSeconds(sec);
@@ -523,7 +525,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
             failed();
           });
         },
-      })).concat([{ text: t('common.cancel'), onPress: () => {} }]),
+      })),
     );
   };
 

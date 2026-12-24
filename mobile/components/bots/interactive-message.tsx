@@ -288,7 +288,9 @@ function UserSelect({
 
 function Form({ form, disabled, busy, onSubmit }: { form: BotForm; disabled: boolean; busy: boolean; onSubmit: (v: Record<string, string>) => void }) {
   const { colors } = useTheme();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() =>
+    Object.fromEntries(form.fields.filter((f) => f.value).map((f) => [f.id, f.value!])),
+  );
   const missing = form.fields.some((f) => f.required && !values[f.id]?.trim());
   const badNumber = form.fields.some((f) => f.type === 'number' && values[f.id] && Number.isNaN(Number(values[f.id])));
   const set = (k: string, v: string) => setValues((cur) => ({ ...cur, [k]: v }));
@@ -317,6 +319,8 @@ function Form({ form, disabled, busy, onSubmit }: { form: BotForm; disabled: boo
             placeholder={f.placeholder ?? (f.type === 'date' ? 'YYYY-MM-DD' : undefined)}
             keyboardType={f.type === 'number' ? 'numeric' : f.type === 'date' ? 'numbers-and-punctuation' : 'default'}
             editable={!disabled && !busy}
+            multiline={f.multiline}
+            style={f.multiline ? styles.paragraph : undefined}
           />
         ),
       )}
@@ -366,5 +370,6 @@ const styles = StyleSheet.create({
     maxWidth: 200,
   },
   chipText: { ...Typography.label },
+  paragraph: { minHeight: 132, maxHeight: 260, textAlignVertical: 'top' },
   form: { borderWidth: StyleSheet.hairlineWidth, borderRadius: Radii.md, padding: Spacing.md },
 });

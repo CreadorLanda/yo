@@ -1,4 +1,5 @@
 import type { Message } from '@/data/mock';
+import { quoteOf } from '@/data/reply-preview';
 
 /**
  * Fill in each reply's quote from the message it points at.
@@ -21,15 +22,7 @@ export function linkReplies(list: Message[]): Message[] {
     // A reply to something older than the loaded page, or to a message since
     // deleted, keeps its pointer and simply renders without a quote.
     if (!target) return m;
-    return {
-      ...m,
-      replyTo: {
-        id: target.id,
-        text: target.text,
-        fromMe: target.fromMe,
-        senderName: target.senderName,
-      },
-    };
+    return { ...m, replyTo: quoteOf(target) };
   });
 }
 

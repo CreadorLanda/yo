@@ -354,7 +354,7 @@ function ThemeRow({
           ) : null}
         </View>
         <Text style={[styles.author, { color: colors.textSecondary }]} numberOfLines={1}>
-          {pack.author} · {formatCount(pack.likes)} ♥
+          {pack.author} · {formatCount(pack.likes)} <Ionicons name="heart" size={11} color={colors.textSecondary} />
         </Text>
       </View>
       <Pressable onPress={() => toggleLikeTheme(pack.id)} hitSlop={6} style={styles.likeBtn}>

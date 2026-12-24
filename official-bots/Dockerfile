@@ -9,6 +9,6 @@ ENV DATA_DIR=/data
 RUN mkdir -p /data && chown bun:bun /data
 VOLUME /data
 USER bun
-# The bot to run is the argument: reminders, moderation or tasks.
+# The bot to run is the argument: reminders, moderation, tasks or github.
 ENTRYPOINT ["bun", "run"]
 CMD ["reminders"]

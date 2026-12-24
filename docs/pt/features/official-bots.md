@@ -10,6 +10,20 @@ O ZwoSocial corre alguns bots próprios. São bots normais sobre o SDK público,
 
 Funciona em modo privado e não precisa de integrações. Exportar tarefas chega com os conectores (#337).
 
+## GitHub (#340)
+
+- **`/repo`** escolhe o repositório que a conversa usa. Num grupo só os admins o podem fazer, e são eles que decidem quem pode mudar coisas (toda a gente, ou admins e moderadores) e se a IA escreve as descrições.
+- **`/issue`** transforma o que alguém diz numa issue. **`/pr`** abre um pull request a partir de um ramo.
+- **`/gh`** lista, mostra, fecha, reabre, comenta e junta.
+
+O que o torna seguro:
+
+- **Cada pessoa age como ela própria.** Liga a sua conta GitHub (Definições → Apps ligadas) e deixa o bot usá-la. É o GitHub que decide o que pode fazer, e retirar o bot aí pára-o de imediato. O bot nunca vê um token.
+- **Nada muda sem um sim.** O texto da issue ou do pull request aparece primeiro, pode ser editado, e só quem o pediu o pode criar. Fechar, reabrir, juntar e comentar perguntam em privado.
+- **Nada acontece duas vezes.** Um segundo toque encontra o primeiro. Se a resposta do GitHub se perder, o bot diz que pode ter acontecido e não volta a enviar. Juntar só abrange o commit que foi mostrado.
+- **A IA é opcional e identificada.** Recebe o texto do comando, os títulos dos commits e os nomes dos ficheiros, nunca o código nem outras mensagens. Sem ela, acima do limite diário, ou quando falha, ficam as palavras da pessoa.
+- **Guarda-se pouco.** O texto de uma issue é apagado do bot assim que está no GitHub ou é cancelado, e ao fim de um dia em qualquer caso.
+
 ## Moderação (#333)
 
 - **Boas-vindas e regras.** Dá as boas-vindas aos novos membros e pode mantê-los silenciados até aceitarem as regras.
