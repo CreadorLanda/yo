@@ -23,6 +23,10 @@ const EASY = 0.42;
 /** The most, when there is room for all. */
 const ROOMY = 0.86;
 
+const fitting = (room: number, card: number, least: number) => Math.max(1, Math.floor((room - card) / (card * least)) + 1);
+/** How many cards lie easily in one row. */
+export const oneRow = (room: number, card: number) => fitting(room, card, EASY);
+
 export type HandRow = { cards: FrenchCard[]; step: number; total: number };
 
 /**
@@ -31,14 +35,13 @@ export type HandRow = { cards: FrenchCard[]; step: number; total: number };
  * past that it scrolls. The break falls between two suits where it can.
  */
 export function handRows(hand: readonly FrenchCard[], { room, card, rows }: { room: number; card: number; rows: number }): { rows: HandRow[]; scrolls: boolean } {
-  const fit = (least: number) => Math.max(1, Math.floor((room - card) / (card * least)) + 1);
-  const most = fit(LEAST);
+  const most = fitting(room, card, LEAST);
   const lay = (cards: FrenchCard[]): HandRow => {
     if (cards.length <= 1) return { cards, step: card, total: card };
     const step = Math.max(card * LEAST, Math.min(card * ROOMY, (room - card) / (cards.length - 1)));
     return { cards, step, total: card + step * (cards.length - 1) };
   };
-  if (rows < 2 || hand.length <= fit(EASY)) return { rows: hand.length ? [lay([...hand])] : [], scrolls: hand.length > most };
+  if (rows < 2 || hand.length <= oneRow(room, card)) return { rows: hand.length ? [lay([...hand])] : [], scrolls: hand.length > most };
   // Between two suits, as near the middle as that goes and with both halves fitting; or else in the middle.
   const middle = Math.ceil(hand.length / 2);
   const longest = Math.max(most, middle);

@@ -72,7 +72,7 @@ export function FaceTile({
         <FaceVideo face={face} mirror={me} />
       ) : (
         <View style={[styles.center, small ? { paddingTop: corner ? 18 : 0, paddingBottom: 20 } : { paddingBottom: 20 }]}>
-          <Avatar uri={person.avatar} id={person.user_id} username={person.username} size={Math.min(120, Math.min(w, h) * (small ? 0.5 : 0.44))} />
+          <Avatar uri={person.avatar} id={person.user_id} username={person.username} size={Math.min(120, Math.min(w, h) * (small ? 0.5 : 0.44), small && corner ? Math.max(24, h - 38) : 120)} />
         </View>
       )}
       <View style={[styles.label, small && styles.labelSmall]} pointerEvents="none">

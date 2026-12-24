@@ -27,7 +27,7 @@ const SEEN = 1200;
 const IN_THE_AIR = 5;
 
 /** What my cards and the row over them take of a table, for what floats above them. */
-export const burroFoot = (width: number, height: number) => STATUS + handArea(width, height).tall;
+export const burroFoot = (width: number, height: number, cards: number) => STATUS + handArea(width, height, cards).tall;
 
 /**
  * Burro: the others round the table, each with their card before them, the
@@ -80,7 +80,10 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
 
   // ── where things are ──
   const others = aroundMe(view.seats, me);
-  const area = handArea(width, height);
+  // The second row stays once it came, so the table does not go up and down with every card.
+  const [most, setMost] = useState(view.hand.length);
+  if (view.event.kind === 'deal' ? view.hand.length !== most : view.hand.length > most) setMost(view.hand.length);
+  const area = handArea(width, height, most);
   const foot = over ? 0 : STATUS + (seat ? area.tall : 0);
   const h = Math.max(0, height - foot);
   const at = aroundTable({ w: width, h, others: others.length, me: !!seat });
@@ -129,7 +132,6 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
     giving && mine ? t('play.give_title')
     : giving ? t('play.give_wait', { name: nameOf(turn) })
     : mine ? t('play.your_turn')
-    : seat?.place ? t('play.out_you', { place: place(seat.place) })
     : t('play.turn_of', { name: nameOf(turn) });
   const suit = view.suit ? t(`play.suit_${view.suit}`) : '';
   const line =
@@ -245,7 +247,8 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
         </Animated.View>
       ) : seat.place ? (
         <View style={[styles.done, { height: area.tall }]}>
-          <Ionicons name="trophy" size={28} color={c.win} />
+          <Ionicons name="trophy" size={26} color={c.win} />
+          <Text style={styles.titleMine}>{t('play.out_you', { place: place(seat.place) })}</Text>
           <Text style={styles.line}>{t('play.out_hint')}</Text>
         </View>
       ) : (
@@ -254,7 +257,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
           hidden={waiting?.card?.id}
           playable={mine ? (free ? view.playable : []) : null}
           width={width}
-          height={height}
+          area={area}
           dealt={view.event.kind === 'deal'}
           stock={still ? undefined : { x: stock.x, y: stock.y - h - STATUS, width: pile }}
           onPlay={play}
@@ -305,7 +308,7 @@ function said(view: BurroView, me: string, nameOf: (id?: string) => string): str
       return t('play.ev_left', { name });
     case 'play': {
       const place = view.seats.find((s) => s.user_id === e.by)?.place;
-      if (place) return by ? t('play.ev_out_you', { place: t('play.place_n', { n: place }) }) : t('play.ev_out', { name, place: t('play.place_n', { n: place }) });
+      if (place) return by ? '' : t('play.ev_out', { name, place: t('play.place_n', { n: place }) });
       if (e.auto) return by ? t('play.ev_late_play_you') : t('play.ev_late_play', { name });
       return '';
     }
@@ -376,5 +379,5 @@ const make = (c: TableColors) => StyleSheet.create({
   who: { flex: 1, alignItems: 'center' },
   sideName: { ...Typography.bodyStrong, color: c.goldInk },
   sideWord: { ...Typography.caption, color: c.goldInk },
-  done: { alignItems: 'center', justifyContent: 'center', gap: Spacing.sm },
+  done: { alignItems: 'center', justifyContent: 'center', gap: Spacing.xs },
 });

@@ -1670,7 +1670,6 @@ export default {
     ev_give_you: '{{name}} deu-te a mão',
     ev_give_me: 'Deste a mão a {{to}}',
     ev_out: '{{name}} ficou sem cartas: {{place}}',
-    ev_out_you: 'Ficaste sem cartas: {{place}}',
     ev_deal: '{{count}} cartas para cada um',
     trick_won: '{{name}} ganha a vaza',
     trick_won_you: 'Ganhaste a vaza',

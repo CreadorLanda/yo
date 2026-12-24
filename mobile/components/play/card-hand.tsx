@@ -6,7 +6,7 @@ import { Arrive } from '@/components/play/card-motion';
 import { FrenchCardView } from '@/components/play/french-card';
 import { Spacing } from '@/constants/theme';
 import type { FrenchCard } from '@/data/api/play';
-import { CARD_TALL, handRows, sortCards } from '@/data/play-cards';
+import { CARD_TALL, handRows, oneRow, sortCards } from '@/data/play-cards';
 import { t } from '@/i18n';
 
 /** "Rei de copas", for whoever listens instead of looking. */
@@ -21,10 +21,12 @@ const PEEK = 0.37;
 const TWO_ROWS = 520;
 const MOST = 760;
 
-/** What my cards take at the bottom of a table `width` by `height`. Always the same, so that nothing jumps as a hand grows. */
-export function handArea(width: number, height: number): { card: number; rows: number; tall: number } {
+const roomIn = (width: number) => Math.min(width, MOST) - Spacing.md * 2;
+
+/** What a hand of `cards` takes at the bottom of a table `width` by `height`: one row or two. */
+export function handArea(width: number, height: number, cards: number): { card: number; rows: number; tall: number } {
   const card = Math.max(58, Math.min(86, width * 0.185));
-  const rows = height >= TWO_ROWS ? 2 : 1;
+  const rows = height >= TWO_ROWS && cards > oneRow(roomIn(width), card) ? 2 : 1;
   return { card, rows, tall: Math.ceil(card * CARD_TALL * (1 + (rows - 1) * PEEK) + LIFT + Spacing.sm) };
 }
 
@@ -33,15 +35,15 @@ export function handArea(width: number, height: number): { card: number; rows: n
  * that can be played stand up and the others go into the shade; out of turn
  * all of them are just there. New ones come from the stock, one after the other.
  */
-export function CardHand({ hand, hidden, playable, width, height, dealt, stock, worth, onPlay }: {
+export function CardHand({ hand, hidden, playable, width, area: { card, rows, tall }, dealt, stock, worth, onPlay }: {
   hand: readonly FrenchCard[];
   /** Played and not yet confirmed: already out of the hand. */
   hidden?: number;
   /** Null when it is not my turn: nothing is in the shade then. */
   playable: readonly number[] | null;
   width: number;
-  /** Of the whole table, which decides how many rows there are. */
-  height: number;
+  /** What `handArea` gave it. */
+  area: ReturnType<typeof handArea>;
   /** They have just been dealt: every one of them is new. */
   dealt: boolean;
   /** Where the stock is, from the top left of the hand. Absent when nothing is to move. */
@@ -49,8 +51,7 @@ export function CardHand({ hand, hidden, playable, width, height, dealt, stock, 
   worth?: (c: FrenchCard) => number;
   onPlay: (card: FrenchCard) => void;
 }) {
-  const { card, rows, tall } = handArea(width, height);
-  const room = Math.min(width, MOST) - Spacing.md * 2;
+  const room = roomIn(width);
   const shown = useMemo(() => sortCards(hand.filter((c) => c.id !== hidden), worth), [hand, hidden, worth]);
   const { rows: laid, scrolls } = useMemo(() => handRows(shown, { room, card, rows }), [shown, room, card, rows]);
 

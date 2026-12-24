@@ -258,6 +258,21 @@ func TestBurroComingBack(t *testing.T) {
 	}
 }
 
+// Whoever opens the app again walks back in: from there they are here, and not
+// as silent as they were a moment before.
+func TestComingBackIsASignOfLife(t *testing.T) {
+	e := setup(t)
+	id, people := e.burroTable(3)
+	e.exec(`UPDATE play_people SET last_seen_at = NOW() - INTERVAL '44 seconds' WHERE table_id = $1 AND user_id = $2`, id, people[0])
+	if res, err := e.svc.Join(bg, id, people[0]); err != nil || res.Table == nil {
+		t.Fatalf("back at the table: %+v %v", res, err)
+	}
+	NewSweeper(e.svc, time.Second, 2*time.Second).people(bg)
+	if v := e.view(id, people[1]); len(v.People) != 3 {
+		t.Errorf("%d people left at the table", len(v.People))
+	}
+}
+
 func TestBurroSomeoneGoesQuiet(t *testing.T) {
 	e := setup(t)
 	id, people := e.burroTable(3)

@@ -330,6 +330,10 @@ func (s *Service) Join(ctx context.Context, id, user uuid.UUID) (JoinResult, err
 	stranger := !st.known(t)
 	switch can(t, people, st, user) {
 	case CanIn:
+		// Back after a while away: they count as here from now on, not from the next heartbeat.
+		if _, err := s.repo.Heartbeat(ctx, id, user); err != nil {
+			return JoinResult{}, err
+		}
 		view, err := s.View(ctx, id, user)
 		return JoinResult{Table: &view}, err
 	case CanClosed:

@@ -87,7 +87,7 @@ export function handRoom(table: PlayTable, me: string, { width, space, wide }: {
   const on = table.status !== 'lobby' && !!table.match && !table.match.over;
   if (!on || !playersOf(table).includes(me)) return 0;
   if (table.game === MAKA) return handHeight(Math.min(wide ? width * 0.66 : width, 640));
-  return isRound(table.game) ? burroFoot(Math.min(width, ROUND_WIDE), space) : 0;
+  return isRound(table.game) ? burroFoot(Math.min(width, ROUND_WIDE), space, (table.match!.view as BurroView).hand.length) : 0;
 }
 
 export function TableMain({
@@ -154,8 +154,8 @@ export function TableMain({
     const hands = match && table.game === MAKA ? (match.view as MakaView) : null;
     const held = hands?.seats.find((s) => s.user_id === p.user_id);
     const said = reactions.filter((r) => r.userId === p.user_id).at(-1);
-    // My own cards are in front of me.
-    const dealt = match && round && p.user_id !== me ? (match.view as BurroView).seats.find((s) => s.user_id === p.user_id) : undefined;
+    // My own cards are in front of me, and at the end the result has everyone's place.
+    const dealt = match && round && !over && p.user_id !== me ? (match.view as BurroView).seats.find((s) => s.user_id === p.user_id) : undefined;
     return (
       <FaceTile
         person={p}

@@ -1669,7 +1669,6 @@ export default {
     ev_give_you: '{{name}} gave you the lead',
     ev_give_me: 'You gave the lead to {{to}}',
     ev_out: '{{name}} is out of cards: {{place}}',
-    ev_out_you: 'You are out of cards: {{place}}',
     ev_deal: '{{count}} cards each',
     trick_won: '{{name}} takes the trick',
     trick_won_you: 'You take the trick',
