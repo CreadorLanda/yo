@@ -213,7 +213,7 @@ export const PlayColors = {
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
   // A game's one flat colour, under white letters. Only for a message that an
   // app without these games shows: here a game takes the theme's colours.
-  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
+  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**

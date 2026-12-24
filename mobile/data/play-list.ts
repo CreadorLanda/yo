@@ -20,8 +20,8 @@ export const FOLD_PLAYERS: Record<GameKind, { min: number; max?: number }> = { .
 export const foldNameKey = (id: GameKind) => (id === 'truths' ? 'game.title' : id === 'bowling' ? 'bowling.title' : gameNameKey(id));
 /** The i18n key of what a game is, in a few words. */
 export const foldLineKey = (id: GameKind) =>
-  id === MAKA ? 'play.fold_maka' : id === 'burro' ? 'play.fold_burro' : id === 'sueca' ? 'play.fold_sueca' : id === 'bowling' ? 'play.fold_bowling' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel';
-const ORDER: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
+  id === MAKA ? 'play.fold_maka' : id === 'burro' ? 'play.fold_burro' : id === 'sueca' ? 'play.fold_sueca' : id === 'ludo' ? 'play.fold_ludo' : id === 'bowling' ? 'play.fold_bowling' : id === 'truths' ? 'play.fold_truths' : 'play.fold_duel';
+const ORDER: readonly GameKind[] = [MAKA, 'burro', 'sueca', 'ludo', 'bowling', 'chess', 'checkers', 'connect4', 'truths'];
 
 const stateOf = (t: PlayCard, me: string | undefined) =>
   t.people.some((p) => p.user_id === me) ? ('mine' as const) : t.status === 'playing' ? ('playing' as const) : ('waiting' as const);

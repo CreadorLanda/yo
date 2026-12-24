@@ -79,3 +79,34 @@ Sueca is not part of the search for strangers, which puts two people together.
 ### Waiting for a decision
 
 **Time.** 30 seconds a card. After that the table plays the card that gives the least away. The third time in a row, the table starts playing for that person, as if they had left, until they tap "I'm back" or play a card.
+
+## Ludo
+
+Two to four people, four pieces each and one die. The first to bring all of theirs to the middle wins; the others play on for their places, until one is left.
+
+1. Someone chosen at random starts, and play goes to the left, round the board. Two people sit in opposite corners.
+2. A piece only comes out with a 6, onto the square of its colour. It goes all the way round, 51 squares, turns into the stretch of its colour, where nobody else steps, and ends in the middle with the exact number.
+3. Landing on a square with a piece of another colour sends it home. On the eight squares with a hut, where each colour comes out and another eight squares on, nobody is sent home and every colour fits.
+4. A 6, sending someone home or bringing a piece to the middle gives another throw. The third 6 in a row is not played and loses the turn.
+5. **Barriers** (`options.blocks`, on): two pieces of one colour on a square close it to the others, who neither pass nor stop. Squares with a hut never close. Turned off, people pass over, and whoever lands there sends both home.
+6. **Short match** (`options.short`): two pieces each.
+
+The die is thrown at the server: the app asks and is told what fell. When only one piece can go, it goes at once; when none can, the turn passes. Pieces of mine on the same square count as one choice.
+
+### The states of a game
+
+| `phase` | Who is up may | Goes to |
+|---|---|---|
+| `roll` | Throw the die | `roll`, `move`, `over` |
+| `move` | Choose one of the pieces that can go (`movable`) | `roll`, `over` |
+| `over` | Nothing: one person is left playing | |
+
+Where a piece is counts the steps from where it comes out: −1 at home, 0 on its way out, 0 to 50 on the lap, 51 to 55 on the stretch and 56 in the middle. The colour (`color`, 0 to 3) says the corner: a square of the lap is `(color × 13 + steps) % 52`. The whole board is in everyone's sight.
+
+### Waiting for a decision
+
+Ludo is played in many ways. These are the ones chosen, and each is in one place in the code: only a 6 brings a piece out, the third 6 loses the turn, eight squares are safe, the middle takes the exact number, and barriers close the way.
+
+**Time.** 20 seconds to throw and 20 to choose. After that the table does both for the person: it sends someone home if it can, or else brings a piece to the middle, or else takes one out, or else moves the one furthest on. The third time in a row like that takes the person out of the game.
+
+**Leaving.** Leaving the table, or 45 seconds without a sign from the app, is leaving the game: the pieces come off the board and the person comes last in the result. If only one is left playing, the game ends there, and the winner is whoever came in first or, if nobody did, that person.

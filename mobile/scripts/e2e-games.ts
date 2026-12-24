@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict';
 
-import type { BurroView, FrenchCard, GameId, PlayMove, PlayTable, SuecaView } from '../data/api/play';
+import type { BurroView, FrenchCard, GameId, LudoView, PlayMove, PlayTable, SuecaView } from '../data/api/play';
 
 const API = process.env.API_URL ?? 'http://localhost:8080';
 
@@ -418,6 +418,121 @@ async function sueca() {
   return `${matches + 1} matches, ${note}, ${[...seen].join(', ')}`;
 }
 
+// ── Ludo ─────────────────────────────────────────────────────────────────────
+
+const ludoOf = (p: Person) => p.live!.match!.view as LudoView;
+const LUDO_IN = 56;
+
+/** The board after a move, against the one before: only what the rules allow has changed. */
+function checkLudo(before: LudoView, after: LudoView) {
+  const e = after.event;
+  const at = (v: LudoView) => new Map<string, number>(v.seats.flatMap((s) => s.pieces.map((n, i) => [`${s.user_id} ${i}`, n])));
+  const [was, is] = [at(before), at(after)];
+  const changed = [...is].filter(([k, n]) => was.get(k) !== n).map(([k]) => k);
+  const told = e.piece === undefined ? [] : [`${e.by} ${e.piece}`, ...(e.sent ?? []).map((s) => `${s.by} ${s.piece}`)];
+  assert.deepEqual(changed.sort(), told.sort(), 'pieces moved that nobody was told of');
+  if (e.piece === undefined) return;
+  assert.equal(was.get(told.find((k) => k === `${e.by} ${e.piece}`)!), e.from);
+  assert.equal(is.get(`${e.by} ${e.piece}`), e.to);
+  assert.equal(e.to, e.from < 0 ? 0 : e.from + e.die!, 'a piece went as far as the die did not say');
+  assert.ok(e.from >= 0 || e.die === 6, 'out without a six');
+  assert.ok(e.to <= LUDO_IN);
+  for (const s of e.sent ?? []) {
+    assert.equal(is.get(`${s.by} ${s.piece}`), -1);
+    assert.notEqual(s.by, e.by, 'sent their own piece home');
+  }
+}
+
+/** One game to its end. */
+async function playLudo(people: Person[], id: string, seen: Set<string>, stop = () => false) {
+  for (let step = 0; ; step++) {
+    assert.ok(step < 4000, 'a game with no end');
+    const ply = ludoOf(people[0]).ply;
+    await until('everyone at the same turn', () => people.every((p) => ludoOf(p).ply === ply && p.live!.version === people[0].live!.version));
+    const v = ludoOf(people[0]);
+    for (const p of people) assert.deepEqual({ ...ludoOf(p), can_roll: 0, movable: 0 }, { ...v, can_roll: 0, movable: 0 }, 'two phones see two boards');
+    const { match } = people[0].live!;
+    if (match!.over || stop()) return;
+
+    const who = people.find((p) => p.id === match!.turn)!;
+    if (step % 11 === 5) {
+      const same = ludoOf(who);
+      who.drop();
+      await who.connect();
+      who.live = await who.table(id);
+      assert.deepEqual(ludoOf(who), same, 'back to a different table');
+      seen.add(`back during a ${same.phase}`);
+    }
+    const mine = ludoOf(who);
+    assert.equal(mine.can_roll, mine.phase === 'roll');
+    if (step % 17 === 0) {
+      const cheat = pick(people.filter((p) => p !== who));
+      assert.ok(!ludoOf(cheat).can_roll && !ludoOf(cheat).movable.length);
+      for (const move of [{ type: 'roll', ply }, { type: 'move', piece: 0, ply }]) assert.ok((await cheat.move(id, move)).status >= 400, `${move.type} out of turn went through`);
+      if (mine.phase === 'move') {
+        assert.ok((await who.move(id, { type: 'roll', ply })).status >= 400, 'threw again instead of moving');
+        const not = [0, 1, 2, 3].find((i) => !mine.movable.includes(i));
+        if (not !== undefined) assert.ok((await who.move(id, { type: 'move', piece: not, ply })).status >= 400, 'a piece that may not go went');
+        seen.add('refused while choosing');
+      }
+      // An old throw is refused, or known as the one already made. Either way nothing falls.
+      await who.move(id, { type: 'roll', ply: ply - 1 });
+      assert.equal(((await who.table(id)).match!.view as LudoView).ply, ply, 'an old throw went through');
+    }
+    // Nobody says what falls: a die sent along changes nothing.
+    const move: PlayMove = mine.phase === 'move' ? { type: 'move', piece: pick(mine.movable), ply } : { type: 'roll', ply, die: 6 };
+    const heard = people.map((p) => p.heard);
+    const answers = step % 7 === 3 ? await who.twice(id, move) : [await who.move(id, move)];
+    assert.ok(answers.every((g) => g.status < 300), `${JSON.stringify(move)}: ${JSON.stringify(answers)}`);
+    await until('everyone hears of it', () => people.every((p, i) => p.heard > heard[i]));
+    await until('the table moved on', () => ludoOf(who).event.seq > v.event.seq);
+    const next = ludoOf(who);
+    assert.equal(next.event.seq, v.event.seq + 1, 'a move sent twice was counted twice');
+    checkLudo(v, next);
+    if (next.event.die) seen.add(`a ${next.event.die}`);
+    if (next.event.sent?.length) seen.add('sent home');
+    if (next.event.lost) seen.add('three sixes');
+  }
+}
+
+async function ludo() {
+  const people = crowd.slice(0, 4);
+  const id = await sitDown(people, stranger, 'ludo');
+  assert.equal((await people[1].call('PATCH', `/api/play/tables/${id}`, { options: { short: true, blocks: true } })).status, 403, 'only the host chooses');
+  await people[0].must('PATCH', `/api/play/tables/${id}`, { options: { short: true, blocks: true } });
+  const seen = new Set<string>();
+  let games = 0;
+  for (; games < 2 || !['back during a roll', 'back during a move', 'refused while choosing', 'sent home', 'a 6'].every((w) => seen.has(w)); games++) {
+    assert.ok(games < 12, `not seen in 12 games: ${[...seen]}`);
+    await start(people, id);
+    assert.ok(ludoOf(people[0]).seats.every((s) => s.pieces.length === 2 && s.pieces.every((n) => n === -1)));
+    await playLudo(people, id, seen);
+    const { winner, reason } = people[0].live!.match!;
+    const v = ludoOf(people[0]);
+    assert.equal(reason, 'win');
+    assert.equal(v.standings![0], winner);
+    assert.deepEqual([...v.standings!].sort(), people.map((p) => p.id).sort());
+    assert.ok(v.seats.find((s) => s.user_id === winner)!.pieces.every((n) => n === LUDO_IN));
+  }
+  // Whoever leaves takes their pieces off the board, and the others play on; alone, whoever stays wins.
+  await start(people, id);
+  let turns = 0;
+  await playLudo(people, id, seen, () => turns++ === 20);
+  const [a, b, c, d] = people;
+  await c.leave(id);
+  await until('C is gone', () => ludoOf(a).seats[2].gone);
+  assert.ok(ludoOf(a).seats[2].pieces.every((n) => n === -1));
+  turns = 0;
+  await playLudo([a, b, d], id, seen, () => turns++ === 12);
+  await b.leave(id);
+  await d.leave(id);
+  await until('A is alone', () => !!a.live!.match!.over);
+  assert.equal(a.live!.match!.reason, 'left');
+  assert.equal(a.live!.match!.winner, a.id);
+  await a.leave(id);
+  return `${games + 1} games, ${[...seen].sort().join(', ')}`;
+}
+
 // ── the others: nothing of theirs changed ────────────────────────────────────
 
 /** Two people, moves at random from what the server says is legal, to the end or a good way in. */
@@ -451,6 +566,7 @@ async function duel(game: 'chess' | 'checkers' | 'connect4' | 'uno') {
 const GAMES: Record<string, () => Promise<string>> = {
   burro,
   sueca,
+  ludo,
   chess: () => duel('chess'),
   checkers: () => duel('checkers'),
   connect4: () => duel('connect4'),

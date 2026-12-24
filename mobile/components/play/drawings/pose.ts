@@ -4,6 +4,7 @@ import type { GameKind } from '@/data/play-theme';
 
 import { CARD_RATIO, makaCard, slip } from './cards';
 import { donkey, frenchCard } from './deck';
+import { dieFace, ludoPiece } from './ludo';
 import { bottleCap, button4, chessPiece } from './pieces';
 import { bowlingBall, bowlingPin, PIN_WIDE } from './pins';
 
@@ -61,6 +62,11 @@ export function pose(game: GameKind, w: number, h: number, id: string, letters: 
         const a = ((i * 90 + 4) * Math.PI) / 180;
         return { svg: frenchCard({ suit: 'h', rank }), w: card, h: card * CARD_RATIO, x: cx - Math.sin(a) * reach, y: cy + Math.cos(a) * reach, r: i % 2 ? -86 : 4, foot: 0.5, flat: true };
       });
+    }
+    case 'ludo': {
+      // The die, and a piece of each of the first two colours.
+      const u = fit(1.3);
+      return [at(ludoPiece('b'), u * 0.5, cx + u * 0.32, cy - u * 0.16), at(dieFace(6), u * 0.62, cx - u * 0.2, cy - u * 0.12, -10), at(ludoPiece('r'), u * 0.5, cx + u * 0.12, cy + u * 0.21)];
     }
     case 'chess': {
       // The soba and his palanca.

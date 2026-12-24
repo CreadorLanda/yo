@@ -79,3 +79,34 @@ A Sueca não entra na procura de desconhecidos, que junta duas pessoas.
 ### À espera de decisão
 
 **Tempo.** 30 segundos por carta. Depois a mesa joga a carta que menos dá. À terceira vez seguida, a mesa passa a jogar por essa pessoa, como se tivesse saído, até ela tocar em «Voltei» ou jogar uma carta.
+
+## Ludo
+
+Duas a quatro pessoas, quatro peças cada uma e um dado. Ganha quem levar primeiro todas as suas ao centro; as outras continuam a jogar pelos lugares, até restar uma.
+
+1. Começa alguém escolhido ao acaso, e joga-se para a esquerda, à volta do tabuleiro. A duas pessoas, ficam em cantos opostos.
+2. Uma peça só sai de casa com um 6, para a casa de saída da sua cor. Dá a volta inteira, 51 casas, entra na reta da sua cor, que mais ninguém pisa, e acaba no centro com o número exato.
+3. Cair numa casa onde está uma peça de outra cor manda-a para casa. Nas oito casas com uma cubata, a de saída de cada cor e outra oito casas à frente, ninguém é mandado para casa e cabem todas as cores.
+4. Um 6, mandar alguém para casa ou pôr uma peça no centro dá outro lançamento. O terceiro 6 seguido não se joga e perde a vez.
+5. **Barreiras** (`options.blocks`, ligado): duas peças da mesma cor na mesma casa fecham-na às outras, que não passam nem param. As casas com cubata nunca fecham. Desligado, passa-se por cima, e quem lá cair manda as duas para casa.
+6. **Partida curta** (`options.short`): duas peças para cada pessoa.
+
+O dado é lançado no servidor: a app pede e recebe o que saiu. Se só uma peça pode mexer, anda logo; se nenhuma pode, passa a vez. Peças minhas na mesma casa contam como uma só escolha.
+
+### Os estados de uma partida
+
+| `phase` | Quem está na vez pode | Passa a |
+|---|---|---|
+| `roll` | Lançar o dado | `roll`, `move`, `over` |
+| `move` | Escolher uma das peças que podem mexer (`movable`) | `roll`, `over` |
+| `over` | Nada: só resta uma pessoa a jogar | |
+
+A posição de uma peça são os passos desde a sua casa de saída: −1 em casa, 0 na saída, de 0 a 50 na volta, de 51 a 55 na reta e 56 no centro. A cor (`color`, de 0 a 3) diz o canto: uma casa da volta é `(color × 13 + passos) % 52`. O tabuleiro está todo à vista de toda a gente.
+
+### À espera de decisão
+
+O Ludo joga-se de muitas maneiras. Estas foram as escolhidas, e cada uma está num só sítio no código: só o 6 tira de casa, o terceiro 6 perde a vez, há oito casas seguras, chega-se ao centro com o número certo e as barreiras fecham o caminho.
+
+**Tempo.** 20 segundos para lançar e 20 para escolher. Depois a mesa faz as duas coisas pela pessoa: manda alguém para casa se puder, senão põe uma peça no centro, senão tira uma de casa, senão mexe a que vai mais à frente. A terceira vez seguida assim tira a pessoa da partida.
+
+**Sair.** Sair da mesa, ou 45 segundos sem sinal da app, é sair da partida: as peças saem do tabuleiro e a pessoa fica no fim da classificação. Se só ficar uma a jogar, a partida acaba ali e ganha quem chegou primeiro ou, se ninguém chegou, essa pessoa.
