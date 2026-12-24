@@ -33,7 +33,7 @@ import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
-import { accessKey, doorKey, firstName, gameNameKey, LATE_MOVES, stillPlaying, readGameId } from '@/data/play-model';
+import { accessKey, doorKey, firstName, gameNameKey, LATE_MOVES, stillPlaying, readGameId, playersOf } from '@/data/play-model';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -408,6 +408,8 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
           <ResultCard table={table} me={me}>
             {matched && other && !other.friend ? (
               <TableButton small icon="person-add-outline" label={t('play.add_friend', { name: nameOf(other) })} onPress={() => void addFriend(other)} />
+            ) : playersOf(table).includes(me) ? (
+              <TableButton small icon="trophy-outline" label={t('play.ranking')} onPress={() => router.push({ pathname: '/play/ranking', params: { game: table.game } })} />
             ) : null}
           </ResultCard>
         ) : null}

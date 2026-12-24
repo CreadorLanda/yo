@@ -299,7 +299,8 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 |---|---|---|
 | GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro` fica de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes dele não o sabem desenhar |
 | GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
-| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (quem me vê nos rankings: `friends`, `everyone` ou `nobody`) |
+| GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, do melhor para o pior, até 100. Ver Ranking abaixo |
 | PUT, DELETE | `/play/favorites/:game` | Ser avisado quando alguém quer este jogo |
 | POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
 | DELETE | `/play/match` | Parar de procurar |
@@ -320,6 +321,8 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 | GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre uma, e responde a mesa com `opened`: true quando a abriu agora, que é quando a app manda uma mensagem `game` à conversa |
 
 `access` é `friends` (os contactos do anfitrião e quem for convidado), `ask` (qualquer pessoa pode pedir) ou `open` (qualquer pessoa se senta). Um estado leva uma mesa como autocolante `play`: `{"type": "play", "table_id", "game"}`.
+
+**Ranking.** Cada jogo tem os seus pontos, a partir de 1000, que só mudam quando uma partida acaba no servidor e na mesma transação. São Elo, com 32 em jogo no máximo: quem ganha é comparado com cada um dos outros, por isso ganhar sempre à mesma pessoa mais fraca vale cada vez menos. Quem sai a meio perde, também no Maka quando os outros continuam. Uma partida que acaba antes de todos jogarem não conta. `people` e `me` levam `place`, `points`, `played`, `won`, `drawn`, `streak` e `best_streak`; `me` só existe depois da primeira partida que contou. Amigos são as pessoas com uma conversa direta aceite, e veem-se uns aos outros, salvo quem escolheu `nobody`; na lista de todos só está quem escolheu `everyone`. Um bloqueio esconde os dois lados. O bowling não tem ranking: joga-se em mensagens cifradas e o servidor nunca sabe a pontuação. Um estado leva o lugar de alguém como autocolante `rank`, com os números de quando foi partilhado: `{"type": "rank", "game", "look": "place"\|"points"\|"streak", "scope", "place", "points", "played", "won", "streak"}`.
 
 **Numa chamada ou num direto.** A mesa pertence ao sítio: uma de cada vez, sem sala de media própria, porque as pessoas já se veem e ouvem ali. Ninguém é convidado para ela. Numa chamada qualquer pessoa presente escolhe, começa e fecha o jogo, e senta-se quando ele abre, até seis; as outras veem. Num direto só o anfitrião e os co-anfitriões o fazem (`can_run`), joga quem está em palco (`can_sit`), e quem assiste recebe a mesa vista de fora: sem mãos, sem jogadas possíveis e só com as fotos públicas. Desligar ou sair do palco perde o lugar no heartbeat seguinte. Toda a gente no sítio recebe `play.place {kind, place_id, table_id, table}`; `table` a null quer dizer que o jogo fechou. Nestas mesas, convidar e tirar pessoas responde `403 forbidden`, mudar o `access` responde `400 invalid_request` e `media` responde `503 media_disabled`.
 

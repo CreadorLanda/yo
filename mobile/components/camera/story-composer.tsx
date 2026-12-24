@@ -43,6 +43,7 @@ import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/compo
 import { useStoryLayout } from '@/components/camera/use-story-layout';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
 import { FilterStrip } from '@/components/media/filter-strip';
+import { RankCard } from '@/components/play/rank-card';
 import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
@@ -68,6 +69,8 @@ import { filterById, type FilterId } from '@/data/photo-filters';
 import { bakeBlur } from '@/data/bake-blur';
 import { BLUR_WIDTH_FACTOR } from '@/data/blur-geometry';
 import { BlurPreview } from '@/components/story/blur-preview';
+import { rankColors } from '@/data/play-rank-colors';
+import { nextLook, RANK_LINES, type RankDraft, type RankLook, type RankShare } from '@/data/play-ranking';
 import { useProfile } from '@/data/profile-store';
 import {
   buildMentionCaption,
@@ -134,6 +137,8 @@ type DraftSticker = {
   username: string;
   /** An answer sticker's answer; `question` is what it answers. */
   answer: string;
+  /** A ranking card's numbers. */
+  rank?: RankShare;
   position: StoryPosition;
   scale: number;
   rotation: number;
@@ -151,6 +156,7 @@ export function StoryComposer({
   initialForwarded = false,
   initialFilter = 'none',
   initialAnswer,
+  initialRank,
   collab,
   reshare,
   onDiscard,
@@ -164,6 +170,8 @@ export function StoryComposer({
   initialFilter?: FilterId;
   /** An answer to one of your questions, placed as a sticker to share. */
   initialAnswer?: { question: string; answer: string };
+  /** Your place in a game, placed as a sticker under a line you can change. */
+  initialRank?: RankDraft;
   /**
    * Adding to a collaborative story. It decides who sees this and until when,
    * so the share step is skipped and publishing goes straight from here.
@@ -204,9 +212,14 @@ export function StoryComposer({
   const audioSec = Math.round((item?.durationMs ?? 0) / 1000);
   const textOnly = !item;
 
-  const [caption, setCaption] = useState(initialCaption);
+  // One of the ready lines, the same one for as long as this is open.
+  const [rankLine] = useState(() => 1 + Math.floor(Math.random() * RANK_LINES));
+  const rankWords = (look: RankLook) => t(`play.rank_say_${look}_${rankLine}`);
+  const [caption, setCaption] = useState(() => (initialRank ? rankWords(initialRank.rank.look) : initialCaption));
   const [forwardedSign, setForwardedSign] = useState(initialForwarded);
-  const [accent, setAccent] = useState(ACCENTS[0]);
+  // A ranking card starts in the theme's own colour, on grounds its words read on.
+  const [accents] = useState(() => (initialRank ? rankColors(colors.primary) : ACCENTS));
+  const [accent, setAccent] = useState(accents[0]);
   const [textColor, setTextColor] = useState<string>(DEFAULT_STORY_TEXT_COLOR);
   const [textBg, setTextBg] = useState<StoryTextBg | undefined>(undefined);
   const [textFont, setTextFont] = useState<StoryTextFont>(DEFAULT_STORY_TEXT_FONT);
@@ -216,7 +229,7 @@ export function StoryComposer({
   const [drawSize, setDrawSize] = useState<number>(STORY_DRAW_SIZES[1]);
   // The blur brush (#559): photos only, the bake is a still-image pass.
   const [drawBlur, setDrawBlur] = useState(false);
-  const [textPosition, setTextPosition] = useState<StoryPosition>({ x: 0.5, y: 0.5 });
+  const [textPosition, setTextPosition] = useState<StoryPosition>({ x: 0.5, y: initialRank ? 0.22 : 0.5 });
   const [textScale, setTextScale] = useState(1);
   const [textRotation, setTextRotation] = useState(0);
   // The pill only shows once there are words: an empty one around the
@@ -271,7 +284,7 @@ export function StoryComposer({
     setChangingMusic(false);
     openTool('music');
   };
-  const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
+  const [activeTool, setActiveTool] = useState<EditTool>(textOnly && !initialRank ? 'text' : null);
   const openTool = (tool: Exclude<EditTool, null>) => {
     if (tool !== 'text') Keyboard.dismiss();
     setTextPanel(null);
@@ -301,8 +314,30 @@ export function StoryComposer({
             rotation: 0,
           },
         ]
-      : [],
+      : initialRank
+        ? [
+            {
+              key: 'rank-shared',
+              type: 'rank',
+              rank: initialRank.rank,
+              question: '',
+              answer: '',
+              options: [],
+              username: '',
+              position: { x: 0.5, y: 0.52 },
+              scale: 1,
+              rotation: 0,
+            },
+          ]
+        : [],
   );
+  const hasRank = stickers.some((st) => st.type === 'rank');
+  /** The card says something else large, and its line follows unless it was rewritten. */
+  const turnRank = (key: string, rank: RankShare) => {
+    const look = nextLook({ rank, looks: initialRank?.looks ?? [] });
+    updateSticker(key, { rank: { ...rank, look } });
+    setCaption((cur) => (cur === rankWords(rank.look) ? rankWords(look) : cur));
+  };
   const hasAnswer = stickers.some((st) => st.type === 'answer');
   const hasPoll = stickers.some((st) => st.type === 'poll');
   const hasQuestion = stickers.some((st) => st.type === 'question');
@@ -410,6 +445,7 @@ export function StoryComposer({
         options: st.options,
         username: st.username,
         answer: st.answer,
+        rank: st.rank,
         position: st.position,
         scale: st.scale,
         rotation: st.rotation,
@@ -446,7 +482,7 @@ export function StoryComposer({
       kind = 'question';
     } else if (textOnly) {
       kind = 'text';
-      if (!caption.trim() && !hasMention && !hasAnswer) {
+      if (!caption.trim() && !hasMention && !hasAnswer && !hasRank) {
         appAlert(t('stories.sent_notice'), t('stories.creator_need_name') || 'Add a caption');
         return null;
       }
@@ -762,7 +798,8 @@ export function StoryComposer({
               multiline
               maxLength={220}
               textAlign="center"
-              autoFocus={textOnly || activeTool === 'text'}
+              // A ranking card arrives with its line written: it is seen first.
+              autoFocus={(textOnly && !initialRank) || activeTool === 'text'}
               style={[
                 textBox ? styles.storyTextInputBoxed : styles.storyTextInput,
                 storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined, textFont),
@@ -817,6 +854,8 @@ export function StoryComposer({
           sticker={st}
           onChange={updateSticker}
           onRemove={() => removeSticker(st.key)}
+          accent={accent}
+          onTurnRank={initialRank && initialRank.looks.length > 1 ? turnRank : undefined}
           minY={insets.top + 64}
           maxBottom={stickerMaxBottom}
         />
@@ -838,7 +877,7 @@ export function StoryComposer({
           <View style={styles.topRightCluster}>
             {(textOnly || isAudio) && (
               <RoundBtn
-                onPress={() => setAccent(ACCENTS[(ACCENTS.indexOf(accent) + 1) % ACCENTS.length])}
+                onPress={() => setAccent(accents[(accents.indexOf(accent) + 1) % accents.length])}
                 icon="color-palette-outline"
               />
             )}
@@ -1111,6 +1150,8 @@ export function StoryComposer({
           options={share}
           onChange={changeShare}
           reshareOf={reshare?.name}
+          // The points on the card are in the ranking, beside a name.
+          namesAuthor={hasRank}
           onBack={() => setStep('edit')}
           onShare={publish}
           // A reshare is of a story that ends: posted later, it may be gone.
@@ -1131,12 +1172,18 @@ function DraftStickerView({
   sticker,
   onChange,
   onRemove,
+  accent,
+  onTurnRank,
   minY,
   maxBottom,
 }: {
   sticker: DraftSticker;
   onChange: (key: string, patch: Partial<DraftSticker>) => void;
   onRemove: () => void;
+  /** The story's colour, which a ranking card wears. */
+  accent: string;
+  /** Changes what a ranking card says large, when there is more than one thing. */
+  onTurnRank?: (key: string, rank: RankShare) => void;
   minY: number;
   maxBottom: number;
 }) {
@@ -1235,6 +1282,25 @@ function DraftStickerView({
         <Animated.View entering={FadeInDown.springify()} style={styles.answerSticker}>
           {remove}
           <AnswerCard question={sticker.question} answer={sticker.answer} />
+        </Animated.View>
+      ) : sticker.type === 'rank' && sticker.rank ? (
+        <Animated.View entering={FadeInDown.springify()} style={styles.answerSticker}>
+          <Pressable
+            onPress={onTurnRank ? () => onTurnRank(key, sticker.rank!) : undefined}
+            disabled={!onTurnRank}
+            accessibilityRole="button"
+            accessibilityHint={onTurnRank ? t('play.rank_turn') : undefined}
+          >
+            <RankCard rank={sticker.rank} color={accent} label={t('play.challenge')} />
+          </Pressable>
+          {remove}
+          {/* Outside the card's own box, so the viewer centres it the same. */}
+          {onTurnRank ? (
+            <View style={styles.rankHint} pointerEvents="none">
+              <Ionicons name="swap-horizontal" size={14} color="#FFF" />
+              <Text style={styles.rankHintText}>{t('play.rank_turn')}</Text>
+            </View>
+          ) : null}
         </Animated.View>
       ) : (
         <View>
@@ -1414,7 +1480,9 @@ function DraggableStoryElement({
   return (
     <GestureDetector gesture={gestures}>
       <Animated.View
-        style={[styles.draggableOverlay, animatedPosition]}
+        // The position is its middle, here as in the viewer: laid out from its
+        // top, what was published sat half its height above where it was put.
+        style={[styles.draggableOverlay, { marginTop: -height / 2 }, animatedPosition]}
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       >
         <StickerFieldEditing.Provider value={setFieldEditing}>{children}</StickerFieldEditing.Provider>
@@ -1594,7 +1662,13 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.sm,
   },
-  answerSticker: { width: 300 },
+  answerSticker: { width: 300, alignSelf: 'center' },
+  rankHint: {
+    position: 'absolute', top: '100%', alignSelf: 'center', marginTop: Spacing.sm,
+    flexDirection: 'row', alignItems: 'center', gap: Spacing.xs,
+    borderRadius: Radii.pill, paddingHorizontal: Spacing.md, paddingVertical: Spacing.xs, backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  rankHintText: { ...Typography.caption, color: '#FFF' },
   questionCard: {
     width: '100%',
     maxWidth: 320,

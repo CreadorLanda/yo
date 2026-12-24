@@ -22,6 +22,7 @@ import { Text, TextInput } from '@/components/ui/text';
 import { appAlert } from '@/data/dialog-store';
 import { AnswerCard } from '@/components/story/answer-card';
 import { StoryPlayCard } from '@/components/story/play-card';
+import { StoryRankCard } from '@/components/story/rank-card';
 import { AnswersSheet } from '@/components/story/answers-sheet';
 import { CloseBadgeSheet } from '@/components/story/close-badge-sheet';
 import { MentionSheet } from '@/components/story/mention-sheet';
@@ -1253,6 +1254,14 @@ export default function StoryViewerScreen() {
                         setPaused(true);
                         router.push(`/play/${sticker.tableId}`);
                       }}
+                    />
+                  ) : sticker.type === 'rank' && sticker.rank ? (
+                    <StoryRankCard
+                      rank={sticker.rank}
+                      color={story.accent}
+                      authorId={story.authorId}
+                      isOwn={!!story.isOwn}
+                      onLeave={() => setPaused(true)}
                     />
                   ) : (
                     <Pressable

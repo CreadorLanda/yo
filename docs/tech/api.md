@@ -1016,7 +1016,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 |---|---|---|
 | GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro` is left out while `PLAY_NEW_GAMES` is off, because apps released before it cannot draw it |
 | GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
-| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (who sees me in rankings: `friends`, `everyone` or `nobody`) |
+| GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, best first, up to 100. See Ranking below |
 | PUT, DELETE | `/play/favorites/:game` | Be told when someone wants this game |
 | POST | `/play/match` `{game}` | Look for a stranger: `{table_id?, waiting}`. Sent again every few seconds; a search 20 s old is dropped |
 | DELETE | `/play/match` | Stop looking |
@@ -1037,6 +1038,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
 
 `access` is `friends` (the host's contacts and whoever is invited), `ask` (anyone may ask) or `open` (anyone may sit down). A story carries a table as a `play` sticker: `{"type": "play", "table_id", "game"}`.
+
+**Ranking.** Each game has its own points, from 1000, moved only when a game ends at the server and in the same transaction. They are Elo with at most 32 at stake: the winner is set against every other player, so beating the same weaker person again is worth less each time. Whoever leaves halfway loses, also in Maka when the others go on. A game that ends before everyone had a turn does not count. `people` and `me` carry `place`, `points`, `played`, `won`, `drawn`, `streak` and `best_streak`; `me` is absent until the first game that counted. Friends are people with an accepted direct chat, and see each other unless one chose `nobody`; only who chose `everyone` is in everyone's list. A block hides both ways. Bowling is not ranked: it is played in encrypted messages and the server never learns the score. A story carries someone's place as a `rank` sticker, with the numbers as they were when shared: `{"type": "rank", "game", "look": "place"\|"points"\|"streak", "scope", "place", "points", "played", "won", "streak"}`.
 
 **In a call or a live.** The table belongs to the place: one at a time, with no media room of its own, since people already see and hear each other there. Nobody is invited to it. In a call everyone present may choose, start and close the game, and sits down as it opens, up to six; the rest watch. In a live only the host and co-hosts may (`can_run`), whoever is on stage plays (`can_sit`), and the viewers get the table as seen from outside: no hands, no legal moves, and only the photos that are public. Hanging up or leaving the stage gives up the seat at the next heartbeat. Everyone in the place receives `play.place {kind, place_id, table_id, table}`; a null `table` means the game closed. At these tables inviting and removing people answer `403 forbidden`, changing `access` answers `400 invalid_request`, and `media` answers `503 media_disabled`.
 

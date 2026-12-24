@@ -355,6 +355,7 @@ function App() {
             />
             {/* Live screens render their own top area + close control (#286). */}
             <Stack.Screen name="play/index" options={{ headerShown: false }} />
+            <Stack.Screen name="play/ranking" options={{ headerShown: false }} />
             <Stack.Screen name="play/match" options={{ headerShown: false, animation: 'fade' }} />
             {/* No swipe back: leaving a game is losing it, so it is asked. */}
             <Stack.Screen name="play/[id]" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
