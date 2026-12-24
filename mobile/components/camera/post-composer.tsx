@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text, TextInput } from '@/components/ui/text';
@@ -94,7 +95,7 @@ export function PostComposer({
         </View>
 
         <KeyboardAvoidingView style={styles.safe} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+          <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
             <View style={kind === 'reel' ? styles.reelStage : undefined}>
               <ScrollView
                 horizontal

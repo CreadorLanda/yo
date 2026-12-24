@@ -2,7 +2,6 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -10,6 +9,7 @@ import {
   View,
 } from 'react-native';
 
+import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -59,7 +59,7 @@ export function ListPicker({
         >
           <Pressable
             style={styles.sheet}
-            onPress={() => {}}
+            onPress={closeKeyboard}
           >
             <SheetGlass color={colors.surface} />
             <View style={[styles.grabber, { backgroundColor: colors.border }]} />
@@ -70,7 +70,7 @@ export function ListPicker({
               {t('lists.hint')}
             </Text>
 
-            <ScrollView style={styles.scroll} keyboardShouldPersistTaps="handled">
+            <ScrollView keyboardDismissMode={DRAG_AWAY} style={styles.scroll} keyboardShouldPersistTaps="handled">
               {lists.length === 0 && !creating ? (
                 <Text style={[styles.empty, { color: colors.textMuted }]}>
                   {t('lists.empty')}

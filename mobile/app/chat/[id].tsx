@@ -21,7 +21,6 @@ import {
   AppState,
   Dimensions,
   FlatList,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -65,6 +64,7 @@ import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/c
 import { AnimatedWallpaper } from '@/components/chat/animated-wallpaper';
 import { Avatar } from '@/components/ui/avatar';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { withAlpha, isLiquidLayout } from '@/data/theme-model';
@@ -4011,6 +4011,7 @@ useEffect(() => {
           {searchMode ? null : <SealedMessagesBanner count={sealedCount} />}
           <StateTransition transitionKey={searchMode} style={styles.flex}>
           <FlatList
+            keyboardDismissMode={DRAG_AWAY}
             ref={listRef}
             data={searchMode ? grouped : newestFirst}
             inverted={!searchMode}
@@ -4153,6 +4154,7 @@ useEffect(() => {
             // Over the thread: the negative margin lets the wallpaper and the
             // messages carry on behind it.
             style={[styles.composerWrap, { marginTop: -composerH }, composerInsetStyle]}
+            {...KEEP_KEYBOARD}
           >
             {/* Only the `flat` composer style keeps a bar behind it. */}
             {layout.composerStyle === 'flat' ? (
@@ -5858,7 +5860,8 @@ function BubbleView({
                   // actions (save / remove) rather than doing nothing.
                   kind.sticker
                   ? handleLongPress
-                  : undefined
+                  : // Nothing to open in it: the tap is a way out of the keyboard.
+                    closeKeyboard
             }
             delayLongPress={260}
             style={[styles.bubble, box]}
@@ -6090,7 +6093,7 @@ function ReactionMenu({
 
       <Modal transparent visible={pickerOpen} animationType="slide" onRequestClose={() => setPickerOpen(false)}>
         <Pressable style={styles.emojiPickerScrim} onPress={() => setPickerOpen(false)}>
-          <Pressable style={styles.emojiPicker} onPress={() => {}}>
+          <Pressable style={styles.emojiPicker} onPress={closeKeyboard}>
             <SheetGlass color={colors.surface} />
             <Text style={[styles.emojiPickerTitle, { color: colors.text }]}>{t('reactions.picker_title')}</Text>
             <TextInput
@@ -6102,7 +6105,7 @@ function ReactionMenu({
               autoCapitalize="none"
               autoCorrect={false}
             />
-            <ScrollView contentContainerStyle={styles.emojiPickerGrid}>
+            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.emojiPickerGrid}>
               {searchEmojiCatalogue(pickerQuery).map(({ emoji }) => (
                 <Pressable
                   key={emoji}

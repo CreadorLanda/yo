@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StoryTrim } from '@/components/camera/story-trim';
 import { CustomWinkOverlay } from '@/components/chat/custom-wink-overlay';
 import { StickerEditor } from '@/components/stickers/sticker-editor';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text, TextInput } from '@/components/ui/text';
@@ -178,7 +179,7 @@ export default function NewWinkScreen() {
       </View>
 
       {step.kind === 'choose' ? (
-        <ScrollView contentContainerStyle={styles.body}>
+        <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
           <Text style={[styles.intro, { color: colors.textSecondary }]}>
             {t('winks.create_intro', { seconds: CUSTOM_WINK_MAX_MS / 1000, size: formatBytes(CUSTOM_WINK_MAX_BYTES) })}
           </Text>
@@ -190,7 +191,7 @@ export default function NewWinkScreen() {
       ) : null}
 
       {step.kind === 'preview' ? (
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <View style={[styles.stage, { backgroundColor: colors.surfaceMuted, height: Math.min(width - Spacing.lg * 2, 360) }]}>
             <WinkPreview wink={step.wink} box={Math.min(width - Spacing.lg * 4, 300)} />
           </View>

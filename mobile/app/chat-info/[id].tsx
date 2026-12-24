@@ -13,6 +13,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ListPicker } from '@/components/chat/list-picker';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PeoplePicker } from '@/components/ui/people-picker';
 import { NoteEditor } from '@/components/chat/note-editor';
 import { Text, TextInput } from '@/components/ui/text';
@@ -864,6 +865,7 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
       </View>
 
       <KeyboardAwareScrollView
+        keyboardDismissMode={DRAG_AWAY}
         contentContainerStyle={styles.body}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"

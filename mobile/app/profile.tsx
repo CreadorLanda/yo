@@ -11,6 +11,7 @@ import { MomentGrid } from '@/components/profile/moment-grid';
 import { profileShareUrl } from '@/data/profile-share';
 import { ProfileShareSheet } from '@/components/profile/profile-share-sheet';
 import { SavedStories } from '@/components/profile/saved-stories';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { StateTransition } from '@/components/ui/state-transition';
 import { Text } from '@/components/ui/text';
@@ -99,7 +100,7 @@ export default function ProfileScreen() {
         )}
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+      <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <StateTransition transitionKey={editing}>
         {editing ? (
           <View style={styles.editBody}>

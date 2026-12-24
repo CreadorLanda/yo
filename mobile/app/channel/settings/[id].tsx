@@ -13,6 +13,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChannelArtPicker, pickChannelArt, type ChannelArtKind } from '@/components/channels/channel-art-picker';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { uploadMedia } from '@/data/api/media';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -224,7 +225,7 @@ export default function ChannelSettingsScreen() {
         </Pressable>
       </View>
 
-      <KeyboardAwareScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         <Section title={t('channel_settings.section_profile')} color={colors.textSecondary}>
           <ChannelArtPicker
             name={name}

@@ -64,7 +64,7 @@ export default function CameraScreen() {
       ? {
           kind: 'story',
           item: params.forwardMedia
-            ? { uri: params.forwardMedia, kind: params.forwardKind === 'video' ? 'video' : 'image' }
+            ? { uri: params.forwardMedia, kind: params.forwardKind === 'video' ? 'video' : 'image', fromLibrary: true }
             : null,
           filter: 'none',
           caption: params.forwardText ?? '',

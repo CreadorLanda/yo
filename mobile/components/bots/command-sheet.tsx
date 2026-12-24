@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BotBadge } from '@/components/bots/bot-badge';
 import { Avatar } from '@/components/ui/avatar';
+import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { Text } from '@/components/ui/text';
 import { TextField } from '@/components/ui/text-field';
@@ -80,7 +81,7 @@ export function CommandSheet({
             </Pressable>
           </View>
           <Text style={[styles.sub, { color: colors.textSecondary }]}>{describe(command, lang)}</Text>
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.fields}>
+          <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.fields}>
             {command.options.map((o) => (
               <OptionField
                 key={o.name}

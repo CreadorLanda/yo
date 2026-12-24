@@ -4,12 +4,10 @@ import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useVideoPlayer, VideoView } from 'expo-video';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { AppState, Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
+import { Dimensions, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
-  FadeIn,
   FadeInDown,
   runOnJS,
   useAnimatedStyle,
@@ -32,14 +30,17 @@ import {
   withDrawing,
   type StoryStroke,
 } from '@/data/story-drawing';
-import { RoundBtn, SideTool, Waveform } from '@/components/camera/camera-ui';
+import { RoundBtn, Waveform } from '@/components/camera/camera-ui';
+import { StoryCanvas } from '@/components/camera/story-canvas';
 import { StoryCrop } from '@/components/camera/story-crop';
+import { Chip, ChoiceRow, ColorDot, PanelAction, ToolPanel, ToolRow, type DockTool } from '@/components/camera/story-dock';
+import { StoryLayoutTool } from '@/components/camera/story-layout-tool';
 import { StoryTrim } from '@/components/camera/story-trim';
 import { StoryMusicEditor } from '@/components/camera/story-music-editor';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
+import { useStoryLayout } from '@/components/camera/use-story-layout';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
 import { FilterStrip } from '@/components/media/filter-strip';
-import { FilteredPhoto } from '@/components/media/filtered-photo';
 import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
@@ -49,14 +50,18 @@ import {
   storyTextStyle,
   type StoryTextBg,
 } from '@/components/story/story-text';
+import { KEEP_KEYBOARD } from '@/components/ui/keyboard-away';
 import { Text, TextInput, type ThemedTextInputProps } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
+import { bakeLayout } from '@/data/bake-layout';
 import { storyDurationSec, type CapturedItem } from '@/data/camera-modes';
 import { appAlert } from '@/data/dialog-store';
-import { MAX_TRIM_MS, autoCuts, isWholeClip, type TrimRange } from '@/data/story-trim';
+import { MAX_TRIM_MS, autoCuts, isWholeClip } from '@/data/story-trim';
+import { buildRender, storyCanvas, type StoryRender } from '@/data/story-layout';
 import { trimVideoFile } from '@/data/story-trim-native';
 import { showToast } from '@/data/toast-store';
+import { asJpeg } from '@/data/photo-file';
 import { filterById, type FilterId } from '@/data/photo-filters';
 import { bakeBlur } from '@/data/bake-blur';
 import { BLUR_WIDTH_FACTOR } from '@/data/blur-geometry';
@@ -101,8 +106,11 @@ import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /**
- * What happens to a story after the shutter: text, stickers, the filter, who
- * sees it and for how long, then publish.
+ * What happens to a story after the shutter: text, stickers, the filter, how
+ * the photos and videos sit on it, who sees it and for how long, then publish.
+ *
+ * Every tool is in one row above the share bar, and its choices open in that
+ * same place (`story-dock`): the picture keeps the rest of the screen.
  *
  * Socialize extras over the Instagram editor: audience (public / contacts /
  * close), anonymous post, comments on or off, anonymous replies, and a
@@ -112,7 +120,7 @@ import { t } from '@/i18n';
  * a story that is only text.
  */
 
-type EditTool = 'text' | 'sticker' | 'draw' | 'music' | 'filter' | null;
+type EditTool = 'text' | 'sticker' | 'draw' | 'music' | 'filter' | 'layout' | null;
 /** Where each new sticker starts, as a fraction of the screen height. */
 const STICKER_SLOTS = [0.3, 0.62, 0.46, 0.22, 0.54, 0.38];
 
@@ -171,24 +179,27 @@ export function StoryComposer({
   const profile = useProfile();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const dockGap = Math.max(insets.bottom + 8, 14);
 
   // A text story may carry a picture behind the words; it is still a text
   // story, so it never gets the photo tools (filter, caption tap zone).
   const [textBackgroundUri, setTextBackgroundUri] = useState<string | null>(null);
-  // A photo cut or turned in the crop tool; the capture itself is kept for Reset.
-  const [croppedUri, setCroppedUri] = useState<string | null>(null);
   const [cropOpen, setCropOpen] = useState(false);
-  // A video cut to the stretch that becomes the story (#535). The capture is
-  // kept, so the cut can be redone from the whole clip.
-  const [trimmed, setTrimmed] = useState<{ uri: string; durationMs: number; range: TrimRange } | null>(null);
   const [trimOpen, setTrimOpen] = useState(false);
   const [trimBusy, setTrimBusy] = useState(false);
-  const mediaUri =
-    (item?.kind === 'image' ? croppedUri : null) ?? (item?.kind === 'video' ? trimmed?.uri : null) ?? item?.uri ?? textBackgroundUri;
-  /** The length of what will be published: the cut when there is one. */
-  const clipMs = item?.kind === 'video' ? (trimmed?.durationMs ?? item.durationMs) : item?.durationMs;
-  const isVideo = item?.kind === 'video';
+  // The room the story is shown in, which the photo and the strokes are
+  // measured against. The window until it has been laid out.
+  const [stage, setStage] = useState({ width: W, height: H });
+  // The photos and videos, each with its place. A cropped photo or a cut
+  // video (#535) replaces its file; the capture is kept, so both can be redone.
+  const story = useStoryLayout(item, stage);
+  const { only, hasVideo, plain } = story;
+  const onlyVideo = only?.kind === 'video';
   const isAudio = item?.kind === 'audio';
+  const visual = story.items.length > 0;
+  const mediaUri = story.items[0]?.uri ?? item?.uri ?? textBackgroundUri;
+  /** The length of what will be published: the cut when there is one. */
+  const clipMs = visual ? story.durationMs : item?.durationMs;
   const audioSec = Math.round((item?.durationMs ?? 0) / 1000);
   const textOnly = !item;
 
@@ -204,8 +215,6 @@ export function StoryComposer({
   const [drawSize, setDrawSize] = useState<number>(STORY_DRAW_SIZES[1]);
   // The blur brush (#559): photos only, the bake is a still-image pass.
   const [drawBlur, setDrawBlur] = useState(false);
-  // The box the photo is shown `cover` in, which the bake maps strokes through.
-  const [stage, setStage] = useState({ width: 0, height: 0 });
   const [textPosition, setTextPosition] = useState<StoryPosition>({ x: 0.5, y: 0.5 });
   const [textScale, setTextScale] = useState(1);
   const [textRotation, setTextRotation] = useState(0);
@@ -246,7 +255,7 @@ export function StoryComposer({
   // viewers will; the share step is quiet.
   const [music, setMusic] = useState<StoryMusicDraft | null>(null);
   const [musicPaused, setMusicPaused] = useState(false);
-  const musicWindow = musicWindowMs(isVideo ? 'video' : 'still', clipMs);
+  const musicWindow = musicWindowMs(hasVideo ? 'video' : 'still', clipMs);
   const { status: musicStatus } = useMusicLoop(
     music?.uri ?? null,
     music?.startMs ?? 0,
@@ -272,15 +281,22 @@ export function StoryComposer({
       void chooseMusic();
       return;
     }
-    Keyboard.dismiss();
-    setActiveTool((cur) => (cur === 'music' ? null : 'music'));
+    openTool('music');
   };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly ? 'text' : null);
+  const openTool = (tool: Exclude<EditTool, null>) => {
+    if (tool !== 'text') Keyboard.dismiss();
+    setTextPanel(null);
+    setActiveTool(tool);
+  };
+  const closeTool = () => {
+    Keyboard.dismiss();
+    setActiveTool(null);
+  };
   // While the caption is being typed the move/pinch/rotate gesture stands
   // down: its long-press pan would take the hold iOS uses to place the cursor
   // and select (#543). With the keyboard down the text moves as before.
   const [captionEditing, setCaptionEditing] = useState(false);
-  const [toolsExpanded, setToolsExpanded] = useState(false);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
     initialAnswer
@@ -329,33 +345,53 @@ export function StoryComposer({
     [],
   );
   const removeSticker = (key: string) => setStickers((cur) => cur.filter((st) => st.key !== key));
-  // The share bar covers the bottom of the canvas; a sticker dragged under it
-  // could be neither seen nor edited, so it is kept above it.
-  const [footerHeight, setFooterHeight] = useState(0);
-  const stickerMaxBottom = H - footerHeight - Spacing.sm;
-  // The text tools (#523): which choices are open, and how much room the bar
-  // on the keyboard takes with them, so the words never run under it.
+  // The dock covers the bottom of the canvas; a sticker dragged under it could
+  // be neither seen nor edited, so it is kept above where the dock rests.
+  const [restHeight, setRestHeight] = useState(insets.bottom + 160);
+  const stickerMaxBottom = H - restHeight - Spacing.sm;
+  // The text tools (#523): which choices are open, and how much room the dock
+  // takes with them, so the words never run under it.
   const [textPanel, setTextPanel] = useState<StoryTextPanel>(null);
   const [dockHeight, setDockHeight] = useState(0);
   const keyboardHeight = useKeyboardState((state) => (state.isVisible ? state.height : 0));
-  const textEditing = (textOnly || activeTool === 'text') && !hasPoll && !hasQuestion;
-  // The styler is the Aa button's: it opens with it and folds away with it,
-  // while the words stay editable on a text story.
-  const stylerOpen = textEditing && activeTool === 'text';
-  const railTop = insets.top + Spacing.sm + 72;
   // The words sit in the middle of what the keyboard leaves, between the top
-  // bar with the text tools and the bar riding on the keyboard: as tall as
-  // the nearer of the two allows on both sides of the middle.
-  const textTopReserve = railTop + 44 + Spacing.md;
+  // bar and the dock riding on the keyboard: as tall as the nearer of the two
+  // allows on both sides of the middle.
+  const textTopReserve = insets.top + 44 + 2 * Spacing.md;
   const textMaxHeight = Math.max(
     96,
     H - keyboardHeight - 2 * Math.max(textTopReserve, dockHeight + Spacing.md),
   );
   const publishLock = useRef(false);
   // A filter never survives onto a video: the bake is a still-image pass.
-  const [filter, setFilter] = useState<FilterId>(isVideo || isAudio ? 'none' : initialFilter);
+  const [filter, setFilter] = useState<FilterId>(hasVideo || isAudio ? 'none' : initialFilter);
   // Blur needs a photo under it to blur (#559).
-  const canBlur = !!mediaUri && !isVideo && !isAudio && !textOnly;
+  const canBlur = visual && !hasVideo;
+  const blurred = blurStrokes(strokes).length > 0;
+  // A video joined a story that had something blurred: say so, rather than
+  // leave the person believing it is still hidden.
+  useEffect(() => {
+    if (!hasVideo || !blurred) return;
+    setStrokes((cur) => cur.filter((s) => !s.blur));
+    showToast(t('stories.draw_blur_photos_only'), 'info', 3200);
+  }, [hasVideo, blurred]);
+
+  // Several photos, or one shrunk, as the single picture they will become:
+  // what the blur brush blurs, and what the share step shows.
+  const [composed, setComposed] = useState<string | null>(null);
+  const wantsComposed = visual && !plain && !hasVideo && (step === 'share' || activeTool === 'draw' || blurred);
+  const { items: storyItems, layout: storyLayout, tiny: storyTiny } = story;
+  useEffect(() => {
+    if (!wantsComposed) return;
+    let alive = true;
+    bakeLayout({ layout: storyLayout, items: storyItems, tiny: storyTiny, filter }, storyCanvas(stage, 540))
+      .then((uri) => alive && setComposed(uri))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [wantsComposed, storyLayout, storyItems, storyTiny, filter, stage]);
+  const blurUnder = plain ? mediaUri : composed;
 
   const chooseTextBackground = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
@@ -429,7 +465,7 @@ export function StoryComposer({
     } else if (isAudio && mediaUri) {
       kind = 'audio';
     } else if (mediaUri) {
-      kind = isVideo ? 'video' : 'image';
+      kind = hasVideo ? 'video' : 'image';
     } else if (caption.trim() || hasMention) {
       kind = 'text';
     } else {
@@ -437,18 +473,38 @@ export function StoryComposer({
       return null;
     }
 
-    // The filter is written into the file here, once, on the way out. Video
-    // is left alone: a colour matrix over a moving picture is per-frame work
-    // this does not do yet, and the strip is hidden for it.
-    const filtered =
-      mediaUri && !isVideo && !isAudio ? await bakeFilter(mediaUri, filter) : mediaUri;
-    // The blur goes into the file after the filter, so the colours under it
-    // match the rest. If it can't be written, nothing is published: the
-    // person believes that part is hidden (#559).
-    let outUri = filtered;
-    if (filtered && !isVideo && !isAudio && blurStrokes(strokes).length > 0) {
+    // What is on screen goes into the file here, once, on the way out. A
+    // story that fills the screen keeps its own file; photos laid out any
+    // other way become one picture on the phone; with a video among them the
+    // server makes one video, and gets the numbers for it.
+    let outUri = mediaUri;
+    let render: StoryRender | undefined;
+    if (visual && !hasPoll && !hasQuestion) {
       try {
-        outUri = await bakeBlur(filtered, strokes, { width: W, height: H }, stage);
+        if (hasVideo && !plain) {
+          const parts = buildRender(story.layout, story.items, storyCanvas(stage, 720), !!music);
+          for (const src of parts.sources) {
+            if (src.kind === 'image') src.uri = await bakeFilter((await asJpeg(src.uri, 1600)).uri, filter);
+          }
+          render = parts;
+          outUri = story.items.find((it) => it.kind === 'video')?.uri ?? mediaUri;
+        } else if (!hasVideo) {
+          outUri =
+            plain && mediaUri
+              ? await bakeFilter(mediaUri, filter)
+              : await bakeLayout({ layout: story.layout, items: story.items, tiny: story.tiny, filter }, storyCanvas(stage, 1080));
+        }
+      } catch {
+        appAlert(t('chats.action_failed_title'), t('stories.layout_failed'));
+        return null;
+      }
+    }
+    // The blur goes into the file last, so the colours under it match the
+    // rest. If it can't be written, nothing is published: the person believes
+    // that part is hidden (#559).
+    if (outUri && canBlur && blurred) {
+      try {
+        outUri = await bakeBlur(outUri, strokes, { width: W, height: H }, stage);
       } catch {
         appAlert(t('chats.action_failed_title'), t('stories.draw_blur_failed'));
         return null;
@@ -468,6 +524,7 @@ export function StoryComposer({
       kind,
       caption: bodyCaption,
       localMediaUri: outUri,
+      render,
       mediaMimeType:
         kind === 'video' ? 'video/mp4' : kind === 'audio' ? 'audio/mp4' : 'image/jpeg',
       audioDurationMs: kind === 'audio' ? item?.durationMs : undefined,
@@ -520,13 +577,13 @@ export function StoryComposer({
     // A video longer than a story, with no stretch chosen, is cut into five-minute
     // parts and each goes out as its own story, in order (#535). All the
     // parts are cut before any is sent, so a failure leaves nothing half done.
-    const whole = item?.kind === 'video' && !trimmed ? (item.durationMs ?? 0) : 0;
-    if (input.kind === 'video' && whole > MAX_TRIM_MS && item) {
+    const whole = onlyVideo && !only.range ? (only.durationMs ?? 0) : 0;
+    if (input.kind === 'video' && whole > MAX_TRIM_MS && only) {
       showToast(t('stories.trim_cutting'), 'info', 2600);
       const parts = autoCuts(whole);
       const files: { uri: string; durationMs: number }[] = [];
       for (const range of parts) {
-        const out = await trimVideoFile(item.uri, range.startMs, range.endMs);
+        const out = await trimVideoFile(only.source.uri, range.startMs, range.endMs);
         if (!out) {
           appAlert(t('chats.action_failed_title'), t('stories.trim_failed'));
           publishLock.current = false;
@@ -539,6 +596,11 @@ export function StoryComposer({
         queueStoryPublish({
           ...input,
           localMediaUri: f.uri,
+          render: input.render && {
+            ...input.render,
+            duration_ms: Math.round(f.durationMs),
+            sources: [{ uri: f.uri, kind: 'video', durationMs: f.durationMs }],
+          },
           durationSec: storyDurationSec('video', f.durationMs),
         }),
       );
@@ -574,6 +636,66 @@ export function StoryComposer({
   };
 
 
+  const canWrite = !hasPoll && !hasQuestion;
+  const tools: DockTool[] = [
+    ...(canWrite
+      ? [{ id: 'text', icon: 'text' as const, label: t('stories.text_mode'), used: !!caption.trim(), onPress: () => openTool('text') }]
+      : []),
+    {
+      id: 'sticker',
+      icon: 'happy-outline',
+      label: t('stories.stickers'),
+      used: stickers.length > 0,
+      onPress: () => openTool('sticker'),
+    },
+    { id: 'draw', icon: 'brush-outline', label: t('stories.draw'), used: strokes.length > 0, onPress: () => openTool('draw') },
+    // Where the server cannot make videos, a video only fills the screen.
+    ...(visual && story.canShrink
+      ? [{ id: 'layout', icon: 'grid-outline' as const, label: t('stories.layout'), used: !plain, onPress: () => openTool('layout') }]
+      : []),
+    // A voice story has a sound of its own.
+    ...(isAudio
+      ? []
+      : [{ id: 'music', icon: 'musical-notes-outline' as const, label: t('stories.music'), used: !!music, onPress: openMusic }]),
+    ...(only?.kind === 'image'
+      ? [
+          {
+            id: 'crop',
+            icon: 'crop-outline' as const,
+            label: t('stories.crop'),
+            used: only.uri !== only.source.uri,
+            onPress: () => setCropOpen(true),
+          },
+        ]
+      : []),
+    // A video can be cut to the stretch that becomes the story (#535).
+    ...(onlyVideo && only.source.durationMs
+      ? [{ id: 'trim', icon: 'cut-outline' as const, label: t('stories.trim'), used: !!only.range, onPress: () => setTrimOpen(true) }]
+      : []),
+    // Photos only: a colour matrix over a moving picture is per-frame work
+    // this does not do, and offering it would promise a filter that never
+    // reaches the file.
+    ...(story.hasPhoto
+      ? [
+          {
+            id: 'filter',
+            icon: 'color-filter-outline' as const,
+            label: t('filters.title'),
+            used: filter !== 'none',
+            onPress: () => openTool('filter'),
+          },
+        ]
+      : []),
+  ];
+  // While a tool is open the share bar steps aside, except on a text story,
+  // where writing is the story.
+  const sharing = activeTool === null || (textOnly && activeTool === 'text');
+  const full = stickers.length >= MAX_STORY_STICKERS;
+  const place = (type: StoryStickerType) => {
+    addSticker(type);
+    setActiveTool(null);
+  };
+
   const solidBg = isAudio || hasPoll || hasQuestion || (textOnly && !mediaUri);
   return (
     <View
@@ -587,24 +709,29 @@ export function StoryComposer({
     >
       <StatusBar style="light" />
 
-      {/* Through Skia when a filter is picked, so what is on screen is what
-          the file will contain. An <Image> with a tint over it would look the
-          same here and lose the colour on save. */}
-      {!solidBg && mediaUri ? (
-        isVideo ? (
-          // An <Image> cannot draw a video file: on iOS the editor was black.
-          <EditorVideo uri={mediaUri} playing={step === 'edit'} muted={!!music} />
-        ) : filter === 'none' ? (
-          <Image source={{ uri: mediaUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
-        ) : (
-          <FilteredPhoto uri={mediaUri} filter={filter} style={StyleSheet.absoluteFill} />
-        )
+      {!solidBg && visual ? (
+        <StoryCanvas
+          items={story.items}
+          layout={story.layout}
+          canvas={story.canvas}
+          stage={stage}
+          tiny={story.tiny}
+          filter={filter}
+          playing={step === 'edit'}
+          silent={!!music}
+          editable={story.canShrink && !captionEditing && (activeTool === null || activeTool === 'layout')}
+          onSpot={story.setSpot}
+          onCrop={story.setCrop}
+          onTouch={story.toFront}
+        />
+      ) : !solidBg && mediaUri ? (
+        <Image source={{ uri: mediaUri }} style={StyleSheet.absoluteFill} contentFit="cover" />
       ) : null}
-      {!solidBg && mediaUri && !isVideo && blurStrokes(strokes).length > 0 ? (
-        <BlurPreview uri={mediaUri} strokes={strokes} stage={stage} matrix={filterById(filter).matrix} />
+      {!solidBg && canBlur && blurred && blurUnder ? (
+        // The filter is already in the picture several photos became.
+        <BlurPreview uri={blurUnder} strokes={strokes} stage={stage} matrix={plain ? filterById(filter).matrix : null} />
       ) : null}
-      {!solidBg && mediaUri ? <View style={styles.editScrim} /> : null}
-      {!solidBg && textOnly && mediaUri ? <View style={styles.textImageScrim} /> : null}
+      {!solidBg && textOnly && mediaUri ? <View style={styles.textImageScrim} pointerEvents="none" /> : null}
       {solidBg ? (
         <>
           <View style={[StyleSheet.absoluteFill, { backgroundColor: isAudio ? '#12141A' : accent }]} />
@@ -627,7 +754,7 @@ export function StoryComposer({
           </View>
         ) : null}
 
-        {(textOnly || activeTool === 'text' || isAudio) && !hasPoll && !hasQuestion ? (
+        {(textOnly || activeTool === 'text' || isAudio) && canWrite ? (
           <>
             <StoryOverlayGesture
               enabled={!captionEditing}
@@ -660,24 +787,24 @@ export function StoryComposer({
               <StoryMentionSuggest text={caption} onChange={setCaption} />
             </View>
           </>
-        ) : mediaUri && !textOnly && !hasPoll && !hasQuestion ? (
-          <Pressable onPress={() => setActiveTool('text')} style={styles.captionTapZone}>
-            {caption ? (
-              <View style={textBox}>
-                <Text style={storyTextStyle('overlay', textColor, textBox ? textBg : undefined, textFont)}>{caption}</Text>
-              </View>
-            ) : (
-              <Text style={styles.overlayCaptionHint}>{t('stories.tap_add_text')}</Text>
-            )}
-          </Pressable>
+        ) : caption && canWrite ? (
+          // Where it was put, not in the middle; held it moves, tapped it opens.
+          <StoryOverlayGesture
+            position={textPosition}
+            transform={{ scale: textScale, rotation: textRotation }}
+            onPositionChange={setTextPosition}
+            onTransformChange={(next) => { setTextScale(next.scale); setTextRotation(next.rotation); }}
+          >
+            <Pressable onPress={() => openTool('text')} style={textBox}>
+              <Text style={storyTextStyle('overlay', textColor, textBox ? textBg : undefined, textFont)}>{caption}</Text>
+            </Pressable>
+          </StoryOverlayGesture>
         ) : null}
 
-        {isVideo ? (
-          <View style={[styles.videoBadge, { top: insets.top + Spacing.sm + 64 }]}>
-            <Ionicons name="play" size={14} color="#FFF" />
-            <Text style={styles.videoBadgeText}>
-              {item?.boomerang ? 'Boomerang' : 'Video'}
-            </Text>
+        {item?.boomerang ? (
+          <View style={[styles.videoBadge, { top: insets.top + Spacing.sm + 64 }]} pointerEvents="none">
+            <Ionicons name="infinite" size={14} color={CameraColors.onStage} />
+            <Text style={styles.videoBadgeText}>Boomerang</Text>
           </View>
         ) : null}
       </KeyboardAvoidingView>
@@ -692,6 +819,18 @@ export function StoryComposer({
         enabled={activeTool === 'draw'}
         onChange={setStrokes}
       />
+
+      {/* Under the bars, which a sticker is kept clear of. */}
+      {stickers.map((st) => (
+        <DraftStickerView
+          key={st.key}
+          sticker={st}
+          onChange={updateSticker}
+          onRemove={() => removeSticker(st.key)}
+          minY={insets.top + 64}
+          maxBottom={stickerMaxBottom}
+        />
+      ))}
 
       <ScreenSafeArea style={styles.editChrome} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
         <View style={styles.topBar}>
@@ -737,356 +876,232 @@ export function StoryComposer({
             </View>
           </View>
         ) : null}
-
-        {/* Colour, brush and undo, while drawing. */}
-        {activeTool === 'draw' ? (
-          <Animated.View entering={FadeIn.duration(160)} style={styles.colorRow}>
-            <Pressable
-              onPress={() => setStrokes((cur) => undoStroke(cur))}
-              disabled={strokes.length === 0}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={t('stories.draw_undo')}
-              style={[styles.textBgToggle, strokes.length === 0 && { opacity: 0.35 }]}>
-              <Ionicons name="arrow-undo" size={16} color={CameraColors.onStage} />
-            </Pressable>
-            {canBlur ? (
-              <Pressable
-                onPress={() => setDrawBlur((b) => !b)}
-                hitSlop={6}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: drawBlur }}
-                accessibilityLabel={t('stories.draw_blur')}
-                style={[styles.textBgToggle, drawBlur && styles.colorDotActive]}>
-                <Ionicons name="water" size={16} color={CameraColors.onStage} />
-              </Pressable>
-            ) : null}
-            {STORY_DRAW_SIZES.map((w) => (
-              <Pressable
-                key={w}
-                onPress={() => setDrawSize(w)}
-                hitSlop={6}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: drawSize === w }}
-                accessibilityLabel={t('stories.draw_size')}
-                style={[styles.brushOption, drawSize === w && styles.colorDotActive]}>
-                <View
-                  style={{
-                    width: 6 + w * 360,
-                    height: 6 + w * 360,
-                    borderRadius: 20,
-                    backgroundColor: drawColor,
-                  }}
-                />
-              </Pressable>
-            ))}
-            {STORY_DRAW_COLORS.map((c) => (
-              <Pressable
-                key={c}
-                onPress={() => {
-                  setDrawColor(c);
-                  // Picking a colour means drawing in it again.
-                  setDrawBlur(false);
-                }}
-                hitSlop={6}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: drawColor === c }}
-                accessibilityLabel={t('stories.draw_color')}
-                style={[styles.colorDot, { backgroundColor: c }, drawColor === c && styles.colorDotActive]}
-              />
-            ))}
-          </Animated.View>
-        ) : null}
-
-        {/* Typeface, colour and backdrop for the words, out of the Aa button
-            beside it; their choices open on the keyboard bar below. */}
-        {stylerOpen ? (
-          <StoryTextToolbar
-            style={[styles.styler, { top: railTop - 4 }]}
-            font={textFont}
-            color={textColor}
-            bg={textBg}
-            panel={textPanel}
-            onPanel={setTextPanel}
-            onBg={setTextBg}
-          />
-        ) : null}
-
-        <View style={[styles.sideRail, { top: railTop }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={t('stories.tools')}
-            accessibilityState={{ expanded: toolsExpanded }}
-            onPress={() => setToolsExpanded((expanded) => !expanded)}
-            style={styles.toolsToggle}
-            hitSlop={4}
-          >
-            <Text style={styles.toolsToggleLabel}>{t('stories.tools')}</Text>
-            <Ionicons name={toolsExpanded ? 'chevron-up' : 'chevron-down'} size={16} color="#FFF" />
-          </Pressable>
-          {toolsExpanded ? (
-            <>
-              <SideTool
-                icon="text"
-                label="Aa"
-                active={activeTool === 'text'}
-                onPress={() => {
-                  setTextPanel(null);
-                  setActiveTool((cur) => (cur === 'text' ? null : 'text'));
-                }}
-              />
-              <SideTool
-                icon="happy-outline"
-                label={t('stories.stickers')}
-                active={activeTool === 'sticker'}
-                onPress={() => setActiveTool((cur) => (cur === 'sticker' ? null : 'sticker'))}
-              />
-              <SideTool
-                icon="brush-outline"
-                label={t('stories.draw')}
-                active={activeTool === 'draw'}
-                onPress={() => setActiveTool((cur) => (cur === 'draw' ? null : 'draw'))}
-              />
-              {/* A voice story has a sound of its own. */}
-              {!isAudio ? (
-                <SideTool
-                  icon={music ? 'musical-notes' : 'musical-notes-outline'}
-                  label={t('stories.music')}
-                  active={activeTool === 'music' || !!music}
-                  onPress={openMusic}
-                />
-              ) : null}
-              {item?.kind === 'image' ? (
-                <SideTool
-                  icon="crop-outline"
-                  label={t('stories.crop')}
-                  active={cropOpen || !!croppedUri}
-                  onPress={() => {
-                    setActiveTool(null);
-                    setCropOpen(true);
-                  }}
-                />
-              ) : null}
-              {/* A video can be cut to the stretch that becomes the story (#535). */}
-              {isVideo && item?.durationMs ? (
-                <SideTool
-                  icon="cut-outline"
-                  label={t('stories.trim')}
-                  active={trimOpen || !!trimmed}
-                  onPress={() => {
-                    setActiveTool(null);
-                    setTrimOpen(true);
-                  }}
-                />
-              ) : null}
-              {/* Photos only. A colour matrix over a moving picture is per-frame
-                  work this does not do yet, and offering the tool on a video would
-                  promise a filter that never reaches the file. */}
-              {!isVideo && !isAudio && !textOnly && mediaUri ? (
-                <SideTool
-                  icon="color-filter-outline"
-                  label={t('filters.title')}
-                  active={activeTool === 'filter'}
-                  onPress={() => setActiveTool((cur) => (cur === 'filter' ? null : 'filter'))}
-                />
-              ) : null}
-        
-            </>
-          ) : null}
-        </View>
-
-        {activeTool === 'filter' && mediaUri ? (
-          <View style={styles.filterTray}>
-            <FilterStrip uri={mediaUri} value={filter} onChange={setFilter} />
-          </View>
-        ) : null}
-
-
-
       </ScreenSafeArea>
 
-      {/* WhatsApp-style share bar: a summary of who sees it, and next. The
-          choices themselves are on the share step. */}
-      {/* Rides up with the keyboard, so Next stays tappable while the words
+      {/* One dock at the bottom: the tools, or the choices of the open one,
+          and under them the share bar, a summary of who sees it and next. It
+          rides up with the keyboard, so Next stays tappable while the words
           are being written. The home-indicator padding is not needed above
-          the keyboard, so the bar sits back down by that much. */}
+          the keyboard, so it sits back down by that much. */}
       <KeyboardStickyView
         style={styles.shareBarDock}
-        offset={{ closed: 0, opened: Math.max(insets.bottom, 14) - 14 }}
+        offset={{ closed: 0, opened: dockGap - 14 }}
       >
-      <View onLayout={(e) => setDockHeight(e.nativeEvent.layout.height)}>
-      {activeTool === 'music' && music ? (
-        <StoryMusicEditor
-          music={music}
-          trackMs={trackMs}
-          windowMs={musicWindow}
-          positionMs={(musicStatus.currentTime || 0) * 1000}
-          playing={musicStatus.playing}
-          onStart={(ms) => {
-            setMusic((cur) => (cur ? { ...cur, startMs: ms } : cur));
-            setMusicPaused(false);
+        <View
+          {...KEEP_KEYBOARD}
+          style={[styles.dock, { paddingBottom: dockGap }]}
+          onLayout={(e) => {
+            const { height } = e.nativeEvent.layout;
+            setDockHeight(height);
+            if (activeTool === null) setRestHeight(height);
           }}
-          onTogglePlay={() => setMusicPaused((p) => !p)}
-          onReplace={() => void chooseMusic()}
-          onRemove={() => {
-            setMusic(null);
-            setActiveTool(null);
-          }}
-          onDone={() => setActiveTool(null)}
-        />
-      ) : null}
-      {stylerOpen ? (
-        <StoryTextChoices
-          panel={textPanel}
-          font={textFont}
-          color={textColor}
-          onFont={setTextFont}
-          onColor={setTextColor}
-        />
-      ) : null}
-      <View
-        style={[styles.shareBar, { paddingBottom: Math.max(insets.bottom, 14) }]}
-        onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}
-      >
-        {collab ? (
-          <View style={styles.sharePill}>
-            <Ionicons name="people-outline" size={16} color="#FFF" />
-            <Text style={styles.sharePillText} numberOfLines={1}>
-              {collab.title
-                ? t('stories.collab_adding_to', { name: collab.title })
-                : t('stories.collab_adding_untitled')}
-            </Text>
-          </View>
-        ) : (
-          <Pressable
-            onPress={() => setStep('share')}
-            style={({ pressed }) => [styles.sharePill, pressed && { opacity: 0.8 }]}
-            accessibilityRole="button"
-            accessibilityLabel={t('stories.share_step_title')}
-          >
-            <Ionicons
-              name={audienceIcon(share)}
-              size={16}
-              color="#FFF"
-            />
-            <Text style={styles.sharePillText} numberOfLines={1}>
-              {shareSummary(share)}
-            </Text>
-            {reshare ? (
-              <Ionicons
-                name="repeat"
-                size={15}
-                color="rgba(255,255,255,0.8)"
-                accessibilityLabel={t('stories.reshare_mark')}
-              />
-            ) : keepsMoment(share) ? (
-              <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" />
-            ) : null}
-            <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
-          </Pressable>
-        )}
-        <Pressable
-          onPress={() => (collab ? void publish() : setStep('share'))}
-          style={({ pressed }) => [
-            styles.nextBtn,
-            { backgroundColor: colors.primary },
-            pressed && { transform: [{ scale: 0.95 }] },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel={collab ? t('stories.collab_add') : t('stories.share_next')}
         >
-          <Ionicons name="arrow-forward" size={22} color={colors.onPrimary} />
-        </Pressable>
-      </View>
-      </View>
+          {activeTool === 'text' && canWrite ? (
+            <ToolPanel
+              title={t('stories.text_mode')}
+              onDone={closeTool}
+              actions={
+                <StoryTextToolbar
+                  font={textFont}
+                  color={textColor}
+                  bg={textBg}
+                  panel={textPanel}
+                  onPanel={setTextPanel}
+                  onBg={setTextBg}
+                />
+              }
+            >
+              <StoryTextChoices panel={textPanel} font={textFont} color={textColor} onFont={setTextFont} onColor={setTextColor} />
+            </ToolPanel>
+          ) : activeTool === 'draw' ? (
+            <ToolPanel
+              title={t('stories.draw')}
+              onDone={closeTool}
+              actions={
+                <>
+                  {canBlur ? (
+                    <PanelAction icon="water" label={t('stories.draw_blur')} on={drawBlur} onPress={() => setDrawBlur((b) => !b)} />
+                  ) : null}
+                  <PanelAction
+                    icon="arrow-undo"
+                    label={t('stories.draw_undo')}
+                    disabled={strokes.length === 0}
+                    onPress={() => setStrokes((cur) => undoStroke(cur))}
+                  />
+                </>
+              }
+            >
+              <ChoiceRow>
+                {STORY_DRAW_SIZES.map((w) => (
+                  <Pressable
+                    key={w}
+                    onPress={() => setDrawSize(w)}
+                    hitSlop={6}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected: drawSize === w }}
+                    accessibilityLabel={t('stories.draw_size')}
+                    style={[styles.brush, drawSize === w && { borderColor: colors.primary }]}
+                  >
+                    <View style={{ width: 6 + w * 360, height: 6 + w * 360, borderRadius: 20, backgroundColor: CameraColors.onStage }} />
+                  </Pressable>
+                ))}
+                <View style={styles.divider} />
+                {STORY_DRAW_COLORS.map((c) => (
+                  <ColorDot
+                    key={c}
+                    color={c}
+                    on={drawColor === c && !(canBlur && drawBlur)}
+                    label={t('stories.draw_color')}
+                    onPress={() => {
+                      setDrawColor(c);
+                      // Picking a colour means drawing in it again.
+                      setDrawBlur(false);
+                    }}
+                  />
+                ))}
+              </ChoiceRow>
+            </ToolPanel>
+          ) : activeTool === 'sticker' ? (
+            <ToolPanel title={t('stories.stickers')} onDone={closeTool}>
+              <ChoiceRow>
+                <Chip icon="stats-chart" label={t('stories.poll_mode')} disabled={full} onPress={() => place('poll')} />
+                <Chip icon="help-circle" label={t('stories.question_mode')} disabled={full} onPress={() => place('question')} />
+                <Chip icon="at" label={t('stories.mention')} disabled={full} onPress={() => place('mention')} />
+                <Chip
+                  icon="link"
+                  label={t('stories.link')}
+                  disabled={!canWrite}
+                  onPress={() => {
+                    setCaption((c) => (c ? c : 'https://'));
+                    openTool('text');
+                  }}
+                />
+              </ChoiceRow>
+            </ToolPanel>
+          ) : activeTool === 'filter' && story.hasPhoto ? (
+            <ToolPanel title={t('filters.title')} onDone={closeTool}>
+              <FilterStrip
+                uri={(story.items.find((it) => it.kind === 'image') ?? story.items[0]).uri}
+                value={filter}
+                onChange={setFilter}
+              />
+            </ToolPanel>
+          ) : activeTool === 'layout' && visual ? (
+            <StoryLayoutTool story={story} onDone={closeTool} />
+          ) : activeTool === 'music' && music ? (
+            <View style={styles.musicPanel}>
+              <StoryMusicEditor
+                music={music}
+                trackMs={trackMs}
+                windowMs={musicWindow}
+                positionMs={(musicStatus.currentTime || 0) * 1000}
+                playing={musicStatus.playing}
+                onStart={(ms) => {
+                  setMusic((cur) => (cur ? { ...cur, startMs: ms } : cur));
+                  setMusicPaused(false);
+                }}
+                onTogglePlay={() => setMusicPaused((p) => !p)}
+                onReplace={() => void chooseMusic()}
+                onRemove={() => {
+                  setMusic(null);
+                  setActiveTool(null);
+                }}
+                onDone={closeTool}
+              />
+            </View>
+          ) : (
+            <ToolRow tools={tools} />
+          )}
+          {sharing ? (
+            <View style={styles.shareBar}>
+              {collab ? (
+                <View style={styles.sharePill}>
+                  <Ionicons name="people-outline" size={16} color="#FFF" />
+                  <Text style={styles.sharePillText} numberOfLines={1}>
+                    {collab.title
+                      ? t('stories.collab_adding_to', { name: collab.title })
+                      : t('stories.collab_adding_untitled')}
+                  </Text>
+                </View>
+              ) : (
+                <Pressable
+                  onPress={() => setStep('share')}
+                  style={({ pressed }) => [styles.sharePill, pressed && { opacity: 0.8 }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('stories.share_step_title')}
+                >
+                  <Ionicons
+                    name={audienceIcon(share)}
+                    size={16}
+                    color="#FFF"
+                  />
+                  <Text style={styles.sharePillText} numberOfLines={1}>
+                    {shareSummary(share)}
+                  </Text>
+                  {reshare ? (
+                    <Ionicons
+                      name="repeat"
+                      size={15}
+                      color="rgba(255,255,255,0.8)"
+                      accessibilityLabel={t('stories.reshare_mark')}
+                    />
+                  ) : keepsMoment(share) ? (
+                    <Ionicons name="albums-outline" size={15} color="rgba(255,255,255,0.8)" />
+                  ) : null}
+                  <Ionicons name="chevron-forward" size={16} color="rgba(255,255,255,0.7)" />
+                </Pressable>
+              )}
+              <Pressable
+                onPress={() => (collab ? void publish() : setStep('share'))}
+                style={({ pressed }) => [
+                  styles.nextBtn,
+                  { backgroundColor: colors.primary },
+                  pressed && { transform: [{ scale: 0.95 }] },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={collab ? t('stories.collab_add') : t('stories.share_next')}
+              >
+                <Ionicons name="arrow-forward" size={22} color={colors.onPrimary} />
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
       </KeyboardStickyView>
 
-      {stickers.map((st) => (
-        <DraftStickerView
-          key={st.key}
-          sticker={st}
-          onChange={updateSticker}
-          onRemove={() => removeSticker(st.key)}
-          minY={insets.top + 110}
-          maxBottom={stickerMaxBottom}
-        />
-      ))}
-
-      {/* Over the stickers, so a sticker placed high up never hides the
-          buttons that add the next one. */}
-      {activeTool === 'sticker' ? (
-        <Animated.View entering={FadeIn.duration(180)} style={[styles.stickerTray, { top: insets.top + 120 }]}>
-          <StickerChip
-            label={t('stories.poll_mode')}
-            icon="stats-chart"
-            disabled={stickers.length >= MAX_STORY_STICKERS}
-            onPress={() => {
-              addSticker('poll');
-              setActiveTool(null);
-            }}
-          />
-          <StickerChip
-            label={t('stories.question_mode')}
-            icon="help-circle"
-            disabled={stickers.length >= MAX_STORY_STICKERS}
-            onPress={() => {
-              addSticker('question');
-              setActiveTool(null);
-            }}
-          />
-          <StickerChip
-            label={t('stories.mention')}
-            icon="at"
-            disabled={stickers.length >= MAX_STORY_STICKERS}
-            onPress={() => {
-              addSticker('mention');
-              setActiveTool(null);
-            }}
-          />
-          <StickerChip
-            label={t('stories.link')}
-            icon="link"
-            onPress={() => {
-              setCaption((c) => (c ? c : 'https://'));
-              setActiveTool('text');
-            }}
-          />
-        </Animated.View>
-      ) : null}
-
-      {cropOpen && item?.kind === 'image' && mediaUri ? (
+      {cropOpen && only?.kind === 'image' ? (
         <StoryCrop
-          uri={mediaUri}
-          original={item.uri}
+          uri={only.uri}
+          original={only.source.uri}
           onCancel={() => setCropOpen(false)}
           onDone={(next) => {
-            if (next) setCroppedUri(next === item.uri ? null : next);
+            if (next) story.replaceOnly({ uri: next });
             setCropOpen(false);
           }}
         />
       ) : null}
 
-      {trimOpen && isVideo && item?.durationMs ? (
+      {trimOpen && onlyVideo && only.source.durationMs ? (
         <StoryTrim
-          durationMs={item.durationMs}
-          initial={trimmed?.range ?? null}
+          durationMs={only.source.durationMs}
+          initial={only.range ?? null}
           busy={trimBusy}
           onCancel={() => setTrimOpen(false)}
           onApply={async (range) => {
+            const { uri, durationMs = 0 } = only.source;
             // Nothing to cut: keep the capture as it is.
-            if (isWholeClip(range, item.durationMs ?? 0)) {
-              setTrimmed(null);
+            if (isWholeClip(range, durationMs)) {
+              story.replaceOnly({ uri, durationMs });
               setTrimOpen(false);
               return;
             }
             setTrimBusy(true);
-            const out = await trimVideoFile(item.uri, range.startMs, range.endMs);
+            const out = await trimVideoFile(uri, range.startMs, range.endMs);
             setTrimBusy(false);
             if (!out) {
               appAlert(t('chats.action_failed_title'), t('stories.trim_failed'));
               return;
             }
-            setTrimmed({ ...out, range });
+            story.replaceOnly({ ...out, range });
             setTrimOpen(false);
           }}
         />
@@ -1101,8 +1116,8 @@ export function StoryComposer({
           onShare={publish}
           // A reshare is of a story that ends: posted later, it may be gone.
           onSaveDraft={reshare ? undefined : saveForLater}
-          previewUri={mediaUri}
-          previewKind={isVideo ? 'video' : 'image'}
+          previewUri={(!plain && !hasVideo && composed) || mediaUri}
+          previewKind={story.items[0]?.kind ?? 'image'}
           previewAccent={isAudio ? '#12141A' : accent}
         />
       ) : null}
@@ -1111,68 +1126,6 @@ export function StoryComposer({
 }
 
 // ── Subcomponents ───────────────────────────────────────────────────────────
-
-/**
- * The clip being made into a story, looping behind the tools so the person
- * sees what they picked. It has its own sound unless a song was put on it:
- * then the song is what the story sounds like, as in the viewer. Quiet on the
- * share step and while the app is behind something else.
- */
-function EditorVideo({ uri, playing, muted }: { uri: string; playing: boolean; muted: boolean }) {
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = true;
-  });
-  const [foreground, setForeground] = useState(AppState.currentState === 'active');
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'));
-    return () => sub.remove();
-  }, []);
-
-  useEffect(() => {
-    player.muted = muted;
-  }, [muted, player]);
-
-  useEffect(() => {
-    if (playing && foreground) player.play();
-    else player.pause();
-  }, [playing, foreground, player]);
-
-  return (
-    <VideoView
-      player={player}
-      style={StyleSheet.absoluteFill}
-      contentFit="cover"
-      nativeControls={false}
-      allowsFullscreen={false}
-      allowsPictureInPicture={false}
-      pointerEvents="none"
-    />
-  );
-}
-
-function StickerChip({
-  label,
-  icon,
-  onPress,
-  disabled,
-}: {
-  label: string;
-  icon: keyof typeof Ionicons.glyphMap;
-  onPress: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      style={[styles.stickerChip, disabled && { opacity: 0.4 }]}
-      accessibilityState={{ disabled }}
-    >
-      <Ionicons name={icon} size={16} color="#FFF" />
-      <Text style={styles.stickerChipText}>{label}</Text>
-    </Pressable>
-  );
-}
 
 /** One sticker on the canvas: dragged on its own, edited in place, removable. */
 function DraftStickerView({
@@ -1487,8 +1440,8 @@ function StoryOverlayGesture({
   const initialTranslation = storyPositionTranslation(position, W, H);
   const x = useSharedValue(initialTranslation.x + W / 2);
   const y = useSharedValue(initialTranslation.y + H / 2);
-  const startX = useSharedValue(x.value);
-  const startY = useSharedValue(y.value);
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
   const scale = useSharedValue(transform.scale);
   const rotation = useSharedValue(storyRotationToRadians(transform.rotation));
   const startScale = useSharedValue(transform.scale);
@@ -1527,13 +1480,29 @@ function StoryOverlayGesture({
 
 const styles = StyleSheet.create({
   shareBarDock: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+  dock: {
+    backgroundColor: CameraColors.mask,
+    borderTopLeftRadius: Radii.xl,
+    borderTopRightRadius: Radii.xl,
+    overflow: 'hidden',
+  },
+  musicPanel: { paddingTop: Spacing.md },
+  brush: {
+    width: 34,
+    height: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 17,
+    borderWidth: 2,
+    borderColor: CameraColors.hairline,
+  },
+  divider: { width: 1, height: 24, marginHorizontal: Spacing.xs, backgroundColor: CameraColors.hairline },
   shareBar: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.md,
-    backgroundColor: 'rgba(0,0,0,0.42)',
   },
   sharePill: {
     flex: 1,
@@ -1580,39 +1549,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.42)',
   },
   forwardedChipText: { ...Typography.caption, color: '#FFF', fontStyle: 'italic' },
-  colorRow: {
-    flexDirection: 'row',
-    // Undo, three brush sizes and eight colours are about 400 px: on a 360 dp
-    // screen they wrap onto a second line instead of running off the edge.
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    maxWidth: '94%',
-    alignSelf: 'center',
-    gap: Spacing.sm,
-    marginTop: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: Spacing.sm,
-    borderRadius: Radii.lg,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-  },
-  colorDot: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: 'rgba(255,255,255,0.7)' },
-  brushOption: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, borderWidth: 2, borderColor: CameraColors.onStageFaint },
-  colorDotActive: { borderColor: '#FFF', borderWidth: 3, transform: [{ scale: 1.2 }] },
-  sideRail: { position: 'absolute', right: Spacing.md, gap: Spacing.lg, alignItems: 'center' },
-  toolsToggle: {
-    minHeight: 40,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs,
-    paddingHorizontal: Spacing.sm,
-    borderRadius: Radii.pill,
-    backgroundColor: 'rgba(0,0,0,0.42)',
-  },
-  toolsToggleLabel: { ...Typography.caption, color: '#FFF', fontWeight: '700' },
-  // Level with the Aa button, just left of the rail it grows out of.
-  styler: { position: 'absolute', right: Spacing.md + 52 + Spacing.sm },
   editChrome: { flex: 1 },
-  editScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.18)' },
   textImageScrim: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.38)' },
   textOrbA: {
     position: 'absolute',
@@ -1637,19 +1574,8 @@ const styles = StyleSheet.create({
   storyTextInput: { width: '100%' },
   // Sized to the words, so the pill hugs them.
   storyTextInputBoxed: { alignSelf: 'center', maxWidth: '100%', minWidth: 48 },
-  textBgToggle: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
-    borderWidth: 2,
-    borderColor: 'rgba(255,255,255,0.7)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  captionTapZone: { paddingHorizontal: Spacing.lg },
   mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
   mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },
-  overlayCaptionHint: { ...Typography.body, color: 'rgba(255,255,255,0.5)', textAlign: 'center' },
   videoBadge: {
     position: 'absolute',
     flexDirection: 'row',
@@ -1661,19 +1587,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.45)',
   },
   videoBadgeText: { ...Typography.micro, color: '#FFF', fontWeight: '700' },
-  stickerTray: { position: 'absolute', right: 64, gap: Spacing.sm, alignItems: 'flex-end' },
-  stickerChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: Radii.pill,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-  },
-  stickerChipText: { ...Typography.caption, color: '#FFF', fontWeight: '600' },
   pollCard: {
     width: '100%',
     maxWidth: 320,
@@ -1763,11 +1676,4 @@ const styles = StyleSheet.create({
   answerHint: { ...Typography.bodyStrong },
   // Between the close button and the right-hand ones, giving way to both.
   musicChip: { flexShrink: 1, marginHorizontal: Spacing.sm },
-  filterTray: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 92,
-    backgroundColor: 'rgba(10,11,15,0.82)',
-  },
 });

@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Stories: encolher uma foto ou um vídeo com o fundo desfocado, como no Instagram, em vez de encher o ecrã à força. O que vem da galeria e não tem a forma do ecrã entra já inteiro; com dois dedos aproxima-se, afasta-se, roda-se e arrasta-se
+- Stories com até seis fotos e vídeos juntos (Disposição): em quadrados, em várias grelhas ou espalhados, com fundo desfocado ou de cor. As fotos juntam-se no telemóvel; com vídeos, o servidor faz um só vídeo (precisa de `ffmpeg` instalado, ver `docs/pt/tech/api.md`)
 - Bot oficial do GitHub (#340): `/issue` e `/pr` escrevem uma issue ou um pull request para confirmar, editar ou cancelar antes de criar, e `/gh` lista, mostra, fecha, reabre, comenta e junta. Cada pessoa age com a sua própria conta, os admins escolhem o repositório e quem pode mudar coisas, e uma IA opcional escreve as descrições
 - Apps ligadas (#337), nas Definições: liga a tua conta GitHub, escolhe os bots oficiais que a podem usar e desliga-a quando quiseres
 - Formulários de bots com campos já preenchidos e de várias linhas
@@ -36,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Editor de stories arrumado: todas as ferramentas numa só fila em baixo, sempre à vista, e as opções de cada uma abrem nesse mesmo sítio com um "Concluído". O ecrã fica livre para a imagem
+- As chamadas seguem o teu tema, como as lives: sem vídeo, o fundo, os botões e o texto são os do tema (Liquid ou liso, claro ou escuro), com a foto de cada pessoa em vez da letra, e o nome de quem estás a chamar enquanto toca. Vale também para o ecrã de chamada a tocar e para a versão web
+- O banner de mensagem dentro da app desce com um movimento suave, sem o salto que tinha
 - Os comentários da live ocupam menos espaço (cerca de quatro à vista) e arrastam-se para ler os anteriores. Quem está a ler não é puxado para baixo quando chegam novos: um botão diz quantos são e volta ao fim
 - Lives com desenho novo, que segue o teu tema (Liquid ou liso, claro ou escuro): a foto de quem apresenta e os corações no topo, comentários com foto, e uma só barra em baixo para escrever, convidar, partilhar e mandar corações. A sala de voz tem anéis à volta de quem fala
 - Mensagens redesenhadas: a hora fica na última linha do texto, por isso as mensagens curtas ocupam uma linha em vez de duas; mensagens seguidas da mesma pessoa juntam-se num grupo; as fotos mantêm a sua forma e a legenda ajusta-se a elas; um a três emojis sozinhos aparecem em grande, sem bolha; as reações ficam numa só cápsula. As notas de voz, sondagens, contactos, documentos, eventos e links seguem as cores da bolha em todos os temas, e no Liquid escuro as bolhas recebidas deixam ver o fundo em vez de serem pretas
@@ -57,6 +62,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- No iPhone o teclado não se conseguia fechar em quase nenhum ecrã. Agora fecha ao tocar fora do campo ou ao arrastar a lista, em toda a app: conversas, stories, comentários, pesquisas e folhas
+- As músicas dos stories não tocavam no iPhone: o ficheiro era guardado sem a extensão certa, e o iPhone recusava abri-lo
+- Um vídeo de story podia parar a meio: a app trocava de ficheiro enquanto o vídeo já tocava
+- Fotos HEIC do iPhone passam a sair como JPEG nos stories e nas publicações. Antes não abriam no navegador nem em alguns Android, e o filtro escolhido não ficava na foto
+- No editor de stories, o texto voltava ao meio do ecrã ao fechar a ferramenta, embora fosse publicado no sítio certo
 - Na live, o teclado do iPhone não se conseguia fechar: agora fecha ao tocar fora do campo ou ao enviar o comentário
 - Na versão web, a imagem de quem apresenta uma live podia aparecer repetida
 - Bots: a biblioteca `@zwosocial/bot` 0.2.0 lê a encriptação nova das conversas. A 0.1.0 não abre o que as apps atuais enviam, por isso os bots deixavam de responder; quem tem um bot feito com ela precisa de atualizar

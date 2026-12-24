@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import Ionicons from '@expo/vector-icons/Ionicons';
 
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -338,7 +339,7 @@ export function GameRoom({
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+        <ScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           {pausedBanner}
           {state.active && state.phase !== 'lobby' ? scoreRows : null}
 
@@ -550,6 +551,7 @@ function RoomChat({
   return (
     <View style={[styles.chatWrap, { borderTopColor: colors.divider }, bare && styles.chatWrapTall]}>
       <ScrollView
+        keyboardDismissMode={DRAG_AWAY}
         ref={listRef}
         style={styles.chatList}
         contentContainerStyle={styles.chatListContent}
@@ -577,7 +579,7 @@ function RoomChat({
         )}
       </ScrollView>
 
-      <View style={[styles.chatComposer, { backgroundColor: colors.surfaceMuted }]}>
+      <View style={[styles.chatComposer, { backgroundColor: colors.surfaceMuted }]} {...KEEP_KEYBOARD}>
         <TextInput
           value={draft}
           onChangeText={setDraft}

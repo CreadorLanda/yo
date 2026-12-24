@@ -280,6 +280,38 @@ test('preview and post use different decrypted files', async () => {
   await drafts.discardStoryDraft(saved!.id);
 });
 
+test('a story still to be put together keeps every file, sealed, and one of them only once', async () => {
+  disk.set('file:///cache/clip.mp4', PHOTO);
+  disk.set('file:///cache/still.jpg', new Uint8Array([9, 9, 9]));
+  const render = {
+    width: 720,
+    height: 1560,
+    duration_ms: 4000,
+    blur: 0,
+    items: [],
+    sources: [
+      { uri: 'file:///cache/clip.mp4', kind: 'video' as const, durationMs: 4000 },
+      { uri: 'file:///cache/still.jpg', kind: 'image' as const },
+    ],
+  };
+  const mine = () => [...disk.keys()].filter((u) => u.includes('/doc/story-drafts/') && u.includes(saved!.id));
+  const saved = await drafts.saveStoryDraft({ kind: 'video', caption: 'm', localMediaUri: 'file:///cache/clip.mp4', render });
+  expect(mine()).toHaveLength(2);
+  drafts.resetStoryDrafts();
+  await drafts.bootstrapStoryDrafts();
+  expect(await drafts.postStoryDraft(saved!.id)).toBe('started');
+  const job = queued[queued.length - 1] as unknown as { input: { render: typeof render }; onPublished: () => void };
+  const [clip, still] = job.input.render.sources;
+  expect(clip.uri).toEndWith('.mp4');
+  expect([...disk.get(clip.uri)!]).toEqual([...PHOTO]);
+  expect([...disk.get(still.uri)!]).toEqual([9, 9, 9]);
+  job.onPublished();
+  await tick();
+  await tick();
+  expect(mine()).toEqual([]);
+  expect(disk.has(clip.uri) || disk.has(still.uri)).toBe(false);
+});
+
 test('a write that fails on the move keeps the old list intact', async () => {
   const keep = await drafts.saveStoryDraft({ kind: 'text', caption: 'sobrevive' });
   failMove = true;

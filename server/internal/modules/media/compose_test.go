@@ -1,0 +1,131 @@
+package media
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
+)
+
+func TestComposeWithoutFfmpegSaysSo(t *testing.T) {
+	svc := NewService(nil, t.TempDir(), 1<<20, 0).WithVideoPrep(videoprep.Find("/no/such/ffmpeg"))
+	if svc.CanCompose() {
+		t.Fatal("says it can compose without ffmpeg")
+	}
+	if _, err := svc.StartCompose(context.Background(), uuid.New(), ComposeRequest{}); !errors.Is(err, ErrComposeUnavailable) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestParseColor(t *testing.T) {
+	if c, ok := parseColor("#4F46E5"); !ok || c.R != 0x4f || c.G != 0x46 || c.B != 0xe5 {
+		t.Fatalf("got %v %v", c, ok)
+	}
+	for _, s := range []string{"", "red", "4F46E5", "#4F46E", "#zzzzzz", "#4F46E5,drawtext"} {
+		if _, ok := parseColor(s); ok {
+			t.Errorf("%q was taken for a colour", s)
+		}
+	}
+}
+
+func TestComposeMakesOneVideoOfTheOwnersFiles(t *testing.T) {
+	tool := videoprep.Find("")
+	if !tool.Available() {
+		t.Skip("no ffmpeg on this machine")
+	}
+	url := os.Getenv("TEST_POSTGRES_URL")
+	if url == "" {
+		t.Skip("TEST_POSTGRES_URL not set")
+	}
+	ctx := context.Background()
+	pool, err := pgxpool.New(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	owner, stranger := seedAccessUser(t, pool), seedAccessUser(t, pool)
+
+	dir := t.TempDir()
+	clip, photo := filepath.Join(dir, "in.mp4"), filepath.Join(dir, "in.jpg")
+	for _, args := range [][]string{
+		{"-f", "lavfi", "-i", "testsrc=size=320x180:rate=10:duration=1", "-c:v", "libx264", "-pix_fmt", "yuv420p", clip},
+		{"-f", "lavfi", "-i", "testsrc=size=200x200", "-frames:v", "1", photo},
+	} {
+		if b, err := exec.Command("ffmpeg", append([]string{"-nostdin", "-loglevel", "error", "-y"}, args...)...).CombinedOutput(); err != nil {
+			t.Skipf("cannot make test files here: %v %s", err, b)
+		}
+	}
+	svc := NewService(NewRepository(pool), t.TempDir(), 1<<20, 0).WithVideoPrep(tool)
+	up := func(who uuid.UUID, path, name, mime string) uuid.UUID {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		obj, err := svc.Upload(ctx, who, name, mime, bytes.NewReader(data), 0, nil, nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return obj.ID
+	}
+	video, still := up(owner, clip, "a.mp4", "video/mp4"), up(owner, photo, "a.jpg", "image/jpeg")
+	foreign := up(stranger, photo, "b.jpg", "image/jpeg")
+	svc.WaitPrep()
+
+	zero := 0
+	req := func(ids ...uuid.UUID) ComposeRequest {
+		r := ComposeRequest{Width: 360, Height: 780, DurationMs: 1000, Blur: &zero, Audio: &zero}
+		for i, id := range ids {
+			r.Items = append(r.Items, ComposeItem{MediaID: id, CX: 180, CY: 200 + 300*float64(i), W: 300, H: 170, Radius: 12, Crop: ComposeCrop{W: 1, H: 1}})
+		}
+		return r
+	}
+
+	if _, err := svc.StartCompose(ctx, owner, req(video, foreign)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("somebody else's photo: got %v", err)
+	}
+	if _, err := svc.StartCompose(ctx, owner, req(video, uuid.New())); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("a file that is not there: got %v", err)
+	}
+	wrong := req(video)
+	wrong.Items[0].W = -1
+	if _, err := svc.StartCompose(ctx, owner, wrong); !errors.Is(err, ErrComposeInvalid) {
+		t.Fatalf("impossible numbers: got %v", err)
+	}
+
+	job, err := svc.StartCompose(ctx, owner, req(video, still))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.WaitPrep()
+	if _, err := svc.ComposeStatus(job.ID, stranger); !errors.Is(err, ErrComposeNotFound) {
+		t.Fatalf("somebody else sees the job: %v", err)
+	}
+	got, err := svc.ComposeStatus(job.ID, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.State != ComposeDone || got.Media == nil {
+		t.Fatalf("job ended as %+v", got)
+	}
+	m := got.Media
+	if m.Kind != KindVideo || m.OwnerID != owner || m.Width == nil || *m.Width != 360 || m.DurationMs == nil || *m.DurationMs != 1000 {
+		t.Fatalf("stored as %+v", m)
+	}
+	if ok, err := svc.CanRead(ctx, m.ID, stranger); err != nil || ok {
+		t.Fatalf("a stranger can read it before it is a story: %v %v", ok, err)
+	}
+	if f, err := svc.OpenPoster(ctx, m.ID, owner); err != nil {
+		t.Fatalf("no still for it: %v", err)
+	} else {
+		_ = f.Close()
+	}
+}

@@ -12,6 +12,12 @@ test('sem cache toca do servidor, com o login', () => {
   expect(chooseVideoMode({ cacheReady: false, hasToken: false, streamFailed: false })).toBe('wait');
 });
 
+test('um vídeo que já está a tocar do servidor não troca de ficheiro a meio', () => {
+  expect(chooseVideoMode({ cacheReady: true, hasToken: true, streamFailed: false, streaming: true })).toBe('stream');
+  // Se o streaming falhou, o ficheiro guardado é a saída.
+  expect(chooseVideoMode({ cacheReady: true, hasToken: true, streamFailed: true, streaming: true })).toBe('local');
+});
+
 test('se o streaming falha, descarrega como antes', () => {
   expect(chooseVideoMode({ cacheReady: false, hasToken: true, streamFailed: true })).toBe('cache');
 });

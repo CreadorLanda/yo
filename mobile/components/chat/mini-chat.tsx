@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   FlatList,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -17,6 +16,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PreviewLine } from '@/components/chat/preview-line';
 import { Avatar } from '@/components/ui/avatar';
 import { CachedImage } from '@/components/ui/cached-image';
+import { DRAG_AWAY, KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { listMessages, markRead, type MessageDTO } from '@/data/api/messages';
@@ -199,6 +199,7 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
             </View>
           ) : (
             <FlatList
+              keyboardDismissMode={DRAG_AWAY}
               inverted
               data={data}
               keyExtractor={(l) => String(l.id)}
@@ -230,7 +231,7 @@ function MiniChatSheet({ chat }: { chat: MiniChat }) {
             />
           )}
 
-          <View style={[styles.composer, { borderTopColor: colors.border }]}>
+          <View style={[styles.composer, { borderTopColor: colors.border }]} {...KEEP_KEYBOARD}>
             <TextInput
               autoFocus
               value={draft}

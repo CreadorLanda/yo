@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Avatar } from '@/components/ui/avatar';
+import { DRAG_AWAY, Modal } from '@/components/ui/keyboard-away';
 import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { Text, TextInput } from '@/components/ui/text';
@@ -117,7 +118,7 @@ export function CloseFriendsSheet({ visible, onClose }: { visible: boolean; onCl
             <ActivityIndicator color={colors.primary} />
           </View>
         ) : (
-          <KeyboardAwareScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <KeyboardAwareScrollView keyboardDismissMode={DRAG_AWAY} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
             {/* How the ring and the label look on your stories. */}
             <View style={styles.preview}>
               <View style={[styles.previewRing, { borderColor: ring }]}>
