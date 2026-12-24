@@ -2667,6 +2667,7 @@ export default {
     moments_anon_hint: 'Anonymous stories are not kept on your profile',
     moments_audience_public: 'Everyone',
     moments_audience_contacts: 'Contacts',
+    moments_audience_same: 'Who sees the story',
     moments_audience_private: 'Only me',
     more_options: 'More options',
     add_status: 'Add status',

@@ -10,6 +10,7 @@ import { PeoplePicker, type PickablePerson } from '@/components/ui/people-picker
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { MomentVisibility } from '@/data/api/stories';
+import { momentAudiences, momentReach, momentRequest, type MomentAudience } from '@/data/moment-audience';
 import { refreshCloseFriends, useCloseFriends } from '@/data/close-friends-store';
 import type { StoryVisibility } from '@/data/mock';
 import { useTheme } from '@/hooks/use-theme';
@@ -30,6 +31,7 @@ export type StoryShareOptions = {
   commentsPrivate: boolean;
   /** Keep it on the profile as a moment after it expires. */
   keepMoment: boolean;
+  /** What was picked; momentReach says who that is on this story. */
   momentAudience: MomentVisibility;
   /** With audience custom, the only people who get the story. */
   onlyShareWith: PickablePerson[];
@@ -73,11 +75,12 @@ function namesOf(people: PickablePerson[]): string {
   return rest > 0 ? t('stories.audience_names_more', { names: shown.join(', '), count: rest }) : shown.join(', ');
 }
 
-const MOMENT_AUDIENCES: { id: MomentVisibility; icon: keyof typeof Ionicons.glyphMap; label: string }[] = [
-  { id: 'public', icon: 'globe-outline', label: 'stories.moments_audience_public' },
-  { id: 'contacts', icon: 'people-outline', label: 'stories.moments_audience_contacts' },
-  { id: 'private', icon: 'lock-closed-outline', label: 'stories.moments_audience_private' },
-];
+const MOMENT_AUDIENCES: Record<MomentAudience, { icon: keyof typeof Ionicons.glyphMap; label: string }> = {
+  public: { icon: 'globe-outline', label: 'stories.moments_audience_public' },
+  contacts: { icon: 'people-outline', label: 'stories.moments_audience_contacts' },
+  same: { icon: 'people-circle-outline', label: 'stories.moments_audience_same' },
+  private: { icon: 'lock-closed-outline', label: 'stories.moments_audience_private' },
+};
 
 export function ttlLabel(h: number): string {
   if (h === 1) return t('stories.duration_1h');
@@ -136,6 +139,8 @@ export function StoryShareStep({
   const { colors } = useTheme();
   const set = (patch: Partial<StoryShareOptions>) => onChange({ ...options, ...patch });
   const moment = keepsMoment(options);
+  const momentChoices = momentAudiences(options.audience).map((who) => ({ id: momentRequest(who), ...MOMENT_AUDIENCES[who] }));
+  const momentPicked = momentRequest(momentReach(options.audience, options.momentAudience));
   // Which list the people picker is editing, if it is open.
   const [picking, setPicking] = useState<'only' | 'hide' | null>(null);
   const [editingClose, setEditingClose] = useState(false);
@@ -254,8 +259,8 @@ export function StoryShareStep({
             />
             {moment ? (
               <View style={styles.segment}>
-                {MOMENT_AUDIENCES.map((m) => {
-                  const active = options.momentAudience === m.id;
+                {momentChoices.map((m) => {
+                  const active = momentPicked === m.id;
                   return (
                     <Pressable
                       key={m.id}

@@ -242,9 +242,14 @@ Posts no perfil e fica lá depois de a story expirar.
 
 - **Ligado por omissão.** O passo de partilha tem *Guardar nos Momentos*,
   ligado.
-- **Público próprio**, escolhido no passo de partilha e separado do da story:
-  *Todos* (por omissão), *Contactos* ou *Só eu*. Uma story para amigos
-  próximos pode ser um momento que todos veem, e o contrário.
+- **Nunca para mais gente do que a story.** Um momento só chega a quem pode ver
+  a story, e o passo de partilha só oferece o que ela permite: uma story
+  pública pode ficar para *Todos*, *Contactos* ou *Só eu*; uma para contactos,
+  para *Contactos* ou *Só eu*; uma para amigos próximos ou pessoas escolhidas,
+  para *Quem vê a story* ou *Só eu*. Começa na opção mais larga.
+- **Decidido ao abrir**, por isso vale também para os momentos guardados antes
+  desta regra, e quem sai da lista de amigos próximos deixa de ver os momentos
+  guardados para ela.
 - **Não para stories anónimas**: um perfil diz de quem é, por isso o servidor
   recusa.
 - **Onde aparece**: no teu perfil e, para a outra pessoa, na informação de uma

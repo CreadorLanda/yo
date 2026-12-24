@@ -21,6 +21,7 @@ import {
   DEFAULT_STORY_TEXT_FONT,
   type StoryTextFont,
 } from '@/data/story-text-font';
+import { momentReach, momentRequest } from '@/data/moment-audience';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import {
   STORY_DRAW_COLORS,
@@ -519,7 +520,9 @@ export function StoryComposer({
       visibility: share.audience,
       ttlHours: share.ttlHours,
       isAnonymous: share.anonymous,
-      momentVisibility: keepsMoment(share) ? share.momentAudience : undefined,
+      momentVisibility: keepsMoment(share)
+        ? momentRequest(momentReach(share.audience, share.momentAudience))
+        : undefined,
       // On a reshare the request leaves out anonymity and the moment, which
       // the server refuses with it (storyRequest).
       resharedFromStoryId: reshare?.storyId,
