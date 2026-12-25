@@ -19647,7 +19647,7 @@ void w2c_zwo_f126(w2c_zwo* instance, u32 var_p0, u64 var_p1) {
   var_i0 = !(var_i0);
   if (var_i0) {goto var_B0;}
   var_i0 = var_l3;
-  var_i1 = 1153552u;
+  var_i1 = 1153560u;
   var_i0 = var_i0 == var_i1;
   if (var_i0) {goto var_B0;}
   var_i0 = 20u;
@@ -48996,7 +48996,7 @@ u64 w2c_zwo_f1072(w2c_zwo* instance, u32 var_p0, u64 var_p1, u32 var_p2, u32 var
   goto var_B0;
   var_B1:;
   var_i0 = var_l5;
-  var_i1 = 1153552u;
+  var_i1 = 1153560u;
   var_i0 = var_i0 != var_i1;
   if (var_i0) {goto var_B3;}
   var_j0 = 12884901888ull;

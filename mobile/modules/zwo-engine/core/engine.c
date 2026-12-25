@@ -26,8 +26,8 @@ extern void app_failed(const char *text, uint32_t length) APP(failed);
 
 static JSRuntime *rt;
 static JSContext *ctx;
-/* What the runtime handed over: how to be told something, to draw and to wake. */
-static JSValue hear, draw, wake;
+/* What the runtime handed over: how to be told something, to draw, to wake, and to end a turn. */
+static JSValue hear, draw, wake, over;
 /* The modules a script may import, by name. */
 static JSValue modules;
 
@@ -86,13 +86,29 @@ static void on_rejection(JSContext *c, JSValueConst promise, JSValueConst reason
     }
 }
 
-/* Everything that was put off, until there is no more of it. */
-static int finish(void) {
-  int bad = 0;
-  for (JSContext *who; !bad;) {
+/* What was put off, until there is no more of it. */
+static int jobs(void) {
+  for (JSContext *who;;) {
     int more = JS_ExecutePendingJob(rt, &who);
-    if (more < 0) bad = fail();
-    else if (!more) break;
+    if (more < 0) return fail();
+    if (!more) return 0;
+  }
+}
+
+#define ROUNDS_MOST 100
+
+/* The end of a turn. The runtime sends what it has, which may put something else off, and so on. */
+static int finish(void) {
+  int bad = jobs();
+  for (int round = 0; !bad && round < ROUNDS_MOST && JS_IsFunction(ctx, over); round++) {
+    JSValue more = JS_Call(ctx, over, JS_UNDEFINED, 0, NULL);
+    if (JS_IsException(more)) bad = fail();
+    else {
+      int again = JS_ToBool(ctx, more);
+      JS_FreeValue(ctx, more);
+      bad = jobs();
+      if (!again) break;
+    }
   }
   while (lost_count) {
     lost_count--;
@@ -130,8 +146,8 @@ static JSValue js_module(JSContext *c, JSValueConst this, int argc, JSValueConst
 }
 
 static JSValue js_ends(JSContext *c, JSValueConst this, int argc, JSValueConst *argv) {
-  JSValue *ends[] = {&hear, &draw, &wake};
-  for (int i = 0; i < 3; i++) {
+  JSValue *ends[] = {&hear, &draw, &wake, &over};
+  for (int i = 0; i < 4; i++) {
     JS_FreeValue(c, *ends[i]);
     *ends[i] = JS_DupValue(c, argv[i]);
   }
@@ -193,13 +209,13 @@ DOOR(start) int zwo_start(uint32_t memory_most, uint32_t stack_most) {
   ctx = JS_NewContext(rt);
   if (!ctx) return 1;
   modules = JS_NewObjectProto(ctx, JS_NULL);
-  hear = draw = wake = JS_UNDEFINED;
+  hear = draw = wake = over = JS_UNDEFINED;
   JSValue app = JS_NewObject(ctx), all = JS_GetGlobalObject(ctx);
   JS_SetPropertyStr(ctx, app, "say", JS_NewCFunction(ctx, js_say, "say", 1));
   JS_SetPropertyStr(ctx, app, "later", JS_NewCFunction(ctx, js_later, "later", 1));
   JS_SetPropertyStr(ctx, app, "now", JS_NewCFunction(ctx, js_now, "now", 0));
   JS_SetPropertyStr(ctx, app, "module", JS_NewCFunction(ctx, js_module, "module", 2));
-  JS_SetPropertyStr(ctx, app, "ends", JS_NewCFunction(ctx, js_ends, "ends", 3));
+  JS_SetPropertyStr(ctx, app, "ends", JS_NewCFunction(ctx, js_ends, "ends", 4));
   JS_SetPropertyStr(ctx, all, "__app", app);
   JS_FreeValue(ctx, all);
   return 0;
