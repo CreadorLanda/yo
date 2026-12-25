@@ -173,10 +173,14 @@ export function buildMentionCaption(text: string, mention: string, position: Sto
  *
  * Also written into it: the older single-sticker fields, from the first poll
  * or question and the first mention, so an app from before the list still
- * draws one of them instead of the raw JSON.
+ * draws one of them instead of the raw JSON. `asksAlone` false leaves the
+ * question out of them: on a photo, a video or words it would be read as the
+ * story's own text and drawn a second time.
  */
-export function buildStickersCaption(text: string, stickers: readonly StorySticker[]): string {
-  const primary = stickers.find((s) => s.type === 'poll') ?? stickers.find((s) => s.type === 'question');
+export function buildStickersCaption(text: string, stickers: readonly StorySticker[], asksAlone = true): string {
+  const primary = asksAlone
+    ? (stickers.find((s) => s.type === 'poll') ?? stickers.find((s) => s.type === 'question'))
+    : undefined;
   const mention = stickers.find((s) => s.type === 'mention');
   return JSON.stringify({
     v: 2,
@@ -200,6 +204,50 @@ export function buildStickersCaption(text: string, stickers: readonly StoryStick
       : {}),
     ...(mention?.username ? { mention: mention.username.trim().replace(/^@/, '') } : {}),
   });
+}
+
+/** The stickers a viewer answers, which need time on screen. */
+export function asksSomething(stickers: readonly { type: StoryStickerType }[]): boolean {
+  return stickers.some((s) => s.type === 'poll' || s.type === 'question');
+}
+
+/**
+ * What a story goes out as. A poll or a question is a sticker on whatever is
+ * under it, so the photos, the video, the recording or the words stay the
+ * story. Only on a bare colour is the story the poll or question itself.
+ */
+export function storyKindFor(
+  media: 'image' | 'video' | 'audio' | null,
+  stickers: readonly { type: StoryStickerType }[],
+  /** Words, or a picture behind where they go. */
+  hasMore: boolean,
+): 'image' | 'video' | 'audio' | 'text' | 'poll' | 'question' {
+  if (media) return media;
+  if (hasMore || !asksSomething(stickers)) return 'text';
+  return stickers.some((s) => s.type === 'poll') ? 'poll' : 'question';
+}
+
+/**
+ * The caption of a story of this kind: its words and its stickers.
+ *
+ * A story that is one plain poll or question, and one mention, are written the
+ * way they always were, so every installed app reads them. Anything else is a
+ * list.
+ */
+export function buildStoryCaption(
+  kind: ReturnType<typeof storyKindFor>,
+  text: string,
+  stickers: readonly StorySticker[],
+): string {
+  if (stickers.length === 0) return text.trim();
+  const [only] = stickers;
+  if (stickers.length === 1 && (only.scale ?? 1) === 1 && (only.rotation ?? 0) === 0) {
+    const position = only.position ?? { x: 0.5, y: 0.4 };
+    if (only.type === 'poll' && kind === 'poll') return buildPollCaption(only.question ?? '', only.options ?? [], position);
+    if (only.type === 'question' && kind === 'question') return buildQuestionCaption(only.question ?? '', position);
+    if (only.type === 'mention') return buildMentionCaption(text, only.username ?? '', position);
+  }
+  return buildStickersCaption(text, stickers, kind === 'poll' || kind === 'question');
 }
 
 /** A story that shows a game table, with the words above it. */

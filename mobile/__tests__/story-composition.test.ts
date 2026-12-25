@@ -1,9 +1,11 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 
 import {
+  asksSomething,
   buildMentionCaption,
   buildPollCaption,
   buildStickersCaption,
+  buildStoryCaption,
   clampStoryTransform,
   MIN_PERSISTED_STORY_SCALE,
   gestureRotationToDegrees,
@@ -16,6 +18,7 @@ import {
   parseStoryCaption,
   pollValidationError,
   storyWords,
+  storyKindFor,
 } from '@/data/story-composition';
 import {
   nextVisibleCommentCount,
@@ -118,4 +121,48 @@ test('a list shows what a story says, never how it is written', () => {
   expect(storyWords('image', buildStickersCaption('', [{ type: 'mention', username: 'ana' }]))).toBe('');
   expect(storyWords('text', ' Só palavras ')).toBe('Só palavras');
   expect(storyWords('', '')).toBe('');
+});
+
+describe('a poll or a question on a story', () => {
+  const poll = { type: 'poll' as const, question: 'Praia?', options: ['Sim', 'Não'], position: { x: 0.5, y: 0.3 }, scale: 1, rotation: 0 };
+  const question = { type: 'question' as const, question: 'Onde é?', position: { x: 0.5, y: 0.6 }, scale: 1, rotation: 0 };
+  const mention = { type: 'mention' as const, username: 'ana', position: { x: 0.5, y: 0.5 }, scale: 1, rotation: 0 };
+
+  test('sits on what is there and never replaces it', () => {
+    for (const media of ['image', 'video', 'audio'] as const) {
+      expect(storyKindFor(media, [poll], false)).toBe(media);
+      expect(storyKindFor(media, [mention, question], true)).toBe(media);
+    }
+    // Words, or a picture behind them, are a text story.
+    expect(storyKindFor(null, [poll], true)).toBe('text');
+    expect(storyKindFor(null, [mention], false)).toBe('text');
+    // Alone on a colour, it is the story.
+    expect(storyKindFor(null, [question, poll], false)).toBe('poll');
+    expect(storyKindFor(null, [question], false)).toBe('question');
+  });
+
+  test('keeps the words, and is not drawn a second time as words', () => {
+    for (const st of [poll, question]) {
+      const bare = parseStoryCaption('image', buildStoryCaption('image', '', [st]));
+      expect(bare.displayCaption).toBe('');
+      expect(bare.stickers).toMatchObject([st]);
+      const worded = parseStoryCaption('video', buildStoryCaption('video', ' Férias ', [st, mention]));
+      expect(worded.displayCaption).toBe('Férias');
+      expect(worded.stickers).toMatchObject([st, mention]);
+    }
+    expect(storyWords('image', buildStoryCaption('image', '', [question]))).toBe('Onde é?');
+  });
+
+  test('alone, it is written the way every installed app reads', () => {
+    expect(JSON.parse(buildStoryCaption('poll', '', [poll]))).toEqual({ q: 'Praia?', options: ['Sim', 'Não'], position: { x: 0.5, y: 0.3 } });
+    expect(JSON.parse(buildStoryCaption('question', '', [question]))).toEqual({ q: 'Onde é?', position: { x: 0.5, y: 0.6 } });
+    expect(JSON.parse(buildStoryCaption('poll', '', [question, poll]))).toMatchObject({ v: 2, q: 'Praia?', options: ['Sim', 'Não'] });
+    expect(JSON.parse(buildStoryCaption('image', 'Olá', [mention]))).toMatchObject({ v: 1, text: 'Olá', mention: 'ana' });
+    expect(buildStoryCaption('image', ' Olá ', [])).toBe('Olá');
+  });
+
+  test('is what gives a still more time', () => {
+    expect(asksSomething([mention, question])).toBe(true);
+    expect(asksSomething([mention])).toBe(false);
+  });
 });

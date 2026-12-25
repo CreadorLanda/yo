@@ -27,7 +27,7 @@ test('story text and sticker fields stand their gestures down while typed in', a
   expect(editor).not.toContain('GestureDetector');
   expect(placed).toContain('<GestureDetector');
   expect(placed).not.toContain('<TextInput');
-  expect(src).toContain('canWrite && !writing && (');
+  expect(src).toContain('{!writing && (caption');
   expect(src).toContain('drag.enabled(!fieldEditing)');
   // Every sticker field reports its focus to the sticker it sits in.
   // (poll question, question, @mention, poll option).

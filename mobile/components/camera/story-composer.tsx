@@ -75,13 +75,12 @@ import { rankColors } from '@/data/play-rank-colors';
 import { nextLook, RANK_LINES, type RankDraft, type RankLook, type RankShare } from '@/data/play-ranking';
 import { useProfile } from '@/data/profile-store';
 import {
-  buildMentionCaption,
-  buildPollCaption,
-  buildQuestionCaption,
-  buildStickersCaption,
+  asksSomething,
+  buildStoryCaption,
   gestureRotationToDegrees,
   MAX_STORY_STICKERS,
   pollValidationError,
+  storyKindFor,
   type StoryPosition,
   type StoryStickerType,
   storyRotationToRadians,
@@ -341,9 +340,8 @@ export function StoryComposer({
     updateSticker(key, { rank: { ...rank, look } });
     setCaption((cur) => (cur === rankWords(rank.look) ? rankWords(look) : cur));
   };
-  const hasAnswer = stickers.some((st) => st.type === 'answer');
-  const hasPoll = stickers.some((st) => st.type === 'poll');
-  const hasQuestion = stickers.some((st) => st.type === 'question');
+  // A poll or a question: stickers like the others, over whatever the story is.
+  const asks = asksSomething(stickers);
   const addSticker = (type: StoryStickerType) =>
     setStickers((cur) => {
       if (cur.length >= MAX_STORY_STICKERS) return cur;
@@ -426,37 +424,6 @@ export function StoryComposer({
   };
 
   /**
-   * One sticker is written the way it always was, so every installed app
-   * reads it. Several go into a list, which carries the first poll or
-   * question in the old fields too.
-   */
-  const buildInteractiveCaption = (): string => {
-    if (stickers.length === 0) return caption.trim();
-    if (stickers.length === 1) {
-      const [only] = stickers;
-      if (only.scale === 1 && only.rotation === 0) {
-        if (only.type === 'poll') return buildPollCaption(only.question, only.options, only.position);
-        if (only.type === 'question') return buildQuestionCaption(only.question, only.position);
-        if (only.type === 'mention') return buildMentionCaption(caption, only.username, only.position);
-      }
-    }
-    return buildStickersCaption(
-      hasPoll || hasQuestion ? '' : caption,
-      stickers.map((st) => ({
-        type: st.type,
-        question: st.question,
-        options: st.options,
-        username: st.username,
-        answer: st.answer,
-        rank: st.rank,
-        position: st.position,
-        scale: st.scale,
-        rotation: st.rotation,
-      })),
-    );
-  };
-
-  /**
    * Validate the editor and turn it into what gets published. Shared by
    * posting now and saving on the device, so a saved story is exactly what
    * would have been posted. Null after telling the person what is missing.
@@ -467,7 +434,6 @@ export function StoryComposer({
       appAlert(t('stories.mention'), t('stories.mention_handle'));
       return null;
     }
-    const hasMention = mentions.length > 0;
     if (stickers.some((st) => st.type === 'poll' && pollValidationError(st.question, st.options))) {
       appAlert(t('stories.poll_mode'), t('stories.poll_invalid_options'));
       return null;
@@ -477,28 +443,12 @@ export function StoryComposer({
       return null;
     }
 
-    let kind: 'image' | 'video' | 'text' | 'audio' | 'poll' | 'question' = 'text';
-
-    if (hasPoll) {
-      kind = 'poll';
-    } else if (hasQuestion) {
-      kind = 'question';
-    } else if (textOnly) {
-      kind = 'text';
-      if (!caption.trim() && !hasMention && !hasAnswer && !hasRank) {
-        appAlert(t('stories.sent_notice'), t('stories.creator_need_name') || 'Add a caption');
-        return null;
-      }
-    } else if (isAudio && mediaUri) {
-      kind = 'audio';
-    } else if (mediaUri) {
-      kind = hasVideo ? 'video' : 'image';
-    } else if (caption.trim() || hasMention) {
-      kind = 'text';
-    } else {
-      appAlert(t('stories.sent_notice'), 'Pick a photo, video, audio, or write something.');
+    const media = textOnly || !mediaUri ? null : isAudio ? 'audio' : hasVideo ? 'video' : 'image';
+    if (!media && !caption.trim() && stickers.length === 0) {
+      appAlert(t('stories.sent_notice'), t('stories.creator_need_name') || 'Add a caption');
       return null;
     }
+    const kind = storyKindFor(media, stickers, !!caption.trim() || !!mediaUri);
 
     // What is on screen goes into the file here, once, on the way out. A
     // story that fills the screen keeps its own file; photos laid out any
@@ -506,7 +456,7 @@ export function StoryComposer({
     // server makes one video, and gets the numbers for it.
     let outUri = mediaUri;
     let render: StoryRender | undefined;
-    if (visual && !hasPoll && !hasQuestion) {
+    if (visual) {
       try {
         if (hasVideo && !plain) {
           const parts = buildRender(story.layout, story.items, storyCanvas(stage, 720), !!music);
@@ -541,7 +491,7 @@ export function StoryComposer({
     const withSign = (c: string) => (forwardedSign ? withForwarded(c) : c);
     const bodyCaption = withSign(withDrawing(
       withTextTransform(
-        withTextStyle(buildInteractiveCaption(), { color: textColor, bg: textBg, font: textFont }),
+        withTextStyle(buildStoryCaption(kind, caption, stickers), { color: textColor, bg: textBg, font: textFont }),
         { scale: textScale, rotation: textRotation }, textPosition,
       ),
       strokes,
@@ -581,7 +531,7 @@ export function StoryComposer({
       commentsPrivate: share.allowComments && share.commentsPrivate,
       // A still with a song lasts long enough to hear it; a video keeps its own length.
       durationSec:
-        music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, clipMs),
+        music && kind !== 'video' ? MUSIC_STILL_SEC : storyDurationSec(kind, clipMs, asks),
       music: music
         ? { ...music, startMs: clampMusicStart(music.startMs, musicWindow, trackMs) }
         : undefined,
@@ -665,11 +615,8 @@ export function StoryComposer({
   };
 
 
-  const canWrite = !hasPoll && !hasQuestion;
   const tools: DockTool[] = [
-    ...(canWrite
-      ? [{ id: 'text', icon: 'text' as const, label: t('stories.text_mode'), used: !!caption.trim(), onPress: () => openTool('text') }]
-      : []),
+    { id: 'text', icon: 'text', label: t('stories.text_mode'), used: !!caption.trim(), onPress: () => openTool('text') },
     {
       id: 'sticker',
       icon: 'happy-outline',
@@ -725,7 +672,7 @@ export function StoryComposer({
     setActiveTool(null);
   };
 
-  const solidBg = isAudio || hasPoll || hasQuestion || (textOnly && !mediaUri);
+  const solidBg = isAudio || (textOnly && !mediaUri);
   return (
     <View
       onLayout={(e) => setStage({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}
@@ -782,7 +729,7 @@ export function StoryComposer({
           </View>
         ) : null}
 
-        {canWrite && !writing && (caption || textOnly || isAudio || activeTool === 'text') ? (
+        {!writing && (caption || ((textOnly || isAudio) && !asks) || activeTool === 'text') ? (
           // Dragged they move, tapped they are written.
           <PlacedWords
             position={textPosition}
@@ -834,7 +781,7 @@ export function StoryComposer({
       ))}
 
       {/* Over the stickers and under the bars, whose text tools stay at hand. */}
-      {writing && canWrite ? (
+      {writing ? (
         <WordsEditor
           value={caption}
           onChange={setCaption}
@@ -910,7 +857,7 @@ export function StoryComposer({
             if (activeTool === null) setRestHeight(height);
           }}
         >
-          {activeTool === 'text' && canWrite ? (
+          {activeTool === 'text' ? (
             <ToolPanel
               title={t('stories.text_mode')}
               onDone={closeTool}
@@ -984,7 +931,6 @@ export function StoryComposer({
                 <Chip
                   icon="link"
                   label={t('stories.link')}
-                  disabled={!canWrite}
                   onPress={() => {
                     setCaption((c) => (c ? c : 'https://'));
                     openTool('text');
