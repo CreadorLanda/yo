@@ -78,6 +78,9 @@ const (
 	maxUploads   = 5
 	// versionsPerDay is how many a creator may send to the review or to testers.
 	versionsPerDay = 30
+	// looksPerHour is how many times what they sent is looked through, passing or
+	// not. Each save of somebody who tries it on their phone is one.
+	looksPerHour = 600
 	// strikesToClose is how many serious faults close an account.
 	strikesToClose = 3
 

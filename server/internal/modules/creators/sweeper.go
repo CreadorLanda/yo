@@ -203,6 +203,11 @@ func (w *Sweeper) Start() {
 	}()
 }
 
+// Once does both now.
+func (w *Sweeper) Once(ctx context.Context) error {
+	return errors.Join(w.svc.Tidy(ctx), w.svc.Sweep(ctx))
+}
+
 func (w *Sweeper) run(what string, most time.Duration, f func(context.Context) error) {
 	ctx, cancel := context.WithTimeout(context.Background(), most)
 	defer cancel()

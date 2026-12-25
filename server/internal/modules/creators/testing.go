@@ -335,10 +335,20 @@ func (s *Service) Invite(ctx context.Context, c Creator, id, username string) er
 	if err != nil {
 		return err
 	}
-	if fresh {
+	if fresh && s.mayTell(ctx, c, user) {
 		s.invited(ctx, c, user, id)
 	}
 	return nil
+}
+
+// mayTell keeps a creator from ringing somebody by asking them, taking it back and
+// asking again. The invite is in their list all the same.
+func (s *Service) mayTell(ctx context.Context, c Creator, user uuid.UUID) bool {
+	if s.memory == nil {
+		return true
+	}
+	first, err := s.memory.First(ctx, "asked:"+hex.EncodeToString(s.secrets.mark("asked", c.ID.String(), user.String())), 7*24*time.Hour)
+	return err == nil && first
 }
 
 // Remove takes somebody out of a test, or takes an invitation back.
