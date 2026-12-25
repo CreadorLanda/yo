@@ -457,7 +457,7 @@ func (burroRules) Leave(raw json.RawMessage, player string, now time.Time, _ *ra
 }
 
 // leave takes someone out for good. A place already won stays theirs; cards
-// still in hand go with those of past tricks, to be drawn again.
+// still in hand go with those of past tricks, and come back as those do.
 func (s *burroState) leave(p string, now time.Time) {
 	if s.Absent == nil {
 		s.Absent = map[string]bool{}

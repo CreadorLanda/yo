@@ -39,7 +39,7 @@ The rules do not cover these. What the server does today is provisional, kept in
 | Rule | Games that never end |
 |---|---|
 | Past tricks always come back to the stock | 2% to 49% playing at random, up to 68% always playing the highest |
-| They stop coming back once somebody has picked up the table (what is built) | 0% playing at random or always the lowest, under 1% always playing the highest |
+| They stop coming back once somebody has picked up the table (what is built) | 0% playing at random, under 0.1% always playing the lowest, under 1% always playing the highest |
 | Whoever picked up the table leads the next trick | 2% to 60% |
 
 **Time.** 25 seconds a turn. After that the server plays for them: the lowest card allowed, drawing first if it has to, and the lead goes to the right in *dê mão*. The third turn in a row like that takes the person out of the game.

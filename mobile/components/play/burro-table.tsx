@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { TableButton } from '@/components/play/bits';
-import { CardHand, handArea } from '@/components/play/card-hand';
+import { CardHand, handArea, handScrolls } from '@/components/play/card-hand';
 import { Flights, TRICK, type Flight } from '@/components/play/card-motion';
 import { CardBack, SuitMark } from '@/components/play/french-card';
 import type { Let } from '@/components/play/hand-card';
@@ -91,8 +91,11 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
   const ended = over && !view.trick.length && !view.last_trick?.taker ? view.last_trick : undefined;
   const now = ended?.cards ?? view.trick;
   const played = waiting?.card && !now.some((p) => p.card.id === waiting.card?.id) ? [...now, { by: me, card: waiting.card }] : now;
-  // The one I had to pick up goes from the table to my hand by itself.
-  const past = taken && !ended && taken.taker !== me ? taken : null;
+  // Each card I had to pick up comes to its place in my hand by itself, unless
+  // the hand scrolls: then the trick goes there as it would to anybody else.
+  const mineNow = taken?.taker === me;
+  const past = taken && !ended && (!mineNow || (!still && handScrolls(view.hand, width, area))) ? taken : null;
+  const goes = leaving || mineNow;
   const winner = past ? (past.taker ? undefined : past.winner) : ended?.winner;
   /** How a card I picked up lay on the table. */
   const lay = (id: number) => {
@@ -195,7 +198,7 @@ export function BurroTable({ view, me, people, turn, over, width, height, face, 
         {over && seen ? <View style={[styles.at, { right: width - at.suit.x - at.suit.w, bottom: h - at.suit.y - at.suit.h }]}>{face(seen, MINE, MINE)}</View> : null}
 
         <Trick
-          now={played} past={past} winner={winner} leaving={leaving} me={me} nameOf={nameOf} width={width} card={at.card} color={c.gold} still={still}
+          now={played} past={past} winner={winner} leaving={goes} me={me} nameOf={nameOf} width={width} card={at.card} color={c.gold} still={still}
           moves={(card) => view.event.seq !== opened || card.id === waiting?.card?.id}
           spotOf={spotOf} handOf={handOf} lands={lands}
           to={past?.taker ? handOf(past.taker) : stock}

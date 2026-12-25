@@ -281,3 +281,41 @@ test('when the game ends after I took the table, its cards are in my hand and no
   const root = show(view({ seats, phase: 'over', hand: [S9, card('h', 7)], last_trick: { cards, winner: 'c', seq: 8, taker: 'me' }, event: { seq: 9, kind: 'left', by: 'c' } }), '', true);
   expect(middle(root)).toEqual([]);
 });
+
+test('a card just taken can be played back before the taken trick has gone, and is on the table once', async () => {
+  const said: string[] = [];
+  const error = console.error;
+  console.error = (...all: unknown[]) => { said.push(all.join(' ')); };
+  try {
+    const [H5, H9, H2] = [card('h', 5), card('h', 9), card('h', 2)];
+    const cards = [{ by: 'd', card: H5 }, { by: 'c', card: H9 }];
+    const root = show(view({ phase: 'follow', suit: 'h', trick: cards, event: { seq: 9, kind: 'play', by: 'c' } }), 'b');
+    // What happened in between did not reach this phone.
+    show(view({ phase: 'follow', suit: 'h', trick: [{ by: 'c', card: H2 }, { by: 'b', card: H5 }], last_trick: { cards, winner: 'c', seq: 10, taker: 'b' }, event: { seq: 12, kind: 'play', by: 'b' } }), 'd');
+    await wait(1250);
+    expect([...middle(root)].sort()).toEqual([H9.id, H2.id, H5.id].sort());
+    // It comes from whoever plays it now, and does not jump from where it lay.
+    const again = root.findAll((n) => (n.type as { name?: string }).name === 'TrickCard' && n.findAll((x) => (x.type as unknown) === 'Card')[0].props.card.id === H5.id);
+    expect(again.map((n) => !!n.props.leaving)).toEqual([false]);
+    await wait(500);
+    expect(middle(root)).toEqual([H2.id, H5.id]);
+    expect(said.filter((e) => e.includes('same key'))).toEqual([]);
+  } finally {
+    console.error = error;
+  }
+});
+
+test('with a hand that scrolls, the table I took still goes to it', async () => {
+  const [H7, H12] = [card('h', 7), card('h', 12)];
+  const long = (['d', 's'] as const).flatMap((suit) => Array.from({ length: 13 }, (_, i) => card(suit, i + 2)));
+  const cards = [{ by: 'c', card: H7 }, { by: 'd', card: H12 }];
+  const root = show(view({ phase: 'follow', suit: 'h', hand: long, can_draw: true, must_take: true, trick: cards, stock: 0 }));
+  const stock = goes(root)[0];
+  show(view({ hand: [...long, H7, H12], stock: 0, last_trick: { cards, winner: 'd', seq: 10, taker: 'me' }, event: { seq: 10, kind: 'take', by: 'me' } }), 'd');
+  // At once: they are in the hand already.
+  expect(middle(root)).toEqual([H7.id, H12.id]);
+  expect(root.findAll((n) => (n.type as { name?: string }).name === 'TrickCard').every((n) => n.props.leaving)).toBe(true);
+  expect(goes(root)[0].y).toBeGreaterThan(stock.y);
+  await wait(1800);
+  expect(middle(root)).toEqual([]);
+});

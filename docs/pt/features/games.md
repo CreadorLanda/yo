@@ -39,7 +39,7 @@ As regras não falam destes casos. O que o servidor faz hoje é provisório, est
 | Regra | Partidas que não acabam |
 |---|---|
 | As vazas voltam sempre ao monte | 2% a 49% a jogar ao acaso, até 68% a jogar sempre a mais alta |
-| Deixam de voltar depois de alguém apanhar a mesa (a que está feita) | 0% a jogar ao acaso ou sempre a mais baixa, menos de 1% a jogar sempre a mais alta |
+| Deixam de voltar depois de alguém apanhar a mesa (a que está feita) | 0% a jogar ao acaso, menos de 0,1% a jogar sempre a mais baixa, menos de 1% a jogar sempre a mais alta |
 | Abre a vaza seguinte quem apanhou a mesa | 2% a 60% |
 
 **Tempo.** 25 segundos por vez. Depois o servidor joga pela pessoa: a carta mais baixa que puder, a comprar antes se for preciso, e no *dê mão* a mão vai para a direita. A terceira vez seguida assim tira a pessoa da partida.

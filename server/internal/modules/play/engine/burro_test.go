@@ -373,6 +373,13 @@ func TestBurroWhoLeadsAfterTheTableIsTaken(t *testing.T) {
 		t.Errorf("%+v", s)
 	}
 	g.whole(7)
+	// Unless they went home before it was taken: it is up to who sits next.
+	g = burroAt(t, "", "4h 9s", "10h", "2s 5c", "Ah 7c").game(t)
+	g.play("a", "4h").play("b", "10h").leave("b").do("c", map[string]any{"type": "draw"})
+	if s := g.state(); s.Up != "c" || s.Phase != burroLead || !slices.Equal(s.Out, []string{"b"}) {
+		t.Fatalf("%+v", s)
+	}
+	g.whole(7)
 }
 
 // Once somebody has had to take the table, the cards of past tricks stay where

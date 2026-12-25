@@ -30,6 +30,10 @@ export function handArea(width: number, height: number, cards: number): { card: 
   return { card, rows, tall: Math.ceil(card * CARD_TALL * (1 + (rows - 1) * PEEK) + LIFT + Spacing.sm) };
 }
 
+/** Whether it has to scroll there: nothing can come flying into a hand that does. */
+export const handScrolls = (hand: readonly FrenchCard[], width: number, { card, rows }: ReturnType<typeof handArea>) =>
+  handRows(hand, { room: roomIn(width), card, rows }).scrolls;
+
 /**
  * My cards, along the bottom: by suit, in two rows when there are many. Those
  * that can be played stand up and the others go into the shade; out of turn
