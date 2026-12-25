@@ -324,6 +324,7 @@ export async function decryptMessageContent(
   m: MessageDTO,
   meId?: string | null,
   peerUserId?: string | null,
+  opts?: { history?: boolean },
 ): Promise<string> {
   // A group envelope opens with a sender key, not a pairwise session. When
   // the key has not arrived yet we fetch and retry once, rather than handing
@@ -333,14 +334,14 @@ export async function decryptMessageContent(
     // here used to take the whole thread down with it, not just this message.
     try {
       const chatId = String(m.chat_id);
-      const first = await decryptFromGroup(chatId, m.content);
+      const first = await decryptFromGroup(chatId, m.content, opts);
       if (first != null) return first;
       try {
         await syncGroupKeys(chatId);
       } catch {
         return '[encrypted]';
       }
-      const second = await decryptFromGroup(chatId, m.content);
+      const second = await decryptFromGroup(chatId, m.content, opts);
       if (second != null) return second;
       // Still sealed after syncing: the sender may not have been able to reach
       // us when the key went out. Ask them for it (#584).
@@ -359,7 +360,7 @@ export async function decryptMessageContent(
     meId && m.sender_id === meId ? peerUserId ?? undefined : m.sender_id;
   if (!sessionPeer) return m.content;
   try {
-    return await decryptFromPeer(sessionPeer, m.content);
+    return await decryptFromPeer(sessionPeer, m.content, opts);
   } catch {
     return '[encrypted]';
   }

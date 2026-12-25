@@ -30,8 +30,8 @@ chave E2EE.
 
 | Tipo               | Duração                  | Para quê                                     |
 |--------------------|--------------------------|----------------------------------------------|
-| Identity key       | Longa, por dispositivo   | Fixa a identidade do dispositivo             |
-| Signed pre-key     | Enviada por dispositivo  | Permite abrir sessão contigo offline         |
+| Identity key       | Longa, por dispositivo   | X25519 para o DH, mais uma chave Ed25519 que assina a SPK. Publicada como `identity_key` = X25519 \|\| Ed25519. Esta chave Ed25519 não é a da galeria (#753). |
+| Signed pre-key     | Enviada por dispositivo  | Permite abrir sessão contigo offline. O iniciador recusa o handshake se a assinatura Ed25519 não verificar. |
 | One-time pre-keys  | Em lote, uso único       | Consumidas ao abrir sessão                   |
 | Chave de grupo     | Por grupo e época        | Distribuição em leque após troca emparelhada |
 

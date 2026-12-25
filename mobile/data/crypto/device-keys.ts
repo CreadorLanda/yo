@@ -10,6 +10,11 @@ import { getCurrentUser } from '@/data/auth-store';
 import { deleteSecret, getSecret, setSecret } from '@/data/db/secrets';
 
 import { b64urlToBytes, bytesToB64url } from './encoding';
+import {
+  encodePublishedIdentity,
+  newSigningKeyPair,
+  signSpkEd25519,
+} from './identity';
 
 const KEYS_STORE = 'e2ee.device_keys.v1';
 
@@ -33,10 +38,16 @@ const OTK_TARGET = 40;
 const OTK_REFILL_BELOW = 10;
 
 export type DeviceKeyMaterial = {
-  /** X25519 identity (long-lived). */
+  /** X25519 identity (long-lived). Used for DH and envelope `ik`. */
   identityPublic: string;
   identitySecret: string;
-  /** Current signed pre-key (X25519) + "signature" over public key. */
+  /**
+   * Ed25519 identity used only to sign the signed pre-key. Optional on
+   * material saved before #760; loadDeviceKeys fills it in.
+   */
+  signingPublic?: string;
+  signingSecret?: string;
+  /** Current signed pre-key (X25519) + Ed25519 signature over the public key. */
   signedPreKeyId: number;
   signedPreKeyPublic: string;
   signedPreKeySecret: string;
@@ -87,19 +98,39 @@ function keyPairB64() {
   };
 }
 
+/** Published `identity_key`: X25519 public || Ed25519 signing public. */
+export function publishedIdentityOf(m: DeviceKeyMaterial): string {
+  if (!m.signingPublic) throw new Error('local_keys_missing');
+  return encodePublishedIdentity(b64urlToBytes(m.identityPublic), b64urlToBytes(m.signingPublic));
+}
+
 /**
- * HMAC-like signature for SPK using the identity secret as key material.
- * Not Ed25519 (nacl.sign would need a second key family); sufficient to
- * bind SPK to this identity for the server-stored bundle.
+ * Devices that predate Ed25519 SPK signatures get a signing key now and
+ * must republish. The X25519 identity stays, so existing sessions keep
+ * their DH identity; peers see the published identity grow and re-check.
  */
-function signSpk(identitySecretB64: string, spkPublicB64: string): string {
-  const ik = b64urlToBytes(identitySecretB64);
-  const msg = b64urlToBytes(spkPublicB64);
-  // Derive a 32-byte key then use secretbox as a MAC of zeros over the message.
-  const macKey = nacl.hash(ik).slice(0, 32);
-  const nonce = nacl.hash(msg).slice(0, 24);
-  const box = nacl.secretbox(msg, nonce, macKey);
-  return bytesToB64url(box.slice(0, 64));
+async function ensureSigningKeys(m: DeviceKeyMaterial): Promise<DeviceKeyMaterial> {
+  if (m.signingPublic && m.signingSecret && m.signedPreKeySignature) {
+    try {
+      // Re-sign if the stored signature is the old MAC or is otherwise stale.
+      const expected = signSpkEd25519(m.signingSecret, m.signedPreKeyPublic);
+      if (expected === m.signedPreKeySignature) return m;
+    } catch {
+      /* regenerate below */
+    }
+  }
+  const signing = m.signingPublic && m.signingSecret
+    ? { publicKey: m.signingPublic, secretKey: m.signingSecret }
+    : newSigningKeyPair();
+  const next: DeviceKeyMaterial = {
+    ...m,
+    signingPublic: signing.publicKey,
+    signingSecret: signing.secretKey,
+    signedPreKeySignature: signSpkEd25519(signing.secretKey, m.signedPreKeyPublic),
+    uploadedAt: undefined,
+  };
+  await persist(next);
+  return next;
 }
 
 /**
@@ -119,6 +150,7 @@ function freshOtkBase(): number {
 
 function generateFresh(): DeviceKeyMaterial {
   const identity = keyPairB64();
+  const signing = newSigningKeyPair();
   const spk = keyPairB64();
   const spkId = 1;
   const secrets: Record<string, string> = {};
@@ -132,10 +164,12 @@ function generateFresh(): DeviceKeyMaterial {
   return {
     identityPublic: identity.publicKey,
     identitySecret: identity.secretKey,
+    signingPublic: signing.publicKey,
+    signingSecret: signing.secretKey,
     signedPreKeyId: spkId,
     signedPreKeyPublic: spk.publicKey,
     signedPreKeySecret: spk.secretKey,
-    signedPreKeySignature: signSpk(identity.secretKey, spk.publicKey),
+    signedPreKeySignature: signSpkEd25519(signing.secretKey, spk.publicKey),
     oneTimeSecrets: secrets,
     nextOtkId,
   };
@@ -170,7 +204,7 @@ export async function loadDeviceKeys(): Promise<DeviceKeyMaterial | null> {
     try {
       cached = JSON.parse(raw) as DeviceKeyMaterial;
       cachedFor = self;
-      return cached;
+      return ensureSigningKeys(cached);
     } catch {
       return null;
     }
@@ -207,7 +241,7 @@ async function migrateFromSecureStore(): Promise<DeviceKeyMaterial | null> {
     // Only drop the originals once the new copy is safely written.
     await deleteSecret(KEYS_STORE).catch(() => {});
     await SecureStore.deleteItemAsync(KEYS_STORE).catch(() => {});
-    return parsed;
+    return ensureSigningKeys(parsed);
   } catch {
     return null;
   }
@@ -216,14 +250,12 @@ async function migrateFromSecureStore(): Promise<DeviceKeyMaterial | null> {
 /**
  * Forget this account's identity entirely.
  *
- * Not called on logout any more. Destroying the identity means every message
- * a peer encrypted for it while we were signed out is lost for good, and on
- * a device where two accounts take turns that is every message. Namespacing
- * already prevents accounts from adopting each other's keys, which was the
- * reason the logout wipe existed.
+ * Called on explicit logout (#760): leftover identity material must not
+ * stay readable to the next account on this device. A session the server
+ * ended does not call this, so the same person can sign back in.
  *
- * Kept for account deletion, and for recovering a device whose material is
- * corrupt.
+ * Also used for account deletion, and for recovering a device whose
+ * material is corrupt.
  */
 export async function clearDeviceKeys(): Promise<void> {
   cached = null;
@@ -276,7 +308,10 @@ async function publishKeys(): Promise<DeviceKeyMaterial> {
   if (!material) {
     material = generateFresh();
     await persist(material);
-  } else if (
+  } else {
+    material = await ensureSigningKeys(material);
+  }
+  if (
     material.uploadedAt &&
     Date.now() - Date.parse(material.uploadedAt) < REPUBLISH_AFTER_MS
   ) {
@@ -295,7 +330,7 @@ async function publishKeys(): Promise<DeviceKeyMaterial> {
   }
 
   const body: UploadKeysRequest = {
-    identity_key: material.identityPublic,
+    identity_key: publishedIdentityOf(material),
     signed_pre_key: {
       key_id: material.signedPreKeyId,
       public_key: material.signedPreKeyPublic,
@@ -345,7 +380,7 @@ async function refillOneTimeKeys(material: DeviceKeyMaterial): Promise<void> {
   await persist(updated);
   try {
     await uploadKeys({
-      identity_key: updated.identityPublic,
+      identity_key: publishedIdentityOf(updated),
       signed_pre_key: {
         key_id: updated.signedPreKeyId,
         public_key: updated.signedPreKeyPublic,
@@ -428,6 +463,13 @@ export async function getIdentitySecret(): Promise<Uint8Array | null> {
 export async function getIdentityPublic(): Promise<string | null> {
   const m = await loadDeviceKeys();
   return m?.identityPublic ?? null;
+}
+
+/** Composite identity published to the server (X25519 || Ed25519). */
+export async function getPublishedIdentity(): Promise<string | null> {
+  const m = await loadDeviceKeys();
+  if (!m?.signingPublic) return null;
+  return publishedIdentityOf(m);
 }
 
 export async function getSignedPreKeySecret(): Promise<Uint8Array | null> {
