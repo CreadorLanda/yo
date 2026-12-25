@@ -63,7 +63,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 34]
+        include:
+          - { api: 30, gpu: swiftshader_indirect }
+          - { api: 34, gpu: swiftshader_indirect }
+          - { api: 34, gpu: swangle_indirect }
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
@@ -86,11 +89,11 @@ jobs:
           arch: x86_64
           cores: 4
           ram-size: 4096M
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu ${{ matrix.gpu }} -camera-back none
           script: node games/tests/phone.mjs -v --shots shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: phone-${{ matrix.api }}
+          name: phone-${{ matrix.api }}-${{ matrix.gpu }}
           path: shots
           retention-days: 7

@@ -31,6 +31,8 @@ public class Main extends Activity {
   private FrameLayout room;
   private WebView view;
   private String folder = "";
+  /** What is open, for when Android makes the screen anew, as it does with a change of its own colours. */
+  private static String last;
   private String hello = "{}";
 
   @Override
@@ -39,7 +41,8 @@ public class Main extends Activity {
     room = new FrameLayout(this);
     setContentView(room);
     say("webview", "pid=" + android.os.Process.myPid() + (state == null ? " " : " again ") + WebViewCompat.getCurrentWebViewPackage(this).versionName + " listener=" + WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER));
-    onNewIntent(getIntent());
+    if (state == null) onNewIntent(getIntent());
+    else if (last != null) open(last);
   }
 
   private static void say(String what, String more) {
@@ -80,6 +83,7 @@ public class Main extends Activity {
 
   private void open(String url) {
     close();
+    last = url;
     folder = url.substring(0, url.lastIndexOf('/', url.indexOf('#') < 0 ? url.length() : url.indexOf('#')) + 1);
     WebView v = new WebView(this);
     view = v;
@@ -131,7 +135,7 @@ public class Main extends Activity {
         new WebChromeClient() {
           @Override
           public boolean onConsoleMessage(ConsoleMessage m) {
-            if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR) say("console", m.message().replace('\n', ' ') + " @" + m.lineNumber());
+            say(m.messageLevel() == ConsoleMessage.MessageLevel.ERROR ? "console" : "log", m.message().replace('\n', ' ') + " @" + m.lineNumber());
             return true;
           }
         });

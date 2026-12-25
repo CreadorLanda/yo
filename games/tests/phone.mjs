@@ -188,6 +188,11 @@ try {
     const seen = look();
     must(seen.colours > 60, `${id} is on the screen, in ${seen.colours} colours`);
     // Three letters a point, to be put together again by whoever wants to see what was there.
+    if (seen.colours <= 60) {
+      const about = `(()=>{const c=document.querySelector('canvas'),g=c.getContext('webgl2')||c.getContext('webgl');const p=new Uint8Array(4);g.readPixels(c.width>>1,c.height>>1,1,1,g.RGBA,g.UNSIGNED_BYTE,p);const i=g.getExtension('WEBGL_debug_renderer_info');return [c.width,c.height,innerWidth,innerHeight,devicePixelRatio,'lost='+g.isContextLost(),'error='+g.getError(),[...p].join(),i&&g.getParameter(i.UNMASKED_RENDERER_WEBGL),g.getParameter(g.VERSION),g.getContextAttributes()&&JSON.stringify(g.getContextAttributes()),document.documentElement.dataset.at].join(' ')})()`;
+      tell('js', { code: about });
+      console.log(await phone.until(/^js /, 10000, from));
+    }
     if (seen.colours <= 60) console.log(`seen ${id} ${seen.wide} ${seen.points.map((p) => p.toString(16).padStart(3, '0')).join('')}`);
     const errors = phone.lines.slice(from).filter((l) => l.startsWith('console ') && !/wasm-unsafe-eval|favicon/.test(l));
     must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
@@ -236,7 +241,9 @@ try {
   must(free.got.size > 10 && free.rtc.size > 4, `without rules it gets out, in ${free.got.size} ways and by WebRTC in ${free.rtc.size}`);
   free.close();
   const born = phone.lines.filter((l) => l.startsWith('webview '));
-  must(born.length === 1, `the app never closed (${born.map((l) => l.split(' ').slice(1, 3).join(' ')).join(', ')})`);
+  // Made anew by Android it has the same number. With another one, it went down and came back.
+  const lives = [...new Set(born.map((l) => l.split(' ')[1]))];
+  must(lives.length === 1, `the app never closed (${lives.join(', ')})`);
 } finally {
   if (wrong.length) {
     const why = ['crash', 'events'].flatMap((which) => adb('logcat', '-b', which, '-d').split('\n'));
