@@ -7,7 +7,7 @@
 .phone-body { position: absolute; border-radius: calc(var(--corner) + 7px); background: var(--body); box-shadow: 0 10px 26px -14px rgb(0 0 0 / 0.36); }
 /* Around the one that is picked, as thick whatever its scale. */
 .phone.picked .phone-body { outline: calc(2px / var(--scale)) solid var(--main); outline-offset: calc(3px / var(--scale)); }
-.phone-screen { position: absolute; border-radius: var(--corner); overflow: hidden; background: var(--a-ground); color: var(--a-text); contain: strict; font: 400 16px/22px var(--sans); }
+.phone-screen { position: absolute; border-radius: var(--corner); overflow: hidden; background: var(--body); color: var(--a-text); contain: strict; font: 400 16px/22px var(--sans); }
 .game { position: absolute; inset: 0; }
 .game iframe { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); border: 0; display: block; zoom: var(--zoom); transform: scale(calc(1 / var(--zoom))); transform-origin: 0 0; background: transparent; }
 .camera { position: absolute; z-index: 9; border-radius: 99px; background: #000; pointer-events: none; }

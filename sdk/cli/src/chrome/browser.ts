@@ -9,11 +9,26 @@ import { findChrome, isSnap } from './find.ts';
 type Params = Record<string, unknown>;
 export type Heard = { method: string; params: Params; sessionId?: string };
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Waits for something, but not for longer than this. Its clock is stopped with it, or the command would stay for it. */
+async function atMost<T>(ms: number, it: Promise<T>): Promise<T | undefined> {
+  let clock: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((done) => (clock = setTimeout(done, ms)));
+  try {
+    return await Promise.race([it, late]);
+  } finally {
+    clearTimeout(clock);
+  }
+}
 
 export class NoChrome extends Error {}
 
-/** On a machine with no graphics card the processor draws, or a game in WebGL would show nothing. */
-const HEADLESS = ['--headless=new', '--hide-scrollbars', '--mute-audio', '--ignore-gpu-blocklist', '--use-gl=angle', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
+/**
+ * Where there is no graphics card that serves, the processor draws. Chrome
+ * stopped doing that by itself, because a page from anywhere could abuse it:
+ * here the only page is the one of whoever is making it.
+ */
+const DRAWS = ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'];
+const HEADLESS = ['--headless=new', '--hide-scrollbars', '--mute-audio', '--use-gl=angle', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows'];
 const QUIET = [
   '--no-first-run',
   '--no-default-browser-check',
@@ -96,6 +111,8 @@ export class Browser {
         this.over = new Error('The browser was closed');
         for (const it of this.waiting.values()) it.no(this.over);
         this.waiting.clear();
+        // Something it started may outlive it and hold the other end, and then this command would never end.
+        for (const pipe of child.stdio) pipe?.destroy();
         this.leave();
         done();
       }),
@@ -108,16 +125,16 @@ export class Browser {
     const { dir, leave } = profile(!!window, bin);
     // Nobody has a graphics card in a container, and there Chrome does not take the user "root" with its own fence on.
     const bare = process.platform === 'linux' && process.getuid?.() === 0 ? ['--no-sandbox'] : [];
-    const drawn = process.env.ZWO_GPU || (process.platform !== 'linux' && !process.env.CI) ? [] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
+    const drawn = process.env.ZWO_GPU || (process.platform !== 'linux' && !process.env.CI) ? [] : ['--use-angle=swiftshader'];
     const own = window ? [`--app=${window}`] : [...HEADLESS, ...drawn];
     const child = spawn(
       bin,
-      ['--remote-debugging-pipe', `--user-data-dir=${dir}`, `--window-size=${size.width},${size.height}`, ...QUIET, ...bare, ...own, ...flags, ...(window ? [] : ['about:blank'])],
+      ['--remote-debugging-pipe', `--user-data-dir=${dir}`, `--window-size=${size.width},${size.height}`, ...QUIET, ...DRAWS, ...bare, ...own, ...flags, ...(window ? [] : ['about:blank'])],
       { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
     );
     child.on('error', () => {});
     const browser = new Browser(child, leave);
-    const up = await Promise.race([browser.send('Browser.getVersion').then(() => true), wait(20_000).then(() => false)]).catch(() => false);
+    const up = await atMost(20_000, browser.send('Browser.getVersion')).catch(() => undefined);
     if (!up) {
       await browser.close();
       throw new NoChrome(`${bin} did not open`);
@@ -173,14 +190,13 @@ export class Browser {
 
   async close(): Promise<void> {
     if (!this.over) {
-      const asked = this.send('Browser.close').catch(() => {});
-      await Promise.race([asked, wait(1500)]);
-      await Promise.race([this.closed, wait(1500)]);
+      await atMost(1500, this.send('Browser.close').catch(() => {}));
+      await atMost(1500, this.closed);
       this.child.kill();
-      await Promise.race([this.closed, wait(2000)]);
+      await atMost(2000, this.closed);
       if (!this.over) this.child.kill('SIGKILL');
     }
-    await Promise.race([this.closed, wait(2000)]);
+    await atMost(2000, this.closed);
   }
 }
 
