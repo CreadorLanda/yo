@@ -1,0 +1,56 @@
+name: Web games
+
+on:
+  pull_request:
+    paths:
+      - 'games/**'
+      # What the server carries is made here, and it is by its rules that a game is closed.
+      - 'server/internal/modules/webgames/**'
+      - '.github/workflows/games.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  # Types, the rules of each game, and whether what the server carries is what is here.
+  unit:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: games
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bun install --frozen-lockfile
+      - run: bun run types
+      - run: bun run test
+      - run: bun run check
+
+  # In the Chrome of the runner, which draws with the processor. `closed` holds a hostile game to
+  # the rules of the server, and then checks that without them it does get out. `line` plays the
+  # part of the app with each of our games.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        test: [closed, line]
+    defaults:
+      run:
+        working-directory: games
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bun install --frozen-lockfile
+      - run: bun run ${{ matrix.test }}
