@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- As chaves e a identidade de alguém com o nome de utilizador privado, ou com quem há um bloqueio, já não se pedem pelo nome: a resposta é a mesma de um nome que não existe, e um pedido recusado não gasta uma chave de uso único. Pedir o pacote de chaves tem um limite próprio, para uma rajada não esvaziar o stock. Um admin de canal também já não encontra pelo nome quem o tem privado
 - Reencaminhar uma foto, um vídeo, uma nota de voz, uma figurinha ou um documento leva o ficheiro: até aqui chegava só a legenda, ou uma mensagem vazia. O ficheiro volta a ter o tempo todo no servidor e, se este já não o tiver, o telemóvel envia a sua cópia. Uma mensagem que não possa ir já não trava as outras
 - Uma mensagem com limite de visualizações deixa de se poder reencaminhar: a legenda dela seguia como texto. Também não se copia. O mesmo para o que chegaria vazio, como uma localização ou uma foto ainda a ser enviada
 - Um ficheiro dentro de uma mensagem só se pede ao nosso servidor. Uma app modificada podia pôr lá o endereço de outro sítio e ficar a saber o endereço de rede de quem lia

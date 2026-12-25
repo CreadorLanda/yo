@@ -3,6 +3,7 @@ package keys
 import (
 	"errors"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -10,10 +11,36 @@ import (
 )
 
 type Controller struct {
-	svc *Service
+	svc           *Service
+	keysLimit     *middleware.KeysFetchLimiter
+	identityLimit *middleware.KeysFetchLimiter
 }
 
-func NewController(svc *Service) *Controller { return &Controller{svc: svc} }
+func NewController(svc *Service) *Controller {
+	// Memory ceilings apply even if Redis is never wired: a missed
+	// WithFetchLimiter must not leave GET /keys unlimited.
+	return &Controller{
+		svc:           svc,
+		keysLimit:     middleware.NewKeysFetchLimiter(nil),
+		identityLimit: middleware.NewIdentityLookupLimiter(nil),
+	}
+}
+
+// WithFetchLimiter attaches the dedicated GET /keys limiter. Both the
+// person routes and the bot routes call GetBundle, so wiring it here
+// covers both mounts. Production passes a Redis-backed limiter; tests
+// that need a clean slate can replace the default memory one.
+func (c *Controller) WithFetchLimiter(l *middleware.KeysFetchLimiter) *Controller {
+	c.keysLimit = l
+	return c
+}
+
+// WithIdentityLimiter attaches a cheaper abuse bound on GET /identity,
+// which does not consume one-time keys.
+func (c *Controller) WithIdentityLimiter(l *middleware.KeysFetchLimiter) *Controller {
+	c.identityLimit = l
+	return c
+}
 
 // PutKeys handles PUT /users/me/keys.
 func (c *Controller) PutKeys(ctx *gin.Context) {
@@ -50,11 +77,15 @@ func (c *Controller) GetMyCount(ctx *gin.Context) {
 }
 
 // GetBundle handles GET /users/by-username/:username/keys.
-// Consumes one OTK as part of the response.
+// Consumes one OTK as part of the response. The rate limit runs first so
+// a burst cannot drain the target's one-time keys.
 func (c *Controller) GetBundle(ctx *gin.Context) {
-	b, err := c.svc.BundleByUsername(ctx.Request.Context(), ctx.Param("username"))
+	if !enforceLookupLimit(ctx, c.keysLimit) {
+		return
+	}
+	b, err := c.svc.BundleByUsername(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("username"))
 	if err != nil {
-		writeErr(ctx, err)
+		writeLookupErr(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusOK, b)
@@ -73,11 +104,43 @@ func writeErr(ctx *gin.Context, err error) {
 	}
 }
 
-func (c *Controller) GetIdentity(ctx *gin.Context) {
-	id, err := c.svc.IdentityByUsername(ctx.Request.Context(), ctx.Param("username"))
-	if err != nil {
+// writeLookupErr maps every username-lookup miss to the same 404. Unknown
+// handles, private usernames, blocks, and a missing bundle must be
+// indistinguishable: a different error string would be an existence oracle.
+func writeLookupErr(ctx *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrUserNotFound), errors.Is(err, ErrNoBundle):
+		ctx.JSON(http.StatusNotFound, gin.H{"error": "not_found"})
+	default:
 		writeErr(ctx, err)
+	}
+}
+
+func (c *Controller) GetIdentity(ctx *gin.Context) {
+	if !enforceLookupLimit(ctx, c.identityLimit) {
+		return
+	}
+	id, err := c.svc.IdentityByUsername(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("username"))
+	if err != nil {
+		writeLookupErr(ctx, err)
 		return
 	}
 	ctx.JSON(http.StatusOK, id)
+}
+
+func enforceLookupLimit(ctx *gin.Context, lim *middleware.KeysFetchLimiter) bool {
+	if lim == nil {
+		return true
+	}
+	limited, retry := lim.Check(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("username"))
+	if !limited {
+		return true
+	}
+	secs := int(retry.Seconds())
+	if secs < 1 {
+		secs = 1
+	}
+	ctx.Header("Retry-After", strconv.Itoa(secs))
+	ctx.JSON(http.StatusTooManyRequests, gin.H{"error": "rate_limited"})
+	return false
 }

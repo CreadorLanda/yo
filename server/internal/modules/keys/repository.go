@@ -200,6 +200,45 @@ func (r *Repository) FetchBundle(ctx context.Context, userID uuid.UUID) (*Bundle
 // IsNoRows mirrors the helper in other modules — keeps pgx out of callers.
 func IsNoRows(err error) bool { return err != nil && errors.Is(err, pgx.ErrNoRows) }
 
+// BlockedEitherWay reports whether either user has blocked the other.
+// Read from the blocks table directly: modules do not import each other's
+// repositories, and a join is not a dependency.
+func (r *Repository) BlockedEitherWay(ctx context.Context, a, b uuid.UUID) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM blocks
+			WHERE (blocker_id = $1 AND blocked_id = $2)
+			   OR (blocker_id = $2 AND blocked_id = $1)
+		)
+	`, a, b).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("blocked either way: %w", err)
+	}
+	return exists, nil
+}
+
+// SharesChat reports whether the two users are in a chat together, direct
+// or group, pending or active. Pending is included so the first encrypted
+// message of a request can still fetch keys. A blocked chat status does
+// not count.
+func (r *Repository) SharesChat(ctx context.Context, a, b uuid.UUID) (bool, error) {
+	var exists bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM chat_participants pa
+			JOIN chat_participants pb ON pb.chat_id = pa.chat_id
+			JOIN chats c ON c.id = pa.chat_id
+			WHERE pa.user_id = $1 AND pb.user_id = $2
+			  AND c.status IN ('active', 'pending')
+		)
+	`, a, b).Scan(&exists)
+	if err != nil {
+		return false, fmt.Errorf("shares chat: %w", err)
+	}
+	return exists, nil
+}
+
 // FetchIdentity returns just the current identity key for a user's most
 // recently seen device.
 //
