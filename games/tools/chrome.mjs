@@ -86,18 +86,24 @@ export async function openChrome(flags = []) {
     const cmd = (method, params) => send(method, params, sessionId);
     const errors = [];
     const heard = new Map();
+    let inner = null;
     ears.add((m) => {
+      if (m.method === 'Target.detachedFromTarget' && m.params.sessionId === inner) inner = null;
       if (m.sessionId !== sessionId) return;
+      if (m.method === 'Target.attachedToTarget' && m.params.targetInfo.type === 'iframe') inner = m.params.sessionId;
       if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
       if (m.method === 'Log.entryAdded' && m.params.entry.level === 'error') errors.push(m.params.entry.text);
       heard.get(m.method)?.forEach((f) => f(m.params));
     });
     await Promise.all(['Page.enable', 'Runtime.enable', 'Log.enable', 'Network.enable'].map((m) => cmd(m)));
+    await cmd('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await cmd('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: touch });
     await cmd('Emulation.setTouchEmulationEnabled', { enabled: touch, maxTouchPoints: touch ? 5 : 1 });
     return {
       cmd,
       errors,
+      /** The same as `cmd`, in the closed frame that is on the page. */
+      inside: (method, params) => (inner ? send(method, params, inner) : Promise.reject(new Error('there is no frame on the page'))),
       on: (method, f) => heard.set(method, [...(heard.get(method) ?? []), f]),
       async go(url) {
         const loaded = new Promise((r) => heard.set('Page.loadEventFired', [r]));

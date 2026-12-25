@@ -106,7 +106,8 @@ answers() { [ "$(curl -s -m 1 -o /dev/null -w '%{http_code}' localhost:8098/api/
 wait_for 'The server' 20 answers
 
 sync
-start web env -C "$ZWO_BENCH/web" EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_API_URL=http://localhost:8098 BROWSER=none bunx expo start --web --port 8097
+# With CI set, Metro does not look at what "sync" changes.
+start web env -u CI -C "$ZWO_BENCH/web" EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_API_URL=http://localhost:8098 BROWSER=none bunx expo start --web --port 8097
 wait_for 'The app' 40 grep -q 'Waiting on' "$ZWO_BENCH/web.log"
 # The first bundle takes half a minute, and a browser would sit in front of it.
 bundle=$(curl -s -m 60 localhost:8097/ | grep -oE 'src="[^"]+"' | head -1 | sed 's/src="//;s/"//;s/&amp;/\&/g')

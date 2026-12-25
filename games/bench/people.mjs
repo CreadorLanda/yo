@@ -103,6 +103,14 @@ export async function person(who, { dark = false, calm = false, width = 390, hei
     consoleErrors,
     /** Loading a page always ends at the list of chats: a chat is opened by its row. */
     go: (where) => cmd('Page.navigate', { url: WEB + where }),
+    /** An expression in the game that is open: `while (true);` is a game that hangs. */
+    game: async (expression) => {
+      const said = page.inside('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+      const { result, exceptionDetails } = await Promise.race([said, sleep(8000).then(() => ({ result: { value: 'the game does not answer' } }))]);
+      return exceptionDetails ? `ERR ${(exceptionDetails.exception?.description ?? '').slice(0, 300)}` : result.value;
+    },
+    /** From now on a game that is opened never starts, or does again. */
+    hold: (yes) => cmd('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: yes, flatten: true }),
     text: async () => (await run('document.body.innerText'))?.replace(/\n+/g, ' | '),
     until: (words, ms = 20000) => waitFor(`new RegExp(${JSON.stringify(words)}).test(document.body?.innerText || '')`, ms),
     has: (expression, ms = 15000) => waitFor(expression, ms),
