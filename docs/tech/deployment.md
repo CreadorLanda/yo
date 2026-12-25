@@ -190,6 +190,23 @@ curl -s https://api.<your-domain>/api/healthz   # {"status":"ok"}
 curl -s https://api.<your-domain>/api/readyz    # 200 with pg + redis checks
 ```
 
+### 4.6 Games, mods, themes and filters of creators (#753, #754)
+
+Off until there is a key: without one, everything of creators answers `503 creations_off` and the games of the team go on. To turn it on:
+
+1. Make the pair of keys, on a computer you trust and not on the VPS:
+   ```bash
+   cd server && go run ./cmd/creations-key
+   ```
+   It writes two lines. `CREATIONS_SIGNING_KEY` goes in the `.env` of the server and in a password manager, and nowhere else: **whoever has it can sign a program that every phone runs**. `EXPO_PUBLIC_CREATION_KEYS` is the public half and goes in the build of the app. A phone only believes the keys it was built with, so a server that was broken into cannot change them; an app built without any runs only our own games.
+2. `PACKAGES_DIR` is where the packages are (`./data/packages`). The unit of the API only writes under `/opt/yo/data`, so keep it there. Give it room: up to 2 GB for each creator (`CREATOR_MAX_BYTES`), and the server refuses what would leave less than 2 GB of the disk (`PACKAGES_MIN_FREE_BYTES`).
+3. Send `/z`, `/z/*` and `/_zwo/*` of the domain of the links to the API, as the other links ([API](api.md#opening-our-links-from-outside-the-app-349)). `/g/*` and `/m/*` are on the host of the API and need nothing. With `GAMES_ORIGIN` the games have a domain of their own, which is better: what somebody else made is then on no address of the API.
+4. Open it in this order, each one when the one before went well: name the team (`staff_role`), invite a few creators in the panel, `CREATORS_OPEN=true` for everybody to make things, `CREATIONS_OPEN=true` for everybody to see the gallery.
+
+`CREATIONS_BETA` says on which platforms people may test what was not reviewed yet. If a store does not want that, take its platform out and restart: nothing else changes.
+
+**Another key.** Put the public half of the old one in `CREATIONS_OLD_KEYS` and the new one in `CREATIONS_SIGNING_KEY`. In a minute after the start, what the old key signed is signed again with the new one, but only what its signature still holds for. Phones need both public keys in the app (`EXPO_PUBLIC_CREATION_KEYS`, separated by a comma) before the server changes, so ship the app first. If the old key leaked, ship an app with the new one alone: what the old one signed stops running there, which is what you want.
+
 ---
 
 ## Updates
@@ -225,6 +242,8 @@ Once `backend/dev` is stable, a tiny GitHub Action does this on every merge to `
 |-----------------------|---------------------------------------------|--------------|
 | Postgres data         | **Supabase** (automatic)                    | Daily; PITR on Pro |
 | Redis                 | We accept loss on restart (ephemeral state) | n/a          |
+| `PACKAGES_DIR`        | Manual: copy the folder, `rsync` is enough. A file never changes, it only comes or goes | Daily once creators send |
+| `CREATIONS_SIGNING_KEY` | Manual: a password manager. Lost, nothing new can be signed until a build of the app has another | on change |
 | `/opt/yo/server/.env` | Manual — keep a copy in a password manager | on change    |
 
 Restore drill (do it once before you need it):

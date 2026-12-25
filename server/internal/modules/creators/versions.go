@@ -73,10 +73,16 @@ func (s *Service) mine(ctx context.Context, c Creator, id string, versions int) 
 // people are trying: the phones that have that one are told to stop it.
 func (s *Service) Withdraw(ctx context.Context, c Creator, build uuid.UUID) error {
 	v, err := s.repo.Withdraw(ctx, c.ID, build, s.now())
-	if err == nil {
-		s.folders.forget(v.Creation)
+	if err != nil {
+		return err
 	}
-	return err
+	s.folders.forget(v.Creation)
+	if v.Channel == creations.Beta {
+		if testers, err := s.repo.TesterIDs(ctx, v.Creation); err == nil {
+			s.listChanged(ctx, testers)
+		}
+	}
+	return nil
 }
 
 // Publish puts in the gallery a version that was approved, or one that was there

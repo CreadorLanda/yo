@@ -179,6 +179,9 @@ func (s *Service) Follow(ctx context.Context, c Creator, id uuid.UUID, after int
 		return nil, nil, err
 	}
 	events, stop := s.sessions.follow(id, after)
+	if events == nil {
+		return nil, nil, ErrTooMany
+	}
 	return events, stop, nil
 }
 
@@ -226,7 +229,12 @@ type following struct {
 	at   time.Time
 }
 
-const keptEvents = 400
+const (
+	keptEvents = 400
+	// mostEars is how many may follow one session: a computer, and the ones that it
+	// left behind when its line fell.
+	mostEars = 8
+)
 
 func newSessions() *sessions { return &sessions{all: map[uuid.UUID]*following{}} }
 
@@ -260,10 +268,14 @@ func (s *sessions) publish(id uuid.UUID, e Event) {
 	}
 }
 
+// follow answers nothing when there are too many already.
 func (s *sessions) follow(id uuid.UUID, after int64) (<-chan Event, func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	f := s.of(id)
+	if len(f.ears) >= mostEars {
+		return nil, nil
+	}
 	ear := make(chan Event, keptEvents+64)
 	for _, e := range f.kept {
 		if e.ID > after {
