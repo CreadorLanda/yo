@@ -23,6 +23,12 @@ Contact: **creadorlanda@gmail.com**
 | **Device information**: platform, an identifier generated for this installation and a push notification token | Keeping you signed in on each device and sending notifications. |
 | **Metadata**: who talks to whom, when, message sizes and types, and IP addresses in server logs | Delivering messages, preventing abuse and fixing errors. The server can see this even when it cannot read the content. |
 | **Game results**: points, games played and wins in the table games | The ranking of each game. Your friends see yours; you choose in the app whether everyone or nobody does. |
+| **Games, mods, themes and filters that others make** | We keep no list of who uses what. Each one has a number of how many people said yes to it; so that you count once, a code that does not say who you are, nor what it is for, is remembered for 30 days. What you mark as a favourite, hide or report is kept with your account. |
+| **Progress in games** | Up to 64 KB for each game, so that another phone goes on from there. It is encrypted on the server and written under codes instead of your name, but it is not end-to-end encrypted: our server can open it. |
+| **Results on the boards of a game** | Your best ones, with your name. The board of a group is seen by the group. Your friends see yours in the others, and you choose whether everyone or nobody does. |
+| **Testing for a creator** | Only if you accept an invite to test something. Its creator sees your name, the version you have, how it ran (how often, for how long, how fast, on what kind of phone), its errors, and the comments and pictures you send. You are told so before you accept, and leaving ends it. |
+| **What a mod shares in a chat** | A vote or a list that everybody in the chat sees. It is end-to-end encrypted like the messages: the server sees who wrote and when, and not what, nor of which mod. |
+| **Creating for others** | If you become a creator: the name, handle, picture and text you choose, which are public, everything you send, and the name you give to each computer you sign in from. Which account is behind a creator is not said to anyone. |
 | **Reports** | When you report a conversation, the messages you choose are decrypted on your phone and sent to the moderation team as a copy, so they can review it. |
 
 We do not sell your data, do not show ads and do not use analytics or advertising SDKs. The app does not read your phone's contact list.
@@ -35,6 +41,8 @@ We do not sell your data, do not show ads and do not use analytics or advertisin
 - **Bots** you or a group admin add to a chat receive what their permissions allow, as described on the consent screen when they are added. Bots are run by their own developers, who handle that data under their own terms.
 - **Composio** handles connected apps, only if you connect one (Settings → Connected apps). It signs you in to that service (GitHub, for example) and keeps the access it grants; our server keeps only an id for the connection, never the token. When an official bot you allowed acts for you, the request and its answer pass through Composio to the service. Disconnecting, or deleting your account, revokes that access.
 - **Groq** writes the descriptions for the GitHub bot, only when you use `/issue` or `/pr` in a chat where AI descriptions are on. It gets the text of that command, the repository's label names, and for a pull request the branch names, commit titles and file names. It never gets the code, other messages, your name or your account. `/repo ai:off` turns it off for the chat.
+- **Sites that a game or a mod talks to**: some need the network, and then their page names each site and the app asks you first. If you say yes, those sites see your IP address and whatever the game or mod sends them. They belong to whoever made it, and not to us.
+- **Creators** see one number for what they made: how many people said yes to it. They see more only of people who agreed to test, as above. An error in something from the gallery goes to its creator only when you touch *Send to whoever made it*, with the kind of phone and without your name.
 - **Link previews** are fetched by the sender's device, not by our server.
 - **Hosting**: the server runs on a virtual server we rent from a hosting provider, which stores the data on our behalf.
 
@@ -51,12 +59,16 @@ We disclose data to authorities only when the law requires it, and we can only d
 - **Verification and reset codes** (and the email or number they were sent to): removed a day after they expire or are used.
 - **Activity tab entries**: removed after 90 days.
 - **Notification tokens**: removed if the app has not reopened on that phone for six months.
-- **Game points**: until you delete your account.
+- **Game points** and results on boards: until you delete your account, or leave the group for the board of that group.
+- **Progress in games**: until you delete your account, or after two years without playing.
+- **Tests for creators**: how it ran, 90 days; errors, 180 days; comments and pictures, a year. How it ran for you goes as soon as you leave the test.
+- **What a mod shares in a chat**: 180 days, and at most the last 2,000 entries.
+- **What a creator sent**: until they take it back or delete the account; files of old versions are deleted sooner. If we switched something off for doing harm, its identifier stays on the list that phones use to stop it.
 - **Your account**: until you delete it.
 
 ## Your choices and rights
 
-- **Delete your account** in the app: *Settings → Delete account*. Deletion is immediate and permanent: your account, chats, channels you created and your keys are erased, and bots you shared chats with are asked to delete what they hold about you.
+- **Delete your account** in the app: *Settings → Delete account*. Deletion is immediate and permanent: your account, chats, channels and creations you made and your keys are erased, and bots you shared chats with are asked to delete what they hold about you.
 - **Access, correct or export** your data, or object to how it is used, by writing to creadorlanda@gmail.com. We answer within 30 days.
 - **Privacy settings** in the app control read receipts, typing indicators, who can find you, ghost mode and notifications.
 - If you are in the EU or UK, you can also complain to your data protection authority.

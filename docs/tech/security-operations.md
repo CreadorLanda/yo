@@ -20,7 +20,8 @@ Nothing secret lives in the repository, and CI scans the whole history for keys 
 |---|---|---|
 | `JWT_SECRET` | `/opt/yo/.env` | Replace and restart. Every session becomes invalid and everyone signs in again; do it off-peak, and right away after any leak. |
 | `OTP_PEPPER` | `/opt/yo/.env` | **Do not rotate as it stands.** It also peppers the account PIN hashes, so every PIN would stop matching. Needs a two-pepper migration first. |
-| `MESSAGE_KEY` | `/opt/yo/.env` | **No rotation support**: changing it makes every stored message unreadable. Keep an offline backup, because losing the disk loses the key. Needs key versioning before it can be rotated. |
+| `MESSAGE_KEY` | `/opt/yo/.env` | **No rotation support**: changing it makes every stored message unreadable, and what games keep for people. Keep an offline backup, because losing the disk loses the key. Needs key versioning before it can be rotated. |
+| `CREATIONS_SIGNING_KEY` | `/opt/yo/.env`, a password manager | The most dangerous one here: whoever has it can sign a program that every phone runs. It needs the public half of the new one in the app first, see [deployment](deployment.md#46-games-mods-themes-and-filters-of-creators-753-754). |
 | `LIVEKIT_API_KEY` / `SECRET` | `/opt/yo/.env`, LiveKit config | Regenerate with `scripts/vps-livekit.sh`; calls in progress drop. |
 | FCM service account | `FCM_CREDENTIALS_FILE` | Create a new key in Google Cloud IAM, swap the file, delete the old key. |
 | `SMTP_PASS`, `SMS_WEBHOOK_TOKEN` | `/opt/yo/.env` | Rotate at the provider, update, restart. |
@@ -67,6 +68,15 @@ ssh root@<vps> 'bash -s -- /root/migrations-new --apply' < server/deploy/vps/mig
 ```
 
 Check the version before and after (`select * from schema_migrations`), and watch `journalctl -u yo-api` for foreign-key or missing-column errors: a database behind the code shows up there (on 2026-12-17 the disappearing-message sweep had been failing every five minutes on a constraint that migration 0077 removes).
+
+## Something a creator made does harm
+
+1. **Switch it off.** In the panel, or `POST /api/admin/creations/<id>/off` with `{"reason": "…"}`, and `build` for one version alone. From that moment the server hands out none of its files and it is on the signed list that phones ask for. An app that is open hears of it at once, and any other one when it starts. Its creator reads the reason.
+2. **See that it is there.** `curl -s https://api.zwosocial.com/api/creations/revoked` has the id in `list`, and a `seq` higher than before.
+3. **If it is the creator and not the thing**, close the account (`POST /api/admin/creators/<id>/close`): its computers are signed out, and everything it made goes off at once.
+4. **If the signing key leaked**, none of this is enough, because whoever has it signs a list that says otherwise. Take the key out of `.env` and restart: the side of creators answers 503 and the list is no longer signed. Then a new key and a new build of the app, as in [deployment](deployment.md#46-games-mods-themes-and-filters-of-creators-753-754).
+
+The list only goes forward: a phone that saw number 12 does not take number 11. The number is at least the time in seconds, so a database that came back from a backup goes on above what phones have. What was switched off after that backup has to be switched off again: `admin_audit` of the days between is the way to know, so look at it before restoring if there is still a way to.
 
 ## Pending kernel
 

@@ -38,8 +38,8 @@ file, by hash, so a second version only sends what changed.
   begin with `zwo.`, `com.zwo`, `app.zwo`, `app.yo.` or `com.zwosocial` are the
   team's. The house games keep their short ids (`papagaio`, `trumuno`), which
   have no dot.
-- **Release:** `major.minor.patch`. Each one sent has to be higher than the last
-  one published.
+- **Release:** `major.minor.patch`, each up to 9999. One that is sent to the review
+  has to be higher than all that were in the gallery. A test may repeat one.
 - **Paths:** up to 8 folders deep and 200 characters; each part starts with a
   letter, a digit or `_` and has only letters, digits, `.`, `_` and `-`. No two
   paths may differ only in case.
@@ -91,6 +91,8 @@ file, by hash, so a second version only sends what changed.
 - `line`: the line the app draws over the cover, 2 to 64 points in thousandths.
   Optional: without it the app draws its own.
 - `players.max`: up to 8. With `rooms` it is how many sit; others watch.
+- `leaderboards`: up to 8, with ids of `a-z0-9-` up to 32 characters. `order` is
+  `asc` (less is better) or `desc`.
 
 ### 1.4 `zwo-mod.json`
 
@@ -119,7 +121,9 @@ file, by hash, so a second version only sends what changed.
 - `dependencies`: the modules it uses and the version of each it was made for.
   The CLI writes them. An app that does not have a module at that major version
   does not install the mod, and says that the app has to be updated.
-- `bot`: the username of a bot of the same person that the mod works with.
+- `bot`: the username of a bot of the same person that the mod works with. The
+  server refuses one that is somebody else's.
+- A mod has a script. A theme and a filter have none.
 
 ### 1.5 Categories
 
@@ -147,7 +151,14 @@ The CLI carries the same package compiled to WebAssembly, so `zwo check` says on
 a laptop exactly what the server will say.
 
 Each finding is `{ "rule", "level", "path", "line", "message": {"pt","en"}, "fix": {"pt","en"} }`.
-`level` is `error` (refused), `warning` (a reviewer sees it) or `hint`.
+`level` is `error` (refused), `warning` (a reviewer sees it) or `hint`. `line` is 0
+when it is about the whole file. At most 3 of one rule for each file, and 200 in all.
+
+In the compiled package (`server/cmd/creations-wasm`), `zwoCheck(kind | null, files,
+{ team? })` answers the JSON of `{ kind, manifest, hash, size, files, findings }`,
+`zwoFormats()` the constants of this section, and `zwoPage(path, html | null, { dir,
+apps, network, probe, more })` the headers and the page as the server hands them out
+(5.1). Each file is `{ path, size, sha256?, read() }`.
 
 ---
 
@@ -210,11 +221,20 @@ signs it.
   them. Without it, only a development build trusts what
   `GET /api/creations/keys` says; a store build then runs only the house games.
 
+  `GET /api/creations/keys` → `{ "keys": ["<base64>"] }`: the one it signs with, and
+  the ones before it (`CREATIONS_OLD_KEYS`). What those signed is signed again with
+  the new one: the text stays, and `signature` and `key` change.
+
 **Switching off.** `GET /api/creations/revoked` is public, small and signed the
-same way (`"zwo.revoked.v1\n"`): `{ "seq", "at", "items": [{ "id", "build": "…" | "*", "reason" }] }`.
+same way (`"zwo.revoked.v1\n"`). It answers `{ "list", "signature", "key" }`, where
+`list` is the text that was signed: `{ "seq", "at", "items": [{ "id", "build": "…" | "*", "reason" }] }`.
+A test that its creator took back is on it too, with the reason `withdrawn`, until the
+end of its seal.
 The app fetches it when it starts and every 6 hours, keeps the last one, never
 goes back to a lower `seq`, and stops whatever is on it. Nothing about what is
-installed is sent.
+installed is sent. An app that is open hears of a change at once: the socket event
+`creations.revoked` has the same three fields, or none of them when the list is long, and
+then the app asks for it at some moment of the next minute.
 
 ---
 
@@ -228,6 +248,11 @@ Who calls: **P** a person (`Authorization: Bearer`), **C** a creator, either as 
 person or from the command line (`Authorization: Creator zwc_…`), **S** staff,
 **–** anyone.
 
+What went wrong is `{ "error": "<one word>" }`, with what there is to know to put it
+right beside it. What is somebody else's answers `404 not_found`, as what never was.
+With no key to sign with, all of this answers `503 creations_off`, and only the house
+games go on.
+
 ### 4.1 Creators
 
 | | | |
@@ -238,18 +263,30 @@ person or from the command line (`Authorization: Creator zwc_…`), **S** staff,
 | P | `GET /api/creators/by/:handle` | `{ creator, items: Item[] }`, with what is published |
 | P | `PUT`, `DELETE /api/creators/by/:handle/block` | hides everything of theirs |
 
+`Creator` is `{ handle, name, about, site, avatar, verified, created_at }`, and for whoever
+it is about also `strikes`, `closed` and `closed_reason?`. Nobody else is told which
+account it is. `avatar` is an address of the media routes. `GET …/by/:handle` says
+`blocked` as well. The handle does not change: it is in every seal. The handle and the
+ids of whoever leaves are nobody's again.
+
+Errors: `403 creators_not_open`, `409 already_creator`, `400 invalid_handle`, `409
+handle_taken`, `409 terms_changed`, `400 invalid_avatar`, `403 not_creator`, `403
+creator_closed`.
+
 ### 4.2 Signing in from a computer
 
 | | | |
 |---|---|---|
 | – | `POST /api/creators/login` | `{ name }` → `{ code: "K7QD-93FM", secret, link, expires_in: 600, interval: 2 }` |
 | – | `POST /api/creators/login/poll` | `{ secret }` → `202 {}` while waiting, `200 { token, creator }`, `403 denied`, `410 expired` |
-| P | `GET /api/creators/login/:code` | `{ name, asked_at }`: what is asking |
+| P | `GET /api/creators/login/:code` | `{ name, asked_at, same_network }`: what is asking, and whether it does from the network that this phone is in |
 | P | `POST /api/creators/login/:code` | `{ allow }` → 204 |
-| P | `GET /api/creators/computers`, `DELETE …/:id` | the ones that are signed in |
+| P | `GET /api/creators/computers`, `DELETE …/:id` | `{ items: [{ id, name, created_at, last_used_at }] }`, the ones that are signed in |
+| C | `GET`, `DELETE /api/creators/computers/this` | who this computer is signed in as, `{ creator, computer }`; signing it out |
 
 The token is `zwc_` and 43 characters, only its hash is kept, and it opens nothing
-but the routes marked **C**.
+but the routes marked **C**. A code dies with five wrong tries or after ten minutes,
+and an address may ask for 20 in that time. Up to 20 computers for each creator.
 
 ### 4.3 Sending a version
 
@@ -258,6 +295,16 @@ but the routes marked **C**.
 | C | `POST /api/creators/uploads` | `{ channel: "public" \| "beta" \| "dev", files: [{ path, sha256, size }], notes?, session? }` → `201 { id, missing: [sha256], block: 8388608 }` |
 | C | `PUT /api/creators/uploads/:id/files/:sha256?offset=N` | raw bytes, up to a block. `200 { received, size }`; a wrong offset is `409 { error: "offset", received }` |
 | C | `POST /api/creators/uploads/:id/complete` | `200 { version: Version, findings: Finding[] }`, or `422 { error: "refused", findings }` |
+
+`missing` leaves out what this creator already sent and what anybody can fetch. Blocks
+go as `application/octet-stream` (`415 octet_stream` if not). A file whose bytes are not
+what its hash says is `422 hash`: they are thrown away and it begins again at 0. More than
+was said is `413 too_much`. `complete` before everything is there is `409 { error:
+"incomplete", missing }`, and at the same time as another one `409 busy`. It may be tried
+again until it passes, for a day. Other answers: `409 { error: "release_too_low", last }`,
+`409 id_taken`, `409 kind_changed`, `409 switched_off`, `409 too_many` (30 versions a day, 100
+creations), `507 storage_full`. Up to 5 uploads at a time: a sixth takes the place of the
+oldest.
 
 `public` puts the version in the queue of the review. `beta` lets it out to the
 testers at once. `dev` is for one session (4.6).
@@ -269,19 +316,32 @@ testers at once. `dev` is for one session (4.6).
 | C | `GET /api/creators/creations` | `{ items: Mine[] }` |
 | C | `GET /api/creators/creations/:id` | `Mine` with `versions`, `counts`, `testers`, `errors`, `feedback` totals |
 | C | `POST /api/creators/versions/:build/withdraw` | takes it out of the queue |
-| C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one |
+| C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one. `410 files_gone` for one from before the last ten |
 | C | `POST /api/creators/creations/:id/listed` | `{ listed: bool }`: out of the gallery, without switching it off |
 | C | `GET`, `POST /api/creators/creations/:id/testers`, `DELETE …/:user_id` | `POST { username }` invites. Up to 100 testers for each creation |
 | C | `POST /api/creators/creations/:id/invites`, `GET`, `DELETE …/:code` | `{ uses?, days? }` → `{ code, link, uses, expires_at }` |
 | C | `GET /api/creators/creations/:id/errors`, `GET …/feedback`, `GET …/stats?days=30` | see 4.7 |
+| C | `GET …/feedback/:id/picture` | the picture of a comment |
 
-The state of a version: `checking` → `review` → `approved` → `public`, or
-`refused`, `withdrawn`, `replaced`, `off` (revoked), `expired`.
+`Mine` is `{ id, kind, name, listed, featured, off, off_reason?, item: Item | null, versions:
+Version[], counts: { users, testers, invited, errors, feedback }, created_at }`. `Version` is
+`{ build, creation, kind, channel, release, state, hash, size, permissions, network, age_rating,
+notes?, reason?, findings, created_at, decided_at, published_at, expires_at, kept }`: `reason` is
+what the reviewer said, and `kept` is false once its files are gone.
+
+The state of a version: `review` → `public`, or `refused` or `withdrawn`. One that was
+there before is `replaced`. `testing` is one that is out to testers, and then `expired`.
+`off` is revoked. `approved` is one that was approved after a later one was already in the
+gallery: its creator publishes it if they want to. Whatever is approved while it is the
+latest is published at once.
 
 A first version, and every version that asks for more permissions or hosts, is
-looked at by a person. A version that asks for nothing new, of a creator with no
-strikes and an approved version, is published after the automatic checks and put in
-the list for a sample to be reviewed afterwards.
+looked at by a person. So is one with another name or bot, for younger people than
+before, or with something to look at that was not there (a new `warning`). A version
+that asks for nothing new, of a creator with no strikes and an approved version, is
+published after the automatic checks and put in the list for a sample to be reviewed
+afterwards. More is always more than what a person saw, and more than what the people
+who have it said yes to.
 
 ### 4.5 The gallery
 
@@ -289,17 +349,25 @@ the list for a sample to be reviewed afterwards.
 |---|---|---|
 | P | `GET /api/creations/home` | `{ open, sections: [{ id, title: {pt,en}, kind?, items }] }` |
 | P | `GET /api/creations?kind=&category=&q=&sort=used\|new&before=&limit=` | `{ items: Item[], next }` |
-| P | `GET /api/creations/:id` | `Creation`: the item, with `description`, `news`, `screens`, `permissions`, `network`, `versions`, `seal`, `signature`, `key`, `url`, and what this person did (`favorite`, `blocked`) |
+| P | `GET /api/creations/:id` | `Creation`: the item, with `description`, `news`, `tags`, `screens`, `permissions`, `network`, `bot?`, `engine?`, `players?`, `leaderboards?`, `min_app_version?`, `versions` (`[{ release, published_at, news }]`), `seal`, `signature`, `key`, `url`, `url_closed?`, and what this person did (`favorite`, `blocked`) |
+| P | `GET /api/creations/:id?build=` | the same for one version: one that was in the gallery, that this person tests, or of a session of theirs. It is for a table that began with it (6), and `404` once it was switched off |
 | P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number, and nothing is kept about who |
 | P | `PUT`, `DELETE /api/creations/:id/favorite`; `GET /api/creations/favorites` | |
 | P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | |
-| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }` |
+| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said |
+| P | `POST /api/creations/:id/errors` | `{ build, device, errors }` as in 4.7: only when the person touches "Send to whoever made it", and it says nothing of who |
 | – | `GET /api/creations/revoked`, `GET /api/creations/keys` | section 3 |
 | – | `GET /m/:id/:hash/*path` | a file of a mod, theme or filter: cached for ever |
 | – | `GET /g/:id/:hash/*path` | a file of a game, with the rules of section 5.1 |
 | – | `GET /z`, `/z/:id`, `/z/@:handle`, `/z/index.json` | the public index and pages, with universal links (Apple 4.7.4) |
+| – | `GET /z/:id/picture` | the picture of one of them, for its page |
+| – | `GET /z/login/:code`, `/z/dev/:session`, `/z/test/:code` | pages that only open the app, and look nothing up |
 
-`Item` is `{ id, kind, name, about, category, release, age_rating, icon, cover?, creator: { handle, name, verified }, users, size, updated_at, house? }`.
+`Item` is `{ id, kind, name, about, category, release, age_rating, icon, cover?, design?, line?, creator: { handle, name, verified, avatar? }, users, size, updated_at, house? }`.
+Addresses may begin with `/`: they are then on the host that was asked. `design` is the file of a
+theme, for it to show itself. `url` is the folder of the files, and `url_closed` the same game
+with no way to the sites in `network`, for whoever does not let it talk to them. A list goes on
+from `next`, which goes back as `before`.
 
 While the gallery is closed (`CREATIONS_OPEN=false`), `open` is false and the
 gallery answers only to people in the pilot: creators, testers and staff.
@@ -311,24 +379,30 @@ A **session** ties a folder on a computer to the phone of the same person.
 | | | |
 |---|---|---|
 | C | `POST /api/creators/dev` | `{ kind, name }` → `{ session, link, expires_at }`. A day, and 3 open at most |
-| C | an upload with `channel: "dev"`, `session` | each `complete` is one more `turn` of the session; the phone hears it as `creators.dev` |
-| P | `GET /api/creators/dev/:session` | `{ kind, name, turn, seal, signature, key, url, manifest, findings }`. Only to the account that opened it |
+| C | `GET /api/creators/dev` | `{ items: [{ session, kind, name, turn, created_at, expires_at }] }`, the open ones |
+| C | an upload with `channel: "dev"`, `session` | each `complete` is one more `turn` of the session; the phone hears it as `creators.dev` `{ session, turn, kind, name }`, and `{ session, closed: true }` at the end |
+| P | `GET /api/creators/dev/:session` | `{ session, kind, name, turn, expires_at, seal, signature, key, url, url_closed?, manifest, findings }`. Only to the account that opened it. `manifest` is null and there is no seal before the first turn |
 | P | `POST /api/creators/dev/:session/log` | `{ lines: [...] }`, up to 200 lines and 64 KB |
-| C | `GET /api/creators/dev/:session/events` | server-sent events: `log`, `seen` (a phone opened it), `closed` |
+| C | `GET /api/creators/dev/:session/events` | server-sent events: `log`, `turn`, `seen` (a phone opened it), `closed`. `Last-Event-ID` goes on from there, over the last 400 |
 | C, P | `DELETE /api/creators/dev/:session` | |
 
+A line is what the probe says (5.1): `{ type: "log", level, text, stack?, at? }`, where `level` is
+`debug`, `log`, `info`, `warn` or `error`, or `{ type: "frames", fps, worst, long, memory?, at? }`.
+What moves a cursor or colours a terminal is taken out of it. It is passed on and kept nowhere.
+
 Nobody else can open it: a code that somebody sends you runs nothing on your
-phone.
+phone. Trying something gives nobody its id, and one that is somebody else's is `409
+id_taken` here too.
 
 ### 4.7 Testers
 
 | | | |
 |---|---|---|
 | P | `GET /api/testing` | `{ items: [{ creation: Item, version, expires_at, state: "invited" \| "in" }] }` |
-| P | `GET /api/testing/invites/:code` | what it is, whose, and what its creator will see |
+| P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at }`: what it is, whose, and what its creator will see |
 | P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
 | P | `DELETE /api/testing/:id` | leaves |
-| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version |
+| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state` and `expires_at`. Without seal and `url` before a yes |
 | P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB, `build`, `device` |
 | P | `POST /api/testing/:id/reports` | `{ build, device: { model, os, app }, opened, seconds, fps?, errors: [{ message, stack, count }] }` |
 
@@ -337,6 +411,16 @@ the version they have, how it ran and its errors. That is the only place where a
 creator learns who uses something. **For everybody else a creator sees one
 number: how many people said yes to it.** An error in a public version is sent
 only when the person touches "Send to whoever made it".
+
+What the creator gets: `testers` → `{ items: [{ user_id, username, name, avatar, state, release?,
+opened, seconds, fps, device?, last_seen_at, created_at }] }`; `errors` → `{ items: [{ id, release,
+build, channel, message, stack, device, count, first_at, last_at }], next }`, where the same error of
+a version is one; `feedback` → `{ items: [{ id, user_id, username, name, release, build, text, picture?,
+device, created_at }], next }`; `stats` → `{ users, testers, versions: [{ build, release, testers, opened,
+seconds, fps, errors }], days: [{ day, testers, opened, seconds }] }`, all but `users` of testers alone.
+Whoever leaves a test takes how it ran for them. `device` in the multipart is the JSON of the
+same three fields. Where a store does not want tests they answer `403 testing_off`
+(`CREATIONS_BETA`), but for leaving one.
 
 ### 4.8 The review
 
@@ -351,6 +435,12 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 | `POST /admin/creations/:id/featured` | `{ featured }` |
 | `GET /admin/creations/reports`, `POST …/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }` |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
+| `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off |
+| `GET /admin/creators?q=` | the accounts, with their strikes |
+| `GET`, `POST /admin/creators/guests`, `DELETE …/:user_id` | who may become a creator while that is not for everybody |
+
+A refused `sample` was in the gallery already, so it goes on the list of section 3. Nobody
+decides about what is their own, but an owner. Every change is in the record of the panel.
 
 ---
 
@@ -366,6 +456,15 @@ opening one by itself runs nothing.
 
 The address is `/g/<id>/<tree hash>-<rules>/`, where `rules` changes when a rule
 does.
+
+What a creator made opens inside the app and nowhere else: the first thing in each of
+its pages (`inside.js`) looks for the app around it, and in a plain browser shows a line
+that says so and runs nothing. A page under test is on our address before anybody looked
+at it, and a link to it is not to pass for one of ours.
+
+Scripts written in a page run too, up to 40 of them, by their hash in the policy: what
+engines export has them. Files that engines compress themselves (`.wasm.br`, `.data.gz`) go
+out with their `Content-Encoding`.
 
 A test version also gets `probe.js` before its first line: it passes on what the
 game writes to the console, its errors and how many frames it draws.
@@ -413,8 +512,10 @@ there is no picture.
 `storage` keeps up to 64 KB for each game and account. It lives on the phone and,
 when the person is on line, on the server too, so that another phone goes on from
 there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `turn`
-wins. It is kept encrypted on disk, but it is not end-to-end encrypted, and the
-docs say so.
+wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
+the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
+disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
+written as hashes.
 
 ### 5.5 Boards
 
@@ -423,6 +524,13 @@ docs say so.
 is better and what is possible; anything outside is refused. The board of a group
 is seen by the group. The one of everybody has only people who chose to be on it.
 A phone can lie, and the board says "as told by each phone".
+
+The first answers `{ best, rank, new }`: the best one of this person, in the chat if there is
+one, and their place there. The second, `{ board, scope, rows: [{ rank, user_id, name, username,
+avatar, score, me, at }], me, shown }`, with up to 100 rows, the row of whoever asks even when it
+is further down, and to whom they are shown (`friends`, `everyone` or `nobody`, the choice of
+the games of the tables). `board` may be left out where there is one. What cannot be is `422
+impossible_score`, and a game that did not ask for boards gets `403 not_asked_for`.
 
 ---
 
