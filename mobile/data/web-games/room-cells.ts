@@ -9,7 +9,7 @@
  */
 
 export type Written = {
-  /** The time of the room when it was written, and never the same twice from one phone. */
+  /** The time of the room when it was written, and never the same twice under one name from one phone. */
   n: number;
   by: string;
   /** As JSON. Without it, it was taken out. */

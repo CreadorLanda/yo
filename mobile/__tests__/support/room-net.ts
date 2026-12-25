@@ -6,6 +6,7 @@
  * comes in order and late when something was lost on the way. What is fast comes
  * in any order or not at all. A phone that falls hears nothing until it is back.
  */
+import { readPacket } from '@/data/web-games/room-packet';
 import { roomCore, type RoomCore, type RoomEvent, type RoomPerson, type RoomWire } from '@/data/web-games/room';
 
 /** mulberry32: small, fast, and the same everywhere. */
@@ -35,6 +36,8 @@ export class Game {
   seat: number | null = null;
   seed = 0;
   people = new Map<string, RoomPerson>();
+  /** Those of them whose network fell. */
+  away = new Set<string>();
   state: Record<string, unknown> = {};
   mine: Record<string, Record<string, unknown>> = {};
   heard: { from: string; data: unknown }[] = [];
@@ -44,6 +47,8 @@ export class Game {
   clock = { is: 0, at: 0 };
   /** Every event, for the tests that look at the order. */
   all: RoomEvent[] = [];
+  /** What it was told that makes no sense to a game: words of somebody it does not know, everybody gone at once. */
+  odd: string[] = [];
   /** After how many messages it was told that some are missing, and that it is in another room. */
   breaks: number[] = [];
   moves: number[] = [];
@@ -53,6 +58,10 @@ export class Game {
   hear = (events: readonly RoomEvent[]) => {
     for (const e of JSON.parse(JSON.stringify(events)) as RoomEvent[]) {
       this.all.push(e);
+      if ((e[0] === 'msg' || e[0] === 'mine') && !this.people.has(e[1])) this.odd.push(`${e[0]} of ${e[1]}, whom it does not know`);
+      if (e[0] === 'in' && this.people.has(e[1].id) && !this.away.has(e[1].id)) this.odd.push(`${e[1].id} came, and was there`);
+      if (e[0] === 'out' && !this.people.has(e[1])) this.odd.push(`${e[1]} went, and was not there`);
+      if (e[0] === 'host' && e[1] !== null && !this.people.has(e[1])) this.odd.push(`${e[1]} is the host, and is not there`);
       switch (e[0]) {
         case 'here': {
           const h = e[1];
@@ -63,6 +72,7 @@ export class Game {
           this.host = h.host;
           this.seed = h.seed;
           this.people = new Map(h.people.map((p) => [p.id, p]));
+          this.away.clear();
           this.state = { ...h.state };
           this.mine = Object.fromEntries(Object.entries(h.mine).map(([id, m]) => [id, { ...m }]));
           this.clock = { is: h.clock, at: this.now() };
@@ -71,10 +81,15 @@ export class Game {
         }
         case 'in':
           this.people.set(e[1].id, e[1]);
+          this.away.delete(e[1].id);
           break;
         case 'out':
-          this.people.delete(e[1]);
-          delete this.mine[e[1]];
+          if (e[2]) this.away.add(e[1]);
+          else {
+            this.people.delete(e[1]);
+            this.away.delete(e[1]);
+            delete this.mine[e[1]];
+          }
           break;
         case 'seat': {
           if (e[1] === this.me) this.seat = e[2];
@@ -140,6 +155,8 @@ export type Phone = {
   asleep: boolean;
   skew: number;
   sent: { packets: number; letters: number; fast: number };
+  /** Whom its wire said is there. */
+  sees: Set<string>;
   /** How many times it fell: what is noticed of one fall is not of the next. */
   falls: number;
   did(...ops: unknown[][]): void;
@@ -160,6 +177,9 @@ export class World {
   private busy = new Map<string, number>();
   /** Reliable packets that wait for a phone to be back, when its connection goes on where it was. */
   private kept = new Map<string, { from: string; data: string }[]>();
+  /** The one whose program means harm, if there is one, and who has only watched since. */
+  stranger?: Phone;
+  watched = new Set<Phone>();
   /** Called for each packet as it leaves. */
   onPacket: (from: Phone, data: string, how: { to?: string[]; fast?: boolean }) => void = () => {};
 
@@ -207,7 +227,7 @@ export class World {
   phone(name: string, seat: number | null, skew = this.luck.between(-5000, 5000)): Phone {
     const who = `user-${name}`;
     const person = { id: `id-${name}`, name, seat };
-    const phone = { who, person, up: false, off: true, asleep: false, skew, sent: { packets: 0, letters: 0, fast: 0 }, falls: 0 } as Phone;
+    const phone = { who, person, up: false, off: true, asleep: false, skew, sent: { packets: 0, letters: 0, fast: 0 }, sees: new Set(), falls: 0 } as unknown as Phone;
     this.phones.push(phone);
     this.fresh(phone);
     phone.did = (...ops) => {
@@ -238,6 +258,8 @@ export class World {
 
   private carry(from: Phone, data: string, how: { to?: string[]; fast?: boolean }) {
     if (!from.up) return;
+    // Whatever others made it believe, what a phone says has to be understood.
+    if (!readPacket(data)) throw new Error(`${from.person.name} said what nobody can read: ${data.slice(0, 2000)}`);
     from.sent.packets++;
     from.sent.letters += data.length;
     if (how.fast) from.sent.fast++;
@@ -273,15 +295,30 @@ export class World {
     });
   }
 
+  /** The wire of a phone says that somebody came, or that they are gone. */
+  private came(at: Phone, who: Phone) {
+    at.sees.add(who.who);
+    at.core.arrived(who.who, { ...who.person });
+  }
+  private went(at: Phone, who: Phone, forGood = who.off) {
+    at.sees.delete(who.who);
+    at.core.left(who.who, forGood);
+  }
+
   /** On the wire, for the first time or again. The others hear of it a moment later. */
   connect(phone: Phone) {
     phone.up = true;
     phone.off = false;
+    phone.sees.clear();
     for (const other of this.phones) {
-      if (other === phone || !other.up) continue;
-      phone.core.arrived(other.who, { ...other.person });
+      if (other === phone) continue;
+      if (!other.up) {
+        if (!other.off && other.person.seat !== null) phone.core.awaited(other.who, { ...other.person });
+        continue;
+      }
+      this.came(phone, other);
       this.at(this.luck.between(5, 120), () => {
-        if (phone.up && other.up) other.core.arrived(phone.who, { ...phone.person });
+        if (phone.up && other.up) this.came(other, phone);
       });
     }
     // Those it knew and who left meanwhile.
@@ -295,7 +332,7 @@ export class World {
     const fall = ++phone.falls;
     this.at(notices, () => phone.falls === fall && !phone.up && !phone.off && phone.core.fell());
     this.at(this.luck.between(500, 15_000), () => {
-      if (phone.falls === fall && !phone.up) for (const other of this.phones) if (other !== phone && other.up) other.core.left(phone.who, phone.off);
+      if (phone.falls === fall && !phone.up) for (const other of this.phones) if (other !== phone && other.up) this.went(other, phone);
     });
   }
   /** Falls and is back `ms` later. `smooth`: the connection goes on, and what waited for it is delivered. */
@@ -314,23 +351,27 @@ export class World {
       }
       phone.up = true;
       // It is told now of those who came and went meanwhile.
-      const known = new Set(phone.core.look().people.filter((p) => p.here).map((p) => p.who));
       for (const other of this.phones) {
         if (other === phone) continue;
-        if (other.up && !known.has(other.who)) phone.core.arrived(other.who, { ...other.person });
-        if (!other.up && known.has(other.who)) phone.core.left(other.who, other.off);
+        if (other.up && !phone.sees.has(other.who)) this.came(phone, other);
+        if (other.off || (!other.up && phone.sees.has(other.who))) this.went(phone, other);
       }
       for (const { from, data } of wait ?? []) phone.core.hear(from, data);
-      for (const other of this.phones) if (other !== phone && other.up) other.core.arrived(phone.who, { ...phone.person });
+      for (const other of this.phones) if (other !== phone && other.up) this.came(other, phone);
     });
   }
-  /** Gets up from the table. */
+  /** Fell for so long that nobody waits any more: whoever is there is told that they are gone. */
+  giveUp(phone: Phone) {
+    if (phone.up || phone.off) return;
+    phone.off = true;
+    for (const other of this.phones) if (other !== phone && other.up) this.at(this.luck.between(20, 200), () => other.up && !phone.up && this.went(other, phone, true));
+  }
+  /** Gets up from the table. The server says so to the others, also when the network of this phone was down. */
   leave(phone: Phone) {
-    const was = phone.up;
     phone.up = false;
     phone.off = true;
     phone.core.close('left');
-    if (was) this.at(this.luck.between(20, 200), () => this.phones.forEach((other) => other !== phone && other.up && !phone.up && other.core.left(phone.who, true)));
+    this.at(this.luck.between(20, 200), () => this.phones.forEach((other) => other !== phone && other.up && !phone.up && this.went(other, phone, true)));
   }
   seat(phone: Phone, seat: number | null) {
     phone.person.seat = seat;
@@ -346,3 +387,18 @@ export class World {
   }
 }
 const before = (a: Job, b: Job) => a.at < b.at || (a.at === b.at && a.n < b.n);
+
+/** Phones on a good network, already playing together. */
+export function table(names: string[], { watchers = 0, ...net }: { watchers?: number } & Partial<Net> = {}) {
+  const world = new World(luck(7));
+  Object.assign(world.net, { delay: 40, jitter: 10, loss: 0 }, net);
+  const phones = names.map((name, i) => world.phone(name, i < names.length - watchers ? i : null));
+  for (const p of phones) {
+    world.connect(p);
+    world.run(300);
+  }
+  world.run(2000);
+  return { world, phones };
+}
+export const events = (p: Phone, kind: string) => p.game.all.filter((e) => e[0] === kind);
+export const said = (p: Phone) => p.game.heard.map((m) => m.data);

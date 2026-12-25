@@ -74,7 +74,8 @@ const (
 )
 
 // MaxPeople is how many fit at a table, players and those watching. Six faces
-// are what a phone shows above a board and still lets you recognise.
+// are what a phone shows above a board and still lets you recognise. One for a
+// game that runs in a page takes more (web.go).
 const MaxPeople = 6
 
 const (
@@ -103,7 +104,9 @@ type Table struct {
 	Status  Status
 	State   json.RawMessage
 	// Options is what the host chose for the game, nil for the usual one.
-	Options   json.RawMessage
+	Options json.RawMessage
+	// Web is the game when it runs in a page, nil when its rules are here.
+	Web       *Web
 	Version   int64
 	Deadline  *time.Time
 	CreatedAt time.Time
@@ -128,6 +131,8 @@ type Person struct {
 	Wins     int       `json:"wins"`
 	MediaOK  bool      `json:"media_ok"`
 	Ready    bool      `json:"ready"`
+	// Watching: came only to watch, and is not waiting for a seat.
+	Watching bool `json:"watching,omitempty"`
 	// Friend: the viewer already has a chat with them.
 	Friend bool `json:"friend"`
 }
@@ -173,6 +178,9 @@ type TableView struct {
 	Match    *Match  `json:"match,omitempty"`
 	// Options is the game's options in full, absent when it has none.
 	Options json.RawMessage `json:"options,omitempty"`
+	// Web is there when the game runs in a page. The people whose seat is below
+	// its seats play, and the others watch.
+	Web *Web `json:"web,omitempty"`
 	// CanRun: may choose the game and start it.
 	CanRun bool `json:"can_run"`
 	// MediaOpen: this person may send voice and video now.
@@ -207,6 +215,7 @@ type Card struct {
 	ChatID    *uuid.UUID `json:"chat_id,omitempty"`
 	FromChat  bool       `json:"from_chat"`
 	People    []Person   `json:"people"`
+	Web       *Web       `json:"web,omitempty"`
 	MaxPeople int        `json:"max_people"`
 	Can       string     `json:"can"`
 	// Friend: the host is someone the viewer knows.
@@ -256,6 +265,8 @@ type Home struct {
 	Settings Settings   `json:"settings"`
 	// Current is the table this person is at, if any.
 	Current *uuid.UUID `json:"current,omitempty"`
+	// currentWeb: its game runs in a page.
+	currentWeb bool
 }
 
 // JoinResult is a seat, or "the host has been asked".

@@ -178,10 +178,21 @@ func (s *Service) Put(ctx context.Context, c Creator, id uuid.UUID, hash string,
 		return size, size, nil
 	}
 	received, err = s.files.Append(id.String(), hash, size, offset, from)
+	if errors.Is(err, packstore.ErrOffset) && received == 0 {
+		// The block before this one may have ended the file while this one waited, for
+		// somebody whose line fell before they were told.
+		if _, sent, err := s.repo.Expected(ctx, c.ID, id, hash); err == nil && sent {
+			return size, size, nil
+		}
+	}
 	if err != nil {
 		return received, size, err
 	}
 	if received == size {
+		// It is here even if whoever sent it is already gone. Were that not written
+		// down, they would come back and have to send all of it again.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
 		err = s.repo.Arrived(ctx, id, hash)
 	}
 	return received, size, err

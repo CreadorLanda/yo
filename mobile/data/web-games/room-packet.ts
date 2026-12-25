@@ -77,11 +77,23 @@ export type Packet = {
 /** What is nested deeper than this breaks whoever reads it next. */
 const DEEP = 32;
 const SAID_MOST = 512;
-const NAMES_MOST = 40;
+const NAMES_MOST = 128;
 const ROWS_MOST = 4096;
 
+/**
+ * What a phone was told, it tells others. If it grew meanwhile past what can be
+ * read, one lie would leave an honest phone saying things that nobody hears. A
+ * place in a line stays as it is. A time grows, so far less is believed than is read.
+ */
+const MOST = { time: 1e14, place: 1e12 };
+/** The latest time of a room, and the latest life, that are believed. */
+export const BELIEVED = 1e13;
+
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
-const isTime = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v < 1e14;
+const isPlace = (v: unknown): v is number => isCount(v) && v < MOST.place;
+const isTime = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v < MOST.time;
+/** The time at which it began. */
+const isLife = (v: unknown): v is number => isCount(v) && isTime(v);
 const isWho = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 80 && v !== '__proto__';
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -105,47 +117,55 @@ function readSaid(raw: unknown): Said {
     must(isShallow(a));
     return n === 1 ? ['m', a, 1] : ['m', a];
   }
-  must((kind === 's' || kind === 'o') && isKey(a) && isCount(n) && isShallow(value));
+  must((kind === 's' || kind === 'o') && isKey(a) && isCount(n) && isTime(n) && isShallow(value));
   return raw.length > 3 ? [kind, a, n, value] : [kind, a, n];
 }
-function readLine(raw: unknown): Said[] {
+function readAll(raw: unknown): Said[] {
   must(Array.isArray(raw) && raw.length <= SAID_MOST);
   return raw.map(readSaid);
+}
+/** Part of a line, from that place on. */
+function readLine(first: unknown, raw: unknown): [first: number, said: Said[]] {
+  const said = readAll(raw);
+  must(isCount(first) && first > 0 && isPlace(first + said.length - 1));
+  return [first, said];
 }
 const readRoom = (raw: unknown): RoomId => {
   must(Array.isArray(raw) && isTime(raw[0]) && isCount(raw[1]));
   return [raw[0], raw[1]];
 };
-/** A few names, each with something that `read` understands. */
+/** A few names, each with something that `read` understands. It has no other: one can be called "constructor". */
 function readBy<T>(raw: unknown, read: (v: unknown) => T): Record<string, T> {
   must(isObject(raw));
   const all = Object.entries(raw);
   must(all.length <= NAMES_MOST && all.every(([who]) => isWho(who)));
-  return Object.fromEntries(all.map(([who, v]) => [who, read(v)]));
+  const by = Object.create(null) as Record<string, T>;
+  for (const [who, v] of all) by[who] = read(v);
+  return by;
 }
 const readMark = (raw: unknown): Mark => {
-  must(Array.isArray(raw) && isCount(raw[0]) && isCount(raw[1]));
+  must(Array.isArray(raw) && isLife(raw[0]) && isPlace(raw[1]));
   return isCount(raw[2]) ? [raw[0], raw[1], raw[2]] : [raw[0], raw[1]];
 };
 function readRows(raw: unknown): Row[] {
   must(Array.isArray(raw) && raw.length <= ROWS_MOST);
   return raw.map((r: unknown) => {
-    must(Array.isArray(r) && isKey(r[0]) && isCount(r[1]) && isWho(r[2]) && isShallow(r[3]));
+    must(Array.isArray(r) && isKey(r[0]) && isCount(r[1]) && isTime(r[1]) && isWho(r[2]) && isShallow(r[3]));
     return r.length > 3 ? [r[0], r[1], r[2], r[3]] : [r[0], r[1], r[2]];
   });
 }
 function readRuns(raw: unknown): Run[] {
   must(Array.isArray(raw) && raw.length <= NAMES_MOST);
   return raw.map((r: unknown) => {
-    must(Array.isArray(r) && isWho(r[0]) && isCount(r[1]) && isCount(r[2]));
-    return [r[0], r[1], r[2], readLine(r[3])];
+    must(Array.isArray(r) && isWho(r[0]) && isLife(r[1]));
+    return [r[0], r[1], ...readLine(r[2], r[3])];
   });
 }
 
 function readBeat(raw: unknown): Beat {
   must(isObject(raw));
   const { top, own, ping, time, sum } = raw;
-  must(isCount(top) && isCount(own) && isTime(ping));
+  must(isPlace(top) && isCount(own) && isTime(ping));
   const beat: Beat = { room: readRoom(raw.room), top, own, ping };
   if (raw.torn) beat.torn = 1;
   if (time !== undefined) {
@@ -189,19 +209,16 @@ function readGive(raw: unknown): Give {
 export function readPacket(text: string): Packet | null {
   try {
     const raw: unknown = JSON.parse(text);
-    must(isObject(raw) && isCount(raw.life));
+    must(isObject(raw) && isLife(raw.life));
     const packet: Packet = { life: raw.life };
-    const part = (v: unknown): [number, Said[]] => {
-      must(Array.isArray(v) && isCount(v[0]) && v[0] > 0);
-      return [v[0], readLine(v.slice(1))];
-    };
     if (raw.line !== undefined) {
-      const [first, said] = part(raw.line);
+      must(Array.isArray(raw.line));
+      const [first, said] = readLine(raw.line[0], raw.line.slice(1));
       packet.line = { first, said };
     }
     if (raw.fast !== undefined) {
-      const [turn, said] = part(raw.fast);
-      packet.fast = { turn, said };
+      must(Array.isArray(raw.fast) && isPlace(raw.fast[0]));
+      packet.fast = { turn: raw.fast[0], said: readAll(raw.fast.slice(1)) };
     }
     if (raw.beat !== undefined) packet.beat = readBeat(raw.beat);
     if (raw.ask !== undefined) packet.ask = readAsk(raw.ask);
