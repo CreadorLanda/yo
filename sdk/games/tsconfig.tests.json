@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["bun"], "lib": ["ES2022", "DOM", "DOM.Iterable"], "allowImportingTsExtensions": true, "allowJs": true, "resolveJsonModule": true },
+  "include": ["src", "tests/**/*.ts"]
+}
