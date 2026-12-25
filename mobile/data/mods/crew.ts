@@ -12,7 +12,7 @@ import { decryptMessageContent } from '@/data/message-map';
 import { dropKept, listKept, listShared, readState, saveKept, saveShared, saveState, wipeMods } from '@/data/db/mods';
 import { canRunMods, startEngine } from '@/data/mods/engine/run';
 import { RUNTIME } from '@/data/mods/gen/runtime';
-import { startMod, readOffers, type ChatNow, type Effect, type Look, type Mod, type Offers, type Person, type What, NO_OFFERS } from '@/data/mods/host';
+import { startMod, readOffers, type ChatNow, type Effect, type Look, type Mod, type Offers, type Person, type What, NO_OFFERS, NOT_SHARED } from '@/data/mods/host';
 import { chatIn, messageIn, newKey, personIn } from '@/data/mods/ids';
 import type { ModRef } from '@/data/mods/message';
 import { askNet } from '@/data/mods/net';
@@ -238,6 +238,7 @@ async function start(id: string): Promise<Job | null> {
   for (const [k, json] of Object.entries(kept)) values[k] = JSON.parse(json);
   const given = new Map<string, string>();
   const chat = here;
+  let toldNotShared = false;
   const mod = startMod(
     { ...loaded, kept: values },
     RUNTIME,
@@ -270,6 +271,11 @@ async function start(id: string): Promise<Job | null> {
         const now = here;
         const lost = () => mod.sharedLost(chatRef, entry.k);
         if (!now || chatIn(id, now.id) !== chatRef) return lost();
+        if (!it.permissions.includes('message.send')) {
+          if (!toldNotShared) modLog(id, 'warn', NOT_SHARED);
+          toldNotShared = true;
+          return lost();
+        }
         void (async () => {
           if (!(await askGrant(id, 'message.send', { chatId: now.id, chatName: now.name }))) return lost();
           await logOf(now).add(id, entry);

@@ -1,4 +1,4 @@
-import { NO_OFFERS, Refused, startMod, type ChatNow, type Effect, type Look as ModLook, type Mod, type Offers, type Permission, type View } from '@/data/mods/host';
+import { NO_OFFERS, NOT_SHARED, Refused, startMod, type ChatNow, type Effect, type Look as ModLook, type Mod, type Offers, type Permission, type View } from '@/data/mods/host';
 import { RUNTIME } from '@/data/mods/gen/runtime';
 import { wordsOf } from '@/data/mods/nodes';
 import { PERMISSIONS } from '@/data/creations/permissions';
@@ -103,6 +103,7 @@ const later = <T,>(send: (id: number) => void): Promise<T> =>
 
 function run(script: Script): void {
   state.mod?.stop();
+  let toldNotShared = false;
   const began = performance.now();
   const own = me();
   put({ script, mod: null, round: state.round + 1, over: null, surfaces: [], questions: [], effect: null, offers: NO_OFFERS });
@@ -160,7 +161,13 @@ function run(script: Script): void {
       photo: async () => ({ src: 'kept:studio', width: 900, height: 1200 }),
       record: async (seconds) => ({ src: 'kept:studio', seconds }),
       place: async () => ({ latitude: -8.8147, longitude: 13.2302, accuracy: 24 }),
-      sharedAdd: (_chat, entry) => void ask('message.send').then((yes) => (yes ? tell({ say: 'shared', entry }) : mod.sharedLost(state.place.chat.id, entry.k))),
+      sharedAdd(_chat, entry) {
+        if (!given('message.send') && !toldNotShared) {
+          toldNotShared = true;
+          tell({ say: 'log', level: 'warn', text: NOT_SHARED });
+        }
+        void ask('message.send').then((yes) => (yes ? tell({ say: 'shared', entry }) : mod.sharedLost(state.place.chat.id, entry.k)));
+      },
       sharedKeep: () => {},
       log: (level, text) => tell({ say: 'log', level, text }),
     },
