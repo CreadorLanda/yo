@@ -84,6 +84,8 @@ export interface Player {
   readonly seat: number | null;
   /** They came to watch: they see everything and change nothing. */
   readonly watching: boolean;
+  /** Their network fell, or their phone is showing something else. They may be back: their seat is kept for 45 seconds. */
+  readonly away: boolean;
   /** A colour of their own, the same on every phone. */
   readonly color: string;
   readonly isMe: boolean;
@@ -96,7 +98,7 @@ export interface Player {
 export interface Myself extends Player {
   /**
    * Sets something of yours that everybody sees, like where you are. Call it as often as you like: only the last value
-   * travels, about twenty times a second. Without a value, it is taken out.
+   * travels, about twenty times a second. Without a value, or with `null`, it is taken out.
    *
    * @example room.me.set('at', [x, y]);
    */
@@ -125,6 +127,8 @@ export interface RoomEvents {
   join(player: Player): void;
   /** Somebody left for good. */
   leave(player: Player): void;
+  /** Somebody's network fell, or they are back: look at `player.away`. */
+  away(player: Player): void;
   /** Somebody sat down, or got up to watch. */
   seat(player: Player): void;
   /** There is another host. */
@@ -172,7 +176,7 @@ export interface Room {
   send(data: unknown, how?: { to?: Player | readonly Player[]; fast?: boolean }): void;
   /**
    * Sets something of the room, for everybody: the round, the board. Anybody may, and the last one written is the one
-   * that stays. Whoever comes later gets it too. Without a value, it is taken out.
+   * that stays. Whoever comes later gets it too. Without a value, or with `null`, it is taken out.
    */
   set(key: string, value?: unknown): void;
   /** Something of the room. */
@@ -248,7 +252,7 @@ export interface Zwo {
   /** A small space for this game: up to 64 KB and 64 names. It is there next time, on another phone too. */
   readonly storage: {
     get: Get;
-    /** Keeps something that JSON can say. False, and a word in the console, when it does not fit. */
+    /** Keeps something that JSON can say. False, and a word in the console, when it does not fit. `null` takes it out. */
     set(key: string, value: unknown): boolean;
     remove(key: string): void;
     keys(): string[];

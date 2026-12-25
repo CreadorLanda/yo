@@ -59,6 +59,39 @@ const PLAYS = {
     },
     square: { on: [400, 760], at: [236, 178], side: 190 },
   },
+  together: {
+    // As whoever watches sees it. The others are told where to be by the app, which is this page.
+    watch: true,
+    async cover({ page, sleep }) {
+      const at = [
+        ['Kiluanji', 160, 206],
+        ['Yara', 226, 176],
+        ['Bento', 104, 112],
+        ['Lweji', 250, 262],
+        ['Zola', 104, 268],
+        ['Nzinga', 178, 352],
+      ];
+      await page.run((at) => {
+        const [phone] = app.phones;
+        const now = phone.here().clock;
+        const people = at.map(([name], i) => ({ id: `q${i}`, name, seat: i }));
+        const tell = (moved) =>
+          phone.say({
+            room: [
+              ...people.map((p) => ['in', p]),
+              ['host', 'q0'],
+              ['set', 'round', { n: 4, lit: now - 5200, out: [] }, 'q0'],
+              ['set', 'hot', { id: 'q0', since: 0 }, 'q0'],
+              ...people.map((p, i) => ['mine', p.id, 'at', [at[i][1] - moved, at[i][2]]]),
+            ],
+          });
+        tell(1);
+        setTimeout(tell, 120, 0);
+      }, at);
+      await sleep(900);
+    },
+    square: { on: [1600, 3040], at: [812, 1408], side: 306 },
+  },
 };
 
 /** Runs before the game does: a clock that only goes when it is told to, and chance that is always the same. */
@@ -103,20 +136,29 @@ const as = (page, png, { x = 0, y = 0, w, h, to, type }) =>
   );
 
 const only = process.argv.slice(2);
-const chrome = await openChrome(['--force-device-scale-factor=2']);
+const chrome = await openChrome(['--site-per-process', '--force-device-scale-factor=2']);
 const dir = mkdtempSync(path.join(tmpdir(), 'zwo-pictures-'));
 try {
-  for (const [name, { seed, cover, icon = cover, square }] of Object.entries(PLAYS)) {
+  for (const [name, { seed, watch, cover, icon = cover, square }] of Object.entries(PLAYS)) {
     if (only.length && !only.includes(name)) continue;
     const files = await put(make(name, path.join(dir, name)), { minify: false, modules: process.env.MODULES ? [process.env.MODULES] : [] });
     // What the game keeps to itself is needed here, to play it well.
     if (files['main.js']) files['main.js'] = files['main.js'].toString().replace(/var (game) = new /g, 'var $1 = window.$1 = new ');
-    const at = await bench({ files });
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const shot = async (play, width, height) => {
+      const at = await bench({ files, phones: [{ width, height, watch }], hello: { insets: [0, 0, 0, 0] } });
       const page = await chrome.page({ width, height, scale: 0 });
+      page.at = at;
+      if (watch) {
+        await page.go(at.app);
+        while (!(await page.run(() => app.phones[0].in))) await sleep(50);
+        await play({ page, sleep });
+        await page.within(0, (css) => void document.head.append(Object.assign(document.createElement('style'), { textContent: css })), HIDE);
+        await sleep(200);
+        return { page, png: await page.shot() };
+      }
       await page.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(${still})(${seed})` });
       await page.go(`${at.plain}?theme=light&color=5B3DF5&lang=pt`);
-      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       await sleep(400);
       const tick = (n) => page.run((n) => void window.tick(n), n);
       const finger = async (type, x = 0, y = 0) =>
@@ -131,6 +173,7 @@ try {
     const folder = path.join(TEMPLATES, name, name === 'godot' || name === 'unity' ? 'zwo' : 'public');
     const tall = await shot(cover, 390, 845);
     writeFileSync(path.join(folder, 'cover.webp'), Buffer.from(await as(tall.page, tall.png, { w: 1, h: 1, to: [720, 1560], type: 'image/webp' }), 'base64'));
+    tall.page.at.close();
     await tall.page.close();
     const [w, h] = square.on;
     const small = await shot(icon, w, h);
@@ -138,8 +181,8 @@ try {
     writeFileSync(path.join(folder, 'icon.webp'), Buffer.from(await as(small.page, small.png, { ...part, to: [512, 512], type: 'image/webp' }), 'base64'));
     // To see where to cut it.
     if (process.env.WHOLE) writeFileSync(path.join(process.env.WHOLE, `${name}-whole.png`), small.png);
+    small.page.at.close();
     await small.page.close();
-    at.close();
     console.log(name);
   }
 } finally {

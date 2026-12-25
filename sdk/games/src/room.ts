@@ -24,12 +24,14 @@ export type Here = {
 /** A player, with what the room itself keeps of them. */
 type Person = { -readonly [it in keyof Myself]: Myself[it] } & { own: Map<string, unknown>; tracks: Map<string, Track> };
 
-/** Of a message, as JSON. */
-const MOST = 16 * 1024;
-/** What was set here and is still on its way to the app, where writes get their order. Past this it is not coming back. */
-const ON_ITS_WAY = 1000;
-/** Messages that came before the game was listening. */
-const UNHEARD = 256;
+const enum Most {
+  /** Of a message, as JSON. */
+  Message = 16384,
+  /** What was set here may be on its way to the app for this long, in ms. */
+  OnItsWay = 1000,
+  /** Messages that came before the game was listening. */
+  Unheard = 256,
+}
 
 const keep = (all: Map<string, unknown>, key: string, value: unknown) => (value === null || value === undefined ? all.delete(key) : all.set(key, value));
 
@@ -47,7 +49,8 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
   const state = new Map<string, unknown>();
   /** Each value as it is now, in JSON, to not say the same twice. */
   const said = new Map<string, string>();
-  const onItsWay = new Map<string, number>();
+  /** What this phone last set under each name, and when. */
+  const wrote = new Map<string, [text: string, at: number]>();
   const ears = hearing();
   const unheard: [Player, unknown][] = [];
   const box: Op[] = [];
@@ -70,10 +73,9 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
 
   const person = (id: string): Person => {
     const own = new Map<string, unknown>();
-    const it: Person = {
+    // Who they are and where they sit is put in by whoever makes one.
+    const it = {
       id,
-      name: '',
-      seat: null,
       own,
       tracks: new Map(),
       get watching() {
@@ -91,9 +93,9 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
       get: ((key: string, other?: unknown) => own.get(key) ?? other) as Get,
       set(key, value) {
         if (it === me) write('mine', key, value);
-        else hint('Players set only what is their own. For all there is room.set.');
+        else hint('Only room.me can be set. For all there is room.set.');
       },
-    };
+    } as Person;
     people.set(id, it);
     return it;
   };
@@ -113,15 +115,15 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
   /** Something of the room, or of this player. It is seen here at once, and by the others when it gets there. */
   const write = (kind: 'set' | 'mine', key: string, value: unknown) => {
     const where = `room.${kind === 'set' ? '' : 'me.'}set("${key}", …)`;
-    const text = may(where) && carried(value, MOST, where);
+    const text = may(where) && carried(value, Most.Message, where);
     if (!text || said.get(kind + key) === text) return;
     said.set(kind + key, text);
     // A copy: what the game goes on changing is not what was said.
     const copy: unknown = JSON.parse(text);
     const all = kind === 'set' ? state : me.own;
     keep(all, key, copy);
-    if (kind === 'set') onItsWay.set(key, now());
-    put([kind, key, copy]);
+    if (kind === 'set') wrote.set(key, [text, now()]);
+    put(copy === null ? [kind, key] : [kind, key, copy]);
     // Told when the game is done with what it is doing, so that it finds everything it was setting.
     queueMicrotask(() => {
       if (kind === 'set') fire('state', key, all.get(key), me);
@@ -141,15 +143,22 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
   const arrive = ({ id, name, avatar: avatarUrl, seat }: Someone) => {
     const was = people.get(id);
     const it = was ?? person(id);
-    const moved = it.seat !== seat;
-    Object.assign(it, { name, avatarUrl, seat });
+    const { seat: from, away } = it;
+    Object.assign(it, { name, avatarUrl, seat, away: false });
     sort();
     if (!was) fire('join', it);
-    else if (moved) fire('seat', it);
+    else if (from !== seat) fire('seat', it);
+    if (away) fire('away', it);
   };
-  const depart = (id: string) => {
+  /** `fell`: it is only their network, and their seat is kept for them. */
+  const depart = (id: string, fell?: boolean) => {
     const it = people.get(id);
     if (!it || it === me) return;
+    if (fell) {
+      it.away = true;
+      fire('away', it);
+      return;
+    }
     people.delete(id);
     sort();
     fire('leave', it);
@@ -157,15 +166,13 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
   };
   const setBy = (key: string, value: unknown, by?: Person) => {
     const text = json(value ?? null);
-    const last = said.get(`set${key}`) ?? 'null';
-    if (now() - onItsWay.get(key)! < ON_ITS_WAY) {
-      // Whatever comes meanwhile was written before what this phone wrote last, and that is the one that stays.
-      if (by === me && last === text) onItsWay.delete(key);
-      return;
-    }
+    const last = said.get(`set${key}`);
+    const [mine, at] = wrote.get(key) ?? [];
+    // The app tells which one stands when two crossed. It may not have heard yet of the last that this phone set.
+    if (last === text || (by === me && mine !== text && now() - at! < Most.OnItsWay)) return;
     said.set(`set${key}`, text);
     keep(state, key, value);
-    if (last !== text) fire('state', key, state.get(key), by ?? null);
+    fire('state', key, state.get(key), by ?? null);
   };
   const ownOf = (it: Person | undefined, key: string, value: unknown) => {
     if (!it || it === me) return;
@@ -206,12 +213,15 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     host: lead,
     msg(id: string, data: unknown) {
       const from = people.get(id);
-      if (from && !fire('message', from, data) && unheard.length < UNHEARD) unheard.push([from, data]);
+      if (from && !fire('message', from, data) && unheard.length < Most.Unheard) unheard.push([from, data]);
+    },
+    clock(time: number) {
+      zero = time - now();
     },
     set: (key: string, value: unknown, by: string) => setBy(key, value, people.get(by)),
     mine: (id: string, key: string, value: unknown) => ownOf(people.get(id), key, value),
     back: (how: { missed: boolean }) => fire('back', how),
-    slow: () => hint('The room dropped something: 60 messages a second is the most. For where things are, use room.me.set.'),
+    slow: () => hint('Dropped: at most 60 messages a second. For where things are, use room.me.set.'),
     end,
   };
 
@@ -239,7 +249,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
       return ears.on(event, hear);
     },
     send(data, { to, fast } = {}) {
-      const text = may('room.send') && carried(data, MOST, 'room.send');
+      const text = may('room.send') && carried(data, Most.Message, 'room.send');
       const only = to && ([] as Player[]).concat(to as Player).map((p) => p.id);
       if (text) put(['msg', JSON.parse(text), { to: only, fast }]);
     },
@@ -269,7 +279,10 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     over: () => over,
     /** What the app says, in order. */
     hear(events: unknown[][]) {
-      for (const [kind, ...given] of events) if (!over) (does[kind as string] as ((...all: unknown[]) => void) | undefined)?.(...given);
+      for (const [kind, ...given] of events) {
+        const act = does[kind as string] as ((...all: unknown[]) => void) | undefined;
+        if (act && !over) act(...given);
+      }
       turns?.look();
     },
   };

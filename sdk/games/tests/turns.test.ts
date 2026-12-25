@@ -82,6 +82,20 @@ test('whoever leaves in their turn holds nobody back, and does not take it again
   expect([...whose(net)]).toEqual(['c']);
 });
 
+test('somebody whose network fell keeps their turn: a phone put down for a moment costs nobody the game', async () => {
+  const net = await phones(['a', 'b']);
+  net.of('a').turns().next();
+  await net.carry();
+  expect([...whose(net)]).toEqual(['b']);
+  net.tell(['out', 'b', true]);
+  await net.carry();
+  expect(net.of('a').turns().player?.id).toBe('b');
+  expect(net.of('a').turns().isMine).toBe(false);
+  // When the seat is given up after all, it goes on.
+  await net.leave('b');
+  expect([...whose(net)]).toEqual(['a']);
+});
+
 test('when it is the host that leaves in their turn, the next one has it and is the host', async () => {
   const net = await phones(['a', 'b', 'c']);
   net.of('a').turns();

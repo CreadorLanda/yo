@@ -78,7 +78,7 @@ export function lineTo(heard: (m: ToGame) => void, alone: () => Promise<{ standI
     try {
       app = (await alone()).standIn((m) => inApp || hear(m));
     } catch {
-      hint('To have rooms and storage on this page, put zwo-alone.js beside zwo.js.');
+      hint('For rooms and storage here, put zwo-alone.js beside zwo.js.');
     }
     if (inApp) return;
     hello = app.hello;
@@ -91,7 +91,7 @@ export function lineTo(heard: (m: ToGame) => void, alone: () => Promise<{ standI
     await new Promise<void>((done) => {
       const patience = setTimeout(() => void goAlone().then(done), PATIENCE);
       const met = (m: ToGame, send: (text: string) => void) => {
-        if (m?.zwo !== 'hello' || inApp) return;
+        if (m?.zwo !== 'hello') return;
         clearTimeout(patience);
         inApp = true;
         // As text, on a computer too: the app measures what it is told before it reads it.
