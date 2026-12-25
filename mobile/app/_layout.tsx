@@ -23,6 +23,7 @@ import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
 import { PlayNoticeHost } from '@/components/play/play-notice';
+import { CreationsHost } from '@/components/creations/creations-host';
 import { AppLockGate } from '@/components/ui/app-lock-gate';
 import { ScreenPrivacy } from '@/components/ui/screen-privacy';
 import { AnimatedSplash } from '@/components/ui/splash';
@@ -370,6 +371,16 @@ function App() {
               name="games/web/[id]"
               options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
             />
+            <Stack.Screen name="gallery/index" options={{ headerShown: false }} />
+            {/* It grows out of its picture, over the list it was in. */}
+            <Stack.Screen
+              name="gallery/[id]"
+              options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
+            />
+            <Stack.Screen name="gallery/by/[handle]" options={{ headerShown: false }} />
+            <Stack.Screen name="gallery/report/[id]" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />
+            <Stack.Screen name="gallery/mine/index" options={{ headerShown: false }} />
+            <Stack.Screen name="gallery/mine/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />
@@ -427,6 +438,8 @@ function App() {
           <IncomingCallHost />
           <LiveInviteHost />
           <PlayNoticeHost />
+          {/* What creations ask of the person, and a theme that is being tried on. */}
+          <CreationsHost />
         </View>
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>

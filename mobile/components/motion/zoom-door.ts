@@ -118,6 +118,15 @@ export async function openDoor(touched: Holder, { web = false }: { web?: boolean
   return id;
 }
 
+/**
+ * The same out of something that is on this page and is not what was touched: a
+ * picture, from the button under it.
+ */
+export function openDoorAt(screen: string, key: string, how?: { web?: boolean }): Promise<string | undefined> {
+  const holder = [...holders].find((h) => h.screen === screen && h.key === key);
+  return holder ? openDoor(holder, how) : Promise.resolve(undefined);
+}
+
 export const doorOf = (id: string | undefined): Door | undefined => (id ? doors.get(id) : undefined);
 
 /** Where something is right now on a page that is still there, if it can be seen. */

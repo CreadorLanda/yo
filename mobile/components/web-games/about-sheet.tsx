@@ -1,10 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, View } from 'react-native';
 
+import { router, type Href } from 'expo-router';
+
+import { NeverSees, PermissionRow, Points } from '@/components/creations/permission-row';
 import { PlaySheet, TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { shownTo } from '@/data/creations/grants';
+import { useInstalled, type Installed } from '@/data/creations/installed';
 import type { WebGame } from '@/data/web-games/model';
 import { getLocale, t } from '@/i18n';
 
@@ -22,6 +27,7 @@ export function AboutGame({ game, from, visible, onClose }: {
   onClose: () => void;
 }) {
   const c = useTable();
+  const it = useInstalled(game.id);
   const told: Row[] = [
     { icon: 'person-outline', text: t('webgames.told_name') },
     ...(from ? [{ icon: 'mail-open-outline', text: t('webgames.told_from', { name: from }) } as const] : []),
@@ -38,21 +44,48 @@ export function AboutGame({ game, from, visible, onClose }: {
     <PlaySheet visible={visible} onClose={onClose} title={game.name}>
       <View style={styles.body}>
         <Text style={[Typography.callout, { color: c.soft }]}>
-          {[game.about[getLocale() === 'pt' ? 'pt' : 'en'], t('webgames.made_by'), t('webgames.release', { release: game.release }), game.ageRating].filter(Boolean).join(' · ')}
+          {[game.about[getLocale() === 'pt' ? 'pt' : 'en'], game.by ? t('gallery.by', { name: game.by }) : t('webgames.made_by'), t('webgames.release', { release: game.release }), game.ageRating].filter(Boolean).join(' · ')}
         </Text>
-        <List title={t('webgames.told')} rows={told} />
-        <List title={t('webgames.closed')} rows={closed} off />
+        {it ? <Allowed it={it} onClose={onClose} /> : (
+          <>
+            <List title={t('webgames.told')} rows={told} />
+            <List title={t('webgames.closed')} rows={closed} off />
+          </>
+        )}
         <TableButton label={t('webgames.keep_playing')} tone="main" onPress={onClose} />
       </View>
     </PlaySheet>
   );
 }
 
-function List({ title, rows, off }: { title: string; rows: Row[]; off?: boolean }) {
+/** A game of a creator: what the person let it know and do, and the way to change it. */
+function Allowed({ it, onClose }: { it: Installed; onClose: () => void }) {
+  const shown = shownTo(it.id);
+  return (
+    <>
+      <Points title={t('webgames.told')}>
+        {it.permissions.includes('profile.basic') ? <PointLine icon="person-outline" text={t(shown.picture ? 'webgames.told_as' : 'webgames.told_as_only', { name: shown.name })} /> : null}
+        <PointLine icon="color-palette-outline" text={t('webgames.told_theme')} />
+        {it.permissions.filter((p) => p !== 'profile.basic' && it.grants[p]?.yes !== false).map((p) => <PermissionRow key={p} permission={p} hosts={it.network} short />)}
+      </Points>
+      <NeverSees line kind="game" network={!!it.grants.network?.yes} />
+      <View style={styles.ways}>
+        <TableButton small label={t('webgames.change')} onPress={() => { onClose(); router.push({ pathname: '/gallery/mine/[id]', params: { id: it.id } } as Href); }} />
+        <TableButton small label={t('gallery.report')} onPress={() => { onClose(); router.push({ pathname: '/gallery/report/[id]', params: { id: it.id } } as Href); }} />
+      </View>
+    </>
+  );
+}
+
+function PointLine({ icon, text }: Row) {
+  return <List rows={[{ icon, text }]} />;
+}
+
+function List({ title, rows, off }: { title?: string; rows: Row[]; off?: boolean }) {
   const c = useTable();
   return (
     <View style={styles.list}>
-      <Text style={[Typography.bodyStrong, { color: c.text }]} accessibilityRole="header">{title}</Text>
+      {title ? <Text style={[Typography.bodyStrong, { color: c.text }]} accessibilityRole="header">{title}</Text> : null}
       {rows.map(({ icon, text }) => (
         <View key={text} style={styles.row}>
           <View style={[styles.mark, { backgroundColor: c.quiet }]}>
@@ -69,6 +102,7 @@ function List({ title, rows, off }: { title: string; rows: Row[]; off?: boolean 
 const styles = StyleSheet.create({
   body: { gap: Spacing.xl },
   list: { gap: Spacing.md },
+  ways: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   mark: { width: 36, height: 36, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   slash: { position: 'absolute', width: 24, height: 1.6, borderRadius: 1, transform: [{ rotate: '-45deg' }] },

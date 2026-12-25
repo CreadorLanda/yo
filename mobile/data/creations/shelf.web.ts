@@ -41,6 +41,3 @@ export function dropShelves(id: string): void {
   for (const key of [...checked]) if (key.startsWith(`${id}/`)) checked.delete(key);
 }
 export function sweepShelves(_keep: ReadonlyMap<string, readonly string[]>): void {}
-export function wipeShelves(): void {
-  checked.clear();
-}
