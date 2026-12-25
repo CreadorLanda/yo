@@ -1,4 +1,4 @@
-import type { Kind, Lang, Manifest, Problem } from '../types.ts';
+import type { Finding, Formats, Kind, Lang, Manifest, Problem } from '../types.ts';
 
 /** What the command line and the page of the Studio say to each other. Types only: both sides read them. */
 
@@ -15,15 +15,6 @@ export type Round = {
   ms: number;
 };
 
-export type Finding = {
-  rule: string;
-  level: 'error' | 'warning' | 'hint';
-  path?: string;
-  line?: number;
-  message: { pt: string; en: string };
-  fix?: { pt: string; en: string };
-};
-
 /** What the page keeps between one day and the next. Only the page knows what is in it. */
 export type Saved = Record<string, unknown>;
 
@@ -38,6 +29,7 @@ export type StudioState = {
   problems: Problem[];
   /** Null until the first look is done. */
   findings: Finding[] | null;
+  formats: Formats | null;
   /** The port that the pages of the phones come from. */
   pages: number;
   saved: Saved | null;

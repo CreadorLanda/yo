@@ -12,6 +12,7 @@ export const host = store<StudioState & { here: boolean }>({
   busy: true,
   problems: [],
   findings: null,
+  formats: null,
   pages: 0,
   saved: null,
 });

@@ -46,6 +46,8 @@ export type Now = {
   asked: { id: number; play: WebPlay } | null;
   /** What it was opened with: somebody's play. */
   start: { from?: string; data?: unknown } | null;
+  /** What somebody sent to the chat while this person was in the game. */
+  got: { from: string; play: WebPlay } | null;
 };
 
 /** A page of the game, from being given its address to being taken away. */
@@ -56,6 +58,7 @@ const hostOf = (id: number, times: number) => `p${id}${times ? `-${times}` : ''}
 /** A new page that has nothing to show after this is shown as it is, so that what is wrong is seen. */
 const PATIENCE = 1200;
 const LOOK_EVERY = 500;
+const GOT_STAYS = 7000;
 
 /** Whether this browser finds a host for each phone. Safari asks the system, which may not know them. */
 let ownHosts = true;
@@ -103,7 +106,7 @@ export class Phone {
     this.name = NAMES[id - 1];
     this.set = store(first);
     this.box = store({ all: box });
-    this.now = store<Now>({ open: true, painted: false, openedIn: null, trouble: null, call: null, fallen: null, watches: false, asked: null, start: null });
+    this.now = store<Now>({ open: true, painted: false, openedIn: null, trouble: null, call: null, fallen: null, watches: false, asked: null, start: null, got: null });
     let was = first;
     this.set.hear(() => {
       const next = this.set.get();
@@ -351,6 +354,18 @@ export class Phone {
     this.look();
   }
 
+  private back: ReturnType<typeof setTimeout> | undefined;
+  /** Loses the network for a while, as in a lift. */
+  fall(ms: number): void {
+    clearTimeout(this.back);
+    this.now.set({ fallen: Date.now() + ms });
+    this.back = setTimeout(() => this.now.set({ fallen: null }), ms);
+  }
+  /** Whether anything gets to it now. */
+  get reached(): boolean {
+    return this.now.get().fallen === null && this.set.get().net !== 'none';
+  }
+
   /** The person goes back to the chat, and the game is gone with all it had not kept. */
   leave(): void {
     this.drop(this.next);
@@ -367,12 +382,19 @@ export class Phone {
   again(): void {
     this.load();
   }
+  /** A play arrived in the chat. It says so on top for a while, and can be opened from there. */
+  gets(from: string, play: WebPlay): void {
+    const got = { from, play };
+    this.now.set({ got });
+    setTimeout(() => this.now.get().got === got && this.now.set({ got: null }), GOT_STAYS);
+  }
 
   /** What the app waits for a first picture, as whoever makes the game should know. */
   static readonly OPENS_WITHIN = OPENS_WITHIN;
 
   close(): void {
     clearInterval(this.clock);
+    clearTimeout(this.back);
     this.drop(this.next);
     this.drop(this.shown);
     this.shown = null;

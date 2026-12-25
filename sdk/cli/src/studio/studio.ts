@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { builderOf, type Builder, type Built } from '../build.ts';
+import { Checker } from '../check.ts';
 import { closedPage } from '../closed.ts';
 import { openInEditor } from '../editor.ts';
 import { treeHash } from '../files.ts';
@@ -44,6 +45,7 @@ export type StudioOptions = {
 export class Studio {
   readonly host: Host;
   readonly pages: Pages;
+  readonly checker = new Checker();
   private builder: Builder;
   private project: Project;
   private readonly maps = new Map<string, Maps>();
@@ -70,6 +72,7 @@ export class Studio {
         busy: true,
         problems: [],
         findings: null,
+        formats: null,
         pages: 0,
         saved: kept && existsSync(kept) ? readSaved(kept) : null,
       },
@@ -85,6 +88,7 @@ export class Studio {
     const at = await it.pages.listen(o.clean ? 0 : Number(new URL(it.host.url).port) + 1);
     it.host.frames = [`http://*.localhost:${at}`, `http://localhost:${at}`, `http://127.0.0.1:${at}`];
     it.host.patch({ pages: at });
+    void it.checker.formats().then((formats) => it.host.patch({ formats }));
     await it.turn();
     if (!o.still) it.watch();
     return it;
@@ -147,11 +151,25 @@ export class Studio {
       this.host.patch({ round, problems, busy: false, manifest: built.manifest ?? state.manifest, project: this.described() });
       this.listenOutside(built.outside);
       for (const ear of this.ears) ear(built, wrong ? null : round);
+      if (built.files.size) void this.check(built, round);
     } catch (e) {
       this.host.patch({ busy: false, problems: [{ level: 'error', text: (e as Error).message, notes: [(e as { why?: string }).why ?? ''].filter(Boolean) }] });
     } finally {
       clearTimeout(slow);
     }
+  }
+
+  /** What the server would say of it, after the phones have it: nobody waits for this. */
+  private async check(built: Built, round: Round | null): Promise<void> {
+    const report = await this.checker.check(built.manifest ? built.kind : null, built.files).catch(() => null);
+    // Something newer was saved meanwhile, and is on its way through here too.
+    if (!report || this.built !== built) return;
+    const maps = round && this.maps.get(round.folder);
+    const findings = report.findings.map((f) => {
+      const spot = f.line ? maps?.spot(f.path, f.line, 1) : null;
+      return spot ? { ...f, spot } : f;
+    });
+    this.host.patch({ findings });
   }
 
   private async reopen(): Promise<void> {
@@ -217,7 +235,7 @@ export class Studio {
     this.watching.forEach((w) => w.close());
     this.host.close();
     this.pages.close();
-    await this.builder.close();
+    await Promise.all([this.builder.close(), this.checker.close()]);
   }
 }
 

@@ -25,3 +25,37 @@ export type Problem = {
 export type Spot = { file: string; line: number; column: number; around?: Around };
 /** One step of a stack: where it ran and, when that is known, where it was written. */
 export type Step = { name?: string; at: string; line: number; column: number; spot?: Spot };
+
+export type Both = { pt: string; en: string };
+
+/** One thing that the check of the server has to say (server/internal/platform/creations/findings.go). */
+export type Finding = {
+  rule: string;
+  /** `error`: it is refused. `warning`: a reviewer looks at it. `hint`: it would be better. */
+  level: 'error' | 'warning' | 'hint';
+  path: string;
+  line: number;
+  message: Both;
+  fix: Both;
+  /** Where its author wrote what was found, when it was put together from something else. */
+  spot?: Spot;
+};
+export type Report = { kind: Kind | ''; manifest: Manifest | null; hash: string; size: number; findings: Finding[] };
+
+type Limits = { files: number; all: number; one: number; script: number };
+/** What a creation may be, as the server says it. No list of it is written again anywhere here. */
+export type Formats = {
+  kinds: Kind[];
+  manifests: Record<Kind, string>;
+  categories: Record<Kind, string[]>;
+  permissions: { name: string; kinds: Kind[]; means: Both }[];
+  limits: Record<Kind, Limits>;
+  files: Record<Kind, string[]>;
+  ages: string[];
+  engines: string[];
+  orientations: string[];
+  hues: string[];
+  schemes: string[];
+  fields: Record<string, number>;
+  theme: Record<string, string[]>;
+};

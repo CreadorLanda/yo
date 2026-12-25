@@ -9,6 +9,7 @@
  *   node build.mjs --size     what each piece weighs, and fails when one is too heavy
  */
 import * as esbuild from 'esbuild';
+import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -39,6 +40,7 @@ const node = { ...common, platform: 'node', format: 'esm', target: 'node20', ext
 
 const builds = [
   { ...node, entryPoints: { zwo: 'src/main.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist', banner: { js: '#!/usr/bin/env node' } },
+  { ...node, entryPoints: { 'check-worker': 'src/check-worker.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...common, entryPoints: { within: 'studio/within.ts' }, outdir: 'dist', format: 'iife', minify: true, target: 'es2020' },
   {
     ...common,
@@ -59,6 +61,9 @@ const builds = [
 function copyWhatIsNotOurs() {
   const closed = path.join(repo, 'server/internal/modules/webgames/closed');
   if (existsSync(closed)) cpSync(closed, path.join(dist, 'closed'), { recursive: true });
+  // Go makes the check that the server runs. Whoever has no Go keeps the one that is there.
+  const made = spawnSync('sh', [path.join(repo, 'server/cmd/creations-wasm/build.sh')], { stdio: ['ignore', 'ignore', 'inherit'] });
+  if (made.status && !existsSync(path.join(here, 'vendor/check.wasm'))) throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
   if (existsSync(path.join(here, 'studio/index.html'))) {
     mkdirSync(path.join(dist, 'studio'), { recursive: true });
     cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
