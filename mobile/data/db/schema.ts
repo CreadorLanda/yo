@@ -307,4 +307,37 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    name: '013_creations',
+    sql: `
+      -- What was installed from the gallery (docs/tech/creators.md): the seal
+      -- each version came with, what it was allowed and when. For each account,
+      -- since the server is never told who has what.
+      CREATE TABLE IF NOT EXISTS creations (
+        account TEXT NOT NULL,
+        id      TEXT NOT NULL,
+        json    TEXT NOT NULL,
+        PRIMARY KEY (account, id)
+      );
+
+      -- What one of them may do in one chat. Apart from the row above, which is
+      -- written whole and would lose an answer given at the same moment.
+      CREATE TABLE IF NOT EXISTS creation_chats (
+        account    TEXT NOT NULL,
+        id         TEXT NOT NULL,
+        chat_id    TEXT NOT NULL,
+        permission TEXT NOT NULL,
+        yes        INTEGER NOT NULL,
+        at         INTEGER NOT NULL,
+        PRIMARY KEY (account, id, chat_id, permission)
+      );
+
+      -- Small things, one for each key: the list of what is off everywhere, the
+      -- year somebody said they were born in, whether developer mode is on.
+      CREATE TABLE IF NOT EXISTS creation_notes (
+        key   TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+    `,
+  },
 ];
