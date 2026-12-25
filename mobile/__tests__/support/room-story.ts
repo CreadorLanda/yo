@@ -4,6 +4,7 @@
  * has to be in the same room.
  */
 import { luck, World, type Phone } from './room-net';
+import { harass } from './room-stranger';
 
 export type Story = {
   players: number;
@@ -17,6 +18,8 @@ export type Story = {
   late?: boolean;
   swaps?: boolean;
   restarts?: boolean;
+  /** One of the players runs a program that means harm. It is gone by the end. */
+  harm?: boolean;
   net?: Partial<World['net']>;
 };
 
@@ -92,6 +95,12 @@ export function tell(seed: number, story: Story): World {
     const what = whole(0, 5);
     if (what === 0 && story.falls) world.fall(phone, pick([400, 1500, 4000, 10_000, between(100, 12_000)]), chance(0.3));
     else if (what === 1 && story.leaves && world.here.length > 2) {
+      if (chance(0.3)) {
+        // Falls and never comes back: in the end their seat does not wait any longer.
+        world.drop(phone);
+        world.at(between(3000, 15_000), () => world.giveUp(phone));
+        return;
+      }
       world.leave(phone);
       if (chance(0.4))
         world.at(between(500, 8000), () => {
@@ -125,6 +134,16 @@ export function tell(seed: number, story: Story): World {
     }
   };
   world.at(between(500, 3000), trouble);
+  if (story.harm) {
+    const phone = pick(all.slice(0, players));
+    const from = between(1000, lasts / 2);
+    world.at(from, () => {
+      if (phone.off || !phone.up) return;
+      world.stranger = phone;
+      harass(world, phone, lasts - from);
+      world.at(between(5000, lasts - from), () => (phone.up ? world.leave(phone) : world.giveUp(phone)));
+    });
+  }
   world.run(lasts);
 
   // All is well again.
@@ -179,6 +198,7 @@ export function wrongIn(world: World): string[] {
     const people = here.map((p) => p.person.id).sort();
     const known = [...game.people.keys()].sort();
     if (text(known) !== text(people)) no(phone, `told its game that ${known} are here, and they are ${people}`);
+    if (game.away.size) no(phone, `told its game that ${[...game.away]} fell, and all are here`);
     for (const p of here) {
       if (game.people.get(p.person.id)?.seat !== p.person.seat) no(phone, `thinks that ${p.person.name} sits in ${game.people.get(p.person.id)?.seat}`);
       if (text(game.mine[p.person.id] ?? {}) !== text(look.mine[p.person.id] ?? {}))
@@ -190,8 +210,11 @@ export function wrongIn(world: World): string[] {
     const at = new Map<string, { e: number; k: number; i: number }>();
     // Whoever left while coming back was not told yet.
     const last = here.includes(phone) ? (phone.game.breaks.at(-1) ?? 0) : Infinity;
+    if (phone === world.stranger) continue;
+    for (const what of phone.game.odd.slice(0, 1)) no(phone, `told its game: ${what}`);
     phone.game.heard.forEach(({ from, data }, i) => {
       if (phone.game.moves.includes(i)) at.clear();
+      if (from === world.stranger?.person.id) return;
       const { e, k, secret, for: only } = data as { e: number; k?: number; secret?: number; for?: number };
       if (secret !== undefined && only !== 1) no(phone, 'heard something that was not for it');
       if (k === undefined) return;
