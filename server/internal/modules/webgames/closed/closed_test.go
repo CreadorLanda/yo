@@ -44,6 +44,7 @@ func TestRulesAreInTheAddress(t *testing.T) {
 	add("a site", Rules{Hosts: []string{"api.exemplo.ao"}})
 	add("another site", Rules{Hosts: []string{"api.exemplo.ao", "b.exemplo.ao"}})
 	add("a test", Rules{Probe: true})
+	add("inside the app", Rules{Inside: true})
 	if (Rules{}).ID() != (Rules{Apps: []string{}}).ID() {
 		t.Error("the same rules gave two addresses")
 	}
@@ -60,6 +61,27 @@ func TestRulesAreInTheAddress(t *testing.T) {
 		t.Error("the probe changes the address of what is not tested")
 	}
 	probe = was
+	was = inside
+	inside += " "
+	add("the door", Rules{Inside: true})
+	inside = was
+}
+
+// What says where a page opens has to come before everything, and be let run.
+func TestThePageOfACreatorOnlyOpensInside(t *testing.T) {
+	body, p := Rules{Inside: true, Probe: true}.Page("x/", []byte("<!doctype html><html><head><script src=a.js></script>"))
+	html := string(body)
+	if !strings.HasPrefix(html, "<!doctype html><html><script>"+inside) || strings.Index(html, inside) > strings.Index(html, guard) || strings.Index(html, guard) > strings.Index(html, probe) {
+		t.Errorf("what runs first: %s", html[:200])
+	}
+	for _, script := range []string{inside, guard, probe} {
+		if !strings.Contains(p, quoted(script)) {
+			t.Error("a script of ours is not let run")
+		}
+	}
+	if ours, _ := (Rules{}).Page("x/", []byte("<!doctype html>")); strings.Contains(string(ours), inside) {
+		t.Error("a page of ours only opens inside")
+	}
 }
 
 func TestSitesGoIntoThePolicy(t *testing.T) {

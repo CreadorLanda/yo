@@ -339,10 +339,20 @@ func (s *Service) Invite(ctx context.Context, c Creator, id, username string) er
 	if err != nil {
 		return err
 	}
-	if fresh {
+	if fresh && s.mayTell(ctx, c, user) {
 		s.invited(ctx, c, user, id)
 	}
 	return nil
+}
+
+// mayTell keeps a creator from ringing somebody by asking them, taking it back and
+// asking again. The invite is in their list all the same.
+func (s *Service) mayTell(ctx context.Context, c Creator, user uuid.UUID) bool {
+	if s.memory == nil {
+		return true
+	}
+	first, err := s.memory.First(ctx, "asked:"+hex.EncodeToString(s.secrets.mark("asked", c.ID.String(), user.String())), 7*24*time.Hour)
+	return err == nil && first
 }
 
 // Remove takes somebody out of a test, or takes an invitation back.
@@ -660,6 +670,11 @@ func (r *Repository) JoinByLink(ctx context.Context, user uuid.UUID, hash []byte
 func (r *Repository) IsTester(ctx context.Context, user uuid.UUID, id string) (yes bool, err error) {
 	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM creation_testers WHERE creation_id = $1 AND user_id = $2 AND state = 'in')`, id, user).Scan(&yes)
 	return yes, missing(err, "tester")
+}
+
+func (r *Repository) TesterIDs(ctx context.Context, id string) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `SELECT user_id FROM creation_testers WHERE creation_id = $1 AND state = 'in'`, id)
+	return collect(rows, err, "testers", scanID)
 }
 
 // Platform is what kind of device somebody asks from.

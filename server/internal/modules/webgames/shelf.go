@@ -47,7 +47,7 @@ func (c *Controller) Address(id, tree string, hosts []string, probe bool) string
 }
 
 func (c *Controller) rules(hosts []string, probe bool) closed.Rules {
-	return closed.Rules{Apps: c.apps, Hosts: hosts, Probe: probe}
+	return closed.Rules{Apps: c.apps, Hosts: hosts, Inside: true, Probe: probe}
 }
 
 // under finds which rules an address speaks of, among the ones that a package

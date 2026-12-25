@@ -183,7 +183,7 @@ func (w *world) call(auth, method, path string, body any, headers ...string) ans
 		req.Header.Set(headers[i], headers[i+1])
 	}
 	// As it is on the wire: what is compressed stays so.
-	res, err := (&http.Client{Transport: &http.Transport{DisableCompression: true, DisableKeepAlives: true}}).Do(req)
+	res, err := (&http.Client{Transport: &http.Transport{DisableCompression: true, DisableKeepAlives: true, ExpectContinueTimeout: time.Second}}).Do(req)
 	if err != nil {
 		w.t.Fatalf("%s %s: %v", method, path, err)
 	}

@@ -3,6 +3,7 @@ package creators
 import (
 	"context"
 	"os"
+	"runtime"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,6 +37,8 @@ type Config struct {
 // Live reaches people's open apps.
 type Live interface {
 	PublishJSON(userIDs []uuid.UUID, typ, chatID string, payload any)
+	// PublishAll reaches everybody whose app is open.
+	PublishAll(typ string, payload any)
 	Online(userID uuid.UUID) bool
 }
 
@@ -101,11 +104,14 @@ type Service struct {
 	secrets  secrets
 	sessions *sessions
 	folders  *folders
-	now      func() time.Time
+	// looking has a place for each package that is looked through at the same time.
+	looking chan struct{}
+	now     func() time.Time
 }
 
 func NewService(repo *Repository, cfg Config, files, shots *packstore.Store, pages Pages) *Service {
-	s := &Service{repo: repo, cfg: cfg, files: files, shots: shots, pages: pages, secrets: secrets{cfg.Secret}, sessions: newSessions(), now: time.Now}
+	s := &Service{repo: repo, cfg: cfg, files: files, shots: shots, pages: pages, secrets: secrets{cfg.Secret}, sessions: newSessions(), now: time.Now,
+		looking: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2))}
 	s.folders = newFolders(s.lookUpFolder)
 	return s
 }

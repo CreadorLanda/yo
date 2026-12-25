@@ -189,7 +189,31 @@ CREATE TABLE user_badges (
 );
 ```
 
+### O que os criadores fazem (#753, #754)
 
+Migrações `0116` a `0121`. Os ficheiros estão no disco, pelo seu hash (`PACKAGES_DIR`, `internal/platform/packstore`); estas tabelas dizem o que são.
+
+| Tabela | Guarda |
+|---|---|
+| `creators` | uma conta que faz coisas: um handle, um nome, faltas. À parte da conta, que nada de público de um criador diz qual é |
+| `creators_invited` | quem pode tornar-se um enquanto isso não é para toda a gente |
+| `creator_computers`, `creator_logins` | linhas de comandos com sessão (só o hash do token), e as que pedem para entrar, durante dez minutos |
+| `creations` | cada criação: de quem é, que versão está na galeria, como se mostra, e quantas pessoas lhe disseram que sim. Uma linha sem criador é um jogo da equipa |
+| `creation_versions`, `creation_files` | o que foi enviado: estado, manifesto, avisos, selo, e o hash de cada ficheiro. Sem referência a `creations`, porque o que só se experimenta ainda não é de ninguém |
+| `creation_uploads`, `creation_upload_files`, `creation_sessions` | o que vem a caminho, e as pastas abertas num telemóvel, durante um dia |
+| `creation_off`, `creation_off_seq` | o que nenhum telemóvel corre mais, e o número dessa lista. Fica quando um criador sai |
+| `creation_favorites`, `creation_blocks`, `creator_blocks`, `creation_reports` | o que alguém marcou, escondeu ou contou à equipa |
+| `creation_testers`, `creation_invites`, `creation_runs`, `creation_errors`, `creation_feedback` | testes: quem disse que sim a um, e como correu. Um erro de uma versão da galeria não diz nada de quem foi |
+| `creation_scores` | o melhor resultado de uma pessoa num quadro, por conversa e no total |
+| `creation_saves` | o progresso. A pessoa e o jogo são hashes com chave e os dados vão cifrados, com chaves feitas a partir de `MESSAGE_KEY` |
+| `creator_names_gone` | hashes dos handles e ids de quem saiu, escritos por triggers quando uma linha se vai. Mais ninguém fica com eles |
+| `chat_shared`, `chat_shared_last` | as entradas seladas que os mods de uma conversa partilham, e o último número dado em cada uma |
+
+**Não há nenhuma tabela de quem tem o quê.** O número em `creations.users` sobe uma vez por pessoa em 30 dias, por um hash com chave que vive no Redis. O que nomeia uma pessoa é o que ela própria fez: um favorito, uma denúncia, um resultado num quadro, um sim a um teste.
+
+Uma versão de uma criação é `public`, uma espera em `review` e uma está com quem testa, seguras por índices únicos parciais façam dois pedidos o que fizerem ao mesmo tempo. O que segura mais de uma coisa pega nelas por esta ordem: o criador, a criação, as versões, o número da lista do que está desligado.
+
+O que o tempo leva (`creators.Sweeper`): pedidos de entrada, envios, sessões e convites que acabaram; testes ao fim de 90 dias; os ficheiros de uma versão que não é das últimas dez, e ao fim de 30 dias os do que foi recusado, retirado ou acabou (180 para o que foi desligado); como correu, ao fim de 90 dias, erros ao fim de 180, comentários e denúncias fechadas ao fim de um ano, progresso em que ninguém tocou em dois anos; e depois cada ficheiro no disco de que nenhuma linha fala. `chat_shared` sai ao fim de 180 dias (`retention`).
 
 ---
 
@@ -203,6 +227,8 @@ CREATE TABLE user_badges (
 | `presence:{user_id}`     | string   | 60 s   | Online / heartbeat                       |
 | `typing:{chat_id}`       | set      | 5 s    | Utilizadores a escrever                  |
 | `rl:{ip}:{action}`       | counter  | janela | Rate limit                               |
+| `mark:yes:{hash}`        | string   | 30 dias | Alguém disse que sim a uma criação, para contar uma vez. O hash tem chave e não diz nem quem nem o quê |
+| `count:{o quê}:{quem}`   | counter  | janela | O que criadores, quem testa e mods podem fazer num espaço de tempo |
 
 ### Streams (filas)
 
