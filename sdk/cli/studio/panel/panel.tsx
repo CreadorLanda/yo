@@ -5,9 +5,12 @@ import { lines } from '../lines.ts';
 import { use } from '../store.ts';
 import { PANEL, TABS, ui, type Tab } from '../ui.ts';
 import { useWords } from '../words/index.ts';
+import { Check } from './check.tsx';
 import { Console } from './console.tsx';
+import { Frames } from './frames.tsx';
+import { Kept } from './kept.tsx';
 
-const INSIDE: Partial<Record<Tab, () => ReactNode>> = { console: Console };
+const INSIDE: Partial<Record<Tab, () => ReactNode>> = { console: Console, frames: Frames, kept: Kept, check: Check };
 
 /** What each tab has to say from outside: something went wrong there since. */
 function useMarks(): Partial<Record<Tab, 'error' | 'warning'>> {

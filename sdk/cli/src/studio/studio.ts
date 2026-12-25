@@ -8,7 +8,7 @@ import { closedPage } from '../closed.ts';
 import { openInEditor } from '../editor.ts';
 import { treeHash } from '../files.ts';
 import type { Lang, Words } from '../lang.ts';
-import { Maps } from '../maps.ts';
+import { libraryOf, Maps } from '../maps.ts';
 import { configFolder, DIST, versionOf } from '../places.ts';
 import { CONFIG_FILE, kindOf, openProject, type Project } from '../project.ts';
 import { watchTree } from '../watch.ts';
@@ -50,8 +50,8 @@ export class Studio {
   private project: Project;
   private readonly maps = new Map<string, Maps>();
   private readonly ears = new Set<(built: Built, round: Round | null) => void>();
-  private watching: { close(): void }[] = [];
-  private outside = '';
+  private watching: { close(): void } | null = null;
+  private outside: { key: string; ears: { close(): void }[] } = { key: '', ears: [] };
   private turning: Promise<void> | null = null;
   private again = false;
   private config = '';
@@ -167,7 +167,8 @@ export class Studio {
     const maps = round && this.maps.get(round.folder);
     const findings = report.findings.map((f) => {
       const spot = f.line ? maps?.spot(f.path, f.line, 1) : null;
-      return spot ? { ...f, spot } : f;
+      const library = spot && libraryOf(spot.file);
+      return library ? { ...f, library } : spot ? { ...f, spot } : f;
     });
     this.host.patch({ findings });
   }
@@ -181,17 +182,16 @@ export class Studio {
 
   private watch(): void {
     const { root, how, out } = this.project;
-    this.watching.push(watchTree(root, { quiet: QUIET[how], skip: how === 'build' ? [out] : [], changed: () => void this.turn() }));
+    this.watching = watchTree(root, { quiet: QUIET[how], skip: how === 'build' ? [out] : [], changed: () => void this.turn() });
   }
   /** Files of other folders that went in, as in a repository with several packages. */
   private listenOutside(files: readonly string[]): void {
     if (this.o.still) return;
-    const folders = [...new Set(files.map((f) => path.dirname(f)))].filter((d) => !d.split(path.sep).includes('node_modules')).sort();
+    const folders = [...new Set(files.map((f) => path.dirname(f)))].filter((d) => !d.split(path.sep).includes('node_modules') && !d.startsWith(DIST)).sort();
     const key = folders.join('\n');
-    if (key === this.outside) return;
-    this.outside = key;
-    this.watching.splice(1).forEach((w) => w.close());
-    for (const dir of folders) this.watching.push(watchTree(dir, { quiet: QUIET.build, changed: () => void this.turn() }));
+    if (key === this.outside.key) return;
+    this.outside.ears.forEach((ear) => ear.close());
+    this.outside = { key, ears: folders.map((dir) => watchTree(dir, { quiet: QUIET.build, changed: () => void this.turn() })) };
   }
 
   /** Runs what exports the game, as its author would type it, and says what it says. */
@@ -232,7 +232,8 @@ export class Studio {
   }
 
   async close(): Promise<void> {
-    this.watching.forEach((w) => w.close());
+    this.watching?.close();
+    this.outside.ears.forEach((ear) => ear.close());
     this.host.close();
     this.pages.close();
     await Promise.all([this.builder.close(), this.checker.close()]);

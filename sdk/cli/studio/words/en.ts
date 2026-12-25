@@ -129,6 +129,7 @@ export const en: Words = {
     cleanMore: 'This is what the server would say if you sent it now.',
     looking: 'Looking',
     levels: { error: 'Has to change', warning: 'A reviewer will look at it', hint: 'Would be better' },
+    library: (name) => `It comes from ${name}, and not from your code.`,
   },
 
   problem: {

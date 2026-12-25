@@ -367,6 +367,11 @@ opening one by itself runs nothing.
 The address is `/g/<id>/<tree hash>-<rules>/`, where `rules` changes when a rule
 does.
 
+A page has no origin, so to a browser its own scripts are somebody else's, and an
+error in one of them is told as "Script error." and nothing more. So each
+`<script src>` goes out with `crossorigin`, which our files allow: what breaks then
+has words and a line, for the probe, the SDK and whoever is testing.
+
 A test version also gets `probe.js` before its first line: it passes on what the
 game writes to the console, its errors and how many frames it draws.
 

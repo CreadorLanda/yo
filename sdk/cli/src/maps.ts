@@ -97,5 +97,11 @@ export class Maps {
   }
 }
 
-/** Written by the person, and not by a library they use. */
-export const isOwn = (spot: Spot | undefined): boolean => !!spot && !/(^|\/)node_modules\//.test(spot.file) && !spot.file.startsWith('..');
+/** The library a file belongs to, or null when the person wrote it. The SDKs that the command line carries are libraries too. */
+export function libraryOf(file: string): string | null {
+  const name = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\/(?!.*\/node_modules\/)/.exec(file)?.[1];
+  if (name) return name;
+  const carried = /(?:^|\/)packages\/(games|mod)\/dist\//.exec(file)?.[1];
+  return carried && file.startsWith('..') ? `@zwosocial/${carried}` : null;
+}
+export const isOwn = (spot: Spot | undefined): boolean => !!spot && !libraryOf(spot.file);

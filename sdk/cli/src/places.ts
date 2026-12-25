@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,5 +17,4 @@ export function configFolder(env: NodeJS.ProcessEnv = process.env, platform: Nod
   return path.join(env.XDG_CONFIG_HOME ?? path.join(home, '.config'), 'zwo');
 }
 
-export const versionOf = (): string => (existsSync(path.join(HOME, 'package.json')) ? VERSION : 'dev');
-declare const VERSION: string;
+export const versionOf = (): string => (JSON.parse(readFileSync(path.join(HOME, 'package.json'), 'utf8')) as { version: string }).version;

@@ -19,7 +19,6 @@ const repo = path.join(here, '../..');
 const mobile = path.join(repo, 'mobile');
 const dist = path.join(here, 'dist');
 const watching = process.argv.includes('--watch');
-const { version } = JSON.parse(readFileSync(path.join(here, 'package.json'), 'utf8'));
 
 /** In kilobytes: the command as it is, and the Studio as a browser gets it from any server, compressed. */
 const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'within.js': [6, 'plain'] };
@@ -35,7 +34,7 @@ const app = {
     build.onResolve({ filter: /^react-native$/ }, () => ({ path: path.join(here, 'studio/shims/react-native.ts') }));
   },
 };
-const common = { bundle: true, logLevel: 'info', legalComments: 'none', define: { VERSION: JSON.stringify(version) }, absWorkingDir: here };
+const common = { bundle: true, logLevel: 'info', legalComments: 'none', absWorkingDir: here };
 const node = { ...common, platform: 'node', format: 'esm', target: 'node20', external: ['esbuild'], minifySyntax: true, minifyWhitespace: !watching };
 
 const builds = [
@@ -51,7 +50,7 @@ const builds = [
     minify: !watching,
     sourcemap: watching ? 'inline' : false,
     target: ['chrome100', 'firefox110', 'safari16'],
-    define: { ...common.define, 'process.env.NODE_ENV': watching ? '"development"' : '"production"' },
+    define: { 'process.env.NODE_ENV': watching ? '"development"' : '"production"' },
     plugins: [app],
     // The settings of the app's own TypeScript come from a package that only it has installed.
     tsconfigRaw: { compilerOptions: { strict: true, jsx: 'react-jsx' } },
@@ -67,6 +66,20 @@ function copyWhatIsNotOurs() {
   if (existsSync(path.join(here, 'studio/index.html'))) {
     mkdirSync(path.join(dist, 'studio'), { recursive: true });
     cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
+  }
+}
+
+/** The SDKs go along, so that a game that was just made runs before anything is downloaded (src/carried.ts). */
+function carrySdks() {
+  for (const name of ['games', 'mod']) {
+    const from = path.join(here, '..', name);
+    if (!existsSync(path.join(from, 'package.json'))) continue;
+    const { scripts, files = ['dist'] } = JSON.parse(readFileSync(path.join(from, 'package.json'), 'utf8'));
+    if (!existsSync(path.join(from, 'node_modules'))) throw new Error(`Run "bun install" in sdk/${name} first`);
+    const made = scripts?.build ? spawnSync(process.execPath, ['build.mjs'], { cwd: from, stdio: ['ignore', 'ignore', 'inherit'] }) : { status: 0 };
+    if (made.status) throw new Error(`sdk/${name} does not build`);
+    const to = path.join(dist, 'packages', name);
+    for (const it of ['package.json', ...files]) if (existsSync(path.join(from, it))) cpSync(path.join(from, it), path.join(to, it), { recursive: true });
   }
 }
 
@@ -87,5 +100,6 @@ rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 writeFileSync(path.join(dist, 'package.json'), '{ "type": "module" }\n');
 copyWhatIsNotOurs();
+carrySdks();
 if (watching) for (const b of builds) await (await esbuild.context(b)).watch();
 else await Promise.all(builds.map((b) => esbuild.build({ ...b, logLevel: 'warning' })));

@@ -69,16 +69,6 @@ export function columns(rows: readonly (readonly string[])[], gap = 3): string[]
   );
 }
 
-/** How long something took or how much it weighs, in the way a person says it. */
-export const bytes = (n: number, lang: string): string => {
-  const say = (v: number, unit: string) => `${v.toLocaleString(lang, { maximumFractionDigits: v < 10 ? 1 : 0 })} ${unit}`;
-  if (n < 1000) return say(n, 'B');
-  if (n < 1000 * 1024) return say(n / 1024, 'KB');
-  return say(n / 1024 / 1024, 'MB');
-};
-export const seconds = (ms: number, lang: string): string =>
-  ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toLocaleString(lang, { maximumFractionDigits: 1 })} s`;
-
 /** The thread, as far as it has been drawn: a knot, and what is still to come. */
 export function threadBar(done: number, width: number, ink: Inks): string {
   const at = Math.round(Math.min(1, Math.max(0, done)) * (width - 1));

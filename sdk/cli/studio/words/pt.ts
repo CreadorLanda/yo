@@ -132,6 +132,7 @@ export const pt = {
     cleanMore: 'Isto é o que o servidor diria se o enviasses agora.',
     looking: 'A ver',
     levels: { error: 'Tem de mudar', warning: 'Quem revê vai olhar', hint: 'Ficava melhor' },
+    library: (name: string) => `Vem de ${name}, e não do teu código.`,
   },
 
   problem: {

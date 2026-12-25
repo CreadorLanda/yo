@@ -83,3 +83,5 @@ const looks = () => hands.set({ here: typeof (window as Hands).zwoHands === 'fun
 looks();
 addEventListener('zwo:hands', looks);
 export const touch = (finger: Finger): void => (window as Hands).zwoHands?.(JSON.stringify(finger));
+/** Makes the processor of one phone, by the host its page comes from, so many times slower. */
+export const slowDown = (at: string, rate: number): void => (window as Hands).zwoHands?.(JSON.stringify({ type: 'slow', host: at, rate }));

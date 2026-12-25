@@ -20,6 +20,12 @@ const hashOf = (script: string) => `'sha256-${createHash('sha256').update(script
 /** What makes a window inside a page, or hides one from the guard. The server does not take a page with one written in it. */
 export const INNER = /<(iframe|frame|frameset|object|embed|fencedframe|portal)\b|srcdoc|shadowroot/i;
 const OPENING = /^\s*(<!doctype[^>]*>)?\s*(<html[^>]*>)?/i;
+/**
+ * The page has no origin, so to the browser its own files are somebody else's,
+ * and what breaks in them is told as "Script error." and nothing more. Asked for
+ * this way they say what broke and where, and a refused promise is heard too.
+ */
+const spoken = (html: string) => html.replace(/<script\b(?=[^>]*\ssrc\b)(?![^>]*\scrossorigin\b)/gi, '<script crossorigin');
 
 export type Closed = {
   /** Changes when a rule does, and is in the address of every page. */
@@ -54,7 +60,7 @@ export function closedPage(more: readonly string[] = []): Closed {
       'access-control-allow-origin': '*',
       'cross-origin-resource-policy': 'cross-origin',
     }),
-    guarded: (html) => html.replace(OPENING, (start) => start + scripts.map((s) => `<script>${s}</script>`).join('')),
+    guarded: (html) => spoken(html).replace(OPENING, (start) => start + scripts.map((s) => `<script>${s}</script>`).join('')),
   };
 }
 

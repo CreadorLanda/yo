@@ -39,6 +39,8 @@ export type Finding = {
   fix: Both;
   /** Where its author wrote what was found, when it was put together from something else. */
   spot?: Spot;
+  /** The library it came with, when it was not written in this project. */
+  library?: string;
 };
 export type Report = { kind: Kind | ''; manifest: Manifest | null; hash: string; size: number; findings: Finding[] };
 

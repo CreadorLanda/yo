@@ -1,7 +1,7 @@
 import { gameBridge, OPENS_WITHIN, putInBox, readHeard, restAfter, type Heard, type Hello, type ToGame } from '@/data/web-games/bridge';
 import { packPlay, type WebPlay } from '@/data/web-games/model';
 import type { Round } from '../../src/studio/protocol.ts';
-import { hands, host, touch } from '../host.ts';
+import { hands, host, slowDown, touch } from '../host.ts';
 import { store, type Store } from '../store.ts';
 import { hear, type Said } from '../said.ts';
 import { screenOf, type DeviceId, type Screen } from './devices.ts';
@@ -113,6 +113,7 @@ export class Phone {
       const before = was;
       was = next;
       if (next.theme !== before.theme || next.dark !== before.dark || next.device !== before.device || next.turned !== before.turned) this.tellTheme();
+      else if (next.slow !== before.slow) slowDown(this.host, next.slow);
       // What a game is told once, when it opens, needs it to open again.
       else if (next.lang !== before.lang || next.calm !== before.calm || next.letters !== before.letters) this.reload();
     });
@@ -126,6 +127,11 @@ export class Phone {
   /** Where the page of its game comes from, which is how the command line knows it. */
   get host(): string {
     return hostOf(this.id, this.times);
+  }
+
+  /** Where the version that it is showing comes from. */
+  get folder(): string {
+    return this.shown?.round.folder ?? '';
   }
 
   /** The element that its pages are put in. */
@@ -165,6 +171,7 @@ export class Phone {
     // Under the one that is there, which stays until this one has something to show.
     this.place.prepend(el);
     if (el.contentWindow) frames.set(el.contentWindow, { phone: this, frame });
+    if (this.set.get().slow > 1) slowDown(this.host, this.set.get().slow);
     if (!this.shown) this.swap(frame);
     else {
       const late = setTimeout(() => this.next === frame && this.swap(frame), PATIENCE);
@@ -235,8 +242,8 @@ export class Phone {
     if (said.level === 'error' && frame === this.next) this.swap(frame);
   }
 
-  private hello(): Hello {
-    const { theme, dark, lang, calm } = this.set.get();
+  private hello(): Hello & { letters: number } {
+    const { theme, dark, lang, calm, letters } = this.set.get();
     const { start } = this.now.get();
     return {
       theme: { dark, main: lookOf(theme, dark).colors.primary },
@@ -244,6 +251,7 @@ export class Phone {
       name: this.name,
       lang,
       calm,
+      letters,
       share: true,
       ...(start ? { start } : {}),
       store: this.box.get().all,
@@ -308,6 +316,11 @@ export class Phone {
         break;
       }
     }
+  }
+  /** Changes by hand what the game keeps. The game finds it the next time it opens. */
+  keeps(key: string, value: unknown): void {
+    const all = putInBox(this.box.get().all, key, value);
+    if (all) this.box.set({ all });
   }
   /** The person decided on what the game asked to send. */
   answer(sent: boolean): WebPlay | null {

@@ -11,7 +11,7 @@ import { isDark, say, ui } from '../ui.ts';
 import { useWords, words } from '../words/index.ts';
 import { Code } from './code.tsx';
 
-const own = (s: Step) => !!s.spot && !/(^|\/)node_modules\//.test(s.spot.file) && !s.spot.file.startsWith('..');
+const own = (s: Step) => !!s.spot && !/(^|\/)(node_modules|packages\/(games|mod)\/dist)\//.test(s.spot.file);
 const shortOf = (file: string) => file.split('/').pop()!;
 
 export async function openFile(file: string, line: number, column = 1): Promise<void> {
@@ -129,7 +129,7 @@ const Line = memo(function Line({ row }: { row: Row }) {
         ) : null}
         <div className="what">
           {row.times > 1 ? <b className="times">{row.times}</b> : null}
-          <span className="text">{told ? told.text : row.text}</span>
+          <span className={told ? 'text told' : 'text'}>{told ? told.text : row.text}</span>
           {told?.todo ? <span className="todo">{told.todo}</span> : null}
         </div>
         {at ? (
