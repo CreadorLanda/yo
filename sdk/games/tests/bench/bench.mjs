@@ -87,7 +87,7 @@ export async function bench({ files, phones = 1, hello = {}, net = {}, seats = 8
     phones: list.map(({ hello: own, ...it }, i) => ({ width: 360, height: 640, ...it, hello: { ...HELLO, name: NAMES[i % NAMES.length], ...hello, ...own } })),
   };
   const page =
-    `<!doctype html><meta charset="utf-8"><title>The app</title>${frame(origin)}<style>body{margin:0;display:flex;gap:12px;flex-wrap:wrap;background:#7b7b86}</style><body>` +
+    `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The app</title>${frame(origin)}<style>body{margin:0;display:flex;gap:12px;flex-wrap:wrap;background:#7b7b86}</style><body>` +
     `<script type="application/json" id="given">${JSON.stringify(given).replace(/</g, '\\u003c')}</script><script src="app.js"></script>`;
   const app = createServer((req, res) => {
     if (req.url === '/app.js') res.writeHead(200, { 'content-type': TYPES.js }).end(script);

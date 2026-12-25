@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test';
-import { parse } from 'acorn';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { all, MOST } from '../build.mjs';
 import { VERSION } from '../src/version';
+import { tooNew } from './phones.mjs';
 
 const files = (await all()) as unknown as Record<string, string>;
 const { version } = JSON.parse(readFileSync(path.join(import.meta.dir, '../package.json'), 'utf8')) as { version: string };
@@ -12,9 +12,10 @@ test('what runs in the app is under 12 KB', () => {
   for (const name of ['index.js', 'zwo.js']) expect(Buffer.byteLength(files[name]), name).toBeLessThanOrEqual(MOST);
 });
 
-test('it is written in the JavaScript of 2020, which Chrome 83 and Safari 15.1 read', () => {
-  for (const [name, text] of Object.entries(files))
-    expect(() => parse(text, { ecmaVersion: 2020, sourceType: name.startsWith('zwo') || name === 'engine.js' ? 'script' : 'module' }), name).not.toThrow();
+test('it says nothing that Chrome 83 and Safari 15.1 cannot read', () => {
+  for (const [name, text] of Object.entries(files)) expect(tooNew(text, { module: !name.startsWith('zwo') && name !== 'engine.js' }), name).toEqual([]);
+  // The check sees what it is there for.
+  expect(tooNew('a ??= 1; class B { static {} #c() {} }; /(?<=a)b/.test(a)').length).toBe(4);
 });
 
 // Not a word of the language, but tools that came later. Each of these would stop a game on a phone of 2020.
