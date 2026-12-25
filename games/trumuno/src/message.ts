@@ -2,7 +2,7 @@
 // drawn. Whoever gets it sees the very same goal, since a match has no luck in it.
 import { Vector3 } from 'three';
 import { LEVELS } from './levels';
-import type { Cue, Level, Match } from './match';
+import { Match, type Cue, type Level } from './match';
 import { makePath, N, type Path } from './path';
 import { clamp } from './shape';
 
@@ -12,6 +12,8 @@ export type Brought = { level: Level; caps: number; lines: Line[] };
 
 /** How far to a side a line can be written down, in metres. */
 const WIDE = 12;
+/** So many passes in one play, so that it still fits in a message. */
+export const PASSES = 18;
 
 const write = (t: number, p: Path): Line => ({
   t,
@@ -68,8 +70,27 @@ const isLine = (l: Partial<Line> | null): l is Line =>
 export function unpack(d: unknown): Brought | null {
   const s = d as Partial<Sent> | null | undefined;
   const level = LEVELS.find((l) => l.id === s?.play);
-  if (!s || s.v !== 1 || !level || !Array.isArray(s.lines) || !s.lines.length || s.lines.length > 6 || !s.lines.every(isLine)) return null;
-  return { level, caps: clamp(Math.floor(Number(s.caps) || 0), 0, 3), lines: s.lines };
+  if (!s || s.v !== 1 || !level || !Array.isArray(s.lines) || !s.lines.length || s.lines.length > PASSES + 1 || !s.lines.every(isLine)) return null;
+  const caps = ends(level, s.lines);
+  if (caps === null) return null;
+  return { level, caps: clamp(Math.floor(Number(s.caps) || 0), 0, caps), lines: s.lines };
+}
+
+/**
+ * Plays it out, before anybody watches. Answers with how many caps the goal in
+ * it is worth, or with nothing when it has no end: the picture would wait for ever.
+ */
+function ends(level: Level, lines: Line[]): number | null {
+  let caps: number | null = null;
+  const m = new Match(level, (e) => {
+    if (e.kind === 'goal') caps = e.caps.filter(Boolean).length;
+    // Another phone may count the last decimal otherwise, and a goal there be none here.
+    else if (e.kind === 'miss') caps ??= 1;
+  });
+  m.script = cues(lines);
+  const last = lines[lines.length - 1].t + 20 * 120;
+  while (caps === null && m.ticks < last) m.step(1 / 120);
+  return Number.isFinite(m.ball.p.length() + m.me.yaw) ? caps : null;
 }
 
 /** The lines again, each at its step. A line starts where the ball is by then. */

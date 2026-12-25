@@ -1,7 +1,7 @@
 // Papagaio: stay in the wind. Everything seen on the screen is drawn from here.
 import { labToRgb, light, mix, type Lab, type Rgb } from '../../sdk/color';
 import { calmed, KITE_AT } from './cover';
-import { EVERY, STEP, steer, step, takeOff, type Event, type Flight } from './flight';
+import { advance, clock, EVERY, steer, takeOff, type Clock, type Event, type Flight } from './flight';
 import { Ink, picture, type GL, type Pt } from './gl';
 import { KITE, Kite, type Pose } from './kite';
 import { LAND, paintGirl, paintLand } from './land';
@@ -43,12 +43,12 @@ export class Game {
   pull = 0;
   calm = false;
   top = 0;
-  private left = 0;
+  private clock!: Clock;
   private ink!: Ink;
   private heaven!: Heaven;
   private kite!: Kite;
   private land: { t: WebGLTexture; w: number }[] = [];
-  private girl!: { t: WebGLTexture; skin: Rgb };
+  private girl: { t: WebGLTexture; skin: Rgb } | undefined;
   private W = 1;
   private H = 1;
   private unit = 1;
@@ -106,7 +106,7 @@ export class Game {
     this.phase = 'ground';
     this.since = 0;
     this.pull = 0;
-    this.left = 0;
+    this.clock = clock(this.flight);
     this.fallen = 0;
     this.ghostM = 0;
     this.passed = false;
@@ -127,6 +127,7 @@ export class Game {
   remake() {
     this.tools();
     this.land = [];
+    this.girl = undefined;
     this.paint();
   }
 
@@ -151,6 +152,7 @@ export class Game {
       res = Math.min(2.6, this.unit * 1.16);
     this.land = paintLand(look, wide, Math.min(res, 2040 / wide), this.make).map((c) => ({ t: picture(gl, c), w: wide }));
     const g = paintGirl(look, Math.min(3, res * 1.1), this.make);
+    if (this.girl) gl.deleteTexture(this.girl.t);
     this.girl = { t: picture(gl, g.c), skin: labToRgb(g.skin) };
   }
 
@@ -189,18 +191,13 @@ export class Game {
     this.since += dt;
     const f = this.flight;
     if (this.phase === 'fly') {
-      this.left += dt;
-      while (this.left >= STEP) {
-        this.left -= STEP;
-        step(f, (e) => this.heard(e));
-        {
-          const e = this.trail[this.trail.length - 1];
-          if (f.m - e.m >= 1.6) this.trail.push({ x: e.x + (f.x - e.x) * 0.42, m: f.m });
-        }
-        if (this.phase !== 'fly') break;
-      }
+      const mark = () => {
+        const e = this.trail[this.trail.length - 1];
+        if (f.m - e.m >= 1.6) this.trail.push({ x: e.x + (f.x - e.x) * 0.42, m: f.m });
+      };
+      advance(f, this.clock, dt, mark, (e) => this.heard(e));
       if (this.rival && this.ghostM < this.rival.m) this.ghostM += f.wind.lift(this.ghostM) * 1.02 * dt * smooth(this.since, 0, 0.8);
-      if (this.rival && !this.passed && f.m > this.rival.m) {
+      if (this.rival && !this.passed && Math.round(f.m) > Math.round(this.rival.m)) {
         this.passed = true;
         this.burst(f.x, START + f.m * METRE, 26, 330);
         this.hooks.tell({ kind: 'passed' });
@@ -669,9 +666,11 @@ export class Game {
   }
 
   private girlAt(R: [number, number], x: number, roof: number, s: number, alpha: number) {
+    const { girl } = this;
+    if (!girl) return;
     const w = 80 * s,
       h = 110 * s;
-    this.heaven.lay(R, this.girl.t, x - w / 2, roof - 108 * s, w, h, alpha);
+    this.heaven.lay(R, girl.t, x - w / 2, roof - 108 * s, w, h, alpha);
     const p = this.phase === 'ground' ? this.pull : 0,
       hy = roof - (HAND + 3 - p * 26) * s,
       hx = x + 2 * s;
@@ -691,7 +690,7 @@ export class Game {
           a: 1,
         });
       }
-      this.ink.line(pts, this.girl.skin, alpha);
+      this.ink.line(pts, girl.skin, alpha);
     }
   }
 

@@ -29,7 +29,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--near);overscroll
 #tip{left:50%;right:auto;translate:-50% 0;white-space:nowrap;padding:11px 18px;border-radius:999px;background:color-mix(in srgb,var(--ink) 78%,transparent)}
 /* On the roof */
 #start{bottom:calc(max(var(--bottom),env(safe-area-inset-bottom)) + 4.4vh);text-align:center;opacity:0;transform:translateY(14px)}
-[data-at=ground] #start{opacity:1;transform:none}
+/* What does not show is not read out either. */
+#start{visibility:hidden;transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1),visibility 0s .5s}
+[data-at=ground] #start{opacity:1;transform:none;visibility:visible;transition-delay:0s}
+[hidden]{display:none!important}
 #say{font-size:19px;font-weight:650;line-height:26px;letter-spacing:-.01em}
 #more{font-size:15px;line-height:20px;margin-top:3px;opacity:.76;min-height:20px}
 #pull{width:10px;height:34px;margin:0 auto 10px;position:relative}
@@ -37,7 +40,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--near);overscroll
 #pull::before{content:"";position:absolute;left:4px;top:4px;width:2px;height:26px;border-radius:2px;background:currentColor;opacity:.28}
 @keyframes pull{0%,12%{transform:none}58%,68%{transform:translateY(24px)}80%{transform:translateY(-3px)}100%{transform:none}}
 /* The end */
-#end{top:calc(max(var(--top),env(safe-area-inset-top)) + 7vh);text-align:center;opacity:0;transform:translateY(16px)}
+#end{visibility:hidden;top:calc(max(var(--top),env(safe-area-inset-top)) + 7vh);text-align:center;opacity:0;transform:translateY(16px)}
 #end .num{font-size:76px;color:var(--paper)}
 #end .num small{font-size:28px}
 #how{font-size:18px;font-weight:600;line-height:24px;margin-top:8px}

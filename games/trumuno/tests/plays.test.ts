@@ -1,11 +1,12 @@
 import { expect, test } from 'bun:test';
-import { Vector3 } from 'three';
+import { PerspectiveCamera, Vector3 } from 'three';
 import { thread } from '../src/cover';
 import { LEVELS } from '../src/levels';
 import { Match, type Level, type Said } from '../src/match';
 import { SHOT } from '../src/aim';
-import { cues, pack, settle, unpack } from '../src/message';
+import { cues, pack, PASSES, settle, unpack } from '../src/message';
 import { arc, makePath, R } from '../src/path';
+import { stand } from '../src/stand';
 
 type Shot = [x: number, y: number, bend: number, speed: number];
 const SHOTS: Shot[] = [18, 24].flatMap((s) =>
@@ -105,7 +106,7 @@ test('a message that is not a goal is not opened', () => {
     { ...good, play: '1' },
     { ...good, lines: [] },
     { ...good, lines: 'x' },
-    { ...good, lines: Array(7).fill(line) },
+    { ...good, lines: Array(21).fill(line) },
     { ...good, lines: [null] },
     { ...good, lines: [{ ...line, t: -1 }] },
     { ...good, lines: [{ ...line, t: 1e9 }] },
@@ -116,10 +117,103 @@ test('a message that is not a goal is not opened', () => {
     { ...good, lines: [{ ...line, l: 'A'.repeat(4000) }] },
   ])
     expect(unpack(bad), JSON.stringify(bad)?.slice(0, 80)).toBeNull();
-  expect(unpack({ ...good, caps: 40 })!.caps).toBe(3);
+  expect(unpack({ ...good, caps: 40 })!.caps).toBe(2);
   // Letters that are no base64 make a straight line, not an error.
   const odd = unpack({ ...good, lines: [{ ...line, l: '%%%' }] })!;
   expect(() => (cues(odd.lines)[0].path as (from: Vector3) => unknown)(new Vector3(0, R, 12))).not.toThrow();
+});
+
+test('a message that would leave the play hanging is not opened, and one that ends is', () => {
+  const { m } = shoot(LEVELS[0], [0, 1, 0, 24]);
+  const [line] = pack(LEVELS[0], 1, m.drawn).lines;
+  const send = (play: number, ...lines: object[]) => unpack({ v: 1, play, caps: 3, lines });
+  const pass = { ...line, k: 'pass', to: 1, b: [1500, 145, 11500], s: 1400 };
+  // A pass and nothing after it.
+  expect(send(5, pass)).toBeNull();
+  // Nobody has that number, and the ball rolls in: there was never a shot.
+  for (const got of [send(1, { ...line, k: 'pass', to: 99, b: [0, 145, 1000] }), send(1, { ...line, b: [600, 145, 13000] })])
+    if (got) {
+      const r = new Match(got.level);
+      r.script = cues(got.lines);
+      for (let i = 0; i < 6000 && r.phase !== 'after'; i++) r.step(1 / 120);
+      expect(r.phase).toBe('after');
+      expect(Number.isFinite(r.ball.p.length() + r.me.yaw)).toBe(true);
+    }
+  // The caps are those of the goal that is in the message, and not the ones it claims.
+  const low = LEVELS[0];
+  const { m: plain, caps } = shoot(low, [0, 0.35, 0, 18]);
+  expect(caps).toEqual([true, true, false]);
+  expect(unpack(pack(low, 3, plain.drawn))!.caps).toBe(2);
+  expect(unpack(pack(low, 1, plain.drawn))!.caps).toBe(1);
+});
+
+test('a goal after many passes can be opened too', () => {
+  // With nobody in the way, as when they are left behind.
+  const l: Level = { ...LEVELS[4], foes: [], id: 5 };
+  let end = '';
+  const m = new Match(l, (e) => {
+    if (e.kind === 'goal') end = 'goal';
+    else if (e.kind === 'miss') end = e.why;
+  });
+  for (let n = 0; n < 9 && !end; n++) {
+    const to = m.mates()[0];
+    m.play(settle(makePath(m.ball.p, m.soon(to, 0.75, new Vector3()).setY(R), arc(n ? 0 : 0.6), 14, 'pass', to.n)));
+    for (let i = 0; i < 600 && m.phase !== 'aim' && !end; i++) m.step(1 / 120);
+  }
+  expect(m.passes).toBe(9);
+  m.play(settle(makePath(m.ball.p, new Vector3(2, 0.4, 0), arc(0), 24, 'shot')));
+  const sent = JSON.parse(JSON.stringify(pack(l, 1, m.drawn)));
+  // In the real play one of them is stopped, and that is an end too.
+  expect(unpack(sent)?.lines.length).toBe(10);
+});
+
+test('a goal fits in a message, with every pass there may be', () => {
+  const { m } = shoot(LEVELS[0], [0, 1, 0, 24]);
+  const most = Array(PASSES + 1).fill({ at: 72000, path: { ...m.drawn[0].path, kind: 'pass' } });
+  expect(JSON.stringify(pack(LEVELS[0], 3, most)).length).toBeLessThan(4096);
+});
+
+test('whoever the ball can go to is in the picture, on every phone', () => {
+  const eye = new PerspectiveCamera(54, 1, 0.1, 100);
+  for (const [w, h] of [
+    [390, 844],
+    [360, 640],
+    [412, 915],
+    [820, 1180],
+    [1280, 800],
+    [844, 390],
+  ])
+    for (const l of LEVELS) {
+      const m = new Match(l);
+      for (let turn = 0; turn <= (l.mates?.length ?? 0); turn++) {
+        const { pos, look, fov } = stand(m, w / h);
+        Object.assign(eye, { fov, aspect: w / h });
+        eye.updateProjectionMatrix();
+        eye.position.copy(pos);
+        eye.lookAt(look);
+        eye.updateMatrixWorld();
+        const seen = (p: Vector3, edge: number, what: string) => {
+          const q = p.clone().project(eye);
+          const where = `play ${l.id}, turn ${turn}, ${w}x${h}: ${what}`;
+          expect(Math.abs(q.x), where).toBeLessThan(edge);
+          expect(Math.abs(q.y), where).toBeLessThan(edge);
+        };
+        if (m.passes === 0) seen(m.me.at.clone().setY(1.2), 0.85, 'whoever shoots');
+        // All of the ball, and the middle of the goal.
+        seen(m.ball.p.clone().setY(0), 0.97, 'the ball');
+        seen(new Vector3(0, 1, 0), 0.97, 'the goal');
+        const next = m.mates().filter((o) => o.at.z < m.ball.p.z);
+        for (const o of next) {
+          seen(o.at.clone().setY(0.9), 0.93, `mate ${o.n}`);
+          seen(m.soon(o, 0.8, new Vector3()).setY(0.9), 0.93, `mate ${o.n}, by then`);
+        }
+        if (!next.length) break;
+        const to = next.sort((a, b) => b.at.z - a.at.z)[0];
+        m.play(settle(makePath(m.ball.p, m.soon(to, 0.75, new Vector3()).setY(R), arc(0.6), 14, 'pass', to.n)));
+        for (let i = 0; i < 900 && m.phase !== 'aim' && m.phase !== 'after'; i++) m.step(1 / 120);
+        if (m.phase !== 'aim') break;
+      }
+    }
 });
 
 test('a goal fits in a message', () => {

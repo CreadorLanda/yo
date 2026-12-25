@@ -2,6 +2,7 @@
 // will be seen: each point of the line is found again in the air, on its own ray.
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { Match } from './match';
+import { PASSES } from './message';
 import { makePath, N, R, type Path } from './path';
 import { clamp, lerp, smooth } from './shape';
 
@@ -68,7 +69,7 @@ export class Aim {
     const a = m.ball.p;
     // On a friend: it is a pass, to where the friend will be.
     let best = Math.max(34, h * 0.05);
-    for (const o of m.mates()) {
+    for (const o of m.passes < PASSES ? m.mates() : []) {
       let near = 1e9;
       for (const y of [0.1, 0.8, 1.4]) {
         m.soon(o, 0.8, P);

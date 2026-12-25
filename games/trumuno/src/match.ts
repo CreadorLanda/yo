@@ -505,7 +505,8 @@ export class Match {
     this.scored = true;
     this.phase = 'after';
     this.t = 0;
-    const p = this.shot!,
+    // A pass that nobody gets can roll in too.
+    const p = (this.shot ?? this.path)!,
       met: Record<Aim, boolean> = {
         goal: true,
         bend: Math.abs(p.bend) > 1.05,

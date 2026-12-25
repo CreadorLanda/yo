@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { HAND_AT, thread } from '../src/cover';
-import { EVERY, STEP, steer, step, takeOff } from '../src/flight';
+import { advance, clock, EVERY, land, STEP, steer, step, takeOff } from '../src/flight';
 import { pack, unpack } from '../src/message';
 import { makeWind, METRE, random, WIDE } from '../src/wind';
 
@@ -98,4 +98,30 @@ test('the line on the card goes from the hand to the kite, and stays in the pict
   // A flight that never left the roof still has a line.
   expect(thread([WIDE / 2]).every((p) => p.every(Number.isFinite))).toBe(true);
   expect(EVERY).toBeGreaterThan(0);
+});
+
+test('the picture moves by as much as the time that went by, on any screen', () => {
+  for (const [name, frames] of Object.entries({ '60 Hz': [16.6, 16.7, 16.7], '90 Hz': [11.1], '120 Hz': [8.3, 8.4], '144 Hz': [6.9, 7] })) {
+    const f = takeOff(makeWind(7));
+    f.up = 70;
+    const c = clock(f);
+    const pace: number[] = [];
+    for (let i = 0, was = 0; i < 400; i++) {
+      const dt = frames[i % frames.length] / 1000;
+      advance(f, c, dt);
+      if (i > 20) pace.push((f.m - was) / dt / f.up);
+      was = f.m;
+    }
+    expect(Math.max(...pace), name).toBeLessThan(1.05);
+    expect(Math.min(...pace), name).toBeGreaterThan(0.95);
+  }
+});
+
+test('what is drawn between two steps does not change the flight', () => {
+  const [a, b] = [takeOff(makeWind(11)), takeOff(makeWind(11))];
+  const c = clock(a);
+  for (let i = 0; i < 300; i++) advance(a, c, 0.0137);
+  land(a, c);
+  while (b.t < a.t - STEP / 2) step(b);
+  expect([a.m, a.x, a.vx]).toEqual([b.m, b.x, b.vx]);
 });

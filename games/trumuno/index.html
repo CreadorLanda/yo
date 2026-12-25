@@ -62,6 +62,8 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 [data-at=end] #end{opacity:1;transform:none;visibility:visible;transition-delay:0s}
 #caps{display:flex;justify-content:center;gap:22px;margin-bottom:6px}
 #caps li{width:84px;text-align:center;font-size:14px;line-height:18px;font-weight:600}
+#caps s{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#street:focus{outline:0}
 #caps .cap{width:68px;height:68px;margin:0 auto 7px}
 [data-at=end] #caps li{animation:cap .55s var(--pop) calc(.3s + var(--i)*.19s) both}
 @keyframes cap{from{opacity:0;transform:translateY(-34px) rotate(-70deg) scale(1.5)}}
@@ -99,7 +101,7 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 @media (max-height:640px){#caps .cap{width:52px;height:52px}#end{padding-top:50px}#word{top:calc(var(--t) + 6vh)}}
 @media (prefers-reduced-motion:reduce){*,*::before{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}}
 </style>
-<canvas id="street"></canvas>
+<canvas id="street" tabindex="-1"></canvas>
 <div id="head"><div id="play"><span id="no"></span><p><b id="name"></b><span id="aims"></span></p></div><button id="all"></button></div>
 <p id="who" aria-live="polite"></p>
 <div id="word" role="status"></div>

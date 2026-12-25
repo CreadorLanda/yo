@@ -5,6 +5,7 @@
  *   - it says `painted` when its first picture can be seen, not before: the app
  *     takes the cover away on that word;
  *   - on a phone too slow for it, it draws with fewer points and never shows an empty frame;
+ *   - a finger that the phone takes away has not let go of anything;
  *   - its sound begins with the first stroke of a finger, and stops with a pause;
  *   - it is still heard while it waits, paused, for somebody to touch it;
  *   - it draws again after the phone takes its graphics away and gives them back;
@@ -160,7 +161,16 @@ async function look(id) {
       }
       await finger('touchEnd');
     };
-    await stroke(...(STROKE[id] ?? [{ x: 180, y: 400 }]));
+    // The phone may take the finger away, as when it rings: nothing was let go.
+    const at = () => page.run(() => document.documentElement.dataset.at);
+    const before = await at();
+    await finger('touchStart', STROKE[id][0]);
+    for (const to of STROKE[id].slice(1)) await finger('touchMove', to);
+    await sleep(120);
+    await finger('touchCancel');
+    await sleep(500);
+    must((await at()) === before, `took a stroke that was cancelled for one that was let go: ${await at()}`);
+    await stroke(...STROKE[id]);
     must(await page.until(() => window.askedOn.includes('pointerup'), 1000), 'does not ask for sound when the finger goes up');
     must(await page.until(() => window.audio?.state === 'running', 6000), 'is silent after the first stroke of a finger');
     await page.say({ say: 'pause' });

@@ -8,6 +8,7 @@ import {
   Quaternion,
   Scene,
   SphereGeometry,
+  Texture,
   Vector3,
   WebGLRenderer,
 } from 'three';
@@ -62,7 +63,7 @@ export class View {
       shorts: look.paper,
       shoe: i === 2 ? null : look.paper,
       number: [10, 7, 9][i],
-      digits: look.paper,
+      digits: look.main[0] > 0.8 ? look.ink : look.paper,
     });
     const foe = (i: number): Wear => ({
       skin: [1, 4, 3][i],
@@ -206,7 +207,11 @@ export class View {
       const m = o as Mesh;
       m.geometry?.dispose();
       const t = m.material;
-      if (t) for (const x of Array.isArray(t) ? t : [t]) x.dispose();
+      if (!t) return;
+      for (const x of Array.isArray(t) ? t : [t]) {
+        for (const v of Object.values(x)) if (v instanceof Texture) v.dispose();
+        x.dispose();
+      }
     });
   }
 }

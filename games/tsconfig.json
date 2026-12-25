@@ -18,5 +18,8 @@
   "include": [
     "sdk",
     "*/src"
+  ],
+  "exclude": [
+    "**/tests"
   ]
 }

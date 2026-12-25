@@ -52,7 +52,8 @@ export function makeLook(theme: Theme) {
       ? [pure(0.5, 0.09, 42), pure(0.42, 0.085, 38), pure(0.58, 0.085, 50)]
       : [pure(0.69, 0.13, 50), pure(0.6, 0.135, 43), pure(0.79, 0.11, 64)],
     chalk: pure(0.93, 0.02, 80),
-    foe: dark ? pure(0.9, 0.02, 80) : hex('#FFFCF6'),
+    // Where the shirts of the theme are white, theirs are dark: nobody passes to the wrong side.
+    foe: main[0] > 0.8 ? pure(0.36, 0.03, 40) : dark ? pure(0.9, 0.02, 80) : hex('#FFFCF6'),
     foeTrim: lch(0.3, 0.09, hue),
     keeper: gold,
   };

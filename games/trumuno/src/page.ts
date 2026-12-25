@@ -2,13 +2,14 @@
 // the way back to the conversation.
 import { Vector3, WebGLRenderer } from 'three';
 import { css } from '../../sdk/color';
+import { Sharp } from '../../sdk/sharp';
 import { zwo } from '../../sdk/zwo';
 import { Aim } from './aim';
 import { RUN_UP, SCENE, thread } from './cover';
 import { weave } from './letters';
 import { LEVELS } from './levels';
 import { Match, type Aim as Goalkind, type Level, type Said } from './match';
-import { cues, pack, settle, unpack } from './message';
+import { cues, pack, PASSES, settle, unpack } from './message';
 import { arc, at, makePath, R, type Path } from './path';
 import { clamp, smooth } from './shape';
 import { Sound } from './sound';
@@ -46,6 +47,7 @@ const SAY = {
     same: (n: string) => `Igualaste ${n}`,
     less: (n: string) => `${n} fez melhor`,
     caps: (n: number) => (n === 1 ? '1 rolha' : `${n} rolhas`),
+    won: (yes: boolean) => (yes ? ', ganha' : ', por ganhar'),
     skip: 'Passar à frente',
     none: 'Este telemóvel não consegue abrir o jogo.',
     list: (n: number, m: number) => `Jogadas, ${n} de ${m} rolhas`,
@@ -78,6 +80,7 @@ const SAY = {
     same: (n: string) => `You matched ${n}`,
     less: (n: string) => `${n} did better`,
     caps: (n: number) => (n === 1 ? '1 cap' : `${n} caps`),
+    won: (yes: boolean) => (yes ? ', won' : ', not yet'),
     skip: 'Skip this one',
     none: 'This phone cannot open the game.',
     list: (n: number, m: number) => `Plays, ${n} of ${m} caps`,
@@ -108,6 +111,7 @@ async function open() {
     canvas = $<HTMLCanvasElement>('street'),
     still = DEV && (q.has('still') || q.has('cover'));
   root.lang = zwo.pt ? 'pt' : 'en';
+  $('send').hidden = !zwo.canShare;
   let gl: WebGLRenderer;
   try {
     gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: still });
@@ -131,9 +135,9 @@ async function open() {
   // ---- the picture
   let view = new View(gl, zwo.theme),
     aim = new Aim(view.cam),
-    sharp = Math.min(devicePixelRatio || 1, 2);
+    sharp = new Sharp(Math.min(devicePixelRatio || 1, 2), 0.9);
   view.film.calm = zwo.calm;
-  const fit = () => view.size(innerWidth, innerHeight, sharp);
+  const fit = () => view.size(innerWidth, innerHeight, sharp.now);
   fit();
   const dress = () => {
     const l = view.look,
@@ -171,6 +175,7 @@ async function open() {
   const word = (v: string, woven = false) => {
     const el = $('word');
     el.className = woven ? 'woven' : v ? 'said' : '';
+    el.removeAttribute('aria-label');
     if (!woven) {
       el.textContent = v;
       return;
@@ -202,7 +207,7 @@ async function open() {
     word('');
     header();
     setAt('aim');
-    $('skip').hidden = missed < 4;
+    $('skip').hidden = missed < 4 || level.id === LEVELS.length;
     root.toggleAttribute('data-first', how === 'open');
   };
   /** The goal of whoever sent it, before the turn of whoever got it. */
@@ -286,13 +291,12 @@ async function open() {
       now = level.aims.map((_, i) => (had[i] || (caps[i] ? 1 : 0)) as number);
     kept[level.id] = now;
     zwo.storage.set('caps', kept);
-    if (level.id >= open0 && level.id < LEVELS.length) {
-      open0 = level.id + 1;
-      zwo.storage.set('open', open0);
-    }
+    unlock();
     missed = 0;
     const got = caps.filter(Boolean).length;
-    $('caps').innerHTML = level.aims.map((a, i) => `<li style="--i:${i}">${cap(caps[i])}<span>${say.aim[a as Goalkind]}</span></li>`).join('');
+    $('caps').innerHTML = level.aims
+      .map((a, i) => `<li style="--i:${i}">${cap(caps[i])}<span>${say.aim[a as Goalkind]}<s>${say.won(caps[i])}</s></span></li>`)
+      .join('');
     text(
       'versus',
       brought && level === brought.level ? (got > brought.caps ? say.more(friend) : got === brought.caps ? say.same(friend) : say.less(friend)) : '',
@@ -311,6 +315,12 @@ async function open() {
         320 + i * 190,
       ),
     );
+  };
+  /** The next play opens after the last one that was open, and not after one that came in a message. */
+  const unlock = () => {
+    if (level.id !== open0 || level.id === LEVELS.length) return;
+    open0 = level.id + 1;
+    zwo.storage.set('open', open0);
   };
   /** While nobody chooses, the goal is seen again from other places. */
   const replay = () => {
@@ -338,14 +348,14 @@ async function open() {
     sound.tick();
     tries = 0;
     if (level.id === LEVELS.length) list(true);
-    else begin(LEVELS[level.id], 'cut');
+    // After a friend's play from further on, back to one's own.
+    else begin(LEVELS[Math.min(level.id, open0 - 1)], 'cut');
   };
   $('skip').onclick = () => {
     sound.wake();
     tries = missed = 0;
-    open0 = Math.max(open0, Math.min(LEVELS.length, level.id + 1));
-    zwo.storage.set('open', open0);
-    begin(LEVELS[Math.min(LEVELS.length - 1, level.id)], 'cut');
+    unlock();
+    begin(LEVELS[Math.min(level.id, open0 - 1)], 'cut');
   };
   $('send').onclick = async () => {
     const b = $<HTMLButtonElement>('send'),
@@ -395,6 +405,8 @@ async function open() {
     list(false);
     tries = missed = 0;
     begin(LEVELS[Number(b.dataset.n) - 1], 'cut');
+    // Whoever chose it with the keyboard goes on with the keyboard.
+    canvas.focus({ preventScroll: true });
   };
 
   // ---- the finger
@@ -459,6 +471,17 @@ async function open() {
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
   addEventListener('pointercancel', up);
+  /** A stroke that nobody will end: the match stopped, or its picture is another one now. */
+  const drop = () => {
+    keys.clear();
+    if (id === -1) return;
+    id = -1;
+    touching = false;
+    line = null;
+    sound.breath(false);
+    view.aim(null);
+  };
+  addEventListener('blur', drop);
   addEventListener('contextmenu', (e) => e.preventDefault());
 
   // ---- without a finger: arrows aim, A and D bend, P passes, space shoots
@@ -470,12 +493,15 @@ async function open() {
       if (root.hasAttribute('data-list')) list(false);
       return;
     }
-    if ((e.target as HTMLElement).closest('button') || root.hasAttribute('data-list')) return;
+    // A button takes the keys that press it, and no others.
+    const press = e.key === ' ' || e.key === 'Enter';
+    if ((press && (e.target as HTMLElement).closest('button')) || root.hasAttribute('data-list')) return;
     keys.add(e.key.toLowerCase());
     if (e.repeat) return;
-    if (e.key === ' ' || e.key === 'Enter') {
+    if (press) {
       sound.wake();
       if (paused) go();
+      else if (root.dataset.at === 'friend') begin(level, 'cut');
       else if (root.dataset.at === 'aim') {
         if (view.film.shot === 'open') view.film.go('aim', 0.4);
         view.aim(null);
@@ -484,7 +510,7 @@ async function open() {
       } else if (root.dataset.at === 'miss') begin(level, 'cut');
     }
     if (e.key.toLowerCase() === 'p' && root.dataset.at === 'aim') {
-      const o = m.mates().sort((a, b) => a.at.z - b.at.z)[0];
+      const o = m.passes < PASSES && m.mates().sort((a, b) => a.at.z - b.at.z)[0];
       if (o) {
         sound.wake();
         const e1 = m.soon(o, 0.7, new Vector3()).setY(R);
@@ -551,9 +577,9 @@ async function open() {
   let paused = false,
     live = 0,
     last = 0,
-    slow = 0,
-    seen = 0;
+    covered = 0;
   const stop = () => {
+    drop();
     cancelAnimationFrame(live);
     live = 0;
     sound.hush(true);
@@ -593,6 +619,7 @@ async function open() {
     redraw();
   });
   const remake = () => {
+    drop();
     const { film } = view;
     view.gone();
     view = new View(gl, zwo.theme);
@@ -660,21 +687,12 @@ async function open() {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60,
       gap = last ? now - last : 16;
     last = now;
-    // A phone that cannot keep up gets fewer points. Before the drawing: a canvas that changes size is emptied.
-    if (gap < 200) {
-      seen++;
-      slow += gap;
-    }
-    if (seen === 50) {
-      const ms = slow / seen;
-      if (ms > 20.5 && sharp > 0.9) {
-        sharp = Math.max(0.9, sharp * 0.82);
-        fit();
-      }
-      seen = slow = 0;
-    }
+    // Before the drawing: a canvas that changes size is emptied.
+    if (sharp.frame(gap)) fit();
     tick(dt);
-    view.draw();
+    // Nothing is seen behind the list once it is up.
+    covered = root.hasAttribute('data-list') ? covered + dt : 0;
+    if (covered < 0.7) view.draw();
     zwo.alive();
   };
 
@@ -682,7 +700,8 @@ async function open() {
   $('again').setAttribute('aria-label', say.again);
   text('skip', say.skip);
   if (brought) friendly();
-  else begin(level, still || (DEV && q.has('cut')) ? 'cut' : 'open');
+  // The opening goes along the whole street, which is a lot of movement.
+  else begin(level, still || zwo.calm || (DEV && q.has('cut')) ? 'cut' : 'open');
   if (DEV)
     Object.assign(window, {
       t: {
@@ -695,9 +714,7 @@ async function open() {
         get shown() {
           return shown;
         },
-        get sharp() {
-          return sharp;
-        },
+        sharp,
         tick,
         begin,
         LEVELS,

@@ -4,6 +4,7 @@ import type { Acting } from './act';
 import { EYE } from './cover';
 import type { Match } from './match';
 import { clamp, damp, lerp, smooth } from './shape';
+import { stand, type Stand } from './stand';
 
 export type Shot = 'open' | 'aim' | 'follow' | 'net' | 'joy' | 'sad' | 'side' | 'above' | 'cover';
 const ease = (u: number) => (u < 0.5 ? 4 * u * u * u : 1 - (-2 * u + 2) ** 3 / 2);
@@ -27,6 +28,7 @@ export class Film {
   private shake = 0;
   private clock = 0;
   private cut = true;
+  private eye: Stand = { pos: new Vector3(), look: new Vector3(), fov: 54 };
 
   constructor(
     readonly cam: PerspectiveCamera,
@@ -69,16 +71,11 @@ export class Film {
     switch (this.shot) {
       case 'open':
       case 'aim': {
-        const q = m.ball.p,
-          d = D.set(-q.x, 0, -q.z).normalize(),
-          far = Math.hypot(q.x, q.z),
-          up = lerp(2.45, 3.05, smooth(12, 26, far));
-        P.set(q.x - d.x * 5.1, up, q.z - d.z * 5.1);
-        L.set(q.x + d.x * 9, 0.8, q.z + d.z * 9);
-        this.toFov = lerp(54, 47, smooth(17, 30, far)) + (wide > 0.7 ? -6 : 0);
-        if (touching) {
-          P.addScaledVector(d, 0.22);
-        }
+        const { pos, look, fov } = stand(m, wide, this.eye);
+        P.copy(pos);
+        L.copy(look);
+        this.toFov = fov;
+        if (touching) P.addScaledVector(D.subVectors(L, P).setY(0).normalize(), 0.22);
         if (this.shot === 'open') {
           // the camera comes back from the wall where they all sit
           const u = clamp((this.t - 1.15) / 2.6),

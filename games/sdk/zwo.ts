@@ -14,7 +14,16 @@ export type Theme = { dark: boolean; main: string };
 export type Card = { title: string; text: string; line?: [x: number, y: number][]; data: unknown };
 export type Start = { from?: string; data?: unknown };
 type Event = 'pause' | 'resume' | 'theme';
-type Hello = { theme: Theme; insets: number[]; name: string; lang: string; calm: boolean; share?: boolean; start?: Start; store?: Record<string, unknown> };
+type Hello = {
+  theme: Theme;
+  insets: number[];
+  name: string;
+  lang: string;
+  calm: boolean;
+  share?: boolean;
+  start?: Start;
+  store?: Record<string, unknown>;
+};
 type Heard = { zwo?: string; say?: Event; hello?: Partial<Hello>; id?: number; value?: unknown };
 
 /** The version of the line between a game and the app. */

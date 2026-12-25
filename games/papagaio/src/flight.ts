@@ -104,3 +104,29 @@ export function step(f: Flight, tell?: (e: Event) => void) {
     tell?.({ kind: 'over' });
   }
 }
+
+/** Steps are all of one size, and frames are not. Where the last two steps were, for a picture between them. */
+export type Clock = { left: number; was: [m: number, x: number]; now: [m: number, x: number] | null };
+export const clock = (f: Flight): Clock => ({ left: 0, was: [f.m, f.x], now: null });
+
+/** Puts the kite back where the last step left it. */
+export function land(f: Flight, c: Clock) {
+  if (c.now) [f.m, f.x] = c.now;
+  c.now = null;
+}
+/** Goes on for `dt`, and leaves the kite where it is to be seen: between the last two steps. */
+export function advance(f: Flight, c: Clock, dt: number, each?: () => void, tell?: (e: Event) => void) {
+  land(f, c);
+  c.left += dt;
+  while (c.left >= STEP && !f.over) {
+    c.left -= STEP;
+    c.was = [f.m, f.x];
+    step(f, tell);
+    each?.();
+  }
+  if (f.over) return;
+  const k = c.left / STEP;
+  c.now = [f.m, f.x];
+  f.m = c.was[0] + (f.m - c.was[0]) * k;
+  f.x = c.was[1] + (f.x - c.was[1]) * k;
+}

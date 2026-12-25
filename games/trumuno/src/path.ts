@@ -9,7 +9,7 @@ export type Kind = 'shot' | 'pass' | 'ground';
 export type Path = { a: Vector3; b: Vector3; lat: Float32Array; h: number; T: number; kind: Kind; to: number; bend: number; speed: number };
 
 export function makePath(a: Vector3, b: Vector3, lat: ArrayLike<number>, speed: number, kind: Kind, to = -1): Path {
-  const flat = Math.hypot(b.x - a.x, b.z - a.z),
+  const flat = Math.max(1e-3, Math.hypot(b.x - a.x, b.z - a.z)),
     l = new Float32Array(N + 1);
   let bend = 0;
   for (let i = 0; i <= N; i++) {

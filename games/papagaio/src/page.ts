@@ -1,6 +1,7 @@
 // The page around the flight: words, touches, sound and the way back to the conversation.
 import { zwo } from '../../sdk/zwo';
 import { css } from '../../sdk/color';
+import { Sharp } from '../../sdk/sharp';
 import { play } from './bot';
 import { thread } from './cover';
 import { Game } from './game';
@@ -22,7 +23,8 @@ const SAY = {
     reached: (n: string, m: string) => `${n} chegou a ${m} m`,
     more: 'Vais mais alto?',
     over: (n: string, m: string) => `Passaste ${n} por ${m} m`,
-    under: (n: string, m: string) => `Faltaram ${m} m para ${n}`,
+    under: (n: string, m: number, s: string) => `${m === 1 ? 'Faltou' : 'Faltaram'} ${s} m para ${n}`,
+    same: (n: string) => `Igualaste ${n}`,
     best: 'O teu voo mais alto',
     was: (m: string) => `O teu melhor: ${m} m`,
     send: 'Enviar',
@@ -41,7 +43,8 @@ const SAY = {
     reached: (n: string, m: string) => `${n} got to ${m} m`,
     more: 'Can you go higher?',
     over: (n: string, m: string) => `You beat ${n} by ${m} m`,
-    under: (n: string, m: string) => `${m} m short of ${n}`,
+    under: (n: string, _: number, s: string) => `${s} m short of ${n}`,
+    same: (n: string) => `You matched ${n}`,
     best: 'Your highest flight',
     was: (m: string) => `Your best: ${m} m`,
     send: 'Send',
@@ -76,6 +79,8 @@ async function open() {
   const sound = new Sound();
   sound.off = DEV && (still || q.has('mute'));
   const root = document.documentElement;
+  root.lang = zwo.pt ? 'pt' : 'en';
+  $('send').hidden = !zwo.canShare;
 
   const g = new Game(
     gl,
@@ -121,8 +126,8 @@ async function open() {
     s.setProperty('--bottom', `${i.bottom}px`);
   };
   dress();
-  let sharp = Math.min(devicePixelRatio || 1, 2.5);
-  const fit = () => g.resize(innerWidth, innerHeight, sharp);
+  const sharp = new Sharp(Math.min(devicePixelRatio || 1, 2.5), 1);
+  const fit = () => g.resize(innerWidth, innerHeight, sharp.now);
   fit();
 
   const bump = (el: HTMLElement) =>
@@ -147,10 +152,11 @@ async function open() {
       best = m;
       zwo.storage.set('best', best);
     }
-    text(
-      'how',
-      r ? (m > r.m ? say.over(r.name, num(m - r.m)) : say.under(r.name, num(Math.max(1, r.m - m)))) : record ? say.best : say.was(num(best)),
-    );
+    // In whole metres, as they are shown: the same in the air and here.
+    const by = r ? m - Math.round(r.m) : 0;
+    const versus = (n: string) => (by > 0 ? say.over(n, num(by)) : by < 0 ? say.under(n, -by, num(-by)) : say.same(n));
+    text('how', r ? versus(r.name) : record ? say.best : say.was(num(best)));
+    text('final', num(m));
     text('got', say.bows(g.flight.bows));
     text('send', say.send);
     text('again', say.again);
@@ -177,6 +183,7 @@ async function open() {
     }
     text('send', say.sent);
   };
+  const keys = new Set<string>();
   // One finger, wherever it lands: what counts is how far it moves.
   let id = -1,
     x = 0,
@@ -188,7 +195,8 @@ async function open() {
       go();
       return;
     }
-    if ((e.target as HTMLElement).closest('button')) return;
+    // One finger has it. Another that comes down, or a palm, changes nothing.
+    if (id !== -1 || (e.target as HTMLElement).closest('button')) return;
     id = e.pointerId;
     x = e.clientX;
     y0 = e.clientY;
@@ -214,6 +222,12 @@ async function open() {
       launch();
     } else g.pull = 0;
   };
+  /** The phone took the finger away, or nobody looks any more: the line was not let go. */
+  const drop = () => {
+    id = -1;
+    g.pull = 0;
+    keys.clear();
+  };
   const launch = () => {
     g.launch();
     root.dataset.at = 'fly';
@@ -222,9 +236,9 @@ async function open() {
   addEventListener('pointerdown', down);
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
-  addEventListener('pointercancel', up);
+  addEventListener('pointercancel', (e) => e.pointerId === id && drop());
+  addEventListener('blur', drop);
   addEventListener('contextmenu', (e) => e.preventDefault());
-  const keys = new Set<string>();
   addEventListener('keydown', (e) => {
     keys.add(e.key);
     if (e.repeat || (e.target as HTMLElement).closest('button')) return;
@@ -243,6 +257,7 @@ async function open() {
     live = 0,
     last = 0;
   const stop = () => {
+    drop();
     if (paused || g.phase !== 'fly') {
       cancelAnimationFrame(live);
       live = 0;
@@ -290,16 +305,18 @@ async function open() {
     redraw();
   });
   // A phone short of memory takes the graphics away. Asked not to forget, it gives them back empty.
-  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    // Nobody flies what cannot be seen.
+    if (g.phase === 'fly') stop();
+  });
   canvas.addEventListener('webglcontextrestored', () => {
     g.remake();
     redraw();
   });
 
   const bot = DEV && q.has('bot');
-  let slow = 0,
-    seen = 0,
-    shown = -1;
+  let shown = -1;
   const words = (dt: number) => {
     const s = g.seen,
       m = g.phase === 'ground' ? 0 : g.phase === 'drawing' || g.phase === 'fall' ? g.top : s.m;
@@ -307,7 +324,6 @@ async function open() {
     if (whole !== shown) {
       shown = whole;
       text('height', num(whole));
-      text('final', num(whole));
     }
     text('bows', String(g.flight.bows));
     if (root.dataset.dark !== String(s.dark)) root.dataset.dark = String(s.dark);
@@ -330,20 +346,8 @@ async function open() {
     live = requestAnimationFrame(frame);
     const dt = last ? (t - last) / 1000 : 1 / 60;
     last = t;
-    // A phone that cannot keep up gets fewer pixels, not fewer frames. Before the drawing: a canvas that
-    // changes size is emptied.
-    if (dt < 0.2) {
-      seen++;
-      slow += dt;
-    }
-    if (seen === 45) {
-      const ms = (slow / seen) * 1000;
-      if (ms > 20.5 && sharp > 1) {
-        sharp = Math.max(1, sharp * 0.8);
-        fit();
-      }
-      seen = slow = 0;
-    }
+    // Before the drawing: a canvas that changes size is emptied.
+    if (sharp.frame(dt * 1000)) fit();
     if (keys.size && g.phase === 'fly')
       g.drag(((keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0)) * 330 * dt);
     if (bot) {
