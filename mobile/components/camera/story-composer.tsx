@@ -401,16 +401,18 @@ export function StoryComposer({
   }, [hasVideo, blurred]);
 
   // Several photos, or one shrunk, as the single picture they will become:
-  // what the blur brush blurs, and what the share step shows.
+  // what the blur brush blurs, and what the share step shows. With a video
+  // among them it is only shown: a frame stands in for each video.
   const [composed, setComposed] = useState<string | null>(null);
-  const wantsComposed = visual && !plain && !hasVideo && (step === 'share' || activeTool === 'draw' || blurred);
+  const wantsComposed = visual && !plain && (step === 'share' || (!hasVideo && (activeTool === 'draw' || blurred)));
   const { items: storyItems, layout: storyLayout, tiny: storyTiny } = story;
   useEffect(() => {
     if (!wantsComposed) return;
     let alive = true;
     bakeLayout({ layout: storyLayout, items: storyItems, tiny: storyTiny, filter }, storyCanvas(stage, 540))
       .then((uri) => alive && setComposed(uri))
-      .catch(() => {});
+      // Better the first of them alone than how they were before.
+      .catch(() => alive && setComposed(null));
     return () => {
       alive = false;
     };
@@ -1087,8 +1089,8 @@ export function StoryComposer({
           onShare={publish}
           // A reshare is of a story that ends: posted later, it may be gone.
           onSaveDraft={reshare ? undefined : saveForLater}
-          previewUri={(!plain && !hasVideo && composed) || mediaUri}
-          previewKind={story.items[0]?.kind ?? 'image'}
+          previewUri={(!plain && composed) || mediaUri}
+          previewKind={!plain && composed ? 'image' : (story.items[0]?.kind ?? 'image')}
           previewAccent={isAudio ? '#12141A' : accent}
           previewWords={textOnly ? caption.trim() : undefined}
         />

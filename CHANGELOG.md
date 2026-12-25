@@ -89,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- A disposição de uma story vê-se sempre aplicada. O passo *Partilhar story* mostrava só a primeira foto ou o primeiro vídeo quando havia um vídeo na disposição; agora mostra-a inteira. Numa foto com a forma do ecrã, como uma captura, *Inteira* e a cor de fundo não mudavam nada: agora a foto encolhe um pouco e o fundo aparece, também quando se escolhe um fundo com a foto a encher o ecrã. Recortar a foto já não desfaz a disposição escolhida
 - Uma votação ou uma pergunta numa story já não apaga o que lá estava. Passam a ser stickers por cima da foto, do vídeo, da disposição ou do áudio, como a menção, e o texto fica também. Antes a story virava um fundo de cor só com a votação. Uma foto com votação ou pergunta fica 8 segundos no ecrã, para haver tempo de responder
 - O texto, os stickers e o desenho de uma story aparecem a quem a vê no sítio onde foram postos. Apareciam mais acima, pela altura da barra de estado do telemóvel, e por isso um círculo à volta de alguma coisa na foto ficava ao lado. As menções também ficam centradas no seu lugar
 - Na versão web, um vídeo de story maior do que o ecrã aparecia ampliado e cortado
