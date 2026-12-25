@@ -9,7 +9,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--near);overscroll
 #sky{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .over{position:fixed;left:0;right:0;pointer-events:none;transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1)}
 .over>*{margin:0}
-/* The height */
+/* The height. Over it goes white cloud: the sky above gets its own dark, and the figures can be read. */
+#veil{position:fixed;left:0;right:0;top:0;height:calc(max(var(--top),env(safe-area-inset-top)) + 176px);--v:color-mix(in srgb,var(--near) 54%,transparent);background:linear-gradient(var(--v),color-mix(in srgb,var(--v) 92%,transparent) 42%,color-mix(in srgb,var(--v) 52%,transparent) 66%,color-mix(in srgb,var(--v) 16%,transparent) 86%,transparent);opacity:0;transition:opacity .7s;pointer-events:none}
+[data-dark=true][data-at=fly] #veil,[data-dark=true][data-at=fall] #veil{opacity:1}
 #score{top:calc(max(var(--top),env(safe-area-inset-top)) + 18px);padding:0 20px;display:flex;justify-content:space-between;align-items:flex-start;opacity:0;transform:translateY(-10px)}
 [data-at=fly] #score,[data-at=fall] #score{opacity:1;transform:none}
 .num{font-size:46px;line-height:1;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:var(--ink);transition:color .5s}
@@ -56,6 +58,7 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 @media (prefers-reduced-motion:reduce){#pull i{animation:none;top:24px}.over{transition-duration:.01s}}
 </style>
 <canvas id="sky"></canvas>
+<div id="veil"></div>
 <div class="over" id="score"><p class="num"><span id="height">0</span><small>m</small></p><p class="tied"><span id="bows">0</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M13 8 3 2.4 5 8l-2 5.6zM13 8l10-5.6L21 8l2 5.6z" fill="#ffb90f" style="fill:var(--accent)"/><path d="m13 5 2.6 3L13 11l-2.6-3z" fill="currentColor" opacity=".55"/></svg></p></div>
 <p class="over" id="mark"></p>
 <p class="over" id="tip"></p>
