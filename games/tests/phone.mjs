@@ -156,6 +156,8 @@ try {
     must(here?.includes('origin=null top=true'), `${id} speaks, and has no origin (${here?.slice(0, 40) ?? 'nothing was heard'})`);
     must(await phone.until(/^said .*"painted"/, 30000, from), `${id} shows its first picture`);
     must(await phone.until(/^said .*"alive"/, 10000, from), `${id} says that it is alive`);
+    const errors = phone.lines.slice(from).filter((l) => l.startsWith('console '));
+    must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
   }
 
   // ---- a game that hangs, and one that dies
@@ -188,7 +190,7 @@ try {
   tell('open', { url: free.game, hello });
   await Promise.race([free.said, wait(30000 * SLOW)]);
   await wait(3000 * SLOW);
-  must(free.got.size > 10 && free.rtc.has('here'), `without rules it gets out, in ${free.got.size} ways and by WebRTC in ${free.rtc.size}`);
+  must(free.got.size > 10 && free.rtc.size > 4, `without rules it gets out, in ${free.got.size} ways and by WebRTC in ${free.rtc.size}`);
   free.close();
 } finally {
   phone?.stop();
