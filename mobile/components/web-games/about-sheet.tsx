@@ -14,10 +14,17 @@ type Row = { icon: keyof typeof Ionicons.glyphMap; text: string };
  * What a game is told of whoever plays it, and what it can never reach. The
  * second list holds for every game: the page it runs in is closed to all of it.
  */
-export function AboutGame({ game, visible, onClose }: { game: WebGame; visible: boolean; onClose: () => void }) {
+export function AboutGame({ game, from, visible, onClose }: {
+  game: WebGame;
+  /** The first name of whoever sent the play it was opened with: the game was told. */
+  from?: string;
+  visible: boolean;
+  onClose: () => void;
+}) {
   const c = useTable();
   const told: Row[] = [
     { icon: 'person-outline', text: t('webgames.told_name') },
+    ...(from ? [{ icon: 'mail-open-outline', text: t('webgames.told_from', { name: from }) } as const] : []),
     { icon: 'color-palette-outline', text: t('webgames.told_theme') },
     { icon: 'bookmark-outline', text: t('webgames.told_kept') },
   ];

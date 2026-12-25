@@ -175,7 +175,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }:
         }}
         onClose={() => line.answer(false)}
       />
-      <AboutGame game={game} visible={about} onClose={() => setAbout(false)} />
+      <AboutGame game={game} from={opened?.from} visible={about} onClose={() => setAbout(false)} />
     </View>
   );
 }

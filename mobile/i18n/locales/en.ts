@@ -1469,6 +1469,7 @@ export default {
     release: 'version {{release}}',
     told: 'What the game knows about you',
     told_name: 'Your first name',
+    told_from: 'The first name of {{name}}, who sent you the play',
     told_theme: 'The colours of your theme and your language',
     told_kept: 'What you have done in it, kept on this phone',
     closed: 'What no game can see',

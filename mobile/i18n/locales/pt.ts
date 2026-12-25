@@ -1469,6 +1469,7 @@ export default {
     release: 'versão {{release}}',
     told: 'O que o jogo sabe de ti',
     told_name: 'O teu primeiro nome',
+    told_from: 'O primeiro nome de {{name}}, que te enviou a jogada',
     told_theme: 'As cores do teu tema e a tua língua',
     told_kept: 'O que já fizeste nele, guardado neste telemóvel',
     closed: 'O que nenhum jogo vê',
