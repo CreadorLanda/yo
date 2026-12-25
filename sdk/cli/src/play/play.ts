@@ -4,7 +4,7 @@ import type { Project } from '../project.ts';
 import { Hands } from '../studio/hands.ts';
 import { Studio } from '../studio/studio.ts';
 import type { Problem } from '../types.ts';
-import type { Driver, LineSaid, PhoneSays, PhoneSet, RoomSeen } from './driver.ts';
+import type { Driver, LineSaid, PhoneSays, PhoneSet, RoomSeen, ScoreSeen } from './driver.ts';
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Between one point of a finger and the next, as a screen gives them. */
@@ -72,11 +72,11 @@ export class Play {
   }
 
   /** So many phones on the table, each with its first picture. */
-  async players(count: number, set?: Partial<PhoneSet>): Promise<Player[]> {
+  async players(count: number, { room = true, ...set }: Partial<PhoneSet> & { room?: boolean } = {}): Promise<Player[]> {
     const { problems } = await this.page.studio();
     const wrong = problems.filter((p) => p.level === 'error');
     if (wrong.length) throw new NotBuilt(wrong);
-    const all = await this.page.phones(count, set);
+    const all = await this.page.phones(count, set, !room);
     await this.fit();
     const players = all.map((p) => new Player(this, p.id, p.name));
     await Promise.all(players.map((p) => p.opened()));
@@ -275,6 +275,10 @@ export class Player {
   async room(): Promise<RoomSeen | null> {
     return (await this.says()).room;
   }
+  /** The best scores of a board, as this phone would see them. */
+  scores(board?: string): Promise<ScoreSeen[]> {
+    return this.play.page.scores(this.id, board);
+  }
 
   // ---- what happens to it
 
@@ -299,8 +303,8 @@ export class Player {
   async leave(): Promise<void> {
     await this.play.page.leave(this.id);
   }
-  /** Back in the game, by itself or from what somebody sent. */
-  async enter(start?: { from?: string; data?: unknown }): Promise<void> {
+  /** Back in the game, by itself, from what somebody sent, or at the table where the others are. */
+  async enter(start?: { from?: string; data?: unknown; room?: boolean }): Promise<void> {
     await this.play.page.enter(this.id, start ?? null);
     await this.opened();
   }
@@ -312,9 +316,9 @@ export class Player {
   async watch(yes = true): Promise<void> {
     await this.play.page.watch(this.id, yes);
   }
-  /** Says yes, or no, to what the game asks to send. */
+  /** Says yes, or no, to what the game asks: to send a card, to open a table, to invite somebody. */
   async answer(yes: boolean): Promise<unknown> {
-    for (const end = Date.now() + PATIENCE; !(await this.says()).asks; await wait(30)) if (Date.now() > end) throw new Waited(`${this.name}: the game asked to send nothing`);
+    for (const end = Date.now() + PATIENCE; !(await this.says()).asks; await wait(30)) if (Date.now() > end) throw new Waited(`${this.name}: the game asked for nothing`);
     return this.play.page.answer(this.id, yes);
   }
 }

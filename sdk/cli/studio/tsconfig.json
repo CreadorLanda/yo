@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "noUnusedParameters": false,
     "jsx": "react-jsx",
     "lib": [
       "ES2023",

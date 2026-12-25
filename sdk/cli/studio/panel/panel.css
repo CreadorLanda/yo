@@ -159,3 +159,54 @@
 .g-switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 23px; height: 23px; border-radius: 23px; background: #fff; }
 .page-from { padding: 0 16px; color: var(--soft); }
 .page-from .place { padding: 1px 6px; margin: 0; }
+
+/* The room */
+.room section { border-bottom: 1px solid var(--hair); padding-bottom: 10px; }
+.room section:last-child { border-bottom: 0; }
+.room section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; padding: 10px 12px 2px 16px; }
+.room h3 { font-weight: 600; }
+.room header > span { color: var(--soft); font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; }
+.room-people ul, .words { list-style: none; }
+.somebody { display: flex; align-items: center; gap: 2px; padding: 1px 8px 1px 8px; }
+.somebody .name { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border-radius: 99px; display: flex; align-items: center; gap: 8px; text-align: left; }
+.somebody .name:hover { background: var(--hover); }
+.somebody .name[aria-pressed='true'] strong { color: var(--main-ink); }
+.somebody img { width: 20px; height: 20px; border-radius: 20px; }
+.somebody strong { font-weight: 600; }
+.somebody .name > span { min-width: 0; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.knot-of { flex: none; width: 8px; height: 8px; margin-left: 2px; border-radius: 1.5px; transform: rotate(45deg); background: var(--gold); box-shadow: 0 0 0 1px var(--gold-ink); }
+.somebody.fell img, .somebody.out img { opacity: 0.4; }
+.somebody.fell .name > span { color: var(--danger); }
+.rate { flex: none; display: inline-flex; align-items: center; gap: 3px; margin-right: 4px; font-size: 12px; line-height: 16px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.rate .icon:nth-of-type(2) { margin-left: 5px; }
+.costs, .nothing { padding: 6px 16px 2px; color: var(--soft); max-width: 58ch; }
+.tree { margin: 0; }
+.leaf { display: flex; align-items: baseline; padding: 3px 12px 3px 4px; font: 400 12px/18px var(--mono); }
+.leaf:hover { background: var(--hover); }
+.turner { flex: none; width: 12px; align-self: flex-start; height: 18px; display: grid; place-items: center; color: var(--soft); }
+.turner .icon { transition: transform 0.12s; }
+.turner[aria-expanded='true'] .icon { transform: rotate(90deg); }
+.leaf dt { flex: none; max-width: 40%; margin-right: 10px; font-weight: 500; overflow-wrap: anywhere; user-select: text; }
+.leaf dd { flex: 1; min-width: 0; margin: 0; color: var(--soft); overflow-wrap: anywhere; user-select: text; }
+.leaf dd i { font-style: normal; color: var(--faint); }
+.face { display: inline-flex; align-items: center; gap: 4px; font: 500 12px/16px var(--sans); color: var(--text); vertical-align: -3px; }
+.face img { width: 14px; height: 14px; border-radius: 14px; }
+.apart { flex: none; display: inline-flex; align-items: center; gap: 5px; color: var(--warning); }
+.own { display: flex; align-items: flex-start; padding-left: 12px; }
+.own > img { flex: none; width: 18px; height: 18px; margin-top: 3px; border-radius: 18px; }
+.own .tree { flex: 1; min-width: 0; }
+.words { max-height: 264px; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.words li { display: flex; align-items: center; gap: 8px; padding: 3px 12px 3px 16px; }
+.words li:hover { background: var(--hover); }
+.words img { flex: none; width: 16px; height: 16px; border-radius: 16px; }
+.words .to { flex: none; display: inline-flex; align-items: center; gap: 2px; color: var(--soft); }
+.words code { flex: 1; min-width: 0; font: 400 12px/18px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.words small { flex: none; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; line-height: 16px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.words .over code, .words .over small { color: var(--danger); }
+.together label { display: flex; align-items: center; gap: 16px; padding: 12px 16px 4px; cursor: pointer; }
+.together span { flex: 1; color: var(--soft); max-width: 58ch; }
+.together strong { display: block; font-weight: 600; color: var(--text); }
+.together input { appearance: none; flex: none; position: relative; width: 36px; height: 22px; margin: 0; border-radius: 22px; background: var(--line); cursor: pointer; transition: background-color 0.15s; }
+.together input::after { content: ''; position: absolute; left: 2px; top: 2px; width: 18px; height: 18px; border-radius: 18px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.25); transition: transform 0.15s; }
+.together input:checked { background: var(--main); }
+.together input:checked::after { transform: translateX(14px); }

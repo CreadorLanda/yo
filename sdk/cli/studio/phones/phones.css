@@ -97,3 +97,13 @@
 .a-call { position: absolute; inset: 0; z-index: 8; background: var(--a-ground); display: grid; justify-items: center; align-content: center; gap: 18px; animation: tip 0.2s; }
 .a-call .a-face { width: 112px; height: 112px; border-radius: 112px; font-size: 46px; }
 .a-call .round { width: 64px; height: 64px; margin-top: 90px; }
+.pill.dots:has(.a-faces) { width: auto; padding: 0 12px 0 6px; gap: 6px; }
+.a-faces { display: inline-flex; align-items: center; }
+.a-faces img { width: 26px; height: 26px; border-radius: 26px; margin-left: -8px; box-shadow: 0 0 0 2px #1b1926; }
+.a-faces img:first-child { margin-left: 0; }
+.a-faces img.fell { opacity: 0.35; }
+.a-faces img.watches { filter: saturate(0.35) opacity(0.75); }
+.a-faces b { margin-left: 4px; font-size: 12px; line-height: 16px; font-weight: 600; }
+.a-who { width: 100%; display: flex; align-items: center; gap: 12px; padding-bottom: 6px; }
+.a-who p { font-size: 15px; line-height: 20px; color: var(--a-soft); }
+.a-who .a-faces img { width: 36px; height: 36px; border-radius: 36px; box-shadow: 0 0 0 2px var(--a-sheet); }

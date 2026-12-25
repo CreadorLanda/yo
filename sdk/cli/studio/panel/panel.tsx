@@ -10,8 +10,9 @@ import { Console } from './console.tsx';
 import { Frames } from './frames.tsx';
 import { Kept } from './kept.tsx';
 import { Page } from './page.tsx';
+import { Room } from './room.tsx';
 
-const INSIDE: Partial<Record<Tab, () => ReactNode>> = { console: Console, frames: Frames, kept: Kept, page: Page, check: Check };
+const INSIDE: Record<Tab, () => ReactNode> = { console: Console, frames: Frames, room: Room, kept: Kept, page: Page, check: Check };
 
 /** What each tab has to say from outside: something went wrong there since. */
 function useMarks(): Partial<Record<Tab, 'error' | 'warning'>> {
@@ -59,7 +60,7 @@ export function Panel() {
         ))}
       </nav>
       <section id="inside" role="tabpanel" aria-labelledby={`tab-${tab}`} className="inside">
-        {Inside ? <Inside /> : null}
+        <Inside />
       </section>
     </aside>
   );

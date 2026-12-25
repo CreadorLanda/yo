@@ -41,8 +41,9 @@ export function Rope({ knots, right, delay, heard }: { knots: readonly Knot[]; r
         for (const [k, to] of [[a, b], [b, a]] as const) {
           if (k.how === 'fell') continue;
           const way = a.row === b.row ? Math.sign(to.x - k.x) : 1;
-          const far = Math.min(46, Math.abs(to.x - k.x) * 0.34 || 34);
-          out.push({ key: `${key}-${k.id}`, d: `M${k.x} ${k.y}Q${k.x + way * far * 0.7} ${k.y + 3} ${k.x + way * far} ${k.y + 17}`, from: k.id, to: to.id, loose: true });
+          // It hangs as low as the name under it leaves room for.
+          const far = Math.min(58, Math.abs(to.x - k.x) * 0.34 || 34);
+          out.push({ key: `${key}-${k.id}`, d: `M${k.x} ${k.y}Q${k.x + way * far * 0.6} ${k.y - 1} ${k.x + way * far} ${k.y + 9}`, from: k.id, to: to.id, loose: true });
         }
         continue;
       }

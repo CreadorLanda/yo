@@ -6,6 +6,7 @@ import { arrange, type Size } from '../../studio/phones/arrange.ts';
 import { DEVICE_IDS, screenOf, STRIP } from '../../studio/phones/devices.ts';
 import { Net, NETS } from '../../studio/phones/net.ts';
 import { lookOf, THEMES } from '../../studio/phones/themes.ts';
+import { FakeClock, luckOf } from './time.ts';
 
 const AROUND = { gap: 24, under: 44, between: 12 };
 const small: Size = { w: 360, h: 640 };
@@ -61,16 +62,12 @@ test('a game is told what the phone and the strip of the app take, on whichever 
 });
 
 describe('the network of a room', () => {
-  /** A net whose clock and luck are ours. */
   const made = (random = () => 0.5) => {
-    let at = 0;
-    const net = new Net(() => at, random);
-    return { net, go: (ms: number) => ((at += ms), net.run()) };
+    const clock = new FakeClock();
+    return { net: new Net(clock, random), go: (ms: number) => clock.go(ms) };
   };
   test('what has to arrive arrives, once and in the order it was sent, however bad it is', () => {
-    let seed = 7;
-    const luck = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    const { net, go } = made(luck);
+    const { net, go } = made(luckOf(7));
     net.put(1, NETS.bad);
     net.put(2, NETS.mobile);
     const got: number[] = [];

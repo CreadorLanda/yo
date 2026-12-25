@@ -2,6 +2,7 @@ import type { IconName } from './drawn.ts';
 import { DEVICE_IDS } from './phones/devices.ts';
 import { NET_IDS } from './phones/net.ts';
 import { change, phones, setCount, those, toggle } from './phones/all.ts';
+import { table } from './phones/phone.ts';
 import { MOST, NAMES } from './phones/people.ts';
 import { THEMES } from './phones/themes.ts';
 import { TABS, ui, type Sound } from './ui.ts';
@@ -25,7 +26,9 @@ const FALLS_FOR = 10_000;
 
 const pick = (id: number | null) => ui.set(({ picked }) => ({ picked: picked === id ? null : id }));
 export const showTab = (tab: (typeof TABS)[number]): void => ui.set({ tab, panel: true });
-export const fall = (): void => those().forEach((p) => p.fall(FALLS_FOR));
+/** One of them, or the one that is picked: when all fall at once there is nobody left to see it. */
+const last = () => those().findLast((p) => table.has(p.id)) ?? those().at(-1);
+export const fall = (): void => last()?.fall(FALLS_FOR);
 /** A call to all of them at once would be a strange one: it rings on the one that is picked, or on the first. */
 export const ring = (): void => {
   const p = first();
@@ -40,10 +43,8 @@ export const leaveOrEnter = (): void => {
   }
 };
 export const watchOrPlay = (): void => {
-  const all = those();
-  const now = all[0]?.now.get().watches;
-  // Somebody has to be left to play.
-  for (const p of all.length > 1 ? all.slice(-1) : all) p.now.set({ watches: !now });
+  const p = last();
+  p?.watch(!p.now.get().watches);
 };
 
 export const ACTIONS: readonly Action[] = [
@@ -93,7 +94,7 @@ function press(e: { code: string; key: string; shift: boolean; ctrl: boolean }):
 /** Hears the keyboard, here and through the page of a game that has it. */
 export function listen(): void {
   addEventListener('keydown', (e) => {
-    const writing = (e.target as HTMLElement).closest?.('input, textarea, [contenteditable=true]');
+    const writing = (e.target as HTMLElement).closest?.('input:not([type=checkbox]), textarea, [contenteditable=true]');
     if (writing && !(e.ctrlKey || e.metaKey)) return;
     if (ui.get().palette) return;
     if (e.key === 'Escape') return void ui.set({ picked: null });

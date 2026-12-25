@@ -21,6 +21,7 @@ export type RoomSeen = {
   state: Record<string, unknown>;
   mine: Record<string, Record<string, unknown>>;
 };
+export type ScoreSeen = { rank: number; name: string; score: number; me: boolean };
 export type PhoneSays = {
   id: number;
   name: string;
@@ -39,7 +40,7 @@ export type PhoneSays = {
   fallen: boolean;
   watches: boolean;
   /** What the game asked to send, waiting for the person. */
-  asks: { title?: string; text?: string; data?: unknown } | null;
+  asks: { what: 'share' | 'join' | 'invite'; card?: { title?: string; text?: string; data?: unknown } } | null;
   frames: { fps: number; worst: number; long: number; memory: number | null } | null;
   kept: Record<string, unknown>;
   room: RoomSeen | null;
@@ -48,15 +49,19 @@ export type LineSaid = { n: number; level: string; text: string; times: number; 
 export type Where = { x: number; y: number; width: number; height: number; scale: number };
 
 export type Driver = {
-  phones(count?: number, set?: Partial<PhoneSet>): Promise<PhoneSays[]>;
+  /** `alone`: each one opens the game by itself, also one that is played together. */
+  phones(count?: number, set?: Partial<PhoneSet>, alone?: boolean): Promise<PhoneSays[]>;
   reset(): Promise<void>;
+  scores(id: number, board?: string): ScoreSeen[];
+  /** Whether the app says yes by itself when a game asks for a room. */
+  together(yes: boolean): void;
   says(id: number): PhoneSays;
   set(id: number, more: Partial<PhoneSet>): void;
   fall(id: number, ms: number): void;
   ring(id: number): void;
   hangUp(id: number): void;
   leave(id: number): void;
-  enter(id: number, start?: { from?: string; data?: unknown } | null): void;
+  enter(id: number, start?: { from?: string; data?: unknown; room?: boolean } | null): void;
   reload(id: number): void;
   watch(id: number, yes: boolean): void;
   keep(id: number, key: string, value: unknown): void;

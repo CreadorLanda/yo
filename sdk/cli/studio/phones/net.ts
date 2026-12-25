@@ -1,3 +1,17 @@
+/** Time, as a page has it. The tests bring one of their own. */
+export type Clock = {
+  now(): number;
+  /** Runs something later. What it answers with takes it back. */
+  after(ms: number, run: () => void): () => void;
+};
+export const realClock: Clock = {
+  now: () => performance.now(),
+  after(ms, run) {
+    const id = setTimeout(run, ms);
+    return () => clearTimeout(id);
+  },
+};
+
 /** How a phone is connected. Times are of the way between it and the server, one way, in ms. */
 export type Link = {
   delay: number;
@@ -19,7 +33,7 @@ export const NET_IDS = Object.keys(NETS) as NetId[];
 /** What a lost packet that has to get there costs, for each time it was lost: somebody notices, and sends it again. */
 const AGAIN_AFTER = 220;
 
-type Sent = { from: number; to: number; at: number; due: number; run: () => void };
+type Sent = { from: number; to: number; due: number; run: () => void };
 
 /**
  * The way of every packet of a room. What has to arrive arrives, late and in the
@@ -30,9 +44,9 @@ export class Net {
   private readonly links = new Map<number, Link | null>();
   private readonly last = new Map<string, number>();
   private queue: Sent[] = [];
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  private asleep: (() => void) | undefined;
   constructor(
-    private readonly now: () => number = () => performance.now(),
+    private readonly clock: Clock = realClock,
     private readonly random: () => number = Math.random,
   ) {}
 
@@ -57,14 +71,13 @@ export class Net {
   send(from: number, to: number, fast: boolean, run: () => void): void {
     const [up, down] = [this.links.get(from), this.links.get(to)];
     if (!up || !down) return;
-    const at = this.now();
     let takes = 0;
     for (const link of [up, down]) {
       if (fast && this.random() < link.loss) return;
       takes += link.delay + link.jitter * this.random() ** 3;
       while (!fast && this.random() < link.loss) takes += AGAIN_AFTER + link.delay;
     }
-    let due = at + takes;
+    let due = this.clock.now() + takes;
     if (!fast) {
       const way = `${from}>${to}`;
       due = Math.max(due, this.last.get(way) ?? 0);
@@ -73,28 +86,16 @@ export class Net {
     // Two that are due together keep the order they were sent in.
     let i = this.queue.length;
     while (i && this.queue[i - 1].due > due) i--;
-    this.queue.splice(i, 0, { from, to, at, due, run });
+    this.queue.splice(i, 0, { from, to, due, run });
     if (i === 0) this.wake();
   }
 
-  /** Delivers what is due. Called by its own clock, and by the tests with theirs. */
-  run(): void {
-    const at = this.now();
-    while (this.queue.length && this.queue[0].due <= at) this.queue.shift()!.run();
-  }
   private wake(): void {
-    clearTimeout(this.timer);
+    this.asleep?.();
     if (!this.queue.length) return;
-    this.timer = setTimeout(
-      () => {
-        this.run();
-        this.wake();
-      },
-      Math.max(0, this.queue[0].due - this.now()),
-    );
-  }
-  close(): void {
-    clearTimeout(this.timer);
-    this.queue = [];
+    this.asleep = this.clock.after(Math.max(0, this.queue[0].due - this.clock.now()), () => {
+      while (this.queue.length && this.queue[0].due <= this.clock.now()) this.queue.shift()!.run();
+      this.wake();
+    });
   }
 }

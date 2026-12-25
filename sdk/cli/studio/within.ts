@@ -1,10 +1,15 @@
+import { luckFrom } from './luck.ts';
+import { skewOf } from './phones/clocks.ts';
+
 /**
  * The Studio's own words inside the closed page, after the guard and before the
- * game. Three things a phone has and a page on a computer does not:
+ * game. Four things a phone has and a page on a computer does not:
  *
  *   - fingers. A mouse gives other events, and hovers. Here it is caught, and
  *     what the game feels is a touch. In a window that the command line opened the
  *     Studio gives it back as a real one; elsewhere it is made here;
+ *   - a clock of its own. Those of real people do not agree, and a game that
+ *     compares them works on one computer and nowhere else;
  *   - silence. Eight phones on a table do not all play at once;
  *   - a way back to the keys of the Studio, which would stop at the edge of the page.
  *
@@ -12,6 +17,22 @@
  */
 (() => {
   const app = window.parent;
+
+  const id = Number(/^p(\d)/.exec(location.hostname)?.[1] ?? 1);
+  // Set in front of this file for a test. Each phone has its own luck, as people do.
+  if ('zwoTests' in window) Math.random = luckFrom(id);
+
+  const off = skewOf(id);
+  if (off) {
+    const { now } = Date;
+    const late = () => now.call(Date) + off;
+    window.Date = new Proxy(Date, {
+      construct: (real, given: [], as) => Reflect.construct(real, given.length ? given : [late()], as) as object,
+      apply: () => new window.Date().toString(),
+      get: (real, name) => (name === 'now' ? late : (Reflect.get(real, name) as unknown)),
+    });
+  }
+
   const { capture, once } = { capture: { capture: true, passive: false } as const, once: { capture: true } as const };
   const tell = (m: object) => app.postMessage(m, '*');
 

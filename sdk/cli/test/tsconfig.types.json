@@ -1,6 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    "noUnusedParameters": false,
     "paths": {
       "@/data/play-theme": [
         "../studio/shims/play-theme.d.ts"

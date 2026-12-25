@@ -3,12 +3,13 @@ import { differs } from './differs.ts';
 import { filmOf } from './frames.ts';
 import { host } from './host.ts';
 import { clearLines, lines, stepsOf } from './lines.ts';
-import { change, clear, phones, setCount } from './phones/all.ts';
+import { luckFrom } from './luck.ts';
+import { change, clear, invite, phones, setCount } from './phones/all.ts';
+import { clear as clearScores, top } from './phones/boards.ts';
 import { colourOf } from './phones/people.ts';
-import type { Phone } from './phones/phone.ts';
+import { table, together, type Phone } from './phones/phone.ts';
 import { BODY } from './phones/phone-view.tsx';
 import { AROUND } from './phones/stage.tsx';
-import { table } from './phones/table.ts';
 import { ui } from './ui.ts';
 
 /**
@@ -44,7 +45,7 @@ function says(p: Phone): PhoneSays {
     call: call !== null,
     fallen: fallen !== null,
     watches,
-    asks: asked?.play ?? null,
+    asks: asked && { what: asked.what, ...(asked.what === 'share' ? { card: asked.play } : {}) },
     frames: last ? { fps: last.fps, worst: Math.max(...seconds.map((s) => s.worst)), long: seconds.reduce((n, s) => n + s.long, 0), memory: filmOf(p.id).get().memory } : null,
     kept: p.box.get().all,
     room: table.seenBy(p.id),
@@ -52,8 +53,8 @@ function says(p: Phone): PhoneSays {
 }
 
 const driver: Driver = {
-  async phones(count, set) {
-    if (count !== undefined) setCount(count);
+  async phones(count, set, alone) {
+    if (count !== undefined) setCount(count, alone);
     if (set) change(set);
     await frame();
     return phones.get().list.map(says);
@@ -62,9 +63,14 @@ const driver: Driver = {
   async reset() {
     clear();
     clearLines();
+    clearScores();
+    together.set({ yes: true });
+    table.random = luckFrom(1);
     ui.set({ picked: null });
     await frame();
   },
+  scores: (id, board) => top(board ?? undefined, id).map(({ rank, name, score, me }) => ({ rank, name, score, me })),
+  together: (yes) => together.set({ yes }),
   says: (id) => says(one(id)),
   set: (id, more: Partial<PhoneSet>) => one(id).set.set(more),
   fall: (id, ms) => one(id).fall(ms),
@@ -73,12 +79,14 @@ const driver: Driver = {
   leave: (id) => one(id).leave(),
   enter: (id, start) => one(id).enter(start ?? null),
   reload: (id) => one(id).again(),
-  watch: (id, yes) => one(id).now.set({ watches: yes }),
+  watch: (id, yes) => one(id).watch(yes),
   keep: (id, key, value) => one(id).keeps(key, value),
   answer(id, yes) {
     const phone = one(id);
+    const invites = phone.now.get().asked?.what === 'invite';
     const play = phone.answer(yes);
-    if (play) for (const p of phones.get().list) if (p !== phone) p.gets(phone.name, play);
+    if (yes && invites) invite(phone);
+    if (play) for (const p of phones.get().list) if (p !== phone) p.gets({ from: phone.name, play });
     return play;
   },
   touch: (id, type, x, y) => one(id).touched(type, x, y),

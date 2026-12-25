@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type CSSProperties } from 'react';
+import { memo, useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { WebPlay } from '@/data/web-games/model';
 import { host } from '../host.ts';
 import { Icon } from '../icon.tsx';
@@ -6,11 +6,11 @@ import { isCalm } from '../look.ts';
 import { use } from '../store.ts';
 import { isDark, ui } from '../ui.ts';
 import { useWords, wordsOf } from '../words/index.ts';
-import { Call, Cover, dressOf, Got, nameOf, PlayCard, SendSheet, Strip, TroubleCard, useLook } from './app-parts.tsx';
+import { Arrived, AskSheet, Call, Cover, dressOf, nameOf, namesOf, PlayCard, Strip, TroubleCard, useLook } from './app-parts.tsx';
 import type { Place } from './arrange.ts';
 import { screenOf } from './devices.ts';
 import { colourOf, faceOf } from './people.ts';
-import type { Phone } from './phone.ts';
+import { table, type Phone } from './phone.ts';
 
 /** Around the screen, in the points of the phone. */
 export const BODY = 7;
@@ -66,14 +66,14 @@ export const PhoneView = memo(function PhoneView({ phone, place, scale, dots, pi
               <div className={shown ? 'over away' : 'over'}>
                 <Cover look={look} w={screen.w} h={screen.h} state={now.trouble ? 'broke' : shown ? 'gone' : 'opens'} />
               </div>
-              <Strip name={name} height={screen.strip} side={Math.max(left, right)} onOut={() => phone.leave()} />
+              <Strip phone={phone} name={name} height={screen.strip} side={Math.max(left, right)} onOut={() => phone.leave()} />
               <TroubleCard phone={phone} name={name} bottom={bottom} />
-              <SendSheet phone={phone} look={look} bottom={bottom} onSent={(play) => onSent(phone, play)} />
+              <AskSheet phone={phone} look={look} bottom={bottom} onSent={(play) => onSent(phone, play)} />
             </>
           ) : (
             <Chat phone={phone} top={screen.safe[0]} bottom={bottom} />
           )}
-          <Got phone={phone} look={look} top={screen.safe[0]} />
+          <Arrived phone={phone} look={look} top={screen.safe[0]} />
           <Call phone={phone} top={screen.safe[0]} />
           {screen.camera ? <i className="camera" style={{ left: screen.camera.x, top: screen.camera.y, width: screen.camera.w, height: screen.camera.h }} /> : null}
           {device === 'iphone' ? <i className="home-line" /> : null}
@@ -89,6 +89,8 @@ function Chat({ phone, top, bottom }: { phone: Phone; top: number; bottom: numbe
   const lang = use(phone.set, (s) => s.lang);
   const { app } = wordsOf(lang);
   const { w } = phone.screen;
+  const { seated } = use(table.now, (t) => t);
+  const there = [...seated.keys()];
   return (
     <div className="a-chat" style={{ paddingTop: top, paddingBottom: bottom, background: look.colors.background }}>
       <header>
@@ -102,12 +104,23 @@ function Chat({ phone, top, bottom }: { phone: Phone; top: number; bottom: numbe
         </p>
       </header>
       <div className="a-thread">
-        <button type="button" className="a-open" onClick={() => phone.enter()} tabIndex={-1}>
-          <PlayCard look={look} w={Math.min(236, w * 0.62)} label={app.play} lang={lang} />
+        <button type="button" className="a-open" onClick={() => phone.enter(there.length ? { room: true } : null)} tabIndex={-1}>
+          <PlayCard look={look} w={Math.min(236, w * 0.62)} label={there.length ? app.comeIn : app.play} words={there.length ? app.areThere(namesOf(there, app), there.length) : undefined} lang={lang} />
         </button>
       </div>
     </div>
   );
+}
+
+/** How many seconds are left until then, counted down while it is on the screen. */
+function useLeft(until: number | null): number {
+  const [, again] = useState(0);
+  useEffect(() => {
+    if (until === null) return;
+    const clock = setInterval(() => again((n) => n + 1), 250);
+    return () => clearInterval(clock);
+  }, [until]);
+  return until === null ? 0 : Math.max(1, Math.ceil((until - Date.now()) / 1000));
 }
 
 /** Who holds a phone and how they are, under it. Touching it picks the phone. */
@@ -117,7 +130,8 @@ export const Tag = memo(function Tag({ phone, x, y, wide, decides, small }: { ph
   const dark = use(ui, isDark);
   const { net } = use(phone.set, (s) => s);
   const { open, call, fallen, watches } = use(phone.now, (n) => n);
-  const how = !open ? w.left : fallen ? w.falls(Math.max(1, Math.ceil((fallen - Date.now()) / 1000))) : net === 'none' ? w.offline : call ? w.inCall : watches ? w.watches : decides ? w.host : '';
+  const left = useLeft(fallen);
+  const how = !open ? w.left : fallen ? w.falls(left) : net === 'none' ? w.offline : call ? w.inCall : watches ? w.watches : decides ? w.host : '';
   return (
     <button
       type="button"

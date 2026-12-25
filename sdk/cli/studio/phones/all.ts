@@ -1,11 +1,12 @@
-import type { Manifest } from '../../src/types.ts';
+import { asksFor, seatsOf } from '../game.ts';
 import { host, keep } from '../host.ts';
 import { store } from '../store.ts';
 import { ui } from '../ui.ts';
 import { DEVICE_IDS } from './devices.ts';
 import { NET_IDS } from './net.ts';
 import { MOST, NAMES } from './people.ts';
-import { Phone, type Set } from './phone.ts';
+import { begin as beginBoards } from './boards.ts';
+import { Phone, table, together, type Set, type Start } from './phone.ts';
 import { THEMES } from './themes.ts';
 
 export const phones = store<{ list: readonly Phone[] }>({ list: [] });
@@ -24,14 +25,6 @@ const OWN: readonly [theme: string, dark: boolean][] = [
   ['paper-minimal', false],
   ['midnight-ink', true],
 ];
-
-const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((it): it is string => typeof it === 'string') : []);
-export const asksFor = (permission: string, m: Manifest | null = host.get().manifest): boolean => listOf(m?.permissions).includes(permission);
-/** How many may sit in a room of this game. */
-export function seatsOf(m: Manifest | null = host.get().manifest): number {
-  const max = Number((m?.players as { max?: unknown } | undefined)?.max);
-  return asksFor('rooms', m) ? Math.min(MOST, Math.max(1, Math.floor(max) || 1)) : 1;
-}
 
 function firstOf(id: number): Set {
   const [theme, dark] = OWN[id - 1];
@@ -89,10 +82,15 @@ export function clear(): void {
   kept.clear();
 }
 
-export function setCount(n: number): void {
+/** How a phone is opened by itself: with two or more, the game is one they play together. */
+const startOf = (count: number): Start | null => (count > 1 && together.get().yes && asksFor('rooms') ? { room: true } : null);
+
+/** `alone`: each one opens by itself, whatever the game is. */
+export function setCount(n: number, alone = false): void {
   const { list } = phones.get();
   const count = Math.min(MOST, Math.max(0, n));
   if (count === list.length) return;
+  const start = alone ? null : startOf(count);
   save();
   for (const p of list.slice(count)) {
     leaving.get(p)?.forEach((end) => end());
@@ -102,7 +100,8 @@ export function setCount(n: number): void {
   const more = Array.from({ length: Math.max(0, count - list.length) }, (_, i) => {
     const id = list.length + i + 1;
     const was = kept.get(id);
-    const phone = new Phone(id, readSet(was?.set, firstOf(id)), typeof was?.box === 'object' && was.box ? (was.box as Record<string, unknown>) : {});
+    const phone = new Phone(id, readSet(was?.set, firstOf(id)), typeof was?.box === 'object' && was.box ? (was.box as Record<string, unknown>) : {}, start);
+    phone.tellsJoin = () => calls(phone);
     phone.set.hear(save);
     phone.box.hear(save);
     phone.run(host.get().round);
@@ -110,9 +109,29 @@ export function setCount(n: number): void {
     return phone;
   });
   phones.set({ list: [...list.slice(0, count), ...more] });
+  // Somebody was playing alone, and now there is company.
+  if (start && list.length === 1 && !table.has(list[0].id) && list[0].now.get().open) list[0].enter(start);
   const { picked } = ui.get();
   if (picked && picked > count) ui.set({ picked: null });
   save();
+}
+
+/** Somebody opened a table, and those who are in the game hear of it. In the chat its card is there to be seen. */
+function calls(from: Phone): void {
+  if (together.get().yes || table.now.get().seated.size) return;
+  for (const p of phones.get().list) {
+    const { open, asked } = p.now.get();
+    if (p !== from && !table.has(p.id) && open && asked?.what !== 'join') p.gets({ from: from.name });
+  }
+}
+/** Whom somebody at the table would bring: a phone that is not there, or one more. Null when everybody is. */
+export const guestOf = (by: Phone, list: readonly Phone[]): number | null => list.find((p) => p !== by && !table.has(p.id))?.id ?? (list.length < MOST ? list.length + 1 : null);
+export function invite(by: Phone): void {
+  const { list } = phones.get();
+  const guest = guestOf(by, list);
+  if (guest === null) return;
+  if (guest > list.length) setCount(guest);
+  phones.get().list[guest - 1].enter({ from: by.name, room: true });
 }
 
 /** The phones that a change is for: the one that is picked, or all of them. */
@@ -128,10 +147,15 @@ export const toggle = (name: 'dark' | 'turned' | 'calm'): void => {
   if (first) change({ [name]: !first.set.get()[name] });
 };
 
-/** The table as it was left, or as many phones as the game is good for: two are enough to see that they play. */
-/** `none`: whoever opened this says when phones come. */
+/**
+ * The table as it was left, or as many phones as the game is good for: two are
+ * enough to see that they play. `none`: whoever opened this says when phones come.
+ */
 export function begin(none = false): void {
   const { saved, manifest, phones: asked } = host.get();
+  if (saved?.together === false) together.set({ yes: false });
+  together.hear(() => keep('together', together.get().yes));
+  beginBoards();
   const was = (typeof saved?.phones === 'object' && saved.phones !== null ? saved.phones : {}) as { on?: unknown; all?: Record<string, KeptPhone> };
   for (const [id, it] of Object.entries(was.all ?? {})) if (Number(id) >= 1 && Number(id) <= NAMES.length) kept.set(Number(id), it);
   if (!none) setCount(asked ?? (typeof was.on === 'number' ? was.on : seatsOf(manifest) > 1 ? 2 : 1));

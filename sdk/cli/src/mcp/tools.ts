@@ -4,7 +4,7 @@ import { create } from '../commands/new.ts';
 import { findingsOf } from '../commands/check.ts';
 import { placeOf } from '../commands/say-findings.ts';
 import { Out } from '../out.ts';
-import type { LineSaid, PhoneSays, PhoneSet } from '../play/driver.ts';
+import type { LineSaid, PhoneSays, PhoneSet, RoomSeen } from '../play/driver.ts';
 import { Play, Player, type At } from '../play/play.ts';
 import { openProject, rootOf, type Project } from '../project.ts';
 import type { Run } from '../run.ts';
@@ -38,8 +38,20 @@ function stateOf(p: PhoneSays): string {
     net !== 'good' && `network ${net}`,
     slow > 1 && `${slow}x slower`,
   ].filter(Boolean);
-  const how = !p.open ? 'left the game' : p.trouble === 'late' ? 'never showed a picture' : p.trouble === 'stuck' ? 'stopped answering' : !p.painted ? 'opening' : p.asks ? `asks to send ${JSON.stringify(p.asks).slice(0, 200)}` : p.call ? 'a call is over it' : p.fallen ? 'fell from the network' : p.watches ? 'watches' : 'playing';
+  const how = !p.open ? 'left the game' : p.trouble === 'late' ? 'never showed a picture' : p.trouble === 'stuck' ? 'stopped answering' : !p.painted ? 'opening' : p.asks ? `asks the person ${{ share: `to send ${JSON.stringify(p.asks.card).slice(0, 200)}`, join: 'to come into a room', invite: 'to invite somebody' }[p.asks.what]}` : p.call ? 'a call is over it' : p.fallen ? 'fell from the network' : p.watches ? 'watches' : 'playing';
   return `${p.id} ${p.name}: ${how} (${on.join(', ')})`;
+}
+
+/** A room in words: people by their names, since nobody can tell their ids apart. */
+function roomOf({ me, host, people, state, mine }: RoomSeen): string {
+  const names = new Map(people.map((p) => [p.id, p.name]));
+  const named = (v: unknown) => [...names].reduce((s, [id, name]) => s.replaceAll(`"${id}"`, `<${name}>`), JSON.stringify(v));
+  return [
+    `As ${names.get(me)} sees it:`,
+    ...people.map((p) => `${p.name}: ${p.seat === null ? 'watches' : `seat ${p.seat + 1}`}${p.id === host ? ', the host' : ''}`),
+    `state ${named(state)}`,
+    ...Object.entries(mine).map(([id, own]) => `own of ${names.get(id) ?? id} ${named(own)}`),
+  ].join('\n');
 }
 
 /** What an agent works with: one project at a time, open in a Studio that nobody has to look at. */
@@ -300,17 +312,17 @@ export class Desk {
         looks: true,
         run: act(async (p) => {
           const room = await p.room();
-          return room ? JSON.stringify(room, null, 1) : `${p.name} is in no room. A game goes into one with zwo.rooms.join(), and its manifest needs the permission "rooms".`;
+          return room ? roomOf(room) : `${p.name} is in no room. A game goes into one with zwo.rooms.join(), and its manifest needs the permission "rooms".`;
         }),
       },
       {
         name: 'happen',
         title: 'Make something happen',
         description:
-          'What happens to people while they play: "fall" loses the network for "ms", "ring" is a call that comes in and "hang_up" ends it, "leave" goes back to the chat, "enter" opens the game again ("data" as if from a card that somebody sent), "reload" opens it anew, "watch" and "play" change who has a seat, "send" and "refuse" answer what the game asked to share.',
+          'What happens to people while they play: "fall" loses the network for "ms", "ring" is a call that comes in and "hang_up" ends it, "leave" goes back to the chat, "enter" opens the game again at the table where the others are ("data": from a card that somebody sent), "reload" opens it anew, "watch" and "play" change who has a seat, "yes" and "no" answer what the game asked of the person.',
         input: {
           type: 'object',
-          properties: { phone, what: { type: 'string', enum: ['fall', 'ring', 'hang_up', 'leave', 'enter', 'reload', 'watch', 'play', 'send', 'refuse'] }, ms: { type: 'integer', minimum: 100, maximum: 120_000, description: 'For "fall". 10000 without it.' }, data: { description: 'For "enter": what comes in zwo.start.data.' }, look },
+          properties: { phone, what: { type: 'string', enum: ['fall', 'ring', 'hang_up', 'leave', 'enter', 'reload', 'watch', 'play', 'yes', 'no'] }, ms: { type: 'integer', minimum: 100, maximum: 120_000, description: 'For "fall". 10000 without it.' }, data: { description: 'For "enter": what comes in zwo.start.data.' }, look },
           required: ['what'],
         },
         run: act(async (p, { what, ms, data }) => {
@@ -319,12 +331,12 @@ export class Desk {
             ring: () => p.ring(),
             hang_up: () => p.hangUp(),
             leave: () => p.leave(),
-            enter: () => p.enter(data === undefined ? undefined : { from: 'Mauro', data }),
+            enter: () => p.enter(data === undefined ? { room: true } : { from: 'Mauro', data }),
             reload: () => p.reload(),
             watch: () => p.watch(true),
             play: () => p.watch(false),
-            send: () => p.answer(true),
-            refuse: () => p.answer(false),
+            yes: () => p.answer(true),
+            no: () => p.answer(false),
           };
           await does[String(what)]();
           await wait(150);

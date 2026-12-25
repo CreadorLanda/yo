@@ -78,6 +78,9 @@ export interface Player {
   /** What this phone knows of the room: who is there, who decides, and what everybody set. */
   room(): Promise<{ me: string; host: string | null; people: { id: string; name: string; seat: number | null }[]; state: Record<string, unknown>; mine: Record<string, Record<string, unknown>> } | null>;
 
+  /** The best scores of a board, or of the first one. */
+  scores(board?: string): Promise<{ rank: number; name: string; score: number; me: boolean }[]>;
+
   /** Changes how the phone is: its theme, its size, its language. */
   set(more: Partial<PhoneSet>): Promise<void>;
   /** Another network. */
@@ -89,19 +92,22 @@ export interface Player {
   hangUp(): Promise<void>;
   /** Goes back to the chat. The game is closed. */
   leave(): Promise<void>;
-  /** Opens the game again, by itself or from what somebody sent. */
-  enter(start?: { from?: string; data?: unknown }): Promise<void>;
+  /** Opens the game again: by itself, from what somebody sent, or at the table where the others are. */
+  enter(start?: { from?: string; data?: unknown; room?: boolean }): Promise<void>;
   /** Opens the game anew, as after a new version. */
   reload(): Promise<void>;
   /** Only watches, or sits down to play. */
   watch(yes?: boolean): Promise<void>;
-  /** Says yes or no to what the game asks to send. Answers with the card. */
+  /** Says yes or no to what the game asks: to send a card (and answers with it), to open a table, to invite somebody. */
   answer(yes: boolean): Promise<unknown>;
 }
 
 export type Given = {
-  /** Puts so many phones on the table, from 1 to 8, each with its first picture. */
-  play(phones?: number, set?: Partial<PhoneSet>): Promise<Player[]>;
+  /**
+   * Puts so many phones there, from 1 to 8, each with its first picture. With two or more, a game that asks for
+   * `rooms` opens at the same table for all of them, and the first one decides. `room: false`: each opens by itself.
+   */
+  play(phones?: number, how?: Partial<PhoneSet> & { room?: boolean }): Promise<Player[]>;
   /** Waits for so many ms. Waiting for something with `see` is quicker, and never too short. */
   wait(ms: number): Promise<void>;
 };

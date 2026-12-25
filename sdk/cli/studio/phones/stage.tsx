@@ -6,9 +6,8 @@ import { phones } from './all.ts';
 import { arrange } from './arrange.ts';
 import { screenOf } from './devices.ts';
 import { BODY, PhoneView, Tag } from './phone-view.tsx';
-import type { Phone } from './phone.ts';
+import { table, type Phone } from './phone.ts';
 import { Rope, type Knot } from './rope.tsx';
-import { table } from './table.ts';
 
 /** Between phones, under each row (the thread and the names), and between the rows. */
 export const AROUND = { gap: 34, under: 50, between: 16 };
@@ -58,23 +57,21 @@ export function Stage() {
   const arranged = useMemo(() => (room ? arrange(sizes, room, AROUND) : null), [key]);
 
   const { seated, decides } = use(table.now, (t) => t);
-  const state = use(table.now, (t) => t.turn);
   const knots = useMemo((): Knot[] => {
     if (!arranged) return [];
     return list.flatMap((p, i) => {
       const at = arranged.places[i];
       const how = seated.get(p.id);
       if (!how || !at) return [];
-      return [{ id: p.id, x: Math.round(at.x + at.w / 2), y: Math.round(at.y + at.h + THREAD_AT), row: at.row, how, decides: decides === p.id }];
+      return [{ id: p.id, x: Math.round(at.x + at.w / 2), y: Math.round(at.y + at.h + THREAD_AT), row: at.row, how, decides: decides.has(p.id) }];
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `state` changes when who is seated does
-  }, [arranged, list, state, decides]);
+  }, [arranged, list, seated, decides]);
   const right = arranged ? Math.min(room!.w - 6, Math.max(...arranged.places.map((p) => p.x + p.w)) + 20) : 0;
 
   // Whoever is sent something can open it, as from a chat.
   const sent = useCallback(
     (from: Phone, play: WebPlay) => {
-      for (const p of phones.get().list) if (p !== from) p.gets(from.name, play);
+      for (const p of phones.get().list) if (p !== from) p.gets({ from: from.name, play });
     },
     [],
   );
@@ -91,7 +88,7 @@ export function Stage() {
             return (
               <div key={p.id} className="stand">
                 <PhoneView phone={p} place={inner} scale={arranged.scale} dots={dots} picked={picked === p.id} onSent={sent} />
-                <Tag phone={p} x={at.x + at.w / 2} y={at.y + at.h + NAME_AT} wide={at.w + AROUND.gap - 6} decides={decides === p.id && list.length > 1} small={at.w < 150} />
+                <Tag phone={p} x={at.x + at.w / 2} y={at.y + at.h + NAME_AT} wide={at.w + AROUND.gap - 6} decides={decides.has(p.id) && list.length > 1} small={at.w < 150} />
               </div>
             );
           })}

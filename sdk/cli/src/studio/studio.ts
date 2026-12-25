@@ -86,7 +86,8 @@ export class Studio {
     );
     this.pages = new Pages(
       closed,
-      readFileSync(path.join(DIST, 'within.js'), 'utf8'),
+      // Whoever runs tests, or is an agent, has the same luck each time (studio/within.ts).
+      `${o.clean ? 'zwoTests=1;' : ''}${readFileSync(path.join(DIST, 'within.js'), 'utf8')}`,
       () => this.host.origins,
       (phone, file, near) => this.host.say({ type: 'missed', phone, file, near }),
     );

@@ -152,7 +152,7 @@ export async function runTests(play: Play, { root, files, only, update = false, 
         await play.page.reset();
         const began = Date.now();
         const given: Given = {
-          play: async (phones = 1, set) => (await play.players(phones, set)).map((p) => new TestPlayer(play, p.id, p.name, pictures)),
+          play: async (phones = 1, set) => (await play.players(phones, set ?? {})).map((p) => new TestPlayer(play, p.id, p.name, pictures)),
           wait: (ms) => new Promise((r) => setTimeout(r, ms)),
         };
         const most = t.options.timeout ?? MINUTE;

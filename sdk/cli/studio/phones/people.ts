@@ -30,3 +30,15 @@ export function faceOf(id: number, size = 96): string {
   faces.set(key, face);
   return face;
 }
+
+const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+/** The id by which a game knows somebody: the same each time and for everybody in the room, and another one in each game (contract, 5.3). */
+export async function playerId(creation: string, user: string): Promise<string> {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`zwo.player\n${creation}\n${user}`)));
+  let out = '';
+  for (let bit = 0; out.length < 20; bit += 5) {
+    const two = (hash[bit >> 3] << 8) | (hash[(bit >> 3) + 1] ?? 0);
+    out += BASE32[(two >> (11 - (bit & 7))) & 31];
+  }
+  return out;
+}

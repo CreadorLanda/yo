@@ -8,7 +8,10 @@ import { Icon } from '../icon.tsx';
 import { use } from '../store.ts';
 import { BrokenThread, Thread } from '../thread.tsx';
 import { wordsOf } from '../words/index.ts';
-import type { Phone } from './phone.ts';
+import { guestOf, invite, phones } from './all.ts';
+import { faceOf, NAMES } from './people.ts';
+import { table, type Phone } from './phone.ts';
+import type { Seat } from './table.ts';
 import { lookOf, type Look } from './themes.ts';
 
 /**
@@ -54,7 +57,28 @@ export function Cover({ look, w, h, state }: { look: Look; w: number; h: number;
   );
 }
 
-export function Strip({ name, height, side, onOut }: { name: string; height: number; side: number; onOut: () => void }) {
+const FACES = 3;
+/** Who is at the table with this phone, itself last: who plays, who watches, who fell. */
+export function useCompany(phone: Phone): readonly { id: number; how: Seat }[] {
+  const { seated } = use(table.now, (t) => t);
+  return useMemo(() => {
+    const all = [...seated].map(([id, how]) => ({ id, how }));
+    return seated.has(phone.id) ? [...all.filter((p) => p.id !== phone.id), ...all.filter((p) => p.id === phone.id)] : [];
+  }, [seated, phone]);
+}
+function Faces({ of, most = FACES }: { of: readonly { id: number; how: Seat }[]; most?: number }) {
+  return (
+    <span className="a-faces">
+      {of.slice(0, most).map(({ id, how }) => (
+        <img key={id} src={faceOf(id)} alt="" className={how} />
+      ))}
+      {of.length > most ? <b>{`+${of.length - most}`}</b> : null}
+    </span>
+  );
+}
+
+export function Strip({ phone, name, height, side, onOut }: { phone: Phone; name: string; height: number; side: number; onOut: () => void }) {
+  const company = useCompany(phone);
   return (
     <div className="strip" style={{ height, paddingInline: 12 + side }}>
       <button type="button" className="pill out" onClick={onOut} tabIndex={-1}>
@@ -62,6 +86,7 @@ export function Strip({ name, height, side, onOut }: { name: string; height: num
         <span>{name}</span>
       </button>
       <span className="pill dots">
+        {company.length > 1 ? <Faces of={company} /> : null}
         <Icon name="more" size={20} />
       </span>
     </div>
@@ -93,7 +118,7 @@ export function TroubleCard({ phone, name, bottom }: { phone: Phone; name: strin
 }
 
 /** A piece of the cover with a play drawn over it: the card of a game in a chat (components/web-games/card.tsx). */
-export function PlayCard({ look, play, w, label, lang = 'pt' }: { look: Look; play?: WebPlay; w: number; label?: string; lang?: Lang }) {
+export function PlayCard({ look, play, w, label, words: said, lang = 'pt' }: { look: Look; play?: WebPlay; w: number; label?: string; words?: string; lang?: Lang }) {
   const manifest = use(host, (it) => it.manifest);
   const files = useFiles();
   const tall = w / COVER_SHAPE;
@@ -102,7 +127,7 @@ export function PlayCard({ look, play, w, label, lang = 'pt' }: { look: Look; pl
   const name = nameOf(manifest);
   const about = (manifest?.about as { pt?: string; en?: string } | undefined) ?? {};
   const did = play ? [play.title === name ? '' : play.title, play.text].filter(Boolean).join(' · ') : '';
-  const words = did || about[lang] || '';
+  const words = said ?? (did || about[lang] || '');
   return (
     <div className="a-play" style={{ width: w }}>
       <div className="a-play-picture" style={{ height: w }}>
@@ -122,54 +147,72 @@ export function PlayCard({ look, play, w, label, lang = 'pt' }: { look: Look; pl
   );
 }
 
-/** The sheet that shows what would be sent. Only the person sends it. */
-export function SendSheet({ phone, look, bottom, onSent }: { phone: Phone; look: Look; bottom: number; onSent: (play: WebPlay) => void }) {
+/** "Yara", "Yara e Zola", "Yara, Zola e mais 2". */
+export function namesOf(ids: readonly number[], { and, more }: { and: string; more: (n: number) => string }): string {
+  const names = ids.map((id) => NAMES[id - 1]);
+  if (names.length > 3) return `${names.slice(0, 2).join(', ')} ${and} ${more(names.length - 2)}`;
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)}`;
+}
+
+/** What the game asks and only the person can say yes to. Nothing is sent, and nobody comes in, by itself. */
+export function AskSheet({ phone, look, bottom, onSent }: { phone: Phone; look: Look; bottom: number; onSent: (play: WebPlay) => void }) {
   const asked = use(phone.now, (n) => n.asked);
   const { app } = wordsOf(use(phone.set, (s) => s.lang));
+  const { seated } = use(table.now, (t) => t);
+  const { list } = use(phones, (p) => p);
   const { h } = phone.screen;
   if (!asked) return null;
+  const guest = asked.what === 'invite' ? guestOf(phone, list) : null;
   const answer = (yes: boolean) => {
     const play = phone.answer(yes);
     if (play) onSent(play);
+    if (yes && asked.what === 'invite') invite(phone);
   };
+  const there = [...seated.keys()];
+  const words = { share: [app.sendTo, app.send], join: [app.playWith, there.length ? app.comeIn : app.openTable], invite: [app.inviteTo, app.invite] }[asked.what];
   return (
     <div className="a-shade" onClick={(e) => e.target === e.currentTarget && answer(false)}>
       <div className="a-sheet" style={{ paddingBottom: bottom + 24 }}>
         <i className="a-grabber" />
-        <h2>{app.sendTo}</h2>
-        <PlayCard look={look} play={asked.play} w={Math.round(Math.min(236, h * 0.3))} />
-        <Button main onClick={() => answer(true)}>
-          {app.send}
-        </Button>
+        <h2>{words[0]}</h2>
+        {asked.what === 'share' ? <PlayCard look={look} play={asked.play} w={Math.round(Math.min(236, h * 0.3))} /> : null}
+        {asked.what === 'join' ? (
+          <div className="a-who">
+            {there.length ? <Faces of={[...seated].map(([id, how]) => ({ id, how }))} most={5} /> : null}
+            <p>{there.length ? app.areThere(namesOf(there, app), there.length) : app.nobodyThere}</p>
+          </div>
+        ) : null}
+        {asked.what === 'invite' ? (
+          <div className="a-who">
+            {guest ? <Faces of={[{ id: guest, how: 'sits' }]} /> : null}
+            <p>{guest ? NAMES[guest - 1] : app.allThere}</p>
+          </div>
+        ) : null}
+        {asked.what !== 'invite' || guest ? (
+          <Button main onClick={() => answer(true)}>
+            {words[1]}
+          </Button>
+        ) : null}
         <Button onClick={() => answer(false)}>{app.notNow}</Button>
       </div>
     </div>
   );
 }
 
-/** Somebody sent a play to the chat. */
-export function Got({ phone, look, top }: { phone: Phone; look: Look; top: number }) {
+/** Somebody sent a play to the chat, or opened a table there. */
+export function Arrived({ phone, look, top }: { phone: Phone; look: Look; top: number }) {
   const got = use(phone.now, (n) => n.got);
   const { app } = wordsOf(use(phone.set, (s) => s.lang));
   if (!got) return null;
   const { from, play } = got;
   return (
-    <button
-      type="button"
-      className="a-card got"
-      style={{ top: Math.max(8, top) }}
-      tabIndex={-1}
-      onClick={() => {
-        phone.now.set({ got: null });
-        phone.enter({ from, data: play.data });
-      }}
-    >
+    <button type="button" className="a-card got" style={{ top: Math.max(8, top) }} tabIndex={-1} onClick={() => phone.enter(play ? { from, data: play.data } : { from, room: true })}>
       <PlayCard look={look} play={play} w={54} />
       <p>
-        <strong>{app.sent(from)}</strong>
-        {[play.title, play.text].filter(Boolean).join(', ')}
+        <strong>{play ? app.sent(from) : app.opened(from)}</strong>
+        {play ? [play.title, play.text].filter(Boolean).join(', ') : app.canSit}
       </p>
-      <b>{app.yourTurn}</b>
+      <b>{play ? app.yourTurn : app.comeIn}</b>
     </button>
   );
 }
