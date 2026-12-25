@@ -24,6 +24,9 @@ export const MODULES = {
 } as const;
 
 const all = globalThis as unknown as Record<string, unknown>;
+// Known from the first line of the mod, and not found by it.
+change(all.__start as Start & { chat: ChatNow | null });
+delete all.__start;
 delete all.SharedArrayBuffer;
 const levels: Level[] = ['log', 'info', 'warn', 'error'];
 all.console = Object.fromEntries([...levels.map((l) => [l, (...what: unknown[]) => log(l, ...what)]), ['debug', (...what: unknown[]) => log('log', ...what)]]);
@@ -46,7 +49,6 @@ for (const [name, it] of Object.entries(modules)) app.module(name, Object.freeze
 for (const name of ['@zwosocial/mod/jsx-runtime', '@zwosocial/mod/jsx-dev-runtime']) app.module(name, Object.freeze({ ...jsxModule }));
 
 type FromApp =
-  | ({ t: 'start' } & Start)
   | { t: 'look'; look: Start['look'] }
   | { t: 'grants'; grants: string[] }
   | { t: 'chat'; chat: ChatNow | null }
@@ -62,10 +64,6 @@ type FromApp =
 
 function hear(m: FromApp): void {
   switch (m.t) {
-    case 'start': {
-      const { t: _, ...start } = m;
-      return change(start);
-    }
     case 'look':
       forgetColors();
       return change({ look: m.look });

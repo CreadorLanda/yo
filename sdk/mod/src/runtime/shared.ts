@@ -1,6 +1,6 @@
 import { log, tell } from './app';
 import { here, listen as listenHere, type Person } from './here';
-import { useOutside } from './tree';
+import { drawing, useOutside } from './tree';
 
 /**
  * Something that a whole chat shares: votes, a list, the pieces on a board. It
@@ -136,6 +136,8 @@ export function lost(chat: string, k: string): void {
   look(l);
 }
 
+/** With no network they wait. More than these, and it is a mod that does not stop. */
+const WAITING_MOST = 50;
 const RESERVED = ['use', 'state'];
 export function shared<S, D extends Record<string, Action<S>>>(name: string, kind: { start: S; do: D }): Shared<S, D> {
   if (kinds.has(name)) throw new Error(`"${name}" is shared already. Give this one another name.`);
@@ -154,10 +156,13 @@ export function shared<S, D extends Record<string, Action<S>>>(name: string, kin
   for (const a of Object.keys(kind.do)) {
     if (RESERVED.includes(a)) throw new Error(`An action cannot be called "${a}".`);
     it[a] = (...x: unknown[]) => {
+      const who = drawing();
+      if (who) throw new Error(`"${name}.${a}" was called while ${who} was being drawn, so it would be called again and again. Call it in an event, like onPress.`);
       const { chat } = here;
       if (!chat) return log('warn', `"${name}.${a}" was called with no chat open. Nothing happened.`);
       const e: Entry = { n: name, a, x: copy(x), k: Math.random().toString(36).slice(2, 12) + Math.random().toString(36).slice(2, 8) };
       const l = logOf(chat.id);
+      if (l.waiting.length >= WAITING_MOST) return log('warn', `${WAITING_MOST} actions are waiting to be sent already. "${name}.${a}" was left out.`);
       l.waiting.push(e);
       tell('shared.add', chat.id, e);
       look(l);

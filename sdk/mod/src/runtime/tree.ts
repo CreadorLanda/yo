@@ -155,11 +155,11 @@ function draw(inst: Inst): void {
     const [was, wasAt] = [current, at];
     current = inst;
     at = 0;
-    const first = !inst.hooks;
+    const before = inst.hooks?.length;
     inst.hooks ??= [];
     try {
       node = type(props);
-      if (!first && at !== inst.hooks.length) throw new Error(`${type.name || 'A component'} used ${at} hooks, and ${inst.hooks.length} the time before. Hooks cannot be inside an "if" or a loop.`);
+      if (before !== undefined && at !== before) throw new Error(`${type.name || 'A component'} used ${at} hooks, and ${before} the time before. Hooks cannot be inside an "if" or a loop.`);
     } finally {
       current = was;
       at = wasAt;
@@ -320,6 +320,9 @@ export function drawAll(): void {
   };
   for (const view of views.values()) all(view.root);
 }
+
+/** The name of the component that is being drawn now, if one is. */
+export const drawing = (): string | null => (current ? (typeof current.type === 'function' && current.type.name) || 'a component' : null);
 
 // The hooks.
 

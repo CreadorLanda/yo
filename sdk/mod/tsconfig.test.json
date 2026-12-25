@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "bun"
+    ],
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "allowImportingTsExtensions": true,
+    "declaration": false
+  },
+  "include": [
+    "test"
+  ]
+}
