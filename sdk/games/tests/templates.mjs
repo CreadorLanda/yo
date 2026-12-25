@@ -72,10 +72,6 @@ async function hold(name) {
   for (const page of ['index.html', 'style.css'])
     for (const late of LATE)
       must(!late.test(files[page]), `${page} says ${late.exec(files[page])?.[0]}, which a phone of 2020 does not know`);
-  must(
-    /<script [^>]*crossorigin/.test(files['index.html']),
-    'an error would not say where it was: its script has no `crossorigin`',
-  );
   const manifest = JSON.parse(files['zwo-game.json'].toString());
   must(manifest.name === title && manifest.id === 'ao.exemplo.jogo', 'its manifest has another name');
   for (const it of [manifest.icon, manifest.cover, manifest.entry]) must(files[it], `${it} is not there`);

@@ -1,6 +1,6 @@
 /**
- * The icon and the cover of each template, made by the game itself: it is played to a moment that is always the same,
- * and that moment is the picture. After a template changes how it looks:
+ * The icon and the cover of each template, and of the example, made by the game itself: it is played to a moment that is
+ * always the same, and that moment is the picture. After one changes how it looks:
  *
  *   node tools/pictures.mjs            all of them
  *   node tools/pictures.mjs canvas     one
@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openChrome } from '../../../games/tools/chrome.mjs';
-import { bench } from '../tests/bench/bench.mjs';
+import { bench, folder } from '../tests/bench/bench.mjs';
 import { make, put, TEMPLATES } from '../tests/bench/template.mjs';
 
 const HIDE = 'p,main,button,[data-words]{display:none!important}';
@@ -153,6 +153,31 @@ const PLAYS = {
     },
     square: { on: [900, 1710], at: [398, 750], side: 392 },
   },
+  pirilampos: {
+    in: path.join(import.meta.dirname, '../examples/pirilampos'),
+    watch: true,
+    async cover({ page, sleep }) {
+      const at = [
+        [0.3, 0.34],
+        [0.62, 0.46],
+        [0.36, 0.63],
+        [0.72, 0.72],
+        [0.24, 0.8],
+      ];
+      await page.run((at) => {
+        const [phone] = app.phones;
+        phone.say({
+          room: [
+            ...at.map((_, i) => ['in', { id: `q${i}`, name: '', seat: i }]),
+            ['set', 'light', 3, 'q0'],
+            ...at.map((where, i) => ['mine', `q${i}`, 'at', where]),
+          ],
+        });
+      }, at);
+      await sleep(900);
+    },
+    square: { on: [390, 845], at: [150, 262], side: 180 },
+  },
 };
 
 /** Runs before the game does: a clock that only goes when it is told to, and chance that is always the same. */
@@ -200,12 +225,10 @@ const only = process.argv.slice(2);
 const chrome = await openChrome(['--site-per-process', '--force-device-scale-factor=2']);
 const dir = mkdtempSync(path.join(tmpdir(), 'zwo-pictures-'));
 try {
-  for (const [name, { seed, watch, cover, icon = cover, square }] of Object.entries(PLAYS)) {
+  for (const [name, { in: whole, seed, watch, cover, icon = cover, square }] of Object.entries(PLAYS)) {
     if (only.length && !only.includes(name)) continue;
-    const files = await put(make(name, path.join(dir, name)), {
-      minify: false,
-      modules: process.env.MODULES ? [process.env.MODULES] : [],
-    });
+    const modules = process.env.MODULES ? [process.env.MODULES] : [];
+    const files = whole ? folder(whole) : await put(make(name, path.join(dir, name)), { minify: false, modules });
     // What the game keeps to itself is needed here, to play it well.
     if (files['main.js'])
       files['main.js'] = files['main.js']
@@ -244,10 +267,10 @@ try {
       if (page.errors.length) console.error(name, page.errors);
       return { page, png: await page.shot() };
     };
-    const folder = path.join(TEMPLATES, name, name === 'godot' || name === 'unity' ? 'zwo' : 'public');
+    const to = whole ?? path.join(TEMPLATES, name, name === 'godot' || name === 'unity' ? 'zwo' : 'public');
     const tall = await shot(cover, 390, 845);
     writeFileSync(
-      path.join(folder, 'cover.webp'),
+      path.join(to, 'cover.webp'),
       Buffer.from(await as(tall.page, tall.png, { w: 1, h: 1, to: [720, 1560], type: 'image/webp' }), 'base64'),
     );
     tall.page.at.close();
@@ -261,7 +284,7 @@ try {
       h: square.side / h,
     };
     writeFileSync(
-      path.join(folder, 'icon.webp'),
+      path.join(to, 'icon.webp'),
       Buffer.from(await as(small.page, small.png, { ...part, to: [512, 512], type: 'image/webp' }), 'base64'),
     );
     // To see where to cut it.

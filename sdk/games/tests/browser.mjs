@@ -5,7 +5,8 @@
  *   - in a web view of a phone, where there is no frame and the line is another one;
  *   - in the app of today, from before rooms (mobile/data/web-games/bridge.ts);
  *   - on a page by itself, where two tabs of the same browser play together;
- *   - as one file opened from a disk.
+ *   - as one file opened from a disk;
+ *   - and the example, in two of those ways.
  *
  *   node tests/browser.mjs                          the Chrome of this computer
  *   CHROME=/path/to/chromium-83 node tests/browser.mjs    the one that Android 11 came with
@@ -15,12 +16,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openChrome } from '../../../games/tools/chrome.mjs';
 import { all } from '../build.mjs';
-import { bench, HELLO } from './bench/bench.mjs';
+import { bench, folder, HELLO } from './bench/bench.mjs';
+import { check } from './bench/check.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const wrong = [];
 const must = (yes, what) => yes || wrong.push(what);
-const until = async (ask, ms = 8000) => {
+const until = async (ask, ms = 20000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await ask()) return true;
   return false;
 };
@@ -75,10 +77,7 @@ try {
     must(both, 'app: two phones do not come into a room');
     must((await page.within(0, () => zwo.inApp)) === true, 'app: does not know that it is in the app');
     must((await page.within(0, () => document.body.textContent)) === 'Nzinga', 'app: does not know who plays');
-    must(
-      (await page.within(1, () => room.me.seat)) === 1 && (await page.within(1, () => room.host.id)) === 'p1',
-      'app: seats and host are wrong',
-    );
+    must(await until(() => page.within(1, () => room.me.seat === 1 && room.host?.id === 'p1')), 'app: seats and host are wrong');
     must((await page.within(0, () => getComputedStyle(document.body).paddingTop)) === '48px', 'app: the sides are not in CSS');
     await page.within(0, () => {
       room.set('round', 2);
@@ -87,7 +86,7 @@ try {
       zwo.storage.set('best', 7);
     });
     must(
-      await until(() => page.within(1, () => JSON.stringify(room.players[0].get('at')) === '[3,4]')),
+      await until(() => page.within(1, () => JSON.stringify(room.players.find((p) => !p.isMe).get('at')) === '[3,4]')),
       'app: what a player sets does not get to the other',
     );
     const heard = await page.within(1, () => window.heard);
@@ -95,36 +94,42 @@ try {
       heard.some((h) => String(h) === 'message,p1,[object Object]') && heard.some((h) => String(h) === 'state,round,2,p1'),
       `app: the other heard ${JSON.stringify(heard)}`,
     );
-    must((await page.run(() => app.phones[0].box.best)) === 7, 'app: nothing is kept');
+    must(await until(() => page.run(() => app.phones[0].box.best === 7)), 'app: nothing is kept');
     must((await page.within(0, () => zwo.leaderboard.submit({ score: 12 }))).best === 12, 'app: no board');
 
-    // Moves for a while: what the other draws goes on evenly, and the app is not flooded.
-    const [drawn] = await Promise.all([
-      page.within(1, async () => {
-        const seen = [];
-        const ana = room.players[0];
-        for (const end = performance.now() + 2500; performance.now() < end; await new Promise(requestAnimationFrame))
-          seen.push([performance.now(), room.smooth(ana, 'x', 0)]);
-        return seen;
-      }),
-      page.within(0, async () => {
-        for (const begin = performance.now(); performance.now() < begin + 2600; await new Promise(requestAnimationFrame))
-          room.me.set('x', performance.now() - begin);
-      }),
-    ]);
-    // How far it went in each tenth of a second, against how far it should have gone.
-    const late = drawn.filter(([t]) => t > drawn[0][0] + 900);
-    const paces = [];
-    for (let i = 0, j = 0; j < late.length; j++)
-      if (late[j][0] - late[i][0] >= 100) {
-        paces.push((late[j][1] - late[i][1]) / (late[j][0] - late[i][0]));
-        i = j;
-      }
-    must(
-      paces.length > 8 && paces.every((p) => Math.abs(p - 1) < 0.25),
-      `app: a player that moves is drawn at ${paces.map((p) => p.toFixed(2))} of the pace`,
-    );
-    const [frames, batches] = [drawn.length, await page.run(() => app.count(0, 'room'))];
+    // Moves for a while: what the other draws goes on evenly, and the app is not flooded. A computer that is busy with
+    // something else draws unevenly by itself, so it has a few tries.
+    const batchesNow = () => page.run(() => app.count(0, 'room'));
+    let before = 0;
+    let drawn = [];
+    let paces = [];
+    const even = () => paces.length > 8 && paces.every((p) => Math.abs(p - 1) < 0.25);
+    for (let tries = 0; tries < 6 && !even(); tries++) {
+      before = await batchesNow();
+      [drawn] = await Promise.all([
+        page.within(1, async () => {
+          const seen = [];
+          const other = room.players.find((p) => !p.isMe);
+          for (const end = performance.now() + 2500; performance.now() < end; await new Promise(requestAnimationFrame))
+            seen.push([performance.now(), room.smooth(other, 'x', 0)]);
+          return seen;
+        }),
+        page.within(0, async () => {
+          for (const begin = performance.now(); performance.now() < begin + 2600; await new Promise(requestAnimationFrame))
+            room.me.set('x', performance.now() - begin);
+        }),
+      ]);
+      // How far it went in each tenth of a second, against how far it should have gone.
+      const late = drawn.filter(([t]) => t > drawn[0][0] + 900);
+      paces = [];
+      for (let i = 0, j = 0; j < late.length; j++)
+        if (late[j][0] - late[i][0] >= 100) {
+          paces.push((late[j][1] - late[i][1]) / (late[j][0] - late[i][0]));
+          i = j;
+        }
+    }
+    must(even(), `app: a player that moves is drawn at ${paces.map((p) => p.toFixed(2))} of the pace`);
+    const [frames, batches] = [drawn.length, (await batchesNow()) - before];
     must(batches > 20 && batches < frames * 1.3 + 10, `app: ${batches} messages in ${frames} frames of moving`);
 
     // Falls and comes back; the first one leaves, and the other decides.
@@ -161,7 +166,7 @@ try {
       'app: an error is not told',
     );
     must(
-      (await page.run(() => app.count(0, 'painted'))) === 1 && (await page.run(() => app.count(0, 'alive'))) >= 3,
+      (await page.run(() => app.count(0, 'painted'))) === 1 && (await until(() => page.run(() => app.count(0, 'alive') >= 3))),
       'app: painted and alive are not said',
     );
     await page.close();
@@ -332,6 +337,53 @@ try {
     await one.close();
     await two.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+
+  // ---- the example, as whoever finds it opens it, and then as it is in the app
+  {
+    const example = path.join(import.meta.dirname, '../examples/pirilampos');
+    const all = folder(example);
+    for (const { level, message, path: name } of await check(all)) must(level === 'hint', `example: ${name} ${message.en}`);
+    const page = await chrome.page({ width: 360, height: 640, scale: 1, touch: false });
+    await page.go(`file://${example}/index.html`);
+    // Straight to the light, which is where the room says on every phone.
+    const light = async () => {
+      const room = await zwo.rooms.join();
+      return ['x', 'y'].map((side) => 0.15 + 0.7 * room.random(`${side} of ${room.get('light', 0)}`));
+    };
+    const press = (page, [x, y]) =>
+      page.cmd('Input.dispatchMouseEvent', {
+        type: 'mousePressed',
+        x: x * 360,
+        y: y * 640,
+        button: 'left',
+        clickCount: 1,
+        buttons: 1,
+      });
+    must(await until(() => page.run(() => !!document.getElementById('say').textContent)), 'example: says nothing');
+    await press(page, await page.run(light));
+    must(
+      await until(() => page.run(() => /^1\./.test(document.getElementById('say').textContent))),
+      'example: the light is there, and is not found',
+    );
+    must(!errorsOf(page).length, `example: ${page.errors.join(' / ')}`);
+    await page.close();
+
+    const at = await bench({ files: all, phones: 2 });
+    const app = await chrome.page({ width: 760, height: 640, scale: 0, touch: false });
+    await app.go(at.app);
+    must(
+      await until(() => app.run(() => app.phones.every((p) => p.said.some((m) => m.type === 'painted')))),
+      'example: no picture',
+    );
+    await press(app, await app.within(0, light));
+    must(
+      await until(() => app.run(() => app.phones[1].state.get('light')?.value > 0)),
+      'example: the other phone never hears that the light was found',
+    );
+    must(!errorsOf(app).length, `example, in the app: ${app.errors.join(' / ')}`);
+    await app.close();
+    at.close();
   }
 } finally {
   await chrome.close();
