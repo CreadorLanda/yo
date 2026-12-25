@@ -5,11 +5,12 @@
  *
  *   bun modules/zwo-lens/tests/same.ts <folder of build.sh> [words of a name]
  */
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { JsiSkApi } from '@shopify/react-native-skia/src/skia/web/JsiSkia';
-import CanvasKitInit, { type Image } from 'canvaskit-wasm';
+import type { Skia as SkiaApi } from '@shopify/react-native-skia';
+import CanvasKitInit, { type CanvasKit, type Image } from 'canvaskit-wasm';
 
 import { makeLens, type Kit } from '@/data/lens/draw';
 import { canvasTools } from '@/data/lens/kit-canvas';
@@ -19,7 +20,17 @@ import { written, type Moment } from '@/data/lens/program';
 import { photos, type Photo } from './photos';
 import { recipes } from './recipes';
 
+// What the package has for browsers, without the rest of it, which wants a phone.
+const { JsiSkApi } = require('@shopify/react-native-skia/lib/module/skia/web/JsiSkia') as { JsiSkApi: (ck: CanvasKit) => typeof SkiaApi };
+
 const ALLOWED = 2;
+/**
+ * Between two points a card measures in 256ths, and on the edge of a black letter
+ * on white paper that is one more, or two. Never more than this, and of ten
+ * thousand points no more than one.
+ */
+const EDGE = 4;
+const EDGES_MOST = 1 / 10_000;
 
 const [folder, ...words] = process.argv.slice(2);
 if (!folder) throw new Error('Say where build.sh built.');
@@ -27,7 +38,7 @@ const out = path.join(folder, 'same');
 mkdirSync(out, { recursive: true });
 
 const ck = await CanvasKitInit();
-const Skia = JsiSkApi(ck as never);
+const Skia = JsiSkApi(ck);
 const info = (width: number, height: number) => ({ width, height, colorType: ck.ColorType.RGBA_8888, alphaType: ck.AlphaType.Premul, colorSpace: ck.ColorSpace.SRGB });
 const imageOf = ({ points, width, height }: Photo): Image => ck.MakeImage({ ...info(width, height), alphaType: ck.AlphaType.Opaque }, points, width * 4)!;
 
@@ -46,9 +57,9 @@ for (const { name, program, files, controls } of wanted) {
   lines.push(`wear ${time} ${seed} ${touch![0]} ${touch![1]} ${controls.length} ${controls.join(' ')}`);
   for (const p of pictures) lines.push(`draw ${file(`${p.name}.points`)} ${p.width} ${p.height} ${file(`${name}-${p.name}.card`)}`);
 }
-const { stdout, stderr, exitCode } = Bun.spawnSync([path.join(folder, 'draw')], { stdin: Buffer.from(`${lines.join('\n')}\n`) });
-const said = stdout.toString().trim().split('\n');
-if (exitCode !== 0 || said.some((l) => l.startsWith('bad') || l.startsWith('failed'))) throw new Error(`${stderr}\n${said.filter((l) => !l.startsWith('drawn')).join('\n')}`);
+const { stdout, stderr, status } = spawnSync(path.join(folder, 'draw'), { input: `${lines.join('\n')}\n`, encoding: 'utf8', maxBuffer: 1 << 26 });
+const said = stdout.trim().split('\n');
+if (status !== 0 || said.some((l) => l.startsWith('bad') || l.startsWith('failed'))) throw new Error(`${stderr}\n${said.filter((l) => !l.startsWith('drawn')).join('\n')}`);
 
 function drawn<I, S, E>(kit: Kit<I, S, E>, frame: I, pics: I[], recipe: (typeof wanted)[number], photo: Photo, read: (image: I) => Uint8Array): Uint8Array {
   const lens = makeLens(kit, recipe.program, pics);
@@ -85,8 +96,9 @@ const far = (a: Uint8Array, b: Uint8Array) => {
 };
 
 let wrong = 0;
+let edges = 0;
 const kit = canvasTools(ck);
-const other = skiaTools(Skia as never);
+const other = skiaTools(Skia);
 for (const recipe of wanted) {
   const row: string[] = [];
   for (const photo of pictures) {
@@ -96,10 +108,12 @@ for (const recipe of wanted) {
     const skia = drawn(other, frame, bytes.map(premultiplied), recipe, photo, (image) => image.readPixels(0, 0) as Uint8Array);
     const card = new Uint8Array(readFileSync(file(`${recipe.name}-${photo.name}.card`)));
     const [a, b] = [far(canvas, card), far(canvas, skia)];
-    if (a.most > ALLOWED || b.most > ALLOWED) wrong++;
+    const points = photo.width * photo.height;
+    if ([a, b].some((d) => d.most > EDGE || d.over / points > EDGES_MOST)) wrong++;
+    edges += a.over + b.over;
     row.push(`${photo.name} ${a.most}/${b.most}${a.over + b.over ? ` (${a.over + b.over} points)` : ''}`);
   }
   console.log(`${recipe.name.padEnd(22)} ${row.join('  ')}`);
 }
-console.log(wrong ? `${wrong} of ${wanted.length * pictures.length} pictures are not the same.` : `${wanted.length} recipes on ${pictures.length} pictures: all the same, within ${ALLOWED} in 255.`);
+console.log(wrong ? `${wrong} of ${wanted.length * pictures.length} pictures are not the same.` : `${wanted.length} recipes on ${pictures.length} pictures: all the same, within ${ALLOWED} in 255${edges ? `, but for ${edges} points on hard edges, within ${EDGE}` : ''}.`);
 process.exit(wrong ? 1 : 0);

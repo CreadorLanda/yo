@@ -8,9 +8,8 @@ import { makeProgram, type Program } from '@/data/lens/program';
 
 export type Tried = { name: string; program: Program; files: string[]; controls: number[] };
 
-const HERE = import.meta.dir;
-const PROBES = path.join(HERE, 'probes');
-const ART = path.join(HERE, '../../../assets/lens');
+const PROBES = path.join(__dirname, 'probes');
+const ART = path.join(__dirname, '../../../assets/lens');
 
 function made(folder: string, name: string, text: string, shaders: Readonly<Record<string, string>> = {}): Tried {
   const filter = readFilter(text, (p) => p in shaders || existsSync(path.join(folder, p)));

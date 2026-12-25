@@ -34,9 +34,9 @@ export type Scan = {
 
 type Token = { t: string; kind: 'word' | 'number' | 'sign'; line: number };
 
-const SIZES: Record<string, 1 | 2 | 3 | 4> = {
-  float: 1, half: 1, float2: 2, half2: 2, vec2: 2, float3: 3, half3: 3, vec3: 3, float4: 4, half4: 4, vec4: 4,
-};
+const SIZES = new Map<string, 1 | 2 | 3 | 4>([
+  ['float', 1], ['half', 1], ['float2', 2], ['half2', 2], ['vec2', 2], ['float3', 3], ['half3', 3], ['vec3', 3], ['float4', 4], ['half4', 4], ['vec4', 4],
+]);
 /** What takes the card longer than adding does. */
 const SLOW = new Set([
   'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'pow', 'exp', 'exp2', 'log', 'log2', 'sqrt', 'inversesqrt',
@@ -193,12 +193,13 @@ export function scan(source: string): Scan {
     while (parts[at] && (parts[at].t === 'layout' || ['highp', 'mediump', 'lowp', 'in'].includes(parts[at].t))) at = parts[at].t === 'layout' ? closing(parts, at + 1) + 1 : at + 1;
     const type = parts[at];
     if (!type) return;
+    const size = SIZES.get(type.t);
     for (let j = at + 1; j < parts.length; j++) {
       const name = parts[j];
       if (name.kind !== 'word') continue;
       if (parts[j + 1]?.t === '[') wrong.push({ what: 'array', line: name.line, name: name.t });
       else if (type.t === 'shader') children.push({ name: name.t, line: name.line });
-      else if (SIZES[type.t]) uniforms.push({ name: name.t, size: SIZES[type.t], line: name.line });
+      else if (size) uniforms.push({ name: name.t, size, line: name.line });
       else wrong.push({ what: type.t === 'colorFilter' || type.t === 'blender' ? 'child' : 'type', line: name.line, name: type.t });
       while (j + 1 < parts.length && parts[j + 1].t !== ',') j++;
     }

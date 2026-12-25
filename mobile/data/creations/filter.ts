@@ -59,10 +59,13 @@ const isGiven = (name: string) => (GIVEN as readonly string[]).includes(name);
 const isNumber = (v: unknown, most = NUMBER_MOST): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= most;
 const has = (raw: Raw, key: string) => raw[key] !== undefined && raw[key] !== null;
 
-function readControls(raw: unknown, wrong: Says): Control[] | null {
-  if (raw === undefined || raw === null) return [];
-  if (!Array.isArray(raw) || raw.length > CONTROLS_MOST) return wrong('controls', ['controls']);
+function readControls(raw: unknown, wrong: Says): Control[] {
   const controls: Control[] = [];
+  if (raw === undefined || raw === null) return controls;
+  if (!Array.isArray(raw) || raw.length > CONTROLS_MOST) {
+    wrong('controls', ['controls']);
+    return controls;
+  }
   for (const [i, c] of raw.entries()) {
     const name = isRaw(c) ? readWords(c.name, NAME_MOST) : null;
     const fits =
@@ -71,25 +74,28 @@ function readControls(raw: unknown, wrong: Says): Control[] | null {
     if (!fits) wrong('control', ['controls', i]);
     else controls.push({ id: c.id as string, name, min: c.min as number, max: c.max as number, start: c.start as number });
   }
-  return controls.length === raw.length ? controls : null;
+  return controls;
 }
 
-function readValue(raw: unknown, controls: readonly Control[]): Value | null {
+/** The ids that were written, right or not: a step that uses one is not to blame for what is wrong with it. */
+const idsOf = (raw: unknown): string[] => (Array.isArray(raw) ? raw.slice(0, 64).flatMap((c) => (isRaw(c) && typeof c.id === 'string' ? [c.id] : [])) : []);
+
+function readValue(raw: unknown, ids: readonly string[]): Value | null {
   if (isNumber(raw)) return raw;
   if (Array.isArray(raw)) return raw.length >= 1 && raw.length <= 4 && raw.every((v) => isNumber(v)) ? (raw as number[]) : null;
   const id = typeof raw === 'string' && raw.startsWith('$') ? raw.slice(1) : null;
-  return id !== null && controls.some((c) => c.id === id) ? { control: id } : null;
+  return id !== null && ids.includes(id) ? { control: id } : null;
 }
 
-type Around = { controls: readonly Control[]; inside: (path: string) => boolean; wrong: Says };
+type Around = { ids: readonly string[]; inside: (path: string) => boolean; wrong: Says };
 
-function readValues(raw: unknown, at: readonly (string | number)[], { controls, wrong }: Around): Record<string, Value> | null {
+function readValues(raw: unknown, at: readonly (string | number)[], { ids, wrong }: Around): Record<string, Value> | null {
   if (raw === undefined || raw === null) return {};
   if (!isRaw(raw) || Object.keys(raw).length > VALUES_MOST) return wrong('values', at);
   const values: Record<string, Value> = {};
   let whole = true;
   for (const [name, v] of Object.entries(raw)) {
-    const value = WORD.test(name) && !isGiven(name) ? readValue(v, controls) : null;
+    const value = WORD.test(name) && !isGiven(name) ? readValue(v, ids) : null;
     if (value === null) {
       wrong('value', [...at, name], name);
       whole = false;
@@ -174,14 +180,14 @@ export function lookAtFilter(text: string, inside: (path: string) => boolean): {
   if (raw.format !== FILTER_FORMAT || raw.version !== 1) return { filter: null, wrong: [{ what: 'format', at: raw.format === FILTER_FORMAT ? ['version'] : ['format'] }] };
 
   const controls = readControls(raw.controls, wrong);
-  const around: Around = { controls: controls ?? [], inside, wrong };
+  const around: Around = { ids: idsOf(raw.controls), inside, wrong };
   if (!Array.isArray(raw.steps) || raw.steps.length < 1 || raw.steps.length > STEPS_MOST) wrong('steps', ['steps']);
   const steps = (Array.isArray(raw.steps) ? raw.steps.slice(0, STEPS_MOST) : []).map((s, i) => readStep(s, i, around));
   if (has(raw, 'thumbnail') && !isPath(raw.thumbnail)) wrong('thumbnail', ['thumbnail']);
   else if (isPath(raw.thumbnail) && !inside(raw.thumbnail)) wrong('missing', ['thumbnail'], raw.thumbnail);
   if (list.length) return { filter: null, wrong: list };
   return {
-    filter: { steps: steps as Step[], controls: controls as Control[], ...(isPath(raw.thumbnail) ? { thumbnail: raw.thumbnail } : {}) },
+    filter: { steps: steps as Step[], controls, ...(isPath(raw.thumbnail) ? { thumbnail: raw.thumbnail } : {}) },
     wrong: [],
   };
 }

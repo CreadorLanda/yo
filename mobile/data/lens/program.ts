@@ -53,6 +53,9 @@ export type Program = {
 /** A card may have no more than sixteen pictures in one pass. */
 const PICTURES_MOST = 12;
 
+/** What every shader may ask for without anybody giving it, and how many numbers each is. */
+const GIVEN = new Map([['size', 2], ['time', 1], ['seed', 1], ['touch', 2]]);
+
 const MATRIX = `
 uniform shader image;
 uniform float4 toRed;
@@ -132,10 +135,17 @@ export type MadeWrong =
   /** The recipe gives two numbers where the shader wants three. */
   | { what: 'count'; step: number; name: string; wants: number };
 
+/** What was written under that name, and not what every object has under it. */
+const own = <T,>(of: Readonly<Record<string, T>>, name: string): T | undefined => (Object.hasOwn(of, name) ? of[name] : undefined);
+
 type Making = { filter: Filter; textOf: (path: string) => string | null };
 
-/** The program of a recipe. `wrong` when a shader and its recipe do not agree on what one gives and the other takes. */
-export function makeProgram({ filter, textOf }: Making): { program: Program; wrong: [] } | { program: null; wrong: MadeWrong[] } {
+/**
+ * The program of a recipe, or none when a shader and its recipe do not agree on
+ * what one gives and the other takes. What is merely `unused` is said, and drawn
+ * all the same.
+ */
+export function makeProgram({ filter, textOf }: Making): { program: Program | null; wrong: MadeWrong[] } {
   const pictures: string[] = [];
   const numberOf = (path: string) => {
     if (!pictures.includes(path)) pictures.push(path);
@@ -154,22 +164,22 @@ export function makeProgram({ filter, textOf }: Making): { program: Program; wro
         : { from: 'numbers', numbers: value };
   const amount = (value: Value) => ({ name: 'amount', size: 1, source: sourceOf(value) });
   const image: Look = { name: 'image', of: 'image' };
-  const own = (sksl: string, looks: Look[] = [], uniforms: Stage['uniforms'] = []): Stage => ({ sksl, uniforms, looks: [image, ...looks], around: false });
+  const ours = (sksl: string, looks: Look[] = [], uniforms: Stage['uniforms'] = []): Stage => ({ sksl, uniforms, looks: [image, ...looks], around: false });
 
   filter.steps.forEach((step, i) => {
     if (step.kind === 'matrix') {
       const m = step.matrix;
       const row = (name: string, r: number) => ({ name, size: 4, source: { from: 'numbers', numbers: m.slice(r * 5, r * 5 + 4) } as const });
-      stages.push(own(MATRIX, [], [row('toRed', 0), row('toGreen', 1), row('toBlue', 2), row('toAlpha', 3), { name: 'plus', size: 4, source: { from: 'numbers', numbers: [m[4], m[9], m[14], m[19]] } }, amount(step.amount)]));
+      stages.push(ours(MATRIX, [], [row('toRed', 0), row('toGreen', 1), row('toBlue', 2), row('toAlpha', 3), { name: 'plus', size: 4, source: { from: 'numbers', numbers: [m[4], m[9], m[14], m[19]] } }, amount(step.amount)]));
       return;
     }
     if (step.kind === 'lut') {
       const table = numberOf(step.lut);
-      stages.push(own(LUT, [{ name: 'table', of: 'picture', picture: table, table: true }], [{ name: 'tableSize', size: 2, source: { from: 'picture', picture: table } }, amount(step.amount)]));
+      stages.push(ours(LUT, [{ name: 'table', of: 'picture', picture: table, table: true }], [{ name: 'tableSize', size: 2, source: { from: 'picture', picture: table } }, amount(step.amount)]));
       return;
     }
     if (step.kind === 'picture') {
-      stages.push(own(picture(step.blend), [{ name: 'picture', of: 'picture', picture: numberOf(step.picture), fit: step.fit }], [amount(step.amount)]));
+      stages.push(ours(picture(step.blend), [{ name: 'picture', of: 'picture', picture: numberOf(step.picture), fit: step.fit }], [amount(step.amount)]));
       return;
     }
     const sksl = textOf(step.shader) ?? '';
@@ -179,15 +189,15 @@ export function makeProgram({ filter, textOf }: Making): { program: Program; wro
     const stage = shaderStage(step, i, sksl, seen);
     if (!step.linear) stages.push(stage);
     // What is flattened is what a screen shows: light as it is would lose its shadows in eight bits.
-    else stages.push({ ...own(TO_LINEAR), around: stage.around }, { ...stage, around: false }, own(FROM_LINEAR));
+    else stages.push({ ...ours(TO_LINEAR), around: stage.around }, { ...stage, around: false }, ours(FROM_LINEAR));
   });
 
   function shaderStage(step: Extract<Step, { kind: 'shader' }>, i: number, sksl: string, seen: Scan): Stage {
     const uniforms: Stage['uniforms'] = [];
     for (const u of seen.uniforms) {
-      const given = { size: 2, time: 1, seed: 1, touch: 2 }[u.name];
-      const measured = u.name.endsWith('Size') ? step.images[u.name.slice(0, -4)] : undefined;
-      const value = Object.hasOwn(step.values, u.name) ? step.values[u.name] : undefined;
+      const given = GIVEN.get(u.name);
+      const measured = u.name.endsWith('Size') ? own(step.images, u.name.slice(0, -4)) : undefined;
+      const value = own(step.values, u.name);
       const source: Source | null =
         given !== undefined ? ({ from: u.name } as Source) : value !== undefined ? sourceOf(value) : measured !== undefined ? { from: 'picture', picture: numberOf(measured) } : null;
       const has = given ?? (value !== undefined ? (Array.isArray(value) ? value.length : 1) : 2);
@@ -198,7 +208,7 @@ export function makeProgram({ filter, textOf }: Making): { program: Program; wro
     const looks: Look[] = [];
     for (const c of seen.children) {
       if (c.name === 'image') looks.push(image);
-      else if (Object.hasOwn(step.images, c.name)) looks.push({ name: c.name, of: 'picture', picture: numberOf(step.images[c.name]) });
+      else if (own(step.images, c.name)) looks.push({ name: c.name, of: 'picture', picture: numberOf(step.images[c.name]) });
       else wrong.push({ what: 'asks', step: i, name: c.name, line: c.line });
     }
     for (const name of Object.keys(step.values)) if (!seen.uniforms.some((u) => u.name === name)) wrong.push({ what: 'unused', step: i, name });
@@ -208,15 +218,15 @@ export function makeProgram({ filter, textOf }: Making): { program: Program; wro
 
   let joined = 0;
   for (const stage of stages) {
-    const own = stage.looks.filter((l) => l.of === 'picture').length;
-    joined = stage.around ? own : joined + own;
+    const pictures = stage.looks.filter((l) => l.of === 'picture').length;
+    joined = stage.around ? pictures : joined + pictures;
     if (joined > PICTURES_MOST) {
       stage.around = true;
-      joined = own;
+      joined = pictures;
     }
   }
   if (wrong.some((w) => w.what !== 'unused')) return { program: null, wrong };
-  return { program: { stages, pictures, starts: filter.controls.map((c) => c.start), moves, touches }, wrong: [] };
+  return { program: { stages, pictures, starts: filter.controls.map((c) => c.start), moves, touches }, wrong };
 }
 
 /** Everything that is drawn at one moment depends on this and on nothing else. */
