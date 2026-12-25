@@ -1,0 +1,163 @@
+import * as Haptics from 'expo-haptics';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+
+import type { FrameHandle } from '@/components/web-games/frame-props';
+import { useCurrentUser } from '@/data/auth-store';
+import { firstName } from '@/data/play-model';
+import { gameBridge, type Heard, type Hello } from '@/data/web-games/bridge';
+import { packPlay, type WebGame, type WebPlay } from '@/data/web-games/model';
+import { openBox, type Opened } from '@/data/web-games/store';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
+import { useStableCallback } from '@/hooks/use-stable-callback';
+import { useTheme } from '@/hooks/use-theme';
+import { getLocale } from '@/i18n';
+
+/** `late`: its first picture never came. `stuck`: it was playing, and has gone quiet. `gone`: the phone closed it. */
+export type Trouble = 'late' | 'stuck' | 'gone';
+
+/** Over a slow network a game is a few hundred kilobytes. Past this it is not coming. */
+const OPENS_WITHIN = 25_000;
+const LOOK_EVERY = 1000;
+const SAVE_AFTER = 800;
+
+const TOUCH = {
+  light: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light),
+  firm: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium),
+  win: () => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success),
+};
+
+export type GameLine = {
+  frame: RefObject<FrameHandle | null>;
+  /** Another one each time the game is opened anew. */
+  round: number;
+  hello: () => Hello;
+  said: (raw: unknown) => void;
+  lost: () => void;
+  /** Its first picture is there. */
+  painted: boolean;
+  trouble: Trouble | null;
+  /** What it asks to send. */
+  asked: WebPlay | null;
+  answer: (sent: boolean) => void;
+  again: () => void;
+};
+
+/** The app's end of the line to a game: what it is told, and what is done with what it says. */
+export function useGameLine({ game, opened, insets, stopped, canSend }: {
+  game: WebGame;
+  opened?: Opened;
+  /** What the phone and the app's own strip take: top, right, bottom, left. */
+  insets: Hello['insets'];
+  /** Nobody is looking at it. */
+  stopped: boolean;
+  /** There is a chat to send to. */
+  canSend: boolean;
+}): GameLine {
+  const { colors, isDark } = useTheme();
+  const calm = useReduceMotion();
+  const user = useCurrentUser();
+  const frame = useRef<FrameHandle>(null);
+  const [round, setRound] = useState(0);
+  const [painted, setPainted] = useState(false);
+  const [trouble, setTrouble] = useState<Trouble | null>(null);
+  const [card, setCard] = useState<{ id: number; play: WebPlay } | null>(null);
+  const [box] = useState(() => openBox(game.id));
+  const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const heard = useStableCallback((m: Heard) => {
+    switch (m.type) {
+      case 'painted':
+        setPainted(true);
+        setTrouble(null);
+        break;
+      case 'alive':
+        // It only took its time.
+        if (trouble === 'stuck') setTrouble(null);
+        break;
+      case 'haptic':
+        void TOUCH[m.kind]().catch(() => {});
+        break;
+      case 'store':
+        box.put(m.key, m.value);
+        clearTimeout(saving.current);
+        saving.current = setTimeout(box.save, SAVE_AFTER);
+        break;
+      case 'share': {
+        const play = canSend && !card ? packPlay(game.id, m.card) : null;
+        if (play) setCard({ id: m.id, play });
+        else frame.current?.say({ id: m.id, value: false });
+        break;
+      }
+    }
+  });
+  const [line] = useState(() => gameBridge(heard));
+
+  // It is told when nobody looks, and is not held to its word meanwhile.
+  const wasStopped = useRef(stopped);
+  useEffect(() => {
+    if (wasStopped.current === stopped) return;
+    wasStopped.current = stopped;
+    line.pause(stopped);
+    frame.current?.say({ say: stopped ? 'pause' : 'resume' });
+    if (stopped) box.save();
+  }, [stopped, line, box]);
+
+  useEffect(() => {
+    const late = setTimeout(() => setTrouble((was) => was ?? 'late'), OPENS_WITHIN);
+    if (painted) clearTimeout(late);
+    return () => clearTimeout(late);
+  }, [round, painted]);
+  useEffect(() => {
+    if (!painted) return;
+    const look = setInterval(() => {
+      if (line.silent()) setTrouble((was) => was ?? 'stuck');
+    }, LOOK_EVERY);
+    return () => clearInterval(look);
+  }, [painted, line]);
+  useEffect(
+    () => () => {
+      clearTimeout(saving.current);
+      box.save();
+    },
+    [box],
+  );
+
+  const { primary } = colors;
+  const theme = useMemo(() => ({ dark: isDark, main: primary }), [isDark, primary]);
+  const [top, right, bottom, left] = insets;
+  const told = useRef(theme);
+  useEffect(() => {
+    if (told.current === theme) return;
+    told.current = theme;
+    frame.current?.say({ say: 'theme', hello: { theme, insets: [top, right, bottom, left] } });
+  }, [theme, top, right, bottom, left]);
+
+  return {
+    frame,
+    round,
+    hello: () => ({
+      theme,
+      insets,
+      name: user ? firstName({ name: user.display_name ?? '', username: user.username }) : '',
+      lang: getLocale(),
+      calm,
+      ...(opened ? { start: { from: opened.from, data: opened.play?.data } } : {}),
+      store: box.all(),
+    }),
+    said: line.hear,
+    lost: () => setTrouble('gone'),
+    painted,
+    trouble,
+    asked: card?.play ?? null,
+    answer: (sent) => {
+      if (card) frame.current?.say({ id: card.id, value: sent });
+      setCard(null);
+    },
+    again: () => {
+      setPainted(false);
+      setTrouble(null);
+      setCard(null);
+      setRound((n) => n + 1);
+    },
+  };
+}

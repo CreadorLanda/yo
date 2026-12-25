@@ -1,5 +1,6 @@
 import { isGifLink } from '@/data/gif/link';
 import type { Message, ReplyRef } from '@/data/mock';
+import { webPlayOf } from '@/data/web-games/model';
 import { t } from '@/i18n';
 
 /** The words that stand for a message in a quote: its text, or what it is. */
@@ -19,6 +20,7 @@ export function replySnippet(m: Message): string {
       return `${t('chat.wink_label')}: ${name}`;
     }
     if (a.kind === 'nudge') return t('chat.nudge_label');
+    if (webPlayOf(a)) return a.name;
     return t('chat.game_invite');
   }
   if (m.media) {

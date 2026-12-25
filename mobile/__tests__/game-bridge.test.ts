@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test';
 import { clearGameBridge, getGameBridge, setGameBridge } from '../data/game-bridge';
 
 const bridge = (chatId: string) => ({
-  chatId, players: [], payloads: [], chat: [], meId: null, send: () => {}, sendText: () => {},
+  chatId, title: 'Bairro', players: [], payloads: [], chat: [], meId: null, send: () => {}, sendText: () => {},
   bowling: [], sendBowling: () => {},
 });
 

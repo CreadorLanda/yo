@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import type { GameChatMessage, GamePlayer } from '@/components/game/game-room';
 import type { MatchEvent } from '@/data/bowling/match';
 import type { GameMessagePayload } from '@/data/game';
+import type { WebPlay } from '@/data/web-games/model';
 
 /**
  * The game of the chat that is open, for whoever else wants to show it.
@@ -19,6 +20,8 @@ import type { GameMessagePayload } from '@/data/game';
  */
 export type GameBridge = {
   chatId: string;
+  /** What the chat is called: a game says who a play goes to. */
+  title: string;
   players: GamePlayer[];
   payloads: GameMessagePayload[];
   chat: GameChatMessage[];
@@ -28,6 +31,8 @@ export type GameBridge = {
   /** The bowling match of the same chat (data/bowling/match.ts). */
   bowling: MatchEvent[];
   sendBowling: (event: MatchEvent) => void;
+  /** Sends what was done in a web game, and answers with the message it is in. Absent where nothing can be written. */
+  sendWeb?: (play: WebPlay) => string;
 };
 
 let current: GameBridge | null = null;

@@ -307,6 +307,8 @@ import { handleLiveEvent } from '@/data/live-store';
 import { gamesDoor, roomAbove, sendsCard } from '@/data/games-door';
 import { peopleIn } from '@/data/play-list';
 import { gameNameKey, gameWord, readGameId } from '@/data/play-model';
+import { webPlayOf, type WebPlay } from '@/data/web-games/model';
+import { webGame } from '@/data/web-games/store';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
 import { RECEDES } from '@/components/play/games-corner';
@@ -2991,14 +2993,13 @@ useEffect(() => {
    * the bubble vanished on reload. The payload is JSON in the message
    * body, using the message_type the schema already allowed.
    */
-  const sendAttachment = async (attachment: MessageAttachment, { quiet = false }: { quiet?: boolean } = {}) => {
+  const sendAttachment = async (attachment: MessageAttachment, { quiet = false, tempId = `tmp_${Date.now()}` }: { quiet?: boolean; tempId?: string } = {}) => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
     if (attachment.kind === 'wink' && waitBeforeWink()) return;
     // The sender sees their own wink play: half the fun is watching it go.
     if (attachment.kind === 'wink' && attachment.wink) playWink(attachment.wink);
     const reply = replyTarget;
-    const tempId = `tmp_${Date.now()}`;
     appendMessage({
       id: tempId,
       text: '',
@@ -3485,6 +3486,13 @@ useEffect(() => {
    */
   const gameRouteHandled = useRef(false);
   useEffect(() => {
+    // A web game that lost the chat under it: it is played alone, and only needs the way back.
+    if (openGame?.startsWith('web:') && !gameRouteHandled.current) {
+      if (!apiChatInfo) return;
+      gameRouteHandled.current = true;
+      router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id } });
+      return;
+    }
     if ((openGame !== '1' && openGame !== BOWLING_ID) || gameRouteHandled.current) return;
     if (gamePlayers.length >= 2) {
       gameRouteHandled.current = true;
@@ -3524,6 +3532,26 @@ useEffect(() => {
     });
   });
 
+  /** What was done in a web game, as a card. The game that sent it goes back into it. */
+  const sendWeb = useStableCallback((play: WebPlay): string => {
+    const tempId = `tmp_${Date.now()}`;
+    games.current?.leave();
+    void sendAttachment(
+      {
+        kind: 'game',
+        game: 'web',
+        web: play,
+        name: webGame(play.id)?.name ?? '',
+        tagline: play.text ?? '',
+        color: GAME_FLAT.bowling,
+        icon: 'game-controller',
+      },
+      { tempId },
+    );
+    return tempId;
+  });
+  const canSendWeb = canCompose && isMessageTypeAllowed('game');
+
   // Lets the call screen play this same game over this chat (see data/game-bridge.ts).
   const bridgeSend = useStableCallback((payload: GameMessagePayload) => sendGame(payload));
   const bridgeSendText = useStableCallback((text: string) => submitText(text));
@@ -3539,8 +3567,10 @@ useEffect(() => {
       sendText: bridgeSendText,
       bowling: bowlingEvents,
       sendBowling,
+      title: chat?.name ?? '',
+      sendWeb: canSendWeb ? sendWeb : undefined,
     });
-  }, [id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling]);
+  }, [id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, canSendWeb, sendWeb]);
   useEffect(() => {
     if (!id) return;
     return () => clearGameBridge(id);
@@ -5482,7 +5512,7 @@ function bubbleKind(msg: Message, query: string) {
   const gone = !!msg.deletedAt;
   const sealed = !!msg.viewOnce && !gone;
   const sticker = !gone && !sealed && msg.attachment?.kind === 'sticker';
-  const game = !gone && msg.attachment?.kind === 'game' && !!readGameId(msg.attachment.game);
+  const game = !gone && msg.attachment?.kind === 'game' && (!!readGameId(msg.attachment.game) || !!webPlayOf(msg.attachment));
   // The picture or the clip itself, edge to edge in its bubble.
   const picture = !gone && !sealed && !!msg.media && msg.media.type !== 'audio';
   // Only emoji, said on its own: drawn big, with nothing behind it.
@@ -5809,6 +5839,8 @@ function BubbleBody({
           chatId={chatId}
           mine={mine}
           messageId={msg.id}
+          row={rowKey(msg)}
+          senderName={msg.senderName}
           onStopLive={onStopLive}
           onVote={onVote}
           onPlay={onPlay}

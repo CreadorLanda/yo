@@ -53,7 +53,7 @@ export function useZoomStage({
   const behind = door?.behind ?? null;
   // Whether there is anything to be seen around it. If not, it is the system
   // that brings the page in and takes it away.
-  const [open] = useState(() => Platform.OS === 'android' || behind !== null);
+  const [open] = useState(() => Platform.OS === 'android' || behind !== null || (Platform.OS === 'web' && !!door));
   const p = useSharedValue(open ? 0 : 1);
   const from = useSharedValue<Spot | null>(door?.from ?? null);
   const dx = useSharedValue(0);

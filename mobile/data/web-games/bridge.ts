@@ -1,0 +1,111 @@
+/**
+ * The line between the app and a game in a closed page (#753). It is all a
+ * game has: it cannot reach the network, the phone or the page around it, so
+ * whatever it wants it asks for here, and what is not in this file it cannot
+ * have. The other end is games/sdk/zwo.ts. Pure.
+ *
+ * A game is somebody else's program. Nothing it says is taken as it comes, and
+ * one that shouts is not listened to.
+ */
+
+/** The version of the line that this app speaks. */
+export const WIRE = 1;
+
+/** What a game is told of who plays and where. No account, no number, nobody else. */
+export type Hello = {
+  theme: { dark: boolean; main: string };
+  /** What the phone and the app's own strip take from each side: top, right, bottom, left. */
+  insets: [number, number, number, number];
+  /** The first name this person shows. */
+  name: string;
+  lang: string;
+  /** They asked for less movement. */
+  calm: boolean;
+  /** What the message that opened the game brought. */
+  start?: { from?: string; data?: unknown };
+  store: Record<string, unknown>;
+};
+
+export type ToGame =
+  | { zwo: 'hello'; hello: Hello }
+  | { say: 'pause' | 'resume' }
+  | { say: 'theme'; hello: Pick<Hello, 'theme' | 'insets'> }
+  | { id: number; value: unknown };
+
+export type Heard =
+  | { type: 'here' }
+  | { type: 'painted' }
+  | { type: 'alive' }
+  | { type: 'haptic'; kind: 'light' | 'firm' | 'win' }
+  | { type: 'store'; key: string; value: unknown }
+  | { type: 'share'; id: number; card: unknown };
+
+const KINDS = ['light', 'firm', 'win'];
+const KEY = /^[a-z][\w.-]{0,39}$/i;
+
+export function readHeard(raw: unknown): Heard | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const m = raw as Record<string, unknown>;
+  if (m.zwo === 'here') return m.v === WIRE ? { type: 'here' } : null;
+  switch (m.type) {
+    case 'painted':
+    case 'alive':
+      return { type: m.type };
+    case 'haptic':
+      return KINDS.includes(m.kind as string) ? { type: 'haptic', kind: m.kind as 'light' } : null;
+    case 'store':
+      return typeof m.key === 'string' && KEY.test(m.key) ? { type: 'store', key: m.key, value: m.value } : null;
+    case 'share':
+      return typeof m.id === 'number' && Number.isFinite(m.id) ? { type: 'share', id: m.id, card: m.card } : null;
+    default:
+      return null;
+  }
+}
+
+/** A game says it is there every second. After this long without a word it has stopped. */
+export const SILENT_FOR = 6000;
+/** This much at once, and this much a second after that. */
+const AT_ONCE = 120;
+const A_SECOND = 40;
+
+export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now) {
+  let left = AT_ONCE;
+  let counted = now();
+  let last: number | null = null;
+  let paused = false;
+  return {
+    hear(raw: unknown) {
+      const at = now();
+      left = Math.min(AT_ONCE, left + ((at - counted) / 1000) * A_SECOND);
+      counted = at;
+      if (left < 1) return;
+      left--;
+      const m = readHeard(raw);
+      if (!m) return;
+      if (last !== null || m.type === 'painted') last = at;
+      on(m);
+    },
+    /** It has drawn its first picture and then said nothing for too long. */
+    silent: () => last !== null && !paused && now() - last > SILENT_FOR,
+    pause(yes: boolean) {
+      paused = yes;
+      // Nothing was owed while it was paused.
+      if (!yes && last !== null) last = now();
+    },
+  };
+}
+
+/** What a game may keep on this phone, for one account. */
+const BOX_MOST = 64 * 1024;
+const KEYS_MOST = 64;
+
+/** `box` with one thing more in it, changed or, without a value, taken out. Null when it does not fit. */
+export function putInBox(box: Record<string, unknown>, key: string, value: unknown): Record<string, unknown> | null {
+  const { [key]: _was, ...next } = box;
+  if (value !== undefined) next[key] = value;
+  try {
+    return Object.keys(next).length > KEYS_MOST || JSON.stringify(next).length > BOX_MOST ? null : next;
+  } catch {
+    return null;
+  }
+}
