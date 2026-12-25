@@ -26,9 +26,7 @@ import {
 import { loadFontFamily, needsFontLoad } from './theme-font-assets';
 import { type FontFamilyId } from './theme-fonts';
 import {
-  isLiquidLayout,
   DEFAULT_LAYOUT,
-  amoledizeChat,
   amoledizeTokens,
   defaultChatChrome,
   type BubbleShape,
@@ -44,7 +42,7 @@ import {
   type ThemePack,
   type ThemeTokens,
 } from './theme-model';
-import { THEME_PACKS, mergeTokens, pack } from './theme-packs';
+import { chatFromTokens, inTrueBlack, mergeTokens, pack, THEME_PACKS } from './theme-packs';
 import {
   DEFAULT_PACK_ID,
   hydrateThemeState,
@@ -382,34 +380,6 @@ function packColors(scheme: ThemeMode, worn?: ThemePack): ThemeTokens {
 }
 
 function packChrome(scheme: ThemeMode, worn?: ThemePack): ChatChrome {
-  const colors = getResolvedColors(scheme, worn);
-  const base = defaultChatChrome(scheme, colors.primary);
-  // Prefer token surfaces when pack doesn't set chrome.
-  const fromTokens: Partial<ChatChrome> = {
-    wallpaper: colors.surfaceMuted,
-    bubbleMine: colors.primary,
-    bubbleTheirs: colors.surface,
-    textMine: colors.onPrimary,
-    textTheirs: colors.text,
-    metaMine: scheme === 'dark' ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.78)',
-    metaTheirs: colors.textMuted,
-    datePillBg: colors.surface,
-    datePillText: colors.textSecondary,
-    composerBg: colors.surfaceMuted,
-    inputBg: colors.surface,
-    linkMine: colors.onPrimary,
-    linkTheirs: colors.primary,
-    headerBg: scheme === 'dark' ? colors.surface : colors.primary,
-    headerFg: scheme === 'dark' ? colors.text : colors.onPrimary,
-    sendBtnBg: colors.primary,
-    replyBarBg: colors.surfaceMuted,
-    replyBarAccent: colors.primary,
-    selectionBg: `${colors.primary}18`,
-    typingDot: colors.textMuted,
-    systemBg: colors.surface,
-    systemText: colors.textSecondary,
-    unreadBadge: colors.primary,
-  };
   const packActive = worn ?? getActivePack();
   const packChat = packActive?.chat?.[scheme] ?? {};
   const personal = worn ? {} : (personalChat[scheme] ?? {});
@@ -418,8 +388,7 @@ function packChrome(scheme: ThemeMode, worn?: ThemePack): ChatChrome {
     ? parseThemeCss(packActive.customCss)
     : EMPTY_CSS_LAYER;
   return {
-    ...base,
-    ...fromTokens,
+    ...chatFromTokens(getResolvedColors(scheme, worn), scheme),
     ...packChat,
     ...cssLayer.chat,
     ...personal,
@@ -439,24 +408,8 @@ export function getResolvedColors(scheme: ThemeMode, worn?: ThemePack): ThemeTok
 }
 
 /** The chat chrome in force, with the same AMOLED pass over the top. */
-/** Incoming bubbles and the pills between them, over the dark Liquid flow. */
-const LIQUID_SMOKE = { bubble: 'rgba(25,21,40,0.84)', pill: 'rgba(25,21,40,0.68)' } as const;
-
 export function getResolvedChat(scheme: ThemeMode, worn?: ThemePack): ChatChrome {
-  const chrome = packChrome(scheme, worn);
-  const layout = getResolvedLayout(worn);
-  if (scheme !== 'dark' || !layout.amoledBlack) return chrome;
-  const flat = amoledizeChat(chrome);
-  if (!isLiquidLayout(layout)) return flat;
-  // Under Liquid the ground moves behind the thread, so what sits on it is
-  // smoked glass and not a black slab: the flow shows through, dimmed enough
-  // to read on.
-  return {
-    ...flat,
-    bubbleTheirs: LIQUID_SMOKE.bubble,
-    datePillBg: LIQUID_SMOKE.pill,
-    systemBg: LIQUID_SMOKE.pill,
-  };
+  return scheme === 'dark' ? inTrueBlack(packChrome(scheme, worn), getResolvedLayout(worn)) : packChrome(scheme, worn);
 }
 
 /**
