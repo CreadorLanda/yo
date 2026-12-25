@@ -28,6 +28,13 @@ var (
 	ErrUnknownEvent     = errors.New("unknown_event")
 	ErrTargetNeeded     = errors.New("target_needed")
 	ErrTooManyTargets   = errors.New("too_many_targets")
+	ErrPageNeeded       = errors.New("page_needed")
+	ErrNotFound         = errors.New("not_found")
+	ErrInvalidShare     = errors.New("invalid_share")
+	ErrTooManyShares    = errors.New("too_many_shares")
+	ErrInvalidText      = errors.New("invalid_text")
+	// ErrReplyUnknown is an answer that may be out: the app did not say.
+	ErrReplyUnknown = errors.New("reply_unknown")
 )
 
 const (
@@ -42,12 +49,14 @@ type Service struct {
 
 	activity activityfeed.Recorder
 	once     Once
+	social   Social
+	kick     chan struct{}
 }
 
 // NewService: callbackURL is where the provider sends the person back, the
 // app's deep link.
 func NewService(repo *Repository, provider connectors.Provider, callbackURL string) *Service {
-	return &Service{repo: repo, provider: provider, callbackURL: callbackURL}
+	return &Service{repo: repo, provider: provider, callbackURL: callbackURL, kick: make(chan struct{}, 1)}
 }
 
 func appScheme(u string) bool {
@@ -86,6 +95,10 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]ToolkitView, er
 	if err != nil {
 		return nil, err
 	}
+	social, err := s.repo.Social(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
 	byToolkit := map[string]connectionRow{}
 	for _, r := range rows {
 		byToolkit[r.Toolkit] = r
@@ -100,6 +113,11 @@ func (s *Service) List(ctx context.Context, userID uuid.UUID) ([]ToolkitView, er
 				bots = []BotRef{}
 			}
 			v.Connection = &Connection{Status: r.Status, Account: r.AccountLabel, ConnectedAt: r.ConnectedAt, LastUsedAt: r.LastUsedAt, Bots: bots}
+		}
+		for _, r := range social {
+			if r.Toolkit == slug {
+				v.Social = s.socialView(r)
+			}
 		}
 		out = append(out, v)
 	}
@@ -172,11 +190,19 @@ func (s *Service) Confirm(ctx context.Context, userID uuid.UUID, slug string) (T
 			_ = s.repo.Delete(ctx, userID, slug)
 			return ToolkitView{}, ErrLinkFailed
 		}
+		if t.social() {
+			if err := s.repo.StartSocial(ctx, userID, slug); err != nil {
+				return ToolkitView{}, err
+			}
+		}
 		label, ref := s.whoAmI(ctx, userID, t, cur.ProviderAccountID)
 		if err := s.repo.Activate(ctx, userID, slug, label, ref); err != nil {
 			return ToolkitView{}, err
 		}
 		s.startEvents(ctx, userID, t, cur)
+		if t.social() {
+			s.onlyPage(ctx, userID, t, cur.ProviderAccountID)
+		}
 	}
 	return s.one(ctx, userID, slug)
 }
@@ -206,8 +232,8 @@ func (s *Service) whoAmI(ctx context.Context, userID uuid.UUID, t Toolkit, accou
 		log.Warn().Err(err).Str("toolkit", t.Slug).Msg("connected account not named")
 		return "", ""
 	}
-	if t.Ref != "" {
-		ref = find(raw, t.Ref)
+	if len(t.Ref) > 0 {
+		ref = find(raw, t.Ref...)
 	}
 	return find(raw, t.Label...), ref
 }
@@ -223,6 +249,9 @@ func (s *Service) Disconnect(ctx context.Context, userID uuid.UUID, slug string)
 		return err
 	}
 	s.stopEvents(ctx, userID, slug)
+	if err := s.repo.StopShares(ctx, userID, slug); err != nil {
+		return fmt.Errorf("stop shares: %w", err)
+	}
 	if err := s.provider.Unlink(ctx, cur.ProviderAccountID); err != nil {
 		return fmt.Errorf("unlink %s: %w", slug, err)
 	}

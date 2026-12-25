@@ -28,6 +28,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.PUT("/:toolkit/bots/:bot", c.PutGrant)
 	g.GET("/:toolkit/targets", c.GetTargets)
 	g.PUT("/:toolkit/events/:event", c.PutEvent)
+	registerSocial(g, c)
 }
 
 // WebhookPath is where the provider sends what happens at connected apps,
@@ -185,13 +186,23 @@ func writeAppErr(ctx *gin.Context, err error) {
 
 func writeErr(ctx *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrUnknownToolkit), errors.Is(err, ErrNotConnected), errors.Is(err, ErrBotNotFound), errors.Is(err, ErrUnknownEvent):
+	case errors.Is(err, ErrUnknownToolkit), errors.Is(err, ErrNotConnected), errors.Is(err, ErrBotNotFound), errors.Is(err, ErrUnknownEvent),
+		errors.Is(err, ErrNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrAlreadyConnected), errors.Is(err, ErrStillPending), errors.Is(err, ErrTooManyTargets):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrBotNotVerified), errors.Is(err, ErrNotGranted), errors.Is(err, ErrActionNotAllowed):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrLinkFailed), errors.Is(err, ErrTargetNeeded):
+	case errors.Is(err, ErrWindowClosed):
+		ctx.JSON(http.StatusConflict, gin.H{"error": ErrWindowClosed.Error()})
+	case errors.Is(err, ErrReplyUnknown):
+		ctx.JSON(http.StatusBadGateway, gin.H{"error": ErrReplyUnknown.Error()})
+	case errors.Is(err, ErrTooManyShares):
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": err.Error()})
+	case errors.Is(err, connectors.ErrLater):
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": "try_later"})
+	case errors.Is(err, ErrLinkFailed), errors.Is(err, ErrTargetNeeded), errors.Is(err, ErrPageNeeded),
+		errors.Is(err, ErrInvalidShare), errors.Is(err, ErrInvalidText):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrUnavailable), errors.Is(err, connectors.ErrNotConfigured):
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": ErrUnavailable.Error()})

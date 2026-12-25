@@ -22,8 +22,38 @@ export type AppEventDTO = {
   key: string;
   on: boolean;
   /** Set when the event is about one thing you choose. */
-  target?: 'repo' | 'board';
+  target?: 'repo' | 'board' | 'page';
   targets?: AppTargetDTO[];
+};
+
+/** Instagram or Facebook: what goes there by itself, and its messages. */
+export type SocialDTO = {
+  /** Nothing can be done before one of the pages is chosen. */
+  needs_page: boolean;
+  page?: AppTargetDTO;
+  auto_stories: boolean;
+  auto_posts: boolean;
+  auto_channels: boolean;
+  inbox: boolean;
+  /** The app does not let its messages be read. */
+  inbox_refused: boolean;
+  /** This server can publish there. */
+  can_share: boolean;
+};
+
+export type SocialPatch = Partial<Pick<SocialDTO, 'page' | 'auto_stories' | 'auto_posts' | 'auto_channels' | 'inbox'>>;
+
+export type ShareKind = 'story' | 'post' | 'reel';
+
+/** Something published here, on its way to another app. */
+export type ShareDTO = {
+  id: string;
+  app: string;
+  kind: ShareKind;
+  status: 'queued' | 'done' | 'failed';
+  /** Why it failed: "video_story", "needs_photo"… */
+  reason?: string;
+  created_at: string;
 };
 
 export type ToolkitDTO = {
@@ -35,6 +65,8 @@ export type ToolkitDTO = {
   available: boolean;
   events?: AppEventDTO[];
   connection?: ConnectionDTO;
+  /** Only there once a social app is connected. */
+  social?: SocialDTO;
 };
 
 export function listConnections() {
@@ -65,4 +97,24 @@ export function listAppTargets(toolkit: string) {
 
 export function setAppEvent(toolkit: string, event: string, on: boolean, target?: AppTargetDTO) {
   return api.put<ToolkitDTO>(`/api/integrations/${toolkit}/events/${encodeURIComponent(event)}`, { on, target });
+}
+
+export function setSocial(toolkit: string, patch: SocialPatch) {
+  return api.put<ToolkitDTO>(`/api/integrations/${toolkit}/settings`, patch);
+}
+
+export function listShares() {
+  return api.get<{ shares: ShareDTO[] }>('/api/integrations/shares');
+}
+
+/** `id` is ours: asked twice with the same one, it is published once. */
+export function createShare(req: {
+  id: string;
+  apps: string[];
+  kind: ShareKind;
+  caption?: string;
+  media_ids: string[];
+  overlay_id?: string;
+}) {
+  return api.post<{ shares: ShareDTO[] }>('/api/integrations/shares', req);
 }

@@ -7,6 +7,7 @@ import { resetBlocks } from './block-store';
 import { resetCloseFriends } from './close-friends-store';
 import { resetActivity } from './activity-store';
 import { resetConnections } from './connections-store';
+import { resetInbox } from './inbox-store';
 import { resetLives } from './live-store';
 import { leaveMedia } from './play-media';
 import { resetPlay } from './play-store';
@@ -75,6 +76,7 @@ export async function resetAllStores(): Promise<void> {
     ['mentions', resetMentionStore],
     ['activity', resetActivity],
     ['connected apps', resetConnections],
+    ['messages from other apps', resetInbox],
     ['threads', resetThreads],
     ['thread sync', resetThreadSync],
     ['chat prefs', resetChatPrefsCache],

@@ -67,3 +67,75 @@ CREATE INDEX IF NOT EXISTS integration_events_subscription ON integration_events
 ALTER TABLE notification_prefs ALTER COLUMN calls SET DEFAULT TRUE;
 UPDATE notification_prefs SET calls = TRUE
 WHERE NOT calls AND messages AND groups AND stories AND lives;
+
+-- Instagram and Facebook (#337), for each account of theirs that is connected.
+--   page_*     the Facebook page that posts and answers; empty for Instagram
+--   auto_*     what is published there without asking each time
+--   inbox      whether its messages are looked for. Neither tells us of one, so
+--              look_at is when to look next, news_at when there was one last,
+--              and fails how many looks in a row were refused
+CREATE TABLE IF NOT EXISTS integration_social (
+    user_id       UUID NOT NULL,
+    toolkit       TEXT NOT NULL,
+    page_id       TEXT NOT NULL DEFAULT '',
+    page_name     TEXT NOT NULL DEFAULT '',
+    auto_stories  BOOLEAN NOT NULL DEFAULT FALSE,
+    auto_posts    BOOLEAN NOT NULL DEFAULT FALSE,
+    auto_channels BOOLEAN NOT NULL DEFAULT FALSE,
+    inbox         BOOLEAN NOT NULL DEFAULT TRUE,
+    looked_at     TIMESTAMPTZ,
+    look_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    news_at       TIMESTAMPTZ,
+    fails         INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, toolkit),
+    FOREIGN KEY (user_id, toolkit) REFERENCES integration_connections(user_id, toolkit) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS integration_social_look ON integration_social (look_at) WHERE inbox;
+
+-- A conversation there. Never what was said: only with whom, when, and how much
+-- of it is new. last_in_at is their last message, which opens the 24 hours in
+-- which it can be answered, and read_at the last one the person has seen.
+CREATE TABLE IF NOT EXISTS integration_threads (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id     UUID NOT NULL,
+    toolkit     TEXT NOT NULL,
+    ref         TEXT NOT NULL,
+    person_id   TEXT NOT NULL DEFAULT '',
+    person_name TEXT NOT NULL DEFAULT '',
+    updated_at  TIMESTAMPTZ NOT NULL,
+    last_in_at  TIMESTAMPTZ,
+    last_at     TIMESTAMPTZ NOT NULL,
+    mine        BOOLEAN NOT NULL DEFAULT FALSE,
+    unread      INT NOT NULL DEFAULT 0,
+    read_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (user_id, toolkit, ref),
+    FOREIGN KEY (user_id, toolkit) REFERENCES integration_social(user_id, toolkit) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS integration_threads_list ON integration_threads (user_id, last_at DESC);
+
+-- A story or a post on its way there.
+--   token      lets the service fetch the files, while it is on its way
+--   parts      how many stories a long video makes, and part the one it is on
+--   container  what was handed over and is not published yet
+CREATE TABLE IF NOT EXISTS integration_shares (
+    id         UUID PRIMARY KEY,
+    user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    toolkit    TEXT NOT NULL,
+    kind       TEXT NOT NULL,
+    caption    TEXT NOT NULL DEFAULT '',
+    media      UUID[] NOT NULL DEFAULT '{}',
+    overlay    UUID,
+    token      TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'queued',
+    reason     TEXT NOT NULL DEFAULT '',
+    parts      INT NOT NULL DEFAULT 0,
+    part       INT NOT NULL DEFAULT 0,
+    container  TEXT NOT NULL DEFAULT '',
+    attempts   INT NOT NULL DEFAULT 0,
+    due_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    ended_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS integration_shares_due ON integration_shares (due_at) WHERE status = 'queued';
+CREATE INDEX IF NOT EXISTS integration_shares_mine ON integration_shares (user_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS integration_shares_token ON integration_shares (token);

@@ -7,7 +7,6 @@ import {
   Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -16,12 +15,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { DRAG_AWAY, closeKeyboard } from '@/components/ui/keyboard-away';
+import { AppMark } from '@/components/connections/app-logo';
 import { Avatar } from '@/components/ui/avatar';
 import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
-import { withAlpha } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { stripFormatting } from '@/data/formatting';
 import { authPinStatus } from '@/data/api/auth';
@@ -61,6 +60,8 @@ import { ChannelInvitesSheet } from '@/components/channel/invites-sheet';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleAnonEvent, refreshAnon, useAnonConversations } from '@/data/anon-store';
+import { handleInboxEvent, refreshInbox, useInbox } from '@/data/inbox-store';
+import { inboxAppName } from '@/data/inbox-window';
 import { listChannelInvites } from '@/data/api/channels';
 import { anonInbox, type AnonThread } from '@/data/api/stories';
 import { useRevealedChats } from '@/data/chat-lock';
@@ -80,6 +81,7 @@ import {
 } from '@/data/filter-store';
 import type { ChatPreview } from '@/data/mock';
 import { PreviewLine } from '@/components/chat/preview-line';
+import { FilterChip, FilterRow } from '@/components/ui/filter-chips';
 import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
 import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
@@ -162,6 +164,7 @@ export default function ChatsScreen() {
     useCallback(() => {
       void refreshChats();
       void refreshAnon();
+      void refreshInbox();
     }, []),
   );
 
@@ -197,6 +200,8 @@ export default function ChatsScreen() {
         if (handleNoContactEvent(evt?.type, evt?.payload)) return;
         // Anonymous conversations keep their own list and badge (#514).
         if (handleAnonEvent(evt?.type)) return;
+        // Instagram and Facebook messages, with a list of their own (#337).
+        if (handleInboxEvent(evt?.type)) return;
         // Replies, mentions and channels: the activity tab and its badge (#547).
         if (handleActivityEvent(evt?.type, evt?.payload)) return;
         // Collaborative stories refresh their list and invite badge (#654).
@@ -237,6 +242,7 @@ export default function ChatsScreen() {
       () => {
         void refreshChats();
         void refreshAnon();
+        void refreshInbox();
         void refreshActivity();
         if (Platform.OS !== 'web') catchUpPlay();
       },
@@ -376,6 +382,7 @@ export default function ChatsScreen() {
     loadAnon();
   }, [loadAnon]);
   const anonCount = anonThreads.length;
+  const { inbox } = useInbox();
   const { conversations: anonConversations } = useAnonConversations();
   const anonConvUnread = anonConversations.reduce((n, c) => n + (c.me.status === 'invited' ? 1 : c.unread), 0);
   useEffect(() => {
@@ -581,6 +588,37 @@ export default function ChatsScreen() {
                     <Text style={[styles.archivedCount, { color: colors.textSecondary }]}>
                       {anonCount}
                     </Text>
+                  )}
+                </Pressable>
+              ) : null}
+
+              {/* What people write on Instagram and Facebook: never among the
+                  chats of here, which are encrypted and answered any time. */}
+              {inbox && inbox.apps.length > 0 ? (
+                <Pressable
+                  onPress={() => router.push('/inbox')}
+                  style={({ pressed }) => [
+                    styles.archivedRow,
+                    pressed && { backgroundColor: colors.surfaceMuted },
+                  ]}
+                  accessibilityRole="button"
+                >
+                  <View style={styles.marks}>
+                    {inbox.apps.slice(0, 2).map((a) => (
+                      <AppMark key={a.app} app={a.app} size={inbox.apps.length > 1 ? 16 : 20} />
+                    ))}
+                  </View>
+                  <Text style={[styles.archivedLabel, { color: colors.text }]}>
+                    {inbox.apps.length > 1 ? t('inbox.title') : inboxAppName(inbox.apps[0].app)}
+                  </Text>
+                  {inbox.unread > 0 ? (
+                    <View style={[styles.anonBadge, { backgroundColor: colors.primary }]}>
+                      <Text style={[styles.anonBadgeText, { color: colors.onPrimary }]}>
+                        {inbox.unread}
+                      </Text>
+                    </View>
+                  ) : (
+                    <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
                   )}
                 </Pressable>
               ) : null}
@@ -861,11 +899,7 @@ function FilterBar({
 
   return (
     <View style={[styles.filterWrap, { backgroundColor: canvas }]}>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.filterRow}
-      >
+      <FilterRow>
         {builtins.map((f) => (
           <FilterChip
             key={f.id}
@@ -895,43 +929,8 @@ function FilterBar({
         >
           <Ionicons name="add" size={18} color={colors.textSecondary} />
         </Pressable>
-      </ScrollView>
+      </FilterRow>
     </View>
-  );
-}
-
-function FilterChip({
-  label,
-  active,
-  onPress,
-  onLongPress,
-}: {
-  label: string;
-  active: boolean;
-  onPress: () => void;
-  onLongPress?: () => void;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      onLongPress={onLongPress}
-      delayLongPress={320}
-      style={({ pressed }) => [
-        styles.chip,
-        { backgroundColor: active ? withAlpha(colors.primary, 0.14) : colors.surfaceMuted },
-        pressed && { opacity: 0.8 },
-      ]}
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-    >
-      <Text
-        style={[styles.chipText, { color: active ? colors.primary : colors.textSecondary }]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
@@ -1292,6 +1291,7 @@ const styles = StyleSheet.create({
     minHeight: Sizes.control,
   },
   archivedLabel: { ...Typography.bodyStrong, flex: 1 },
+  marks: { flexDirection: 'row', gap: Spacing.xs },
   pinReminderCard: {
     marginHorizontal: Spacing.lg,
     marginVertical: Spacing.sm,
@@ -1321,24 +1321,6 @@ const styles = StyleSheet.create({
 
   // ── Filter chips ─────────────────────────────────────────────────────────────
   filterWrap: {},
-  filterRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xs,
-    paddingBottom: Spacing.sm,
-  },
-  chip: {
-    height: 32,
-    paddingHorizontal: Spacing.md + 2,
-    borderRadius: Radii.pill,
-    justifyContent: 'center',
-  },
-  chipText: {
-    ...Typography.label,
-    maxWidth: 130,
-  },
   addChip: {
     width: 32,
     height: 32,

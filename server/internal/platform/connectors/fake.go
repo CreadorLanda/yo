@@ -18,6 +18,8 @@ type Fake struct {
 	accounts map[string]Account
 	// Results maps an action to what it returns.
 	Results map[string]json.RawMessage
+	// Answer, when set, is asked before Results. False leaves it to them.
+	Answer func(action string, args map[string]any) (json.RawMessage, error, bool)
 	// Calls records every action run, as "account:action".
 	Calls []string
 	// Deaf is a server that events cannot reach.
@@ -125,7 +127,7 @@ func (f *Fake) Unlink(_ context.Context, accountID string) error {
 	return nil
 }
 
-func (f *Fake) Execute(_ context.Context, user, accountID, action string, _ map[string]any) (json.RawMessage, error) {
+func (f *Fake) Execute(_ context.Context, user, accountID, action string, args map[string]any) (json.RawMessage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	a, ok := f.accounts[accountID]
@@ -133,6 +135,11 @@ func (f *Fake) Execute(_ context.Context, user, accountID, action string, _ map[
 		return nil, ErrNotFound
 	}
 	f.Calls = append(f.Calls, accountID+":"+action)
+	if f.Answer != nil {
+		if r, err, ok := f.Answer(action, args); ok {
+			return r, err
+		}
+	}
 	if r, ok := f.Results[action]; ok {
 		return r, nil
 	}

@@ -171,6 +171,9 @@ func (c *Composio) Execute(ctx context.Context, user, accountID, action string, 
 		log.Warn().Int("status", se.status).Str("action", action).Msg("connector action refused")
 		return nil, fmt.Errorf("%w: status %d", ErrAction, se.status)
 	}
+	if errors.As(err, &se) && se.status == http.StatusTooManyRequests {
+		return nil, ErrLater
+	}
 	if err != nil {
 		return nil, err
 	}

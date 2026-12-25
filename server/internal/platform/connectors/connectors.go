@@ -44,6 +44,9 @@ var (
 	ErrNotConfigured = errors.New("connectors: toolkit not configured")
 	// ErrAction is an action the provider ran and that failed at the service.
 	ErrAction = errors.New("connectors: action failed")
+	// ErrLater is an action the provider did not run, because there have been
+	// too many. Nothing happened, and it can be asked again.
+	ErrLater = errors.New("connectors: too many requests")
 	// ErrSignature is a delivery that the provider did not sign, or signed too
 	// long ago.
 	ErrSignature = errors.New("connectors: bad signature")

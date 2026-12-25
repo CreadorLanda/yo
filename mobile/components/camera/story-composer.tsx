@@ -42,6 +42,8 @@ import { StoryMusicEditor } from '@/components/camera/story-music-editor';
 import { StoryMusicSources } from '@/components/camera/story-music-sources';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
 import { useStoryLayout } from '@/components/camera/use-story-layout';
+import { AlsoTo, useAlsoTo } from '@/components/connections/also-to';
+import { needsShot, StoryShot, type StoryToShoot } from '@/components/story/story-shot';
 import { StoryMusicChip, useMusicLoop } from '@/components/story/story-music';
 import { FilterStrip } from '@/components/media/filter-strip';
 import { RankCard } from '@/components/play/rank-card';
@@ -264,6 +266,16 @@ export function StoryComposer({
     setShare(next);
   };
   const [step, setStep] = useState<'edit' | 'share'>('edit');
+  // Instagram and Facebook (#337). A story of someone else's stays here, and
+  // one for a few people, or that someone sent, never goes by itself.
+  const canLeave = !collab && !reshare && !isAudio;
+  const onePicture = visual || !!mediaUri ? 1 : 0;
+  const to = useAlsoTo(
+    'stories',
+    { kind: 'story', photos: hasVideo ? 0 : onePicture, videos: hasVideo ? 1 : 0 },
+    forwardedSign || share.audience === 'close' || share.audience === 'custom' || share.hideFrom.length > 0,
+  );
+  const [shot, setShot] = useState<{ story: StoryToShoot; done: (uri: string | null) => void } | null>(null);
 
   // A song from this device under the story, and the part of it that plays.
   // It plays while the story is being made, so the person hears what their
@@ -543,6 +555,20 @@ export function StoryComposer({
     };
   };
 
+  /** With where else it goes, and what is on it as a picture for there. */
+  const withOthers = async (input: StoryPublishInput): Promise<StoryPublishInput> => {
+    if (!canLeave || share.anonymous || to.chosen.length === 0) return input;
+    const apps = to.chosen;
+    const taken = { kind: input.kind, caption: input.caption, accent, hasPicture: !!input.localMediaUri };
+    if (!needsShot(taken)) return { ...input, shareOut: { apps } };
+    const overlayUri = await new Promise<string | null>((done) => setShot({ story: taken, done }));
+    setShot(null);
+    if (overlayUri) return { ...input, shareOut: { apps, overlayUri } };
+    // Without its words it would be another story.
+    showToast(t('connections.share_not_ready'), 'error', 4200);
+    return input;
+  };
+
   /**
    * WhatsApp-style: close the composer immediately and publish in background.
    * Upload + API run via queueStoryPublish; a global toast reports status.
@@ -550,11 +576,12 @@ export function StoryComposer({
   const publish = async () => {
     if (publishLock.current) return;
     publishLock.current = true;
-    const input = await buildInput();
-    if (!input) {
+    const built = await buildInput();
+    if (!built) {
       publishLock.current = false;
       return;
     }
+    const input = await withOthers(built);
     // A video longer than a story, with no stretch chosen, is cut into five-minute
     // parts and each goes out as its own story, in order (#535). All the
     // parts are cut before any is sent, so a failure leaves nothing half done.
@@ -603,7 +630,7 @@ export function StoryComposer({
     try {
       const input = await buildInput();
       if (!input) return;
-      const saved = await saveStoryDraft(input);
+      const saved = await saveStoryDraft(await withOthers(input));
       if (!saved) {
         appAlert(t('stories.draft_save_failed_title'), t('stories.draft_save_failed_body'));
         return;
@@ -1078,6 +1105,8 @@ export function StoryComposer({
         />
       ) : null}
 
+      {/* The step over it hides it while it is taken. */}
+      {shot ? <StoryShot story={shot.story} onDone={shot.done} /> : null}
       {step === 'share' ? (
         <StoryShareStep
           options={share}
@@ -1085,6 +1114,16 @@ export function StoryComposer({
           reshareOf={reshare?.name}
           // The points on the card are in the ranking, beside a name.
           namesAuthor={hasRank}
+          alsoTo={canLeave ? (
+            <AlsoTo
+              to={to}
+              notes={[
+                share.audience !== 'public' && t('connections.also_everyone'),
+                !!music && t('connections.also_no_music'),
+                asks && t('connections.also_still'),
+              ]}
+            />
+          ) : null}
           onBack={() => setStep('edit')}
           onShare={publish}
           // A reshare is of a story that ends: posted later, it may be gone.

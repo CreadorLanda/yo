@@ -23,6 +23,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AlsoToChips, useAlsoTo } from '@/components/connections/also-to';
 import { formatCount } from '@/components/ui/follow-button';
 import { DRAG_AWAY, KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { ReactionTray } from '@/components/ui/reaction-tray';
@@ -109,6 +110,7 @@ import { t } from '@/i18n';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { officialLinkUrl } from '@/data/link-policy';
+import { shareOut } from '@/data/share-out';
 import { showToast } from '@/data/toast-store';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
@@ -162,6 +164,14 @@ export default function ChannelScreen() {
   const [postKind, setPostKind] = useState<
     'text' | 'image' | 'video' | 'game' | 'live' | 'voice'
   >('text');
+  // Instagram and Facebook (#337): a private channel's never go by themselves.
+  const also = useAlsoTo(
+    'channels',
+    { kind: 'post', photos: postKind === 'image' ? 1 : 0, videos: postKind === 'video' ? 1 : 0, caption: postDraft },
+    channel?.settings?.visibility === 'private',
+    composerOpen && publishOk,
+  );
+  const goesOut = postKind === 'text' || postKind === 'image' || postKind === 'video';
   const [actionPostId, setActionPostId] = useState<string | null>(null);
   const [actionAnchor, setActionAnchor] = useState<{ x: number; y: number } | null>(null);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
@@ -1215,6 +1225,7 @@ export default function ChannelScreen() {
                   { color: colors.text, backgroundColor: colors.surfaceMuted },
                 ]}
               />
+              {goesOut ? <AlsoToChips to={also} /> : null}
               <Pressable
                 onPress={async () => {
                   if (!channel) return;
@@ -1230,6 +1241,7 @@ export default function ChannelScreen() {
                   };
 
                   let mediaUri: string | undefined;
+                  let mediaId: string | undefined;
                   if (postKind === 'image' || postKind === 'video') {
                     const picked = await ImagePicker.launchImageLibraryAsync({
                       mediaTypes: postKind === 'video' ? ['videos'] : ['images'],
@@ -1248,6 +1260,7 @@ export default function ChannelScreen() {
                       });
                       // Keep API-relative path for createPost; UI resolves via mediaFileURL.
                       mediaUri = uploaded.url;
+                      mediaId = uploaded.id;
                     } catch {
                       // Fall back to local preview so the post still lands in UI.
                       mediaUri = asset.uri;
@@ -1281,7 +1294,13 @@ export default function ChannelScreen() {
                       return;
                     }
                   } else {
-                    post = addChannelPost(channel.id, input);
+                    // What the channel wrote, never the words put for it. A
+                    // file that did not get here has nothing to go on from.
+                    const caption = postDraft.trim();
+                    const apps = goesOut && (postKind === 'text' || mediaId) ? also.chosen : [];
+                    post = addChannelPost(channel.id, input, () => {
+                      void shareOut({ apps }, { kind: 'post', caption, mediaIds: mediaId ? [mediaId] : [] });
+                    });
                   }
                   if (post || postKind === 'game') {
                     if (post) setPosts((prev) => [post, ...prev]);
@@ -2649,6 +2668,8 @@ const styles = StyleSheet.create({
   postComposerTitle: { ...Typography.h3, fontSize: 17 },
   postComposerInput: {
     ...Typography.body,
+    // In a browser a field has no place of its own, and the glass covers it.
+    position: 'relative',
     minHeight: 120,
     borderRadius: Radii.lg,
     padding: Spacing.md,

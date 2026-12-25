@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -80,6 +81,7 @@ type Server struct {
 	botWebhooks  *bots.WebhookWorker
 	composio     *connectors.Composio
 	stopComposio context.CancelFunc
+	integrations *integrations.Worker
 	pubSrv       *http.Server
 	errCh        chan error
 }
@@ -348,10 +350,16 @@ func New(cfg config.Config) (*Server, error) {
 		WebhookSecret: cfg.Integrations.WebhookSecret,
 	})
 	integrationsSvc := integrations.NewService(integrations.NewRepository(pg), composio, cfg.Integrations.CallbackURL).
-		WithEvents(activitySvc, rdplatform.NewOnce(rdb))
+		WithEvents(activitySvc, rdplatform.NewOnce(rdb)).
+		WithSocial(integrations.Social{
+			Files: sharedFiles{mediaSvc}, Dir: filepath.Join(cfg.Media.Dir, ".share"),
+			PublicURL: integrations.PublicURL(cfg.Integrations.WebhookURL),
+			Push:      notifSvc, Live: hub, Locales: notifSvc, Every: cfg.Integrations.InboxEvery,
+		})
 	integrationsCtl := integrations.NewController(integrationsSvc)
 	integrations.Register(authed, integrationsCtl)
 	integrations.RegisterWebhook(api, integrationsCtl)
+	integrations.RegisterShared(api, integrationsCtl)
 	// Nothing stays connected at a provider for an account that is deleted.
 	usersSvc.WithBeforeDelete(integrationsSvc.DisconnectAll)
 
@@ -482,6 +490,7 @@ func New(cfg config.Config) (*Server, error) {
 		billing:      billingSweeper,
 		collabRemind: stories.NewCollabReminders(storiesSvc, 10*time.Minute),
 		composio:     composio,
+		integrations: integrations.NewWorker(integrationsSvc),
 		botWebhooks:  botWebhooks,
 		errCh:        make(chan error, 2),
 	}, nil
@@ -1128,6 +1137,9 @@ func (s *Server) ListenAndServe() {
 		s.stopComposio = cancel
 		go s.composio.Run(ctx)
 	}
+	if s.integrations != nil {
+		s.integrations.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -1181,6 +1193,9 @@ func (s *Server) Close() {
 	if s.stopComposio != nil {
 		s.stopComposio()
 	}
+	if s.integrations != nil {
+		s.integrations.Stop()
+	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()
 	}
@@ -1222,6 +1237,37 @@ func (m anonMedia) Open(ctx context.Context, id uuid.UUID) (string, time.Time, *
 		return "", time.Time{}, nil, err
 	}
 	return obj.MimeType, obj.CreatedAt, f, nil
+}
+
+// sharedFiles makes what goes to Instagram and Facebook out of what people
+// uploaded here.
+type sharedFiles struct{ svc *media.Service }
+
+func (f sharedFiles) CanFlatten() bool { return f.svc.CanFlatten() }
+
+func (f sharedFiles) Own(ctx context.Context, owner, id uuid.UUID) (bool, time.Duration, error) {
+	video, length, err := f.svc.Own(ctx, owner, id)
+	return video, length, sharedFileErr(err)
+}
+
+func (f sharedFiles) DropAt(ctx context.Context, owner, id uuid.UUID, at time.Time) error {
+	return sharedFileErr(f.svc.DropAt(ctx, owner, id, at))
+}
+
+func (f sharedFiles) Flatten(ctx context.Context, owner uuid.UUID, r integrations.FileRequest, out string) error {
+	return sharedFileErr(f.svc.Flatten(ctx, owner, media.FlatRequest{
+		Media: r.Media, Overlay: r.Overlay, Story: r.Story, Among: r.Among, From: r.From, Length: r.Length,
+	}, out))
+}
+
+func sharedFileErr(err error) error {
+	switch {
+	case errors.Is(err, media.ErrNotFound):
+		return integrations.ErrFileGone
+	case errors.Is(err, media.ErrUnsupported):
+		return integrations.ErrFileFormat
+	}
+	return err
 }
 
 type chatOpener struct{ svc *messages.Service }

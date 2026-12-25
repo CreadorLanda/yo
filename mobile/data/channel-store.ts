@@ -496,6 +496,8 @@ export async function publishChannelPost(
 export function addChannelPost(
   channelId: string,
   textOrInput: string | AddPostInput,
+  /** Once the server has it. */
+  onPosted?: () => void,
 ): ChannelPost | undefined {
   const channel = channels.find((c) => c.id === channelId);
   if (!channel || !canPublish(channel)) return undefined;
@@ -545,6 +547,7 @@ export function addChannelPost(
           };
         });
         emit();
+        onPosted?.();
       })
       .catch(() => {});
   }

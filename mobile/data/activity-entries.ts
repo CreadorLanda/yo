@@ -186,8 +186,10 @@ function sameNews(e: ActivityEntry): string | null {
   const { kind, story_id, post_id, channel_id, chat_id, collab_id, detail } = e.target;
   // Two meetings are two things to know; two e-mails are not.
   if (e.app) {
-    const { app, event, where } = e.app;
-    return kind === 'app_event' && event && event !== 'starting_soon' ? `${kind}:${app}:${event}:${where}:${e.read}` : null;
+    const { app, event, where, what, reason } = e.app;
+    return kind === 'app_event' && event && event !== 'starting_soon'
+      ? `${kind}:${app}:${event}:${where}:${what}:${reason}:${e.read}`
+      : null;
   }
   const about = {
     story_comment_reply: story_id,

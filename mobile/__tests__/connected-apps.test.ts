@@ -40,9 +40,11 @@ test('connected first, then by what they are for, and what cannot be connected l
     app('github', { group: 'code', connection: { status: 'expired', account: 'me', bots: [] } }),
     app('newer', { group: 'music' }),
     app('googlecalendar', { group: 'calendar' }),
+    app('instagram', { group: 'social' }),
   ];
   expect(appSections(list).map((s) => [s.group, ...s.apps.map((a) => a.slug)])).toEqual([
     ['connected', 'github'],
+    ['social', 'instagram'],
     ['calendar', 'googlecalendar'],
     ['mail', 'gmail'],
     ['tasks', 'trello', 'jira'],
@@ -96,6 +98,38 @@ describe('in the activity tab', () => {
     expect(line(item(1, 0, { app: 'gmail', name: 'Gmail' }, { kind: 'app_expired', people: 2 }))).toStartWith('Gmail deixou de estar ligado');
     expect(line(item(1, 0, mail, { kind: 'app_expired' }))).toStartWith('Gmail parou um dos avisos');
     expect(fromServer(item(1, 0, mail), 'Anónimo')).toMatchObject({ people: 1, faces: [], app: { app: 'gmail' } });
+  });
+
+  test('what went to another app says what it was, and why not', () => {
+    const out = (event: string, what: string, reason = '') => ({ app: 'instagram', name: 'Instagram', event, what, reason });
+    expect(line(item(1, 0, out('shared', 'story')))).toBe('Instagram publicou a tua story');
+    expect(line(item(1, 0, out('shared', 'reel'), { people: 3 }))).toBe('Instagram publicou 3 reels teus');
+    expect(line(item(1, 0, out('share_failed', 'post', 'mixed')))).toBe('Instagram não publicou o teu post');
+    expect(line(item(1, 0, out('share_failed', 'teleport')), en)).toBe('Instagram did not post your post');
+    const e = fromServer(item(1, 0, out('share_failed', 'story', 'video_story')), 'Anónimo');
+    expect(e.app?.reason).toBe('video_story');
+    expect(activityRoute(e.target)).toBe('/connections/instagram');
+    for (const words of [pt, en]) {
+      for (const event of ['shared', 'share_failed']) {
+        for (const what of ['story', 'post', 'reel']) {
+          const detail = JSON.stringify(out(event, what));
+          expect(say(words, activityLabelKey('app_event', { detail }))).toBeTruthy();
+          expect(say(words, activityLabelKey('app_event', { detail, times: 2 }))).toContain('?');
+        }
+      }
+    }
+    // One story that went and two that did not are not one thing, nor are two that did not for different reasons.
+    const read = { read: true };
+    const rows = foldActivity(
+      [
+        item(5, 0, out('shared', 'story'), read),
+        item(4, 1, out('share_failed', 'story', 'gone'), read),
+        item(3, 2, out('share_failed', 'story', 'refused'), read),
+        item(2, 3, out('shared', 'post'), read),
+        item(1, 4, out('shared', 'story'), read),
+      ].map((it) => fromServer(it, 'Anónimo')),
+    );
+    expect(rows.map((r) => [r.server, r.times])).toEqual([[5, 2], [4, 1], [3, 1], [2, 1]]);
   });
 
   test('every event has words, alone and with others, in both languages', () => {

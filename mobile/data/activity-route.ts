@@ -3,7 +3,7 @@
  * mapping is testable; shared by the tab and by a tapped push.
  */
 import type { ServerActivityKind } from '@/data/api/activity';
-import { appRoute, isAppEvent, parseAppDetail } from '@/data/connected-apps';
+import { appRoute, isAppEvent, isShareEvent, parseAppDetail } from '@/data/connected-apps';
 
 /** A mention in a group, found on this device: the server cannot read it. */
 export type LocalActivityKind = 'group_mention';
@@ -216,7 +216,8 @@ export function activityLabelKey(
 const APP_WHERE = new Set(['pull_request', 'issue', 'commit', 'star', 'new_card']);
 
 function appLabelKey(kind: string, detail: string, where: string): string {
-  const event = parseAppDetail(detail)?.event ?? '';
+  const { event = '', what = '' } = parseAppDetail(detail) ?? {};
+  if (isShareEvent(event)) return `activity.app_${event}_${what === 'story' || what === 'reel' ? what : 'post'}`;
   if (kind === 'app_expired') return event ? 'activity.app_stopped' : 'activity.app_expired';
   if (!isAppEvent(event) || (APP_WHERE.has(event) && !where)) return 'activity.app_other';
   return `activity.app_${event}`;

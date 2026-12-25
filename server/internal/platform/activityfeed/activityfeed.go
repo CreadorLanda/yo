@@ -92,6 +92,9 @@ type AppDetail struct {
 	Where string `json:"where,omitempty"`
 	// URL opens it, at the app itself.
 	URL string `json:"url,omitempty"`
+	// What was published there, "story", "post" or "reel", and why it was not.
+	What   string `json:"what,omitempty"`
+	Reason string `json:"reason,omitempty"`
 }
 
 // Topic makes entries about the same thing one, until it is read: "5 new

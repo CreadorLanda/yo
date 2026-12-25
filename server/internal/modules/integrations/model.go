@@ -16,8 +16,8 @@ type Toolkit struct {
 	WhoAmI string
 	Label  []string
 	// Ref is the field with the id the service gives the person in its events,
-	// when that is not the name.
-	Ref string
+	// when that is not the name, or the ones to try.
+	Ref []string
 	// WhoAmIArgs is what WhoAmI needs to be told.
 	WhoAmIArgs map[string]any
 	// Group is where the screen files it: "calendar", "mail", "code", "tasks",
@@ -33,6 +33,8 @@ type Toolkit struct {
 	// Hosts are the ones an entry may open. Whatever else a delivery points at
 	// is not followed.
 	Hosts []string
+	// Network is set for the ones people post to and get messages from.
+	Network network
 }
 
 func (t Toolkit) event(key string) (Event, bool) {
@@ -91,6 +93,111 @@ type ToolkitView struct {
 	Available  bool        `json:"available"`
 	Events     []EventView `json:"events"`
 	Connection *Connection `json:"connection,omitempty"`
+	// Social is only there for a social app that is connected.
+	Social *SocialView `json:"social,omitempty"`
+}
+
+// SocialView is what is published at a social app without asking each time,
+// and whether its messages are shown.
+type SocialView struct {
+	// NeedsPage: one of the person's pages has to be chosen before anything
+	// can be done. Page is the one.
+	NeedsPage    bool    `json:"needs_page"`
+	Page         *Target `json:"page,omitempty"`
+	AutoStories  bool    `json:"auto_stories"`
+	AutoPosts    bool    `json:"auto_posts"`
+	AutoChannels bool    `json:"auto_channels"`
+	Inbox        bool    `json:"inbox"`
+	// InboxRefused: the app does not let its messages be read.
+	InboxRefused bool `json:"inbox_refused"`
+	// CanShare: this server can publish there.
+	CanShare bool `json:"can_share"`
+}
+
+// SocialRequest changes some of it.
+type SocialRequest struct {
+	Page         *Target `json:"page"`
+	AutoStories  *bool   `json:"auto_stories"`
+	AutoPosts    *bool   `json:"auto_posts"`
+	AutoChannels *bool   `json:"auto_channels"`
+	Inbox        *bool   `json:"inbox"`
+}
+
+// ShareRequest publishes one thing at one or more social apps.
+type ShareRequest struct {
+	// ID is the app's own for this. Asking twice with the same one publishes
+	// once.
+	ID   uuid.UUID `json:"id" binding:"required"`
+	Apps []string  `json:"apps" binding:"required"`
+	// Kind is "story", "post" or "reel".
+	Kind    string      `json:"kind" binding:"required"`
+	Caption string      `json:"caption"`
+	Media   []uuid.UUID `json:"media_ids"`
+	// Overlay is a see-through PNG with a story's words, drawing and stickers,
+	// the shape of the screen it was made on.
+	Overlay *uuid.UUID `json:"overlay_id"`
+}
+
+// ShareView is one of them, for one app. Status is "queued", "done" or
+// "failed", with Reason saying why.
+type ShareView struct {
+	ID        uuid.UUID `json:"id"`
+	App       string    `json:"app"`
+	Kind      string    `json:"kind"`
+	Status    string    `json:"status"`
+	Reason    string    `json:"reason,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// InboxView is the conversations people have with the person's accounts.
+type InboxView struct {
+	Threads []ThreadView `json:"threads"`
+	Unread  int          `json:"unread"`
+	Apps    []InboxApp   `json:"apps"`
+}
+
+// InboxApp is one whose messages are looked for.
+type InboxApp struct {
+	App     string `json:"app"`
+	Account string `json:"account"`
+	Refused bool   `json:"refused"`
+}
+
+type ThreadView struct {
+	ID   uuid.UUID `json:"id"`
+	App  string    `json:"app"`
+	Name string    `json:"name"`
+	// LastAt is the last message, and Mine whether the person sent it.
+	LastAt time.Time `json:"last_at"`
+	Mine   bool      `json:"mine"`
+	Unread int       `json:"unread"`
+	// ReplyUntil is when the 24 hours to answer end. Absent: they ended, and
+	// the other person has to write first.
+	ReplyUntil *time.Time `json:"reply_until,omitempty"`
+}
+
+// ThreadPage is a conversation, oldest message first. Open is where it is at
+// the app itself.
+type ThreadPage struct {
+	Thread   ThreadView    `json:"thread"`
+	Messages []MessageView `json:"messages"`
+	Open     string        `json:"open"`
+	// MaxBytes is the longest answer the app takes.
+	MaxBytes int `json:"max_bytes"`
+}
+
+type MessageView struct {
+	ID   string    `json:"id"`
+	Mine bool      `json:"mine"`
+	Text string    `json:"text"`
+	At   time.Time `json:"at"`
+	// Attachment is what came with it: "photo", "video", "audio", "file",
+	// "sticker" or "other". It is seen at the app itself.
+	Attachment string `json:"attachment,omitempty"`
+}
+
+type ReplyRequest struct {
+	Text string `json:"text" binding:"required"`
 }
 
 type connectionRow struct {

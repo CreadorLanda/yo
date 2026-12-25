@@ -397,10 +397,10 @@ func TestCatalog(t *testing.T) {
 	if len(order) != len(catalog) {
 		t.Fatalf("%d listed, %d in the catalog", len(order), len(catalog))
 	}
-	groups := set("calendar", "mail", "code", "tasks", "files", "chat")
+	groups := set("calendar", "mail", "code", "tasks", "files", "chat", "social")
 	for _, slug := range order {
 		tk := catalog[slug]
-		if tk.Slug != slug || tk.Name == "" || !groups[tk.Group] || len(tk.Hosts) == 0 || len(tk.Events) == 0 {
+		if tk.Slug != slug || tk.Name == "" || !groups[tk.Group] || len(tk.Hosts) == 0 || (len(tk.Events) == 0 && !tk.social()) {
 			t.Errorf("%s = %+v", slug, tk)
 		}
 		keys := map[string]bool{}
@@ -546,12 +546,14 @@ func TestWhoTheAccountIs(t *testing.T) {
 		"outlook":     {`{"response_data":{"mail":null,"userPrincipalName":"ana@example.com"}}`, "ana@example.com", ""},
 		"calendly":    {`{"resource":{"email":"ana@example.com","name":"Ana"}}`, "ana@example.com", ""},
 		"googledrive": {`{"user":{"emailAddress":"ana@example.com"}}`, "ana@example.com", ""},
+		"instagram":   {`{"id":"26","user_id":"178414","username":"ana.pt"}`, "ana.pt", "178414"},
+		"facebook":    {`{"id":"10158","name":"Ana Silva"}`, "Ana Silva", "10158"},
 		"github":      {`"not an object"`, "", ""},
 	} {
 		tk := catalog[slug]
 		ref := ""
-		if tk.Ref != "" {
-			ref = find(json.RawMessage(c.in), tk.Ref)
+		if len(tk.Ref) > 0 {
+			ref = find(json.RawMessage(c.in), tk.Ref...)
 		}
 		if label := find(json.RawMessage(c.in), tk.Label...); label != c.label || ref != c.ref {
 			t.Errorf("%s = %q %q, want %q %q", slug, label, ref, c.label, c.ref)

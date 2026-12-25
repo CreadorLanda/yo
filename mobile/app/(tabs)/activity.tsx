@@ -24,6 +24,7 @@ import { gameNameKey } from '@/data/play-model';
 import { useCurrentUser } from '@/data/auth-store';
 import { openElsewhere } from '@/data/browser';
 import { acknowledgeKnownMissedCalls } from '@/data/call-missed-store';
+import { shareReason } from '@/data/also-to';
 import { listTime } from '@/data/time-labels';
 import { withAlpha } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
@@ -149,7 +150,9 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
       ? people > 1
         ? emojis.slice(0, 5).map((e) => `${e.emoji} ${e.count}`).join('   ')
         : ''
-      : entry.preview;
+      : entry.app?.reason
+        ? t(`connections.reason_${shareReason(entry.app.reason)}`)
+        : entry.preview;
   return (
     <Pressable
       onPress={onPress}

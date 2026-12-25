@@ -39,7 +39,7 @@ export function removeDraft(list: StoryDraft[], id: string): StoryDraft[] {
 
 /** Media files a list refers to, so the ones nothing points at can be deleted. */
 export function draftMediaUris(list: StoryDraft[]): string[] {
-  return list.flatMap((d) => [d.input.localMediaUri, d.input.music?.uri, ...(d.input.render?.sources ?? []).map((s) => s.uri)].filter(
+  return list.flatMap((d) => [d.input.localMediaUri, d.input.music?.uri, d.input.shareOut?.overlayUri, ...(d.input.render?.sources ?? []).map((s) => s.uri)].filter(
       (u): u is string => !!u,
     ),
   );

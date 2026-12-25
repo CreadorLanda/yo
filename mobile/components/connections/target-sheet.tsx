@@ -13,13 +13,14 @@ import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /**
- * Which repositories, or boards, an event is about. Each tap is saved at once,
- * so closing it loses nothing.
+ * Which repositories, or boards, an event is about, or the one page to use.
+ * Each tap is saved at once, so closing it loses nothing.
  */
 export function TargetSheet({
   app,
   title,
   kind,
+  single = false,
   chosen,
   busy,
   onToggle,
@@ -28,7 +29,9 @@ export function TargetSheet({
   app: string;
   /** Null when it is closed. */
   title: string | null;
-  kind: 'repo' | 'board';
+  kind: 'repo' | 'board' | 'page';
+  /** Only one can be chosen. */
+  single?: boolean;
   chosen: AppTargetDTO[];
   /** The ones being saved. */
   busy: string[];
@@ -107,7 +110,7 @@ export function TargetSheet({
             ListEmptyComponent={
               all || failed ? (
                 <Text style={[styles.empty, { color: colors.textMuted }]}>
-                  {t(failed ? 'connections.targets_failed' : 'connections.targets_none')}
+                  {t(failed ? 'connections.targets_failed' : kind === 'page' ? 'connections.pages_none' : 'connections.targets_none')}
                 </Text>
               ) : (
                 <ActivityIndicator color={colors.primary} style={styles.empty} />
@@ -119,9 +122,9 @@ export function TargetSheet({
               return (
                 <Pressable
                   onPress={() => onToggle(item, !on)}
-                  disabled={saving}
+                  disabled={saving || (single && busy.length > 0)}
                   style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.surfaceMuted }]}
-                  accessibilityRole="checkbox"
+                  accessibilityRole={single ? 'radio' : 'checkbox'}
                   accessibilityLabel={item.name}
                   accessibilityState={{ checked: on, busy: saving }}
                 >

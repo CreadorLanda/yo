@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, View } fr
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AppLogo } from '@/components/connections/app-logo';
+import { SocialSection } from '@/components/connections/social-section';
 import { TargetSheet } from '@/components/connections/target-sheet';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -107,7 +108,7 @@ function AppDetails({ app, askedBot }: { app: ToolkitDTO; askedBot?: string }) {
           setBusy(true);
           disconnect(app.slug)
             .then(() => {
-              putApp({ ...app, connection: undefined, events: app.events?.map((e) => ({ ...e, on: false, targets: undefined })) });
+              putApp({ ...app, connection: undefined, social: undefined, events: app.events?.map((e) => ({ ...e, on: false, targets: undefined })) });
               void refreshConnections();
             })
             .catch(() => failed(t('connections.disconnect_failed')))
@@ -188,6 +189,8 @@ function AppDetails({ app, askedBot }: { app: ToolkitDTO; askedBot?: string }) {
             <PrimaryButton label={t('connections.not_now')} variant="secondary" onPress={() => setSkippedBot(true)} />
           </View>
         ) : null}
+
+        {active && app.social ? <SocialSection app={app} social={app.social} /> : null}
 
         {events.length > 0 ? (
           <View style={styles.section}>
@@ -270,7 +273,14 @@ function AppDetails({ app, askedBot }: { app: ToolkitDTO; askedBot?: string }) {
         ) : null}
 
         <View style={styles.section}>
-          <Fact icon="eye-outline" text={t('connections.privacy_line')} />
+          {app.group === 'social' ? (
+            <>
+              {conn ? null : <Fact icon="briefcase-outline" text={t(`connections.needs_${app.slug}`, { defaultValue: '' })} />}
+              <Fact icon="eye-outline" text={t('connections.privacy_social')} />
+            </>
+          ) : (
+            <Fact icon="eye-outline" text={t('connections.privacy_line')} />
+          )}
           <Fact icon="lock-closed-outline" text={t('connections.privacy_token')} />
         </View>
 

@@ -1,4 +1,7 @@
 ALTER TABLE notification_prefs ALTER COLUMN calls SET DEFAULT FALSE;
+DROP TABLE IF EXISTS integration_shares;
+DROP TABLE IF EXISTS integration_threads;
+DROP TABLE IF EXISTS integration_social;
 DROP TABLE IF EXISTS integration_events;
 ALTER TABLE integration_connections DROP COLUMN IF EXISTS account_ref;
 DROP INDEX IF EXISTS activity_items_topic;

@@ -7,6 +7,7 @@ import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
 import { STORY_TEXT_WIDTH, storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
 import { PollCard } from '@/components/story/poll-card';
+import { QuestionCard } from '@/components/story/question-card';
 import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
 import { ReactionTray } from '@/components/ui/reaction-tray';
@@ -1296,24 +1297,17 @@ export default function StoryViewerScreen() {
                       onVote={(option) => voteStoryPollLocal(story.id, option, index)}
                     />
                   ) : sticker.type === 'question' ? (
-                    <View style={styles.pollPreview}>
-                      <Text style={styles.pollEyebrow}>{t('stories.question_mode')}</Text>
-                      <Text style={styles.pollQuestion}>{sticker.question}</Text>
-                      <Pressable
-                        onPress={() => {
-                          setPaused(true);
-                          // On your own story the answers are yours to read.
-                          if (story.isOwn) setAnswersOpen(true);
-                          else setAnswering({ question: sticker.question || story.caption || '', sticker: index });
-                        }}
-                        accessibilityRole="button"
-                        style={[styles.pollOpt, { backgroundColor: '#EEF2FF' }]}
-                      >
-                        <Text style={[styles.pollOptText, { color: story.accent }]}>
-                          {story.isOwn ? t('stories.answers_see') : t('stories.answer_placeholder')}
-                        </Text>
-                      </Pressable>
-                    </View>
+                    <QuestionCard
+                      question={sticker.question}
+                      accent={story.accent}
+                      label={story.isOwn ? t('stories.answers_see') : t('stories.answer_placeholder')}
+                      onPress={() => {
+                        setPaused(true);
+                        // On your own story the answers are yours to read.
+                        if (story.isOwn) setAnswersOpen(true);
+                        else setAnswering({ question: sticker.question || story.caption || '', sticker: index });
+                      }}
+                    />
                   ) : sticker.type === 'answer' ? (
                     <AnswerCard question={sticker.question ?? ''} answer={sticker.answer ?? ''} />
                   ) : sticker.type === 'play' ? (
@@ -1931,14 +1925,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: Spacing.lg,
   },
-  pollPreview: {
-    width: '100%',
-    maxWidth: 320,
-    backgroundColor: '#FFF',
-    borderRadius: 22,
-    padding: Spacing.lg,
-    gap: Spacing.sm,
-  },
   pollEyebrow: {
     ...Typography.micro,
     color: '#6B7280',
@@ -1946,14 +1932,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
   },
   pollQuestion: { ...Typography.h3, color: '#111827' },
-  pollOpt: {
-    minHeight: 46,
-    borderRadius: Radii.lg,
-    backgroundColor: '#F3F4F6',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pollOptText: { ...Typography.bodyStrong, color: '#111827' },
   burst: { position: 'absolute', alignSelf: 'center', top: '42%' },
   burstEmoji: { fontSize: 72 },
   toast: {

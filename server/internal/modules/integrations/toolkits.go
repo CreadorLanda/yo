@@ -16,6 +16,27 @@ import (
 // their events and nothing else. What each event is called, and what it
 // carries, is at docs.composio.dev/toolkits/<slug>.
 var catalog = map[string]Toolkit{
+	"instagram": {
+		Slug: "instagram", Name: "Instagram", Group: "social",
+		WhoAmI: "INSTAGRAM_GET_USER_INFO", WhoAmIArgs: map[string]any{"fields": "id,user_id,username"},
+		Label: []string{"username"}, Ref: []string{"user_id", "id"},
+		Hosts:   []string{"instagram.com"},
+		Network: instagram{},
+	},
+	"facebook": {
+		Slug: "facebook", Name: "Facebook", Group: "social",
+		WhoAmI: "FACEBOOK_GET_CURRENT_USER", WhoAmIArgs: map[string]any{"fields": "id,name"},
+		Label: []string{"name"}, Ref: []string{"id"},
+		Hosts: []string{"facebook.com"},
+		Targets: &TargetList{
+			// The pages' own keys come with the list unless it is told what to
+			// bring. They are none of our business.
+			Kind: "page", Action: "FACEBOOK_LIST_MANAGED_PAGES", Args: map[string]any{"fields": "id,name", "limit": 100},
+			ID: "id", Name: "name",
+			Config: func(id string) (map[string]any, bool) { return nil, pageID.MatchString(id) },
+		},
+		Network: facebook{},
+	},
 	"googlecalendar": {
 		Slug: "googlecalendar", Name: "Google Calendar", Group: "calendar",
 		WhoAmI: "GOOGLECALENDAR_GET_CALENDAR", WhoAmIArgs: map[string]any{"calendar_id": "primary"}, Label: []string{"id"},
@@ -110,7 +131,7 @@ var catalog = map[string]Toolkit{
 	},
 	"trello": {
 		Slug: "trello", Name: "Trello", Group: "tasks",
-		WhoAmI: "TRELLO_GET_MEMBERS_ME", Label: []string{"username"}, Ref: "id",
+		WhoAmI: "TRELLO_GET_MEMBERS_ME", Label: []string{"username"}, Ref: []string{"id"},
 		Hosts: []string{"trello.com"},
 		Targets: &TargetList{
 			Kind: "board", Action: "TRELLO_GET_MEMBERS_BOARDS_BY_ID_MEMBER",
@@ -146,7 +167,7 @@ var catalog = map[string]Toolkit{
 	},
 	"linear": {
 		Slug: "linear", Name: "Linear", Group: "tasks",
-		WhoAmI: "LINEAR_GET_CURRENT_USER", Label: []string{"email", "name"}, Ref: "user.id",
+		WhoAmI: "LINEAR_GET_CURRENT_USER", Label: []string{"email", "name"}, Ref: []string{"user.id"},
 		Hosts: []string{"linear.app"},
 		// For the whole workspace, so nothing starts on.
 		Events: []Event{
@@ -164,7 +185,7 @@ var catalog = map[string]Toolkit{
 	},
 	"notion": {
 		Slug: "notion", Name: "Notion", Group: "files",
-		WhoAmI: "NOTION_GET_ABOUT_ME", Label: []string{"bot.workspace_name", "name"}, Ref: "bot.owner.user.id",
+		WhoAmI: "NOTION_GET_ABOUT_ME", Label: []string{"bot.workspace_name", "name"}, Ref: []string{"bot.owner.user.id"},
 		Hosts: []string{"notion.so", "notion.com"},
 		Events: []Event{{
 			Key: "comment", Trigger: "NOTION_COMMENT_CREATED", Default: true,
@@ -278,7 +299,7 @@ var catalog = map[string]Toolkit{
 	},
 	"slack": {
 		Slug: "slack", Name: "Slack", Group: "chat",
-		WhoAmI: "SLACK_TEST_AUTH", Label: []string{"team", "user"}, Ref: "user_id",
+		WhoAmI: "SLACK_TEST_AUTH", Label: []string{"team", "user"}, Ref: []string{"user_id"},
 		Hosts: []string{"slack.com"},
 		Events: []Event{{
 			Key: "direct_message", Trigger: "SLACK_DIRECT_MESSAGE_RECEIVED", Default: true,
@@ -299,7 +320,7 @@ var catalog = map[string]Toolkit{
 
 // order is how the screen lists them.
 var order = []string{
-	"googlecalendar", "gmail", "outlook", "calendly", "trello", "linear", "notion", "googledrive", "github", "slack",
+	"instagram", "facebook", "googlecalendar", "gmail", "outlook", "calendly", "trello", "linear", "notion", "googledrive", "github", "slack",
 }
 
 // words for the same thing at different services.

@@ -30,6 +30,7 @@ import {
 import { activityLink, activityRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
 import { openElsewhere } from '@/data/browser';
 import { markServerActivityRead } from '@/data/activity-store';
+import { quietInboxPush } from '@/data/inbox-store';
 import { MESSAGE_TASK } from '@/data/background-tasks';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
 import { syncVoipToken } from '@/data/voip-calls';
@@ -46,7 +47,7 @@ Notifications.setNotificationHandler({
     // Games have a banner of their own too, and the system's would cover it.
     const type = (n.request.content.data as { type?: string } | undefined)?.type;
     // So do invitations into a live, and one already open needs no telling.
-    const quiet = type === 'message.new' || type?.startsWith('play.') || quietLivePush(n.request.content.data);
+    const quiet = type === 'message.new' || type?.startsWith('play.') || quietLivePush(n.request.content.data) || quietInboxPush(n.request.content.data);
     if (quiet && AppState.currentState === 'active') {
       return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
     }
@@ -322,6 +323,18 @@ export function listenForNotificationReplies(): () => void {
         if (!(await bootstrapAuth())) return;
         if (data.type === 'anon.invite') router.push({ pathname: '/anon/join', params: { id: anonId } });
         else router.push(`/anon/${anonId}`);
+      })();
+      return;
+    }
+
+    // A message on Instagram or Facebook (#337). Several at once have no
+    // conversation of their own to open.
+    if (data?.type === 'inbox.message') {
+      const { thread_id: thread, app } = data as { thread_id?: string; app?: string };
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (thread) router.push({ pathname: '/inbox/[id]', params: { id: thread } });
+        else router.push({ pathname: '/inbox', params: { app: app ?? '' } });
       })();
       return;
     }

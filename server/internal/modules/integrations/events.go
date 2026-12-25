@@ -67,7 +67,7 @@ type Notice struct {
 
 // TargetList is how to ask a service for what its events can be about.
 type TargetList struct {
-	// Kind is "repo" or "board".
+	// Kind is "repo", "board" or "page".
 	Kind   string
 	Action string
 	Args   map[string]any
@@ -107,7 +107,7 @@ func (s *Service) WithEvents(activity activityfeed.Recorder, once Once) *Service
 
 // available: it can be linked, and there is something to link it for.
 func (s *Service) available(t Toolkit) bool {
-	return s.provider.Configured(t.Slug) && (len(t.Actions) > 0 || len(s.offered(t)) > 0)
+	return s.provider.Configured(t.Slug) && (t.social() || len(t.Actions) > 0 || len(s.offered(t)) > 0)
 }
 
 func (s *Service) offered(t Toolkit) []Event {
@@ -154,9 +154,13 @@ func (s *Service) Targets(ctx context.Context, userID uuid.UUID, slug string) ([
 	if err != nil {
 		return nil, err
 	}
-	raw, err := s.provider.Execute(ctx, userRef(userID), cur.ProviderAccountID, t.Targets.Action, t.Targets.Args)
+	return s.targets(ctx, userID, t, cur.ProviderAccountID)
+}
+
+func (s *Service) targets(ctx context.Context, userID uuid.UUID, t Toolkit, accountID string) ([]Target, error) {
+	raw, err := s.provider.Execute(ctx, userRef(userID), accountID, t.Targets.Action, t.Targets.Args)
 	if err != nil {
-		return nil, fmt.Errorf("list targets of %s: %w", slug, err)
+		return nil, fmt.Errorf("list targets of %s: %w", t.Slug, err)
 	}
 	return readTargets(raw, t.Targets), nil
 }

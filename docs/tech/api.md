@@ -1076,13 +1076,13 @@ Errors: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `
 
 A person links an account at another service, is told of what happens there, and may let **verified** bots act with it. Linking goes through the connector provider (Composio, with its own OAuth apps): the server keeps only the provider's id for the account, its name there and what the person is told of, never a token.
 
-The services are Google Calendar, Gmail, Outlook, Calendly, Trello, Linear, Notion, Google Drive, GitHub and Slack, in the catalog of `server/internal/modules/integrations/toolkits.go`. Adding one that Composio has an OAuth app for is one more entry there, plus its logo and words in the app (`mobile/data/connected-apps.ts`).
+The services are Google Calendar, Gmail, Outlook, Calendly, Trello, Linear, Notion, Google Drive, GitHub, Slack, Instagram and Facebook, in the catalog of `server/internal/modules/integrations/toolkits.go`. Adding one that Composio has an OAuth app for is one more entry there, plus its logo and words in the app (`mobile/data/connected-apps.ts`).
 
 **Setting it up.** `COMPOSIO_API_KEY` is enough to link accounts: at start the server finds the auth config of each service at Composio and makes the ones that are missing. `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` picks another. To be told of events, set `INTEGRATIONS_WEBHOOK_URL` to this server's public `https://…/api/integrations/webhook`: the server registers it at Composio when the project has no webhook yet, and finds its secret there. A project has one webhook, so one that points somewhere else is left alone; give its secret in `COMPOSIO_WEBHOOK_SECRET` when it does reach this server. A service with nothing to offer (no events without the webhook, and no actions for bots) is listed with `available: false`.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/integrations` | `{toolkits: [{slug, name, group, available, events, connection?}]}`. `group` is `calendar`, `mail`, `tasks`, `files`, `code` or `chat`. `connection` is `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, where `status` is `active`, or `expired` when it has to be linked again. `events` is `[{key, on, target?, targets?}]`: `target` is `repo` or `board` for an event about one of them, and `targets` (`[{id, name}]`) the ones chosen. |
+| `GET` | `/integrations` | `{toolkits: [{slug, name, group, available, events, connection?}]}`. `group` is `calendar`, `mail`, `tasks`, `files`, `code`, `chat` or `social`. `connection` is `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, where `status` is `active`, or `expired` when it has to be linked again. `events` is `[{key, on, target?, targets?}]`: `target` is `repo` or `board` for an event about one of them, and `targets` (`[{id, name}]`) the ones chosen. Instagram and Facebook also have `social`, below. |
 | `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, the provider's consent screen. The callback must be one of the app's schemes (`zwosocial://`, `exp+yo://`), otherwise the configured one is used. `409 already_connected`. |
 | `POST` | `/integrations/:toolkit/confirm` | After the redirect: the server asks the provider whether the account is active. `409 connection_pending`, `400 connection_failed`. Returns the toolkit. |
 | `DELETE` | `/integrations/:toolkit` | Revokes at the provider and forgets the account and its grants. `204`. |
@@ -1090,6 +1090,28 @@ The services are Google Calendar, Gmail, Outlook, Calendly, Trello, Linear, Noti
 | `GET` | `/integrations/:toolkit/targets` | `{targets: [{id, name}]}`: the repositories or boards of the account that events can be about, 200 at most. |
 | `PUT` | `/integrations/:toolkit/events/:event` | `{on, target?: {id, name}}`, `target` for the events that have one, one call each. `400 target_needed`, `409 too_many_targets` (20 for one event), `422 action_failed` when the service refuses, for example a repository the person does not administer. Returns the toolkit. |
 | `POST` | `/integrations/webhook` | For Composio, not for the app. `401 bad_signature`. |
+
+#### Instagram and Facebook
+
+Stories, posts, reels and what a channel publishes can also go to the person's Instagram and Facebook, and the messages people write there can be read and answered here. Instagram takes this only from Business and Creator accounts, and Facebook only from Pages, so whoever has more than one Page picks which.
+
+Publishing needs `INTEGRATIONS_WEBHOOK_URL`, because Instagram and Facebook fetch the files from this server, and `ffmpeg`. Without them `can_share` is `false`.
+
+| Method | Path | Notes |
+|---|---|---|
+| `PUT` | `/integrations/:toolkit/settings` | `{page?: {id, name}, auto_stories?, auto_posts?, auto_channels?, inbox?}`, only what changes. The pages are in `/integrations/facebook/targets`. Returns the toolkit, whose `social` is `{needs_page, page?, auto_stories, auto_posts, auto_channels, inbox, inbox_refused, can_share}`. The `auto_*` start off; they are what the app has switched on before the person publishes, and the server never publishes by itself. `inbox` starts on. `400 page_needed`. |
+| `POST` | `/integrations/shares` | `{id, apps, kind, caption?, media_ids?, overlay_id?}` → `202 {shares}`, one for each app. `kind` is `story`, `post` or `reel`. `id` is made by the app: asking twice with it publishes once. `media_ids` are up to 10 of the person's own uploads, and `overlay_id` a see-through PNG with a story's words and stickers, put over the photo or video here. `400 invalid_share`, `429 too_many_shares` (30 on their way). |
+| `GET` | `/integrations/shares` | `{shares: [{id, app, kind, status, reason?, created_at}]}`: `status` is `queued`, `done` or `failed`. |
+| `GET` | `/integrations/shared/:token/:file` | Public: where Instagram and Facebook fetch a file. The token is made for one share and ends with it. |
+| `GET` | `/integrations/inbox` | `{threads: [{id, app, name, last_at, mine, unread, reply_until?}], unread, apps: [{app, account, refused}]}`. `reply_until` is when the 24 hours to answer end; it is absent once they have. |
+| `POST` | `/integrations/inbox/look` | Looks for new messages now, and returns the same. |
+| `GET` | `/integrations/inbox/:thread` | `{thread, messages: [{id, mine, text, at, attachment?}], open, max_bytes}`, oldest first, asked of the service each time. It marks the conversation as read here, not there. |
+| `POST` | `/integrations/inbox/:thread/messages` | `{text}` → `201 {message, thread}`. `409 window_closed` after the 24 hours, `400 invalid_text`, `422 action_failed`, `502 reply_unknown` when the service did not say whether it was sent: look before sending again. |
+
+- **What does not go.** `reason` says why a share failed: `needs_photo` (Instagram has no posts of only words), `video_story` (Facebook does not take one through Composio), `mixed` (a Facebook post with photos and videos together), `long_video`, `needs_page`, `format`, `gone`, `refused`, `expired` (6 hours without getting there), `disconnected`, and `unknown`, when the service did not say whether it was published. A video longer than 60 seconds becomes several Instagram stories. The end of a share is an `app_event` entry in Activity.
+- **The 24 hours.** Both let an account answer only within 24 hours of the other person's last message, and a conversation cannot be started from here. The server checks before it asks, and believes the service when it refuses.
+- **New messages.** Neither tells Composio of one, so the server looks: every `INTEGRATIONS_INBOX_EVERY` (5 minutes unless set), five times as often while someone is writing and a third when it is quiet. Each look is a call to Composio. News comes as a push (`inbox.message`) with the app and the person, never the text, and as `inbox.changed` on the websocket.
+- **What is kept.** With whom, when, and how many are unread, until 30 days after the last message or until `inbox` is turned off. What was said is never stored, nor asked for before the conversation is opened.
 
 **Events.** Linking an account turns on the events that are about the person; the ones about a repository or a board wait for one to be chosen, and the ones about a whole workspace are off.
 

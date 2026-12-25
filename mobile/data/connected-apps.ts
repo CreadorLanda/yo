@@ -5,7 +5,7 @@
 import type { AppEventDTO, ToolkitDTO } from '@/data/api/integrations';
 
 /** What each app is for, in the order the screen lists them. */
-const GROUPS = ['calendar', 'mail', 'tasks', 'code', 'files', 'chat'] as const;
+const GROUPS = ['social', 'calendar', 'mail', 'tasks', 'code', 'files', 'chat'] as const;
 export type AppGroup = (typeof GROUPS)[number] | 'connected' | 'other';
 
 /** The events this version has words for. A newer server may have more. */
@@ -60,7 +60,15 @@ export type AppDetail = {
   where: string;
   /** Opens it at the app itself. */
   url: string;
+  /** What was published there: "story", "post" or "reel". */
+  what: string;
+  /** Why it was not. */
+  reason: string;
 };
+
+/** What went to another app from here, or did not. Not something to turn on. */
+export type ShareEvent = 'shared' | 'share_failed';
+export const isShareEvent = (event: string): event is ShareEvent => event === 'shared' || event === 'share_failed';
 
 /** Null for what this version cannot read, never a crash. */
 export function parseAppDetail(detail: string | undefined): AppDetail | null {
@@ -77,7 +85,15 @@ export function parseAppDetail(detail: string | undefined): AppDetail | null {
   };
   if (!s('app')) return null;
   const url = s('url');
-  return { app: s('app'), name: s('name') || s('app'), event: s('event'), where: s('where'), url: /^https:\/\//i.test(url) ? url : '' };
+  return {
+    app: s('app'),
+    name: s('name') || s('app'),
+    event: s('event'),
+    where: s('where'),
+    url: /^https:\/\//i.test(url) ? url : '',
+    what: s('what'),
+    reason: s('reason'),
+  };
 }
 
 /** The screen of one app. */

@@ -424,13 +424,13 @@ Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifra
 
 Uma pessoa liga uma conta noutro serviço, é avisada do que lá acontece e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, o nome dela lá e do que a pessoa quer ser avisada, nunca um token.
 
-Os serviços são o Google Calendar, o Gmail, o Outlook, o Calendly, o Trello, o Linear, o Notion, o Google Drive, o GitHub e o Slack, no catálogo de `server/internal/modules/integrations/toolkits.go`. Juntar outro para o qual o Composio tenha uma app OAuth é mais uma entrada ali, e o logótipo e os textos na app (`mobile/data/connected-apps.ts`).
+Os serviços são o Google Calendar, o Gmail, o Outlook, o Calendly, o Trello, o Linear, o Notion, o Google Drive, o GitHub, o Slack, o Instagram e o Facebook, no catálogo de `server/internal/modules/integrations/toolkits.go`. Juntar outro para o qual o Composio tenha uma app OAuth é mais uma entrada ali, e o logótipo e os textos na app (`mobile/data/connected-apps.ts`).
 
 **Pôr a funcionar.** `COMPOSIO_API_KEY` chega para ligar contas: ao arrancar, o servidor procura no Composio a configuração de cada serviço e cria as que faltam. `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` escolhe outra. Para haver avisos, põe em `INTEGRATIONS_WEBHOOK_URL` o endereço público deste servidor, `https://…/api/integrations/webhook`: o servidor regista-o no Composio quando o projeto ainda não tem webhook, e vai lá buscar o segredo. Um projeto tem um só webhook, por isso um que aponte para outro sítio fica como está; se esse chegar a este servidor, põe o segredo dele em `COMPOSIO_WEBHOOK_SECRET`. Um serviço sem nada para oferecer (sem webhook não há avisos, e não tem ações para bots) aparece com `available: false`.
 
 | Método | Caminho | Notas |
 |---|---|---|
-| `GET` | `/integrations` | `{toolkits: [{slug, name, group, available, events, connection?}]}`. `group` é `calendar`, `mail`, `tasks`, `files`, `code` ou `chat`. `connection` é `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, com `status` `active`, ou `expired` quando é preciso ligar outra vez. `events` é `[{key, on, target?, targets?}]`: `target` é `repo` ou `board` num aviso sobre um deles, e `targets` (`[{id, name}]`) os escolhidos. |
+| `GET` | `/integrations` | `{toolkits: [{slug, name, group, available, events, connection?}]}`. `group` é `calendar`, `mail`, `tasks`, `files`, `code`, `chat` ou `social`. `connection` é `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, com `status` `active`, ou `expired` quando é preciso ligar outra vez. `events` é `[{key, on, target?, targets?}]`: `target` é `repo` ou `board` num aviso sobre um deles, e `targets` (`[{id, name}]`) os escolhidos. O Instagram e o Facebook têm também `social`, mais abaixo. |
 | `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, o ecrã de consentimento do fornecedor. O callback tem de ser um dos esquemas da app (`zwosocial://`, `exp+yo://`); senão usa-se o configurado. `409 already_connected`. |
 | `POST` | `/integrations/:toolkit/confirm` | Depois do redirecionamento: o servidor pergunta ao fornecedor se a conta está ativa. `409 connection_pending`, `400 connection_failed`. Devolve o serviço. |
 | `DELETE` | `/integrations/:toolkit` | Revoga no fornecedor e esquece a conta e as permissões. `204`. |
@@ -438,6 +438,28 @@ Os serviços são o Google Calendar, o Gmail, o Outlook, o Calendly, o Trello, o
 | `GET` | `/integrations/:toolkit/targets` | `{targets: [{id, name}]}`: os repositórios ou quadros da conta sobre os quais pode haver avisos, 200 no máximo. |
 | `PUT` | `/integrations/:toolkit/events/:event` | `{on, target?: {id, name}}`, com `target` nos avisos que o têm, um por pedido. `400 target_needed`, `409 too_many_targets` (20 por aviso), `422 action_failed` quando o serviço recusa, por exemplo um repositório que a pessoa não administra. Devolve o serviço. |
 | `POST` | `/integrations/webhook` | Para o Composio, não para a app. `401 bad_signature`. |
+
+#### Instagram e Facebook
+
+As stories, os posts, os reels e o que um canal publica podem ir também para o Instagram e o Facebook da pessoa, e as mensagens que lá lhe escrevem leem-se e respondem-se aqui. O Instagram só o permite a contas Business e Creator, e o Facebook só a Páginas, por isso quem tem mais do que uma escolhe qual.
+
+Publicar precisa de `INTEGRATIONS_WEBHOOK_URL`, porque o Instagram e o Facebook vêm buscar os ficheiros a este servidor, e de `ffmpeg`. Sem isso, `can_share` é `false`.
+
+| Método | Caminho | Notas |
+|---|---|---|
+| `PUT` | `/integrations/:toolkit/settings` | `{page?: {id, name}, auto_stories?, auto_posts?, auto_channels?, inbox?}`, só o que muda. As páginas estão em `/integrations/facebook/targets`. Devolve o serviço, com `social` a ser `{needs_page, page?, auto_stories, auto_posts, auto_channels, inbox, inbox_refused, can_share}`. Os `auto_*` começam desligados; são o que a app já traz ligado quando a pessoa vai publicar, e o servidor nunca publica por si. `inbox` começa ligado. `400 page_needed`. |
+| `POST` | `/integrations/shares` | `{id, apps, kind, caption?, media_ids?, overlay_id?}` → `202 {shares}`, um por app. `kind` é `story`, `post` ou `reel`. O `id` é feito pela app: pedir duas vezes com o mesmo publica uma. `media_ids` são até 10 ficheiros enviados pela própria pessoa, e `overlay_id` um PNG transparente com os textos e stickers de uma story, posto aqui por cima da foto ou do vídeo. `400 invalid_share`, `429 too_many_shares` (30 a caminho). |
+| `GET` | `/integrations/shares` | `{shares: [{id, app, kind, status, reason?, created_at}]}`: `status` é `queued`, `done` ou `failed`. |
+| `GET` | `/integrations/shared/:token/:file` | Público: onde o Instagram e o Facebook vêm buscar um ficheiro. O token é feito para uma partilha e acaba com ela. |
+| `GET` | `/integrations/inbox` | `{threads: [{id, app, name, last_at, mine, unread, reply_until?}], unread, apps: [{app, account, refused}]}`. `reply_until` é quando acabam as 24 horas para responder; depois disso não vem. |
+| `POST` | `/integrations/inbox/look` | Procura já mensagens novas, e devolve o mesmo. |
+| `GET` | `/integrations/inbox/:thread` | `{thread, messages: [{id, mine, text, at, attachment?}], open, max_bytes}`, da mais antiga, pedidas ao serviço de cada vez. Marca a conversa como lida aqui, não lá. |
+| `POST` | `/integrations/inbox/:thread/messages` | `{text}` → `201 {message, thread}`. `409 window_closed` depois das 24 horas, `400 invalid_text`, `422 action_failed`, `502 reply_unknown` quando o serviço não disse se foi enviada: convém ver antes de enviar outra vez. |
+
+- **O que não vai.** `reason` diz porque falhou uma partilha: `needs_photo` (o Instagram não tem posts só de texto), `video_story` (o Facebook não aceita uma pelo Composio), `mixed` (um post do Facebook com fotos e vídeos juntos), `long_video`, `needs_page`, `format`, `gone`, `refused`, `expired` (6 horas sem lá chegar), `disconnected`, e `unknown`, quando o serviço não disse se foi publicado. Um vídeo com mais de 60 segundos passa a várias stories do Instagram. O fim de uma partilha é uma entrada `app_event` na Atividade.
+- **As 24 horas.** Os dois só deixam uma conta responder nas 24 horas a seguir à última mensagem da outra pessoa, e não se começa uma conversa a partir daqui. O servidor confirma antes de pedir, e acredita no serviço quando este recusa.
+- **Mensagens novas.** Nenhum dos dois avisa o Composio, por isso o servidor procura: a cada `INTEGRATIONS_INBOX_EVERY` (5 minutos, se não disseres outra coisa), cinco vezes mais quando alguém está a escrever e um terço quando está tudo calmo. Cada procura é um pedido ao Composio. As novidades chegam por push (`inbox.message`) com a app e a pessoa, nunca o texto, e por `inbox.changed` no websocket.
+- **O que fica guardado.** Com quem, quando, e quantas estão por ler, até 30 dias depois da última mensagem ou até se desligar `inbox`. O que foi dito nunca é guardado, nem pedido antes de se abrir a conversa.
 
 **Avisos.** Ligar uma conta liga os avisos que são sobre a pessoa; os que são sobre um repositório ou um quadro esperam que se escolha um, e os de um espaço de trabalho inteiro ficam desligados.
 

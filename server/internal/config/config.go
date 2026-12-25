@@ -76,10 +76,14 @@ type IntegrationsConfig struct {
 	// This server's address for what happens at connected apps
 	// (https://…/api/integrations/webhook). Without it, or the secret below,
 	// they cannot tell anyone anything, and only the ones a bot works with can
-	// be connected.
+	// be connected. Instagram and Facebook also fetch from here what is
+	// published there.
 	WebhookURL string
 	// What signs those deliveries. Found at Composio when empty.
 	WebhookSecret string
+	// InboxEvery is how often new messages are looked for at each Instagram and
+	// Facebook account. Every look is a call to Composio, which counts them.
+	InboxEvery time.Duration
 }
 
 // LiveKitConfig points at the self-hosted SFU.
@@ -284,6 +288,7 @@ func Load() (Config, error) {
 			CallbackURL:     getenv("INTEGRATIONS_CALLBACK_URL", "zwosocial://connections/callback"),
 			WebhookURL:      os.Getenv("INTEGRATIONS_WEBHOOK_URL"),
 			WebhookSecret:   os.Getenv("COMPOSIO_WEBHOOK_SECRET"),
+			InboxEvery:      getenvDuration("INTEGRATIONS_INBOX_EVERY", 5*time.Minute),
 		},
 		Push: PushConfig{
 			WebhookURL:         os.Getenv("PUSH_WEBHOOK_URL"),
