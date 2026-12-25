@@ -247,6 +247,8 @@ var spoils = []spoiled{
 	{"a line of one point", Game, in(GameManifest, `, [480, 500]`, ``), "error manifest.line zwo-game.json:10"},
 	{"a board with nothing possible", Game, in(GameManifest, `"max": 600000`, `"max": 10000`), "error manifest.leaderboards zwo-game.json:12"},
 	{"a board without a way", Game, in(GameManifest, `"asc"`, `"up"`), "error manifest.leaderboards zwo-game.json:12"},
+	{"a mod with nothing to run", Mod, in(ModManifest, `"script": { "entry": "main.js" },`, ``), "error manifest.script zwo-mod.json:1"},
+	{"a page of scripts", Game, in("index.html", `<title>`, strings.Repeat("<script>1</script>", 41)+`<title>`), "error code.inline index.html:1"},
 	{"boards nobody asked for", Game, in(GameManifest, `"leaderboard", `, ``), "error manifest.leaderboards zwo-game.json:12"},
 	{"a field with a letter wrong", Game, in(GameManifest, `"locales"`, `"locale"`), "hint manifest.unknown zwo-game.json:14"},
 

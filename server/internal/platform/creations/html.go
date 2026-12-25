@@ -173,12 +173,22 @@ func isProgram(kind string) bool {
 	return kind == "" || kind == "module" || strings.HasSuffix(kind, "/javascript") || strings.HasSuffix(kind, "/ecmascript")
 }
 
+// MaxInline is how many programs a page may have written inside it. Each one is
+// named in the policy that the page goes out with, which is a header.
+const MaxInline = 40
+
 // InlineScripts are the programs that are written inside a page, as a browser
-// will take their hash: the lines of a page all end the same way in it.
+// will take their hash: the lines of a page all end the same way in it. What is
+// in a script and is no program is left out: rules to fetch pages ahead of time,
+// for one, are a way out of a closed page.
 func InlineScripts(page []byte) [][]byte {
 	var out [][]byte
 	elements(page, func(e element) {
-		if _, file := e.attributes["src"]; e.name != "script" || file || e.end == e.begin {
+		if e.name != "script" || e.end == e.begin || len(out) == MaxInline {
+			return
+		}
+		kind := e.attributes["type"]
+		if _, file := e.attributes["src"]; file || !isProgram(kind) && !strings.EqualFold(kind, "importmap") {
 			return
 		}
 		inside := bytes.ReplaceAll(page[e.begin:e.end], []byte("\r\n"), []byte("\n"))
@@ -186,4 +196,25 @@ func InlineScripts(page []byte) [][]byte {
 		out = append(out, bytes.ToValidUTF8(inside, []byte("\ufffd")))
 	})
 	return out
+}
+
+// OpenErrors lets each script that a page brings in say what went wrong in it.
+// The page of a game has no origin, so its own files are strangers to it, and of
+// an error in a stranger a browser says "Script error." and nothing else.
+func OpenErrors(page []byte) []byte {
+	const tag, more = "<script", " crossorigin"
+	var out []byte
+	done := 0
+	elements(page, func(e element) {
+		_, file := e.attributes["src"]
+		if _, said := e.attributes["crossorigin"]; e.name == "script" && file && !said {
+			at := e.at + len(tag)
+			out = append(append(out, page[done:at]...), more...)
+			done = at
+		}
+	})
+	if done == 0 {
+		return page
+	}
+	return append(out, page[done:]...)
 }

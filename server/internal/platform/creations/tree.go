@@ -43,3 +43,15 @@ func Tree(files []Entry) string {
 	}
 	return hex.EncodeToString(sum.Sum(nil))
 }
+
+// IsText says whether a file of a game holds text, by its name.
+func IsText(name string) bool {
+	switch kindOfFile(Game, name) {
+	case script, page, style, data:
+		return true
+	}
+	return false
+}
+
+// Allows says whether a kind may have a file with this name, by how it ends.
+func Allows(k Kind, name string) bool { return kindOfFile(k, name) >= 0 }

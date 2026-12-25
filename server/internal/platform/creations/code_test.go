@@ -101,8 +101,29 @@ func TestElements(t *testing.T) {
 		}
 	}
 	got := InlineScripts([]byte("<script>a\r\nb\rc</script><script src=x>no</script><script type=\"text/plain\">d</script><script></script>"))
-	if len(got) != 2 || string(got[0]) != "a\nb\nc" || string(got[1]) != "d" {
+	if len(got) != 1 || string(got[0]) != "a\nb\nc" {
 		t.Errorf("%q", got)
+	}
+	// These would fetch pages before anybody asks for them.
+	if got := InlineScripts([]byte(`<script type="speculationrules">{}</script><script type="importmap">{}</script>`)); len(got) != 1 {
+		t.Errorf("%q", got)
+	}
+	if got := InlineScripts(bytes.Repeat([]byte("<script>1</script>"), MaxInline+5)); len(got) != MaxInline {
+		t.Errorf("%d scripts", len(got))
+	}
+}
+
+func TestOpenErrors(t *testing.T) {
+	for src, want := range map[string]string{
+		`<script src="a.js"></script><script>1</script><SCRIPT type=module src=b.js>`: `<script crossorigin src="a.js"></script><script>1</script><SCRIPT crossorigin type=module src=b.js>`,
+		`<script src="a.js" crossorigin="anonymous"></script>`:                        `<script src="a.js" crossorigin="anonymous"></script>`,
+		`<!-- <script src="a.js"> --><p>`:                                             `<!-- <script src="a.js"> --><p>`,
+		`<script>"<script src=a.js>"</script>`:                                        `<script>"<script src=a.js>"</script>`,
+		``:                                                                            ``,
+	} {
+		if got := string(OpenErrors([]byte(src))); got != want {
+			t.Errorf("%s\ngot  %s\nwant %s", src, got, want)
+		}
 	}
 }
 

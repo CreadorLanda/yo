@@ -88,5 +88,22 @@ const formats = JSON.parse(zwoFormats());
 assert.deepEqual(formats.ages, ['4+', '9+', '13+', '16+']);
 assert.equal(formats.limits.game.all, 120 << 20);
 assert.ok(formats.categories.mod.includes('messages') && formats.files.game.includes('.pck') && formats.permissions.length > 10);
+
+// A page goes out here as it does there: with what runs first, and a policy that lets it.
+const serve = (name, html, o) => JSON.parse(zwoPage(name, html && new Uint8Array(Buffer.from(html)), { dir: 'localhost:1/g/x/y/', ...o }));
+const own = '<!doctype html><script>begin()</script><script src="game.js"></script>';
+const page = serve('index.html', own, { apps: ['http://localhost:2'], network: ['api.exemplo.ao'], more: ['studio()'] });
+const policy = page.headers['Content-Security-Policy'];
+const quoted = (script) => `'sha256-${createHash('sha256').update(script).digest('base64')}'`;
+assert.match(page.rules, /^[0-9a-f]{16}$/);
+assert.ok(page.html.indexOf('RTCPeerConnection') < page.html.indexOf('studio()') && page.html.indexOf('studio()') < page.html.indexOf('begin()'));
+for (const part of ['connect-src localhost:1/g/x/y/ https://api.exemplo.ao wss://api.exemplo.ao;', quoted('begin()'), quoted('studio()'), 'frame-ancestors http://localhost:2'])
+  assert.ok(policy.includes(part), `${part} is not in ${policy}`);
+assert.notEqual(page.rules, serve('index.html', own, { apps: ['http://localhost:2'], probe: true }).rules);
+assert.match(serve('index.html', own, { probe: true }).html, /securitypolicyviolation/);
+const drawing = serve('a.svg', null, {});
+assert.equal(drawing.headers['Content-Type'], 'image/svg+xml');
+assert.ok(!drawing.headers['Content-Security-Policy'].includes('allow-scripts') && drawing.html === undefined);
+assert.match(serve('index.html', undefined, {}).error, /Uint8Array/);
 console.log('the check of the command line is the one of the server');
 process.exit(0);

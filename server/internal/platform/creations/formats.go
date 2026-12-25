@@ -211,7 +211,7 @@ const (
 	maxScreens     = 6
 	maxHosts       = 10
 	maxPlayers     = 8
-	maxBoards      = 10
+	maxBoards      = 8
 	maxLine        = 64
 	maxLocales     = 20
 	maxModules     = 20
