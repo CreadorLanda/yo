@@ -512,7 +512,7 @@ the moves are as public as the live, and the table says so.
 ```ts
 const room = await zwo.rooms.join();       // null when the person said no
 room.me; room.players; room.watchers; room.host; room.isHost;
-room.on('join' | 'leave' | 'seat' | 'host' | 'message' | 'state' | 'player' | 'turn' | 'back' | 'end', …);
+room.on('join' | 'leave' | 'away' | 'seat' | 'host' | 'message' | 'state' | 'player' | 'turn' | 'back' | 'end', …);
 room.send(data, { to?, fast? });           // fast: may be lost, never waits
 room.set('round', 3); room.get('round');   // the same for everybody
 room.me.set('x', 12); player.get('x');     // of one player, seen by all
@@ -528,9 +528,10 @@ frame. From the app, `{ room: [ … ] }`:
 | | |
 |---|---|
 | `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
-| `["in", person]`, `["out", id]`, `["seat", id, seat]`, `["host", id]` | who is there |
+| `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
 | `["msg", id, data]` | somebody sent this |
-| `["set", key, value, id]`, `["mine", id, key, value]` | `null` as the value: it was taken out |
+| `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
+| `["clock", time]` | the time of the room now, when the clock of this phone went off it |
 | `["back", { missed }]` | here again (6.4) |
 | `["slow"]` | something was dropped for being too much |
 | `["end", why]` | `left`, `closed`, `removed` or `lost` |
@@ -540,13 +541,12 @@ From the game, `{ type: "room", do: [ … ] }`:
 | | |
 |---|---|
 | `["msg", data, { to?, fast? }]` | `to`: ids |
-| `["set", key, value]`, `["mine", key, value]` | `null` as the value takes it out |
+| `["set", key, value]`, `["mine", key, value]` | without a value, it is taken out |
 
-A game sees what it sets at once. It is the app that puts what everybody writes in
-order, so it says a `set` back to the phone it came from as well, with that phone's own
-id, once it has its place: until then the game takes its own as the last. `avatar` is
-always a `data:` address. `room.turns()` keeps whose turn it is in the state of the
-room, under the key `turn`.
+A game sees what it sets at once. When it crossed on the way with something that
+somebody else set under the same name, the app says which of the two stands: a `set`
+with this phone's own id if it is its own. `avatar` is always a `data:` address.
+`room.turns()` keeps whose turn it is in the state of the room, under the key `turn`.
 
 ### 6.3 Who decides
 
@@ -561,7 +561,9 @@ phone has all of the state, the new one goes on from there.
 Each phone keeps the state of the room and the last 256 messages of each player. A
 phone that comes back within the 45 seconds that a seat is kept says what it has,
 the host sends what is missing in order, and the game hears `back`. If too much was
-lost it gets the state alone, with `back({ missed: true })`.
+lost it gets the state alone, with `back({ missed: true })`. Meanwhile the games of the
+others keep that player, marked `away`: a phone put down for ten seconds costs its owner
+no turn.
 
 ### 6.5 Limits
 

@@ -60,6 +60,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
   let host: Person | null = null;
   let over = false;
   let zero = 0;
+  let seed = 0;
   let latest = 0;
   let drawn = 0;
   let turns: ReturnType<typeof turnsOf> | undefined;
@@ -187,8 +188,10 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
     for (const key in is) if (json(was.get(key)) !== json(is[key])) tell(key, is[key]);
   };
   /** All of it, on coming in and after the network fell. */
-  const settle = ({ people: all, clock, state: values, mine, host: first, me: id }: Here) => {
+  const settle = ({ people: all, clock, state: values, mine, host: first, me: id, seed: luck }: Here) => {
     zero = clock - now();
+    // Two halves of a room that lost each other may each have gone on. When they meet, one of them moves to the other's.
+    seed = luck;
     for (const it of [...people.keys()]) if (!all.some((p) => p.id === it)) depart(it);
     all.forEach(arrive);
     // The first time nobody is `me` yet, and what this player had comes back too. After that it is known better here.
@@ -265,7 +268,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
       return it.read(now());
     }) as Room['smooth'],
     time: () => (latest = Math.max(latest, now() + zero)),
-    random: (name) => numberOf(`${here.seed} ${name ?? `#${drawn++}`}`),
+    random: (name) => numberOf(`${seed} ${name ?? `#${drawn++}`}`),
     turns: () => (turns ??= turnsOf(room, (player) => fire('turn', player))),
     leave() {
       if (over) return;
