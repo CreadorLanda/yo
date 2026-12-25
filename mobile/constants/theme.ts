@@ -129,6 +129,11 @@ export const BubbleColors = {
   mediaScrim: 'rgba(11,11,16,0.56)',
 } as const;
 
+/** What darkens the page behind a sheet that comes up from the bottom. */
+export const SheetColors = {
+  shade: 'rgba(0,0,0,0.5)',
+} as const;
+
 /** The two colours a call lends to other screens. The call itself follows the theme: see `useLiveLook`. */
 export const CallColors = {
   scrim: 'rgba(0,0,0,0.55)',
@@ -142,8 +147,8 @@ export const CallColors = {
  * panels, the boards, the back of a card) comes from the theme, through
  * `tableColors` in data/play-theme.ts.
  *
- * Each UNO colour also has a shape (see components/play/uno-card.tsx), so
- * nobody has to tell red from green to play.
+ * Each force of Maka also has a shape (see components/play/drawings/cards.ts),
+ * so nobody has to tell red from green to play.
  */
 export const PlayColors = {
   paper: '#FAFAFF',
@@ -153,22 +158,67 @@ export const PlayColors = {
   onScrim: '#FAFAFF',
   onScrimMuted: 'rgba(250,250,255,0.72)',
   clockLow: '#FF8A8A',
-  // The four card colours, dark enough for white numerals (yellow takes ink).
-  uno: { r: '#DE3F48', y: '#F2B01E', g: '#1F8F5F', b: '#3563E9' },
   lastMove: 'rgba(242,176,30,0.66)',
   check: 'rgba(222,63,72,0.75)',
-  pieceLight: '#FFFFFF',
-  pieceLightEdge: '#2B2A3A',
-  pieceDark: '#1F1D2C',
-  pieceDarkEdge: '#0B0914',
-  discRed: '#DE3F48',
-  discRedDeep: '#B32C35',
-  discIvory: '#FAFAFF',
-  discIvoryDeep: '#C3C8D6',
-  discYellow: '#F2B01E',
-  discYellowDeep: '#C98A0B',
   win: '#F2B01E',
   leave: '#E5484D',
+  // The house gold and the ink on it. Gold is a ground or a mark, never the
+  // colour of letters on something light.
+  gold: '#FFB90F',
+  goldInk: '#1B1026',
+  /** The shadow a pulled cloth throws on what it covers. */
+  clothShade: '#0E0A18',
+  /** What cards are printed on, and pale letters on cloth. */
+  cardPaper: '#FFFCF6',
+  /** The dark that Maka's knot, the black pieces and the outlines share. */
+  violetInk: '#1B1026',
+  // Maka's four forces: the face of the card, the shape large on it, and the
+  // ink. Each has a shape of its own, so none is told by colour alone.
+  force: {
+    r: { face: '#FF3D73', shape: '#E8285F', ink: '#FFFCF6' },
+    y: { face: '#FFBE1A', shape: '#F7A800', ink: '#1B1026' },
+    g: { face: '#0FAE62', shape: '#089653', ink: '#FFFCF6' },
+    b: { face: '#5B3DF5', shape: '#4A2FD1', ink: '#FFFCF6' },
+  },
+  // The chess pieces, by side: body, its shaded half, outline, trim, thread,
+  // eye, the notch of a bishop, and the skin of the king and the queen.
+  chessmen: {
+    white: { body: '#FFFCF6', shade: '#E8D9CC', line: '#1B1026', trim: '#FFB90F', thread: '#D8291C', eye: '#1B1026', notch: '#1B1026', skin: '#94562F', blaze: '#E8D9CC' },
+    black: { body: '#24143A', shade: '#160B26', line: '#160B26', trim: '#FFB90F', thread: '#FF3D73', eye: '#FFFCF6', notch: '#FFB90F', skin: '#5C2F1A', blaze: '#FFFCF6' },
+  },
+  // Bottle caps: metal side up for one player, cork side up for the other.
+  cap: {
+    metal: { lit: '#FFFFFF', dim: '#7C7F92', rim: '#5E6072', face: '#F7F8FC', steel: '#A9ACBC', glint: '#D3D6E1', glint2: '#C2C5D3', shade: '#8F92A5' },
+    cork: { lit: '#A9A6BA', dim: '#3E3850', rim: '#241A33', face: '#E9A24B', shade: '#B96F22', pit: '#A85F1B' },
+  },
+  // The buttons of 4 in a row: pink with four holes, mother-of-pearl with two.
+  sewn: {
+    pink: { body: '#FF6FA5', edge: '#B92563', ring: '#D93F80', light: '#FFC1D8', hole: '#7A1040' },
+    pearl: { body: '#FBF4EC', edge: '#A99BB5', ring: '#DCCFE0', light: '#FFFFFF', hole: '#5B4A6B', mint: '#CFEBDF', blush: '#FFD3E2' },
+  },
+  // The playing cards: two inks, the edge that tells one card from the next,
+  // the ground behind a figure, and the skins, the hair and the gold of the figures.
+  deck: {
+    red: '#D3224A',
+    black: '#1B1026',
+    edge: '#D6CCDD',
+    redGround: '#FCE9EC',
+    blackGround: '#ECE8F2',
+    skin: { J: '#8A4B28', Q: '#6E3A20', K: '#5C2F1A' },
+    hair: '#1B1026',
+    gold: '#FFB90F',
+    pale: '#FFFCF6',
+  },
+  // The donkey of Burro.
+  donkey: { coat: '#8E8798', shade: '#6F687B', muzzle: '#F1E9E4', inner: '#E9B7B9', line: '#1B1026' },
+  /** A pin and a ball, where they are drawn flat. */
+  pin: { body: '#FFFCF6', shade: '#DED3E4', band: '#FF3D73', line: '#1B1026' },
+  ball: { body: '#FFB90F', shade: '#DB8E00', band: '#FFFCF6', mark: '#1B1026', line: '#1B1026' },
+  /** A sheet at a table under Liquid, where the theme's own is glass. */
+  sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
+  // A game's one flat colour, under white letters. Only for a message that an
+  // app without these games shows: here a game takes the theme's colours.
+  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**
@@ -213,6 +263,23 @@ export const BadgeHues = {
   brand: { from: '#F59E0B', to: '#FCD34D', rim: '#FFF1B8', ink: '#2A1D00' },
   institution: { from: '#0FA37F', to: '#2DD4BF', rim: '#B5F5E3', ink: '#04302A' },
   official: { from: '#7C5CFF', to: '#A391FF', rim: '#38BDF8', ink: '#FFFFFF' },
+} as const;
+
+/**
+ * The bowling game (`app/games/bowling.tsx`). Its lane, pins and ball take the
+ * theme's own colours (`data/bowling/paint.ts`); what is here is only for the
+ * person who dresses their ball in a cloth, each a named African textile: the
+ * resin first, then the ground of its one woven band and the band's threads.
+ */
+export const BowlingColors = {
+  balls: {
+    /** Angola: red, with black, white and gold geometry. */
+    samakaka: ['#C8201F', '#17110F', '#FFF6E6', '#F2B632'],
+    /** Ghana: woven gold, green and red. */
+    kente: ['#E39A12', '#14120E', '#F0A81C', '#1F9A4E'],
+    /** Mali: mud-dyed brown with pale lines. */
+    bogolan: ['#8E4A24', '#2B1710', '#E9D8B4', '#D79A4E'],
+  },
 } as const;
 
 export const Spacing = {

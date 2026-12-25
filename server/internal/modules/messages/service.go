@@ -10,8 +10,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
 )
 
@@ -75,6 +77,13 @@ type MediaAccess interface {
 	CanRead(ctx context.Context, mediaID, userID uuid.UUID) (bool, error)
 }
 
+// MediaRenewer gives files the full time on the server again. The media
+// service satisfies it; a server wired without it lets them go when the first
+// message they came in would.
+type MediaRenewer interface {
+	Renew(ctx context.Context, mediaIDs []uuid.UUID) error
+}
+
 // GroupPolicy is deliberately expressed in messages terms. It keeps the
 // transport from importing group storage while ensuring every message path
 // (HTTP and websocket callers share this service) sees the same policy.
@@ -87,6 +96,7 @@ type Service struct {
 	users                   *users.Repository
 	hub                     Broadcaster
 	push                    PushNotifier
+	activity                activityfeed.Recorder
 	blocks                  BlockList
 	media                   MediaAccess
 	groupPolicy             GroupPolicy
@@ -97,6 +107,13 @@ type Service struct {
 
 func NewService(repo *Repository, usersRepo *users.Repository, hub Broadcaster, push PushNotifier) *Service {
 	return &Service{repo: repo, users: usersRepo, hub: hub, push: push}
+}
+
+// WithActivity keeps what is not a message in the activity tab: a request that
+// was accepted, a no-contact period. The tab sends their push.
+func (s *Service) WithActivity(a activityfeed.Recorder) *Service {
+	s.activity = a
+	return s
 }
 
 // WithBlocks wires block enforcement.
@@ -202,7 +219,7 @@ func (s *Service) AcceptChat(ctx context.Context, chatID, userID uuid.UUID) (Cha
 	if err == nil && accepter != nil && accepter.DisplayName != "" {
 		name = accepter.DisplayName
 	}
-	s.notifyChatAccepted(ctx, chatID, chat.CreatedBy, name)
+	s.notifyChatAccepted(ctx, chatID, chat.CreatedBy, userID, name)
 
 	// The requester's open screen should stop showing a pending banner
 	// without waiting for a refresh.
@@ -216,17 +233,21 @@ func (s *Service) AcceptChat(ctx context.Context, chatID, userID uuid.UUID) (Cha
 
 // notifyChatAccepted pushes to the requester only. The accepter performed the
 // action and needs no telling.
-func (s *Service) notifyChatAccepted(ctx context.Context, chatID, requester uuid.UUID, accepterName string) {
-	if s.push == nil {
+func (s *Service) notifyChatAccepted(ctx context.Context, chatID, requester, accepter uuid.UUID, accepterName string) {
+	// Online, the broadcast reaches them: no push, only the entry.
+	online := s.hub != nil && s.hub.Online(requester)
+	data := map[string]string{"type": "chat.accepted", "chat_id": chatID.String()}
+	if s.activity != nil {
+		s.activity.Record(ctx, activityfeed.Item{
+			UserID: requester, ActorID: &accepter, Kind: activityfeed.ChatAccepted, ChatID: &chatID, Silent: online,
+			Push: &activityfeed.Push{Category: "messages", Title: accepterName, Body: "accepted your request", Data: data},
+		})
 		return
 	}
-	if s.hub != nil && s.hub.Online(requester) {
-		// The broadcast above already reached them.
+	if s.push == nil || online {
 		return
 	}
-	_ = s.push.NotifyUser(ctx, requester, "messages",
-		accepterName, "accepted your request",
-		map[string]string{"type": "chat.accepted", "chat_id": chatID.String()})
+	_ = s.push.NotifyUser(ctx, requester, "messages", accepterName, "accepted your request", data)
 }
 
 // BlockChat marks a chat blocked. Any participant may block.
@@ -558,6 +579,11 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 		// A retry of something already stored and announced: hand it back
 		// without a second message.new or push.
 		return msg, nil
+	}
+	if renewer, ok := s.media.(MediaRenewer); ok && len(req.MediaIDs) > 0 {
+		if err := renewer.Renew(ctx, req.MediaIDs); err != nil {
+			log.Warn().Err(err).Int64("message", id).Msg("messages: renew media")
+		}
 	}
 	s.broadcast(ctx, chatID, "message.new", msg)
 	s.notifyOffline(ctx, chatID, senderID, msg)
@@ -1193,10 +1219,18 @@ func (s *Service) announceNoContact(ctx context.Context, chatID, reporter, repor
 	if s.hub != nil {
 		s.hub.PublishJSON([]uuid.UUID{reporter, reported}, "chat.no_contact", chatID.String(), payload)
 	}
+	const body = "A temporary no-contact period applies to one of your conversations."
+	data := map[string]string{"type": "chat.no_contact", "chat_id": chatID.String()}
+	if s.activity != nil {
+		// No actor: the entry does not say who, any more than the push does.
+		s.activity.Record(ctx, activityfeed.Item{
+			UserID: reported, Kind: activityfeed.ChatNoContact, ChatID: &chatID,
+			Push: &activityfeed.Push{Category: "messages", Title: "ZwoSocial", Body: body, Data: data},
+		})
+		return
+	}
 	if s.push != nil {
-		_ = s.push.NotifyUser(ctx, reported, "messages", "ZwoSocial",
-			"A temporary no-contact period applies to one of your conversations.",
-			map[string]string{"type": "chat.no_contact", "chat_id": chatID.String()})
+		_ = s.push.NotifyUser(ctx, reported, "messages", "ZwoSocial", body, data)
 	}
 }
 

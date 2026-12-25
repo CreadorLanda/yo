@@ -220,6 +220,15 @@ export function listenForNotificationReplies(): () => void {
     const data = response.notification.request.content.data as
       | { chat_id?: string; message_id?: string; type?: string; mode?: string }
       | undefined;
+    // Whatever is not a message is an entry in the activity tab too: opened
+    // from here, it is read there.
+    const entryId = Number((data as { activity_id?: string } | undefined)?.activity_id);
+    if (data?.type !== 'activity' && Number.isFinite(entryId) && entryId > 0) {
+      void bootstrapAuth().then((ok) => {
+        if (ok) markServerActivityRead(entryId);
+      });
+    }
+
     // An activity entry (#547): a reply, a mention, a channel's news. Open
     // where it happened, and it is read.
     if (data?.type === 'activity') {
@@ -230,6 +239,15 @@ export function listenForNotificationReplies(): () => void {
         if (Number.isFinite(id) && id > 0) markServerActivityRead(id);
         const route = activityRoute(target);
         router.push((route ?? '/activity') as never);
+      })();
+      return;
+    }
+
+    // The account: a sign-in, a credential that changed. The sessions screen is
+    // where one that was not mine is ended.
+    if (data?.type === 'new_login' || data?.type === 'credential_changed') {
+      void (async () => {
+        if (await bootstrapAuth()) router.push('/sessions' as never);
       })();
       return;
     }

@@ -14,6 +14,7 @@ import { OngoingCallBar } from '@/components/call/ongoing-call-bar';
 import { AppToast } from '@/components/ui/app-toast';
 import { InAppMessageBanner } from '@/components/ui/in-app-message-banner';
 import { MiniChatHost } from '@/components/chat/mini-chat';
+import { storyRoute } from '@/components/motion/zoom-route';
 import { TAP_AWAY } from '@/components/ui/keyboard-away';
 import { BelowOfflineBanner, OfflineBanner } from '@/components/ui/offline-banner';
 import { refreshBackupIfDue } from '@/data/key-backup-store';
@@ -140,6 +141,8 @@ function App() {
     Promise.all([bootstrapAuth(), bootstrapThemes(), bootstrapAppLock()])
       .then(([user]) => {
         if (!mounted) return;
+        // The galleries of a dev build need no session, and are opened by address.
+        if (__DEV__ && Platform.OS === 'web' && window.location.pathname.startsWith('/dev/')) return;
         // Asked again: the session may have ended while the rest was loading.
         if (user && getCurrentUser()) {
           // In a browser the address is where the person was, and the chat list
@@ -254,8 +257,10 @@ function App() {
             screenOptions={{
               contentStyle: { backgroundColor: palette.background },
               // Slides keep both screens adjacent and opaque, so neither push
-              // nor pop ever reveals the window. Fades would expose it.
-              animation: 'slide_from_right',
+              // nor pop ever reveals the window. Fades would expose it. This
+              // one moves the screen behind a third of the way, as an iPhone
+              // does by itself: there it is the system's own.
+              animation: 'ios_from_right',
             }}
           >
             <Stack.Screen name="onboarding" options={{ headerShown: false }} />
@@ -321,11 +326,7 @@ function App() {
             />
             <Stack.Screen
               name="story/[id]"
-              options={{
-                headerShown: false,
-                animation: 'slide_from_bottom',
-                contentStyle: { backgroundColor: '#050609' },
-              }}
+              options={({ route }) => storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom)}
             />
             <Stack.Screen
               name="camera"
@@ -353,11 +354,17 @@ function App() {
             />
             {/* Live screens render their own top area + close control (#286). */}
             <Stack.Screen name="play/index" options={{ headerShown: false }} />
+            <Stack.Screen name="play/ranking" options={{ headerShown: false }} />
             <Stack.Screen name="play/match" options={{ headerShown: false, animation: 'fade' }} />
             {/* No swipe back: leaving a game is losing it, so it is asked. */}
             <Stack.Screen name="play/[id]" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
             <Stack.Screen name="live/setup" options={{ headerShown: false }} />
             <Stack.Screen name="live/[id]" options={{ headerShown: false }} />
+            {/* No back swipe: aiming drags the ball from edge to edge. */}
+            <Stack.Screen
+              name="games/bowling"
+              options={{ headerShown: false, gestureEnabled: false }}
+            />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />
@@ -367,6 +374,7 @@ function App() {
             <Stack.Screen name="connections/index" options={{ headerShown: false }} />
             <Stack.Screen name="connections/callback" options={{ headerShown: false }} />
             <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />
+            <Stack.Screen name="dev/games" options={{ headerShown: false }} />
             <Stack.Screen
               name="themes/create"
               options={{
@@ -415,7 +423,7 @@ function App() {
           <LiveInviteHost />
           <PlayNoticeHost />
         </View>
-        <StatusBar style="auto" />
+        <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>
     </KeyboardProvider>
     </GestureHandlerRootView>

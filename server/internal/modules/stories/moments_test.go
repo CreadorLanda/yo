@@ -3,6 +3,7 @@ package stories
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,7 +13,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/media"
 )
 
-// A moment is read by its own audience, at any age, apart from the story's.
+// A moment is read by its own audience at any age, long after the story ends.
 func TestMomentAudienceOutlivesTheStory(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
@@ -33,7 +34,7 @@ func TestMomentAudienceOutlivesTheStory(t *testing.T) {
 		}
 		return st
 	}
-	public := create(VisClose, MomentPublic)
+	public := create(VisPublic, MomentPublic)
 	contacts := create(VisPublic, MomentContacts)
 	private := create(VisPublic, MomentPrivate)
 	plain := create(VisPublic, "")
@@ -95,6 +96,121 @@ func TestMomentAudienceOutlivesTheStory(t *testing.T) {
 	}
 }
 
+// A moment never reaches anyone its story does not, live or expired, whatever
+// the moment's own audience says. Its picture follows the same rule.
+func TestMomentStaysInsideItsStory(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	repo := NewRepository(db)
+	svc := NewService(repo, nil)
+	mediaRepo := media.NewRepository(db)
+	person := func(name string) uuid.UUID {
+		return createUser(t, db, "inside_"+name+"_"+uuid.NewString()[:8])
+	}
+	author, contact, friend, picked, hidden, stranger :=
+		person("author"), person("contact"), person("friend"), person("picked"), person("hidden"), person("stranger")
+	for _, id := range []uuid.UUID{contact, friend, hidden} {
+		insertStoryTestChat(t, db, author, id, "active")
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO close_friends (owner_id, friend_id) VALUES ($1, $2)`, author, friend); err != nil {
+		t.Fatalf("close friend: %v", err)
+	}
+	names := map[uuid.UUID]string{
+		author: "author", contact: "contact", friend: "close friend",
+		picked: "picked person", hidden: "hidden person", stranger: "stranger",
+	}
+
+	type kept struct {
+		id, media uuid.UUID
+		vis       Visibility
+		moment    MomentVisibility
+	}
+	keep := func(vis Visibility, moment MomentVisibility) kept {
+		t.Helper()
+		mediaID := insertMomentTestMedia(t, db, author)
+		req := CreateRequest{
+			Kind: KindImage, MediaURL: "/api/media/" + mediaID.String() + "/file",
+			Visibility: vis, MomentVisibility: moment,
+		}
+		if vis == VisCustom {
+			req.OnlyShareWith = []uuid.UUID{picked}
+		} else {
+			req.HideFrom = []uuid.UUID{hidden}
+		}
+		st, err := svc.Create(ctx, author, req)
+		if err != nil {
+			t.Fatalf("create %s story with a %s moment: %v", vis, moment, err)
+		}
+		return kept{st.ID, mediaID, vis, moment}
+	}
+	// Who may see each once the story has expired. The author always may.
+	want := map[kept][]uuid.UUID{
+		keep(VisPublic, MomentPublic):     {contact, friend, picked, stranger},
+		keep(VisPublic, MomentContacts):   {contact, friend},
+		keep(VisPublic, MomentPrivate):    {},
+		keep(VisContacts, MomentPublic):   {contact, friend},
+		keep(VisContacts, MomentContacts): {contact, friend},
+		keep(VisClose, MomentPublic):      {friend},
+		keep(VisClose, MomentContacts):    {friend},
+		keep(VisClose, MomentPrivate):     {},
+		keep(VisCustom, MomentPublic):     {picked},
+		keep(VisCustom, MomentContacts):   {},
+	}
+	inStory := map[Visibility][]uuid.UUID{
+		VisPublic: {contact, friend, picked, stranger}, VisContacts: {contact, friend},
+		VisClose: {friend}, VisCustom: {picked},
+	}
+
+	check := func(when string, m kept, viewer uuid.UUID, open, listed bool) {
+		t.Helper()
+		label := names[viewer] + ", " + when + ", " + string(m.vis) + " story kept for " + string(m.moment)
+		if _, err := svc.Get(ctx, m.id, viewer); (err == nil) != open {
+			t.Errorf("%s: open err=%v, want open=%v", label, err, open)
+		}
+		if ok, err := mediaRepo.CanRead(ctx, m.media, viewer); err != nil || ok != open {
+			t.Errorf("%s: picture=%v err=%v, want %v", label, ok, err, open)
+		}
+		visible, err := repo.VisibleStories(ctx, []uuid.UUID{m.id}, viewer)
+		if err != nil || visible[m.id] != open {
+			t.Errorf("%s: visible=%v err=%v, want %v", label, visible[m.id], err, open)
+		}
+		page, err := svc.Moments(ctx, viewer, author, time.Time{}, 0)
+		if err != nil {
+			t.Fatalf("moments: %v", err)
+		}
+		got := slices.ContainsFunc(page, func(st Story) bool { return st.ID == m.id })
+		if got != listed {
+			t.Errorf("%s: on the profile=%v, want %v", label, got, listed)
+		}
+	}
+	for m, may := range want {
+		for viewer := range names {
+			listed := viewer == author || slices.Contains(may, viewer)
+			live := viewer == author || slices.Contains(inStory[m.vis], viewer)
+			check("live", m, viewer, live, listed)
+		}
+	}
+	if _, err := db.Exec(ctx, `UPDATE stories SET expires_at = NOW() - INTERVAL '1 day' WHERE author_id = $1`, author); err != nil {
+		t.Fatalf("expire stories: %v", err)
+	}
+	for m, may := range want {
+		for viewer := range names {
+			listed := viewer == author || slices.Contains(may, viewer)
+			check("expired", m, viewer, listed, listed)
+		}
+	}
+
+	// The close-friends list counts as it stands now, for moments too.
+	if _, err := db.Exec(ctx, `DELETE FROM close_friends WHERE owner_id = $1`, author); err != nil {
+		t.Fatalf("empty the list: %v", err)
+	}
+	for m := range want {
+		if m.vis == VisClose {
+			check("off the list", m, friend, false, false)
+		}
+	}
+}
+
 func TestMomentRules(t *testing.T) {
 	db := testDB(t)
 	ctx := context.Background()
@@ -145,7 +261,7 @@ func TestMomentPinsItsMedia(t *testing.T) {
 	mediaID := insertMomentTestMedia(t, db, author)
 	url := "/api/media/" + mediaID.String() + "/file"
 	st, err := svc.Create(ctx, author, CreateRequest{
-		Kind: KindImage, MediaURL: url, MomentVisibility: MomentPublic,
+		Kind: KindImage, MediaURL: url, Visibility: VisPublic, MomentVisibility: MomentPublic,
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)

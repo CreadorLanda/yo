@@ -88,6 +88,20 @@ func (f *fakeWorld) pushed(to uuid.UUID, typ string) string {
 	return ""
 }
 
+// buzzed: any push at all went to this person.
+func (f *fakeWorld) buzzed(to uuid.UUID) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.ContainsFunc(f.pushes, func(s sent) bool { return s.to == to })
+}
+
+// forget what was sent so far, to look only at what comes next.
+func (f *fakeWorld) forget() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.events, f.pushes = nil, nil
+}
+
 type env struct {
 	t   *testing.T
 	db  *pgxpool.Pool
@@ -187,7 +201,7 @@ func TestWhoMaySitDown(t *testing.T) {
 	e.befriend(host, blocked)
 	e.exec(`INSERT INTO blocks (blocker_id, blocked_id) VALUES ($1, $2)`, host, blocked)
 
-	id := e.open(host, engine.GameUno, AccessFriends)
+	id := e.open(host, engine.GameMaka, AccessFriends)
 	_, err := e.svc.Join(bg, id, stranger)
 	e.want(err, ErrFriendsOnly)
 	_, err = e.svc.Join(bg, id, blocked)
@@ -203,7 +217,7 @@ func TestWhoMaySitDown(t *testing.T) {
 
 	// Asking: the host hears of it, says yes, and only then may they sit.
 	ask := AccessAsk
-	e.ok(e.svc.Patch(bg, id, host, nil, &ask))
+	e.ok(e.svc.Patch(bg, id, host, TablePatch{Access: &ask}))
 	r, err = e.svc.Join(bg, id, stranger)
 	e.ok(err)
 	if !r.Requested || r.Table != nil {
@@ -230,7 +244,7 @@ func TestWhoMaySitDown(t *testing.T) {
 	e.want(e.svc.Kick(bg, id, friend, stranger), ErrForbidden)
 	e.ok(e.svc.Kick(bg, id, host, stranger))
 	open := AccessOpen
-	e.ok(e.svc.Patch(bg, id, host, nil, &open))
+	e.ok(e.svc.Patch(bg, id, host, TablePatch{Access: &open}))
 	_, err = e.svc.Join(bg, id, stranger)
 	e.want(err, ErrNoTable)
 }
@@ -239,10 +253,10 @@ func TestStrangersNeedConsent(t *testing.T) {
 	e := setup(t)
 	host, stranger := e.user(), e.user()
 	e.exec(`UPDATE play_settings SET strangers_ok_at = NULL WHERE user_id = $1`, stranger)
-	id := e.open(host, engine.GameUno, AccessOpen)
+	id := e.open(host, engine.GameMaka, AccessOpen)
 	_, err := e.svc.Join(bg, id, stranger)
 	e.want(err, ErrConsent)
-	_, err = e.svc.Match(bg, stranger, engine.GameUno)
+	_, err = e.svc.Match(bg, stranger, engine.GameMaka)
 	e.want(err, ErrConsent)
 	yes := true
 	_, err = e.svc.PatchSettings(bg, stranger, SettingsPatch{StrangersOK: &yes})
@@ -267,7 +281,7 @@ func TestStrangersNeedConsent(t *testing.T) {
 func TestLastPlace(t *testing.T) {
 	e := setup(t)
 	host := e.user()
-	id := e.open(host, engine.GameUno, AccessOpen)
+	id := e.open(host, engine.GameMaka, AccessOpen)
 	people := []uuid.UUID{}
 	for range MaxPeople + 3 {
 		people = append(people, e.user())
@@ -306,8 +320,8 @@ func TestChessAtATable(t *testing.T) {
 	e.want(e.svc.Start(bg, id, second), ErrForbidden)
 	e.ok(e.svc.Start(bg, id, host))
 	e.want(e.svc.Start(bg, id, host), ErrPlaying)
-	uno := engine.GameUno
-	e.want(e.svc.Patch(bg, id, host, &uno, nil), ErrPlaying)
+	maka := engine.GameMaka
+	e.want(e.svc.Patch(bg, id, host, TablePatch{Game: &maka}), ErrPlaying)
 
 	v := e.view(id, third)
 	if v.Match == nil || v.Match.Turn == third.String() || v.Status != StatusPlaying {
@@ -393,7 +407,7 @@ func TestLeavingAPlayingTable(t *testing.T) {
 func TestStaleAndOneTableAtATime(t *testing.T) {
 	e := setup(t)
 	host := e.user()
-	first := e.open(host, engine.GameUno, AccessFriends)
+	first := e.open(host, engine.GameMaka, AccessFriends)
 	second := e.open(host, engine.GameChess, AccessFriends)
 	if at, _ := e.svc.repo.TablesOf(bg, host); len(at) != 1 || at[0] != second {
 		t.Errorf("at tables %v, want only %s", at, second)
@@ -410,7 +424,7 @@ func TestBroadcastHidesHands(t *testing.T) {
 	e := setup(t)
 	host, second := e.user(), e.user()
 	e.befriend(host, second)
-	id := e.open(host, engine.GameUno, AccessFriends)
+	id := e.open(host, engine.GameMaka, AccessFriends)
 	_, err := e.svc.Join(bg, id, second)
 	e.ok(err)
 	e.ok(e.svc.Start(bg, id, host))
@@ -464,7 +478,7 @@ func TestMatch(t *testing.T) {
 	}
 	_, err = e.svc.Join(bg, id, c)
 	e.want(err, ErrNoTable)
-	e.want(e.svc.Invite(bg, id, a, []uuid.UUID{c}, nil), ErrForbidden)
+	e.want(e.svc.Invite(bg, id, a, []uuid.UUID{c}), ErrForbidden)
 
 	// Voice and video need both, and either can take it back.
 	e.ok(e.svc.SetMedia(bg, id, a, a, true))
@@ -519,11 +533,11 @@ func TestTwoPeoplePressPlayTogether(t *testing.T) {
 		var wg sync.WaitGroup
 		for _, u := range []uuid.UUID{a, b} {
 			wg.Add(1)
-			go func() { defer wg.Done(); _, _ = e.svc.Match(bg, u, engine.GameUno) }()
+			go func() { defer wg.Done(); _, _ = e.svc.Match(bg, u, engine.GameMaka) }()
 		}
 		wg.Wait()
-		ra, _ := e.svc.Match(bg, a, engine.GameUno)
-		rb, _ := e.svc.Match(bg, b, engine.GameUno)
+		ra, _ := e.svc.Match(bg, a, engine.GameMaka)
+		rb, _ := e.svc.Match(bg, b, engine.GameMaka)
 		if ra.TableID == nil || rb.TableID == nil || *ra.TableID != *rb.TableID {
 			t.Fatalf("a %v, b %v", ra.TableID, rb.TableID)
 		}
@@ -540,7 +554,7 @@ func TestFansAreTold(t *testing.T) {
 	for _, u := range []uuid.UUID{friend, quiet, stranger, curious} {
 		e.ok(e.svc.SetFavorite(bg, u, engine.GameChess, true))
 	}
-	e.ok(e.svc.SetFavorite(bg, other, engine.GameUno, true))
+	e.ok(e.svc.SetFavorite(bg, other, engine.GameMaka, true))
 	e.want(e.svc.SetFavorite(bg, other, "poker", true), engine.ErrUnknownGame)
 	yes, no := true, false
 	_, err := e.svc.PatchSettings(bg, quiet, SettingsPatch{NotifyFriends: &no})
@@ -573,8 +587,9 @@ func TestInvitesAndHome(t *testing.T) {
 	host, friend, stranger, member := e.user(), e.user(), e.user(), e.user()
 	e.befriend(host, friend)
 	group := e.chat("group", host, member)
-	id := e.open(host, engine.GameUno, AccessFriends)
-	e.ok(e.svc.Invite(bg, id, host, []uuid.UUID{friend, stranger}, nil))
+	e.befriend(host, member)
+	id := e.open(host, engine.GameMaka, AccessFriends)
+	e.ok(e.svc.Invite(bg, id, host, []uuid.UUID{friend, stranger}))
 	if !e.w.got(friend, "play.invite") || e.w.got(stranger, "play.invite") {
 		t.Error("invitations go to friends only")
 	}
@@ -594,15 +609,16 @@ func TestInvitesAndHome(t *testing.T) {
 	if got := home(stranger); got != "" {
 		t.Errorf("a friends' table on a stranger's home: %q", got)
 	}
-	e.ok(e.svc.Invite(bg, id, host, nil, &group))
+	e.ok(e.svc.Invite(bg, id, host, []uuid.UUID{member}))
+	e.want(e.svc.Invite(bg, id, host, nil), ErrInvalid)
 	if _, err := e.svc.Join(bg, id, member); err != nil {
-		t.Errorf("group member invited: %v", err)
+		t.Errorf("invited by name: %v", err)
 	}
-	_, err := e.svc.Open(bg, stranger, engine.GameUno, AccessFriends, &group)
+	_, err := e.svc.Open(bg, stranger, engine.GameMaka, AccessFriends, &group)
 	e.want(err, ErrInvalid)
 	h, err := e.svc.Home(bg, host)
 	e.ok(err)
-	if h.Current == nil || *h.Current != id || len(h.Games) != 4 {
+	if h.Current == nil || *h.Current != id || len(h.Games) != len(engine.All()) {
 		t.Errorf("host's home: %+v", h)
 	}
 }

@@ -94,3 +94,38 @@ func TestLoadDevCodes(t *testing.T) {
 		}
 	}
 }
+
+func TestNewGamesWaitForTheApp(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("OTP_PEPPER", strings.Repeat("p", 32))
+	t.Setenv("MESSAGE_KEY", strings.Repeat("a", 64))
+	for _, c := range []struct {
+		env, set string
+		want     bool
+	}{{"dev", "", true}, {"dev", "false", false}, {"prod", "", false}, {"prod", "true", true}} {
+		t.Setenv("APP_ENV", c.env)
+		t.Setenv("PLAY_NEW_GAMES", c.set)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.PlayNewGames != c.want {
+			t.Errorf("%s with %q: %v", c.env, c.set, cfg.PlayNewGames)
+		}
+	}
+}
+
+func TestGIFSearchNeedsAKey(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("MESSAGE_KEY", strings.Repeat("a", 64))
+	for set, want := range map[string]string{"": "", "  ": "", " app-key\n": "app-key"} {
+		t.Setenv("KLIPY_API_KEY", set)
+		cfg, err := Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.KlipyKey != want {
+			t.Errorf("%q: KlipyKey = %q, want %q", set, cfg.KlipyKey, want)
+		}
+	}
+}

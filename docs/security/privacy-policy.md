@@ -22,6 +22,7 @@ Contact: **creadorlanda@gmail.com**
 | **Location** | Only when you choose to share it in a chat, as a single position or a live position for the time you pick. It is sent inside the encrypted message. The app does not read your location at any other time. |
 | **Device information**: platform, an identifier generated for this installation and a push notification token | Keeping you signed in on each device and sending notifications. |
 | **Metadata**: who talks to whom, when, message sizes and types, and IP addresses in server logs | Delivering messages, preventing abuse and fixing errors. The server can see this even when it cannot read the content. |
+| **Game results**: points, games played and wins in the table games | The ranking of each game. Your friends see yours; you choose in the app whether everyone or nobody does. |
 | **Reports** | When you report a conversation, the messages you choose are decrypted on your phone and sent to the moderation team as a copy, so they can review it. |
 
 We do not sell your data, do not show ads and do not use analytics or advertising SDKs. The app does not read your phone's contact list.
@@ -30,6 +31,7 @@ We do not sell your data, do not show ads and do not use analytics or advertisin
 
 - **Google Firebase Cloud Messaging** delivers notifications to Android devices. A notification carries only what is needed to wake the app; message content stays encrypted.
 - **OpenStreetMap** serves the map tiles shown with a shared location. Your device requests the tiles directly, so OpenStreetMap sees your IP address and the area being shown.
+- **KLIPY** provides the GIF search, only if you allow it. Your device talks to it directly: it gets the words you search for, your language and your IP address, and it sees your IP address again when a GIF from the search is shown. It never gets your name, your account or your messages. *Settings → GIFs from KLIPY* turns it off.
 - **Bots** you or a group admin add to a chat receive what their permissions allow, as described on the consent screen when they are added. Bots are run by their own developers, who handle that data under their own terms.
 - **Composio** handles connected apps, only if you connect one (Settings → Connected apps). It signs you in to that service (GitHub, for example) and keeps the access it grants; our server keeps only an id for the connection, never the token. When an official bot you allowed acts for you, the request and its answer pass through Composio to the service. Disconnecting, or deleting your account, revokes that access.
 - **Groq** writes the descriptions for the GitHub bot, only when you use `/issue` or `/pr` in a chat where AI descriptions are on. It gets the text of that command, the repository's label names, and for a pull request the branch names, commit titles and file names. It never gets the code, other messages, your name or your account. `/repo ai:off` turns it off for the chat.
@@ -49,6 +51,7 @@ We disclose data to authorities only when the law requires it, and we can only d
 - **Verification and reset codes** (and the email or number they were sent to): removed a day after they expire or are used.
 - **Activity tab entries**: removed after 90 days.
 - **Notification tokens**: removed if the app has not reopened on that phone for six months.
+- **Game points**: until you delete your account.
 - **Your account**: until you delete it.
 
 ## Your choices and rights

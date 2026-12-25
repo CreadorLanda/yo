@@ -17,6 +17,9 @@ export type ActivityTarget = {
   collab_id?: string;
   chat_id?: string;
   message_id?: number | string;
+  conversation_id?: string;
+  table_id?: string;
+  detail?: string;
 };
 
 /** The screen an entry opens, or null when it points nowhere usable. */
@@ -45,12 +48,36 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'story_collab_accepted':
     case 'story_collab_declined':
     case 'story_collab_left':
+    case 'story_collab_expiring':
       return collabRoute(t.collab_id);
     // Gone from the list: the screen says why.
     case 'story_collab_removed':
       return collabRoute(t.collab_id, 'removed');
     case 'story_collab_ended':
       return collabRoute(t.collab_id, 'ended');
+    // One that is over by now says so on its own screen, and so does a table.
+    case 'live_started':
+    case 'live_invite':
+    case 'live_cohost_invite':
+      return t.live_id ? `/live/${enc(t.live_id)}` : null;
+    case 'game_invite':
+    case 'game_request':
+    case 'game_accepted':
+    case 'game_wanted':
+      return t.table_id ? `/play/${enc(t.table_id)}` : '/play';
+    case 'game_wanted_anyone':
+      if (t.table_id) return `/play/${enc(t.table_id)}`;
+      return t.detail ? `/play/match?game=${enc(t.detail)}` : '/play';
+    case 'call_missed':
+    case 'chat_accepted':
+    case 'chat_no_contact':
+      return t.chat_id ? `/chat/${enc(t.chat_id)}` : null;
+    case 'anon_invite':
+      return t.conversation_id ? `/anon/join?id=${enc(t.conversation_id)}` : null;
+    // Where a sign-in that was not mine is ended.
+    case 'new_login':
+    case 'credential_changed':
+      return '/sessions';
   }
   return null;
 }
@@ -62,8 +89,70 @@ export function collabRoute(collabId: string | undefined, gone?: 'removed' | 'en
   return `/story-collabs?${q}${gone ? `&gone=${gone}` : ''}`;
 }
 
-/** i18n key for the line under the name. */
-export function activityLabelKey(kind: ActivityKind | string): string {
+/** What the server says changed in the account, each with a line of its own. */
+const SECURITY_CHANGES = new Set([
+  'pin_set',
+  'pin_changed',
+  'pin_removed',
+  'pin_reset',
+  'email_verified',
+  'email_removed',
+  'phone_changed',
+  'session_revoked',
+  'sessions_revoked',
+  'new_login_rejected',
+]);
+
+/** Kinds nobody in particular did: the line is a sentence of its own. */
+const IMPERSONAL = new Set<string>([
+  'story_collab_expiring',
+  'game_wanted_anyone',
+  'chat_no_contact',
+  'anon_invite',
+  'new_login',
+  'credential_changed',
+]);
+
+export function isImpersonal(kind: ActivityKind | string): boolean {
+  return IMPERSONAL.has(kind);
+}
+
+/** The sign that tells an entry's sort at a glance. */
+export function activityIcon(kind: ActivityKind | string) {
+  if (kind.startsWith('live_') || kind === 'channel_live') return 'radio' as const;
+  if (kind.startsWith('game_')) return 'game-controller' as const;
+  if (kind.startsWith('story_comment') || kind.startsWith('channel_comment')) return 'chatbubble' as const;
+  switch (kind) {
+    case 'story_mention':
+    case 'group_mention':
+      return 'at' as const;
+    case 'channel_post':
+      return 'megaphone' as const;
+    case 'call_missed':
+      return 'call' as const;
+    case 'chat_accepted':
+      return 'checkmark' as const;
+    case 'chat_no_contact':
+      return 'hand-left' as const;
+    case 'anon_invite':
+      return 'eye-off' as const;
+    case 'new_login':
+    case 'credential_changed':
+      return 'shield-checkmark' as const;
+    case 'story_collab_expiring':
+      return 'time' as const;
+  }
+  return kind.startsWith('story_') ? ('albums' as const) : ('notifications' as const);
+}
+
+/**
+ * i18n key for the line under the name. `where` is the group it happened in,
+ * and `detail` the word the server sent with the kind.
+ */
+export function activityLabelKey(
+  kind: ActivityKind | string,
+  { detail = '', where = '', named = true }: { detail?: string; where?: string; named?: boolean } = {},
+): string {
   switch (kind) {
     case 'story_mention':
       return 'activity.story_mention';
@@ -80,7 +169,34 @@ export function activityLabelKey(kind: ActivityKind | string): string {
     case 'channel_live':
       return 'activity.channel_live';
     case 'group_mention':
-      return 'activity.group_mention';
+      return named ? 'activity.group_mention' : 'activity.group_mention_unnamed';
+    case 'live_started':
+      return where ? 'activity.live_started_in' : 'activity.live_started';
+    case 'live_invite':
+      return 'activity.live_invite';
+    case 'live_cohost_invite':
+      return 'activity.live_cohost_invite';
+    case 'game_invite':
+    case 'game_request':
+    case 'game_accepted':
+    case 'game_wanted':
+    case 'game_wanted_anyone':
+      return `activity.${kind}`;
+    case 'call_missed':
+      if (where) return 'activity.call_missed_in';
+      return detail === 'video' ? 'activity.call_missed_video' : 'activity.call_missed';
+    case 'chat_accepted':
+      return 'activity.chat_accepted';
+    case 'chat_no_contact':
+      return 'activity.chat_no_contact';
+    case 'anon_invite':
+      return 'activity.anon_invite';
+    case 'new_login':
+      return 'activity.new_login';
+    case 'credential_changed':
+      return SECURITY_CHANGES.has(detail) ? `activity.security_${detail}` : 'activity.security_changed';
+    case 'story_collab_expiring':
+      return 'activity.collab_expiring';
     case 'story_collab_invite':
       return 'activity.collab_invite';
     case 'story_collab_accepted':

@@ -17,6 +17,18 @@ func (s mediaAccessStub) CanRead(context.Context, uuid.UUID, uuid.UUID) (bool, e
 	return s.allowed, nil
 }
 
+// renewingMedia also remembers what was given more time.
+type renewingMedia struct {
+	mediaAccessStub
+	renewed []uuid.UUID
+	err     error
+}
+
+func (m *renewingMedia) Renew(_ context.Context, ids []uuid.UUID) error {
+	m.renewed = append(m.renewed, ids...)
+	return m.err
+}
+
 func TestSendMessageCreatesMediaGrantOnlyAfterAuthorization(t *testing.T) {
 	pool := testDB(t)
 	ctx := context.Background()
@@ -62,5 +74,23 @@ func TestSendMessageCreatesMediaGrantOnlyAfterAuthorization(t *testing.T) {
 	}
 	if count != 1 {
 		t.Fatalf("message has %d media grants, want 1", count)
+	}
+
+	// A forwarded file may be near its end where it came from. It is linked to
+	// a new message now, and failing to renew it does not lose the message.
+	for _, fails := range []error{nil, errors.New("down")} {
+		renewing := &renewingMedia{mediaAccessStub: mediaAccessStub{allowed: true}, err: fails}
+		svc.WithMediaAccess(renewing)
+		if _, err := svc.SendMessage(ctx, chat.ID, alice, request); err != nil {
+			t.Fatalf("SendMessage with renewal %v: %v", fails, err)
+		}
+		if len(renewing.renewed) != 1 || renewing.renewed[0] != mediaRow.ID {
+			t.Fatalf("renewed %v, want the file of the message", renewing.renewed)
+		}
+	}
+	refused := &renewingMedia{}
+	svc.WithMediaAccess(refused)
+	if _, err := svc.SendMessage(ctx, chat.ID, alice, request); !errors.Is(err, ErrInvalidMediaReference) || len(refused.renewed) != 0 {
+		t.Fatalf("a refused file was renewed: %v, %v", refused.renewed, err)
 	}
 }

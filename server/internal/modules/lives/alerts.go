@@ -21,8 +21,11 @@ const (
 
 // Alerter reaches people whose app is closed. The websocket events of
 // Announcer only reach an open one.
+//
+// actor is who did it, and by their name: the host, or the moderator who asked
+// someone in.
 type Alerter interface {
-	Alert(ctx context.Context, users []uuid.UUID, kind AlertKind, live Live, by string)
+	Alert(ctx context.Context, users []uuid.UUID, kind AlertKind, live Live, actor uuid.UUID, by string)
 }
 
 // WithAlerts wires the pushes. Without it a live is only seen by whoever has
@@ -45,7 +48,7 @@ func (s *Service) alertStarted(ctx context.Context, live Live, audience []uuid.U
 		return
 	}
 	if cohost != nil {
-		s.alerts.Alert(ctx, []uuid.UUID{*cohost}, AlertCohost, live, live.HostName)
+		s.alerts.Alert(ctx, []uuid.UUID{*cohost}, AlertCohost, live, live.HostID, live.HostName)
 		audience = without(audience, *cohost)
 	}
 	if live.ChannelID != nil || len(audience) == 0 {
@@ -54,7 +57,7 @@ func (s *Service) alertStarted(ctx context.Context, live Live, audience []uuid.U
 	if again, err := s.repo.StartedSince(ctx, live, time.Now().Add(-alertQuiet)); err != nil || again {
 		return
 	}
-	s.alerts.Alert(ctx, audience, AlertStarted, live, live.HostName)
+	s.alerts.Alert(ctx, audience, AlertStarted, live, live.HostID, live.HostName)
 }
 
 // alertInvited tells people a host asked in. Only once per live, and only
@@ -75,7 +78,7 @@ func (s *Service) alertInvited(ctx context.Context, live Live, actor uuid.UUID, 
 		}
 	}
 	if len(reach) > 0 {
-		s.alerts.Alert(ctx, reach, AlertInvite, live, by)
+		s.alerts.Alert(ctx, reach, AlertInvite, live, actor, by)
 	}
 }
 

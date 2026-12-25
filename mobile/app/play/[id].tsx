@@ -8,19 +8,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TableButton, plural } from '@/components/play/bits';
 import { playError, useStrangerRules } from '@/components/play/consent';
-import { GameArt } from '@/components/play/game-art';
+import { GameTile } from '@/components/play/game-tile';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
-import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
-import { handHeight } from '@/components/play/uno-table';
+import { changeGame, GameOptions } from '@/components/play/table-options';
+import { useLastMove } from '@/components/play/last-move';
+import { GameRow, handRoom, isRound, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { Avatar } from '@/components/ui/avatar';
-import { Floating, GameGlass, useTable, useTableStyles } from '@/components/play/table-theme';
+import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import {
   getTableCard,
-  patchTable,
-  playMove,
   reactAtTable,
   setPersonMedia,
   startGame,
@@ -33,7 +32,8 @@ import { ApiError } from '@/data/api/client';
 import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
-import { firstName, gameNameKey, playersOf } from '@/data/play-model';
+import { accessKey, doorKey, firstName, gameNameKey, LATE_MOVES, leaveKey, playersOf, readGameId, stillPlaying, waitingMatch } from '@/data/play-model';
+import { sendMove } from '@/data/play-send';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -110,17 +110,21 @@ export default function TableScreen() {
     void look();
   }, [ended, look]);
 
-  if (table && !ended) return <Room table={table} me={me} />;
+  // The host can choose a game this version does not know.
+  const game = (table ?? card)?.game;
+  const old = !!game && !readGameId(game);
+  if (table && !ended && !old) return <Room table={table} me={me} />;
   return (
     <Outside
       card={card}
       kicked={ended === 'kicked'}
+      old={old}
       failed={failed}
       onRetry={() => void look()}
       onEnter={() =>
         guard(async () => {
           if ((await sitDown(id)) === 'requested') await look();
-        })
+        }, card ?? undefined)
       }
     >
       {sheet}
@@ -133,6 +137,7 @@ export default function TableScreen() {
 function Outside({
   card,
   kicked,
+  old,
   failed,
   onRetry,
   onEnter,
@@ -140,6 +145,8 @@ function Outside({
 }: {
   card: PlayCard | null;
   kicked: boolean;
+  /** A game from a newer version of the app. */
+  old: boolean;
   failed: boolean;
   onRetry: () => void;
   onEnter: () => Promise<void>;
@@ -149,8 +156,8 @@ function Outside({
   const c = useTable();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
-  const can = kicked ? 'kicked' : card?.can;
-  const live = !!card?.people?.length && can !== 'closed' && can !== 'kicked';
+  const can = kicked ? 'kicked' : old ? 'old' : card?.can;
+  const live = !!card?.people?.length && can !== 'closed' && can !== 'kicked' && can !== 'old';
   const host = card?.people?.find((p) => p.user_id === card.host_id) ?? card?.people?.[0];
   const enter = async () => {
     setBusy(true);
@@ -160,7 +167,7 @@ function Outside({
   return (
     <View style={[styles.stage, { paddingTop: insets.top, paddingBottom: insets.bottom + Spacing.xl }]}>
       <StatusBar style={c.dark ? 'light' : 'dark'} />
-      <ScreenBackdrop />
+      <ScreenBackdrop veil={c.veil} />
       <View style={styles.bar}>
         <IconButton icon="chevron-back" label={t('common.back')} onPress={leaveScreen} />
       </View>
@@ -174,15 +181,14 @@ function Outside({
           <ActivityIndicator color={c.text} />
         ) : live && card ? (
           <Animated.View entering={FadeIn.duration(180)} style={styles.doorIn}>
-            <View style={styles.doorArt}>
-              <GameGlass game={card.game} />
-              <GameArt game={card.game} size={132} />
-            </View>
+            <GameTile
+              bare
+              game={card.game}
+              height={176}
+              line={`${t('play.at_table', { count: card.people.length, max: card.max_people })}, ${t(card.status === 'playing' ? 'play.playing_now' : 'play.waiting_now')}`}
+              style={styles.doorArt}
+            />
             <Text style={styles.doorTitle}>{t('play.table_of', { name: host?.name || host?.username || '' })}</Text>
-            <Text style={styles.doorSub}>
-              {t(gameNameKey(card.game))} · {t('play.at_table', { count: card.people.length, max: card.max_people })} ·{' '}
-              {t(card.status === 'playing' ? 'play.playing_now' : 'play.waiting_now')}
-            </Text>
             <View style={styles.doorFaces}>
               {card.people.map((p) => (
                 <View key={p.user_id} style={styles.doorFace}>
@@ -192,6 +198,8 @@ function Outside({
               ))}
             </View>
           </Animated.View>
+        ) : can === 'old' ? (
+          <Text style={styles.doorTitle}>{t('play.update_app')}</Text>
         ) : (
           <>
             <Text style={styles.doorTitle}>{t(can === 'kicked' ? 'play.kicked' : 'play.closed')}</Text>
@@ -210,8 +218,8 @@ function Outside({
               <Text style={styles.soft}>{t('play.asking_body')}</Text>
             </View>
           </View>
-        ) : can === 'full' || can === 'declined' || can === 'friends_only' ? (
-          <Text style={[styles.strong, { textAlign: 'center' }]}>{t(`play.${can}`)}</Text>
+        ) : card && (can === 'full' || can === 'declined' || can === 'friends_only') ? (
+          <Text style={[styles.strong, { textAlign: 'center' }]}>{t(doorKey(card))}</Text>
         ) : can ? (
           <TableButton label={t('play.back_to_play')} onPress={() => router.replace('/play')} />
         ) : null}
@@ -224,9 +232,10 @@ function Outside({
 // ── the room ────────────────────────────────────────────────────────────────
 
 /** The title above and the controls below. */
-const BARS = 44 + 72 + Spacing.sm;
+const BARS = 44 + 72;
 
-function Room({ table, me }: { table: PlayTable; me: string }) {
+function Room({ table: now, me }: { table: PlayTable; me: string }) {
+  const table = useLastMove(now);
   const styles = useTableStyles(make);
   const c = useTable();
   const insets = useSafeAreaInsets();
@@ -260,14 +269,15 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
     };
   }, [id]);
 
-  const running = table.status === 'playing' && playersOf(table).includes(me);
+  const running = stillPlaying(table, me);
+  const leaveAs = leaveKey(table);
   const leave = useCallback(() => {
     if (!running) return leaveScreen();
-    appAlert(t('play.leave_title'), t('play.leave_body'), [
+    appAlert(t('play.leave_title'), t(leaveAs), [
       { text: t('play.stay'), style: 'cancel' },
       { text: t('play.leave'), style: 'destructive', onPress: leaveScreen },
     ]);
-  }, [running]);
+  }, [running, leaveAs]);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (reacting) setReacting(false);
@@ -347,30 +357,32 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
   };
   const move = async (m: PlayMove): Promise<boolean> => {
     try {
-      await playMove(id, m);
+      await sendMove(id, m);
       return true;
     } catch (e) {
       // Often a move that crossed with the clock: show how things stand.
       void refreshTable(id);
-      if (!(e instanceof ApiError && e.code === 'game_over')) fail(e);
+      if (!(e instanceof ApiError && LATE_MOVES.includes(e.code))) fail(e);
       return false;
     }
   };
 
   // Alone, the empty seat is what the room is about. After that the dock has it.
   const canInvite = !matched && !inGame && table.people.length < 2;
-  const seats = inGame ? playersOf(table) : [];
   const missing = table.min_players - table.people.length;
+  // Round a table people keep their places at the end, with what the result leaves.
+  const [foot, setFoot] = useState(0);
+  const space = height - insets.top - insets.bottom - BARS - (over && isRound(table.game) ? foot : 0);
 
   return (
     <View style={[styles.stage, { paddingTop: insets.top }]}>
       <StatusBar style={c.dark ? 'light' : 'dark'} />
-      <ScreenBackdrop />
+      <ScreenBackdrop veil={c.veil} />
       <View style={styles.bar}>
-        <Text style={styles.barTitle} numberOfLines={1} accessibilityRole="header">
-          {t(gameNameKey(table.game))}
-          {matched ? '' : <Text style={styles.barSoft}>{`  ${t(`play.access_${table.access}`)}`}</Text>}
-        </Text>
+        <View style={styles.barTitle} accessible accessibilityRole="header">
+          <Text style={[Typography.h2, { color: c.text }]}>{t(gameNameKey(table.game))}</Text>
+          {matched ? null : <Text style={styles.barSoft} numberOfLines={1}>{t(accessKey(table))}</Text>}
+        </View>
         <Pressable onPress={() => setPeople(true)} hitSlop={8} style={styles.count} accessibilityRole="button" accessibilityLabel={t('play.people')}>
           <Ionicons name="people" size={18} color={c.text} />
           <Text style={styles.strong}>{table.people.length}</Text>
@@ -385,7 +397,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         skew={skew}
         reactions={reactions}
         width={width}
-        space={height - insets.top - insets.bottom - BARS}
+        space={space}
         wide={wide}
         noteOf={(p) => (!matched && p.user_id === table.host_id ? t('play.host') : undefined)}
         onFace={(p) => (p.user_id === me ? toggle('cam') : setPeople(true))}
@@ -393,11 +405,13 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         onMove={move}
       />
 
-      <View style={styles.foot}>
+      <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
         {over ? (
           <ResultCard table={table} me={me}>
             {matched && other && !other.friend ? (
               <TableButton small icon="person-add-outline" label={t('play.add_friend', { name: nameOf(other) })} onPress={() => void addFriend(other)} />
+            ) : playersOf(table).includes(me) ? (
+              <TableButton small icon="trophy-outline" label={t('play.ranking')} onPress={() => router.push({ pathname: '/play/ranking', params: { game: table.game } })} />
             ) : null}
           </ResultCard>
         ) : null}
@@ -411,7 +425,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
               {other ? (
                 <View style={{ flex: 1 }}>
                   <TableButton
-                    tone="main"
+                    tone={other.ready && !mine?.ready ? 'call' : 'main'}
                     busy={starting}
                     disabled={mine?.ready}
                     label={mine?.ready ? t('play.again_waiting', { name: nameOf(other) }) : t('play.again')}
@@ -423,9 +437,10 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
           ) : (
             <>
               {host ? (
-                <GameRow value={table.game} onChange={(g) => void patchTable(id, { game: g }).catch(fail)} />
+                <GameRow value={table.game} onChange={(g) => changeGame(table, g, fail)} />
               ) : null}
-              {host ? (
+              <GameOptions table={table} me={me} host={host} onFail={fail} />
+              {waitingMatch(table) ? null : host ? (
                 <TableButton
                   tone="main"
                   busy={starting}
@@ -466,7 +481,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
         pointerEvents="box-none"
         style={[
           styles.floating,
-          { bottom: insets.bottom + 76 + (inGame && !over && table.game === 'uno' && seats.includes(me) ? handHeight(Math.min(wide ? width * 0.66 : width, 640)) : 0) },
+          { bottom: insets.bottom + 76 + handRoom(table, me, { width, space, wide }) },
         ]}
       >
         {table.requests.length && !people ? <Request loose table={table} asker={table.requests[0]} /> : null}
@@ -555,9 +570,9 @@ function IconButton({
 
 const make = (c: TableColors) => StyleSheet.create({
   stage: { flex: 1, backgroundColor: c.ground },
-  bar: { height: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md },
-  barTitle: { ...Typography.h3, color: c.text, flex: 1, paddingLeft: Spacing.xs },
-  barSoft: { ...Typography.caption, color: c.soft },
+  bar: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.md },
+  barTitle: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, paddingLeft: Spacing.xs },
+  barSoft: { ...Typography.caption, color: c.soft, flexShrink: 1 },
   count: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 36, paddingHorizontal: Spacing.md, borderRadius: Radii.pill, backgroundColor: c.pane },
   dot: { position: 'absolute', top: 0, right: 2, width: 10, height: 10, borderRadius: 5, backgroundColor: c.win },
   strong: { ...Typography.bodyStrong, color: c.text },
@@ -577,7 +592,7 @@ const make = (c: TableColors) => StyleSheet.create({
 
   door: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: Spacing.xl, gap: Spacing.md },
   doorIn: { alignItems: 'center', width: '100%' },
-  doorArt: { width: '100%', maxWidth: 340, height: 200, borderRadius: Radii.xl, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginBottom: Spacing.xl },
+  doorArt: { width: '100%', maxWidth: 400, borderRadius: Radii.xl, marginBottom: Spacing.xl },
   doorTitle: { ...Typography.h1, color: c.text, textAlign: 'center' },
   doorSub: { ...Typography.callout, color: c.soft, textAlign: 'center', marginTop: Spacing.xs, maxWidth: 340 },
   doorFaces: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.lg, marginTop: Spacing.xl },

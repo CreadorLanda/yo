@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import { Dimensions, FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, {
@@ -22,7 +22,7 @@ import { CUSTOM_WINKS_CAP, isVideoWink, type SavedWink } from '@/data/custom-win
 import { deleteWink, useSavedWinks, winkFileUri } from '@/data/custom-wink-store';
 import { appAlert } from '@/data/dialog-store';
 import { WINKS, type WinkId } from '@/data/msn-fun';
-import { buildStickerPickerSections } from '@/data/sticker-picker-sections';
+import { buildStickerPickerSections, openingPage } from '@/data/sticker-picker-sections';
 import { bootstrapStickers, useRecentStickers, useStickerPacks } from '@/data/sticker-store';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
@@ -42,17 +42,21 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
  * stickers play in the grid — expo-image decodes animated WebP natively,
  * so no extra runtime is needed.
  */
-export function StickerPicker({
+export const StickerPicker = memo(function StickerPicker({
   visible,
   onPick,
   height,
+  docked,
   onWink,
   onCustomWink,
   onNudge,
 }: {
   visible: boolean;
   onPick: (sticker: StickerDTO) => void;
-  height: number;
+  /** How tall it is, where it stands by itself. */
+  height?: number;
+  /** In the panel under a composer, which it fills: how much of it, at the end, is under the edge of the screen. */
+  docked?: number;
   /** Send a wink (#126). Without it the winks tab is not shown. */
   onWink?: (wink: WinkId) => void;
   /** Send one of the person's own winks (#680). Without it they are not offered. */
@@ -67,7 +71,7 @@ export function StickerPicker({
   const [funOpen, setFunOpen] = useState(false);
   const { packs, loaded } = useStickerPacks();
   const recents = useRecentStickers();
-  const [activeTab, setActiveTab] = useState<string>(RECENTS_TAB);
+  const [chosenTab, setActiveTab] = useState<string | null>(null);
   const pagerRef = useRef<FlatList>(null);
   // The sticker whose sound is being added, listened to or removed (#462).
   const [soundFor, setSoundFor] = useState<StickerDTO | null>(null);
@@ -86,6 +90,7 @@ export function StickerPicker({
     [packs, recents],
   );
 
+  const activeTab = chosenTab ?? openingPage(pages);
   const index = Math.max(0, pages.findIndex((p) => p.id === activeTab));
   const width = Dimensions.get('window').width;
   const size = (width - Spacing.md * 2) / COLUMNS;
@@ -96,6 +101,11 @@ export function StickerPicker({
     pagerRef.current?.scrollToIndex({ index, animated: true });
   }, [index, visible, funOpen]);
 
+  const pick = (sticker: StickerDTO) => {
+    // It is recent from now on, and the page does not change under the finger.
+    setActiveTab(activeTab);
+    onPick(sticker);
+  };
   const pickTab = (tab: string) => {
     setFunOpen(false);
     setActiveTab(tab);
@@ -106,12 +116,13 @@ export function StickerPicker({
   return (
     <Animated.View
       entering={FadeIn.duration(140)}
-      style={[styles.sheet, { height, backgroundColor: colors.surfaceElevated }]}
+      style={docked === undefined ? [styles.sheet, { height, backgroundColor: colors.surfaceElevated }] : styles.docked}
     >
       {funOpen && onWink ? (
-        <FunPanel onWink={onWink} onCustomWink={onCustomWink} onNudge={onNudge} />
+        <FunPanel onWink={onWink} onCustomWink={onCustomWink} onNudge={onNudge} below={docked} />
       ) : pages.every((p) => p.stickers.length === 0) ? (
-        <EmptyTray hasPacks={packs.length > 0} loaded={loaded} />
+        // Until they are read, "you have none" would not be true.
+        <EmptyTray hasPacks={packs.length > 0} loaded={loaded} below={docked} />
       ) : (
         <FlatList
           ref={pagerRef}
@@ -129,9 +140,10 @@ export function StickerPicker({
           }}
           renderItem={({ item: page }) => (
             <View style={{ width, flex: 1 }}>
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>{page.label}</Text>
+              <Text style={docked === undefined ? [styles.sectionTitle, { color: colors.text }] : [styles.dockedTitle, { color: colors.textSecondary }]}>{page.label}</Text>
               {page.stickers.length === 0 ? (
                 <EmptyTray
+                  below={docked}
                   hasPacks={packs.length > 0}
                   loaded={loaded}
                   message={page.id === CUSTOM_TAB ? t('stickers.custom_empty') : page.id === FAVORITES_TAB ? t('stickers.favorites_empty') : undefined}
@@ -142,11 +154,11 @@ export function StickerPicker({
                   data={page.stickers}
                   numColumns={COLUMNS}
                   keyExtractor={(s) => `${page.id}:${s.id}`}
-                  contentContainerStyle={styles.grid}
+                  contentContainerStyle={[styles.grid, { paddingBottom: Spacing.sm + (docked ?? 0) }]}
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
                   renderItem={({ item }) => (
-                    <StickerCell sticker={item} size={size} onPick={onPick} onSound={setSoundFor} />
+                    <StickerCell sticker={item} size={size} onPick={pick} onSound={setSoundFor} />
                   )}
                 />
               )}
@@ -156,7 +168,7 @@ export function StickerPicker({
       )}
 
       {/* Pack tabs */}
-      <View style={[styles.tabs, { borderTopColor: colors.divider, backgroundColor: colors.surface }]}>
+      <View style={docked === undefined ? [styles.tabs, { borderTopColor: colors.divider, backgroundColor: colors.surface }] : styles.tabsOver}>
         {onWink ? (
           <TabButton
             active={funOpen}
@@ -241,7 +253,7 @@ export function StickerPicker({
       <StickerSoundSheet sticker={soundFor} onClose={() => setSoundFor(null)} />
     </Animated.View>
   );
-}
+});
 
 /**
  * The winks tab (#126): the six winks as a grid, one tap sends, and the nudge
@@ -253,14 +265,16 @@ function FunPanel({
   onWink,
   onCustomWink,
   onNudge,
+  below = 0,
 }: {
   onWink: (wink: WinkId) => void;
   onCustomWink?: (wink: SavedWink) => void;
   onNudge?: () => void;
+  below?: number;
 }) {
   const { colors } = useTheme();
   return (
-    <ScrollView style={styles.fun} contentContainerStyle={styles.funContent} showsVerticalScrollIndicator={false}>
+    <ScrollView style={styles.fun} contentContainerStyle={[styles.funContent, { paddingBottom: Spacing.md + below }]} showsVerticalScrollIndicator={false}>
       <View style={styles.funHead}>
         <Text style={[styles.funTitle, { color: colors.text }]}>{t('chat.wink_picker_title')}</Text>
         {onNudge ? (
@@ -464,15 +478,16 @@ function TabButton({
   );
 }
 
-function EmptyTray({ hasPacks, loaded, message, actionLabel }: { hasPacks: boolean; loaded: boolean; message?: string; actionLabel?: string }) {
+function EmptyTray({ hasPacks, loaded, message, actionLabel, below = 0 }: { hasPacks: boolean; loaded: boolean; message?: string; actionLabel?: string; below?: number }) {
   const { colors } = useTheme();
+  if (!loaded) return <View style={styles.empty} />;
   return (
-    <View style={styles.empty}>
+    <View style={[styles.empty, { paddingBottom: below }]}>
       <Ionicons name="happy-outline" size={40} color={colors.textMuted} />
       <Text style={[styles.emptyTitle, { color: colors.text }]}>
         {message ?? (hasPacks ? t('stickers.empty_recents') : t('stickers.empty_title'))}
       </Text>
-      {loaded && (actionLabel || !hasPacks) ? (
+      {actionLabel || !hasPacks ? (
         <Pressable onPress={() => router.push('/stickers')} hitSlop={8}>
           <Text style={[styles.emptyCta, { color: colors.primary }]}>
             {actionLabel ?? t('stickers.import_cta')}
@@ -489,10 +504,16 @@ const styles = StyleSheet.create({
     borderTopRightRadius: Radii.lg,
     overflow: 'hidden',
   },
+  // Upside down: the panel can be taken up, and what is at its end is under the
+  // edge of the screen, so the tabs are at the top.
+  docked: { flex: 1, flexDirection: 'column-reverse' },
+  tabsOver: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.xs, height: 44 },
   grid: {
     padding: Spacing.md,
     paddingBottom: Spacing.sm,
   },
+  // As the names of the emoji groups beside it.
+  dockedTitle: { ...Typography.caption, height: 30, lineHeight: 30, paddingHorizontal: Spacing.lg },
   sectionTitle: { ...Typography.bodyStrong, paddingHorizontal: Spacing.md, paddingTop: Spacing.sm },
   sticker: {
     width: '100%',
@@ -511,7 +532,7 @@ const styles = StyleSheet.create({
   tabBtn: {
     width: 40,
     height: 40,
-    borderRadius: Radii.sm,
+    borderRadius: Radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
     marginHorizontal: 2,
@@ -565,6 +586,8 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     ...Typography.bodyStrong,
+    textAlign: 'center',
+    paddingHorizontal: Spacing.xl,
   },
   emptyCta: {
     ...Typography.body,

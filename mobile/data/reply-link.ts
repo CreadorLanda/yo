@@ -1,4 +1,4 @@
-import type { Message } from '@/data/mock';
+import type { Message, ReplyRef } from '@/data/mock';
 import { quoteOf } from '@/data/reply-preview';
 
 /**
@@ -17,13 +17,36 @@ export function linkReplies(list: Message[]): Message[] {
   for (const m of list) byId.set(m.id, m);
 
   return list.map((m) => {
-    if (!m.replyToId || m.replyTo) return m;
-    const target = byId.get(String(m.replyToId));
+    const more = m.moreReplyIds ? linkMore(m, byId) : m.moreReplies;
+    const target = m.replyToId && !m.replyTo ? byId.get(String(m.replyToId)) : undefined;
     // A reply to something older than the loaded page, or to a message since
     // deleted, keeps its pointer and simply renders without a quote.
-    if (!target) return m;
-    return { ...m, replyTo: quoteOf(target) };
+    if (!target && more === m.moreReplies) return m;
+    return {
+      ...m,
+      ...(target ? { replyTo: quoteOf(target) } : {}),
+      ...(more ? { moreReplies: more } : {}),
+    };
   });
+}
+
+/** The other quotes of a reply, in order. The same array when nothing was added. */
+function linkMore(m: Message, byId: Map<string, Message>): ReplyRef[] | undefined {
+  const known = new Map((m.moreReplies ?? []).map((r) => [r.id, r]));
+  const quotes = m.moreReplyIds!.flatMap((rid) => {
+    const have = known.get(String(rid));
+    if (have) return [have];
+    const target = byId.get(String(rid));
+    return target ? [quoteOf(target)] : [];
+  });
+  return quotes.length > known.size ? quotes : m.moreReplies;
+}
+
+/** Every quote a message shows, oldest first. */
+export function quotesOf(m: Message): ReplyRef[] {
+  // The ids come from another device: the same message is never quoted twice.
+  const others = (m.moreReplies ?? []).filter((r) => r.id !== m.replyTo?.id);
+  return m.replyTo ? [m.replyTo, ...others] : others;
 }
 
 /**

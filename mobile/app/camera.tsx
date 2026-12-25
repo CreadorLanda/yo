@@ -10,6 +10,7 @@ import { CameraColors } from '@/constants/theme';
 import { bakeFilter } from '@/data/bake-filter';
 import { parseCameraMode, POST_MAX_ITEMS, type CameraMode, type CapturedItem } from '@/data/camera-modes';
 import type { FilterId } from '@/data/photo-filters';
+import { readRankParam } from '@/data/play-ranking';
 
 /**
  * The camera. Everything that is made with a lens starts here.
@@ -41,6 +42,8 @@ export default function CameraScreen() {
     /** An answer to one of your questions, to share as a sticker. */
     answerQ?: string;
     answerA?: string;
+    /** Your place in a game's ranking, to share as a sticker (`rankParam`). */
+    rank?: string;
     /** Adding to a collaborative story, and its name for the composer. */
     collabId?: string;
     collabTitle?: string;
@@ -56,7 +59,8 @@ export default function CameraScreen() {
   // goes behind it from the editor's background button.
   const sharedAnswer =
     params.answerA != null ? { question: params.answerQ ?? '', answer: params.answerA } : undefined;
-  const forwarded = !!(params.forwardMedia || params.forwardText || sharedAnswer);
+  const [sharedRank] = useState(() => readRankParam(params.rank));
+  const forwarded = !!(params.forwardMedia || params.forwardText || sharedAnswer || sharedRank);
   const [mode, setMode] = useState<CameraMode>(parseCameraMode(params.mode));
   const [tray, setTray] = useState<CapturedItem[]>([]);
   const [composing, setComposing] = useState<Composing | null>(
@@ -156,6 +160,7 @@ export default function CameraScreen() {
               initialCaption={composing.caption}
               initialForwarded={composing.forwarded}
               initialAnswer={sharedAnswer}
+              initialRank={sharedRank ?? undefined}
               collab={params.collabId ? { id: params.collabId, title: params.collabTitle ?? '' } : undefined}
               reshare={params.reshareId ? { storyId: params.reshareId, name: params.reshareName ?? '' } : undefined}
               onDiscard={leaveComposer}

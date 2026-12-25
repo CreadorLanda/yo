@@ -10,6 +10,7 @@
  */
 
 import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
+import { sanitizeGif, type GifLink } from '@/data/gif/link';
 import { normalizeUrl } from '@/data/link-policy';
 
 export type LinkPreview = {
@@ -49,6 +50,22 @@ export function sanitizeStoryRef(raw: unknown): StoryReplyRef | null {
   return media ? { id: r.id, kind, media } : { id: r.id, kind };
 }
 
+/** Most messages one reply can answer. */
+export const MAX_REPLY_QUOTES = 10;
+
+/**
+ * The other messages a reply answers, beyond the one in `reply_to_id` (#377).
+ *
+ * The first quote stays where it always was, so an app from before this shows
+ * it and the words. The rest travel sealed with the text: the server does not
+ * need them, and learns nothing new.
+ */
+export function sanitizeReplyIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  const ids = raw.filter((v): v is number => Number.isSafeInteger(v) && v > 0);
+  return [...new Set(ids)].slice(0, MAX_REPLY_QUOTES - 1);
+}
+
 /** Marks a text body that carries a preview. Plain text stays plain text. */
 const BODY_TAG = 'zl1';
 
@@ -69,26 +86,53 @@ export function encodeTextBody(
   text: string,
   preview?: LinkPreview | null,
   story?: StoryReplyRef | null,
+  replies?: number[],
+  /** A GIF from the search (#751): it is all there is, and its link takes the place of the words. */
+  link?: GifLink,
 ): string {
   const clean = preview ? sanitizePreview(preview) : null;
   const ref = story ? sanitizeStoryRef(story) : null;
-  if (!clean && !ref) return text;
+  const others = sanitizeReplyIds(replies);
+  const gif = link ? sanitizeGif(link) : null;
+  if (!clean && !ref && !gif && others.length === 0) return text;
   return JSON.stringify({
-    [BODY_TAG]: { text, ...(clean ? { preview: clean } : {}), ...(ref ? { story: ref } : {}) },
+    [BODY_TAG]: {
+      // An app from before there were GIFs shows the link.
+      text: gif ? gif.url : text,
+      ...(clean ? { preview: clean } : {}),
+      ...(ref ? { story: ref } : {}),
+      ...(others.length ? { replies: others } : {}),
+      ...(gif ? { gif } : {}),
+    },
   });
 }
 
 /** The text and preview inside a body; anything unrecognised is plain text. */
-export function decodeTextBody(body: string): { text: string; preview?: LinkPreview; story?: StoryReplyRef } {
+export function decodeTextBody(body: string): {
+  text: string;
+  preview?: LinkPreview;
+  story?: StoryReplyRef;
+  replies?: number[];
+  gif?: GifLink;
+} {
   if (!body.startsWith(`{"${BODY_TAG}"`)) return { text: body };
   try {
     const o = (JSON.parse(body) as Record<string, unknown>)[BODY_TAG] as
-      | { text?: unknown; preview?: unknown; story?: unknown }
+      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown; gif?: unknown }
       | undefined;
     if (!o || typeof o.text !== 'string') return { text: body };
     const preview = sanitizePreview(o.preview);
     const story = sanitizeStoryRef(o.story);
-    return { text: o.text, ...(preview ? { preview } : {}), ...(story ? { story } : {}) };
+    const replies = sanitizeReplyIds(o.replies);
+    const link = sanitizeGif(o.gif);
+    const gif = link?.url === o.text ? link : null;
+    return {
+      text: gif ? '' : o.text,
+      ...(preview ? { preview } : {}),
+      ...(story ? { story } : {}),
+      ...(replies.length ? { replies } : {}),
+      ...(gif ? { gif } : {}),
+    };
   } catch {
     return { text: body };
   }
@@ -98,7 +142,8 @@ export function decodeTextBody(body: string): { text: string; preview?: LinkPrev
 export function textOfBody(body: string): string {
   // A bot's interactive message (#325) is read for its words too.
   if (isInteractiveBody(body)) return decodeBotBody(body).text;
-  return decodeTextBody(body).text;
+  const { text, gif } = decodeTextBody(body);
+  return gif ? 'GIF' : text;
 }
 
 /**

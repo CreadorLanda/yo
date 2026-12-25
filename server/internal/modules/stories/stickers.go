@@ -23,6 +23,10 @@ const (
 	// StickerPlay is a game table (#260): whoever sees the story can sit
 	// down, or ask to. The table's own rules decide which.
 	StickerPlay = "play"
+	// StickerRank is the author's place in a game's ranking, as it was when
+	// they shared it. The author's own words about themselves, like the rest
+	// of the caption: the ranking itself is under /play.
+	StickerRank = "rank"
 )
 
 // Sticker is one interactive element placed on a story. The stickers live in
@@ -36,6 +40,9 @@ type Sticker struct {
 	Answer   string   `json:"answer,omitempty"`
 	TableID  string   `json:"table_id,omitempty"`
 	Game     string   `json:"game,omitempty"`
+	Look     string   `json:"look,omitempty"`
+	Place    int      `json:"place,omitempty"`
+	Points   int      `json:"points,omitempty"`
 }
 
 // composedCaption is the caption of a story with a list of stickers
@@ -103,6 +110,9 @@ func validSticker(st Sticker) bool {
 	case StickerPlay:
 		_, err := uuid.Parse(st.TableID)
 		return err == nil && st.Game != "" && len(st.Game) <= 20
+	case StickerRank:
+		return st.Game != "" && len(st.Game) <= 20 && st.Look != "" && len(st.Look) <= 20 &&
+			st.Place >= 1 && st.Points >= 0 && st.Points <= 1_000_000
 	}
 	return false
 }

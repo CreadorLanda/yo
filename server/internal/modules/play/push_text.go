@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 )
 
 // pushKind is also the `type` in the push data, which the app routes by.
@@ -16,6 +17,15 @@ const (
 	pushWantedFriend pushKind = "play.wanted"
 	pushWantedAnyone pushKind = "play.wanted_anyone"
 )
+
+// activityKinds is the entry each push leaves in the activity tab.
+var activityKinds = map[pushKind]activityfeed.Kind{
+	pushInvite:       activityfeed.GameInvite,
+	pushRequest:      activityfeed.GameRequest,
+	pushAccepted:     activityfeed.GameAccepted,
+	pushWantedFriend: activityfeed.GameWanted,
+	pushWantedAnyone: activityfeed.GameWantedAnyone,
+}
 
 type words struct{ title, body string }
 
@@ -37,8 +47,8 @@ var pushWords = map[string]map[pushKind]words{
 }
 
 var gameNames = map[string]map[string]string{
-	"en": {engine.GameUno: "UNO", engine.GameChess: "Chess", engine.GameCheckers: "Checkers", engine.GameConnect4: "Connect 4"},
-	"pt": {engine.GameUno: "UNO", engine.GameChess: "Xadrez", engine.GameCheckers: "Damas", engine.GameConnect4: "4 em linha"},
+	"en": {engine.GameMaka: "Maka", engine.GameBurro: "Burro", engine.GameSueca: "Sueca", engine.GameLudo: "Ludo", engine.GameChess: "Chess", engine.GameCheckers: "Checkers", engine.GameConnect4: "4 in a row"},
+	"pt": {engine.GameMaka: "Maka", engine.GameBurro: "Burro", engine.GameSueca: "Sueca", engine.GameLudo: "Ludo", engine.GameChess: "Xadrez", engine.GameCheckers: "Damas", engine.GameConnect4: "4 em linha"},
 }
 
 // pushText is a notification in the reader's language, English when unknown.

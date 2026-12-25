@@ -79,6 +79,18 @@ Message actions open on long press. Swiping a message to the right replies to it
 📄 Document  → Attach file
 ```
 
+### Where they open
+
+"+" opens the attachments where the keyboard is, at the same height, so the conversation does not jump. Under them is the row of games, where the conversation can have them. The same button gives the keyboard back.
+
+The face in the message field opens emojis and stickers in one tap. It is always there, also with something written:
+
+- **Emojis**: the last ones used first, then every group. A tap writes one where the cursor is, and a long press on a hand or a person gives the skin tones. The key at the top deletes a whole emoji, and keeps deleting while it is held.
+- **Stickers**: opens on the last ones used, or on the first pack that has any. The tray stays open after one is sent.
+- The tray remembers which of the two was open. Pulled up, it shows more; pulled down, it closes.
+
+The app does not show the latest photos here. It does not ask for access to the photo library, and "Photos and videos" opens the phone's own picker.
+
 ---
 
 ## 4. Sticker Support
@@ -128,7 +140,7 @@ POST /api/stickers/export
 
 - Character count
 - Emoji picker
-- GIF search (Giphy)
+- GIFs, from the phone or from the search
 - Translate button
 - Voice recording
 
@@ -224,11 +236,34 @@ When replying, shows:
 - Original sender name
 - Editable reply
 
+### Replying to Several Messages
+
+Select two or more messages (up to 10) and tap reply. The composer lists one
+quote per message, in conversation order; each can be removed, or all cancelled.
+The sent message shows every quote, and tapping one goes to its original.
+
+- Text only: a photo, voice note or attachment sent meanwhile goes without a
+  quote, and the quotes stay in the composer for the text.
+- The first quote is `reply_to_id`. The others travel as message ids inside the
+  end-to-end encrypted body, so the server does not learn them. Older versions
+  of the app show the first quote only.
+
 ### Forward Menu
 
 - Forward to multiple
 - Forward as copy (no sender)
 - Forward with caption
+
+A photo, video, voice note, sticker or document goes with its file and its key,
+sealed again for the new chat, and the file gets its full time on the server
+again. When the server no longer has it, the phone sends its own copy, if it
+kept one. One message that cannot go does not hold back the others: the app
+says how many were left.
+
+There is no *Forward* for what would arrive empty or was not meant to leave:
+messages with a view limit (not even their caption, which is not copied either), deleted messages, files
+still being sent, and locations, contacts, polls, events, games, nudges and
+winks. In a selection, those stay and the rest go.
 
 ---
 
@@ -339,8 +374,13 @@ Jump to message
 - Search
 - Custom
 
-### GIF Search
+### GIFs (#751)
 
-- Giphy integration
-- Search by keyword
-- Trending GIFs
+The tray has a GIF tab between emojis and stickers.
+
+- **From the phone.** The file goes as it is, still moving, encrypted with its own key like a photo, with a caption if you want one. The limit is 10 MB. The last 24 you sent stay in *Your GIFs*, on this phone only, to send again; press and hold one to take it off, and signing out takes them all. A GIF someone sent you is added with *Save GIF*, in the message's menu.
+- **From the search.** Trending GIFs and search by keyword, from [KLIPY](https://klipy.com). It is only there when the server has a key (`KLIPY_API_KEY`, see [the API](../tech/api.md)). The provider allows neither copies nor requests through our server, so the phone talks to it directly and the message carries the link, inside the encrypted body.
+- **Asking first.** Before the first search, and before showing the first GIF someone found there, the app says what KLIPY gets (the words searched for and the network address) and asks. *Settings → GIFs from KLIPY* takes it back.
+- **Links from elsewhere are never loaded.** Only the provider's own file addresses, over https. A link to another place would tell its owner the reader's network address, so it stays as text. The same goes for photos, videos, voice notes, stickers and documents: a file inside a message is only ever asked of our own server. An app from before this shows the link as text too.
+- **Reduced motion.** With it on, a GIF stands still until it is opened.
+- A GIF from the search cannot be forwarded to a story, which would be a copy.

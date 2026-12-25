@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CALL_RED } from '@/components/call/call-ui';
 import { LiveBackdrop, LiveGround, useLiveLook } from '@/components/live/live-parts';
 import { playError } from '@/components/play/consent';
-import { PickGameSheet } from '@/components/play/pick-game';
+import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { PlaceTable } from '@/components/play/place-table';
 import { PlaceGround } from '@/components/play/table-theme';
 import { Avatar } from '@/components/ui/avatar';
@@ -30,6 +30,7 @@ import { onCallDeclined, RING_TIMEOUT_MS, setInCall } from '@/data/incoming-call
 import { listChats } from '@/data/api/messages';
 import { callKeyFingerprint, callKeyFor } from '@/data/crypto/call-key';
 import { appAlert } from '@/data/dialog-store';
+import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
 import { playingElsewhere } from '@/data/play-store';
@@ -82,10 +83,12 @@ export default function CallScreen() {
   // A game in the call: same people, same video, a board between them.
   const [connectedRoom, setConnectedRoom] = useState<Room | null>(null);
   const [picking, setPicking] = useState(false);
+  const gamesButton = useRef<View>(null);
   const faces = useRoomFaces(connectedRoom);
   usePlaceKeeper('call', id, state === 'connected', playingElsewhere);
   const place = usePlace('call', id);
   const inGame = !!place?.table;
+  const choosing = picking && !inGame;
 
   // Looks: who fills the screen, where the small picture rests, whether the
   // controls are showing, and who is on the other end.
@@ -282,10 +285,11 @@ export default function CallScreen() {
   useEffect(() => {
     // A game has its own controls. When it closes, the call's are in view.
     if (inGame) return () => setChrome(true);
-    if (!video || state !== 'connected' || !chrome) return;
+    // The list comes out of one of these controls, and goes back to it.
+    if (!video || state !== 'connected' || !chrome || choosing) return;
     const hide = setTimeout(() => setChrome(false), 5000);
     return () => clearTimeout(hide);
-  }, [video, state, chrome, inGame]);
+  }, [video, state, chrome, inGame, choosing]);
   const showChrome = !video || state !== 'connected' || chrome || inGame;
 
   // Dragging the small picture: it follows the pointer, then rests in the
@@ -353,13 +357,14 @@ export default function CallScreen() {
   const pipOn = camOn && state === 'connected';
   const youMain = camOn && (!pipOn || swapped);
   const peerMain = !youMain;
-  // White over a camera or a game; the theme's own colours otherwise.
-  const picture = inGame || (peerMain ? remoteVideo : camOn);
+  // White over a camera; the theme's own colours otherwise, also around a game.
+  const picture = !inGame && (peerMain ? remoteVideo : camOn);
 
   return (
     <LiveGround picture={picture}>
     <CallRoot
       className={`zwo-call${showChrome ? '' : ' zwo-quiet'}${place?.table ? ' zwo-playing' : ''}`}
+      covered={choosing}
       onClick={() => video && state === 'connected' && !place?.table && setChrome((v) => !v)}
     >
       {place?.table ? <PlaceGround /> : null}
@@ -420,15 +425,6 @@ export default function CallScreen() {
           <PlaceTable place={place} me={getCurrentUser()?.id ?? ''} media={faces} onMyFace={() => void toggleCamera()} />
         </div>
       ) : null}
-      <PickGameSheet
-        visible={picking && !place?.table}
-        kind="call"
-        onClose={() => setPicking(false)}
-        onPick={(game) => {
-          setPicking(false);
-          void startPlace('call', id, game).catch((e) => showToast(playError(e), 'error'));
-        }}
-      />
 
       {security !== 'encrypted' && state !== 'joining' ? (
         <div className="zwo-warn" role="alert" onClick={(e) => e.stopPropagation()}>
@@ -454,17 +450,29 @@ export default function CallScreen() {
           onPress={toggleCamera}
         />
         {state === 'connected' && !place?.table ? (
-          <RoundButton icon="game-controller" label={t('play.open_game')} onPress={() => setPicking(true)} />
+          <GamesButton ref={gamesButton} size={62} expanded={choosing} onPress={() => setPicking(true)} />
         ) : null}
         <RoundButton icon="call" label={t('call.end')} danger onPress={hangUp} />
       </div>
     </CallRoot>
+      <GamesFromBelow
+        visible={choosing}
+        button={gamesButton}
+        people={Object.keys(faces).length}
+        truths={false}
+        place="call"
+        onClose={() => setPicking(false)}
+        onPick={(game) => {
+          setPicking(false);
+          if (isTableGame(game)) void startPlace('call', id, game).catch((e) => showToast(playError(e), 'error'));
+        }}
+      />
     </LiveGround>
   );
 }
 
 /** The page of the call: the theme's ground, and its colours for the CSS below. */
-function CallRoot({ className, onClick, children }: { className: string; onClick: () => void; children: ReactNode }) {
+function CallRoot({ className, covered, onClick, children }: { className: string; covered: boolean; onClick: () => void; children: ReactNode }) {
   const look = useLiveLook();
   const vars = {
     '--ink': look.text,
@@ -477,7 +485,7 @@ function CallRoot({ className, onClick, children }: { className: string; onClick
     background: look.ground,
   } as CSSProperties;
   return (
-    <div className={className} style={vars} onClick={onClick}>
+    <div className={className} style={vars} inert={covered} onClick={onClick}>
       <style>{CSS}</style>
       <LiveBackdrop />
       {children}
@@ -548,8 +556,8 @@ const CSS = `
 .zwo-warn div{display:flex;flex-direction:column;gap:2px}
 .zwo-warn b{font:600 13px system-ui}
 .zwo-warn span{font:400 12px system-ui;opacity:.85}
-.zwo-panel{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:14px;padding:14px 20px;border-radius:28px;background:var(--dock);z-index:4;transition:opacity .2s}
-.zwo-round{width:56px;height:56px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;background:var(--chip);cursor:pointer}
+.zwo-panel{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:14px 20px;border-radius:28px;background:var(--dock);z-index:4;transition:opacity .2s}
+.zwo-round{flex:none;width:56px;height:56px;border-radius:50%;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;background:var(--chip);cursor:pointer}
 .zwo-round-on{background:var(--off);border-color:transparent}
 .zwo-round-end{background:${CALL_RED};border-color:transparent}
 .zwo-quiet .zwo-top,.zwo-quiet .zwo-panel,.zwo-quiet .zwo-warn{opacity:0;pointer-events:none}

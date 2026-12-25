@@ -9,8 +9,12 @@ import Animated, {
   withSequence,
   withSpring,
 } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
+import { EmojiGrid } from '@/components/ui/emoji-grid';
+import { closeKeyboard } from '@/components/ui/keyboard-away';
+import { SheetModal } from '@/components/ui/sheet';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import {
@@ -18,7 +22,6 @@ import {
   reactionBarEmojis,
   type StoryReactionCount,
 } from '@/data/story-reactions';
-import { searchEmojiCatalogue } from '@/data/reactions';
 import { t } from '@/i18n';
 
 /**
@@ -29,8 +32,8 @@ import { t } from '@/i18n';
  * count beside each one is everybody's; the ring around it means you are in
  * that number.
  *
- * Dark and self-contained rather than theme-aware, like the rest of the story
- * viewer: it sits on top of somebody's photo at whatever hour they watch it.
+ * The bar is dark, since it sits on somebody's photo. The full set opens in a
+ * sheet of its own, which follows the theme.
  */
 export function ReactionBar({
   counts,
@@ -44,6 +47,9 @@ export function ReactionBar({
   /** The story pauses while the full set is open. */
   onSheetOpenChange?: (open: boolean) => void;
 }) {
+  const c = usePanel();
+  const panel = usePanelStyles(makePanel);
+  const insets = useSafeAreaInsets();
   const [sheetOpen, setSheetOpen] = useState(false);
   const [query, setQuery] = useState('');
 
@@ -78,54 +84,59 @@ export function ReactionBar({
         }}
         style={styles.moreBtn}
         hitSlop={6}
+        accessibilityRole="button"
         accessibilityLabel={t('stories.more_reactions')}
       >
         <Ionicons name="add" size={20} color="#FFF" />
       </Pressable>
 
-      <Modal
-        transparent
+      <SheetModal
         visible={sheetOpen}
-        animationType="slide"
         onRequestClose={() => openSheet(false)}
       >
         <KeyboardAvoidingView behavior="padding" style={styles.fill}>
         <Pressable style={styles.scrim} onPress={() => openSheet(false)}>
-          <Pressable style={styles.sheet} onPress={closeKeyboard}>
-            <View style={styles.grabber} />
+          <Pressable style={[panel.sheet, { paddingBottom: insets.bottom + Spacing.lg }]} onPress={closeKeyboard}>
+            <PanelGlass />
+            <View style={panel.grabber} />
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>{t('stories.reactions')}</Text>
-              <Pressable onPress={() => openSheet(false)} hitSlop={10}>
-                <Ionicons name="close" size={18} color="#FFF" />
+              <Text style={panel.sheetTitle}>{t('stories.reactions')}</Text>
+              <Pressable
+                onPress={() => openSheet(false)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={t('common.close')}
+              >
+                <Ionicons name="close" size={18} color={c.text} />
               </Pressable>
             </View>
             {/* The sheet stays open on a tap: picking three emoji should not
                 cost three trips through it. */}
-            <Text style={styles.sheetHint}>{t('stories.reactions_hint')}</Text>
+            <Text style={panel.sheetHint}>{t('stories.reactions_hint')}</Text>
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search emoji"
-              placeholderTextColor="rgba(255,255,255,0.45)"
-              style={styles.search}
+              placeholder={t('stories.search_emoji')}
+              placeholderTextColor={c.soft}
+              style={panel.search}
               autoCorrect={false}
               autoCapitalize="none"
             />
-            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.grid}>
-              {searchEmojiCatalogue(query).map(({ emoji }) => (
+            <EmojiGrid query={query}>
+              {(emoji) => (
                 <ReactionChip
-                  key={emoji}
                   emoji={emoji}
                   count={countOf(counts, emoji)}
                   picked={mine.includes(emoji)}
                   onPress={() => onToggle(emoji)}
+                  panel={panel}
                 />
-              ))}
-            </ScrollView>
+              )}
+            </EmojiGrid>
           </Pressable>
         </Pressable>
         </KeyboardAvoidingView>
-      </Modal>
+      </SheetModal>
     </View>
   );
 }
@@ -135,11 +146,14 @@ function ReactionChip({
   count,
   picked,
   onPress,
+  panel,
 }: {
   emoji: string;
   count: number;
   picked: boolean;
   onPress: () => void;
+  /** In the sheet, where the chip is not on a photo. */
+  panel?: ReturnType<typeof makePanel>;
 }) {
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
@@ -160,10 +174,16 @@ function ReactionChip({
       accessibilityLabel={count > 0 ? `${emoji} ${count}` : emoji}
     >
       <Animated.View
-        style={[styles.chip, count > 0 && styles.chipWithCount, picked && styles.chipPicked, style]}
+        style={[
+          styles.chip,
+          panel?.chip,
+          count > 0 && (panel ?? styles).chipWithCount,
+          picked && (panel ?? styles).chipPicked,
+          style,
+        ]}
       >
         <Text style={styles.chipEmoji}>{emoji}</Text>
-        {count > 0 ? <Text style={styles.chipCount}>{count}</Text> : null}
+        {count > 0 ? <Text style={[styles.chipCount, panel?.chipCount]}>{count}</Text> : null}
       </Animated.View>
     </Pressable>
   );
@@ -214,49 +234,48 @@ const styles = StyleSheet.create({
   scrim: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  sheet: {
-    maxHeight: '62%',
-    paddingHorizontal: Spacing.lg,
-    paddingBottom: Spacing.xl,
-    paddingTop: Spacing.sm,
-    borderTopLeftRadius: Radii.xl,
-    borderTopRightRadius: Radii.xl,
-    backgroundColor: '#14161C',
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 38,
-    height: 4,
-    borderRadius: Radii.pill,
-    backgroundColor: 'rgba(255,255,255,0.28)',
-    marginBottom: Spacing.md,
   },
   sheetHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  sheetTitle: { ...Typography.h3, color: '#FFF' },
-  sheetHint: {
-    ...Typography.caption,
-    color: 'rgba(255,255,255,0.6)',
-    marginTop: Spacing.xs,
+});
+
+const makePanel = (c: PanelColors) => StyleSheet.create({
+  sheet: {
+    overflow: 'hidden',
+    maxHeight: '62%',
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    borderTopLeftRadius: Radii.xl,
+    borderTopRightRadius: Radii.xl,
+  },
+  grabber: {
+    alignSelf: 'center',
+    width: 38,
+    height: 4,
+    borderRadius: Radii.pill,
+    backgroundColor: c.line,
     marginBottom: Spacing.md,
   },
+  sheetTitle: { ...Typography.h3, color: c.text },
+  sheetHint: { ...Typography.caption, color: c.soft, marginTop: Spacing.xs, marginBottom: Spacing.md },
   search: {
-    height: 42,
+    ...Typography.body,
+    height: 44,
+    flexShrink: 0,
+    // On the web a field with no position of its own is drawn under the glass.
+    position: 'relative',
     borderRadius: Radii.md,
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    color: '#FFF',
+    backgroundColor: c.quiet,
+    color: c.text,
     paddingHorizontal: Spacing.md,
     marginBottom: Spacing.md,
   },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.sm,
-    paddingBottom: Spacing.md,
-  },
+  chip: { backgroundColor: c.quiet },
+  // Narrower than on the photo: here each has its place in a grid.
+  chipWithCount: { paddingHorizontal: 5 },
+  chipPicked: { backgroundColor: c.quiet, borderColor: c.focus },
+  chipCount: { color: c.text },
 });

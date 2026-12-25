@@ -8,6 +8,7 @@ import { Radii, Typography } from '@/constants/theme';
 import { mediaFileURL } from '@/data/api/media';
 import { bubbleInk } from '@/data/bubble-ink';
 import type { StoryReplyRef } from '@/data/link-preview';
+import { useZoomFrom, type ZoomOpen } from '@/hooks/use-zoom-from';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -25,16 +26,18 @@ export function StoryReplyQuote({
 }: {
   story: StoryReplyRef;
   mine: boolean;
-  onPress?: (story: StoryReplyRef) => void;
+  /** `open` goes there out of the thumbnail. */
+  onPress?: (story: StoryReplyRef, open: ZoomOpen) => void;
 }) {
   const { colors, chat, layout } = useTheme();
   const ink = bubbleInk(colors, chat, mine);
   const [gone, setGone] = useState(false);
+  const { ref, open } = useZoomFrom(story.id, 6);
   const showPicture = !gone && !!story.media && story.kind !== 'video';
 
   return (
     <Pressable
-      onPress={onPress ? () => onPress(story) : undefined}
+      onPress={onPress ? () => onPress(story, open) : undefined}
       disabled={!onPress}
       accessibilityRole="button"
       accessibilityLabel={t('chat.story_reply_label')}
@@ -44,7 +47,7 @@ export function StoryReplyQuote({
         { backgroundColor: ink.fill, borderRadius: Math.max(6, layout.bubbleRadius - 9), opacity: pressed ? 0.7 : 1 },
       ]}
     >
-      <View style={[styles.thumb, { backgroundColor: ink.fill }]}>
+      <View ref={ref} style={[styles.thumb, { backgroundColor: ink.fill }]}>
         {showPicture ? (
           <CachedImage
             url={mediaFileURL(story.media!)}

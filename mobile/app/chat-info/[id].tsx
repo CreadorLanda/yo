@@ -4,6 +4,7 @@ import { MomentGrid } from '@/components/profile/moment-grid';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
+import { FoundGif } from '@/components/ui/cached-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -84,10 +85,12 @@ import {
 } from '@/data/crypto';
 import { getNote } from '@/data/db/notes';
 import { useCustomFilters } from '@/data/filter-store';
+import { isGifLink } from '@/data/gif/link';
 import { refreshGroup, useGroup } from '@/data/group-store';
 import { clearMediaCache, formatBytes, mediaCacheSize } from '@/data/media-cache';
 import { mapApiMessage } from '@/data/message-map';
 import { type ChatPreview, type Message } from '@/data/mock';
+import { getGameBridge } from '@/data/game-bridge';
 import { displayChatName } from '@/data/chat-identity';
 import { block, blockedAmong, refreshBlocks, useBlocked } from '@/data/block-store';
 import { blockedGroupNoticeKey } from '@/data/group-membership-policy';
@@ -951,6 +954,18 @@ useEffect(() => { void refreshChats({ archived: true }); }, []);
           />
           <Divider colors={colors} />
           <Row
+            icon="bowling-ball-outline"
+            label={t('bowling.row')}
+            subtitle={t('bowling.row_hint')}
+            colors={colors}
+            onPress={() =>
+              // The match runs on the chat's messages: straight to the lane when
+              // that chat is open underneath, through it otherwise.
+              router.push(getGameBridge(chat.id) ? `/games/bowling?chat=${chat.id}` : `/chat/${chat.id}?game=bowling`)
+            }
+          />
+          <Divider colors={colors} />
+          <Row
             icon="radio-outline"
             label={t('live.mode_live')}
             subtitle={t('live.hint')}
@@ -1762,7 +1777,7 @@ function MediaTile({ msg, colors }: { msg: Message; colors: Colors }) {
   if (!uri) return null;
   return (
     <View style={[styles.mediaTile, { backgroundColor: colors.surfaceMuted }]}>
-      <Image source={{ uri }} style={styles.mediaImg} contentFit="cover" />
+      {isGifLink(uri) ? <FoundGif url={uri} style={styles.mediaImg} contentFit="cover" /> : <Image source={{ uri }} style={styles.mediaImg} contentFit="cover" />}
     </View>
   );
 }

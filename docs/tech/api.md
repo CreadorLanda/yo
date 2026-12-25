@@ -440,6 +440,8 @@ Optional `client_msg_id` (up to 64 characters): the id the device gave the messa
 
 A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. When a recipient has used every view, the message's file (`GET /api/media/:id/file`) closes to them too, two minutes after their last open (time for the app to fetch what it just opened). The sender keeps access, and so does every recipient with views left.
 
+Linking a file to a message (`media_ids`) gives it its full time on the server again (`MEDIA_TTL`, 30 days unless set), so one forwarded near its end lasts in the new chat as long as one just sent. The sender must still be able to read it: a file that is gone or not theirs to see answers `400 invalid_media_reference`.
+
 #### GET /chats/:id/messages
 
 Get messages from a chat.
@@ -949,16 +951,28 @@ Websocket: `anon.message` (the message), `anon.roster` (reload participants), `a
 
 ### 10. Activity (#547)
 
-What happened around the caller that is not a chat message: replies to their comments and mentions on stories and channel posts, mentions in stories, and new posts and lives in channels they follow. Each entry is also pushed (category `stories` or `channels`) with `data.type = "activity"` and the ids below, so a tap opens where it happened. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
+Everything that is pushed and is not a chat message: replies and mentions, news from the channels they follow, lives, game tables, missed calls and what happens to the account. Replies, mentions, channels and collaborative stories are pushed with `data.type = "activity"` and the ids below, so a tap opens where it happened. The kinds in the table keep the push type they always had, which released apps route by, and carry the entry's `activity_id`, so opening the push reads the entry. An entry is recorded even with its push category switched off; a conversation the caller muted leaves none. Ordinary chat messages stay push-only. Mentions in groups are found by the device in the decrypted text and kept on it: the server cannot read them.
 
 | Method | Path | Notes |
 |---|---|---|
 | `GET` | `/activity?before=&limit=` | Newest first, 30 a page (max 50); `before` is the last `id` seen. Returns `{items, unread}`. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Only the caller's own entries. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` reads every entry of that kind, in one chat with `chat_id`: the app sends `call_missed` when the missed calls are seen in the call list or in their chat. Only the caller's own entries. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |
 
-An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live`, and for collaborative stories `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, or `null` when anonymous or when the channel itself posted), `preview` (up to 140 characters; a collab's name for the collab kinds) and whichever of `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (a group's name, only while the caller is in it), `conversation_id`, `table_id`, `detail` apply. Nobody gets an entry for their own doing, and someone replied to is not told again about a mention in the same comment.
+
+| `kind` | Push `type` | Carries |
+|---|---|---|
+| `live_started`, `live_invite`, `live_cohost_invite` | `live.started`, `live.invite`, `live.cohost_invite` | `live_id`, `chat_id` in a group; `preview` is the live's title |
+| `game_invite`, `game_request`, `game_accepted`, `game_wanted`, `game_wanted_anyone` | `play.invite`, `play.request`, `play.accepted`, `play.wanted`, `play.wanted_anyone` | `table_id` when there is one; `detail` is the game. `game_wanted_anyone` has no `actor`: a stranger is never named |
+| `call_missed` | `call.missed` | `chat_id`; `detail` is `voice` or `video` |
+| `chat_accepted` | `chat.accepted` | `chat_id`. Not pushed to someone online |
+| `chat_no_contact` | `chat.no_contact` | `chat_id`, no `actor` |
+| `anon_invite` | `anon.invite` | `conversation_id`; `preview` is the group's name. No `actor`: it never says who invited |
+| `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `new_login` | `new_login` | `preview` is the device |
+| `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
 Collaborative stories (#654): an invite goes to each person invited, an accept to the owner, a decline or a leave to the owner, a new part to the owner and everyone who accepted (never its author), a removal to the person removed, the end to everyone who accepted. Declines, leaves and ends are not pushed. Pushes of new parts of one collab are grouped: at most one per person every 3 minutes, saying "N people added" when more than one did. Someone who accepted and has added nothing gets one push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 hours before the story ends. Pushes are written in the language the app sent with its push token (`locale` on `PUT /notifications/devices`), English when none.
 
@@ -998,22 +1012,24 @@ Whoever muted the conversation, or is blocked in either direction, is left out. 
 
 ### 12. Game tables
 
-Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`, `checkers` or `connect4` (two play, the others watch). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
+Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `burro` (2 to 6), `sueca` (4), `ludo` (2 to 4), `chess`, `checkers` or `connect4` (two play, the others watch). [How each one is played](../features/games.md). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
 
 | Method | Route | What it does |
 |---|---|---|
+| GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro`, `sueca` and `ludo` are left out while `PLAY_NEW_GAMES` is off, because apps released before them cannot draw them |
 | GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
-| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (who sees me in rankings: `friends`, `everyone` or `nobody`) |
+| GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, best first, up to 100. See Ranking below |
 | PUT, DELETE | `/play/favorites/:game` | Be told when someone wants this game |
 | POST | `/play/match` `{game}` | Look for a stranger: `{table_id?, waiting}`. Sent again every few seconds; a search 20 s old is dropped |
 | DELETE | `/play/match` | Stop looking |
-| POST | `/play/tables` `{game, access, chat_id?}` | Open a table. Members of `chat_id` may sit down without asking |
-| GET, PATCH | `/play/tables/:id` | The table; the host changes `game` or `access` between games |
+| POST | `/play/tables` `{game, access, chat_id?}` | Open a table. One opened in a chat is the chat's: see below |
+| GET, PATCH | `/play/tables/:id` | The table; the host changes `game`, `access`, `options` or `seats` between games. `options` belongs to the game: `{"hand": 3 to 8}` for `burro`, the cards each is dealt, `{"short", "points"}` for `sueca`, and `{"short", "blocks"}` for `ludo`. `seats` is the ids of everyone at the table, in the order they sit |
 | GET | `/play/tables/:id/card` | The outside of a table (a story, a link). `can` is `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` or `closed` |
 | POST | `/play/tables/:id/join` | `{table}` when seated, `{requested: true}` when the host has to answer |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | The host's answer |
-| POST | `/play/tables/:id/invite` `{user_ids, chat_id?}` | Up to 30 people |
-| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it |
+| POST | `/play/tables/:id/invite` `{user_ids}` | Up to 30 friends. Invitations are to people: a `chat_id` answers `400 invalid_request` |
+| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it, except in Sueca, where the table plays the hand out for whoever left |
 | POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
 | PUT | `/play/tables/:id/people/:uid/media` `{on}` | Let someone be seen and heard, or stop it |
@@ -1021,21 +1037,27 @@ Up to 6 people at a table with voice and video, playing `uno` (2 to 4), `chess`,
 | POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` or `other` |
 | GET, POST | `/play/places/:kind/:id` `{game}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open |
 | DELETE | `/play/tables/:id` | Close the game of a call or a live for everyone |
-| GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens it and tells the chat |
+| GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
 
 `access` is `friends` (the host's contacts and whoever is invited), `ask` (anyone may ask) or `open` (anyone may sit down). A story carries a table as a `play` sticker: `{"type": "play", "table_id", "game"}`.
+
+**Ranking.** Each game has its own points, from 1000, moved only when a game ends at the server and in the same transaction. They are Elo with at most 32 at stake: the winner is set against every other player, and at Sueca each of the pair that won against each of the other, so beating the same weaker person again is worth less each time. Whoever leaves halfway loses, also in Maka when the others go on. A game that ends before everyone had a turn does not count. `people` and `me` carry `place`, `points`, `played`, `won`, `drawn`, `streak` and `best_streak`; `me` is absent until the first game that counted. Friends are people with an accepted direct chat, and see each other unless one chose `nobody`; only who chose `everyone` is in everyone's list. A block hides both ways. Bowling is not ranked: it is played in encrypted messages and the server never learns the score. A story carries someone's place as a `rank` sticker, with the numbers as they were when shared: `{"type": "rank", "game", "look": "place"\|"points"\|"streak", "scope", "place", "points", "played", "won", "streak"}`.
 
 **In a call or a live.** The table belongs to the place: one at a time, with no media room of its own, since people already see and hear each other there. Nobody is invited to it. In a call everyone present may choose, start and close the game, and sits down as it opens, up to six; the rest watch. In a live only the host and co-hosts may (`can_run`), whoever is on stage plays (`can_sit`), and the viewers get the table as seen from outside: no hands, no legal moves, and only the photos that are public. Hanging up or leaving the stage gives up the seat at the next heartbeat. Everyone in the place receives `play.place {kind, place_id, table_id, table}`; a null `table` means the game closed. At these tables inviting and removing people answer `403 forbidden`, changing `access` answers `400 invalid_request`, and `media` answers `503 media_disabled`.
 
 **In a chat.** A game sent from the attachments is a `game` message, encrypted like any other: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. It is an invitation and not a table, so it works again next week.
 
+A table opened in a chat with `access` `friends` belongs to that chat. Its members sit down without asking; anyone else has to be invited, the host's friends included, who get `friends_only` and do not see it on their home. The members who are online get `play.home` when it opens and closes, with no `play.invite` and no push: the notice is the message. When the host changes `access` to `ask` or `open` it becomes a table like any other. Tables and cards carry `from_chat`, for everyone, and `chat_id`, only for that chat's members.
+
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
-**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` and `catch` for UNO; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for connect 4. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in UNO (then the server draws and passes) and 30 s in connect 4; chess gives each side 10 minutes and checkers 8.
+**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. These four may also say the turn they are for: `ply` is `plies` in the view of the games for two and `event.seq` in Maka's. With it, a move sent again counts once and gets the same answer, and one for a turn that has passed gets `stale_move`; without it, as older apps send them, nothing changes. Burro takes `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` and `{"type": "give", "to": "left" or "right", "ply"}`, where `ply` is the turn the move is for, as in the view: sent again it counts once. Sueca takes `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` to move on to the next hand, and `{"type": "back"}` to take back the cards the table is playing for someone. Ludo takes `{"type": "roll", "ply"}` and `{"type": "move", "piece", "ply"}`. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and in Burro (then it plays the lowest card), 20 s in Ludo (then it throws, and moves the best piece) and 30 s in Sueca (then it plays the card that gives the least away) and in 4 in a row; chess gives each side 10 minutes and checkers 8.
+
+**Matches in pairs.** `match.winner` is one of the people who won and `match.winners` is all of them. A Sueca match that is missing someone waits: the table goes back to `lobby` with `match` present and not `over`, `start` answers `409 not_enough_players`, and the match goes on by itself once there are four people. `POST /play/match` answers `400 invalid_request` for a game that needs more than two.
 
 **Events.** `play.table {table}` after every change (a lower `version` than the one on screen is old news), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` and `play.wanted`. Push types are `play.invite`, `play.request`, `play.accepted`, `play.wanted` and `play.wanted_anyone`; the last never names the stranger. Favourites tell a person at most once an hour, and one table tells at most 30.
 
-Errors: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`; `422 illegal_move`; `503 media_disabled`.
+Errors: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`, `stale_move` (for a turn that has passed); `422 illegal_move`; `503 media_disabled`.
 
 ### 13. Connected apps (#337)
 
@@ -1174,3 +1196,11 @@ A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at m
 - A sticker carries `audio_media_id`, `audio_url` and `audio_duration_ms` when it has a sound. Packs may take `audio_media_id` per sticker, and `POST /stickers/favorites` takes `audio_media_id` to keep the sound of a sticker someone sent (it is copied, like the image).
 - To send it, link both files to the message (`media_ids: [image, sound]`) and put the sound's address in the body beside the image's (`{"url": ..., "caption": "", "audio": ...}`). Only the people in the chat can fetch either file, and both close with the message (deleted or expired). An app that does not know `audio` shows the sticker as before.
 - Copying a file to your own library (`Duplicate`) now requires that you can already read it; before, any media id could be copied.
+
+## GIF search (#751)
+
+`GET /gifs/provider` → `{provider: {name, key}}`, or `{provider: null}` when `KLIPY_API_KEY` is empty. Signed-in accounts only, and never cached by anything in between.
+
+The app calls the provider itself with that key. Its rules leave out going through our server and keeping copies of the files, so nothing about a search reaches us, and the server has no list of what was sent. `name` is `klipy`; an app that does not know a name shows no search. The key ends up in every phone, so it is not a secret: limit it in the provider's panel, and turn its ads off there.
+
+A GIF from the search travels as an ordinary text message, inside the encrypted body, as a link with its size. A GIF from the phone is a photo (`image`) whose encrypted body also says `gif: true`.

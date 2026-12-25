@@ -1,48 +1,57 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useWindowDimensions } from 'react-native';
 
+import { GameCard } from '@/components/play/game-card';
 import { playError } from '@/components/play/consent';
-import { GameArt } from '@/components/play/game-art';
-import { GameGlass, useTable } from '@/components/play/table-theme';
-import { Text } from '@/components/ui/text';
-import { Radii, Spacing, Typography } from '@/constants/theme';
-import { meetInChat, type GameId } from '@/data/api/play';
+import type { GameId } from '@/data/api/play';
 import { useCurrentUser } from '@/data/auth-store';
-import { firstName, gameNameKey } from '@/data/play-model';
 import { useChatTables } from '@/data/play-chat';
-import { showTable } from '@/data/play-store';
+import { tableFor } from '@/data/play-list';
+import { goToGame } from '@/data/play-meet';
+import { doorKey, firstName, GAME_PLAYERS, gameNameKey, gameWord } from '@/data/play-model';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
+
+/** As wide as a photo in the chat, and never more than this. */
+export const CARD_MOST = 236;
+
+type Props = {
+  chatId?: string;
+  game: GameId;
+  /** Tells the chat, which knows who may write in it, that someone sat down. */
+  tell?: (game: GameId, opened: boolean) => void;
+  onLongPress?: () => void;
+};
 
 /**
  * A game sent in a chat. It is an open invitation rather than one table: a tap
  * leads to the table that is open now, or opens it and tells the chat, today
  * or next week.
  */
-export function ChatGameCard({ chatId, game, onLongPress }: { chatId?: string; game: GameId; onLongPress?: () => void }) {
+export function ChatGameCard({ chatId, game, tell, onLongPress }: Props) {
   const me = useCurrentUser()?.id;
-  const table = useChatTables(chatId).find((c) => c.game === game);
+  const { width, fontScale } = useWindowDimensions();
+  const table = tableFor(game, useChatTables(chatId), me);
   const [busy, setBusy] = useState(false);
-  const c = useTable();
   const name = t(gameNameKey(game));
-  const others = table?.people.filter((p) => p.user_id !== me) ?? [];
-  const status = !table
-    ? t(`play.about_${game}`)
+  const { max } = GAME_PLAYERS[game];
+  const people = table?.people ?? [];
+  const others = people.filter((p) => p.user_id !== me);
+  const seated = t('play.at_table', { count: Math.min(people.length, max), max });
+  const line = !table
+    ? t(`play.about_${gameWord(game)}`)
     : table.status === 'playing'
-      ? `${t('play.at_table', { count: table.people.length, max: table.max_people })}, ${t('play.playing_now')}`
+      ? `${seated}, ${t('play.playing_now')}`
       : others.length === 1
         ? t('play.waiting_you', { name: firstName(others[0]) })
-        : t('play.at_table', { count: table.people.length, max: table.max_people });
-  const label = t(table ? (table.can === 'in' ? 'play.resume' : 'play.join') : 'play.play_now');
+        : seated;
+  const label = t(table ? doorKey(table) : 'play.play_now');
 
   const open = async () => {
     if (!chatId) return;
     setBusy(true);
     try {
-      const at = await meetInChat(chatId, game);
-      showTable(at);
-      router.push(`/play/${at.id}`);
+      await goToGame({ chatId, game, seat: table?.id, tell });
     } catch (e) {
       showToast(playError(e), 'error');
     } finally {
@@ -50,32 +59,18 @@ export function ChatGameCard({ chatId, game, onLongPress }: { chatId?: string; g
     }
   };
   return (
-    <Pressable
+    <GameCard
+      game={game}
+      people={people}
+      line={line}
+      label={label}
+      // Large type takes the room a long message would.
+      width={Math.min(CARD_MOST * Math.max(1, fontScale), width * (fontScale > 1.3 ? 0.72 : 0.62))}
+      busy={busy}
+      disabled={!chatId}
+      name={`${name}. ${line.replace(/\.$/, '')}. ${label}`}
       onPress={() => void open()}
       onLongPress={onLongPress}
-      disabled={busy || !chatId}
-      style={({ pressed }) => [styles.card, pressed && { opacity: 0.92 }]}
-      accessibilityRole="button"
-      accessibilityLabel={`${name}. ${status.replace(/\.$/, '')}. ${label}`}
-    >
-      <GameGlass game={game} over="story" />
-      <View style={styles.top}>
-        <View style={styles.words}>
-          <Text style={[Typography.h2, { color: c.text }]} numberOfLines={1}>{name}</Text>
-          <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={3}>{status}</Text>
-        </View>
-        <GameArt game={game} size={76} />
-      </View>
-      <View style={[styles.go, { backgroundColor: c.main }]}>
-        {busy ? <ActivityIndicator size="small" color={c.mainInk} /> : <Text style={[Typography.bodyStrong, { color: c.mainInk }]}>{label}</Text>}
-      </View>
-    </Pressable>
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  card: { width: 252, maxWidth: '100%', borderRadius: Radii.lg, padding: Spacing.md, gap: Spacing.md, overflow: 'hidden' },
-  top: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: 76 },
-  words: { flex: 1, gap: 2 },
-  go: { minHeight: 42, borderRadius: Radii.md, alignItems: 'center', justifyContent: 'center' },
-});

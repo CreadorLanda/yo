@@ -4,13 +4,14 @@ import * as Notifications from 'expo-notifications';
 
 import { listMessages } from '@/data/api/messages';
 import { textOfBody } from '@/data/link-preview';
+import { movingCaption } from '@/data/message-preview';
 import { fetchOmittedContent } from '@/data/push-omitted';
 import { decryptMessageContent } from '@/data/message-map';
 import { bootstrapAuth, getCurrentUser } from '@/data/auth-store';
 import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { canNotifyForChat } from '@/data/chat-lock-policy';
 import { isRevealed } from '@/data/chat-lock';
-import { getCachedChat } from '@/data/chat-store';
+import { getCachedChat, hydrateChats } from '@/data/chat-store';
 import { recordMention } from '@/data/mention-store';
 import { recordMentionActivity } from '@/data/activity-store';
 import { mentionNotice } from '@/data/mentions';
@@ -170,12 +171,16 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
   // A nudge or a wink says what it is (#126) rather than "sent an attachment".
   const fun = funNoticeKey(body);
   if (fun) body = t(fun);
-  if (body.trim().startsWith('{')) body = t('push.sent_attachment');
+  if (body.trim().startsWith('{')) body = movingCaption(body) || t('push.sent_attachment');
   if (!body.trim()) body = t('push.new_message');
 
   // A mention is the one thing a muted chat still announces, as in WhatsApp.
   // The server cannot see it, so it sent a muted chat's message silently and
   // the decision is made here, on the decrypted text (#385).
+  //
+  // Started by the push, the app has no list in memory yet. Without it a group
+  // is not known to be one, and its mentions were left out of the activity tab.
+  if (!getCachedChat(data.chat_id)) await hydrateChats();
   const chat = getCachedChat(data.chat_id);
   const notice = mentionNotice({
     text: body,

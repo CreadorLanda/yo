@@ -22,6 +22,10 @@ var (
 	ErrOver = errors.New("game_over")
 	// ErrPlayers is starting with too few or too many people.
 	ErrPlayers = errors.New("wrong_player_count")
+	// ErrStale is a move for a turn that has passed.
+	ErrStale = errors.New("stale_move")
+	// ErrOptions is options a game does not have.
+	ErrOptions = errors.New("bad_options")
 	// ErrUnknownGame is a game id this server does not know.
 	ErrUnknownGame = errors.New("unknown_game")
 )
@@ -56,7 +60,16 @@ type Status struct {
 	Over    bool
 	// Winner is empty on a draw.
 	Winner string
-	Reason string
+	// Winners is everyone who won, in a game that pairs win.
+	Winners []string
+	Reason  string
+	// Paused: the match goes on once there are enough people again.
+	Paused bool
+	// Players is everyone who was dealt in, whoever left since included. Filled
+	// once the game is over.
+	Players []string
+	// Played: it went on long enough for the result to mean something.
+	Played bool
 }
 
 // Rules is one game. State is opaque JSON, so the table stores every game the
@@ -75,15 +88,53 @@ type Rules interface {
 	Status(state json.RawMessage) (Status, error)
 }
 
-// Game ids. They are stored and sent, so they never change.
+// Configurable is a game with options. A table keeps them from one game to the
+// next.
+type Configurable interface {
+	Rules
+	// Options reads what was asked for and returns all of them. Nothing asked
+	// for is the usual game.
+	Options(asked json.RawMessage) (json.RawMessage, error)
+	StartWith(players []string, options json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error)
+}
+
+// Lasting is a game that outlives someone leaving it: the table plays for them,
+// and their seat may be taken by another between hands.
+type Lasting interface {
+	Rules
+	// Back is someone who had left taking their place again.
+	Back(state json.RawMessage, player string, now time.Time) (json.RawMessage, error)
+	// Resume goes on with a paused match with whoever is here now. ErrPlayers
+	// when they are too few.
+	Resume(state json.RawMessage, people []string, now time.Time, rnd *rand.Rand) (json.RawMessage, error)
+	// Seated is who plays, in the order they sit.
+	Seated(state json.RawMessage) ([]string, error)
+}
+
+// Once is a game that knows a move it has already played, so a request that
+// was sent twice counts once.
+type Once interface {
+	Repeated(state json.RawMessage, player string, move json.RawMessage) bool
+}
+
+// Game ids. They are stored and sent, so they never change. Maka's is the one
+// it was released with: the apps people have know no other, and nobody sees it.
 const (
-	GameUno      = "uno"
+	GameMaka     = "uno"
 	GameChess    = "chess"
 	GameCheckers = "checkers"
 	GameConnect4 = "connect4"
+	GameBurro    = "burro"
+	GameSueca    = "sueca"
+	GameLudo     = "ludo"
 )
 
-var all = []Rules{unoRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
+var all = []Rules{makaRules{}, burroRules{}, suecaRules{}, ludoRules{}, chessRules{}, checkersRules{}, connect4Rules{}}
+
+// Released is the games every app people have can draw. One that does not know
+// a game fails to show its table, so a new one is held back until the update
+// has reached people (play.WithoutNewGames), and then goes in here.
+var Released = []string{GameMaka, GameChess, GameCheckers, GameConnect4}
 
 // All lists the games in the order the app shows them.
 func All() []Rules { return all }
@@ -108,6 +159,8 @@ func decode[T any](raw json.RawMessage) (T, error) {
 // moveKind is the part every move shares.
 type moveKind struct {
 	Type string `json:"type"`
+	// Ply is the turn the move was made for. Older apps do not say it.
+	Ply *int `json:"ply"`
 }
 
 func indexOf(list []string, v string) int {
@@ -136,6 +189,8 @@ type duel struct {
 	Winner int    `json:"winner"` // -1 on a draw
 	Reason string `json:"reason,omitempty"`
 	Plies  int    `json:"plies"`
+	// Done is the last move each side made.
+	Done [2]cardDone `json:"done"`
 }
 
 func newDuel(players []string, bank time.Duration, perTurn bool, now time.Time, rnd *rand.Rand) (duel, error) {
@@ -179,6 +234,16 @@ func (d *duel) spend(now time.Time) {
 	d.Plies++
 }
 
+// repeated reports whether this side made this very move for that turn. A move
+// that does not say its turn cannot be told from another.
+func (d *duel) repeated(player string, ply *int, what string) bool {
+	side := d.side(player)
+	return side >= 0 && ply != nil && d.Done[side] == cardDone{Ply: *ply, What: what}
+}
+
+// late reports whether a move was made for a turn that has gone by.
+func (d *duel) late(ply *int) bool { return ply != nil && *ply != d.Plies }
+
 // common handles the moves that are not about the board. done says the move
 // was one of them.
 func (d *duel) common(side int, kind string) (done bool, err error) {
@@ -218,7 +283,7 @@ func (d *duel) leave(player string) {
 
 func (d *duel) status() Status {
 	if d.Over {
-		s := Status{Over: true, Reason: d.Reason}
+		s := Status{Over: true, Reason: d.Reason, Players: d.Players[:], Played: d.Plies >= 2}
 		if d.Winner >= 0 {
 			s.Winner = d.Players[d.Winner]
 		}

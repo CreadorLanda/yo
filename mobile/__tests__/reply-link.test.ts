@@ -4,7 +4,7 @@ import type { Message } from '../data/mock';
 
 mock.module('@/i18n', () => ({ t: (key: string) => key }));
 
-const { appendLinked, linkReplies } = await import('../data/reply-link');
+const { appendLinked, linkReplies, quotesOf } = await import('../data/reply-link');
 
 const msg = (over: Partial<Message>): Message =>
   ({ id: 'x', text: '', fromMe: false, timestamp: '10:00', ...over }) as Message;
@@ -84,4 +84,27 @@ test('a view-once photo never shows in the quote that answers it', () => {
 test('a deleted message is not quoted by what it said', () => {
   const [, answer] = linkReplies([msg({ id: '1', text: 'segredo', deletedAt: '2026-12-01T10:00:00Z' }), msg({ id: '2', replyToId: 1 })]);
   expect(answer.replyTo!.text).toBe('chat.deleted_other');
+});
+
+test('resposta a várias mensagens: uma citação por cada uma, pela ordem da conversa (#377)', () => {
+  const out = linkReplies([
+    msg({ id: '10', text: 'jantar?', senderName: 'Ana' }),
+    msg({ id: '11', text: 'a que horas?', senderName: 'Rui' }),
+    msg({ id: '12', text: 'onde?', senderName: 'Ana' }),
+    msg({ id: '13', text: 'às oito, em casa', replyToId: 10, moreReplyIds: [11, 12] }),
+  ]);
+  expect(quotesOf(out[3]).map((q) => [q.id, q.text, q.senderName])).toEqual([
+    ['10', 'jantar?', 'Ana'], ['11', 'a que horas?', 'Rui'], ['12', 'onde?', 'Ana'],
+  ]);
+  expect(quotesOf({ ...out[3], moreReplies: [out[3].replyTo!, ...out[3].moreReplies!] })).toHaveLength(3);
+  // Ligar outra vez não muda nada, para a lista não voltar a desenhar.
+  expect(linkReplies(out)[3]).toBe(out[3]);
+});
+
+test('uma citação que falta entra no seu lugar quando a página antiga carrega', () => {
+  const reply = msg({ id: '13', replyToId: 10, moreReplyIds: [11, 12] });
+  const some = linkReplies([msg({ id: '12', text: 'c' }), reply]);
+  expect(quotesOf(some[1]).map((q) => q.id)).toEqual(['12']);
+  const all = linkReplies([msg({ id: '10', text: 'a' }), msg({ id: '11', text: 'b' }), ...some]);
+  expect(quotesOf(all[3]).map((q) => q.id)).toEqual(['10', '11', '12']);
 });

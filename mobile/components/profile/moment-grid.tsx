@@ -6,18 +6,20 @@ import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } f
 import { SlideThumb } from '@/components/post/slide-thumb';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
-import type { MomentVisibility } from '@/data/api/stories';
 import type { Story } from '@/data/mock';
+import { momentReach, type MomentAudience } from '@/data/moment-audience';
 import { refreshMoments, useMoments } from '@/data/moment-store';
+import { useZoomFrom } from '@/hooks/use-zoom-from';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 const COLUMNS = 3;
 const GAP = 2;
 
-const AUDIENCE_ICON: Record<MomentVisibility, keyof typeof Ionicons.glyphMap> = {
+const AUDIENCE_ICON: Record<MomentAudience, keyof typeof Ionicons.glyphMap> = {
   public: 'globe-outline',
   contacts: 'people-outline',
+  same: 'people-circle-outline',
   private: 'lock-closed',
 };
 
@@ -117,10 +119,12 @@ function Tile({
   const { colors } = useTheme();
   const media = moment.coverUri && (moment.kind === 'image' || moment.kind === 'video' || moment.kind === 'text');
   const text = moment.composition?.displayCaption ?? moment.caption;
+  const { ref, open } = useZoomFrom(moment.id, 0);
 
   return (
     <Pressable
-      onPress={() => router.push(`/story/${moment.id}?moments=${encodeURIComponent(author)}`)}
+      ref={ref}
+      onPress={() => void open('/story/[id]', { id: moment.id, moments: author })}
       style={[styles.tile, { width: size, height: Math.round((size * 16) / 9), backgroundColor: moment.accent || colors.surfaceMuted }]}
       accessibilityRole="button"
       accessibilityLabel={t('moments.open')}
@@ -142,7 +146,7 @@ function Tile({
       ) : null}
       {showAudience && moment.momentVisibility ? (
         <View style={[styles.badge, styles.badgeLeft]}>
-          <Ionicons name={AUDIENCE_ICON[moment.momentVisibility]} size={12} color={CameraColors.onStage} />
+          <Ionicons name={AUDIENCE_ICON[momentReach(moment.visibility ?? 'contacts', moment.momentVisibility)]} size={12} color={CameraColors.onStage} />
         </View>
       ) : null}
     </Pressable>

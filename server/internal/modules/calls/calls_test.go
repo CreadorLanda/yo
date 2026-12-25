@@ -53,7 +53,7 @@ func (f *fakeRinger) Declined(_ context.Context, _, caller uuid.UUID) {
 	f.declined = append(f.declined, caller)
 }
 
-func (f *fakeRinger) Missed(_ context.Context, _ uuid.UUID, users []uuid.UUID, _, _ string) {
+func (f *fakeRinger) Missed(_ context.Context, _ uuid.UUID, users []uuid.UUID, _ uuid.UUID, _, _ string) {
 	f.missed = append(f.missed, users...)
 }
 

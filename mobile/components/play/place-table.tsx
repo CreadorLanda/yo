@@ -1,24 +1,30 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { plural, TableButton } from '@/components/play/bits';
 import { playError } from '@/components/play/consent';
+import { changeGame, GameOptions } from '@/components/play/table-options';
+import { useLastMove } from '@/components/play/last-move';
 import { GameRow, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
-import { DarkTable, useTable, useTableStyles } from '@/components/play/table-theme';
+import { useTable, useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { patchTable, playMove, reactAtTable, startGame, type PlayMove } from '@/data/api/play';
+import { reactAtTable, startGame, type PlayMove } from '@/data/api/play';
 import { ApiError } from '@/data/api/client';
 import { appAlert } from '@/data/dialog-store';
 import type { FaceMedia } from '@/data/play-media';
-import { gameNameKey } from '@/data/play-model';
+import { gameNameKey, LATE_MOVES, leaveKey, waitingMatch } from '@/data/play-model';
+import { sendMove } from '@/data/play-send';
 import type { TableColors } from '@/data/play-theme';
 import { closePlace, dropPlaceReaction, PLACE_SEATS, rereadPlace, seatedAt, sitAtPlace, standAtPlace, type PlaceGame } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
+import { useSize } from '@/hooks/use-size';
 import { t } from '@/i18n';
 
 const BAR = 44;
+/** The button under the game, with the space over it. */
+const BUTTON = 60;
 const fail = (e: unknown) => showToast(playError(e), 'error');
 
 type Props = {
@@ -29,8 +35,6 @@ type Props = {
   leastFaces?: number;
   /** A tap on one's own tile. */
   onMyFace?: () => void;
-  /** Dark whatever the theme is, for a call. A live on the phone follows it. */
-  dark?: boolean;
 };
 
 /**
@@ -38,22 +42,14 @@ type Props = {
  * person may do about it. It fills the space it is given; the call's or the
  * live's own controls stay around it, over the ground they stand on.
  */
-export function PlaceTable({ dark = true, ...props }: Props) {
-  if (!dark) return <Place {...props} />;
-  return (
-    <DarkTable>
-      <Place {...props} />
-    </DarkTable>
-  );
-}
-
-function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) {
+export function PlaceTable({ place, me, media, leastFaces, onMyFace }: Props) {
   const styles = useTableStyles(make);
-  const [size, setSize] = useState({ w: 0, h: 0 });
+  const c = useTable();
+  const { size, ref, onLayout } = useSize();
   const [foot, setFoot] = useState(0);
   const [reacting, setReacting] = useState(false);
   const [starting, setStarting] = useState(false);
-  const table = place.table;
+  const table = useLastMove(place.table);
   const match = table?.match;
   const over = !!match?.over;
   useAtTheTable(!!match && match.turn === me && !over);
@@ -64,6 +60,8 @@ function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) 
   const seated = seatedAt(place, me);
   const playing = table.status === 'playing';
   const missing = table.min_players - table.people.length;
+  const waits = waitingMatch(table);
+  const starts = !playing && place.canRun && !waits;
   const wide = size.w >= 760 && size.w > size.h;
 
   const begin = async () => {
@@ -78,11 +76,11 @@ function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) 
   };
   const move = async (m: PlayMove): Promise<boolean> => {
     try {
-      await playMove(id, m);
+      await sendMove(id, m);
       return true;
     } catch (e) {
       void rereadPlace(place);
-      if (!(e instanceof ApiError && e.code === 'game_over')) fail(e);
+      if (!(e instanceof ApiError && LATE_MOVES.includes(e.code))) fail(e);
       return false;
     }
   };
@@ -95,7 +93,7 @@ function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) 
     const alone = table.people.length <= (seated ? 2 : 1);
     if (!place.canRun) {
       if (!playing) return stand();
-      return appAlert(t('play.leave_title_here'), t('play.leave_body'), [
+      return appAlert(t('play.leave_title_here'), t(leaveKey(table)), [
         { text: t('play.stay'), style: 'cancel' },
         { text: t('play.just_me'), style: 'destructive', onPress: stand },
       ]);
@@ -109,10 +107,10 @@ function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) 
   };
 
   return (
-    <View style={styles.fill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View style={styles.fill} ref={ref} onLayout={onLayout}>
       <View style={styles.bar}>
         <View style={styles.name}>
-          <Text style={styles.title} numberOfLines={1} accessibilityRole="header">{t(gameNameKey(table.game))}</Text>
+          <Text style={[Typography.h2, { color: c.text }]} accessibilityRole="header">{t(gameNameKey(table.game))}</Text>
           {seated || !playing ? null : <Text style={styles.soft}>{t('play.watching')}</Text>}
         </View>
         {place.canSit && !seated && table.people.length < PLACE_SEATS ? (
@@ -132,7 +130,8 @@ function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) 
           skew={place.skew}
           reactions={place.reactions}
           width={size.w}
-          space={size.h - BAR - foot}
+          // While it is played there is nothing under it, and what was there is still being measured.
+          space={size.h - BAR - (playing && !over ? 0 : foot)}
           wide={wide}
           leastFaces={leastFaces}
           onFace={onMyFace ? (p) => p.user_id === me && onMyFace() : undefined}
@@ -141,24 +140,36 @@ function Place({ place, me, media, leastFaces, onMyFace }: Omit<Props, 'dark'>) 
       ) : null}
 
       <View style={styles.foot} onLayout={(e) => setFoot(e.nativeEvent.layout.height)}>
-        {over ? <ResultCard table={table} me={me} /> : null}
-        {playing ? null : place.canRun ? (
-          <>
-            <GameRow value={table.game} onChange={(g) => void patchTable(id, { game: g }).catch(fail)} />
-            <TableButton
-              tone="main"
-              busy={starting}
-              disabled={missing > 0}
-              label={missing > 0 ? plural('play.need_more', missing) : over ? t('play.again') : t('play.start', { game: t(gameNameKey(table.game)) })}
-              onPress={() => void begin()}
-            />
-          </>
-        ) : (
-          <View style={styles.wait}>
-            <Text style={styles.waitText}>{missing > 0 ? plural('play.need_more', missing) : t('play.soon')}</Text>
-            {!place.canSit && table.people.length < PLACE_SEATS ? <Text style={styles.waitText}>{t('play.ask_stage')}</Text> : null}
-          </View>
-        )}
+        {/* A live leaves little height: what does not fit scrolls, and the button stays. */}
+        {over || !playing ? (
+          <ScrollView style={{ flexGrow: 0, maxHeight: Math.max(0, size.h - BAR - (starts ? BUTTON : 0)) }} contentContainerStyle={styles.above} showsVerticalScrollIndicator={false}>
+            {over ? <ResultCard table={table} me={me} /> : null}
+            {playing ? null : place.canRun ? (
+              <>
+                <GameRow value={table.game} onChange={(g) => changeGame(table, g, fail)} />
+                <GameOptions table={table} me={me} host onFail={fail} />
+              </>
+            ) : (
+              <View style={styles.wait}>
+                {waits ? (
+                  <GameOptions table={table} me={me} host={false} onFail={fail} />
+                ) : (
+                  <Text style={styles.waitText}>{missing > 0 ? plural('play.need_more', missing) : t('play.soon')}</Text>
+                )}
+                {!place.canSit && table.people.length < PLACE_SEATS ? <Text style={styles.waitText}>{t('play.ask_stage')}</Text> : null}
+              </View>
+            )}
+          </ScrollView>
+        ) : null}
+        {starts ? (
+          <TableButton
+            tone="main"
+            busy={starting}
+            disabled={missing > 0}
+            label={missing > 0 ? plural('play.need_more', missing) : over ? t('play.again') : t('play.start', { game: t(gameNameKey(table.game)) })}
+            onPress={() => void begin()}
+          />
+        ) : null}
       </View>
 
       {reacting ? (
@@ -196,10 +207,10 @@ const make = (c: TableColors) => StyleSheet.create({
   fill: { flex: 1, width: '100%', overflow: 'hidden' },
   bar: { height: BAR, flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingHorizontal: Spacing.md },
   name: { flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: Spacing.sm, paddingLeft: Spacing.xs },
-  title: { ...Typography.h3, color: c.text, flexShrink: 1 },
   soft: { ...Typography.caption, color: c.soft },
   barBtn: { width: 36, height: 36, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center', backgroundColor: c.pane },
   foot: { paddingHorizontal: Spacing.md, gap: Spacing.sm, width: '100%', maxWidth: 640, alignSelf: 'center' },
+  above: { gap: Spacing.sm },
   wait: { gap: 2, paddingVertical: Spacing.md },
   waitText: { ...Typography.caption, color: c.soft, textAlign: 'center' },
   tray: { position: 'absolute', top: BAR + Spacing.xs, left: Spacing.md, right: Spacing.md, alignItems: 'center' },

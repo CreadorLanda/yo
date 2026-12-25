@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"strings"
 	"time"
@@ -43,15 +44,33 @@ func (connect4Rules) Start(players []string, now time.Time, rnd *rand.Rand) (jso
 	return json.Marshal(connect4State{duel: d, Board: strings.Repeat(".", c4Cols*c4Rows), Last: -1})
 }
 
+type connect4Request struct {
+	moveKind
+	Col *int `json:"col"`
+}
+
+func (m connect4Request) what() string {
+	if m.Col == nil {
+		return m.Type
+	}
+	return fmt.Sprint(m.Type, *m.Col)
+}
+
+func (connect4Rules) Repeated(raw json.RawMessage, player string, move json.RawMessage) bool {
+	s, err := decode[connect4State](raw)
+	if err != nil {
+		return false
+	}
+	m, err := decode[connect4Request](move)
+	return err == nil && s.repeated(player, m.Ply, m.what())
+}
+
 func (connect4Rules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, _ *rand.Rand) (json.RawMessage, error) {
 	s, err := decode[connect4State](raw)
 	if err != nil {
 		return nil, err
 	}
-	m, err := decode[struct {
-		moveKind
-		Col *int `json:"col"`
-	}](move)
+	m, err := decode[connect4Request](move)
 	if err != nil {
 		return nil, ErrIllegalMove
 	}
@@ -66,6 +85,9 @@ func (connect4Rules) Move(raw json.RawMessage, player string, move json.RawMessa
 		s.finish(1-side, ReasonResign)
 		return json.Marshal(s)
 	}
+	if s.late(m.Ply) {
+		return nil, ErrStale
+	}
 	if side != s.Turn {
 		return nil, ErrNotYourTurn
 	}
@@ -79,6 +101,7 @@ func (connect4Rules) Move(raw json.RawMessage, player string, move json.RawMessa
 	b := []byte(s.Board)
 	b[cell] = byte('0' + side)
 	s.Board, s.Last = string(b), cell
+	s.Done[side] = cardDone{Ply: s.Plies, What: m.what()}
 	s.spend(now)
 	if line := c4Line(s.Board, cell); line != nil {
 		s.Line = line

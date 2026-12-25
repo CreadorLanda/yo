@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { ScrollView, SheetModal } from '@/components/ui/sheet';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { messageInfo, type ReceiptDetail } from '@/data/api/messages';
+import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 import { SheetGlass } from '@/components/ui/sheet-glass';
@@ -43,13 +45,13 @@ export function MessageInfoSheet({
     };
   }, [chatId, messageId]);
 
-  if (messageId == null) return null;
+  if (useLast(messageId) == null) return null;
 
   const read = rows?.filter((r) => r.status === 'read') ?? [];
   const delivered = rows?.filter((r) => r.status === 'delivered') ?? [];
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={messageId != null} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose}>
         <Pressable
           style={[
@@ -92,7 +94,7 @@ export function MessageInfoSheet({
           )}
         </Pressable>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -145,7 +147,7 @@ function formatWhen(iso: string): string {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end' },
+  backdrop: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,

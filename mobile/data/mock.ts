@@ -149,6 +149,8 @@ export type MediaAttachment = {
   /** The picture's own size, when the sender's app said it. */
   width?: number;
   height?: number;
+  /** A picture that moves (#751): a file like any other, or the provider's link. */
+  gif?: boolean;
 };
 
 /** What a reply shows of the message it answers. */
@@ -237,7 +239,9 @@ export type MessageAttachment =
        * is the previous game: its messages still load, as an inert card.
        * One of the table games is an invitation to play it in this chat.
        */
-      game?: 'two-truths' | 'truth-or-dare' | GameId;
+      game?: 'two-truths' | 'truth-or-dare' | 'bowling' | GameId;
+      /** A move of a bowling match (data/bowling/match.ts). */
+      match?: import('@/data/bowling/match').MatchEvent;
       action?: string;
       seed?: string;
       maxRounds?: number;
@@ -252,6 +256,8 @@ export type MessageAttachment =
     };
 
 export type Message = {
+  /** The id it was sent under: the list keeps knowing its row by it (data/land-sent.ts). */
+  rowId?: string;
   /** When it was sent, for the day it belongs to. `timestamp` is only the clock. */
   sentAt?: string;
   /** 0 when written here; 1+ once passed along. Drives the forwarded label. */
@@ -352,6 +358,9 @@ export type Message = {
    * trip — without it a reply loaded from history had nothing to link to.
    */
   replyToId?: number;
+  /** The other messages it answers, when it answers several (#377), and their quotes. */
+  moreReplyIds?: number[];
+  moreReplies?: ReplyRef[];
   /**
    * A call that happened in this conversation.
    *

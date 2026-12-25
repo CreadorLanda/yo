@@ -413,12 +413,14 @@ The component that knows which one it is wraps the rest in `LiveGround`. Hanging
 
 ## 5.3 Camera colours
 
-`CameraColors` in `constants/theme.ts`. The camera, its composers and the post viewer are dark whatever the app's theme is: their chrome sits on a picture.
+`CameraColors` in `constants/theme.ts`. The camera, the story editor's tools and the story and post viewers are dark whatever the app's theme is: their chrome sits on a picture.
+
+**What has no picture under it follows the theme.** Where a story, a post or a live is set up (who sees it, for how long, the close-friends list), and every sheet that opens over a story to be read (views, answers, comments, all the reactions, a mention, the anonymous inbox), is a screen of the app like any other. The pieces are in `components/story/story-panel.tsx`: `PanelGround` for a full screen, `PanelGlass` as the first child of a sheet, and `usePanel()` / `usePanelStyles(make)` for the colours, which are the ones of a game table (§5.5) and read at 4.5:1 in every theme. `components/live/live-setup-form.tsx` is used both ways, so it takes its colours from `useLiveLook()`. Over a colour someone picked, like the ring of a close-friends list, `inkOn(color)` (`data/ink-on.ts`) says whether to write in white or dark. `__tests__/story-panel.test.ts` keeps fixed colours out of these files.
 
 | Token | Use |
 |-------|-----|
 | `stage` | Behind the viewfinder and behind a post being viewed |
-| `surface` | Composer panels and sheets |
+| `surface` | The editor's own panels, over the picture |
 | `onStage`, `onStageMuted`, `onStageFaint` | Text and icons over the picture: active, inactive, hint |
 | `control`, `controlActive` | Round buttons over the picture, resting and switched on |
 | `hairline` | Borders and dividers on the stage |
@@ -456,37 +458,105 @@ The component that knows which one it is wraps the rest in `LiveGround`. Hanging
 
 ## 5.5 Game table colours
 
-A game table follows the theme like any other screen, in light and in dark. Its colours come from `useTable()` ([`components/play/table-theme.tsx`](../../mobile/components/play/table-theme.tsx)), which works them out of the theme in `tableColors()` ([`data/play-theme.ts`](../../mobile/data/play-theme.ts)). Never write a colour at a table by hand.
+A table is clean: the ground, the faces, the board, the text and the buttons are the theme's, and only the cards and the pieces belong to the game. What is African is in the pieces themselves (a soba and a palanca, bottle caps, shirt buttons) and in one thin line of stepped diamonds that finishes an edge. No patterned grounds, no second accent.
 
-| `useTable()` | Use |
-|-------|-----|
-| `ground` | Under everything, below `<ScreenBackdrop />` |
-| `pane` | Faces, chips and the result: clear glass under Liquid (white at 10%, or 46% in light), `surface` elsewhere |
-| `card`, `sheet` | What a `GameGlass` stands on; what to hand `SheetGlass` |
-| `text`, `soft`, `line`, `quiet` | Text, its second line, hairlines, a quiet button. Under Liquid `soft` is the text let through: the theme's fixed grey fell to 2.8:1 on tinted glass |
-| `on`, `onInk` | A control that is on, and its icon |
-| `main`, `mainInk` | The theme's `primary` and `onPrimary` |
-| `squareLight`, `squareDark`, `boardBase` | Board squares: two strengths of glass over the flow under Liquid; the theme's `primary` printed on paper elsewhere |
-| `rack`, `rackRim`, `rackHole` | The connect 4 board: glass in the theme's `info`, with the counters behind it |
-| `backFrom`, `backTo`, `backInk` | The back of a card, in the two hues of the flow |
+Colours at a table come from `useTable()` ([`components/play/table-theme.tsx`](../../mobile/components/play/table-theme.tsx)), which works them out of the theme in `tableColors()` ([`data/play-theme.ts`](../../mobile/data/play-theme.ts)), once per theme. Never write a colour at a table by hand. The same colours dress everything that leads to one: the GAMES corner, the list, the card in a chat, the notices and the `/play` page.
 
-`PlayColors` in `constants/theme.ts` keeps only what belongs to the game or sits over a camera, the same in every theme:
+| `useTable()` | Use | Reads at |
+|-------|-----|-----|
+| `ground`, `veil` | Under everything, and how much of it lies over the flow under Liquid | |
+| `text`, `soft` | Text, and its second line. Under Liquid `soft` is the text let through: the theme's fixed grey fell to 2.8:1 on tinted glass | 4.5:1 on the ground, a pane, a card and a sheet |
+| `pane`, `card`, `sheet` | Faces, chips and the result; a game's own card; what opens over the game, opaque under Liquid too | |
+| `line`, `quiet`, `on`, `onInk` | Hairlines, a quiet button, a control that is on and its icon | 4.5:1 for what is written on them |
+| `main`, `mainInk` | The main button, the GAMES corner and the bar that folds the list away | 4.5:1 |
+| `focus` | Around what the keyboard is on | 3:1 on the ground |
+| `error`, `clockLow`, `win` | Something wrong on a sheet, time running out, winning | 4.5:1 |
+| `gold`, `goldInk` | The one shout of a game: the Maka! button, somebody down to one card, a strike. A ground or a mark, never the colour of letters on something light | 10.6:1 |
+| `page`, `tile` | Under the list of the games, and a game on it: two plain tones of the theme, both opaque | 1.05:1 between them, 4.5:1 for what is written on them |
+| `band` | The line of diamonds, the edge of a tile somebody waits in, and the ring round whose turn it is | 3:1 on `page`, `tile` and `sheet` |
+| `turnLow` | The last stretch of that ring | 3:1 on `page` |
+| `backFrom`, `backTo`, `backInk` | The back of a card, in the theme's own hue | 3.2:1 on the card's paper |
+| `boardBase`, `squareLight`, `squareDark`, `rack`, `rackRim`, `rackHole` | The boards: two strengths of glass over the flow under Liquid, the theme's `primary` printed on paper elsewhere. An empty hole is the rack's own colour, darker | 3:1 between a hole and either button |
+
+The sums run in this order, because each gives way to the one before it:
+
+1. The text is measured on the ground. Under Liquid that means the brightest and the darkest the flow can get, and the veil over it thickens until the text reads.
+2. Panes, cards and sheets move towards the ground until the text reads on them.
+3. The second line is tuned to all of those, or becomes the text let through.
+4. The page and the tiles are the theme's ground and card, moved apart where a theme makes them one colour. The buttons, the band and the holes are tuned last, each to its own minimum in the table.
+
+A colour only moves in lightness, never in hue, and by the least that reaches its minimum. A theme someone made by hand gets the same guarantees: colours that cancel out (text the same as the ground, a see-through surface, `onPrimary` equal to `primary`) still end in something that can be read. `__tests__/play-theme.test.ts` checks every role in the app's twenty themes, in light, dark and black, over the extremes of the flow, and with colours made up on purpose to break it.
+
+`PlayColors` in `constants/theme.ts` keeps what belongs to a game or sits over a camera, the same in every theme:
 
 | Token | Use |
 |-------|-----|
-| `paper`, `ink` | Card faces and what is printed on them |
-| `uno.r`, `uno.y`, `uno.g`, `uno.b` | The four card colours. White numerals, `ink` on yellow |
+| `flat` | One flat colour for each game, under white letters: only for a message that an app without these games shows |
+| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball` | The games' own drawings, the same in the list and at the table: the four forces (flower, sun, leaf, moon) of Maka's cards and Ludo's pieces, the chess pieces, bottle caps, shirt buttons, a pin and a ball |
+| `deck`, `donkey` | The French cards of Burro and Sueca and their people, and the donkey of Burro |
+| `gold`, `goldInk`, `cardPaper`, `clothShade` | The house gold and its ink, what cards are printed on, the shadow of the list as it is pulled |
+| `paper`, `ink` | A light ground for a board, and what is printed on it |
 | `scrim`, `onScrim`, `onScrimMuted` | Names, clocks and card counts over a camera |
 | `lastMove`, `check` | Where the last move went, a king in check |
-| `pieceLight`, `pieceDark` and their `Edge` | Chess pieces |
-| `discRed`, `discIvory`, `discYellow` and their `Deep` | Checkers and connect 4 discs, face and rim |
-| `clockLow`, `win`, `leave` | Time running out, the result, leaving the table |
+| `clockLow`, `win`, `leave` | Over a camera: time running out, the result, leaving the table |
 
-A game is told from another by `<GameGlass game={…} />`: the theme's card washed with the game's colour (`gameTint`, at `GAME_WASH`), as the first child of a poster, a chat card or a story card. `__tests__/play-theme.test.ts` lays the colours the flow can take under each of these and keeps text over 4.5:1.
+A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card, and is there as outlines, not as a typeface.
 
-A call is dark whatever the theme is, so a game inside one uses the theme's dark side: `<PlaceGround />` replaces the video, `<DarkTable>` makes `useTable()` answer in dark, and `ScreenBackdrop` and `SheetGlass` take `dark`. A live on the phone follows the theme, and so does a game in it (`dark={false}` on `PlaceTable` and `PickGameSheet`). The faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay.
+A call and a live follow the theme, and so does a game in one: `<PlaceGround />` replaces the video, the faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay. Only a story is dark whatever the theme is, and `<DarkTable>` makes `useTable()` answer in dark there.
 
-Colour is never the only sign: each UNO colour also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
+Colour is never the only sign: each force of Maka also has its own shape, and squares and pieces are named for screen readers. Board squares are sized in whole device pixels and placed, not wrapped, so no hairline shows between them.
+
+## 5.6 Bowling colours
+
+The lane is the same table as the others: clean, in the colours of the theme in force. `sceneColors()` ([`data/bowling/paint.ts`](../../mobile/data/bowling/paint.ts)) takes them from `useTable()`, and there is nothing in the scene that a theme did not colour, except the pins.
+
+| In the scene | Comes from |
+|-------|-----|
+| The room | `ground` |
+| The lane | `card`, moved towards `text` until it stands 1.12:1 off the ground, so that the black theme has a lane too |
+| The lights along the rails, and the beads that show the aim | `main`, tuned to 2.4:1 on the lane |
+| The panel behind the pins | `backFrom` and `backTo`, the back of our cards |
+| The arrows and the foul line | `soft` |
+| The ball | `main`, with one band in `cardPaper` |
+
+`BowlingColors.balls` in `constants/theme.ts` holds the only colours of its own: the three cloths a person may choose for their ball (samakaka, kente, bogolan), as resin, band and the two threads of its figures. Use a cloth whole; do not mix threads between them. This is the African touch of the game: one band on the ball, and nothing on the lane, the walls or the pins.
+
+`PlayColors.pin` and `PlayColors.ball` are for the flat drawing in the GAMES list and on the invite. `__tests__/bowling-scene.test.ts` checks the lane in every theme.
+
+---
+
+## 5.7 Motion
+
+One rule: **what the finger holds is sprung, what only appears is timed.** The two sets are in [`constants/motion.ts`](../../mobile/constants/motion.ts). Use `Springs.settle` for a page, a sheet or a photo reaching its place, `Springs.pop` for something small coming up under the finger, and `Times` for the rest. Do not write a spring or a duration by hand. Reduced motion needs no code: Reanimated goes straight to the end of both.
+
+What opens comes out of what was touched and goes back into it. A screen that would otherwise cover everything grows from its card or its bubble, follows the finger while it is pulled, and either returns or leaves at the speed it was thrown.
+
+| To move | Use | It does |
+|-------|-----|-----|
+| A sheet from the bottom | `SheetModal`, with the `ScrollView` and `FlatList` of [`components/ui/sheet.tsx`](../../mobile/components/ui/sheet.tsx) | The page darkens where it is while the sheet rises, and the finger pulls it down. A list on it keeps the finger until it is at the top |
+| A photo out of its bubble | `useSpot(photoKey(id))` on the bubble, `usePhotoStage` in the viewer | Goes back to the bubble of the photo on screen, not of the one that was opened |
+| A story out of its card | `useZoomFrom` on the card, `ZoomStage` on the page | The same, for a route. Between people the page turns like a cube |
+| A panel where the keyboard is | `KeyboardLift` with `useDock` ([`keyboard-lift.tsx`](../../mobile/components/chat/keyboard-lift.tsx)) | As tall as the keyboard was, so what is above it stays still while one takes the other's place. The finger pulls it down to close it, and up where there is more to see |
+| A button that turns into another | `SwapIcon` | A quarter turn from one drawing to the other |
+| Words that change in place | `CrossFade` | One fades over the other, with no jump |
+| Something small, or a row one by one | `Pop`, `OneByOne` | |
+| A piece on a game board | `BoardPiece` and `usePieces`, with `useCarry` for the finger | A move of mine is seen at once; everyone else's slides from where it was. What is taken fades where it stood |
+| A card in my hand | `HandCard` with `useFlying`, and `Lands` where it ends up | Follows the finger, and flies to the table by itself when it is let go, without waiting for the screen to be drawn again |
+| Someone else's card, and one from the stock | `Arrive`, `Flights` | From a face or the stock, with a small arc |
+
+A sheet needs a `SheetGlass`, a `PanelGlass` or a `SheetEdge` in it, which say how tall it is, and no colour of its own behind it. When what it shows is gone before it has left the screen, `useLast` keeps the last of it. A sheet with a map or a long text field takes `grip="top"`, so that only its top edge moves it. `EmojiGrid` is the one way to show the whole list of emoji: there are thousands, and drawn at once they hold a sheet for seconds.
+
+What goes with writing opens in the keyboard's place, not in a sheet over the conversation: what is being answered stays in sight, and the same button gives the keyboard back. A panel is up before the heavy things in it are drawn.
+
+What has many shapes and does not change is shown as a picture of itself: `Painted` ([`components/ui/painted.tsx`](../../mobile/components/ui/painted.tsx)) paints an SVG once, at the size it is seen, and it is a file from then on. The faces of those with no photo and every piece in `components/play/drawings/` go through it. As SVG each shape is a view that the thread moving the screen fills in, and a page of faces held it for a third of a second. Letters in such a drawing are outlines, in `drawings/glyphs.ts`. `react-native-svg` by itself is for what changes as it moves, such as a ring that empties, and for something as large as a board: there the part that changes is a view of its own, so that the board is drawn once.
+
+What cannot be drawn without knowing its room gets it from `useSize` ([`hooks/use-size.ts`](../../mobile/hooks/use-size.ts)), never from `onLayout` alone: that answers once the empty room is already on the screen, and a table takes a moment to draw. Where the room can be worked out, as what the faces leave, it is given as the guess, and there is no empty step at all.
+
+On Android, a page that opens over another and can be pulled to refresh calls `useSettledPage()`. Taken off the screen while it is still coming in, the system's refresh control closes the app.
+
+In a game, nobody waits for the network to see their own move. `foresee` (`data/play-ahead.ts`) works out what the board looks like after it, the table draws that, and the server's answer takes its place; if the server says no, it goes back. What only the server knows, such as a die or the next card, is never guessed. A board that has to give up room at the end is scaled as it is, not drawn again at another size: its pieces are dozens of drawings. An effect says something that happened (cards given, a turn lost, the way the game goes, a win), lasts under a second and never covers what is to be read.
+
+`__tests__/sheets-everywhere.test.ts` keeps every sheet to these rules.
 
 ---
 

@@ -26,7 +26,7 @@ regras que o mantêm uma brincadeira entre duas pessoas:
 Na conversa, um abanão é uma linha ao centro, não uma bolha: "A Ana deu-te um
 abanão!". Com a app fechada chega como notificação com o mesmo texto.
 
-Para enviar: a gaveta dos stickers → a aba das **piscadelas** (brilhos, a primeira à esquerda) → **Abanão**, ao lado do título. Não aparece onde um abanão não pode ir.
+Para enviar: a carinha no campo da mensagem → **Figurinhas** → a aba das **piscadelas** (brilhos, a primeira à esquerda) → **Abanão**, ao lado do título. Não aparece onde um abanão não pode ir.
 
 ## Piscadelas (winks)
 
@@ -48,7 +48,7 @@ piscadelas ao ler** isto desliga-se; as piscadelas ficam à espera na conversa.
 Na conversa, uma piscadela é uma bolha com o seu quadrado, o nome e um botão
 **Ver de novo**. Com "reduzir movimento" aparece e desaparece sem nada a voar.
 
-Para enviar: a gaveta dos stickers → a aba das **piscadelas** → tocar numa.
+Para enviar: a carinha no campo da mensagem → **Figurinhas** → a aba das **piscadelas** → tocar numa.
 Também toca para quem envia.
 
 ### As tuas piscadelas
@@ -96,6 +96,24 @@ Feito.
 ## Jogos integrados
 
 Duas verdades e uma mentira, jogado numa conversa. Ver a documentação dos jogos.
+
+**Bowling 3D** (`/games/bowling`, aberto na lista GAMES, nos detalhes de uma
+conversa ou no convite): 2 a 6 pessoas da conversa jogam à vez, dez jogadas cada
+uma, numa pista limpa com as cores do tema de cada pessoa. A bola pode levar uma
+faixa samakaka, kente ou bogolan. Arrastar para apontar, deslizar para cima para
+lançar, curvar o gesto para dar efeito. Os outros veem cada lançamento em 3D, e
+um strike repete-se em câmara lenta. A partida começa quando a mesa enche ou quando alguém sentado carrega em
+Começar; quem joga pode sair, e quem fica parado dois minutos pode ser retirado.
+Há também treino para uma pessoa, cuja pontuação pode ir para a conversa.
+
+Não há estado no servidor. Cada vez é uma mensagem `game` cifrada ponta a ponta
+(`game: "bowling"`, com a jogada em `match`) com as bolas, os pinos derrubados e
+o quadro anterior, para que um telemóvel que não carregou o início consiga
+seguir (`mobile/data/bowling/match.ts`). Na conversa só aparece o convite. A
+pista é desenhada por um shader Skia: sem módulo nativo, e não corre no browser.
+Os sons são nossos: calam-se numa chamada ou num direto, seguem o botão de
+silêncio no iPhone e, no Android, tocam no volume multimédia. Porque tem este aspeto e joga assim:
+[o desenho](../superpowers/specs/2026-12-24-bowling-design.md).
 
 ## Na rede
 

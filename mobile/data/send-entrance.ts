@@ -20,8 +20,29 @@ export function sentAt(id: string): number | null {
 export function takeEntrance(id: string, now = Date.now()): boolean {
   const at = sentAt(id);
   if (at == null || now - at > WINDOW_MS || played.has(id)) return false;
-  played.add(id);
-  // The set only needs the last few sends.
-  if (played.size > 50) played.delete(played.values().next().value as string);
+  spend(id);
   return true;
+}
+
+/** How late a message may get here and still be one that is arriving now. */
+const ARRIVAL_MS = 8000;
+
+/**
+ * True the first time a message from someone else is drawn, when it got here
+ * with the conversation open. What was already in it, or came all together when
+ * the network did, is simply there.
+ */
+export function takeArrival(id: string, sentAtIso: string | undefined, openedAt: number, now = Date.now()): boolean {
+  if (!sentAtIso || sentAt(id) != null || played.has(id)) return false;
+  const at = Date.parse(sentAtIso);
+  // From the future, for a phone whose clock is behind: there is no telling when it came.
+  if (!(at > openedAt) || now - at > ARRIVAL_MS || at - now > 1500) return false;
+  spend(id);
+  return true;
+}
+
+function spend(id: string): void {
+  played.add(id);
+  // The set only needs the last few.
+  if (played.size > 50) played.delete(played.values().next().value as string);
 }

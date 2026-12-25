@@ -161,10 +161,10 @@ func (s *Service) collabTold(ctx context.Context, fn func(ctx context.Context)) 
 const CollabReminderLead = 2 * time.Hour
 
 // RemindEndingCollabs pushes once to everyone who accepted a collab ending
-// within CollabReminderLead and has not added to it. A push only: the
-// activity tab is for what people did, not for the clock (#654).
+// within CollabReminderLead and has not added to it (#654). An entry in the
+// activity tab too, like everything else that is pushed.
 func (s *Service) RemindEndingCollabs(ctx context.Context) (int, error) {
-	if s.push == nil {
+	if s.push == nil && s.activity == nil {
 		return 0, nil
 	}
 	due, err := s.repo.ClaimCollabReminders(ctx, CollabReminderLead)
@@ -177,11 +177,19 @@ func (s *Service) RemindEndingCollabs(ctx context.Context) (int, error) {
 			locale = s.locales.UserLocale(ctx, r.UserID)
 		}
 		title, body := collabReminderText(r.Title, locale)
-		_ = s.push.NotifyUser(ctx, r.UserID, "stories", title, body, map[string]string{
+		data := map[string]string{
 			"type":         "story.collab_expiring",
 			"collab_id":    r.CollabID.String(),
 			"collab_title": r.Title,
-		})
+		}
+		if s.activity != nil {
+			s.activity.Record(ctx, activityfeed.Item{
+				UserID: r.UserID, Kind: activityfeed.StoryCollabExpiring, CollabID: &r.CollabID, Preview: r.Title,
+				Push: &activityfeed.Push{Category: "stories", Title: title, Body: body, Data: data},
+			})
+			continue
+		}
+		_ = s.push.NotifyUser(ctx, r.UserID, "stories", title, body, data)
 	}
 	return len(due), nil
 }

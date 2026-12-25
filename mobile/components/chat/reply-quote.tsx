@@ -8,6 +8,7 @@ import { Radii, Typography } from '@/constants/theme';
 import { bubbleInk } from '@/data/bubble-ink';
 import type { ReplyRef } from '@/data/mock';
 import { personColor } from '@/data/person-color';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -30,6 +31,7 @@ export function ReplyQuote({
   onPress?: () => void;
 }) {
   const { colors, chat, layout, isDark } = useTheme();
+  const calm = useReduceMotion();
   const ink = bubbleInk(colors, chat, mine);
   const minimal = layout.replyStyle === 'minimal';
   const name = mine ? ink.text : group && !reply.fromMe ? personColor(reply.senderId, isDark) : ink.accent;
@@ -69,6 +71,7 @@ export function ReplyQuote({
           url={reply.photo.uri}
           mediaKey={reply.photo.key}
           mime={reply.photo.mime}
+          paused={calm}
           style={styles.photo}
           contentFit="cover"
         />

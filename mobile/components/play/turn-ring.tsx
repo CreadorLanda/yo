@@ -8,13 +8,15 @@ import { turnLeft } from '@/data/play-model';
 
 /**
  * Whose turn it is and how long they have, in one mark: the edge of their
- * face, running out. Nobody has to look away from the person to a clock.
+ * face, running out: the theme's colour on an edge of the screen's own, so that it is
+ * seen in any theme and over any camera. Nobody has to look away from the person to a clock.
  */
 
-const LINE = 4;
+const LINE = 3;
+const EDGE = 7;
 
 function edge(w: number, h: number, radius: number): { d: string; length: number } {
-  const i = LINE / 2;
+  const i = EDGE / 2;
   const r = Math.max(0, radius - i);
   const [x0, y0, x1, y1] = [i, i, w - i, h - i];
   const mid = w / 2;
@@ -51,11 +53,11 @@ export function TurnRing({
   const low = left.ms < Math.min(30000, Math.max(5000, span * 0.2));
   return (
     <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Path d={d} fill="none" stroke={c.line} strokeWidth={LINE} />
+      <Path d={d} fill="none" stroke={c.page} strokeWidth={EDGE} />
       <Path
         d={d}
         fill="none"
-        stroke={low ? c.clockLow : c.text}
+        stroke={low ? c.turnLow : c.band}
         strokeWidth={LINE}
         strokeLinecap="round"
         strokeDasharray={`${length * left.part} ${length}`}
@@ -72,11 +74,11 @@ export function SearchRing({ w, h, radius }: { w: number; h: number; radius: num
   const at = ((now % 2600) / 2600) * length;
   return (
     <Svg width={w} height={h} style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Path d={d} fill="none" stroke={c.line} strokeWidth={LINE} />
+      <Path d={d} fill="none" stroke={c.page} strokeWidth={EDGE} />
       <Path
         d={d}
         fill="none"
-        stroke={c.text}
+        stroke={c.band}
         strokeWidth={LINE}
         strokeLinecap="round"
         strokeDasharray={`${length * 0.2} ${length * 0.8}`}

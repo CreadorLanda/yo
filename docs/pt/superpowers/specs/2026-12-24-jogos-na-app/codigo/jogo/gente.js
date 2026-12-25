@@ -1,0 +1,19 @@
+// Retratos em recorte: lugares de exemplo. Na app entram a fotografia ou o vídeo de cada pessoa.
+const T = "#1B1026";
+const olhos = `<ellipse cx="42" cy="49" rx="2.300" ry="2.900" fill="${T}"/><ellipse cx="58" cy="49" rx="2.300" ry="2.900" fill="${T}"/>`;
+const G = {
+  tu: { fundo: "#CEC2FF", pele: "#7B4326", sombra: "#5C2F1A", roupa: "#5B3DF5", tras: "", frente: `<path d="M31 44 C28 22 40 16 51 16 C64 16 72 24 69 44 C66 36 62 33 56 33 C48 33 38 33 31 44 Z" fill="${T}"/>`, boca: `<path d="M44 60 q6 5 12 0" stroke="${T}" stroke-width="2.600" fill="none" stroke-linecap="round"/>` },
+  yara: { fundo: "#FFC53D", pele: "#8A4E2B", sombra: "#683719", roupa: "#D8291C", tras: `<circle cx="50" cy="38" r="32" fill="${T}"/>`, frente: `<path d="M31 42 C33 30 67 30 69 42 C60 37 40 37 31 42 Z" fill="${T}"/><path d="M29 36 C36 27 64 27 71 36 L69.500 42 C60 34 40 34 30.500 42 Z" fill="#FF3D73"/><circle cx="31" cy="58" r="4" fill="#FFFCF6"/><circle cx="69" cy="58" r="4" fill="#FFFCF6"/>`, boca: `<path d="M42 59 q8 9 16 0 Z" fill="#FFFCF6"/>` },
+  kiluanji: { fundo: "#5FD69A", pele: "#5A3120", sombra: "#3F2014", roupa: "#FFFCF6", tras: "", frente: `<path d="M31 42 V20 C31 14 36 12 42 12 H60 C66 12 69 15 69 20 V42 C67 36 64 34 50 34 C36 34 33 36 31 42 Z" fill="${T}"/><g fill="none" stroke="#FFFCF6" stroke-width="2.800"><circle cx="41.500" cy="49.500" r="7.500"/><circle cx="58.500" cy="49.500" r="7.500"/><path d="M49 48.500 h2"/></g>`, boca: `<path d="M44 62 h12" stroke="${T}" stroke-width="2.800" stroke-linecap="round"/>` },
+  nelo: { fundo: "#FF8FB0", pele: "#94562F", sombra: "#713E20", roupa: "#1B1026", tras: "", frente: `<path d="M31 50 C31 74 40 78 50 78 C60 78 69 74 69 50 C66 58 62 58 58 56 C53 54 47 54 42 56 C38 58 34 58 31 50 Z" fill="${T}"/><path d="M30 38 C30 20 40 15 50 15 C60 15 70 20 70 38 Z" fill="#5B3DF5"/><path d="M28 36 H74 C80 36 82 39 82 41 H28 Z" fill="#3B26A6"/>`, boca: `<path d="M44 62 q6 4 12 0" stroke="#FFFCF6" stroke-width="2.800" fill="none" stroke-linecap="round"/>` },
+  tchissola: { fundo: "#B3A2FF", pele: "#6B3A22", sombra: "#4C2716", roupa: "#FFB90F", tras: `<path d="M24 46 C22 18 38 12 50 12 C62 12 78 18 76 46 L78 84 H22 Z" fill="${T}"/>${[25, 31, 69, 75].map((x, i) => `<circle cx="${x}" cy="${76 + (i % 2) * 5}" r="3.200" fill="${i % 2 ? "#FFB90F" : "#FF3D73"}"/>`).join("")}`, frente: `<path d="M31 46 C30 28 40 24 50 24 C60 24 70 28 69 46 C64 34 56 30 50 29 C44 30 36 34 31 46 Z" fill="${T}"/>`, boca: `<path d="M43 60 q7 6 14 0" stroke="${T}" stroke-width="2.600" fill="none" stroke-linecap="round"/>` },
+  edson: { fundo: "#8FD3FF", pele: "#4F2A1C", sombra: "#351A10", roupa: "#0FAE62", tras: "", frente: `<path d="M31 43 C29 24 40 18 50 18 C60 18 71 24 69 43 C67 35 62 31 50 31 C38 31 33 35 31 43 Z" fill="${T}"/>`, boca: `<path d="M42 58 q8 8 16 0 Z" fill="#FFFCF6"/>` },
+};
+export const NOME = { tu: "Tu", yara: "Yara", kiluanji: "Kiluanji", nelo: "Nelo", tchissola: "Tchissola", edson: "Edson" };
+export function retrato(q) {
+  const g = G[q];
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="${g.fundo}"/>${g.tras}<path d="M14 104 C16 84 32 79 42 77 H58 C68 79 84 84 86 104 Z" fill="${g.roupa}"/><path d="M42 64 H58 V78 C58 84 42 84 42 78 Z" fill="${g.sombra}"/><path d="M31 40 C31 26 69 26 69 40 V52 C69 66 60 73 50 73 C40 73 31 66 31 52 Z" fill="${g.pele}"/>${olhos}<path d="M50 50 v5.500 q0 2 -2.600 2" stroke="${g.sombra}" stroke-width="2.300" fill="none" stroke-linecap="round"/>${g.boca}${g.frente}</svg>`;
+}
+
+// Quem tem câmara e microfone ligados nesta mesa de exemplo. Na conversa cada um entra com tudo desligado e liga se quiser.
+export const MEDIA = { kiluanji: { mic: true, cam: true }, yara: { mic: false, cam: true }, nelo: { mic: false, cam: false }, tchissola: { mic: true, cam: true }, edson: { mic: false, cam: false } };

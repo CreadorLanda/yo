@@ -1,5 +1,5 @@
 import type { MessageDTO } from '@/data/api/messages';
-import { isMachineText, type PreviewIcon, previewShape } from '@/data/message-preview';
+import { isMachineText, mediaCaption, type PreviewIcon, previewShape } from '@/data/message-preview';
 import { isSealedBody } from '@/data/message-sync';
 
 /**
@@ -36,15 +36,6 @@ export type PeekContent =
   /** Nothing safe to show; the caller says "message". */
   | { kind: 'generic' };
 
-function captionOf(content?: string): string {
-  if (!content || !content.trim().startsWith('{')) return '';
-  try {
-    return ((JSON.parse(content) as { caption?: string }).caption ?? '').trim();
-  } catch {
-    return '';
-  }
-}
-
 /**
  * What to show for one message. `plain` is its text once decrypted (null when
  * it could not be); `textOf` strips a link card down to its words.
@@ -62,7 +53,7 @@ export function peekContent(
   if (shape.kind === 'label') return { kind: 'label', icon: shape.icon, key: shape.key };
   if (plain == null || isSealedBody(plain)) return { kind: 'generic' };
   if (shape.kind === 'captioned') {
-    return { kind: 'label', icon: shape.icon, key: shape.key, caption: captionOf(plain) || undefined };
+    return { kind: 'label', icon: shape.icon, key: shape.key, caption: mediaCaption(plain) || undefined };
   }
   const text = textOf(plain);
   if (isMachineText(text) || !text.trim()) return { kind: 'generic' };

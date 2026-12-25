@@ -32,7 +32,7 @@ import { formatDuration, LiveToolsSheet } from '@/components/live/live-tools-she
 import { ScreenStage } from '@/components/live/screen-stage';
 import { VoiceRoom } from '@/components/live/voice-room';
 import { playError } from '@/components/play/consent';
-import { PickGameSheet } from '@/components/play/pick-game';
+import { GamesButton, GamesFromBelow } from '@/components/play/games-button';
 import { PlaceTable } from '@/components/play/place-table';
 import { Avatar } from '@/components/ui/avatar';
 import { CachedImage } from '@/components/ui/cached-image';
@@ -62,6 +62,7 @@ import { useInCall } from '@/data/incoming-call';
 import { officialLinkUrl } from '@/data/link-policy';
 import { addOwnComment, countHeart, patchRoom, useLiveRoom } from '@/data/live-room';
 import { useLiveViewers } from '@/data/live-store';
+import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
 import { refreshPlace, startPlace, usePlace } from '@/data/play-place';
 import { showToast } from '@/data/toast-store';
@@ -123,6 +124,7 @@ export function LiveStage({
   const place = usePlace('live', liveId);
   const faces = useRoomFaces(useRoomContext());
   const [picking, setPicking] = useState(false);
+  const gamesButton = useRef<View>(null);
   const keyboard = useKeyboardState((k) => k.isVisible);
   const game = !!place?.table;
   useEffect(() => {
@@ -311,7 +313,11 @@ export function LiveStage({
 
   return (
     <LiveGround picture={picture}>
-      <View style={styles.fill}>
+      <View
+        style={styles.fill}
+        accessibilityElementsHidden={picking && !game}
+        importantForAccessibility={picking && !game ? 'no-hide-descendants' : 'auto'}
+      >
         <Bar />
         <LiveBackdrop />
 
@@ -374,7 +380,6 @@ export function LiveStage({
                 me={me ?? ''}
                 media={faces}
                 leastFaces={84}
-                dark={false}
                 onMyFace={publisher && !voiceMode ? toggleCamera : undefined}
               />
             ) : voiceMode ? (
@@ -431,7 +436,7 @@ export function LiveStage({
                   <RoundBtn icon="options" label={t('live.tools')} badge={requests} onPress={() => setTools(true)} />
                 ) : null}
                 {place?.canRun && !game ? (
-                  <RoundBtn icon="game-controller" label={t('play.open_game')} onPress={() => setPicking(true)} />
+                  <GamesButton ref={gamesButton} size={54} expanded={picking} onPress={() => setPicking(true)} />
                 ) : null}
                 {publisher && !voiceMode ? (
                   <RoundBtn
@@ -487,14 +492,17 @@ export function LiveStage({
 
       {/* What opens over the live is a sheet of the app, in the theme's colours. */}
       <LiveGround picture={false}>
-        <PickGameSheet
+        <GamesFromBelow
           visible={picking && !game}
-          kind="live"
-          dark={false}
+          button={gamesButton}
+          // Whoever watches may ask for the stage once a game is open.
+          people={tiles.length + viewers}
+          truths={false}
+          place="live"
           onClose={() => setPicking(false)}
           onPick={(g) => {
             setPicking(false);
-            void startPlace('live', liveId, g).catch((e) => showToast(playError(e), 'error'));
+            if (isTableGame(g)) void startPlace('live', liveId, g).catch((e) => showToast(playError(e), 'error'));
           }}
         />
         {moderator ? (

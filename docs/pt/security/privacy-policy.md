@@ -22,6 +22,7 @@ Contacto: **creadorlanda@gmail.com**
 | **Localização** | Só quando a decides partilhar numa conversa, como posição única ou em tempo real durante o tempo que escolheres. Vai dentro da mensagem cifrada. A app não lê a tua localização em nenhum outro momento. |
 | **Informação do dispositivo**: plataforma, um identificador gerado para esta instalação e um token de notificações | Manter a sessão iniciada em cada dispositivo e enviar notificações. |
 | **Metadados**: quem fala com quem, quando, tamanho e tipo das mensagens, e endereços IP nos registos do servidor | Entregar mensagens, prevenir abusos e corrigir erros. O servidor vê-os mesmo quando não consegue ler o conteúdo. |
+| **Resultados dos jogos**: pontos, partidas e vitórias nos jogos de mesa | O ranking de cada jogo. Os teus amigos veem os teus; na app escolhes se toda a gente os vê, ou ninguém. |
 | **Denúncias** | Quando denuncias uma conversa, as mensagens que escolheres são decifradas no teu telemóvel e enviadas como cópia à equipa de moderação, para as rever. |
 
 Não vendemos os teus dados, não mostramos publicidade e não usamos SDKs de análise ou de publicidade. A app não lê a lista de contactos do telemóvel.
@@ -30,6 +31,7 @@ Não vendemos os teus dados, não mostramos publicidade e não usamos SDKs de an
 
 - **Google Firebase Cloud Messaging** entrega as notificações nos dispositivos Android. Uma notificação leva só o necessário para acordar a app; o conteúdo das mensagens continua cifrado.
 - **OpenStreetMap** fornece os mapas mostrados com uma localização partilhada. O teu dispositivo pede os mapas diretamente, por isso o OpenStreetMap vê o teu endereço IP e a zona mostrada.
+- **KLIPY** fornece a procura de GIF, só se a permitires. O teu dispositivo fala diretamente com ele: recebe as palavras que procuras, a tua língua e o teu endereço IP, e volta a ver o teu endereço IP quando aparece um GIF da procura. Nunca recebe o teu nome, a tua conta nem as tuas mensagens. *Definições → GIF do KLIPY* desliga-o.
 - **Bots** que tu ou um admin de grupo adicionem a uma conversa recebem o que as permissões lhes dão, como descrito no ecrã de consentimento quando são adicionados. Os bots são geridos pelos seus programadores, que tratam esses dados segundo os seus próprios termos.
 - **Composio** trata das apps ligadas, só se ligares uma (Definições → Apps ligadas). Faz o início de sessão nesse serviço (o GitHub, por exemplo) e guarda o acesso que ele dá; o nosso servidor guarda só um id da ligação, nunca o token. Quando um bot oficial a que deste permissão age por ti, o pedido e a resposta passam pelo Composio até ao serviço. Desligar, ou apagar a conta, revoga esse acesso.
 - **Groq** escreve as descrições do bot do GitHub, só quando usas `/issue` ou `/pr` numa conversa com as descrições por IA ligadas. Recebe o texto desse comando, os nomes das etiquetas do repositório e, num pull request, os nomes dos ramos, os títulos dos commits e os nomes dos ficheiros. Nunca recebe o código, outras mensagens, o teu nome nem a tua conta. `/repo ai:off` desliga-as na conversa.
@@ -49,6 +51,7 @@ Só divulgamos dados às autoridades quando a lei o obriga, e só podemos divulg
 - **Códigos de verificação e de reposição** (e o email ou número para onde foram enviados): removidos um dia depois de expirarem ou serem usados.
 - **Entradas do separador Atividade**: removidas ao fim de 90 dias.
 - **Tokens de notificação**: removidos se a app não for aberta nesse telemóvel durante seis meses.
+- **Pontos dos jogos**: até apagares a conta.
 - **A tua conta**: até a apagares.
 
 ## As tuas escolhas e direitos

@@ -19,6 +19,7 @@
  * `null` here and are ignored by the replay.
  */
 
+import { BOWLING_ID } from '@/data/bowling/match';
 import { lieCommitment } from '@/data/game-commit';
 
 export const GAME_ID = 'two-truths';
@@ -419,7 +420,7 @@ export function isLegacyGamePayload(value: unknown): boolean {
 export function isHiddenGameEvent(value: unknown): boolean {
   if (!value || typeof value !== 'object') return false;
   const p = value as Record<string, unknown>;
-  return p.kind === 'game' && p.game === GAME_ID && p.action !== 'start';
+  return p.kind === 'game' && (p.game === GAME_ID || p.game === BOWLING_ID) && p.action !== 'start';
 }
 
 const str = (v: unknown): v is string => typeof v === 'string' && v.length > 0;

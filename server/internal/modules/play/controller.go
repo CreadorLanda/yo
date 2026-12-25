@@ -22,6 +22,10 @@ func (c *Controller) GetHome(ctx *gin.Context) {
 	reply(ctx, home, err)
 }
 
+func (c *Controller) GetGames(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{"games": c.svc.Games()})
+}
+
 func (c *Controller) PatchSettings(ctx *gin.Context) {
 	var req SettingsPatch
 	if !bind(ctx, &req) {
@@ -29,6 +33,12 @@ func (c *Controller) PatchSettings(ctx *gin.Context) {
 	}
 	s, err := c.svc.PatchSettings(ctx.Request.Context(), middleware.UserIDFrom(ctx), req)
 	reply(ctx, s, err)
+}
+
+// GetRanking: GET /play/ranking/:game?scope=friends|everyone.
+func (c *Controller) GetRanking(ctx *gin.Context) {
+	r, err := c.svc.Ranking(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("game"), ctx.DefaultQuery("scope", RankFriends))
+	reply(ctx, r, err)
 }
 
 func (c *Controller) PutFavorite(ctx *gin.Context) {
@@ -111,8 +121,11 @@ func (c *Controller) PostChat(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		var req gameRequest
 		if bind(ctx, &req) {
-			t, err := c.svc.Meet(ctx.Request.Context(), id, user, req.Game)
-			reply(ctx, t, err)
+			t, opened, err := c.svc.Meet(ctx.Request.Context(), id, user, req.Game)
+			reply(ctx, struct {
+				TableView
+				Opened bool `json:"opened"`
+			}{t, opened}, err)
 		}
 	})
 }
@@ -126,12 +139,9 @@ func (c *Controller) GetCard(ctx *gin.Context) {
 
 func (c *Controller) PatchTable(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
-		var req struct {
-			Game   *string `json:"game"`
-			Access *Access `json:"access"`
-		}
+		var req TablePatch
 		if bind(ctx, &req) {
-			done(ctx, c.svc.Patch(ctx.Request.Context(), id, user, req.Game, req.Access))
+			done(ctx, c.svc.Patch(ctx.Request.Context(), id, user, req))
 		}
 	})
 }
@@ -167,9 +177,15 @@ func (c *Controller) PostInvite(ctx *gin.Context) {
 			UserIDs []uuid.UUID `json:"user_ids"`
 			ChatID  *uuid.UUID  `json:"chat_id"`
 		}
-		if bind(ctx, &req) {
-			done(ctx, c.svc.Invite(ctx.Request.Context(), id, user, req.UserIDs, req.ChatID))
+		if !bind(ctx, &req) {
+			return
 		}
+		// Invitations are to people. A chat is told by a message in it.
+		if req.ChatID != nil {
+			done(ctx, ErrInvalid)
+			return
+		}
+		done(ctx, c.svc.Invite(ctx.Request.Context(), id, user, req.UserIDs))
 	})
 }
 
@@ -308,6 +324,8 @@ var statuses = []struct {
 	{engine.ErrNotYourTurn, http.StatusConflict},
 	{engine.ErrIllegalMove, http.StatusUnprocessableEntity},
 	{engine.ErrOver, http.StatusConflict},
+	{engine.ErrStale, http.StatusConflict},
+	{engine.ErrOptions, http.StatusBadRequest},
 	{ErrMediaOff, http.StatusServiceUnavailable},
 }
 

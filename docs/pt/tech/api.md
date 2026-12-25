@@ -141,6 +141,8 @@ Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 
 Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. Quando um destinatário gastou todas, o ficheiro da mensagem (`GET /api/media/:id/file`) também se fecha para ele, dois minutos depois da última abertura (o tempo de a app ir buscar o que acabou de abrir). Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
 
+Ligar um ficheiro a uma mensagem (`media_ids`) volta a dar-lhe o tempo todo no servidor (`MEDIA_TTL`, 30 dias por omissão), por isso um reencaminhado perto do fim dura na nova conversa tanto como um acabado de enviar. Quem envia tem de o poder ler: um ficheiro que já não existe ou que não pode ver responde `400 invalid_media_reference`.
+
 ### Pré-visualizar um link de canal (#349)
 
 `GET /api/channels/:id/preview` devolve o canal sem os posts, com a descrição cortada aos 280 caracteres. Segue a mesma regra de visibilidade de `GET /api/channels/:id`: um canal privado onde quem pede não está dá `404`, igual a um que não existe. A app mostra-o em `/channel-link/:id` e só segue no botão; canais por aprovação ou por convite mostram uma nota em vez de um botão.
@@ -232,16 +234,28 @@ Websocket: `anon.message` (a mensagem), `anon.roster` (recarregar participantes)
 
 ## Atividade (#547)
 
-O que aconteceu à volta de quem pede e não é uma mensagem de conversa: respostas aos seus comentários e menções em estados e posts de canais, menções em estados, e posts e lives novos nos canais que segue. Cada entrada também chega por push (categoria `stories` ou `channels`) com `data.type = "activity"` e os ids abaixo, para o toque abrir onde aconteceu. As mensagens de conversa continuam só por push. As menções em grupos são encontradas pelo aparelho no texto decifrado e ficam nele: o servidor não as consegue ler.
+Tudo o que chega por push e não é uma mensagem de conversa: respostas e menções, novidades dos canais que segue, lives, mesas de jogo, chamadas perdidas e o que acontece à conta. As respostas, as menções, os canais e as stories colaborativas chegam por push com `data.type = "activity"` e os ids abaixo, para o toque abrir onde aconteceu. Os tipos da tabela mantêm o `type` de push que sempre tiveram, porque as apps lançadas dependem dele, e levam o `activity_id` da entrada, para que abrir o push a marque como lida. A entrada fica registada mesmo com a categoria de push desligada; uma conversa silenciada não deixa nenhuma. As mensagens de conversa continuam só por push. As menções em grupos são encontradas pelo aparelho no texto decifrado e ficam nele: o servidor não as consegue ler.
 
 | Método | Caminho | Notas |
 |---|---|---|
 | `GET` | `/activity?before=&limit=` | Da mais recente, 30 por página (máx. 50); `before` é o último `id` visto. Devolve `{items, unread}`. |
 | `GET` | `/activity/unread` | `{unread}`. |
-| `POST` | `/activity/read` | `{ids?: number[], all?: bool}`. Só as entradas de quem pede. `204`. |
+| `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa. Só as entradas de quem pede. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |
 
-Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_comment_reply`, `story_comment_mention`, `channel_comment_reply`, `channel_comment_mention`, `channel_post`, `channel_live` e, para as stories colaborativas, `story_collab_invite`, `story_collab_accepted`, `story_collab_declined`, `story_collab_contribution`, `story_collab_left`, `story_collab_removed`, `story_collab_ended`), `created_at`, `read`, `actor` (`{id, name, username, avatar_url}`, ou `null` quando é anónimo ou foi o próprio canal a publicar), `preview` (até 140 caracteres; o nome da story nos tipos colaborativos) e os que se aplicam de `story_id`, `story_comment_id`, `channel_id`, `channel_title`, `channel_avatar`, `post_id`, `channel_comment_id`, `live_id`, `collab_id`, `chat_id`, `chat_title` (o nome do grupo, só enquanto quem pede estiver nele), `conversation_id`, `table_id`, `detail`. Ninguém recebe entradas do que fez, e quem recebeu a resposta não é avisado outra vez da menção no mesmo comentário.
+
+| `kind` | `type` do push | Traz |
+|---|---|---|
+| `live_started`, `live_invite`, `live_cohost_invite` | `live.started`, `live.invite`, `live.cohost_invite` | `live_id`, `chat_id` num grupo; `preview` é o título da live |
+| `game_invite`, `game_request`, `game_accepted`, `game_wanted`, `game_wanted_anyone` | `play.invite`, `play.request`, `play.accepted`, `play.wanted`, `play.wanted_anyone` | `table_id` quando há mesa; `detail` é o jogo. `game_wanted_anyone` não tem `actor`: um desconhecido nunca é nomeado |
+| `call_missed` | `call.missed` | `chat_id`; `detail` é `voice` ou `video` |
+| `chat_accepted` | `chat.accepted` | `chat_id`. Sem push para quem está ligado |
+| `chat_no_contact` | `chat.no_contact` | `chat_id`, sem `actor` |
+| `anon_invite` | `anon.invite` | `conversation_id`; `preview` é o nome do grupo. Sem `actor`: nunca diz quem convidou |
+| `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `new_login` | `new_login` | `preview` é o aparelho |
+| `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
 Stories colaborativas (#654): o convite vai para cada convidado, a aceitação para o dono, a recusa ou a saída para o dono, uma parte nova para o dono e para quem aceitou (nunca para quem a publicou), a remoção para quem foi removido, o fim para quem aceitou. Recusas, saídas e fins não geram push. Os pushes de partes novas da mesma story são agrupados: no máximo um por pessoa a cada 3 minutos, com "N pessoas acrescentaram" quando foi mais do que uma. Quem aceitou e ainda não acrescentou recebe um push (`type: story.collab_expiring`, `collab_id`, `collab_title`) 2 horas antes de a story terminar. Os pushes são escritos no idioma que a app enviou com o token (`locale` em `PUT /notifications/devices`), em inglês quando não enviou nenhum.
 
@@ -281,22 +295,24 @@ Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As
 
 ## Mesas de jogo
 
-Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `burro` (2 a 6), `sueca` (4), `ludo` (2 a 4), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). [Como se joga cada um](../features/games.md). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
 
 | Método | Rota | O que faz |
 |---|---|---|
+| GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro`, `sueca` e `ludo` ficam de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes deles não os sabem desenhar |
 | GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
-| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok` |
+| PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (quem me vê nos rankings: `friends`, `everyone` ou `nobody`) |
+| GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, do melhor para o pior, até 100. Ver Ranking abaixo |
 | PUT, DELETE | `/play/favorites/:game` | Ser avisado quando alguém quer este jogo |
 | POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
 | DELETE | `/play/match` | Parar de procurar |
-| POST | `/play/tables` `{game, access, chat_id?}` | Abrir uma mesa. Os membros de `chat_id` sentam-se sem pedir |
-| GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game` ou `access` entre jogos |
+| POST | `/play/tables` `{game, access, chat_id?}` | Abrir uma mesa. A que se abre numa conversa é da conversa: ver abaixo |
+| GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game`, `access`, `options` ou `seats` entre jogos. `options` é do jogo: `{"hand": 3 a 8}` no `burro`, as cartas dadas a cada um, `{"short", "points"}` na `sueca` e `{"short", "blocks"}` no `ludo`. `seats` são os ids de toda a gente à mesa, pela ordem em que se sentam |
 | GET | `/play/tables/:id/card` | A mesa vista de fora (um estado, um link). `can` é `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` ou `closed` |
 | POST | `/play/tables/:id/join` | `{table}` quando se senta, `{requested: true}` quando o anfitrião tem de responder |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | A resposta do anfitrião |
-| POST | `/play/tables/:id/invite` `{user_ids, chat_id?}` | Até 30 pessoas |
-| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo |
+| POST | `/play/tables/:id/invite` `{user_ids}` | Até 30 amigos. Os convites são a pessoas: um `chat_id` responde `400 invalid_request` |
+| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo, menos na Sueca, em que a mesa acaba a mão por quem saiu |
 | POST | `/play/tables/:id/heartbeat` | De 15 em 15 s, responde `{version}`; 45 s de silêncio perdem o lugar |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
 | PUT | `/play/tables/:id/people/:uid/media` `{on}` | Deixar alguém ser visto e ouvido, ou parar |
@@ -304,21 +320,27 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (2 a 4), `chess`, `chec
 | POST | `/play/tables/:id/report` `{user_id, reason, note?}` | `nudity`, `abuse`, `minor`, `cheating`, `spam` ou `other` |
 | GET, POST | `/play/places/:kind/:id` `{game}` | O jogo de uma chamada (`kind` `call`, `id` a conversa) ou de um direto (`live`): `{kind, id, can_run, can_sit, table}`. O POST abre um, ou responde com o que já está aberto |
 | DELETE | `/play/tables/:id` | Fechar para todos o jogo de uma chamada ou de um direto |
-| GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre-a e avisa a conversa |
+| GET, POST | `/play/chats/:id` `{game}` | As mesas abertas numa conversa, `{tables}`. O POST senta na mesa desse jogo, ou abre uma, e responde a mesa com `opened`: true quando a abriu agora, que é quando a app manda uma mensagem `game` à conversa |
 
 `access` é `friends` (os contactos do anfitrião e quem for convidado), `ask` (qualquer pessoa pode pedir) ou `open` (qualquer pessoa se senta). Um estado leva uma mesa como autocolante `play`: `{"type": "play", "table_id", "game"}`.
+
+**Ranking.** Cada jogo tem os seus pontos, a partir de 1000, que só mudam quando uma partida acaba no servidor e na mesma transação. São Elo, com 32 em jogo no máximo: quem ganha é comparado com cada um dos outros, e na Sueca cada pessoa do par que ganhou com cada uma do outro, por isso ganhar sempre à mesma pessoa mais fraca vale cada vez menos. Quem sai a meio perde, também no Maka quando os outros continuam. Uma partida que acaba antes de todos jogarem não conta. `people` e `me` levam `place`, `points`, `played`, `won`, `drawn`, `streak` e `best_streak`; `me` só existe depois da primeira partida que contou. Amigos são as pessoas com uma conversa direta aceite, e veem-se uns aos outros, salvo quem escolheu `nobody`; na lista de todos só está quem escolheu `everyone`. Um bloqueio esconde os dois lados. O bowling não tem ranking: joga-se em mensagens cifradas e o servidor nunca sabe a pontuação. Um estado leva o lugar de alguém como autocolante `rank`, com os números de quando foi partilhado: `{"type": "rank", "game", "look": "place"\|"points"\|"streak", "scope", "place", "points", "played", "won", "streak"}`.
 
 **Numa chamada ou num direto.** A mesa pertence ao sítio: uma de cada vez, sem sala de media própria, porque as pessoas já se veem e ouvem ali. Ninguém é convidado para ela. Numa chamada qualquer pessoa presente escolhe, começa e fecha o jogo, e senta-se quando ele abre, até seis; as outras veem. Num direto só o anfitrião e os co-anfitriões o fazem (`can_run`), joga quem está em palco (`can_sit`), e quem assiste recebe a mesa vista de fora: sem mãos, sem jogadas possíveis e só com as fotos públicas. Desligar ou sair do palco perde o lugar no heartbeat seguinte. Toda a gente no sítio recebe `play.place {kind, place_id, table_id, table}`; `table` a null quer dizer que o jogo fechou. Nestas mesas, convidar e tirar pessoas responde `403 forbidden`, mudar o `access` responde `400 invalid_request` e `media` responde `503 media_disabled`.
 
 **Numa conversa.** Um jogo enviado pelos anexos é uma mensagem `game`, cifrada como as outras: `{"kind": "game", "game", "name", "tagline", "color", "icon"}`. É um convite e não uma mesa, por isso volta a funcionar na semana seguinte.
 
+Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membros sentam-se sem pedir; quem é de fora tem de ser convidado, incluindo os amigos do anfitrião, que recebem `friends_only` e não a veem no início. Os membros que estão ligados recebem `play.home` quando ela abre e quando fecha, sem `play.invite` e sem push: o aviso é a mensagem. Quando o anfitrião muda `access` para `ask` ou `open`, passa a ser uma mesa como as outras. As mesas e os cartões levam `from_chat`, para todos, e `chat_id`, só para os membros dessa conversa.
+
 **Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
 
-**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` e `catch` no UNO; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no UNO (depois o servidor tira uma carta e passa) e 30 s no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Estes quatro podem também dizer a vez a que dizem respeito: `ply` é `plies` na vista dos jogos a dois e `event.seq` na do Maka. Com ela, uma jogada repetida conta uma vez e recebe a mesma resposta, e a de uma vez que já passou recebe `stale_move`; sem ela, como a mandam as versões antigas da app, nada muda. O Burro aceita `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` e `{"type": "give", "to": "left" ou "right", "ply"}`, em que `ply` é a vez a que a jogada diz respeito, como vem na vista: repetida, conta uma vez. A Sueca aceita `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` para passar à mão seguinte e `{"type": "back"}` para retomar as cartas que a mesa joga por alguém. O Ludo aceita `{"type": "roll", "ply"}` e `{"type": "move", "piece", "ply"}`. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e no Burro (depois joga a carta mais baixa), 20 s no Ludo (depois lança e mexe a melhor peça) e 30 s na Sueca (depois joga a carta que menos dá) e no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+
+**Partidas a pares.** `match.winner` é uma das pessoas que ganharam e `match.winners` são todas. Uma partida de Sueca a que falta alguém espera: a mesa volta a `lobby` com `match` presente e sem `over`, `start` responde `409 not_enough_players` e a partida continua sozinha quando houver quatro pessoas. `POST /play/match` responde `400 invalid_request` a um jogo que precise de mais de duas.
 
 **Eventos.** `play.table {table}` depois de cada mudança (uma `version` mais baixa do que a do ecrã é antiga), `play.reaction`, `play.invite`, `play.answer`, `play.closed`, `play.matched`, `play.home` e `play.wanted`. Os tipos de push são `play.invite`, `play.request`, `play.accepted`, `play.wanted` e `play.wanted_anyone`; o último nunca diz o nome do desconhecido. Os favoritos avisam cada pessoa no máximo uma vez por hora, e uma mesa avisa no máximo 30.
 
-Erros: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`; `422 illegal_move`; `503 media_disabled`.
+Erros: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `403 forbidden`, `friends_only`, `declined`, `consent_required`; `409 table_full`, `not_enough_players`, `game_running`, `no_game_running`, `not_your_turn`, `game_over`, `stale_move` (para uma vez que já passou); `422 illegal_move`; `503 media_disabled`.
 
 ## Entrega de push nos iPhones (#477, #478, #479)
 
@@ -377,6 +399,14 @@ Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até
 - A figurinha traz `audio_media_id`, `audio_url` e `audio_duration_ms` quando tem som. Os packs aceitam `audio_media_id` por figurinha, e `POST /stickers/favorites` aceita `audio_media_id` para guardar o som de uma figurinha que te enviaram (é copiado, como a imagem).
 - Para a enviar, liga os dois ficheiros à mensagem (`media_ids: [imagem, som]`) e põe o endereço do som no corpo ao lado do da imagem (`{"url": ..., "caption": "", "audio": ...}`). Só quem está na conversa pode obter qualquer um dos ficheiros, e ambos fecham com a mensagem (apagada ou expirada). Uma app que não conheça `audio` mostra a figurinha como antes.
 - Copiar um ficheiro para a tua biblioteca (`Duplicate`) passa a exigir que já o possas ler; antes qualquer id de media podia ser copiado.
+## Procura de GIF (#751)
+
+`GET /gifs/provider` → `{provider: {name, key}}`, ou `{provider: null}` quando `KLIPY_API_KEY` está vazia. Só com sessão iniciada, e nada pelo caminho guarda a resposta.
+
+É a app que fala com o fornecedor, com essa chave. As regras dele não deixam passar pelo nosso servidor nem guardar cópias dos ficheiros, por isso nada de uma procura nos chega e o servidor não tem lista do que se enviou. `name` é `klipy`; uma app que não conheça o nome não mostra a procura. A chave acaba em todos os telemóveis, por isso não é um segredo: limita-a no painel do fornecedor, e desliga lá os anúncios.
+
+Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifrado, como uma ligação com o seu tamanho. Um GIF do telemóvel é uma foto (`image`) cujo corpo cifrado diz também `gif: true`.
+
 ## Apps ligadas (#337)
 
 Uma pessoa liga uma conta noutro serviço (primeiro o GitHub) e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, nunca um token. Sem `COMPOSIO_API_KEY` e o `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` de um serviço, esse serviço aparece com `available: false`.

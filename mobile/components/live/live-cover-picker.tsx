@@ -1,12 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { useLiveLook } from '@/components/live/live-parts';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
 import { uploadMedia } from '@/data/api/media';
+import type { LiveLook } from '@/data/live-look';
 import { t } from '@/i18n';
 
 /**
@@ -24,6 +26,8 @@ export function LiveCoverPicker({
   /** Takes a still from the camera behind the form, when there is one. */
   snapshot?: () => Promise<string | null>;
 }) {
+  const look = useLiveLook();
+  const styles = useMemo(() => make(look), [look]);
   const [uri, setUri] = useState<string | null>(null);
   const [state, setState] = useState<'idle' | 'uploading' | 'failed'>('idle');
 
@@ -79,12 +83,12 @@ export function LiveCoverPicker({
         <Text style={styles.label}>{t('live.cover')}</Text>
         <View style={styles.buttons}>
           <Pressable onPress={fromLibrary} style={styles.btn} accessibilityRole="button">
-            <Ionicons name="image-outline" size={16} color={CameraColors.onStage} />
+            <Ionicons name="image-outline" size={16} color={look.text} />
             <Text style={styles.btnText}>{t('live.cover_pick')}</Text>
           </Pressable>
           {snapshot ? (
             <Pressable onPress={async () => accept(await snapshot())} style={styles.btn} accessibilityRole="button">
-              <Ionicons name="camera-outline" size={16} color={CameraColors.onStage} />
+              <Ionicons name="camera-outline" size={16} color={look.text} />
               <Text style={styles.btnText}>{t('live.cover_snap')}</Text>
             </Pressable>
           ) : null}
@@ -95,14 +99,14 @@ export function LiveCoverPicker({
   );
 }
 
-const styles = StyleSheet.create({
+const make = (look: LiveLook) => StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
-  thumbWrap: { width: 44, height: 78, borderRadius: Radii.sm, overflow: 'hidden', backgroundColor: CameraColors.control },
+  thumbWrap: { width: 44, height: 78, borderRadius: Radii.sm, overflow: 'hidden', backgroundColor: look.chip },
   thumb: { width: '100%', height: '100%' },
   over: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.4)' },
   remove: { position: 'absolute', top: 2, right: 2, borderRadius: Radii.pill, backgroundColor: 'rgba(0,0,0,0.55)', padding: 2 },
   actions: { flex: 1, gap: Spacing.xs },
-  label: { ...Typography.caption, color: CameraColors.onStageMuted },
+  label: { ...Typography.caption, color: look.soft },
   buttons: { flexDirection: 'row', gap: Spacing.sm },
   btn: {
     flexDirection: 'row',
@@ -111,8 +115,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
     borderRadius: Radii.pill,
-    backgroundColor: CameraColors.control,
+    backgroundColor: look.chip,
   },
-  btnText: { ...Typography.label, color: CameraColors.onStage },
-  failed: { ...Typography.caption, color: CameraColors.onStageMuted },
+  btnText: { ...Typography.label, color: look.text },
+  failed: { ...Typography.caption, color: look.soft },
 });

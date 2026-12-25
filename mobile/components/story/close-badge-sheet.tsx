@@ -1,15 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/ui/avatar';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { Text } from '@/components/ui/text';
-import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
+import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
+import { SheetModal } from '@/components/ui/sheet';
+import { Radii, Spacing, Typography } from '@/constants/theme';
+import { tune } from '@/data/color-math';
 import { refreshCloseFriends, saveCloseFriends, useCloseFriends } from '@/data/close-friends-store';
 import type { Story } from '@/data/mock';
 import { showToast } from '@/data/toast-store';
-import { useTheme } from '@/hooks/use-theme';
+import { inkOn } from '@/data/ink-on';
 import { t } from '@/i18n';
 
 /**
@@ -38,7 +41,8 @@ export function CloseBadgeSheet({
   onOpenOriginal?: (storyId: string) => void;
   onClose: () => void;
 }) {
-  const { colors } = useTheme();
+  const c = usePanel();
+  const styles = usePanelStyles(make);
   const mine = useCloseFriends();
   const [adding, setAdding] = useState(false);
 
@@ -46,7 +50,10 @@ export function CloseBadgeSheet({
     if (visible && !story.isOwn) void refreshCloseFriends();
   }, [visible, story.isOwn]);
 
-  const ring = story.closeColor ?? colors.primary;
+  const ring = story.closeColor ?? c.main;
+  // The ring's colour as words: a list may be yellow, and the sheet white.
+  const ringText = tune(ring, [c.sheet], 4.5);
+  const ringInk = inkOn(ring);
   const label = story.closeName || t('stories.privacy_close');
   const name = story.user || story.username;
   const authorId = story.authorId;
@@ -73,11 +80,12 @@ export function CloseBadgeSheet({
     const originalId = from.storyId;
     const fromName = from.name || (from.username ? `@${from.username.replace(/^@/, '')}` : '');
     return (
-      <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <SheetModal visible={visible} onRequestClose={onClose}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
         <ScreenSafeArea edges={['bottom']} style={styles.sheet}>
+          <PanelGlass />
           <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')}>
-            <Ionicons name="close" size={22} color={CameraColors.onStage} />
+            <Ionicons name="close" size={22} color={c.text} />
           </Pressable>
 
           <View style={styles.hero}>
@@ -85,7 +93,7 @@ export function CloseBadgeSheet({
               <Avatar uri={from.avatarUri} id={from.authorId} username={from.username} size={104} />
             </View>
             <View style={[styles.chip, { borderColor: ring }]}>
-              <Ionicons name="repeat" size={14} color={ring} />
+              <Ionicons name="repeat" size={14} color={ringText} />
               <Text style={styles.chipLabel} numberOfLines={1}>
                 {t('stories.reshare_mark')}
               </Text>
@@ -109,12 +117,12 @@ export function CloseBadgeSheet({
                   {story.closeEmoji ? (
                     <Text style={styles.chipEmoji}>{story.closeEmoji}</Text>
                   ) : (
-                    <Ionicons name="star" size={16} color={ring} />
+                    <Ionicons name="star" size={16} color={ringText} />
                   )}
-                  <Text style={[styles.rowText, styles.rowGrow, { color: ring }]} numberOfLines={1}>
+                  <Text style={[styles.rowText, styles.rowGrow, { color: ringText }]} numberOfLines={1}>
                     {label}
                   </Text>
-                  {story.isOwn ? <Ionicons name="chevron-forward" size={18} color={CameraColors.onStageFaint} /> : null}
+                  {story.isOwn ? <Ionicons name="chevron-forward" size={18} color={c.soft} /> : null}
                 </Pressable>
                 <View style={styles.rowDivider} />
               </>
@@ -125,7 +133,7 @@ export function CloseBadgeSheet({
               style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
               accessibilityRole={originalId ? 'button' : undefined}
             >
-              <Ionicons name="repeat" size={18} color={CameraColors.onStage} />
+              <Ionicons name="repeat" size={18} color={c.text} />
               <View style={styles.rowTextCol}>
                 <Text style={styles.rowText} numberOfLines={1}>
                   {story.isOwn || !fromName ? t('stories.reshare_mark') : t('stories.reshare_of', { name: fromName })}
@@ -136,7 +144,7 @@ export function CloseBadgeSheet({
                   </Text>
                 )}
               </View>
-              {originalId ? <Ionicons name="chevron-forward" size={18} color={CameraColors.onStageFaint} /> : null}
+              {originalId ? <Ionicons name="chevron-forward" size={18} color={c.soft} /> : null}
             </Pressable>
           </View>
 
@@ -145,19 +153,20 @@ export function CloseBadgeSheet({
             style={[styles.primary, { backgroundColor: ring }]}
             accessibilityRole="button"
           >
-            <Text style={styles.primaryText}>{t('common.ok')}</Text>
+            <Text style={[styles.primaryText, { color: ringInk }]}>{t('common.ok')}</Text>
           </Pressable>
         </ScreenSafeArea>
-      </Modal>
+      </SheetModal>
     );
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
       <ScreenSafeArea edges={['bottom']} style={styles.sheet}>
+        <PanelGlass />
         <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel={t('common.close')}>
-          <Ionicons name="close" size={22} color={CameraColors.onStage} />
+          <Ionicons name="close" size={22} color={c.text} />
         </Pressable>
 
         <View style={styles.hero}>
@@ -168,7 +177,7 @@ export function CloseBadgeSheet({
             {story.closeEmoji ? (
               <Text style={styles.chipEmoji}>{story.closeEmoji}</Text>
             ) : (
-              <Ionicons name="star" size={14} color={ring} />
+              <Ionicons name="star" size={14} color={ringText} />
             )}
             <Text style={styles.chipLabel} numberOfLines={1}>
               {label}
@@ -192,10 +201,10 @@ export function CloseBadgeSheet({
               style={[styles.primary, { backgroundColor: ring }]}
               accessibilityRole="button"
             >
-              <Text style={styles.primaryText}>{t('common.ok')}</Text>
+              <Text style={[styles.primaryText, { color: ringInk }]}>{t('common.ok')}</Text>
             </Pressable>
             <Pressable onPress={onEditList} style={styles.secondary} accessibilityRole="button">
-              <Text style={[styles.secondaryText, { color: ring }]}>{t('stories.close_edit')}</Text>
+              <Text style={[styles.secondaryText, { color: ringText }]}>{t('stories.close_edit')}</Text>
             </Pressable>
           </>
         ) : (
@@ -205,18 +214,18 @@ export function CloseBadgeSheet({
               disabled={!mine || onMyList || adding || !authorId}
               style={[
                 styles.primary,
-                { backgroundColor: onMyList ? CameraColors.controlActive : ring },
+                { backgroundColor: onMyList ? c.quiet : ring },
                 !mine && { opacity: 0.5 },
               ]}
               accessibilityRole="button"
               accessibilityState={{ disabled: !mine || onMyList || adding }}
             >
               {adding || !mine ? (
-                <ActivityIndicator color="#FFF" />
+                <ActivityIndicator color={ringInk} />
               ) : (
                 <View style={styles.primaryRow}>
-                  <Ionicons name={onMyList ? 'checkmark' : 'star'} size={17} color="#FFF" />
-                  <Text style={styles.primaryText} numberOfLines={1}>
+                  <Ionicons name={onMyList ? 'checkmark' : 'star'} size={17} color={onMyList ? c.text : ringInk} />
+                  <Text style={[styles.primaryText, { color: onMyList ? c.text : ringInk }]} numberOfLines={1}>
                     {onMyList
                       ? t('stories.close_badge_already', { name })
                       : t('stories.close_badge_add', { name })}
@@ -225,19 +234,19 @@ export function CloseBadgeSheet({
               )}
             </Pressable>
             <Pressable onPress={onClose} style={styles.secondary} accessibilityRole="button">
-              <Text style={[styles.secondaryText, { color: CameraColors.onStageMuted }]}>{t('common.close')}</Text>
+              <Text style={styles.secondaryText}>{t('common.close')}</Text>
             </Pressable>
           </>
         )}
       </ScreenSafeArea>
-    </Modal>
+    </SheetModal>
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+const make = (c: PanelColors) => StyleSheet.create({
+  backdrop: { flex: 1, },
   sheet: {
-    backgroundColor: CameraColors.surface,
+    overflow: 'hidden',
     borderTopLeftRadius: Radii.xl,
     borderTopRightRadius: Radii.xl,
     paddingHorizontal: Spacing.xl,
@@ -251,7 +260,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: CameraColors.controlActive,
+    backgroundColor: c.quiet,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1,
@@ -267,13 +276,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: Radii.pill,
     borderWidth: 1.5,
-    backgroundColor: CameraColors.stage,
+    backgroundColor: c.sheet,
     maxWidth: 260,
   },
   chipEmoji: { fontSize: 16 },
-  chipLabel: { ...Typography.bodyStrong, color: CameraColors.onStage },
-  title: { ...Typography.h2, color: CameraColors.onStage, textAlign: 'center', marginTop: Spacing.lg },
-  body: { ...Typography.body, color: CameraColors.onStageMuted, textAlign: 'center', marginTop: Spacing.sm },
+  chipLabel: { ...Typography.bodyStrong, color: c.text },
+  title: { ...Typography.h2, color: c.text, textAlign: 'center', marginTop: Spacing.lg },
+  body: { ...Typography.body, color: c.soft, textAlign: 'center', marginTop: Spacing.sm },
   primary: {
     marginTop: Spacing.xl,
     height: 52,
@@ -283,12 +292,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
   },
   primaryRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, maxWidth: '100%' },
-  primaryText: { ...Typography.bodyStrong, color: '#FFF', flexShrink: 1 },
+  primaryText: { ...Typography.bodyStrong, flexShrink: 1 },
   secondary: { alignItems: 'center', paddingVertical: Spacing.md },
   rows: {
     marginTop: Spacing.xl,
     borderRadius: Radii.xl,
-    backgroundColor: CameraColors.controlActive,
+    backgroundColor: c.quiet,
     overflow: 'hidden',
   },
   row: {
@@ -302,8 +311,8 @@ const styles = StyleSheet.create({
   rowPressed: { opacity: 0.7 },
   rowTextCol: { flex: 1, gap: 2 },
   rowGrow: { flex: 1 },
-  rowText: { ...Typography.bodyStrong, color: CameraColors.onStage, flexShrink: 1 },
-  rowHint: { ...Typography.caption, color: CameraColors.onStageMuted },
-  rowDivider: { height: StyleSheet.hairlineWidth, backgroundColor: CameraColors.hairline, marginLeft: Spacing.lg },
-  secondaryText: { ...Typography.bodyStrong },
+  rowText: { ...Typography.bodyStrong, color: c.text, flexShrink: 1 },
+  rowHint: { ...Typography.caption, color: c.soft },
+  rowDivider: { height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginLeft: Spacing.lg },
+  secondaryText: { ...Typography.bodyStrong, color: c.soft },
 });

@@ -1,18 +1,91 @@
-import type { GameId, PlayMatch, PlayPerson, PlayTable, UnoCard, UnoColor } from '@/data/api/play';
+import type { GameId, MakaCard, MakaColor, PlayCan, PlayMatch, PlayPerson, PlayTable, SuecaView, TableAccess } from '@/data/api/play';
 
 /**
  * The parts of a game table that are decisions rather than pictures. Pure, so
  * they can be tested without a socket or a screen.
  */
 
-export const GAME_IDS: readonly GameId[] = ['uno', 'chess', 'checkers', 'connect4'];
+/**
+ * Maka's id, as the server stores it and as it goes in cards, stories and links.
+ * It is the one it was released with: older apps know no other and fail to draw
+ * one they do not know. Nobody sees it; our texts go by `gameWord`.
+ */
+export const MAKA = 'uno';
 
-export function isGameId(v: unknown): v is GameId {
-  return typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
+export const GAME_IDS: readonly GameId[] = [MAKA, 'burro', 'sueca', 'ludo', 'chess', 'checkers', 'connect4'];
+/** The ones every installed app can draw. A server may hold the others back (data/play-offered.ts). */
+export const RELEASED: readonly GameId[] = [MAKA, 'chess', 'checkers', 'connect4'];
+
+/** How many people each game is dealt to. The server says the same (engine/*.go). */
+export const GAME_PLAYERS: Record<GameId, { min: number; max: number }> = {
+  [MAKA]: { min: 2, max: 4 },
+  burro: { min: 2, max: 6 },
+  sueca: { min: 4, max: 4 },
+  ludo: { min: 2, max: 4 },
+  chess: { min: 2, max: 2 },
+  checkers: { min: 2, max: 2 },
+  connect4: { min: 2, max: 2 },
+};
+
+/** Burro: how many cards each can be dealt. The server says the same. */
+export const HAND_SIZE = { min: 3, max: 8 };
+
+/**
+ * A game id that came from outside: a card, a link, the server. Null is a game
+ * this version of the app does not know, which may well exist in a newer one.
+ */
+export function readGameId(v: unknown): GameId | null {
+  return GAME_IDS.find((id) => id === v) ?? null;
 }
 
+/** Leave out what this version of the app cannot play. */
+export function knownGames<T extends { game: string }>(list: readonly T[]): (T & { game: GameId })[] {
+  return list.flatMap((x) => {
+    const game = readGameId(x.game);
+    return game ? [{ ...x, game }] : [];
+  });
+}
+
+/** How the i18n keys call a game: `play.about_…`, `play.reason_win_…`. */
+export const gameWord = (id: GameId) => (id === MAKA ? 'maka' : id);
+
 /** The i18n key of a game's name. */
-export const gameNameKey = (game: string) => (isGameId(game) ? `play.game_${game}` : 'play.title');
+export function gameNameKey(game: string): string {
+  const id = readGameId(game);
+  return id ? `play.game_${gameWord(id)}` : 'play.title';
+}
+
+/** The i18n key of who may sit. A table opened in a chat is for that chat, not for the host's friends. */
+export function accessKey(table: { access: TableAccess; from_chat?: boolean }): string {
+  return table.from_chat && table.access === 'friends' ? 'play.only_chat' : `play.access_${table.access}`;
+}
+
+const DOOR: Record<PlayCan, string> = {
+  in: 'play.resume',
+  join: 'play.join',
+  ask: 'play.ask',
+  pending: 'play.asked',
+  declined: 'play.declined',
+  full: 'play.full',
+  friends_only: 'play.friends_only',
+  closed: 'play.closed',
+};
+
+/** The i18n key of what a table's door says to someone: the way in, or why there is none. */
+export function doorKey(table: { can: PlayCan; from_chat?: boolean }): string {
+  return table.can === 'friends_only' && table.from_chat ? 'play.chat_only' : DOOR[table.can];
+}
+
+/**
+ * What sharing a table in a story does to its door: nothing, open it to
+ * requests, or no sharing at all. Contacts are of a table of mine, but not of
+ * one that belongs to a chat, and only the host can open it up.
+ */
+export function sharing(table: { access: TableAccess; from_chat: boolean }, host: boolean, visibility: 'contacts' | 'public'): 'as_is' | 'opens' | 'no' {
+  if (table.access !== 'friends') return 'as_is';
+  if (!host) return table.from_chat ? 'no' : 'as_is';
+  return table.from_chat || visibility === 'public' ? 'opens' : 'as_is';
+}
 
 /**
  * Keep the newer of two copies of a table. Updates come over the socket and
@@ -33,7 +106,36 @@ export function playersOf(table: PlayTable): string[] {
   const view = table.match?.view;
   if (!view) return table.people.slice(0, table.max_players).map((p) => p.user_id);
   if ('seats' in view) return view.seats.map((s) => s.user_id);
-  return [...view.players];
+  // A game this version does not know may say it some other way.
+  return [...(view.players ?? [])];
+}
+
+/** Still has something to lose by leaving: dealt in, and neither out of cards nor out of the game. */
+export function stillPlaying(table: PlayTable, me: string): boolean {
+  if (table.status !== 'playing' || !playersOf(table).includes(me)) return false;
+  const view = table.match?.view;
+  const seat = view && 'seats' in view ? view.seats.find((s) => s.user_id === me) : undefined;
+  return !(seat && (('place' in seat && seat.place > 0) || ('gone' in seat && seat.gone)));
+}
+
+/** A match that stopped because someone is missing, and goes on by itself when they are all here. */
+export function waitingMatch(table: PlayTable): SuecaView | null {
+  const view = table.match?.view;
+  return table.status === 'lobby' && view && 'phase' in view && view.phase === 'wait' ? view : null;
+}
+
+/** What leaving a running game does to it. */
+export const leaveKey = (table: PlayTable) => (table.game === 'sueca' ? 'play.leave_body_lasting' : 'play.leave_body');
+
+/** Two strangers can play it: the queue puts no more than that together. */
+export const forTwo = (game: GameId) => GAME_PLAYERS[game].min <= 2;
+
+/** Refused because the game had already moved on: what is on screen now says it all. */
+export const LATE_MOVES: readonly string[] = ['game_over', 'stale_move', 'no_game_running'];
+
+/** The seats of a game and who has them, empty ones last. More may be at the table: they watch. */
+export function seatsOf<T>(game: GameId, people: readonly T[]): (T | null)[] {
+  return Array.from({ length: GAME_PLAYERS[game].max }, (_, i) => people[i] ?? null);
 }
 
 /** People in the order their faces are shown: the others first, me last. */
@@ -54,7 +156,8 @@ export function turnLeft(match: PlayMatch | undefined, now: number, skew: number
   if (!match || match.over || !match.turn_started_at || !match.turn_deadline) return null;
   const start = Date.parse(match.turn_started_at);
   const end = Date.parse(match.turn_deadline);
-  const ms = Math.max(0, end - (now + skew));
+  // The clock on screen ticks by itself: it can be a moment behind the turn.
+  const ms = Math.max(0, Math.min(end - (now + skew), Math.max(0, end - start)));
   return { ms, part: end > start ? Math.min(1, ms / (end - start)) : 0 };
 }
 
@@ -72,12 +175,12 @@ export function clockText(ms: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-const COLOR_ORDER: Record<UnoColor, number> = { r: 0, y: 1, g: 2, b: 3 };
+const COLOR_ORDER: Record<MakaColor, number> = { r: 0, y: 1, g: 2, b: 3 };
 const VALUE_ORDER = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'skip', 'reverse', '+2', 'wild', '+4'];
 
 /** A hand the way people hold it: by colour, then value, wild cards last. */
-export function sortHand(hand: readonly UnoCard[]): UnoCard[] {
-  const rank = (c: UnoCard) => (c.color ? COLOR_ORDER[c.color] : 4) * 100 + VALUE_ORDER.indexOf(c.value);
+export function sortHand(hand: readonly MakaCard[]): MakaCard[] {
+  const rank = (c: MakaCard) => (c.color ? COLOR_ORDER[c.color] : 4) * 100 + VALUE_ORDER.indexOf(c.value);
   return [...hand].sort((a, b) => rank(a) - rank(b) || a.id - b.id);
 }
 
@@ -111,11 +214,23 @@ export function faceGrid(count: number, width: number, height: number, gap: numb
   return { columns: best.columns, w: best.w, h: best.h };
 }
 
+/** Where each of `count` faces is, in the space they are laid out in: rows in the middle of it, the last one too. */
+export function tilesAt(count: number, { columns, w, h }: { columns: number; w: number; h: number }, space: { w: number; h: number }, gap: number): { x: number; y: number; w: number; h: number }[] {
+  const rows = Math.ceil(count / columns);
+  const top = (space.h - rows * h - (rows - 1) * gap) / 2;
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / columns);
+    const here = Math.min(columns, count - row * columns);
+    const left = (space.w - here * w - (here - 1) * gap) / 2;
+    return { x: left + (i % columns) * (w + gap), y: top + row * (h + gap), w, h };
+  });
+}
+
 /** Did this person win, lose, draw, or only watch. */
 export function outcomeFor(table: PlayTable, me: string): 'won' | 'lost' | 'draw' | 'watched' | null {
   const match = table.match;
   if (!match?.over) return null;
-  if (match.winner === me) return 'won';
+  if (match.winner === me || match.winners?.includes(me)) return 'won';
   const played = playersOf(table).includes(me);
   if (!match.winner) return played ? 'draw' : 'watched';
   return played ? 'lost' : 'watched';
@@ -176,4 +291,10 @@ export function trackPieces(before: Placed[], board: string, last: readonly numb
       return { ...p, key };
     })
     .sort((a, b) => (a.key < b.key ? -1 : 1));
+}
+
+/** The pieces that left the board between two positions, where they were. */
+export function gonePieces(before: readonly Placed[], after: readonly Placed[]): Placed[] {
+  const here = new Set(after.map((p) => p.key));
+  return before.filter((p) => !here.has(p.key));
 }

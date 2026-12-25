@@ -31,3 +31,14 @@ export function callGrid(count: number, width: number, height: number, gap: numb
     scrolls: fit < MIN_TILE_HEIGHT,
   };
 }
+
+const between = (least: number, v: number, most: number) => Math.min(most, Math.max(least, v));
+
+/**
+ * The buttons below a call, six of them at most, on a screen this wide. The
+ * games' is a little wider than the round ones. On a small phone they all give
+ * way, instead of leaving the screen, down to what is still easy to hit.
+ */
+export function dockSizes(width: number): { round: number; games: number } {
+  return { round: between(46, width * 0.143, 56), games: between(54, width * 0.154, 62) };
+}

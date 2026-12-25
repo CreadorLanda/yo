@@ -139,7 +139,8 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			    OR EXISTS (
 			      SELECT 1 FROM stories s
 			      WHERE (
-			        (s.expires_at > NOW() AND (
+			        -- The story's own audience, live or kept as a moment.
+			        (
 			          s.author_id = $2
 			          OR (
 			          -- A reshare of a mention (#655): never to anyone the
@@ -234,11 +235,12 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			          )
 			          )
 			          )
-			        ))
-			        -- A moment: kept on the author's profile at any age, for the
-			        -- audience the author chose there. The same rule as the
-			        -- stories module's momentAudience.
-			        OR (
+			        )
+			        -- And still live, or a moment: kept on the author's profile
+			        -- at any age, for whom the author chose there among that
+			        -- audience. The same rule as the stories module's
+			        -- momentAudience.
+			        AND (s.expires_at > NOW() OR (
 			          s.moment_visibility IS NOT NULL
 			          AND (
 			            s.author_id = $2
@@ -269,7 +271,7 @@ func (r *Repository) CanRead(ctx context.Context, id, userID uuid.UUID) (bool, e
 			              )
 			            )
 			          )
-			        )
+			        ))
 			      )
 			        -- The story's picture or video, or the track played under it.
 			        AND (
@@ -401,6 +403,22 @@ func (r *Repository) SetExpiry(ctx context.Context, id uuid.UUID, expiresAt time
 		SET expires_at = $2, expected_recipients = $3
 		WHERE id = $1
 	`, id, expiresAt, recipients)
+	return err
+}
+
+// Renew moves the deadline of the live files among ids to expiresAt. A later
+// deadline, a file kept for good and one already gone stay as they are.
+func (r *Repository) Renew(ctx context.Context, ids []uuid.UUID, expiresAt time.Time) error {
+	text := make([]string, len(ids))
+	for i, id := range ids {
+		text[i] = id.String()
+	}
+	_, err := r.db.Exec(ctx, `
+		UPDATE media_objects
+		SET expires_at = $2
+		WHERE id = ANY($1::uuid[]) AND purged_at IS NULL AND NOT keep_forever
+		  AND expires_at < $2
+	`, text, expiresAt)
 	return err
 }
 

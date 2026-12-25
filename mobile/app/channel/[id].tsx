@@ -65,7 +65,7 @@ import {
   groupEpoch,
 } from '@/data/crypto';
 import { reportE2EEBlocked } from '@/data/e2ee-blocked';
-import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
+import { MediaViewer, photoKey, type ViewerItem } from '@/components/chat/media-viewer';
 import { ChannelCover, ChannelLogo } from '@/components/ui/channel-art';
 import {
   encodeMediaContent,
@@ -104,12 +104,14 @@ import { getCurrentUser } from '@/data/auth-store';
 import { useProfile } from '@/data/profile-store';
 import { refreshRunningLives, useRunningLives } from '@/data/live-store';
 import { useTheme } from '@/hooks/use-theme';
+import { useSpot } from '@/hooks/use-zoom-from';
 import { t } from '@/i18n';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { officialLinkUrl } from '@/data/link-policy';
 import { showToast } from '@/data/toast-store';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { isLiquidLayout } from '@/data/theme-model';
 
@@ -1087,9 +1089,7 @@ export default function ChannelScreen() {
       ) : null}
 
       {/* New post composer */}
-      <Modal
-        transparent
-        animationType="slide"
+      <SheetModal
         visible={composerOpen}
         onRequestClose={() => setComposerOpen(false)}
       >
@@ -1116,7 +1116,7 @@ export default function ChannelScreen() {
               </View>
 
               {/* Post type picker */}
-              <ScrollView
+              <SheetScroll
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.postKindRow}
@@ -1160,7 +1160,7 @@ export default function ChannelScreen() {
                     </Pressable>
                   );
                 })}
-              </ScrollView>
+              </SheetScroll>
 
 
               {(postKind === 'live' || postKind === 'voice') && channel ? (
@@ -1334,7 +1334,7 @@ export default function ChannelScreen() {
             </View>
           </KeyboardAvoidingView>
         </View>
-      </Modal>
+      </SheetModal>
 
       {/* Premium reaction tray */}
       <ReactionTray
@@ -1355,9 +1355,7 @@ export default function ChannelScreen() {
       />
 
       {/* ── Comment sheet ───────────────────────────────────────────────── */}
-      <Modal
-        transparent
-        animationType="slide"
+      <SheetModal
         visible={!!commentPost}
         onRequestClose={closeCommentSheet}
         statusBarTranslucent
@@ -1424,7 +1422,7 @@ export default function ChannelScreen() {
                 </View>
               ) : null}
 
-              <ScrollView
+              <SheetScroll
                 ref={commentScrollRef}
                 style={styles.commentScroll}
                 contentContainerStyle={
@@ -1468,7 +1466,7 @@ export default function ChannelScreen() {
                     </Text>
                   </View>
                 )}
-              </ScrollView>
+              </SheetScroll>
 
               {/* Bottom dock — hugs the screen bottom; only safe-area when keyboard is closed */}
               <View
@@ -1486,7 +1484,7 @@ export default function ChannelScreen() {
               >
                 {/* Emojis only when not typing — avoids pushing the input up */}
                 {!commentFocused ? (
-                  <ScrollView
+                  <SheetScroll
                     horizontal
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={styles.emojiBarScroll}
@@ -1512,7 +1510,7 @@ export default function ChannelScreen() {
                         <Text style={styles.emojiBarText}>{emoji}</Text>
                       </Pressable>
                     ))}
-                  </ScrollView>
+                  </SheetScroll>
                 ) : null}
 
                 {commentReplyTo || privateReplyTo || commentEditing ? (
@@ -1690,7 +1688,7 @@ export default function ChannelScreen() {
             </View>
           </KeyboardAvoidingView>
         </View>
-      </Modal>
+      </SheetModal>
 
       {/* Notification prompt */}
       <Modal
@@ -1795,9 +1793,7 @@ export default function ChannelScreen() {
       </Modal>
 
       {/* Channel info sheet */}
-      <Modal
-        transparent
-        animationType="slide"
+      <SheetModal
         visible={showInfo}
         onRequestClose={() => setShowInfo(false)}
       >
@@ -1857,7 +1853,7 @@ export default function ChannelScreen() {
             </View>
           </View>
         </View>
-      </Modal>
+      </SheetModal>
 
       {gameOpen ? (
         <GameRoom
@@ -1957,6 +1953,7 @@ function Post({
   // What is actually on air for this channel, if anything. Subscribed rather
   // than read once: the count moves while the card is on screen.
   const lives = useRunningLives();
+  const spot = useSpot(photoKey(post.id), 0);
   const liveNow = kind === 'live' || kind === 'voice'
     ? lives.find((l) => l.channel_id === channelId)
     : undefined;
@@ -1987,6 +1984,7 @@ function Post({
 
       {mediaUri && (kind === 'image' || kind === 'video') ? (
         <Pressable
+          ref={spot}
           style={styles.postMediaWrap}
           onPress={() => onOpenMedia?.(post)}
           accessibilityRole="imagebutton"
@@ -2633,7 +2631,6 @@ const styles = StyleSheet.create({
   postComposerOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   postComposerKav: { width: '100%', justifyContent: 'flex-end' },
   postComposerSheet: {
@@ -2668,7 +2665,6 @@ const styles = StyleSheet.create({
   commentOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   commentKav: {
     flex: 1,

@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { TableButton, useNow } from '@/components/play/bits';
 import { CheckersBoard } from '@/components/play/checkers-board';
 import { ChessBoard } from '@/components/play/chess-board';
-import { Connect4Board } from '@/components/play/connect4-board';
-import { ChessPiece, Disc } from '@/components/play/pieces';
+import { Connect4Board, rackHeight } from '@/components/play/connect4-board';
+import { Cap, ChessPiece, SewnButton } from '@/components/play/pieces';
 import { useTableStyles } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
+import { Springs } from '@/constants/motion';
 import { PlayColors, Radii, Spacing, Typography } from '@/constants/theme';
 import type { CheckersView, ChessView, Connect4View, GameId, PlayMatch, PlayMove, PlayPerson } from '@/data/api/play';
 import { appAlert } from '@/data/dialog-store';
@@ -30,8 +32,10 @@ export function SideMark({ game, match, side, skew }: { game: GameId; match: Pla
         <View style={styles.square}>
           <ChessPiece piece={side === 0 ? 'K' : 'k'} size={17} />
         </View>
+      ) : game === 'checkers' ? (
+        <Cap side={side === 0 ? 0 : 1} size={18} />
       ) : (
-        <Disc tone={game === 'checkers' ? (side === 0 ? 'ivory' : 'red') : side === 0 ? 'red' : 'yellow'} size={16} />
+        <SewnButton side={side === 0 ? 0 : 1} size={16} />
       )}
       {timed ? <Text style={[styles.clock, ms < 30000 && { color: PlayColors.clockLow }]}>{clockText(ms)}</Text> : null}
     </View>
@@ -67,8 +71,18 @@ export function DuelTable({
 
   // The row under the board goes when the game does: the result takes over.
   const chrome = (game === 'chess' ? 52 : 0) + (match.over ? 8 : 48);
-  const side = Math.floor(Math.min(width - Spacing.md * 2, height - chrome, 640));
-  const rack = Math.floor(Math.min(width - Spacing.md * 2, ((height - chrome - 8) * 7) / 6, 600));
+  const fits =
+    game === 'connect4'
+      ? Math.floor(Math.min(width - Spacing.md * 2, ((height - chrome - 8) * 7) / 6, 600))
+      : Math.floor(Math.min(width - Spacing.md * 2, height - chrome, 640));
+  // At the end the result takes some of the room. The board stays the one that
+  // was played on and is made smaller: drawn again at another size, thirty-two
+  // pieces stop everything just when someone won.
+  const [played, setPlayed] = useState(match.over ? 0 : fits);
+  if (!match.over && played !== fits) setPlayed(fits);
+  // Whoever comes when it is over has not seen it bigger.
+  const side = (match.over && played) || fits;
+  const scale = side > 0 ? Math.min(1, fits / side) : 1;
 
   const status = mine
     ? 'check' in view && view.check
@@ -81,13 +95,15 @@ export function DuelTable({
   return (
     <View style={styles.wrap}>
       {game === 'chess' ? <Taken view={view as ChessView} top /> : null}
+      <Shrinks w={side} h={game === 'connect4' ? rackHeight(side) : side} scale={scale}>
       {game === 'chess' ? (
-        <ChessBoard view={view as ChessView} size={side} onMove={send} />
+        <ChessBoard view={view as ChessView} size={side} over={match.over} fell={match.over && match.winner ? 1 - view.players.indexOf(match.winner) : undefined} onMove={send} />
       ) : game === 'checkers' ? (
         <CheckersBoard view={view as CheckersView} size={side} onMove={send} />
       ) : (
-        <Connect4Board view={view as Connect4View} width={rack} onMove={send} />
+        <Connect4Board view={view as Connect4View} width={side} onMove={send} />
       )}
+      </Shrinks>
       {game === 'chess' ? <Taken view={view as ChessView} /> : null}
 
       {match.over ? null : (
@@ -134,6 +150,20 @@ export function DuelTable({
         )}
       </View>
       )}
+    </View>
+  );
+}
+
+/** Takes the room of its smaller size at once, and goes down to it from the middle. */
+function Shrinks({ w, h, scale, children }: { w: number; h: number; scale: number; children: ReactNode }) {
+  const now = useSharedValue(scale);
+  useEffect(() => {
+    now.value = withSpring(scale, Springs.settle);
+  }, [scale, now]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: now.value }] }));
+  return (
+    <View style={{ width: w * scale, height: h * scale, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View style={style}>{children}</Animated.View>
     </View>
   );
 }
