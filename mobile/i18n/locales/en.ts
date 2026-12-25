@@ -771,6 +771,8 @@ export default {
     sealed_sheet_title: 'Encrypted messages',
     sealed_sheet_body: 'Messages are end-to-end encrypted: only your phone holds the keys to open them. These arrived sealed with keys this phone does not have, for example after reinstalling the app, changing phones, or when the sender has an old version of the app.',
     sealed_sheet_tip: 'If you made a key backup with a PIN, recover it and these messages open. If not, update the app and ask the sender to update theirs too: new messages open normally. No one, not even Zwo, can read these messages.',
+    identity_changed: 'This person\'s security identity changed.',
+    identity_changed_action: 'Verify safety number',
     jump_to_mention: 'Go to unread mention ({{count}})',
     nickname_notice: '{{name}} set a personal name for this conversation. It only appears on their device.',
     deleted_user: 'Deleted user',

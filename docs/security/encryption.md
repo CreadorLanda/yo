@@ -28,8 +28,8 @@ is described under [At rest](#at-rest); it is not an E2EE key.
 
 | Key type          | Lifetime              | Purpose                                        |
 |-------------------|-----------------------|------------------------------------------------|
-| Identity key      | Long-lived per device | Pins the device identity                       |
-| Signed pre-key    | Uploaded per device   | Lets a peer start a session while you are offline |
+| Identity key      | Long-lived per device | X25519 for DH, plus an Ed25519 key that signs the SPK. Published as `identity_key` = X25519 \|\| Ed25519. This Ed25519 key is not the gallery signing key (#753). |
+| Signed pre-key    | Uploaded per device   | Lets a peer start a session while you are offline. The initiator refuses the handshake unless the Ed25519 signature verifies. |
 | One-time pre-keys | Batched, single-use   | Consumed at session start                      |
 | Group sender key  | Per group, per epoch  | Fan-out after pairwise distribution            |
 

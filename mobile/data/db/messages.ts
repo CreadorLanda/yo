@@ -3,7 +3,8 @@ import { withoutExpired } from '@/data/message-sync';
 import { parsePayload, type MediaJob } from '@/data/outbox-media';
 import { tickStatus } from '@/data/receipts';
 
-import { getDB } from './index';
+import { closeDB, DB_NAME, getDB } from './index';
+import { clearDatabaseKey } from './key';
 
 /**
  * Local message history.
@@ -502,18 +503,43 @@ export async function resetFailedSend(tempId: string): Promise<void> {
 }
 
 /**
- * Erase all local history.
+ * Erase all local history and the SQLCipher key.
  *
- * Called on logout. The database is one file shared by whoever signs in on
- * this device, so leaving it behind would show the next account the previous
- * one's decrypted conversations.
+ * Called on explicit logout (and when a different account signs in after a
+ * session the server ended). The database is one file shared by whoever
+ * signs in on this device, so leaving it behind would show the next account
+ * the previous one's decrypted conversations. Secrets (device keys, group
+ * keys) live in the same file: deleting only messages left that material
+ * readable to the next account.
+ *
+ * A session the server ended does *not* call this: `dropEndedSession` keeps
+ * the file so the same person can return. `leftBehindBySomeoneElse` then
+ * forces this wipe if a different account signs in.
  */
 export async function wipeLocalHistory(): Promise<void> {
-  const db = await getDB();
-  await db.transaction(async (tx) => {
-    await tx.execute('DELETE FROM messages');
-    await tx.execute('DELETE FROM chats');
-    await tx.execute('DELETE FROM sync_cursors');
-    await tx.execute('DELETE FROM outbox');
-  });
+  try {
+    const db = await getDB();
+    await db.transaction(async (tx) => {
+      await tx.execute('DELETE FROM messages');
+      await tx.execute('DELETE FROM chats');
+      await tx.execute('DELETE FROM sync_cursors');
+      await tx.execute('DELETE FROM outbox');
+      await tx.execute('DELETE FROM secrets');
+    });
+  } catch {
+    /* database already gone or never opened */
+  }
+  await closeDB();
+  try {
+    const FileSystem = await import('expo-file-system/legacy');
+    const base = FileSystem.documentDirectory;
+    if (base) {
+      for (const suffix of ['', '-wal', '-shm', '-journal']) {
+        await FileSystem.deleteAsync(`${base}${DB_NAME}${suffix}`, { idempotent: true }).catch(() => {});
+      }
+    }
+  } catch {
+    /* best effort: without the key the file is unreadable anyway */
+  }
+  await clearDatabaseKey();
 }

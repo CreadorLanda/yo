@@ -265,6 +265,7 @@ import {
   ensurePeerIdentityCurrent,
   groupEpoch,
   invalidateGroupEpoch,
+  isEnvelope,
   isGroupEnvelope,
   offerOwnKey,
   syncGroupKeys,
@@ -315,6 +316,8 @@ import { RECEDES } from '@/components/play/games-corner';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
 import { ChatGames, useThreadWatch, type ChatGamesHandle } from '@/components/chat/chat-games';
 import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
+import { IdentityChangedBanner } from '@/components/IdentityChangedBanner';
+import { acceptLiveEnvelope } from '@/data/crypto/replay';
 import { EmojiGrid } from '@/components/ui/emoji-grid';
 import { SheetModal } from '@/components/ui/sheet';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -452,7 +455,7 @@ async function decryptOrdered(
     }
     const base = mapApiMessage(m, meId);
     if (base.text === PENDING_TEXT || needsDecrypt(m.content)) {
-      const plain = await decryptMessageContent(m, meId, peerId);
+      const plain = await decryptMessageContent(m, meId, peerId, { history: true });
       // Re-map from the decrypted body rather than patching `text`.
       // The cache replays mapApiMessage over exactly this plaintext,
       // so mapping it any other way here would make a reloaded
@@ -589,6 +592,7 @@ function ChatScreenContent() {
   // This chat, not the list. Every refresh of the list used to redraw the whole
   // thread, and opening a chat triggers several of them.
   const apiChatInfo = useChat(id);
+  const [identityChanged, setIdentityChanged] = useState(false);
   // Undefined while the chat is still unknown — the distinction the load
   // effect depends on. A group has no single peer and must not wait for one
   // that never arrives.
@@ -1115,6 +1119,7 @@ useEffect(() => {
     if (!id) return;
     // Swallowing this hid a total failure: no PRNG meant no keys were ever
     // published and every message silently fell back to plaintext.
+    setIdentityChanged(false);
     ensureKeysPublished().catch((err) => {
       console.warn('[crypto] key publication failed:', err);
     });
@@ -1136,7 +1141,11 @@ useEffect(() => {
     const peerId = apiChatInfo?.peer_user_id;
     const peerName = apiChatInfo?.peer_username;
     if (!peerId || !peerName) return;
-    ensurePeerIdentityCurrent(peerId, peerName).catch(() => {});
+    ensurePeerIdentityCurrent(peerId, peerName)
+      .then((changed) => {
+        if (changed) setIdentityChanged(true);
+      })
+      .catch(() => {});
   }, [apiChatInfo?.peer_user_id, apiChatInfo?.peer_username]);
 
   // Disappearing messages leave the screen and the disk when their deadline
@@ -1220,7 +1229,10 @@ useEffect(() => {
             // an encrypted attachment arriving live rendered as a message
             // with no attachment — while the same message rendered correctly
             // after a reload, which is the history path a few lines up.
-            const plain = await decryptMessageContent(dto, meId, peerId);
+            if (!mapped.fromMe && (isEnvelope(dto.content) || isGroupEnvelope(dto.content))) {
+              if (!acceptLiveEnvelope(dto.content)) return;
+            }
+            const plain = await decryptMessageContent(dto, meId, peerId, { history: true });
             plainBody = plain;
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
@@ -1281,7 +1293,7 @@ useEffect(() => {
           let mapped = mapApiMessage(dto, meId);
           let plain = dto.content;
           if (mapped.text === PENDING_TEXT || needsDecrypt(dto.content)) {
-            plain = await decryptMessageContent(dto, meId, apiChatInfo?.peer_user_id);
+            plain = await decryptMessageContent(dto, meId, apiChatInfo?.peer_user_id, { history: true });
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
           saveCachedMessages(id, [{ dto: { ...dto, content: plain }, body: plain }]).catch(() => {});
@@ -4305,6 +4317,9 @@ useEffect(() => {
       >
         <AwayOnTap dock={dock} top={headerH} bottom={composerH} style={styles.thread}>
           {searchMode ? null : <SealedMessagesBanner count={sealedCount} top={headerH} beside={door === 'corner'} />}
+          {searchMode || !identityChanged ? null : (
+            <IdentityChangedBanner chatId={id!} top={headerH} />
+          )}
           <StateTransition transitionKey={searchMode} style={styles.flex}>
           <FlatList
             keyboardDismissMode={THREAD_DRAG}

@@ -764,6 +764,8 @@ export default {
     search_hint: 'Escreve para procurar por username.',
   },
   chat: {
+    identity_changed: 'A identidade de segurança desta pessoa mudou.',
+    identity_changed_action: 'Verificar número de segurança',
     sealed_sheet_recover: 'Recuperar com o PIN',
     sealed_message: 'Não foi possível abrir esta mensagem neste telemóvel',
     sealed_banner_one: '1 mensagem não pôde ser aberta neste telemóvel',

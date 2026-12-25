@@ -20,9 +20,17 @@ import {
   peekOtkSecret,
   retiredKeySets,
 } from './device-keys';
+import { dhPublicOf, parsePublishedIdentity, verifySpkSignature } from './identity';
+import {
+  canAcceptCounter,
+  envelopeFingerprint,
+  rememberCounter,
+  replayWindowOf,
+  type ReplayWindow,
+} from './replay';
 import { mergeSession } from './key-backup';
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
-import { getSecret, setSecret } from '@/data/db/secrets';
+import { deleteSecret, getSecret, setSecret } from '@/data/db/secrets';
 import { mirrorDirectSession } from '@/data/push-keys';
 
 import { DIRECT_ENVELOPE_VERSION, openDirect, sealDirect } from './primitives';
@@ -40,6 +48,12 @@ export type SessionRecord = {
   /** Monotonic send counter for simple ratchet. */
   sendN: number;
   recvN: number;
+  /**
+   * Counters already opened, keyed by sender identity (`ik`). Both sides
+   * count from zero, so one window for the session would treat our own
+   * history as a replay of the peer's.
+   */
+  recvWindows?: Record<string, ReplayWindow>;
   establishedAt: string;
   /**
    * The handshake the peer needs in order to derive this same root.
@@ -176,6 +190,22 @@ export function clearSessionCache(): void {
   indexed = null;
   sessionCache.clear();
   peerSendLocks.clear();
+}
+
+/**
+ * Delete this account's pairwise sessions from the keychain.
+ *
+ * SecureStore cannot list keys, so the session index is the only roster.
+ * Called on explicit logout, while the signed-in user id is still known.
+ */
+export async function clearAllSessions(): Promise<void> {
+  const peers = [...(await sessionIndex())];
+  for (const peer of peers) {
+    await clearSession(peer);
+  }
+  await deleteSecret(sessionIndexKey()).catch(() => {});
+  indexed = null;
+  clearSessionCache();
 }
 
 /**
@@ -342,7 +372,17 @@ async function newInitiatorSession(peerUserId: string, peerUsername: string): Pr
   }
 
   const bundle: PreKeyBundle = await bundleForUsername(peerUsername);
-  const bobIk = b64urlToBytes(bundle.identity_key);
+  if (
+    !verifySpkSignature(
+      bundle.identity_key,
+      bundle.signed_pre_key.public_key,
+      bundle.signed_pre_key.signature,
+    )
+  ) {
+    throw new Error('spk_signature_invalid');
+  }
+  const bobIk = dhPublicOf(bundle.identity_key);
+  if (!bobIk) throw new Error('spk_signature_invalid');
   const bobSpk = b64urlToBytes(bundle.signed_pre_key.public_key);
   const bobOtk = bundle.one_time_pre_key
     ? b64urlToBytes(bundle.one_time_pre_key.public_key)
@@ -544,12 +584,21 @@ export async function encryptForPeer(
 }
 
 /** Decrypt an envelope. Falls back to raw content if not encrypted. */
+export type DecryptOpts = {
+  /**
+   * History re-reads the same envelope after a cache miss. Live delivery
+   * leaves this unset so a captured counter cannot be injected again.
+   */
+  history?: boolean;
+};
+
 export function decryptFromPeer(
   peerUserId: string,
   content: string,
+  opts?: DecryptOpts,
 ): Promise<string> {
   return withPeerSendLock(peerUserId, (assertActive) =>
-    decryptFromPeerLocked(peerUserId, content, assertActive),
+    decryptFromPeerLocked(peerUserId, content, assertActive, opts),
   );
 }
 
@@ -557,6 +606,7 @@ async function decryptFromPeerLocked(
   peerUserId: string,
   content: string,
   assertActive: () => void,
+  opts?: DecryptOpts,
 ): Promise<string> {
   if (!isEnvelope(content)) return content;
 
@@ -636,7 +686,8 @@ async function decryptFromPeerLocked(
         // more practically it makes our next message collide with one the
         // peer has already seen at that index.
         sendN: session.sendN,
-        recvN: session.recvN,
+        recvN: 0,
+        recvWindows: {},
         establishedAt: new Date().toISOString(),
         pastRoots: superseded,
       };
@@ -649,16 +700,30 @@ async function decryptFromPeerLocked(
     return '[encrypted message — cannot decrypt]';
   }
 
-  // Opening proves the peer holds this root, so our own handshake has landed
-  // and no longer needs repeating on every message we send.
-  if (session.handshake) {
-    session.handshake = undefined;
-    assertActive();
-    await saveSession(session);
+  const senderIk = header.ik || session.peerIdentityPublic;
+  const windows = { ...(session.recvWindows ?? {}) };
+  const window = replayWindowOf(windows[senderIk]);
+  const fingerprint = envelopeFingerprint(body);
+  const fresh = canAcceptCounter(window, header.n, fingerprint);
+  if (!fresh && !opts?.history) {
+    return '[encrypted message — replay rejected]';
   }
 
-  if (header.n >= session.recvN) {
-    session.recvN = header.n + 1;
+  // Opening proves the peer holds this root, so our own handshake has landed
+  // and no longer needs repeating on every message we send.
+  let dirty = false;
+  if (session.handshake) {
+    session.handshake = undefined;
+    dirty = true;
+  }
+
+  if (fresh) {
+    windows[senderIk] = rememberCounter(window, header.n, fingerprint);
+    session.recvWindows = windows;
+    if (header.n >= session.recvN) session.recvN = header.n + 1;
+    dirty = true;
+  }
+  if (dirty) {
     assertActive();
     await saveSession(session);
   }
@@ -698,9 +763,23 @@ export async function ensurePeerIdentityCurrent(
     return false;
   }
 
-  if (current === session.peerIdentityPublic) return false;
+  if (identitiesMatch(current, session.peerIdentityPublic)) return false;
   await clearSession(peerUserId);
   return true;
+}
+
+/** Same published identity, including the Ed25519 half when both sides have one. */
+function identitiesMatch(current: string, stored: string): boolean {
+  if (current === stored) return true;
+  const curDh = dhPublicOf(current);
+  const oldDh = dhPublicOf(stored);
+  if (!curDh || !oldDh || bytesToB64url(curDh) !== bytesToB64url(oldDh)) return false;
+  const cur = parsePublishedIdentity(current);
+  const old = parsePublishedIdentity(stored);
+  if (cur && old) return bytesToB64url(cur.signPublic) === bytesToB64url(old.signPublic);
+  // Published form changed (legacy X25519 vs composite): treat as a change
+  // so the next handshake verifies the signed pre-key.
+  return false;
 }
 
 /**
