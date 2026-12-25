@@ -1,0 +1,199 @@
+# Worlds: 3D games with friends
+
+`@zwosocial/world` (`sdk/world`) is how somebody who never made a 3D game makes one that
+looks and plays like a real one: a place with ground, water, sky and light, people who
+run, jump and dance in it, friends who are there too, and things that move, bounce, open
+and give points. It stands on `@zwosocial/games` (who plays, rooms, boards) and three.js,
+and a world is a web game like any other for the app, the gallery and the review
+([creators.md](creators.md)).
+
+Three rules:
+
+1. **Round.** Nothing is made of blocks. Every edge is soft, every body moves like a body,
+   and light, air and wind do the rest.
+2. **It works with nothing written.** A world file by itself is already a game: walk, jump,
+   coins, checkpoints, moving platforms, friends. Code is for what is special about yours.
+3. **Friends come for free.** What somebody does is seen by all, without a word about
+   networks in the code of the game.
+
+---
+
+## 1. Measures
+
+Metres, `y` up, seconds, and degrees in everything that a person writes. A person is 1.6 m
+tall. They walk at 2.6 m/s, run at 6.2, jump 1.6 m up and 4.5 m far when they run, step
+over 0.35 m by themselves and stand on slopes of up to 48°. These are the same in every
+world, so that a jump that looks possible is possible; a game may change them for its own.
+
+---
+
+## 2. The world file
+
+`something.world.json`. The editor of the Studio writes it, a person can read it, and an
+agent can change it. `readWorld(json)` (`sdk/world/src/format.ts`) turns anything into a world
+that is safe to open and a list of what was wrong, with the line and how to put it right. The
+Studio, `zwo check` and the game use the same function.
+
+```json
+{
+  "format": "zwo.world", "version": 1,
+  "name": "Ilha",
+  "land": { "side": 160, "cells": 128, "heights": "<base64>", "paint": "<base64>", "water": 0, "beyond": "sea" },
+  "sky": { "look": "theme", "clouds": 0.4, "haze": 0.3, "wind": 0.35 },
+  "starts": [{ "at": [0, 0, 12], "turn": 180 }],
+  "things": [
+    { "id": "k3f", "piece": "tree.baobab", "at": [14, 0, -6], "turn": 40, "size": 1.2 },
+    { "id": "p01", "piece": "pad.round", "at": [4, 2, 0], "color": "main", "does": { "move": { "by": [0, 4, 0], "in": 3 } } },
+    { "id": "m01", "piece": "coin", "at": [4, 7.4, 0], "tags": ["moeda"], "does": { "take": { "gives": { "moedas": 1 }, "back": 8 } } }
+  ]
+}
+```
+
+- `land`: a square of ground of 16 to 400 m, with `cells` from 16 to 256 on each side.
+  `heights` is (cells + 1)² numbers of 16 bits with sign, little end first, in centimetres,
+  row by row from north (−z) to south and from west (−x) to east. `paint` is as many bytes:
+  the kind of ground at each point (2.1). `water` is how high the sea is, or `null`. `beyond` is
+  what is around the square: `sea`, `sand`, `hills` or `nothing` (a floating world).
+  Without `land` there is only what is in `things`.
+- `sky.look`: `theme` (the light of the person's theme: a warm afternoon in light ones, a night
+  with a moon in dark ones), `morning`, `noon`, `sunset`, `night`, `storm`, `dream`.
+- `starts`: where people appear, up to 16. Without any, on the ground in the middle.
+- `things`: up to 4,000. `id` is up to 12 of `a-z0-9`, one for each. `piece` is one of the kit (3) or
+  of the game (`my.<name>`). `turn` is around `y`; `tilt: [x, z]` is for the rest. `size` is a number or
+  `[x, y, z]`, 0.1 to 20. `color`: 2.2. `name` is one for the code to find it by, and `tags` are up to 8.
+  `with` are the options of the piece. `does`: section 4. `still: false` makes it a body that falls and
+  rolls. `ghost: true`: it is seen and not touched.
+
+### 2.1 Kinds of ground
+
+`0 grass`, `1 dry grass`, `2 sand`, `3 red earth`, `4 earth`, `5 stone`, `6 path`, `7 snow`, `8 mud`, `9 moss`,
+`10 flowers`, `11 tiles`. They blend into each other. Each has its own step sound, its own dust and what grows on it.
+
+### 2.2 Colours
+
+`main` and `pop` (of the person's theme), one of the kit (`clay`, `sand`, `sun`, `coral`, `rose`, `plum`, `night`, `sea`,
+`sky`, `mint`, `leaf`, `olive`, `wood`, `stone`, `bone`, `snow`, `ink`), or `#RRGGBB`. Those of the kit are
+chosen to be good together and in every light.
+
+---
+
+## 3. Pieces
+
+A piece is a shape with its colours, what of it can be touched, and a few options. They are
+made of numbers when the game opens, so the whole kit weighs nothing to download, and each one
+exists once for the graphics card however many there are of it. A game brings its own with
+`world.model('casa.glb')`.
+
+The interface is in `sdk/world/src/piece.ts`. Groups: `nature`, `land` (rocks, islands, bridges),
+`houses`, `street`, `play` (what games are made of: pads, bars, springs, gates), `things` (what is
+carried, taken or kicked), `light`, `water`, `rides`.
+
+---
+
+## 4. What things do
+
+Without code, in the file or with `thing.does({ … })`. What moves by itself is worked out from
+the clock of the room, so it is at the same place on every phone and nobody has to be told.
+
+| | |
+|---|---|
+| `move` | `{ by: [x, y, z], in: 3, wait: 0.5, ease: "soft"\|"even"\|"snap", way: "back"\|"loop"\|"once", late: 0 }`: goes and comes back; people on it go with it |
+| `spin` | `{ in: 4, around: "y"\|"x"\|"z", late: 0 }`: one turn every 4 s; `in` below zero turns the other way |
+| `swing` | `{ angle: 60, in: 3, around: "z", late: 0 }`: like a bell |
+| `blink` | `{ on: 2, off: 1.5, late: 0 }`: there, and then not |
+| `crumble` | `{ after: 0.7, back: 4 }`: shakes when somebody steps on it, and falls |
+| `bounce` | `{ high: 6 }`: throws whoever steps on it that high |
+| `push` | `{ by: [0, 0, 4] }`: a belt when it is solid, wind when it is a ghost |
+| `slip` | `{ much: 0.8 }`: ice, mud |
+| `take` | `{ gives: { moedas: 1 }, back: 8 }`: gone for everybody, and back after 8 s (without `back`, never) |
+| `check` | `{ n: 3 }`: whoever falls comes back here. One with a lower `n` does not take the place of a higher one |
+| `hurt` | `{ how: "back"\|"out", push: 3 }`: back to the last `check`, or out of the round |
+| `finish` | `{}`: whoever gets here has arrived |
+| `send` | `{ to: "name of another thing" }`: a way through to there |
+| `opens` | `{ by: [0, 3, 0], when: "near"\|"button"\|{ moedas: 10 }, button: "name", stays: 3 }`: a door |
+| `button` | `{ for: "name" }`: something to step on or to press |
+| `says` | `{ text: { pt, en }, near: 3 }` |
+| `sits` | `{}`: a place to sit |
+| `rides` | `{ speed: 14, seats: 4, kind: "car"\|"boat"\|"kite" }` |
+| `sound` | `{ file: "mar.mp3", near: 12 }` |
+
+---
+
+## 5. In code
+
+```ts
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+const world = await open(ilha, { together: true });
+
+world.on('take', 'moeda', (who) => who.say('+1'));
+world.on('touch', 'vulcao', (who) => who.push([0, 12, 0]));
+world.on('press', 'sino', (who, bell) => { bell.shake(); world.sound('sino.mp3', { at: bell }); });
+
+const race = world.rounds({ least: 1, count: 3, lasts: 120 });
+race.on('start', () => race.gather());
+world.on('finish', (who) => race.arrive(who));
+race.on('end', (places) => world.podium(places));
+```
+
+**Where code runs.** Every phone runs the same script. What a person does (`touch`, `take`,
+`press`, `finish`, `enter`, `leave`) is heard once, on the phone of that person, and what the
+code changes there (`who.add`, `thing.hide`, `world.set`) is seen by everybody. What nobody does,
+like time, is heard on one phone: `world.each(5, () => world.spawn({ … }))`. So nothing has to be
+sent, and nothing happens twice.
+
+- `world.add(thing)`: part of the world; every phone runs this line. `world.spawn(thing)`: one phone says it, and
+  it is there for all.
+- Two people who touch the same coin in the same moment: the room decides, and only one has it.
+- Whoever pushes a ball or a crate moves it on their own phone at once, and it is theirs until somebody else does.
+
+The whole of it is in the types (`sdk/world/src/index.ts`), with a line about each.
+
+### 5.1 People
+
+`world.me`, `world.people`: `name`, `at`, `turn`, `state` (`stand`, `walk`, `run`, `jump`, `fall`, `swim`, `climb`, `sit`,
+`ride`, `out`), `get(name)`, `set(name, value)`, `add(name, much)`, `put(at, turn)`, `push(by)`, `say(words)`,
+`play(move)`, `hold(thing)`, `drop()`, `out()`, `back()`, `fast`, `high`, `size`.
+
+Moves: `wave`, `cheer`, `dance`, `clap`, `point`, `laugh`, `cry`, `bow`, `sleep`, `throw`, `kick`, `push`.
+
+What a person looks like is a short text, `look` (`sdk/world/src/look.ts`): skin, hair and its colour, face, top, bottom,
+shoes, something on the head. The app gives the one that the person made. Without one it comes out of their
+id, so that nobody is the same as somebody else.
+
+People do not write to each other in a game. They have moves and a few phrases, and the chat is where they came from.
+
+### 5.2 The camera and the hands
+
+`world.camera`: `follow` (as it is), `side`, `above`, `first`, `still`, `path`. It never goes through a wall.
+A stick appears where the left thumb falls, the right one turns the camera, and there is a button to jump and up to three
+more (`world.button({ … })`). With a keyboard: WASD or arrows, space, the mouse. With a controller too.
+
+---
+
+## 6. How it is drawn
+
+- One light for everything (the sun or the moon), with soft shadows near the person and painted ones far away; air that has
+  the colour of the sky; a bright edge on whoever stands against the light; wind in leaves, grass, cloth and water.
+- 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
+  calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
+  screen, grass, how far shadows go, shadows.
+- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings.
+- It stops when the app says `pause`, and gives everything back when it is closed.
+
+---
+
+## 7. Trying it with no screen
+
+`@zwosocial/world/testing` opens a world in Node, with physics and rooms and without pictures, and with a time of its own:
+
+```ts
+const { phones: [yara, kiala], wait } = await play('src/main.ts', ['Yara', 'Kiala']);
+yara.go([4, 0], 'run');
+await wait(3);
+yara.jump();
+await wait(1);
+assert.equal(yara.get('moedas'), 1);
+assert.equal(kiala.sees('Yara').get('moedas'), 1);
+```

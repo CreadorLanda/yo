@@ -1,0 +1,77 @@
+import type { BufferGeometry } from 'three';
+
+/**
+ * A piece of the kit: what it looks like, and what of it can be touched. It is made
+ * of numbers, so it knows nothing of the world it is in, and the same function serves
+ * the game, the editor and the pictures of the catalogue.
+ */
+
+export type Both = { pt: string; en: string };
+export type V3 = [x: number, y: number, z: number];
+
+export type Group = 'nature' | 'land' | 'houses' | 'street' | 'play' | 'things' | 'light' | 'water' | 'rides';
+
+/** Something of a piece that whoever builds may choose. */
+export type Option =
+  | { kind: 'number'; name: Both; min: number; max: number; start: number; step?: number }
+  | { kind: 'one'; name: Both; of: readonly { id: string; name: Both }[]; start: string }
+  | { kind: 'yes'; name: Both; start: boolean }
+  | { kind: 'text'; name: Both; most: number; start: string };
+export type Chosen = Readonly<Record<string, number | string | boolean>>;
+
+/**
+ * How a surface answers to the light. The colour is in the points of the shape; the
+ * attribute `tint` (0 to 1) says how much of the colour of the thing goes over it, so
+ * a house can have walls of any colour and a door of its own.
+ */
+export type Surface =
+  /** Walls, wood, stone, skin, plastic: nearly everything. */
+  | 'body'
+  /** Leaves and cloth: light goes through, and the wind moves it. The attribute `sway` (0 to 1) says how much. */
+  | 'leaf'
+  | 'glass'
+  | 'metal'
+  /** Gives light of its own: a lamp, a window at night, a coin. */
+  | 'glow';
+
+export type Part = { shape: BufferGeometry; surface: Surface };
+
+/** What can be touched, in the measures of the piece. A rounded one is smooth to walk along. */
+export type Solid =
+  | { kind: 'box'; half: V3; at?: V3; turn?: number; tilt?: [x: number, z: number]; round?: number }
+  | { kind: 'ball'; r: number; at?: V3 }
+  | { kind: 'post'; r: number; high: number; at?: V3; tilt?: [x: number, z: number] }
+  | { kind: 'cone'; r: number; high: number; at?: V3 }
+  /** Points of a shape with no hollows. */
+  | { kind: 'hull'; points: Float32Array }
+  /** Any shape at all. It costs more, and only for what never moves. */
+  | { kind: 'mesh'; points: Float32Array; corners: Uint32Array };
+
+export type Made = {
+  parts: Part[];
+  solid: Solid[];
+  /** Lamps that light what is around them: the nearest few to the person are real, and the others are painted. */
+  lamps?: { at: V3; color: string; reach: number }[];
+  /** Where things happen in it: where one sits, holds it, comes out of the door, where the smoke comes from. */
+  spots?: Record<string, { at: V3; turn?: number }>;
+};
+
+export type Piece = {
+  /** `tree.baobab`: what it is, and which one. Never changes: worlds are written with it. */
+  id: string;
+  group: Group;
+  name: Both;
+  /** What somebody would write to find it, in both languages. */
+  words?: string;
+  /** Wide, high and deep, as it comes. */
+  size: V3;
+  /** The colour of the thing when nobody chose one. */
+  color?: string;
+  options?: Record<string, Option>;
+  /** What it does from the beginning, as in section 4 of docs/tech/worlds.md: a coin is taken, a spring throws. */
+  does?: Record<string, unknown>;
+  /** As a body: how heavy it is, in kilos, and how much it bounces and slides, 0 to 1. Only for what can be moved. */
+  body?: { kilos: number; bounce?: number; slide?: number };
+  /** Makes it. Called once for each set of options, and then drawn as many times as it is wanted. `detail`: 0 for far away, 1 for near. */
+  make(chosen: Chosen, detail: 0 | 1): Made;
+};
