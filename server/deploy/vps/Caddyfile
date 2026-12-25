@@ -68,9 +68,12 @@ yo.alexandrelanda.com {
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
-		Permissions-Policy "interest-cohort=()"
 		-Server
 	}
+	# The games in a closed page (#753) come with a list of their own, and this
+	# one would take its place.
+	@pages not path /g/*
+	header @pages Permissions-Policy "interest-cohort=()"
 
 	log {
 		output file /var/log/caddy/yo.log {

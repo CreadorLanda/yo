@@ -48,6 +48,11 @@ func policy(dir string, apps []string) string {
 	return strings.NewReplacer("{dir}", dir, "{guard}", guardHash, "{apps}", who).Replace(policyRules)
 }
 
+// inner is what makes a window inside a page, or hides one from the guard. The
+// guard takes out those that a script makes; written in the page itself, they
+// would be there before it had anything to look at.
+var inner = regexp.MustCompile(`(?i)<(iframe|frame|frameset|object|embed|fencedframe|portal)\b|srcdoc|shadowroot`)
+
 var opening = regexp.MustCompile(`(?i)^\s*(<!doctype[^>]*>)?\s*(<html[^>]*>)?`)
 
 // guarded puts the guard in front of everything that a page runs.

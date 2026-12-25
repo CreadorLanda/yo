@@ -475,7 +475,11 @@ func New(cfg config.Config) (*Server, error) {
 		pg.Close()
 		return nil, err
 	}
-	webGamesCtl := webgames.NewController(webGames, webgames.Config{Origin: cfg.GamesOrigin, Apps: cfg.HTTP.CORSOrigins})
+	webGamesCtl, err := webgames.NewController(webGames, webgames.Config{Origin: cfg.GamesOrigin, Apps: cfg.HTTP.CORSOrigins})
+	if err != nil {
+		pg.Close()
+		return nil, err
+	}
 	webgames.Register(authed, webGamesCtl)
 	webgames.RegisterFiles(r, middleware.IPRateLimit(1200, time.Minute), webGamesCtl)
 

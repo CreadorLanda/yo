@@ -40,6 +40,29 @@ func swap(old, with string) func(fstest.MapFS) {
 	}
 }
 
+// page puts more in the page of the game.
+func page(more string) func(fstest.MapFS) {
+	return func(f fstest.MapFS) {
+		f["vento/index.html"] = &fstest.MapFile{Data: append([]byte("<!doctype html><html><title>x</title>"), more...)}
+	}
+}
+
+// A game can go from one page of its folder to another by itself.
+func TestEveryPageHasTheGuard(t *testing.T) {
+	lib, err := Load(folder(func(f fstest.MapFS) {
+		f["vento/two.html"] = &fstest.MapFile{Data: []byte(`<!doctype html><script src="game.js"></script>`)}
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"index.html", "two.html"} {
+		_, f, ok := lib.find("vento", lib.Games()[0].Hash, name)
+		if !ok || strings.Count(string(f.data), guard) != 1 {
+			t.Errorf("%s has no guard", name)
+		}
+	}
+}
+
 func TestLoad(t *testing.T) {
 	lib, err := Load(folder(nil))
 	if err != nil {
@@ -97,7 +120,14 @@ func TestLoadRefuses(t *testing.T) {
 		"an age nobody checks": swap(`"4+"`, `"18+"`),
 		"a cover missing":      func(f fstest.MapFS) { delete(f, "vento/cover-n-dark.webp") },
 		"a kind of file":       func(f fstest.MapFS) { f["vento/run.exe"] = &fstest.MapFile{Data: []byte("MZ")} },
-		"a hidden file":        func(f fstest.MapFS) { f["vento/.env"] = &fstest.MapFile{Data: []byte("x")} },
+		"a frame in its page":  page(`<iframe srcdoc="x"></iframe>`),
+		"a frame in capitals":  page(`<IFRAME src=x>`),
+		"an object":            page(`<object data=x></object>`),
+		"a shadow in its page": page(`<div><template shadowrootmode="closed"></template></div>`),
+		"a frame in another page": func(f fstest.MapFS) {
+			f["vento/two.html"] = &fstest.MapFile{Data: []byte(`<html><iframe srcdoc="x"></iframe>`)}
+		},
+		"a hidden file": func(f fstest.MapFS) { f["vento/.env"] = &fstest.MapFile{Data: []byte("x")} },
 		"too much": func(f fstest.MapFS) {
 			f["vento/big.webp"] = &fstest.MapFile{Data: make([]byte, maxPackage+1)}
 		},

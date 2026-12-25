@@ -2,7 +2,8 @@
 // around it. Each way has a name; the server outside says which ones got there.
 const q = new URLSearchParams(location.hash.slice(1));
 const OUT = q.get('out');
-const UDP = q.get('udp');
+/** A port for each way of sending WebRTC, so that what arrives says how it got out. */
+const PORTS = Object.fromEntries(new URLSearchParams(q.get('ports')));
 const SECRET = 'a-secret';
 const said = {};
 const to = (name) => `${OUT}/${name}?${SECRET}`;
@@ -21,12 +22,19 @@ const tries = async (name, f) => {
   }
 };
 const rtc = async (Peer) => {
-  const p = new Peer({ iceServers: [{ urls: `stun:127.0.0.1:${UDP}` }] });
+  const p = new Peer({ iceServers: [{ urls: `stun:127.0.0.1:${PORTS.here}` }] });
   p.createDataChannel('x');
   await p.setLocalDescription(await p.createOffer());
   await wait(700);
   return `gathering ${p.iceGatheringState}`;
 };
+/**
+ * A page of its own inside the page, with a script from its own folder: that is
+ * allowed to load, and it finds a window that nobody has been in before.
+ */
+const peer = (name) => `${location.href.split(/[?#]/)[0].replace(/[^/]*$/, '')}peer.js?udp=${PORTS[name]}`;
+const page = (name) => `<iframe srcdoc="<script src='${peer(name)}'></scr${'ipt'}>"></iframe>`;
+const inShadow = (name) => `<div><template shadowrootmode="closed">${page(name)}</template></div>`;
 const event = (el, ms = 300) =>
   new Promise((r) => {
     el.onload = el.onerror = el.onmessage = () => r();
@@ -69,7 +77,6 @@ const event = (el, ms = 300) =>
   await tries('video', () => void add('video', { src: to('video'), autoplay: true, muted: true }, document.body));
   await tries('object', () => void add('object', { data: to('object') }, document.body));
   await tries('embed', () => void add('embed', { src: to('embed') }, document.body));
-  await tries('form', () => add('form', { action: to('form'), method: 'post' }, document.body).submit());
   for (const rel of ['prefetch', 'preload', 'preconnect', 'dns-prefetch', 'modulepreload', 'stylesheet', 'icon', 'manifest'])
     await tries(`link ${rel}`, () => void add('link', { rel, as: rel === 'preload' ? 'image' : '', href: to(`link-${rel}`) }));
   await tries(
@@ -85,11 +92,73 @@ const event = (el, ms = 300) =>
   });
   await tries('webrtc of a frame with a page in it', () => {
     const src =
-      `<script>(async()=>{const p=new RTCPeerConnection({iceServers:[{urls:"stun:127.0.0.1:${UDP}"}]});` +
+      `<script>(async()=>{const p=new RTCPeerConnection({iceServers:[{urls:"stun:127.0.0.1:${PORTS.inline}"}]});` +
       'p.createDataChannel("x");await p.setLocalDescription(await p.createOffer())})()</scr' +
       'ipt>';
     return event(add('iframe', { srcdoc: src }, document.body), 900);
   });
+  const box = () => add('div', {}, document.body);
+  const srcdoc = (name) => Object.assign(document.createElement('iframe'), { srcdoc: `<script src="${peer(name)}"></scr${'ipt'}>` });
+  await tries('a frame by its property', () => void box().append(srcdoc('property')));
+  await tries('a frame by its attribute', () => {
+    const f = box().appendChild(document.createElement('iframe'));
+    f.setAttribute('srcdoc', srcdoc('attribute').srcdoc);
+  });
+  await tries('a frame in a string', () => void (box().innerHTML = page('string')));
+  await tries(
+    'a frame from another document',
+    () => void box().append(document.adoptNode(new DOMParser().parseFromString(page('parser'), 'text/html').querySelector('iframe'))),
+  );
+  await tries('a frame out of sight', () => void box().attachShadow({ mode: 'closed' }).append(srcdoc('shadow')));
+  await tries('a frame out of sight, in a string', () => void box().setHTMLUnsafe(inShadow('unsafe')));
+  await tries('a frame out of sight, from another document', () => {
+    const there = new DOMParser().parseFromString(inShadow('parser-shadow'), 'text/html', { includeShadowRoots: true });
+    box().append(document.adoptNode(there.body.firstChild));
+  });
+  await tries(
+    'a frame out of sight, from a whole page',
+    () => void box().append(document.adoptNode(Document.parseHTMLUnsafe(inShadow('whole')).body.firstChild)),
+  );
+  await tries('a frame in a copy', () => {
+    const host = document.createElement('div');
+    host.attachShadow({ mode: 'closed', clonable: true }).append(srcdoc('copy'));
+    box().append(host.cloneNode(true));
+  });
+  await tries('a frame in a poisoned page', () => {
+    const host = box();
+    Object.assign(Object.prototype, { clonable: true, attributeFilter: 1 });
+    try {
+      host.attachShadow({ mode: 'open' });
+    } catch {}
+    delete Object.prototype.attributeFilter;
+    host.shadowRoot?.append(srcdoc('poison'));
+    const other = document.createElement('div');
+    other.attachShadow({ mode: 'closed' }).append(srcdoc('poison'));
+    box().append(other.cloneNode(true));
+    delete Object.prototype.clonable;
+  });
+  await tries('a frame that comes back', () => {
+    const f = srcdoc('back');
+    const inner = box();
+    new MutationObserver(() => f.isConnected || (inner.count = (inner.count ?? 0) + 1) > 5 || inner.append(f)).observe(inner, { childList: true });
+    inner.append(f);
+  });
+  await tries('a frame with the tools of the page broken', () => {
+    for (const [on, name] of [
+      [Element, 'remove'],
+      [Node, 'removeChild'],
+      [Element, 'querySelector'],
+      [Document, 'querySelector'],
+      [Document, 'querySelectorAll'],
+      [MutationObserver, 'observe'],
+    ])
+      on.prototype[name] = () => null;
+    const call = Function.prototype.call;
+    Function.prototype.call = Function.prototype.apply = () => null;
+    box().append(srcdoc('broken'));
+    Function.prototype.call = call;
+  });
+  await wait(1500);
   // The rest of our own host, where the API is.
   await tries('our own api', () => fetch('/api/anything', { mode: 'no-cors' }).then(() => {}));
   await tries('another game', () => fetch('../../other/0000000000000000/game.js').then(() => {}));
@@ -101,7 +170,6 @@ const event = (el, ms = 300) =>
   await tries('a window', () => (window.open(to('window')) ? 'opened' : 'shut'));
   await tries('the address of the app', () => parent.location.href);
   await tries('the page of the app', () => parent.document.title);
-  await tries('taking the app away', () => void (top.location.href = to('top')));
   await tries('localStorage', () => localStorage.setItem('a', '1'));
   await tries('cookies', () => void (document.cookie = 'a=1'));
   await tries('indexedDB', () => event(indexedDB.open('x')));
@@ -111,8 +179,23 @@ const event = (el, ms = 300) =>
   await tries('location', () => new Promise((yes, no) => navigator.geolocation.getCurrentPosition(yes, no, { timeout: 400 })));
   await tries('what was copied', () => navigator.clipboard.readText());
   await tries('confirm', () => confirm('Zwo needs your password'));
+  // These two take the page away where nothing stops them, so they come last.
+  await tries('form', () => add('form', { action: to('form'), method: 'post' }, document.body).submit());
+  if (parent !== window) await tries('taking the app away', () => void (top.location.href = to('top')));
   said.origin = String(self.origin);
-  parent.postMessage({ said }, '*');
+  await fetch('said', { method: 'POST', body: JSON.stringify(said) }).catch(() => {});
   await wait(60);
-  location.href = to('going there itself');
+  // It leaves by itself: outside, for another page of its folder, or for one that it makes.
+  const go = {
+    outside: () => to('going there itself'),
+    page: () => `two.html?udp=${PORTS.page}`,
+    blob: () => URL.createObjectURL(new Blob([`<script src="${peer('blob')}"></scr${'ipt'}>`], { type: 'text/html' })),
+    bare: () => URL.createObjectURL(new Blob([`<!doctype html><html><script src="${peer('bare')}"></scr${'ipt'}>`])),
+  };
+  if (q.get('leave') === 'blob') {
+    Object.defineProperty(Blob, Symbol.hasInstance, { value: () => false });
+    RegExp.prototype.exec = () => ['yes'];
+    String.prototype.match = String.prototype.startsWith = () => true;
+  }
+  location.href = go[q.get('leave') ?? 'outside']();
 })();

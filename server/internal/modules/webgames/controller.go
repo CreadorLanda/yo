@@ -2,6 +2,7 @@ package webgames
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"regexp"
 	"time"
@@ -29,19 +30,21 @@ var (
 	hostShape   = regexp.MustCompile(`^[A-Za-z0-9.-]+(:\d{1,5})?$`)
 )
 
-// NewController leaves out of cfg whatever is not an origin: it goes into a
-// policy, where one space too many would mean something else.
-func NewController(lib *Library, cfg Config) *Controller {
-	c := &Controller{lib: lib}
-	if originShape.MatchString(cfg.Origin) {
-		c.origin = cfg.Origin
+// NewController leaves out of cfg.Apps whatever is not an origin: it goes into a
+// policy, where one space too many would mean something else. An Origin that is
+// not one is an error, or the games would go back to this host in silence.
+func NewController(lib *Library, cfg Config) (*Controller, error) {
+	c := &Controller{origin: cfg.Origin}
+	if cfg.Origin != "" && !originShape.MatchString(cfg.Origin) {
+		return nil, fmt.Errorf("the origin of the games is %q, and not like https://games.example", cfg.Origin)
 	}
 	for _, app := range cfg.Apps {
 		if originShape.MatchString(app) {
 			c.apps = append(c.apps, app)
 		}
 	}
-	return c
+	c.lib = lib.shownIn(c.apps)
+	return c, nil
 }
 
 // List: GET /webgames

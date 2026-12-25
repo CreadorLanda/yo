@@ -24,10 +24,13 @@ func open(t *testing.T, origin string) (*gin.Engine, *Library) {
 	}
 	r := gin.New()
 	r.Use(middleware.SecureHeaders(), middleware.CORS([]string{"https://app.example"}))
-	c := NewController(lib, Config{Origin: origin, Apps: []string{"https://app.example", "not an origin; script-src *"}})
+	c, err := NewController(lib, Config{Origin: origin, Apps: []string{"https://app.example", "not an origin; script-src *"}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	Register(r.Group("/api"), c)
 	RegisterFiles(r, func(g *gin.Context) { g.Next() }, c)
-	return r, lib
+	return r, c.lib
 }
 
 func get(r http.Handler, path string, set ...string) *httptest.ResponseRecorder {
@@ -170,6 +173,53 @@ func TestHostCannotOpenThePolicy(t *testing.T) {
 	w := get(r, lib.Games()[0].Path+"index.html", "Host", "x.example; script-src *")
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("%d %s", w.Code, w.Header().Get("Content-Security-Policy"))
+	}
+}
+
+// A phone keeps a page for a year with the rules it came with. When a rule
+// changes, or who may show the page, that has to be another page.
+func TestAddressFollowsTheRules(t *testing.T) {
+	lib, err := Load(folder(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hash := func(apps ...string) string {
+		c, err := NewController(lib, Config{Apps: apps})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c.lib.Games()[0].Hash
+	}
+	first := hash("https://app.example")
+	if first != hash("https://app.example") {
+		t.Error("the same rules gave two addresses")
+	}
+	if first == hash("https://other.example") {
+		t.Error("another app may show it, and the address is the same")
+	}
+	was := []string{policyRules, features}
+	defer func() { policyRules, features = was[0], was[1] }()
+	policyRules += "; upgrade-insecure-requests"
+	if first == hash("https://app.example") {
+		t.Error("another policy, the same address")
+	}
+	policyRules, features = was[0], "camera=()"
+	if first == hash("https://app.example") {
+		t.Error("other features, the same address")
+	}
+}
+
+// Left out in silence, the games would go back to the host of the API and
+// nobody would know.
+func TestOriginOfTheGamesHasToBeOne(t *testing.T) {
+	lib, err := Load(folder(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"games.example", "https://games.example/", "https://games.example/g", "https://games.example; script-src *"} {
+		if _, err := NewController(lib, Config{Origin: bad}); err == nil {
+			t.Errorf("%q was taken", bad)
+		}
 	}
 }
 

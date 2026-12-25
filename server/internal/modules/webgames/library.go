@@ -66,6 +66,8 @@ type file struct {
 type pack struct {
 	game  Game
 	files map[string]file
+	// sum is of the files as they came.
+	sum []byte
 }
 
 // Library is every game that the server hands out, in the order of their ids.
@@ -159,9 +161,19 @@ func read(root fs.FS, dir string) (*pack, error) {
 	if err := m.check(dir); err != nil {
 		return nil, err
 	}
-	page, ok := p.files[m.Entry]
-	if !ok || path.Ext(m.Entry) != ".html" {
+	if _, ok := p.files[m.Entry]; !ok || path.Ext(m.Entry) != ".html" {
 		return nil, fmt.Errorf("its entry %q is not a page in it", m.Entry)
+	}
+	// Every page, and not only the first: a game can go from one to another by itself.
+	for name, f := range p.files {
+		if path.Ext(name) != ".html" {
+			continue
+		}
+		if at := inner.Find(f.data); at != nil {
+			return nil, fmt.Errorf("%s has %q in it: a window inside the page would have no guard", name, at)
+		}
+		f.data = guarded(f.data)
+		p.files[name] = f
 	}
 	for _, hue := range hues {
 		for _, scheme := range schemes {
@@ -173,17 +185,37 @@ func read(root fs.FS, dir string) (*pack, error) {
 			covers += len(f.data)
 		}
 	}
-	page.data = guarded(page.data)
-	p.files[m.Entry] = page
-	// A change in the guard is a change in the page.
-	sum.Write([]byte(guard))
-	hash := hex.EncodeToString(sum.Sum(nil))[:16]
 	p.game = Game{
 		ID: m.ID, Release: m.Release, Name: m.Name, About: m.About, Entry: m.Entry, Cover: m.Cover, Line: m.Line,
 		Orientation: m.Orientation, Players: m.Players, Permissions: m.Permissions, AgeRating: m.AgeRating,
-		Size: all - covers, Hash: hash, Path: "/g/" + m.ID + "/" + hash + "/",
+		Size: all - covers,
 	}
+	p.sum = sum.Sum(nil)
+	p.address(nil)
 	return p, nil
+}
+
+// address is where the files are. It says what is in them and under which rules
+// they go out, to whom: a phone keeps both for a year, and a rule that changed
+// has to reach it too.
+func (p *pack) address(apps []string) {
+	sum := sha256.New()
+	sum.Write(p.sum)
+	fmt.Fprintf(sum, "%s\x00%s", policy("", apps), features)
+	p.game.Hash = hex.EncodeToString(sum.Sum(nil))[:16]
+	p.game.Path = "/g/" + p.game.ID + "/" + p.game.Hash + "/"
+}
+
+// shownIn is the same library for a server whose pages may be shown inside apps.
+func (l *Library) shownIn(apps []string) *Library {
+	out := &Library{byID: make(map[string]*pack, len(l.packs))}
+	for _, p := range l.packs {
+		q := *p
+		q.address(apps)
+		out.packs = append(out.packs, &q)
+		out.byID[q.game.ID] = &q
+	}
+	return out
 }
 
 func (m Manifest) check(dir string) error {
