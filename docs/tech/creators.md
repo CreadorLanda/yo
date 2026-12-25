@@ -1,0 +1,632 @@
+# Creators: packages, gallery, rooms, mods and filters
+
+How people from outside the team make things for Zwo, and how those things reach
+a phone. This is the reference for #753 and #754. Why it is this way is in
+[decision 0003](../decisions/0003-code-by-creators.md); how to make something is
+in the developer portal (`developers/`).
+
+Everything a creator makes is a **creation**. There are four kinds:
+
+| Kind | Manifest | Runs in | Made with |
+|---|---|---|---|
+| `game` | `zwo-game.json`, format `zwo.game` | a closed web page | any engine that exports to the web |
+| `mod` | `zwo-mod.json`, format `zwo.mod` | a sealed QuickJS, drawn by the app | TypeScript and JSX, `@zwosocial/mod` |
+| `theme` | `zwo-mod.json`, `kind: "theme"` | nothing runs | a `yo.design` file and pictures |
+| `filter` | `zwo-mod.json`, `kind: "filter"` | the graphics card | `filter.json`, SkSL, pictures |
+
+Three rules hold for all of them:
+
+1. **Nothing by default.** A creation has no network, no files, no messages, no
+   contacts and no account. What it may do is a permission, said in plain words
+   to whoever installs it.
+2. **What was reviewed is what runs.** Every version is sealed with a signature
+   the phone checks, and can be switched off everywhere.
+3. **The app keeps its edges.** What is open, who made it and how to leave are
+   always said by the app, never by the creation.
+
+---
+
+## 1. The package
+
+A package is a folder of files with a manifest at its root. It is sent file by
+file, by hash, so a second version only sends what changed.
+
+### 1.1 Names
+
+- **Id:** reverse domain, like `ao.exemplo.corrida`: 2 to 5 parts of `a-z`, `0-9`
+  and `-`, 5 to 64 characters. The first creator to use an id owns it. Ids that
+  begin with `zwo.`, `com.zwo`, `app.zwo`, `app.yo.` or `com.zwosocial` are the
+  team's. The house games keep their short ids (`papagaio`, `trumuno`), which
+  have no dot.
+- **Release:** `major.minor.patch`. Each one sent has to be higher than the last
+  one published.
+- **Paths:** up to 8 folders deep and 200 characters; each part starts with a
+  letter, a digit or `_` and has only letters, digits, `.`, `_` and `-`. No two
+  paths may differ only in case.
+
+### 1.2 Fields that every manifest has
+
+| Field | |
+|---|---|
+| `format`, `version` | `"zwo.game"` or `"zwo.mod"`, and `1` |
+| `id`, `release` | see above |
+| `name` | up to 40 characters, the same in every language |
+| `about` | `{ "pt", "en" }`, up to 80 characters each: what there is to do |
+| `description` | `{ "pt", "en" }`, up to 2,000 each. Optional |
+| `news` | `{ "pt", "en" }`, up to 500 each: what changed in this release. Optional |
+| `category` | one of the list of its kind (1.5) |
+| `tags` | up to 8 words, for the search. Optional |
+| `icon` | a square PNG or WebP of 256 to 1,024 pixels |
+| `screens` | up to 6 pictures for its page. Optional |
+| `permissions` | see section 2 |
+| `network` | up to 10 host names. Only with the permission `network` |
+| `age_rating` | `4+`, `9+`, `13+` or `16+`. The gallery takes nothing above that |
+| `min_app_version` | the first app that knows what it asks for. Optional |
+| `locales` | `["pt", "en"]` |
+
+### 1.3 `zwo-game.json`
+
+```json
+{
+  "format": "zwo.game", "version": 1,
+  "id": "ao.exemplo.corrida", "release": "1.0.0",
+  "name": "Corrida de Luanda",
+  "about": { "pt": "Chega primeiro à Marginal.", "en": "Be first to the Marginal." },
+  "category": "racing",
+  "icon": "icon.png",
+  "entry": "index.html", "engine": "godot", "orientation": "landscape",
+  "cover": "cover.webp",
+  "players": { "min": 1, "max": 8 },
+  "leaderboards": [{ "id": "best", "name": { "pt": "Melhor tempo", "en": "Best time" }, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 }],
+  "permissions": ["profile.basic", "rooms", "leaderboard", "storage", "share"],
+  "network": [], "age_rating": "9+", "locales": ["pt", "en"]
+}
+```
+
+- `engine`: `web`, `phaser`, `pixi`, `three`, `babylon`, `playcanvas`, `godot`,
+  `unity`, `other`. It only tells people what it was made with.
+- `orientation`: `portrait`, `landscape` or `any`.
+- `cover`: one tall picture (9 by 19.5, at least 540 wide), or a pattern with
+  `{hue}` and `{scheme}` for one per theme, as the house games have.
+- `line`: the line the app draws over the cover, 2 to 64 points in thousandths.
+  Optional: without it the app draws its own.
+- `players.max`: up to 8. With `rooms` it is how many sit; others watch.
+
+### 1.4 `zwo-mod.json`
+
+```json
+{
+  "format": "zwo.mod", "version": 1,
+  "id": "ao.exemplo.abanar", "kind": "mod", "release": "1.0.0",
+  "name": "Abanar",
+  "about": { "pt": "Abana a conversa toda.", "en": "Shakes the whole chat." },
+  "category": "messages",
+  "icon": "icon.png",
+  "script": { "entry": "main.js" },
+  "resources": "resources/",
+  "dependencies": [
+    { "module": "@zwosocial/mod/chat", "version": "1.0.0" },
+    { "module": "@zwosocial/mod/ui", "version": "1.0.0" }
+  ],
+  "permissions": ["message.send", "chat.effects"],
+  "network": [], "age_rating": "4+", "locales": ["pt", "en"], "bot": null
+}
+```
+
+- `kind`: `mod` (default), `theme` or `filter`. A theme has
+  `"theme": "resources/theme.yo.json"` and no script. A filter has
+  `"filter": "filter.json"` and no script.
+- `dependencies`: the modules it uses and the version of each it was made for.
+  The CLI writes them. An app that does not have a module at that major version
+  does not install the mod, and says that the app has to be updated.
+- `bot`: the username of a bot of the same person that the mod works with.
+
+### 1.5 Categories
+
+| Kind | Categories |
+|---|---|
+| `game` | `action`, `racing`, `puzzle`, `sports`, `cards`, `words`, `party`, `adventure`, `other` |
+| `mod` | `messages`, `group`, `games`, `tools`, `fun`, `other` |
+| `theme` | `minimal`, `colorful`, `dark`, `africa`, `seasonal`, `other` |
+| `filter` | `color`, `retro`, `beauty`, `fun`, `background`, `seasonal`, `other` |
+
+### 1.6 Limits
+
+| | game | mod | theme | filter |
+|---|---|---|---|---|
+| Files | 2,000 | 200 | 40 | 60 |
+| All of them | 120 MB | 12 MB | 12 MB | 16 MB |
+| One file | 80 MB | 5 MB | 5 MB | 8 MB |
+| Script | – | 1 MB | – | – |
+
+### 1.7 The checks
+
+One Go package, `server/internal/platform/creations`, reads manifests, applies the
+limits and looks through the files. The server runs it on everything it receives.
+The CLI carries the same package compiled to WebAssembly, so `zwo check` says on
+a laptop exactly what the server will say.
+
+Each finding is `{ "rule", "level", "path", "line", "message": {"pt","en"}, "fix": {"pt","en"} }`.
+`level` is `error` (refused), `warning` (a reviewer sees it) or `hint`.
+
+---
+
+## 2. Permissions
+
+| Permission | Kinds | What it gives | When the person is asked |
+|---|---|---|---|
+| `profile.basic` | game, mod | first name, picture and an id made for this creation alone | on the first opening |
+| `storage` / `storage.local` | game, mod | a space of its own (section 5.4, 7.6) | told, not asked |
+| `share` | game | ask to put a card in the chat; the person sends it | each time |
+| `rooms` | game | play with others (section 6) | when it first joins a room |
+| `leaderboard` | game | send results to the group's board | on the first opening |
+| `network` | game, mod | only the hosts in `network`, over https | on the first opening, with the list |
+| `chat.context` | mod | name of the open chat and the names of its members | first use in each chat |
+| `message.send` | mod | send to the open chat, marked "via <mod>" | first use in each chat |
+| `message.selected` | mod | the one message the person touched, when they pick the mod's action on it | the touch is the answer |
+| `message.compose` | mod | the person's own words, before they are sent | on installing, with a warning |
+| `chat.effects` | mod | effects and sounds over the chat | on installing |
+| `app.screens` | mod | screens and a place in the list of mods | on installing |
+| `media.camera`, `media.mic`, `location` | mod | one photo, one recording, one position | every time, in a sheet of the app |
+
+Nobody can ask for `chat.read` in this version: the checks refuse it. Reading a
+chat will need what section 3.7 of #753 says, and never together with `network`.
+
+A new version that asks for more does not run until the person has seen what is
+new and said yes. Until then the old version goes on.
+
+---
+
+## 3. The seal
+
+When a version is approved, or let into a beta, the server writes a **seal** and
+signs it.
+
+```json
+{
+  "format": "zwo.seal", "version": 1,
+  "id": "ao.exemplo.corrida", "kind": "game", "release": "1.2.0", "build": "0b1f…uuid",
+  "channel": "public", "creator": "exemplo",
+  "hash": "<sha-256 of the tree, 64 hex>", "size": 5242880,
+  "permissions": ["rooms"], "network": [], "age_rating": "9+",
+  "files": { "index.html": ["<sha-256>", 812] },
+  "sealed_at": "2026-12-25T20:00:00Z", "expires_at": null
+}
+```
+
+- `channel` is `public`, `beta` or `dev`. A `beta` has `expires_at`, 90 days on.
+- The **tree hash** is SHA-256 of one line for each file, in byte order of the
+  path: `path NUL size NUL sha256 LF`.
+- What travels is the text of the seal as it was signed. The signature is Ed25519
+  over `"zwo.seal.v1\n"` followed by that text. `key` is the first 8 hex digits of
+  SHA-256 of the public key.
+- The app checks the signature, that the tree hash is the one of `files`, that the
+  id is the one it asked for, that `expires_at` has not passed, and, for each file
+  it keeps, its hash. For a game it checks that the address of the page has the
+  hash of the seal in it.
+- **Keys.** The server signs with `CREATIONS_SIGNING_KEY` (32 bytes, base64). The
+  public ones are built into the app with `EXPO_PUBLIC_CREATION_KEYS` (one or
+  more, separated by commas), so that a server that was broken into cannot change
+  them. Without it, only a development build trusts what
+  `GET /api/creations/keys` says; a store build then runs only the house games.
+
+**Switching off.** `GET /api/creations/revoked` is public, small and signed the
+same way (`"zwo.revoked.v1\n"`): `{ "seq", "at", "items": [{ "id", "build": "…" | "*", "reason" }] }`.
+The app fetches it when it starts and every 6 hours, keeps the last one, never
+goes back to a lower `seq`, and stops whatever is on it. Nothing about what is
+installed is sent.
+
+---
+
+## 4. The server
+
+Module `server/internal/modules/creators`. Files are kept by hash in
+`PACKAGES_DIR` (`server/internal/platform/packstore`), outside the media of
+people, with a compressed copy beside each one that gets smaller.
+
+Who calls: **P** a person (`Authorization: Bearer`), **C** a creator, either as a
+person or from the command line (`Authorization: Creator zwc_…`), **S** staff,
+**–** anyone.
+
+### 4.1 Creators
+
+| | | |
+|---|---|---|
+| P | `GET /api/creators/me` | `{ "creator": Creator \| null, "open": bool, "terms": 1 }`. `open` is false while only invited people may become creators |
+| P | `POST /api/creators/me` | `{ handle, name, about?, site?, terms: 1 }` → 201. `handle`: 3 to 30 of `a-z0-9-` |
+| P | `PATCH /api/creators/me` | `{ name?, about?, site?, avatar_media_id? }` |
+| P | `GET /api/creators/by/:handle` | `{ creator, items: Item[] }`, with what is published |
+| P | `PUT`, `DELETE /api/creators/by/:handle/block` | hides everything of theirs |
+
+### 4.2 Signing in from a computer
+
+| | | |
+|---|---|---|
+| – | `POST /api/creators/login` | `{ name }` → `{ code: "K7QD-93FM", secret, link, expires_in: 600, interval: 2 }` |
+| – | `POST /api/creators/login/poll` | `{ secret }` → `202 {}` while waiting, `200 { token, creator }`, `403 denied`, `410 expired` |
+| P | `GET /api/creators/login/:code` | `{ name, asked_at }`: what is asking |
+| P | `POST /api/creators/login/:code` | `{ allow }` → 204 |
+| P | `GET /api/creators/computers`, `DELETE …/:id` | the ones that are signed in |
+
+The token is `zwc_` and 43 characters, only its hash is kept, and it opens nothing
+but the routes marked **C**.
+
+### 4.3 Sending a version
+
+| | | |
+|---|---|---|
+| C | `POST /api/creators/uploads` | `{ channel: "public" \| "beta" \| "dev", files: [{ path, sha256, size }], notes?, session? }` → `201 { id, missing: [sha256], block: 8388608 }` |
+| C | `PUT /api/creators/uploads/:id/files/:sha256?offset=N` | raw bytes, up to a block. `200 { received, size }`; a wrong offset is `409 { error: "offset", received }` |
+| C | `POST /api/creators/uploads/:id/complete` | `200 { version: Version, findings: Finding[] }`, or `422 { error: "refused", findings }` |
+
+`public` puts the version in the queue of the review. `beta` lets it out to the
+testers at once. `dev` is for one session (4.6).
+
+### 4.4 What a creator sees and does
+
+| | | |
+|---|---|---|
+| C | `GET /api/creators/creations` | `{ items: Mine[] }` |
+| C | `GET /api/creators/creations/:id` | `Mine` with `versions`, `counts`, `testers`, `errors`, `feedback` totals |
+| C | `POST /api/creators/versions/:build/withdraw` | takes it out of the queue |
+| C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one |
+| C | `POST /api/creators/creations/:id/listed` | `{ listed: bool }`: out of the gallery, without switching it off |
+| C | `GET`, `POST /api/creators/creations/:id/testers`, `DELETE …/:user_id` | `POST { username }` invites. Up to 100 testers for each creation |
+| C | `POST /api/creators/creations/:id/invites`, `GET`, `DELETE …/:code` | `{ uses?, days? }` → `{ code, link, uses, expires_at }` |
+| C | `GET /api/creators/creations/:id/errors`, `GET …/feedback`, `GET …/stats?days=30` | see 4.7 |
+
+The state of a version: `checking` → `review` → `approved` → `public`, or
+`refused`, `withdrawn`, `replaced`, `off` (revoked), `expired`.
+
+A first version, and every version that asks for more permissions or hosts, is
+looked at by a person. A version that asks for nothing new, of a creator with no
+strikes and an approved version, is published after the automatic checks and put in
+the list for a sample to be reviewed afterwards.
+
+### 4.5 The gallery
+
+| | | |
+|---|---|---|
+| P | `GET /api/creations/home` | `{ open, sections: [{ id, title: {pt,en}, kind?, items }] }` |
+| P | `GET /api/creations?kind=&category=&q=&sort=used\|new&before=&limit=` | `{ items: Item[], next }` |
+| P | `GET /api/creations/:id` | `Creation`: the item, with `description`, `news`, `screens`, `permissions`, `network`, `versions`, `seal`, `signature`, `key`, `url`, and what this person did (`favorite`, `blocked`) |
+| P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number, and nothing is kept about who |
+| P | `PUT`, `DELETE /api/creations/:id/favorite`; `GET /api/creations/favorites` | |
+| P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | |
+| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }` |
+| – | `GET /api/creations/revoked`, `GET /api/creations/keys` | section 3 |
+| – | `GET /m/:id/:hash/*path` | a file of a mod, theme or filter: cached for ever |
+| – | `GET /g/:id/:hash/*path` | a file of a game, with the rules of section 5.1 |
+| – | `GET /z`, `/z/:id`, `/z/@:handle`, `/z/index.json` | the public index and pages, with universal links (Apple 4.7.4) |
+
+`Item` is `{ id, kind, name, about, category, release, age_rating, icon, cover?, creator: { handle, name, verified }, users, size, updated_at, house? }`.
+
+While the gallery is closed (`CREATIONS_OPEN=false`), `open` is false and the
+gallery answers only to people in the pilot: creators, testers and staff.
+
+### 4.6 Trying it before it is sent
+
+A **session** ties a folder on a computer to the phone of the same person.
+
+| | | |
+|---|---|---|
+| C | `POST /api/creators/dev` | `{ kind, name }` → `{ session, link, expires_at }`. A day, and 3 open at most |
+| C | an upload with `channel: "dev"`, `session` | each `complete` is one more `turn` of the session; the phone hears it as `creators.dev` |
+| P | `GET /api/creators/dev/:session` | `{ kind, name, turn, seal, signature, key, url, manifest, findings }`. Only to the account that opened it |
+| P | `POST /api/creators/dev/:session/log` | `{ lines: [...] }`, up to 200 lines and 64 KB |
+| C | `GET /api/creators/dev/:session/events` | server-sent events: `log`, `seen` (a phone opened it), `closed` |
+| C, P | `DELETE /api/creators/dev/:session` | |
+
+Nobody else can open it: a code that somebody sends you runs nothing on your
+phone.
+
+### 4.7 Testers
+
+| | | |
+|---|---|---|
+| P | `GET /api/testing` | `{ items: [{ creation: Item, version, expires_at, state: "invited" \| "in" }] }` |
+| P | `GET /api/testing/invites/:code` | what it is, whose, and what its creator will see |
+| P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
+| P | `DELETE /api/testing/:id` | leaves |
+| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version |
+| P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB, `build`, `device` |
+| P | `POST /api/testing/:id/reports` | `{ build, device: { model, os, app }, opened, seconds, fps?, errors: [{ message, stack, count }] }` |
+
+Whoever accepts is told, before saying yes, that the creator will see their name,
+the version they have, how it ran and its errors. That is the only place where a
+creator learns who uses something. **For everybody else a creator sees one
+number: how many people said yes to it.** An error in a public version is sent
+only when the person touches "Send to whoever made it".
+
+### 4.8 The review
+
+Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
+
+| | |
+|---|---|
+| `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first |
+| `GET /admin/creations/versions/:build` | manifest, findings, seal to run it, and what changed since the last public one: files, permissions, hosts |
+| `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { … } }`. Refusing needs a reason, which the creator reads |
+| `POST /admin/creations/:id/off` | `{ build?, reason }`: goes on the list of section 3 |
+| `POST /admin/creations/:id/featured` | `{ featured }` |
+| `GET /admin/creations/reports`, `POST …/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }` |
+| `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
+
+---
+
+## 5. Web games
+
+### 5.1 The closed page
+
+What a page of a game may do comes with each of its files, from
+`server/internal/modules/webgames/closed/` (decision 0003, section 3). For a
+creation, the hosts of its `network` are added to `connect-src`, as `https:` and
+`wss:`. Files that are not pages, scripts, styles or data for them are sent so that
+opening one by itself runs nothing.
+
+The address is `/g/<id>/<tree hash>-<rules>/`, where `rules` changes when a rule
+does.
+
+A test version also gets `probe.js` before its first line: it passes on what the
+game writes to the console, its errors and how many frames it draws.
+
+### 5.2 The line
+
+A game and the app talk in JSON over one line: a `MessagePort` in a browser,
+`ReactNativeWebView.postMessage` and `window.zwoHear` on a phone. The app's end is
+`mobile/data/web-games/bridge.ts`; the game's is `sdk/games`. The version of the
+line is 1, and it only grows: what a side does not know it leaves alone.
+
+| Who | Message | |
+|---|---|---|
+| game | `{ zwo: "here", v: 1, sdk? }` | ready to listen |
+| app | `{ zwo: "hello", hello }` | theme, insets, name, language, calm, `caps`, `store`, `start` |
+| game | `{ type: "painted" }`, `{ type: "alive" }` | the first picture is there; still going, once a second |
+| game | `{ type: "progress", done }` | how much has loaded, 0 to 1 |
+| game | `{ type: "haptic", kind }` | `light`, `firm`, `win` |
+| game | `{ type: "store", key, value }` | keep it (5.4) |
+| game | `{ type: "exit" }` | the person asked, inside the game, to leave |
+| game | `{ type: "error", message, stack }` | something broke |
+| app | `{ say: "pause" \| "resume" }`, `{ say: "theme", hello }` | |
+| both | `{ id, type: "ask", what, … }` → `{ id, value }` or `{ id, error }` | see below |
+| app | `{ room: RoomEvent[] }` | section 6 |
+
+`what`: `player`, `share`, `invite`, `score`, `scores`, `join`, `leave`. `hello.caps`
+lists the ones that this app knows and this game was allowed. A message is up to
+80 KB; a game may send 120 at once and 40 a second after that (messages to a room
+are counted apart, 6.5).
+
+The SDK does by itself what a game would forget: it says `alive` from `ready()` on,
+and `painted` one second after `ready()` if the game never said it.
+
+### 5.3 Who plays
+
+`player` answers `{ id, name, avatar }`. The id is the first 20 characters of
+base32(SHA-256(`"zwo.player\n" + creation id + "\n" + user id`)): the same person
+has the same one each time and for everybody in the room, another one in each
+game, and nobody gets from it to the account. The picture is a small JPEG in the
+message itself, never an address. Without `profile.basic` the name is "Player" and
+there is no picture.
+
+### 5.4 Progress
+
+`storage` keeps up to 64 KB for each game and account. It lives on the phone and,
+when the person is on line, on the server too, so that another phone goes on from
+there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `turn`
+wins. It is kept encrypted on disk, but it is not end-to-end encrypted, and the
+docs say so.
+
+### 5.5 Boards
+
+`POST /api/creations/:id/scores` `{ board, score, chat_id? }` and
+`GET …/scores?board=&scope=chat|friends|all&chat_id=`. The manifest says which way
+is better and what is possible; anything outside is refused. The board of a group
+is seen by the group. The one of everybody has only people who chose to be on it.
+A phone can lie, and the board says "as told by each phone".
+
+---
+
+## 6. Rooms
+
+A room is a table of the `play` module whose game is `web:<id>`. Seats, invites,
+who may come in, people who watch, blocks and reports are the same as for the
+house games. The table keeps the build it began with, so that a new release does
+not change the page under people who are playing.
+
+### 6.1 Where the moves go
+
+Through LiveKit, on our own server, and never through the API:
+
+- for a table of its own, a data room named `game:<table id>`:
+  `GET /api/play/tables/:id/wire` → `{ url, token, room, seat }`. Whoever has a seat
+  may send; whoever watches only receives;
+- in a call or a live, the room that is already open, under the topic `zwo.game`.
+
+Each packet is sealed with the key of the table (`nacl.secretbox`), which the
+server never has. The phone that opens the table makes the key. Whoever holds it
+with the lowest seat sends it to each one who arrives, sealed to them with the same
+sessions as messages (`encryptForPeerOrFail`), under the topic `zwo.key`. In a live
+the moves are as public as the live, and the table says so.
+
+### 6.2 What a game gets
+
+```ts
+const room = await zwo.rooms.join();       // null when the person said no
+room.me; room.players; room.watchers; room.host; room.isHost;
+room.on('join' | 'leave' | 'host' | 'message' | 'state' | 'back', …);
+room.send(data, { to?, fast? });           // fast: may be lost, never waits
+room.set('round', 3); room.get('round');   // the same for everybody
+room.me.set('x', 12); player.get('x');     // of one player, seen by all
+room.time();                               // the same clock for everybody
+room.random();                             // the same numbers for everybody
+```
+
+Between the app and the game, all of it goes in batches, at most one for each
+frame. From the app, `{ room: [ … ] }`:
+
+| | |
+|---|---|
+| `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
+| `["in", person]`, `["out", id]`, `["seat", id, seat]`, `["host", id]` | who is there |
+| `["msg", id, data]` | somebody sent this |
+| `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
+| `["back", { missed }]` | here again (6.4) |
+| `["slow"]` | something was dropped for being too much |
+| `["end", why]` | `left`, `closed`, `removed` or `lost` |
+
+From the game, `{ type: "room", do: [ … ] }`:
+
+| | |
+|---|---|
+| `["msg", data, { to?, fast? }]` | `to`: ids |
+| `["set", key, value]`, `["mine", key, value]` | |
+
+### 6.3 Who decides
+
+The **host** is whoever sits in the lowest seat that is present. It is not a role
+the game has to think about: `room.set` works for anybody, and the last one written
+wins. A game that needs one referee lets `room.isHost` run it. When the host
+leaves, the next seat becomes the host, everybody hears `host`, and since every
+phone has all of the state, the new one goes on from there.
+
+### 6.4 Falling and coming back
+
+Each phone keeps the state of the room and the last 256 messages of each player. A
+phone that comes back within the 45 seconds that a seat is kept says what it has,
+the host sends what is missing in order, and the game hears `back`. If too much was
+lost it gets the state alone, with `back({ missed: true })`.
+
+### 6.5 Limits
+
+Eight seats and 16 people in all. A message to a room is up to 16 KB; the state of
+a room up to 64 KB. Each phone sends up to 60 messages a second, joined by the app
+in at most 20 packets. What goes over is dropped and the game is told once; a phone
+that shouts is not heard by the others, and does not slow their apps.
+
+---
+
+## 7. Mods
+
+### 7.1 The engine
+
+QuickJS (quickjs-ng, pinned), compiled to WebAssembly and from there to C, which is
+built into the app (`mobile/modules/zwo-engine`). So the engine can only touch its
+own 32 MB: a fault in it, or a script that finds one, ends the mod and not the app.
+The same `engine.wasm` runs in the browser version, in the Studio and in the
+tests, so a mod behaves the same in all of them.
+
+- Each mod has an engine and a thread of its own.
+- Every loop of the engine looks at a flag, so anything can be stopped at any
+  moment: 1.5 s to load, 400 ms for an event, 120 ms for a frame.
+- No `eval`, no `Function`, no dynamic `import`, no `WebAssembly`, no
+  `SharedArrayBuffer`. The script is compiled once, and then the compiler is taken
+  away.
+- It starts when there is something for it to do on the screen, and is stopped 30 s
+  after there is not.
+
+### 7.2 What goes in and out
+
+Text in JSON, both ways, up to 256 KB each. The mod's end is the runtime
+(`sdk/mod/src/runtime`), which the app loads before the script; the app's end is
+`mobile/data/mods/host.ts`.
+
+| Who | Message |
+|---|---|
+| app | `{ t: "start", … }` who, where, theme, language, what was granted |
+| app | `{ t: "event", name, … }`, `{ t: "touch", view, node, … }`, `{ t: "reply", id, value \| error }` |
+| mod | `{ t: "has", commands, buttons, actions, types, screens, … }` what it registered |
+| mod | `{ t: "draw", view, ops }` what changed in a tree |
+| mod | `{ t: "call", id, name, args }` a call to the app |
+| mod | `{ t: "log", level, text }` |
+
+Frames of a `Canvas` go as bytes: a list of numbers, not text (7.5).
+
+### 7.3 Screens
+
+The script writes JSX with function components and hooks, as in React. A small
+reconciler inside the engine sends only what changed, and the app draws it with its
+own components and the theme in force. What a tree may have is a closed list
+(`sdk/mod/src/ui.ts`); what is not on it is dropped, and numbers are held to what
+fits. Up to 2,000 nodes for each view, 20 deep.
+
+### 7.4 Messages
+
+A message of a mod is a text message whose sealed body also says which mod, which
+type and its data:
+
+```json
+{ "zl1": { "text": "Yara abanou a conversa", "mod": { "id": "ao.exemplo.abanar", "v": "1.0.0", "t": "abanar", "d": { } } } }
+```
+
+So an app that knows nothing of mods shows the words. One that does shows the mod's
+own drawing if the mod is installed, or the words with "Install" under them.
+
+State that a group shares does not travel as messages. `POST` and
+`GET /api/chats/:id/shared` keep an ordered list of sealed entries for each chat
+that makes no notification, no unread mark and no line in the list. The server sees
+who wrote and how much, and not which mod it is of.
+
+### 7.5 Canvas
+
+`onFrame` draws on a context whose calls are written as numbers in one buffer. The
+app turns it into a Skia picture. The script never touches the graphics card.
+
+### 7.6 Storage and network
+
+`storage.local` is 1 MB for each mod, in the encrypted database of the phone, and
+goes when the mod is removed. `network` goes through the app: https, only the hosts
+in the manifest, no cookies, up to 1 MB for each answer and 30 calls a minute.
+
+---
+
+## 8. Themes
+
+A `yo.design` v1 document with its pictures beside it, named by path in the package.
+Installing puts it beside the ones that were there; using it is one touch, and going
+back to the one before is another. The themes people already have do not change.
+
+## 9. Filters
+
+`filter.json`, format `zwo.filter` version 1:
+
+```json
+{
+  "format": "zwo.filter", "version": 1,
+  "steps": [
+    { "matrix": [1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0] },
+    { "lut": "lut.png" },
+    { "shader": "grain.sksl", "images": { "paper": "paper.webp" }, "with": { "amount": "$strength" } },
+    { "picture": "frame.webp", "fit": "cover", "blend": "over" }
+  ],
+  "controls": [{ "id": "strength", "name": { "pt": "Força", "en": "Strength" }, "min": 0, "max": 1, "start": 0.8 }],
+  "thumbnail": "thumb.webp"
+}
+```
+
+One file for the three places: the photo, the video and the live. The steps run in
+order on the graphics card, through Skia, so the same shader gives the same picture
+in all of them and in the Studio. Every shader has `size`, `time`, `seed` and
+`touch`. A filter that takes too long for a frame is switched off, and the camera
+goes on without it.
+
+---
+
+## 10. The command line and the Studio
+
+`zwo` (`sdk/cli`) makes, runs, checks and sends. `zwo dev` opens the **Studio** in
+the browser: up to 8 phones side by side playing together, with any theme, size,
+language, letter size and network, a console, the frames, what is stored, and a code
+to open the same thing on a real phone. `zwo mcp` offers all of it to a coding
+agent.
+
+| Command | |
+|---|---|
+| `zwo new [template]`, `zwo mod new`, `zwo game new` | starts from something that already runs |
+| `zwo dev`, `zwo mod dev`, `zwo game dev [folder]` | the Studio, and the code for the phone |
+| `zwo check` | what the server would say |
+| `zwo test` | plays the tests of the folder, with as many players as they ask for |
+| `zwo build` | writes the package |
+| `zwo login`, `zwo logout`, `zwo whoami` | |
+| `zwo beta`, `zwo submit` | to the testers; to the review |
+| `zwo status`, `zwo testers`, `zwo errors`, `zwo feedback`, `zwo publish` | what happened after |
+| `zwo mcp` | for agents |
