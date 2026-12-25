@@ -280,10 +280,17 @@ func (s *Service) assertCanMutatePost(ctx context.Context, post Post, user uuid.
 // Read straight from the users table rather than through the users module:
 // modules here do not import each other's repositories, and a join is not a
 // dependency. Handles are stored normalised, so the caller normalises first.
-func (r *Repository) userIDByUsername(ctx context.Context, username string) (uuid.UUID, error) {
+//
+// A private username is treated as unknown unless it is the actor's own
+// handle: channel admins are not contacts, and a different miss would let
+// them probe who has hidden their username.
+func (r *Repository) userIDByUsername(ctx context.Context, username string, actor uuid.UUID) (uuid.UUID, error) {
 	var id uuid.UUID
-	err := r.db.QueryRow(ctx,
-		`SELECT id FROM users WHERE lower(username) = lower($1)`, username).Scan(&id)
+	err := r.db.QueryRow(ctx, `
+		SELECT id FROM users
+		WHERE lower(username) = lower($1)
+		  AND (username_public = TRUE OR id = $2)
+	`, username, actor).Scan(&id)
 	return id, err
 }
 
@@ -323,10 +330,10 @@ func (s *Service) AddMemberByUsername(ctx context.Context, channelID, actor uuid
 		return Member{}, ErrForbidden
 	}
 
-	targetID, err := s.repo.userIDByUsername(ctx, normalizeHandle(username))
+	targetID, err := s.repo.userIDByUsername(ctx, normalizeHandle(username), actor)
 	if err != nil {
-		// Same answer whether the handle is unknown or malformed: this
-		// endpoint is not a way to test which usernames exist.
+		// Same answer whether the handle is unknown, malformed, or private:
+		// this endpoint is not a way to test which usernames exist.
 		return Member{}, ErrMemberNotFound
 	}
 	if targetID == actor {

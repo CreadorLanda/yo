@@ -5,7 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -193,5 +195,173 @@ func TestUserRateLimitFailsOpenWhenTheCounterIsDown(t *testing.T) {
 		if got := do(r, http.MethodPost, "/w"); got != 200 {
 			t.Fatalf("losing Redis must not block writes: %d", got)
 		}
+	}
+}
+
+type keyedCounter struct {
+	mu  sync.Mutex
+	n   map[string]int64
+	err error
+}
+
+func (k *keyedCounter) Incr(_ context.Context, key string, _ time.Duration) (int64, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.err != nil {
+		return 0, k.err
+	}
+	if k.n == nil {
+		k.n = map[string]int64{}
+	}
+	k.n[key]++
+	return k.n[key], nil
+}
+
+func keysLimitRouter(lim *KeysFetchLimiter, caller uuid.UUID) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(func(ctx *gin.Context) {
+		ctx.Set(ctxUserID, caller)
+		ctx.Next()
+	})
+	hit := func(c *gin.Context) {
+		limited, retry := lim.Check(c.Request.Context(), UserIDFrom(c), c.Param("username"))
+		if limited {
+			secs := int(retry.Seconds())
+			if secs < 1 {
+				secs = 1
+			}
+			c.Header("Retry-After", strconv.Itoa(secs))
+			c.JSON(http.StatusTooManyRequests, gin.H{"error": "rate_limited"})
+			return
+		}
+		c.Status(http.StatusOK)
+	}
+	r.GET("/users/by-username/:username/keys", hit)
+	return r
+}
+
+func getKeys(r *gin.Engine, username string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/users/by-username/"+username+"/keys", nil))
+	return w
+}
+
+func TestKeysFetchLimiterCapsPairThenCaller(t *testing.T) {
+	lim := NewKeysFetchLimiter(&keyedCounter{})
+	caller := uuid.New()
+	r := keysLimitRouter(lim, caller)
+
+	for i := 1; i <= int(keysFetchPairMax); i++ {
+		if got := getKeys(r, "alice"); got.Code != 200 {
+			t.Fatalf("pair fetch %d: %d", i, got.Code)
+		}
+	}
+	over := getKeys(r, "alice")
+	if over.Code != http.StatusTooManyRequests {
+		t.Fatalf("pair over limit: %d, want 429", over.Code)
+	}
+	if over.Header().Get("Retry-After") == "" {
+		t.Fatal("429 missing Retry-After")
+	}
+	if body := over.Body.String(); body != "{\"error\":\"rate_limited\"}" && body != "{\"error\":\"rate_limited\"}\n" {
+		t.Fatalf("429 body = %q", body)
+	}
+
+	// A different target is a different pair, still under the caller cap.
+	if got := getKeys(r, "bob"); got.Code != 200 {
+		t.Fatalf("other target after pair cap: %d", got.Code)
+	}
+}
+
+func TestKeysFetchLimiterCapsCallerAcrossTargets(t *testing.T) {
+	lim := NewKeysFetchLimiter(nil) // memory only
+	caller := uuid.New()
+	r := keysLimitRouter(lim, caller)
+
+	for i := 1; i <= int(keysFetchCallerMax); i++ {
+		name := "u" + strconv.Itoa(i)
+		if got := getKeys(r, name); got.Code != 200 {
+			t.Fatalf("caller fetch %d (%s): %d", i, name, got.Code)
+		}
+	}
+	if got := getKeys(r, "overflow"); got.Code != http.StatusTooManyRequests {
+		t.Fatalf("caller over limit: %d, want 429", got.Code)
+	}
+}
+
+func TestKeysFetchLimiterNormalizesUsernameForThePair(t *testing.T) {
+	lim := NewKeysFetchLimiter(nil)
+	r := keysLimitRouter(lim, uuid.New())
+	for i := 0; i < int(keysFetchPairMax); i++ {
+		if got := getKeys(r, "Alice"); got.Code != 200 {
+			t.Fatalf("mixed-case fetch %d: %d", i, got.Code)
+		}
+	}
+	if got := getKeys(r, "alice"); got.Code != http.StatusTooManyRequests {
+		t.Fatalf("normalised pair should share the ceiling: %d", got.Code)
+	}
+}
+
+func TestKeysFetchLimiterFallsBackToMemoryWhenRedisIsDown(t *testing.T) {
+	lim := NewKeysFetchLimiter(&keyedCounter{err: errors.New("redis down")})
+	r := keysLimitRouter(lim, uuid.New())
+	for i := 1; i <= int(keysFetchPairMax); i++ {
+		if got := getKeys(r, "peer"); got.Code != 200 {
+			t.Fatalf("memory fallback fetch %d: %d", i, got.Code)
+		}
+	}
+	if got := getKeys(r, "peer"); got.Code != http.StatusTooManyRequests {
+		t.Fatalf("Redis down must not fail open: %d, want 429", got.Code)
+	}
+}
+
+func TestKeysFetchLimiterDoesNotShareCountsAcrossCallers(t *testing.T) {
+	lim := NewKeysFetchLimiter(nil)
+	a := keysLimitRouter(lim, uuid.New())
+	b := keysLimitRouter(lim, uuid.New())
+	for i := 0; i < int(keysFetchPairMax); i++ {
+		if got := getKeys(a, "peer"); got.Code != 200 {
+			t.Fatalf("caller A fetch %d: %d", i, got.Code)
+		}
+	}
+	if got := getKeys(a, "peer"); got.Code != http.StatusTooManyRequests {
+		t.Fatalf("caller A over pair: %d", got.Code)
+	}
+	if got := getKeys(b, "peer"); got.Code != 200 {
+		t.Fatalf("caller B should have their own pair budget: %d", got.Code)
+	}
+}
+
+func TestKeysFetchLimiterCapsTargetAcrossCallers(t *testing.T) {
+	lim := NewKeysFetchLimiter(nil)
+	ok := 0
+	for i := 0; i < int(keysFetchTargetMax)+5; i++ {
+		r := keysLimitRouter(lim, uuid.New())
+		got := getKeys(r, "popular")
+		if got.Code == 200 {
+			ok++
+			continue
+		}
+		if got.Code != http.StatusTooManyRequests {
+			t.Fatalf("target fetch %d: %d", i, got.Code)
+		}
+	}
+	if ok != int(keysFetchTargetMax) {
+		t.Fatalf("target allowed %d fetches, ceiling is %d", ok, keysFetchTargetMax)
+	}
+}
+
+func TestKeysFetchLimiterMemoryFullFailsClosed(t *testing.T) {
+	lim := NewKeysFetchLimiter(nil)
+	lim.mem.mu.Lock()
+	for i := 0; i < maxTrackedWindows; i++ {
+		lim.mem.seen["fill:"+strconv.Itoa(i)] = &memoryWindow{start: time.Now(), window: time.Hour, count: 1}
+	}
+	lim.mem.mu.Unlock()
+
+	r := keysLimitRouter(lim, uuid.New())
+	if got := getKeys(r, "anyone"); got.Code != http.StatusTooManyRequests {
+		t.Fatalf("full memory table must refuse, not evict a live ceiling: %d", got.Code)
 	}
 }

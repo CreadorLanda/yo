@@ -200,7 +200,9 @@ func New(cfg config.Config) (*Server, error) {
 
 	keysRepo := keys.NewRepository(pg)
 	keysSvc := keys.NewService(keysRepo, usersRepo)
-	keysCtl := keys.NewController(keysSvc)
+	keysCtl := keys.NewController(keysSvc).
+		WithFetchLimiter(middleware.NewKeysFetchLimiter(middleware.NewRedisCounter(rdb))).
+		WithIdentityLimiter(middleware.NewIdentityLookupLimiter(middleware.NewRedisCounter(rdb)))
 	keys.Register(authed, keysCtl)
 
 	// PIN key backups. The share of the sealing key is computed from
