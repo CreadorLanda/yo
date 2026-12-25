@@ -1,0 +1,19 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    {
+      "shader": "glow.sksl",
+      "linear": true,
+      "with": {
+        "colour": [
+          1,
+          0.7,
+          0.4
+        ],
+        "amount": 0.5
+      }
+    }
+  ],
+  "controls": []
+}

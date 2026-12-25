@@ -1,0 +1,25 @@
+# What the gauge says after each stretch of frames: how many, how long each took, and then its last word and its scale.
+budget 16
+45 8 same 1
+45 16 same 1
+44 40 same 1
+1 40 smaller 0.5
+45 15 same 0.5
+45 17 off 0.5
+100 1 same 0.5
+again
+45 17 smaller 0.75
+45 17 smaller 0.5
+45 17 off 0.5
+again
+# One frame that waited for something else, among good ones.
+44 10 same 1
+1 5000 same 1
+# What is not a time is not counted.
+45 -1 same 1
+44 20 same 1
+1 20 smaller 0.75
+budget 12
+45 13 smaller 0.75
+45 11.9 same 0.75
+45 25 smaller 0.5

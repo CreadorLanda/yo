@@ -1,0 +1,14 @@
+diff --git a/android/CMakeLists.txt b/android/CMakeLists.txt
+index 1e6014e2eefa2fd99abf563f407453523a1a35a5..495f245601d1c47ede5769f30667fe899d1aeb96 100644
+--- a/android/CMakeLists.txt
++++ b/android/CMakeLists.txt
+@@ -129,6 +129,9 @@ add_library(
+         ${BACKEND_SOURCES}
+ )
+ 
++# The filters of the camera are drawn with the Skia that is linked here (modules/zwo-lens).
++include("${NODE_MODULES_DIR}/../modules/zwo-lens/android/skia.cmake" OPTIONAL)
++
+ 
+ target_include_directories(
+         ${PACKAGE_NAME}
