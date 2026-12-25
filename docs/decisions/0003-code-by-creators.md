@@ -151,11 +151,11 @@ sizes, and a script held to "8 MB" took 2 GB.
 
 ## Still open
 
-- **On phones.** All of this was seen in Chrome on a computer. What was read in
-  the source of `react-native-webview` and of Chromium, and not yet seen on a
-  phone: the line to a page with no origin, the refused address, WebRTC, and
-  what happens when the process of the page dies. On an iPhone, also whether a
-  frame can load before the guard has looked at it.
+- **On phones.** The closed page was held to all of this in the web view of
+  Android 11, 13 and 16 (Chrome 83, 101 and 133), in an emulator, and is again
+  on every change (`games/tests/phone.mjs`). The app itself, with the page in
+  it, was only seen in a browser. Nothing was seen on an iPhone, where it is also
+  to be checked whether a frame can load before the guard has looked at it.
 - **DNS.** A closed page can still make the phone ask for a name
   (`dns-prefetch`, `preconnect`), and a name can carry a few letters out. A dead
   proxy closes that: `ProxyController` on Android, `proxyConfigurations` from
