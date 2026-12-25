@@ -234,6 +234,12 @@ export type ThemePack = {
   formatVersion?: 1;
   /** Forked from another pack id. */
   forkedFrom?: string;
+  /**
+   * It came from the gallery: which version it is, and which files of its
+   * package are its pictures. The person uses it as it is, and to change it
+   * makes a copy: it is never `isOwned`.
+   */
+  gallery?: { build: string; hash: string; url: string; pictures: Record<string, string> };
 };
 
 export type SchemePreference = 'system' | 'light' | 'dark';

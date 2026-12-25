@@ -1,0 +1,10 @@
+{
+  "$schema": "https://nitro.margelo.com/nitro.schema.json",
+  "cxxNamespace": ["zwoengine"],
+  "ios": { "iosModuleName": "ZwoEngine" },
+  "android": { "androidNamespace": ["zwoengine"], "androidCxxLibName": "ZwoEngine" },
+  "autolinking": {
+    "ModEngine": { "all": { "language": "c++", "implementationClassName": "HybridModEngine" } }
+  },
+  "ignorePaths": ["**/node_modules"]
+}

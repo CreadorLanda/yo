@@ -235,8 +235,11 @@ person or from the command line (`Authorization: Creator zwc_…`), **S** staff,
 | P | `GET /api/creators/me` | `{ "creator": Creator \| null, "open": bool, "terms": 1 }`. `open` is false while only invited people may become creators |
 | P | `POST /api/creators/me` | `{ handle, name, about?, site?, terms: 1 }` → 201. `handle`: 3 to 30 of `a-z0-9-` |
 | P | `PATCH /api/creators/me` | `{ name?, about?, site?, avatar_media_id? }` |
-| P | `GET /api/creators/by/:handle` | `{ creator, items: Item[] }`, with what is published |
+| P | `GET /api/creators/by/:handle` | `{ creator, items: Item[], blocked }`, with what is published |
 | P | `PUT`, `DELETE /api/creators/by/:handle/block` | hides everything of theirs |
+
+`Creator` is `{ handle, name, about?, site?, avatar?, verified }`. To the creator
+alone it also has `strikes` (0 to 3) and `state`, `open` or `closed`.
 
 ### 4.2 Signing in from a computer
 
@@ -246,7 +249,7 @@ person or from the command line (`Authorization: Creator zwc_…`), **S** staff,
 | – | `POST /api/creators/login/poll` | `{ secret }` → `202 {}` while waiting, `200 { token, creator }`, `403 denied`, `410 expired` |
 | P | `GET /api/creators/login/:code` | `{ name, asked_at }`: what is asking |
 | P | `POST /api/creators/login/:code` | `{ allow }` → 204 |
-| P | `GET /api/creators/computers`, `DELETE …/:id` | the ones that are signed in |
+| P | `GET /api/creators/computers`, `DELETE …/:id` | `{ computers: [{ id, name, signed_in_at, used_at }] }`, the ones that are signed in |
 
 The token is `zwc_` and 43 characters, only its hash is kept, and it opens nothing
 but the routes marked **C**.
@@ -275,6 +278,27 @@ testers at once. `dev` is for one session (4.6).
 | C | `POST /api/creators/creations/:id/invites`, `GET`, `DELETE …/:code` | `{ uses?, days? }` → `{ code, link, uses, expires_at }` |
 | C | `GET /api/creators/creations/:id/errors`, `GET …/feedback`, `GET …/stats?days=30` | see 4.7 |
 
+`Mine` is what an `Item` has, with:
+
+| | |
+|---|---|
+| `listed` | whether the gallery shows it |
+| `public`, `last` | the `Version` that people have, and the last one sent. Either may be `null` |
+| `versions` | only for one creation: up to 50, the newest first |
+| `counts` | `{ testers, errors, feedback }`: how many of each there are |
+
+`Version` is `{ build, release, channel, state, sent_at, decided_at?, published_at?, expires_at?, size, notes?, reason?, findings? }`.
+`reason` is what the team wrote when it refused it or switched it off. `findings` are there when it is asked
+for by itself, in `GET /api/creators/versions/:build` (**C**), and in the answer to `complete`.
+
+| Route | Answer |
+|---|---|
+| `…/testers` | `{ testers: [{ user_id, username, name, avatar?, state: "invited" \| "in", release?, opened, seconds, fps?, errors, seen_at? }], max: 100 }` |
+| `…/invites` | `{ invites: [{ code, link, uses, used, expires_at }] }` |
+| `…/errors` | `{ errors: [{ id, message, stack, count, people, release, devices: ["Redmi 9A · Android 11"], first_at, last_at }] }`, the last one first |
+| `…/feedback?before=` | `{ items: [{ id, by: { user_id, username, name, avatar? }, text, picture?, release, device, at }], next }` |
+| `…/stats?days=30` | `{ users, days: [{ day: "2026-12-25", users }] }`: how many said yes, in all and on each day |
+
 The state of a version: `checking` → `review` → `approved` → `public`, or
 `refused`, `withdrawn`, `replaced`, `off` (revoked), `expired`.
 
@@ -289,17 +313,27 @@ the list for a sample to be reviewed afterwards.
 |---|---|---|
 | P | `GET /api/creations/home` | `{ open, sections: [{ id, title: {pt,en}, kind?, items }] }` |
 | P | `GET /api/creations?kind=&category=&q=&sort=used\|new&before=&limit=` | `{ items: Item[], next }` |
-| P | `GET /api/creations/:id` | `Creation`: the item, with `description`, `news`, `screens`, `permissions`, `network`, `versions`, `seal`, `signature`, `key`, `url`, and what this person did (`favorite`, `blocked`) |
+| P | `GET /api/creations/:id` | `Creation`: the item, with `description`, `news`, `screens`, `permissions`, `network`, `versions`, `seal`, `signature`, `key`, `url`, `url_closed?`, and what this person did (`favorite`, `blocked`) |
 | P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number, and nothing is kept about who |
 | P | `PUT`, `DELETE /api/creations/:id/favorite`; `GET /api/creations/favorites` | |
-| P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | |
+| P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | `{ items: Item[], creators: Creator[] }` |
 | P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }` |
-| – | `GET /api/creations/revoked`, `GET /api/creations/keys` | section 3 |
+| – | `GET /api/creations/revoked`, `GET /api/creations/keys` | `{ list, signature, key }`, where `list` is the text as it was signed, and `{ keys: ["<base64>"] }` (section 3) |
 | – | `GET /m/:id/:hash/*path` | a file of a mod, theme or filter: cached for ever |
 | – | `GET /g/:id/:hash/*path` | a file of a game, with the rules of section 5.1 |
 | – | `GET /z`, `/z/:id`, `/z/@:handle`, `/z/index.json` | the public index and pages, with universal links (Apple 4.7.4) |
 
-`Item` is `{ id, kind, name, about, category, release, age_rating, icon, cover?, creator: { handle, name, verified }, users, size, updated_at, house? }`.
+`Item` is `{ id, kind, name, about, category, release, age_rating, icon, cover?, line?, design?, creator: { handle, name, verified, avatar? }, users, size, updated_at, house? }`.
+
+- `cover` is the picture that stands for it: the cover of a game, the thumbnail of
+  a filter, the first of the `screens` of a mod. A theme has none, and has `design`:
+  the address of its `yo.design` file, which the app draws by itself.
+- `line` is the one of the manifest of a game (1.3).
+- `versions` are `{ release, published_at, news? }`, the newest first, up to 20.
+- `url` is where the files are, and ends in `/`. `url_closed` is only there for what
+  asks for `network`: the same files under the rules of one that asks for none, for
+  whoever does not let it talk to the internet. The app reads the manifest from
+  there too, as a file of the package that the seal knows.
 
 While the gallery is closed (`CREATIONS_OPEN=false`), `open` is false and the
 gallery answers only to people in the pilot: creators, testers and staff.
@@ -312,20 +346,21 @@ A **session** ties a folder on a computer to the phone of the same person.
 |---|---|---|
 | C | `POST /api/creators/dev` | `{ kind, name }` → `{ session, link, expires_at }`. A day, and 3 open at most |
 | C | an upload with `channel: "dev"`, `session` | each `complete` is one more `turn` of the session; the phone hears it as `creators.dev` |
-| P | `GET /api/creators/dev/:session` | `{ kind, name, turn, seal, signature, key, url, manifest, findings }`. Only to the account that opened it |
-| P | `POST /api/creators/dev/:session/log` | `{ lines: [...] }`, up to 200 lines and 64 KB |
+| C, P | `GET /api/creators/dev` | `{ sessions: [{ session, kind, name, turn, opened_at, expires_at }] }`, the ones that are open |
+| P | `GET /api/creators/dev/:session` | `{ session, kind, name, turn, seal, signature, key, url, url_closed?, findings, expires_at }`. Only to the account that opened it. `turn` 0 has nothing to open yet |
+| P | `POST /api/creators/dev/:session/log` | `{ lines: [{ at, level, text, stack? }], frames?: { fps, worst, long, memory? }, device? }`, up to 200 lines and 64 KB. `at` in ms |
 | C | `GET /api/creators/dev/:session/events` | server-sent events: `log`, `seen` (a phone opened it), `closed` |
 | C, P | `DELETE /api/creators/dev/:session` | |
 
 Nobody else can open it: a code that somebody sends you runs nothing on your
-phone.
+phone. `creators.dev` on the socket is `{ session, turn }`, or `{ session, closed: true }`.
 
 ### 4.7 Testers
 
 | | | |
 |---|---|---|
-| P | `GET /api/testing` | `{ items: [{ creation: Item, version, expires_at, state: "invited" \| "in" }] }` |
-| P | `GET /api/testing/invites/:code` | what it is, whose, and what its creator will see |
+| P | `GET /api/testing` | `{ items: [{ creation: Item, version: Version, expires_at, state: "invited" \| "in" }] }` |
+| P | `GET /api/testing/invites/:code` | the same, by the code of a link, with `state` `open`, `in`, `full` or `over` |
 | P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
 | P | `DELETE /api/testing/:id` | leaves |
 | P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version |
@@ -344,12 +379,13 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 
 | | |
 |---|---|
-| `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first |
-| `GET /admin/creations/versions/:build` | manifest, findings, seal to run it, and what changed since the last public one: files, permissions, hosts |
-| `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { … } }`. Refusing needs a reason, which the creator reads |
+| `GET /admin/creations/queue?state=review\|sample` | `{ items: [{ creation: Item, version: Version, why: "first" \| "more" \| "strikes" \| "sample" }], next }`, what is waiting, the oldest first |
+| `GET /admin/creations/versions/:build` | `{ creation: Creation, version: Version, manifest, was: Version \| null, changes: { files: { added, changed, removed }, permissions: { added, removed }, hosts: { added, removed } } }`: what it says, its findings, the seal to run it, and what changed since the last public one. The files are `[{ path, size }]`, up to 200 of each |
+| `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { opens, asks, age, honest, safe, own } }`, each `true` or `false`. Approving needs all of them, and refusing a reason, which the creator reads |
 | `POST /admin/creations/:id/off` | `{ build?, reason }`: goes on the list of section 3 |
 | `POST /admin/creations/:id/featured` | `{ featured }` |
-| `GET /admin/creations/reports`, `POST …/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }` |
+| `GET /admin/creations/reports` | `{ items: [{ id, creation: Item, reason, note?, release, at, others }], next }`, the open ones. `others`: how many more there are about the same creation |
+| `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }` |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
 
 ---
