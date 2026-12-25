@@ -85,15 +85,3 @@ export function BrokenThread({ line, w, h }: { line: Line; w: number; h: number 
     </>
   );
 }
-
-/** What the app draws over a cover that brings no line of its own: a string that was let go, and settles. */
-export const PLAIN_LINE: Line = [
-  [90, 640],
-  [190, 706],
-  [310, 742],
-  [440, 738],
-  [560, 694],
-  [664, 626],
-  [764, 566],
-  [900, 548],
-];

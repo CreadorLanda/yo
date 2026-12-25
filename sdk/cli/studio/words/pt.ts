@@ -72,6 +72,16 @@ export const pt = {
     chat: 'Bairro',
     chatPeople: 'Yara, Kiluanji, Nzinga e mais 5',
     sent: (name: string) => `${name} enviou`,
+    by: 'O teu nome de criador',
+    age: 'idade',
+    size: 'para descarregar',
+    release: 'versão',
+    news: 'O que mudou',
+    will: 'Vai poder',
+    willNothing: 'Nada, além de se abrir.',
+    ifYou: 'Só se ligares',
+    later: 'E pede na altura',
+    never: 'Nunca vê as tuas conversas, os teus contactos nem o teu número.',
   },
 
   // The panel.
@@ -133,6 +143,13 @@ export const pt = {
     looking: 'A ver',
     levels: { error: 'Tem de mudar', warning: 'Quem revê vai olhar', hint: 'Ficava melhor' },
     library: (name: string) => `Vem de ${name}, e não do teu código.`,
+  },
+
+  page: {
+    gallery: 'Na galeria',
+    chat: 'Numa conversa',
+    first: 'Da primeira vez que alguém abre',
+    from: 'Tudo isto vem de',
   },
 
   problem: {

@@ -9,8 +9,9 @@ import { Check } from './check.tsx';
 import { Console } from './console.tsx';
 import { Frames } from './frames.tsx';
 import { Kept } from './kept.tsx';
+import { Page } from './page.tsx';
 
-const INSIDE: Partial<Record<Tab, () => ReactNode>> = { console: Console, frames: Frames, kept: Kept, check: Check };
+const INSIDE: Partial<Record<Tab, () => ReactNode>> = { console: Console, frames: Frames, kept: Kept, page: Page, check: Check };
 
 /** What each tab has to say from outside: something went wrong there since. */
 function useMarks(): Partial<Record<Tab, 'error' | 'warning'>> {

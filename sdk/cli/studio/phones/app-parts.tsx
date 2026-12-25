@@ -1,11 +1,12 @@
 import { useMemo, type CSSProperties } from 'react';
 import { PlayColors } from '@/constants/theme';
+import { threadOf } from '@/data/creations/thread';
 import { COVER_SHAPE, coverFor, type Line, type WebPlay } from '@/data/web-games/model';
-import type { Manifest } from '../../src/types.ts';
+import type { Lang, Manifest } from '../../src/types.ts';
 import { host } from '../host.ts';
 import { Icon } from '../icon.tsx';
 import { use } from '../store.ts';
-import { BrokenThread, PLAIN_LINE, Thread } from '../thread.tsx';
+import { BrokenThread, Thread } from '../thread.tsx';
 import { wordsOf } from '../words/index.ts';
 import type { Phone } from './phone.ts';
 import { lookOf, type Look } from './themes.ts';
@@ -21,7 +22,7 @@ export const nameOf = (m: Manifest | null, other = ''): string => (typeof m?.nam
 export const lineOf = (m: Manifest | null): Line => {
   const line = m?.line;
   const isPoint = (at: unknown) => Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && v >= 0 && v <= 1000);
-  return Array.isArray(line) && line.length > 1 && line.length <= 64 && line.every(isPoint) ? (line as unknown as Line) : PLAIN_LINE;
+  return Array.isArray(line) && line.length > 1 && line.length <= 64 && line.every(isPoint) ? (line as unknown as Line) : threadOf(typeof m?.id === 'string' ? m.id : 'game');
 };
 
 /** The colours of a theme, for a style sheet. */
@@ -92,7 +93,7 @@ export function TroubleCard({ phone, name, bottom }: { phone: Phone; name: strin
 }
 
 /** A piece of the cover with a play drawn over it: the card of a game in a chat (components/web-games/card.tsx). */
-export function PlayCard({ look, play, w, label, onOpen }: { look: Look; play?: WebPlay; w: number; label?: string; onOpen?: () => void }) {
+export function PlayCard({ look, play, w, label, lang = 'pt' }: { look: Look; play?: WebPlay; w: number; label?: string; lang?: Lang }) {
   const manifest = use(host, (it) => it.manifest);
   const files = useFiles();
   const tall = w / COVER_SHAPE;
@@ -101,10 +102,9 @@ export function PlayCard({ look, play, w, label, onOpen }: { look: Look; play?: 
   const name = nameOf(manifest);
   const about = (manifest?.about as { pt?: string; en?: string } | undefined) ?? {};
   const did = play ? [play.title === name ? '' : play.title, play.text].filter(Boolean).join(' · ') : '';
-  const { lang } = document.documentElement;
-  const words = did || about[lang === 'en' ? 'en' : 'pt'] || '';
+  const words = did || about[lang] || '';
   return (
-    <div className="a-play" style={{ width: w }} onClick={onOpen}>
+    <div className="a-play" style={{ width: w }}>
       <div className="a-play-picture" style={{ height: w }}>
         <div style={{ position: 'absolute', left: 0, top: -tall * 0.36, width: w, height: tall }}>
           {src ? <img src={src} alt="" draggable={false} onError={(e) => (e.currentTarget.style.visibility = 'hidden')} /> : null}

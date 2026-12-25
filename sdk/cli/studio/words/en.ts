@@ -70,6 +70,16 @@ export const en: Words = {
     chat: 'Bairro',
     chatPeople: 'Yara, Kiluanji, Nzinga and 5 more',
     sent: (name) => `${name} sent`,
+    by: 'Your name as a creator',
+    age: 'age',
+    size: 'to download',
+    release: 'release',
+    news: 'What changed',
+    will: 'It will be able to',
+    willNothing: 'Nothing, beyond opening.',
+    ifYou: 'Only if you turn it on',
+    later: 'And it asks when the time comes',
+    never: 'It never sees your chats, your contacts or your number.',
   },
 
   tabs: { console: 'Console', frames: 'Frames', room: 'Room', kept: 'Kept', page: 'Page', check: 'Check' },
@@ -130,6 +140,13 @@ export const en: Words = {
     looking: 'Looking',
     levels: { error: 'Has to change', warning: 'A reviewer will look at it', hint: 'Would be better' },
     library: (name) => `It comes from ${name}, and not from your code.`,
+  },
+
+  page: {
+    gallery: 'In the gallery',
+    chat: 'In a chat',
+    first: 'The first time somebody opens it',
+    from: 'All of this comes from',
   },
 
   problem: {

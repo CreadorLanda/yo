@@ -86,7 +86,8 @@ export const PhoneView = memo(function PhoneView({ phone, place, scale, dots, pi
 /** Where the person is when they leave the game: the chat it was opened from, with its card. */
 function Chat({ phone, top, bottom }: { phone: Phone; top: number; bottom: number }) {
   const look = useLook(phone);
-  const { app } = wordsOf(use(phone.set, (s) => s.lang));
+  const lang = use(phone.set, (s) => s.lang);
+  const { app } = wordsOf(lang);
   const { w } = phone.screen;
   return (
     <div className="a-chat" style={{ paddingTop: top, paddingBottom: bottom, background: look.colors.background }}>
@@ -102,7 +103,7 @@ function Chat({ phone, top, bottom }: { phone: Phone; top: number; bottom: numbe
       </header>
       <div className="a-thread">
         <button type="button" className="a-open" onClick={() => phone.enter()} tabIndex={-1}>
-          <PlayCard look={look} w={Math.min(236, w * 0.62)} label={app.play} />
+          <PlayCard look={look} w={Math.min(236, w * 0.62)} label={app.play} lang={lang} />
         </button>
       </div>
     </div>
