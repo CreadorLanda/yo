@@ -29,6 +29,9 @@ export type PhoneSays = {
   colour: string;
   set: PhoneSet;
   open: boolean;
+  /** Which version is on the screen, and which one should be. */
+  folder: string;
+  wants: string;
   painted: boolean;
   openedIn: number | null;
   trouble: 'late' | 'stuck' | null;

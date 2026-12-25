@@ -51,12 +51,27 @@ export type Now = {
 };
 
 /** A page of the game, from being given its address to being taken away. */
-type Frame = { el: HTMLIFrameElement; round: Round; port: MessagePort | null; began: number; painted: boolean; seen: (() => void) | null };
+type Frame = {
+  el: HTMLIFrameElement;
+  round: Round;
+  port: MessagePort | null;
+  began: number;
+  painted: boolean;
+  /** It said that something of it is still on its way. */
+  loads: boolean;
+  seen: (() => void) | null;
+};
 
 /** Another one, while the first is gone, would land in the same process and hang with it. So it gets another host. */
 const hostOf = (id: number, times: number) => `p${id}${times ? `-${times}` : ''}.localhost`;
 /** A new page that has nothing to show after this is shown as it is, so that what is wrong is seen. */
 const PATIENCE = 1200;
+/**
+ * A game that never says that it has painted is taken to have, a second after it
+ * began. Whoever just saved does not wait for that: a moment after its first word
+ * a small game has drawn, and what was there before stays until then.
+ */
+const DRAWS_IN = 90;
 const LOOK_EVERY = 500;
 const GOT_STAYS = 7000;
 
@@ -166,7 +181,7 @@ export class Phone {
     el.title = this.name;
     const at = ownHosts ? this.host : '127.0.0.1';
     el.src = `http://${at}:${host.get().pages}${this.round.folder}${this.round.entry}`;
-    const frame: Frame = { el, round: this.round, port: null, began: performance.now(), painted: false, seen: null };
+    const frame: Frame = { el, round: this.round, port: null, began: performance.now(), painted: false, loads: false, seen: null };
     this.next = frame;
     // Under the one that is there, which stays until this one has something to show.
     this.place.prepend(el);
@@ -186,7 +201,8 @@ export class Phone {
     this.shown = frame;
     this.drop(old);
     this.bridge.open();
-    this.now.set({ painted: frame.painted, trouble: null, asked: null });
+    // What was on the screen goes on being there: only the first time is there a cover to take away.
+    this.now.set({ painted: frame.painted || !!old, trouble: null, asked: null });
   }
   private drop(frame: Frame | null): void {
     if (!frame) return;
@@ -215,7 +231,10 @@ export class Phone {
     const said = hear(raw);
     if (said) return this.probed(frame, said);
     if (frame !== this.shown) {
-      if (readHeard(parsed(raw))?.type !== 'painted') return;
+      const { type, done } = (parsed(raw) ?? {}) as { type?: string; done?: number };
+      if (type === 'progress') frame.loads = Number(done) < 1;
+      if (type === 'alive' && !frame.loads) setTimeout(() => this.next === frame && !frame.loads && this.swap(frame), DRAWS_IN);
+      if (type !== 'painted') return;
       frame.painted = true;
       this.now.set({ openedIn: Math.round(performance.now() - frame.began) });
       this.swap(frame);

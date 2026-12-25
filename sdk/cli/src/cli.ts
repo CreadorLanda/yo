@@ -16,6 +16,7 @@ const LOAD: Partial<Record<CommandName, () => Promise<Command>>> = {
   check: () => import('./commands/check.ts').then((m) => m.check),
   build: () => import('./commands/build.ts').then((m) => m.build),
   test: () => import('./commands/test.ts').then((m) => m.test),
+  mcp: () => import('./commands/mcp.ts').then((m) => m.mcp),
 };
 
 /** Says what went wrong, why, and what to type next. */

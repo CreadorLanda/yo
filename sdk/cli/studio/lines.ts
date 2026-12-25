@@ -38,15 +38,34 @@ function put(row: Omit<Row, 'n' | 'times'>): void {
     const rows = [...was];
     let [e, w] = [errors, warnings];
     for (const it of waiting.splice(0)) {
-      const last = rows.at(-1);
       if (it.level === 'error') e++;
       if (it.level === 'warn') w++;
-      if (last && last.level === it.level && last.text === it.text && last.about === it.about && last.what === it.what && last.level !== 'note')
-        rows[rows.length - 1] = { ...last, times: last.times + 1, from: last.from.includes(it.from[0]) ? last.from : [...last.from, ...it.from].sort() };
-      else rows.push({ ...it, n: ++n, times: 1 });
+      const at = joins(rows, it);
+      if (at < 0) {
+        rows.push({ ...it, n: ++n, times: 1 });
+        continue;
+      }
+      const was = rows[at];
+      rows[at] = { ...was, times: was.times + 1, from: was.from.includes(it.from[0]) ? was.from : [...was.from, ...it.from].sort() };
     }
     lines.set({ rows: rows.slice(-MOST), errors: e, warnings: w });
   }, 30);
+}
+
+/** How far back the same line is looked for, when it is another phone that says it. */
+const BACK = 12;
+/**
+ * The line that this one says again, or -1. By the same phone only the last one
+ * counts, since the order of what it said matters. Phones that do the same thing
+ * say the same lines a moment apart, and that is one line of several of them.
+ */
+function joins(rows: readonly Row[], it: Omit<Row, 'n' | 'times'>): number {
+  const same = (r: Row) => r.level === it.level && r.text === it.text && r.about === it.about && r.what === it.what && r.folder === it.folder;
+  for (let i = rows.length - 1; i >= Math.max(0, rows.length - BACK); i--) {
+    if (rows[i].level === 'note' || it.level === 'note') return -1;
+    if (same(rows[i]) && (i === rows.length - 1 || !rows[i].from.includes(it.from[0]))) return i;
+  }
+  return -1;
 }
 
 export const clearLines = (): void => lines.set({ rows: [], errors: 0, warnings: 0 });

@@ -36,6 +36,8 @@ function says(p: Phone): PhoneSays {
     colour: colourOf(p.id, false),
     set: p.set.get(),
     open,
+    folder: p.folder,
+    wants: host.get().round?.folder ?? '',
     painted,
     openedIn,
     trouble,
