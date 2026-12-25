@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { interpolate, scrollTo, useAnimatedReaction, useAnimatedRef, useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 
+import { useEdge } from '@/components/gallery/edge';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Spacing } from '@/constants/theme';
@@ -20,19 +21,20 @@ export function WordTabs({ words, pos, at, onPick }: {
   onPick: (i: number) => void;
 }) {
   const row = useAnimatedRef<Animated.ScrollView>();
+  const edge = useEdge();
   const [places, setPlaces] = useState<number[]>([]);
   const known = places.length === words.length && places.every((x) => x !== undefined);
   // The open word goes to the edge the pictures begin at, along with the page.
   useAnimatedReaction(
     () => pos.value,
     (p) => {
-      if (known) scrollTo(row, interpolate(p, places.map((_, i) => i), places, 'clamp') - Spacing.lg, 0, false);
+      if (known) scrollTo(row, interpolate(p, places.map((_, i) => i), places, 'clamp') - edge, 0, false);
     },
-    [known, places],
+    [known, places, edge],
   );
   return (
     <View>
-      <Animated.ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="tablist" keyboardShouldPersistTaps="handled">
+      <Animated.ScrollView ref={row} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, { paddingLeft: edge }]} accessibilityRole="tablist" keyboardShouldPersistTaps="handled">
         {words.map((word, i) => (
           <Word
             key={word}
@@ -65,7 +67,7 @@ function Word({ word, i, pos, on, onPick, onPlace }: { word: string; i: number; 
 
 const styles = StyleSheet.create({
   // Room at the end for the last word to come to the edge.
-  row: { paddingLeft: Spacing.lg, paddingRight: 220, gap: Spacing.lg + 2, paddingVertical: Spacing.xs },
+  row: { paddingRight: 220, gap: Spacing.lg + 2, paddingVertical: Spacing.xs },
   word: { fontSize: 27, lineHeight: 34, fontWeight: '700', letterSpacing: -0.6 },
   off: { opacity: 0.74 },
 });

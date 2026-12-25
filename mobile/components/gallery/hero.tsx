@@ -1,5 +1,6 @@
 import { ScrollView, StyleSheet, useWindowDimensions, View, Pressable } from 'react-native';
 
+import { useEdge } from '@/components/gallery/edge';
 import { MainPill } from '@/components/gallery/main-button';
 import { Scene, SCENE } from '@/components/gallery/scene';
 import { useOpenCreation } from '@/components/gallery/tile';
@@ -20,9 +21,10 @@ export function heroOf(width: number, height: number, one: boolean): { w: number
 /** What the gallery shows first, one after the other. */
 export function Hero({ items, place, width }: { items: readonly Item[]; place: string; width: number }) {
   const { height } = useWindowDimensions();
+  const edge = useEdge();
   const size = heroOf(width, height, items.length === 1);
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={size.w + GAP} decelerationRate="fast" contentContainerStyle={styles.row}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={size.w + GAP} decelerationRate="fast" contentContainerStyle={[styles.row, { paddingHorizontal: edge }]}>
       {items.map((it) => <Card key={it.id} item={it} place={place} among={items} {...size} />)}
     </ScrollView>
   );
@@ -53,7 +55,7 @@ function Card({ item, place, among, w, picture }: { item: Item; place: string; a
 }
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: Spacing.lg, gap: GAP },
+  row: { gap: GAP },
   card: { borderRadius: Radii.xxl, overflow: 'hidden' },
   picture: { borderRadius: Radii.xxl, overflow: 'hidden' },
   words: { paddingHorizontal: Spacing.lg, paddingTop: Spacing.md + 2, gap: 2 },

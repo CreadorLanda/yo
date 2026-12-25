@@ -2,8 +2,8 @@ import { router, type Href } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { useEdge } from '@/components/gallery/edge';
 import { Hero, heroOf } from '@/components/gallery/hero';
-import { GALLERY_MOST } from '@/components/gallery/grid';
 import { Rail, RailBones, SectionTitle } from '@/components/gallery/rail';
 import { ThreadNote } from '@/components/gallery/thread-note';
 import { TableButton } from '@/components/play/bits';
@@ -36,12 +36,10 @@ export function HomePage({ width, onKind }: { width: number; onKind: (kind: Kind
     setPulling(true);
     void loadHome({ now: true }).finally(() => setPulling(false));
   };
-  const inner = Math.min(width, GALLERY_MOST);
-
-  if (!sections.length && state === 'loading') return <HomeBones width={inner} />;
+  if (!sections.length && state === 'loading') return <HomeBones width={width} />;
   return (
     <ScrollView
-      contentContainerStyle={[styles.page, { maxWidth: GALLERY_MOST }]}
+      contentContainerStyle={styles.page}
       showsVerticalScrollIndicator={false}
       refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={c.soft} colors={[c.main]} />}
     >
@@ -49,11 +47,11 @@ export function HomePage({ width, onKind }: { width: number; onKind: (kind: Kind
       {sections.map((s) => (
         <View key={s.id} style={styles.section}>
           {s.id === FEATURED ? (
-            <Hero items={s.items} place={s.id} width={inner} />
+            <Hero items={s.items} place={s.id} width={width} />
           ) : (
             <>
               <SectionTitle title={said(s.title, getLocale())} onAll={s.kind ? () => onKind(s.kind!) : undefined} />
-              <Rail items={s.items} place={s.id} width={inner} />
+              <Rail items={s.items} place={s.id} width={width} />
             </>
           )}
         </View>
@@ -76,8 +74,9 @@ export function HomePage({ width, onKind }: { width: number; onKind: (kind: Kind
 /** Nobody said an age, so what is not for everybody is not here. */
 export function AgeStrip() {
   const c = useTable();
+  const edge = useEdge();
   return (
-    <View style={[styles.strip, { backgroundColor: c.tile }]}>
+    <View style={[styles.strip, { backgroundColor: c.tile, marginHorizontal: edge }]}>
       <Text style={[Typography.callout, styles.stripWords, { color: c.text }]}>{t('gallery.age_strip')}</Text>
       <TableButton small label={t('gallery.age_say')} onPress={() => void askedAge()} />
     </View>
@@ -89,8 +88,9 @@ const LOOP: Line = [[40, 780], [180, 640], [300, 380], [420, 240], [520, 330], [
 /** Whoever looks may also be somebody who makes: the way in, once, where the gallery ends. */
 function MakeYours() {
   const c = useTable();
+  const edge = useEdge();
   return (
-    <Pressable onPress={() => router.push('/developer' as Href)} style={({ pressed }) => [styles.make, { backgroundColor: c.tile }, pressed && styles.pressed]} accessibilityRole="button">
+    <Pressable onPress={() => router.push('/developer' as Href)} style={({ pressed }) => [styles.make, { backgroundColor: c.tile, marginHorizontal: edge }, pressed && styles.pressed]} accessibilityRole="button">
       <View style={styles.makeThread}><Thread line={LOOP} w={118} h={74} /></View>
       <View style={styles.makeWords}>
         <Text style={[Typography.h3, { color: c.text }]}>{t('gallery.make_title')}</Text>
@@ -105,10 +105,11 @@ const WAIT: Line = [[80, 640], [240, 520], [400, 600], [560, 470], [720, 560], [
 function HomeBones({ width }: { width: number }) {
   const c = useTable();
   const { height } = useWindowDimensions();
+  const edge = useEdge();
   const { w, picture } = heroOf(width, height, false);
   return (
-    <View style={[styles.page, { maxWidth: GALLERY_MOST }]} accessibilityLabel={t('gallery.loading')} accessibilityRole="progressbar">
-      <View style={[styles.bones, { gap: 12 }]}>
+    <View style={styles.page} accessibilityLabel={t('gallery.loading')} accessibilityRole="progressbar">
+      <View style={[styles.bones, { gap: 12, paddingLeft: edge }]}>
         <View style={[styles.boneCard, { width: w, height: picture + 132, backgroundColor: c.tile }]}>
           <View style={[styles.boneCard, { width: w, height: picture, backgroundColor: c.quiet }]}>
             <Thread line={WAIT} w={w} h={picture} runs />
@@ -117,7 +118,7 @@ function HomeBones({ width }: { width: number }) {
         <View style={[styles.boneCard, { width: w, height: picture + 132, backgroundColor: c.tile }]} />
       </View>
       <View style={{ gap: Spacing.md }}>
-        <View style={[styles.boneTitle, { backgroundColor: c.quiet }]} />
+        <View style={[styles.boneTitle, { backgroundColor: c.quiet, marginHorizontal: edge }]} />
         <RailBones width={width} />
       </View>
     </View>
@@ -125,15 +126,15 @@ function HomeBones({ width }: { width: number }) {
 }
 
 const styles = StyleSheet.create({
-  page: { width: '100%', alignSelf: 'center', paddingTop: Spacing.sm, paddingBottom: Spacing.xxxl, gap: Spacing.xl + 4 },
+  page: { paddingTop: Spacing.sm, paddingBottom: Spacing.xxxl, gap: Spacing.xl + 4 },
   section: { gap: Spacing.md },
-  strip: { marginHorizontal: Spacing.lg, borderRadius: Radii.xl, paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.md },
+  strip: { borderRadius: Radii.xl, paddingVertical: Spacing.md, paddingHorizontal: Spacing.lg, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: Spacing.md },
   stripWords: { flexGrow: 1, flexShrink: 1, flexBasis: 180 },
-  make: { marginHorizontal: Spacing.lg, borderRadius: Radii.xxl, padding: Spacing.lg, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.lg },
+  make: { borderRadius: Radii.xxl, padding: Spacing.lg, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.lg },
   makeThread: { width: 118, height: 74 },
   makeWords: { flexGrow: 1, flexShrink: 1, flexBasis: 170, gap: 4 },
   pressed: { opacity: 0.8 },
-  bones: { flexDirection: 'row', paddingHorizontal: Spacing.lg, overflow: 'hidden' },
+  bones: { flexDirection: 'row', overflow: 'hidden' },
   boneCard: { borderRadius: Radii.xxl, overflow: 'hidden' },
-  boneTitle: { width: 170, height: 18, borderRadius: Radii.sm, marginHorizontal: Spacing.lg },
+  boneTitle: { width: 170, height: 18, borderRadius: Radii.sm },
 });

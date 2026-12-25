@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { useEdge } from '@/components/gallery/edge';
 import { Tile, TileBone, tileHeight } from '@/components/gallery/tile';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -14,8 +15,9 @@ export const railTile = (width: number, fontScale: number) => Math.round(Math.mi
 
 export function SectionTitle({ title, onAll }: { title: string; onAll?: () => void }) {
   const c = useTable();
+  const edge = useEdge();
   return (
-    <View style={styles.title}>
+    <View style={[styles.title, { paddingHorizontal: edge }]}>
       <Text style={[Typography.h2, styles.words, { color: c.text }]} accessibilityRole="header">{title}</Text>
       {onAll ? (
         <Pressable onPress={onAll} hitSlop={12} style={({ pressed }) => pressed && styles.pressed} accessibilityRole="button" accessibilityLabel={t('gallery.see_all_of', { title })}>
@@ -29,6 +31,7 @@ export function SectionTitle({ title, onAll }: { title: string; onAll?: () => vo
 /** A row of creations that goes off the edge. */
 export function Rail({ items, place, width }: { items: readonly Item[]; place: string; width: number }) {
   const { fontScale } = useWindowDimensions();
+  const edge = useEdge();
   const w = railTile(width, fontScale);
   return (
     <FlatList
@@ -36,11 +39,11 @@ export function Rail({ items, place, width }: { items: readonly Item[]; place: s
       data={items as Item[]}
       keyExtractor={(it) => it.id}
       renderItem={({ item }) => <Tile item={item} w={w} place={place} among={items} />}
-      getItemLayout={(_, index) => ({ length: w + GAP, offset: Spacing.lg + (w + GAP) * index, index })}
+      getItemLayout={(_, index) => ({ length: w + GAP, offset: edge + (w + GAP) * index, index })}
       style={{ height: tileHeight(w, fontScale) }}
       ItemSeparatorComponent={Between}
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={styles.row}
+      contentContainerStyle={{ paddingHorizontal: edge }}
       initialNumToRender={4}
       maxToRenderPerBatch={3}
       windowSize={5}
@@ -52,14 +55,14 @@ const Between = () => <View style={{ width: GAP }} />;
 
 export function RailBones({ width }: { width: number }) {
   const { fontScale } = useWindowDimensions();
+  const edge = useEdge();
   const w = railTile(width, fontScale);
-  return <View style={[styles.row, styles.bones]}>{[0, 1, 2].map((i) => <TileBone key={i} w={w} />)}</View>;
+  return <View style={[styles.bones, { paddingLeft: edge }]}>{Array.from({ length: Math.ceil(width / w) }, (_, i) => <TileBone key={i} w={w} />)}</View>;
 }
 
 const styles = StyleSheet.create({
-  title: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, paddingHorizontal: Spacing.lg },
+  title: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   words: { flex: 1 },
-  row: { paddingHorizontal: Spacing.lg },
   bones: { flexDirection: 'row', gap: GAP, overflow: 'hidden' },
   pressed: { opacity: 0.6 },
 });

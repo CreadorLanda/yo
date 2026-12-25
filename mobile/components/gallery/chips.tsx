@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { Pressable, ScrollView, StyleSheet } from 'react-native';
 
+import { useEdge } from '@/components/gallery/edge';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -31,8 +32,9 @@ export function Chip({ label, on, icon, onPress, radio = true }: { label: string
 
 /** A row of them that goes off the edge, under the finger. */
 export function ChipRow({ options, value, onChange, children }: { options: readonly ChipOption[]; value: string; onChange: (id: string) => void; children?: React.ReactNode }) {
+  const edge = useEdge();
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row} accessibilityRole="radiogroup">
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, { paddingHorizontal: edge }]} accessibilityRole="radiogroup">
       {children}
       {options.map((o) => (
         <Chip key={o.id} label={o.label} icon={o.icon} on={o.id === value} onPress={() => onChange(o.id)} />
@@ -42,7 +44,7 @@ export function ChipRow({ options, value, onChange, children }: { options: reado
 }
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: Spacing.lg, gap: Spacing.sm, alignItems: 'center' },
+  row: { gap: Spacing.sm, alignItems: 'center' },
   chip: { minHeight: 34, borderRadius: Radii.pill, paddingHorizontal: Spacing.md + 2, flexDirection: 'row', alignItems: 'center', gap: 6 },
   pressed: { opacity: 0.7 },
 });

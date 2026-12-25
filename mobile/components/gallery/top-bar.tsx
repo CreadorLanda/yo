@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { Ref } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { useEdge } from '@/components/gallery/edge';
 import { useTable } from '@/components/play/table-theme';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
@@ -30,8 +31,10 @@ export function SearchBar({ ref, value, onChange, onBack, onMine, waiting }: {
   waiting: boolean;
 }) {
   const c = useTable();
+  // The arrow and the pile hang out of the column by the room around them, so that they line up with it to the eye.
+  const out = useEdge() - Spacing.lg;
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, { paddingHorizontal: Spacing.xs + out }]}>
       <BarButton icon="chevron-back" label={t('common.back')} onPress={onBack} />
       <View style={[styles.field, { backgroundColor: c.quiet }]}>
         <Ionicons name="search" size={18} color={c.soft} />

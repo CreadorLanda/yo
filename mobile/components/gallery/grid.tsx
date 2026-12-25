@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { edgeOf } from '@/components/gallery/edge';
 import { Scene, SCENE } from '@/components/gallery/scene';
 import { Tile, TileBone, useOpenCreation } from '@/components/gallery/tile';
 import { useTable } from '@/components/play/table-theme';
@@ -11,14 +12,12 @@ import { said, type Item } from '@/data/creations/model';
 import { SHARES_UNTIL } from '@/data/play-list';
 import { getLocale, t } from '@/i18n';
 
-/** On a wide screen the gallery keeps to the middle. */
-export const GALLERY_MOST = 1120;
 const GAP = 14;
 const ROW_GAP = 22;
 
 /** How many tiles lie side by side, and how wide each is. With large letters there is one, with its words beside its picture. */
 export function gridOf(width: number, fontScale: number): { columns: number; w: number; across: boolean } {
-  const inner = Math.min(width, GALLERY_MOST) - Spacing.lg * 2;
+  const inner = width - edgeOf(width) * 2;
   if (fontScale > SHARES_UNTIL) return { columns: 1, w: inner, across: true };
   const columns = inner < 540 ? 2 : inner < 820 ? 3 : inner < 1000 ? 4 : 5;
   return { columns, w: (inner - GAP * (columns - 1)) / columns, across: false };
@@ -64,16 +63,17 @@ export function Grid({ items, place, width, state, onMore, header, empty, style,
   const { fontScale, height } = useWindowDimensions();
   const c = useTable();
   const { columns, w, across } = gridOf(width, fontScale);
+  const row = [styles.row, { paddingHorizontal: edgeOf(width) }];
   const rows: Item[][] = [];
   for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
   const bones = state === 'loading' && !items.length;
   return (
     <FlatList
       data={rows}
-      keyExtractor={(row) => row[0].id}
-      renderItem={({ item: row }) => (
-        <View style={styles.row}>
-          {row.map((it) => (across ? <Row key={it.id} item={it} place={place} among={items} picture={104} /> : <Tile key={it.id} item={it} w={w} place={place} among={items} />))}
+      keyExtractor={(side) => side[0].id}
+      renderItem={({ item: side }) => (
+        <View style={row}>
+          {side.map((it) => (across ? <Row key={it.id} item={it} place={place} among={items} picture={104} /> : <Tile key={it.id} item={it} w={w} place={place} among={items} />))}
         </View>
       )}
       ListHeaderComponent={header}
@@ -81,7 +81,7 @@ export function Grid({ items, place, width, state, onMore, header, empty, style,
         bones ? (
           <View style={styles.bones}>
             {Array.from({ length: Math.ceil(height / (w * SCENE)) + 1 }, (_, r) => (
-              <View key={r} style={styles.row}>{Array.from({ length: columns }, (__, i) => <TileBone key={i} w={across ? w / 2 : w} />)}</View>
+              <View key={r} style={row}>{Array.from({ length: columns }, (__, i) => <TileBone key={i} w={across ? w / 2 : w} />)}</View>
             ))}
           </View>
         ) : (
@@ -108,8 +108,8 @@ export function Grid({ items, place, width, state, onMore, header, empty, style,
 const Between = () => <View style={{ height: ROW_GAP }} />;
 
 const styles = StyleSheet.create({
-  list: { width: '100%', maxWidth: GALLERY_MOST, alignSelf: 'center', paddingBottom: Spacing.xxxl },
-  row: { flexDirection: 'row', gap: GAP, paddingHorizontal: Spacing.lg },
+  list: { paddingBottom: Spacing.xxxl },
+  row: { flexDirection: 'row', gap: GAP },
   bones: { gap: ROW_GAP },
   across: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.md },
   small: { borderRadius: Radii.lg, overflow: 'hidden' },

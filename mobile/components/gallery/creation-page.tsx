@@ -31,6 +31,7 @@ import { examine, type Examined } from '@/data/creations/install';
 import { creationLink } from '@/data/creations/links';
 import { said, type Creation, type Item } from '@/data/creations/model';
 import { dayOf, many, weight } from '@/data/creations/say';
+import { SHARES_UNTIL } from '@/data/play-list';
 import { showToast } from '@/data/toast-store';
 import { tryDesign, useTrial } from '@/data/creations/theme-trial';
 import { goBackToPreviousTheme, useActiveThemeId, usePreviousTheme } from '@/data/theme-store';
@@ -244,11 +245,14 @@ function TryIt({ item }: { item: Item }) {
 function Facts({ item }: { item: Item }) {
   const c = useTable();
   const lang = getLocale();
+  // Three words side by side do not fit once they are this large.
+  const tall = useWindowDimensions().fontScale > SHARES_UNTIL;
   const facts = [
     ...(item.house ? [] : [{ big: many(item.users, lang), small: t(item.users === 1 ? 'gallery.users_one' : 'gallery.users') }]),
     { big: `${item.age}+`, small: t('gallery.age') },
     { big: weight(item.size, lang), small: t('gallery.size') },
   ];
+  if (tall) return <View style={styles.told}>{facts.map((f) => <Fact key={f.small} label={f.small} value={f.big} />)}</View>;
   return (
     <View style={styles.facts}>
       {facts.map((f, i) => (
