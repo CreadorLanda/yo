@@ -45,7 +45,10 @@ export async function chatOf(one, other) {
  * `theme` is the id of one of the themes of the app (mobile/data/theme-packs.ts)
  * and `letters` how much larger than usual the letters are.
  */
-export async function person(who, { dark = false, calm = false, width = 390, height = 844, scale = 2, lang = 'pt-PT', theme, letters, flags = [], keep = {} } = {}) {
+export async function person(
+  who,
+  { dark = false, calm = false, width = 390, height = 844, scale = 2, lang = 'pt-PT', theme, letters, flags = [], keep = {} } = {},
+) {
   // The scale is the browser's own too: when it is only emulated, a frame of another process (the
   // game) is given the size of the screen divided by it once more.
   const chrome = await openChrome([`--accept-lang=${lang}`, `--force-device-scale-factor=${scale}`, ...flags]);
