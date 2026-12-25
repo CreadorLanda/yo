@@ -89,6 +89,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Publicar uma story com vídeos e fotos numa disposição já não falha com `too_many_uploads`. Um envio que ficou a meio (rede em baixo, app fechada) continuava a contar durante 24 horas e, ao terceiro, a pessoa não conseguia enviar mais nenhum ficheiro grande. Agora a app cancela os que desiste, o servidor dá o lugar dos parados há 10 minutos, e as partes de um vídeo longo vão duas de cada vez
 - Reencaminhar uma foto, um vídeo, uma nota de voz, uma figurinha ou um documento leva o ficheiro: até aqui chegava só a legenda, ou uma mensagem vazia. O ficheiro volta a ter o tempo todo no servidor e, se este já não o tiver, o telemóvel envia a sua cópia. Uma mensagem que não possa ir já não trava as outras
 - Uma mensagem com limite de visualizações deixa de se poder reencaminhar: a legenda dela seguia como texto. Também não se copia. O mesmo para o que chegaria vazio, como uma localização ou uma foto ainda a ser enviada
 - Um ficheiro dentro de uma mensagem só se pede ao nosso servidor. Uma app modificada podia pôr lá o endereço de outro sítio e ficar a saber o endereço de rede de quem lia
