@@ -24,6 +24,24 @@ O que o torna seguro:
 - **A IA é opcional e identificada.** Recebe o texto do comando, os títulos dos commits e os nomes dos ficheiros, nunca o código nem outras mensagens. Sem ela, acima do limite diário, ou quando falha, ficam as palavras da pessoa.
 - **Guarda-se pouco.** O texto de uma issue é apagado do bot assim que está no GitHub ou é cancelado, e ao fim de um dia em qualquer caso.
 
+## Automations (#339)
+
+O `/webhook` liga um grupo a outros serviços, e só os admins o podem usar:
+
+- **Entrada.** Um admin cria um webhook com nome e imagem e recebe um endereço secreto. O que lá for publicado (texto, um cartão, botões) aparece no grupo com esse nome.
+- **Saída.** Um admin liga um endereço https aos eventos do grupo: entradas e saídas de membros, mensagens que mencionam o bot e cliques nos botões dos webhooks. Os pedidos são assinados como os do gateway dos bots.
+- **Manutenção.** Endereço ou segredo novo a qualquer momento, um teste, e um registo das últimas entregas.
+
+O que o torna seguro:
+
+- **O servidor nunca vê o texto.** O serviço publica no bot, não na API. O bot cifra a mensagem para o grupo e não guarda nada dela.
+- **O grupo é avisado** quando um webhook é criado ou apagado, e, antes de sair qualquer evento, para que servidor e que eventos.
+- **Nada passa por uma pessoa.** Cada mensagem mostra o bot como autor e o nome do webhook.
+- **Nada chega à rede interna.** Os pedidos de saída vão só para endereços públicos, verificados depois de resolver o nome, e nunca seguem um redirecionamento.
+- **Um grupo não pára os outros.** Os limites ficam abaixo do que suspenderia o bot.
+
+Como se usa, com exemplos de `curl`: `developers/i18n/pt/docusaurus-plugin-content-docs/current/guides/webhooks.md`.
+
 ## Moderação (#333)
 
 - **Boas-vindas e regras.** Dá as boas-vindas aos novos membros e pode mantê-los silenciados até aceitarem as regras.

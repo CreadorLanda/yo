@@ -1,11 +1,13 @@
 # The official bots on one host. Each reads its token from an env file next
-# to this one (reminders.env, moderation.env, tasks.env, github.env, mode 600):
+# to this one (reminders.env, moderation.env, tasks.env, github.env,
+# automations.env, mode 600):
 #
 #   BOT_TOKEN=zsb_…
 #   API_URL=http://127.0.0.1:8080
 #   DEFAULT_TZ=Africa/Luanda
 #   DEFAULT_LANG=pt
 #   AI_API_KEY=gsk_…        (github.env only, optional: see README.md)
+#   PUBLIC_URL=https://hooks.zwosocial.com   (automations.env only: see README.md)
 #
 # Host networking: on the API's own host, the API listens on loopback and a
 # container cannot reach the host's public address, so the bots call
@@ -42,9 +44,17 @@ services:
     volumes: ['github-data:/data']
     restart: unless-stopped
     network_mode: host
+  automations:
+    image: zwosocial-bots:latest
+    command: ['automations']
+    env_file: automations.env
+    volumes: ['automations-data:/data']
+    restart: unless-stopped
+    network_mode: host
 
 volumes:
   reminders-data:
   moderation-data:
   tasks-data:
   github-data:
+  automations-data:

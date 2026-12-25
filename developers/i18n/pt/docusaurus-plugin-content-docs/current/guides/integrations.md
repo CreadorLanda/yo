@@ -5,6 +5,8 @@ sidebar_position: 4
 
 # Ligar outros serviços
 
+Para publicar num grupo a partir de um script ou de um sistema de CI, ou para enviar os eventos de um grupo para o Zapier ou o n8n, não precisas de um bot teu: vê [Webhooks sem bot](./webhooks.md).
+
 Um bot é também a ponte entre o ZwoSocial e outros serviços. O padrão é sempre o mesmo:
 
 1. O outro serviço chama o **teu** servidor, normalmente por um webhook.

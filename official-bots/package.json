@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "moderation": "bun src/moderation/main.ts",
     "tasks": "bun src/tasks/main.ts",
-    "github": "bun src/github/main.ts"
+    "github": "bun src/github/main.ts",
+    "automations": "bun src/automations/main.ts"
   },
   "dependencies": {
     "@zwosocial/bot": "^0.1.0",

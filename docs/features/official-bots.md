@@ -24,6 +24,24 @@ What keeps it safe:
 - **AI is optional and labelled.** It gets the command's text, commit titles and file names, never the code or other messages. Without it, over the daily share, or when it fails, the person's own words are used.
 - **Little is kept.** The text of an issue is deleted from the bot once it is on GitHub or cancelled, and after a day in any case.
 
+## Automations (#339)
+
+`/webhook` connects a group to other services, and only its admins can use it:
+
+- **In.** An admin creates a webhook with a name and a picture and gets a secret address. Whatever is posted there (text, a card, buttons) appears in the group under that name.
+- **Out.** An admin subscribes an https address to the group's events: members joining and leaving, messages that mention the bot, and clicks on webhook buttons. Requests are signed like the bot gateway's.
+- **Upkeep.** A new address or secret at any time, a test, and a log of the last deliveries.
+
+What keeps it safe:
+
+- **The server never sees the text.** The service posts to the bot, not to the API. The bot encrypts the message for the group and keeps nothing of it.
+- **The group is told** when a webhook is created or deleted, and before any event goes out, to which host and which events.
+- **Nothing passes for a person.** Every message shows the bot as its author and names the webhook.
+- **Nothing reaches inside.** Outgoing requests go only to public addresses, checked after the name is resolved, and never follow a redirect.
+- **One group cannot stop the others.** Limits stay below what would get the bot suspended.
+
+How to use it, with `curl` examples: `developers/docs/guides/webhooks.md`.
+
 ## Moderation (#333)
 
 - **Welcomes and rules.** It welcomes new members and can keep them muted until they accept the rules.

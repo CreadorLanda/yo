@@ -8,6 +8,7 @@ The bots ZwoSocial runs itself. They are ordinary bots built on the published Ty
 | Moderation | `bun run moderation` | #333 |
 | Tasks and Standup | `bun run tasks` | #334 |
 | GitHub | `bun run github` | #340 |
+| Automations (webhooks) | `bun run automations` | #339 |
 
 ## Running
 
@@ -37,11 +38,13 @@ docker run -d -e BOT_TOKEN=zsb_… -v reminders-data:/data zwosocial-reminders  
 docker run -d -e BOT_TOKEN=zsb_… -v moderation-data:/data zwosocial-reminders moderation   # moderation
 docker run -d -e BOT_TOKEN=zsb_… -v tasks-data:/data zwosocial-reminders tasks             # tasks and standups
 docker run -d -e BOT_TOKEN=zsb_… -e AI_API_KEY=gsk_… -v github-data:/data zwosocial-reminders github   # GitHub
+docker run -d -e BOT_TOKEN=zsb_… -e PUBLIC_URL=https://hooks.zwosocial.com -e HOST=0.0.0.0 -p 127.0.0.1:8791:8791 \
+  -v automations-data:/data zwosocial-reminders automations   # webhooks
 ```
 
 Each bot has its own account, token and data volume.
 
-To run them all on one host, put `docker-compose.yml` next to `reminders.env`, `moderation.env`, `tasks.env` and `github.env` (mode `600`, each with `BOT_TOKEN`, `API_URL=http://127.0.0.1:8080` on the API's host, and optionally `DEFAULT_TZ` and `DEFAULT_LANG`) and run `docker compose up -d`. Production runs them this way from `/opt/yo-bots`.
+To run them all on one host, put `docker-compose.yml` next to `reminders.env`, `moderation.env`, `tasks.env`, `github.env` and `automations.env` (mode `600`, each with `BOT_TOKEN`, `API_URL=http://127.0.0.1:8080` on the API's host, and optionally `DEFAULT_TZ` and `DEFAULT_LANG`) and run `docker compose up -d`. Production runs them this way from `/opt/yo-bots`.
 
 ## Reminders and Scheduler
 
@@ -184,3 +187,33 @@ If another provider than Groq is used, name it in the privacy policy (`docs/secu
 - A change is sent once. If the answer is lost, the job is marked `unsure` and is never sent again, not even after a restart.
 - `github.db` holds the repository of each chat and the drafts of the last day. Texts are deleted once they are on GitHub.
 - "Could not reach GitHub" for everyone usually means the bot is not verified or Composio is not set up: look for `bot_not_verified` or `integration_unavailable` in the API's answers.
+
+## Automations
+
+Incoming and outgoing webhooks for groups. How people use it, the payloads and the limits are in `developers/docs/guides/webhooks.md`.
+
+It is the only official bot other services call, so it listens for HTTP:
+
+| Variable | Default | |
+|---|---|---|
+| `PUBLIC_URL` | — | Required. The address it is reached at from outside, such as `https://hooks.zwosocial.com`. It is the start of every webhook's address, so the old one must keep working if it ever changes. |
+| `HOST`, `PORT` | `127.0.0.1`, `8791` | Where it listens. |
+| `ALLOW_PRIVATE_WEBHOOKS` | `false` | Lets it call private addresses and plain http. Development only: the bots share a host with the API. |
+
+**Before it can run**, the bots must be on `@zwosocial/bot` 0.2.0 or later (0.1.0 cannot open what current apps send, so no command would be answered). Then point the DNS name at the host and add this to the Caddyfile:
+
+```
+hooks.zwosocial.com {
+	reverse_proxy 127.0.0.1:8791
+}
+```
+
+The secret is part of the address. Caddy does not write access logs unless told to: **do not turn them on for this host**, and do the same with any other proxy. `GET /healthz` answers `200` when it is up.
+
+### Policies
+
+- **What is posted is never stored or logged.** `automations.db` holds the webhooks (only the hash of an address's token), up to 100 log lines per webhook for 30 days (time, result, reason), and, while a webhook asks for them, who is in the group.
+- **Events waiting to go out** are stored until they are delivered or given up on, about an hour and a quarter at most.
+- **Limits.** 20 messages a minute per group and 100 in all. Both are below the API's own (30 writes per chat and 600 requests), because a bot that keeps hitting the per-chat one is suspended everywhere.
+- **Members** are compared with the last list seen, so someone who joins and leaves while the bot is down is not reported.
+- **Data.** Removing the bot from a group deletes its webhooks. A `user.data_deletion` drops waiting events about that person and their name; the webhooks they made belong to the group and stay.
