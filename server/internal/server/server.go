@@ -31,6 +31,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/bots"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/calls"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/channels"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/creators"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/gifs"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
@@ -45,6 +46,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/shared"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
@@ -79,6 +81,7 @@ type Server struct {
 	billing      *admin.BillingSweeper
 	collabRemind *stories.CollabReminders
 	botWebhooks  *bots.WebhookWorker
+	creations    *creators.Sweeper
 	pubSrv       *http.Server
 	errCh        chan error
 }
@@ -285,6 +288,9 @@ func New(cfg config.Config) (*Server, error) {
 	messages.Register(authed, msgCtl)
 	// WS lives on the public /api group — token is validated inside the handler.
 	messages.RegisterWS(api, msgCtl)
+	// What the mods of a chat share in it (#753). Straight to the hub: a bot has no
+	// key for any of it.
+	shared.Register(authed, shared.NewController(shared.NewService(shared.NewRepository(pg), sharedChats{msgSvc, msgRepo}, hub, redisMemory{rdb})))
 
 	// Media uploads (auth) + public file streaming by UUID.
 	mediaCtl := media.NewController(mediaSvc)
@@ -467,9 +473,6 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Games that run in a closed page (#753). Their files are at the root of
 	// the host and for anyone: the page of a game has nothing to sign in with.
-	// A phone fetches each file once, so the limit only stops somebody who
-	// fetches them for the sake of it, and leaves room for the many people that
-	// one address of a mobile network can be.
 	webGames, err := webgames.Own()
 	if err != nil {
 		pg.Close()
@@ -481,7 +484,16 @@ func New(cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	webgames.Register(authed, webGamesCtl)
-	webgames.RegisterFiles(r, middleware.IPRateLimit(1200, time.Minute), webGamesCtl)
+	// What people from outside the team make: games beside ours, mods, themes and
+	// filters, with their gallery, their review and their public pages.
+	creatorsSvc, err := mountCreators(ctx, r, api, authed, cfg, creatorsDeps{
+		pg: pg, rdb: rdb, hub: hub, users: usersSvc, admin: adminCtl, activity: activitySvc, locales: notifSvc, games: webGamesCtl,
+	})
+	if err != nil {
+		pg.Close()
+		return nil, err
+	}
+	webgames.RegisterFiles(r, middleware.IPRateLimit(filesPerMinute, time.Minute), webGamesCtl)
 
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
@@ -496,6 +508,7 @@ func New(cfg config.Config) (*Server, error) {
 		billing:      billingSweeper,
 		collabRemind: stories.NewCollabReminders(storiesSvc, 10*time.Minute),
 		botWebhooks:  botWebhooks,
+		creations:    creators.NewSweeper(creatorsSvc),
 		errCh:        make(chan error, 2),
 	}, nil
 }
@@ -1132,6 +1145,9 @@ func (s *Server) ListenAndServe() {
 	if s.collabRemind != nil {
 		s.collabRemind.Start()
 	}
+	if s.creations != nil {
+		s.creations.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -1181,6 +1197,9 @@ func (s *Server) Close() {
 	}
 	if s.collabRemind != nil {
 		s.collabRemind.Stop()
+	}
+	if s.creations != nil {
+		s.creations.Stop()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()

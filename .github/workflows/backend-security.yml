@@ -43,6 +43,7 @@ jobs:
       TEST_POSTGRES_URL: postgres://socialize:socialize@127.0.0.1:5432/socialize?sslmode=disable
       POSTGRES_URL: postgres://socialize:socialize@127.0.0.1:5432/socialize?sslmode=disable
       REDIS_URL: redis://127.0.0.1:6379/0
+      TEST_REDIS_URL: redis://127.0.0.1:6379/1
       JWT_SECRET: test-secret-that-is-long-enough-for-ci-validation
       MESSAGE_KEY: 0000000000000000000000000000000000000000000000000000000000000000
     steps:
