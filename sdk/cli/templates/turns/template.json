@@ -1,0 +1,7 @@
+{
+  "kind": "game",
+  "engine": "web",
+  "title": { "pt": "À vez, para dois", "en": "In turns, for two" },
+  "about": { "pt": "Ouri, o jogo de semear. Vezes, uma cadeira que o computador ocupa quando está vazia, e quem vê.", "en": "Ouri, the sowing game. Turns, a chair that the computer takes when it is empty, and people who watch." },
+  "order": 5
+}

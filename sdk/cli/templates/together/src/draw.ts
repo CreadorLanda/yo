@@ -37,7 +37,7 @@ export function draw({ all, around, hot, heat, me, stick }: Scene) {
   const now = performance.now() / 1000;
   for (const runner of [...all].sort((a, b) => Number(a.id === hot) - Number(b.id === hot))) {
     const [x, y] = runner.at;
-    pen.globalAlpha = runner.out ? 0.25 : 1;
+    pen.globalAlpha = runner.out ? 0.25 : runner.player?.away ? 0.5 : 1;
     if (runner.id === hot) {
       // It beats faster and glows more as it burns down.
       const beat = zwo.calm ? 0.5 : (Math.sin(now * (6 + heat * 26)) + 1) / 2;

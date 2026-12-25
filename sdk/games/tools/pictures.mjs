@@ -92,6 +92,22 @@ const PLAYS = {
     },
     square: { on: [1600, 3040], at: [812, 1408], side: 306 },
   },
+  turns: {
+    watch: true,
+    async cover({ page, sleep }) {
+      await page.run(() => {
+        const [phone] = app.phones;
+        const before = { pits: [5, 0, 6, 1, 7, 2, 1, 2, 5, 1, 4, 3], taken: [6, 5], side: 0, from: 9, turn: 18, quiet: 0, over: false };
+        // Seven seeds sown from the fifth pit: some have landed, and some are on their way.
+        const after = { pits: [5, 0, 6, 1, 0, 3, 2, 3, 6, 2, 5, 4], taken: [6, 5], side: 1, from: 4, turn: 19, quiet: 1, over: false };
+        const people = ['Nzinga', 'Kiluanji'].map((name, seat) => ({ id: `q${seat}`, name, seat }));
+        phone.say({ room: [...people.map((p) => ['in', p]), ['host', 'q0'], ['set', 'board', before, 'q0'], ['set', 'turn', { id: 'q0', seat: 0, count: 18 }, 'q0']] });
+        setTimeout(() => phone.say({ room: [['set', 'board', after, 'q0']] }), 400);
+      });
+      await sleep(1000);
+    },
+    square: { on: [900, 1710], at: [398, 750], side: 392 },
+  },
 };
 
 /** Runs before the game does: a clock that only goes when it is told to, and chance that is always the same. */
