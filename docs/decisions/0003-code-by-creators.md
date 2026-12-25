@@ -73,9 +73,23 @@ hostile game in Chrome:
 | `closed/` | no request at all |
 
 `webrtc 'block'` does nothing in Chrome 155. What closes WebRTC is `guard.js`,
-which takes the constructors away before the game's first line.
-`games/tests/closed.mjs` holds the hostile game to these very files, and with
-`--open` checks that without them it does get out.
+which takes the constructors away before the game's first line, in every page of
+the package.
+
+That is not enough by itself, as the review of #765 showed: a frame is a new
+window, with all of it back, and `frame-src 'none'` still lets one hold a page
+written in its place (`srcdoc`). So the guard lets no frame stay. It looks at
+what a script put in the page when that script ends, which is before a frame can
+load, and it shuts the ways to hide one from it. A frame written in the page
+itself is refused by the server. Forbidding text as HTML (Trusted Types) would
+also close it, and would break what Unity and others export.
+
+`games/tests/closed.mjs` holds a hostile game to these very files, inside a page
+like the app's and by itself, and with `--open` checks that without them it does
+get out: in 20 ways, and by WebRTC from each window it tries to get.
+
+A phone keeps a page for a year with the rules it came with, so the address of a
+game follows the rules as well as the files: a rule that changes is another page.
 
 ### 4. A game that breaks does not take the app with it
 
@@ -129,6 +143,7 @@ sizes, and a script held to "8 MB" took 2 GB.
 |---|---|
 | A game that sends out what it knows | No network, no other address, no WebRTC. It knows a first name or two, and a theme |
 | A game that imitates the app, to ask for a PIN | The strip on top is always the app's. Review, from block 4 on |
+| A game that keeps asking to send, to cover the way out | Each no makes it wait twice as long before it is heard again |
 | A game that hangs or eats the memory | It runs in the process of the page and not in the app's; the app hears that it went quiet and offers a way out |
 | A card made by hand, sent as if a game had made it | Whatever comes in a message is read as somebody else's word: sizes, characters and shape are checked, and the name shown is the one in our list |
 | A hole in the browser engine | Android and iOS update theirs. Nothing of ours is in the page to be taken |
@@ -139,7 +154,8 @@ sizes, and a script held to "8 MB" took 2 GB.
 - **On phones.** All of this was seen in Chrome on a computer. What was read in
   the source of `react-native-webview` and of Chromium, and not yet seen on a
   phone: the line to a page with no origin, the refused address, WebRTC, and
-  what happens when the process of the page dies.
+  what happens when the process of the page dies. On an iPhone, also whether a
+  frame can load before the guard has looked at it.
 - **DNS.** A closed page can still make the phone ask for a name
   (`dns-prefetch`, `preconnect`), and a name can carry a few letters out. A dead
   proxy closes that: `ProxyController` on Android, `proxyConfigurations` from

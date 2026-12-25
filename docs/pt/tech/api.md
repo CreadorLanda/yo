@@ -411,9 +411,9 @@ Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifra
 
 `GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}]}`. Só com sessão iniciada. `url` é a pasta do jogo, `/g/<id>/<hash>/`; `entry` e `cover` são ficheiros dentro dela, e em `cover` a app troca `{hue}` e `{scheme}` pelo tema de cada pessoa. `line` é a linha que a app desenha por cima da capa.
 
-`GET /g/:id/:hash/:file`, na raiz do servidor e para qualquer pessoa: a página de um jogo não tem com que iniciar sessão. O hash é o do conteúdo, por isso cada ficheiro guarda-se por um ano. Vão com as regras de `internal/modules/webgames/closed/`: sem origem, sem armazenamento, sem câmara nem localização, e só chegam à própria pasta. 1200 pedidos por minuto por endereço.
+`GET /g/:id/:hash/:file`, na raiz do servidor e para qualquer pessoa: a página de um jogo não tem com que iniciar sessão. O hash é o do conteúdo e o das regras com que sai, por isso cada ficheiro guarda-se por um ano. Vão com as regras de `internal/modules/webgames/closed/`: sem origem, sem armazenamento, sem câmara nem localização, e só chegam à própria pasta. 1200 pedidos por minuto por endereço.
 
-`GAMES_ORIGIN` (`https://games.example`) põe os jogos noutro domínio que aponte para este mesmo servidor. Vazio, saem deste.
+`GAMES_ORIGIN` (`https://games.example`) põe os jogos noutro domínio que aponte para este mesmo servidor. Vazio, saem deste. Se não for um endereço destes, sem barra no fim, o servidor não arranca.
 
 Uma jogada enviada viaja como uma mensagem `game` normal, dentro do corpo cifrado, com `game: "web"`. O servidor não sabe que jogo é nem o que se fez nele.
 
