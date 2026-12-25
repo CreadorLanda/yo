@@ -780,6 +780,7 @@ export default {
     e2ee_blocked_server: 'O servidor não conseguiu preparar a encriptação desta conversa. Se continuar, a app pode estar mais recente que o servidor.',
     e2ee_blocked_title: 'Não enviada',
     e2ee_blocked_peer_has_no_keys: 'A aplicação desta pessoa ainda não configurou a encriptação. A mensagem não foi enviada, porque enviá-la significaria enviá-la sem encriptação.',
+    e2ee_blocked_peer_outdated: 'Esta pessoa ainda tem uma versão antiga da app, que não consegue confirmar as chaves de encriptação. A mensagem não foi enviada. Pede-lhe para atualizar a app e abri-la uma vez.',
     e2ee_blocked_peer_unknown: 'Faltam a esta conversa os dados necessários para encriptar. Tenta abri-la de novo a partir da lista de conversas.',
     e2ee_blocked_offline: 'Não foi possível contactar o servidor para configurar a encriptação. Verifica a ligação e tenta outra vez — nada foi enviado.',
     e2ee_blocked_local_keys_missing: 'Faltam as chaves de encriptação deste dispositivo. Termina a sessão e volta a entrar para criar novas.',

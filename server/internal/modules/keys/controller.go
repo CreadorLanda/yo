@@ -88,6 +88,7 @@ func (c *Controller) GetBundle(ctx *gin.Context) {
 		writeLookupErr(ctx, err)
 		return
 	}
+	b.IdentityKey = identityFor(ctx, b.IdentityKey)
 	ctx.JSON(http.StatusOK, b)
 }
 
@@ -125,6 +126,7 @@ func (c *Controller) GetIdentity(ctx *gin.Context) {
 		writeLookupErr(ctx, err)
 		return
 	}
+	id.IdentityKey = identityFor(ctx, id.IdentityKey)
 	ctx.JSON(http.StatusOK, id)
 }
 

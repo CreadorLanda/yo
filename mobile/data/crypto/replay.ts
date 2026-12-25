@@ -1,5 +1,8 @@
 import nacl from 'tweetnacl';
 
+import { getCurrentUser } from '@/data/auth-store';
+import { getSecret, setSecret } from '@/data/db/secrets';
+
 import { bytesToB64url } from './encoding';
 
 /**
@@ -45,18 +48,20 @@ export function envelopeFingerprint(body: Uint8Array): string {
   return bytesToB64url(nacl.hash(body).slice(0, 32));
 }
 
-const liveEnvelopes = new Set<string>();
+const liveEnvelopes = new Map<string, string>();
 
 /**
  * Live delivery of the same envelope twice is a replay even when the UI
  * re-opens history with `{ history: true }`. Returns false when this exact
- * ciphertext was already accepted as a live message.
+ * ciphertext already came in as another message. The same message twice is
+ * not one: two screens of a chat can both be listening.
  */
-export function acceptLiveEnvelope(content: string): boolean {
-  if (liveEnvelopes.has(content)) return false;
-  liveEnvelopes.add(content);
+export function acceptLiveEnvelope(content: string, messageId: string | number): boolean {
+  const as = liveEnvelopes.get(content);
+  if (as !== undefined) return as === String(messageId);
+  liveEnvelopes.set(content, String(messageId));
   if (liveEnvelopes.size > 4_000) {
-    const first = liveEnvelopes.values().next().value;
+    const first = liveEnvelopes.keys().next().value;
     if (first) liveEnvelopes.delete(first);
   }
   return true;
@@ -64,6 +69,45 @@ export function acceptLiveEnvelope(content: string): boolean {
 
 export function clearLiveEnvelopes(): void {
   liveEnvelopes.clear();
+  windows.clear();
+  turns.clear();
+}
+
+const WINDOWS_STORE = 'e2ee.replay.v1.';
+const windows = new Map<string, ReplayWindow>();
+const turns = new Map<string, Promise<unknown>>();
+
+/**
+ * Whether this body is being opened for the first time, and remember that it
+ * was.
+ *
+ * `scope` names the key it opened with and who sealed it: counters start over
+ * with a new key, so one window across two would refuse the new one's first
+ * messages for being behind the old one's last.
+ *
+ * Kept apart from the key itself, in the encrypted database. A window is
+ * larger than the keychain reliably holds, and a key record written back for
+ * its window alone would undo a send counter that moved on in between.
+ */
+export function firstOpening(scope: string, n: number, body: Uint8Array): Promise<boolean> {
+  const key = `${WINDOWS_STORE}${getCurrentUser()?.id ?? 'anon'}.${scope}`;
+  const run = async () => {
+    let window = windows.get(key);
+    if (!window) {
+      const raw = await getSecret(key).catch(() => null);
+      window = replayWindowOf(raw ? (JSON.parse(raw) as ReplayWindow) : null);
+    }
+    const fingerprint = envelopeFingerprint(body);
+    if (!canAcceptCounter(window, n, fingerprint)) return false;
+    const next = rememberCounter(window, n, fingerprint);
+    windows.set(key, next);
+    // Without the database (the browser has none) it holds until the app closes.
+    await setSecret(key, JSON.stringify(next)).catch(() => {});
+    return true;
+  };
+  const turn = (turns.get(key) ?? Promise.resolve()).then(run, run);
+  turns.set(key, turn.catch(() => undefined));
+  return turn;
 }
 
 function digestsAt(window: ReplayWindow, n: number): string[] {

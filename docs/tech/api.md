@@ -739,7 +739,7 @@ Authenticate with `Authorization: Bot zsb_…`. Routes under `/chats/:id` answer
 | `GET` | `/me` | — |
 | `GET` | `/updates?offset=&limit=` | — Envelopes addressed to the bot, oldest first (max 100). Asking with `offset` confirms and deletes everything before it. Uncollected updates expire after 7 days. |
 | `PUT` | `/keys`, `GET /keys/count` | — (publish and top up the bot device's keys) |
-| `GET` | `/users/by-username/:username/keys` and `/identity` | Honour `username_public` and blocks (either direction). Self, a public username, or a shared chat (pending or active) may look up; a block wins. Unknown, private, blocked, and a missing bundle all answer the same `404 {error: "not_found"}`. `/keys` is rate-limited (see above) and consumes one one-time pre-key only after the lookup is allowed. |
+| `GET` | `/users/by-username/:username/keys` and `/identity` | Honour `username_public` and blocks (either direction). Self, a public username, or a shared chat (pending or active) may look up; a block wins. Unknown, private, blocked, and a missing bundle all answer the same `404 {error: "not_found"}`. `identity_key` is the X25519 half; with `?identity=signed` it is X25519 \|\| Ed25519, which verifies the signed pre-key. `/keys` is rate-limited (see above) and consumes one one-time pre-key only after the lookup is allowed. |
 | `POST` | `/media/upload` | — |
 | `GET` | `/chats/:id` | installed (or the bot's own direct chat) — `{id, type}`, `type` is `direct` or `group` |
 | `GET` | `/chats/:id/members` | `members.read` |

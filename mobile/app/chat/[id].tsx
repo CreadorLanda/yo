@@ -1230,7 +1230,7 @@ useEffect(() => {
             // with no attachment — while the same message rendered correctly
             // after a reload, which is the history path a few lines up.
             if (!mapped.fromMe && (isEnvelope(dto.content) || isGroupEnvelope(dto.content))) {
-              if (!acceptLiveEnvelope(dto.content)) return;
+              if (!acceptLiveEnvelope(dto.content, dto.id)) return;
             }
             const plain = await decryptMessageContent(dto, meId, peerId, { history: true });
             plainBody = plain;
