@@ -15,8 +15,7 @@ import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
-import { DRAG_AWAY, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
-import { TabScene } from '@/components/ui/tab-scene';
+import { DRAG_AWAY, closeKeyboard } from '@/components/ui/keyboard-away';
 import { Avatar } from '@/components/ui/avatar';
 import { ChatPeekSheet, type PeekTarget } from '@/components/chat/chat-peek-sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
@@ -67,7 +66,7 @@ import { anonInbox, type AnonThread } from '@/data/api/stories';
 import { useRevealedChats } from '@/data/chat-lock';
 import { textOfBody } from '@/data/link-preview';
 import { decryptMessageContent } from '@/data/message-map';
-import { isMachineText, type PreviewIcon, previewShape } from '@/data/message-preview';
+import { isMachineText, mediaCaption, type PreviewIcon, previewShape } from '@/data/message-preview';
 import { isSealedBody } from '@/data/message-sync';
 import { prefetchThreads } from '@/data/thread-prefetch';
 import { bootstrapGroups } from '@/data/group-store';
@@ -80,6 +79,8 @@ import {
 } from '@/data/filter-store';
 import type { ChatPreview } from '@/data/mock';
 import { PreviewLine } from '@/components/chat/preview-line';
+import { ScrollView as SheetScroll, SheetModal } from '@/components/ui/sheet';
+import { useLast } from '@/hooks/use-last';
 import { useTheme } from '@/hooks/use-theme';
 import { handleCallEvent } from '@/data/incoming-call';
 import { handleLiveEvent } from '@/data/live-store';
@@ -91,23 +92,6 @@ import { getLocale, t } from '@/i18n';
 import { listTime } from '@/data/time-labels';
 
 const BUILTIN_IDS = ['all', 'unread', 'read', 'groups', 'pending'];
-
-/**
- * Caption out of a media payload, if there is one.
- *
- * The payload is JSON, and for direct chats it arrives wrapped in an E2EE
- * envelope the list cannot open synchronously — in that case there is no
- * caption to show and the generic word stands in.
- */
-function mediaCaption(content?: string): string {
-  if (!content || !content.trim().startsWith('{')) return '';
-  try {
-    const o = JSON.parse(content) as { caption?: string };
-    return (o.caption ?? '').trim();
-  } catch {
-    return '';
-  }
-}
 
 export default function ChatsScreen() {
   const { colors, canvas, card } = useTheme();
@@ -524,7 +508,7 @@ export default function ChatsScreen() {
     ]);
 
   return (
-    <TabScene>
+    <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
         <FlatList
           keyboardDismissMode={DRAG_AWAY}
@@ -760,13 +744,13 @@ export default function ChatsScreen() {
           loadAnon();
         }}
       />
-    </TabScene>
+    </View>
   );
 }
 
 // ── Long-press chat management ────────────────────────────────────────────────
 function ManageChatSheet({
-  chat,
+  chat: asked,
   onClose,
   onAction,
 }: {
@@ -776,6 +760,7 @@ function ManageChatSheet({
 }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const chat = useLast(asked);
   if (!chat) return null;
 
   const items: {
@@ -800,7 +785,7 @@ function ManageChatSheet({
   ];
 
   return (
-    <Modal transparent animationType="slide" visible onRequestClose={onClose}>
+    <SheetModal visible={asked != null} onRequestClose={onClose}>
       <Pressable style={styles.manageBackdrop} onPress={onClose}>
         <Pressable
           style={[
@@ -844,7 +829,7 @@ function ManageChatSheet({
           ))}
         </Pressable>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -983,7 +968,7 @@ function CreateFilterSheet({
   const canSave = name.trim().length > 0 && selected.size > 0;
 
   return (
-    <Modal transparent animationType="slide" visible={visible} onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <View style={styles.sheetOverlay}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <KeyboardAvoidingView behavior="padding">
@@ -1018,7 +1003,7 @@ function CreateFilterSheet({
               {t('chats.filter_select_chats')}
             </Text>
 
-            <ScrollView keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" style={styles.chatSelectScroll} showsVerticalScrollIndicator={false}>
+            <SheetScroll keyboardDismissMode={DRAG_AWAY} keyboardShouldPersistTaps="handled" style={styles.chatSelectScroll} showsVerticalScrollIndicator={false}>
               {chats.map((chat) => {
                 const on = selected.has(chat.id);
                 return (
@@ -1049,7 +1034,7 @@ function CreateFilterSheet({
                   </Pressable>
                 );
               })}
-            </ScrollView>
+            </SheetScroll>
 
             <Pressable
               onPress={canSave ? () => onSave(name.trim(), [...selected]) : undefined}
@@ -1068,7 +1053,7 @@ function CreateFilterSheet({
           </View>
         </KeyboardAvoidingView>
       </View>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -1201,6 +1186,7 @@ function ChatRow({ chat, onManage }: { chat: ChatPreview; onManage: () => void }
 
 
 const styles = StyleSheet.create({
+  scene: { flex: 1 },
   container: { flex: 1 },
 
   list: { paddingBottom: 140, flexGrow: 1 },
@@ -1272,7 +1258,6 @@ const styles = StyleSheet.create({
   },
   manageBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'flex-end',
   },
   manageSheet: {
@@ -1363,7 +1348,6 @@ const styles = StyleSheet.create({
   sheetOverlay: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.5)',
   },
   sheet: {
     borderTopLeftRadius: Radii.xxl,

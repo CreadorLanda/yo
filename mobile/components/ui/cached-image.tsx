@@ -1,14 +1,61 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image, type ImageContentFit, type ImageStyle } from 'expo-image';
-import { useEffect } from 'react';
+import { Image, type ImageContentFit, type ImageProps, type ImageStyle } from 'expo-image';
+import { createContext, useContext, useEffect, useRef } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { MediaKey } from '@/data/crypto/media-crypto';
+import { askForGifs } from '@/data/gif/ask';
+import { useGifConsent } from '@/data/gif/consent';
+import { isGifLink } from '@/data/gif/link';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+
+/** Around images that nobody can see now: the animated ones stop until they are seen again. */
+const StillContext = createContext(false);
+export const Still = StillContext.Provider;
+
+/** A picture that stops while nobody can see it, and shows only its first frame when `paused`. */
+export function MovingImage({ uri, paused = false, ...rest }: Omit<ImageProps, 'source' | 'autoplay' | 'ref'> & { uri: string; paused?: boolean }) {
+  const unseen = useContext(StillContext);
+  const still = unseen || paused;
+  const image = useRef<Image>(null);
+  const was = useRef(still);
+  useEffect(() => {
+    if (was.current === still) return;
+    was.current = still;
+    // A page has no way to stop them.
+    (still ? image.current?.stopAnimating() : image.current?.startAnimating())?.catch(() => {});
+  }, [still]);
+  return <Image ref={image} autoplay={!still} source={{ uri }} {...rest} />;
+}
+
+/**
+ * A GIF from the search (#751), by its link. The provider is only asked for it
+ * once the person allows that. Its rules leave out keeping copies, so it is
+ * held in memory and not written to the phone.
+ */
+export function FoundGif({ url, onLongPress, style, ...rest }: Omit<ImageProps, 'source' | 'autoplay' | 'ref' | 'style'> & { url: string; paused?: boolean; onLongPress?: () => void; style?: StyleProp<ImageStyle & ViewStyle> }) {
+  const { colors } = useTheme();
+  if (useGifConsent()) return <MovingImage uri={url} cachePolicy="memory" style={style} {...rest} />;
+  return (
+    <Pressable
+      onPress={askForGifs}
+      onLongPress={onLongPress}
+      delayLongPress={260}
+      accessibilityRole="button"
+      accessibilityLabel={`GIF. ${t('gifs.tap_to_see')}`}
+      style={[styles.placeholder, { backgroundColor: colors.surfaceMuted }, style]}
+    >
+      <View style={styles.center}>
+        <Text style={[styles.gif, { color: colors.primary }]}>GIF</Text>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>{t('gifs.tap_to_see')}</Text>
+      </View>
+    </Pressable>
+  );
+}
 
 /**
  * Image backed by the media cache.
@@ -30,6 +77,7 @@ export function CachedImage({
   manual = false,
   sizeBytes,
   transition = 140,
+  paused = false,
   onLongPress,
   onExpired,
 }: {
@@ -43,6 +91,8 @@ export function CachedImage({
   manual?: boolean;
   sizeBytes?: number;
   transition?: number;
+  /** An animated one shows its first frame only. */
+  paused?: boolean;
   /**
    * Forwarded to the placeholder. It is a Pressable, so without this the
    * bubble's long-press menu was unreachable until the image finished
@@ -75,15 +125,10 @@ export function CachedImage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, manual, mime]);
 
-  if (isLocal || isForeign) {
-    return <Image source={{ uri: url }} style={style} contentFit={contentFit} transition={transition} />;
-  }
-
-  if (state.status === 'ready') {
-    return (
-      <Image source={{ uri: state.uri }} style={style} contentFit={contentFit} transition={transition} />
-    );
-  }
+  const shown = { style, contentFit, transition, paused };
+  if (isGifLink(url)) return <FoundGif url={url} onLongPress={onLongPress} {...shown} />;
+  if (isLocal || isForeign) return <MovingImage uri={url} {...shown} />;
+  if (state.status === 'ready') return <MovingImage uri={state.uri} {...shown} />;
 
   const download = () => {
     if (id) void ensureLocal(id, { key: mediaKey, mime });
@@ -138,4 +183,5 @@ const styles = StyleSheet.create({
   },
   center: { alignItems: 'center', gap: Spacing.xs },
   label: { ...Typography.micro },
+  gif: { ...Typography.h3 },
 });

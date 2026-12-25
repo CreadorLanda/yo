@@ -129,6 +129,11 @@ export const BubbleColors = {
   mediaScrim: 'rgba(11,11,16,0.56)',
 } as const;
 
+/** What darkens the page behind a sheet that comes up from the bottom. */
+export const SheetColors = {
+  shade: 'rgba(0,0,0,0.5)',
+} as const;
+
 /** The two colours a call lends to other screens. The call itself follows the theme: see `useLiveLook`. */
 export const CallColors = {
   scrim: 'rgba(0,0,0,0.55)',
@@ -222,7 +227,7 @@ export const PlayColors = {
   sheet: { light: '#FFFFFF', dark: '#1E1A2C' },
   // A game's one flat colour, under white letters. Only for a message that an
   // app without these games shows: here a game takes the theme's colours.
-  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', life: '#7B2D4F', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
+  flat: { maka: '#8A5A00', burro: '#7A2E4D', sueca: '#31506E', ludo: '#4F6112', life: '#7B2D4F', chess: '#A93F22', checkers: '#0B4F5C', connect4: '#1B3FA8', bowling: '#5A2A8C', truths: '#067A44' },
 } as const;
 
 /**

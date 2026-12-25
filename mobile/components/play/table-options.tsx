@@ -22,6 +22,7 @@ export function GameOptions(props: Props) {
   const waits = waitingMatch(table);
   if (waits) return <Waiting table={table} view={waits} me={props.me} onBack={() => void playMove(table.id, { type: 'back' }).catch(props.onFail)} />;
   if (table.game === 'sueca' && table.options) return <SuecaOptions {...props} options={table.options} />;
+  if (table.game === 'ludo' && table.options) return <LudoOptions {...props} options={table.options} />;
   return null;
 }
 
@@ -89,6 +90,22 @@ function SuecaOptions({ table, host, onFail, options }: Props & { options: Table
         </View>
       ) : null}
       <Text style={styles.hint}>{length}. {count}.</Text>
+    </View>
+  );
+}
+
+function LudoOptions({ table, host, onFail, options }: Props & { options: TableOptions }) {
+  const styles = useTableStyles(make);
+  const set = (over: TableOptions) => void patchTable(table.id, { options: { short: !!options.short, blocks: !!options.blocks, ...over } }).catch(onFail);
+  return (
+    <View style={styles.options}>
+      {host ? (
+        <View style={styles.choices}>
+          <Choice label={t('play.short_match')} value={!!options.short} onChange={(short) => set({ short })} />
+          <Choice label={t('play.ludo_blocks')} value={!!options.blocks} onChange={(blocks) => set({ blocks })} />
+        </View>
+      ) : null}
+      <Text style={styles.hint}>{t(options.short ? 'play.ludo_short_hint' : 'play.ludo_long_hint')}. {t(options.blocks ? 'play.ludo_blocks_hint' : 'play.ludo_open_hint')}.</Text>
     </View>
   );
 }

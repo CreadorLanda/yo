@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
@@ -74,6 +75,13 @@ type BlockList interface {
 // Kept as an interface so messages do not own media audience policy.
 type MediaAccess interface {
 	CanRead(ctx context.Context, mediaID, userID uuid.UUID) (bool, error)
+}
+
+// MediaRenewer gives files the full time on the server again. The media
+// service satisfies it; a server wired without it lets them go when the first
+// message they came in would.
+type MediaRenewer interface {
+	Renew(ctx context.Context, mediaIDs []uuid.UUID) error
 }
 
 // GroupPolicy is deliberately expressed in messages terms. It keeps the
@@ -571,6 +579,11 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 		// A retry of something already stored and announced: hand it back
 		// without a second message.new or push.
 		return msg, nil
+	}
+	if renewer, ok := s.media.(MediaRenewer); ok && len(req.MediaIDs) > 0 {
+		if err := renewer.Renew(ctx, req.MediaIDs); err != nil {
+			log.Warn().Err(err).Int64("message", id).Msg("messages: renew media")
+		}
 	}
 	s.broadcast(ctx, chatID, "message.new", msg)
 	s.notifyOffline(ctx, chatID, senderID, msg)

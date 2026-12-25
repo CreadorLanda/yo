@@ -1,6 +1,7 @@
 import { BlurView } from 'expo-blur';
 import { StyleSheet, View } from 'react-native';
 
+import { useSheetEdge } from '@/components/ui/sheet-edge';
 import { isLiquidLayout, sheetColor, withAlpha } from '@/data/theme-model';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -20,7 +21,7 @@ export function SheetGlass({ color, dark }: { color: string; dark?: boolean }) {
   const { colors, layout, isDark } = useTheme(dark ? 'dark' : undefined);
   const liquid = isLiquidLayout(layout);
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} onLayout={useSheetEdge()}>
       {liquid ? (
         <BlurView
           intensity={Math.max(10, Math.min(100, layout.glassIntensity))}

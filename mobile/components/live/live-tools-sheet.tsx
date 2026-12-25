@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useLiveLook } from '@/components/live/live-parts';
 import { Avatar } from '@/components/ui/avatar';
 import { PeoplePicker } from '@/components/ui/people-picker';
+import { ScrollView, SheetModal } from '@/components/ui/sheet';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text } from '@/components/ui/text';
 import { CameraColors, Radii, Spacing, Typography } from '@/constants/theme';
@@ -120,7 +121,7 @@ export function LiveToolsSheet({
   const onStage = members.filter((m) => m.stage === 'on' || m.stage === 'invited');
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
       <SafeAreaView style={styles.sheet} edges={['bottom']}>
         <SheetGlass color={look.sheet} />
@@ -250,7 +251,7 @@ export function LiveToolsSheet({
           if (people.length) act(inviteToLive(liveId, people.map((p) => p.id)));
         }}
       />
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -325,7 +326,7 @@ export function Stat({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.35)' },
+  backdrop: { flex: 1, },
   sheet: {
     maxHeight: '72%',
     overflow: 'hidden',

@@ -141,6 +141,8 @@ Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 
 Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. Quando um destinatário gastou todas, o ficheiro da mensagem (`GET /api/media/:id/file`) também se fecha para ele, dois minutos depois da última abertura (o tempo de a app ir buscar o que acabou de abrir). Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
 
+Ligar um ficheiro a uma mensagem (`media_ids`) volta a dar-lhe o tempo todo no servidor (`MEDIA_TTL`, 30 dias por omissão), por isso um reencaminhado perto do fim dura na nova conversa tanto como um acabado de enviar. Quem envia tem de o poder ler: um ficheiro que já não existe ou que não pode ver responde `400 invalid_media_reference`.
+
 ### Pré-visualizar um link de canal (#349)
 
 `GET /api/channels/:id/preview` devolve o canal sem os posts, com a descrição cortada aos 280 caracteres. Segue a mesma regra de visibilidade de `GET /api/channels/:id`: um canal privado onde quem pede não está dá `404`, igual a um que não existe. A app mostra-o em `/channel-link/:id` e só segue no botão; canais por aprovação ou por convite mostram uma nota em vez de um botão.
@@ -293,11 +295,11 @@ Quem silenciou a conversa, ou está bloqueado num dos sentidos, fica de fora. As
 
 ## Mesas de jogo
 
-Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `burro` (2 a 6), `sueca` (4), `life` (Kota, 2 a 6), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). [Como se joga cada um](../features/games.md). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
+Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é mais antigo do que o nome e as apps lançadas dependem dele), `burro` (2 a 6), `sueca` (4), `ludo` (2 a 4), `life` (Kota, 2 a 6), `chess`, `checkers` ou `connect4` (jogam duas, as outras veem). [Como se joga cada um](../features/games.md). Tudo fica em `/play` e precisa de sessão. O servidor guarda o jogo inteiro e decide cada jogada: cada pessoa recebe só o que pode ver (`match.view`), por isso as cartas dos outros nunca chegam a um telemóvel.
 
 | Método | Rota | O que faz |
 |---|---|---|
-| GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro`, `sueca` e `life` ficam de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes deles não os sabem desenhar |
+| GET | `/play/games` | `{games}`: os ids que este servidor oferece. A app mostra só os que conhece. `burro`, `sueca`, `ludo` e `life` ficam de fora enquanto `PLAY_NEW_GAMES` estiver desligado, porque as apps lançadas antes deles não os sabem desenhar |
 | GET | `/play/home` | Jogos com quantos jogam e esperam, mesas abertas, definições, e `current` quando há um lugar a que voltar |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (quem me vê nos rankings: `friends`, `everyone` ou `nobody`) |
 | GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, do melhor para o pior, até 100. Ver Ranking abaixo |
@@ -305,12 +307,12 @@ Até 6 pessoas numa mesa com voz e vídeo, a jogar `uno` (Maka, 2 a 4; o id é m
 | POST | `/play/match` `{game}` | Procurar um desconhecido: `{table_id?, waiting}`. Repete-se de poucos em poucos segundos; uma procura com 20 s cai |
 | DELETE | `/play/match` | Parar de procurar |
 | POST | `/play/tables` `{game, access, chat_id?}` | Abrir uma mesa. A que se abre numa conversa é da conversa: ver abaixo |
-| GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game`, `access`, `options` ou `seats` entre jogos. `options` é do jogo: `{"hand": 3 a 8}` no `burro`, as cartas dadas a cada um, e `{"short", "points"}` na `sueca`. `seats` são os ids de toda a gente à mesa, pela ordem em que se sentam |
+| GET, PATCH | `/play/tables/:id` | A mesa; o anfitrião muda `game`, `access`, `options` ou `seats` entre jogos. `options` é do jogo: `{"hand": 3 a 8}` no `burro`, as cartas dadas a cada um, `{"short", "points"}` na `sueca` e `{"short", "blocks"}` no `ludo`. `seats` são os ids de toda a gente à mesa, pela ordem em que se sentam |
 | GET | `/play/tables/:id/card` | A mesa vista de fora (um estado, um link). `can` é `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` ou `closed` |
 | POST | `/play/tables/:id/join` | `{table}` quando se senta, `{requested: true}` quando o anfitrião tem de responder |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | A resposta do anfitrião |
 | POST | `/play/tables/:id/invite` `{user_ids}` | Até 30 amigos. Os convites são a pessoas: um `chat_id` responde `400 invalid_request` |
-| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo |
+| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Sair a meio de um jogo é perdê-lo, menos na Sueca, em que a mesa acaba a mão por quem saiu |
 | POST | `/play/tables/:id/heartbeat` | De 15 em 15 s, responde `{version}`; 45 s de silêncio perdem o lugar |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
 | PUT | `/play/tables/:id/people/:uid/media` `{on}` | Deixar alguém ser visto e ouvido, ou parar |
@@ -332,7 +334,7 @@ Uma mesa aberta numa conversa com `access` `friends` é dessa conversa. Os membr
 
 **Desconhecidos.** `POST /play/match` responde `403 consent_required` até `strangers_ok` estar ligado, o que a app só envia depois de a pessoa dizer que tem 18 anos e aceitar as regras. Dois desconhecidos começam com câmara e microfone desligados, e nada é publicado sem os dois concordarem. Os mesmos dois não voltam a ser juntos durante 30 minutos, e nunca se um bloqueou o outro. A voz e o vídeo da mesa não têm encriptação de ponta a ponta, e a app diz isso.
 
-**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. O Burro aceita `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` e `{"type": "give", "to": "left" ou "right", "ply"}`, em que `ply` é a vez a que a jogada diz respeito, como vem na vista: repetida, conta uma vez. A Sueca aceita `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` para passar à mão seguinte e `{"type": "back"}` para retomar as cartas que a mesa joga por alguém. O `life` aceita `{"type": "spin"}`, cujo número o servidor sorteia, `{"type": "choose", "option"}` com uma de `match.view.options`, e `{"type": "repay"}`, 50 de volta ao banco antes de girar; ali uma vez dura 30 s, e depois o servidor joga pelo mais seguro. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e no Burro (depois joga a carta mais baixa) e 30 s na Sueca (depois joga a carta que menos dá) e no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
+**Jogadas.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (dizer Maka) e `catch` no Maka; `{"type": "move", "from", "to", "promo"?}` no xadrez, `{"type": "move", "path"}` nas damas e `{"type": "drop", "col"}` no 4 em linha. Estes quatro podem também dizer a vez a que dizem respeito: `ply` é `plies` na vista dos jogos a dois e `event.seq` na do Maka. Com ela, uma jogada repetida conta uma vez e recebe a mesma resposta, e a de uma vez que já passou recebe `stale_move`; sem ela, como a mandam as versões antigas da app, nada muda. O Burro aceita `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` e `{"type": "give", "to": "left" ou "right", "ply"}`, em que `ply` é a vez a que a jogada diz respeito, como vem na vista: repetida, conta uma vez. A Sueca aceita `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` para passar à mão seguinte e `{"type": "back"}` para retomar as cartas que a mesa joga por alguém. O Ludo aceita `{"type": "roll", "ply"}` e `{"type": "move", "piece", "ply"}`. O `life` aceita `{"type": "spin"}`, cujo número o servidor sorteia, `{"type": "choose", "option"}` com uma de `match.view.options`, e `{"type": "repay"}`, 50 de volta ao banco antes de girar; ali uma vez dura 30 s, e depois o servidor joga pelo mais seguro. Os jogos a dois aceitam também `resign`, e o xadrez e as damas `draw_offer`, `draw_accept` e `draw_decline`. Uma vez dura 25 s no Maka (depois o servidor tira uma carta e passa) e no Burro (depois joga a carta mais baixa), 20 s no Ludo (depois lança e mexe a melhor peça) e 30 s na Sueca (depois joga a carta que menos dá) e no 4 em linha; o xadrez dá 10 minutos a cada lado e as damas 8.
 
 **Partidas a pares.** `match.winner` é uma das pessoas que ganharam e `match.winners` são todas. Uma partida de Sueca a que falta alguém espera: a mesa volta a `lobby` com `match` presente e sem `over`, `start` responde `409 not_enough_players` e a partida continua sozinha quando houver quatro pessoas. `POST /play/match` responde `400 invalid_request` a um jogo que precise de mais de duas.
 
@@ -397,6 +399,14 @@ Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até
 - A figurinha traz `audio_media_id`, `audio_url` e `audio_duration_ms` quando tem som. Os packs aceitam `audio_media_id` por figurinha, e `POST /stickers/favorites` aceita `audio_media_id` para guardar o som de uma figurinha que te enviaram (é copiado, como a imagem).
 - Para a enviar, liga os dois ficheiros à mensagem (`media_ids: [imagem, som]`) e põe o endereço do som no corpo ao lado do da imagem (`{"url": ..., "caption": "", "audio": ...}`). Só quem está na conversa pode obter qualquer um dos ficheiros, e ambos fecham com a mensagem (apagada ou expirada). Uma app que não conheça `audio` mostra a figurinha como antes.
 - Copiar um ficheiro para a tua biblioteca (`Duplicate`) passa a exigir que já o possas ler; antes qualquer id de media podia ser copiado.
+## Procura de GIF (#751)
+
+`GET /gifs/provider` → `{provider: {name, key}}`, ou `{provider: null}` quando `KLIPY_API_KEY` está vazia. Só com sessão iniciada, e nada pelo caminho guarda a resposta.
+
+É a app que fala com o fornecedor, com essa chave. As regras dele não deixam passar pelo nosso servidor nem guardar cópias dos ficheiros, por isso nada de uma procura nos chega e o servidor não tem lista do que se enviou. `name` é `klipy`; uma app que não conheça o nome não mostra a procura. A chave acaba em todos os telemóveis, por isso não é um segredo: limita-a no painel do fornecedor, e desliga lá os anúncios.
+
+Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifrado, como uma ligação com o seu tamanho. Um GIF do telemóvel é uma foto (`image`) cujo corpo cifrado diz também `gif: true`.
+
 ## Apps ligadas (#337)
 
 Uma pessoa liga uma conta noutro serviço (primeiro o GitHub) e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, nunca um token. Sem `COMPOSIO_API_KEY` e o `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` de um serviço, esse serviço aparece com `available: false`.

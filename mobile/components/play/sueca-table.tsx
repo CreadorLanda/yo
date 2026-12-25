@@ -4,10 +4,12 @@ import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-rea
 
 import { TableButton } from '@/components/play/bits';
 import { CardHand, handArea } from '@/components/play/card-hand';
-import { Flights, type Flight } from '@/components/play/card-motion';
+import { Flights, TRICK, type Flight } from '@/components/play/card-motion';
 import { FrenchCardView } from '@/components/play/french-card';
+import type { Let } from '@/components/play/hand-card';
+import { namesAt, useOneMove } from '@/components/play/table-moves';
 import { useTable, useTableStyles } from '@/components/play/table-theme';
-import { MINE, RoundThem, STATUS, Trick, namesAt, useOneMove, useTaken } from '@/components/play/trick-table';
+import { liesAt, MINE, RoundThem, STATUS, Trick, useTaken } from '@/components/play/trick-table';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { FrenchCard, PlayMove, PlayPerson, SuecaHand, SuecaView } from '@/data/api/play';
@@ -54,8 +56,11 @@ export function SuecaTable({ view, me, people, turn, over, width, height, face, 
   const from = seated ? me : view.seats[0].user_id;
 
   const { taken, leaving, hurry } = useTaken(view.last_trick);
-  const play = (card: FrenchCard) => {
+  /** The card I played last, and when it lands. */
+  const [lands, setLands] = useState<{ id: number; at: number }>();
+  const play = (card: FrenchCard, { at: when }: Let) => {
     if (!free || !view.playable.includes(card.id)) return;
+    if (!still) setLands({ id: card.id, at: when + TRICK.flies });
     hurry();
     void send({ type: 'play', card: card.id }, card);
   };
@@ -72,7 +77,7 @@ export function SuecaTable({ view, me, people, turn, over, width, height, face, 
   const spotOf = (id: string) => at.trick[id === from ? others.length : others.findIndex((s) => s.user_id === id)] ?? { x: width / 2, y: h / 2 };
   const handOf = (id: string) => {
     const box = boxOf(id);
-    return box ? { x: box.x + box.w / 2, y: box.y + box.h / 2, scale: 0.55 } : { x: width / 2, y: h + STATUS + area.tall / 2, scale: 1 };
+    return box ? { x: box.x + box.w / 2, y: box.y + box.h / 2, scale: 0.55 }  : { x: width / 2, y: h + STATUS + area.tall / 2, scale: 1 };
   };
   const pile = at.stock.w - 6;
   const dealer = handOf(view.dealer);
@@ -152,7 +157,7 @@ export function SuecaTable({ view, me, people, turn, over, width, height, face, 
         <Trick
           now={now} past={past} winner={winner} leaving={leaving} me={me} nameOf={nameOf} width={width} card={at.card} color={c.gold} still={still}
           moves={(card) => view.event.seq !== opened || card.id === waiting?.card?.id}
-          spotOf={spotOf} handOf={handOf} to={handOf(winner ?? me)}
+          spotOf={spotOf} handOf={handOf} lands={lands} to={handOf(winner ?? me)}
         />
         {counted?.shown ? <Shown cards={counted.shown.cards} width={width} card={at.card} middle={h / 2 + at.tiles[0].h / 4} /> : null}
         {past && !leaving && winner !== me ? <RoundThem id={winner} others={others} at={at} color={c.gold} /> : null}
@@ -192,6 +197,7 @@ export function SuecaTable({ view, me, people, turn, over, width, height, face, 
                 dealt={view.event.kind === 'deal'}
                 stock={still ? undefined : { x: dealer.x, y: dealer.y - h - STATUS, width: pile }}
                 worth={suecaWorth}
+                to={still ? undefined : liesAt(spotOf(me), width, at.card, { card: area.card, top: h + STATUS })}
                 onPlay={play}
               />
             ) : (

@@ -2,17 +2,16 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { cardName } from '@/components/play/card-hand';
+import { cardName, HAND_WIDE } from '@/components/play/card-hand';
 import { Halo, TRICK, TrickCard } from '@/components/play/card-motion';
 import { FrenchCardView } from '@/components/play/french-card';
+import type { Lies } from '@/components/play/hand-card';
 import { Radii } from '@/constants/theme';
-import type { FrenchCard, PlayedCard, PlayMove, PlayPerson } from '@/data/api/play';
+import type { FrenchCard, PlayedCard } from '@/data/api/play';
 import type { RoundTable } from '@/data/play-cards';
-import { firstName } from '@/data/play-model';
-import { whoIs } from '@/data/play-people';
 import { t } from '@/i18n';
 
-/** What the tables where people play tricks have in common: names, one move at a time, and the cards in the middle. */
+/** What the tables where people play tricks have in common: the cards in the middle. */
 
 /** The row between the table and my cards: me, what is going on, and what I can do. */
 export const STATUS = 64;
@@ -21,26 +20,9 @@ export const MINE = 56;
 /** How long a finished trick stays to be looked at. */
 const SEEN = 1200;
 
-export type Taken = { cards: PlayedCard[]; winner: string; seq: number };
+/** `taker` had to pick the cards up, and nobody won them. */
+export type Taken = { cards: PlayedCard[]; winner: string; seq: number; taker?: string };
 export type Spot = { x: number; y: number };
-
-/** Who is who. Whoever leaves keeps their place at the table until the end. */
-export function namesAt(people: readonly PlayPerson[]) {
-  const personOf = (id: string): PlayPerson => whoIs(id, people);
-  return { personOf, nameOf: (id?: string) => (id ? firstName(personOf(id)) || t('play.someone') : '') };
-}
-
-/** One move for each turn: what was sent, until the table answers or moves on. */
-export function useOneMove(ply: number, onMove: (move: PlayMove) => Promise<boolean>) {
-  const [asked, setAsked] = useState<{ ply: number; card?: FrenchCard } | null>(null);
-  // Forgotten once the turn is over: the next game counts its turns from the start again.
-  if (asked && asked.ply !== ply) setAsked(null);
-  const send = async (move: PlayMove, card?: FrenchCard) => {
-    setAsked({ ply, card });
-    if (!(await onMove({ ...move, ply }))) setAsked(null);
-  };
-  return { waiting: asked?.ply === ply ? asked : null, send };
-}
 
 /** The trick that just ended stays for a moment, and then goes. One that was over before this screen opened does not come back. */
 export function useTaken(last?: Taken): { taken: Taken | null; leaving: boolean; hurry: () => void } {
@@ -65,8 +47,19 @@ export function useTaken(last?: Taken): { taken: Taken | null; leaving: boolean;
   return { taken, leaving, hurry: () => setLeaving(true) };
 }
 
+/** A card lies a little to the side it was played from. */
+const tiltAt = (spot: Spot, width: number, card: number) => ((spot.x - width / 2) / card) * 5;
+
+/** Where mine lies, for the hand to bring it there. */
+export const liesAt = (spot: Spot, width: number, card: number, hand: { card: number; top: number }): Lies => ({
+  x: spot.x - (width - Math.min(width, HAND_WIDE)) / 2,
+  y: spot.y - hand.top,
+  scale: card / hand.card,
+  turn: tiltAt(spot, width, card),
+});
+
 /** The cards in the middle: those of the trick that is over, on their way out, and those of the one being played. */
-export function Trick({ now, past, winner, leaving, me, nameOf, width, card, color, still, moves, spotOf, handOf, to }: {
+export function Trick({ now, past, winner, leaving, me, nameOf, width, card, color, still, moves, spotOf, handOf, lands, to }: {
   now: readonly PlayedCard[];
   past: Taken | null;
   winner?: string;
@@ -84,23 +77,30 @@ export function Trick({ now, past, winner, leaving, me, nameOf, width, card, col
   spotOf: (id: string) => Spot;
   /** Where someone's cards leave from: their face, or my hand. */
   handOf: (id: string) => Spot & { scale: number };
+  /** The card my hand is bringing, and when it lands. */
+  lands?: { id: number; at: number };
   /** Where a trick goes when it is over. */
   to: Spot;
 }) {
-  const middle = [...(past?.cards ?? []).map((p) => ({ ...p, old: true })), ...(!past || leaving ? now : []).map((p) => ({ ...p, old: false }))];
+  const next = !past || leaving ? now : [];
+  // Whoever took the table can already be playing one of its cards.
+  const old = (past?.cards ?? []).filter((p) => !next.some((n) => n.card.id === p.card.id));
+  const middle = [...old.map((p) => ({ ...p, old: true })), ...next.map((p) => ({ ...p, old: false }))];
   return middle.map(({ by, card: c, old }) => {
     const spot = spotOf(by);
     const from = handOf(by);
     return (
       <TrickCard
-        key={c.id}
+        // The same card again, from someone else, is not the one that lay there.
+        key={`${c.id} ${by}`}
         at={spot}
         width={card}
         from={!still && moves(c) ? { x: from.x - spot.x, y: from.y - spot.y, scale: from.scale } : undefined}
+        lands={lands?.id === c.id ? lands.at : undefined}
         to={still ? spot : to}
         leaving={old && leaving}
         ring={(old || !past) && by === winner ? color : undefined}
-        tilt={((spot.x - width / 2) / card) * 5}
+        tilt={tiltAt(spot, width, card)}
       >
         <View accessible accessibilityLabel={by === me ? t('play.trick_a11y_you', { card: cardName(c) }) : t('play.trick_a11y', { card: cardName(c), name: nameOf(by) })}>
           <FrenchCardView card={c} width={card} />

@@ -17,6 +17,7 @@ import { resetAppLock } from './app-lock';
 import { relockAll } from './chat-lock';
 import { clearE2EEState } from './crypto';
 import { wipeLocalHistory } from './db/messages';
+import { forgetEmojis } from './emoji-recents';
 import { resetFilterStore } from './filter-store';
 import { resetGroupStore } from './group-store';
 import { clearMediaCache } from './media-cache';
@@ -29,6 +30,9 @@ import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
 import { resetBowling } from './bowling/store';
+import { resetGifConsent } from './gif/consent';
+import { resetMyGifs } from './gif/my-gifs';
+import { resetGifProvider } from './gif/provider';
 import { resetWinkPlayed } from './wink-prefs';
 
 /**
@@ -73,6 +77,7 @@ export async function resetAllStores(): Promise<void> {
     ['filters', resetFilterStore],
     ['groups', resetGroupStore],
     ['stickers', resetStickerStore],
+    ['emojis', forgetEmojis],
     ['stories', resetStoryStore],
     ['story-collabs', resetCollabStore],
     ['in-app-banner', resetInAppBanner],
@@ -81,6 +86,9 @@ export async function resetAllStores(): Promise<void> {
     ['posts', resetPostStore],
     ['winks played', resetWinkPlayed],
     ['bowling', resetBowling],
+    ['gif search', resetGifProvider],
+    ['gif permission', resetGifConsent],
+    ['own gifs', resetMyGifs],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],
     ['media cache', clearMediaCache],

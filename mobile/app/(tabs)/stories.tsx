@@ -21,7 +21,6 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 
-import { TabScene } from '@/components/ui/tab-scene';
 import { Text } from '@/components/ui/text';
 import { Palette, Radii, Shadows, Spacing, Typography } from '@/constants/theme';
 import { useCurrentUser } from '@/data/auth-store';
@@ -38,6 +37,7 @@ import {
   useStories,
   useStoriesLoading,
 } from '@/data/story-store';
+import { useZoomFrom } from '@/hooks/use-zoom-from';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -72,7 +72,7 @@ export default function StoriesScreen() {
   const seen = useMemo(() => others.filter((s) => s.isViewed), [others]);
 
   return (
-    <TabScene>
+    <View style={styles.scene}>
       <View style={[styles.safe, { backgroundColor: canvas }]}>
         <FlatList
           data={fresh}
@@ -232,7 +232,7 @@ export default function StoriesScreen() {
           <Ionicons name="camera" size={22} color={colors.onPrimary} />
         </Pressable>
       </View>
-    </TabScene>
+    </View>
   );
 }
 
@@ -251,9 +251,11 @@ function CreateRailCard({
   const uploading = ownStory?.uploadStatus === 'uploading';
   const failed = ownStory?.uploadStatus === 'failed';
   const ringColor = failed ? '#DC2626' : uploading ? colors.primary : colors.primary;
+  const { ref, open } = useZoomFrom(ownStory?.id ?? '', Radii.xl);
 
   return (
     <Pressable
+      ref={ref}
       onPress={() => {
         Haptics.selectionAsync();
         if (ownStory?.uploadStatus === 'failed') {
@@ -261,7 +263,7 @@ function CreateRailCard({
           return;
         }
         if (ownStory && !ownStory.uploadStatus) {
-          router.push(`/story/${ownStory.id}`);
+          void open('/story/[id]', { id: ownStory.id });
           return;
         }
         if (ownStory?.uploadStatus === 'uploading') return;
@@ -335,6 +337,7 @@ function CreateRailCard({
 
 function RailCard({ story }: { story: Story }) {
   const { colors } = useTheme();
+  const { ref, open } = useZoomFrom(story.id, Radii.xl);
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -348,12 +351,12 @@ function RailCard({ story }: { story: Story }) {
       }}
       onPress={() => {
         Haptics.selectionAsync();
-        router.push(`/story/${story.id}`);
+        void open('/story/[id]', { id: story.id });
       }}
       accessibilityRole="button"
       accessibilityLabel={t('stories.open_story', { name: story.user })}
     >
-      <Animated.View style={[styles.railCard, anim]}>
+      <Animated.View ref={ref} style={[styles.railCard, anim]}>
         {(story.kind === 'text' && !story.coverUri) ||
         story.kind === 'poll' ||
         story.kind === 'question' ||
@@ -453,6 +456,7 @@ function LiveRailCard({ live }: { live: Live }) {
 function PortraitCard({ story, tall }: { story: Story; tall?: boolean }) {
   const { colors } = useTheme();
   const height = tall ? CARD_H + 28 : CARD_H;
+  const { ref, open } = useZoomFrom(story.id, Radii.xl + 2);
   const scale = useSharedValue(1);
   const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
@@ -466,12 +470,13 @@ function PortraitCard({ story, tall }: { story: Story; tall?: boolean }) {
       }}
       onPress={() => {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-        router.push(`/story/${story.id}`);
+        void open('/story/[id]', { id: story.id });
       }}
       accessibilityRole="button"
       accessibilityLabel={t('stories.open_story', { name: story.user })}
     >
       <Animated.View
+        ref={ref}
         style={[
           styles.portrait,
           {
@@ -583,9 +588,10 @@ function isShadow(_bg: string) {
 
 function SeenRow({ story }: { story: Story }) {
   const { colors } = useTheme();
+  const { ref, open } = useZoomFrom(story.id, Radii.pill);
   return (
     <Pressable
-      onPress={() => router.push(`/story/${story.id}`)}
+      onPress={() => void open('/story/[id]', { id: story.id })}
       style={({ pressed }) => [
         styles.seenRow,
         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -594,7 +600,7 @@ function SeenRow({ story }: { story: Story }) {
       accessibilityRole="button"
       accessibilityLabel={t('stories.open_story', { name: story.user })}
     >
-      <View style={[styles.seenRing, { borderColor: ringColor(story, colors.border, colors.border) }]}>
+      <View ref={ref} style={[styles.seenRing, { borderColor: ringColor(story, colors.border, colors.border) }]}>
         <Avatar
           uri={story.avatarUri}
           id={story.authorId}
@@ -622,6 +628,7 @@ function SeenRow({ story }: { story: Story }) {
 }
 
 const styles = StyleSheet.create({
+  scene: { flex: 1 },
   collabBadge: {
     position: 'absolute',
     top: -Spacing.xs,

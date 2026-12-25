@@ -440,6 +440,8 @@ Optional `client_msg_id` (up to 64 characters): the id the device gave the messa
 
 A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. When a recipient has used every view, the message's file (`GET /api/media/:id/file`) closes to them too, two minutes after their last open (time for the app to fetch what it just opened). The sender keeps access, and so does every recipient with views left.
 
+Linking a file to a message (`media_ids`) gives it its full time on the server again (`MEDIA_TTL`, 30 days unless set), so one forwarded near its end lasts in the new chat as long as one just sent. The sender must still be able to read it: a file that is gone or not theirs to see answers `400 invalid_media_reference`.
+
 #### GET /chats/:id/messages
 
 Get messages from a chat.
@@ -1010,11 +1012,11 @@ Whoever muted the conversation, or is blocked in either direction, is left out. 
 
 ### 12. Game tables
 
-Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `burro` (2 to 6), `sueca` (4), `life` (Kota, 2 to 6), `chess`, `checkers` or `connect4` (two play, the others watch). [How each one is played](../features/games.md). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
+Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the id is older than the name and released apps depend on it), `burro` (2 to 6), `sueca` (4), `ludo` (2 to 4), `life` (Kota, 2 to 6), `chess`, `checkers` or `connect4` (two play, the others watch). [How each one is played](../features/games.md). Everything is under `/play` and needs a session. The server holds the whole game and decides every move: each person is sent only what they may see (`match.view`), so another player's cards never reach a phone.
 
 | Method | Route | What it does |
 |---|---|---|
-| GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro`, `sueca` and `life` are left out while `PLAY_NEW_GAMES` is off, because apps released before them cannot draw them |
+| GET | `/play/games` | `{games}`: the ids this server offers. An app shows only those it knows. `burro`, `sueca`, `ludo` and `life` are left out while `PLAY_NEW_GAMES` is off, because apps released before them cannot draw them |
 | GET | `/play/home` | Games with how many play and wait, open tables, settings, and `current` when there is a seat to go back to |
 | PATCH | `/play/settings` | `notify_friends`, `notify_anyone`, `strangers_ok`, `ranking` (who sees me in rankings: `friends`, `everyone` or `nobody`) |
 | GET | `/play/ranking/:game?scope=friends\|everyone` | `{game, scope, people, me?, total, shown}`, best first, up to 100. See Ranking below |
@@ -1022,12 +1024,12 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | POST | `/play/match` `{game}` | Look for a stranger: `{table_id?, waiting}`. Sent again every few seconds; a search 20 s old is dropped |
 | DELETE | `/play/match` | Stop looking |
 | POST | `/play/tables` `{game, access, chat_id?}` | Open a table. One opened in a chat is the chat's: see below |
-| GET, PATCH | `/play/tables/:id` | The table; the host changes `game`, `access`, `options` or `seats` between games. `options` belongs to the game: `{"hand": 3 to 8}` for `burro`, the cards each is dealt, and `{"short", "points"}` for `sueca`. `seats` is the ids of everyone at the table, in the order they sit |
+| GET, PATCH | `/play/tables/:id` | The table; the host changes `game`, `access`, `options` or `seats` between games. `options` belongs to the game: `{"hand": 3 to 8}` for `burro`, the cards each is dealt, `{"short", "points"}` for `sueca`, and `{"short", "blocks"}` for `ludo`. `seats` is the ids of everyone at the table, in the order they sit |
 | GET | `/play/tables/:id/card` | The outside of a table (a story, a link). `can` is `in`, `join`, `ask`, `pending`, `declined`, `full`, `friends_only` or `closed` |
 | POST | `/play/tables/:id/join` | `{table}` when seated, `{requested: true}` when the host has to answer |
 | POST | `/play/tables/:id/requests/:uid` `{accept}` | The host's answer |
 | POST | `/play/tables/:id/invite` `{user_ids}` | Up to 30 friends. Invitations are to people: a `chat_id` answers `400 invalid_request` |
-| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it |
+| POST | `/play/tables/:id/start`, `/move`, `/react`, `/leave` | Leaving a running game loses it, except in Sueca, where the table plays the hand out for whoever left |
 | POST | `/play/tables/:id/heartbeat` | Every 15 s, answers `{version}`; 45 s of silence loses the seat |
 | GET | `/play/tables/:id/media` | LiveKit `{url, token, publish}` |
 | PUT | `/play/tables/:id/people/:uid/media` `{on}` | Let someone be seen and heard, or stop it |
@@ -1049,7 +1051,7 @@ A table opened in a chat with `access` `friends` belongs to that chat. Its membe
 
 **Strangers.** `POST /play/match` answers `403 consent_required` until `strangers_ok` is on, which the app only sends after the person says they are 18 and accepts the rules. Two strangers start with camera and microphone off, and neither is published until both agree. The same two are not put together again for 30 minutes, and never when one blocked the other. Table media is not end-to-end encrypted, and the app says so.
 
-**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. Burro takes `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` and `{"type": "give", "to": "left" or "right", "ply"}`, where `ply` is the turn the move is for, as in the view: sent again it counts once. Sueca takes `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` to move on to the next hand, and `{"type": "back"}` to take back the cards the table is playing for someone. `life` takes `{"type": "spin"}`, whose number the server draws, `{"type": "choose", "option"}` with one of `match.view.options`, and `{"type": "repay"}`, 50 back to the bank before spinning; a turn there lasts 30 s, and then the server plays the safest. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and in Burro (then it plays the lowest card) and 30 s in Sueca (then it plays the card that gives the least away) and in 4 in a row; chess gives each side 10 minutes and checkers 8.
+**Moves.** `{"type": "play", "card", "color"?}`, `draw`, `pass`, `uno` (saying Maka) and `catch` for Maka; `{"type": "move", "from", "to", "promo"?}` for chess, `{"type": "move", "path"}` for checkers and `{"type": "drop", "col"}` for 4 in a row. These four may also say the turn they are for: `ply` is `plies` in the view of the games for two and `event.seq` in Maka's. With it, a move sent again counts once and gets the same answer, and one for a turn that has passed gets `stale_move`; without it, as older apps send them, nothing changes. Burro takes `{"type": "play", "card", "ply"}`, `{"type": "draw", "ply"}` and `{"type": "give", "to": "left" or "right", "ply"}`, where `ply` is the turn the move is for, as in the view: sent again it counts once. Sueca takes `{"type": "play", "card", "ply"}`, `{"type": "next", "ply"}` to move on to the next hand, and `{"type": "back"}` to take back the cards the table is playing for someone. Ludo takes `{"type": "roll", "ply"}` and `{"type": "move", "piece", "ply"}`. `life` takes `{"type": "spin"}`, whose number the server draws, `{"type": "choose", "option"}` with one of `match.view.options`, and `{"type": "repay"}`, 50 back to the bank before spinning; a turn there lasts 30 s, and then the server plays the safest. Games for two also take `resign`, and chess and checkers `draw_offer`, `draw_accept` and `draw_decline`. A turn lasts 25 s in Maka (then the server draws and passes) and in Burro (then it plays the lowest card), 20 s in Ludo (then it throws, and moves the best piece) and 30 s in Sueca (then it plays the card that gives the least away) and in 4 in a row; chess gives each side 10 minutes and checkers 8.
 
 **Matches in pairs.** `match.winner` is one of the people who won and `match.winners` is all of them. A Sueca match that is missing someone waits: the table goes back to `lobby` with `match` present and not `over`, `start` answers `409 not_enough_players`, and the match goes on by itself once there are four people. `POST /play/match` answers `400 invalid_request` for a game that needs more than two.
 
@@ -1194,3 +1196,11 @@ A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at m
 - A sticker carries `audio_media_id`, `audio_url` and `audio_duration_ms` when it has a sound. Packs may take `audio_media_id` per sticker, and `POST /stickers/favorites` takes `audio_media_id` to keep the sound of a sticker someone sent (it is copied, like the image).
 - To send it, link both files to the message (`media_ids: [image, sound]`) and put the sound's address in the body beside the image's (`{"url": ..., "caption": "", "audio": ...}`). Only the people in the chat can fetch either file, and both close with the message (deleted or expired). An app that does not know `audio` shows the sticker as before.
 - Copying a file to your own library (`Duplicate`) now requires that you can already read it; before, any media id could be copied.
+
+## GIF search (#751)
+
+`GET /gifs/provider` → `{provider: {name, key}}`, or `{provider: null}` when `KLIPY_API_KEY` is empty. Signed-in accounts only, and never cached by anything in between.
+
+The app calls the provider itself with that key. Its rules leave out going through our server and keeping copies of the files, so nothing about a search reaches us, and the server has no list of what was sent. `name` is `klipy`; an app that does not know a name shows no search. The key ends up in every phone, so it is not a secret: limit it in the provider's panel, and turn its ads off there.
+
+A GIF from the search travels as an ordinary text message, inside the encrypted body, as a link with its size. A GIF from the phone is a photo (`image`) whose encrypted body also says `gif: true`.

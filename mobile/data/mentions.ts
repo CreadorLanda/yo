@@ -56,6 +56,11 @@ export function insertMention(text: string, at: { start: number; query: string }
   return `${text.slice(0, at.start)}@${username}${rest.startsWith(' ') ? '' : ' '}${rest}`;
 }
 
+/** Where the cursor is after `insertMention`: past the space that comes with it. */
+export function afterMention(at: { start: number }, username: string): number {
+  return at.start + username.length + 2;
+}
+
 export type MentionPart = { text: string; username?: string };
 
 /**

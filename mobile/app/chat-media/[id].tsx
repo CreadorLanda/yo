@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
+import { MediaViewer, photoKey, type ViewerItem } from '@/components/chat/media-viewer';
 import { CachedImage } from '@/components/ui/cached-image';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
@@ -14,7 +14,9 @@ import { getCurrentUser } from '@/data/auth-store';
 import { openInApp } from '@/data/browser';
 import { mapApiMessage } from '@/data/message-map';
 import { type Message } from '@/data/mock';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useTheme } from '@/hooks/use-theme';
+import { useSpot } from '@/hooks/use-zoom-from';
 import { t } from '@/i18n';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 
@@ -170,26 +172,7 @@ export default function ChatMediaScreen() {
           columnWrapperStyle={media.length > 0 ? { gap: Spacing.xs } : undefined}
           ListEmptyComponent={<Empty icon="images-outline" label={t('chat_media.no_media')} />}
           renderItem={({ item, index }) => (
-            <Pressable
-              onPress={() => setViewerAt(index)}
-              style={{ width: cell, height: cell, borderRadius: Radii.md, overflow: 'hidden' }}
-              accessibilityRole="imagebutton"
-              accessibilityLabel={t('chat_media.open_item')}
-            >
-              <CachedImage
-                url={item.media!.uri}
-                mediaKey={item.media!.key}
-                mime={item.media!.mime}
-                sizeBytes={item.media!.sizeBytes}
-                style={{ width: '100%', height: '100%' }}
-                contentFit="cover"
-              />
-              {item.media!.type === 'video' ? (
-                <View style={styles.playBadge}>
-                  <Ionicons name="play" size={12} color="#fff" />
-                </View>
-              ) : null}
-            </Pressable>
+            <Cell item={item} size={cell} onPress={() => setViewerAt(index)} />
           )}
         />
       ) : tab === 'docs' ? (
@@ -277,6 +260,35 @@ export default function ChatMediaScreen() {
         />
       ) : null}
     </SafeAreaView>
+  );
+}
+
+function Cell({ item, size, onPress }: { item: Message; size: number; onPress: () => void }) {
+  const spot = useSpot(photoKey(item.id), Radii.md);
+  const calm = useReduceMotion();
+  return (
+    <Pressable
+      ref={spot}
+      onPress={onPress}
+      style={{ width: size, height: size, borderRadius: Radii.md, overflow: 'hidden' }}
+      accessibilityRole="imagebutton"
+      accessibilityLabel={t('chat_media.open_item')}
+    >
+      <CachedImage
+        url={item.media!.uri}
+        mediaKey={item.media!.key}
+        mime={item.media!.mime}
+        sizeBytes={item.media!.sizeBytes}
+        paused={calm}
+        style={{ width: '100%', height: '100%' }}
+        contentFit="cover"
+      />
+      {item.media!.type === 'video' ? (
+        <View style={styles.playBadge}>
+          <Ionicons name="play" size={12} color="#fff" />
+        </View>
+      ) : null}
+    </Pressable>
   );
 }
 

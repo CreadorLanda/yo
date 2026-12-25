@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from '@/components/ui/avatar';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { Text } from '@/components/ui/text';
 import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
+import { SheetModal } from '@/components/ui/sheet';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { tune } from '@/data/color-math';
 import { refreshCloseFriends, saveCloseFriends, useCloseFriends } from '@/data/close-friends-store';
@@ -79,7 +80,7 @@ export function CloseBadgeSheet({
     const originalId = from.storyId;
     const fromName = from.name || (from.username ? `@${from.username.replace(/^@/, '')}` : '');
     return (
-      <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <SheetModal visible={visible} onRequestClose={onClose}>
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
         <ScreenSafeArea edges={['bottom']} style={styles.sheet}>
           <PanelGlass />
@@ -155,12 +156,12 @@ export function CloseBadgeSheet({
             <Text style={[styles.primaryText, { color: ringInk }]}>{t('common.ok')}</Text>
           </Pressable>
         </ScreenSafeArea>
-      </Modal>
+      </SheetModal>
     );
   }
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" />
       <ScreenSafeArea edges={['bottom']} style={styles.sheet}>
         <PanelGlass />
@@ -238,12 +239,12 @@ export function CloseBadgeSheet({
           </>
         )}
       </ScreenSafeArea>
-    </Modal>
+    </SheetModal>
   );
 }
 
 const make = (c: PanelColors) => StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
+  backdrop: { flex: 1, },
   sheet: {
     overflow: 'hidden',
     borderTopLeftRadius: Radii.xl,

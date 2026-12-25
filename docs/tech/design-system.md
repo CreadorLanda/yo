@@ -492,7 +492,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 | Token | Use |
 |-------|-----|
 | `flat` | One flat colour for each game, under white letters: only for a message that an app without these games shows |
-| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball`, `van`, `shell` | The games' own drawings, the same in the list and at the table: Maka's four forces (flower, sun, leaf, moon), the chess pieces, bottle caps, shirt buttons, a pin and a ball, Kota's vans and its shell of money |
+| `force`, `chessmen`, `cap`, `sewn`, `pin`, `ball`, `van`, `shell` | The games' own drawings, the same in the list and at the table: the four forces (flower, sun, leaf, moon) of Maka's cards and Ludo's pieces, the chess pieces, bottle caps, shirt buttons, a pin and a ball, Kota's vans and its shell of money |
 | `deck`, `donkey` | The French cards of Burro and Sueca and their people, and the donkey of Burro |
 | `gold`, `goldInk`, `cardPaper`, `clothShade` | The house gold and its ink, what cards are printed on, the shadow of the list as it is pulled |
 | `paper`, `ink` | A light ground for a board, and what is printed on it |
@@ -500,7 +500,7 @@ A colour only moves in lightness, never in hue, and by the least that reaches it
 | `lastMove`, `check` | Where the last move went, a king in check |
 | `clockLow`, `win`, `leave` | Over a camera: time running out, the result, leaving the table |
 
-A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Kota's road is squares in the board's own shades with the stops in the accent; its six vans differ by the mark on the door as well as by colour. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card.
+A game is shown the same way everywhere, by its own pieces, few and large, over its name: `<GameTile>` in the list and on `/play`, `<GameCard>` in a chat, `<GameMark>` where there is room for one piece only. The drawings are in `components/play/drawings/`, as text, and `pose()` says where each one goes. `<Band>` is the line of diamonds. Kota's road is squares in the board's own shades with the stops in the accent; its six vans differ by the mark on the door as well as by colour. Names of games keep the theme's letter; Ojuju 800 is only for what is printed on a card, and is there as outlines, not as a typeface.
 
 A call and a live follow the theme, and so does a game in one: `<PlaceGround />` replaces the video, the faces move into the tiles, and the call's or the live's own controls stay where they were. When the keyboard leaves too little height for the game, only the faces and whose turn it is stay. Only a story is dark whatever the theme is, and `<DarkTable>` makes `useTable()` answer in dark there.
 
@@ -522,6 +522,41 @@ The lane is the same table as the others: clean, in the colours of the theme in 
 `BowlingColors.balls` in `constants/theme.ts` holds the only colours of its own: the three cloths a person may choose for their ball (samakaka, kente, bogolan), as resin, band and the two threads of its figures. Use a cloth whole; do not mix threads between them. This is the African touch of the game: one band on the ball, and nothing on the lane, the walls or the pins.
 
 `PlayColors.pin` and `PlayColors.ball` are for the flat drawing in the GAMES list and on the invite. `__tests__/bowling-scene.test.ts` checks the lane in every theme.
+
+---
+
+## 5.7 Motion
+
+One rule: **what the finger holds is sprung, what only appears is timed.** The two sets are in [`constants/motion.ts`](../../mobile/constants/motion.ts). Use `Springs.settle` for a page, a sheet or a photo reaching its place, `Springs.pop` for something small coming up under the finger, and `Times` for the rest. Do not write a spring or a duration by hand. Reduced motion needs no code: Reanimated goes straight to the end of both.
+
+What opens comes out of what was touched and goes back into it. A screen that would otherwise cover everything grows from its card or its bubble, follows the finger while it is pulled, and either returns or leaves at the speed it was thrown.
+
+| To move | Use | It does |
+|-------|-----|-----|
+| A sheet from the bottom | `SheetModal`, with the `ScrollView` and `FlatList` of [`components/ui/sheet.tsx`](../../mobile/components/ui/sheet.tsx) | The page darkens where it is while the sheet rises, and the finger pulls it down. A list on it keeps the finger until it is at the top |
+| A photo out of its bubble | `useSpot(photoKey(id))` on the bubble, `usePhotoStage` in the viewer | Goes back to the bubble of the photo on screen, not of the one that was opened |
+| A story out of its card | `useZoomFrom` on the card, `ZoomStage` on the page | The same, for a route. Between people the page turns like a cube |
+| A panel where the keyboard is | `KeyboardLift` with `useDock` ([`keyboard-lift.tsx`](../../mobile/components/chat/keyboard-lift.tsx)) | As tall as the keyboard was, so what is above it stays still while one takes the other's place. The finger pulls it down to close it, and up where there is more to see |
+| A button that turns into another | `SwapIcon` | A quarter turn from one drawing to the other |
+| Words that change in place | `CrossFade` | One fades over the other, with no jump |
+| Something small, or a row one by one | `Pop`, `OneByOne` | |
+| A piece on a game board | `BoardPiece` and `usePieces`, with `useCarry` for the finger | A move of mine is seen at once; everyone else's slides from where it was. What is taken fades where it stood |
+| A card in my hand | `HandCard` with `useFlying`, and `Lands` where it ends up | Follows the finger, and flies to the table by itself when it is let go, without waiting for the screen to be drawn again |
+| Someone else's card, and one from the stock | `Arrive`, `Flights` | From a face or the stock, with a small arc |
+
+A sheet needs a `SheetGlass`, a `PanelGlass` or a `SheetEdge` in it, which say how tall it is, and no colour of its own behind it. When what it shows is gone before it has left the screen, `useLast` keeps the last of it. A sheet with a map or a long text field takes `grip="top"`, so that only its top edge moves it. `EmojiGrid` is the one way to show the whole list of emoji: there are thousands, and drawn at once they hold a sheet for seconds.
+
+What goes with writing opens in the keyboard's place, not in a sheet over the conversation: what is being answered stays in sight, and the same button gives the keyboard back. A panel is up before the heavy things in it are drawn.
+
+What has many shapes and does not change is shown as a picture of itself: `Painted` ([`components/ui/painted.tsx`](../../mobile/components/ui/painted.tsx)) paints an SVG once, at the size it is seen, and it is a file from then on. The faces of those with no photo and every piece in `components/play/drawings/` go through it. As SVG each shape is a view that the thread moving the screen fills in, and a page of faces held it for a third of a second. Letters in such a drawing are outlines, in `drawings/glyphs.ts`. `react-native-svg` by itself is for what changes as it moves, such as a ring that empties, and for something as large as a board: there the part that changes is a view of its own, so that the board is drawn once.
+
+What cannot be drawn without knowing its room gets it from `useSize` ([`hooks/use-size.ts`](../../mobile/hooks/use-size.ts)), never from `onLayout` alone: that answers once the empty room is already on the screen, and a table takes a moment to draw. Where the room can be worked out, as what the faces leave, it is given as the guess, and there is no empty step at all.
+
+On Android, a page that opens over another and can be pulled to refresh calls `useSettledPage()`. Taken off the screen while it is still coming in, the system's refresh control closes the app.
+
+In a game, nobody waits for the network to see their own move. `foresee` (`data/play-ahead.ts`) works out what the board looks like after it, the table draws that, and the server's answer takes its place; if the server says no, it goes back. What only the server knows, such as a die or the next card, is never guessed. A board that has to give up room at the end is scaled as it is, not drawn again at another size: its pieces are dozens of drawings. An effect says something that happened (cards given, a turn lost, the way the game goes, a win), lasts under a second and never covers what is to be read.
+
+`__tests__/sheets-everywhere.test.ts` keeps every sheet to these rules.
 
 ---
 

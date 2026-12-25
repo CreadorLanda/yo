@@ -9,38 +9,38 @@ Fifty-two cards without jokers, two to six people. Highest to lowest: ace, king,
 1. Six cards each. The host may choose from 3 to 8 before the game (`options.hand`).
 2. Someone chosen at random leads the first trick, with any card. Its suit is the one to follow.
 3. Everyone still in the game plays one card of that suit. Whoever has none draws until one comes. Another suit is never accepted.
-4. The highest card takes the trick and leads the next one. The cards go to the discard.
-5. When the stock runs out, the cards of past tricks are shuffled into a new one. Never those of the trick on the table.
-6. Whoever runs out of cards is out, and the order they go out in is the result. The last one holding cards is the **Burro**.
-7. **Dê mão**: whoever takes a trick with their last card says who leads the next one, the neighbour on their left or on their right. People who are already out are skipped. It only moves the lead: play keeps going the same way round.
+4. Whoever has none and finds none left in the stock **picks up the table**: they keep what they drew and every card of the trick, which ends there. Whoever had played the highest card leads the next one.
+5. The highest card takes the trick and leads the next one. The cards go to the discard.
+6. When the stock runs out, the cards of past tricks are shuffled into a new one. Never those of the trick on the table. Once somebody has picked up the table, they stay out for the rest of the game.
+7. Whoever runs out of cards is out, and the order they go out in is the result. The last one holding cards is the **Burro**.
+8. **Dê mão**: whoever has the highest card of a trick, and it was their last one, says who leads the next, the neighbour on their left or on their right. People who are already out are skipped. It only moves the lead: play keeps going the same way round.
 
 ### The states of a game
 
 | `phase` | Who is up may | Goes to |
 |---|---|---|
 | `lead` | Play any card | `follow`, `over` |
-| `follow` | Play a card of the suit or, without one, draw | `follow`, `lead`, `give`, `over`, `stuck` |
+| `follow` | Play a card of the suit or, without one, draw | `follow`, `lead`, `give`, `over` |
 | `give` | Give the lead to the left or to the right | `lead` |
 | `over` | Nothing: one person is left with cards | |
-| `stuck` | Nothing: there is no card of the suit left to draw | |
 
 Every move carries the turn it is for (`ply`). The same one arriving twice counts once and gets the same answer; another one for a turn that has passed gets `409 stale_move`. The table's row is locked while a move is decided, so two at the same time are decided one after the other.
 
 A person is sent their own hand and, of the others, only how many cards they have. The stock and the discard are two numbers. What somebody drew is never said.
 
+Picking up the table is the same move as drawing (`draw`): only by drawing does anyone find out that there was none. The event is then `take`, and `last_trick.taker` says who has the cards. When there is no stock and no past trick to come back, the view says so to whoever is up (`must_take`). With cards in the stock and none of the suit, it does not.
+
 ### Waiting for a decision
 
-The rules do not cover these four. What the server does today is provisional, kept in one place, and marked in the code.
+The rules do not cover these. What the server does today is provisional, kept in one place, and marked in the code.
 
-**No card of the suit anywhere.** Played cards go back to the stock and people who draw keep what they draw, so all the cards of a suit can end up in the hands of people who have already played, or in the trick itself. Whoever is up then has nothing to play and nothing to draw. It is not rare: playing at random, it stops 5% of the games of two people, 29% of three, 58% of four, 83% of five and 94% of six, and careful players run into it more often still. Today the game stops there (`phase` `stuck`, `reason` `no_card`), nobody wins and nobody is the Burro.
+**After picking up the table.** That whoever finds no card picks up the table is a rule; what comes next is not said, and this is what was chosen. Whoever had the highest card leads, as in any other trick. And past tricks stop coming back to the stock, because if they always did many games would never end: whoever picks up the table then holds the cards of the suit that the others lack, and the same thing happens over and over. In simulated games of two to six people, up to 3000 turns:
 
-Three ways out, with 600 simulated games for each number of people:
-
-| Rule | Does every game end? |
+| Rule | Games that never end |
 |---|---|
-| Pass the turn, and the stock is shuffled again only once in the game | Yes, in about 90 turns, almost always under 130 |
-| Pass the turn, shuffling again whenever the stock runs out | No: 5% to 98% never end, more with more people |
-| Pick up the cards on the table | No: 3% to 78% never end |
+| Past tricks always come back to the stock | 2% to 49% playing at random, up to 68% always playing the highest |
+| They stop coming back once somebody has picked up the table (what is built) | 0% playing at random, under 0.1% always playing the lowest, under 1% always playing the highest |
+| Whoever picked up the table leads the next trick | 2% to 60% |
 
 **Time.** 25 seconds a turn. After that the server plays for them: the lowest card allowed, drawing first if it has to, and the lead goes to the right in *dê mão*. The third turn in a row like that takes the person out of the game.
 
@@ -79,6 +79,37 @@ Sueca is not part of the search for strangers, which puts two people together.
 ### Waiting for a decision
 
 **Time.** 30 seconds a card. After that the table plays the card that gives the least away. The third time in a row, the table starts playing for that person, as if they had left, until they tap "I'm back" or play a card.
+
+## Ludo
+
+Two to four people, four pieces each and one die. The first to bring all of theirs to the middle wins; the others play on for their places, until one is left.
+
+1. Someone chosen at random starts, and play goes to the left, round the board. Two people sit in opposite corners.
+2. A piece only comes out with a 6, onto the square of its colour. It goes all the way round, 51 squares, turns into the stretch of its colour, where nobody else steps, and ends in the middle with the exact number.
+3. Landing on a square with a piece of another colour sends it home. On the eight squares with a hut, where each colour comes out and another eight squares on, nobody is sent home and every colour fits.
+4. A 6, sending someone home or bringing a piece to the middle gives another throw. The third 6 in a row is not played and loses the turn; any other number in between starts the count again.
+5. **Barriers** (`options.blocks`, on): two pieces of one colour on a square close it to the others, who neither pass nor stop. Squares with a hut never close. Turned off, people pass over, and whoever lands there sends both home.
+6. **Short match** (`options.short`): two pieces each.
+
+The die is thrown at the server: the app asks and is told what fell. When only one piece can go, it goes at once; when none can, the turn passes. Pieces of mine on the same square count as one choice.
+
+### The states of a game
+
+| `phase` | Who is up may | Goes to |
+|---|---|---|
+| `roll` | Throw the die | `roll`, `move`, `over` |
+| `move` | Choose one of the pieces that can go (`movable`) | `roll`, `over` |
+| `over` | Nothing: one person is left playing | |
+
+Where a piece is counts the steps from where it comes out: −1 at home, 0 on its way out, 0 to 50 on the lap, 51 to 55 on the stretch and 56 in the middle. The colour (`color`, 0 to 3) says the corner: a square of the lap is `(color × 13 + steps) % 52`. The whole board is in everyone's sight.
+
+### Waiting for a decision
+
+Ludo is played in many ways. These are the ones chosen, and each is in one place in the code: only a 6 brings a piece out, the third 6 loses the turn, eight squares are safe, the middle takes the exact number, and barriers close the way.
+
+**Time.** 20 seconds to throw and 20 to choose. After that the table does both for the person: it sends someone home if it can, or else brings a piece to the middle, or else takes one out, or else moves the one furthest on. The third time in a row like that takes the person out of the game.
+
+**Leaving.** Leaving the table, or 45 seconds without a sign from the app, is leaving the game: the pieces come off the board and the person comes last in the result. If only one is left playing, the game ends there, and the winner is whoever came in first or, if nobody did, that person.
 
 ## Kota
 

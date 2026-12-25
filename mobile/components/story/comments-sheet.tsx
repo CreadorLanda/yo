@@ -1,14 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
 import { Avatar } from '@/components/ui/avatar';
-import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY, KEEP_KEYBOARD, closeKeyboard } from '@/components/ui/keyboard-away';
 import { ReactionTray } from '@/components/ui/reaction-tray';
+import { FlatList, ScrollView, SheetModal } from '@/components/ui/sheet';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { appAlert } from '@/data/dialog-store';
@@ -64,7 +65,7 @@ export function CommentsSheet({
     // The keyboard used to open over the comment box: a Modal is its own
     // window, so nothing outside it moved the sheet. Lifted from inside, the
     // way the channel comment sheet does it.
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <SheetModal visible={visible} onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior="padding" style={styles.sheetLift}>
         <Pressable style={styles.sheetBackdrop} onPress={onClose}>
           <Pressable
@@ -214,7 +215,7 @@ export function CommentsSheet({
           </Pressable>
         </Pressable>
       </KeyboardAvoidingView>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -362,7 +363,7 @@ const make = (c: PanelColors) => StyleSheet.create({
     paddingVertical: Spacing.sm,
   },
   sheetLift: { flex: 1 },
-  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.55)' },
+  sheetBackdrop: { flex: 1, justifyContent: 'flex-end', },
   sheetMentionSuggest: { borderRadius: Radii.lg, overflow: 'hidden', marginBottom: Spacing.xs },
   commentsSheet: {
     maxHeight: '78%',

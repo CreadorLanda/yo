@@ -3,7 +3,7 @@ import React from 'react';
 import { act, create } from 'react-test-renderer';
 
 import type { StickerDTO, StickerPackDTO } from '@/data/api/stickers';
-import { buildStickerPickerSections } from '@/data/sticker-picker-sections';
+import { buildStickerPickerSections, openingPage } from '@/data/sticker-picker-sections';
 import { MAX_STATIC_BYTES, STICKER_DIMENSION, stickerMimeType, validateSticker } from '@/data/sticker-format';
 
 (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
@@ -92,4 +92,11 @@ test('a named custom emoji renders with its name and selects its sticker', () =>
   expect(tree.root.findByType('CachedImage').props.url).toBe(custom.url);
   act(() => button.props.onPress());
   expect(onPick).toHaveBeenCalledWith(custom);
+});
+
+test('the stickers open on the first page that has any, so there is always something to send', () => {
+  const page = (id: string, ...stickers: StickerDTO[]) => ({ id, label: id, stickers });
+  expect(openingPage([page('recents', sticker('a')), page('pack', sticker('b'))])).toBe('recents');
+  expect(openingPage([page('recents'), page('favorites'), page('pack', sticker('b'))])).toBe('pack');
+  expect(openingPage([page('recents'), page('favorites')])).toBe('recents');
 });

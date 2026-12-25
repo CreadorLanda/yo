@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"strconv"
@@ -436,17 +437,35 @@ func (p *chessPos) san(m chessMove, legal []chessMove) string {
 	return out
 }
 
+type chessRequest struct {
+	moveKind
+	From  *int   `json:"from"`
+	To    *int   `json:"to"`
+	Promo string `json:"promo"`
+}
+
+func (m chessRequest) what() string {
+	if m.From == nil || m.To == nil {
+		return m.Type
+	}
+	return fmt.Sprintf("%s %d %d %s", m.Type, *m.From, *m.To, m.Promo)
+}
+
+func (chessRules) Repeated(raw json.RawMessage, player string, move json.RawMessage) bool {
+	s, err := decode[chessState](raw)
+	if err != nil {
+		return false
+	}
+	m, err := decode[chessRequest](move)
+	return err == nil && s.repeated(player, m.Ply, m.what())
+}
+
 func (chessRules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, _ *rand.Rand) (json.RawMessage, error) {
 	s, err := decode[chessState](raw)
 	if err != nil {
 		return nil, err
 	}
-	m, err := decode[struct {
-		moveKind
-		From  *int   `json:"from"`
-		To    *int   `json:"to"`
-		Promo string `json:"promo"`
-	}](move)
+	m, err := decode[chessRequest](move)
 	if err != nil {
 		return nil, ErrIllegalMove
 	}
@@ -462,6 +481,9 @@ func (chessRules) Move(raw json.RawMessage, player string, move json.RawMessage,
 			return nil, err
 		}
 		return json.Marshal(s)
+	}
+	if s.late(m.Ply) {
+		return nil, ErrStale
 	}
 	if side != s.Turn {
 		return nil, ErrNotYourTurn
@@ -487,6 +509,7 @@ func (chessRules) Move(raw json.RawMessage, player string, move json.RawMessage,
 	if s.DrawBy == 1-side {
 		s.DrawBy = -1 // playing on is declining
 	}
+	s.Done[side] = cardDone{Ply: s.Plies, What: m.what()}
 	s.spend(now)
 	s.Check = p.inCheck(p.White)
 	key := p.key()

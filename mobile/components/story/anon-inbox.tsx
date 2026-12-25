@@ -1,21 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  KeyboardAvoidingView,
-  Platform,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CachedImage } from '@/components/ui/cached-image';
-import { DRAG_AWAY, KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-away';
+import { DRAG_AWAY, KEEP_KEYBOARD, closeKeyboard } from '@/components/ui/keyboard-away';
 import { Text, TextInput } from '@/components/ui/text';
 import { PanelGlass, usePanel, usePanelStyles, type PanelColors } from '@/components/story/story-panel';
+import { FlatList, SheetModal } from '@/components/ui/sheet';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { mediaFileURL } from '@/data/api/media';
 import {
@@ -65,7 +58,7 @@ export function AnonInbox({
   }, [visible, load]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={visible} onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
         <Pressable style={[styles.sheet, { paddingBottom: insets.bottom + Spacing.lg }]} onPress={closeKeyboard}>
           <PanelGlass />
@@ -152,7 +145,7 @@ export function AnonInbox({
           )}
         </Pressable>
       </Pressable>
-    </Modal>
+    </SheetModal>
   );
 }
 
@@ -317,7 +310,7 @@ function storyLabel(thread: AnonThread): string {
 }
 
 const make = (c: PanelColors) => StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' },
+  scrim: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     overflow: 'hidden',
     borderTopLeftRadius: Radii.xl,

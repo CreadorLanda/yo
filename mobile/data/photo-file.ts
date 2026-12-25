@@ -24,6 +24,13 @@ export async function asJpeg(uri: string, maxSide = 0, compress = 0.92): Promise
   return { uri: saved.uri, width: saved.width, height: saved.height };
 }
 
+/** The picture written again as it is seen, without what its file says of where and when it was taken. */
+export async function savedAs(uri: string, format: 'jpeg' | 'png' | 'webp', compress: number): Promise<PhotoFile> {
+  const seen = await ImageManipulator.manipulate(uri).renderAsync();
+  const saved = await seen.saveAsync({ format: { jpeg: SaveFormat.JPEG, png: SaveFormat.PNG, webp: SaveFormat.WEBP }[format], compress });
+  return { uri: saved.uri, width: saved.width, height: saved.height };
+}
+
 export function needsJpeg(uri: string, mimeType?: string): boolean {
   return /hei[cf]/i.test(mimeType ?? '') || /\.hei[cf]$/i.test(uri.split('?')[0]);
 }

@@ -1,11 +1,9 @@
 import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { Drawing, useDrawingId } from '@/components/play/drawing';
-import { CARD_RATIO, FORCES, forceMark, makaCard } from '@/components/play/drawings/cards';
+import { CARD_RATIO, cardBack, FORCES, forceMark, makaCard } from '@/components/play/drawings/cards';
 import { useTable } from '@/components/play/table-theme';
-import { PlayColors } from '@/constants/theme';
 import type { MakaCard as Card, MakaColor } from '@/data/api/play';
 
 /**
@@ -27,28 +25,11 @@ function Face({ card, width }: { card: Card; width: number }) {
   return <Drawing svg={makaCard(any ? null : (card.color ?? 'r'), card.value, id)} w={width} h={cardHeight(width)} />;
 }
 
-const W = 100;
-const H = W * CARD_RATIO;
-
-/**
- * The Z of the logo on the theme's two inks, for a card nobody may see. The id
- * carries the colours: on the web every card shares one page.
- */
+/** A card nobody may see. */
 function Back({ width }: { width: number }) {
+  const id = useDrawingId();
   const c = useTable();
-  const id = `back${c.backFrom}${c.backTo}`.replace(/[^a-z0-9]/gi, '');
-  return (
-    <Svg width={width} height={cardHeight(width)} viewBox={`0 0 ${W} ${H}`}>
-      <Defs>
-        <LinearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0.1" stopColor={c.backFrom} />
-          <Stop offset="0.95" stopColor={c.backTo} />
-        </LinearGradient>
-      </Defs>
-      <Rect x={1.9} y={1.9} width={W - 3.8} height={H - 3.8} rx={8.3} fill={`url(#${id})`} stroke={PlayColors.cardPaper} strokeWidth={3.8} />
-      <Path d={`M33 ${H / 2 - 19} H67 L35 ${H / 2 + 19} H67`} fill="none" stroke={PlayColors.cardPaper} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
-    </Svg>
-  );
+  return <Drawing svg={cardBack(c.backFrom, c.backTo, id)} w={width} h={cardHeight(width)} />;
 }
 
 export const MakaCardView = memo(function MakaCardView({

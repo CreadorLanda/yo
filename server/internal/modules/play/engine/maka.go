@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"fmt"
 	"math/rand/v2"
 	"slices"
 	"time"
@@ -47,12 +48,18 @@ type makaState struct {
 	Called map[string]bool `json:"called"`
 	// Exposed went down to one card without saying it. Anyone may catch them
 	// until the next player acts.
-	Exposed   string         `json:"exposed,omitempty"`
-	Idle      map[string]int `json:"idle"`
-	TurnStart time.Time      `json:"turn_start"`
-	Over      bool           `json:"over"`
-	Winner    string         `json:"winner,omitempty"`
-	Reason    string         `json:"reason,omitempty"`
+	Exposed string         `json:"exposed,omitempty"`
+	Idle    map[string]int `json:"idle"`
+	// Done is the last move each player made on their own turn, by the event
+	// they had seen last.
+	Done map[string]cardDone `json:"done,omitempty"`
+	// Since is the event that brought the turn to whoever is up. It stays when
+	// a card of theirs gives them the turn again.
+	Since     int       `json:"since,omitempty"`
+	TurnStart time.Time `json:"turn_start"`
+	Over      bool      `json:"over"`
+	Winner    string    `json:"winner,omitempty"`
+	Reason    string    `json:"reason,omitempty"`
 	// Event is the last thing that happened, for the clients to show.
 	Event makaEvent `json:"event"`
 }
@@ -201,9 +208,43 @@ func (s *makaState) seatAfter(n int) int {
 }
 
 func (s *makaState) advance(n int, now time.Time) {
+	before := s.Turn
 	s.Turn = s.seatAfter(n)
+	if s.Turn != before {
+		s.Since = s.Event.Seq
+	}
 	s.Drew = nil
 	s.TurnStart = now
+}
+
+// late: a move for a turn that is over, or one made on top of another that
+// never got here.
+func (s *makaState) late(ply *int) bool {
+	return ply != nil && (*ply < s.Since || *ply > s.Event.Seq)
+}
+
+type makaRequest struct {
+	moveKind
+	Card   int    `json:"card"`
+	Color  string `json:"color"`
+	Player string `json:"player"`
+}
+
+func (m makaRequest) what() string { return fmt.Sprint(m.Type, " ", m.Card, " ", m.Color) }
+
+// Repeated: saying it and catching someone twice changes nothing, so only the
+// moves of a turn are remembered.
+func (makaRules) Repeated(raw json.RawMessage, player string, move json.RawMessage) bool {
+	s, err := decode[makaState](raw)
+	if err != nil {
+		return false
+	}
+	m, err := decode[makaRequest](move)
+	if err != nil || m.Ply == nil {
+		return false
+	}
+	done, ok := s.Done[player]
+	return ok && done == cardDone{Ply: *m.Ply, What: m.what()}
 }
 
 func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, now time.Time, rnd *rand.Rand) (json.RawMessage, error) {
@@ -211,12 +252,7 @@ func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, 
 	if err != nil {
 		return nil, err
 	}
-	m, err := decode[struct {
-		moveKind
-		Card   int    `json:"card"`
-		Color  string `json:"color"`
-		Player string `json:"player"`
-	}](move)
+	m, err := decode[makaRequest](move)
 	if err != nil {
 		return nil, ErrIllegalMove
 	}
@@ -254,6 +290,9 @@ func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, 
 	if s.up() != player {
 		return nil, ErrNotYourTurn
 	}
+	if s.late(m.Ply) {
+		return nil, ErrStale
+	}
 	switch m.Type {
 	case "play":
 		err = s.play(player, m.Card, m.Color, now, rnd)
@@ -273,6 +312,12 @@ func (makaRules) Move(raw json.RawMessage, player string, move json.RawMessage, 
 		return nil, err
 	}
 	s.Idle[player] = 0
+	if m.Ply != nil {
+		if s.Done == nil {
+			s.Done = map[string]cardDone{}
+		}
+		s.Done[player] = cardDone{Ply: *m.Ply, What: m.what()}
+	}
 	return json.Marshal(s)
 }
 
@@ -447,6 +492,7 @@ func (s *makaState) remove(player string, now time.Time, rnd *rand.Rand) {
 	if wasUp {
 		s.Drew = nil
 		s.TurnStart = now
+		s.Since = s.Event.Seq
 	}
 }
 

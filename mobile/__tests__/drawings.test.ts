@@ -3,14 +3,13 @@ import { MAKA } from '../data/play-model';
 
 mock.module('react-native', () => ({ Platform: { select: (o: Record<string, unknown>) => o.default, OS: 'android' } }));
 const { PlayColors } = await import('../constants/theme');
-const { forceMark, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
+const { cardBack, forceMark, makaCard, MAKA_VALUES, slip } = await import('../components/play/drawings/cards');
 const { bottleCap, button4, chessPiece } = await import('../components/play/drawings/pieces');
 const { donkey, frenchCard, suitMark } = await import('../components/play/drawings/deck');
 const { shell, van } = await import('../components/play/drawings/life');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
 const { band } = await import('../components/play/drawings/band');
 const { pose } = await import('../components/play/drawings/pose');
-const { GAME_FONT } = await import('../data/play-font-name');
 
 const FORCES = ['r', 'y', 'g', 'b'] as const;
 const PIECES = ['k', 'q', 'r', 'b', 'n', 'p'] as const;
@@ -20,6 +19,7 @@ const all = (id: string): [string, string][] => [
   ...FORCES.flatMap((f) => MAKA_VALUES.map((v): [string, string] => [`${f} ${v}`, makaCard(f, v, id)])),
   ['wild', makaCard(null, 'wild', id)],
   ['+4', makaCard(null, '+4', id)],
+  ['back', cardBack('#5b3df5', '#8a7bff', id)],
   ...FORCES.map((f): [string, string] => [`mark ${f}`, forceMark(f)]),
   ...['V', 'M', 'T', 'L'].flatMap((l) => [true, false].map((t): [string, string] => [`slip ${l} ${t}`, slip(l, t)])),
   ...PIECES.flatMap((p) => [true, false].map((w): [string, string] => [`${w ? 'white' : 'black'} ${p}`, chessPiece(p, w, id)])),
@@ -50,16 +50,15 @@ function tagsClose(svg: string): boolean {
 
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4);
+  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.
     expect(svg, name).not.toMatch(/<(filter|mask|style|foreignObject)|class=|var\(|currentColor|paint-order/);
     expect(svg, name).not.toMatch(/NaN|undefined|null|Infinity/);
     expect(tagsClose(svg), name).toBe(true);
-    for (const f of svg.matchAll(/font-family="([^"]+)"/g)) expect(f[1], name).toBe(GAME_FONT);
-    // The face is already extra bold: asked for again, Android thickens it.
-    expect(svg, name).not.toContain('font-weight');
+    // Letters are outlines: painted as pictures, these have no typeface to write with.
+    expect(svg, name).not.toContain('<text');
     // What is cut by a shape finds that shape.
     for (const [, id] of svg.matchAll(/url\(#([^)]+)\)/g)) expect(ids(svg), name).toContain(id);
   }
@@ -88,6 +87,12 @@ test('two drawings on one page share no ids', () => {
   expect(ids(makaCard('r', '7', 'a')).length).toBeGreaterThan(0);
 });
 
+test('the back of a card takes the colours of the theme', () => {
+  const back = cardBack('#112233', '#445566', 'x');
+  expect(back).toContain('#112233');
+  expect(back).toContain('#445566');
+});
+
 test('the numbers read, on every force', () => {
   for (const f of FORCES) expect(makaCard(f, '7', 'x')).toContain(`fill="${PlayColors.force[f].ink}"`);
 });
@@ -101,7 +106,7 @@ test('the band is whole at both ends, whatever the width', () => {
   }
 });
 
-const GAMES = [MAKA, 'burro', 'sueca', 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
+const GAMES = [MAKA, 'burro', 'sueca', 'ludo', 'life', 'bowling', 'chess', 'checkers', 'connect4', 'truths'] as const;
 
 test('the pieces of a game are few, in the middle, and inside what holds them', () => {
   for (const [w, h] of [[150, 60], [170, 110], [366, 130], [72, 72]]) {

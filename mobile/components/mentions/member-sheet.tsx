@@ -1,9 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BotBadge } from '@/components/bots/bot-badge';
 import { Avatar } from '@/components/ui/avatar';
+import { SheetModal } from '@/components/ui/sheet';
+import { SheetEdge } from '@/components/ui/sheet-edge';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { MemberAction } from '@/data/member-actions';
@@ -51,10 +53,11 @@ export function MemberSheet({
             ? t('mentions.role_publisher')
             : null;
   return (
-    <Modal visible={!!person} transparent animationType="slide" onRequestClose={onClose}>
+    <SheetModal visible={!!person} onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} />
       {person ? (
         <SafeAreaView edges={['bottom']} style={[styles.sheet, { backgroundColor: colors.surface }]}>
+          <SheetEdge />
           <View style={[styles.grabber, { backgroundColor: colors.border }]} />
           <View style={styles.hero}>
             <Avatar uri={person.avatarUri} id={person.id} username={person.username} size={72} />
@@ -107,12 +110,12 @@ export function MemberSheet({
           ) : null}
         </SafeAreaView>
       ) : null}
-    </Modal>
+    </SheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.45)' },
+  backdrop: { ...StyleSheet.absoluteFillObject, },
   sheet: {
     position: 'absolute',
     left: 0,

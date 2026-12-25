@@ -1,7 +1,7 @@
 -- The version before this one cannot read these.
-DELETE FROM play_queue WHERE game = 'life';
-DELETE FROM play_favorites WHERE game = 'life';
-DELETE FROM play_tables WHERE game = 'life';
+DELETE FROM play_queue WHERE game = 'ludo';
+DELETE FROM play_favorites WHERE game = 'ludo';
+DELETE FROM play_tables WHERE game = 'ludo';
 
 ALTER TABLE play_tables DROP CONSTRAINT IF EXISTS play_tables_game_check;
 ALTER TABLE play_tables ADD CONSTRAINT play_tables_game_check

@@ -10,7 +10,7 @@ import { api } from './client';
  * copy of the rules and nobody's hand is ever on someone else's phone.
  */
 
-export type GameId = typeof MAKA | 'burro' | 'sueca' | 'life' | 'chess' | 'checkers' | 'connect4';
+export type GameId = typeof MAKA | 'burro' | 'sueca' | 'ludo' | 'life' | 'chess' | 'checkers' | 'connect4';
 export type TableAccess = 'friends' | 'ask' | 'open';
 export type TableStatus = 'lobby' | 'playing' | 'finished';
 /** Where a game can happen besides a table of its own. */
@@ -105,11 +105,12 @@ export type PlayedCard = { by: string; card: FrenchCard };
 
 export type BurroEvent = {
   seq: number;
-  kind: 'deal' | 'play' | 'draw' | 'give' | 'left';
+  /** `take`: they drew all there was, still could not follow, and picked up the trick. */
+  kind: 'deal' | 'play' | 'draw' | 'take' | 'give' | 'left';
   by?: string;
   target?: string;
   card?: FrenchCard;
-  /** How many cards were drawn, also on the way to one played late. */
+  /** How many cards were drawn, also on the way to one played late. Those picked up from the table are not in it. */
   count?: number;
   /** The cards of past tricks went back to the stock. */
   shuffled?: boolean;
@@ -120,19 +121,21 @@ export type BurroView = {
   /** In playing order: each sits to the right of the one before. `place` is the order they went out in, 0 while they play. */
   seats: { user_id: string; cards: number; place: number; gone: boolean }[];
   hand: FrenchCard[];
-  /** `give`: whoever took a trick with their last card says who opens the next. `stuck`: no card of the suit is left to draw. */
-  phase: 'lead' | 'follow' | 'give' | 'over' | 'stuck';
+  /** `give`: whoever took a trick with their last card says who opens the next. */
+  phase: 'lead' | 'follow' | 'give' | 'over';
   /** The turn a move is for: one that arrives twice, or late, counts once. */
   ply: number;
   /** The suit to follow, empty before a trick is opened. */
   suit: Suit | '';
   trick: PlayedCard[];
-  /** The trick before, kept to be shown. `seq` is the event that finished it. */
-  last_trick?: { cards: PlayedCard[]; winner: string; seq: number };
+  /** The trick before, kept to be shown. `seq` is the event that finished it, and `taker` who had to pick it up. */
+  last_trick?: { cards: PlayedCard[]; winner: string; seq: number; taker?: string };
   stock: number;
   discard: number;
   playable: number[];
   can_draw: boolean;
+  /** Nothing is left to draw: a draw picks up the cards on the table. */
+  must_take: boolean;
   can_give: boolean;
   /** Who may be given the lead, while it is being given. */
   left?: string;
@@ -192,6 +195,51 @@ export type SuecaView = {
   event: SuecaEvent;
 };
 
+export type LudoSeat = {
+  user_id: string;
+  /** Which of the four corners is theirs, 0 to 3 round the table. */
+  color: number;
+  /** Where each piece is: -1 at home, 0 where it comes out, 56 at the end. */
+  pieces: number[];
+  /** The order they finished in, from 1. 0 while they play. */
+  place: number;
+  gone: boolean;
+};
+export type LudoEvent = {
+  seq: number;
+  /** A `roll` says the move too when there was only one to make. */
+  kind: 'start' | 'roll' | 'move' | 'left';
+  by?: string;
+  die?: number;
+  piece?: number;
+  from: number;
+  to: number;
+  /** Who was sent home. */
+  sent?: { by: string; piece: number; from: number }[];
+  /** The same person throws once more. */
+  again?: boolean;
+  /** The third six in a row, which is not played. */
+  lost?: boolean;
+  /** The table did it for them. */
+  auto?: boolean;
+};
+export type LudoView = {
+  /** In playing order. */
+  seats: LudoSeat[];
+  phase: 'roll' | 'move' | 'over';
+  ply: number;
+  /** What fell, while the piece is being chosen. */
+  die?: number;
+  can_roll: boolean;
+  /** The pieces I may move now. Of those on one square, one. */
+  movable: number[];
+  /** Two of a colour on a square let nobody else through. */
+  blocks: boolean;
+  event: LudoEvent;
+  /** First to last, once there is a result. */
+  standings?: string[];
+};
+
 /** A place on the road, in squares from the corner. `to`: where it goes on. */
 export type LifeSquare = { kind: string; x: number; y: number; to?: number[] };
 export type LifeCard = { id: string; n: number };
@@ -239,7 +287,7 @@ export type LifeView = {
 };
 
 export type PlayMatch = {
-  view: MakaView | BurroView | SuecaView | LifeView | ChessView | CheckersView | Connect4View;
+  view: MakaView | BurroView | SuecaView | LudoView | LifeView | ChessView | CheckersView | Connect4View;
   turn?: string;
   turn_started_at?: string;
   turn_deadline?: string;
@@ -250,8 +298,8 @@ export type PlayMatch = {
   reason?: string;
 };
 
-/** Burro: `hand`, how many cards each is dealt. Sueca: `short`, to two games; `points`, the count in sight during a hand. */
-export type TableOptions = { hand?: number; short?: boolean; points?: boolean };
+/** Burro: `hand`, how many cards each is dealt. Sueca: `short`, to two games; `points`, the count in sight during a hand. Ludo: `short`, two pieces each; `blocks`, two together close the way. */
+export type TableOptions = { hand?: number; short?: boolean; points?: boolean; blocks?: boolean };
 
 export type PlayTable = {
   id: string;
@@ -390,7 +438,8 @@ export const heartbeatTable = (id: string) => api.post<{ version: number }>(`${t
 export const inviteToTable = (id: string, userIds: string[]) =>
   api.post<void>(`${table(id)}/invite`, { user_ids: userIds });
 export const startGame = (id: string) => api.post<void>(`${table(id)}/start`);
-export const playMove = (id: string, move: PlayMove) => api.post<void>(`${table(id)}/move`, move);
+/** `signal` gives up on it. */
+export const playMove = (id: string, move: PlayMove, signal?: AbortSignal) => api.post<void>(`${table(id)}/move`, move, { signal });
 export const reactAtTable = (id: string, reaction: string) => api.post<void>(`${table(id)}/react`, { reaction });
 export const tableMedia = (id: string) =>
   api.get<{ url: string; token: string; publish: boolean }>(`${table(id)}/media`);

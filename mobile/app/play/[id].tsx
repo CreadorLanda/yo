@@ -11,6 +11,7 @@ import { playError, useStrangerRules } from '@/components/play/consent';
 import { GameTile } from '@/components/play/game-tile';
 import { addFriend, InviteSheet, PeopleSheet, Request } from '@/components/play/table-sheets';
 import { changeGame, GameOptions } from '@/components/play/table-options';
+import { useLastMove } from '@/components/play/last-move';
 import { GameRow, handRoom, isRound, ReactionTray, ResultCard, TableMain, useAtTheTable, useFading } from '@/components/play/table-view';
 import { Avatar } from '@/components/ui/avatar';
 import { Floating, useTable, useTableStyles } from '@/components/play/table-theme';
@@ -19,7 +20,6 @@ import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import {
   getTableCard,
-  playMove,
   reactAtTable,
   setPersonMedia,
   startGame,
@@ -33,6 +33,7 @@ import { useCurrentUser } from '@/data/auth-store';
 import { appAlert } from '@/data/dialog-store';
 import { joinMedia, leaveMedia, setTableCamera, setTableMic, silenceTable, usePlayMedia } from '@/data/play-media';
 import { accessKey, doorKey, firstName, gameNameKey, LATE_MOVES, leaveKey, playersOf, readGameId, stillPlaying, waitingMatch } from '@/data/play-model';
+import { sendMove } from '@/data/play-send';
 import type { TableColors } from '@/data/play-theme';
 import { beatTable, dismissPlayNotice, dropReaction, refreshTable, sitDown, standUp, usePlay } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
@@ -231,9 +232,10 @@ function Outside({
 // ── the room ────────────────────────────────────────────────────────────────
 
 /** The title above and the controls below. */
-const BARS = 44 + 72 + Spacing.sm;
+const BARS = 44 + 72;
 
-function Room({ table, me }: { table: PlayTable; me: string }) {
+function Room({ table: now, me }: { table: PlayTable; me: string }) {
+  const table = useLastMove(now);
   const styles = useTableStyles(make);
   const c = useTable();
   const insets = useSafeAreaInsets();
@@ -355,7 +357,7 @@ function Room({ table, me }: { table: PlayTable; me: string }) {
   };
   const move = async (m: PlayMove): Promise<boolean> => {
     try {
-      await playMove(id, m);
+      await sendMove(id, m);
       return true;
     } catch (e) {
       // Often a move that crossed with the clock: show how things stand.
