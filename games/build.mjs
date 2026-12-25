@@ -1,0 +1,73 @@
+/**
+ * Puts each game together and hands it to the server, which carries it inside
+ * its own binary (server/internal/modules/webgames).
+ *
+ *   node build.mjs           writes what changed
+ *   node build.mjs --check   fails if what the server carries is not what is here
+ */
+import { build } from 'esbuild';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+const here = import.meta.dirname;
+const out = path.join(here, '../server/internal/modules/webgames/content');
+const check = process.argv.includes('--check');
+const stale = [];
+
+export const GAMES = ['papagaio', 'trumuno'];
+
+/** Every file of a game, as the server will hand it out. */
+export async function pack(id, dev = false) {
+  const dir = path.join(here, id);
+  const manifest = JSON.parse(readFileSync(path.join(dir, 'zwo-game.json'), 'utf8'));
+  if (manifest.id !== id) throw new Error(`${id}: the manifest says ${manifest.id}`);
+  const { outputFiles } = await build({
+    entryPoints: [path.join(dir, 'src/page.ts')],
+    bundle: true,
+    minify: !dev,
+    // A page of one's own has handles for tests and pictures; what is published has none.
+    define: { DEV: String(dev) },
+    // three.js is MIT: its notice goes wherever it goes.
+    legalComments: 'eof',
+    target: 'es2020',
+    write: false,
+    logLevel: 'error',
+    // Where the sources are on this computer must not change what comes out.
+    absWorkingDir: here,
+  });
+  const files = {
+    'game.js': Buffer.from(outputFiles[0].contents),
+    'index.html': readFileSync(path.join(dir, 'index.html')),
+    'zwo-game.json': Buffer.from(JSON.stringify(manifest)),
+  };
+  const covers = path.join(dir, 'covers');
+  if (existsSync(covers)) for (const f of readdirSync(covers)) files[f] = readFileSync(path.join(covers, f));
+  return { manifest, files };
+}
+
+if (process.argv[1] === import.meta.filename) {
+  for (const id of GAMES) {
+    const { manifest, files } = await pack(id);
+    const to = path.join(out, id);
+    const was = existsSync(to) ? readdirSync(to) : [];
+    for (const old of was.filter((f) => !(f in files))) {
+      stale.push(`${id}/${old}`);
+      if (!check) rmSync(path.join(to, old));
+    }
+    for (const [name, bytes] of Object.entries(files)) {
+      const file = path.join(to, name);
+      if (existsSync(file) && readFileSync(file).equals(bytes)) continue;
+      stale.push(`${id}/${name}`);
+      if (!check) {
+        mkdirSync(to, { recursive: true });
+        writeFileSync(file, bytes);
+      }
+    }
+    const kb = Object.values(files).reduce((n, b) => n + b.length, 0) / 1024;
+    console.log(`${id} ${manifest.release}: ${kb.toFixed(0)} KB`);
+  }
+  if (check && stale.length) {
+    console.error(`The server carries something else: ${stale.join(', ')}. Run "bun run build" in games/ and commit what it writes.`);
+    process.exit(1);
+  }
+}

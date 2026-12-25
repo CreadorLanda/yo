@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt" data-at="ground">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Papagaio</title>
+<style>
+:root{--accent:#ffb90f;--ink:#1b1026;--ink-rgb:27 16 38;--paper:#fffcf6;--paper-rgb:255 252 246;--near:#1f1558;--near-rgb:31 21 88;--top:0px;--bottom:0px;color:var(--paper);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--near);overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#sky{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;display:block;touch-action:none}
+.over{position:fixed;left:0;right:0;pointer-events:none;transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1)}
+.over>*{margin:0}
+/* The height. Over it goes white cloud: the sky above gets its own dark, and the figures can be read. */
+#veil{position:fixed;left:0;right:0;top:0;height:calc(max(var(--top),env(safe-area-inset-top)) + 176px);background:linear-gradient(rgb(var(--near-rgb)/54%),rgb(var(--near-rgb)/50%) 42%,rgb(var(--near-rgb)/28%) 66%,rgb(var(--near-rgb)/9%) 86%,rgb(var(--near-rgb)/0%));opacity:0;transition:opacity .7s;pointer-events:none}
+[data-dark=true][data-at=fly] #veil,[data-dark=true][data-at=fall] #veil{opacity:1}
+#score{top:calc(max(var(--top),env(safe-area-inset-top)) + 18px);padding:0 20px;display:flex;justify-content:space-between;align-items:flex-start;opacity:0;transform:translateY(-10px)}
+[data-at=fly] #score,[data-at=fall] #score{opacity:1;transform:none}
+.num{font-size:46px;line-height:1;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:var(--ink);transition:color .5s}
+.num small{font-size:20px;font-weight:600;letter-spacing:0;margin-left:3px}
+.tied{display:flex;align-items:center;gap:7px;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink);transition:color .5s;height:46px}
+.tied svg{width:26px;height:16px}
+#bows{display:inline-block}
+[data-dark=true] .num,[data-dark=true] .tied{color:var(--paper);text-shadow:0 1px 3px rgb(var(--near-rgb)/45%),0 2px 22px rgb(var(--near-rgb)/80%)}
+#mark{top:0;left:20px;right:auto;font-size:14px;font-weight:600;line-height:18px;margin-top:-23px;opacity:0;transition:opacity .25s;color:var(--paper);text-shadow:0 1px 8px rgb(0 0 0/.35)}
+#mark.on{opacity:1}
+#tip{bottom:calc(var(--bottom) + 15%);text-align:center;opacity:0;transform:translate(-50%,8px)}
+#tip.on{opacity:1;transform:translate(-50%,0)}
+#tip{display:flex;justify-content:center}
+#tip,#paused{font-size:17px;font-weight:600}
+#tip{left:50%;right:auto;white-space:nowrap;padding:11px 18px;border-radius:999px;background:rgb(var(--ink-rgb)/78%)}
+/* On the roof */
+#start{bottom:calc(max(var(--bottom),env(safe-area-inset-bottom)) + 4.4vh);text-align:center;opacity:0;transform:translateY(14px)}
+/* What does not show is not read out either. */
+#start{visibility:hidden;transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1),visibility 0s .5s}
+[data-at=ground] #start{opacity:1;transform:none;visibility:visible;transition-delay:0s}
+[hidden]{display:none!important}
+#say{font-size:19px;font-weight:650;line-height:26px;letter-spacing:-.01em}
+#more{font-size:15px;line-height:20px;margin-top:3px;opacity:.76;min-height:20px}
+#pull{width:10px;height:34px;margin:0 auto 10px;position:relative}
+#pull i{position:absolute;left:0;top:0;width:10px;height:10px;border-radius:9px;background:var(--accent);animation:pull 2.1s cubic-bezier(.45,0,.2,1) infinite}
+#pull::before{content:"";position:absolute;left:4px;top:4px;width:2px;height:26px;border-radius:2px;background:currentColor;opacity:.28}
+@keyframes pull{0%,12%{transform:none}58%,68%{transform:translateY(24px)}80%{transform:translateY(-3px)}100%{transform:none}}
+/* The end */
+#end{visibility:hidden;top:calc(max(var(--top),env(safe-area-inset-top)) + 7vh);text-align:center;opacity:0;transform:translateY(16px)}
+#end .num{font-size:76px;color:var(--paper)}
+#end .num small{font-size:28px}
+#how{font-size:18px;font-weight:600;line-height:24px;margin-top:8px}
+#got{font-size:15px;line-height:20px;opacity:.8;margin-top:2px}
+#ways{bottom:calc(max(var(--bottom),env(safe-area-inset-bottom)) + 2.6vh);padding:0 max(20px,50vw - 220px);display:flex;gap:10px;opacity:0;transform:translateY(20px);visibility:hidden}
+[data-at=end] #end,[data-at=end] #ways{opacity:1;transform:none;visibility:visible}
+[data-at=end] #ways{pointer-events:auto}
+button{font-family:inherit;font-size:17px;line-height:22px;font-weight:700;letter-spacing:-.01em;border:0;border-radius:999px;min-height:54px;padding:0 24px;cursor:pointer;transition:transform .16s,opacity .2s;touch-action:manipulation}
+button:active{transform:scale(.96)}
+#send{flex:1.5;background:var(--accent);color:var(--ink)}
+#send:disabled{opacity:.7}
+#again{flex:1;background:rgb(var(--paper-rgb)/15%);color:var(--paper)}
+button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
+#stop{position:fixed;top:0;right:0;bottom:0;left:0;display:none;place-content:center;text-align:center;background:rgb(var(--ink-rgb)/55%)}
+[data-paused] #stop{display:grid}
+#stop p{margin:0;font-size:26px;font-weight:700}#stop p+p{font-size:16px;font-weight:500;opacity:.85;margin-top:6px}
+@media (max-height:640px){#end{top:calc(var(--top) + 3vh)}#end .num{font-size:56px}#pull{display:none}}
+@media (prefers-reduced-motion:reduce){#pull i{animation:none;top:24px}.over{transition-duration:.01s}}
+</style>
+<canvas id="sky"></canvas>
+<div id="veil"></div>
+<div class="over" id="score"><p class="num"><span id="height">0</span><small>m</small></p><p class="tied"><span id="bows">0</span><svg viewBox="0 0 26 16" aria-hidden="true"><path d="M13 8 3 2.4 5 8l-2 5.6zM13 8l10-5.6L21 8l2 5.6z" fill="#ffb90f" style="fill:var(--accent)"/><path d="m13 5 2.6 3L13 11l-2.6-3z" fill="currentColor" opacity=".55"/></svg></p></div>
+<p class="over" id="mark"></p>
+<p class="over" id="tip"></p>
+<div class="over" id="start"><div id="pull" aria-hidden="true"><i></i></div><p id="say"></p><p id="more"></p></div>
+<div class="over" id="end" aria-live="polite"><p class="num"><span id="final">0</span><small>m</small></p><p id="how"></p><p id="got"></p></div>
+<div class="over" id="ways"><button id="again"></button><button id="send"></button></div>
+<div id="stop"><p id="paused"></p><p id="goon"></p></div>
+<script src="game.js"></script>
+</html>

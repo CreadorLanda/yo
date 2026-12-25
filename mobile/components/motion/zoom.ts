@@ -77,6 +77,28 @@ export function photoFrame(
   };
 }
 
+/**
+ * A game on its way out of its card, or back. The card shows a piece of a cover
+ * that is `shape` wide for its height: all of its width, from `cut` of its
+ * height down. The page shows the whole of it, filling the screen. `left` and
+ * `top` are how far the page is moved inside the hole it is seen through, so
+ * that the picture in the card and the one on the page are always one.
+ */
+export function coverFrame(p: number, dx: number, dy: number, from: Spot | null, cut: number, W: number, H: number, shape: number) {
+  'worklet';
+  const w = Math.max(W, H * shape);
+  const h = w / shape;
+  const away = from ? 1 - p : 0;
+  const f = photoFrame(p, dx, dy, from, { w, h }, W, H);
+  return {
+    ...f,
+    // Held away from its place it has corners, as a story has.
+    radius: f.radius + p * clamp(dy / 5, 0, 28),
+    left: (away * (w - W)) / 2,
+    top: -away * ((H - h) / 2 + cut * h),
+  };
+}
+
 /** Whether a drag that ends `dy` down, going at `vy`, closes the page. */
 export function letGo(dy: number, vy: number): boolean {
   'worklet';

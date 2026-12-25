@@ -40,6 +40,8 @@
 
 ### Decisions
 - [0001 — No WhatsApp bridge](./decisions/0001-no-whatsapp-bridge.md)
+- [0002 — Bots inside end-to-end encrypted chats](./decisions/0002-bots-and-e2ee.md)
+- [0003 — Code by creators: web games and mods](./decisions/0003-code-by-creators.md)
 
 ### Roadmap
 - [Master Roadmap](./roadmap/roadmap.md)

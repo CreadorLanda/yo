@@ -23,6 +23,7 @@ type Holder = {
 };
 type Measurable = {
   measure: (done: (x: number, y: number, w: number, h: number, pageX: number, pageY: number) => void) => void;
+  measureInWindow?: (done: (x: number, y: number, w: number, h: number) => void) => void;
 };
 type Door = {
   screen: string;
@@ -54,14 +55,18 @@ function spotOf(holder: Holder): Promise<Spot | null> {
     if (!node) return done(null);
     // It never answers for something already taken down.
     const late = setTimeout(() => done(null), 80);
-    node.measure((_x, _y, w, h, x, y) => {
+    const found = (x: number, y: number, w: number, h: number) => {
       clearTimeout(late);
       const glass = Dimensions.get('window');
       const midX = x + w / 2;
       const midY = y + h / 2;
       const seen = w > 0 && h > 0 && midX > 0 && midX < glass.width && midY > 0 && midY < glass.height;
       done(seen ? { x, y, w, h, r: Math.min(holder.r, w / 2, h / 2) } : null);
-    });
+    };
+    // In a browser `measure` adds up where the parents are, and is wrong about
+    // a list that is drawn upside down, as the messages of a chat are.
+    if (Platform.OS === 'web' && node.measureInWindow) node.measureInWindow(found);
+    else node.measure((_x, _y, w, h, x, y) => found(x, y, w, h));
   });
 }
 
@@ -86,9 +91,13 @@ function picture(): Promise<{ behind: ImageRef; file: string } | null> {
   });
 }
 
-/** Call it on the touch, before going to the page. Undefined: open it the plain way. */
-export async function openDoor(touched: Holder): Promise<string | undefined> {
-  if (Platform.OS === 'web') return undefined;
+/**
+ * Call it on the touch, before going to the page. Undefined: open it the plain
+ * way. A browser does that with every page that does not ask for more: there,
+ * as on Android, the page behind stays where it is.
+ */
+export async function openDoor(touched: Holder, { web = false }: { web?: boolean } = {}): Promise<string | undefined> {
+  if (Platform.OS === 'web' && !web) return undefined;
   const from = await spotOf(touched);
   const door: Door = { screen: touched.screen, from, behind: null, file: null, were: null };
   if (Platform.OS === 'ios') {

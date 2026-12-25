@@ -13,6 +13,7 @@ import { getResolvedColors, getSchemePreference } from '@/data/theme-store';
  * (#349). Everything else opens in a Custom Tab (Android) or Safari View
  * Controller (iOS) themed like the app. Never a WebView: providers refuse
  * OAuth inside one, and a WebView would let the app read what people type.
+ * The one exception is a game, which is not a link: docs/decisions/0003.
  */
 
 /** Returns false for a link it has no screen for. */

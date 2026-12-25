@@ -13,6 +13,7 @@ import { opened, smooth } from '@/data/cloth-shape';
 import { CORNER_SIZE, cornerRest, type CornerForm, type Door } from '@/data/games-door';
 import type { Fold } from '@/data/play-list';
 import type { GameKind } from '@/data/play-theme';
+import type { WebGame } from '@/data/web-games/model';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { t } from '@/i18n';
 
@@ -42,6 +43,8 @@ type Props = {
   safeBottom: number;
   busy: GameKind | null;
   onPick: (id: GameKind) => void;
+  /** The games with a page of their own, and the chat they are opened from. */
+  web?: { games: readonly WebGame[]; chatId: string };
   onOpenChange?: (open: boolean) => void;
   /** From the first touch until it is back at rest. */
   onShownChange?: (shown: boolean) => void;
@@ -54,7 +57,7 @@ type Props = {
 };
 
 /** The corner of cloth that hangs from the header of a group, and the games on it once it is pulled. */
-export function GamesCorner({ ref, door, form, iconX, icon, w, h, folds, safeBottom, busy, onPick, onOpenChange, onShownChange, onAimed, over, elsewhere }: Props) {
+export function GamesCorner({ ref, door, form, iconX, icon, w, h, folds, safeBottom, busy, onPick, web, onOpenChange, onShownChange, onAimed, over, elsewhere }: Props) {
   const c = useTable();
   const still = useReduceMotion();
   const cloth = useCloth({
@@ -137,7 +140,7 @@ export function GamesCorner({ ref, door, form, iconX, icon, w, h, folds, safeBot
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.veil, veil]} />
       <PulledCloth cloth={cloth} w={w} h={h}>
         {settled || shown ? (
-          <GamesList folds={folds} w={w} h={h} place="chat" safeTop={0} safeBottom={safeBottom} busy={busy} onPick={onPick} cloth={cloth} />
+          <GamesList folds={folds} w={w} h={h} place="chat" safeTop={0} safeBottom={safeBottom} busy={busy} onPick={onPick} web={web} cloth={cloth} />
         ) : null}
       </PulledCloth>
       {door === 'corner' ? (
