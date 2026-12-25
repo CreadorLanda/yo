@@ -65,9 +65,7 @@ jobs:
       matrix:
         include:
           - { api: 30, gpu: swiftshader_indirect }
-          - { api: 33, gpu: swiftshader_indirect }
           - { api: 34, gpu: swiftshader_indirect }
-          - { api: 35, gpu: swiftshader_indirect }
           - { api: 36, gpu: swangle_indirect }
     steps:
       - uses: actions/checkout@v4

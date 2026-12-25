@@ -193,6 +193,17 @@ try {
       const about = `(()=>{const c=document.querySelector('canvas'),g=c.getContext('webgl2')||c.getContext('webgl');const p=new Uint8Array(4);g.readPixels(c.width>>1,c.height>>1,1,1,g.RGBA,g.UNSIGNED_BYTE,p);const i=g.getExtension('WEBGL_debug_renderer_info');return [c.width,c.height,innerWidth,innerHeight,devicePixelRatio,'lost='+g.isContextLost(),'error='+g.getError(),[...p].join(),i&&g.getParameter(i.UNMASKED_RENDERER_WEBGL),g.getParameter(g.VERSION),g.getContextAttributes()&&JSON.stringify(g.getContextAttributes()),document.documentElement.dataset.at].join(' ')})()`;
       tell('js', { code: about });
       console.log(await phone.until(/^js /, 10000, from));
+      await wait(5000 * SLOW);
+      console.log(`after a while, ${look().colours} colours`);
+      const engine = adb('logcat', '-d')
+        .split('\n')
+        .filter((l) => /chromium|cr_|EGL|GLES|gralloc|OpenGLRenderer|goldfish|HWUI/i.test(l));
+      console.log(
+        engine
+          .map((l) => `engine ${l.slice(0, 230)}`)
+          .slice(-60)
+          .join('\n'),
+      );
     }
     if (seen.colours <= 60) console.log(`seen ${id} ${seen.wide} ${seen.points.map((p) => p.toString(16).padStart(3, '0')).join('')}`);
     const errors = phone.lines.slice(from).filter((l) => l.startsWith('console ') && !/wasm-unsafe-eval|favicon/.test(l));
