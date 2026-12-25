@@ -3,6 +3,7 @@ import { AppState } from 'react-native';
 import { forgetAge } from '@/data/creations/age-store';
 import { resetQuestions } from '@/data/creations/asking';
 import { forgetDevMode } from '@/data/creations/dev-mode';
+import { resetGallery } from '@/data/creations/gallery';
 import { tellStopped } from '@/data/creations/grants';
 import { allInstalled, loadInstalled, resetInstalled } from '@/data/creations/installed';
 import { loadNotes, readNote, wipeNotes, writeNote } from '@/data/creations/notes';
@@ -78,6 +79,7 @@ export function startCreations(): () => void {
 /** Sign-out: nothing of this account stays on the phone. */
 export async function resetCreations(): Promise<void> {
   resetQuestions();
+  resetGallery();
   for (const it of allInstalled()) tellStopped(it.id);
   resetInstalled();
   wipeShelves();
