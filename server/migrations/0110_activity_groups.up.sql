@@ -34,3 +34,10 @@ CREATE INDEX IF NOT EXISTS activity_members_actor ON activity_members (actor_id)
 
 -- When a story was counted in its author's summary of the stories that ended.
 ALTER TABLE stories ADD COLUMN IF NOT EXISTS recap_at TIMESTAMPTZ;
+
+-- Calls ring unless someone turns them off. They were off by default, so the
+-- rows that still look the way they were made are turned on; whoever changed
+-- another switch has made a choice, and keeps it.
+ALTER TABLE notification_prefs ALTER COLUMN calls SET DEFAULT TRUE;
+UPDATE notification_prefs SET calls = TRUE
+WHERE NOT calls AND messages AND groups AND stories AND lives;

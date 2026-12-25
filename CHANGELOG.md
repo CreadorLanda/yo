@@ -56,6 +56,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- As notificações de chamadas passam a vir ligadas de origem, como as outras. Quem nunca mexeu nas suas notificações fica com elas ligadas (migração 0110); quem desligou mais alguma coisa fica como estava. Desligam-se em *Definições › Notificações*
 - O indicativo do país deixa de se escrever à mão: escolhe-se numa lista com a bandeira, o nome e o código de todos os países, com pesquisa por nome ou por indicativo. Vale para entrar ou criar conta, para o número antigo ao restaurar e para mudar de número nas Definições, que passa a ter o seu próprio ecrã. Um número colado com o indicativo (`+351…`) escolhe o país sozinho
 - As caras de quem não tem foto e as peças e cartas dos jogos passam a ser pintadas uma só vez e guardadas como imagem, em vez de desenhadas forma a forma sempre que aparecem. Era isso que prendia o ecrã ao abrir os Stories, uma conversa e o painel do "+"
 - Na conversa, o "+" e os emojis abrem no lugar do teclado, com a mesma altura: a conversa não salta, e o mesmo botão devolve o teclado. Emojis e figurinhas ficam a um toque, na carinha do campo, sempre à vista; dá para escrever vários emojis seguidos, com tons de pele e os últimos usados primeiro, e enviar várias figurinhas sem voltar a abrir. O painel puxa-se para cima para ver mais e para baixo para fechar

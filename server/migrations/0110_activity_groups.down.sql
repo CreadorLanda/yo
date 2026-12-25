@@ -1,3 +1,4 @@
+ALTER TABLE notification_prefs ALTER COLUMN calls SET DEFAULT FALSE;
 ALTER TABLE stories DROP COLUMN IF EXISTS recap_at;
 DELETE FROM activity_items WHERE kind IN ('story_reaction', 'story_comment', 'story_recap');
 DROP TABLE IF EXISTS activity_members;

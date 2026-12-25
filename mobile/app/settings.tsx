@@ -330,12 +330,12 @@ export default function SettingsScreen() {
 
   const [notifMessages, setNotifMessages] = useState(true);
   const [notifGroups, setNotifGroups] = useState(true);
-  const [notifCalls, setNotifCalls] = useState(false);
+  const [notifCalls, setNotifCalls] = useState(true);
   const [notifStories, setNotifStories] = useState(true);
   const [notifLives, setNotifLives] = useState(true);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
   const [notifSaving, setNotifSaving] = useState(false);
-  const notifPrefsRef = useRef({ messages: true, groups: true, calls: false, stories: true, lives: true });
+  const notifPrefsRef = useRef({ messages: true, groups: true, calls: true, stories: true, lives: true });
   const notifSavingRef = useRef(false);
   const [contactsVisible, setContactsVisible] = useState(true);
   const [contactsPrefsLoaded, setContactsPrefsLoaded] = useState(false);
