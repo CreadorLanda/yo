@@ -260,9 +260,12 @@ bool Card::put(const Target &target) {
   const auto h = static_cast<float>(target.height);
   const auto iw = static_cast<float>(seen_->width());
   const auto ih = static_cast<float>(seen_->height());
-  const float scale = target.whole ? std::min(w / iw, h / ih) : std::max(w / iw, h / ih);
+  const float across = w / (target.turned ? ih : iw);
+  const float down = h / (target.turned ? iw : ih);
+  const float scale = target.whole ? std::min(across, down) : std::max(across, down);
   if (target.whole) canvas->clear(SK_ColorBLACK);
   canvas->translate(w / 2, h / 2);
+  if (target.turned) canvas->rotate(90);
   canvas->scale(target.mirrored ? -scale : scale, scale);
   SkPaint paint;
   paint.setBlendMode(SkBlendMode::kSrc);

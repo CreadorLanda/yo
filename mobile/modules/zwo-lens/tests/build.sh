@@ -26,7 +26,7 @@ fetch headers.tar.gz https://codeload.github.com/rust-skia/skia/tar.gz/m140-0.87
 FLAGS="-std=c++20 -O2 -g -Wall -Wextra -Werror -Wno-unused-parameter -fno-rtti -DSK_GANESH -DSK_GL ${SANITIZE:+-fsanitize=$SANITIZE -fno-omit-frame-pointer}"
 CORE="$HERE/../cpp"
 mkdir -p "$OUT/o"
-for f in program lens card card-gl; do
+for f in program lens card card-gl worn drawer; do
   clang++ $FLAGS -I"$OUT/skia" -I"$CORE" -c "$CORE/$f.cpp" -o "$OUT/o/$f.o" &
 done
 wait

@@ -80,9 +80,11 @@ struct Target {
   bool fromBelow = false;
   /** Metal: id<MTLTexture>, of 8 bits in the order blue, green, red. */
   void *texture = nullptr;
-  /** All of the frame, with nothing around it, or all of the target covered. */
+  /** All of the frame, with black around it, or all of the target covered. */
   bool whole = false;
   bool mirrored = false;
+  /** A quarter turn to the right, for an encoder that only takes what lies down. */
+  bool turned = false;
 };
 
 class Engine {
