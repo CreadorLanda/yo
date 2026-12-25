@@ -2,14 +2,33 @@ import { expect, test } from 'bun:test';
 import { dress, mix, SEATS } from '../src/colors';
 
 const lin = (v: number) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
-const shine = (hex: string) => [1, 3, 5].map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255)).reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+const shine = (hex: string) =>
+  [1, 3, 5]
+    .map((i) => lin(parseInt(hex.slice(i, i + 2), 16) / 255))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
 /** As WCAG counts it. */
 const contrast = (a: string, b: string) => {
   const [low, high] = [shine(a), shine(b)].sort((x, y) => x - y);
   return (high + 0.05) / (low + 0.05);
 };
 /** Themes of the app and some that a person could make by hand. */
-const MAINS = ['#5B3DF5', '#9680FF', '#FF5A5F', '#0E7C66', '#F59E0B', '#22D3EE', '#EC4899', '#1D4ED8', '#84CC16', '#171717', '#FFFFFF', '#FFFF00', '#00FF00', '#0000FF', '#7F1D1D'];
+const MAINS = [
+  '#5B3DF5',
+  '#9680FF',
+  '#FF5A5F',
+  '#0E7C66',
+  '#F59E0B',
+  '#22D3EE',
+  '#EC4899',
+  '#1D4ED8',
+  '#84CC16',
+  '#171717',
+  '#FFFFFF',
+  '#FFFF00',
+  '#00FF00',
+  '#0000FF',
+  '#7F1D1D',
+];
 
 test('words can be read in every theme, light and dark', () => {
   for (const main of MAINS)

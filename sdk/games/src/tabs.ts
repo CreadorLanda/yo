@@ -121,7 +121,10 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
   };
 
   const enter = async () => {
-    if (!name) hint('You are alone in this room. To try it with others, open this page in two tabs, both with ?room=1 at the end of the address.');
+    if (!name)
+      hint(
+        'You are alone in this room. To try it with others, open this page in two tabs, both with ?room=1 at the end of the address.',
+      );
     else {
       const room = `zwo ${location.pathname} ${name}`;
       try {
@@ -152,7 +155,21 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
     here = true;
     const values = Object.fromEntries([...state].map(([key, { value }]) => [key, value]));
     const theirs = Object.fromEntries([...mine].map(([id, all]) => [id, Object.fromEntries(all)]));
-    tell([['here', { me: me.id, seat: me.seat, people: [...people.values()], host, state: values, mine: theirs, seed, clock: Date.now() - born }]]);
+    tell([
+      [
+        'here',
+        {
+          me: me.id,
+          seat: me.seat,
+          people: [...people.values()],
+          host,
+          state: values,
+          mine: theirs,
+          seed,
+          clock: Date.now() - born,
+        },
+      ],
+    ]);
   };
 
   let packet: Op[] = [];

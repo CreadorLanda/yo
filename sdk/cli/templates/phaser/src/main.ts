@@ -65,7 +65,13 @@ game.events.on('end', async () => {
   const record = mine > best;
   zwo.haptic(record ? 'win' : 'firm');
   total.textContent = number(mine);
-  how.textContent = theirs ? (mine > theirs ? say.over : say.theirs)(friend, number(theirs)) : record ? say.best : say.was(number(best));
+  how.textContent = theirs
+    ? (mine > theirs ? say.over : say.theirs)(friend, number(theirs))
+    : record
+      ? say.best
+      : best
+        ? say.was(number(best))
+        : say.hint;
   send.textContent = say.send;
   send.disabled = false;
   document.body.className = 'end';

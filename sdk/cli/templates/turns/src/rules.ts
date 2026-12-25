@@ -19,7 +19,15 @@ export type Board = {
   over: boolean;
 };
 
-export const begin = (side: Side): Board => ({ pits: Array<number>(12).fill(4), taken: [0, 0], side, from: null, turn: 0, quiet: 0, over: false });
+export const begin = (side: Side): Board => ({
+  pits: Array<number>(12).fill(4),
+  taken: [0, 0],
+  side,
+  from: null,
+  turn: 0,
+  quiet: 0,
+  over: false,
+});
 
 export const sideOf = (pit: number): Side => (pit < 6 ? 0 : 1);
 const mine = (side: Side) => [0, 1, 2, 3, 4, 5].map((i) => i + side * 6);
@@ -28,7 +36,7 @@ const sum = (board: Board, side: Side) => mine(side).reduce((all, pit) => all + 
 /** Every pit that gets a seed, in order. The one they came from is passed over. */
 export function path(pits: number[], from: number): number[] {
   const way: number[] = [];
-  for (let at = from; way.length < pits[from]; ) {
+  for (let at = from; way.length < pits[from];) {
     at = (at + 1) % 12;
     if (at !== from) way.push(at);
   }
@@ -63,11 +71,20 @@ export function sow(board: Board, from: number): Board {
     taken[side] += pits[pit];
     pits[pit] = 0;
   }
-  const next: Board = { pits, taken, side: side === 0 ? 1 : 0, from, turn: board.turn + 1, quiet: caught.length ? 0 : board.quiet + 1, over: false };
+  const next: Board = {
+    pits,
+    taken,
+    side: side === 0 ? 1 : 0,
+    from,
+    turn: board.turn + 1,
+    quiet: caught.length ? 0 : board.quiet + 1,
+    over: false,
+  };
   // It ends when somebody has more than half, when nobody can go on, or when seeds have only been going round.
   next.over = Math.max(...taken) > 24 || taken[0] + taken[1] === 48 || !moves(next).length || next.quiet > 16;
   // What is left on the board goes to the side where it is.
-  if (next.over) for (const it of [0, 1] as const) for (const pit of mine(it)) [taken[it], pits[pit]] = [taken[it] + pits[pit], 0];
+  if (next.over)
+    for (const it of [0, 1] as const) for (const pit of mine(it)) [taken[it], pits[pit]] = [taken[it] + pits[pit], 0];
   return next;
 }
 

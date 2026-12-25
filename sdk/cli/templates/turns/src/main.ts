@@ -101,10 +101,18 @@ function step(here: Room, now: number) {
 
   const won = winner(board);
   news.textContent = board.over
-    ? still() ? (won === null ? say.draw : won === me.seat ? say.me : say.won(nameOf(won))) : ''
-    : board.side !== seat || me.watching ? say.theirs(nameOf(board.side))
-    : learnt < 3 ? say.how
-    : say.yours;
+    ? still()
+      ? won === null
+        ? say.draw
+        : won === me.seat
+          ? say.me
+          : say.won(nameOf(won))
+      : ''
+    : board.side !== seat || me.watching
+      ? say.theirs(nameOf(board.side))
+      : learnt < 3
+        ? say.how
+        : say.yours;
   // At the end the board is empty, and the way to begin again is in the middle of it.
   const alone = here.players.length === 1 && zwo.can('invite');
   ask.className = board.over ? 'middle' : '';

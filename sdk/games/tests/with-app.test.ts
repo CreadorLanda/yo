@@ -25,11 +25,15 @@ function open(seed: number) {
     const it: Seat = { phone, room: undefined, heard: [], backs: [] };
     let hear: (events: unknown[][]) => void = () => {};
     const tell = (events: readonly RoomEvent[]) => {
-      let all = copy(events) as unknown[][];
+      let all: unknown[][] = copy(events.map((event) => [...event]));
       if (!it.room) {
         const at = all.findIndex(([kind]) => kind === 'here');
         if (at < 0) return;
-        const made = roomOf(all[at][1] as Here, (ops) => phone.core.do(copy(ops)), () => {});
+        const made = roomOf(
+          all[at][1] as Here,
+          (ops) => phone.core.do(copy(ops)),
+          () => {},
+        );
         it.room = made.room;
         hear = made.hear;
         made.room.on('message', (_, data) => it.heard.push(data));

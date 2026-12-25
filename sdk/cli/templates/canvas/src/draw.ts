@@ -66,7 +66,9 @@ function drawSky(wide: number) {
   // By day a sun going down, and at night the moon.
   dot(dark ? tint('ink', 'pop', 0.22) : tint('ground', 'pop', 0.42), wide * 0.72, 430, 72);
   // Three rows of hills. The further ones move less, and the nearest one is the darkest.
-  const hills = dark ? [tint('ground', 'main', 0.36), tint('ground', 'main', 0.24), tint('ground', 'main', 0.1)] : [tint('ground', 'main', 0.24), tint('ground', 'main', 0.44), tint('main', 'ink', 0.45)];
+  const hills = dark
+    ? [tint('ground', 'main', 0.36), tint('ground', 'main', 0.24), tint('ground', 'main', 0.1)]
+    : [tint('ground', 'main', 0.24), tint('ground', 'main', 0.44), tint('main', 'ink', 0.45)];
   for (const [row, colour] of hills.entries()) {
     const at = [0, TALL];
     for (let x = 0; x <= wide + 16; x += 16) {
@@ -78,7 +80,8 @@ function drawSky(wide: number) {
   // One row of cloth along the bottom.
   for (let x = -((camera * 0.52) % 26) - 26; x < wide + 26; x += 26) diamond(pop, x, TALL - 16, 5, 5);
 }
-const diamond = (colour: string, x: number, y: number, w: number, h: number) => shape(colour, x, y - h, x + w, y, x, y + h, x - w, y);
+const diamond = (colour: string, x: number, y: number, w: number, h: number) =>
+  shape(colour, x, y - h, x + w, y, x, y + h, x - w, y);
 
 function drawKite({ x, y, dip }: Kite, time: number, next: boolean) {
   const { main, pop, ink } = zwo.theme;

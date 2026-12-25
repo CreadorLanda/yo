@@ -84,7 +84,8 @@ function runners(here: Room, round: Round | undefined): Runner[] {
     const at = here.smooth(player, 'at', start(i, here.players.length)) as At;
     return { id: player.id, name: player.name, color: player.color, at, out: !!round?.out.includes(player.id), player };
   });
-  if (all.length === 1) all.push({ id: SHADOW, name: say.shadow, color: zwo.theme.ink, at: shadow, out: !!round?.out.includes(SHADOW) });
+  if (all.length === 1)
+    all.push({ id: SHADOW, name: say.shadow, color: zwo.theme.ink, at: shadow, out: !!round?.out.includes(SHADOW) });
   return all;
 }
 
@@ -107,7 +108,10 @@ function referee(here: Room, round: Round | undefined, hot: Hot | undefined, all
   const still = left.filter((r) => r.id !== hot!.id);
   const out = [...round.out, hot!.id];
   if (still.length > 1) give(still);
-  here.set('round', still.length > 1 ? { ...round, lit: now + 1500, out } : { ...round, lit: now + 3500, out, won: still[0]?.id ?? '' });
+  here.set(
+    'round',
+    still.length > 1 ? { ...round, lit: now + 1500, out } : { ...round, lit: now + 3500, out, won: still[0]?.id ?? '' },
+  );
 }
 
 function play(here: Room, dt: number) {
@@ -130,12 +134,15 @@ function play(here: Room, dt: number) {
   } else if (mine) {
     mine.at = walk(mine.at, way(), hot.id === me.id, around, dt);
     me.set('at', mine.at);
-    if (here.players.length === 1) shadow = walk(shadow, lit ? shadowWay(shadow, mine.at, hot.id === SHADOW, now) : [0, 0], hot.id === SHADOW, around, dt);
+    if (here.players.length === 1)
+      shadow = walk(shadow, lit ? shadowWay(shadow, mine.at, hot.id === SHADOW, now) : [0, 0], hot.id === SHADOW, around, dt);
   }
   // Only the phone of whoever has the potato says that it was passed. The shadow has no phone: its host says it.
   const holder = all.find((r) => r.id === hot.id);
   if (lit && holder && now - hot.since > 600 && (holder.id === me.id || (holder.id === SHADOW && here.isHost))) {
-    const touched = all.find((r) => r !== holder && !r.out && Math.hypot(r.at[0] - holder.at[0], r.at[1] - holder.at[1]) < BODY * 2);
+    const touched = all.find(
+      (r) => r !== holder && !r.out && Math.hypot(r.at[0] - holder.at[0], r.at[1] - holder.at[1]) < BODY * 2,
+    );
     if (touched) here.set('hot', { id: touched.id, since: now });
   }
 
@@ -143,12 +150,23 @@ function play(here: Room, dt: number) {
   const last = round.out[round.out.length - 1];
   const left = lit ? round.lit + fuse(here, round) - now : Infinity;
   tell(
-    round.won !== undefined ? (round.won === me.id ? say.me : say.won(nameOf(round.won)))
-    : !lit && last ? (last === me.id ? say.mine : say.burst(nameOf(last)))
-    : me.watching ? say.watch
-    : !lit ? (here.players.length === 1 ? say.alone : say.ready)
-    : hot.id === me.id ? say.yours
-    : say.run(nameOf(hot.id)),
+    round.won !== undefined
+      ? round.won === me.id
+        ? say.me
+        : say.won(nameOf(round.won))
+      : !lit && last
+        ? last === me.id
+          ? say.mine
+          : say.burst(nameOf(last))
+        : me.watching
+          ? say.watch
+          : !lit
+            ? here.players.length === 1
+              ? say.alone
+              : say.ready
+            : hot.id === me.id
+              ? say.yours
+              : say.run(nameOf(hot.id)),
   );
   ask.hidden = here.players.length > 1 || !zwo.can('invite');
   if (!ask.hidden && ask.textContent !== say.invite) offer(say.invite, () => void zwo.invite());

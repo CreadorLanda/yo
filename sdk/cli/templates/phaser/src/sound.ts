@@ -14,7 +14,11 @@ export function note(step: number, loud = 1, after = 0) {
   if (audio?.state !== 'running') return;
   const from = audio.currentTime + after;
   const pitch = 262 * 2 ** (Math.floor(step / 5) + SCALE[((step % 5) + 5) % 5] / 12);
-  for (const [times, much, long] of [[1, 0.16, 0.9], [2.01, 0.03, 0.35], [5.4, 0.035, 0.08]]) {
+  for (const [times, much, long] of [
+    [1, 0.16, 0.9],
+    [2.01, 0.03, 0.35],
+    [5.4, 0.035, 0.08],
+  ]) {
     const string = audio.createOscillator();
     const fade = audio.createGain();
     string.frequency.value = pitch * times;

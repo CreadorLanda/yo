@@ -25,14 +25,24 @@ function channels(css: string): number[] {
   });
 }
 const toLab = (css: string) => turn(LAB, turn(EYE, channels(css)).map(Math.cbrt));
-const toLight = (lab: number[]) => turn(EYE_SCREEN, turn(LAB_EYE, lab).map((v) => v ** 3));
+const toLight = (lab: number[]) =>
+  turn(
+    EYE_SCREEN,
+    turn(LAB_EYE, lab).map((v) => v ** 3),
+  );
 
 /** As a screen can show it: the colour gives way, never how light it is. */
 function toHex([light, a, b]: number[]): string {
   let much = 1;
   while (much > 0.02 && toLight([light, a * much, b * much]).some((v) => v < -0.001 || v > 1.001)) much -= 0.02;
   const all = toLight([light, a * much, b * much]).map((v) => (v < 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055));
-  return `#${all.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255 + 256).toString(16).slice(1)).join('')}`;
+  return `#${all
+    .map((v) =>
+      Math.round(Math.min(1, Math.max(0, v)) * 255 + 256)
+        .toString(16)
+        .slice(1),
+    )
+    .join('')}`;
 }
 
 export function mix(a: string, b: string, much: number): string {

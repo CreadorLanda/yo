@@ -76,7 +76,10 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
     const all = { ...theme(), ...insets(), letters: letters() };
     sides = who().insets.join();
     for (const [name, value] of Object.entries(all))
-      document.documentElement.style.setProperty(`--zwo-${name.replace('M', '-m')}`, name in insets() ? `${value}px` : `${value}`);
+      document.documentElement.style.setProperty(
+        `--zwo-${name.replace('M', '-m')}`,
+        name in insets() ? `${value}px` : `${value}`,
+      );
     if (!begun) return;
     if (colours !== was) ears.tell('theme');
     if (sides !== were) ears.tell('insets');
@@ -219,7 +222,8 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
       join: () => (joining ??= join().finally(() => (joining = arriving = null))),
     },
     leaderboard: {
-      submit: async (result) => ((await can('leaderboard')) && ((await ask('score', result)) as { best: number; rank?: number })) || null,
+      submit: async (result) =>
+        ((await can('leaderboard')) && ((await ask('score', result)) as { best: number; rank?: number })) || null,
       top: async (which) => ((await can('leaderboard')) && ((await ask('scores', which)) as Score[])) || [],
     },
     storage: {

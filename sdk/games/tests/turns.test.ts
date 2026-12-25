@@ -11,7 +11,7 @@ async function phones(ids: string[]) {
   // Each page takes the globals for itself, so they are made one after the other and only then used.
   for (const id of ids) all.push({ id, app: await table({ me: id, people: PEOPLE.filter((p) => ids.includes(p.id)) }) });
   const carry = async () => {
-    for (let again = true; again; ) {
+    for (let again = true; again;) {
       again = false;
       for (const { id, app } of all) {
         await Promise.resolve();

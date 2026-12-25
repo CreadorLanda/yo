@@ -13,7 +13,8 @@ test('what runs in the app is under 12 KB', () => {
 });
 
 test('it says nothing that Chrome 83 and Safari 15.1 cannot read', () => {
-  for (const [name, text] of Object.entries(files)) expect(tooNew(text, { module: !name.startsWith('zwo') && name !== 'engine.js' }), name).toEqual([]);
+  for (const [name, text] of Object.entries(files))
+    expect(tooNew(text, { module: !name.startsWith('zwo') && name !== 'engine.js' }), name).toEqual([]);
   // The check sees what it is there for.
   expect(tooNew('a ??= 1; class B { static {} #c() {} }; /(?<=a)b/.test(a)').length).toBe(4);
 });
@@ -21,19 +22,20 @@ test('it says nothing that Chrome 83 and Safari 15.1 cannot read', () => {
 // Not a word of the language, but tools that came later. Each of these would stop a game on a phone of 2020.
 test('it uses no tool that those do not have', () => {
   const late = {
-    'replaceAll': 'Chrome 85',
+    replaceAll: 'Chrome 85',
     '\\.at\\(': 'Chrome 92, Safari 15.4',
-    'structuredClone': 'Chrome 98, Safari 15.4',
+    structuredClone: 'Chrome 98, Safari 15.4',
     'Object\\.hasOwn': 'Chrome 93, Safari 15.4',
-    'findLast': 'Chrome 97, Safari 15.4',
-    'WeakRef': 'Chrome 84',
+    findLast: 'Chrome 97, Safari 15.4',
+    WeakRef: 'Chrome 84',
     'Promise\\.any': 'Chrome 85',
-    'randomUUID': 'Chrome 92, Safari 15.4',
+    randomUUID: 'Chrome 92, Safari 15.4',
     'toSorted|toReversed|toSpliced': 'Chrome 110',
     'AbortSignal\\.timeout': 'Chrome 103',
   };
   for (const [name, text] of Object.entries(files))
-    for (const [what, since] of Object.entries(late)) expect(new RegExp(what).exec(text)?.[0], `${name}, only since ${since}`).toBeUndefined();
+    for (const [what, since] of Object.entries(late))
+      expect(new RegExp(what).exec(text)?.[0], `${name}, only since ${since}`).toBeUndefined();
 });
 
 test('nothing in it asks for what a closed page does not give', () => {

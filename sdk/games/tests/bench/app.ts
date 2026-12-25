@@ -67,11 +67,22 @@ class Phone {
     };
     setTimeout(tell, this.lands - performance.now());
   }
+  /** The network of this phone falls. The others keep its place. */
+  falls() {
+    this.down = true;
+    for (const p of phones) if (p !== this && p.in) p.arrives([['out', this.person.id, true]]);
+  }
   /** Back after a fall: what it missed, in order. */
   back() {
     this.down = false;
+    for (const p of phones) if (p !== this && p.in) p.arrives([['in', this.person]]);
     this.missed.splice(0).forEach((tell) => tell());
-    this.say({ room: [['here', this.here()], ['back', { missed: false }]] });
+    this.say({
+      room: [
+        ['here', this.here()],
+        ['back', { missed: false }],
+      ],
+    });
   }
   here() {
     const people = phones.filter((p) => p.in).map((p) => p.person);
@@ -147,7 +158,8 @@ class Phone {
     const was = host();
     this.in = true;
     this.say({ room: [['here', this.here()]] });
-    for (const p of phones) if (p !== this && p.in) p.arrives([['in', this.person], ...(host() !== was ? [['host', host()!.person.id]] : [])]);
+    for (const p of phones)
+      if (p !== this && p.in) p.arrives([['in', this.person], ...(host() !== was ? [['host', host()!.person.id]] : [])]);
   }
   leave() {
     if (!this.in) return;
@@ -155,7 +167,11 @@ class Phone {
     const { id } = this.person;
     for (const p of phones) {
       p.mine.delete(id);
-      if (p.in) p.arrives([['out', id], ['host', host()?.person.id ?? null]]);
+      if (p.in)
+        p.arrives([
+          ['out', id],
+          ['host', host()?.person.id ?? null],
+        ]);
     }
   }
 
@@ -224,7 +240,7 @@ Object.assign(window, {
     count: (i: number, type: string) => phones[i].said.filter((m) => m.type === type).length,
     say: (i: number, m: object) => phones[i].say(m),
     fall: (i: number, ms: number) => {
-      phones[i].down = true;
+      phones[i].falls();
       setTimeout(() => phones[i].back(), ms);
     },
     out: (i: number) => {

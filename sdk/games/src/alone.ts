@@ -53,7 +53,9 @@ export const standIn: StandIn = (hear) => {
 
   document.addEventListener('visibilitychange', () => hear({ say: document.hidden ? 'pause' : 'resume' }));
   // The browser can pretend to be in the other scheme, and the computer may change it.
-  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => hear({ say: 'theme', hello: { theme: pageHello().theme } }));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () =>
+    hear({ say: 'theme', hello: { theme: pageHello().theme } }),
+  );
 
   type Ask = { [field: string]: unknown; id: number; what: string; board?: string; score?: number };
   const answers: { [what: string]: (m: Ask) => unknown } = {
@@ -63,7 +65,9 @@ export const standIn: StandIn = (hear) => {
       return true;
     },
     invite() {
-      hint('In the app, the person is asked who to invite. Here, open this page in another tab, with the same ?room= in its address.');
+      hint(
+        'In the app, the person is asked who to invite. Here, open this page in another tab, with the same ?room= in its address.',
+      );
       return true;
     },
     async score({ board = '', score = 0 }) {

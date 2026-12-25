@@ -1,7 +1,7 @@
 /** How to stop hearing something. */
 export type Stop = () => void;
 
-/** The colours of whoever plays, as CSS colours. Every one of them changes when the person changes theme. */
+/** The colours of whoever plays, written like `#5B3DF5`. Every one of them changes when the person changes theme. */
 export type Theme = {
   /** The person uses the dark one. */
   dark: boolean;
