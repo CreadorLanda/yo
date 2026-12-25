@@ -23,7 +23,8 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 /* What play this is, and how many caps there are */
 #head{position:fixed;left:0;right:0;top:calc(var(--t) + 12px);padding:0 16px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;color:var(--ink);transition:opacity .3s}
 /* Over the stars and the moon, whichever of them is there. */
-[data-dark=true] #head{color:var(--paper);text-shadow:0 0 3px var(--ink),0 1px 14px var(--ink)}
+[data-dark=true] #head{color:var(--paper);text-shadow:0 0 4px var(--ink),0 0 4px var(--ink),0 1px 14px var(--ink)}
+#head .cap{text-shadow:none}
 #play{display:flex;align-items:center;gap:9px;min-width:0}
 #no .cap{width:34px;height:34px}
 #name{display:block;font-size:17px;line-height:21px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
@@ -47,11 +48,9 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 #word rect{transform-box:fill-box;transform-origin:center;animation:weave .5s var(--pop) var(--d) both}
 @keyframes weave{from{transform:scale(0) translateY(6px)}}
 [data-at=none] #word{font-size:18px;font-weight:600;top:40%;padding:0 32px}
-/* How to play, once */
-#tip{position:fixed;left:50%;bottom:calc(var(--b) + 26px);translate:-50% 0;width:max-content;max-width:min(292px,calc(100vw - 48px));padding:11px 20px;border-radius:22px;background:color-mix(in srgb,var(--ink) 82%,transparent);font-size:16px;line-height:21px;font-weight:600;text-align:center;text-wrap:balance;pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .3s,transform .5s cubic-bezier(.2,.9,.3,1)}
+/* How to play, once. In the sky: lower down it would lie on the ball. */
+#tip{position:fixed;left:50%;top:calc(var(--t) + 76px);translate:-50% 0;width:max-content;max-width:min(292px,calc(100vw - 48px));padding:11px 20px;border-radius:22px;background:color-mix(in srgb,var(--ink) 82%,transparent);font-size:16px;line-height:21px;font-weight:600;text-align:center;text-wrap:balance;pointer-events:none;opacity:0;transform:translateY(-10px);transition:opacity .3s,transform .5s cubic-bezier(.2,.9,.3,1)}
 #tip.on{opacity:1;transform:none}
-/* Over the way past the play, once it is there. */
-[data-skip] #tip{bottom:calc(var(--b) + 78px)}
 #finger{position:fixed;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;border:3px solid var(--paper);background:color-mix(in srgb,var(--paper) 34%,transparent);box-shadow:0 3px 18px color-mix(in srgb,var(--ink) 45%,transparent);pointer-events:none;opacity:0;transition:opacity .25s}
 [data-ghost] #finger{opacity:1}
 #who{position:fixed;left:50%;translate:-50% 0;top:calc(var(--t) + 16px);width:max-content;max-width:88vw;padding:11px 20px;border-radius:999px;background:color-mix(in srgb,var(--ink) 82%,transparent);font-size:17px;line-height:22px;font-weight:700;opacity:0;transform:translateY(-12px);transition:opacity .3s,transform .5s var(--pop);pointer-events:none}

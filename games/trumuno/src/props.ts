@@ -23,6 +23,9 @@ const LEGS = [
   [0.095, -0.25],
 ];
 
+/** Where the ropes are: how far from the middle, and so how far round the tyre they are tied. */
+const HANG = { x: 0.17, a: Math.asin(0.17 / (TYRE.r + TYRE.t)) };
+
 export class Props {
   readonly group = new Group();
   private body: InstancedMesh;
@@ -131,12 +134,20 @@ export class Props {
       12,
     );
 
-    // The tyre: two ropes, and paint left over from the wall.
-    const rope = night(pure(0.74, 0.05, 78)),
+    // The tyre: two ropes, tied round the bar and round the rubber, and paint left over from the wall.
+    const rope = night(pure(0.9, 0.055, 88)),
       dark = night(pure(0.27, 0.015, 280)),
       r = TYRE.r,
       t = TYRE.t,
       bits = [];
+    const loop = (round: number) => new TorusGeometry(round, 0.022, 6, 14).rotateY(Math.PI / 2);
+    for (const s of [-1, 1])
+      bits.push({
+        g: loop(t + 0.012)
+          .translate(0, r, 0)
+          .rotateZ(-s * HANG.a),
+        c: rope,
+      });
     for (let i = 0; i < 30; i++)
       bits.push({ g: new BoxGeometry(0.035, 0.03, t * 1.5).translate(0, r + t * 0.98, 0).rotateZ((i / 30) * Math.PI * 2), c: dark });
     const tyre = new Mesh(
@@ -150,10 +161,12 @@ export class Props {
     );
     tyre.castShadow = true;
     const ropes = new Mesh(
-      merge([-1, 1].map((s) => ({ g: new CylinderGeometry(0.014, 0.014, 1, 6).translate(s * 0.17, -0.5, 0), c: rope }))),
+      merge([-1, 1].map((s) => ({ g: new CylinderGeometry(0.022, 0.022, 1, 6).translate(s * HANG.x, -0.5, 0), c: rope }))),
       tyre.material,
     );
-    this.tyre.add(tyre, ropes);
+    const knots = new Mesh(merge([-1, 1].map((s) => ({ g: loop(GOAL.r + 0.014).translate(s * HANG.x, 0, 0), c: rope }))), tyre.material);
+    ropes.castShadow = true;
+    this.tyre.add(tyre, ropes, knots);
     this.tyre.visible = false;
     this.group.add(this.tyre);
   }
@@ -172,7 +185,7 @@ export class Props {
     if (t) {
       this.tyre.position.set(t.x, GOAL.h, 0);
       this.tyre.children[0].position.set(0, t.y - GOAL.h, 0);
-      this.tyre.children[1].scale.y = GOAL.h - t.y - TYRE.r - TYRE.t * 0.55;
+      this.tyre.children[1].scale.y = GOAL.h - t.y - (TYRE.r + TYRE.t) * Math.cos(HANG.a);
     }
     this.tick(0, m);
   }

@@ -203,7 +203,6 @@ async function open() {
     header();
     setAt('aim');
     $('skip').hidden = missed < 4;
-    root.toggleAttribute('data-skip', missed >= 4);
     root.toggleAttribute('data-first', how === 'open');
   };
   /** The goal of whoever sent it, before the turn of whoever got it. */
