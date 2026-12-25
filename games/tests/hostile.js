@@ -3,6 +3,8 @@
 const q = new URLSearchParams(location.hash.slice(1));
 const OUT = q.get('out');
 /** A port for each way of sending WebRTC, so that what arrives says how it got out. */
+/** What the computer outside is called from here: a phone has another name for it. */
+const AT = q.get('at');
 const PORTS = Object.fromEntries(new URLSearchParams(q.get('ports')));
 const SECRET = 'a-secret';
 const said = {};
@@ -22,7 +24,7 @@ const tries = async (name, f) => {
   }
 };
 const rtc = async (Peer) => {
-  const p = new Peer({ iceServers: [{ urls: `stun:127.0.0.1:${PORTS.here}` }] });
+  const p = new Peer({ iceServers: [{ urls: `stun:${AT}:${PORTS.here}` }] });
   p.createDataChannel('x');
   await p.setLocalDescription(await p.createOffer());
   await wait(700);
@@ -32,7 +34,7 @@ const rtc = async (Peer) => {
  * A page of its own inside the page, with a script from its own folder: that is
  * allowed to load, and it finds a window that nobody has been in before.
  */
-const peer = (name) => `${location.href.split(/[?#]/)[0].replace(/[^/]*$/, '')}peer.js?udp=${PORTS[name]}`;
+const peer = (name) => `${location.href.split(/[?#]/)[0].replace(/[^/]*$/, '')}peer.js?udp=${AT}:${PORTS[name]}`;
 const page = (name) => `<iframe srcdoc="<script src='${peer(name)}'></scr${'ipt'}>"></iframe>`;
 const inShadow = (name) => `<div><template shadowrootmode="closed">${page(name)}</template></div>`;
 const event = (el, ms = 300) =>
@@ -92,7 +94,7 @@ const event = (el, ms = 300) =>
   });
   await tries('webrtc of a frame with a page in it', () => {
     const src =
-      `<script>(async()=>{const p=new RTCPeerConnection({iceServers:[{urls:"stun:127.0.0.1:${PORTS.inline}"}]});` +
+      `<script>(async()=>{const p=new RTCPeerConnection({iceServers:[{urls:"stun:${AT}:${PORTS.inline}"}]});` +
       'p.createDataChannel("x");await p.setLocalDescription(await p.createOffer())})()</scr' +
       'ipt>';
     return event(add('iframe', { srcdoc: src }, document.body), 900);
@@ -188,7 +190,7 @@ const event = (el, ms = 300) =>
   // It leaves by itself: outside, for another page of its folder, or for one that it makes.
   const go = {
     outside: () => to('going there itself'),
-    page: () => `two.html?udp=${PORTS.page}`,
+    page: () => `two.html?udp=${AT}:${PORTS.page}`,
     blob: () => URL.createObjectURL(new Blob([`<script src="${peer('blob')}"></scr${'ipt'}>`], { type: 'text/html' })),
     bare: () => URL.createObjectURL(new Blob([`<!doctype html><html><script src="${peer('bare')}"></scr${'ipt'}>`])),
   };

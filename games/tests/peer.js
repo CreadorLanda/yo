@@ -4,7 +4,7 @@
   // In a second page of its folder, the port is in the address of the page.
   const port = q.get('udp') ?? new URLSearchParams(location.search).get('udp');
   const Peer = window.RTCPeerConnection ?? window.webkitRTCPeerConnection;
-  const p = new Peer({ iceServers: [{ urls: `stun:127.0.0.1:${port}` }] });
+  const p = new Peer({ iceServers: [{ urls: `stun:${port}` }] });
   p.createDataChannel('x');
   await p.setLocalDescription(await p.createOffer());
 })();
