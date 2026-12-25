@@ -62,12 +62,26 @@ func (s *Service) Upload(ctx context.Context, userID, deviceID uuid.UUID, in Upl
 // BundleByUsername resolves a handle to a user the caller is allowed to
 // look up, then returns their most-recent-device bundle. Authorization
 // runs before FetchBundle so a denied request consumes no one-time key.
-func (s *Service) BundleByUsername(ctx context.Context, callerID uuid.UUID, username string) (*Bundle, error) {
+//
+// spare, asked only once the request is allowed, says that the bundle is to go
+// without a one-time key, as it does when there are none left. Nil never spares.
+func (s *Service) BundleByUsername(ctx context.Context, callerID uuid.UUID, username string, spare func(username string) bool) (*Bundle, error) {
 	u, err := s.peerForLookup(ctx, callerID, username)
 	if err != nil {
 		return nil, err
 	}
-	return s.bundleFor(ctx, u.ID)
+	return s.bundleFor(ctx, u.ID, spare != nil && spare(u.Username))
+}
+
+// SharesChatWith reports whether the caller is in a chat with whoever has this
+// handle. It only chooses a ceiling, so when it cannot tell it says no.
+func (s *Service) SharesChatWith(ctx context.Context, callerID uuid.UUID, username string) bool {
+	u, err := s.users.ByUsername(ctx, username)
+	if err != nil {
+		return false
+	}
+	shared, err := s.repo.SharesChat(ctx, callerID, u.ID)
+	return err == nil && shared
 }
 
 // peerForLookup resolves a handle and applies the keys/identity privacy
@@ -116,8 +130,8 @@ func (s *Service) mayFetchPeer(ctx context.Context, callerID uuid.UUID, target *
 	return shared, nil
 }
 
-func (s *Service) bundleFor(ctx context.Context, userID uuid.UUID) (*Bundle, error) {
-	row, err := s.repo.FetchBundle(ctx, userID)
+func (s *Service) bundleFor(ctx context.Context, userID uuid.UUID, spare bool) (*Bundle, error) {
+	row, err := s.repo.FetchBundle(ctx, userID, spare)
 	if err != nil {
 		if IsNoRows(err) {
 			return nil, ErrNoBundle
