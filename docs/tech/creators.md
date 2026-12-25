@@ -380,7 +380,7 @@ line is 1, and it only grows: what a side does not know it leaves alone.
 | Who | Message | |
 |---|---|---|
 | game | `{ zwo: "here", v: 1, sdk? }` | ready to listen |
-| app | `{ zwo: "hello", hello }` | theme, insets, name, language, calm, `caps`, `store`, `start` |
+| app | `{ zwo: "hello", hello }` | theme, insets, name, language, calm, `letters`, `caps`, `store`, `start` |
 | game | `{ type: "painted" }`, `{ type: "alive" }` | the first picture is there; still going, once a second |
 | game | `{ type: "progress", done }` | how much has loaded, 0 to 1 |
 | game | `{ type: "haptic", kind }` | `light`, `firm`, `win` |
@@ -391,13 +391,31 @@ line is 1, and it only grows: what a side does not know it leaves alone.
 | both | `{ id, type: "ask", what, … }` → `{ id, value }` or `{ id, error }` | see below |
 | app | `{ room: RoomEvent[] }` | section 6 |
 
-`what`: `player`, `share`, `invite`, `score`, `scores`, `join`, `leave`. `hello.caps`
-lists the ones that this app knows and this game was allowed. A message is up to
-80 KB; a game may send 120 at once and 40 a second after that (messages to a room
-are counted apart, 6.5).
+| `what` | Asked with | Answered with |
+|---|---|---|
+| `player` | | `{ id, name, avatar? }` (5.3) |
+| `share` | `card` | `true` when it was sent |
+| `invite` | | `true` when somebody was invited |
+| `score` | `score`, `board?` | `{ best, rank? }` (5.5) |
+| `scores` | `board?`, `scope?`, `limit?` | `[{ rank, name, score, me }]`, best first |
+| `join` | | `true`, and before or after it `["here", …]` (6.2). `false` when the person said no |
+| `leave` | | anything. The game takes the room to be over when it asks |
+
+What cannot be done is answered with `{ id, error }`, where `error` is one word for
+whoever makes the game, like `offline`. `hello.caps` lists the `what`s that this app
+knows and this game was allowed. An app that does not send `caps` is from before
+rooms: it is only asked `{ id, type: "share", card }`.
+
+`hello.letters` is how big the person likes letters, 1 being normal. `hello.start` is
+`{ from?, data?, room? }`: `room` is `true` when the game was opened from a table where
+people already are, and then it asks to `join` by itself, without a button first.
+
+A message is up to 80 KB; a game may send 120 at once and 40 a second after that
+(messages to a room are counted apart, 6.5).
 
 The SDK does by itself what a game would forget: it says `alive` from `ready()` on,
-and `painted` one second after `ready()` if the game never said it.
+and `painted` one second after `ready()` if the game never said it. A game that said
+`progress` below 1 is still loading, and that second begins when it says 1.
 
 ### 5.3 Who plays
 
@@ -453,12 +471,14 @@ the moves are as public as the live, and the table says so.
 ```ts
 const room = await zwo.rooms.join();       // null when the person said no
 room.me; room.players; room.watchers; room.host; room.isHost;
-room.on('join' | 'leave' | 'host' | 'message' | 'state' | 'back', …);
+room.on('join' | 'leave' | 'seat' | 'host' | 'message' | 'state' | 'player' | 'turn' | 'back' | 'end', …);
 room.send(data, { to?, fast? });           // fast: may be lost, never waits
 room.set('round', 3); room.get('round');   // the same for everybody
 room.me.set('x', 12); player.get('x');     // of one player, seen by all
+room.smooth(player, 'x');                  // the same, going from one value to the next
+room.turns();                              // whose turn it is, and next()
 room.time();                               // the same clock for everybody
-room.random();                             // the same numbers for everybody
+room.random(name?);                        // the same numbers for everybody
 ```
 
 Between the app and the game, all of it goes in batches, at most one for each
@@ -469,7 +489,7 @@ frame. From the app, `{ room: [ … ] }`:
 | `["here", { seat, me, people, host, state, mine, seed, clock }]` | all of it, on joining and after falling. `people`: `[{ id, name, avatar?, seat }]`, where `seat` is `null` for whoever watches; `state`: `{ key: value }`; `mine`: `{ player: { key: value } }`; `clock`: the time of the room now, in ms |
 | `["in", person]`, `["out", id]`, `["seat", id, seat]`, `["host", id]` | who is there |
 | `["msg", id, data]` | somebody sent this |
-| `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
+| `["set", key, value, id]`, `["mine", id, key, value]` | `null` as the value: it was taken out |
 | `["back", { missed }]` | here again (6.4) |
 | `["slow"]` | something was dropped for being too much |
 | `["end", why]` | `left`, `closed`, `removed` or `lost` |
@@ -479,7 +499,13 @@ From the game, `{ type: "room", do: [ … ] }`:
 | | |
 |---|---|
 | `["msg", data, { to?, fast? }]` | `to`: ids |
-| `["set", key, value]`, `["mine", key, value]` | |
+| `["set", key, value]`, `["mine", key, value]` | `null` as the value takes it out |
+
+A game sees what it sets at once. It is the app that puts what everybody writes in
+order, so it says a `set` back to the phone it came from as well, with that phone's own
+id, once it has its place: until then the game takes its own as the last. `avatar` is
+always a `data:` address. `room.turns()` keeps whose turn it is in the state of the
+room, under the key `turn`.
 
 ### 6.3 Who decides
 
@@ -501,7 +527,9 @@ lost it gets the state alone, with `back({ missed: true })`.
 Eight seats and 16 people in all. A message to a room is up to 16 KB; the state of
 a room up to 64 KB. Each phone sends up to 60 messages a second, joined by the app
 in at most 20 packets. What goes over is dropped and the game is told once; a phone
-that shouts is not heard by the others, and does not slow their apps.
+that shouts is not heard by the others, and does not slow their apps. Only `msg` is
+counted: of what is `set`, and of what is `mine`, a packet takes the last value of
+each key, so a game may say where it is in every frame.
 
 ---
 
