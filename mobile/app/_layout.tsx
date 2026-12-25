@@ -22,6 +22,7 @@ import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
+import { ModsHost } from '@/components/mods/mods-host';
 import { PlayNoticeHost } from '@/components/play/play-notice';
 import { CreationsHost } from '@/components/creations/creations-host';
 import { AppLockGate } from '@/components/ui/app-lock-gate';
@@ -391,6 +392,7 @@ function App() {
             <Stack.Screen name="developer/made/[id]/testers" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/errors" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/comments" options={{ headerShown: false }} />
+            <Stack.Screen name="mods/page" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />
@@ -450,6 +452,7 @@ function App() {
           <PlayNoticeHost />
           {/* What creations ask of the person, and a theme that is being tried on. */}
           <CreationsHost />
+          <ModsHost />
         </View>
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>

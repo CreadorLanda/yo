@@ -1,0 +1,16 @@
+{
+  "name": "zwo-mods",
+  "private": true,
+  "type": "module",
+  "description": "The mods that the team makes. Each folder is one, and is also something to learn from.",
+  "scripts": {
+    "types": "tsc -p .",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "@zwosocial/mod": "file:../sdk/mod",
+    "esbuild": "0.28.2",
+    "typescript": "~5.9.2"
+  }
+}

@@ -26,7 +26,7 @@ export const copyText = (m: Message): string => (m.viewOnce ? '' : m.text);
 export function forwardBody(m: Message): Forwarded | null {
   if (m.viewOnce || m.deletedAt || m.sealed || m.system || m.call) return null;
   const { media, attachment } = m;
-  const words: Forwarded = { type: 'text', body: m.text, mediaIds: [] };
+  const words: Forwarded = { type: 'text', body: encodeTextBody(m.text, null, null, undefined, undefined, m.mod), mediaIds: [] };
   if (media) {
     if (media.gif && isGifLink(media.uri)) {
       return { ...words, body: encodeTextBody('', null, null, undefined, { url: media.uri, w: media.width, h: media.height }) };

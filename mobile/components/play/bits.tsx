@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTable } from '@/components/play/table-theme';
@@ -96,6 +97,7 @@ export function PlaySheet({
   onClose,
   onGone,
   title,
+  note,
   foot,
   children,
 }: {
@@ -104,6 +106,8 @@ export function PlaySheet({
   /** It has left the screen, and another may come up. */
   onGone?: () => void;
   title?: string;
+  /** A line under the title. */
+  note?: string;
   /** What stays in reach at the bottom while the rest is scrolled: what there is to do. */
   foot?: ReactNode;
   children: ReactNode;
@@ -111,32 +115,33 @@ export function PlaySheet({
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={visible} onRequestClose={onClose} onGone={onGone}>
-      <View style={styles.modal}>
+      <KeyboardAvoidingView behavior="padding" style={styles.modal}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.close')}
         />
-        <SheetBody title={title} foot={foot} bottom={insets.bottom}>
+        <SheetBody title={title} note={note} foot={foot} bottom={insets.bottom}>
           {children}
         </SheetBody>
-      </View>
+      </KeyboardAvoidingView>
     </SheetModal>
   );
 }
 
-function SheetBody({ title, foot, bottom, children }: { title?: string; foot?: ReactNode; bottom: number; children: ReactNode }) {
+function SheetBody({ title, note, foot, bottom, children }: { title?: string; note?: string; foot?: ReactNode; bottom: number; children: ReactNode }) {
   const c = useTable();
   return (
     <View style={[styles.sheet, { backgroundColor: c.sheet }]}>
       <SheetEdge />
       <View style={[styles.grabber, { backgroundColor: c.line }]} />
       {title ? (
-        <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">
+        <Text style={[styles.sheetTitle, note !== undefined && styles.noted, { color: c.text }]} accessibilityRole="header">
           {title}
         </Text>
       ) : null}
+      {note !== undefined ? <Text style={[styles.note, { color: c.soft }]}>{note}</Text> : null}
       <ScrollView
         bounces={false}
         keyboardShouldPersistTaps="handled"
@@ -185,4 +190,6 @@ const styles = StyleSheet.create({
   shrinks: { flexGrow: 0, flexShrink: 1 },
   foot: { paddingHorizontal: Spacing.xl, paddingTop: Spacing.sm, gap: Spacing.sm },
   under: { position: 'absolute', left: 0, right: 0, top: -30, height: 31 },
+  noted: { marginBottom: Spacing.xs },
+  note: { ...Typography.caption, paddingHorizontal: Spacing.xl, marginBottom: Spacing.lg },
 });
