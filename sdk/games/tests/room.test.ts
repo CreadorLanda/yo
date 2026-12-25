@@ -152,35 +152,68 @@ test('what I set is there at once, and everybody hears of it once, me included',
   expect(heard.length).toBe(4);
   // Nobody else says what is mine.
   expect(app.room.me.get('ready', false)).toBe(true);
+  // Taken out: nothing in the place of the value, on the way there and on the way back.
+  app.said.length = 0;
   app.room.set('round');
-  app.events(['mine', 'a', 'ready', null]);
+  app.room.me.set('ready', null);
+  app.events(['mine', 'a', 'ready']);
   await app.pass();
-  expect([app.room.get('round', 'none'), app.room.players[0].get('ready', 'none')]).toEqual(['none', 'none']);
+  expect(ops(app.said)).toEqual([[['set', 'round'], ['mine', 'ready']]]);
+  expect([app.room.get('round', 'none'), app.room.players[0].get('ready', 'none'), app.room.me.get('ready', 'none')]).toEqual(['none', 'none', 'none']);
 });
 
-test('two who write the same thing at once end with the same', async () => {
+test('when two write the same thing at once, the app says which one stands', async () => {
   const app = await table();
   const seen: unknown[] = [];
   app.room.on('state', (_, value) => seen.push(value));
   app.room.set('ball', 'mine');
   await app.pass();
-  // Theirs got to the app first, and mine after it: mine is the last one, and is never seen to change.
+  // Theirs was already on its way here. Mine got to the app after it, so it is the one that stands.
   app.events(['set', 'ball', 'theirs', 'a']);
-  expect(app.room.get('ball')).toBe('mine');
+  expect(app.room.get('ball')).toBe('theirs');
   app.events(['set', 'ball', 'mine', 'b']);
   expect(app.room.get('ball')).toBe('mine');
-  // From here on whatever comes was written after.
-  app.events(['set', 'ball', 'theirs', 'a']);
-  expect(app.room.get('ball')).toBe('theirs');
-  expect(seen).toEqual(['mine', 'theirs']);
+  expect(seen).toEqual(['mine', 'theirs', 'mine']);
 });
 
-test('an app that does not say back what I set is heard again a second later', async () => {
+test('what somebody else answers a moment later is not taken for something older', async () => {
   const app = await table();
-  app.room.set('ball', 'mine');
+  app.room.set('turn', 'yours');
+  await app.pass(120);
+  app.events(['set', 'turn', 'mine again', 'a']);
+  expect(app.room.get('turn')).toBe('mine again');
+});
+
+test('an older word of mine, said back late, does not undo a newer one', async () => {
+  const app = await table();
+  const seen: unknown[] = [];
+  app.room.on('state', (_, value) => seen.push(value));
+  app.room.set('round', 1);
+  await app.pass(10);
+  app.room.set('round', 2);
+  await app.pass(10);
+  app.events(['set', 'round', 1, 'b']);
+  expect(app.room.get('round')).toBe(2);
+  app.events(['set', 'round', 2, 'b']);
+  expect(seen).toEqual([1, 2]);
+  // Long after, whatever the app says of it is how it is.
   await app.pass(1100);
-  app.events(['set', 'ball', 'theirs', 'a']);
-  expect(app.room.get('ball')).toBe('theirs');
+  app.events(['set', 'round', 1, 'b']);
+  expect(app.room.get('round')).toBe(1);
+});
+
+test('somebody whose network fell is still there, marked as away, until they are back or gone', async () => {
+  const app = await table({ mine: { a: { x: 4 } } });
+  const heard: string[] = [];
+  for (const event of ['join', 'leave', 'away', 'host'] as const) app.room.on(event, (p) => heard.push(`${event} ${p.id} ${p.away}`));
+  const [ana] = app.room.players;
+  app.events(['out', 'a', true], ['host', 'b']);
+  expect([ana.away, app.room.players.length, ana.get('x', 0), app.room.isHost]).toEqual([true, 3, 4, true]);
+  app.events(['in', { id: 'a', name: 'Ana', seat: 0 }], ['host', 'a']);
+  expect([ana.away, app.room.players[0] === ana]).toEqual([false, true]);
+  app.events(['out', 'a', true], ['out', 'a']);
+  expect(app.room.players.map((p) => p.id)).toEqual(['b', 'c']);
+  expect(heard).toEqual(['away a true', 'host b false', 'away a false', 'host a false', 'away a true', 'leave a true', 'host b false']);
 });
 
 test('after the network fell, only what is different is told', async () => {
@@ -273,6 +306,11 @@ test('the clock is the one of the room, and never goes back', async () => {
   expect(app.room.time() - first).toBe(250);
   await app.pass(1000);
   expect(Math.abs(app.room.time() - 6100)).toBeLessThan(5);
+  // The host's clock is the right one, and the app says when this one drifted from it.
+  app.events(['clock', 9000]);
+  expect(Math.abs(app.room.time() - 9000)).toBeLessThan(5);
+  app.events(['clock', 8000]);
+  expect(Math.abs(app.room.time() - 9000)).toBeLessThan(5);
 });
 
 test('numbers are the same on every phone, and a name gives its own to whoever comes late', async () => {

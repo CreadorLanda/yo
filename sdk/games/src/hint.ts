@@ -24,7 +24,7 @@ export async function manifest(): Promise<Manifest | null> {
 export async function missing(what: string, permission: string, here: boolean): Promise<void> {
   const listed = (await manifest())?.permissions;
   if (listed && !listed.includes(permission)) hint(`You called ${what} but zwo-game.json does not list the permission "${permission}".`);
-  else if (!here) hint(`${what} is not in this version of the app. Ask zwo.can first.`);
+  else if (!here) hint(`${what} is not in this app yet. Ask zwo.can first.`);
 }
 
 /** A value as JSON, if it can go or be kept. If not, a word in the console. */

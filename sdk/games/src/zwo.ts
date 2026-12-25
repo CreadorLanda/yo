@@ -5,6 +5,26 @@ import { lineTo, type StandIn, type ToGame } from './line';
 import { roomOf, type Here } from './room';
 import type { Can, Card, Get, Insets, Room, Score, Theme, Zwo } from './types';
 
+/** How long, in ms. */
+const enum Ms {
+  /** A game that never says that it has painted is taken to have, this long after it began. */
+  PaintsIn = 1000,
+  AliveEvery = 1000,
+  /** What a game keeps is told this much later, together, or as soon as nobody looks at the game any more. */
+  KeepsEvery = 250,
+  TouchesEvery = 40,
+  /** A room is there within this of the person saying yes, on a slow network too. */
+  RoomWithin = 30000,
+}
+/** How much. */
+const enum Most {
+  /** Of one opening. More of them say nothing new. */
+  Errors = 20,
+  /** Of what is kept, as JSON. */
+  Store = 65536,
+  Names = 64,
+}
+
 /** What the app calls each thing a game asks about, and the permission it takes. */
 const NEEDS: { [it in Can]: [ask: string, permission: string] } = {
   player: ['player', 'profile.basic'],
@@ -13,18 +33,7 @@ const NEEDS: { [it in Can]: [ask: string, permission: string] } = {
   leaderboard: ['score', 'leaderboard'],
   share: ['share', 'share'],
 };
-/** A game that never says that it has painted is taken to have, this long after it began. */
-const PAINTS_IN = 1000;
-const ALIVE_EVERY = 1000;
-/** What a game keeps is told at once, and what it keeps again right after that is told together. */
-const KEEP_EVERY = 250;
-const TOUCH_EVERY = 40;
-/** A room is there within this of the person saying yes, on a slow network too. */
-const ROOM_WITHIN = 30_000;
-/** Of one opening. More of them say nothing new. */
-const ERRORS = 20;
 const KEY = /^[a-z][\w.-]{0,39}$/i;
-const STORE = 64 * 1024;
 
 export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
   const ears = hearing();
@@ -96,7 +105,7 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
     if (table && !table.over()) return table.room;
     const came = new Promise<Room | null>((r) => (arriving = r));
     if (!(await can('rooms')) || !(await ask('join'))) return null;
-    setTimeout(() => arriving?.(null), ROOM_WITHIN);
+    setTimeout(() => arriving?.(null), Ms.RoomWithin);
     return came;
   };
 
@@ -106,11 +115,11 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
     if (!painted) requestAnimationFrame(() => tell('painted'));
     painted = true;
   };
-  const paintsSoon = () => begun && setTimeout(() => done === 1 && paint(), PAINTS_IN);
+  const paintsSoon = () => begun && setTimeout(() => done === 1 && paint(), Ms.PaintsIn);
 
   const errors = new Set<string>();
   const broke = (message: string, error?: { stack?: string }) => {
-    if (errors.size >= ERRORS || errors.has(message)) return;
+    if (errors.size >= Most.Errors || errors.has(message)) return;
     errors.add(message);
     tell('error', { message, stack: error?.stack?.slice(0, 2000) });
   };
@@ -125,7 +134,6 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
   // ---- what is kept
 
   const changed = new Set<string>();
-  let keeping: ReturnType<typeof setTimeout> | null = null;
   const box = () => (who().store ??= {});
   const tellKept = () => {
     changed.forEach((key) => tell('store', { key, value: box()[key] }));
@@ -134,21 +142,17 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
   const put = (key: string, value?: unknown) => {
     box()[key] = value;
     if (value === undefined) delete box()[key];
+    // A game that keeps something in every frame would use up what the app hears.
+    if (!changed.size) setTimeout(tellKept, Ms.KeepsEvery);
     changed.add(key);
-    if (keeping) return;
-    tellKept();
-    keeping = setTimeout(() => {
-      keeping = null;
-      tellKept();
-    }, KEEP_EVERY);
   };
   const keep = (key: string, value: unknown) => {
     const where = `zwo.storage.set("${key}", …)`;
-    const text = carried(value, STORE, where);
+    const text = carried(value, Most.Store, where);
     if (!text) return false;
     // A copy: what the game goes on changing is not what was kept.
     const all = { ...box(), [key]: JSON.parse(text) as unknown };
-    const fits = KEY.test(key) && Object.keys(all).length <= 64 && json(all).length <= STORE;
+    const fits = KEY.test(key) && Object.keys(all).length <= Most.Names && json(all).length <= Most.Store;
     if (fits) put(key, all[key] ?? undefined);
     else hint(`${where} did nothing: at most 64 names of 40 letters, and 64 KB.`);
     return fits;
@@ -174,7 +178,7 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
       wear();
       begun = true;
       tell('alive');
-      setInterval(tell, ALIVE_EVERY, 'alive');
+      setInterval(tell, Ms.AliveEvery, 'alive');
       paintsSoon();
     },
     get inApp() {
@@ -234,7 +238,7 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
     haptic(kind) {
       // A game that asks in every frame would use up what the app hears in a second.
       if (now() < touched) return;
-      touched = now() + TOUCH_EVERY;
+      touched = now() + Ms.TouchesEvery;
       tell('haptic', { kind });
     },
     progress(much) {

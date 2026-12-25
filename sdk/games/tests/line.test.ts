@@ -109,6 +109,7 @@ test('an app from before rooms still works, and nothing is asked that it does no
   expect(await sent).toBe(true);
   zwo.storage.set('a', 1);
   zwo.haptic('win');
+  await app.pass(300);
   expect(app.of('store')).toHaveLength(1);
   expect(app.of('haptic')).toHaveLength(1);
 });
@@ -166,23 +167,26 @@ test('a game that broke before it was ready is heard all the same', async () => 
   expect(app.of('error')).toMatchObject([{ message: 'no such thing' }]);
 });
 
-test('what is kept goes at once, and then not more than four times a second', async () => {
+test('what is kept goes together a moment later, and not more than four times a second', async () => {
   const app = await ready();
-  app.zwo.storage.set('best', 1);
-  expect(app.of('store')).toMatchObject([{ key: 'best', value: 1 }]);
-  for (let i = 2; i < 100; i++) app.zwo.storage.set('best', i);
+  for (let i = 0; i < 100; i++) app.zwo.storage.set('best', i);
   app.zwo.storage.set('other', true);
-  expect(app.of('store')).toHaveLength(1);
+  expect(app.of('store')).toHaveLength(0);
+  expect(app.zwo.storage.get('best', 0)).toBe(99);
   await app.pass(300);
-  expect(app.of('store').slice(1)).toMatchObject([
+  expect(app.of('store')).toMatchObject([
     { key: 'best', value: 99 },
     { key: 'other', value: true },
   ]);
   // Whoever closes the game a moment later loses nothing: the app says that it stops first.
-  app.zwo.storage.set('a', 1);
   app.zwo.storage.set('best', 100);
   app.say({ say: 'pause' });
   expect(app.of('store').at(-1)).toMatchObject({ key: 'best', value: 100 });
+  app.zwo.storage.set('best', 101);
+  app.zwo.exit();
+  expect(app.said.slice(-2)).toMatchObject([{ key: 'best', value: 101 }, { type: 'exit' }]);
+  await app.pass(1000);
+  expect(app.of('store')).toHaveLength(4);
 });
 
 test('what is kept is a copy, and what does not fit is refused in words', async () => {

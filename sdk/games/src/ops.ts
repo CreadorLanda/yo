@@ -1,4 +1,4 @@
-/** One thing a game does in a room: `["msg", data, how?]`, `["set", key, value]` or `["mine", key, value]`. `null` takes it out. */
+/** One thing a game does in a room: `["msg", data, how?]`, `["set", key, value]` or `["mine", key, value]`. Without a value, it is taken out. */
 export type Op = readonly [kind: string, ...rest: unknown[]];
 
 /** Puts one more thing in what is about to go. Of what is set, the last value is enough, unless something was sent after it. */
