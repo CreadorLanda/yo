@@ -7,7 +7,8 @@
  *
  * Then all of it again as a game that a creator sent, handed out by the server
  * itself (creation.mjs), which wants Go: also with the sites of its manifest,
- * under test, and leaving for a drawing and a page in XML of its own.
+ * under test, and leaving for a drawing and a page in XML of its own. And once as
+ * a link that somebody opens in a browser, where nothing of it may run.
  *
  *   node tests/closed.mjs          passes when every way out is shut
  *   node tests/closed.mjs --open   the same game without rules: fails unless it
@@ -29,6 +30,8 @@ async function run({ alone = false, leave = 'outside', creation } = {}) {
   const problems = [];
   try {
     const page = await chrome.page();
+    // What a creator made opens by itself only where the app of a phone answers.
+    if (alone && creation && !open) await page.cmd('Page.addScriptToEvaluateOnNewDocument', { source: 'window.ReactNativeWebView = { postMessage() {} }' });
     // Without rules the game takes the whole page away, and with it whoever asks. The other pages of a
     // creation are then opened by themselves: it would never get to leave for them.
     void page.go(open && creation ? at.other : alone ? at.game : at.app);
@@ -54,6 +57,26 @@ async function run({ alone = false, leave = 'outside', creation } = {}) {
   const what = creation ? `a creation${creation.probe ? ' under test' : ''}, ` : '';
   const where = `${what}${alone ? 'by itself' : 'in the app'}, leaving for ${leave}`;
   return { problems: problems.map((p) => `${where}: ${p}`), ways: got.size, rtc: rtc.size };
+}
+
+/** The same game, from a link that somebody opens in a browser: it says where it opens, and none of it runs. */
+async function stranger({ probe }) {
+  const at = await outside({ leave: 'outside', creation: { probe } });
+  const chrome = await openChrome(flags(at.https));
+  try {
+    const page = await chrome.page();
+    await page.go(at.game);
+    const said = await Promise.race([at.said, wait(1500)]);
+    const { text, written } = await page.run(() => ({ text: document.body.innerText.trim(), written: window.written }));
+    const problems = [];
+    if (said || written) problems.push('it ran');
+    if (!/^(Isto só abre dentro do Zwo|This only opens inside Zwo)\.$/.test(text)) problems.push(`it shows ${JSON.stringify(text.slice(0, 200))}`);
+    if (at.got.size || at.rtc.size || at.ours.size || at.far.size) problems.push(`it reached ${[...at.got, ...at.rtc, ...at.ours, ...at.far].join(', ')}`);
+    return problems.map((p) => `a creation${probe ? ' under test' : ''}, in a browser: ${p}`);
+  } finally {
+    await chrome.close();
+    at.close();
+  }
 }
 
 if (open) {
@@ -90,6 +113,7 @@ if (open) {
   ];
   const problems = [];
   for (let i = 0; i < runs.length; i += 3) problems.push(...(await Promise.all(runs.slice(i, i + 3).map(run))).flatMap((r) => r.problems));
+  problems.push(...(await Promise.all([stranger({ probe: false }), stranger({ probe: true })])).flat());
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exit(1);

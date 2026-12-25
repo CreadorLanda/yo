@@ -27,6 +27,8 @@ var (
 	aloneFile string
 	//go:embed features.txt
 	featuresFile string
+	//go:embed inside.js
+	inside string
 	//go:embed guard.js
 	guard string
 	//go:embed probe.js
@@ -55,6 +57,9 @@ type Rules struct {
 	// Hosts are the sites that the game may talk to, as its manifest names them
 	// and whoever plays was told.
 	Hosts []string
+	// Inside says that the page opens in the app and in no browser by itself. It is
+	// for what others make: ours have nothing to pretend.
+	Inside bool
 	// Probe says that the version is being tested, and that what it says and how
 	// it runs goes to whoever makes it.
 	Probe bool
@@ -65,7 +70,11 @@ type Rules struct {
 
 // first is what runs before the game, in this order.
 func (r Rules) first() []string {
-	out := []string{guard}
+	var out []string
+	if r.Inside {
+		out = append(out, inside)
+	}
+	out = append(out, guard)
 	if r.Probe {
 		out = append(out, probe)
 	}
@@ -123,7 +132,7 @@ func Always() map[string]string {
 // Policy is for any file that is not a page. A program may be opened as a worker,
 // which has no page around it to say what it may do.
 func (r Rules) Policy(dir, name string) string {
-	if ext := strings.ToLower(path.Ext(inside(name))); ext == ".js" || ext == ".mjs" || ext == ".css" {
+	if ext := strings.ToLower(path.Ext(unpressed(name))); ext == ".js" || ext == ".mjs" || ext == ".css" {
 		return r.policy(dir, nil)
 	}
 	return alone
@@ -197,8 +206,8 @@ func Type(name string) (kind, encoding string) {
 	return bits, ""
 }
 
-// inside is the name of a file without what an engine added when it compressed it.
-func inside(name string) string {
+// unpressed is the name of a file without what an engine added when it compressed it.
+func unpressed(name string) string {
 	if m := squeezed.FindStringSubmatch(name); m != nil {
 		return strings.TrimSuffix(name, "."+m[1])
 	}
