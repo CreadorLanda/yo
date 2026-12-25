@@ -156,15 +156,16 @@ Um live pode ter uma capa opcional: `POST /lives` aceita `cover_media_id`, uma i
 Servidos na raiz do host dos links, não em `/api`, por isso o proxy tem de mandar estes caminhos para o servidor:
 
 - `/.well-known/assetlinks.json`: App Links do Android. Só existe com `ANDROID_CERT_SHA256` definido (o SHA-256 da chave de assinatura, separado por vírgulas); `ANDROID_PACKAGE` por omissão é `app.yo.messenger`.
-- `/.well-known/apple-app-site-association`: Universal Links do iOS para `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*` e `/s/*`. Só existe com `IOS_APP_ID` definido (`<team id>.<bundle id>`).
+- `/.well-known/apple-app-site-association`: Universal Links do iOS para `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*` e `/z/*`. Só existe com `IOS_APP_ID` definido (`<team id>.<bundle id>`).
 - `/_zwo/og.png`, `/_zwo/icon.png`: a imagem de pré-visualização (1200×630) que o WhatsApp e outros mostram ao lado de um link partilhado, e o ícone.
 - `/a/:token`, `/i/:code`, `/c/:id`, `/b/:id`, `/l/:id`, `/p/:id`, `/s/:id`: uma página pequena para quem não tem a app, com *Abrir na app* (`zwosocial://…`) e as lojas (`PLAY_STORE_URL`, `APP_STORE_URL`, só https). Não consulta nada: a mesma página serve qualquer código bem formado e não revela o que há por trás. Códigos fora de `[A-Za-z0-9_-]{2,64}` dão `404`. Os perfis (`/u/:username`) têm a página deles.
+- `/z`, `/z/index.json`, `/z/:id`, `/z/@:handle`: o que os criadores fizeram, para qualquer pessoa e para os motores de busca. Ver [Criadores](#criadores-753-754).
 
 As páginas (`internal/platform/linkpage`) usam o aspeto Liquid da app: o fundo escuro com a luz colorida que se move devagar (parada com "reduzir movimento"), um cartão de vidro, o logo e, num perfil, a primeira letra do nome com o selo da pessoa, nunca a foto. Falam português ou inglês conforme o `Accept-Language`, têm etiquetas Open Graph (não numa página de não encontrado) e não têm script: a CSP só deixa o estilo da própria página e imagens dela.
 
 Do lado da app, liga-se compilando com `EXPO_PUBLIC_LINK_HOST` definido: o plugin `with-link-host` acrescenta o filtro de intents do Android (`autoVerify`) e os domínios associados do iOS, para o host e a forma com `www.` e para todos os caminhos de link, incluindo os convites anónimos (`/a/`). Os dois hosts têm de servir os dois ficheiros `.well-known`. Sem isso a app fica só com o esquema `zwosocial://`. Os perfis de lançamento do `eas.json` definem-no (#703); o `eas-update.yml` só dá o mesmo host a um perfil que não o tenha. O `eas.json` entra no fingerprint nativo, por isso uma mudança nele só chega aos telemóveis com uma build nova das lojas (#705). As builds de lançamento e as suas atualizações usam `zwosocial.com`, por isso os links partilhados ficam `https://zwosocial.com/u/ana` e `https://zwosocial.com/i/<código>`. A app continua a reconhecer links em `www.zwosocial.com` e no host da API, para os links já partilhados continuarem a abrir.
 
-**O domínio dos links.** `zwosocial.com` tem de mandar `/.well-known/assetlinks.json`, `/.well-known/apple-app-site-association`, `/_zwo/*` e `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*` para o servidor da API, sem mudar o caminho e sem redirecionar (o Android e o iOS recusam um ficheiro `.well-known` redirecionado). O resto do site fica onde está. Na Vercel (o `vercel.json` do site) é um rewrite por caminho para `https://api.zwosocial.com/<mesmo caminho>`, com `zwosocial.com` a servir o site em vez de redirecionar para www e um redirect no `vercel.json` que manda todos os outros caminhos dele para `www.zwosocial.com`; a API vê então o endereço da Vercel e não o do visitante, por isso o limite por IP das páginas é partilhado por quem passa pelo mesmo ponto da Vercel; com o Caddy na VPS, um site `zwosocial.com` com um `handle` para esses caminhos que faz `reverse_proxy 127.0.0.1:8080`. Enquanto isto não estiver feito, um link partilhado abre o site em vez da página; a app reconhece o link na mesma. Uma app instalada só abre links de `zwosocial.com` diretamente numa build feita com `EXPO_PUBLIC_LINK_HOST`; uma build anterior vê a página, cujo botão abre a app.
+**O domínio dos links.** `zwosocial.com` tem de mandar `/.well-known/assetlinks.json`, `/.well-known/apple-app-site-association`, `/_zwo/*`, `/z` e `/a/*`, `/i/*`, `/c/*`, `/u/*`, `/b/*`, `/l/*`, `/p/*`, `/s/*`, `/z/*` para o servidor da API, sem mudar o caminho e sem redirecionar (o Android e o iOS recusam um ficheiro `.well-known` redirecionado). O resto do site fica onde está. Na Vercel (o `vercel.json` do site) é um rewrite por caminho para `https://api.zwosocial.com/<mesmo caminho>`, com `zwosocial.com` a servir o site em vez de redirecionar para www e um redirect no `vercel.json` que manda todos os outros caminhos dele para `www.zwosocial.com`; a API vê então o endereço da Vercel e não o do visitante, por isso o limite por IP das páginas é partilhado por quem passa pelo mesmo ponto da Vercel; com o Caddy na VPS, um site `zwosocial.com` com um `handle` para esses caminhos que faz `reverse_proxy 127.0.0.1:8080`. Enquanto isto não estiver feito, um link partilhado abre o site em vez da página; a app reconhece o link na mesma. Uma app instalada só abre links de `zwosocial.com` diretamente numa build feita com `EXPO_PUBLIC_LINK_HOST`; uma build anterior vê a página, cujo botão abre a app.
 
 ### Segurança
 `GET /chats/:id/bots/audit` (admins) devolve a actividade dos bots do grupo; `POST /bots/:id/reactivate` (dono) levanta uma suspensão automática; `POST /bots/:id/forget-me` pede ao bot que apague os dados de quem pede. Um bot suspenso recebe `403 bot_suspended` e `BOTS_DISABLED=true` faz a Bot API responder `503 bots_disabled`. Detalhes e regras para quem desenvolve bots: [Bots: abuso, limites e dados](../security/bots.md).
@@ -411,7 +412,7 @@ Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifra
 
 `GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}]}`. Só com sessão iniciada. `url` é a pasta do jogo, `/g/<id>/<hash>/`; `entry` e `cover` são ficheiros dentro dela, e em `cover` a app troca `{hue}` e `{scheme}` pelo tema de cada pessoa. `line` é a linha que a app desenha por cima da capa.
 
-`GET /g/:id/:hash/:file`, na raiz do servidor e para qualquer pessoa: a página de um jogo não tem com que iniciar sessão. O hash é o do conteúdo e o das regras com que sai, por isso cada ficheiro guarda-se por um ano. Vão com as regras de `internal/modules/webgames/closed/`: sem origem, sem armazenamento, sem câmara nem localização, e só chegam à própria pasta. 1200 pedidos por minuto por endereço.
+`GET /g/:id/:hash/:file`, na raiz do servidor e para qualquer pessoa: a página de um jogo não tem com que iniciar sessão. O hash é o do conteúdo e o das regras com que sai, por isso cada ficheiro guarda-se por um ano. Vão com as regras de `internal/modules/webgames/closed/`: sem origem, sem armazenamento, sem câmara nem localização, e só chegam à própria pasta. 6000 pedidos por minuto por endereço. Os jogos de criadores saem do mesmo sítio, com pastas (`/g/:id/:hash/*file`), e só abrem dentro da app (ver abaixo).
 
 `GAMES_ORIGIN` (`https://games.example`) põe os jogos noutro domínio que aponte para este mesmo servidor. Vazio, saem deste. Se não for um endereço destes, sem barra no fim, o servidor não arranca.
 
@@ -441,3 +442,32 @@ No GitHub, a lista permitida (`toolkits.go`) inclui ler repositórios, ramos, et
 Um bot leva as pessoas a ligar uma conta com `https://<domínio dos links>/b/<username do bot>?connect=<serviço>`: dentro da app abre as Apps ligadas, onde se pode ligar a conta e deixar esse bot usá-la. Abrir o link, só por si, não autoriza nada.
 
 Apagar a conta revoga primeiro todas as contas ligadas.
+
+## Criadores (#753, #754)
+
+O que fazem pessoas de fora da equipa: jogos, mods, temas e filtros. Os formatos, o selo, cada rota e cada forma estão na referência, [creators.md](../../tech/creators.md) (em inglês); aqui fica onde está cada grupo e quem o pode chamar. Código: `server/internal/modules/creators`, as verificações em `internal/platform/creations`, os ficheiros em `internal/platform/packstore`. Em produção, sem `CREATIONS_SIGNING_KEY`, tudo isto responde `503 creations_off` e os jogos da equipa continuam.
+
+| Rotas | Quem | O quê |
+|---|---|---|
+| `POST /creators/login`, `/creators/login/poll` | qualquer pessoa, por endereço (20 em 10 minutos para pedir, 240 por minuto para perguntar) | uma linha de comandos pede para entrar, e recebe o token quando alguém diz que sim |
+| `GET /creations/revoked`, `/creations/keys` | qualquer pessoa | a lista assinada do que nenhum telemóvel corre mais, e as chaves públicas |
+| `/creators/me`, `/creators/by/:handle`, `/creators/login/:code`, `/creators/computers` | com sessão iniciada | a conta de um criador, e deixar um computador entrar ou sair |
+| `/creators/uploads`, `/creators/creations`, `/creators/versions`, `/creators/dev`, `/creators/computers/this` | um criador, com sessão ou com `Authorization: Creator zwc_…` | enviar e acompanhar o que é seu. É tudo o que o token de um computador abre (`RegisterCreators` em `routes.go`), e há um teste que experimenta todas as outras rotas com um |
+| `/creations`, `/creations/:id/…` | com sessão iniciada | a galeria, favoritos, bloqueios, denúncias, progresso e quadros |
+| `/creators/dev/:session`, `/creators/dev/:session/log` | a conta que abriu a sessão | um telemóvel experimenta o que ainda está num computador |
+| `/testing` | com sessão iniciada | o que alguém foi convidado a testar |
+| `/admin/creations`, `/admin/creators` | a equipa | a revisão: ver [painel de administração](admin-panel.md) |
+
+Na raiz do servidor, para qualquer pessoa: `/g/:id/:hash/*file` (jogos), `/m/:id/:hash/*path` (o resto) e as páginas em `/z`. O endereço de um ficheiro tem o hash do pacote inteiro, por isso guarda-se por um ano. Os de `/m` são dados: abertos num browser, nenhum é uma página nem corre nada. A página de um jogo de um criador abre dentro da app e em nenhum browser.
+
+**Os envios** vão ficheiro a ficheiro, por hash, em blocos de 8 MB como `application/octet-stream`. Não contam nas 300 escritas por minuto de uma conta, e têm 6000 suas.
+
+**As páginas.** `/z` lista tudo o que está na galeria com um link para cada coisa, que a Apple pede (4.7.4), e `/z/index.json` é o mesmo para máquinas. `/z/:id` é a página de uma: imagem, quem a fez, idade, e o que pode fazer em palavras. `/z/@:handle` é a de um criador. `/z/login/:code`, `/z/dev/:session` e `/z/test/:code` só abrem a app e não procuram nada. Enquanto a galeria não está aberta, mostram só os jogos da equipa.
+
+**O que se conta.** Um número por criação: quantas pessoas lhe disseram que sim. Cada pessoa conta uma vez em 30 dias, por um hash com chave no Redis de que nada mais se lembra. Nenhuma tabela diz quem tem o quê, e um criador não vê mais nenhum número da galeria.
+
+### O que os mods de uma conversa partilham
+
+`POST /chats/:id/shared` `{body}` → `201 {seq, created_at}` e `GET /chats/:id/shared?after=&limit=` → `{entries: [{seq, sender_id, body, created_at}], first}`, do mais antigo para o mais novo, até 200. `body` é um envelope `soc1.` ou `soc1g.` como o das mensagens, até 64 KB. `seq` sobe um por cada entrada dessa conversa, por isso uma falha é algo que se perdeu; `first` é o mais baixo que ainda há para quem pergunta, ou 0. O evento `chat.shared` do socket leva a entrada a toda a gente da conversa, com `chat_id` na moldura. Não faz notificação, nem marca de não lido, nem linha na lista de conversas.
+
+Quem pode escrever decide-se com as regras de uma mensagem: `404 not_found` fora da conversa, `403 cannot_write` (silenciado, bloqueado, só os admins escrevem, ainda não aceite), `400 not_sealed`, `413 too_big`, `429 rate_limited` acima de 160 por minuto por pessoa e conversa. Uma conversa guarda as últimas 2000, até 4 MB delas, durante 180 dias. Quem entrou num grupo que não mostra o passado vê o que veio depois de si.

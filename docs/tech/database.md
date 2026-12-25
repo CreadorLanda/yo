@@ -189,7 +189,31 @@ CREATE TABLE user_badges (
 );
 ```
 
+### What creators make (#753, #754)
 
+Migrations `0116` to `0121`. The files are on disk, by their hash (`PACKAGES_DIR`, `internal/platform/packstore`); these tables say what they are.
+
+| Table | Holds |
+|---|---|
+| `creators` | an account that makes things: a handle, a name, strikes. Apart from the account, which nothing public of a creator says |
+| `creators_invited` | who may become one while that is not for everybody |
+| `creator_computers`, `creator_logins` | command lines that are signed in (only the hash of the token), and the ones that ask to be, for ten minutes |
+| `creations` | each creation: whose it is, which version is in the gallery, how it is shown, and how many people said yes to it. A row without a creator is a game of the team |
+| `creation_versions`, `creation_files` | what was sent: state, manifest, findings, seal, and the hash of each file. No reference to `creations`, because what is only tried is nobody's yet |
+| `creation_uploads`, `creation_upload_files`, `creation_sessions` | what is on its way in, and the folders that are open on a phone, for a day |
+| `creation_off`, `creation_off_seq` | what no phone runs any more, and the number of that list. It stays when a creator leaves |
+| `creation_favorites`, `creation_blocks`, `creator_blocks`, `creation_reports` | what somebody marked, hid or told the team about |
+| `creation_testers`, `creation_invites`, `creation_runs`, `creation_errors`, `creation_feedback` | tests: who said yes to one, and how it ran for them. An error of a version in the gallery says nothing of who |
+| `creation_scores` | the best result of a person on a board, for each chat and over all |
+| `creation_saves` | progress. The person and the game are keyed hashes and the data is encrypted, with keys made from `MESSAGE_KEY` |
+| `creator_names_gone` | hashes of the handles and ids of whoever left, written by triggers when a row goes. Nobody else gets them |
+| `chat_shared`, `chat_shared_last` | the sealed entries that the mods of a chat share, and the last number given in each chat |
+
+**There is no table of who has what.** The number in `creations.users` goes up once for each person in 30 days, by a keyed hash that lives in Redis. What names a person is what they did themselves: a favourite, a report, a result on a board, a yes to a test.
+
+One version of a creation is `public`, one waits in `review` and one is out to testers, held by partial unique indexes whatever two requests do at once. What locks more than one thing takes them in this order: the creator, the creation, its versions, the number of the list of what is off.
+
+What time takes away (`creators.Sweeper`): expired logins, uploads, sessions and invites; tests after 90 days; the files of a release that is not one of the last ten, and after 30 days those of what was refused, taken back or is over (180 for what was switched off); runs after 90 days, errors after 180, comments and closed reports after a year, progress that nobody touched in two years; and then every file on disk that no row speaks of. `chat_shared` goes after 180 days (`retention`).
 
 ---
 
@@ -203,6 +227,8 @@ CREATE TABLE user_badges (
 | `presence:{user_id}`     | string   | 60 s   | Online / last-seen heartbeat             |
 | `typing:{chat_id}`       | set      | 5 s    | Currently typing users                   |
 | `rl:{ip}:{action}`       | counter  | window | Rate limit windows                       |
+| `mark:yes:{hash}`        | string   | 30 days | Somebody said yes to a creation, so that they count once. The hash has a key, and says neither who nor what |
+| `count:{what}:{who}`     | counter  | window | What creators, testers and mods may do in a while |
 
 ### Streams (queues)
 
