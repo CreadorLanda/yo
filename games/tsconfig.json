@@ -11,6 +11,11 @@
       "DOM.Iterable"
     ],
     "types": [],
+    "paths": {
+      "@zwosocial/games": [
+        "../sdk/games/src/index.ts"
+      ]
+    },
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true
