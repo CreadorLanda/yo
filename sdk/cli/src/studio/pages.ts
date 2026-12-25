@@ -1,5 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { INNER, kindOfFile, type Closed } from '../closed.ts';
+import { INNER, isPage, type Closed, type Handed } from '../closed.ts';
 import { weightOf, type Package, type Packed } from '../files.ts';
 import type { Manifest } from '../types.ts';
 import type { Round } from './protocol.ts';
@@ -8,7 +8,7 @@ import type { Round } from './protocol.ts';
 const KEPT = 4;
 const HOST = /^[A-Za-z0-9.-]+(:\d{1,5})?$/;
 
-type Open = { files: Package; network: string[] };
+type Open = { files: Package; network: string[]; handed: Map<string, Handed> };
 
 /** A page that the server would not take, and what is in it. */
 export type Refused = { path: string; what: string };
@@ -25,8 +25,12 @@ export class Pages {
   private n = 0;
   constructor(
     private readonly closed: Closed,
+    /** Runs before the game in every page, after the server's own (studio/within.ts). */
+    private readonly within: string,
     /** Who may show a page inside its own: the Studio. */
     private readonly apps: () => readonly string[],
+    /** A phone asked for a file that is not in the package. `near`: the one that it most likely wanted. */
+    private readonly missed: (phone: string, file: string, near: string | undefined) => void = () => {},
   ) {
     this.server = createServer((req, res) => this.answer(req, res));
   }
@@ -39,10 +43,12 @@ export class Pages {
   put(files: Package, manifest: Manifest | null, hash: string, ms: number, last: Round | null): Round | null {
     if (last?.hash === hash) return null;
     const id = typeof manifest?.id === 'string' && /^[a-z0-9.-]{1,64}$/.test(manifest.id) ? manifest.id : 'game';
-    const folder = `/g/${id}/${hash.slice(0, 16)}-${this.closed.rules}/`;
     const asked = Array.isArray(manifest?.permissions) && manifest.permissions.includes('network') && Array.isArray(manifest.network) ? manifest.network : [];
+    const network = asked.filter((h): h is string => typeof h === 'string' && /^[A-Za-z0-9.-]{1,253}$/.test(h)).slice(0, 10);
+    const { rules } = this.closed('x.js', null, this.given('', network));
+    const folder = `/g/${id}/${hash}-${rules}/`;
     this.open.delete(folder);
-    this.open.set(folder, { files, network: asked.filter((h): h is string => typeof h === 'string' && /^[A-Za-z0-9.-]{1,253}$/.test(h)).slice(0, 10) });
+    this.open.set(folder, { files, network, handed: new Map() });
     for (const old of [...this.open.keys()].slice(0, -KEPT)) this.open.delete(old);
     return {
       n: ++this.n,
@@ -55,10 +61,14 @@ export class Pages {
     };
   }
 
+  private given(dir: string, network: readonly string[]) {
+    return { dir, network, apps: this.apps(), probe: true, more: [this.within] };
+  }
+
   /** The first page that has a window written in it. The guard would come too late for that one. */
   static refuses(files: Package): Refused | null {
     for (const f of files.values()) {
-      if (!f.path.endsWith('.html')) continue;
+      if (!isPage(f.path)) continue;
       const found = INNER.exec(Buffer.from(f.read()).toString('utf8'));
       if (found) return { path: f.path, what: found[0] };
     }
@@ -77,24 +87,35 @@ export class Pages {
     const open = folder ? this.open.get(folder) : undefined;
     const file = open?.files.get(name);
     const host = req.headers.host ?? '';
+    if (open && !file && name && name !== 'favicon.ico') this.missed(host.split(':')[0], name, nearestFile(name, open.files));
     if (!open || !file || !HOST.test(host)) return void res.writeHead(404, { 'cache-control': 'no-store', 'access-control-allow-origin': '*' }).end();
-    const kind = kindOfFile(file.path);
-    res.setHeader('content-type', kind);
-    res.setHeader('cache-control', 'no-store');
-    for (const [k, v] of Object.entries(this.closed.headers({ folder: host + folder, apps: this.apps(), network: open.network }))) res.setHeader(k, v);
     let data: Uint8Array;
     try {
       data = file.read();
     } catch {
       return void res.writeHead(404).end();
     }
-    send(req, res, kind.startsWith('text/html') ? Buffer.from(this.closed.guarded(Buffer.from(data).toString('utf8'))) : data);
+    // The policy says the host of the phone, so each phone has its own.
+    const key = `${host} ${name}`;
+    let handed = open.handed.get(key);
+    if (!handed) open.handed.set(key, (handed = this.closed(name, isPage(name) ? data : null, this.given(host + folder, open.network))));
+    for (const [k, v] of Object.entries(handed.headers)) res.setHeader(k, v);
+    res.setHeader('cache-control', 'no-store');
+    send(req, res, handed.html === undefined ? data : Buffer.from(handed.html));
   }
 
   close(): void {
     this.server.closeAllConnections();
     this.server.close();
   }
+}
+
+/** The file whose name differs only in its capitals, or is in another folder. On many computers both work, and on the server neither. */
+function nearestFile(name: string, files: Package): string | undefined {
+  const low = name.toLowerCase();
+  const last = low.split('/').pop()!;
+  const all = [...files.keys()];
+  return all.find((f) => f.toLowerCase() === low) ?? all.find((f) => f.toLowerCase().split('/').pop() === last);
 }
 
 /** The path that was asked for, with nothing after it. A bad one is no path at all. */

@@ -4,14 +4,14 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { builderOf, type Builder, type Built } from '../build.ts';
 import { Checker } from '../check.ts';
-import { closedPage } from '../closed.ts';
+import { closedPage, type Closed } from '../closed.ts';
 import { openInEditor } from '../editor.ts';
 import { treeHash } from '../files.ts';
 import type { Lang, Words } from '../lang.ts';
 import { libraryOf, Maps } from '../maps.ts';
 import { configFolder, DIST, versionOf } from '../places.ts';
 import { CONFIG_FILE, kindOf, openProject, type Project } from '../project.ts';
-import { watchTree } from '../watch.ts';
+import { watchTree, type Ear } from '../watch.ts';
 import { Host, type Actions } from './host.ts';
 import { Pages } from './pages.ts';
 import type { Round, Saved } from './protocol.ts';
@@ -52,14 +52,17 @@ export class Studio {
   private project: Project;
   private readonly maps = new Map<string, Maps>();
   private readonly ears = new Set<(built: Built, round: Round | null) => void>();
-  private watching: { close(): void } | null = null;
-  private outside: { key: string; ears: { close(): void }[] } = { key: '', ears: [] };
+  private watching: Ear | null = null;
+  private outside: { key: string; ears: Ear[] } = { key: '', ears: [] };
   private turning: Promise<void> | null = null;
   private again = false;
   private config = '';
   built: Built | null = null;
 
-  private constructor(private readonly o: StudioOptions) {
+  private constructor(
+    private readonly o: StudioOptions,
+    closed: Closed,
+  ) {
     this.project = o.project;
     this.builder = builderOf(o.project, { dev: true }, o.w);
     this.config = this.readConfig();
@@ -81,19 +84,25 @@ export class Studio {
       },
       { ...this.actions(), ...o.actions },
     );
-    this.pages = new Pages(closedPage([readFileSync(path.join(DIST, 'within.js'), 'utf8')]), () => this.host.origins);
+    this.pages = new Pages(
+      closed,
+      readFileSync(path.join(DIST, 'within.js'), 'utf8'),
+      () => this.host.origins,
+      (phone, file, near) => this.host.say({ type: 'missed', phone, file, near }),
+    );
   }
 
   static async open(o: StudioOptions): Promise<Studio> {
-    const it = new Studio(o);
+    const it = new Studio(o, await closedPage());
     const first = o.port ?? PORT;
     await it.host.listen(o.clean ? 0 : first);
     const at = await it.pages.listen(o.clean ? 0 : Number(new URL(it.host.url).port) + 1);
     it.host.frames = [`http://*.localhost:${at}`, `http://localhost:${at}`, `http://127.0.0.1:${at}`];
     it.host.patch({ pages: at });
     void it.checker.formats().then((formats) => it.host.patch({ formats }));
+    // It listens before it looks, so that nothing saved in between is missed.
+    if (!o.still) await it.watch();
     await it.turn();
-    if (!o.still) it.watch();
     return it;
   }
 
@@ -183,9 +192,10 @@ export class Studio {
     this.builder = builderOf(this.project, { dev: true }, this.o.w);
   }
 
-  private watch(): void {
+  private watch(): Promise<void> {
     const { root, how, out } = this.project;
     this.watching = watchTree(root, { quiet: QUIET[how], skip: how === 'build' ? [out] : [], changed: () => void this.turn() });
+    return this.watching.ready;
   }
   /** Files of other folders that went in, as in a repository with several packages. */
   private listenOutside(files: readonly string[]): void {

@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { parentPort, workerData } from 'node:worker_threads';
+import { startRules } from './closed.ts';
 import type { Kind } from './types.ts';
 
 /**
@@ -14,14 +13,8 @@ export type Asked = { id: number; what: 'check'; kind: Kind | null; files: Given
 
 declare const zwoCheck: (kind: Kind | null, files: { path: string; size: number; sha256: string; read(): Uint8Array }[]) => string;
 declare const zwoFormats: () => string;
-declare const Go: new () => { importObject: object; run(instance: object): Promise<void> };
-declare const WebAssembly: { instantiate(bytes: Uint8Array, given: object): Promise<{ instance: object }> };
 
-const { vendor } = workerData as { vendor: string };
-await import(pathToFileURL(path.join(vendor, 'wasm_exec.js')).href);
-const go = new Go();
-const { instance } = await WebAssembly.instantiate(readFileSync(path.join(vendor, 'check.wasm')), go.importObject);
-void go.run(instance);
+await startRules((workerData as { vendor: string }).vendor);
 
 const run = (asked: Asked): string => {
   if (asked.what === 'formats') return zwoFormats();

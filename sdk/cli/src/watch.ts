@@ -4,6 +4,9 @@ import path from 'node:path';
 
 const SKIPPED = new Set(['node_modules', '.git']);
 
+/** `ready`: from here on nothing that is saved is missed. */
+export type Ear = { ready: Promise<void>; close(): void };
+
 /**
  * Hears when something changes in a folder, however deep, and says so once it
  * has been quiet for `quiet` ms: an editor saves in several steps, and an engine
@@ -12,7 +15,7 @@ const SKIPPED = new Set(['node_modules', '.git']);
  *
  * Linux has no way of hearing a whole tree, so there each folder has an ear.
  */
-export function watchTree(root: string, { quiet, most = quiet * 20, skip = [], changed }: { quiet: number; most?: number; skip?: readonly string[]; changed: () => void }): { close(): void } {
+export function watchTree(root: string, { quiet, most = quiet * 20, skip = [], changed }: { quiet: number; most?: number; skip?: readonly string[]; changed: () => void }): Ear {
   const ears = new Map<string, FSWatcher>();
   const whole = process.platform === 'darwin' || process.platform === 'win32';
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -64,9 +67,10 @@ export function watchTree(root: string, { quiet, most = quiet * 20, skip = [], c
     await Promise.all(inside.filter((it) => it.isDirectory()).map((it) => grow(path.join(dir, it.name))));
   };
   if (whole) listen(root);
-  else void grow(root);
+  const ready = whole ? Promise.resolve() : grow(root);
 
   return {
+    ready,
     close() {
       closed = true;
       clearTimeout(timer);

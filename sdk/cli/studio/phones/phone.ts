@@ -226,7 +226,7 @@ export class Phone {
     this.bridge.hear(raw);
     if (!this.shouted && this.counted.said - this.counted.heard > 60) {
       this.shouted = true;
-      this.tellsConsole?.({ kind: 'line', level: 'warn', text: '', about: 'shouts' });
+      this.tellsConsole?.({ kind: 'line', level: 'warn', text: 'shouts', about: 'shouts' });
     }
   }
   /** Set by whoever keeps the console. */
@@ -306,7 +306,7 @@ export class Phone {
       case 'store': {
         const all = putInBox(this.box.get().all, m.key, m.value);
         if (all) this.box.set({ all });
-        else this.tellsConsole?.({ kind: 'line', level: 'warn', text: m.key, about: 'box' });
+        else this.tellsConsole?.({ kind: 'line', level: 'warn', text: m.key, about: 'box', what: m.key });
         break;
       }
       case 'share': {

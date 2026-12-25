@@ -1,3 +1,5 @@
+import type { About } from './explain.ts';
+
 /**
  * What the probe in the closed page tells of a game: what it writes to the
  * console, what broke in it and how many pictures it draws
@@ -7,7 +9,8 @@
  */
 export type Level = 'debug' | 'log' | 'info' | 'warn' | 'error';
 export type Said =
-  | { kind: 'line'; level: Level; text: string; stack?: string; folder?: string; about?: string; what?: string }
+  /** `about` and `what` are the Studio's own: see explain.ts. */
+  | { kind: 'line'; level: Level; text: string; stack?: string; folder?: string; about?: About; what?: string; near?: string }
   | { kind: 'frames'; fps: number; worst: number; long: number; memory?: number };
 
 const LEVELS: readonly string[] = ['debug', 'log', 'info', 'warn', 'error'];
@@ -34,7 +37,5 @@ export function hear(raw: unknown): Said | null {
     level: (LEVELS.includes(m.level as string) ? m.level : 'log') as Level,
     text: text(m.text) ?? '',
     stack: text(m.stack, 8000),
-    about: text(m.rule, 60),
-    what: text(m.blocked, 500),
   };
 }

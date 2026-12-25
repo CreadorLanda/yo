@@ -1,6 +1,7 @@
 import type { Problem, Step } from '../src/types.ts';
+import type { About } from './explain.ts';
 import { ask, hearWords, host } from './host.ts';
-import { each } from './phones/all.ts';
+import { each, phones } from './phones/all.ts';
 import type { Level, Said } from './said.ts';
 import { store } from './store.ts';
 
@@ -14,9 +15,10 @@ export type Row = {
   times: number;
   stack?: string;
   folder?: string;
-  /** Which rule stopped something, and what. */
-  about?: string;
+  /** What the Studio has to say of it (explain.ts). */
+  about?: About;
   what?: string;
+  near?: string;
 };
 
 const MOST = 1500;
@@ -39,7 +41,7 @@ function put(row: Omit<Row, 'n' | 'times'>): void {
       const last = rows.at(-1);
       if (it.level === 'error') e++;
       if (it.level === 'warn') w++;
-      if (last && last.level === it.level && last.text === it.text && last.about === it.about && last.level !== 'note')
+      if (last && last.level === it.level && last.text === it.text && last.about === it.about && last.what === it.what && last.level !== 'note')
         rows[rows.length - 1] = { ...last, times: last.times + 1, from: last.from.includes(it.from[0]) ? last.from : [...last.from, ...it.from].sort() };
       else rows.push({ ...it, n: ++n, times: 1 });
     }
@@ -71,7 +73,7 @@ let folder = '';
 export function begin(): void {
   each((phone) => {
     phone.tellsConsole = (said: Said) => {
-      if (said.kind === 'line') put({ level: said.level, text: said.text, from: [phone.id], stack: said.stack, folder: said.folder, about: said.about, what: said.what });
+      if (said.kind === 'line') put({ level: said.level, text: said.text, from: [phone.id], stack: said.stack, folder: said.folder, about: said.about, what: said.what, near: said.near });
     };
     return () => (phone.tellsConsole = null);
   });
@@ -82,6 +84,10 @@ export function begin(): void {
     folder = round.folder;
   });
   hearWords((word) => {
+    if (word.type === 'missed') {
+      const phone = phones.get().list.find((p) => p.host === word.phone);
+      put({ level: 'error', text: word.file, from: phone ? [phone.id] : [], about: 'missing', what: word.file, near: word.near });
+    }
     if (word.type === 'ran') for (const text of word.text.split('\n')) put({ level: word.wrong ? 'warn' : 'log', text, from: [] });
   });
 }

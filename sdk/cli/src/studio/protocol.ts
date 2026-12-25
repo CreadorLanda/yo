@@ -39,7 +39,11 @@ export type StudioState = {
 export type Patch = Partial<StudioState>;
 
 /** Something that happens once, and is not a state. */
-export type Word = { type: 'bye' } | { type: 'ran'; text: string; wrong: boolean };
+export type Word =
+  | { type: 'bye' }
+  | { type: 'ran'; text: string; wrong: boolean }
+  /** A phone, by its host, asked for a file that is not there. */
+  | { type: 'missed'; phone: string; file: string; near?: string };
 
 /** What a finger does on the page of the Studio, for the command line to do again as a real one. */
 export type Finger = { type: 'touchStart' | 'touchMove' | 'touchEnd'; points: { x: number; y: number }[] };

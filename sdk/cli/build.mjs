@@ -58,9 +58,7 @@ const builds = [
 ].filter((b) => existsSync(path.join(here, Object.values(b.entryPoints)[0])));
 
 function copyWhatIsNotOurs() {
-  const closed = path.join(repo, 'server/internal/modules/webgames/closed');
-  if (existsSync(closed)) cpSync(closed, path.join(dist, 'closed'), { recursive: true });
-  // Go makes the check that the server runs. Whoever has no Go keeps the one that is there.
+  // Go makes the check that the server runs, and the page as it hands it out. Whoever has no Go keeps the one that is there.
   const made = spawnSync('sh', [path.join(repo, 'server/cmd/creations-wasm/build.sh')], { stdio: ['ignore', 'ignore', 'inherit'] });
   if (made.status && !existsSync(path.join(here, 'vendor/check.wasm'))) throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
   if (existsSync(path.join(here, 'studio/index.html'))) {
