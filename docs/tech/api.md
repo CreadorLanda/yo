@@ -978,6 +978,10 @@ Collaborative stories (#654): an invite goes to each person invited, an accept t
 
 Websocket: `activity.new` with `{item}`, to the recipient. `story.collab` with `{collab_id, event}` (`invited`, `accepted`, `removed`, `contribution`, `ended`) to everyone in the collab, invites included, and to someone just removed.
 
+#### Pausing notifications (#718)
+
+`PATCH /notifications/prefs` with `pause_seconds` (1 to 2592000, 30 days) holds back every push from now until then, and `0` ends the pause: `400 invalid_pause` for anything else. `GET` and `PATCH` return `paused_until`, or `null` when nothing is paused. The switches keep their values. What was held back is not sent later: messages wait in their chats and the rest in the Activity tab. Security notices (`new_login`, `credential_changed`) are sent all the same. The pause is the account's, so it holds on all its devices.
+
 ### 11. Live modes and seats (#575)
 
 `POST /lives` takes optional `mode`, `seats` and `seat_policy`; every live carries them back.

@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { noticesPaused } from '@/data/notif-prefs';
+
 import type {
   Live,
   LiveComment,
@@ -281,7 +283,8 @@ export function handleLiveRoomEvent(me: string | undefined, type: string, payloa
   if (type === 'live.cohost_invite' || type === 'live.invite') {
     const live = p.live as Live | undefined;
     // Already inside that live: there is nothing to invite them to.
-    if (live?.id && room.liveId !== live.id) {
+    // Paused (#718), it waits in the activity tab.
+    if (live?.id && room.liveId !== live.id && !noticesPaused()) {
       invite = {
         kind: type === 'live.cohost_invite' ? 'cohost' : 'watch',
         live,

@@ -14,10 +14,14 @@ import (
 
 const pushQueueKey = "q:push.send"
 
+// maxPauseSeconds is the longest pause: 30 days.
+const maxPauseSeconds = 30 * 24 * 60 * 60
+
 var (
 	ErrNotFound     = errors.New("device_not_found")
 	ErrInvalidToken = errors.New("invalid_token")
 	ErrInvalidPlat  = errors.New("invalid_platform")
+	ErrInvalidPause = errors.New("invalid_pause")
 )
 
 type Service struct {
@@ -92,8 +96,12 @@ func (s *Service) SetVoipToken(ctx context.Context, userID, deviceID uuid.UUID, 
 }
 
 // HasVoipDevice says whether this person has an iPhone that rings through
-// CallKit, so the other ways of ringing it can stand down.
+// CallKit, so the other ways of ringing it can stand down. Not while paused:
+// nothing rings through CallKit then, and an open app has to ring by itself.
 func (s *Service) HasVoipDevice(ctx context.Context, userID uuid.UUID) bool {
+	if p, err := s.repo.GetPrefs(ctx, userID); err == nil && p.PausedUntil != nil {
+		return false
+	}
 	devs, err := s.repo.ListVoipDevices(ctx, userID)
 	return err == nil && len(devs) > 0
 }
@@ -140,6 +148,9 @@ func (s *Service) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, error)
 }
 
 func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPrefsRequest) (Prefs, error) {
+	if req.PauseSeconds != nil && (*req.PauseSeconds < 0 || *req.PauseSeconds > maxPauseSeconds) {
+		return Prefs{}, ErrInvalidPause
+	}
 	cur, err := s.repo.EnsurePrefs(ctx, userID)
 	if err != nil {
 		return Prefs{}, err
@@ -159,7 +170,21 @@ func (s *Service) PatchPrefs(ctx context.Context, userID uuid.UUID, req PatchPre
 	if req.Lives != nil {
 		cur.Lives = *req.Lives
 	}
-	return s.repo.UpsertPrefs(ctx, cur)
+	saved, err := s.repo.UpsertPrefs(ctx, cur)
+	if err != nil || req.PauseSeconds == nil {
+		return saved, err
+	}
+	return s.repo.SetPause(ctx, userID, *req.PauseSeconds)
+}
+
+// wants says whether a notification of this category goes out: its switch is on
+// and nothing is paused. Security notices get through a pause (#718), as they
+// have no switch: a sign-in that was not yours cannot wait for the pause to end.
+func wants(prefs Prefs, category string) bool {
+	if prefs.PausedUntil != nil && category != "security" {
+		return false
+	}
+	return categoryEnabled(prefs, category)
 }
 
 func categoryEnabled(prefs Prefs, category string) bool {
@@ -200,7 +225,7 @@ func (s *Service) notify(ctx context.Context, userID uuid.UUID, category, title,
 	if err != nil {
 		return err
 	}
-	if !categoryEnabled(prefs, category) {
+	if !wants(prefs, category) {
 		return nil
 	}
 	tokens, err := s.repo.ListTokens(ctx, userID)

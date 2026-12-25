@@ -103,7 +103,7 @@ func writeErr(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidToken), errors.Is(err, ErrInvalidPlat):
+	case errors.Is(err, ErrInvalidToken), errors.Is(err, ErrInvalidPlat), errors.Is(err, ErrInvalidPause):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})

@@ -33,6 +33,9 @@ type Prefs struct {
 	Stories  bool      `json:"stories"`
 	// Lives is being told when a contact, a group or a followed channel goes live.
 	Lives bool `json:"lives"`
+	// PausedUntil is when a pause of every notification ends (#718), nil when
+	// there is none or it is over.
+	PausedUntil *time.Time `json:"paused_until"`
 }
 
 type RegisterDeviceRequest struct {
@@ -57,6 +60,10 @@ type PatchPrefsRequest struct {
 	Calls    *bool `json:"calls"`
 	Stories  *bool `json:"stories"`
 	Lives    *bool `json:"lives"`
+	// PauseSeconds pauses every notification for that long from now, and 0 ends
+	// the pause. A length and not a moment, so a phone whose clock is wrong
+	// still pauses for the time the person chose.
+	PauseSeconds *int `json:"pause_seconds"`
 }
 
 // PushJob is enqueued on Redis for a future worker (FCM/APNs).

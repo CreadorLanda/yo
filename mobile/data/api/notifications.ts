@@ -14,6 +14,8 @@ export interface NotifPrefs {
   stories: boolean;
   /** Someone went live, or invited me to one. Older servers send none: on. */
   lives?: boolean;
+  /** When a pause of every notification ends (#718). Null: none. Older servers send none. */
+  paused_until?: string | null;
 }
 
 export interface PushDevice {
@@ -36,6 +38,8 @@ export function patchNotifPrefs(patch: {
   calls?: boolean;
   stories?: boolean;
   lives?: boolean;
+  /** Pause everything for this long from now; 0 ends the pause. */
+  pause_seconds?: number;
 }) {
   return api.patch<NotifPrefs>('/api/notifications/prefs', patch);
 }
