@@ -1,0 +1,18 @@
+{
+  "format": "zwo.game",
+  "version": 1,
+  "id": "papagaio",
+  "release": "1.0.0",
+  "name": "Papagaio",
+  "about": { "pt": "Fica no vento e sobe", "en": "Stay in the wind and climb" },
+  "entry": "index.html",
+  "cover": "cover-{hue}-{scheme}.webp",
+  "line": [[504, 716], [497, 707], [486, 693], [474, 678], [466, 663], [462, 650], [464, 639], [468, 628], [476, 618], [488, 608], [504, 599], [528, 590], [557, 582], [586, 574], [610, 566], [625, 559], [632, 551], [636, 545], [639, 538], [644, 532], [653, 525], [664, 518], [676, 512], [687, 507], [694, 503]],
+  "engine": "web",
+  "orientation": "portrait",
+  "players": { "min": 1, "max": 1 },
+  "permissions": ["storage", "share"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"]
+}

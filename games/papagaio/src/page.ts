@@ -1,0 +1,357 @@
+// The page around the flight: words, touches, sound and the way back to the conversation.
+import { zwo } from '../../sdk/zwo';
+import { css } from '../../sdk/color';
+import { play } from './bot';
+import { thread } from './cover';
+import { Game } from './game';
+import { pack, unpack } from './message';
+import { Sound } from './sound';
+import { METRE } from './wind';
+
+/** Set by the build: true on a page of one's own, false in what is published. */
+declare const DEV: boolean;
+const q = new URLSearchParams(location.search);
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+const SAY = {
+  pt: {
+    m: 'm',
+    hold: 'Puxa para baixo e larga',
+    steer: 'Arrasta para os lados e fica no vento',
+    back: 'Volta ao vento',
+    reached: (n: string, m: string) => `${n} chegou a ${m} m`,
+    more: 'Vais mais alto?',
+    over: (n: string, m: string) => `Passaste ${n} por ${m} m`,
+    under: (n: string, m: string) => `Faltaram ${m} m para ${n}`,
+    best: 'O teu voo mais alto',
+    was: (m: string) => `O teu melhor: ${m} m`,
+    send: 'Enviar na conversa',
+    sent: 'Enviado',
+    again: 'Outra vez',
+    paused: 'Em pausa',
+    go: 'Toca para continuar',
+    bows: (n: number) => (n === 1 ? '1 laço' : `${n} laços`),
+    card: (m: string) => `${m} m de fio`,
+  },
+  en: {
+    m: 'm',
+    hold: 'Pull down and let go',
+    steer: 'Drag sideways and stay in the wind',
+    back: 'Back into the wind',
+    reached: (n: string, m: string) => `${n} got to ${m} m`,
+    more: 'Can you go higher?',
+    over: (n: string, m: string) => `You beat ${n} by ${m} m`,
+    under: (n: string, m: string) => `${m} m short of ${n}`,
+    best: 'Your highest flight',
+    was: (m: string) => `Your best: ${m} m`,
+    send: 'Send in the chat',
+    sent: 'Sent',
+    again: 'Again',
+    paused: 'Paused',
+    go: 'Tap to go on',
+    bows: (n: number) => (n === 1 ? '1 bow' : `${n} bows`),
+    card: (m: string) => `${m} m of line`,
+  },
+};
+
+async function open() {
+  await zwo.ready();
+  const say = SAY[zwo.pt ? 'pt' : 'en'],
+    num = (m: number) => Math.round(m).toLocaleString(zwo.pt ? 'pt-PT' : 'en-GB');
+  const canvas = $<HTMLCanvasElement>('sky');
+  const still = DEV && (q.has('still') || q.has('cover'));
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: still });
+  if (!gl) {
+    $('say').textContent = zwo.pt ? 'Este telemóvel não consegue abrir o jogo.' : 'This phone cannot open the game.';
+    return;
+  }
+
+  const from = zwo.start?.from || (zwo.pt ? 'Alguém' : 'Someone'),
+    brought = unpack(zwo.start?.data, from);
+  let seed = brought?.seed ?? Number((DEV && q.get('seed')) || Math.floor(Math.random() * 2 ** 31)),
+    best = zwo.storage.get('best', 0),
+    first = best === 0;
+  const sound = new Sound();
+  sound.off = DEV && (still || q.has('mute'));
+  const root = document.documentElement;
+
+  const g = new Game(
+    gl,
+    canvas,
+    zwo.theme,
+    seed,
+    {
+      tell: (e) => {
+        if (e.kind === 'bow') {
+          sound.bow();
+          zwo.haptic('light');
+          bump($('bows'));
+        } else if (e.kind === 'launch') {
+          sound.launch();
+          zwo.haptic('firm');
+        } else if (e.kind === 'passed') {
+          sound.passed();
+          zwo.haptic('win');
+        } else if (e.kind === 'over') {
+          sound.fall();
+          zwo.haptic('firm');
+          root.dataset.at = 'fall';
+        } else if (e.kind === 'drawn') {
+          sound.end();
+          finish();
+        }
+      },
+    },
+    () => document.createElement('canvas'),
+  );
+  g.calm = zwo.calm;
+  g.rival = brought?.rival ?? null;
+
+  const dress = () => {
+    const l = g.look,
+      s = root.style;
+    s.setProperty('--accent', css(l.accent));
+    s.setProperty('--ink', css(l.ink));
+    s.setProperty('--paper', css(l.paper));
+    s.setProperty('--near', css(l.land[2]));
+    const i = zwo.insets;
+    s.setProperty('--top', `${i.top}px`);
+    s.setProperty('--bottom', `${i.bottom}px`);
+  };
+  dress();
+  zwo.on('theme', () => {
+    g.setTheme(zwo.theme);
+    dress();
+  });
+
+  let sharp = Math.min(devicePixelRatio || 1, 2.5);
+  const fit = () => g.resize(innerWidth, innerHeight, sharp);
+  addEventListener('resize', fit);
+  fit();
+
+  const bump = (el: HTMLElement) =>
+    el.animate?.([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+  const text = (id: string, v: string) => {
+    const el = $(id);
+    if (el.textContent !== v) el.textContent = v;
+  };
+
+  const ground = () => {
+    root.dataset.at = 'ground';
+    text('say', say.hold);
+    text('more', g.rival ? say.reached(g.rival.name, num(g.rival.m)) : best > 0 ? say.was(num(best)) : '');
+  };
+  let steered = 0,
+    slack = 0;
+  const finish = () => {
+    const r = g.rival,
+      m = Math.round(g.top),
+      record = m > best;
+    if (record) {
+      best = m;
+      zwo.storage.set('best', best);
+    }
+    text(
+      'how',
+      r ? (m > r.m ? say.over(r.name, num(m - r.m)) : say.under(r.name, num(Math.max(1, r.m - m)))) : record ? say.best : say.was(num(best)),
+    );
+    text('got', say.bows(g.flight.bows));
+    text('send', say.send);
+    text('again', say.again);
+    $<HTMLButtonElement>('send').disabled = false;
+    first = false;
+    root.dataset.at = 'end';
+  };
+  const again = () => {
+    if (!brought) seed = Math.floor(Math.random() * 2 ** 31);
+    g.reset(seed);
+    ground();
+  };
+  $('again').onclick = () => {
+    sound.wake();
+    again();
+  };
+  $('send').onclick = async () => {
+    const b = $<HTMLButtonElement>('send');
+    b.disabled = true;
+    const ok = await zwo.share({ title: 'Papagaio', text: say.card(num(g.top)), line: thread(g.flight.path), data: pack(g.flight, g.top, seed) });
+    if (ok === false) {
+      b.disabled = false;
+      return;
+    }
+    text('send', say.sent);
+  };
+  // One finger, wherever it lands: what counts is how far it moves.
+  let id = -1,
+    x = 0,
+    y0 = 0,
+    held = 0;
+  const down = (e: PointerEvent) => {
+    sound.wake();
+    if (paused) {
+      go();
+      return;
+    }
+    if ((e.target as HTMLElement).closest('button')) return;
+    id = e.pointerId;
+    x = e.clientX;
+    y0 = e.clientY;
+    held = performance.now();
+  };
+  const move = (e: PointerEvent) => {
+    if (e.pointerId !== id) return;
+    if (g.phase === 'ground') g.pull = Math.min(1, Math.max(0, (e.clientY - y0) / 130)) ** 0.8;
+    else if (g.phase === 'fly') {
+      g.drag(e.clientX - x);
+      steered += Math.abs(e.clientX - x);
+    }
+    x = e.clientX;
+  };
+  const up = (e: PointerEvent) => {
+    if (e.pointerId !== id) return;
+    id = -1;
+    if (g.phase !== 'ground') return;
+    if (g.pull > 0.18 || (performance.now() - held < 260 && Math.abs(e.clientY - y0) < 10)) {
+      if (g.pull < 0.18) g.pull = 0.6;
+      launch();
+    } else g.pull = 0;
+  };
+  const launch = () => {
+    g.launch();
+    root.dataset.at = 'fly';
+    steered = 0;
+  };
+  addEventListener('pointerdown', down);
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
+  addEventListener('pointercancel', up);
+  addEventListener('contextmenu', (e) => e.preventDefault());
+  const keys = new Set<string>();
+  addEventListener('keydown', (e) => {
+    keys.add(e.key);
+    if (e.repeat || (e.target as HTMLElement).closest('button')) return;
+    if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp') {
+      sound.wake();
+      if (paused) go();
+      else if (g.phase === 'ground') {
+        g.pull = 0.7;
+        launch();
+      }
+    }
+  });
+  addEventListener('keyup', (e) => keys.delete(e.key));
+
+  let paused = false,
+    live = 0,
+    last = 0;
+  const stop = () => {
+    if (paused || g.phase !== 'fly') {
+      cancelAnimationFrame(live);
+      live = 0;
+      sound.hush(true);
+      return;
+    }
+    paused = true;
+    root.dataset.paused = '';
+    text('paused', say.paused);
+    text('goon', say.go);
+    cancelAnimationFrame(live);
+    live = 0;
+    sound.hush(true);
+  };
+  const go = () => {
+    paused = false;
+    delete root.dataset.paused;
+    sound.hush(false);
+    run();
+  };
+  const run = () => {
+    if (!live) {
+      last = 0;
+      live = requestAnimationFrame(frame);
+    }
+  };
+  zwo.on('pause', stop);
+  zwo.on('resume', () => {
+    if (!paused) go();
+  });
+  document.addEventListener('visibilitychange', () => (document.hidden ? stop() : !paused && go()));
+
+  const bot = DEV && q.has('bot');
+  let slow = 0,
+    seen = 0,
+    beat = 0,
+    shown = -1;
+  const words = (dt: number) => {
+    const s = g.seen,
+      m = g.phase === 'ground' ? 0 : g.phase === 'drawing' || g.phase === 'fall' ? g.top : s.m;
+    const whole = Math.round(m);
+    if (whole !== shown) {
+      shown = whole;
+      text('height', num(whole));
+      text('final', num(whole));
+    }
+    text('bows', String(g.flight.bows));
+    if (root.dataset.dark !== String(s.dark)) root.dataset.dark = String(s.dark);
+    // What to do is said once, and again only to whoever is losing the wind.
+    if (g.phase === 'fly') {
+      if (g.flight.loose > 0.12) slack += dt;
+      else slack = Math.max(0, slack - dt * 3);
+      const help = first && steered < 160 && g.flight.m < 420 ? say.steer : slack > 0.18 && (first || g.flight.m < 900) ? say.back : '';
+      if (help) text('tip', help);
+      $('tip').classList.toggle('on', !!help);
+    } else $('tip').classList.remove('on');
+    const mark = $('mark');
+    if (s.mark?.on && g.rival) {
+      mark.style.transform = `translateY(${s.mark.y}px)`;
+      text('mark', `${g.rival.name} · ${num(g.rival.m)} m`);
+      mark.classList.add('on');
+    } else mark.classList.remove('on');
+  };
+  const frame = (t: number) => {
+    live = requestAnimationFrame(frame);
+    const dt = last ? (t - last) / 1000 : 1 / 60;
+    last = t;
+    if (keys.size && g.phase === 'fly')
+      g.drag(((keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0)) * 330 * dt);
+    if (bot) {
+      if (g.phase === 'ground' && g.since > 1.2) launch();
+      play(g, dt);
+    }
+    g.tick(dt);
+    g.draw();
+    words(dt);
+    const f = g.flight;
+    sound.blow(g.phase === 'fly' ? Math.min(1, f.up / 55) : g.phase === 'ground' ? 0.22 : 0.12, f.m, g.phase === 'fly' ? f.loose : 0, g.t);
+    beat += dt;
+    if (beat > 1) {
+      beat = 0;
+      zwo.alive();
+    }
+    // A phone that cannot keep up gets fewer pixels, not fewer frames.
+    if (dt < 0.2) {
+      seen++;
+      slow += dt;
+    }
+    if (seen === 45) {
+      const ms = (slow / seen) * 1000;
+      if (ms > 20.5 && sharp > 1) {
+        sharp = Math.max(1, sharp * 0.8);
+        fit();
+      }
+      seen = slow = 0;
+    }
+  };
+  ground();
+  if (DEV) Object.assign(window, { g, METRE, play, pack: () => pack(g.flight, g.top, seed), words, ground, launch, finish, zwo });
+  if (DEV && q.has('cover')) {
+    root.dataset.at = 'cover';
+    g.card();
+  } else if (still) {
+    g.tick(1 / 60);
+    g.draw();
+    words(0);
+  } else run();
+  zwo.painted();
+}
+void open();
