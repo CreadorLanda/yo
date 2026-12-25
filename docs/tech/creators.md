@@ -92,7 +92,8 @@ file, by hash, so a second version only sends what changed.
   Optional: without it the app draws its own.
 - `players.max`: up to 8. With `rooms` it is how many sit; others watch.
 - `leaderboards`: up to 8, with ids of `a-z0-9-` up to 32 characters. `order` is
-  `asc` (less is better) or `desc`.
+  `asc` (less is better) or `desc`. `min` and `max` say what is possible, and are both
+  needed: a phone can say anything.
 
 ### 1.4 `zwo-mod.json`
 
@@ -121,6 +122,10 @@ file, by hash, so a second version only sends what changed.
 - `dependencies`: the modules it uses and the version of each it was made for.
   The CLI writes them. An app that does not have a module at that major version
   does not install the mod, and says that the app has to be updated.
+- A module at major 0 is experimental: it may change from one version of the app to
+  the next. A mod that uses one can go to testers and to one's own phone, with the
+  warning `module.experimental`, and not to the gallery, where it is an error.
+- What is at 1 stays for at least two versions of the app after we say that it goes.
 - `bot`: the username of a bot of the same person that the mod works with. The
   server refuses one that is somebody else's.
 - A mod has a script. A theme and a filter have none.
@@ -155,7 +160,7 @@ Each finding is `{ "rule", "level", "path", "line", "message": {"pt","en"}, "fix
 when it is about the whole file. At most 3 of one rule for each file, and 200 in all.
 
 In the compiled package (`server/cmd/creations-wasm`), `zwoCheck(kind | null, files,
-{ team? })` answers the JSON of `{ kind, manifest, hash, size, files, findings }`,
+{ team?, public? })` answers the JSON of `{ kind, manifest, hash, size, files, findings }`,
 `zwoFormats()` the constants of this section, and `zwoPage(path, html | null, { dir,
 apps, network, probe, more })` the headers and the page as the server hands them out
 (5.1). Each file is `{ path, size, sha256?, read() }`.
@@ -441,12 +446,13 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 
 | | |
 |---|---|
-| `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first |
-| `GET /admin/creations/versions/:build` | manifest, findings, seal to run it, and what changed since the last public one: files, permissions, hosts |
+| `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first: `{ items, total, next }`, where each is a `Version` with `item: Item`, `creator`, `first` and `why` (`first`, `more`, `strikes` or `sample`) |
+| `GET /admin/creations/versions/:build` | `{ version: Version, manifest, findings, creator, seal, signature, key, url, url_closed?, previous: Version \| null, changes: { files, permissions, network: { added, changed, removed }, fields: [{ field, before, after }] }, reports }`: the seal is for a test and good for a day, `previous` is the last one that was in the gallery, and `fields` is what people read |
 | `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { … } }`. Refusing needs a reason, which the creator reads |
 | `POST /admin/creations/:id/off` | `{ build?, reason }`: goes on the list of section 3 |
 | `POST /admin/creations/:id/featured` | `{ featured }` |
-| `GET /admin/creations/reports`, `POST …/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }` |
+| `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, item: Item \| null, creator, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
+| `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }`. Switching it off answers the other open ones too |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
 | `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off |
 | `GET /admin/creators?q=` | the accounts, with their strikes |
@@ -454,6 +460,9 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 
 A refused `sample` was in the gallery already, so it goes on the list of section 3. Nobody
 decides about what is their own, but an owner. Every change is in the record of the panel.
+The lists go on from `next`, as `before`, or by `limit` and `offset`. `creator` here also has
+`id`, `strikes`, `closed_at` and `closed_reason?`. `checklist` is up to 40 names, each `true` or
+`false`, and is kept with the decision.
 
 ---
 

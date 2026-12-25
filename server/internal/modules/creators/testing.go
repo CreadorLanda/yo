@@ -66,7 +66,7 @@ func (s *Service) Tests(ctx context.Context, user uuid.UUID) ([]Tested, error) {
 	}
 	out := make([]Tested, len(list))
 	for i, t := range list {
-		out[i] = Tested{Creation: s.versionItem(t.version, t.by), Version: t.version.Release, Build: t.version.Build, ExpiresAt: t.version.ExpiresAt, State: t.state, Notes: t.version.Notes}
+		out[i] = Tested{Creation: s.versionItem(t.version, t.by, true), Version: t.version.Release, Build: t.version.Build, ExpiresAt: t.version.ExpiresAt, State: t.state, Notes: t.version.Notes}
 	}
 	return out, nil
 }
@@ -81,7 +81,7 @@ func (s *Service) Test(ctx context.Context, user uuid.UUID, id string) (TestingV
 		return TestingVersion{}, ErrNotFound
 	}
 	t := list[0]
-	out := TestingVersion{Creation: Creation{Item: s.versionItem(t.version, t.by), Versions: []Past{}}, Build: t.version.Build, ExpiresAt: t.version.ExpiresAt, State: t.state, Notes: t.version.Notes}
+	out := TestingVersion{Creation: Creation{Item: s.versionItem(t.version, t.by, true), Versions: []Past{}}, Build: t.version.Build, ExpiresAt: t.version.ExpiresAt, State: t.state, Notes: t.version.Notes}
 	s.fill(&out.Creation, t.version, true)
 	if t.state != "in" {
 		out.Sealed, out.URL, out.URLClosed = Sealed{}, "", ""
@@ -100,7 +100,7 @@ func (s *Service) Invitation(ctx context.Context, user uuid.UUID, code string) (
 	if err != nil {
 		return Invited{}, err
 	}
-	return Invited{Creation: s.versionItem(t.version, t.by), Sees: sees, In: state == "in", ExpiresAt: t.version.ExpiresAt, Notes: t.version.Notes}, nil
+	return Invited{Creation: s.versionItem(t.version, t.by, true), Sees: sees, In: state == "in", ExpiresAt: t.version.ExpiresAt, Notes: t.version.Notes}, nil
 }
 
 func (s *Service) invitation(ctx context.Context, user uuid.UUID, code string) (string, error) {
