@@ -302,6 +302,7 @@ function App() {
                 two back arrows (#653). */}
             <Stack.Screen name="story-collabs" options={{ headerShown: false }} />
             <Stack.Screen name="account-pin" options={{ headerShown: false }} />
+            <Stack.Screen name="change-phone" options={{ headerShown: false }} />
             <Stack.Screen name="key-backup" options={{ headerShown: false }} />
             <Stack.Screen name="sessions" options={{ headerShown: false }} />
             <Stack.Screen name="blocked" options={{ headerShown: false }} />

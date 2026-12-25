@@ -16,7 +16,8 @@ export type Mentionable = {
   isBot?: boolean;
 };
 
-const fold = (s: string) =>
+/** Without accents or capitals, to compare what is typed with a name. */
+export const fold = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
