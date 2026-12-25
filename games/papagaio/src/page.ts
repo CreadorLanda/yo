@@ -1,5 +1,5 @@
 // The page around the flight: words, touches, sound and the way back to the conversation.
-import { zwo } from '../../sdk/zwo';
+import { zwo } from '@zwosocial/games';
 import { wear } from '../../sdk/color';
 import { Sharp } from '../../sdk/sharp';
 import { play } from './bot';
@@ -71,7 +71,6 @@ async function open() {
   if (!gl) {
     $('say').textContent = zwo.pt ? 'Este telemóvel não consegue abrir o jogo.' : 'This phone cannot open the game.';
     zwo.painted();
-    zwo.waits(true);
     return;
   }
 
@@ -84,7 +83,7 @@ async function open() {
   sound.off = DEV && (still || q.has('mute'));
   const root = document.documentElement;
   root.lang = zwo.pt ? 'pt' : 'en';
-  $('send').hidden = !zwo.canShare;
+  $('send').hidden = !zwo.can('share');
 
   const g = new Game(
     gl,
@@ -178,11 +177,8 @@ async function open() {
     const b = $<HTMLButtonElement>('send');
     b.disabled = true;
     const ok = await zwo.share({ title: 'Papagaio', text: say.card(num(g.top)), line: thread(g.flight.path), data: pack(g.flight, g.top, seed) });
-    if (ok === false) {
-      b.disabled = false;
-      return;
-    }
-    text('send', say.sent);
+    if (ok) text('send', say.sent);
+    else b.disabled = false;
   };
   const keys = new Set<string>();
   // One finger, wherever it lands: what counts is how far it moves.
@@ -269,7 +265,6 @@ async function open() {
     root.dataset.paused = '';
     text('paused', say.paused);
     text('goon', say.go);
-    zwo.waits(true);
     cancelAnimationFrame(live);
     live = 0;
     sound.hush(true);
@@ -277,7 +272,6 @@ async function open() {
   const go = () => {
     paused = false;
     delete root.dataset.paused;
-    zwo.waits(false);
     sound.hush(false);
     run();
   };
@@ -305,6 +299,7 @@ async function open() {
     dress();
     redraw();
   });
+  zwo.on('insets', dress);
   // A phone short of memory takes the graphics away. Asked not to forget, it gives them back empty.
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
@@ -360,7 +355,6 @@ async function open() {
     words(dt);
     const f = g.flight;
     sound.blow(g.phase === 'fly' ? Math.min(1, f.up / 55) : g.phase === 'ground' ? 0.22 : 0.12, f.m, g.phase === 'fly' ? f.loose : 0, g.t);
-    zwo.alive();
   };
   ground();
   if (DEV) Object.assign(window, { g, METRE, play, pack: () => pack(g.flight, g.top, seed), words, ground, launch, finish, zwo });

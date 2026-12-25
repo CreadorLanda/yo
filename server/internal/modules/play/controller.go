@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -17,10 +18,23 @@ type Controller struct{ svc *Service }
 
 func NewController(svc *Service) *Controller { return &Controller{svc: svc} }
 
+// showsPages: the app says that it knows the games that run in a page (web.go).
+// One from before them fails to draw a table whose game it does not know, so it
+// is not told of any: neither in a list, nor by a link.
+func showsPages(ctx *gin.Context) bool { return ctx.Query("web") == "1" }
+
 func (c *Controller) GetHome(ctx *gin.Context) {
 	home, err := c.svc.Home(ctx.Request.Context(), middleware.UserIDFrom(ctx))
+	if !showsPages(ctx) {
+		home.Tables = slices.DeleteFunc(home.Tables, isPage)
+		if home.currentWeb {
+			home.Current = nil
+		}
+	}
 	reply(ctx, home, err)
 }
+
+func isPage(c Card) bool { return c.Web != nil }
 
 func (c *Controller) GetGames(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"games": c.svc.Games()})
@@ -81,6 +95,9 @@ func (c *Controller) PostTable(ctx *gin.Context) {
 func (c *Controller) GetTable(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		t, err := c.svc.View(ctx.Request.Context(), id, user)
+		if err == nil && t.Web != nil && !showsPages(ctx) {
+			err = ErrNoTable
+		}
 		reply(ctx, t, err)
 	})
 }
@@ -92,6 +109,9 @@ func (c *Controller) DeleteTable(ctx *gin.Context) {
 func (c *Controller) GetPlace(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		p, err := c.svc.At(ctx.Request.Context(), Origin(ctx.Param("kind")), id, user)
+		if p.Table != nil && p.Table.Web != nil && !showsPages(ctx) {
+			p.Table = nil
+		}
 		reply(ctx, p, err)
 	})
 }
@@ -113,6 +133,9 @@ func (c *Controller) PostPlace(ctx *gin.Context) {
 func (c *Controller) GetChat(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		tables, err := c.svc.InChat(ctx.Request.Context(), id, user)
+		if !showsPages(ctx) {
+			tables = slices.DeleteFunc(tables, isPage)
+		}
 		reply(ctx, gin.H{"tables": tables}, err)
 	})
 }
@@ -133,6 +156,9 @@ func (c *Controller) PostChat(ctx *gin.Context) {
 func (c *Controller) GetCard(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
 		card, err := c.svc.Look(ctx.Request.Context(), id, user)
+		if err == nil && isPage(card) && !showsPages(ctx) {
+			err = ErrNoTable
+		}
 		reply(ctx, card, err)
 	})
 }
@@ -146,10 +172,40 @@ func (c *Controller) PatchTable(ctx *gin.Context) {
 	})
 }
 
+// PostJoin takes a body from the apps that know that one can come only to watch.
 func (c *Controller) PostJoin(ctx *gin.Context) {
 	withTable(ctx, func(id, user uuid.UUID) {
-		r, err := c.svc.Join(ctx.Request.Context(), id, user)
+		var req struct {
+			Watch bool `json:"watch"`
+		}
+		if ctx.Request.ContentLength != 0 && !bind(ctx, &req) {
+			return
+		}
+		join := c.svc.Join
+		if req.Watch {
+			join = c.svc.Watch
+		}
+		r, err := join(ctx.Request.Context(), id, user)
 		reply(ctx, r, err)
+	})
+}
+
+// PutSeat is playing or only watching, at a table of a game that runs in a page.
+func (c *Controller) PutSeat(ctx *gin.Context) {
+	withTable(ctx, func(id, user uuid.UUID) {
+		var req SeatChange
+		if bind(ctx, &req) {
+			done(ctx, c.svc.Sit(ctx.Request.Context(), id, user, req))
+		}
+	})
+}
+
+// GetWire: where the moves of such a game go.
+func (c *Controller) GetWire(ctx *gin.Context) {
+	withTable(ctx, func(id, user uuid.UUID) {
+		w, err := c.svc.Wire(ctx.Request.Context(), id, user)
+		ctx.Header("Cache-Control", "no-store")
+		reply(ctx, w, err)
 	})
 }
 
@@ -318,6 +374,7 @@ var statuses = []struct {
 	{ErrDeclined, http.StatusForbidden},
 	{ErrConsent, http.StatusForbidden},
 	{ErrFull, http.StatusConflict},
+	{ErrOldBuild, http.StatusConflict},
 	{ErrNotEnough, http.StatusConflict},
 	{ErrPlaying, http.StatusConflict},
 	{ErrNotPlaying, http.StatusConflict},
