@@ -230,6 +230,9 @@ func (s *Service) Finish(ctx context.Context, c Creator, id uuid.UUID) (Version,
 		}
 		return Version{}, &Incomplete{missing}
 	}
+	if s.limited(ctx, "looks:"+c.ID.String(), looksPerHour, time.Hour) {
+		return Version{}, ErrLimited
+	}
 	report, err := s.look(ctx, c, u)
 	if err != nil {
 		return Version{}, err
@@ -250,7 +253,15 @@ func (s *Service) Finish(ctx context.Context, c Creator, id uuid.UUID) (Version,
 }
 
 // look runs the checks on what is on the disk, and adds what only the server knows.
+// It reads a hundred megabytes for a big game, so only so many go on at a time: the
+// others wait, and the server has the rest of it for everybody else.
 func (s *Service) look(ctx context.Context, c Creator, u upload) (creations.Report, error) {
+	select {
+	case s.looking <- struct{}{}:
+		defer func() { <-s.looking }()
+	case <-ctx.Done():
+		return creations.Report{}, ctx.Err()
+	}
 	files := make([]creations.File, len(u.Files))
 	for i, f := range u.Files {
 		// The hash of each was taken when it arrived.

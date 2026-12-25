@@ -7,11 +7,38 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
 
 // ── what no phone runs any more ─────────────────────────────────────────────
+
+// shortList is how long the list may be and still go to every phone at once.
+const shortList = 8 << 10
+
+// listChanged tells the apps that are open, so that what does harm stops now and not
+// when each of them asks again. to is for what only a few people have, and nil is
+// for everybody. A long list is not sent: they are told that there is a new one.
+func (s *Service) listChanged(ctx context.Context, to []uuid.UUID) {
+	if s.live == nil {
+		return
+	}
+	list, signature, key, err := s.Revoked(ctx)
+	if err != nil {
+		log.Warn().Err(err).Msg("creators: open apps were not told of what is off")
+		return
+	}
+	news := map[string]any{"type": "creations.revoked"}
+	if len(list) <= shortList {
+		news["list"], news["signature"], news["key"] = list, signature, key
+	}
+	if to == nil {
+		s.live.PublishAll("creations.revoked", news)
+		return
+	}
+	s.live.PublishJSON(to, "creations.revoked", "", news)
+}
 
 // Revoked is the list of what is off, signed. It is the same for everybody, and
 // says when it was made, so that a phone can tell an old one that somebody keeps

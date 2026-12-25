@@ -10,9 +10,12 @@ import (
 	"image/color"
 	"image/png"
 	"maps"
+	"os"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -300,12 +303,12 @@ func (w *world) get(path string, headers ...string) answer {
 	return w.call("", "GET", strings.TrimPrefix(path, w.url), nil, headers...)
 }
 
-var addresses int
+var addresses atomic.Int64
 
 // anAddress is another computer each time, for what is limited by address.
 func anAddress() string {
-	addresses++
-	return fmt.Sprintf("10.%d.%d.%d", addresses>>16&255, addresses>>8&255, addresses&255)
+	n := addresses.Add(1)
+	return fmt.Sprintf("10.%d.%d.%d", n>>16&255, n>>8&255, n&255)
 }
 
 func words(t *testing.T, findings []creations.Finding, rule string) creations.Finding {
@@ -315,4 +318,13 @@ func words(t *testing.T, findings []creations.Finding, rule string) creations.Fi
 		t.Fatalf("no %s among %+v", rule, findings)
 	}
 	return findings[i]
+}
+
+// older makes a file of yesterday's.
+func (w *world) older(path string) {
+	w.t.Helper()
+	at := time.Now().Add(-24 * time.Hour)
+	if err := os.Chtimes(path, at, at); err != nil {
+		w.t.Fatal(err)
+	}
 }
