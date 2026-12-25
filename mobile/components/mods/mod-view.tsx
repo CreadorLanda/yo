@@ -21,7 +21,13 @@ import { useTheme } from '@/hooks/use-theme';
  * from data/mods/nodes.ts, where everything in it was read and measured. Each piece
  * listens to its own node, so one that changes is the only one drawn again.
  */
-export function ModView({ style, fallback, ...place }: Omit<Place, 'color'> & { style?: StyleProp<ViewStyle>; /** While there is nothing yet. */ fallback?: ReactNode }) {
+export function ModView({ style, picture, fallback, ...place }: Omit<Place, 'color'> & {
+  style?: StyleProp<ViewStyle>;
+  /** Added when all there is is one picture. */
+  picture?: ViewStyle;
+  /** While there is nothing yet. */
+  fallback?: ReactNode;
+}) {
   const { colors } = useTheme();
   const { view, file, face, word, still, onFrame } = place;
   const { tree } = view;
@@ -36,10 +42,12 @@ export function ModView({ style, fallback, ...place }: Omit<Place, 'color'> & { 
   );
   return (
     <ModPlace.Provider value={value}>
-      <View style={[styles.view, style]}>{roots.length ? roots.map((id) => <Node key={id} id={id} deep={0} />) : fallback}</View>
+      <View style={[styles.view, style, picture && roots.length === 1 && PICTURES.has(tree.get(roots[0])?.type) && picture]}>{roots.length ? roots.map((id) => <Node key={id} id={id} deep={0} />) : fallback}</View>
     </ModPlace.Provider>
   );
 }
+
+const PICTURES = new Set<string | undefined>(['Canvas', 'Image']);
 
 const Node = memo(function Node({ id, deep }: { id: number; deep: number }) {
   const node = useNode(id);

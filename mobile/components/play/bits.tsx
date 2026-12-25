@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTable } from '@/components/play/table-theme';
@@ -94,42 +95,46 @@ export function PlaySheet({
   visible,
   onClose,
   title,
+  note,
   children,
 }: {
   visible: boolean;
   onClose: () => void;
   title?: string;
+  /** A line under the title. */
+  note?: string;
   children: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   return (
     <SheetModal visible={visible} onRequestClose={onClose}>
-      <View style={styles.modal}>
+      <KeyboardAvoidingView behavior="padding" style={styles.modal}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel={t('common.close')}
         />
-        <SheetBody title={title} bottom={insets.bottom}>
+        <SheetBody title={title} note={note} bottom={insets.bottom}>
           {children}
         </SheetBody>
-      </View>
+      </KeyboardAvoidingView>
     </SheetModal>
   );
 }
 
-function SheetBody({ title, bottom, children }: { title?: string; bottom: number; children: ReactNode }) {
+function SheetBody({ title, note, bottom, children }: { title?: string; note?: string; bottom: number; children: ReactNode }) {
   const c = useTable();
   return (
     <View style={[styles.sheet, { backgroundColor: c.sheet }]}>
       <SheetEdge />
       <View style={[styles.grabber, { backgroundColor: c.line }]} />
       {title ? (
-        <Text style={[styles.sheetTitle, { color: c.text }]} accessibilityRole="header">
+        <Text style={[styles.sheetTitle, note !== undefined && styles.noted, { color: c.text }]} accessibilityRole="header">
           {title}
         </Text>
       ) : null}
+      {note !== undefined ? <Text style={[styles.note, { color: c.soft }]}>{note}</Text> : null}
       <ScrollView
         bounces={false}
         keyboardShouldPersistTaps="handled"
@@ -167,4 +172,6 @@ const styles = StyleSheet.create({
   },
   grabber: { width: 36, height: 4, borderRadius: Radii.pill, alignSelf: 'center', marginTop: Spacing.md, marginBottom: Spacing.lg },
   sheetTitle: { ...Typography.h2, paddingHorizontal: Spacing.xl, marginBottom: Spacing.lg },
+  noted: { marginBottom: Spacing.xs },
+  note: { ...Typography.caption, paddingHorizontal: Spacing.xl, marginBottom: Spacing.lg },
 });

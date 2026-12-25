@@ -7,7 +7,8 @@ import { runOnJS } from 'react-native-reanimated';
 
 import { glyph } from '@/components/mods/glyph';
 import { usePlace } from '@/components/mods/place';
-import { Text, TextInput } from '@/components/ui/text';
+import { Text } from '@/components/ui/text';
+import { TextField } from '@/components/ui/text-field';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { Props } from '@/data/mods/nodes';
 import { withAlpha } from '@/data/theme-model';
@@ -53,9 +54,7 @@ export function ModButton({ id, props, style }: Piece) {
 const KEYBOARDS = { text: 'default', number: 'number-pad', decimal: 'decimal-pad', phone: 'phone-pad', email: 'email-address' } as const;
 
 export function ModInput({ id, props, style }: Piece) {
-  const { colors } = useTheme();
   const { view } = usePlace();
-  const [focused, setFocused] = useState(false);
   const held = props.value as string | undefined;
   const [own, setOwn] = useState(() => held ?? (props.start as string | undefined) ?? '');
   // The words go to the script and come back a moment later. What is shown meanwhile is what was
@@ -68,11 +67,11 @@ export function ModInput({ id, props, style }: Piece) {
   }
   const lines = (props.lines as number | undefined) ?? 1;
   const kind = (props.kind as keyof typeof KEYBOARDS | undefined) ?? 'text';
-  const error = props.error as string | undefined;
   return (
     <View style={[styles.field, style]}>
-      {props.label ? <Text style={[Typography.label, { color: colors.textSecondary }]}>{String(props.label)}</Text> : null}
-      <TextInput
+      <TextField
+        label={props.label as string | undefined}
+        error={props.error as string | undefined}
         value={own}
         onChangeText={(t) => {
           sent.current = t;
@@ -80,10 +79,7 @@ export function ModInput({ id, props, style }: Piece) {
           view.touch(id, 'onChange', t);
         }}
         onSubmitEditing={(e) => view.touch(id, 'onSubmit', e.nativeEvent.text)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
         placeholder={props.placeholder as string | undefined}
-        placeholderTextColor={colors.textMuted}
         accessibilityLabel={(props.label ?? props.placeholder) as string | undefined}
         editable={props.disabled !== true}
         multiline={lines > 1}
@@ -93,17 +89,8 @@ export function ModInput({ id, props, style }: Piece) {
         keyboardType={KEYBOARDS[kind]}
         autoCapitalize={kind === 'email' ? 'none' : undefined}
         returnKeyType={props.onSubmit ? 'done' : undefined}
-        style={[
-          styles.input,
-          { color: colors.text, backgroundColor: colors.surfaceMuted, borderColor: error ? colors.danger : focused ? colors.primary : 'transparent' },
-          lines > 1 && { minHeight: 22 * lines + Spacing.md * 2, textAlignVertical: 'top' },
-        ]}
+        style={lines > 1 && { minHeight: 22 * lines + Spacing.md * 2, textAlignVertical: 'top' }}
       />
-      {error ? (
-        <Text style={[Typography.caption, { color: colors.danger }]} accessibilityLiveRegion="polite">
-          {error}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -251,7 +238,6 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   off: { opacity: 0.45 },
   field: { gap: Spacing.sm, alignSelf: 'stretch' },
-  input: { ...Typography.body, minHeight: Sizes.hitTarget, borderRadius: Radii.md, borderWidth: 1.5, paddingHorizontal: Spacing.md, paddingVertical: Spacing.sm },
   switch: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, minHeight: Sizes.hitTarget, alignSelf: 'stretch' },
   words: { flex: 1, gap: Spacing.xxs },
   slider: { height: Sizes.hitTarget, justifyContent: 'center' },

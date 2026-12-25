@@ -5,8 +5,11 @@ const BLENDS: GlobalCompositeOperation[] = ['source-over', 'lighter', 'multiply'
 const ALIGN = ['left', 'center', 'right'] as const;
 const BASE = ['alphabetic', 'top', 'middle', 'bottom'] as const;
 
-/** A canvas of the page: the drawing that a mod writes in is this one. */
-export function pagePen(c: CanvasRenderingContext2D, font: string, picture: (name: string) => CanvasImageSource | null): Pen {
+/** What react-native-web writes everything else with. */
+const SYSTEM = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
+
+/** A canvas of the page: the drawing that a mod writes in is this one. `face`: the letters of the theme, when it has its own. */
+export function pagePen(c: CanvasRenderingContext2D, face: (weight: number) => string | null, picture: (name: string) => CanvasImageSource | null): Pen {
   const ink = (it: Ink): string | CanvasGradient => {
     if (!('stops' in it)) return css(it);
     const g = 'from' in it ? c.createLinearGradient(...it.from, ...it.to) : c.createRadialGradient(...it.center, 0, ...it.center, it.radius);
@@ -52,7 +55,8 @@ export function pagePen(c: CanvasRenderingContext2D, font: string, picture: (nam
       if (it) c.drawImage(it, sx, sy, sw, sh, x, y, w, h);
     },
     text(words, x, y, size, weight, align, base, most) {
-      c.font = `${weight} ${size}px ${font}`;
+      const own = face(weight);
+      c.font = own ? `${size}px "${own}"` : `${weight} ${size}px ${SYSTEM}`;
       c.textAlign = ALIGN[align];
       c.textBaseline = BASE[base];
       if (most) c.fillText(words, x, y, most);

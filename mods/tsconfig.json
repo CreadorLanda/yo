@@ -1,0 +1,20 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "jsxImportSource": "@zwosocial/mod",
+    "strict": true,
+    "noUnusedLocals": true,
+    "skipLibCheck": true,
+    "types": [],
+    "noEmit": true,
+    "paths": {
+      "@zwosocial/mod/jsx-runtime": ["../sdk/mod/src/jsx-runtime.ts"],
+      "@zwosocial/mod/*": ["../sdk/mod/src/*.ts"]
+    }
+  },
+  "include": ["*/src"]
+}

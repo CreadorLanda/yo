@@ -37,7 +37,7 @@ export const AttachPanel = memo(function AttachPanel({
   onPick: (key: string) => void;
   /** Absent where games are not possible: notes to self, a blocked chat. */
   onGame?: (game: GameId) => void;
-  /** The ones of this phone. What each puts here is a tile, after the games. */
+  /** The ones of this phone. What each puts here is a tile. */
   mods?: readonly Offering[];
 }) {
   const { colors } = useTheme();
@@ -68,6 +68,8 @@ export const AttachPanel = memo(function AttachPanel({
           </OneByOne>
         ))}
       </View>
+      {/* Somebody put them here, so they come before what was here already. */}
+      {mods?.length ? <ModTiles mods={mods} from={ATTACH_ITEMS.length} shown={shown} /> : null}
       {onGame ? (
         <>
           <Text style={[styles.title, { color: colors.textSecondary }]}>{t('play.in_chat')}</Text>
@@ -92,7 +94,6 @@ export const AttachPanel = memo(function AttachPanel({
           </ScrollView>
         </>
       ) : null}
-      {mods?.length ? <ModTiles mods={mods} from={ATTACH_ITEMS.length} shown={shown} /> : null}
     </ScrollView>
   );
 });

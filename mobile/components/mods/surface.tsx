@@ -14,13 +14,15 @@ import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /** What a mod draws, with what there is to see while it comes and when it does not. */
-export function ModSurface({ mod, name, what, still = false, style, coming, instead }: {
+export function ModSurface({ mod, name, what, still = false, style, picture, coming, instead }: {
   mod: string;
   name: string;
   what: What;
   /** Nobody is looking at it. */
   still?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Added to it when all there is is one picture. */
+  picture?: ViewStyle;
   /** Until there is something of it. */
   coming?: ReactNode;
   /** When it broke or may not run: in place of what the app would say. */
@@ -42,6 +44,7 @@ export function ModSurface({ mod, name, what, still = false, style, coming, inst
       still={still || !active}
       onFrame={(ms) => modFrame(mod, ms)}
       style={style}
+      picture={picture}
       fallback={coming}
     />
   );

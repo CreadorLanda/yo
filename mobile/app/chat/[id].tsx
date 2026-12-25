@@ -1933,7 +1933,7 @@ useEffect(() => {
     const ids = viewableItems.map((v) => (v.item as GroupedMessage).id);
     seeVisibleMentions.current(ids);
     visibleIds.current = ids;
-    setInSight(ids);
+    setInSight(viewableItems.map((v) => rowKey(v.item as GroupedMessage)));
     playReadWinks.current();
   }).current;
   // Winks that were unread when the chat opened wait to be read too (#126).
@@ -5915,21 +5915,21 @@ function BubbleBody({
       ) : null}
 
       {msg.mod ? (
-        <>
-          <ModMessage
-            id={msg.id}
-            mod={msg.mod}
-            mine={mine}
-            senderId={msg.senderId ?? ''}
-            senderName={msg.senderName ?? ''}
-            at={Date.parse(msg.sentAt ?? '') || 0}
-            ink={ink}
-            words={
-              <Text style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}>{msg.text}</Text>
-            }
-          />
-          <View style={styles.timeUnder}>{under}</View>
-        </>
+        <ModMessage
+          row={rowKey(msg)}
+          mod={msg.mod}
+          mine={mine}
+          senderId={msg.senderId ?? ''}
+          senderName={msg.senderName ?? ''}
+          at={Date.parse(msg.sentAt ?? '') || 0}
+          ink={ink}
+          // As near to the edge of the bubble as a photo is.
+          edge={{ side: metrics.bubblePaddingH - PICTURE_FRAME, top: hasHead ? 0 : metrics.bubblePaddingV - PICTURE_FRAME }}
+          words={
+            <Text style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}>{msg.text}</Text>
+          }
+          meta={<MessageMeta msg={msg} onRetry={retry} />}
+        />
       ) : hasText ? (
         <View style={[kind.picture && styles.captionWrap, msg.sealed && styles.sealedRow]}>
           {msg.sealed ? <Ionicons name="lock-closed-outline" size={metrics.fontSize} color={ink.text} /> : null}

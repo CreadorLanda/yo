@@ -46,8 +46,8 @@ export function ModTiles({ mods, from, shown }: { mods: readonly Offering[]; fro
 }
 
 const styles = StyleSheet.create({
-  title: { ...Typography.label, paddingHorizontal: Spacing.lg, marginTop: Spacing.lg, marginBottom: Spacing.sm },
-  row: { paddingHorizontal: Spacing.md },
+  title: { ...Typography.label, paddingHorizontal: Spacing.lg, marginTop: Spacing.sm, marginBottom: Spacing.sm },
+  row: { paddingHorizontal: Spacing.md, paddingBottom: Spacing.sm },
   tile: { width: 76, alignItems: 'center', gap: Spacing.xs },
   pressed: { opacity: 0.7, transform: [{ scale: 0.94 }] },
   square: { width: 56, height: 56, borderRadius: Radii.xl, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },

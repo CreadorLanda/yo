@@ -4,9 +4,9 @@ import { useSyncExternalStore } from 'react';
 import { addShared, listSharedAfter } from '@/data/api/shared';
 import { getCurrentUser } from '@/data/auth-store';
 import { ask as askGrant, may, onTakenBack, shownTo } from '@/data/creations/grants';
-import { allInstalled, installed, onInstalled, type Installed } from '@/data/creations/installed';
+import { allInstalled, installed, loadInstalled, onInstalled, type Installed } from '@/data/creations/installed';
 import { keepsFor } from '@/data/creations/kept';
-import { readNote, writeNote } from '@/data/creations/notes';
+import { loadNotes, readNote, writeNote } from '@/data/creations/notes';
 import { onRunning, stopped } from '@/data/creations/running';
 import { decryptMessageContent } from '@/data/message-map';
 import { dropKept, listKept, listShared, readState, saveKept, saveShared, saveState, wipeMods } from '@/data/db/mods';
@@ -465,7 +465,8 @@ export function startMods(): () => void {
       await dropKept(account(), id);
     },
   });
-  tell();
+  // What each one offers is in the notes, so those come first.
+  void loadNotes().then(loadInstalled).then(tell);
   const offs = [
     onInstalled(tell),
     onRunning(() => {

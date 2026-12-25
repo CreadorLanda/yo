@@ -6,6 +6,8 @@ import { pagePen } from '@/components/mods/pen.web';
 import { usePlace } from '@/components/mods/place';
 import { play } from '@/data/mods/canvas';
 import type { Props } from '@/data/mods/nodes';
+import { resolveFontFace } from '@/data/theme-fonts';
+import { useThemeFontFamily } from '@/data/theme-store';
 
 /** The canvas of a mod, drawn with the one of the page. */
 export function ModCanvas({ id, props, style }: { id: number; props: Props; style: ViewStyle }) {
@@ -14,6 +16,7 @@ export function ModCanvas({ id, props, style }: { id: number; props: Props; styl
   const canvas = useRef<HTMLCanvasElement>(null);
   const images = useRef(new Map<string, HTMLImageElement>());
   const down = useRef(new Set<number>());
+  const family = useThemeFontFamily();
 
   const image = (name: string): HTMLImageElement | null => {
     let it = images.current.get(name);
@@ -40,7 +43,7 @@ export function ModCanvas({ id, props, style }: { id: number; props: Props; styl
       }
       c.reset();
       c.scale(by, by);
-      play(numbers, pagePen(c, getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif', image), word);
+      play(numbers, pagePen(c, (weight) => resolveFontFace(family, weight), image), word);
     },
   });
   const tell = (kind: Finger['kind']) => (e: React.PointerEvent<HTMLCanvasElement>) => {
