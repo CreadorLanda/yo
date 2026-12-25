@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Switch, View, type LayoutChan
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { runOnJS } from 'react-native-reanimated';
 
+import { glyph } from '@/components/mods/glyph';
 import { usePlace } from '@/components/mods/place';
 import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
@@ -14,9 +15,6 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useTheme } from '@/hooks/use-theme';
 
 type Piece = { id: number; props: Props; style: ViewStyle };
-
-/** An icon by its name, or nothing when this app does not have it. */
-export const glyph = (name: unknown): keyof typeof Ionicons.glyphMap | null => (typeof name === 'string' && name in Ionicons.glyphMap ? (name as keyof typeof Ionicons.glyphMap) : null);
 
 export function ModButton({ id, props, style }: Piece) {
   const { colors } = useTheme();

@@ -3,6 +3,9 @@ const path = require('path');
 
 const config = getDefaultConfig(__dirname);
 
+// The engine of the mods in the browser (data/mods/engine/run.web.ts). A phone has it in its own code.
+config.resolver.assetExts.push('wasm');
+
 // Native-only packages that need a stand-in in the browser.
 const WEB_SHIMS = {
   'expo-secure-store': path.resolve(__dirname, 'shims/secure-store.web.ts'),

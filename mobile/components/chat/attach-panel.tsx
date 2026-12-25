@@ -3,10 +3,12 @@ import { memo } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { OneByOne } from '@/components/chat/menu-motion';
+import { ModTiles } from '@/components/mods/mod-tiles';
 import { GameMark } from '@/components/play/game-art';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import type { GameId } from '@/data/api/play';
+import type { Offering } from '@/data/mods/crew';
 import { gameNameKey } from '@/data/play-model';
 import { useOffered } from '@/data/play-offered';
 import { useTheme } from '@/hooks/use-theme';
@@ -27,6 +29,7 @@ export const AttachPanel = memo(function AttachPanel({
   below = 0,
   onPick,
   onGame,
+  mods,
 }: {
   shown: boolean;
   /** How much of it, at the end, is under the edge of the screen. */
@@ -34,6 +37,8 @@ export const AttachPanel = memo(function AttachPanel({
   onPick: (key: string) => void;
   /** Absent where games are not possible: notes to self, a blocked chat. */
   onGame?: (game: GameId) => void;
+  /** The ones of this phone. What each puts here is a tile, after the games. */
+  mods?: readonly Offering[];
 }) {
   const { colors } = useTheme();
   const offered = useOffered();
@@ -87,6 +92,7 @@ export const AttachPanel = memo(function AttachPanel({
           </ScrollView>
         </>
       ) : null}
+      {mods?.length ? <ModTiles mods={mods} from={ATTACH_ITEMS.length} shown={shown} /> : null}
     </ScrollView>
   );
 });

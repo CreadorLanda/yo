@@ -4,7 +4,8 @@ import { memo, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { ModCanvas } from '@/components/mods/canvas';
-import { glyph, ModButton, ModChoice, ModInput, ModSlider, ModSwitch } from '@/components/mods/controls';
+import { ModButton, ModChoice, ModInput, ModSlider, ModSwitch } from '@/components/mods/controls';
+import { glyph } from '@/components/mods/glyph';
 import { Moving } from '@/components/mods/moving';
 import { ModPlace, useNode, usePlace, type Place } from '@/components/mods/place';
 import { Avatar } from '@/components/ui/avatar';

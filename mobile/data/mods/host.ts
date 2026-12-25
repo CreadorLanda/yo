@@ -122,6 +122,8 @@ export type Mod = {
   compose: (words: string) => Promise<string>;
   shared: (chat: string, list: Placed[], from?: { upto: number; states: Record<string, unknown> }) => void;
   sharedLost: (chat: string, k: string) => void;
+  /** Hands over what only it knows, and goes on. */
+  handOver: () => void;
   open: (what: What) => View;
   views: () => number;
   /** The words and pictures that a canvas draws by number. */
@@ -507,6 +509,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     },
     shared: (chat, all, from) => tell({ t: 'shared', chat, list: all, from }),
     sharedLost: (chat, k) => tell({ t: 'shared.lost', chat, k }),
+    handOver: () => tell({ t: 'rest' }),
     open(what) {
       const id = ++n;
       const view = { tree: makeTree(), broken: false, ears: new Set<() => void>() };

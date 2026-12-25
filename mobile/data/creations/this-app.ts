@@ -12,7 +12,7 @@ export const MOD_MODULES: Readonly<Record<string, number>> = {
   '@zwosocial/mod/game': 1,
   '@zwosocial/mod/storage': 1,
   '@zwosocial/mod/net': 1,
-  '@zwosocial/mod/media': 1,
+  '@zwosocial/mod/device': 1,
 };
 
 export const thisApp = () => ({ version: Constants.expoConfig?.version ?? '0.0.0', modules: MOD_MODULES });
