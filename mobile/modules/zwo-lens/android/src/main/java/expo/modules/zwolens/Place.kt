@@ -25,6 +25,12 @@ internal object Place {
   /** What is seen lies across what the texture has. */
   fun isLying(place: FloatArray): Boolean = abs(place[1]) > abs(place[0])
 
+  /** How far to the right it turns what the texture has: 0, 90, 180 or 270. */
+  fun turn(place: FloatArray): Int = when {
+    isLying(place) -> if (place[1] > 0) 90 else 270
+    else -> if (place[4] > 0) 0 else 180
+  }
+
   fun isMirrored(place: FloatArray): Boolean = place[0] * place[4] - place[1] * place[3] < 0
 
   private fun quarter(turn: Int): FloatArray = when (((turn % 360) + 360) % 360) {

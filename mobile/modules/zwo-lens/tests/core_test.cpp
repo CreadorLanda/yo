@@ -16,8 +16,15 @@
 #include "drawer.hpp"
 #include "engine.hpp"
 #include "gauge.hpp"
+#include "no-screen.hpp"
 #include "program.hpp"
 #include "worn.hpp"
+
+#include "include/core/SkColorSpace.h"
+#include "include/gpu/ganesh/GrContextOptions.h"
+#include "include/gpu/ganesh/gl/GrGLAssembleInterface.h"
+#include "include/gpu/ganesh/gl/GrGLDirectContext.h"
+#include "include/gpu/ganesh/gl/GrGLInterface.h"
 
 using namespace zwo::lens;
 
@@ -394,6 +401,74 @@ void card() {
   glDeleteTextures(1, &frame.texture);
 }
 
+/** What a phone of Apple gives, light and colour apart, with a card of this computer. */
+struct Planes final : Card {
+  using Card::Card;
+  std::array<uint8_t, 3> is{};
+  sk_sp<SkShader> lookAt(const Frame &frame) override {
+    const auto colour = [](uint8_t r, uint8_t g) { return SkShaders::Color(SkColor4f{static_cast<float>(r) / 255, static_cast<float>(g) / 255, 0, 1}, SkColorSpace::MakeSRGB()); };
+    return joined(colour(is[0], 0), colour(is[1], is[2]), frame);
+  }
+  sk_sp<SkSurface> surfaceOf(const Target &) override { return nullptr; }
+  void again() override { context()->resetContext(); }
+};
+
+void light() {
+  NoScreen screen;
+  if (!screen.open()) return check(false, "there is a card");
+  auto card = std::make_unique<Planes>(GrDirectContexts::MakeGL(GrGLMakeAssembledGLESInterface(nullptr, [](void *, const char name[]) { return reinterpret_cast<GrGLFuncPtr>(eglGetProcAddress(name)); }), GrContextOptions()));
+  Frame frame;
+  frame.width = frame.height = 8;
+  const auto drawn = [&] {
+    Points p{{}, 8};
+    card->paint(frame, Wear{});
+    card->take(8, 8, p.all);
+    return p.at(4, 4);
+  };
+  // Worked out by hand from ITU-R BT.709 and BT.601: light, blue less light, red less light.
+  frame.narrow = true;
+  card->is = {16, 128, 128};
+  check(near(drawn(), {0, 0, 0}), "black: " + text(drawn()));
+  card->is = {235, 128, 128};
+  check(near(drawn(), {255, 255, 255}), "white: " + text(drawn()));
+  card->is = {63, 102, 240};
+  check(near(drawn(), {255, 0, 0}, 3), "red of 709: " + text(drawn()));
+  card->is = {32, 240, 118};
+  check(near(drawn(), {0, 0, 255}, 3), "blue of 709: " + text(drawn()));
+  frame.matrix = 601;
+  card->is = {81, 90, 240};
+  check(near(drawn(), {254, 0, 0}, 3), "red of 601: " + text(drawn()));
+  frame.narrow = false;
+  card->is = {76, 85, 255};
+  check(near(drawn(), {254, 0, 0}, 3), "red of 601 from 0 to 255: " + text(drawn()));
+  frame.matrix = 709;
+
+  // A brighter video. The white of a page is white, black is black, and faces keep their place.
+  const auto bright = [&](Light how, uint8_t v) {
+    frame.light = how;
+    card->is = {v, 128, 128};
+    return drawn()[0];
+  };
+  for (const auto how : {Light::hlg, Light::pq}) {
+    const std::string name = how == Light::hlg ? "HLG" : "PQ";
+    // 203 nits is 75% of HLG and 58% of PQ, and a face at 26 nits is about 38% of both (BT.2408).
+    const int white = bright(how, how == Light::hlg ? 191 : 148);
+    const int face = bright(how, how == Light::hlg ? 97 : 96);
+    check(bright(how, 0) <= 1, name + ": black");
+    check(white >= 228 && white <= 245, name + ": the white of a page: " + std::to_string(white));
+    check(face >= 90 && face <= 130, name + ": a face: " + std::to_string(face));
+    check(bright(how, 255) > white, name + ": and there is something above it");
+    int last = -1;
+    bool grows = true;
+    for (int v = 0; v < 256; v += 5) {
+      const int now = bright(how, static_cast<uint8_t>(v));
+      grows = grows && now >= last;
+      last = now;
+    }
+    check(grows, name + ": what is lighter stays lighter");
+  }
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -402,7 +477,7 @@ int main(int argc, char **argv) {
   worn();
   threads();
   drawer();
-  if (!std::getenv("NO_CARD")) card();
+  if (!std::getenv("NO_CARD")) card(), light();
   std::cout << looked - failed << " of " << looked << " right\n";
   return failed ? 1 : 0;
 }

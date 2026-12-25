@@ -50,6 +50,8 @@ protected:
   GrDirectContext *context() const { return context_.get(); }
   /** One of our own shaders, compiled once. */
   sk_sp<SkRuntimeEffect> own(const char *sksl);
+  /** The two planes of a pixel buffer, as colours: the light in the red of the first, and in the second blue and red less the light. */
+  sk_sp<SkShader> joined(sk_sp<SkShader> light, sk_sp<SkShader> colour, const Frame &frame);
   /** From a picture that has `width` by `height` points to the frame, given where each point of the frame is in it. */
   static SkMatrix placed(const std::array<float, 9> &place, float width, float height, const Frame &frame);
 

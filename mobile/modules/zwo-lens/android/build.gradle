@@ -34,8 +34,18 @@ android {
   buildFeatures {
     prefab true
   }
-  packagingOptions {
-    excludes = ['**/libc++_shared.so', '**/libfbjni.so', '**/libjsi.so', '**/libreactnative.so', '**/libNitroModules.so', '**/libNitroImage.so', '**/libVisionCamera.so', '**/librnskia.so', '**/libhermes.so', 'META-INF/**']
+  sourceSets {
+    androidTest { assets.srcDirs += ['../tests/media'] }
+  }
+}
+
+// What the app already has is not put in our package a second time. The one of the tests is an app of its own, and needs it.
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    variant.packaging.jniLibs.excludes.addAll(['libc++_shared', 'libfbjni', 'libjsi', 'libreactnative', 'libNitroModules', 'libNitroImage', 'libVisionCamera', 'librnskia', 'libhermes'].collect { "**/${it}.so".toString() })
+    variant.packaging.resources.excludes.add('META-INF/**')
+    variant.androidTest?.packaging?.jniLibs?.pickFirsts?.add('**/*.so')
+    variant.androidTest?.packaging?.resources?.excludes?.add('META-INF/**')
   }
 }
 
@@ -54,4 +64,5 @@ dependencies {
   androidTestImplementation 'androidx.test:runner:1.6.2'
   androidTestImplementation 'androidx.test:core:1.6.1'
   androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+  androidTestImplementation 'androidx.exifinterface:exifinterface:1.3.7'
 }

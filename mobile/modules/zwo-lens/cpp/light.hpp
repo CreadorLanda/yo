@@ -43,19 +43,18 @@ half4 main(float2 at) {
 })";
 
 /**
- * `pick`: which of its four numbers has the light. `range`: what is taken from
- * the light and from the colour, and what they are then multiplied by. `red` and
- * `blue`: how much of each goes into the light, and what the colour is worth in it.
+ * `range`: what is taken from the light and from the colour, and what they are
+ * then multiplied by. `red` and `blue`: how much of each goes into the light, and
+ * what the colour is worth in it.
  */
 inline constexpr char kPlanes[] = R"(
 uniform shader light;
 uniform shader colour;
-uniform float4 pick;
 uniform float4 range;
 uniform float2 red;
 uniform float2 blue;
 half4 main(float2 at) {
-  float y = (dot(float4(light.eval(at)), pick) - range.x) * range.z;
+  float y = (float(light.eval(at).r) - range.x) * range.z;
   float2 c = (float2(colour.eval(at).rg) - range.y) * range.w;
   float r = y + red.y * c.y;
   float b = y + blue.y * c.x;

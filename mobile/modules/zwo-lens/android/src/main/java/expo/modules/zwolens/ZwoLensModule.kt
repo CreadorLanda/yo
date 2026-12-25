@@ -143,24 +143,4 @@ class ZwoLensModule : Module() {
   private fun uriOf(file: File) = Uri.fromFile(file).toString()
 
   private fun of(w: Written) = mapOf("uri" to uriOf(File(w.path)), "durationMs" to w.durationMs, "width" to w.size.width, "height" to w.size.height, "silent" to w.silent)
-
-  /** A photo is written on a thread and a context of its own, so that whatever is on the screen goes on moving. */
-  private fun bake(from: String, dress: Dress, to: String, quality: Int): Size? {
-    val lens = "bake-${UUID.randomUUID()}"
-    val gl = GlThread("zwo-lens-bake")
-    try {
-      return gl.ask(60_000) {
-        val drawer = if (gl.open()) Drawer.make(lens, 0f) else throw LensException("there is no card that can do it")
-        try {
-          if (!drawer.works) throw LensException("there is no card that can do it")
-          dress.on(lens)
-          drawer.hold(from, 0)?.takeIf { drawer.save(to, quality) }
-        } finally {
-          drawer.free()
-        }
-      }
-    } finally {
-      gl.quit()
-    }
-  }
 }
