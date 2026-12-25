@@ -1,9 +1,9 @@
 // The page around the match: words, the finger, the bottle caps, what is kept, and
 // the way back to the conversation.
+import { zwo } from '@zwosocial/games';
 import { Vector3, WebGLRenderer } from 'three';
 import { mix, wear } from '../../sdk/color';
 import { Sharp } from '../../sdk/sharp';
-import { zwo } from '../../sdk/zwo';
 import { Aim } from './aim';
 import { RUN_UP, SCENE, thread } from './cover';
 import { weave } from './letters';
@@ -123,7 +123,7 @@ async function open() {
     canvas = $<HTMLCanvasElement>('street'),
     still = DEV && (q.has('still') || q.has('cover'));
   root.lang = zwo.pt ? 'pt' : 'en';
-  $('send').hidden = !zwo.canShare;
+  $('send').hidden = !zwo.can('share');
   let gl: WebGLRenderer;
   try {
     gl = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: still });
@@ -131,7 +131,6 @@ async function open() {
     $('word').textContent = say.none;
     root.dataset.at = 'none';
     zwo.painted();
-    zwo.waits(true);
     return;
   }
   const sound = new Sound();
@@ -380,11 +379,8 @@ async function open() {
       line: thread(m.shot!),
       data: pack(level, got, m.drawn),
     });
-    if (ok === false) {
-      b.disabled = false;
-      return;
-    }
-    text('sendit', say.sent);
+    if (ok) text('sendit', say.sent);
+    else b.disabled = false;
   };
 
   // ---- the list
@@ -601,12 +597,10 @@ async function open() {
     root.dataset.paused = '';
     text('paused', say.paused);
     text('goon', say.go);
-    zwo.waits(true);
   };
   const go = () => {
     paused = false;
     delete root.dataset.paused;
-    zwo.waits(false);
     sound.hush(false);
     run();
   };
@@ -644,6 +638,7 @@ async function open() {
     redraw();
   };
   zwo.on('theme', remake);
+  zwo.on('insets', dress);
   canvas.addEventListener('webglcontextrestored', () => setTimeout(remake));
 
   const tick = (dt: number) => {
@@ -706,7 +701,6 @@ async function open() {
     // Nothing is seen behind the list once it is up.
     covered = root.hasAttribute('data-list') ? covered + dt : 0;
     if (covered < 0.7) view.draw();
-    zwo.alive();
   };
 
   text('againit', say.again);
