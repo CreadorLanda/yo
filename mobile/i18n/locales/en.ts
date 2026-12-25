@@ -267,6 +267,7 @@ export default {
     reminder_dismiss: 'Dismiss',
     pin_gate_title: 'Enter your account PIN',
     pin_gate_subtitle: 'Confirm it is you before ending sessions.',
+    pin_gate_confirm: 'Confirm it is you to continue.',
   },
   sessions: {
     title: 'Active sessions',

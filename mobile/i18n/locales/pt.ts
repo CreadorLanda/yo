@@ -267,6 +267,7 @@ export default {
     reminder_dismiss: 'Dispensar',
     pin_gate_title: 'Introduz o PIN da tua conta',
     pin_gate_subtitle: 'Confirma que és tu antes de terminar sessões.',
+    pin_gate_confirm: 'Confirma que és tu para continuar.',
   },
   sessions: {
     title: 'Sessões ativas',

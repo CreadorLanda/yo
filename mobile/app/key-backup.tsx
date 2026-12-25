@@ -99,7 +99,10 @@ export default function KeyBackupScreen() {
     }
     setBusy(true);
     try {
-      await setUpBackup(pin);
+      if (!(await setUpBackup(pin))) {
+        toMenu();
+        return;
+      }
       showToast(t('key_backup.created'), 'success');
       await load();
       toMenu();
