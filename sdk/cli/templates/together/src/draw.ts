@@ -7,7 +7,14 @@ const pictures = new Map<string, HTMLImageElement>();
 let sparks: { x: number; y: number; vx: number; vy: number; left: number; color: string }[] = [];
 let shake = 0;
 
-type Scene = { all: Runner[]; around: At[]; hot: string; /** From 0 to 1: how near it is to bursting. */ heat: number; me: string; stick: { from: At; to: At } | null };
+type Scene = {
+  all: Runner[];
+  around: At[];
+  hot: string;
+  /** From 0 to 1: how near it is to bursting. */ heat: number;
+  me: string;
+  stick: { from: At; to: At } | null;
+};
 
 export function draw({ all, around, hot, heat, me, stick }: Scene) {
   const sharp = Math.min(devicePixelRatio, 2);
@@ -98,11 +105,19 @@ function potato(x: number, y: number, heat: number, now: number) {
   pen.beginPath();
   pen.ellipse(0, 0, 11, 8, 0, 0, 7);
   pen.fill();
-  for (const [px, py] of [[-4, -2], [3, 2], [4, -3]]) disc(px, py, 1.2, '#5E3A20');
+  for (const [px, py] of [
+    [-4, -2],
+    [3, 2],
+    [4, -3],
+  ])
+    disc(px, py, 1.2, '#5E3A20');
   pen.restore();
   // A small flame, higher and higher.
   const tall = 9 + heat * 12 + (zwo.calm ? 0 : Math.sin(now * 22) * 2);
-  for (const [size, colour] of [[1, zwo.mix(pop, '#FF3B1F', heat)], [0.5, zwo.mix(pop, ink, zwo.theme.dark ? 0.5 : 0)]] as const) {
+  for (const [size, colour] of [
+    [1, zwo.mix(pop, '#FF3B1F', heat)],
+    [0.5, zwo.mix(pop, ink, zwo.theme.dark ? 0.5 : 0)],
+  ] as const) {
     pen.fillStyle = colour;
     pen.beginPath();
     pen.moveTo(x - 5 * size, y - 6);
@@ -117,7 +132,14 @@ export function burst({ at: [x, y], color }: Runner) {
   if (!zwo.calm) shake = 0.5;
   for (let i = 0; i < 26; i++) {
     const [turn, fast] = [Math.random() * 7, 40 + Math.random() * 160];
-    sparks.push({ x, y, vx: Math.cos(turn) * fast, vy: Math.sin(turn) * fast, left: 0.4 + Math.random() * 0.5, color: i % 3 ? zwo.theme.pop : color });
+    sparks.push({
+      x,
+      y,
+      vx: Math.cos(turn) * fast,
+      vy: Math.sin(turn) * fast,
+      left: 0.4 + Math.random() * 0.5,
+      color: i % 3 ? zwo.theme.pop : color,
+    });
   }
 }
 

@@ -19,7 +19,8 @@ export function tooNew(code, { module = false } = {}) {
     if (it.type === 'StaticBlock') found.add('static { } (Chrome 94, Safari 16.4)');
     if (it.type === 'MethodDefinition' && it.key.type === 'PrivateIdentifier') found.add('#method() (Chrome 84)');
     if (it.type === 'BinaryExpression' && it.left.type === 'PrivateIdentifier') found.add('#x in y (Chrome 91)');
-    if (it.regex && /\(\?<[=!]/.test(it.regex.pattern)) found.add(`/${it.regex.pattern.slice(0, 40)}/ looks behind (Safari 16.4)`);
+    if (it.regex && /\(\?<[=!]/.test(it.regex.pattern))
+      found.add(`/${it.regex.pattern.slice(0, 40)}/ looks behind (Safari 16.4)`);
     if (it.regex && /[dv]/.test(it.regex.flags)) found.add(`/${it.regex.pattern.slice(0, 40)}/${it.regex.flags} (Chrome 90)`);
     for (const key in it) if (key !== 'type') look(it[key]);
   };

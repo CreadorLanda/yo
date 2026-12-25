@@ -11,7 +11,14 @@ const BALL = 9;
 const SPEED = 390;
 
 type Bead = Phaser.Physics.Arcade.Image & { gold: boolean };
-type Cord = { x: number; beads: Bead[]; /** How many it ever had, for its pattern. */ made: number; /** Still coming down. */ slide: number; sway: number; push: number };
+type Cord = {
+  x: number;
+  beads: Bead[];
+  /** How many it ever had, for its pattern. */ made: number;
+  /** Still coming down. */ slide: number;
+  sway: number;
+  push: number;
+};
 type Ball = Phaser.Physics.Arcade.Image;
 
 const colour = (css: string) => Phaser.Display.Color.HexStringToColor(css).color;
@@ -40,8 +47,19 @@ export class Beads extends Phaser.Scene {
     this.hanging = this.physics.add.group({ immovable: true });
     this.falling = this.physics.add.group();
     this.balls = this.physics.add.group();
-    this.sparks = this.add.particles(0, 0, 'dot', { emitting: false, speed: { min: 40, max: 190 }, scale: { start: 0.05, end: 0 }, lifespan: 420, gravityY: 500 });
-    this.bat = this.physics.add.image(WIDE / 2, this.tall - 86, 'bat').setDisplaySize(86, 14).setTint(colour(zwo.theme.ink)).setImmovable().setPushable(false);
+    this.sparks = this.add.particles(0, 0, 'dot', {
+      emitting: false,
+      speed: { min: 40, max: 190 },
+      scale: { start: 0.05, end: 0 },
+      lifespan: 420,
+      gravityY: 500,
+    });
+    this.bat = this.physics.add
+      .image(WIDE / 2, this.tall - 86, 'bat')
+      .setDisplaySize(86, 14)
+      .setTint(colour(zwo.theme.ink))
+      .setImmovable()
+      .setPushable(false);
 
     this.cords = Array.from({ length: STRINGS }, (_, i) => ({ x: 28 + i * GAP, beads: [], made: i, slide: 0, sway: 0, push: 0 }));
     for (const cord of this.cords) for (let n = 0; n < 6; n++) this.grow(cord);
@@ -75,15 +93,25 @@ export class Beads extends Phaser.Scene {
     if (this.textures.exists('dot')) return;
     const pen = this.make.graphics({}, false);
     pen.fillStyle(0xffffff).fillCircle(64, 64, 64).generateTexture('dot', 128, 128).clear();
-    pen.fillStyle(0xc4c4d0).fillCircle(64, 64, 64).fillStyle(0xffffff).fillCircle(58, 56, 54).generateTexture('bead', 128, 128).clear();
+    pen
+      .fillStyle(0xc4c4d0)
+      .fillCircle(64, 64, 64)
+      .fillStyle(0xffffff)
+      .fillCircle(58, 56, 54)
+      .generateTexture('bead', 128, 128)
+      .clear();
     pen.fillStyle(0xffffff).fillRoundedRect(0, 0, 344, 56, 28).generateTexture('bat', 344, 56).destroy();
   }
   /** The rod that the strings hang from, and the floor of the field where the screen is wider than it. */
   private drawRod() {
     const { ink, pop, card } = zwo.theme;
     const pen = this.add.graphics();
-    if (this.cameras.main.width / this.cameras.main.zoom > WIDE + 1) pen.fillStyle(colour(card), 0.6).fillRect(0, 0, WIDE, this.tall);
-    pen.fillStyle(colour(ink)).fillRoundedRect(8, this.top - 34, WIDE - 16, 16, 8).fillStyle(colour(pop));
+    if (this.cameras.main.width / this.cameras.main.zoom > WIDE + 1)
+      pen.fillStyle(colour(card), 0.6).fillRect(0, 0, WIDE, this.tall);
+    pen
+      .fillStyle(colour(ink))
+      .fillRoundedRect(8, this.top - 34, WIDE - 16, 16, 8)
+      .fillStyle(colour(pop));
     for (let x = 28; x < WIDE - 20; x += GAP / 2) {
       const y = this.top - 26;
       pen.fillTriangle(x - 4, y, x + 4, y, x, y - 4).fillTriangle(x - 4, y, x + 4, y, x, y + 4);
@@ -96,7 +124,11 @@ export class Beads extends Phaser.Scene {
     const tones = [main, zwo.mix(main, ground, 0.3), zwo.mix(main, ground, dark ? 0.55 : 0.62)];
     const bead = this.hanging.create(cord.x, this.top, 'bead') as Bead;
     bead.gold = gold;
-    bead.setPushable(false).setDisplaySize(26, 26).setCircle(64).setTint(colour(gold ? pop : tones[cord.made % 3]));
+    bead
+      .setPushable(false)
+      .setDisplaySize(26, 26)
+      .setCircle(64)
+      .setTint(colour(gold ? pop : tones[cord.made % 3]));
     cord.beads.unshift(bead);
     cord.made++;
     cord.slide -= STEP;
@@ -104,7 +136,12 @@ export class Beads extends Phaser.Scene {
 
   private serve() {
     const ball = this.balls.create(this.bat.x, this.bat.y - 20, 'dot') as Ball;
-    ball.setDisplaySize(BALL * 2, BALL * 2).setCircle(64).setBounce(1).setCollideWorldBounds(true).setTint(colour(zwo.theme.pop));
+    ball
+      .setDisplaySize(BALL * 2, BALL * 2)
+      .setCircle(64)
+      .setBounce(1)
+      .setCollideWorldBounds(true)
+      .setTint(colour(zwo.theme.pop));
     ball.setData('waits', true);
     return ball;
   }
@@ -144,7 +181,10 @@ export class Beads extends Phaser.Scene {
       this.points += n + 1;
       this.hanging.remove(it);
       this.falling.add(it);
-      it.setImmovable(false).setGravityY(1300).setVelocity(Phaser.Math.Between(-70, 70), Phaser.Math.Between(-150, -20)).setAngularVelocity(200);
+      it.setImmovable(false)
+        .setGravityY(1300)
+        .setVelocity(Phaser.Math.Between(-70, 70), Phaser.Math.Between(-150, -20))
+        .setAngularVelocity(200);
       note(n, 0.7, n * 0.05);
     });
     zwo.haptic(cut.length > 4 ? 'firm' : 'light');
@@ -153,7 +193,14 @@ export class Beads extends Phaser.Scene {
   }
   private praise(many: number, { x, y }: Bead) {
     const { ink, ground } = zwo.theme;
-    const text = this.add.text(x, y, `${many}`, { fontFamily: 'system-ui, sans-serif', fontSize: 120, fontStyle: '800', color: ink, stroke: ground, strokeThickness: 26 });
+    const text = this.add.text(x, y, `${many}`, {
+      fontFamily: 'system-ui, sans-serif',
+      fontSize: 120,
+      fontStyle: '800',
+      color: ink,
+      stroke: ground,
+      strokeThickness: 26,
+    });
     text.setOrigin(0.5).setScale(0.15).setDepth(1);
     const scale = Math.min(0.5, (0.24 + many * 0.02) * zwo.letters);
     this.tweens.add({ targets: text, y: y + 40, scale, duration: 260, ease: 'Back.out' });
@@ -190,7 +237,8 @@ export class Beads extends Phaser.Scene {
     // The strings never stop growing, and grow faster and faster.
     this.grown += dt;
     const every = Math.max(0.2, 0.88 - this.grown * 0.009);
-    if (Math.floor(this.grown / every) !== Math.floor((this.grown - dt) / every)) this.grow(Phaser.Utils.Array.GetRandom(this.cords));
+    if (Math.floor(this.grown / every) !== Math.floor((this.grown - dt) / every))
+      this.grow(Phaser.Utils.Array.GetRandom(this.cords));
   }
 
   private keep(ball: Ball) {

@@ -67,7 +67,13 @@ async function end() {
   note(-5);
   zwo.haptic(record ? 'win' : 'firm');
   total.textContent = String(mine);
-  how.textContent = theirs ? (mine > theirs ? say.over : say.theirs)(friend, theirs) : record ? say.best : say.was(best);
+  how.textContent = theirs
+    ? (mine > theirs ? say.over : say.theirs)(friend, theirs)
+    : record
+      ? say.best
+      : best
+        ? say.was(best)
+        : say.hint;
   send.textContent = say.send;
   send.disabled = false;
   document.body.className = 'end';
@@ -81,7 +87,12 @@ send.hidden = !zwo.can('share');
 send.onclick = async () => {
   send.disabled = true;
   // The app shows the card first, and the person decides whether it goes.
-  const sent = await zwo.share({ title: document.title, text: say.points(world.points), line: line(), data: { points: world.points } });
+  const sent = await zwo.share({
+    title: document.title,
+    text: say.points(world.points),
+    line: line(),
+    data: { points: world.points },
+  });
   if (sent) send.textContent = say.sent;
   else send.disabled = false;
 };
@@ -89,7 +100,10 @@ send.onclick = async () => {
 function line(): [number, number][] {
   const last = way.slice(-50);
   const wide = last[last.length - 1].x - last[0].x;
-  return last.map(({ x, y }) => [Math.round(100 + ((x - last[0].x) / wide) * 800), Math.round(400 + Math.min(600, Math.max(0, y)) * 0.6)]);
+  return last.map(({ x, y }) => [
+    Math.round(100 + ((x - last[0].x) / wide) * 800),
+    Math.round(400 + Math.min(600, Math.max(0, y)) * 0.6),
+  ]);
 }
 
 // One finger, wherever it lands. Or the space bar.

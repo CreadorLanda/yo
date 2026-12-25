@@ -8,7 +8,14 @@ const pen = canvas.getContext('2d')!;
 const HOP = zwo.calm ? 110 : 150;
 
 type Person = { name: string; wins: number; color: string; away: boolean };
-type Scene = { board: Board; seat: Side; people: Person[]; can: number[]; touched: number | null; /** There is a button below the board. */ button: boolean };
+type Scene = {
+  board: Board;
+  seat: Side;
+  people: Person[];
+  can: number[];
+  touched: number | null;
+  /** There is a button below the board. */ button: boolean;
+};
 
 // ---- what is on the board now, while seeds are still on their way
 
@@ -198,7 +205,13 @@ function ring(x: number, y: number, r: number, colour: string, thick: number) {
 }
 function diamond(x: number, y: number, r: number) {
   pen.beginPath();
-  for (const [dx, dy] of [[0, -r], [r, 0], [0, r], [-r, 0]]) pen.lineTo(x + dx, y + dy);
+  for (const [dx, dy] of [
+    [0, -r],
+    [r, 0],
+    [0, r],
+    [-r, 0],
+  ])
+    pen.lineTo(x + dx, y + dy);
   pen.fill();
 }
 function slab(x: number, y: number, w: number, h: number, r: number) {

@@ -71,7 +71,12 @@ class Phone {
   back() {
     this.down = false;
     this.missed.splice(0).forEach((tell) => tell());
-    this.say({ room: [['here', this.here()], ['back', { missed: false }]] });
+    this.say({
+      room: [
+        ['here', this.here()],
+        ['back', { missed: false }],
+      ],
+    });
   }
   here() {
     const people = phones.filter((p) => p.in).map((p) => p.person);
@@ -147,7 +152,8 @@ class Phone {
     const was = host();
     this.in = true;
     this.say({ room: [['here', this.here()]] });
-    for (const p of phones) if (p !== this && p.in) p.arrives([['in', this.person], ...(host() !== was ? [['host', host()!.person.id]] : [])]);
+    for (const p of phones)
+      if (p !== this && p.in) p.arrives([['in', this.person], ...(host() !== was ? [['host', host()!.person.id]] : [])]);
   }
   leave() {
     if (!this.in) return;
@@ -155,7 +161,11 @@ class Phone {
     const { id } = this.person;
     for (const p of phones) {
       p.mine.delete(id);
-      if (p.in) p.arrives([['out', id], ['host', host()?.person.id ?? null]]);
+      if (p.in)
+        p.arrives([
+          ['out', id],
+          ['host', host()?.person.id ?? null],
+        ]);
     }
   }
 

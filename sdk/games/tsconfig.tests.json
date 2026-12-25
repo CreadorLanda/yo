@@ -1,5 +1,14 @@
 {
   "extends": "./tsconfig.json",
-  "compilerOptions": { "types": ["bun"], "lib": ["ES2022", "DOM", "DOM.Iterable"], "allowImportingTsExtensions": true, "allowJs": true, "resolveJsonModule": true },
+  "compilerOptions": {
+    "types": ["bun"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "allowJs": true,
+    "resolveJsonModule": true,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false,
+    "paths": { "@/*": ["../../mobile/*"] }
+  },
   "include": ["src", "tests/**/*.ts"]
 }

@@ -81,8 +81,13 @@ if (process.argv[1] === import.meta.filename) {
     }
     for (const to of stale) writeFileSync(path.join(here, to), engine);
     const tsc = createRequire(import.meta.url).resolve('typescript/bin/tsc');
-    execFileSync(process.execPath, [tsc, '-p', here, '--noEmit', 'false', '--emitDeclarationOnly', '--declaration', '--outDir', dist], { stdio: 'inherit' });
+    execFileSync(
+      process.execPath,
+      [tsc, '-p', here, '--noEmit', 'false', '--emitDeclarationOnly', '--declaration', '--outDir', dist],
+      { stdio: 'inherit' },
+    );
     // Only what a game sees: the rest of the types is ours.
-    for (const name of readdirSync(dist)) if (name.endsWith('.d.ts') && !['index.d.ts', 'types.d.ts'].includes(name)) rmSync(path.join(dist, name));
+    for (const name of readdirSync(dist))
+      if (name.endsWith('.d.ts') && !['index.d.ts', 'types.d.ts'].includes(name)) rmSync(path.join(dist, name));
   }
 }

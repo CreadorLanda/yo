@@ -82,7 +82,12 @@ test('answers find their question, in whatever order they come', async () => {
 
 test('what could not be done is null or false, with the reason in the console', async () => {
   const app = await ready();
-  const all = [app.zwo.leaderboard.submit({ score: 5 }), app.zwo.leaderboard.top(), app.zwo.invite(), app.zwo.rooms.join()] as const;
+  const all = [
+    app.zwo.leaderboard.submit({ score: 5 }),
+    app.zwo.leaderboard.top(),
+    app.zwo.invite(),
+    app.zwo.rooms.join(),
+  ] as const;
   await app.pass();
   app.answer('score', undefined, 'offline');
   app.answer('scores', undefined, 'offline');
@@ -95,7 +100,13 @@ test('what could not be done is null or false, with the reason in the console', 
 test('an app from before rooms still works, and nothing is asked that it does not know', async () => {
   const app = await ready({ hello: { caps: undefined, share: true, name: 'Zola' } });
   const { zwo } = app;
-  expect([zwo.can('share'), zwo.can('rooms'), zwo.can('leaderboard'), zwo.can('invite'), zwo.can('player')]).toEqual([true, false, false, false, false]);
+  expect([zwo.can('share'), zwo.can('rooms'), zwo.can('leaderboard'), zwo.can('invite'), zwo.can('player')]).toEqual([
+    true,
+    false,
+    false,
+    false,
+    false,
+  ]);
   expect(await zwo.player()).toEqual({ id: 'me', name: 'Zola', avatarUrl: undefined });
   expect(await zwo.rooms.join()).toBeNull();
   expect(await zwo.leaderboard.submit({ score: 1 })).toBeNull();
@@ -207,7 +218,12 @@ test('what is kept is a copy, and what does not fit is refused in words', async 
   storage.remove('mine');
   expect(storage.get('mine', 'none')).toBe('none');
   await app.pass(300);
-  expect(app.of('store').filter((m) => m.key === 'mine').at(-1)).toEqual({ type: 'store', key: 'mine' });
+  expect(
+    app
+      .of('store')
+      .filter((m) => m.key === 'mine')
+      .at(-1),
+  ).toEqual({ type: 'store', key: 'mine' });
   // What every object has by itself was not kept by anybody.
   expect(storage.get('constructor', 1)).toBe(1);
   expect(app.words.length).toBeGreaterThanOrEqual(4);
@@ -232,7 +248,9 @@ test('a touch in every frame does not use up what the app hears', async () => {
 
 test('in a page that is not Zwo the game goes on by itself, and changes when the app answers late', async () => {
   const alone = () =>
-    Promise.resolve({ standIn: () => ({ hello: { ...HELLO, name: 'Alone', theme: { dark: true, main: '#000000' } }, say: () => {} }) });
+    Promise.resolve({
+      standIn: () => ({ hello: { ...HELLO, name: 'Alone', theme: { dark: true, main: '#000000' } }, say: () => {} }),
+    });
   const app = await page({ after: 9000, alone });
   let here = false;
   void app.zwo.ready().then(() => (here = true));

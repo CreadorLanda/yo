@@ -9,7 +9,6 @@ export function hint(text: string): void {
   said.add(text);
 }
 
-
 type Manifest = { permissions?: string[]; leaderboards?: { id: string; order?: string }[]; players?: { max?: number } };
 /** The `zwo-game.json` beside the page. Null when there is none, as when a game has only begun to be made. */
 export async function manifest(): Promise<Manifest | null> {
@@ -23,7 +22,8 @@ export async function manifest(): Promise<Manifest | null> {
 /** Says why something is not there: most of the time, one word is missing in `zwo-game.json`. */
 export async function missing(what: string, permission: string, here: boolean): Promise<void> {
   const listed = (await manifest())?.permissions;
-  if (listed && !listed.includes(permission)) hint(`You called ${what} but zwo-game.json does not list the permission "${permission}".`);
+  if (listed && !listed.includes(permission))
+    hint(`You called ${what} but zwo-game.json does not list the permission "${permission}".`);
   else if (!here) hint(`${what} is not in this app yet. Ask zwo.can first.`);
 }
 

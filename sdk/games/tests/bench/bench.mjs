@@ -54,9 +54,25 @@ const listen = (server, port = 0) => new Promise((r) => server.listen(port, '127
  * `phones`: how many, or a list of what each one is: `{ width, height, watch, hello }`. `hello` is for all of them.
  * `net`: the network between them, in ms. `gz`: hands out the compressed copy, as the server does.
  */
-export async function bench({ files, phones = 1, hello = {}, net = {}, seats = 8, scale = 1, entry = 'index.html', port = 0 } = {}) {
+export async function bench({
+  files,
+  phones = 1,
+  hello = {},
+  net = {},
+  seats = 8,
+  scale = 1,
+  entry = 'index.html',
+  port = 0,
+} = {}) {
   const list = typeof phones === 'number' ? Array.from({ length: phones }, () => ({})) : phones;
-  const { outputFiles } = await build({ entryPoints: [path.join(here, 'app.ts')], bundle: true, write: false, format: 'iife', target: 'chrome83', logLevel: 'error' });
+  const { outputFiles } = await build({
+    entryPoints: [path.join(here, 'app.ts')],
+    bundle: true,
+    write: false,
+    format: 'iife',
+    target: 'chrome83',
+    logLevel: 'error',
+  });
   const script = outputFiles[0].text;
   let appAt = '';
   const asked = [];
@@ -84,7 +100,12 @@ export async function bench({ files, phones = 1, hello = {}, net = {}, seats = 8
     seats,
     scale,
     net: { delay: 40, jitter: 15, loss: 0, ...net },
-    phones: list.map(({ hello: own, ...it }, i) => ({ width: 360, height: 640, ...it, hello: { ...HELLO, name: NAMES[i % NAMES.length], ...hello, ...own } })),
+    phones: list.map(({ hello: own, ...it }, i) => ({
+      width: 360,
+      height: 640,
+      ...it,
+      hello: { ...HELLO, name: NAMES[i % NAMES.length], ...hello, ...own },
+    })),
   };
   const page =
     `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The app</title>${frame(origin)}<style>body{margin:0;display:flex;gap:12px;flex-wrap:wrap;background:#7b7b86}</style><body>` +

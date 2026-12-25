@@ -51,7 +51,14 @@ test('people come, go, sit and take over, in the order in which it was told', as
   app.room.on('leave', (p) => heard.push(`leave ${p.name} ${app.room.players.length}`));
   app.room.on('seat', (p) => heard.push(`seat ${p.name} ${p.seat}`));
   app.room.on('host', (p) => heard.push(`host ${p.name} ${app.room.isHost}`));
-  app.events(['in', { id: 'd', name: 'Dito', seat: null }], ['seat', 'd', 3], ['out', 'a'], ['host', 'b'], ['out', 'nobody'], ['seat', 'nobody', 2]);
+  app.events(
+    ['in', { id: 'd', name: 'Dito', seat: null }],
+    ['seat', 'd', 3],
+    ['out', 'a'],
+    ['host', 'b'],
+    ['out', 'nobody'],
+    ['seat', 'nobody', 2],
+  );
   expect(heard).toEqual(['join Dito 3', 'seat Dito 3', 'leave Ana 3', 'host Bento true']);
   // The same person, for as long as they are there.
   const [me] = app.room.players;
@@ -158,8 +165,17 @@ test('what I set is there at once, and everybody hears of it once, me included',
   app.room.me.set('ready', null);
   app.events(['mine', 'a', 'ready']);
   await app.pass();
-  expect(ops(app.said)).toEqual([[['set', 'round'], ['mine', 'ready']]]);
-  expect([app.room.get('round', 'none'), app.room.players[0].get('ready', 'none'), app.room.me.get('ready', 'none')]).toEqual(['none', 'none', 'none']);
+  expect(ops(app.said)).toEqual([
+    [
+      ['set', 'round'],
+      ['mine', 'ready'],
+    ],
+  ]);
+  expect([app.room.get('round', 'none'), app.room.players[0].get('ready', 'none'), app.room.me.get('ready', 'none')]).toEqual([
+    'none',
+    'none',
+    'none',
+  ]);
 });
 
 test('when two write the same thing at once, the app says which one stands', async () => {
@@ -205,7 +221,8 @@ test('an older word of mine, said back late, does not undo a newer one', async (
 test('somebody whose network fell is still there, marked as away, until they are back or gone', async () => {
   const app = await table({ mine: { a: { x: 4 } } });
   const heard: string[] = [];
-  for (const event of ['join', 'leave', 'away', 'host'] as const) app.room.on(event, (p) => heard.push(`${event} ${p.id} ${p.away}`));
+  for (const event of ['join', 'leave', 'away', 'host'] as const)
+    app.room.on(event, (p) => heard.push(`${event} ${p.id} ${p.away}`));
   const [ana] = app.room.players;
   app.events(['out', 'a', true], ['host', 'b']);
   expect([ana.away, app.room.players.length, ana.get('x', 0), app.room.isHost]).toEqual([true, 3, 4, true]);
@@ -213,7 +230,15 @@ test('somebody whose network fell is still there, marked as away, until they are
   expect([ana.away, app.room.players[0] === ana]).toEqual([false, true]);
   app.events(['out', 'a', true], ['out', 'a']);
   expect(app.room.players.map((p) => p.id)).toEqual(['b', 'c']);
-  expect(heard).toEqual(['away a true', 'host b false', 'away a false', 'host a false', 'away a true', 'leave a true', 'host b false']);
+  expect(heard).toEqual([
+    'away a true',
+    'host b false',
+    'away a false',
+    'host a false',
+    'away a true',
+    'leave a true',
+    'host b false',
+  ]);
 });
 
 test('after the network fell, only what is different is told', async () => {
@@ -228,7 +253,18 @@ test('after the network fell, only what is different is told', async () => {
   heard.length = 0;
   const { me } = app.room;
   app.events(
-    ['here', { me: 'b', people: [PEOPLE[1], PEOPLE[2], { id: 'd', name: 'Dito', seat: 3 }], host: 'b', state: { round: 4 }, mine: { c: { x: 5, y: 1 }, b: { x: 2 } }, seed: 7, clock: 60_000 }],
+    [
+      'here',
+      {
+        me: 'b',
+        people: [PEOPLE[1], PEOPLE[2], { id: 'd', name: 'Dito', seat: 3 }],
+        host: 'b',
+        state: { round: 4 },
+        mine: { c: { x: 5, y: 1 }, b: { x: 2 } },
+        seed: 7,
+        clock: 60_000,
+      },
+    ],
     ['back', { missed: true }],
   );
   expect(heard).toEqual([
@@ -314,7 +350,8 @@ test('the clock is the one of the room, and never goes back', async () => {
 });
 
 test('numbers are the same on every phone, and a name gives its own to whoever comes late', async () => {
-  const draw = (seed: number) => table({ seed }).then(({ room }) => ({ room, series: Array.from({ length: 5 }, () => room.random()) }));
+  const draw = (seed: number) =>
+    table({ seed }).then(({ room }) => ({ room, series: Array.from({ length: 5 }, () => room.random()) }));
   const [one, two, other] = [await draw(7), await draw(7), await draw(8)];
   expect(one.series).toEqual(two.series);
   expect(one.series).not.toEqual(other.series);

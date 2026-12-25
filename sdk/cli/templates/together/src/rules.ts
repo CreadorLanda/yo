@@ -9,7 +9,12 @@ export type At = [x: number, y: number];
 /** Somebody in the yard: a player, or the shadow that runs with whoever is alone. */
 export type Runner = { id: string; name: string; color: string; at: At; out: boolean; player?: Player };
 /** What everybody has to agree on. It is in the room, under `round` and `hot`. */
-export type Round = { n: number; /** When the potato is lit, on the clock of the room. */ lit: number; out: string[]; won?: string };
+export type Round = {
+  n: number;
+  /** When the potato is lit, on the clock of the room. */ lit: number;
+  out: string[];
+  won?: string;
+};
 export type Hot = { id: string; since: number };
 
 export const SHADOW = 'shadow';

@@ -33,7 +33,8 @@ const enum Most {
   Unheard = 256,
 }
 
-const keep = (all: Map<string, unknown>, key: string, value: unknown) => (value === null || value === undefined ? all.delete(key) : all.set(key, value));
+const keep = (all: Map<string, unknown>, key: string, value: unknown) =>
+  value === null || value === undefined ? all.delete(key) : all.set(key, value);
 
 /** A number from 0 up to 1, the same on every phone for the same words. */
 function numberOf(words: string): number {
