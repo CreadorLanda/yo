@@ -668,6 +668,11 @@ func (r *Repository) IsTester(ctx context.Context, user uuid.UUID, id string) (y
 	return yes, missing(err, "tester")
 }
 
+func (r *Repository) TesterIDs(ctx context.Context, id string) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `SELECT user_id FROM creation_testers WHERE creation_id = $1 AND state = 'in'`, id)
+	return collect(rows, err, "testers", scanID)
+}
+
 // Platform is what kind of device somebody asks from.
 func (r *Repository) Platform(ctx context.Context, device uuid.UUID) (platform string, err error) {
 	err = r.db.QueryRow(ctx, `SELECT platform FROM devices WHERE id = $1`, device).Scan(&platform)

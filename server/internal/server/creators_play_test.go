@@ -109,6 +109,10 @@ func TestBoards(t *testing.T) {
 		t.Fatalf("after somebody left = %+v", b)
 	}
 	bento.call("GET", at+"?board=time&scope=chat&chat_id="+group.String(), nil).says(404, "not_found")
+	w.tidy()
+	if n := w.one(`SELECT COUNT(*) FROM creation_scores WHERE chat_id = $1 AND user_id = $2`, group, bento.id); n != 0 {
+		t.Fatal("what they had there stays")
+	}
 
 	// Among people somebody has a chat with, and among everybody who chose to be there.
 	w.chat("direct", zuri, bento)

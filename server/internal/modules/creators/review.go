@@ -280,6 +280,7 @@ func (s *Service) Decide(ctx context.Context, m Member, build uuid.UUID, d Decis
 	s.folders.forget(v.Creation)
 	switch {
 	case !d.Approve && v.State == Off:
+		s.listChanged(ctx, nil)
 		s.notify(ctx, c, noticeOff, v.Creation, reason)
 	case !d.Approve:
 		s.notify(ctx, c, noticeRefused, v.Creation, reason)
@@ -308,6 +309,7 @@ func (s *Service) SwitchOff(ctx context.Context, m Member, id string, build *uui
 		return err
 	}
 	s.folders.forget(id)
+	s.listChanged(ctx, nil)
 	if c != nil {
 		s.notify(ctx, *c, noticeOff, id, reason)
 	}
@@ -333,9 +335,12 @@ func (s *Service) SwitchOn(ctx context.Context, m Member, id string, build *uuid
 	if !m.Decides {
 		return ErrForbidden
 	}
-	err := s.repo.in(ctx, func(tx pgx.Tx) error { return s.repo.start(ctx, tx, m, id, build, s.now()) })
+	if err := s.repo.in(ctx, func(tx pgx.Tx) error { return s.repo.start(ctx, tx, m, id, build, s.now()) }); err != nil {
+		return err
+	}
 	s.folders.forget(id)
-	return err
+	s.listChanged(ctx, nil)
+	return nil
 }
 
 // Feature points at a creation at the top of the gallery, or stops.
@@ -368,6 +373,7 @@ func (s *Service) Strike(ctx context.Context, m Member, creator uuid.UUID, reaso
 func (s *Service) struck(ctx context.Context, c Creator, reason string) {
 	s.folders.forgetAll()
 	if c.ClosedAt != nil {
+		s.listChanged(ctx, nil)
 		s.notify(ctx, c, noticeClosed, "", reason)
 		return
 	}
@@ -397,6 +403,7 @@ func (s *Service) CloseCreator(ctx context.Context, m Member, creator uuid.UUID,
 		return err
 	}
 	s.folders.forgetAll()
+	s.listChanged(ctx, nil)
 	s.notify(ctx, c, noticeClosed, "", reason)
 	return nil
 }
@@ -411,6 +418,7 @@ func (s *Service) OpenCreator(ctx context.Context, m Member, creator uuid.UUID) 
 		return err
 	}
 	s.folders.forgetAll()
+	s.listChanged(ctx, nil)
 	s.notify(ctx, c, noticeOpened, "", "")
 	return nil
 }
@@ -466,6 +474,7 @@ func (s *Service) CloseReport(ctx context.Context, m Member, id uuid.UUID, outco
 		return nil
 	}
 	s.folders.forget(creation)
+	s.listChanged(ctx, nil)
 	s.notify(ctx, *c, noticeOff, creation, note)
 	if outcome == "strike" {
 		s.struck(ctx, *c, note)

@@ -37,6 +37,8 @@ type Config struct {
 // Live reaches people's open apps.
 type Live interface {
 	PublishJSON(userIDs []uuid.UUID, typ, chatID string, payload any)
+	// PublishAll reaches everybody whose app is open.
+	PublishAll(typ string, payload any)
 	Online(userID uuid.UUID) bool
 }
 

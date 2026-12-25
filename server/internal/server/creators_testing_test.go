@@ -146,8 +146,11 @@ func TestTestingWithAFewPeople(t *testing.T) {
 	if w.state(s.Version.Build) != "replaced" || zuri.tests()[0].Build != next.Version.Build {
 		t.Fatal("the next one did not take its place")
 	}
-	// Taken back, it is on the list of what no phone runs.
+	// Taken back, it is on the list of what no phone runs, and those who test it hear so.
+	hers, his := zuri.listen(), bento.listen()
 	ana.cli("POST", "/api/creators/versions/"+next.Version.Build.String()+"/withdraw", nil).is(204)
+	hers.hears("creations.revoked")
+	his.hearsNo("creations.revoked")
 	if !isOff(w.revoked(), id, next.Version.Build.String()) || len(zuri.tests()) != 0 {
 		t.Fatal("a test that was taken back goes on")
 	}

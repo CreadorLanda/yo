@@ -330,7 +330,11 @@ func (r *Repository) DropOld(ctx context.Context, now time.Time) error {
 			return missing(err, "old "+d.what)
 		}
 	}
-	return nil
+	// Whoever left a group is off its boards at once. Here what they had there goes too.
+	_, err := r.db.Exec(ctx, `
+		DELETE FROM creation_scores s WHERE s.chat_id IS NOT NULL
+		  AND NOT EXISTS (SELECT 1 FROM chat_participants p WHERE p.chat_id = s.chat_id AND p.user_id = s.user_id)`)
+	return missing(err, "results of who left")
 }
 
 // OldVersions are the ones whose files nobody gets any more: what is before the
