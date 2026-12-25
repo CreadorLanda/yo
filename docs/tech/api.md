@@ -717,7 +717,7 @@ How bots fit end-to-end encryption is decided in [ADR 0002](../decisions/0002-bo
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/bots/directory` | `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, at most 50), `offset?`. `{items: [bot + category, groups]}`: verified bots that are not suspended, those in most groups first. `400 invalid_category`. |
+| `GET` | `/bots/directory` | `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, at most 50), `offset?`. `{items: [bot + category, groups]}`: verified bots that are not suspended, those in most groups first. `owner_id` is the zero id for anyone but the owner, here and in the profile. `400 invalid_category`. |
 | `GET` | `/bots/:idOrUsername/profile` | The bot, plus `category`, `groups`, `developer_name`, `website`, `privacy_url`, `requested_scopes` and its global `commands`. Works for any bot; without the badge the developer fields are empty. |
 | `GET` | `/bots/:id/verification-request` | Owner: `{request}`, the latest one or `null`. |
 | `POST` | `/bots/:id/verification-request` | Owner: `{category, developer_name, contact_email, privacy_url, website?, requested_scopes?, note?}`. Links are `https`. `201 {request}`; `400 invalid_verification_request` with `field`; `409 verification_pending`; `403 bot_suspended`. |

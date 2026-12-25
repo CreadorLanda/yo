@@ -322,6 +322,14 @@ func publicLink(raw string) bool {
 	return err == nil && u.Scheme == "https" && u.User == nil && strings.Contains(strings.Trim(u.Hostname(), "."), ".")
 }
 
+// hideOwner leaves out who owns the bot for anyone but its owner, so that the
+// directory is not a list of everyone who wrote a verified bot.
+func (b *Bot) hideOwner(viewer uuid.UUID) {
+	if b.OwnerID != viewer {
+		b.OwnerID = uuid.Nil
+	}
+}
+
 // ── Controller ──────────────────────────────────────────────────────────────
 
 // GetDirectory — GET /bots/directory?q=&category=&limit=&offset=
@@ -333,6 +341,10 @@ func (c *Controller) GetDirectory(ctx *gin.Context) {
 		writeDirectoryErr(ctx, err)
 		return
 	}
+	viewer := middleware.UserIDFrom(ctx)
+	for i := range list {
+		list[i].hideOwner(viewer)
+	}
 	ctx.JSON(http.StatusOK, gin.H{"items": list})
 }
 
@@ -343,6 +355,7 @@ func (c *Controller) GetProfile(ctx *gin.Context) {
 		writeErr(ctx, err)
 		return
 	}
+	p.hideOwner(middleware.UserIDFrom(ctx))
 	ctx.JSON(http.StatusOK, p)
 }
 

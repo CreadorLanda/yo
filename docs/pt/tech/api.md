@@ -87,7 +87,7 @@ Como os bots encaixam na cifra de ponta a ponta está decidido no [ADR 0002](../
 `POST /bots` cria um bot (`username` acaba em `bot`) e devolve o token uma única vez; `GET /bots` lista os teus; `PATCH`/`DELETE /bots/:id` só para o dono; `POST /bots/:id/tokens` roda o token (revoga os anteriores); `DELETE /bots/:id/tokens` revoga todos; `POST /bots/:id/dm` abre a conversa direta com o bot.
 
 ### Diretório e verificação (#327)
-- `GET /bots/directory`: `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, no máximo 50), `offset?`. `{items: [bot + category, groups]}`: bots verificados e não suspensos, primeiro os que estão em mais grupos. `400 invalid_category`.
+- `GET /bots/directory`: `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, no máximo 50), `offset?`. `{items: [bot + category, groups]}`: bots verificados e não suspensos, primeiro os que estão em mais grupos. `owner_id` vem a zeros para quem não é o dono, aqui e no perfil. `400 invalid_category`.
 - `GET /bots/:idOrUsername/profile`: o bot, com `category`, `groups`, `developer_name`, `website`, `privacy_url`, `requested_scopes` e os `commands` globais. Serve para qualquer bot; sem o selo, os campos do programador vêm vazios.
 - `GET /bots/:id/verification-request` (dono): `{request}`, o último pedido ou `null`.
 - `POST /bots/:id/verification-request` (dono): `{category, developer_name, contact_email, privacy_url, website?, requested_scopes?, note?}`, com ligações `https`. `201 {request}`; `400 invalid_verification_request` com `field`; `409 verification_pending`; `403 bot_suspended`.

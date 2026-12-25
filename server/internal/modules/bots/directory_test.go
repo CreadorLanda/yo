@@ -42,6 +42,17 @@ func TestCleanRequest(t *testing.T) {
 	}
 }
 
+func TestOnlyTheOwnerSeesWhoOwnsIt(t *testing.T) {
+	owner, other := uuid.New(), uuid.New()
+	for viewer, want := range map[uuid.UUID]uuid.UUID{owner: owner, other: uuid.Nil, uuid.Nil: uuid.Nil} {
+		e := DirectoryEntry{Bot: Bot{OwnerID: owner}}
+		e.hideOwner(viewer)
+		if e.OwnerID != want {
+			t.Errorf("seen by %s: owner %s, want %s", viewer, e.OwnerID, want)
+		}
+	}
+}
+
 func TestDirectoryAndRequests(t *testing.T) {
 	url := os.Getenv("TEST_POSTGRES_URL")
 	if url == "" {
