@@ -16,6 +16,8 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/crypto"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/contacts"
 	platformreactions "github.com/CreadorLanda/zwosocial/server/internal/platform/reactions"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/eventtime"
 )
 
 type Repository struct {
@@ -644,7 +646,7 @@ type Origin struct {
 }
 
 func (r *Repository) InsertMessage(ctx context.Context, chatID, senderID uuid.UUID, content string, msgType MessageType, replyToID *int64, viewLimit *int, origin Origin, mediaIDs []uuid.UUID) (int64, error) {
-	id, _, err := r.InsertClientMessage(ctx, chatID, senderID, "", content, msgType, replyToID, viewLimit, origin, mediaIDs)
+	id, _, err := r.InsertClientMessage(ctx, chatID, senderID, "", content, msgType, replyToID, viewLimit, origin, mediaIDs, nil)
 	return id, err
 }
 
@@ -653,7 +655,7 @@ func (r *Repository) InsertMessage(ctx context.Context, chatID, senderID uuid.UU
 // stored message's id comes back with duplicate set. The chat row lock taken
 // below serialises senders in one chat, so two simultaneous retries cannot
 // both miss; the unique index is the backstop.
-func (r *Repository) InsertClientMessage(ctx context.Context, chatID, senderID uuid.UUID, clientMsgID, content string, msgType MessageType, replyToID *int64, viewLimit *int, origin Origin, mediaIDs []uuid.UUID) (id int64, duplicate bool, err error) {
+func (r *Repository) InsertClientMessage(ctx context.Context, chatID, senderID uuid.UUID, clientMsgID, content string, msgType MessageType, replyToID *int64, viewLimit *int, origin Origin, mediaIDs []uuid.UUID, event *eventtime.Schedule) (id int64, duplicate bool, err error) {
 	const q = `
 		INSERT INTO messages (chat_id, sender_id, content, message_type, reply_to_id, view_limit,
 		                      forward_count, source_channel_id, source_post_id, source_chat_id,
@@ -740,6 +742,11 @@ func (r *Repository) InsertClientMessage(ctx context.Context, chatID, senderID u
 			INSERT INTO chat_media_access (message_id, media_id)
 			VALUES ($1, $2) ON CONFLICT DO NOTHING
 		`, id, parsed); err != nil {
+			return 0, false, err
+		}
+	}
+	if event != nil {
+		if err := insertEvent(ctx, tx, id, senderID, *event); err != nil {
 			return 0, false, err
 		}
 	}

@@ -166,7 +166,9 @@ func categoryEnabled(prefs Prefs, category string) bool {
 	switch category {
 	case "messages":
 		return prefs.Messages
-	case "groups":
+	// Events happen in groups, under the same switch. They are a category of
+	// their own because a push in "groups" is a message, with a reply box.
+	case "groups", "events":
 		return prefs.Groups
 	case "calls":
 		return prefs.Calls

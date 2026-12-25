@@ -22,6 +22,7 @@ Contact: **creadorlanda@gmail.com**
 | **Location** | Only when you choose to share it in a chat, as a single position or a live position for the time you pick. It is sent inside the encrypted message. The app does not read your location at any other time. |
 | **Device information**: platform, an identifier generated for this installation and a push notification token | Keeping you signed in on each device and sending notifications. |
 | **Metadata**: who talks to whom, when, message sizes and types, and IP addresses in server logs | Delivering messages, preventing abuse and fixing errors. The server can see this even when it cannot read the content. |
+| **Group events**: when they are and what you answered (going, maybe or no) | Counting answers and reminding you. The name, place, description and link of an event are inside the encrypted message, and the server cannot read them. |
 | **Game results**: points, games played and wins in the table games | The ranking of each game. Your friends see yours; you choose in the app whether everyone or nobody does. |
 | **Reports** | When you report a conversation, the messages you choose are decrypted on your phone and sent to the moderation team as a copy, so they can review it. |
 
@@ -35,6 +36,7 @@ We do not sell your data, do not show ads and do not use analytics or advertisin
 - **Bots** you or a group admin add to a chat receive what their permissions allow, as described on the consent screen when they are added. Bots are run by their own developers, who handle that data under their own terms.
 - **Composio** handles connected apps, only if you connect one (Settings → Connected apps). It signs you in to that service (GitHub, for example) and keeps the access it grants; our server keeps only an id for the connection, never the token. When an official bot you allowed acts for you, the request and its answer pass through Composio to the service. Disconnecting, or deleting your account, revokes that access.
 - **Groq** writes the descriptions for the GitHub bot, only when you use `/issue` or `/pr` in a chat where AI descriptions are on. It gets the text of that command, the repository's label names, and for a pull request the branch names, commit titles and file names. It never gets the code, other messages, your name or your account. `/repo ai:off` turns it off for the chat.
+- **Your calendar service**, only if you give it the link from *Settings → Events in your calendar*. It gets the times of the events you said yes or maybe to and an address that opens each group in the app, never what an event is about. Changing or turning off the link ends it.
 - **Link previews** are fetched by the sender's device, not by our server.
 - **Hosting**: the server runs on a virtual server we rent from a hosting provider, which stores the data on our behalf.
 

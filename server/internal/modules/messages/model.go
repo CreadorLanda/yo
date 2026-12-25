@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/eventtime"
 )
 
 // ── Chat ────────────────────────────────────────────────────────────────────
@@ -191,6 +193,8 @@ type Message struct {
 	// PollVotes carries per-option tallies for poll messages. The body itself
 	// is end-to-end encrypted, so this is the only tally the server can serve.
 	PollVotes *PollTally `json:"poll_votes,omitempty"`
+	// EventRSVP is who is going to an event with times (#336).
+	EventRSVP *EventTally `json:"event_rsvp,omitempty"`
 	// Set once the message has been read, in a chat with a timer. Null
 	// means either no timer or not read yet.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
@@ -296,6 +300,9 @@ type SendMessageRequest struct {
 	// did. Sending the same one again returns the stored message instead of
 	// writing a second, so a retry after a lost response cannot duplicate.
 	ClientMsgID string `json:"client_msg_id,omitempty"`
+	// Event is when a group event happens (#336). The rest of it is in Content,
+	// which the server cannot read.
+	Event *eventtime.Schedule `json:"event,omitempty"`
 }
 
 type EditMessageRequest struct {

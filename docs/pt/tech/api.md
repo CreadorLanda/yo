@@ -431,3 +431,29 @@ No GitHub, a lista permitida (`toolkits.go`) inclui ler repositórios, ramos, et
 Um bot leva as pessoas a ligar uma conta com `https://<domínio dos links>/b/<username do bot>?connect=<serviço>`: dentro da app abre as Apps ligadas, onde se pode ligar a conta e deixar esse bot usá-la. Abrir o link, só por si, não autoriza nada.
 
 Apagar a conta revoga primeiro todas as contas ligadas.
+
+## Eventos nos grupos (#336)
+
+Um evento é uma mensagem do tipo `event`, cujo corpo cifrado diz de que se trata. `POST /chats/:id/messages` recebe ao lado as horas, só num grupo (`400 invalid_event` fora dele, ou quando não fazem sentido):
+
+```json
+{ "message_type": "event", "content": "soc1g.…",
+  "event": { "starts_at": "2027-03-23T18:00:00Z", "ends_at": "2027-03-23T19:00:00Z",
+             "time_zone": "Europe/Lisbon", "repeat": "weekly", "reminder_minutes": 30 } }
+```
+
+`repeat` é `none`, `daily`, `weekly` ou `monthly`, sempre à mesma hora em `time_zone` quando os relógios mudam; um mês sem esse dia é saltado. `reminder_minutes` é opcional, de 1 a 10080. Uma mensagem `event` sem `event` continua a ser aceite, como as apps antigas a enviam: não tem lembretes nem respostas.
+
+| Método | Caminho | Corpo / notas |
+|---|---|---|
+| `PUT` | `/chats/:id/messages/:mid/rsvp` | `{answer}`: `going`, `maybe`, `no`, ou `""` para retirar. Devolve `{counts: {going, maybe, no}, mine}` |
+| `GET` | `/calendar/feed` | `{feed}`: a ligação de quem pede, como `{path, created_at}`, ou `null` |
+| `POST` | `/calendar/feed` | Uma ligação nova. A anterior deixa de funcionar |
+| `DELETE` | `/calendar/feed` | Acaba com a ligação |
+| `GET` | `/calendar/feed/:token.ics` | Sem sessão: para apps de calendário. `text/calendar` com os eventos a que a pessoa respondeu `going` ou `maybe`, de há 30 dias até daqui a um ano. `404` para uma ligação errada ou terminada. 60 pedidos por minuto por endereço |
+
+As mensagens deste tipo trazem `event_rsvp` (`{counts, mine}`) no histórico e em `message.new`. Websocket: `event.rsvp` com `{message_id, counts}` para o grupo; quem respondeu recebe também `mine`.
+
+Os avisos são entradas da Atividade, `event_reminder` e `event_starting` (push `event.reminder` e `event.starting`), com `chat_id`; `detail` é a mensagem que tem o evento (`event_id` no push).
+
+O token da ligação é um id aleatório assinado com uma chave derivada de `JWT_SECRET`: só o id fica guardado, e mudar o segredo acaba com todas as ligações. O servidor não escreve estes pedidos no registo de acessos, e um proxy à frente dele deve fazer o mesmo com `/api/calendar/feed/`.

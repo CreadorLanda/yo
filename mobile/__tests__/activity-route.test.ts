@@ -60,6 +60,8 @@ const PUSHED = [
   { kind: 'chat_accepted', chat_id: 'c1', route: '/chat/c1' },
   { kind: 'chat_no_contact', chat_id: 'c1', route: '/chat/c1' },
   { kind: 'anon_invite', conversation_id: 'a1', route: '/anon/join?id=a1' },
+  { kind: 'event_reminder', chat_id: 'c1', detail: '42', route: '/chat/c1?message=42' },
+  { kind: 'event_starting', chat_id: 'c1', detail: '42', route: '/chat/c1?message=42' },
   { kind: 'story_collab_expiring', collab_id: 's1', route: '/story-collabs?collab=s1' },
   { kind: 'new_login', route: '/sessions' },
   ...['pin_set', 'pin_changed', 'pin_removed', 'pin_reset', 'email_verified', 'email_removed', 'phone_changed',

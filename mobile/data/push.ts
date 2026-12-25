@@ -320,6 +320,17 @@ export function listenForNotificationReplies(): () => void {
     const chatId = data?.chat_id;
     if (!chatId) return;
 
+    // A group event is near, or starting (#336): its card, in its group.
+    if (data?.type?.startsWith('event.')) {
+      const message = (data as { event_id?: string }).event_id;
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (getOpenChat() === chatId) router.setParams({ message });
+        else router.push({ pathname: '/chat/[id]', params: { id: chatId, ...(message ? { message } : {}) } });
+      })();
+      return;
+    }
+
     void (async () => {
       if (!(await bootstrapAuth())) return;
 

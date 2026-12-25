@@ -384,3 +384,25 @@ The tray has a GIF tab between emojis and stickers.
 - **Links from elsewhere are never loaded.** Only the provider's own file addresses, over https. A link to another place would tell its owner the reader's network address, so it stays as text. The same goes for photos, videos, voice notes, stickers and documents: a file inside a message is only ever asked of our own server. An app from before this shows the link as text too.
 - **Reduced motion.** With it on, a GIF stands still until it is opened.
 - A GIF from the search cannot be forwarded to a story, which would be a copy.
+
+---
+
+## 16. Group Events (#336)
+
+"+" → Event, in a group. An event has a name, a day and time in a time zone, how long it lasts, whether it repeats (every day, week or month), a reminder, a place, a description, and a call: the group's own, or a link.
+
+- **The card** shows when it is on the reader's clock, how many said *Going*, *Maybe* and *No*, and the reader's own answer. A second tap takes the answer back. Whoever makes the event is going.
+- **From 5 minutes before** it starts until it ends, the card says so and has a button into the call.
+- **Reminders** go to whoever said *Going* or *Maybe*: one before it starts, if the event has one, and one when it starts. They are entries in the Activity tab too.
+- **Without a network**, an event waits in the outbox like a text, and an answer shows at once and is sent later, also after the app is closed.
+- **Your calendar.** Tapping the card gives *Add to my calendar* (the phone's own form, filled in; the app does not read the calendar) and *Share as a file*, an `.ics` made on the phone with everything in it.
+- **A calendar link.** *Settings → Events in your calendar* gives a private address that Google Calendar, Apple Calendar or Outlook can follow. It can be changed or turned off, which ends the old one.
+- Deleting the message for everyone cancels the event. An answer is for all the times a repeating event happens. A forwarded event is a copy: it can go into a calendar, but nobody counts its answers.
+
+### What the server knows
+
+The event is a message like any other, end-to-end encrypted: its name, place, description and link are never readable by the server. Next to the message the app sends in the clear only what reminders need: start, end, time zone, how it repeats and how long before to remind. The server also keeps who answered what, to count and to remind.
+
+That is why a reminder says "An event starts in 30 min" with the group's name, and an entry from the calendar link says "ZwoSocial event": the server has nothing more to say. The `.ics` made on the phone does have the name.
+
+Others in the group get the numbers, not who answered what.

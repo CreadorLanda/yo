@@ -5,6 +5,8 @@ import { ACCESS_KEY, api, getBaseUrl } from './client';
 import { phoneIsLocked } from '@/data/phone-lock';
 import { startHeartbeat } from '../realtime-heartbeat';
 import { reportAnswer, reportNoAnswer } from '../connection';
+import { noteTally, type EventAnswer, type EventTallyDTO } from '../event-tally';
+import type { EventScheduleDTO } from '../event-time';
 
 export type ChatStatus = 'active' | 'pending' | 'blocked';
 
@@ -132,6 +134,8 @@ export interface MessageDTO {
   source_message_id?: number;
   /** Present on poll messages; the body itself stays end-to-end encrypted. */
   poll_votes?: PollTally;
+  /** Present on group events that can be answered (#336). */
+  event_rsvp?: EventTallyDTO;
 }
 
 export type ReceiptStatus = 'delivered' | 'read';
@@ -230,6 +234,8 @@ export type MessageOrigin = {
    * return the message it already stored instead of writing a second one.
    */
   clientMsgId?: string;
+  /** When a group event happens (#336), for its reminders. */
+  event?: EventScheduleDTO;
 };
 
 export function sendMessage(
@@ -240,7 +246,7 @@ export function sendMessage(
   viewLimit?: number | null,
   origin?: MessageOrigin,
 ) {
-  return api.post<MessageDTO>(`/api/chats/${chatId}/messages`, {
+  const sent = api.post<MessageDTO>(`/api/chats/${chatId}/messages`, {
     content,
     message_type: messageType ?? 'text',
     reply_to_id: replyToId,
@@ -252,7 +258,15 @@ export function sendMessage(
     source_message_id: origin?.sourceMessageId,
     media_ids: origin?.mediaIds,
     client_msg_id: origin?.clientMsgId,
+    event: origin?.event,
   });
+  return origin?.event ? sent.then(noteEvent) : sent;
+}
+
+/** Who is going lives in a store of its own, wherever the message came from. */
+function noteEvent(dto: MessageDTO): MessageDTO {
+  if (dto.event_rsvp) noteTally(dto.id, dto.event_rsvp);
+  return dto;
 }
 
 /**
@@ -286,6 +300,11 @@ export function votePoll(chatId: string, messageId: number, optionIds: string[])
   return api.post<PollTally>(`/api/chats/${chatId}/messages/${messageId}/vote`, {
     option_ids: optionIds,
   });
+}
+
+/** Say whether I am going to a group event (#336). `''` takes the answer back. */
+export function answerEvent(chatId: string, messageId: number, answer: EventAnswer | '') {
+  return api.put<EventTallyDTO>(`/api/chats/${chatId}/messages/${messageId}/rsvp`, { answer });
 }
 
 /** Edit own message */
@@ -431,7 +450,10 @@ export function listMessages(chatId: string, limit = 50, before?: number, after?
   if (before) params.set('before', String(before));
   // The oldest page past this id, for catching up after being offline.
   if (after) params.set('after', String(after));
-  return api.get<MessageDTO[]>(`/api/chats/${chatId}/messages?${params}`);
+  return api.get<MessageDTO[]>(`/api/chats/${chatId}/messages?${params}`).then((list) => {
+    list?.forEach(noteEvent);
+    return list;
+  });
 }
 
 /**
@@ -489,6 +511,11 @@ export function openRealtimeWithToken(
     try {
       const ev = JSON.parse(String(e.data)) as RealtimeEvent;
       if ((ev as { type?: string }).type === 'pong') return;
+      if (ev.type === 'message.new' && ev.payload) noteEvent(ev.payload as MessageDTO);
+      if (ev.type === 'event.rsvp' && ev.payload) {
+        const { message_id: mid, ...tally } = ev.payload as EventTallyDTO & { message_id: number };
+        noteTally(mid, tally);
+      }
       onEvent(ev);
     } catch {
       /* ignore malformed */

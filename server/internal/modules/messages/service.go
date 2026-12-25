@@ -498,6 +498,9 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	if !allowed {
 		return Message{}, ErrMessageTypeNotAllowed
 	}
+	if err := checkEvent(req, msgType, chat.Type); err != nil {
+		return Message{}, err
+	}
 	if req.SourceChatID != nil {
 		allowed, err := s.repo.ForwardingAllowed(ctx, *req.SourceChatID, senderID, req.SourceMessageID)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -567,13 +570,18 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 		}
 	}
 	id, duplicate, err := s.repo.InsertClientMessage(ctx, chatID, senderID, req.ClientMsgID, req.Content, msgType,
-		req.ReplyToID, req.ViewLimit, origin, req.MediaIDs)
+		req.ReplyToID, req.ViewLimit, origin, req.MediaIDs, req.Event)
 	if err != nil {
 		return Message{}, err
 	}
 	msg, err := s.getMessage(ctx, chatID, id)
 	if err != nil {
 		return Message{}, err
+	}
+	var tally *EventTally
+	if req.Event != nil {
+		tally = s.eventTally(ctx, id, senderID)
+		msg.EventRSVP = tally
 	}
 	if duplicate {
 		// A retry of something already stored and announced: hand it back
@@ -585,8 +593,16 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 			log.Warn().Err(err).Int64("message", id).Msg("messages: renew media")
 		}
 	}
+	if tally != nil {
+		// Everyone gets the numbers; nobody else gets the sender's answer.
+		msg.EventRSVP = &EventTally{Counts: tally.Counts}
+	}
 	s.broadcast(ctx, chatID, "message.new", msg)
 	s.notifyOffline(ctx, chatID, senderID, msg)
+	if tally != nil {
+		msg.EventRSVP = tally
+		s.tellMine(chatID, senderID, id, *tally)
+	}
 	return msg, nil
 }
 
@@ -626,6 +642,7 @@ func (s *Service) listMessages(ctx context.Context, chatID, userID uuid.UUID, li
 		return nil, err
 	}
 	s.attachPollTallies(ctx, userID, msgs)
+	s.attachEventTallies(ctx, userID, msgs)
 	return msgs, nil
 }
 

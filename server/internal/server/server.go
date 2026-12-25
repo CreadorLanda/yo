@@ -31,6 +31,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/bots"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/calls"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/channels"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/events"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/gifs"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
@@ -77,6 +78,7 @@ type Server struct {
 	retention    *retention.Sweeper
 	billing      *admin.BillingSweeper
 	collabRemind *stories.CollabReminders
+	eventSweeper *events.Sweeper
 	botWebhooks  *bots.WebhookWorker
 	pubSrv       *http.Server
 	errCh        chan error
@@ -115,7 +117,7 @@ func New(cfg config.Config) (*Server, error) {
 		pg.Close()
 		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
-	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.SecureHeaders(),
+	r.Use(middleware.RequestID(), middleware.Recovery(), gin.LoggerWithConfig(gin.LoggerConfig{Skip: events.IsFeedRequest}), middleware.SecureHeaders(),
 		middleware.CORS(cfg.HTTP.CORSOrigins),
 		// The sealed key backup is bigger than any chat body and caps itself
 		// (keybackup.MaxBlobBytes); under 1 MiB a backup with many groups
@@ -307,6 +309,12 @@ func New(cfg config.Config) (*Server, error) {
 	msgSvc.WithActivity(activitySvc)
 	activity.Register(authed, activity.NewController(activitySvc))
 
+	// Group events (#336): reminders, and each person's calendar link.
+	eventsSvc := events.NewService(events.NewRepository(pg), activitySvc, notifSvc, []byte(cfg.JWT.Secret))
+	eventsCtl := events.NewController(eventsSvc)
+	events.Register(authed, eventsCtl)
+	events.RegisterPublic(api, middleware.IPRateLimit(60, time.Minute), eventsCtl)
+
 	// Ephemeral stories (24h feed + views).
 	storiesRepo := stories.NewRepository(pg)
 	// Collaborative stories also tell their people live, and remind whoever
@@ -477,6 +485,7 @@ func New(cfg config.Config) (*Server, error) {
 		billing:      billingSweeper,
 		collabRemind: stories.NewCollabReminders(storiesSvc, 10*time.Minute),
 		botWebhooks:  botWebhooks,
+		eventSweeper: events.NewSweeper(eventsSvc, 15*time.Second),
 		errCh:        make(chan error, 2),
 	}, nil
 }
@@ -1113,6 +1122,9 @@ func (s *Server) ListenAndServe() {
 	if s.collabRemind != nil {
 		s.collabRemind.Start()
 	}
+	if s.eventSweeper != nil {
+		s.eventSweeper.Start()
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -1162,6 +1174,9 @@ func (s *Server) Close() {
 	}
 	if s.collabRemind != nil {
 		s.collabRemind.Stop()
+	}
+	if s.eventSweeper != nil {
+		s.eventSweeper.Stop()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()

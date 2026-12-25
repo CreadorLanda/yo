@@ -62,6 +62,11 @@ const (
 	// AnonInvite: into an anonymous group. Never says by whom.
 	AnonInvite Kind = "anon_invite"
 
+	// Group events (#336). Detail is the message that holds the event: what it
+	// is about is sealed in there, so the entry only says when.
+	EventReminder Kind = "event_reminder"
+	EventStarting Kind = "event_starting"
+
 	// The account's security. Detail is what changed; for a new sign-in, the
 	// preview is the device.
 	NewLogin          Kind = "new_login"

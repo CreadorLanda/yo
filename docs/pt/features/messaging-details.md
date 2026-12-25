@@ -265,3 +265,25 @@ O painel tem uma aba GIF entre os emojis e as figurinhas.
 - **Ligações de outros sítios nunca se carregam.** Só os endereços de ficheiros do próprio fornecedor, por https. Uma ligação para outro lado diria ao dono dela o endereço de rede de quem lê, por isso fica como texto. O mesmo vale para fotos, vídeos, notas de voz, figurinhas e documentos: um ficheiro dentro de uma mensagem só se pede ao nosso servidor. Uma app anterior a isto também mostra a ligação como texto.
 - **Reduzir movimento.** Com essa opção ligada, um GIF fica parado até se abrir.
 - Um GIF da procura não se reencaminha para um story, que seria uma cópia.
+
+---
+
+## 15. Eventos nos grupos (#336)
+
+"+" → Evento, num grupo. Um evento tem nome, dia e hora num fuso horário, duração, repetição (todos os dias, semanas ou meses), lembrete, local, descrição e uma chamada: a do próprio grupo, ou uma ligação.
+
+- **O cartão** mostra quando é, na hora de quem lê, quantos disseram *Vou*, *Talvez* e *Não*, e a resposta de quem lê. Um segundo toque retira a resposta. Quem cria o evento vai.
+- **Desde 5 minutos antes** do início até ao fim, o cartão di-lo e tem um botão para entrar na chamada.
+- **Os lembretes** vão para quem disse *Vou* ou *Talvez*: um antes do início, se o evento o tiver, e outro quando começa. Ficam também no separador Atividade.
+- **Sem rede**, um evento espera na fila de envio como um texto, e uma resposta aparece logo e segue depois, mesmo que a app se feche.
+- **O teu calendário.** Tocar no cartão dá *Adicionar ao meu calendário* (o formulário do próprio telemóvel, já preenchido; a app não lê o calendário) e *Partilhar como ficheiro*, um `.ics` feito no telemóvel com tudo lá dentro.
+- **Uma ligação para o calendário.** *Definições → Eventos no teu calendário* dá um endereço privado que o Google Calendar, o Calendário da Apple ou o Outlook podem seguir. Pode mudar-se ou desligar-se, e o antigo acaba.
+- Apagar a mensagem para todos cancela o evento. Uma resposta vale para todas as vezes de um evento que se repete. Um evento reencaminhado é uma cópia: pode ir para um calendário, mas ninguém conta as respostas.
+
+### O que o servidor sabe
+
+O evento é uma mensagem como as outras, cifrada ponta a ponta: o servidor nunca consegue ler o nome, o local, a descrição nem a ligação. Ao lado da mensagem, a app envia às claras só o que os lembretes precisam: início, fim, fuso horário, repetição e quanto tempo antes lembrar. O servidor guarda também quem respondeu o quê, para contar e para lembrar.
+
+É por isso que um lembrete diz "Um evento começa daqui a 30 min" com o nome do grupo, e uma entrada da ligação do calendário diz "Evento no ZwoSocial": o servidor não tem mais nada para dizer. O `.ics` feito no telemóvel leva o nome.
+
+As outras pessoas do grupo recebem os números, e não quem respondeu o quê.

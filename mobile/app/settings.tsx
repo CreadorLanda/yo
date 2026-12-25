@@ -1116,6 +1116,12 @@ export default function SettingsScreen() {
             label={t('connections.title')}
             value={t('connections.settings_hint')}
             onPress={() => router.push('/connections')}
+          />
+          <Row
+            icon="calendar-outline"
+            label={t('events.link_title')}
+            value={t('events.link_hint')}
+            onPress={() => router.push('/calendar-link')}
             last
           />
         </Group>

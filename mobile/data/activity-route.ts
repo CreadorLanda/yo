@@ -72,6 +72,9 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'chat_accepted':
     case 'chat_no_contact':
       return t.chat_id ? `/chat/${enc(t.chat_id)}` : null;
+    case 'event_reminder':
+    case 'event_starting':
+      return t.chat_id ? `/chat/${enc(t.chat_id)}${t.detail ? `?message=${enc(t.detail)}` : ''}` : null;
     case 'anon_invite':
       return t.conversation_id ? `/anon/join?id=${enc(t.conversation_id)}` : null;
     // Where a sign-in that was not mine is ended.
@@ -109,6 +112,8 @@ const IMPERSONAL = new Set<string>([
   'game_wanted_anyone',
   'chat_no_contact',
   'anon_invite',
+  'event_reminder',
+  'event_starting',
   'new_login',
   'credential_changed',
 ]);
@@ -136,6 +141,9 @@ export function activityIcon(kind: ActivityKind | string) {
       return 'hand-left' as const;
     case 'anon_invite':
       return 'eye-off' as const;
+    case 'event_reminder':
+    case 'event_starting':
+      return 'calendar' as const;
     case 'new_login':
     case 'credential_changed':
       return 'shield-checkmark' as const;
@@ -191,6 +199,9 @@ export function activityLabelKey(
       return 'activity.chat_no_contact';
     case 'anon_invite':
       return 'activity.anon_invite';
+    case 'event_reminder':
+    case 'event_starting':
+      return where ? `activity.${kind}_in` : `activity.${kind}`;
     case 'new_login':
       return 'activity.new_login';
     case 'credential_changed':

@@ -22,6 +22,7 @@ Contacto: **creadorlanda@gmail.com**
 | **Localização** | Só quando a decides partilhar numa conversa, como posição única ou em tempo real durante o tempo que escolheres. Vai dentro da mensagem cifrada. A app não lê a tua localização em nenhum outro momento. |
 | **Informação do dispositivo**: plataforma, um identificador gerado para esta instalação e um token de notificações | Manter a sessão iniciada em cada dispositivo e enviar notificações. |
 | **Metadados**: quem fala com quem, quando, tamanho e tipo das mensagens, e endereços IP nos registos do servidor | Entregar mensagens, prevenir abusos e corrigir erros. O servidor vê-os mesmo quando não consegue ler o conteúdo. |
+| **Eventos dos grupos**: quando são e o que respondeste (vou, talvez ou não) | Contar as respostas e lembrar-te. O nome, o local, a descrição e a ligação de um evento vão dentro da mensagem cifrada, e o servidor não os consegue ler. |
 | **Resultados dos jogos**: pontos, partidas e vitórias nos jogos de mesa | O ranking de cada jogo. Os teus amigos veem os teus; na app escolhes se toda a gente os vê, ou ninguém. |
 | **Denúncias** | Quando denuncias uma conversa, as mensagens que escolheres são decifradas no teu telemóvel e enviadas como cópia à equipa de moderação, para as rever. |
 
@@ -35,6 +36,7 @@ Não vendemos os teus dados, não mostramos publicidade e não usamos SDKs de an
 - **Bots** que tu ou um admin de grupo adicionem a uma conversa recebem o que as permissões lhes dão, como descrito no ecrã de consentimento quando são adicionados. Os bots são geridos pelos seus programadores, que tratam esses dados segundo os seus próprios termos.
 - **Composio** trata das apps ligadas, só se ligares uma (Definições → Apps ligadas). Faz o início de sessão nesse serviço (o GitHub, por exemplo) e guarda o acesso que ele dá; o nosso servidor guarda só um id da ligação, nunca o token. Quando um bot oficial a que deste permissão age por ti, o pedido e a resposta passam pelo Composio até ao serviço. Desligar, ou apagar a conta, revoga esse acesso.
 - **Groq** escreve as descrições do bot do GitHub, só quando usas `/issue` ou `/pr` numa conversa com as descrições por IA ligadas. Recebe o texto desse comando, os nomes das etiquetas do repositório e, num pull request, os nomes dos ramos, os títulos dos commits e os nomes dos ficheiros. Nunca recebe o código, outras mensagens, o teu nome nem a tua conta. `/repo ai:off` desliga-as na conversa.
+- **O teu serviço de calendário**, só se lhe deres a ligação de *Definições → Eventos no teu calendário*. Recebe as horas dos eventos a que disseste que vais, ou talvez, e um endereço que abre cada grupo na app, nunca de que se trata. Mudar ou desligar a ligação acaba com isso.
 - **As pré-visualizações de links** são obtidas pelo dispositivo de quem envia, não pelo nosso servidor.
 - **Alojamento**: o servidor corre num servidor virtual alugado a um fornecedor de alojamento, que guarda os dados por nossa conta.
 

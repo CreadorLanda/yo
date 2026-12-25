@@ -27,6 +27,7 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	// Voting is its own endpoint: any participant may vote, whereas editing
 	// the message that carries the poll is the author's alone.
 	rg.POST("/chats/:id/messages/:mid/vote", c.PostPollVote)
+	rg.PUT("/chats/:id/messages/:mid/rsvp", c.PutEventAnswer)
 	rg.POST("/chats/:id/read", c.PostRead)
 	rg.POST("/chats/:id/typing", c.PostTyping)
 

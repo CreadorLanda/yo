@@ -21,12 +21,16 @@ export const ATTACH_ITEMS: { key: string; icon: keyof typeof Ionicons.glyphMap; 
   { key: 'poll', icon: 'stats-chart', color: '#F59E0B' },
 ];
 
+/** Groups only (#336). */
+const EVENT_ITEM: (typeof ATTACH_ITEMS)[number] = { key: 'event', icon: 'calendar', color: '#8B5CF6' };
+
 /** What "+" opens in the keyboard's place: what can be sent, and the games under it. */
 export const AttachPanel = memo(function AttachPanel({
   shown,
   below = 0,
   onPick,
   onGame,
+  events = false,
 }: {
   shown: boolean;
   /** How much of it, at the end, is under the edge of the screen. */
@@ -34,9 +38,12 @@ export const AttachPanel = memo(function AttachPanel({
   onPick: (key: string) => void;
   /** Absent where games are not possible: notes to self, a blocked chat. */
   onGame?: (game: GameId) => void;
+  /** In a group, which can have events. */
+  events?: boolean;
 }) {
   const { colors } = useTheme();
   const offered = useOffered();
+  const items = events ? [...ATTACH_ITEMS, EVENT_ITEM] : ATTACH_ITEMS;
   return (
     <ScrollView
       style={styles.fill}
@@ -45,8 +52,8 @@ export const AttachPanel = memo(function AttachPanel({
       alwaysBounceVertical={false}
     >
       <View style={styles.tiles}>
-        {ATTACH_ITEMS.map((item, i) => (
-          <OneByOne key={item.key} at={i} when={shown} style={styles.tile}>
+        {items.map((item, i) => (
+          <OneByOne key={item.key} at={i} when={shown} style={events ? styles.tileOfFour : styles.tile}>
             <Pressable
               onPress={() => onPick(item.key)}
               style={({ pressed }) => [styles.press, pressed && styles.pressed]}
@@ -68,7 +75,7 @@ export const AttachPanel = memo(function AttachPanel({
           <Text style={[styles.title, { color: colors.textSecondary }]}>{t('play.in_chat')}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.games}>
             {offered.map((game, i) => (
-              <OneByOne key={game} at={ATTACH_ITEMS.length + i} when={shown}>
+              <OneByOne key={game} at={items.length + i} when={shown}>
                 <Pressable
                   onPress={() => onGame(game)}
                   style={({ pressed }) => [styles.game, pressed && styles.pressed]}
@@ -96,6 +103,8 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: Spacing.md },
   // Three to a row: the six tiles fill two rows, no empty cell at the end.
   tile: { width: '33.333%', padding: Spacing.xs },
+  // Four to a row with the seventh, so it takes no third row from the games.
+  tileOfFour: { width: '25%', padding: Spacing.xs },
   press: { gap: Spacing.xs },
   pressed: { opacity: 0.7, transform: [{ scale: 0.94 }] },
   pill: { height: 52, borderRadius: Radii.lg, alignItems: 'center', justifyContent: 'center' },

@@ -65,7 +65,7 @@ type PushJob struct {
 	Title    string            `json:"title"`
 	Body     string            `json:"body"`
 	Data     map[string]string `json:"data,omitempty"`
-	Category string            `json:"category"` // messages | groups | calls | stories | lives
+	Category string            `json:"category"` // messages | groups | events | calls | stories | lives
 	// NativeOnly keeps the job off the Expo route: it goes to devices that hold
 	// a native FCM token (Android) and to nobody else. Used for a ringing call
 	// to a person who is online, where the app already rings by itself on iOS.

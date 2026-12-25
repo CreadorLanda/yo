@@ -515,5 +515,6 @@ export async function wipeLocalHistory(): Promise<void> {
     await tx.execute('DELETE FROM chats');
     await tx.execute('DELETE FROM sync_cursors');
     await tx.execute('DELETE FROM outbox');
+    await tx.execute('DELETE FROM event_rsvps');
   });
 }

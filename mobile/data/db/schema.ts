@@ -307,4 +307,21 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    name: '013_event_rsvps',
+    sql: `
+      -- Who is going to each group event (#336), so a card opened without a
+      -- network still says so. "pending" is an answer given and not yet sent:
+      -- NULL for none, '' for one taken back.
+      CREATE TABLE IF NOT EXISTS event_rsvps (
+        message_id TEXT PRIMARY KEY,
+        chat_id    TEXT NOT NULL DEFAULT '',
+        going      INTEGER NOT NULL DEFAULT 0,
+        maybe      INTEGER NOT NULL DEFAULT 0,
+        declined   INTEGER NOT NULL DEFAULT 0,
+        mine       TEXT NOT NULL DEFAULT '',
+        pending    TEXT
+      );
+    `,
+  },
 ];

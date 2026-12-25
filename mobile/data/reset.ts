@@ -18,6 +18,7 @@ import { relockAll } from './chat-lock';
 import { clearE2EEState } from './crypto';
 import { wipeLocalHistory } from './db/messages';
 import { forgetEmojis } from './emoji-recents';
+import { resetEventAnswers } from './event-rsvp';
 import { resetFilterStore } from './filter-store';
 import { resetGroupStore } from './group-store';
 import { clearMediaCache } from './media-cache';
@@ -58,6 +59,7 @@ export async function resetAllStores(): Promise<void> {
     ['push token', unregisterPushWithServer],
     // Before the session goes: the hangup has to be accepted by the server.
     ['call', endCall],
+    ['event answers', resetEventAnswers],
     ['live location', stopAllLiveShares],
     ['dialogs', resetDialogs],
     ['incoming call', resetIncomingCall],

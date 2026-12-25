@@ -2994,6 +2994,10 @@ useEffect(() => {
   const sendAttachment = async (attachment: MessageAttachment, { quiet = false }: { quiet?: boolean } = {}) => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
+    if (attachment.kind === 'event') {
+      sendEvent(attachment);
+      return;
+    }
     if (attachment.kind === 'wink' && waitBeforeWink()) return;
     // The sender sees their own wink play: half the fun is watching it go.
     if (attachment.kind === 'wink' && attachment.wink) playWink(attachment.wink);
@@ -3048,6 +3052,33 @@ useEffect(() => {
       }
     };
     await send();
+  };
+
+  /**
+   * A group event (#336) goes through the outbox like words do, so one made
+   * without a network is sent when there is one, also after the app closes.
+   */
+  const sendEvent = (attachment: MessageAttachment) => {
+    const tempId = `tmp_${Date.now()}`;
+    const reply = replyTarget;
+    appendMessage({
+      id: tempId,
+      text: '',
+      attachment,
+      replyTo: reply ? quoteOf(reply) : undefined,
+      status: id ? 'sending' : 'sent',
+    });
+    clearSingleReply();
+    setComposeKind(null);
+    if (!id) return;
+    queueTextMessage({
+      id: tempId,
+      chatId: id,
+      senderId: meId ?? '',
+      text: JSON.stringify(attachment),
+      messageType: 'event',
+      replyToId: reply ? serverMessageId(reply.id) ?? undefined : undefined,
+    });
   };
 
   /** How long until another wink may go to this chat; says so and returns true when it is too soon. */
@@ -4197,6 +4228,7 @@ useEffect(() => {
                     below={dock.tall - dock.rest + bottomInset}
                     onPick={stableAttachPick}
                     onGame={door ? stableGameCard : undefined}
+                    events={isGroup && isMessageTypeAllowed('event')}
                   />
                 ) : (
                   <TrayPages
@@ -4880,6 +4912,7 @@ useEffect(() => {
           onClose={() => setComposeKind(null)}
           onSend={sendAttachment}
           onShareLive={shareLive}
+          canCall={canCallByPolicy}
         />
       ) : null}
       </Animated.View>

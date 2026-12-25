@@ -6,6 +6,7 @@ import { bodyCaption, type MediaJob } from '@/data/outbox-media';
 import { forgetOutboxFile, keepForOutbox } from '@/data/outbox-files';
 import { getGroup } from '@/data/api/groups';
 import { deliverToBots } from '@/data/bot-delivery';
+import { scheduleOfBody } from '@/data/event-time';
 import { textOfBody } from '@/data/link-preview';
 import { ApiError } from '@/data/api/client';
 import { getCachedChat } from '@/data/chat-store';
@@ -104,12 +105,15 @@ export function queueTextMessage(input: {
   senderId: string;
   text: string;
   replyToId?: number;
+  /** A group event (#336) waits here like words do: its text is the event. */
+  messageType?: 'text' | 'event';
 }): void {
   void insertPendingMessage({
     id: input.id,
     chatId: input.chatId,
     senderId: input.senderId,
     text: input.text,
+    messageType: input.messageType,
     replyToId: input.replyToId != null ? String(input.replyToId) : null,
     createdAt: new Date().toISOString(),
   }).then(() => {
@@ -219,8 +223,11 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
         });
       } else {
         const payload = await encryptForChat(next.chatId, next.text);
-        dto = await apiSendMessage(next.chatId, payload, 'text', replyTo, undefined, {
+        const isEvent = next.messageType === 'event';
+        dto = await apiSendMessage(next.chatId, payload, isEvent ? 'event' : 'text', replyTo, undefined, {
           clientMsgId: next.id,
+          // The server reads none of the event, only when it is.
+          ...(isEvent ? { event: scheduleOfBody(next.text) } : {}),
         });
       }
       if (discarded.delete(next.id)) {
@@ -231,7 +238,7 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
       }
       await markSendSucceeded(next.id, dto, storedBody);
       if (job) forgetOutboxFile(job.uri);
-      if (!job && getCachedChat(next.chatId)?.type === 'group') {
+      if (!job && next.messageType !== 'event' && getCachedChat(next.chatId)?.type === 'group') {
         // Bots in privacy mode only see what is addressed to them (#322).
         // After the send, and not awaited: a bot must never hold up or fail
         // the person's message.
