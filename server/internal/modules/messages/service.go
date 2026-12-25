@@ -581,15 +581,17 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 			return Message{}, err
 		}
 	}
+	// From the insert on, everyone has to hear of it, even if the sender's
+	// connection drops now and cancels the request. The retry would find a
+	// duplicate and announce nothing, so nobody would ever be told. The insert
+	// is included: cancelled around its commit, the row could be stored while
+	// the request fails.
+	ctx = context.WithoutCancel(ctx)
 	id, duplicate, err := s.repo.InsertClientMessage(ctx, chatID, senderID, req.ClientMsgID, req.Content, msgType,
 		req.ReplyToID, req.ViewLimit, origin, req.MediaIDs)
 	if err != nil {
 		return Message{}, err
 	}
-	// Stored: from here everyone has to hear of it, even if the sender's
-	// connection drops now and cancels the request. The retry would find a
-	// duplicate and announce nothing, so nobody would ever be told.
-	ctx = context.WithoutCancel(ctx)
 	msg, err := s.getMessage(ctx, chatID, id)
 	if err != nil {
 		return Message{}, err
