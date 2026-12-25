@@ -18,6 +18,8 @@ test('every path the build claims is a link the app opens, anonymous invites inc
   for (const prefix of PREFIXES as string[]) {
     const url = `https://zwosocial.com/${prefix}/Ab3x9K_Ab3x9K_Ab3x`;
     if (prefix === 'a') expect(anonInviteToken(url, hosts)).toBe('Ab3x9K_Ab3x9K_Ab3x');
+    // What people make has names of its own shape.
+    else if (prefix === 'z') expect(parseOfficialLink('https://zwosocial.com/z/ao.exemplo.corrida', hosts)).not.toBeNull();
     else expect(parseOfficialLink(url, hosts)).not.toBeNull();
   }
 });

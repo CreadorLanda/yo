@@ -165,6 +165,19 @@ In the compiled package (`server/cmd/creations-wasm`), `zwoCheck(kind | null, fi
 apps, network, probe, more })` the headers and the page as the server hands them out
 (5.1). Each file is `{ path, size, sha256?, read() }`.
 
+### 1.8 What it is held to while it runs
+
+Nothing is refused for being slow, but whoever makes it, whoever tests it and whoever
+reviews it are told the same, by the same numbers (`mobile/data/creations/frames.ts`):
+
+| | Can be felt | Hard to use |
+|---|---|---|
+| Frames a second of a game, three seconds in a row | below 50 | below 30 |
+| Until the first picture | over 5 s | over 12 s |
+| Memory of a page, where the browser tells it | over 256 MB | over 512 MB |
+| Memory of a mod, of its 32 MB | over 22 MB | over 28 MB |
+| Time a mod works, of all the time there is | over 35% | over 70% |
+
 ---
 
 ## 2. Permissions
@@ -359,7 +372,7 @@ who have it said yes to.
 | P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number, and nothing is kept about who |
 | P | `PUT`, `DELETE /api/creations/:id/favorite`; `GET /api/creations/favorites` | |
 | P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | |
-| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said |
+| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said. From somebody who tests it, it is about the version they have, also when it was never in the gallery |
 | P | `POST /api/creations/:id/errors` | `{ build, device, errors }` as in 4.7: only when the person touches "Send to whoever made it", and it says nothing of who |
 | – | `GET /api/creations/revoked`, `GET /api/creations/keys` | section 3 |
 | – | `GET /m/:id/:hash/*path` | a file of a mod, theme or filter: cached for ever |
@@ -403,11 +416,11 @@ id_taken` here too.
 
 | | | |
 |---|---|---|
-| P | `GET /api/testing` | `{ items: [{ creation: Item, version, expires_at, state: "invited" \| "in" }] }` |
-| P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at }`: what it is, whose, and what its creator will see |
+| P | `GET /api/testing` | `{ items: [{ creation: Item, version, build, expires_at, state: "invited" \| "in", notes? }] }`. `notes` is what its creator asks of whoever tries it: the notes of the upload |
+| P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at, notes? }`: what it is, whose, and what its creator will see |
 | P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
 | P | `DELETE /api/testing/:id` | leaves |
-| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state` and `expires_at`. Without seal and `url` before a yes |
+| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state`, `expires_at` and `notes?`. Without seal and `url` before a yes |
 | P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB, `build`, `device` |
 | P | `POST /api/testing/:id/reports` | `{ build, device: { model, os, app }, opened, seconds, fps?, errors: [{ message, stack, count }] }` |
 

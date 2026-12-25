@@ -70,3 +70,19 @@ test('links on zwosocial.com, its www form and the old API host all open, and ne
   expect(officialLinkUrl({ type: 'invite', id: 'Ab3x9K' }, live[0])).toBe('https://zwosocial.com/i/Ab3x9K');
   expect(parseOfficialLink('https://zwosocial.com.evil.test/i/Ab3x9K', live)).toBeNull();
 });
+
+test('o link de uma criação encontra-se no meio das palavras, inteiro e sem o ponto final', () => {
+  const hosts = ['zwosocial.com'];
+  expect(findOfficialLink('Joga isto: https://zwosocial.com/z/ao.exemplo.corrida.', 'creation', hosts)).toEqual({ type: 'creation', id: 'ao.exemplo.corrida', url: 'https://zwosocial.com/z/ao.exemplo.corrida' });
+  expect(findOfficialLink('zwosocial.com/z/ao.exemplo.corrida, anda', 'creation', hosts)?.id).toBe('ao.exemplo.corrida');
+  expect(findOfficialLink('vê o https://zwosocial.com/z/@mussulo', 'maker', hosts)?.id).toBe('mussulo');
+  expect(findOfficialLink('https://zwosocial.com/u/ana', 'creation', hosts)).toBeNull();
+  // The other links are found as they were.
+  expect(findOfficialLink('zwosocial.com/i/AbC_dE.', 'invite', hosts)?.id).toBe('AbC_dE');
+});
+
+test('o endereço de cada coisa volta a ser ela', () => {
+  for (const link of [{ type: 'creation', id: 'ao.exemplo.corrida' }, { type: 'maker', id: 'mussulo' }, { type: 'computer', id: 'K7QD-93FM' }, { type: 'session', id: 'a1b2c3' }, { type: 'trial', id: 'Ab3x9K' }] as const) {
+    expect(parseOfficialLink(officialLinkUrl(link, 'zwosocial.com'), ['zwosocial.com'])).toEqual(link);
+  }
+});

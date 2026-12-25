@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { CARD_MOST } from '@/components/play/chat-game-card';
@@ -6,9 +6,14 @@ import { useTable } from '@/components/play/table-theme';
 import { CoverPiece } from '@/components/web-games/cover';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { haveCreation } from '@/data/creations/flow';
+import { useCreation } from '@/data/creations/gallery';
+import { isHouse } from '@/data/creations/model';
+import { useStop } from '@/data/creations/running';
 import { getGameBridge } from '@/data/game-bridge';
 import { firstName } from '@/data/play-model';
 import { showToast } from '@/data/toast-store';
+import { pictureOf } from '@/data/web-games/creators';
 import { COVER_CUT, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { loadWebGames, openWith, useWebGames, webGame } from '@/data/web-games/store';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
@@ -42,21 +47,32 @@ type Props = {
 export function WebGameCard({ play, row, chatId, mine, from, onLongPress }: Props) {
   const { width, fontScale } = useWindowDimensions();
   const games = useWebGames();
-  const game = games?.find((g) => g.id === play.id);
+  const ours = isHouse(play.id);
+  const here = games?.find((g) => g.id === play.id);
+  // One of a creator that is not on this phone: its name and its picture come from the gallery.
+  const look = useCreation(play.id, !ours && !here);
+  const stop = useStop(play.id);
+  const game = useMemo(() => here ?? (!ours && look.item ? pictureOf(look.item) : undefined), [here, ours, look.item]);
   const { ref, open } = useZoomFrom(cardSpot(row), Radii.xl, { web: true });
   const [busy, setBusy] = useState(false);
   // Known and not there: it was taken off, or it is for a newer app.
-  const gone = !!games && !game;
+  const gone = ours ? !!games && !game : !!stop || look.state === 'missing';
   // Or the list is from before there was such a game.
   useEffect(() => {
-    if (!gone || missed.has(play.id)) return;
+    if (!gone || !ours || missed.has(play.id)) return;
     missed.add(play.id);
     void loadWebGames({ now: true });
-  }, [gone, play.id]);
+  }, [gone, ours, play.id]);
   const w = Math.round(Math.min(CARD_MOST * Math.max(1, fontScale), width * (fontScale > 1.3 ? 0.72 : 0.62)));
 
   const press = async () => {
-    let it = game;
+    let it = here;
+    if (!it && !ours) {
+      setBusy(true);
+      const had = await haveCreation(play.id, game?.name ?? t('webgames.game')).finally(() => setBusy(false));
+      it = had ? webGame(play.id) : undefined;
+      if (!it) return;
+    }
     if (!it) {
       setBusy(true);
       await loadWebGames();
@@ -73,7 +89,7 @@ export function WebGameCard({ play, row, chatId, mine, from, onLongPress }: Prop
     void open('/games/web/[id]', { id: it.id, at: cardSpot(row), ...(chatId ? { chat: chatId } : {}) });
   };
 
-  const label = gone ? t('webgames.gone') : t(play.data !== undefined && !mine ? 'webgames.your_turn' : 'webgames.play');
+  const label = gone ? t(stop ? 'gallery.do_stopped' : 'webgames.gone') : t(play.data !== undefined && !mine ? 'webgames.your_turn' : 'webgames.play');
   const line = lineOf(play, game);
   const name = game?.name ?? t('webgames.game');
   const [fresh] = useState(() => !drawn.has(row));
@@ -128,6 +144,7 @@ export function CardFace({ game, play, name, line, label, w, off, busy, draws, p
         <View style={styles.text}>
           <Text style={[Typography.h3, { color: c.text }]} numberOfLines={1}>{name}</Text>
           {line ? <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={2}>{line}</Text> : null}
+          {game?.by ? <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={1}>{t('gallery.by', { name: game.by })}</Text> : null}
         </View>
         {label ? (
           <View style={[styles.go, { backgroundColor: off ? c.quiet : c.main }]}>

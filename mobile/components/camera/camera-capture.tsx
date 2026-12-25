@@ -6,6 +6,7 @@ import {
 } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
+import { router, type Href } from 'expo-router';
 import { forwardRef, memo, useEffect, useRef, useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -53,6 +54,7 @@ import { setAppAudioMode } from '@/data/audio-mode';
 import { useHoldCapture } from '@/data/capture-hold';
 import { appAlert } from '@/data/dialog-store';
 import { portablePhoto } from '@/data/photo-file';
+import { useGalleryDoor } from '@/data/creations/gallery';
 import { FILTERS, type FilterId } from '@/data/photo-filters';
 import { t } from '@/i18n';
 
@@ -845,6 +847,7 @@ function Tray({
 }
 
 function FilterChips({ value, onChange }: { value: FilterId; onChange: (id: FilterId) => void }) {
+  const gallery = useGalleryDoor();
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
       {FILTERS.map((item) => {
@@ -861,6 +864,11 @@ function FilterChips({ value, onChange }: { value: FilterId; onChange: (id: Filt
           </Pressable>
         );
       })}
+      {gallery ? (
+        <Pressable onPress={() => router.push({ pathname: '/gallery', params: { kind: 'filter' } } as Href)} accessibilityRole="button" style={styles.filterChip}>
+          <Text style={styles.filterText}>{t('gallery.more')}</Text>
+        </Pressable>
+      ) : null}
     </ScrollView>
   );
 }

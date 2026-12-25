@@ -526,6 +526,12 @@ func (s *Service) marked(ctx context.Context, user uuid.UUID, table string) ([]I
 
 // Report tells the team about a creation. Telling it again changes what was said.
 func (s *Service) Report(ctx context.Context, user uuid.UUID, id, reason, note string) error {
+	// Whoever tests it says it of the version they have, which may never have been in the gallery.
+	if t, state, err := s.repo.TestOf(ctx, user, id, s.now()); err == nil && state != "" {
+		return s.report(ctx, user, id, &t.version.Build, reason, note)
+	} else if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
 	l, err := s.find(ctx, user, id)
 	if err != nil {
 		return err

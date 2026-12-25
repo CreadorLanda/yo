@@ -9,8 +9,12 @@ import { allInstalled, loadInstalled, resetInstalled } from '@/data/creations/in
 import { loadNotes, readNote, wipeNotes, writeNote } from '@/data/creations/notes';
 import { refreshOffList, restoreOffList } from '@/data/creations/off-list';
 import { onRunning, stopped } from '@/data/creations/running';
-import { sweepShelves, wipeShelves } from '@/data/creations/shelf';
+import { sweepShelves } from '@/data/creations/shelf';
+import { watchThemes } from '@/data/creations/themes';
 import { lookForUpdates } from '@/data/creations/updates';
+import { watchWork } from '@/data/creations/work';
+import { galleryThemes } from '@/data/theme-store';
+import { playCreatorGames } from '@/data/web-games/creators';
 
 /**
  * What goes on by itself while the app is open: reading what is installed, the
@@ -44,6 +48,8 @@ function watchStops(): () => void {
   };
 }
 
+playCreatorGames();
+
 /** For whoever is signed in. Returns how to stop it. */
 export function startCreations(): () => void {
   let on = true;
@@ -61,8 +67,13 @@ export function startCreations(): () => void {
     forgetDevMode();
     await Promise.all([loadInstalled(), restoreOffList()]);
     if (!on) return;
-    offs.push(watchStops());
-    sweepShelves(new Map(allInstalled().map((it) => [it.id, [it.hash, ...(it.next ? [it.next.hash] : [])]])));
+    offs.push(watchStops(), watchThemes(), watchWork());
+    const used = new Map<string, string[]>();
+    const use = (id: string, hash: string) => used.set(id, [...(used.get(id) ?? []), hash]);
+    for (const it of allInstalled()) [it.hash, ...(it.next ? [it.next.hash] : [])].forEach((hash) => use(it.id, hash));
+    // A theme draws its pictures from here, and stays on the phone when its owner signs out.
+    for (const { id, gallery } of galleryThemes()) if (gallery) use(id, gallery.hash);
+    sweepShelves(used);
     refresh(JUST_NOW_MS);
     const timer = setInterval(() => refresh(DAY_MS), LOOK_EVERY_MS);
     const front = AppState.addEventListener('change', (state) => {
@@ -80,9 +91,9 @@ export function startCreations(): () => void {
 export async function resetCreations(): Promise<void> {
   resetQuestions();
   resetGallery();
-  for (const it of allInstalled()) tellStopped(it.id);
+  for (const it of allInstalled()) if (it.kind !== 'theme') tellStopped(it.id);
   resetInstalled();
-  wipeShelves();
+  sweepShelves(new Map(galleryThemes().map(({ id, gallery }) => [id, gallery ? [gallery.hash] : []])));
   await wipeNotes();
   forgetAge();
   forgetDevMode();
