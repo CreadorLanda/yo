@@ -5,6 +5,7 @@ import { paragraphs } from '@/data/plain-words';
 export type Trial = {
   item: Item;
   release: string;
+  build: string;
   /** When the test ends. */
   ends: number;
   /** What its creator asks of whoever tries it. */
@@ -18,6 +19,7 @@ export type Sees = (typeof SEES)[number];
 export type Invitation = { item: Item; sees: readonly Sees[]; in: boolean; ends: number; notes?: string };
 
 const LIST_MOST = 100;
+const buildOf = (raw: unknown) => (typeof raw === 'string' ? raw.slice(0, 64) : '');
 const notesOf = (raw: unknown) => {
   const notes = paragraphs(raw, 1000);
   return notes ? { notes } : {};
@@ -28,7 +30,7 @@ export function readTrial(raw: unknown, api: string): Trial | null {
   const item = readItem(raw.creation, api);
   if (!item) return null;
   const release = typeof raw.version === 'string' && RELEASE.test(raw.version) ? raw.version : item.release;
-  return { item, release, ends: readTime(raw.expires_at), ...notesOf(raw.notes), state: raw.state === 'in' ? 'in' : 'invited' };
+  return { item, release, build: buildOf(raw.build), ends: readTime(raw.expires_at), ...notesOf(raw.notes), state: raw.state === 'in' ? 'in' : 'invited' };
 }
 
 export const readTrials = (raw: unknown, api: string): Trial[] => (isRaw(raw) && Array.isArray(raw.items) ? raw.items.slice(0, LIST_MOST).flatMap((it) => readTrial(it, api) ?? []) : []);
@@ -37,7 +39,7 @@ export const readTrials = (raw: unknown, api: string): Trial[] => (isRaw(raw) &&
 export function readTest(raw: unknown, api: string): Trial | null {
   if (!isRaw(raw)) return null;
   const item = readItem(raw, api);
-  return item ? { item, release: item.release, ends: readTime(raw.expires_at), ...notesOf(raw.notes), state: raw.state === 'in' ? 'in' : 'invited' } : null;
+  return item ? { item, release: item.release, build: buildOf(raw.build), ends: readTime(raw.expires_at), ...notesOf(raw.notes), state: raw.state === 'in' ? 'in' : 'invited' } : null;
 }
 
 export function readInvitation(raw: unknown, api: string): Invitation | null {

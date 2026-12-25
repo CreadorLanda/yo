@@ -395,6 +395,10 @@ function App() {
             <Stack.Screen name="developer/made/[id]/testers" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/errors" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/comments" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/index" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/invite/[code]" options={{ headerShown: false }} />
+            <Stack.Screen name="testing/comment/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="mods/page" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
