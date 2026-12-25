@@ -200,13 +200,14 @@ export class Browser {
   }
 }
 
+const hostOf = (url: string): string => (URL.canParse(url) ? new URL(url).hostname : '');
+
 type Evaluated = { result: { value?: unknown; description?: string }; exceptionDetails?: { text: string; exception?: { description?: string; value?: unknown } } };
 
 /** One page, and the frames in it that have a process of their own. */
 export class Tab {
-  /** The session of each frame, by the host its page came from. */
-  readonly frames = new Map<string, string>();
-  private readonly targets = new Map<string, string>();
+  /** Every frame, in the order they came. */
+  private readonly targets = new Map<string, { session: string; host: string }>();
   private readonly ears = new Map<string, Set<(params: Params, sessionId: string) => void>>();
   private readonly stop: () => void;
 
@@ -230,22 +231,20 @@ export class Tab {
     if (method === 'Target.attachedToTarget' && sessionId === this.sessionId) {
       const info = params.targetInfo as { targetId: string; type: string; url: string };
       if (info.type !== 'iframe') return;
-      this.targets.set(info.targetId, params.sessionId as string);
-      this.place(info.targetId, info.url);
+      this.targets.set(info.targetId, { session: params.sessionId as string, host: hostOf(info.url) });
     } else if (method === 'Target.targetInfoChanged') {
       const info = params.targetInfo as { targetId: string; url: string };
-      this.place(info.targetId, info.url);
+      const it = this.targets.get(info.targetId);
+      // Told without its address for a moment, as one page takes the place of another.
+      if (it) it.host = hostOf(info.url) || it.host;
     } else if (method === 'Target.detachedFromTarget') {
-      for (const [host, s] of this.frames) if (s === params.sessionId) this.frames.delete(host);
-      for (const [t, s] of this.targets) if (s === params.sessionId) this.targets.delete(t);
+      for (const [t, { session }] of this.targets) if (session === params.sessionId) this.targets.delete(t);
     }
-    if (sessionId && (sessionId === this.sessionId || [...this.targets.values()].includes(sessionId))) for (const ear of this.ears.get(method) ?? []) ear(params, sessionId);
+    if (sessionId && (sessionId === this.sessionId || [...this.targets.values()].some((t) => t.session === sessionId))) for (const ear of this.ears.get(method) ?? []) ear(params, sessionId);
   }
-  private place(targetId: string, url: string): void {
-    const session = this.targets.get(targetId);
-    if (!session || !URL.canParse(url)) return;
-    const { hostname } = new URL(url);
-    if (hostname) this.frames.set(hostname, session);
+  /** The session of the frame whose page came from a host. A page that is being opened anew is there twice for a moment, and the last one counts. */
+  frame(host: string): string | undefined {
+    return [...this.targets.values()].findLast((t) => t.host === host)?.session;
   }
 
   cmd<T = Params>(method: string, params?: Params): Promise<T> {
@@ -263,7 +262,7 @@ export class Tab {
 
   /** What an expression is worth in the page, or in one of its frames. */
   async value(expression: string, { frame, gesture = false }: { frame?: string; gesture?: boolean } = {}): Promise<unknown> {
-    const session = frame === undefined ? this.sessionId : this.frames.get(frame);
+    const session = frame === undefined ? this.sessionId : this.frame(frame);
     if (!session) throw new Error(`There is no frame from ${frame}`);
     const { result, exceptionDetails: wrong } = await this.browser.send<Evaluated>('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: gesture }, session);
     if (wrong) throw new Error(wrong.exception?.description ?? String(wrong.exception?.value ?? wrong.text));

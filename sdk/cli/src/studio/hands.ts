@@ -34,14 +34,14 @@ export class Hands {
   }
   private slowAgain(): void {
     for (const [host, rate] of this.slowed) {
-      const session = this.tab.frames.get(host);
+      const session = this.tab.frame(host);
       if (session) void this.tab.browser.send('Emulation.setCPUThrottlingRate', { rate }, session).catch(() => {});
     }
   }
 
   /** What the program of one phone holds in memory, in bytes. */
   async memory(host: string): Promise<number | null> {
-    const session = this.tab.frames.get(host);
+    const session = this.tab.frame(host);
     if (!session) return null;
     try {
       await this.tab.browser.send('Performance.enable', {}, session);

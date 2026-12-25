@@ -218,7 +218,7 @@ export class Player {
   }
   private async inGame(method: string, params: Record<string, unknown>): Promise<unknown> {
     const { host } = await this.says();
-    const session = this.play.tab.frames.get(host);
+    const session = this.play.tab.frame(host);
     return session ? this.play.browser.send(method, params, session) : undefined;
   }
 
