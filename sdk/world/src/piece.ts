@@ -20,20 +20,30 @@ export type Option =
 export type Chosen = Readonly<Record<string, number | string | boolean>>;
 
 /**
- * How a surface answers to the light. The colour is in the points of the shape; the
- * attribute `tint` (0 to 1) says how much of the colour of the thing goes over it, so
- * a house can have walls of any colour and a door of its own.
+ * How a surface answers to the light. The colour is in the points of the shape, and so is
+ * how much of the colour of the thing goes over it, so that a house can have walls of any
+ * colour and a door of its own.
  */
 export type Surface =
   /** Walls, wood, stone, skin, plastic: nearly everything. */
   | 'body'
-  /** Leaves and cloth: light goes through, and the wind moves it. The attribute `sway` (0 to 1) says how much. */
+  /** Leaves and cloth: light goes through, and the wind moves it. */
   | 'leaf'
   | 'glass'
   | 'metal'
   /** Gives light of its own: a lamp, a window at night, a coin. */
   | 'glow';
 
+/**
+ * A shape has `position`, `normal`, an index and two more attributes of four bytes for each point:
+ *
+ * - `color`: red, green and blue as on a screen (sRGB), and how much of the light of the sky gets there (255 is all of it).
+ * - `more`: how much of the colour of the thing goes over it; how much the wind moves it; how much it shines; and the light it
+ *   gives, where 1 to 127 is always and 128 to 255 is only when it is dark, as a window does.
+ *
+ * `clay.ts` makes all of it out of round shapes. A geometry of three.js without `more` is taken too, with what it has: `color`,
+ * `tint` (0 to 1) and `sway` (0 to 1).
+ */
 export type Part = { shape: BufferGeometry; surface: Surface };
 
 /** What can be touched, in the measures of the piece. A rounded one is smooth to walk along. */

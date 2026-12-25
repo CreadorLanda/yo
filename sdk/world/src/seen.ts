@@ -1,7 +1,7 @@
-import type { Group as Node3, Material, Object3D, PerspectiveCamera, Vector3 } from 'three';
+import type { Group as Node3, Material, Matrix4, Object3D, PerspectiveCamera, Vector3, WebGLRenderer } from 'three';
 import type { Land, Sky, SkyLook } from './format.ts';
 import type { PersonLook } from './look.ts';
-import type { Surface, V3 } from './piece.ts';
+import type { Chosen, Made, Piece, Surface, V3 } from './piece.ts';
 
 /**
  * What is between the part that decides (physics, rules, friends) and the part that is
@@ -13,6 +13,14 @@ import type { Surface, V3 } from './piece.ts';
 /** How much is drawn. 3 is everything; 0 is for the cheapest phone that runs the app. */
 export type Detail = 0 | 1 | 2 | 3;
 
+/** A lamp that is lit: light for what is near it, and a glow around it when it is dark. */
+export interface Lamp {
+  move(at: V3): void;
+  /** 0 to 1: a flame that trembles, a lamp that is switched off. */
+  dim(much: number): void;
+  drop(): void;
+}
+
 /** The light of a world: one sun or one moon, the air, and the colours that go with them. */
 export interface Light {
   readonly look: SkyLook;
@@ -23,10 +31,50 @@ export interface Light {
   color(name: string): V3;
   /** One material for each surface, shared by everything that has it. */
   surface(kind: Surface): Material;
+  /** Any number of them: they are painted into one field of light around the person. */
+  lamp(at: V3, color: string, reach: number): Lamp;
+  /** A model from somewhere else takes the light, the air and the shadows of this world. */
+  dress(model: Object3D): void;
+  /** Something that stands still is not where it was: its painted shadow has to be made again. */
+  moved(): void;
   /** The lamps, the sun and its shadows. */
   readonly node: Object3D;
-  /** Shadows go with the person, and what is far has painted ones. */
+  /** Shadows go with the person, and what is far has painted ones. Before each picture. */
   update(t: number, around: Vector3, camera: PerspectiveCamera): void;
+  detail(is: Detail): void;
+  drop(): void;
+}
+
+/** Something that was put in the world. */
+export interface Placed {
+  /** Where one sits, where its lamps are, what of it can be touched. */
+  readonly made: Made;
+  /** Somewhere else. What had never moved is from then on drawn with what moves. */
+  move(to: Matrix4): void;
+  color(name: string): void;
+  /** 1 is all there and 0 is gone; between them it is seen through. */
+  fade(much: number): void;
+  /** 1 is as bright as it comes, and more is a pulse of light over it: just touched, about to fall. */
+  bright(much: number): void;
+  drop(): void;
+}
+
+/** All the pieces of a world, in a handful of calls however many there are, near ones in detail and far ones not. */
+export interface Things {
+  readonly node: Node3;
+  add(
+    piece: Piece,
+    how: {
+      at: Matrix4;
+      with?: Chosen;
+      color?: string;
+      /** 0 to 1, out of the `id` of the thing, so that no two trees are the same. */
+      seed?: number;
+      /** It will move in most pictures: a platform, a ball. */
+      moves?: boolean;
+    },
+  ): Placed;
+  update(t: number, camera: PerspectiveCamera): void;
   detail(is: Detail): void;
   drop(): void;
 }
@@ -38,7 +86,7 @@ export type Mood = 'calm' | 'happy' | 'shout' | 'sad' | 'wow';
 /** How somebody is in this picture. The body goes from one way of being to the next by itself. */
 export type Now = {
   at: Vector3;
-  /** Degrees, around `y`. */
+  /** Degrees, around `y`. 0 looks to +z, and 90 to +x. */
   turn: number;
   doing: Doing;
   /** Metres a second along the ground, and up. */
@@ -46,6 +94,8 @@ export type Now = {
   rise: number;
   /** The slope that they stand on, for the feet and the back. */
   slope?: Vector3;
+  /** How high is what is under them, for the shadow that shows where they will land. As high as they are, when it is not said. */
+  floor?: number | null;
   /** Somewhere to look at. */
   eyes?: Vector3 | null;
   /** They are holding something in front of them, or over their head. */
@@ -60,6 +110,8 @@ export interface Body {
   show(now: Now): void;
   play(move: Move | null): void;
   mood(is: Mood): void;
+  /** Their mouth moves for this many seconds. */
+  talk(seconds: number): void;
   /** They have just landed, from this high. */
   land(from: number): void;
   /** Where things go that they carry, and what is said over their head. */
@@ -81,7 +133,9 @@ export interface People {
 export interface Ground {
   readonly node: Node3;
   /** Pieces that stand on grass push it aside, and so do people. */
-  update(t: number, dt: number, around: Vector3, feet: readonly Vector3[]): void;
+  update(t: number, dt: number, around: Vector3, feet: readonly Vector3[], camera: PerspectiveCamera): void;
+  /** Something stands here: no grass grows in it, and the ground is darker around its foot. */
+  under(at: Vector3, r: number): void;
   /** Something fell in the water, or walks in it. */
   wet(at: Vector3, how: number): void;
   detail(is: Detail): void;
@@ -91,6 +145,8 @@ export interface Ground {
 export interface Air {
   readonly node: Node3;
   update(t: number, dt: number, camera: PerspectiveCamera): void;
+  /** A flash of lightning has just been seen, this far away: for the sound of it. */
+  thunder: ((far: number) => void) | null;
   detail(is: Detail): void;
   drop(): void;
 }
@@ -108,9 +164,14 @@ export interface Effects {
   drop(): void;
 }
 
+/** The colours of whoever plays. */
+export type Theme = { dark: boolean; main: string; pop: string };
+
 /** Makes what is seen. `sdk/world/src/seen/index.ts` exports one function of each name. */
 export type Seen = {
-  makeLight(look: SkyLook, theme: { dark: boolean; main: string; pop: string }, sky: Sky, calm: boolean): Light;
+  /** `gl` is the renderer of the world: the clouds and the shadows of what stands still are painted with it, once. */
+  makeLight(gl: WebGLRenderer, look: SkyLook, theme: Theme, sky: Sky, calm: boolean): Light;
+  makeThings(light: Light): Things;
   makePeople(light: Light, most: number): People;
   makeGround(land: Land, light: Light): Ground;
   makeAir(sky: Sky, light: Light, beyond: Land['beyond'], water: number | null): Air;
