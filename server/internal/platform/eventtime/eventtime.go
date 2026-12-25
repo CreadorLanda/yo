@@ -76,6 +76,13 @@ func (s Schedule) Validate(now time.Time) error {
 	if s.ReminderMinutes != nil && (*s.ReminderMinutes < 1 || *s.ReminderMinutes > MaxReminder) {
 		return ErrInvalid
 	}
+	// A reminder as long as the repeat or longer would fall on or before the
+	// last start, and only the first one would ever be sent.
+	if r := s.ReminderMinutes; r != nil {
+		if (s.Repeat == Daily && *r >= 24*60) || (s.Repeat == Weekly && *r >= 7*24*60) {
+			return ErrInvalid
+		}
+	}
 	return nil
 }
 

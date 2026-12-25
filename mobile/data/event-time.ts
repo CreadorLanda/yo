@@ -8,6 +8,17 @@
 import type { MessageAttachment } from '@/data/mock';
 
 export const EVENT_REPEATS = ['none', 'daily', 'weekly', 'monthly'] as const;
+
+/** Minutes before; 0 is none. */
+const REMINDERS = [0, 10, 30, 60, 1440];
+
+/**
+ * The reminders that can be chosen. One as long as the repeat or longer would
+ * fall on the start before it, and the server refuses it.
+ */
+export function remindersFor(repeat: EventRepeat): number[] {
+  return repeat === 'daily' ? REMINDERS.filter((n) => n < 1440) : REMINDERS;
+}
 export type EventRepeat = (typeof EVENT_REPEATS)[number];
 
 export const TITLE_MAX = 80;

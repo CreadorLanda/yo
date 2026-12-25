@@ -8,6 +8,7 @@ import {
   nextTime,
   readClock,
   readEvent,
+  remindersFor,
   scheduleOfBody,
   typeClock,
   wallAt,
@@ -111,4 +112,10 @@ test('a time typed on a keyboard with no colon', () => {
   expect(readClock('18:30')).toEqual({ h: 18, min: 30 });
   expect(readClock('9:05')).toEqual({ h: 9, min: 5 });
   for (const bad of ['', '18', '24:00', '1:83', 'ab:cd']) expect(readClock(bad)).toBeNull();
+});
+
+test('a daily event offers no reminder of a day, which would fall on the start before', () => {
+  expect(remindersFor('daily')).not.toContain(1440);
+  expect(remindersFor('weekly')).toContain(1440);
+  expect(remindersFor('none')).toContain(1440);
 });

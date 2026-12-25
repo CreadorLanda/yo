@@ -1095,7 +1095,7 @@ An event is a message of type `event`, whose encrypted body holds what it is abo
              "time_zone": "Europe/Lisbon", "repeat": "weekly", "reminder_minutes": 30 } }
 ```
 
-`repeat` is `none`, `daily`, `weekly` or `monthly`, kept at the same hour in `time_zone` when the clocks change; a month without that day is skipped. `reminder_minutes` is optional, 1 to 10080. An `event` message without `event` is still accepted, as older apps send it: it has no reminders and cannot be answered.
+`repeat` is `none`, `daily`, `weekly` or `monthly`, kept at the same hour in `time_zone` when the clocks change; a month without that day is skipped. `reminder_minutes` is optional, 1 to 10080, and shorter than the repeat: under 1440 for `daily` and under 10080 for `weekly`. An `event` message without `event` is still accepted, as older apps send it: it has no reminders and cannot be answered.
 
 | Method | Path | Body / notes |
 |---|---|---|

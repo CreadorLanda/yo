@@ -81,17 +81,32 @@ func TestValidate(t *testing.T) {
 	if err := good.Validate(now); err != nil {
 		t.Fatalf("good one refused: %v", err)
 	}
+	// Shorter than the repeat, so every start gets its reminder.
+	for _, c := range []struct {
+		r Repeat
+		m int
+	}{{Weekly, 24 * 60}, {Daily, 60}, {Once, 7 * 24 * 60}} {
+		s := good
+		s.Repeat, s.ReminderMinutes = c.r, mins(c.m)
+		if err := s.Validate(now); err != nil {
+			t.Errorf("%s with %d min refused: %v", c.r, c.m, err)
+		}
+	}
 	for name, change := range map[string]func(*Schedule){
-		"ends before it starts": func(s *Schedule) { s.EndsAt = s.StartsAt },
-		"unknown zone":          func(s *Schedule) { s.TimeZone = "Mars/Olympus" },
-		"no zone":               func(s *Schedule) { s.TimeZone = "" },
-		"the server's own zone": func(s *Schedule) { s.TimeZone = "Local" },
-		"unknown repeat":        func(s *Schedule) { s.Repeat = "hourly" },
-		"longer than its step":  func(s *Schedule) { s.EndsAt = s.StartsAt.Add(8 * 24 * time.Hour) },
-		"no time":               func(s *Schedule) { s.StartsAt, s.EndsAt = time.Time{}, time.Time{}.Add(time.Hour) },
-		"a century away":        func(s *Schedule) { s.StartsAt = at("2127-01-01T00:00:00Z"); s.EndsAt = s.StartsAt.Add(time.Hour) },
-		"reminder of zero":      func(s *Schedule) { s.ReminderMinutes = mins(0) },
-		"reminder of a month":   func(s *Schedule) { s.ReminderMinutes = mins(43200) },
+		"ends before it starts":      func(s *Schedule) { s.EndsAt = s.StartsAt },
+		"unknown zone":               func(s *Schedule) { s.TimeZone = "Mars/Olympus" },
+		"no zone":                    func(s *Schedule) { s.TimeZone = "" },
+		"the server's own zone":      func(s *Schedule) { s.TimeZone = "Local" },
+		"unknown repeat":             func(s *Schedule) { s.Repeat = "hourly" },
+		"longer than its step":       func(s *Schedule) { s.EndsAt = s.StartsAt.Add(8 * 24 * time.Hour) },
+		"no time":                    func(s *Schedule) { s.StartsAt, s.EndsAt = time.Time{}, time.Time{}.Add(time.Hour) },
+		"a century away":             func(s *Schedule) { s.StartsAt = at("2127-01-01T00:00:00Z"); s.EndsAt = s.StartsAt.Add(time.Hour) },
+		"reminder of zero":           func(s *Schedule) { s.ReminderMinutes = mins(0) },
+		"reminder of a month":        func(s *Schedule) { s.ReminderMinutes = mins(43200) },
+		"reminder of a week, weekly": func(s *Schedule) { s.ReminderMinutes = mins(7 * 24 * 60) },
+		"reminder of a day, daily": func(s *Schedule) {
+			s.Repeat, s.ReminderMinutes = Daily, mins(24*60)
+		},
 	} {
 		s := good
 		change(&s)

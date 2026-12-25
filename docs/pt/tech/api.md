@@ -442,7 +442,7 @@ Um evento é uma mensagem do tipo `event`, cujo corpo cifrado diz de que se trat
              "time_zone": "Europe/Lisbon", "repeat": "weekly", "reminder_minutes": 30 } }
 ```
 
-`repeat` é `none`, `daily`, `weekly` ou `monthly`, sempre à mesma hora em `time_zone` quando os relógios mudam; um mês sem esse dia é saltado. `reminder_minutes` é opcional, de 1 a 10080. Uma mensagem `event` sem `event` continua a ser aceite, como as apps antigas a enviam: não tem lembretes nem respostas.
+`repeat` é `none`, `daily`, `weekly` ou `monthly`, sempre à mesma hora em `time_zone` quando os relógios mudam; um mês sem esse dia é saltado. `reminder_minutes` é opcional, de 1 a 10080, e mais curto do que a repetição: menos de 1440 em `daily` e menos de 10080 em `weekly`. Uma mensagem `event` sem `event` continua a ser aceite, como as apps antigas a enviam: não tem lembretes nem respostas.
 
 | Método | Caminho | Corpo / notas |
 |---|---|---|

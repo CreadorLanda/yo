@@ -21,6 +21,7 @@ import {
   nextTime,
   PLACE_MAX,
   readClock,
+  remindersFor,
   TITLE_MAX,
   typeClock,
   wallAt,
@@ -33,8 +34,6 @@ import { useTheme } from '@/hooks/use-theme';
 import { getLocale, t } from '@/i18n';
 
 const LENGTHS = [30, 60, 120, 240];
-/** Minutes before; 0 is none. */
-const REMINDERS = [0, 10, 30, 60, 1440];
 /** Where most of our people are, after the phone's own zone. */
 const ZONES = [
   'Africa/Luanda', 'Europe/Lisbon', 'Africa/Maputo', 'Atlantic/Cape_Verde', 'Africa/Sao_Tome', 'Africa/Bissau',
@@ -165,12 +164,20 @@ export function EventForm({ onSend, canCall }: { onSend: (a: MessageAttachment) 
         </Section>
 
         <Section label={t('events.repeat')}>
-          <Chips options={[...EVENT_REPEATS]} value={repeat} onChange={setRepeat} label={(r) => t(`events.repeat_${r}`)} />
+          <Chips
+            options={[...EVENT_REPEATS]}
+            value={repeat}
+            onChange={(r) => {
+              setRepeat(r);
+              if (!remindersFor(r).includes(reminder)) setReminder(60);
+            }}
+            label={(r) => t(`events.repeat_${r}`)}
+          />
         </Section>
 
         <Section label={t('events.reminder')}>
           <Chips
-            options={REMINDERS}
+            options={remindersFor(repeat)}
             value={reminder}
             onChange={setReminder}
             label={(n) => (n ? t('events.before', { time: minutesLabel(n) }) : t('events.no_reminder'))}
