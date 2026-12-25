@@ -46,7 +46,11 @@ type Doors = {
 const MEMORY_MOST = 28 << 20;
 const CALLS_MOST = 384 << 10;
 
-export function openBox(engine: WebAssembly.Module, ears: BoxEars): Box {
+/** Milliseconds: `now` only goes forward, and `date` is the one of the calendar. */
+export type Clock = { now: () => number; date: () => number };
+const REAL: Clock = { now: () => performance.now(), date: () => Date.now() };
+
+export function openBox(engine: WebAssembly.Module, ears: BoxEars, clock: Clock = REAL): Box {
   const words = new TextDecoder();
   const bytes = new TextEncoder();
   let doors!: Doors;
@@ -60,8 +64,8 @@ export function openBox(engine: WebAssembly.Module, ears: BoxEars): Box {
         drawn = doors.memory.buffer.slice(at, at + n) as ArrayBuffer;
       },
       later: ears.later,
-      now: () => performance.now(),
-      date: () => Date.now(),
+      now: clock.now,
+      date: clock.date,
       random: (at: number, n: number) => void crypto.getRandomValues(new Uint8Array(doors.memory.buffer, at, n)),
     },
   });

@@ -70,6 +70,11 @@ const listen = (f: () => void) => {
   return () => void ears.delete(f);
 };
 export const useMods = (): readonly Offering[] => useSyncExternalStore(listen, () => offering, () => offering);
+/** Whether the mod of a message is here to draw it. */
+export const useModDraws = (ref: ModRef | undefined): boolean => {
+  const draws = () => !!ref?.t && !!modOffering(ref.id)?.offers.types.includes(ref.t);
+  return useSyncExternalStore(listen, draws, draws);
+};
 export const modOffering = (id: string): Offering | undefined => offering.find((o) => o.id === id);
 
 const account = () => getCurrentUser()?.id ?? '';
@@ -296,7 +301,9 @@ async function start(id: string): Promise<Job | null> {
 
 const overText = ({ why, detail }: { why: string; detail: string }): string =>
   why === 'load' ? `It did not start.\n${detail}`
-  : why === 'time' ? (detail === 'busy' ? 'Stopped: it never rested. A mod may use up to three quarters of one processor.' : `Stopped: it took more than ${detail} ms.`)
+  : why === 'time' ? (detail === 'busy' ? 'Stopped: it never rested. A mod may use up to three quarters of one processor.'
+      : detail === 'talk' ? 'Stopped: it changed too much of the screen, too often. A mod may say up to 1 MB a second to the app.'
+      : `Stopped: it took more than ${detail} ms.`)
   : why === 'depth' ? 'Stopped: its functions called each other too deep.'
   : 'Stopped: the engine broke.';
 
@@ -414,8 +421,9 @@ let made = 0;
 const surfaceEars = new Set<() => void>();
 const tellSurfaces = () => surfaceEars.forEach((f) => f());
 
-function openSurface(it: Omit<Surface, 'key' | 'chat'>): void {
-  const s: Surface = { ...it, key: ++made, chat: here?.id ?? null };
+function openSurface({ title, ...it }: Omit<Surface, 'key' | 'chat'>): void {
+  // The name of the mod is always there. A title that says the same says nothing.
+  const s: Surface = { ...it, ...(title && title !== it.name ? { title } : {}), key: ++made, chat: here?.id ?? null };
   surfaces = [...surfaces, s];
   if (s.kind === 'screen') phone.openPage(s.key);
   tellSurfaces();

@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import type { ViewStyle } from 'react-native';
-import Animated, { cancelAnimation, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { cancelAnimation, Easing, runOnJS, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
 
 import { Springs } from '@/constants/motion';
 import type { Props } from '@/data/mods/nodes';
@@ -35,7 +35,9 @@ export function Moving({ props, style, onEnd, children }: { props: Props; style:
     moving.forEach((k, i) => {
       const end = i === moving.length - 1 && !props.loop ? (finished?: boolean) => { 'worklet'; if (finished) runOnJS(done)(); } : undefined;
       const loop = props.loop === true && !calm;
-      const go = typeof how === 'number' ? withTiming(to[k], { duration: how }, end) : loop ? withTiming(to[k], { duration: 900 }, end) : withSpring(to[k], how === 'bounce' ? Springs.pop : Springs.settle, end);
+      // What goes and stays arrives slowly; what comes back is slow at both ends.
+      const easing = loop ? Easing.inOut(Easing.sin) : Easing.out(Easing.cubic);
+      const go = typeof how === 'number' || loop ? withTiming(to[k], { duration: typeof how === 'number' ? how : 900, easing }, end) : withSpring(to[k], how === 'bounce' ? Springs.pop : Springs.settle, end);
       const it = loop ? withRepeat(go, -1, true) : go;
       all[k].value = props.delay ? withDelay(props.delay as number, it) : it;
     });

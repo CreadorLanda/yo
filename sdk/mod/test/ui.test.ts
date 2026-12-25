@@ -52,7 +52,7 @@ test('effects run after the drawing, and are cleaned up', async () => {
     `const [on, set] = useState(true); return <View><Button label="x" onPress={() => set(!on)} />{on ? <Clock /> : null}</View>;`,
     `const Clock = () => { const [n, set] = useState(0); useEffect(() => { const id = setInterval(() => set((v) => v + 1), 5); return () => { clearInterval(id); console.info('stopped'); }; }, []); return <Text>{n}</Text>; };`,
   );
-  await new Promise((r) => setTimeout(r, 60));
+  await p.wait(60);
   expect(Number(/"(\d+)"/.exec(drawn(view))![1])).toBeGreaterThan(2);
   press(view, 'x');
   await p.settle();

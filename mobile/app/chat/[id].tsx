@@ -324,7 +324,7 @@ import { SheetModal } from '@/components/ui/sheet';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
-import { hearShared, syncShared } from '@/data/mods/crew';
+import { hearShared, syncShared, useModDraws } from '@/data/mods/crew';
 import { setInSight } from '@/data/mods/in-sight';
 import type { ModRef } from '@/data/mods/message';
 import { getLocale, t } from '@/i18n';
@@ -5615,6 +5615,8 @@ function usePictureBox(media?: MediaAttachment) {
 function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
   const { colors, chat, layout, metrics } = useTheme();
   const mine = msg.fromMe;
+  // A mod draws in the colours of the theme, and the ones of your own bubble would swallow them.
+  const drawn = useModDraws(msg.mod);
   const kind = bubbleKind(msg, query);
   const tight = kind.picture || kind.game;
   const picture = usePictureBox(msg.media);
@@ -5623,7 +5625,7 @@ function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
     ...(kind.picture ? { width: picture.width + PICTURE_FRAME * 2 } : {}),
     backgroundColor: kind.bare
       ? 'transparent'
-      : mine && !kind.gone
+      : mine && !kind.gone && !drawn
         ? chat.bubbleMine || colors.primary
         : chat.bubbleTheirs || colors.surface,
     ...bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
@@ -5691,7 +5693,10 @@ function BubbleBody({
   interactMembers?: InteractMember[];
 }) {
   const { colors, chat, metrics, layout, isDark } = useTheme();
-  const ink = bubbleInk(colors, chat, mine);
+  const drawn = useModDraws(msg.mod);
+  /** It has the colours of your own bubbles. */
+  const own = mine && !drawn;
+  const ink = bubbleInk(colors, chat, own);
   const kind = bubbleKind(msg, query);
   const isAudio = msg.media?.type === 'audio';
   const hasText = msg.text.trim().length > 0;
@@ -5824,12 +5829,12 @@ function BubbleBody({
         </View>
       ) : null}
 
-      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={mine} onPress={onStoryPress} /> : null}
+      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={own} onPress={onStoryPress} /> : null}
       {quotes.map((quote) => (
         <ReplyQuote
           key={quote.id}
           reply={quote}
-          mine={mine}
+          mine={own}
           group={isGroup}
           onPress={onQuotePress ? () => onQuotePress(quote.id) : undefined}
         />
@@ -5928,7 +5933,7 @@ function BubbleBody({
           words={
             <Text style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}>{msg.text}</Text>
           }
-          meta={<MessageMeta msg={msg} onRetry={retry} />}
+          meta={<MessageMeta msg={msg} plain={drawn} onRetry={retry} />}
         />
       ) : hasText ? (
         <View style={[kind.picture && styles.captionWrap, msg.sealed && styles.sealedRow]}>

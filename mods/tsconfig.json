@@ -13,8 +13,9 @@
     "noEmit": true,
     "paths": {
       "@zwosocial/mod/jsx-runtime": ["../sdk/mod/src/jsx-runtime.ts"],
+      "@zwosocial/mod/testing": ["../sdk/mod/testing/index.ts"],
       "@zwosocial/mod/*": ["../sdk/mod/src/*.ts"]
     }
   },
-  "include": ["*/src"]
+  "include": ["*/src", "../sdk/mod/src/globals.d.ts"]
 }

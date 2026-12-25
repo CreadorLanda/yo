@@ -1,59 +1,16 @@
 /** A phone with one mod in it, for the tests: the real engine, the real host, and doors that remember. */
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { transformSync } from 'esbuild';
 
-import { openBox } from '@/data/mods/engine/box';
 import type { Engine, EngineEars, EngineScript } from '@/data/mods/engine/engine';
 import { RUNTIME } from '@/data/mods/gen/runtime';
-import { startMod, type Doors, type Entry, type Look, type Mod, type Person, type Placed, type View } from '@/data/mods/host';
+import { startMod, type Doors, type Entry, type HostClock, type Look, type Mod, type Person, type Placed, type View } from '@/data/mods/host';
 import type { ModNode } from '@/data/mods/nodes';
+import { testClock } from '../testing/clock';
+import { inline as inlineWith, readEngine } from '../testing/inline';
 
-const ENGINE = new WebAssembly.Module(readFileSync(join(import.meta.dir, '../../../mobile/modules/zwo-engine/engine.wasm')));
+const ENGINE = readEngine();
 
-/** An engine with no thread: every turn happens at once. */
-export function inline(script: EngineScript, ears: EngineEars): Engine {
-  let over = false;
-  let alarm: ReturnType<typeof setTimeout> | undefined;
-  let last = '';
-  const end: EngineEars['ended'] = (why, detail) => {
-    if (over) return;
-    over = true;
-    clearTimeout(alarm);
-    ears.ended(why, detail);
-  };
-  const box = openBox(ENGINE, {
-    say: ears.say,
-    failed: (t) => ears.failed((last = t)),
-    later(ms) {
-      clearTimeout(alarm);
-      if (ms >= 0) alarm = setTimeout(() => turn(() => box.wake()), ms);
-    },
-  });
-  const turn = (f: () => number) => {
-    if (over) return;
-    const got = f();
-    if (got > 1) end(got === 3 ? 'depth' : 'broken', '');
-  };
-  // What the engine says comes later, as it does from a thread.
-  let ready = false;
-  const waiting: (() => void)[] = [];
-  queueMicrotask(() => {
-    const bad = box.run('zwo', script.runtime, false) || box.run(script.name, script.source, true);
-    if (bad) return end('load', last);
-    box.shut();
-    ready = true;
-    for (const f of waiting) f();
-  });
-  const soon = (f: () => void) => (ready ? f() : void waiting.push(f));
-  return {
-    tell: (text) => soon(() => turn(() => box.tell(text))),
-    frame: (view, time) => new Promise((done) => soon(() => turn(() => { const { ended, drawn } = box.frame(view, time); done(drawn ?? new ArrayBuffer(0)); return ended; }))),
-    stop: () => end('stopped', ''),
-    held: () => box.held(),
-    busy: () => 0,
-  };
-}
+export const inline = (script: EngineScript, ears: EngineEars, clock: HostClock = testClock(1_000_000)): Engine => inlineWith(ENGINE, script, ears, clock);
 
 export const compile = (source: string): string =>
   transformSync(source, { loader: 'tsx', jsx: 'automatic', jsxImportSource: '@zwosocial/mod', format: 'esm', target: 'es2022' }).code;
@@ -72,8 +29,9 @@ export type Phone = {
   of: (what: string) => unknown[][];
   /** Opens what the mod asked to be opened last. */
   page: () => View;
-  clock: { now: number };
   settle: () => Promise<void>;
+  /** Time goes by. */
+  wait: (ms: number) => Promise<void>;
 };
 
 export function phone(source: string, { me = YARA, people = [YARA, KIALA], grants = ['*'], kept = {}, files = {}, doors = {}, look = LOOK, open = true }: {
@@ -81,7 +39,7 @@ export function phone(source: string, { me = YARA, people = [YARA, KIALA], grant
 } = {}): Phone {
   const did: Did[] = [];
   const logs: string[] = [];
-  const clock = { now: 1_000_000 };
+  const clock = testClock(1_000_000);
   const note = (what: string) => (...all: unknown[]) => void did.push({ what, with: all });
   const may = (p: string) => grants.includes('*') || grants.includes(p);
   const mod = startMod(
@@ -94,7 +52,7 @@ export function phone(source: string, { me = YARA, people = [YARA, KIALA], grant
       chat: open ? { id: 'chat1', kind: 'group', name: 'Kota', members: people.map((p) => ({ ...p, isMe: p.id === me.id })), canSend: true } : null,
     },
     {
-      start: inline,
+      start: (script, ears) => inline(script, ears, clock),
       may: async (p) => may(p),
       send: async (...a) => note('send')(...a),
       open: note('open'), close: note('close'), toast: note('toast'), confirm: async (q) => (note('confirm')(q), true),
@@ -105,15 +63,21 @@ export function phone(source: string, { me = YARA, people = [YARA, KIALA], grant
       log: (level, text) => void logs.push(`${level}: ${text}`),
       ...doors,
     },
-    () => clock.now,
+    clock,
   );
+  const quiet = async () => {
+    for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r));
+  };
   const of = (what: string) => did.filter((d) => d.what === what).map((d) => d.with);
   return {
-    mod, did, logs, of, clock,
+    mod, did, logs, of,
     page: () => mod.open({ page: of('open').at(-1)![1] as number }),
+    // Long enough for everything to have been drawn.
     settle: async () => {
-      for (let i = 0; i < 12; i++) await new Promise((r) => setImmediate(r));
+      await quiet();
+      await clock.go(20, quiet);
     },
+    wait: (ms) => clock.go(ms, quiet),
   };
 }
 

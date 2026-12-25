@@ -7,7 +7,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { ModSurface } from '@/components/mods/surface';
 import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
-import { personAs, useMods } from '@/data/mods/crew';
+import { personAs, useModDraws, useMods } from '@/data/mods/crew';
 import type { What } from '@/data/mods/host';
 import { useInSight } from '@/data/mods/in-sight';
 import type { ModRef } from '@/data/mods/message';
@@ -48,7 +48,7 @@ export const ModMessage = memo(function ModMessage({ row, mod, mine, senderId, s
   const focused = useIsFocused();
   const inSight = useInSight(row);
   const has = useMods().find((o) => o.id === mod.id);
-  const draws = has && mod.t !== undefined && has.offers.types.includes(mod.t);
+  const draws = useModDraws(mod);
   const what = useMemo<What>(
     () => ({ message: { id: mod.k ?? '', type: mod.t ?? '', data: mod.d ?? null, from: personAs(mod.id, senderId, senderName), mine, at } }),
     [mod, senderId, senderName, mine, at],
@@ -59,7 +59,7 @@ export const ModMessage = memo(function ModMessage({ row, mod, mine, senderId, s
       {meta}
     </View>
   );
-  if (!draws) return <>{words}{under}</>;
+  if (!draws || !has) return <>{words}{under}</>;
   const tall = heights.get(row);
   return (
     <View style={{ width: Math.min(WIDE_MOST, Math.floor(width * 0.7)) }}>

@@ -4,7 +4,7 @@
 //   node build.mjs            writes them
 //   node build.mjs --check    says whether what the app carries is what comes out
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -58,7 +58,21 @@ mkdirSync(dist);
 writeFileSync(join(dist, 'runtime.js'), runtime);
 writeFileSync(
   join(dist, 'only-in-zwo.js'),
-  "throw new Error('This only runs inside Zwo. Use \"zwo dev\" to see your mod, and \"zwo test\" to test it.');\n",
+  "throw new Error('This only runs inside Zwo. Use \"zwo dev\" to see your mod, and \"@zwosocial/mod/testing\" to test it.');\n",
 );
 execFileSync('node', [join(HERE, 'node_modules/typescript/bin/tsc'), '-p', HERE, '--noEmit', 'false', '--emitDeclarationOnly', '--outDir', dist], { stdio: 'inherit' });
+// What is there without an import comes with whatever is imported.
+copyFileSync(join(HERE, 'src/globals.d.ts'), join(dist, 'globals.d.ts'));
+for (const name of ['chat', 'ui', 'game', 'storage', 'net', 'device', 'jsx-runtime']) {
+  const file = join(dist, `${name}.d.ts`);
+  writeFileSync(file, `/// <reference path="./globals.d.ts" />\n${readFileSync(file, 'utf8')}`);
+}
+// For the tests of a mod: the engine, the runtime and the app's end of the line, for Node.
+const testing = await bundle(join(HERE, 'testing/index.ts'), { format: 'esm', platform: 'node', target: 'node20', external: ['esbuild'] });
+writeFileSync(join(dist, 'testing.js'), testing);
+copyFileSync(join(MOBILE, 'modules/zwo-engine/engine.wasm'), join(dist, 'engine.wasm'));
+writeFileSync(
+  join(dist, 'testing.d.ts'),
+  `${readFileSync(join(HERE, 'testing/types.ts'), 'utf8')}\nexport declare const group: MakeGroup;\nexport declare const phone: MakePhone;\n`,
+);
 console.log(`runtime: ${Math.round(runtime.length / 1024)} KB, worker: ${Math.round(worker.length / 1024)} KB`);

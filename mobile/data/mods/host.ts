@@ -139,6 +139,11 @@ const SENDS_WITHIN = 15_000;
 const SHARES_WITHIN = 120_000;
 const COMPOSES_WITHIN = 500;
 const SAID_MOST = 256 * 1024;
+/** What it may say to the app, in letters: so much at once, and so much a second after that. */
+const TALK_AT_ONCE = 3 * 1024 * 1024;
+const TALK_A_SECOND = 1024 * 1024;
+/** The screen is not drawn more often than this, however often the mod changes something. */
+const DRAWS_EVERY = 16;
 const DATA_MOST = 16 * 1024;
 const ENTRY_MOST = 16 * 1024;
 
@@ -237,40 +242,54 @@ export function readOffers(raw: unknown): Offers {
   return all.reduce((was, m) => readOffer(m, was), NO_OFFERS);
 }
 
+/** `late`: changes that wait for the next drawing, which `forget` calls off. */
+type ViewNow = { tree: Tree; broken: boolean; late: unknown[]; drawnAt: number; forget?: () => void };
+
 /** So many at once, and so many a second after that. */
 function budget(most: number, second: number, now: () => number) {
   let left = most;
   let at = now();
-  return (): boolean => {
+  return (much = 1): boolean => {
     const t = now();
     left = Math.min(most, left + ((t - at) / 1000) * second);
     at = t;
-    if (left < 1) return false;
-    left--;
+    if (left < much) return false;
+    left -= much;
     return true;
   };
 }
 
+/** `later` gives back how to forget it. The tests have a time of their own. */
+export type HostClock = { now: () => number; later: (run: () => void, ms: number) => () => void };
+const REAL: HostClock = {
+  now: Date.now,
+  later(run, ms) {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+};
+
 /** Where a mod begins: who uses it, how it looks, what they allowed, and the chat that is open. */
 export type Start = { me: Person | null; look: Look; grants: readonly string[]; chat: ChatNow | null };
 
-export function startMod(mod: ModScript, runtime: string, start: Start, doors: Doors, now: () => number = Date.now): Mod {
+export function startMod(mod: ModScript, runtime: string, start: Start, doors: Doors, { now, later }: HostClock = REAL): Mod {
   let offers = NO_OFFERS;
   let over: { why: EngineEnd; detail: string } | null = null;
   let here = start.chat;
   let touchedAt = -Infinity;
   let n = 0;
   let composing = 0;
-  const views = new Map<number, { tree: Tree; broken: boolean; ears: Set<() => void> }>();
+  const views = new Map<number, ViewNow>();
   const waiting = new Map<number, (words: string | null) => void>();
   const dictionary = new Map<number, string>();
   const ears = new Set<() => void>();
   const tellAll = () => ears.forEach((f) => f());
 
+  const talk = budget(TALK_AT_ONCE, TALK_A_SECOND, now);
   const calls = budget(150, 50, now);
   const logs = budget(300, 40, now);
   const sends = budget(5, 0.2, now);
-  const shares = budget(20, 1, now);
+  const shares = budget(30, 2, now);
   const effects = budget(2, 0.5, now);
   const toasts = budget(2, 0.4, now);
   const sounds = budget(12, 8, now);
@@ -379,7 +398,8 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         const { n: what, a: act, x, k } = e;
         if (typeof a !== 'string' || a !== here?.id || typeof what !== 'string' || typeof act !== 'string' || !Array.isArray(x) || typeof k !== 'string' || k.length > 40) return;
         const entry = { n: what.slice(0, 40), a: act.slice(0, 40), x, k };
-        const no = !here.canSend ? 'This person cannot write in this chat.' : !fits(entry, ENTRY_MOST) ? 'An action may carry up to 16 KB.' : !recent(SHARES_WITHIN) || !shares() ? 'Too many actions with nobody touching anything. They were left out.' : null;
+        const no = !here.canSend ? 'This person cannot write in this chat.' : !fits(entry, ENTRY_MOST) ? 'An action may carry up to 16 KB.' : !recent(SHARES_WITHIN) ? 'Nobody touched anything of this mod for two minutes, so it changes nothing that is shared.'
+          : !shares() ? 'Too many actions: 30 at once, and then 2 a second. The last ones were left out.' : null;
         if (no) {
           log('warn', no);
           tell({ t: 'shared.lost', chat: a, k });
@@ -394,8 +414,26 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     }
   }
 
+  /** The first change at once, and those that follow it together: none is lost, or the tree would not be the one of the mod. */
+  function draw(id: unknown, ops: unknown): void {
+    const view = typeof id === 'number' ? views.get(id) : undefined;
+    if (!view || !Array.isArray(ops)) return;
+    const wait = DRAWS_EVERY - (now() - view.drawnAt);
+    if (!view.forget && wait <= 0) {
+      view.drawnAt = now();
+      return view.tree.apply(ops);
+    }
+    for (const op of ops) view.late.push(op);
+    view.forget ??= later(() => {
+      view.forget = undefined;
+      view.drawnAt = now();
+      view.tree.apply(view.late.splice(0));
+    }, Math.max(1, wait));
+  }
+
   function heard(m: unknown): void {
     if (!isRecord(m)) return;
+    if (m.t === 'draw') return draw(m.view, m.ops);
     if (m.t === 'log') return log(oneOf(m.level, ['log', 'info', 'warn', 'error'] as const, 'log'), str(m.text, 4001) ?? '');
     if (!calls()) {
       if (m.t === 'call') tell({ t: 'reply', id: m.id, error: { code: 'limit', message: 'Too many calls.' } });
@@ -408,11 +446,9 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         offers = next;
         return tellAll();
       }
-      case 'draw':
-        return typeof m.view === 'number' ? views.get(m.view)?.tree.apply(m.ops) : undefined;
       case 'broken': {
         const view = typeof m.view === 'number' ? views.get(m.view) : undefined;
-        if (!view || view.tree.roots().length) return;
+        if (!view || view.tree.roots().length || view.late.length) return;
         view.broken = true;
         return tellAll();
       }
@@ -435,13 +471,26 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     }
   }
 
+  function finish(why: EngineEnd, detail: string): void {
+    if (over) return;
+    over = { why, detail };
+    for (const done of waiting.values()) done(null);
+    waiting.clear();
+    for (const view of views.values()) view.forget?.();
+    // When it was not the engine that said so, it is still going.
+    if (detail === 'talk') engine.stop();
+    tellAll();
+  }
+
   // The script finds all of it there from its first line, so it goes with the runtime and not after it.
   const begins = JSON.stringify({ ...start, mod: { id: mod.id, release: mod.release }, files: mod.files, kept: mod.kept });
   const engine = doors.start(
     { runtime: `globalThis.__start = ${begins};\n${runtime}`, name: 'main.js', source: mod.source },
     {
       say(raw) {
-        if (over || raw.length > SAID_MOST) return raw.length > SAID_MOST ? log('error', 'This was too much for one turn: up to 256 KB can be said at a time.') : undefined;
+        if (over) return;
+        if (raw.length > SAID_MOST) return log('error', 'This was too much for one turn: up to 256 KB can be said at a time.');
+        if (!talk(raw.length)) return finish('time', 'talk');
         let all: unknown;
         try {
           all = JSON.parse(raw);
@@ -451,13 +500,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         for (const m of Array.isArray(all) ? all.slice(0, 2000) : [all]) heard(m);
       },
       failed: (what) => log('error', what),
-      ended(why, detail) {
-        if (over) return;
-        over = { why, detail };
-        for (const done of waiting.values()) done(null);
-        waiting.clear();
-        tellAll();
-      },
+      ended: finish,
     },
   );
   const tell = (m: object) => {
@@ -498,11 +541,11 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
       const id = ++composing;
       return new Promise((done) => {
         const end = (got: string | null) => {
-          clearTimeout(late);
+          forget();
           waiting.delete(id);
           done(got === null ? said : got.slice(0, 20_000));
         };
-        const late = setTimeout(() => end(null), COMPOSES_WITHIN);
+        const forget = later(() => end(null), COMPOSES_WITHIN);
         waiting.set(id, end);
         tell({ t: 'event', name: 'compose', data: { id, chat: here, text: said } });
       });
@@ -512,7 +555,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
     handOver: () => tell({ t: 'rest' }),
     open(what) {
       const id = ++n;
-      const view = { tree: makeTree(), broken: false, ears: new Set<() => void>() };
+      const view: ViewNow = { tree: makeTree(), broken: false, late: [], drawnAt: -Infinity };
       views.set(id, view);
       tell({ t: 'open', view: id, what });
       return {
@@ -522,12 +565,14 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
         touch(node, on, value = null) {
           // A canvas is touched many times a second, and each one of them counts as a touch.
           if (view.tree.get(node)?.props[on] !== true) return;
-          touch();
+          // Something that finished moving is not a finger, or a mod could give itself one.
+          if (on !== 'onEnd') touch();
           tell({ t: 'touch', view: id, node, on, value });
         },
         canvas: (node, width, height) => tell({ t: 'canvas', node, width, height }),
         frame: (node, time) => (over ? Promise.resolve(new ArrayBuffer(0)) : engine.frame(node, time)),
         close() {
+          view.forget?.();
           if (!views.delete(id)) return;
           tell({ t: 'close', view: id, ...('page' in what ? { page: what.page } : {}) });
         },
@@ -541,7 +586,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
       if (over) return;
       tell({ t: 'rest' });
       // After what it was told last, so that it can hand over what is only there.
-      setTimeout(() => engine.stop(), 50);
+      later(() => engine.stop(), 50);
     },
   };
 }

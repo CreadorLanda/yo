@@ -18,8 +18,10 @@ export type Chat = {
   readonly kind: 'direct' | 'group';
   /** Known with the permission `chat.context`. */
   readonly name: string | null;
-  /** Everybody in it, you too. Empty without the permission `chat.context`. */
+  /** Everybody in it, whoever uses this phone too. Without the permission `chat.context`, only them. */
   readonly members: readonly Person[];
+  /** Whoever uses this phone. Their name is known with the permission `profile.basic`. */
+  readonly me: Person | null;
   /** This person may write here. */
   readonly canSend: boolean;
   /**
@@ -37,6 +39,7 @@ const make = (read: () => ChatNow | null): Chat => ({
   get kind() { return read()?.kind ?? 'direct'; },
   get name() { return read()?.name ?? null; },
   get members() { return read()?.members ?? []; },
+  get me() { return here.me; },
   get canSend() { return read()?.canSend ?? false; },
   async send(message) {
     const id = read()?.id;

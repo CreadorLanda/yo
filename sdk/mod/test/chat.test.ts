@@ -75,7 +75,7 @@ chat.commands.register('late', ({ chat }) => { setTimeout(() => chat.send('tarde
   // The person went to another chat while it was thinking.
   p.mod.command('late', '', {});
   p.mod.chat({ id: 'chat2', kind: 'direct', name: null, members: [], canSend: true });
-  await new Promise((r) => setTimeout(r, 60));
+  await p.wait(60);
   await p.settle();
   expect(p.logs.at(-1)).toBe('log: unavailable');
   expect(p.of('send')).toHaveLength(1);
@@ -96,7 +96,7 @@ test('a mod that sends without end is held back', async () => {
 
 test('it opens nothing by itself', async () => {
   const p = phone(`${IMPORTS} openSheet(() => <Text>olá</Text>); setTimeout(() => openSheet(() => <Text>olá</Text>), 5);`);
-  await new Promise((r) => setTimeout(r, 40));
+  await p.wait(40);
   expect(p.of('open')).toEqual([]);
   expect(p.logs[0]).toContain('only right after the person touched');
 });
@@ -110,7 +110,9 @@ test('what the person writes comes back changed, or as it was', async () => {
   expect(await p.mod.compose('erro')).toBe('erro');
   const slow = phone(`${IMPORTS} chat.composer.transform(() => new Promise(() => {}));`);
   await slow.settle();
-  expect(await slow.mod.compose('olá')).toBe('olá');
+  const got = slow.mod.compose('olá');
+  await slow.wait(600);
+  expect(await got).toBe('olá');
 });
 
 test('storage is there at once, and the app keeps it', async () => {
@@ -205,7 +207,7 @@ test('somebody who comes later gets to the same place, from the beginning or fro
   const view = p.page();
   await p.settle();
   for (let i = 0; i < 60; i++) {
-    p.clock.now += 5000;
+    await p.wait(5000);
     press(view, i % 3 ? 'sorteio' : i % 2 ? 'a' : 'b');
     await g.deliver();
   }
@@ -249,8 +251,8 @@ chat.commands.register('go', ({ chat }) => chat.openScreen(() => <Page />));`, [
     p.page();
   }
   for (let i = 0; i < 12; i++) await g.deliver();
-  // Twenty at once for each phone, and then one a second, of which none has passed here.
-  expect(g.log.length).toBeLessThanOrEqual(40);
+  // Thirty at once for each phone, and then two a second, of which hardly any has passed here.
+  expect(g.log.length).toBeLessThanOrEqual(62);
   expect(g.phones[0].mod.over()).toBeNull();
 });
 
