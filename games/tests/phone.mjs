@@ -184,6 +184,16 @@ try {
     must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
   }
 
+  // ---- opened and closed, one after the other
+  for (let i = 0, opened = 0; i < 12; i++) {
+    const from = phone.lines.length;
+    tell('open', { url: page(GAMES[i % GAMES.length]), hello });
+    if (await phone.until(/^said .*"painted"/, 30000, from)) opened++;
+    // Now and then it is closed as soon as it shows, and now and then in the middle of a game.
+    await wait((i % 3) * 700 * SLOW);
+    if (i === 11) must(opened === 12, `twelve games opened, one over the other (${opened})`);
+  }
+
   // ---- a game that hangs, and one that dies
   for (const [how, code] of [
     ['hangs', () => tell('js', { code: 'setTimeout(()=>{while(true);},50)' })],
@@ -216,7 +226,13 @@ try {
   await wait(3000 * SLOW);
   must(free.got.size > 10 && free.rtc.size > 4, `without rules it gets out, in ${free.got.size} ways and by WebRTC in ${free.rtc.size}`);
   free.close();
+  const born = phone.lines.filter((l) => l.startsWith('webview ')).length;
+  must(born === 1, `the app never closed (it opened ${born} times)`);
 } finally {
+  if (wrong.length) {
+    const why = adb('logcat', '-b', 'crash', '-d', '-t', '120').split('\n');
+    console.log(why.map((l) => `crash ${l.slice(0, 220)}`).join('\n'));
+  }
   phone?.stop();
   remove();
   ours.closeAllConnections();
