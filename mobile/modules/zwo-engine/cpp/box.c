@@ -205,4 +205,4 @@ box_end box_frame(box *b, uint32_t view, double time) {
 
 size_t box_used(box *b) { return b->over ? 0 : w2c_zwo_used(&b->in); }
 
-void box_stop(box *b) { b->in.w2c_memory.stop = 1; }
+void box_stop(box *b) { __atomic_store_n(&b->in.w2c_memory.stop, 1, __ATOMIC_RELAXED); }

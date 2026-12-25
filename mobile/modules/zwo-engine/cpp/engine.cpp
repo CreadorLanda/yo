@@ -3,7 +3,12 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <ctime>
 #include <map>
+
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#endif
 
 #include "box.h"
 
@@ -16,9 +21,23 @@ constexpr size_t kStackOfScript = 3u << 20;
 /** More than this waiting, and nobody is listening. */
 constexpr size_t kTasksMost = 2000;
 constexpr size_t kWaitingMost = 8u << 20;
-/** A script may work three quarters of the time for ever, and all of it for this long. */
-constexpr double kShare = 0.75;
-constexpr double kAtOnce = 6000;
+/** However little it worked: a turn that takes this many times what it may is stuck in something. */
+constexpr int kTimesMost = 20;
+
+/** How long a thread has worked since it began, in milliseconds. Less than zero when the phone does not say. */
+double worked_by(pthread_t thread) {
+#if defined(__APPLE__)
+  thread_basic_info_data_t info;
+  mach_msg_type_number_t count = THREAD_BASIC_INFO_COUNT;
+  if (thread_info(pthread_mach_thread_np(thread), THREAD_BASIC_INFO, (thread_info_t)&info, &count) != KERN_SUCCESS) return -1;
+  return (info.user_time.seconds + info.system_time.seconds) * 1e3 + (info.user_time.microseconds + info.system_time.microseconds) / 1e3;
+#else
+  clockid_t clock;
+  timespec t;
+  if (pthread_getcpuclockid(thread, &clock) != 0 || clock_gettime(clock, &t) != 0) return -1;
+  return t.tv_sec * 1e3 + t.tv_nsec / 1e6;
+#endif
+}
 
 /** One thread for every engine: it says stop to whatever passes its time. */
 class Watch {
@@ -27,9 +46,11 @@ public:
     static Watch *watch = new Watch(); // For as long as the app lives.
     return *watch;
   }
-  void on(box *b, std::chrono::steady_clock::time_point until) {
+  /** From now on this thread is at work for `b`, and may be for so many milliseconds. */
+  void on(box *b, pthread_t thread, double began, int budget) {
     std::lock_guard<std::mutex> hold(lock_);
-    until_[b] = until;
+    const auto now = Clock::now();
+    until_[b] = {now + std::chrono::milliseconds(budget), now + std::chrono::milliseconds(budget) * kTimesMost, thread, began, budget};
     news_.notify_one();
   }
   /** False when it was already told to stop. */
@@ -39,6 +60,14 @@ public:
   }
 
 private:
+  using Clock = std::chrono::steady_clock;
+  struct Turn {
+    /** When to look at it, and when it is over whatever it did. */
+    Clock::time_point look, last;
+    pthread_t thread;
+    double began;
+    int budget;
+  };
   Watch() {
     std::thread([this] { run(); }).detach();
   }
@@ -50,11 +79,19 @@ private:
         continue;
       }
       // A copy: while this waits, the engine it is of may take it out.
-      const auto next = std::min_element(until_.begin(), until_.end(), [](auto &a, auto &b) { return a.second < b.second; })->second;
+      const auto next = std::min_element(until_.begin(), until_.end(), [](auto &a, auto &b) { return a.second.look < b.second.look; })->second.look;
       if (news_.wait_until(hold, next) == std::cv_status::no_timeout) continue;
-      const auto now = std::chrono::steady_clock::now();
+      const auto now = Clock::now();
       for (auto it = until_.begin(); it != until_.end();) {
-        if (it->second > now) {
+        Turn &turn = it->second;
+        if (turn.look > now) {
+          ++it;
+          continue;
+        }
+        const double worked = turn.began < 0 ? turn.budget : worked_by(turn.thread) - turn.began;
+        if (worked < turn.budget && now < turn.last) {
+          // It was waiting for the processor, and has this much left.
+          turn.look = std::min(turn.last, now + std::chrono::milliseconds(std::max(5, turn.budget - (int)worked)));
           ++it;
           continue;
         }
@@ -65,14 +102,14 @@ private:
   }
   std::mutex lock_;
   std::condition_variable news_;
-  std::map<box *, std::chrono::steady_clock::time_point> until_;
+  std::map<box *, Turn> until_;
 };
 
 double ms(std::chrono::steady_clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); }
 
 } // namespace
 
-Engine::Engine(Ears ears, Limits limits) : ears_(std::move(ears)), limits_(limits), allowance_(kAtOnce), counted_(Clock::now()) {
+Engine::Engine(Ears ears, Limits limits) : ears_(std::move(ears)), limits_(limits), allowance_(limits.at_once), counted_(Clock::now()) {
   pthread_attr_t attr;
   pthread_attr_init(&attr);
   pthread_attr_setstacksize(&attr, kStack);
@@ -169,11 +206,12 @@ void Engine::work() {
   for (Task task; b && take(task);) {
     const int budget = task.kind == Task::Load ? limits_.load : task.kind == Task::Frame ? limits_.frame : limits_.event;
     const auto from = Clock::now();
+    const double began = worked_by(pthread_self());
     picture_.clear();
-    Watch::shared().on(b, from + std::chrono::milliseconds(budget));
+    Watch::shared().on(b, pthread_self(), began, budget);
     const int got = run(task);
     const bool in_time = Watch::shared().off(b);
-    const auto to = Clock::now();
+    const double worked = began < 0 ? ms(Clock::now() - from) : worked_by(pthread_self()) - began;
     memory_ = box_used(b);
     if (task.drawn) task.drawn(std::move(picture_));
 
@@ -187,7 +225,7 @@ void Engine::work() {
     else if (got == BOX_STOPPED && !in_time) {
       why = End::Time;
       detail = std::to_string(budget);
-    } else if (got != BOX_STOPPED && !rested(from, to)) {
+    } else if (got != BOX_STOPPED && !rested(worked)) {
       why = End::Time;
       detail = "busy";
     } else if (got != BOX_STOPPED) continue;
@@ -225,10 +263,11 @@ int Engine::run(Task &t) {
   return BOX_BROKE;
 }
 
-bool Engine::rested(Clock::time_point from, Clock::time_point to) {
-  const double worked = ms(to - from), since = ms(to - counted_);
-  counted_ = to;
-  allowance_ = std::min(kAtOnce, allowance_ + since * kShare) - worked;
+bool Engine::rested(double worked) {
+  const auto now = Clock::now();
+  const double since = ms(now - counted_);
+  counted_ = now;
+  allowance_ = std::min(limits_.at_once, allowance_ + since * limits_.share) - worked;
   // Of the last second or so.
   const double keep = std::exp(-since / 1000);
   busy_ = busy_ * keep + (since > 0 ? worked / since : 0) * (1 - keep);

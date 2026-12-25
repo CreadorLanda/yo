@@ -40,11 +40,17 @@ struct Ears {
   std::function<void(End, std::string)> ended;
 };
 
-/** How long each thing may take, in milliseconds. */
+/**
+ * How long each thing may take, in milliseconds of the processor: a phone that is busy
+ * with something else does not make a script late.
+ */
 struct Limits {
   int load = 1500;
   int event = 400;
   int frame = 120;
+  /** It may work this share of the time for ever, and all of it for `at_once`. */
+  double share = 0.75;
+  double at_once = 6000;
 };
 
 /**
@@ -90,8 +96,8 @@ private:
   bool take(Task &);
   void end(End why, std::string detail);
   int run(Task &);
-  /** Counts what a task took. False when the script never rests. */
-  bool rested(Clock::time_point from, Clock::time_point to);
+  /** Counts what a task took, in milliseconds. False when the script never rests. */
+  bool rested(double worked);
 
   static void on_say(void *, const char *, size_t);
   static void on_drawn(void *, const uint8_t *, size_t);

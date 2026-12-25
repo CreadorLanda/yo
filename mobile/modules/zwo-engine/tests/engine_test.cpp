@@ -43,11 +43,11 @@ struct Mod {
     }, limits);
     engine->load(kRuntime, "main.js", "import { hi } from '@zwosocial/mod/ui';" + script);
   }
-  bool hears(const std::string &what, std::chrono::milliseconds in = 2s) {
+  bool hears(const std::string &what, std::chrono::milliseconds in = 30s) {
     std::unique_lock<std::mutex> h(lock);
     return news.wait_for(h, in, [&] { for (auto &s : said) if (s == what) return true; return false; });
   }
-  bool ends(End w, std::chrono::milliseconds in = 3s) {
+  bool ends(End w, std::chrono::milliseconds in = 30s) {
     std::unique_lock<std::mutex> h(lock);
     return news.wait_for(h, in, [&] { return over; }) && why == w;
   }
@@ -109,8 +109,11 @@ int main() {
     check(after.get_future().get() == 0, "and so is one asked for after the end");
   }
   {
-    Mod m("const spin = () => { const t = Date.now(); while (Date.now() - t < 200); setTimeout(spin, 0); }; spin();");
-    check(m.ends(End::Time, 40s) && m.detail == "busy", "one that never rests is stopped in the end");
+    zwo::Limits tight;
+    tight.share = 0.05;
+    tight.at_once = 300;
+    Mod m("const spin = () => { const t = Date.now(); while (Date.now() - t < 50); setTimeout(spin, 0); }; spin();", tight);
+    check(m.ends(End::Time) && m.detail == "busy", "one that never rests is stopped in the end");
   }
   {
     const auto from = std::chrono::steady_clock::now();
@@ -118,7 +121,7 @@ int main() {
       Mod m("globalThis.onHear = () => { for (;;); };");
       m.engine->tell("x");
     }
-    check(std::chrono::steady_clock::now() - from < 3s, "two hundred open and close while they hang");
+    check(std::chrono::steady_clock::now() - from < 60s, "two hundred open and close while they hang");
   }
   {
     std::vector<std::unique_ptr<Mod>> all;
@@ -127,7 +130,7 @@ int main() {
     bool ok = true;
     for (auto &m : all) {
       std::unique_lock<std::mutex> h(m->lock);
-      ok &= m->news.wait_for(h, 20s, [&] { return m->said.size() == 20; });
+      ok &= m->news.wait_for(h, 90s, [&] { return m->said.size() == 20; });
     }
     check(ok, "twenty four work at the same time");
   }

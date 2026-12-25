@@ -51,9 +51,9 @@ impl = change(
   `#define FUNC_PROLOGUE                                                                                   \\
   if (UNLIKELY((uintptr_t)__builtin_frame_address(0) < instance->w2c_memory.deepest)) TRAP(EXHAUSTION);
 #define FUNC_EPILOGUE
-#define BOX_LOOK                                               \\
-  do {                                                         \\
-    if (UNLIKELY(instance->w2c_memory.stop)) TRAP(STOPPED);    \\
+#define BOX_LOOK                                                                                \\
+  do {                                                                                          \\
+    if (UNLIKELY(__atomic_load_n(&instance->w2c_memory.stop, __ATOMIC_RELAXED))) TRAP(STOPPED); \\
   } while (0)
 #define BOX_MEMORY(mem) ((uint8_t *)(mem) + (BOX_AHEAD - offsetof(w2c_zwo, w2c_memory)))
 `,
