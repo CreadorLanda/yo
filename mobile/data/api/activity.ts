@@ -87,10 +87,18 @@ export type ActivityItemDTO = {
 
 export type ActivityPageDTO = { items: ActivityItemDTO[]; unread: number; next?: number };
 
-/** `after` is the last page. An older server pages by its last entry's id instead of a cursor. */
-export function listActivity(after?: { next?: number; lastId: number }, limit = 30) {
+/**
+ * `after` is the last page. An older server pages by its last entry's id
+ * instead of a cursor, and answers with everything whatever `only` says.
+ */
+export function listActivity(
+  after?: { next?: number; lastId: number },
+  only: { kinds?: ServerActivityKind[]; unread?: boolean } = {},
+  limit = 30,
+) {
+  const narrow = `${only.kinds ? `&kinds=${only.kinds.join(',')}` : ''}${only.unread ? '&unread=1' : ''}`;
   return api.get<ActivityPageDTO>(
-    `/api/activity?cursor=${after?.next ?? 0}&before=${after?.lastId ?? 0}&limit=${limit}`,
+    `/api/activity?cursor=${after?.next ?? 0}&before=${after?.lastId ?? 0}&limit=${limit}${narrow}`,
   );
 }
 

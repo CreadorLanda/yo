@@ -3,6 +3,7 @@ package activity
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -133,6 +134,74 @@ func TestSharedEntryMovesUp(t *testing.T) {
 	rest, _ := svc.List(ctx, me, page.Items[1].ID, 10)
 	if len(rest.Items) != 2 {
 		t.Fatalf("old app's second page = %+v", rest.Items)
+	}
+}
+
+// A filter narrows every page of the list, and never the number that is unread.
+func TestListOfSomeKinds(t *testing.T) {
+	pool := testDB(t)
+	ctx := context.Background()
+	svc := NewService(NewRepository(pool))
+	me := createUser(t, pool, "fl_me_"+uuid.NewString()[:8])
+	ana := createUser(t, pool, "fl_a_"+uuid.NewString()[:8])
+	story, chat := uuid.New(), uuid.New()
+	mention := activityfeed.Item{UserID: me, ActorID: &ana, Kind: activityfeed.StoryMention, StoryID: &story}
+	call := activityfeed.Item{UserID: me, ActorID: &ana, Kind: activityfeed.CallMissed, ChatID: &chat, Detail: "voice"}
+	svc.Record(ctx, mention, call, mention, call, activityfeed.Item{UserID: me, Kind: activityfeed.NewLogin, Preview: "Pixel"})
+
+	list := func(req PageRequest) []Item {
+		t.Helper()
+		var out []Item
+		for req.IsCursor, req.Limit = true, 1; ; {
+			page, err := svc.ListPage(ctx, me, req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if page.Unread != len(all(t, svc, me, true)) {
+				t.Fatalf("unread = %d", page.Unread)
+			}
+			if len(page.Items) == 0 {
+				return out
+			}
+			out, req.Before = append(out, page.Items...), page.Next
+		}
+	}
+	calls := list(PageRequest{Kinds: []string{"call_missed"}})
+	if len(calls) != 2 || calls[0].Kind != "call_missed" || calls[1].Kind != "call_missed" {
+		t.Fatalf("calls: %+v", calls)
+	}
+	if err := svc.MarkRead(ctx, me, ReadRequest{IDs: []int64{calls[0].ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := list(PageRequest{Kinds: []string{"call_missed", "new_login"}, Unread: true}); len(got) != 2 || got[0].Kind != "new_login" || got[1].ID != calls[1].ID {
+		t.Fatalf("unread calls and sign-ins: %+v", got)
+	}
+	if got := list(PageRequest{Unread: true}); len(got) != 4 {
+		t.Fatalf("unread: %+v", got)
+	}
+	if got := list(PageRequest{Kinds: []string{"no_such_kind"}}); len(got) != 0 {
+		t.Fatalf("no such kind: %+v", got)
+	}
+}
+
+func all(t *testing.T, svc *Service, who uuid.UUID, unread bool) []Item {
+	t.Helper()
+	page, err := svc.ListPage(context.Background(), who, PageRequest{IsCursor: true, Limit: 50, Unread: unread})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return page.Items
+}
+
+func TestKindsOfARequest(t *testing.T) {
+	if got := kindsOf(""); got != nil {
+		t.Errorf("none: %v", got)
+	}
+	if got := kindsOf("a,b"); len(got) != 2 || got[1] != "b" {
+		t.Errorf("two: %v", got)
+	}
+	if got := kindsOf(strings.Repeat("a,", 5000)); len(got) != maxKinds || got[maxKinds-1] != "a" {
+		t.Errorf("too many: %d", len(got))
 	}
 }
 

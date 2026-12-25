@@ -955,7 +955,7 @@ Everything that is pushed and is not a chat message: replies and mentions, news 
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/activity?cursor=&limit=` | Newest first, 30 a page (max 50). `cursor` is `0` for the first page and then the `next` of the page before. Returns `{items, unread, next}`. Released apps page with `before=<last id>` instead, and never get `story_recap`. |
+| `GET` | `/activity?cursor=&limit=&kinds=&unread=` | Newest first, 30 a page (max 50). `cursor` is `0` for the first page and then the `next` of the page before. Returns `{items, unread, next}`. Released apps page with `before=<last id>` instead, and never get `story_recap`. `kinds=a,b` (64 at most) and `unread=1` narrow the list, page by page; `unread` in the answer still counts everything. |
 | `GET` | `/activity/unread` | `{unread}`. |
 | `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?}`. `kind` reads every entry of that kind, in one chat with `chat_id` or about one story with `story_id`: the app sends `call_missed` when the missed calls are seen in the call list or in their chat, and `story_reaction` or `story_comment` when the story's viewers or comments are opened. Only the caller's own entries. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Whether the channel's posts and lives reach the caller. On when following; `409 not_following` otherwise. Returns the channel, whose `notifications` field is set for followers. |

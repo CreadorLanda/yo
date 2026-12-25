@@ -238,7 +238,7 @@ Tudo o que chega por push e não é uma mensagem de conversa: respostas e menç�
 
 | Método | Caminho | Notas |
 |---|---|---|
-| `GET` | `/activity?cursor=&limit=` | Da mais recente, 30 por página (máx. 50). `cursor` é `0` na primeira página e depois o `next` da página anterior. Devolve `{items, unread, next}`. As apps já lançadas usam `before=<último id>` e nunca recebem `story_recap`. |
+| `GET` | `/activity?cursor=&limit=&kinds=&unread=` | Da mais recente, 30 por página (máx. 50). `cursor` é `0` na primeira página e depois o `next` da página anterior. Devolve `{items, unread, next}`. As apps já lançadas usam `before=<último id>` e nunca recebem `story_recap`. `kinds=a,b` (até 64) e `unread=1` filtram a lista, página a página; o `unread` da resposta continua a contar tudo. |
 | `GET` | `/activity/unread` | `{unread}`. |
 | `POST` | `/activity/read` | `{ids?: number[], all?: bool, kind?, chat_id?, story_id?}`. `kind` marca todas as entradas desse tipo, numa só conversa com `chat_id` ou sobre uma só story com `story_id`: a app envia `call_missed` quando as chamadas perdidas são vistas na lista de chamadas ou na conversa, e `story_reaction` ou `story_comment` quando se abrem as visualizações ou os comentários da story. Só as entradas de quem pede. `204`. |
 | `PUT` | `/channels/:id/notifications` | `{enabled}`. Se os posts e lives do canal chegam a quem pede. Ligado ao seguir; `409 not_following` caso contrário. Devolve o canal, com o campo `notifications` para quem segue. |

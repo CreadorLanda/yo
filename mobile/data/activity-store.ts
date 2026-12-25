@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react';
 
 import { foldActivity, fromLocal, fromServer, mergeActivity, type ActivityEntry } from './activity-entries';
+import { filterQuery, inFilter, type ActivityFilter } from './activity-filter';
 import {
   activityUnread,
   listActivity,
   markActivityRead,
   type ActivityItemDTO,
+  type ActivityPageDTO,
   type ServerActivityKind,
 } from './api/activity';
 import {
@@ -23,32 +25,56 @@ import { t } from '@/i18n';
  * group mentions this device found in decrypted text, which never leave it.
  */
 type State = {
+  /** What the filter lets through. */
   entries: ActivityEntry[];
+  filter: ActivityFilter;
+  /** Of everything, whatever the filter. */
   unread: number;
   loading: boolean;
   /** Older server entries left to page in. */
   more: boolean;
 };
 
-let server: ActivityItemDTO[] = [];
+/** Pages of the server's list. `next` stays undefined on a server that pages by id. */
+type Pages = { items: ActivityItemDTO[]; next?: number; more: boolean };
+const NONE: Pages = { items: [], more: true };
+
+let server: Pages = NONE;
 let serverUnread = 0;
-/** Where the next page starts; undefined on a server that pages by id. */
-let next: number | undefined;
+let filter: ActivityFilter = 'all';
+/** The filter's own pages; null when it lets everything through. */
+let narrowed: Pages | null = null;
+/** Read from the unread list: they stay in it until it is asked for again, not to jump away under the finger. */
+const opened = new Set<string>();
 let local: ActivityEntry[] = [];
-let loading = false;
-let more = true;
-let state: State = { entries: [], unread: 0, loading: false, more: true };
+/** Requests on their way: the filter can change under one. */
+let busy = 0;
+let state: State = { entries: [], filter, unread: 0, loading: false, more: true };
 const listeners = new Set<() => void>();
+
+const shows = (e: ActivityEntry) =>
+  inFilter(filter, { kind: e.target.kind, read: e.read }) || (filter === 'unread' && opened.has(e.key));
 
 function rebuild() {
   const anonymous = t('activity.anonymous');
-  const entries = foldActivity(mergeActivity(server.map((it) => fromServer(it, anonymous)), local));
+  const list = (pages: Pages) => mergeActivity(pages.items.map((it) => fromServer(it, anonymous)), local);
+  const everything = foldActivity(list(server));
+  const entries = narrowed ? foldActivity(list(narrowed).filter(shows)) : everything;
   // Counted as it is shown: several entries in one row are one thing to read.
-  const folded = entries.reduce((n, e) => n + (e.read ? 0 : (e.parts?.length ?? 1) - 1), 0);
+  const folded = everything.reduce((n, e) => n + (e.read ? 0 : (e.parts?.length ?? 1) - 1), 0);
   const unread = serverUnread + local.filter((e) => !e.read).length;
-  state = { entries, unread: Math.max(0, unread - folded), loading, more };
+  state = { entries, filter, unread: Math.max(0, unread - folded), loading: busy > 0, more: (narrowed ?? server).more };
   listeners.forEach((l) => l());
 }
+
+/** The same change wherever the entries are kept. */
+function edit(change: (items: ActivityItemDTO[]) => ActivityItemDTO[]) {
+  server = { ...server, items: change(server.items) };
+  if (narrowed) narrowed = { ...narrowed, items: change(narrowed.items) };
+}
+
+const loaded = (id: number) =>
+  server.items.find((it) => it.id === id) ?? narrowed?.items.find((it) => it.id === id);
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -59,43 +85,83 @@ export function useActivity(): State {
   return useSyncExternalStore(subscribe, () => state, () => state);
 }
 
+const PAGE = 30;
+const pagesOf = (page: ActivityPageDTO): Pages => ({
+  items: page.items, next: page.next, more: page.items.length >= PAGE,
+});
+
 /** First page from the server, plus the device's own entries. */
 export async function refreshActivity(): Promise<void> {
-  loading = true;
+  busy++;
   rebuild();
+  const asked = filter;
   try {
-    const [page, rows] = await Promise.all([
+    const [page, some, rows] = await Promise.all([
       listActivity().catch(() => null),
+      asked === 'all' ? null : listActivity(undefined, filterQuery(asked)).catch(() => null),
       listMentionActivity().catch(() => null),
     ]);
     if (page) {
-      server = page.items;
+      server = pagesOf(page);
       serverUnread = page.unread;
-      next = page.next;
-      more = page.items.length >= 30;
+    }
+    if (some && filter === asked) {
+      narrowed = pagesOf(some);
+      opened.clear();
     }
     if (rows) local = rows.map(fromLocal);
   } finally {
-    loading = false;
+    busy--;
+    rebuild();
+  }
+}
+
+/** Narrow the list. What is here already shows at once, and the server's own list follows. */
+export async function setActivityFilter(to: ActivityFilter): Promise<void> {
+  if (to === filter) return;
+  filter = to;
+  opened.clear();
+  narrowed = to === 'all' ? null : { items: server.items.filter((it) => inFilter(to, it)), more: true };
+  if (to === 'all') {
+    rebuild();
+    return;
+  }
+  busy++;
+  rebuild();
+  try {
+    const page = await listActivity(undefined, filterQuery(to));
+    if (filter === to) {
+      narrowed = pagesOf(page);
+      serverUnread = page.unread;
+    }
+  } catch {
+    // What was here stays; pulling down asks again.
+  } finally {
+    busy--;
     rebuild();
   }
 }
 
 export async function loadMoreActivity(): Promise<void> {
-  if (loading || !more || server.length === 0) return;
-  loading = true;
+  const from = narrowed ?? server;
+  if (busy > 0 || !from.more || from.items.length === 0) return;
+  busy++;
   rebuild();
+  const asked = filter;
   try {
-    const page = await listActivity({ next, lastId: server[server.length - 1].id });
-    const known = new Set(server.map((it) => it.id));
-    server = [...server, ...page.items.filter((it) => !known.has(it.id))];
+    const last = { next: from.next, lastId: from.items[from.items.length - 1].id };
+    const page = await listActivity(last, filterQuery(asked));
+    if (filter !== asked) return;
+    const now = narrowed ?? server;
+    const known = new Set(now.items.map((it) => it.id));
+    const longer = { ...pagesOf(page), items: [...now.items, ...page.items.filter((it) => !known.has(it.id))] };
+    if (narrowed) narrowed = longer;
+    else server = longer;
     serverUnread = page.unread;
-    next = page.next;
-    more = page.items.length >= 30;
   } catch {
     // Kept as is; scrolling again retries.
   } finally {
-    loading = false;
+    busy--;
     rebuild();
   }
 }
@@ -108,7 +174,7 @@ export function handleActivityEvent(type: string | undefined, payload: unknown):
   if (type !== 'activity.new' && type !== 'activity.changed') return false;
   const item = (payload as { item?: ActivityItemDTO } | null)?.item;
   if (!item?.id) return true;
-  const known = server.find((it) => it.id === item.id);
+  const known = loaded(item.id);
   const gone = item.people === 0;
   // One entry for many people comes again with each of them: it is still one
   // thing unread. A correction to one that is not loaded has nothing to correct
@@ -119,9 +185,9 @@ export function handleActivityEvent(type: string | undefined, payload: unknown):
     if (gone) void recountUnread();
     return true;
   }
-  if (gone) server = server.filter((it) => it.id !== item.id);
-  else if (type === 'activity.new') server = [item, ...server.filter((it) => it.id !== item.id)];
-  else server = server.map((it) => (it.id === item.id ? item : it));
+  if (gone) edit((items) => items.filter((it) => it.id !== item.id));
+  else if (type === 'activity.new') edit((items) => [item, ...items.filter((it) => it.id !== item.id)]);
+  else edit((items) => items.map((it) => (it.id === item.id ? item : it)));
   serverUnread = Math.max(0, serverUnread);
   rebuild();
   return true;
@@ -161,12 +227,13 @@ export function recordMentionActivity(row: Omit<MentionActivityRow, 'read'>, rea
 
 export function markEntryRead(entry: ActivityEntry): void {
   if (entry.read) return;
+  if (filter === 'unread') for (const e of entry.parts ?? [entry]) opened.add(e.key);
   if (entry.parts) {
     // Folded: each is read where it is kept, the server's in one request.
     const ids = entry.parts.flatMap((p) => (p.server !== undefined ? [p.server] : []));
     if (ids.length > 0) {
       const read = new Set(ids);
-      server = server.map((it) => (read.has(it.id) ? { ...it, read: true } : it));
+      edit((items) => items.map((it) => (read.has(it.id) ? { ...it, read: true } : it)));
       serverUnread = Math.max(0, serverUnread - ids.length);
       markActivityRead({ ids }).catch(() => {});
     }
@@ -176,7 +243,7 @@ export function markEntryRead(entry: ActivityEntry): void {
   }
   if (entry.server !== undefined) {
     const id = entry.server;
-    server = server.map((it) => (it.id === id ? { ...it, read: true } : it));
+    edit((items) => items.map((it) => (it.id === id ? { ...it, read: true } : it)));
     serverUnread = Math.max(0, serverUnread - 1);
     markActivityRead({ ids: [id] }).catch(() => {});
   } else if (entry.local) {
@@ -189,7 +256,7 @@ export function markEntryRead(entry: ActivityEntry): void {
 
 /** A tapped push opens the entry: it is read, wherever it is in the list. */
 export function markServerActivityRead(id: number): void {
-  const it = server.find((x) => x.id === id);
+  const it = loaded(id);
   if (it) {
     markEntryRead(fromServer(it, ''));
     return;
@@ -217,10 +284,10 @@ function markSeenElsewhere(
 ): void {
   if (serverUnread === 0) return;
   const seen = (it: ActivityItemDTO) => !it.read && it.kind === kind && about(it);
-  const hits = server.filter(seen).length;
-  if (hits > 0) {
-    server = server.map((it) => (seen(it) ? { ...it, read: true } : it));
-    serverUnread = Math.max(0, serverUnread - hits);
+  const hits = new Set([...server.items, ...(narrowed?.items ?? [])].filter(seen).map((it) => it.id));
+  if (hits.size > 0) {
+    edit((items) => items.map((it) => (seen(it) ? { ...it, read: true } : it)));
+    serverUnread = Math.max(0, serverUnread - hits.size);
     rebuild();
   }
   markActivityRead({ kind, ...where })
@@ -230,7 +297,8 @@ function markSeenElsewhere(
 
 export function markAllActivityRead(): void {
   if (state.unread === 0) return;
-  server = server.map((it) => ({ ...it, read: true }));
+  edit((items) => items.map((it) => ({ ...it, read: true })));
+  opened.clear();
   serverUnread = 0;
   local = local.map((e) => ({ ...e, read: true }));
   markActivityRead({ all: true }).catch(() => {});
@@ -240,11 +308,12 @@ export function markAllActivityRead(): void {
 
 /** Drop everything on logout. */
 export function resetActivity(): void {
-  server = [];
+  server = NONE;
   serverUnread = 0;
+  filter = 'all';
+  narrowed = null;
+  opened.clear();
   local = [];
-  next = undefined;
-  more = true;
   rebuild();
   wipeMentionActivity().catch(() => {});
 }

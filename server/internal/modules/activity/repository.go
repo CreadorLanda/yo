@@ -59,9 +59,11 @@ func (r *Repository) List(ctx context.Context, userID uuid.UUID, req PageRequest
 		  AND ($2::bigint = 0 OR COALESCE(a.seq, a.id) < CASE WHEN $4 THEN $2 ELSE COALESCE(
 		        (SELECT COALESCE(b.seq, b.id) FROM activity_items b WHERE b.id = $2 AND b.user_id = $1), $2) END)
 		  AND ($4 OR a.kind <> $5)
+		  AND ($6::text[] IS NULL OR a.kind = ANY($6)) AND (NOT $7 OR a.read_at IS NULL)
 		ORDER BY COALESCE(a.seq, a.id) DESC
 		LIMIT $3
-	`, userID, req.Before, req.Limit, req.IsCursor, string(activityfeed.StoryRecap))
+	`, userID, req.Before, req.Limit, req.IsCursor, string(activityfeed.StoryRecap),
+		req.Kinds, req.Unread)
 	if err != nil {
 		return nil, err
 	}

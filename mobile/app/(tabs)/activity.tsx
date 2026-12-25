@@ -1,20 +1,23 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
-import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { AppLogo } from '@/components/connections/app-logo';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
+import { FilterChip, FilterRow } from '@/components/ui/filter-chips';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { activityTitle, type ActivityEntry, type StoryRecap } from '@/data/activity-entries';
+import { ACTIVITY_FILTERS } from '@/data/activity-filter';
 import { activityIcon, activityLabelKey, activityLink, activityRoute } from '@/data/activity-route';
 import {
   loadMoreActivity,
   markAllActivityRead,
   markEntryRead,
   refreshActivity,
+  setActivityFilter,
   useActivity,
 } from '@/data/activity-store';
 import { gameNameKey } from '@/data/play-model';
@@ -32,11 +35,13 @@ import { getLocale, t } from '@/i18n';
  * your account. Whatever buzzed the phone can be found again here. Newest first; an unread entry carries a dot until it is opened.
  *
  * What many people did about one thing is one row: "Ana and 30 others reacted
- * to your story", with their faces and the emoji they used.
+ * to your story", with their faces and the emoji they used. The row on top
+ * narrows it to what is unread, to mentions, to stories and so on.
  */
 export default function ActivityScreen() {
   const { colors, canvas } = useTheme();
-  const { entries, unread, loading } = useActivity();
+  const { entries, filter, unread, loading } = useActivity();
+  const narrowed = filter !== 'all';
   const user = useCurrentUser();
 
   useFocusEffect(
@@ -65,7 +70,21 @@ export default function ActivityScreen() {
   return (
     <View style={styles.scene}>
       <View style={[styles.container, { backgroundColor: canvas }]}>
+        {entries.length > 0 || narrowed ? (
+          <FilterRow>
+            {ACTIVITY_FILTERS.map((f) => (
+              <FilterChip
+                key={f}
+                label={t(`activity.filter_${f}`)}
+                active={f === filter}
+                onPress={() => void setActivityFilter(f)}
+              />
+            ))}
+          </FilterRow>
+        ) : null}
         <FlatList
+          // Another filter is another list, from its top.
+          key={filter}
           data={entries}
           keyExtractor={(e) => e.key}
           onEndReached={() => void loadMoreActivity()}
@@ -74,7 +93,7 @@ export default function ActivityScreen() {
             <RefreshControl refreshing={loading && entries.length > 0} onRefresh={() => void refreshActivity()} />
           }
           ListHeaderComponent={
-            unread > 0 ? (
+            unread > 0 && (!narrowed || filter === 'unread') ? (
               <View style={styles.header}>
                 <Text style={[Typography.label, { color: colors.textMuted }]}>
                   {t('activity.unread', { count: unread })}
@@ -86,11 +105,19 @@ export default function ActivityScreen() {
             ) : null
           }
           ListEmptyComponent={
-            loading ? null : (
+            loading ? (
+              narrowed ? <ActivityIndicator color={colors.primary} /> : null
+            ) : (
               <EmptyState
-                icon="notifications-outline"
-                title={t('activity.empty')}
-                description={t('activity.empty_hint')}
+                icon={filter === 'unread' ? 'checkmark-done-outline' : 'notifications-outline'}
+                title={t(filter === 'unread' ? 'activity.empty_unread' : 'activity.empty')}
+                description={
+                  filter === 'unread'
+                    ? t('activity.empty_unread_hint')
+                    : narrowed
+                      ? t('activity.empty_filter_hint', { filter: t(`activity.filter_${filter}`) })
+                      : t('activity.empty_hint')
+                }
               />
             )
           }

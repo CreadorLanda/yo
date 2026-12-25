@@ -173,6 +173,10 @@ type PageRequest struct {
 	Before   int64
 	IsCursor bool
 	Limit    int
+	// Kinds narrows the list to these. Nil: every kind.
+	Kinds []string
+	// Unread leaves out what was read.
+	Unread bool
 }
 
 // groupKey is one shared entry of one person.
