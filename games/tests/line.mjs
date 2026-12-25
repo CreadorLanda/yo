@@ -5,6 +5,7 @@
  *   - it says `painted` when its first picture can be seen, not before: the app
  *     takes the cover away on that word;
  *   - on a phone too slow for it, it draws with fewer points and never shows an empty frame;
+ *   - its sound begins with the first stroke of a finger, and stops with a pause;
  *   - it is still heard while it waits, paused, for somebody to touch it;
  *   - it draws again after the phone takes its graphics away and gives them back;
  *   - with no graphics at all it says so, and does not leave the app waiting.
@@ -18,6 +19,9 @@ import { guarded, headers } from '../tools/closed.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: 'application/json', webp: 'image/webp' };
+/** What a finger does first in each game: it pulls the line of the kite, and it draws a shot. */
+const line = (from, to) => Array.from({ length: 9 }, (_, i) => ({ x: 180, y: from + ((to - from) * i) / 8 }));
+const STROKE = { papagaio: line(400, 530), trumuno: line(500, 270) };
 const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [48, 0, 0, 0], name: 'Nzinga', lang: 'pt', calm: false, store: {} };
 
 /** Runs in the page before the game does: the web view of a slow phone, and a count of what reaches the screen. */
@@ -40,6 +44,12 @@ const standIn = (hello, blind) => {
       },
     },
   });
+  window.AudioContext = class extends AudioContext {
+    constructor(...given) {
+      super(...given);
+      window.audio = this;
+    }
+  };
   // Whatever this computer is, the game believes that a frame takes 25 ms.
   const next = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => next(() => f((clock += 25)));
@@ -133,11 +143,20 @@ async function look(id) {
     const empty = await page.run(() => window.empty);
     must(!empty, `showed an empty frame ${empty} times as it changed size`);
 
-    // Into the game, which is where a pause waits for a touch.
-    for (const type of ['keyDown', 'keyUp']) await page.cmd('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space' });
-    await sleep(500);
+    // Into the game with a finger, which is where a pause waits for a touch.
+    const finger = (type, at) => page.cmd('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] });
+    const stroke = async (...points) => {
+      await finger('touchStart', points[0]);
+      for (const at of points.slice(1)) {
+        await sleep(40);
+        await finger('touchMove', at);
+      }
+      await finger('touchEnd');
+    };
+    await stroke(...(STROKE[id] ?? [{ x: 180, y: 400 }]));
+    must(await page.until(() => window.audio?.state === 'running', 1500), 'is silent after the first stroke of a finger');
     await page.say({ say: 'pause' });
-    await sleep(300);
+    must(await page.until(() => window.audio?.state === 'suspended', 1000), 'goes on sounding in a pause');
     await page.say({ say: 'resume' });
     must(await page.until(() => 'paused' in document.documentElement.dataset, 1000), 'did not wait for a touch after a pause');
     must((await page.heard('alive', 3200)) >= 2, 'is not heard while it waits for a touch, and the app would say that it stopped');
@@ -155,7 +174,7 @@ async function look(id) {
     await sleep(2500);
     const back = await colours(page);
     must(back > paused * 0.6, `there were ${paused} colours before the graphics went, and ${back} once they were back`);
-    await page.run(() => document.querySelector('canvas').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1 })));
+    await stroke({ x: 180, y: 400 });
     must(await page.until(() => !('paused' in document.documentElement.dataset), 1000), 'a touch did not end the pause');
     must((await page.heard('alive', 3200)) >= 1, 'did not go on after the graphics came back');
     must((await colours(page)) > 60, 'has no picture after the graphics came back');

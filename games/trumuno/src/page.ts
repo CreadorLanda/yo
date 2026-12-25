@@ -591,15 +591,14 @@ async function open() {
     redraw();
   });
   const remake = () => {
-    const s = view.film.shot;
+    const { film } = view;
     view.gone();
     view = new View(gl, zwo.theme);
     aim = new Aim(view.cam);
-    view.film.calm = zwo.calm;
     fit();
     dress();
     view.set(shown);
-    view.film.go(s === 'open' ? 'aim' : s);
+    view.film.as(film);
     redraw();
   };
   zwo.on('theme', remake);

@@ -43,6 +43,15 @@ export class Film {
     this.shot = shot;
     this.t = 0;
   }
+  /** Goes on from where another camera was, in the middle of whatever it was doing. */
+  as(other: Film) {
+    for (const k of ['pos', 'look', 'toPos', 'toLook'] as const) this[k].copy(other[k]);
+    this.from = other.from;
+    for (const k of ['fov', 'toFov', 't', 'time', 'clock'] as const) this[k] = other[k];
+    this.shot = other.shot;
+    this.calm = other.calm;
+    this.cut = false;
+  }
   /** Whether the camera has arrived where the play begins. */
   get settled() {
     return this.shot !== 'open' || this.t > 3.8;
