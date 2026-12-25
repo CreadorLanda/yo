@@ -17,9 +17,11 @@ export type From = { x: number; y: number; scale: number };
 const FLIES = 280;
 
 /** What is in it arrives from `from`. Without one it is simply there. `faceDown` turns it over on the way. */
-export function Arrive({ from, delay = 0, faceDown, spin = 0, high = 0, children }: {
+export function Arrive({ from, delay = 0, inSight, faceDown, spin = 0, high = 0, children }: {
   from?: From;
   delay?: number;
+  /** It is seen lying there until it sets off. */
+  inSight?: boolean;
   faceDown?: number;
   /** How far round it is when it sets off. */
   spin?: number;
@@ -46,7 +48,7 @@ export function Arrive({ from, delay = 0, faceDown, spin = 0, high = 0, children
     const size = 1 - (1 - start.scale) * away + high * Math.sin(Math.PI * Math.min(1, p.value));
     return {
       // Until it sets off it is one more in the deck, or in a hand nobody sees.
-      opacity: delay > 0 && p.value === 0 ? 0 : 1,
+      opacity: delay > 0 && !inSight && p.value === 0 ? 0 : 1,
       transform: [
         { translateX: start.x * away },
         { translateY: start.y * away },

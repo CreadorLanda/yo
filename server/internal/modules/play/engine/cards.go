@@ -102,6 +102,8 @@ type takenBy struct {
 	Winner string   `json:"winner"`
 	// Seq is the event that finished it.
 	Seq int `json:"seq"`
+	// Taker is whoever had to pick it up, for want of a card that followed.
+	Taker string `json:"taker,omitempty"`
 }
 
 // what is the move in one word, to know it when it comes twice.

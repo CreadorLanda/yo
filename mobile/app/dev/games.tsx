@@ -37,6 +37,7 @@ import { setLocale, t } from '@/i18n';
  *   /dev/games?scene=button&picture=1
  *   /dev/games?scene=table&game=chess
  *   /dev/games?scene=table&game=burro&n=5&phase=give&cards=14
+ *   /dev/games?scene=table&game=burro&n=4&phase=takes
  *   /dev/games?scene=table&game=sueca&phase=shown&cards=7
  *   /dev/games?scene=table&game=ludo&phase=choose&n=3
  */
@@ -255,7 +256,7 @@ function AtTable({ game, over, w, h, top, bottom }: { game: GameId; over: boolea
   );
 }
 
-/** Burro with `n` people: following, drawing, giving the lead away, out of the game, and the ways it ends. */
+/** Burro with `n` people: following, drawing, picking up the table, giving the lead away, out of the game, and the ways it ends. */
 function AtBurro({ over, n, phase, cards, w, h, top, bottom }: { over: boolean; n: number; phase: string; cards: number; w: number; h: number; top: number; bottom: number }) {
   const [now] = useState(() => Date.now());
   const [foot, setFoot] = useState(0);
@@ -263,26 +264,39 @@ function AtBurro({ over, n, phase, cards, w, h, top, bottom }: { over: boolean; 
   const people = [ME, ...MORE.slice(0, n - 1)].map((p, seat) => ({ ...p, seat }));
   const card = (id: number): FrenchCard => ({ id, suit: (['h', 'd', 's', 'c'] as const)[Math.floor(id / 13)], rank: (id % 13) + 2 });
   const ids = [11, 8, 2, 50, 37, 22, 27, 12, 45, 5, 33, 18, 41, 25, 0, 30, 47, 16, 9, 36, 3, 21, 43, 14, 28];
-  const draw = phase === 'draw';
+  // A moment after it opens the table is picked up: by me with `takes`, and with `taken` by whoever comes after me.
+  const taker = phase === 'takes' ? 'me' : phase === 'taken' ? 'n' : undefined;
+  const [took, setTook] = useState(false);
+  useEffect(() => {
+    if (!taker) return;
+    const id = setTimeout(() => setTook(true), 1500);
+    return () => clearTimeout(id);
+  }, [taker]);
+  const take = phase === 'take' || phase === 'takes';
+  const draw = phase === 'draw' || take;
   const suit = draw ? ('c' as const) : ('h' as const);
   const none = phase === 'give' || phase === 'out' || phase === 'late' || over;
   const hand = none ? [] : ids.slice(0, cards).map(card).filter((c) => !draw || c.suit !== 'c');
   const lead = phase === 'lead' || phase === 'give';
   const trick = lead ? [] : people.slice(1).map((p, i) => ({ by: p.user_id, card: card(draw ? 42 + i * 2 : [6, 10, 1, 4, 7][i]) }));
-  const stuck = phase === 'stuck';
   const places = over || phase === 'out' ? people.map((_, i) => (i === (over && phase === 'lost' ? n - 1 : 0) ? 1 : 0)) : people.map((_, i) => (n > 3 && i === 2 ? 1 : 0));
   const order = [...people.map((p) => p.user_id)];
   if (phase === 'lost') order.reverse();
   const view: BurroView = {
-    seats: people.map((p, i) => ({ user_id: p.user_id, cards: places[i] ? 0 : [hand.length, 3, 1, 12, 5, 2][i], place: over && !stuck ? (order.indexOf(p.user_id) + 1) % n : places[i], gone: phase === 'late' && !i })),
-    hand, phase: over ? (stuck ? 'stuck' : 'over') : lead ? (phase as 'lead' | 'give') : 'follow', ply: 9, suit: lead ? '' : suit, trick, stock: over ? 9 : 17, discard: 8,
-    playable: draw || none ? [] : hand.filter((c) => lead || c.suit === suit).map((c) => c.id), can_draw: draw, can_give: phase === 'give', left: people[n - 1].user_id, right: 'n',
-    event: { seq: 12, kind: phase === 'deal' ? 'deal' : 'play', by: 'n' }, standings: over && !stuck ? order : undefined, burro: over && !stuck ? order[n - 1] : undefined,
+    seats: people.map((p, i) => ({ user_id: p.user_id, cards: places[i] ? 0 : [hand.length, 3, 1, 12, 5, 2][i], place: over ? (order.indexOf(p.user_id) + 1) % n : places[i], gone: phase === 'late' && !i })),
+    hand, phase: over ? 'over' : lead ? (phase as 'lead' | 'give') : 'follow', ply: 9, suit: lead ? '' : suit, trick, stock: over ? 9 : take ? 0 : 17, discard: 8,
+    playable: draw || none ? [] : hand.filter((c) => lead || c.suit === suit).map((c) => c.id), can_draw: draw, must_take: take, can_give: phase === 'give', left: people[n - 1].user_id, right: 'n',
+    event: { seq: 12, kind: phase === 'deal' ? 'deal' : 'play', by: 'n' }, standings: over ? order : undefined, burro: over ? order[n - 1] : undefined,
+    ...(took && taker ? {
+      hand: taker === 'me' ? [...hand, card(17), ...trick.map((p) => p.card)] : hand,
+      phase: 'lead' as const, suit: '' as const, trick: [], can_draw: false, must_take: false,
+      last_trick: { cards: trick, winner: people[n - 1].user_id, seq: 13, taker }, event: { seq: 13, kind: 'take' as const, by: taker, count: 1 },
+    } : {}),
   };
-  const turn = phase === 'out' || phase === 'late' ? 'n' : 'me';
+  const turn = took ? people[n - 1].user_id : phase === 'out' || phase === 'late' || phase === 'taken' ? 'n' : 'me';
   const table: PlayTable = {
     id: 'x', host_id: 'me', game: 'burro', access: 'friends', origin: 'table', status: over ? 'finished' : 'playing', from_chat: true, version: 1, people: phase === 'more' ? [...people, MORE[4]] : people, requests: [],
-    match: { view, turn: over ? undefined : turn, turn_started_at: at(-8000), turn_deadline: at(17000), over, winner: over && !stuck ? order[0] : undefined, reason: over ? (stuck ? 'no_card' : 'win') : undefined },
+    match: { view, turn: over ? undefined : turn, turn_started_at: at(-8000), turn_deadline: at(17000), over, winner: over ? order[0] : undefined, reason: over ? 'win' : undefined },
     can_run: true, media_open: false, min_players: 2, max_players: 6, options: { hand: 6 }, now: at(0),
   };
   return (
