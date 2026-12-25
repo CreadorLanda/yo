@@ -67,3 +67,16 @@ test('while it is played, the board is drawn at the size it has: the finger is o
   expect(table('chess', false, 420).drawn).toBe(320);
   expect(table('chess', false, 300)).toEqual({ drawn: 200, scale: 1 });
 });
+
+test('someone who comes when it is over sees the board at the size it has, not one that shrinks', () => {
+  for (const game of ['chess', 'checkers', 'connect4'] as const) {
+    const right = table(game, true, 260).drawn;
+    act(() => made!.unmount());
+    made = null;
+    // The room is worked out before the result is known to take some of it.
+    table(game, true, 420);
+    expect(table(game, true, 260)).toEqual({ drawn: right, scale: 1 });
+    act(() => made!.unmount());
+    made = null;
+  }
+});

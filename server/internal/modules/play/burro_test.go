@@ -131,10 +131,6 @@ func TestBurroAtATable(t *testing.T) {
 		if len(seen.Standings) != 4 || seen.Standings[3].String() != seen.Burro || seen.Standings[0].String() != v.Match.Winner {
 			t.Errorf("the end: %+v", seen)
 		}
-	case engine.ReasonNoCard:
-		if seen.Burro != "" || v.Match.Winner != "" {
-			t.Errorf("no card to be found, and yet: %+v", seen)
-		}
 	default:
 		t.Errorf("ended by %s", v.Match.Reason)
 	}

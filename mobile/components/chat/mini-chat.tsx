@@ -31,6 +31,7 @@ import { MINI_PAGE, mergeLines, newestIncoming, stillPending } from '@/data/mini
 import type { MediaAttachment } from '@/data/mock';
 import { getOpenChat, setOpenChat } from '@/data/notification-builder';
 import { sendQuickReply } from '@/data/quick-reply';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -265,6 +266,7 @@ function MiniChatSheet({ chat, open, onGone }: { chat: MiniChat; open: boolean; 
 
 function Bubble({ line, isGroup }: { line: Line; isGroup: boolean }) {
   const { colors } = useTheme();
+  const calm = useReduceMotion();
   const fg = line.mine ? colors.onPrimary : colors.text;
   // A photo with no caption needs no "Photo" line under its own picture.
   const label =
@@ -282,7 +284,7 @@ function Bubble({ line, isGroup }: { line: Line; isGroup: boolean }) {
         {line.media ? (
           <View style={[styles.thumb, { backgroundColor: colors.surface }]}>
             {line.media.type === 'image' ? (
-              <CachedImage url={line.media.uri} mediaKey={line.media.key} mime={line.media.mime} style={styles.thumbImage} contentFit="cover" />
+              <CachedImage url={line.media.uri} mediaKey={line.media.key} mime={line.media.mime} paused={calm} style={styles.thumbImage} contentFit="cover" />
             ) : (
               // A video is a still plate with a play mark: nothing plays, so
               // nothing makes a sound, here.

@@ -4,6 +4,7 @@ import { MomentGrid } from '@/components/profile/moment-grid';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Avatar } from '@/components/ui/avatar';
+import { FoundGif } from '@/components/ui/cached-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -84,6 +85,7 @@ import {
 } from '@/data/crypto';
 import { getNote } from '@/data/db/notes';
 import { useCustomFilters } from '@/data/filter-store';
+import { isGifLink } from '@/data/gif/link';
 import { refreshGroup, useGroup } from '@/data/group-store';
 import { clearMediaCache, formatBytes, mediaCacheSize } from '@/data/media-cache';
 import { mapApiMessage } from '@/data/message-map';
@@ -1775,7 +1777,7 @@ function MediaTile({ msg, colors }: { msg: Message; colors: Colors }) {
   if (!uri) return null;
   return (
     <View style={[styles.mediaTile, { backgroundColor: colors.surfaceMuted }]}>
-      <Image source={{ uri }} style={styles.mediaImg} contentFit="cover" />
+      {isGifLink(uri) ? <FoundGif url={uri} style={styles.mediaImg} contentFit="cover" /> : <Image source={{ uri }} style={styles.mediaImg} contentFit="cover" />}
     </View>
   );
 }

@@ -38,6 +38,10 @@ type Config struct {
 	// draw. On in dev; in prod only with PLAY_NEW_GAMES=true, once the app
 	// update that knows them has reached people.
 	PlayNewGames bool
+	// KlipyKey turns on the GIF search in the app (#751). The app asks the
+	// provider itself, so the key is given to people who are signed in. Empty,
+	// there are only the GIFs on each phone.
+	KlipyKey string
 }
 
 // ProxyPayConfig turns on Multicaixa references for paid verification.
@@ -201,6 +205,7 @@ func Load() (Config, error) {
 		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
 
 		PlayNewGames: getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
+		KlipyKey:     strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
 		Bots:         BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		ProxyPay: ProxyPayConfig{
 			APIKey:        os.Getenv("PROXYPAY_API_KEY"),

@@ -49,6 +49,8 @@ import { StickerPicker } from './sticker-picker';
 export type EditorAsset = {
   uri: string;
   type: 'image' | 'video';
+  /** A GIF: like a video it is sent untouched, because drawing on it would leave one still picture. */
+  moving?: boolean;
 };
 
 /** How many times a recipient may open it. null = unlimited. */
@@ -295,7 +297,7 @@ export function MediaEditor({
             <Ionicons name="close" size={26} color="#fff" />
           </Pressable>
           <View style={{ flex: 1 }} />
-          {mode === 'sticker' || asset.type === 'image' ? (
+          {mode === 'sticker' || (asset.type === 'image' && !asset.moving) ? (
             <>
               <Pressable
                 onPress={() => setTool(tool === 'crop' ? 'none' : 'crop')}

@@ -4,6 +4,8 @@ import {
   MESSAGE_TYPES,
   isKnownMessageType,
   isMachineText,
+  mediaCaption,
+  movingCaption,
   previewShape,
 } from '@/data/message-preview';
 
@@ -77,4 +79,12 @@ test('os rótulos abrem com um ícone, nunca com um emoji', () => {
 
 test('o envelope de um grupo também não chega à lista', () => {
   expect(isMachineText('soc1g.eyJ2IjoxfQ.Zm9v')).toBe(true);
+});
+
+test('um GIF sem legenda diz que é um GIF; com legenda, diz a legenda', () => {
+  const body = (o: object) => JSON.stringify({ url: '/api/media/x/file', ...o });
+  expect([body({ gif: true }), body({ gif: true, caption: ' olha ' }), body({ caption: 'praia' }), body({})].map(mediaCaption)).toEqual(['GIF', 'olha', 'praia', '']);
+  // Nas notificações só o GIF muda: uma foto continua a dizer que é um anexo.
+  expect([body({ gif: true }), body({ gif: true, caption: 'olha' }), body({ caption: 'praia' }), body({ gif: 'sim' })].map(movingCaption)).toEqual(['GIF', 'olha', '', '']);
+  for (const odd of [undefined, '', 'soc1.abc', '{oops']) expect([mediaCaption(odd), movingCaption(odd)]).toEqual(['', '']);
 });

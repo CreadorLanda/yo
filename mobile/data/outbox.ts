@@ -246,6 +246,7 @@ async function attemptSend(next: PendingSend): Promise<OutboxEvent> {
           w: job.width,
           h: job.height,
           ms: job.durationMs,
+          gif: job.gif,
         });
         const payload = await encryptForChat(next.chatId, storedBody);
         dto = await apiSendMessage(next.chatId, payload, job.kind, replyTo, job.viewLimit, {

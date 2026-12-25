@@ -140,7 +140,7 @@ POST /api/stickers/export
 
 - Character count
 - Emoji picker
-- GIF search (Giphy)
+- GIFs, from the phone or from the search
 - Translate button
 - Voice recording
 
@@ -254,6 +254,17 @@ The sent message shows every quote, and tapping one goes to its original.
 - Forward as copy (no sender)
 - Forward with caption
 
+A photo, video, voice note, sticker or document goes with its file and its key,
+sealed again for the new chat, and the file gets its full time on the server
+again. When the server no longer has it, the phone sends its own copy, if it
+kept one. One message that cannot go does not hold back the others: the app
+says how many were left.
+
+There is no *Forward* for what would arrive empty or was not meant to leave:
+messages with a view limit (not even their caption, which is not copied either), deleted messages, files
+still being sent, and locations, contacts, polls, events, games, nudges and
+winks. In a selection, those stay and the rest go.
+
 ---
 
 ## 10. Message Search
@@ -363,8 +374,13 @@ Jump to message
 - Search
 - Custom
 
-### GIF Search
+### GIFs (#751)
 
-- Giphy integration
-- Search by keyword
-- Trending GIFs
+The tray has a GIF tab between emojis and stickers.
+
+- **From the phone.** The file goes as it is, still moving, encrypted with its own key like a photo, with a caption if you want one. The limit is 10 MB. The last 24 you sent stay in *Your GIFs*, on this phone only, to send again; press and hold one to take it off, and signing out takes them all. A GIF someone sent you is added with *Save GIF*, in the message's menu.
+- **From the search.** Trending GIFs and search by keyword, from [KLIPY](https://klipy.com). It is only there when the server has a key (`KLIPY_API_KEY`, see [the API](../tech/api.md)). The provider allows neither copies nor requests through our server, so the phone talks to it directly and the message carries the link, inside the encrypted body.
+- **Asking first.** Before the first search, and before showing the first GIF someone found there, the app says what KLIPY gets (the words searched for and the network address) and asks. *Settings → GIFs from KLIPY* takes it back.
+- **Links from elsewhere are never loaded.** Only the provider's own file addresses, over https. A link to another place would tell its owner the reader's network address, so it stays as text. The same goes for photos, videos, voice notes, stickers and documents: a file inside a message is only ever asked of our own server. An app from before this shows the link as text too.
+- **Reduced motion.** With it on, a GIF stands still until it is opened.
+- A GIF from the search cannot be forwarded to a story, which would be a copy.

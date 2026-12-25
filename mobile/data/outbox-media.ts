@@ -18,6 +18,8 @@ export type MediaJob = {
   height?: number;
   durationMs?: number;
   caption: string;
+  /** A picture that moves (#751): the message says so. */
+  gif?: boolean;
   /** For a view-once or limited-view photo or video. */
   viewLimit?: number | null;
   /** Only for documents: what the bubble shows. */

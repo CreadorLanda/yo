@@ -191,6 +191,16 @@ func (s *Service) AttachToMessage(ctx context.Context, id uuid.UUID, recipients 
 	return s.repo.SetExpiry(ctx, id, time.Now().Add(s.ttl), recipients)
 }
 
+// Renew gives files that a new message links the full time again. A forwarded
+// photo is the same file as in the chat it came from, so without this it would
+// be gone from the new chat when its first month was over.
+func (s *Service) Renew(ctx context.Context, ids []uuid.UUID) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	return s.repo.Renew(ctx, ids, time.Now().Add(s.ttl))
+}
+
 // ExpireAt sets a hard deadline for the bytes, with no early release on
 // fetch. Anonymous conversations (#513) use it so a file goes when the
 // message it belongs to does.

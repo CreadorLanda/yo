@@ -14,6 +14,7 @@ import { getCurrentUser } from '@/data/auth-store';
 import { openInApp } from '@/data/browser';
 import { mapApiMessage } from '@/data/message-map';
 import { type Message } from '@/data/mock';
+import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useTheme } from '@/hooks/use-theme';
 import { useSpot } from '@/hooks/use-zoom-from';
 import { t } from '@/i18n';
@@ -264,6 +265,7 @@ export default function ChatMediaScreen() {
 
 function Cell({ item, size, onPress }: { item: Message; size: number; onPress: () => void }) {
   const spot = useSpot(photoKey(item.id), Radii.md);
+  const calm = useReduceMotion();
   return (
     <Pressable
       ref={spot}
@@ -277,6 +279,7 @@ function Cell({ item, size, onPress }: { item: Message; size: number; onPress: (
         mediaKey={item.media!.key}
         mime={item.media!.mime}
         sizeBytes={item.media!.sizeBytes}
+        paused={calm}
         style={{ width: '100%', height: '100%' }}
         contentFit="cover"
       />

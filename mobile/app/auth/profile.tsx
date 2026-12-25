@@ -115,6 +115,7 @@ export default function ProfileScreen() {
                 uri={avatar}
                 username={name.trim() || undefined}
                 size={104}
+                changing
               />
             </View>
             <View

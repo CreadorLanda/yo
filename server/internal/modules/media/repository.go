@@ -406,6 +406,22 @@ func (r *Repository) SetExpiry(ctx context.Context, id uuid.UUID, expiresAt time
 	return err
 }
 
+// Renew moves the deadline of the live files among ids to expiresAt. A later
+// deadline, a file kept for good and one already gone stay as they are.
+func (r *Repository) Renew(ctx context.Context, ids []uuid.UUID, expiresAt time.Time) error {
+	text := make([]string, len(ids))
+	for i, id := range ids {
+		text[i] = id.String()
+	}
+	_, err := r.db.Exec(ctx, `
+		UPDATE media_objects
+		SET expires_at = $2
+		WHERE id = ANY($1::uuid[]) AND purged_at IS NULL AND NOT keep_forever
+		  AND expires_at < $2
+	`, text, expiresAt)
+	return err
+}
+
 // MarkFetched records that a recipient downloaded the bytes. Re-fetching is
 // idempotent so a retry does not skew the count.
 func (r *Repository) MarkFetched(ctx context.Context, id, userID uuid.UUID) error {

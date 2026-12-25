@@ -1,3 +1,4 @@
+import { isGifLink } from '@/data/gif/link';
 import type { Message, ReplyRef } from '@/data/mock';
 import { t } from '@/i18n';
 
@@ -22,7 +23,7 @@ export function replySnippet(m: Message): string {
   }
   if (m.media) {
     if (m.media.type === 'audio') return t('chat.voice_message');
-    return m.text.trim() || t(m.media.type === 'video' ? 'chat.video' : 'chat.photo');
+    return m.text.trim() || (m.media.gif ? 'GIF' : t(m.media.type === 'video' ? 'chat.video' : 'chat.photo'));
   }
   return m.text;
 }
@@ -58,7 +59,8 @@ export function replyIcon(m: Message): string | undefined {
 export function quoteOf(m: Message): ReplyRef {
   const icon = replyIcon(m);
   // Never the picture of a view-once photo: the quote would keep showing it.
-  const photo = m.media?.type === 'image' && !m.viewOnce && !m.deletedAt ? m.media : null;
+  // Nor one from the GIF search: a quote is no reason to ask the provider for it.
+  const photo = m.media?.type === 'image' && !m.viewOnce && !m.deletedAt && !isGifLink(m.media.uri) ? m.media : null;
   return {
     id: m.id,
     text: replySnippet(m),

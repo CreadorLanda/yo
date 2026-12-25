@@ -149,6 +149,8 @@ export type MediaAttachment = {
   /** The picture's own size, when the sender's app said it. */
   width?: number;
   height?: number;
+  /** A picture that moves (#751): a file like any other, or the provider's link. */
+  gif?: boolean;
 };
 
 /** What a reply shows of the message it answers. */

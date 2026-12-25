@@ -30,13 +30,18 @@ export function handArea(width: number, height: number, cards: number): { card: 
   return { card, rows, tall: Math.ceil(card * CARD_TALL * (1 + (rows - 1) * PEEK) + LIFT + Spacing.sm) };
 }
 
+/** Whether it has to scroll there: nothing can come flying into a hand that does. */
+export const handScrolls = (hand: readonly FrenchCard[], width: number, { card, rows }: ReturnType<typeof handArea>) =>
+  handRows(hand, { room: roomIn(width), card, rows }).scrolls;
+
 /**
  * My cards, along the bottom: by suit, in two rows when there are many. Those
  * that can be played stand up and the others go into the shade; out of turn
- * all of them are just there. New ones come from the stock, one after the other.
+ * all of them are just there. New ones come from the stock, one after the other,
+ * or from the table when that is where they lay.
  * One is played with a tap, or taken to the table with the finger.
  */
-export function CardHand({ hand, hidden, playable, width, area: { card, rows, tall }, dealt, stock, worth, to, onPlay }: {
+export function CardHand({ hand, hidden, playable, width, area: { card, rows, tall }, dealt, stock, laid, worth, to, onPlay }: {
   hand: readonly FrenchCard[];
   /** Played and not yet confirmed: already out of the hand. */
   hidden?: number;
@@ -49,6 +54,8 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
   dealt: boolean;
   /** Where the stock is, from the top left of the hand. Absent when nothing is to move. */
   stock?: { x: number; y: number; width: number };
+  /** How one that was on the table lay there. Nothing for those that come from the stock. */
+  laid?: (id: number) => Lies | undefined;
   worth?: (c: FrenchCard) => number;
   /** Where the one I play goes to lie. Absent when nothing is to move. */
   to?: Lies;
@@ -56,7 +63,7 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
 }) {
   const room = roomIn(width);
   const shown = useMemo(() => sortCards(hand.filter((c) => c.id !== hidden), worth), [hand, hidden, worth]);
-  const { rows: laid, scrolls } = useMemo(() => handRows(shown, { room, card, rows }), [shown, room, card, rows]);
+  const { rows: lines, scrolls } = useMemo(() => handRows(shown, { room, card, rows }), [shown, room, card, rows]);
 
   // Which came since the last time, in the order they arrive: one that can be
   // played is what ended the drawing, so it is the last.
@@ -69,11 +76,11 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
   const pace = Math.min(130, 900 / Math.max(1, last.fresh.length));
 
   const front = card * CARD_TALL * PEEK;
-  const total = Math.max(card, ...laid.map((r) => r.total));
+  const total = Math.max(card, ...lines.map((r) => r.total));
   // A row that scrolls opens on the first card that can be played.
   const list = useRef<ScrollView>(null);
   const scrolled = useSharedValue(0);
-  const first = laid.map((r) => r.cards.findIndex((c) => playable?.includes(c.id)) * r.step).filter((x) => x >= 0);
+  const first = lines.map((r) => r.cards.findIndex((c) => playable?.includes(c.id)) * r.step).filter((x) => x >= 0);
   const goal = scrolls && first.length ? Math.max(0, Math.min(...first) - card * 0.6) : null;
   useEffect(() => {
     if (goal !== null) list.current?.scrollTo({ x: goal, animated: true });
@@ -82,9 +89,9 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
   /** The hand from side to side, and what is left there beside the cards. */
   const wide = Math.min(width, HAND_WIDE);
   const edge = scrolls ? Spacing.md : (wide - total) / 2;
-  const places = laid.flatMap((row, r) =>
+  const places = lines.flatMap((row, r) =>
     // One row alone lies where the front one does.
-    row.cards.map((c, i) => ({ id: c.id, c, z: r * 100 + i, left: edge + (total - row.total) / 2 + i * row.step, top: (laid.length === rows ? r : rows - 1) * front + LIFT })),
+    row.cards.map((c, i) => ({ id: c.id, c, z: r * 100 + i, left: edge + (total - row.total) / 2 + i * row.step, top: (lines.length === rows ? r : rows - 1) * front + LIFT })),
   );
   const { drawn, send } = useFlying<(typeof places)[number]>(places);
   const inList = useScrolls(scrolls, drawn.length > places.length, scrolled);
@@ -94,9 +101,11 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
         const { c, left, top } = item;
         const can = !away && (playable?.includes(c.id) ?? false);
         const at = last.fresh.indexOf(c.id);
+        const lay = at >= 0 ? laid?.(c.id) : undefined;
+        const source = lay ?? (stock && { ...stock, scale: stock.width / card });
         const from =
-          stock && at >= 0
-            ? { x: stock.x - (left + card / 2), y: stock.y - (top + (card * CARD_TALL) / 2), scale: stock.width / card }
+          source && at >= 0
+            ? { x: source.x - (left + card / 2), y: source.y - (top + (card * CARD_TALL) / 2), scale: source.scale }
             : undefined;
         return (
           <HandCard
@@ -118,7 +127,7 @@ export function CardHand({ hand, hidden, playable, width, area: { card, rows, ta
             }}
           >
             {(play) => (
-              <Arrive from={scrolls ? undefined : from} delay={at * pace} faceDown={card}>
+              <Arrive from={scrolls ? undefined : from} delay={at * pace} inSight={!!lay} spin={lay?.turn} faceDown={lay ? undefined : card}>
                 <Pressable onPress={play} disabled={!can} accessibilityRole="button" aria-disabled={!can} accessibilityLabel={cardName(c)}>
                   <FrenchCardView card={c} width={card} dim={playable !== null && !can && !away} />
                 </Pressable>

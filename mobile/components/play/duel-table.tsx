@@ -78,9 +78,10 @@ export function DuelTable({
   // At the end the result takes some of the room. The board stays the one that
   // was played on and is made smaller: drawn again at another size, thirty-two
   // pieces stop everything just when someone won.
-  const [played, setPlayed] = useState(fits);
+  const [played, setPlayed] = useState(match.over ? 0 : fits);
   if (!match.over && played !== fits) setPlayed(fits);
-  const side = match.over ? played : fits;
+  // Whoever comes when it is over has not seen it bigger.
+  const side = (match.over && played) || fits;
   const scale = side > 0 ? Math.min(1, fits / side) : 1;
 
   const status = mine

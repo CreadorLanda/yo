@@ -54,9 +54,20 @@ test('of the two pages of the panel, only the one in front', () => {
   expect([reached(root, 'Attach'), reached(root, 'Tray')]).toEqual([false, true]);
 });
 
-test('of emojis and stickers, only the one that is chosen', () => {
-  show(<TrayPages tray="emojis" emojis={one('Emojis')} stickers={one('Stickers')} />);
-  const root = show(<TrayPages tray="stickers" emojis={one('Emojis')} stickers={one('Stickers')} />);
+test('of emojis, GIFs and stickers, only the one that is chosen', () => {
+  const pages = { emojis: one('Emojis'), gifs: one('Gifs'), stickers: one('Stickers') };
+  const all = (root: ReactTestInstance) => ['Emojis', 'Gifs', 'Stickers'].map((type) => reached(root, type));
+  for (const tray of ['emojis', 'gifs', 'stickers'] as const) show(<TrayPages tray={tray} {...pages} />);
+  expect(all(made!.root)).toEqual([false, false, true]);
+  expect(all(show(<TrayPages tray="gifs" {...pages} />))).toEqual([false, true, false]);
+  expect(all(show(<TrayPages tray="emojis" {...pages} />))).toEqual([true, false, false]);
+});
+
+test('on the way between two pages both are seen, and the one in the middle is not made until it is asked for', () => {
+  const pages = { emojis: one('Emojis'), gifs: one('Gifs'), stickers: one('Stickers') };
+  show(<TrayPages tray="emojis" {...pages} />);
+  const root = show(<TrayPages tray="stickers" {...pages} />);
+  expect(root.findAll((n) => (n.type as unknown) === 'Gifs')).toHaveLength(0);
   expect([reached(root, 'Emojis'), reached(root, 'Stickers')]).toEqual([false, true]);
 });
 

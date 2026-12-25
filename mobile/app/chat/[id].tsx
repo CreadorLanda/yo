@@ -76,13 +76,21 @@ import { filterChatMessages, type ChatSearchFilter } from '@/data/chat-search';
 import { AppIcon } from '@/components/ui/app-icon';
 import { CachedImage, Still } from '@/components/ui/cached-image';
 import { ForwardPicker } from '@/components/chat/forward-picker';
+import { forwardAll } from '@/data/forward';
+import { copyText, forwardBody } from '@/data/forward-body';
 import { FORWARD_MAX_TARGETS } from '@/data/forward-targets';
+import type { GifHit } from '@/data/gif/klipy';
+import { gifMedia, isGifLink, type GifLink } from '@/data/gif/link';
+import { gifFileUri, keepGif, type MyGif } from '@/data/gif/my-gifs';
+import { readGif, type GifFile } from '@/data/gif/read-gif';
+import { GifTooBig, preparePicked } from '@/data/picked-photo';
 import { MediaViewer, photoKey, type ViewerItem } from '@/components/chat/media-viewer';
 import { ViewOnceViewer } from '@/components/chat/view-once-viewer';
 import { MessageInfoSheet } from '@/components/chat/message-info';
 import { AttachPanel } from '@/components/chat/attach-panel';
 import { DockPages, type DockPage } from '@/components/chat/dock-pages';
 import { EmojiPage, TrayHead, TrayPages, type Tray } from '@/components/chat/emoji-tray';
+import { GifPage } from '@/components/chat/gif-page';
 import { AwayOnTap, FIELD_ID, KeyboardLift, THREAD_DRAG, useDock } from '@/components/chat/keyboard-lift';
 import { KeyboardGlyph, SwapIcon } from '@/components/chat/swap-icon';
 import { OneByOne, Unfold, cornerOf, useMenuMotion } from '@/components/chat/menu-motion';
@@ -139,7 +147,6 @@ import { refreshGroup, useGroup } from '@/data/group-store';
 import { groupEventTargetName, groupMemberRemovalLabel } from '@/data/group-membership-policy';
 import { openInApp, prepareLink } from '@/data/browser';
 import {
-  decodeTextBody,
   encodeTextBody,
   MAX_REPLY_QUOTES,
   firstLink,
@@ -199,7 +206,6 @@ import {
   collapseReactions,
   decryptMessageContent,
   mapApiMessage,
-  PENDING_TEXT,
   STICKER_BUBBLE_SIZE,
   formatMsgTime,
   serverMessageId,
@@ -243,6 +249,7 @@ import {
   sameThread,
   staleCachedIds,
   withNewerFromDisk,
+  PENDING_TEXT,
 } from '@/data/message-sync';
 import { keepRealtime } from '@/data/realtime-socket';
 import { peekThread, rememberThread } from '@/data/thread-cache';
@@ -252,6 +259,7 @@ import { retryDelay } from '@/data/realtime-keeper';
 import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
 import { landSent, rowKey } from '@/data/land-sent';
+import { jobBubble, landed, waitingBubble } from '@/data/waiting-bubble';
 import {
   discardSend,
   queueAttachment,
@@ -365,6 +373,9 @@ const lastWinkAt = new Map<string, number>();
 
 /** Emojis or stickers: whichever was open last, in the next conversation too. */
 let lastTray: Tray = 'emojis';
+
+/** What was picked, and what it is when it moves. */
+type PickedAsset = ImagePicker.ImagePickerAsset & { gif?: GifFile };
 
 /**
  * Turn whatever was thrown into something reportable.
@@ -491,52 +502,20 @@ async function decryptOrdered(
   return decrypted;
 }
 
-/** The bubble fields a queued send shows while it waits. */
-function pendingBubble(p: PendingSend): Partial<Message> & { text: string } {
-  if (p.job) return { text: decodeTextBody(p.text).text, ...jobBubble(p.job) };
+/** The bubble of a queued send, when its chat is opened again before it went. */
+function queuedBubble(p: PendingSend): Partial<Message> & { text: string } {
+  if (p.job || p.messageType === 'text') return waitingBubble(p);
   // A sticker, place, contact, poll or event: drawn from its body, as the
   // message itself will be.
-  if (p.messageType !== 'text') {
-    const { text, attachment } = mapApiMessage({
-      id: 0,
-      chat_id: p.chatId,
-      sender_id: p.senderId ?? '',
-      content: p.text,
-      message_type: p.messageType,
-      created_at: p.createdAt,
-    });
-    return { text, attachment };
-  }
-  const body = decodeTextBody(p.text);
-  return {
-    text: body.text,
-    ...(body.preview ? { linkPreview: body.preview } : {}),
-    ...(body.story ? { storyReply: body.story } : {}),
-    ...(body.replies ? { moreReplyIds: body.replies } : {}),
-  };
-}
-
-function jobBubble(job: MediaJob): Partial<Message> {
-  if (job.kind === 'document') {
-    return {
-      attachment: {
-        kind: 'document',
-        name: job.name ?? '',
-        ext: job.doc?.ext ?? '',
-        sizeLabel: job.doc?.sizeLabel ?? '',
-      },
-    };
-  }
-  return {
-    media: {
-      type: job.kind,
-      uri: job.uploaded ? mediaFileURL(job.uploaded.url) : job.uri,
-      durationSec: job.durationMs ? Math.round(job.durationMs / 1000) : undefined,
-      ...(job.uploaded
-        ? { key: job.uploaded.key, mime: job.mimeType, sizeBytes: job.uploaded.sizeBytes }
-        : {}),
-    },
-  };
+  const { text, attachment } = mapApiMessage({
+    id: 0,
+    chat_id: p.chatId,
+    sender_id: p.senderId ?? '',
+    content: p.text,
+    message_type: p.messageType,
+    created_at: p.createdAt,
+  });
+  return { text, attachment };
 }
 
 export default function ChatScreen() {
@@ -776,7 +755,7 @@ useEffect(() => {
   const [editorAsset, setEditorAsset] = useState<EditorAsset | null>(null);
   const [editorMode, setEditorMode] = useState<'send' | 'sticker'>('send');
   /** Kept so the edited file can reuse the original asset's metadata. */
-  const [pendingAsset, setPendingAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [pendingAsset, setPendingAsset] = useState<PickedAsset | null>(null);
   const [composeKind, setComposeKind] = useState<string | null>(null);
 
   // Nudges and winks (#126). A nudge shakes the whole screen, with a buzz and
@@ -881,6 +860,8 @@ useEffect(() => {
   }, []);
   const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [forwardTargets, setForwardTargets] = useState<Message[]>([]);
+  /** Some of what was chosen stays: the list of chats says so. */
+  const [forwardSome, setForwardSome] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const selectionMode = selectedIds.size > 0;
   /** Peer typing from realtime backend. */
@@ -997,8 +978,8 @@ useEffect(() => {
             ? cachedMapped.find((m) => serverMessageId(m.id) === Number(p.replyToId))
             : undefined;
           return {
+            ...queuedBubble(p),
             id: p.id,
-            ...pendingBubble(p),
             fromMe: true,
             timestamp: formatMsgTime(p.createdAt),
             status: p.status === 'failed' ? 'failed' : 'sending',
@@ -1075,31 +1056,9 @@ useEffect(() => {
         );
         return;
       }
-      const mapped = mapApiMessage(event.dto, meId);
       setMessages((prev) => {
         const existing = prev.find((m) => m.id === event.messageId);
-        // The server cannot echo back what it never decrypted, and the
-        // quote it returns is only an id — both are already right on the
-        // bubble that has been sitting on screen since submit.
-        if (existing?.text) mapped.text = existing.text;
-        if (existing?.replyTo) mapped.replyTo = existing.replyTo;
-        if (existing?.moreReplies) {
-          mapped.moreReplies = existing.moreReplies;
-          mapped.moreReplyIds = existing.moreReplyIds;
-        }
-        // Same for a photo, voice note or document: what the bubble shows is
-        // already on it, and the file now lives on the server.
-        if (existing?.attachment) mapped.attachment = existing.attachment;
-        if (existing?.media) {
-          mapped.media = event.uploaded
-            ? {
-                ...existing.media,
-                uri: mediaFileURL(event.uploaded.url),
-                key: event.uploaded.key,
-                sizeBytes: event.uploaded.sizeBytes,
-              }
-            : existing.media;
-        }
+        const mapped = landed(mapApiMessage(event.dto, meId), existing, event.uploaded);
         // Its echo got here first. That one was opened from the envelope, so
         // the bubble written here still knows more: keep it, with the ticks
         // the echo has gathered.
@@ -2426,13 +2385,27 @@ useEffect(() => {
   };
 
   const copyFromMenu = () => {
-    if (menuTarget?.msg.text) Clipboard.setStringAsync(menuTarget.msg.text).catch(() => {});
+    const words = menuTarget && copyText(menuTarget.msg);
+    if (words) Clipboard.setStringAsync(words).catch(() => {});
   };
 
+  /** Opens the list of chats for what may leave this one; what may not is said, and stays. */
+  const chooseForward = useCallback(
+    (list: Message[]) => {
+      if (apiChatInfo?.privacy?.forwarding_disabled) {
+        appAlert(t('chat.privacy_restricted_title'), t('chat.privacy_forwarding_body'));
+        return;
+      }
+      const can = list.filter((m) => forwardBody(m));
+      if (can.length === 0) showToast(t('chat.forward_none'));
+      setForwardSome(can.length < list.length);
+      setForwardTargets(can);
+    },
+    [apiChatInfo?.privacy?.forwarding_disabled],
+  );
+
   const forwardFromMenu = () => {
-    if (menuTarget && !apiChatInfo?.privacy?.forwarding_disabled) setForwardTargets([menuTarget.msg]);
-    else if (apiChatInfo?.privacy?.forwarding_disabled)
-      appAlert(t('chat.privacy_restricted_title'), t('chat.privacy_forwarding_body'));
+    if (menuTarget) chooseForward([menuTarget.msg]);
   };
 
   const editFromMenu = () => {
@@ -2515,11 +2488,9 @@ useEffect(() => {
     (msgId: string) => {
       const msg = messages.find((m) => m.id === msgId);
       setViewerStart(null);
-      if (msg && !apiChatInfo?.privacy?.forwarding_disabled) setForwardTargets([msg]);
-      else if (apiChatInfo?.privacy?.forwarding_disabled)
-        appAlert(t('chat.privacy_restricted_title'), t('chat.privacy_forwarding_body'));
+      if (msg) chooseForward([msg]);
     },
-    [apiChatInfo?.privacy?.forwarding_disabled, messages],
+    [chooseForward, messages],
   );
 
   // ── Multi-select ─────────────────────────────────────────────────────────
@@ -2564,13 +2535,8 @@ useEffect(() => {
   };
 
   const bulkForward = () => {
-    if (apiChatInfo?.privacy?.forwarding_disabled) {
-      appAlert(t('chat.privacy_restricted_title'), t('chat.privacy_forwarding_body'));
-      return;
-    }
     const list = selectedMessages();
-    if (list.length === 0) return;
-    setForwardTargets(list);
+    if (list.length > 0) chooseForward(list);
   };
 
   const bulkDelete = () => {
@@ -2581,7 +2547,7 @@ useEffect(() => {
 
   const bulkCopy = () => {
     const txt = selectedMessages()
-      .map((m) => m.text)
+      .map(copyText)
       .filter(Boolean)
       .join('\n\n');
     if (txt) Clipboard.setStringAsync(txt).catch(() => {});
@@ -2726,40 +2692,27 @@ useEffect(() => {
     setForwardTargets([]);
     clearSelection();
 
-    try {
-      for (const destChatId of destChatIds.slice(0, FORWARD_MAX_TARGETS)) {
-      const dest = getCachedChat(destChatId);
-        for (const msg of toSend) {
-          const attachmentUri = msg.attachment && 'uri' in msg.attachment ? msg.attachment.uri : '';
-          const mediaId = (msg.media?.uri ?? attachmentUri).match(/media\/([0-9a-f-]{36})\/file/i)?.[1];
-          // Forwarding is not exempt: a message that was encrypted in one
-          // conversation must not leave in the clear from another, and an
-          // unknown destination is not a licence to send in the clear.
-          let payload: string;
-          try {
-            payload = await encryptForChat(destChatId, dest, msg.text);
-          } catch (err) {
-            reportE2EEBlocked(err);
-            return;
-          }
-          // Carry the hop count and, for a forwarded channel post, the way
-          // back to it. Without this the label never appears, because the
-          // server only ever saw a first-hand message.
-          await apiSendMessage(destChatId, payload, 'text', undefined, null, {
-            // The count this message already carried; the server adds the hop.
-            forwardCount: msg.forwardCount ?? 0,
-            sourceChannelId: msg.sourceChannelId,
-            sourcePostId: msg.sourcePostId,
-            sourceChatId: msg.sourceChatId ?? id,
-            sourceMessageId: msg.sourceMessageId ?? serverMessageId(msg.id) ?? undefined,
-            mediaIds: mediaId ? [mediaId] : [],
-          });
-        }
-      }
-      await refreshChats();
-    } catch {
-      appAlert(t('chats.action_failed_title'), t('chats.action_failed_body'));
-    }
+    const { failed, blocked } = await forwardAll(toSend, destChatIds.slice(0, FORWARD_MAX_TARGETS), async (destChatId, msg, out) => {
+      // Forwarding is not exempt: a message that was encrypted in one
+      // conversation must not leave in the clear from another, and an
+      // unknown destination is not a licence to send in the clear.
+      const payload = await encryptForChat(destChatId, getCachedChat(destChatId), out.body);
+      // Carry the hop count and, for a forwarded channel post, the way
+      // back to it. Without this the label never appears, because the
+      // server only ever saw a first-hand message.
+      await apiSendMessage(destChatId, payload, out.type, undefined, null, {
+        // The count this message already carried; the server adds the hop.
+        forwardCount: msg.forwardCount ?? 0,
+        sourceChannelId: msg.sourceChannelId,
+        sourcePostId: msg.sourcePostId,
+        sourceChatId: msg.sourceChatId ?? id,
+        sourceMessageId: msg.sourceMessageId ?? serverMessageId(msg.id) ?? undefined,
+        mediaIds: out.mediaIds,
+      });
+    });
+    if (blocked) reportE2EEBlocked(blocked);
+    else if (failed) appAlert(t('chats.action_failed_title'), t('chat.forward_failed', { count: failed }));
+    await refreshChats().catch(() => {});
   };
 
   const replyFromSwipe = (msg: Message) => {
@@ -2829,6 +2782,7 @@ useEffect(() => {
                 w: target!.media!.width,
                 h: target!.media!.height,
                 ms: target!.media!.durationSec ? target!.media!.durationSec * 1000 : undefined,
+                gif: target!.media!.gif,
               },
             )
           : encodeTextBody(text, keptPreview, target?.storyReply, target?.moreReplyIds);
@@ -2858,13 +2812,18 @@ useEffect(() => {
       }
       return;
     }
-    const tempId = `tmp_${Date.now()}`;
     // The draft's card goes only if it is for this text's link and has
     // finished loading; a send never waits for a page (#353).
     const linkPreview =
       draftPreview?.preview && !draftPreview.loading && firstLink(text) === draftPreview.url
         ? draftPreview.preview
         : undefined;
+    sendBody(text, { linkPreview });
+  };
+
+  /** Words, or a GIF from the search (#751), which goes as a link where the words go. */
+  const sendBody = (text: string, { linkPreview, gif }: { linkPreview?: LinkPreview; gif?: GifLink }) => {
+    const tempId = `tmp_${Date.now()}`;
     const [reply, ...moreReplies] = replyTargets.map(quoteOf);
     const moreReplyIds = moreReplies.flatMap((r) => serverMessageId(r.id) ?? []);
     // Queued (not 'sent') for anything that goes through the outbox: the
@@ -2874,6 +2833,7 @@ useEffect(() => {
       id: tempId,
       text,
       ...(linkPreview ? { linkPreview } : {}),
+      ...(gif ? { media: gifMedia(gif) } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
       ...(moreReplies.length ? { moreReplies, moreReplyIds } : {}),
@@ -2893,10 +2853,15 @@ useEffect(() => {
         chatId: id,
         senderId: meId ?? '',
         // The card is sealed with the words, inside the same envelope.
-        text: encodeTextBody(text, linkPreview, null, moreReplyIds),
+        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif),
         replyToId: replyTo,
       });
     }
+  };
+
+  const sendFoundGif = ({ send }: GifHit) => {
+    if (!canCompose || refuseMessageType('text') || refuseMessageType('image')) return;
+    sendBody('', { gif: send });
   };
 
   const handleSend = () => {
@@ -2945,9 +2910,11 @@ useEffect(() => {
   };
 
   const addAsset = async (
-    asset: ImagePicker.ImagePickerAsset,
+    asset: Pick<PickedAsset, 'uri' | 'type' | 'width' | 'height' | 'duration' | 'mimeType' | 'gif'>,
     captionOverride?: string,
     viewLimit?: number | null,
+    /** What is being written has nothing to do with it, and stays. */
+    keepDraft = false,
   ) => {
     if (!canCompose || refuseMessageType(asset.type === 'video' ? 'video' : 'image')) return;
     // The editor hands its caption in directly. Reading `draft` here would
@@ -2962,6 +2929,7 @@ useEffect(() => {
       durationSec: asset.duration ? Math.round(asset.duration / 1000) : undefined,
       width: asset.width,
       height: asset.height,
+      ...(asset.gif ? { mime: asset.gif.mime, gif: true } : {}),
     };
     const tempId = `tmp_${Date.now()}`;
     const replyTo = replyTarget ? serverMessageId(replyTarget.id) : null;
@@ -2973,8 +2941,9 @@ useEffect(() => {
         ? quoteOf(replyTarget)
         : undefined,
     });
-    write('');
+    if (!keepDraft) write('');
     clearSingleReply();
+    if (asset.gif) keepGif(localUri, asset.gif);
     if (!id) return;
     if (!meId) return;
     queueMediaMessage({
@@ -2991,8 +2960,23 @@ useEffect(() => {
         durationMs: asset.duration ? Math.round(asset.duration) : undefined,
         caption,
         viewLimit,
+        gif: asset.gif ? true : undefined,
       },
     });
+  };
+
+  /** One of the GIFs sent from this phone before (#751). */
+  const sendMyGif = (gif: MyGif) => {
+    const uri = gifFileUri(gif);
+    if (uri) void addAsset({ uri, type: 'image', width: gif.w, height: gif.h, mimeType: gif.mime, gif }, '', undefined, true);
+  };
+
+  /** Keeps a GIF someone sent with the person's own, to send it again. */
+  const keepReceivedGif = async (msg: Message) => {
+    const mediaId = msg.media && mediaIdFromURL(msg.media.uri);
+    const uri = mediaId ? await ensureLocal(mediaId, { key: msg.media?.key, mime: msg.media?.mime }) : null;
+    const gif = uri ? await readGif(uri) : null;
+    showToast(t(uri && gif && keepGif(uri, gif) ? 'gifs.kept' : 'gifs.keep_failed'));
   };
 
   const handleAcceptRequest = async () => {
@@ -3018,9 +3002,25 @@ useEffect(() => {
   const pickFromLibrary = async () => {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images', 'videos'],
-      quality: 0.8,
+      // The file as it is, so that a GIF still moves: `preparePicked` makes a photo lighter.
+      quality: 1,
     });
-    if (!result.canceled && result.assets[0]) openEditor(result.assets[0]);
+    if (!result.canceled && result.assets[0]) await openPicked(result.assets[0]);
+  };
+
+  /** A GIF from the phone (#751). On Android its library has them mixed with the photos. */
+  const pickGif = async () => {
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });
+    if (!result.canceled && result.assets[0]) await openPicked(result.assets[0]);
+  };
+
+  const openPicked = async (asset: ImagePicker.ImagePickerAsset) => {
+    try {
+      openEditor(await preparePicked(asset));
+    } catch (err) {
+      if (err instanceof GifTooBig) appAlert(t('gifs.too_big_title'), t('gifs.too_big_body'));
+      else appAlert(t('chats.action_failed_title'), t('stickers.create_failed_unreadable'));
+    }
   };
 
   const openCamera = async () => {
@@ -3051,9 +3051,9 @@ useEffect(() => {
    * Every image and video goes through the editor before sending, so crop,
    * draw, text and stickers are always one step away.
    */
-  const openEditor = (asset: ImagePicker.ImagePickerAsset) => {
+  const openEditor = (asset: PickedAsset) => {
     setPendingAsset(asset);
-    setEditorAsset({ uri: asset.uri, type: asset.type === 'video' ? 'video' : 'image' });
+    setEditorAsset({ uri: asset.uri, type: asset.type === 'video' ? 'video' : 'image', moving: !!asset.gif });
     setEditorMode('send');
   };
 
@@ -3844,6 +3844,11 @@ useEffect(() => {
   const stableWink = useStableCallback((wink: WinkId) => void sendAttachment({ kind: 'wink', wink }));
   const stableCustomWink = useStableCallback((wink: SavedWink) => void sendCustomWink(wink));
   const stableNudge = useStableCallback(() => void sendNudge());
+  const stablePickGif = useStableCallback(() => void pickGif());
+  const stableMyGif = useStableCallback(sendMyGif);
+  const stableFoundGif = useStableCallback(sendFoundGif);
+  // Writing in the search brought the keyboard, which took the tray's place.
+  const stableBackToTray = useStableCallback(() => dock.open());
 
   /**
    * The attach button, which the theme can put on either side of the input.
@@ -4323,6 +4328,18 @@ useEffect(() => {
                   <TrayPages
                     tray={tray}
                     emojis={<EmojiPage shown={out === 'tray'} below={underEdge} onPick={stableEmoji} />}
+                    gifs={
+                      <Still value={out !== 'tray' || tray !== 'gifs'}>
+                        <GifPage
+                          shown={out === 'tray' && tray === 'gifs'}
+                          below={underEdge}
+                          onPickPhone={stablePickGif}
+                          onMine={stableMyGif}
+                          onFound={stableFoundGif}
+                          onSearchLeft={stableBackToTray}
+                        />
+                      </Still>
+                    }
                     stickers={
                       <Still value={out !== 'tray' || tray !== 'stickers'}>
                         <StickerPicker
@@ -4893,6 +4910,8 @@ useEffect(() => {
           onToggleStar={toggleStarFromMenu}
           starred={!!menuTarget.msg.isStarred}
           onSaveSticker={toggleSavedSticker}
+          canKeepGif={!apiChatInfo?.privacy?.forwarding_disabled}
+          onKeepGif={() => void keepReceivedGif(menuTarget.msg)}
           stickerSaved={isStickerSaved(menuTarget.msg)}
           onInfo={() => {
             const mid = serverMessageId(menuTarget.msg.id);
@@ -4970,11 +4989,13 @@ useEffect(() => {
       {forwardOpened ? (
         <ForwardPicker
           count={forwardTargets.length}
+          note={forwardSome ? t('chat.forward_some') : undefined}
           excludeChatId={id}
           onClose={() => setForwardTargets([])}
           onPick={(destId) => void forwardTo([destId])}
           onPickMany={(ids) => void forwardTo(ids)}
-          onPickStory={forwardTargets.length === 1 ? forwardToStory : undefined}
+          // The search's rules leave out copies, and a story is one.
+          onPickStory={forwardTargets.length === 1 && !isGifLink(forwardTargets[0].media?.uri ?? '') ? forwardToStory : undefined}
         />
       ) : null}
 
@@ -5353,6 +5374,7 @@ function MediaContent({
   onLongPress?: () => void;
 }) {
   const { colors } = useTheme();
+  const calm = useReduceMotion();
   const box = { ...usePictureBox(media), ...corners };
   // Where the viewer lets it out of, and where it comes back to.
   const spot = useSpot(photoKey(id), Number(corners.borderTopLeftRadius ?? 0));
@@ -5399,8 +5421,15 @@ function MediaContent({
         sizeBytes={media.sizeBytes}
         style={styles.mediaImage}
         contentFit="cover"
+        paused={calm}
         onLongPress={onLongPress}
       />
+      {/* It stands still here, and moves once it is opened. */}
+      {calm && media.gif ? (
+        <View style={styles.videoBadge}>
+          <Text style={styles.videoBadgeText}>GIF</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -6256,6 +6285,8 @@ function ReactionMenu({
   onToggleStar,
   starred,
   onSaveSticker,
+  canKeepGif,
+  onKeepGif,
   stickerSaved,
   onInfo,
   onReportWink,
@@ -6274,6 +6305,9 @@ function ReactionMenu({
   onToggleStar: () => void;
   starred: boolean;
   onSaveSticker: () => void;
+  /** Keeping one is so that it can be sent to others, which a chat may not allow. */
+  canKeepGif: boolean;
+  onKeepGif: () => void;
   stickerSaved: boolean;
   onInfo: () => void;
   onReportWink: () => void;
@@ -6293,8 +6327,8 @@ function ReactionMenu({
   const { style: box } = useBubbleBox(msg, '', reactions.length > 0);
   // Visibility rules — match WhatsApp's conventions.
   const showReply = true;
-  const showForward = true;
-  const showCopy = hasText;
+  const showForward = !!forwardBody(msg);
+  const showCopy = !!copyText(msg).trim();
   // Forwarded messages cannot be edited — even if they're mine, the canonical
   // content lives on the original sender's side.
   const showEdit = mine && hasText && !msg.forwarded;
@@ -6303,6 +6337,8 @@ function ReactionMenu({
   const showDelete = true;
   // Saving works both ways: a sticker someone sent me, and one I sent.
   const showSticker = msg.attachment?.kind === 'sticker';
+  // One from the search has no file of ours to keep.
+  const showKeepGif = canKeepGif && !!msg.media?.gif && !mine && !msg.viewOnce && !msg.deletedAt && !isGifLink(msg.media.uri);
   // Only the sender can see who read a message, so only offer it there.
   const showInfo = mine && !msg.deletedAt && /^\d+$/.test(msg.id);
   // A wink someone else made from their own file (#680).
@@ -6315,6 +6351,7 @@ function ReactionMenu({
     Number(showSelect) +
     Number(showStar) +
     Number(showSticker) +
+    Number(showKeepGif) +
     Number(showInfo) +
     Number(showReportWink) +
     Number(showDelete);
@@ -6505,6 +6542,7 @@ function ReactionMenu({
               onPress: onSaveSticker,
               destructive: false,
             },
+            { show: showKeepGif, label: t('gifs.keep'), icon: 'heart-outline', onPress: onKeepGif, destructive: false },
             {
               show: showInfo,
               label: t('chat.message_info'),

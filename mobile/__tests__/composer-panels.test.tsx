@@ -138,14 +138,10 @@ test('held, it goes on taking away until it is let go', async () => {
   expect(erased).toBe(then);
 });
 
-test('the drawings of the games come in one at a time, so the panel is up before them', async () => {
+test('the games are there with their drawings from the start: they are pictures, and cost nothing', async () => {
   const root = await show(<AttachPanel shown onPick={() => {}} onGame={() => {}} />);
-  const drawn = () => root.findAll((n) => (n.type as unknown) === 'GameMark').length;
-  // What each is called is there from the start, and can be tapped.
   expect(labelled(root, 'play.in_chat: play.game_burro')).toHaveLength(1);
-  expect(drawn()).toBe(0);
-  await pass(600);
-  expect(drawn()).toBe(2);
+  expect(root.findAll((n) => (n.type as unknown) === 'GameMark').length).toBe(2);
 });
 
 test('writing in the field does not draw the panels again', async () => {

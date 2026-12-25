@@ -141,6 +141,8 @@ Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 
 Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. Quando um destinatário gastou todas, o ficheiro da mensagem (`GET /api/media/:id/file`) também se fecha para ele, dois minutos depois da última abertura (o tempo de a app ir buscar o que acabou de abrir). Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
 
+Ligar um ficheiro a uma mensagem (`media_ids`) volta a dar-lhe o tempo todo no servidor (`MEDIA_TTL`, 30 dias por omissão), por isso um reencaminhado perto do fim dura na nova conversa tanto como um acabado de enviar. Quem envia tem de o poder ler: um ficheiro que já não existe ou que não pode ver responde `400 invalid_media_reference`.
+
 ### Pré-visualizar um link de canal (#349)
 
 `GET /api/channels/:id/preview` devolve o canal sem os posts, com a descrição cortada aos 280 caracteres. Segue a mesma regra de visibilidade de `GET /api/channels/:id`: um canal privado onde quem pede não está dá `404`, igual a um que não existe. A app mostra-o em `/channel-link/:id` e só segue no botão; canais por aprovação ou por convite mostram uma nota em vez de um botão.
@@ -409,6 +411,14 @@ Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até
 - A figurinha traz `audio_media_id`, `audio_url` e `audio_duration_ms` quando tem som. Os packs aceitam `audio_media_id` por figurinha, e `POST /stickers/favorites` aceita `audio_media_id` para guardar o som de uma figurinha que te enviaram (é copiado, como a imagem).
 - Para a enviar, liga os dois ficheiros à mensagem (`media_ids: [imagem, som]`) e põe o endereço do som no corpo ao lado do da imagem (`{"url": ..., "caption": "", "audio": ...}`). Só quem está na conversa pode obter qualquer um dos ficheiros, e ambos fecham com a mensagem (apagada ou expirada). Uma app que não conheça `audio` mostra a figurinha como antes.
 - Copiar um ficheiro para a tua biblioteca (`Duplicate`) passa a exigir que já o possas ler; antes qualquer id de media podia ser copiado.
+## Procura de GIF (#751)
+
+`GET /gifs/provider` → `{provider: {name, key}}`, ou `{provider: null}` quando `KLIPY_API_KEY` está vazia. Só com sessão iniciada, e nada pelo caminho guarda a resposta.
+
+É a app que fala com o fornecedor, com essa chave. As regras dele não deixam passar pelo nosso servidor nem guardar cópias dos ficheiros, por isso nada de uma procura nos chega e o servidor não tem lista do que se enviou. `name` é `klipy`; uma app que não conheça o nome não mostra a procura. A chave acaba em todos os telemóveis, por isso não é um segredo: limita-a no painel do fornecedor, e desliga lá os anúncios.
+
+Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifrado, como uma ligação com o seu tamanho. Um GIF do telemóvel é uma foto (`image`) cujo corpo cifrado diz também `gif: true`.
+
 ## Apps ligadas (#337)
 
 Uma pessoa liga uma conta noutro serviço (primeiro o GitHub) e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, nunca um token. Sem `COMPOSIO_API_KEY` e o `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` de um serviço, esse serviço aparece com `available: false`.

@@ -31,8 +31,8 @@ const hut = ({ x, y }: { x: number; y: number }) => {
 /** The theme's part: the squares, a corner nobody has, and what is drawn on them. */
 export type LudoLook = { cell: string; empty: string; mark: string; dark: boolean };
 
-/** The board from someone's corner. `sides` has the colour of each corner, mine first and on round the table, null where nobody sits. `up` is the side whose turn it is. */
-export function ludoBoard({ sides, up, pieces, look }: { sides: readonly (MakaColor | null)[]; up: number; pieces: number; look: LudoLook }): string {
+/** The board from someone's corner. `sides` has the colour of each corner, mine first and on round the table, null where nobody sits. */
+export function ludoBoard({ sides, pieces, look }: { sides: readonly (MakaColor | null)[]; pieces: number; look: LudoLook }): string {
   const faces = sides.map((f) => (f ? PlayColors.force[f].face : null));
   const plain: { x: number; y: number }[] = [];
   for (const side of [0, 1, 2, 3]) {
@@ -41,8 +41,7 @@ export function ludoBoard({ sides, up, pieces, look }: { sides: readonly (MakaCo
   }
   const corners = faces.map((face, side) => {
     const { x, y } = cornerOf(side);
-    const on = side === up;
-    const fill = face ? withAlpha(face, look.dark ? (on ? 0.42 : 0.2) : on ? 0.34 : 0.15) : look.empty;
+    const fill = face ? withAlpha(face, look.dark ? 0.2 : 0.15) : look.empty;
     const seats = face ? homeSpots(side, pieces).map((p) => `<circle cx="${p.x * 10}" cy="${p.y * 10}" r="5.4" fill="${withAlpha(face, look.dark ? 0.3 : 0.2)}"/>`).join('') : '';
     return `<path d="${square(x * 10 + GAP, y * 10 + GAP, HOME.size * 10 - 2 * GAP, 9)}" fill="${fill}"/>${seats}`;
   });
@@ -62,6 +61,24 @@ export function ludoBoard({ sides, up, pieces, look }: { sides: readonly (MakaCo
     `${huts}<path d="${[0, 1, 2, 3].map((side) => hut(cellOf(side, 8))).join('')}" fill="${look.mark}"/>` +
     `${roof.join('')}<circle cx="75" cy="75" r="4.2" fill="${INK}"/><circle cx="75" cy="75" r="2.9" fill="${PlayColors.gold}"/></svg>`
   );
+}
+
+/**
+ * The light in the corner of whoever is up, for a board `size` across. It goes
+ * under the board, which lets it through: the turn passes without the whole of
+ * it being drawn again.
+ */
+export function litCorner(side: number, force: MakaColor, size: number, dark: boolean) {
+  const k = size / 150;
+  const { x, y } = cornerOf(side);
+  return {
+    left: (x * 10 + GAP) * k,
+    top: (y * 10 + GAP) * k,
+    width: (HOME.size * 10 - 2 * GAP) * k,
+    height: (HOME.size * 10 - 2 * GAP) * k,
+    borderRadius: 9 * k,
+    backgroundColor: withAlpha(PlayColors.force[force].face, dark ? 0.28 : 0.22),
+  };
 }
 
 /** A piece, 100 by 100: a round token with its shape on it, thick enough to pick up. */

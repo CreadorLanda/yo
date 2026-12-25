@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { StillArt } from '@/components/play/game-art';
@@ -7,6 +7,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { foldNameKey } from '@/data/play-list';
 import type { GameKind } from '@/data/play-theme';
+import { useSize } from '@/hooks/use-size';
 import { t } from '@/i18n';
 
 /** Above the pieces, between them and the words, and under the words. */
@@ -59,11 +60,11 @@ export function TileWords({ id, line, strong, lines = 1, across, lead }: {
 export function GameTile({ game, line, height, bare, style }: { game: GameKind; line?: string; height: number; bare?: boolean; style?: StyleProp<ViewStyle> }) {
   const c = useTable();
   const { fontScale } = useWindowDimensions();
-  const [w, setW] = useState(0);
+  const { size: { w }, ref, onLayout } = useSize();
   const art = artHeight(height, bare ? 0 : 1, 1);
   return (
-    <View style={[styles.tile, { minHeight: height }, bare ? null : { backgroundColor: c.tile }, style]} onLayout={(e) => setW(Math.round(e.nativeEvent.layout.width))}>
-      <View style={[styles.art, { height: art }]}>{w > 0 ? <StillArt game={game} w={Math.min(w - Spacing.xl, art * 1.8)} h={art} /> : null}</View>
+    <View style={[styles.tile, { minHeight: height }, bare ? null : { backgroundColor: c.tile }, style]} ref={ref} onLayout={onLayout}>
+      <View style={[styles.art, { height: art }]}>{w > 0 ? <StillArt game={game} w={Math.min(Math.round(w) - Spacing.xl, art * 1.8)} h={art} /> : null}</View>
       <TileWords id={game} line={line} lines={bare || fontScale > 1 ? 3 : 1} />
     </View>
   );

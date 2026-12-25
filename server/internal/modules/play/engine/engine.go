@@ -32,21 +32,19 @@ var (
 
 // Why a game ended.
 const (
-	ReasonWin        = "win"
-	ReasonCheckmate  = "checkmate"
-	ReasonStalemate  = "stalemate"
-	ReasonTime       = "time"
-	ReasonResign     = "resign"
-	ReasonLeft       = "left"
-	ReasonAgreed     = "agreed"
-	ReasonRepetition = "repetition"
-	ReasonFiftyMoves = "fifty_moves"
-	ReasonMaterial   = "material"
-	ReasonBoardFull  = "board_full"
-	ReasonNoMoves    = "no_moves"
-	ReasonNoProgress = "no_progress"
-	// ReasonNoCard: whoever is up has no card to play and none can be found.
-	ReasonNoCard       = "no_card"
+	ReasonWin          = "win"
+	ReasonCheckmate    = "checkmate"
+	ReasonStalemate    = "stalemate"
+	ReasonTime         = "time"
+	ReasonResign       = "resign"
+	ReasonLeft         = "left"
+	ReasonAgreed       = "agreed"
+	ReasonRepetition   = "repetition"
+	ReasonFiftyMoves   = "fifty_moves"
+	ReasonMaterial     = "material"
+	ReasonBoardFull    = "board_full"
+	ReasonNoMoves      = "no_moves"
+	ReasonNoProgress   = "no_progress"
 	maxConsecutiveIdle = 2
 )
 

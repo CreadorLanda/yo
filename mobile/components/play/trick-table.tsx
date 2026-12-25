@@ -20,7 +20,8 @@ export const MINE = 56;
 /** How long a finished trick stays to be looked at. */
 const SEEN = 1200;
 
-export type Taken = { cards: PlayedCard[]; winner: string; seq: number };
+/** `taker` had to pick the cards up, and nobody won them. */
+export type Taken = { cards: PlayedCard[]; winner: string; seq: number; taker?: string };
 export type Spot = { x: number; y: number };
 
 /** The trick that just ended stays for a moment, and then goes. One that was over before this screen opened does not come back. */
@@ -81,13 +82,17 @@ export function Trick({ now, past, winner, leaving, me, nameOf, width, card, col
   /** Where a trick goes when it is over. */
   to: Spot;
 }) {
-  const middle = [...(past?.cards ?? []).map((p) => ({ ...p, old: true })), ...(!past || leaving ? now : []).map((p) => ({ ...p, old: false }))];
+  const next = !past || leaving ? now : [];
+  // Whoever took the table can already be playing one of its cards.
+  const old = (past?.cards ?? []).filter((p) => !next.some((n) => n.card.id === p.card.id));
+  const middle = [...old.map((p) => ({ ...p, old: true })), ...next.map((p) => ({ ...p, old: false }))];
   return middle.map(({ by, card: c, old }) => {
     const spot = spotOf(by);
     const from = handOf(by);
     return (
       <TrickCard
-        key={c.id}
+        // The same card again, from someone else, is not the one that lay there.
+        key={`${c.id} ${by}`}
         at={spot}
         width={card}
         from={!still && moves(c) ? { x: from.x - spot.x, y: from.y - spot.y, scale: from.scale } : undefined}

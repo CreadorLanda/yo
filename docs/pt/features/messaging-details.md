@@ -182,6 +182,20 @@ mensagem original.
   dentro do corpo encriptado ponta a ponta, por isso o servidor não as conhece.
   Versões antigas da app mostram só a primeira citação.
 
+### Encaminhar
+
+Uma foto, um vídeo, uma nota de voz, uma figurinha ou um documento vai com o
+ficheiro e a chave dele, cifrados outra vez para a nova conversa, e o ficheiro
+volta a ter o tempo todo no servidor. Se o servidor já não o tiver, o telemóvel
+envia a sua cópia, se a guardou. Uma mensagem que não possa ir não trava as
+outras: a app diz quantas ficaram.
+
+Não há *Reencaminhar* para o que chegaria vazio ou não era para sair:
+mensagens com limite de visualizações (nem a legenda delas, que também não se copia), mensagens
+apagadas, ficheiros que ainda estão a ser enviados, e localizações, contactos,
+sondagens, eventos, jogos, abanões e piscadelas. Numa seleção, esses ficam e o
+resto segue.
+
 ---
 
 ## 10. Busca de Mensagens
@@ -241,8 +255,13 @@ Ir para mensagem
 - Recentes
 - Busca
 
-### Busca de GIF
+### GIF (#751)
 
-- Integração Giphy
-- Buscar por palavra-chave
-- GIFs em tendência
+O painel tem uma aba GIF entre os emojis e as figurinhas.
+
+- **Do telemóvel.** O ficheiro vai tal como é, a mexer, cifrado com a sua própria chave como uma foto, e com legenda se quiseres. O limite é 10 MB. Os últimos 24 que enviaste ficam em *Os teus GIF*, só neste telemóvel, para enviar outra vez; carrega e segura num para o tirar, e terminar sessão tira-os todos. Um GIF que te mandaram junta-se com *Guardar GIF*, no menu da mensagem.
+- **Da procura.** Os que estão em alta e a procura por palavra, do [KLIPY](https://klipy.com). Só aparece quando o servidor tem uma chave (`KLIPY_API_KEY`, ver [a API](../tech/api.md)). O fornecedor não deixa fazer cópias nem pedir através do nosso servidor, por isso o telemóvel fala diretamente com ele e a mensagem leva a ligação, dentro do corpo cifrado.
+- **Pergunta primeiro.** Antes da primeira procura, e antes de mostrar o primeiro GIF que alguém lá encontrou, a app diz o que o KLIPY recebe (as palavras procuradas e o endereço de rede) e pergunta. *Definições → GIF do KLIPY* volta atrás.
+- **Ligações de outros sítios nunca se carregam.** Só os endereços de ficheiros do próprio fornecedor, por https. Uma ligação para outro lado diria ao dono dela o endereço de rede de quem lê, por isso fica como texto. O mesmo vale para fotos, vídeos, notas de voz, figurinhas e documentos: um ficheiro dentro de uma mensagem só se pede ao nosso servidor. Uma app anterior a isto também mostra a ligação como texto.
+- **Reduzir movimento.** Com essa opção ligada, um GIF fica parado até se abrir.
+- Um GIF da procura não se reencaminha para um story, que seria uma cópia.

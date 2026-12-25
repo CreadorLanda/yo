@@ -31,6 +31,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/bots"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/calls"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/channels"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/gifs"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/groups"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/health"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/integrations"
@@ -461,6 +462,7 @@ func New(cfg config.Config) (*Server, error) {
 		playSvc.WithoutNewGames()
 	}
 	play.Register(authed, play.NewController(playSvc))
+	gifs.Register(authed, gifs.NewController(cfg.KlipyKey))
 
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
