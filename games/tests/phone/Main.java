@@ -38,7 +38,7 @@ public class Main extends Activity {
     super.onCreate(state);
     room = new FrameLayout(this);
     setContentView(room);
-    say("webview", WebViewCompat.getCurrentWebViewPackage(this).versionName + " listener=" + WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER));
+    say("webview", "pid=" + android.os.Process.myPid() + (state == null ? " " : " again ") + WebViewCompat.getCurrentWebViewPackage(this).versionName + " listener=" + WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER));
     onNewIntent(getIntent());
   }
 
