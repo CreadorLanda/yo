@@ -8,6 +8,8 @@
  * one that shouts is not listened to.
  */
 
+import { readProbe, type Probe } from '@/data/web-games/probe';
+
 /** The version of the line that this app speaks. */
 export const WIRE = 1;
 
@@ -40,7 +42,9 @@ export type Heard =
   | { type: 'alive' }
   | { type: 'haptic'; kind: 'light' | 'firm' | 'win' }
   | { type: 'store'; key: string; value: unknown }
-  | { type: 'share'; id: number; card: unknown };
+  | { type: 'share'; id: number; card: unknown }
+  /** Only from a version that is being tested. */
+  | Probe;
 
 const KINDS = ['light', 'firm', 'win'];
 const KEY = /^[a-z][\w.-]{0,39}$/i;
@@ -60,7 +64,7 @@ export function readHeard(raw: unknown): Heard | null {
     case 'share':
       return typeof m.id === 'number' && Number.isFinite(m.id) ? { type: 'share', id: m.id, card: m.card } : null;
     default:
-      return null;
+      return readProbe(m);
   }
 }
 
@@ -80,6 +84,8 @@ export const SILENT_FOR = 6000;
 /** This much at once, and this much a second after that. */
 const AT_ONCE = 120;
 const A_SECOND = 40;
+/** In a version that is being tested the probe speaks as well, up to 200 lines a second, and must not take the game's turn to speak. */
+const PROBED = 300;
 /** What a game may keep in all is less than this, so nothing honest is longer. */
 const SAID_MOST = 80 * 1024;
 
@@ -102,8 +108,9 @@ export const isHere = (raw: unknown): boolean => readHeard(parsed(raw))?.type ==
  */
 export const restAfter = (refusals: number): number => Math.min(60_000, 1500 * 2 ** (refusals - 1));
 
-export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now) {
-  let left = AT_ONCE;
+export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now, { probed = false } = {}) {
+  const [most, more] = probed ? [AT_ONCE + PROBED, A_SECOND + PROBED] : [AT_ONCE, A_SECOND];
+  let left = most;
   let counted = now();
   let begun = counted;
   /** Its last word, from the first picture on. */
@@ -119,7 +126,7 @@ export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now)
     /** Text, as it came. It is counted and measured before anything is made of it. */
     hear(raw: unknown) {
       const at = now();
-      left = Math.min(AT_ONCE, left + ((at - counted) / 1000) * A_SECOND);
+      left = Math.min(most, left + ((at - counted) / 1000) * more);
       counted = at;
       if (left < 1) return;
       left--;

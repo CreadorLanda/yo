@@ -381,6 +381,16 @@ function App() {
             <Stack.Screen name="gallery/report/[id]" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />
             <Stack.Screen name="gallery/mine/index" options={{ headerShown: false }} />
             <Stack.Screen name="gallery/mine/[id]" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/index" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/join" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/login/[code]" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/computers" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/me" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/index" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/version" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/testers" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/errors" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/made/[id]/comments" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />

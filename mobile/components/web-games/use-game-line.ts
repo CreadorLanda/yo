@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { FrameHandle } from '@/components/web-games/frame-props';
 import { shownTo } from '@/data/creations/grants';
 import { gameBridge, restAfter, type Heard, type Hello } from '@/data/web-games/bridge';
+import type { Probe } from '@/data/web-games/probe';
 import { packPlay, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { openBox, type Opened } from '@/data/web-games/store';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
@@ -52,7 +53,7 @@ export type GameLine = {
 };
 
 /** The app's end of the line to a game: what it is told, and what is done with what it says. */
-export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
+export function useGameLine({ game, opened, insets, stopped, canSend, renew, fresh = 0, onProbe, onPainted }: {
   game: WebGame;
   opened?: Opened;
   /** What the phone and the app's own strip take: top, right, bottom, left. */
@@ -63,6 +64,12 @@ export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
   canSend: boolean;
   /** Asks the server where the game is now. What was known may be from before a new release. */
   renew: () => Promise<void>;
+  /** Another number each time the page has to be opened anew, by whoever makes the game. */
+  fresh?: number;
+  /** What the probe of a version under test tells. */
+  onProbe?: (m: Probe) => void;
+  /** Its first picture is there, and how long it took. */
+  onPainted?: (ms: number) => void;
 }): GameLine {
   const { colors, isDark } = useTheme();
   const calm = useReduceMotion();
@@ -72,7 +79,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
   const [painted, setPainted] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [card, setCard] = useState<{ id: number; play: WebPlay } | null>(null);
-  const [box] = useState(() => openBox(game.id));
+  const [box] = useState(() => openBox(game.keeps ?? game.id));
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** How many times in a row it asked to send and heard no, and until when it is not heard. */
   const refused = useRef({ times: 0, until: 0 });
@@ -80,6 +87,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
   const heard = useStableCallback((m: Heard) => {
     switch (m.type) {
       case 'painted':
+        if (!painted) onPainted?.(Date.now() - began.current);
         setPainted(true);
         setTrouble(null);
         // The phone may have rung while it was on its way, with nobody there yet to be told.
@@ -103,9 +111,13 @@ export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
         else frame.current?.say({ id: m.id, value: false });
         break;
       }
+      case 'log':
+      case 'frames':
+        onProbe?.(m);
     }
   });
-  const [line] = useState(() => gameBridge(heard));
+  const [line] = useState(() => gameBridge(heard, Date.now, { probed: !!onProbe }));
+  const began = useRef(0);
 
   const where = useStableCallback(renew);
 
@@ -130,6 +142,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
     void Promise.all([cleared, clearing === 'renew' ? where() : null]).then(() => {
       if (!here) return;
       line.open();
+      began.current = Date.now();
       setRound((n) => n + 1);
       setClearing(null);
     });
@@ -144,6 +157,22 @@ export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
     },
     [box],
   );
+
+  // It was saved again on the computer: the new page takes the place of the last one, on the same screen.
+  const page = `${fresh} ${game.page}`;
+  const last = useRef(page);
+  useEffect(() => {
+    if (!began.current) began.current = Date.now();
+    if (last.current === page) return;
+    last.current = page;
+    box.save();
+    line.open();
+    began.current = Date.now();
+    setPainted(false);
+    setTrouble(null);
+    setCard(null);
+    setRound((n) => n + 1);
+  }, [page, line, box]);
 
   const { primary } = colors;
   const theme = useMemo(() => ({ dark: isDark, main: primary }), [isDark, primary]);
