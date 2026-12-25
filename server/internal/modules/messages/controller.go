@@ -21,8 +21,8 @@ type Controller struct {
 	hub    *realtime.Hub
 	secret []byte
 	// sessionActive says whether a device still holds a live session. A revoked
-	// session's access token stays valid until it expires, so a socket is also
-	// refused here (#590). Nil allows every valid token.
+	// session is refused here even while its access JWT is unexpired (#590).
+	// Nil allows every valid token (tests that do not wire a checker).
 	sessionActive func(ctx context.Context, userID, deviceID uuid.UUID) (bool, error)
 }
 
@@ -478,9 +478,12 @@ func (c *Controller) GetWS(ctx *gin.Context) {
 		return
 	}
 	if c.sessionActive != nil {
-		// A failed lookup lets the socket in: the token is valid, and a
-		// database blip must not lock everyone out of realtime.
-		if ok, err := c.sessionActive(ctx.Request.Context(), claims.UserID, claims.DeviceID); err == nil && !ok {
+		ok, err := c.sessionActive(ctx.Request.Context(), claims.UserID, claims.DeviceID)
+		if err != nil {
+			ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": "session_unavailable"})
+			return
+		}
+		if !ok {
 			ctx.JSON(http.StatusUnauthorized, gin.H{"error": "session_revoked"})
 			return
 		}

@@ -124,7 +124,9 @@ func New(cfg config.Config) (*Server, error) {
 		middleware.JSONBodyLimit(maxJSONBody, "/api/keybackup/blob"))
 	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
 		// Every per-IP limit would see the reverse proxy as the only client.
-		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
+		// Load() already refuses an unset variable; an empty list is allowed
+		// for a direct bind, and tests may construct Config in memory.
+		slog.Error("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
 	}
 
 	api := r.Group("/api")
@@ -135,7 +137,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Public routes (no auth required).
 	authRepo := auth.NewRepository(pg)
 	authSvc := auth.NewService(authRepo, rdb, cfg.JWT)
-	authSvc.WithDevVerificationCodes(cfg.DevCodes)
+	authSvc.WithDevVerificationCodes(cfg.Env == "dev" && cfg.DevCodes)
 	if cfg.Email.SMTPHost != "" && cfg.Email.From != "" {
 		authSvc.WithEmailSender(auth.NewSMTPSender(auth.SMTPConfig{
 			Host: cfg.Email.SMTPHost, Port: cfg.Email.SMTPPort,
@@ -155,7 +157,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Protected routes — every endpoint past this point needs a valid
 	// access token. Mounted as a sub-group so /auth/* stays open.
 	authed := api.Group("")
-	authed.Use(middleware.Auth([]byte(cfg.JWT.Secret)))
+	authed.Use(middleware.AuthWithSession([]byte(cfg.JWT.Secret), authSvc.DeviceSessionActive))
 	// A backstop on writes per account (see middleware.UserRateLimit); generous on purpose.
 	authed.Use(middleware.UserRateLimit(middleware.NewRedisCounter(rdb), maxWritesPerMinute, time.Minute))
 	auth.RegisterAuthed(authed, authCtl)
@@ -281,6 +283,8 @@ func New(cfg config.Config) (*Server, error) {
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
 	// Online and last seen for contacts, from the sockets the hub already counts.
 	hub.SetPresenceHook(msgSvc.HandlePresence)
+	// WS still marks the session used (refresh-reuse detection). HTTP uses
+	// the read-only DeviceSessionActive check on every request.
 	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret)).WithSessionCheck(authSvc.DeviceHasSession)
 	// A revoked session loses its socket at once, not when its token expires (#590).
 	authSvc.WithSocketCloser(hub)
