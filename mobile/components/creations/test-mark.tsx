@@ -22,5 +22,5 @@ export function TestMark({ over, work }: { over?: boolean; /** From the computer
 }
 
 const styles = StyleSheet.create({
-  mark: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', borderRadius: Radii.pill, paddingHorizontal: Spacing.sm, paddingVertical: 3 },
+  mark: { flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'center', borderRadius: Radii.pill, paddingHorizontal: Spacing.sm, paddingVertical: 3 },
 });

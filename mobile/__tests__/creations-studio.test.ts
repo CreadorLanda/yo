@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test';
 import { asText, countOf, found, LINES_MOST, placeOf, stackOf, withLine, withTurn, type Line } from '@/data/creations/console';
 import { healthOf, HOLDS, runsHow, sumOf, withSecond, SECONDS_MOST, type Second } from '@/data/creations/frames';
 import { canPublish, canWithdraw, wayOf } from '@/data/creations/steps';
-import { handleFrom, readComments, readErrors, readFinding, readMine, readNumbers, readSession, readSite, readStanding, readTesters, readVersion, wrongHandle } from '@/data/creations/studio-model';
+import { handleFrom, readAsking, readComments, readComputers, readErrors, readFinding, readMine, readSession, readSite, readStanding, readTesters, readUsage, readVersion, wrongHandle } from '@/data/creations/studio-model';
+import { handful, type LogLine } from '@/data/creations/log-line';
 import { gameBridge, readHeard } from '@/data/web-games/bridge';
 
 const log = (text: string, level: 'log' | 'warn' | 'error' = 'log', stack?: string) => ({ level, text, ...(stack ? { stack } : {}) });
@@ -130,57 +131,78 @@ describe('the way of a version', () => {
   });
 
   test('one for testing has no team on its way', () => {
-    expect(wayOf({ state: 'public', channel: 'beta', findings: [], decided: 0 })).toEqual({ steps: ['sent', 'checked', 'tried'], done: 3, next: 'rests' });
+    expect(wayOf({ state: 'testing', channel: 'beta', findings: [], decided: 0 })).toEqual({ steps: ['sent', 'checked', 'tried'], done: 3, next: 'rests' });
     expect(canWithdraw({ state: 'review', channel: 'public' })).toBe(true);
     expect(canWithdraw({ state: 'public', channel: 'public' })).toBe(false);
-    expect(canPublish({ state: 'approved', channel: 'public' })).toBe(true);
-    expect(canPublish({ state: 'approved', channel: 'beta' })).toBe(false);
+    expect(canPublish({ state: 'approved', channel: 'public', kept: true })).toBe(true);
+    expect(canPublish({ state: 'approved', channel: 'beta', kept: true })).toBe(false);
+    // An older one can be gone back to for as long as its files are there.
+    expect(canPublish({ state: 'replaced', channel: 'public', kept: true })).toBe(true);
+    expect(canPublish({ state: 'replaced', channel: 'public', kept: false })).toBe(false);
   });
 });
 
 describe('what the server tells a creator', () => {
-  const version = { build: '0b1f2c3d-aaaa', release: '1.2.0', channel: 'public', state: 'refused', sent_at: '2026-12-25T20:00:00Z', size: 12, reason: 'Falta a idade', findings: [{ rule: 'size.all', level: 'error', message: { pt: 'Pesa demais' }, line: -3 }, { level: 'shout', message: { pt: 'x' } }, null] };
+  const version = { build: '0b1f2c3d-aaaa', release: '1.2.0', channel: 'public', state: 'refused', created_at: '2026-12-25T20:00:00Z', size: 12, reason: 'Falta a idade', findings: [{ rule: 'size.all', level: 'error', message: { pt: 'Pesa demais' }, line: -3 }, { level: 'shout', message: { pt: 'x' } }, null] };
 
   test('a version, with only the findings that say something', () => {
     const v = readVersion(version)!;
     expect(v.findings).toEqual([{ rule: 'size.all', level: 'error', message: { pt: 'Pesa demais', en: 'Pesa demais' } }]);
     expect(v.reason).toBe('Falta a idade');
     expect(v.published).toBe(0);
+    expect(v.sent).toBe(Date.UTC(2026, 11, 25, 20));
+    expect(v.kept).toBe(true);
     expect(readVersion({ ...version, state: 'burning' })).toBeNull();
     expect(readVersion({ ...version, release: '1.2' })).toBeNull();
     expect(readFinding({ level: 'error', message: 'text' })).toBeNull();
   });
 
   test('something that was never in the gallery is still theirs to see', () => {
-    const mine = readMine({ id: 'ao.exemplo.corrida', kind: 'game', name: 'Corrida', about: { pt: 'a' }, age_rating: '4+', creator: { handle: 'exemplo' }, versions: [version], public: null, counts: { testers: 3, errors: -1 } }, 'https://zwo.example')!;
+    const mine = readMine({ id: 'ao.exemplo.corrida', kind: 'game', name: 'Corrida', listed: true, item: null, versions: [version], counts: { testers: 3, errors: -1, users: 9 } }, 'https://zwo.example')!;
     expect(mine.last?.state).toBe('refused');
     expect(mine.now).toBeNull();
-    expect(mine.listed).toBe(true);
-    expect(mine.counts).toEqual({ testers: 3, errors: 0, feedback: 0 });
+    expect(mine.item).toBeNull();
+    expect(mine.off).toBeNull();
+    expect(mine.counts).toEqual({ users: 9, testers: 3, invited: 0, errors: 0, feedback: 0 });
+    expect(readMine({ id: 'ao.exemplo.corrida', kind: 'app' }, 'https://zwo.example')).toBeNull();
+  });
+
+  test('the version that people have is the one that is out, whatever was sent after it', () => {
+    const out = { ...version, build: '0b1f2c3d-bbbb', release: '1.1.0', state: 'public' };
+    const mine = readMine({ id: 'ao.exemplo.corrida', kind: 'game', name: 'Corrida', versions: [version, out], off: true, off_reason: 'Copia outro jogo' }, 'https://zwo.example')!;
+    expect(mine.now?.release).toBe('1.1.0');
+    expect(mine.last?.release).toBe('1.2.0');
+    expect(mine.off).toEqual({ reason: 'Copia outro jogo' });
   });
 
   test('who is not a creator yet, and whether they may become one', () => {
     expect(readStanding({ creator: null, open: true, terms: 2 })).toEqual({ me: null, open: true, terms: 2 });
     expect(readStanding('no')).toEqual({ me: null, open: false, terms: 1 });
-    const me = readStanding({ creator: { handle: 'exemplo', name: 'Exemplo', site: 'javascript:alert(1)', strikes: 9, state: 'closed' } }).me!;
-    expect(me).toEqual({ handle: 'exemplo', name: 'Exemplo', verified: false, strikes: 3, closed: true });
+    const me = readStanding({ creator: { handle: 'exemplo', name: 'Exemplo', site: 'javascript:alert(1)', strikes: 9, closed: true, closed_reason: 'Três avisos' } }).me!;
+    expect(me).toEqual({ handle: 'exemplo', name: 'Exemplo', verified: false, strikes: 3, closed: { reason: 'Três avisos' } });
   });
 
   test('a page of theirs is a page of the web', () => {
     expect(readSite('exemplo.ao')).toBe('https://exemplo.ao/');
     expect(readSite('https://exemplo.ao/jogos')).toBe('https://exemplo.ao/jogos');
-    for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'localhost', '', 7]) expect(readSite(bad)).toBeNull();
+    for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'http://exemplo.ao', 'https://ana:senha@exemplo.ao', 'https://127.0.0.1', 'localhost', '', 7]) expect([bad, readSite(bad)]).toEqual([bad, null]);
+  });
+
+  test('a computer, and whether it is near', () => {
+    expect(readAsking({ name: ' MacBook  da Nzinga ', asked_at: '2026-12-25T20:00:00Z', same_network: true })).toEqual({ name: 'MacBook da Nzinga', at: Date.UTC(2026, 11, 25, 20), near: true });
+    expect(readAsking({ name: 'x', same_network: 'yes' })?.near).toBe(false);
+    expect(readComputers({ items: [{ id: 'c-12345', name: 'Torre', created_at: '2026-12-25T20:00:00Z', last_used_at: null }, { name: 'sem id' }] })).toEqual([{ id: 'c-12345', name: 'Torre', since: Date.UTC(2026, 11, 25, 20), used: 0 }]);
   });
 
   test('testers, errors and comments that cannot be read are left out', () => {
-    expect(readTesters({ testers: [{ user_id: 'u-1234', username: 'ana', state: 'in', opened: 4, seconds: 90, avatar: 'javascript:x' }, { username: 'sem-id' }] })).toEqual({
-      testers: [{ id: 'u-1234', username: 'ana', name: 'ana', state: 'in', opened: 4, seconds: 90, errors: 0, seen: 0 }],
-      most: 100,
-    });
-    expect(readErrors({ errors: [{ id: 'e-1234', message: 'x is undefined', count: 0, devices: ['Redmi 9A', 7] }, { id: 'e-1234' }] })).toEqual([
-      { id: 'e-1234', message: 'x is undefined', count: 1, people: 0, release: '', devices: ['Redmi 9A'], first: 0, last: 0 },
+    expect(readTesters({ items: [{ user_id: 'u-1234', username: 'ana', state: 'in', opened: 4, seconds: 90, fps: null, device: 'Redmi 9A', avatar: 'javascript:x' }, { username: 'sem-id' }] })).toEqual([
+      { id: 'u-1234', username: 'ana', name: 'ana', state: 'in', opened: 4, seconds: 90, device: 'Redmi 9A', seen: 0 },
     ]);
-    expect(readComments({ items: [{ id: 'c-1234', by: { user_id: 'u-1234', username: 'ana' }, text: 'Bom', picture: 'data:text/html,x' }], next: 5 })).toEqual({
+    expect(readErrors({ items: [{ id: 1234, message: 'x is undefined', count: 0, device: 7 }, { id: 'e-1234' }], next: 'abc' })).toEqual({
+      items: [{ id: '1234', message: 'x is undefined', count: 1, release: '', device: '', first: 0, last: 0 }],
+      next: 'abc',
+    });
+    expect(readComments({ items: [{ id: 'c-1234', user_id: 'u-1234', username: 'ana', text: 'Bom', picture: 'data:text/html,x' }], next: 5 })).toEqual({
       items: [{ id: 'c-1234', by: { id: 'u-1234', username: 'ana', name: 'ana' }, text: 'Bom', release: '', device: '', at: 0 }],
       next: null,
     });
@@ -188,11 +210,11 @@ describe('what the server tells a creator', () => {
 
   test('a month has all its days', () => {
     const now = Date.UTC(2026, 11, 25, 12);
-    const n = readNumbers({ users: 40, days: [{ day: '2026-12-24', users: 7 }, { day: '2020-01-01', users: 9 }] }, now);
-    expect(n.days.length).toBe(30);
-    expect(n.days[29]).toEqual({ day: '2026-12-25', users: 0 });
-    expect(n.days[28]).toEqual({ day: '2026-12-24', users: 7 });
-    expect(n.days.reduce((a, d) => a + d.users, 0)).toBe(7);
+    const days = readUsage({ days: [{ day: '2026-12-24', opened: 7, seconds: 300 }, { day: '2020-01-01', opened: 9 }] }, now);
+    expect(days.length).toBe(30);
+    expect(days[29]).toEqual({ day: '2026-12-25', opened: 0, seconds: 0 });
+    expect(days[28]).toEqual({ day: '2026-12-24', opened: 7, seconds: 300 });
+    expect(days.reduce((a, d) => a + d.opened, 0)).toBe(7);
   });
 
   test('a session that says no kind is not opened', () => {
@@ -216,5 +238,18 @@ describe('the name of a creator', () => {
     expect(wrongHandle('-kianda')).toBe('edges');
     expect(wrongHandle('kianda--lab')).toBe('edges');
     expect(wrongHandle('kianda-2')).toBeNull();
+  });
+});
+
+describe('what goes to the computer', () => {
+  const line = (n: number): LogLine => ({ type: 'log', at: 1, level: 'log', text: 'x'.repeat(n) });
+
+  test('goes in handfuls that the server takes', () => {
+    expect(handful(Array.from({ length: 500 }, () => line(3))).length).toBe(200);
+    const some = handful(Array.from({ length: 20 }, () => line(4000)));
+    expect(some.length).toBe(7);
+    expect(JSON.stringify(some).length).toBeLessThan(32_000);
+    // One that is too long by itself still goes.
+    expect(handful([line(90_000), line(1)]).length).toBe(1);
   });
 });
