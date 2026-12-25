@@ -968,7 +968,6 @@ export default function StoryViewerScreen() {
 
   const isAudio = story.kind === 'audio';
   const interactive = story.composition ?? parseStoryCaption(story.kind, story.caption);
-  const safeAreaCanvasOffset = insets.top + Spacing.sm;
   const captionTranslation = storyPositionTranslation(
     interactive.textPosition ?? { x: 0.5, y: 0.5 },
     STORY_WIDTH,
@@ -1016,7 +1015,7 @@ export default function StoryViewerScreen() {
         avatar and the reply row turned away with the photo. Only the picture
         is changing; the frame around it is not.
       */}
-      <Animated.View style={[styles.safe, StyleSheet.absoluteFill, { paddingTop: safeAreaCanvasOffset }, around]}>
+      <Animated.View style={[styles.safe, StyleSheet.absoluteFill, { paddingTop: insets.top + Spacing.sm }, around]}>
           <View style={styles.progressRow}>
             {/* The stories of the person on screen, or every moment of a profile. */}
             {visibleStories.map((item, i) => (run && !momentsOf && (i < run.first || i > run.last) ? null : (
@@ -1199,10 +1198,10 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={story.id}
             entering={FadeIn.duration(CROSS_FADE_MS)}
-            // Text positions are normalized against the full window, like in
-            // the composer. Counter the top padding above so both
-            // screens share the same origin.
-            style={[styles.storyBody, { top: -safeAreaCanvasOffset }]}
+            // Positions are fractions of the window from its top, like in the
+            // composer. The padding above does not move a layer that says
+            // where it sits, so there is nothing to take back.
+            style={styles.storyBody}
             pointerEvents="box-none"
           >
             {interactive.drawing ? <StoryDrawing strokes={interactive.drawing} /> : null}
@@ -1262,7 +1261,7 @@ export default function StoryViewerScreen() {
           <Animated.View
             key={`stickers-${story.id}`}
             entering={FadeIn.duration(CROSS_FADE_MS)}
-            style={[StyleSheet.absoluteFill, { top: -safeAreaCanvasOffset }]}
+            style={StyleSheet.absoluteFill}
             pointerEvents="box-none"
           >
             {interactive.stickers.map((sticker, index) => (
@@ -1791,10 +1790,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   safe: { flex: 1, paddingHorizontal: Spacing.md },
+  // In its layer like any other sticker, so its middle is where it was put.
   mentionTag: {
-    position: 'absolute',
-    top: '42%',
-    alignSelf: 'center',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.sm,
     borderRadius: Radii.pill,

@@ -73,3 +73,11 @@ function assertInBounds(
   expect(centerY - halfHeight).toBeGreaterThanOrEqual(bounds.top - 1e-8);
   expect(centerY + halfHeight).toBeLessThanOrEqual(bounds.bottom + 1e-8);
 }
+
+test('the viewer draws words, drawing and stickers from the top of the window', async () => {
+  const viewer = await Bun.file('app/story/[id].tsx').text();
+  // Taking the status bar off a layer that already starts at 0 drew all of
+  // them that much higher than they were put.
+  expect(viewer).toContain('style={styles.storyBody}');
+  expect(viewer).not.toMatch(/top: -\s*\(?(insets|safeArea)/);
+});
