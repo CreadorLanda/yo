@@ -7,6 +7,9 @@ import type { MessageDTO } from '@/data/api/messages';
  * it may throw away, so it has to be testable without a database or a screen.
  */
 
+/** What an envelope reads as until it is decrypted. */
+export const PENDING_TEXT = '…';
+
 /** What decryptMessageContent returns for a body it could not open. */
 const SEALED_BODY = '[encrypted]';
 

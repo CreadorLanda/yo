@@ -25,8 +25,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FoundGif } from '@/components/ui/cached-image';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { isGifLink } from '@/data/gif/link';
 import { ensureLocal, mediaIdFromURL, useCacheState } from '@/data/media-cache';
 import { useScreenKey } from '@/hooks/use-zoom-from';
 import { t } from '@/i18n';
@@ -271,9 +273,11 @@ function Page({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.uri]);
 
+  // One from the GIF search is not on our server: it comes by its link, if it may.
+  const found = isGifLink(item.uri);
   useEffect(() => {
-    if (localUri) setLoading(false);
-  }, [localUri]);
+    if (localUri || found) setLoading(false);
+  }, [localUri, found]);
 
   const scale = useSharedValue(1);
   const saved = useSharedValue(1);
@@ -415,7 +419,14 @@ function Page({
       ) : (
         <GestureDetector gesture={gesture}>
           <Animated.View style={[{ width, height }, style]}>
-            {localUri ? (
+            {found ? (
+              <FoundGif
+                url={item.uri}
+                style={{ width, height, backgroundColor: 'transparent' }}
+                contentFit="contain"
+                onLoad={(e) => onShown(e.source.width, e.source.height)}
+              />
+            ) : localUri ? (
               <Image
                 source={{ uri: localUri }}
                 style={{ width, height }}

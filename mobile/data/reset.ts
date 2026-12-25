@@ -30,6 +30,9 @@ import { resetStoryReshare } from './story-reshare';
 import { resetStoryStore } from './story-store';
 import { resetThreads } from './thread-cache';
 import { resetBowling } from './bowling/store';
+import { resetGifConsent } from './gif/consent';
+import { resetMyGifs } from './gif/my-gifs';
+import { resetGifProvider } from './gif/provider';
 import { resetWinkPlayed } from './wink-prefs';
 
 /**
@@ -83,6 +86,9 @@ export async function resetAllStores(): Promise<void> {
     ['posts', resetPostStore],
     ['winks played', resetWinkPlayed],
     ['bowling', resetBowling],
+    ['gif search', resetGifProvider],
+    ['gif permission', resetGifConsent],
+    ['own gifs', resetMyGifs],
     ['e2ee', clearE2EEState],
     ['local history', wipeLocalHistory],
     ['media cache', clearMediaCache],

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- GIF nas conversas (#751): o painel ganha uma aba entre os emojis e as figurinhas. Um GIF do telemóvel vai a mexer, cifrado como uma foto e com legenda, e os últimos ficam em *Os teus GIF* para enviar outra vez. Com a chave do KLIPY no servidor (`KLIPY_API_KEY`), há também os que estão em alta e a procura por palavra. Antes de falar com o KLIPY, a app diz o que ele recebe e pergunta, e desliga-se nas Definições. Com "reduzir movimento", um GIF fica parado até se abrir
 - Ludo, para 2 a 4 pessoas: quatro peças cada uma, um dado lançado no servidor e o tabuleiro sempre visto do teu canto, com a cara de cada pessoa no seu. O dado cai, a peça anda casa a casa, e quem é apanhado volta para casa a deslizar. As peças têm forma além de cor, e as casas seguras têm uma cubata. O anfitrião escolhe partida curta, com duas peças, e se duas peças juntas fecham o caminho. Conta para o ranking. Precisa da migração 0109. Tal como o Burro, num servidor de produção só aparece com `PLAY_NEW_GAMES=true`.
 - Sueca, a quatro e a pares: quarenta cartas, a manilha a valer 10, trunfo à vista e a contagem de cada mão, com o par sempre à tua frente. O anfitrião troca os pares e escolhe partida curta ou sem os pontos à vista. Se alguém sair, a mesa joga por essa pessoa até ao fim da mão; se voltar, retoma as suas cartas, e se não voltar a partida espera por quem ocupe o lugar, com os jogos guardados. Conta para o ranking das quatro pessoas. Precisa da migração 0108. Tal como o Burro, num servidor de produção só aparece com `PLAY_NEW_GAMES=true`.
 - Ranking por jogo no Maka, Burro, xadrez, damas e 4 em linha: pontos, nível e vitórias seguidas, entre amigos ou entre todos os que escolherem aparecer. O teu lugar abre no editor do estado como um cartão, com as opções de qualquer outro estado (amigos chegados, duração, música, fundo), e quem é teu amigo desafia-te a partir daí. Escolhes quem te vê: amigos, todos ou ninguém
@@ -83,6 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Reencaminhar uma foto, um vídeo, uma nota de voz, uma figurinha ou um documento leva o ficheiro: até aqui chegava só a legenda, ou uma mensagem vazia. O ficheiro volta a ter o tempo todo no servidor e, se este já não o tiver, o telemóvel envia a sua cópia. Uma mensagem que não possa ir já não trava as outras
+- Uma mensagem com limite de visualizações deixa de se poder reencaminhar: a legenda dela seguia como texto. Também não se copia. O mesmo para o que chegaria vazio, como uma localização ou uma foto ainda a ser enviada
+- Um ficheiro dentro de uma mensagem só se pede ao nosso servidor. Uma app modificada podia pôr lá o endereço de outro sítio e ficar a saber o endereço de rede de quem lia
+- Uma foto que o telemóvel não consegue preparar deixa de ser enviada tal como estava, com o lugar onde foi tirada dentro
+- Um GIF escolhido na galeria deixa de chegar parado no Android
 - Ao começar uma partida, a mesa aparece de uma vez no lugar da sala. Antes o ecrã ficava vazio por um instante, e no Maka, no xadrez, nas damas e no 4 em linha o tabuleiro chegava depois das caras
 - No fim de uma partida de xadrez, de damas ou de 4 em linha, o tabuleiro encolhe com as peças em cima, sem parar o ecrã. Antes, a app ficava parada enquanto as desenhava noutro tamanho, e as peças apareciam fora das casas
 - No Android, a app fechava-se quando se saía da página Jogar, do ranking ou de um bot enquanto a página ainda entrava, com o botão de voltar ou com um toque num separador

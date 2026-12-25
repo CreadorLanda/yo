@@ -66,7 +66,7 @@ import { anonInbox, type AnonThread } from '@/data/api/stories';
 import { useRevealedChats } from '@/data/chat-lock';
 import { textOfBody } from '@/data/link-preview';
 import { decryptMessageContent } from '@/data/message-map';
-import { isMachineText, type PreviewIcon, previewShape } from '@/data/message-preview';
+import { isMachineText, mediaCaption, type PreviewIcon, previewShape } from '@/data/message-preview';
 import { isSealedBody } from '@/data/message-sync';
 import { prefetchThreads } from '@/data/thread-prefetch';
 import { bootstrapGroups } from '@/data/group-store';
@@ -92,23 +92,6 @@ import { getLocale, t } from '@/i18n';
 import { listTime } from '@/data/time-labels';
 
 const BUILTIN_IDS = ['all', 'unread', 'read', 'groups', 'pending'];
-
-/**
- * Caption out of a media payload, if there is one.
- *
- * The payload is JSON, and for direct chats it arrives wrapped in an E2EE
- * envelope the list cannot open synchronously — in that case there is no
- * caption to show and the generic word stands in.
- */
-function mediaCaption(content?: string): string {
-  if (!content || !content.trim().startsWith('{')) return '';
-  try {
-    const o = JSON.parse(content) as { caption?: string };
-    return (o.caption ?? '').trim();
-  } catch {
-    return '';
-  }
-}
 
 export default function ChatsScreen() {
   const { colors, canvas, card } = useTheme();

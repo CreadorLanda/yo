@@ -10,6 +10,7 @@
  */
 
 import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
+import { sanitizeGif, type GifLink } from '@/data/gif/link';
 import { normalizeUrl } from '@/data/link-policy';
 
 export type LinkPreview = {
@@ -86,17 +87,22 @@ export function encodeTextBody(
   preview?: LinkPreview | null,
   story?: StoryReplyRef | null,
   replies?: number[],
+  /** A GIF from the search (#751): it is all there is, and its link takes the place of the words. */
+  link?: GifLink,
 ): string {
   const clean = preview ? sanitizePreview(preview) : null;
   const ref = story ? sanitizeStoryRef(story) : null;
   const others = sanitizeReplyIds(replies);
-  if (!clean && !ref && others.length === 0) return text;
+  const gif = link ? sanitizeGif(link) : null;
+  if (!clean && !ref && !gif && others.length === 0) return text;
   return JSON.stringify({
     [BODY_TAG]: {
-      text,
+      // An app from before there were GIFs shows the link.
+      text: gif ? gif.url : text,
       ...(clean ? { preview: clean } : {}),
       ...(ref ? { story: ref } : {}),
       ...(others.length ? { replies: others } : {}),
+      ...(gif ? { gif } : {}),
     },
   });
 }
@@ -107,21 +113,25 @@ export function decodeTextBody(body: string): {
   preview?: LinkPreview;
   story?: StoryReplyRef;
   replies?: number[];
+  gif?: GifLink;
 } {
   if (!body.startsWith(`{"${BODY_TAG}"`)) return { text: body };
   try {
     const o = (JSON.parse(body) as Record<string, unknown>)[BODY_TAG] as
-      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown }
+      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown; gif?: unknown }
       | undefined;
     if (!o || typeof o.text !== 'string') return { text: body };
     const preview = sanitizePreview(o.preview);
     const story = sanitizeStoryRef(o.story);
     const replies = sanitizeReplyIds(o.replies);
+    const link = sanitizeGif(o.gif);
+    const gif = link?.url === o.text ? link : null;
     return {
-      text: o.text,
+      text: gif ? '' : o.text,
       ...(preview ? { preview } : {}),
       ...(story ? { story } : {}),
       ...(replies.length ? { replies } : {}),
+      ...(gif ? { gif } : {}),
     };
   } catch {
     return { text: body };
@@ -132,7 +142,8 @@ export function decodeTextBody(body: string): {
 export function textOfBody(body: string): string {
   // A bot's interactive message (#325) is read for its words too.
   if (isInteractiveBody(body)) return decodeBotBody(body).text;
-  return decodeTextBody(body).text;
+  const { text, gif } = decodeTextBody(body);
+  return gif ? 'GIF' : text;
 }
 
 /**

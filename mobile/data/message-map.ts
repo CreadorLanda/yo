@@ -1,6 +1,6 @@
 import { stickerAudioOf } from './sticker-audio';
 import { tickStatus } from '@/data/receipts';
-import { decodeMediaContent, mediaFileURL } from '@/data/api/media';
+import { decodeMediaContent, ownMediaURL } from '@/data/api/media';
 import type { MessageDTO, ReactionDTO } from '@/data/api/messages';
 import {
   decryptFromGroup,
@@ -12,13 +12,12 @@ import {
 } from '@/data/crypto';
 import type { MediaAttachment, Message, MessageAttachment } from '@/data/mock';
 import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
+import { gifMedia } from '@/data/gif/link';
 import { decodeTextBody } from '@/data/link-preview';
-import { isUnopenedBody } from '@/data/message-sync';
+import { isMachineText } from '@/data/message-preview';
+import { isUnopenedBody, PENDING_TEXT } from '@/data/message-sync';
 import { parseFunPayload } from '@/data/msn-fun';
 import { t } from '@/i18n';
-
-/** What an envelope reads as until it is decrypted. */
-export const PENDING_TEXT = '…';
 
 /**
  * On-screen size of a sticker bubble, shared by send and reload paths.
@@ -175,15 +174,17 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
   const mt = (m.message_type || 'text').toLowerCase();
   if (mt === 'image' || mt === 'video' || mt === 'audio') {
     const decoded = decodeMediaContent(m.content);
-    if (decoded) {
+    const uri = ownMediaURL(decoded?.url);
+    if (decoded && uri) {
       const media: MediaAttachment = {
         type: mt as 'image' | 'video' | 'audio',
-        uri: mediaFileURL(decoded.url),
+        uri,
         // Present only for encrypted blobs; older messages have none.
         key: decoded.key && decoded.nonce ? { key: decoded.key, nonce: decoded.nonce } : null,
         // The wire type is opaque for encrypted blobs, so the cache needs
         // the real one to pick a file extension the players understand.
-        mime: mimeForType(mt),
+        mime: decoded.gif ? 'image/gif' : mimeForType(mt),
+        ...(decoded.gif ? { gif: true } : {}),
         ...(decoded.w && decoded.h ? { width: decoded.w, height: decoded.h } : {}),
         ...(decoded.ms ? { durationSec: Math.max(1, Math.round(decoded.ms / 1000)) } : {}),
       };
@@ -193,6 +194,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
         media,
       };
     }
+    if (decoded?.caption) return { ...base, text: decoded.caption };
   }
 
   // Stickers and documents also carry encoded media content. Without these
@@ -200,19 +202,21 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
   // {"url":…,"caption":…} once the message came back from the server.
   if (mt === 'sticker') {
     const decoded = decodeMediaContent(m.content);
-    if (decoded) {
+    const uri = ownMediaURL(decoded?.url);
+    if (decoded && uri) {
       return {
         ...base,
         text: '',
         attachment: {
           kind: 'sticker',
-          uri: mediaFileURL(decoded.url),
+          uri,
           ...stickerSound(m.content),
           width: STICKER_BUBBLE_SIZE,
           height: STICKER_BUBBLE_SIZE,
         },
       };
     }
+    if (decoded?.caption) return { ...base, text: decoded.caption };
   }
 
   // A nudge or a wink (#126), once its body is open. Read strictly: a wink
@@ -226,7 +230,15 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
   // Rich attachments round-trip as JSON in the body.
   if (mt === 'location' || mt === 'contact' || mt === 'poll' || mt === 'event' || mt === 'game') {
     try {
-      const parsed = JSON.parse(m.content) as MessageAttachment;
+      const sent = JSON.parse(m.content) as MessageAttachment;
+      // Only what the message says it is: a sticker or a document inside a
+      // poll would come in without its address having been looked at.
+      const parsed = sent?.kind === mt ? sent : null;
+      if (parsed?.kind === 'contact') {
+        const { avatarUri, ...card } = parsed;
+        const own = ownMediaURL(avatarUri);
+        return { ...base, text: '', attachment: { ...card, ...(own ? { avatarUri: own } : {}) } };
+      }
       if (parsed?.kind === 'poll' && m.poll_votes) {
         // Counts live in their own table, not in the body — the body is
         // end-to-end encrypted, so it could never carry a shared tally.
@@ -245,7 +257,7 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
           },
         };
       }
-      if (parsed?.kind) return { ...base, text: '', attachment: parsed };
+      if (parsed) return { ...base, text: '', attachment: parsed };
     } catch {
       /* fall through to plain text */
     }
@@ -253,7 +265,8 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
 
   if (mt === 'document') {
     const decoded = decodeMediaContent(m.content);
-    if (decoded) {
+    const url = ownMediaURL(decoded?.url);
+    if (decoded && url) {
       const name = decoded.caption || 'file';
       const ext = name.includes('.') ? name.split('.').pop()!.toUpperCase() : '';
       return {
@@ -265,11 +278,12 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
           ext,
           sizeLabel: '',
           // Carried so the row can fetch and decrypt on demand.
-          url: mediaFileURL(decoded.url),
+          url,
           key: decoded.key && decoded.nonce ? { key: decoded.key, nonce: decoded.nonce } : null,
         },
       };
     }
+    if (decoded?.caption) return { ...base, text: decoded.caption };
   }
   // Decrypted already and failed: say so in words, not as a raw placeholder,
   // and flag it so the thread can explain why (and later offer recovery).
@@ -287,15 +301,18 @@ export function mapApiMessage(m: MessageDTO, meId?: string | null): Message {
       const { text, interactive } = decodeBotBody(m.content);
       return interactive ? { ...base, text, interactive } : { ...base, text };
     }
-    const { text, preview, story, replies } = decodeTextBody(m.content);
+    const { text, preview, story, replies, gif } = decodeTextBody(m.content);
     return {
       ...base,
       text,
+      ...(gif ? { media: gifMedia(gif) } : {}),
       ...(preview ? { linkPreview: preview } : {}),
       ...(story ? { storyReply: story } : {}),
       ...(replies ? { moreReplyIds: replies } : {}),
     };
   }
+  // A body this app could not use, which is for a machine to read.
+  if (!base.call && isMachineText(m.content)) return { ...base, text: t('chat.message') };
   return base;
 }
 
@@ -351,7 +368,8 @@ export async function decryptMessageContent(
 /** The sound a sticker message carries, as an attachment field, or nothing. */
 function stickerSound(content: string): { audioUri?: string } {
   const audio = stickerAudioOf(content);
-  return audio ? { audioUri: mediaFileURL(audio) } : {};
+  const audioUri = ownMediaURL(audio);
+  return audioUri ? { audioUri } : {};
 }
 
 export function formatMsgTime(iso: string): string {
