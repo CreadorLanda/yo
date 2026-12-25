@@ -33,6 +33,7 @@ import { resetBowling } from './bowling/store';
 import { resetGifConsent } from './gif/consent';
 import { resetMyGifs } from './gif/my-gifs';
 import { resetGifProvider } from './gif/provider';
+import { resetCreations } from './creations/life';
 import { resetWebGames } from './web-games/store';
 import { resetWinkPlayed } from './wink-prefs';
 
@@ -66,6 +67,7 @@ export async function resetAllStores(): Promise<void> {
     ['game table media', leaveMedia],
     ['game tables', resetPlay],
     ['web games', resetWebGames],
+    ['creations', resetCreations],
     ['no-contact', resetNoContact],
     ['blocks', resetBlocks],
     ['close friends', resetCloseFriends],
