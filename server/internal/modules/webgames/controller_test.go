@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -17,8 +18,13 @@ import (
 
 func open(t *testing.T, origin string) (*gin.Engine, *Library) {
 	t.Helper()
+	return openWith(t, folder(nil), origin)
+}
+
+func openWith(t *testing.T, root fs.FS, origin string) (*gin.Engine, *Library) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
-	lib, err := Load(folder(nil))
+	lib, err := Load(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,15 +203,9 @@ func TestAddressFollowsTheRules(t *testing.T) {
 	if first == hash("https://other.example") {
 		t.Error("another app may show it, and the address is the same")
 	}
-	was := []string{policyRules, features}
-	defer func() { policyRules, features = was[0], was[1] }()
-	policyRules += "; upgrade-insecure-requests"
-	if first == hash("https://app.example") {
-		t.Error("another policy, the same address")
-	}
-	policyRules, features = was[0], "camera=()"
-	if first == hash("https://app.example") {
-		t.Error("other features, the same address")
+	// What else is in the address, closed/closed_test.go holds it to.
+	if got := lib.Games()[0].Hash; got == first {
+		t.Error("no app may show it, and the address is the same")
 	}
 }
 

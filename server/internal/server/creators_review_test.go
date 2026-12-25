@@ -1,0 +1,480 @@
+package server
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+)
+
+func decision(build uuid.UUID) string {
+	return "/api/admin/creations/versions/" + build.String() + "/decision"
+}
+
+func (w *world) state(build uuid.UUID) (state string) {
+	w.t.Helper()
+	if err := w.pool.QueryRow(w.t.Context(), `SELECT state FROM creation_versions WHERE build = $1`, build).Scan(&state); err != nil {
+		w.t.Fatal(err)
+	}
+	return state
+}
+
+func TestWhoReviews(t *testing.T) {
+	w := whole(t)
+	ana, moderator, admin, zuri := w.maker("Ana"), w.member("moderator"), w.member("admin"), w.person("Zuri", "ios")
+	id := newID("corrida")
+	s := ana.send("public", aGame(id, "1.0.0", nil))
+	build := s.Version.Build.String()
+
+	// For whoever is not of the team, none of it is there.
+	for _, r := range [][2]string{
+		{"GET", "/creations/queue"}, {"GET", "/creations/versions/" + build}, {"POST", "/creations/versions/" + build + "/decision"}, {"POST", "/creations/" + id + "/off"}, {"POST", "/creations/" + id + "/on"},
+		{"POST", "/creations/" + id + "/featured"}, {"GET", "/creations/reports"}, {"POST", "/creations/reports/" + uuid.NewString() + "/close"}, {"GET", "/creators"}, {"GET", "/creators/guests"}, {"POST", "/creators/guests"},
+		{"DELETE", "/creators/guests/" + uuid.NewString()}, {"POST", "/creators/" + uuid.NewString() + "/strike"}, {"POST", "/creators/" + uuid.NewString() + "/close"}, {"POST", "/creators/" + uuid.NewString() + "/open"},
+	} {
+		body := map[string]any{"approve": true, "reason": "x", "featured": true}
+		zuri.call(r[0], "/api/admin"+r[1], body).says(404, "not_found")
+		ana.person.call(r[0], "/api/admin"+r[1], body).says(404, "not_found")
+		// Moderators read, and change nothing.
+		if a := moderator.call(r[0], "/api/admin"+r[1], body); r[0] == "GET" && a.Status != 200 || r[0] != "GET" && a.Status != 403 {
+			t.Errorf("a moderator, %s %s = %d %s", r[0], r[1], a.Status, a.Raw)
+		}
+	}
+
+	// A no says why, and a yes has to be said.
+	admin.call("POST", decision(s.Version.Build), map[string]any{"approve": false, "reason": "  "}).says(400, "reason_needed")
+	admin.call("POST", decision(s.Version.Build), map[string]any{"reason": "x"}).says(400, "invalid_request")
+	admin.call("POST", decision(uuid.New()), map[string]any{"approve": true}).says(404, "not_found")
+	admin.call("POST", decision(s.Version.Build), map[string]any{"approve": true, "checklist": "nonsense"}).says(400, "invalid_request")
+	if w.state(s.Version.Build) != "review" {
+		t.Fatal("it was decided by a mistake")
+	}
+	admin.call("POST", decision(s.Version.Build), map[string]any{"approve": false, "reason": "A capa mostra uma marca de outra pessoa.", "checklist": map[string]bool{"cover": false}}).is(204)
+	var mine struct {
+		Item     *struct{}
+		Versions []struct{ State, Reason string }
+	}
+	ana.cli("GET", "/api/creators/creations/"+id, nil).is(200).into(&mine)
+	if mine.Item != nil || mine.Versions[0].State != "refused" || mine.Versions[0].Reason != "A capa mostra uma marca de outra pessoa." {
+		t.Fatalf("what its creator reads = %+v", mine)
+	}
+	if n := w.one(`SELECT COUNT(*) FROM activity_items WHERE user_id = $1 AND kind = 'creation_refused' AND detail = $2 AND preview LIKE 'A capa mostra%'`, ana.id, id); n != 1 {
+		t.Fatal("its creator was not told why")
+	}
+	if n := w.one(`SELECT COUNT(*) FROM admin_audit WHERE actor_id = $1 AND action = 'creation_refused' AND target_label = $2 AND detail->>'reason' LIKE 'A capa%'`, admin.id, id); n != 1 {
+		t.Fatal("the record of the panel does not have it")
+	}
+	admin.call("POST", decision(s.Version.Build), map[string]any{"approve": true}).says(409, "wrong_state")
+
+	// Nobody approves what is their own, but the owner.
+	own := w.maker("Dona")
+	w.exec(`UPDATE users SET staff_role = 'admin' WHERE id = $1`, own.id)
+	mineID := newID("meu")
+	s = own.send("public", aGame(mineID, "1.0.0", nil))
+	own.person.call("POST", decision(s.Version.Build), map[string]any{"approve": true}).says(403, "forbidden")
+	w.exec(`UPDATE users SET staff_role = 'owner' WHERE id = $1`, own.id)
+	own.person.call("POST", decision(s.Version.Build), map[string]any{"approve": true}).is(204)
+	zuri.creation(mineID)
+}
+
+func TestADecisionIsTakenOnce(t *testing.T) {
+	w := whole(t)
+	ana, admin, other := w.maker("Ana"), w.member("admin"), w.member("admin")
+	for round := range 8 {
+		id := newID("corrida")
+		s := ana.send("public", aGame(id, "1.0.0", nil))
+		// Two of the team at once, one with a yes and one with a no; and, every other time, its creator takes it back.
+		got := map[string]int{}
+		var mu sync.Mutex
+		var wg sync.WaitGroup
+		run := func(name string, f func() int) {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				status := f()
+				mu.Lock()
+				got[name] = status
+				mu.Unlock()
+			}()
+		}
+		run("yes", func() int {
+			return admin.call("POST", decision(s.Version.Build), map[string]any{"approve": true}).Status
+		})
+		run("no", func() int {
+			return other.call("POST", decision(s.Version.Build), map[string]any{"approve": false, "reason": "x"}).Status
+		})
+		if round%2 == 1 {
+			run("back", func() int {
+				return ana.cli("POST", "/api/creators/versions/"+s.Version.Build.String()+"/withdraw", nil).Status
+			})
+		}
+		wg.Wait()
+		won := []string{}
+		for name, status := range got {
+			if status == 204 {
+				won = append(won, name)
+			} else if status != 409 {
+				t.Errorf("%s = %d", name, status)
+			}
+		}
+		if len(won) != 1 {
+			t.Fatalf("round %d: %v", round, got)
+		}
+		want := map[string]string{"yes": "public", "no": "refused", "back": "withdrawn"}[won[0]]
+		if state := w.state(s.Version.Build); state != want {
+			t.Fatalf("round %d: %s won, and it is %s", round, won[0], state)
+		}
+		inGallery := admin.call("GET", "/api/creations/"+id, nil).Status == 200
+		if inGallery != (want == "public") {
+			t.Fatalf("round %d: %s, and in the gallery: %v", round, want, inGallery)
+		}
+		if n := w.one(`SELECT COUNT(*) FROM admin_audit WHERE target_label = $1`, id); n != map[bool]int64{true: 0, false: 1}[want == "withdrawn"] {
+			t.Fatalf("round %d: %d lines in the record", round, n)
+		}
+	}
+}
+
+// What a new version needs a person for. Each one follows a version that a person
+// approved.
+func TestWhatIsLookedAtAgain(t *testing.T) {
+	w := whole(t)
+	admin := w.member("admin")
+	for name, c := range map[string]struct {
+		more  map[string]any
+		file  string
+		state string
+	}{
+		"nothing new":       {nil, "", "public"},
+		"one thing less":    {map[string]any{"permissions": []string{"storage"}, "leaderboards": []any{}}, "", "public"},
+		"one thing more":    {map[string]any{"permissions": []string{"storage", "leaderboard", "rooms", "share"}}, "", "review"},
+		"a site":            {map[string]any{"permissions": []string{"storage", "leaderboard", "rooms", "network"}, "network": []string{"api.exemplo.ao"}}, "", "review"},
+		"another name":      {map[string]any{"name": "Outra coisa"}, "", "review"},
+		"for younger ones":  {map[string]any{"age_rating": "4+"}, "", "review"},
+		"for older ones":    {map[string]any{"age_rating": "13+"}, "", "public"},
+		"something to look": {nil, `eval("2+2");`, "review"},
+	} {
+		ana := w.maker("Ana")
+		id := newID("corrida")
+		ana.published(admin, aGame(id, "1.0.0", nil))
+		p := aGame(id, "1.0.1", c.more)
+		if c.file != "" {
+			p = p.with("js/more.js", c.file)
+		}
+		if s := ana.send("public", p); s.Version.State != c.state {
+			t.Errorf("%s: %s, and not %s", name, s.Version.State, c.state)
+		}
+	}
+
+	// With a strike, somebody looks at everything.
+	ana := w.maker("Ana")
+	id := newID("corrida")
+	ana.published(admin, aGame(id, "1.0.0", nil))
+	creator := w.creatorID(ana)
+	admin.call("POST", "/api/admin/creators/"+creator+"/strike", map[string]string{"reason": "Copiou o jogo de outra pessoa."}).is(204)
+	if s := ana.send("public", aGame(id, "1.0.1", nil)); s.Version.State != "review" {
+		t.Errorf("after a strike: %s", s.Version.State)
+	}
+}
+
+func (w *world) creatorID(m maker) (id string) {
+	w.t.Helper()
+	if err := w.pool.QueryRow(w.t.Context(), `SELECT id::text FROM creators WHERE user_id = $1`, m.id).Scan(&id); err != nil {
+		w.t.Fatal(err)
+	}
+	return id
+}
+
+// Asking for a little more each time, in versions that nobody looks at, gets nobody
+// anywhere: what counts is what a person saw.
+func TestPermissionsDoNotCreep(t *testing.T) {
+	w := whole(t)
+	ana, admin := w.maker("Ana"), w.member("admin")
+	id := newID("corrida")
+	ana.published(admin, aGame(id, "1.0.0", map[string]any{"permissions": []string{"storage", "leaderboard"}}))
+	// One with less goes out alone, and one that takes it back is not asked for again either.
+	if s := ana.send("public", aGame(id, "1.1.0", map[string]any{"permissions": []string{"leaderboard"}})); s.Version.State != "public" {
+		t.Fatalf("less = %s", s.Version.State)
+	}
+	if s := ana.send("public", aGame(id, "1.2.0", map[string]any{"permissions": []string{"storage", "leaderboard"}})); s.Version.State != "review" {
+		t.Fatalf("back to what it was, which the people who have 1.1.0 did not say yes to = %s", s.Version.State)
+	}
+}
+
+func TestSwitchingOff(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios")
+	id := newID("abanar")
+	first := ana.published(admin, aMod(id, "1.0.0", nil))
+	second := ana.published(admin, aMod(id, "1.1.0", nil))
+	before := w.revoked()
+	c := zuri.creation(id)
+	w.get(c.URL + "main.js").is(200)
+	off := "/api/admin/creations/" + id + "/off"
+
+	admin.call("POST", off, map[string]any{"reason": ""}).says(400, "reason_needed")
+	admin.call("POST", off, map[string]any{"reason": "x", "build": uuid.New()}).says(404, "not_found")
+	admin.call("POST", "/api/admin/creations/papagaio/off", map[string]any{"reason": "x"}).says(400, "invalid_request")
+	admin.call("POST", "/api/admin/creations/ao.nada.aqui/off", map[string]any{"reason": "x"}).says(404, "not_found")
+
+	// One version: the gallery has nothing of it, and the other one is still there to go back to.
+	admin.call("POST", off, map[string]any{"reason": "Enviava mensagens sozinho.", "build": second.Version.Build}).is(204)
+	after := w.revoked()
+	if after.Seq <= before.Seq || !isOff(after, id, second.Version.Build.String()) || isOff(after, id, "*") {
+		t.Fatalf("the list of what is off = %+v", after)
+	}
+	zuri.call("GET", "/api/creations/"+id, nil).says(404, "not_found")
+	w.get(c.URL + "main.js").is(404)
+	ana.cli("POST", "/api/creators/versions/"+second.Version.Build.String()+"/publish", nil).says(409, "switched_off")
+	ana.cli("POST", "/api/creators/versions/"+first.Version.Build.String()+"/publish", nil).is(204)
+	if c = zuri.creation(id); c.Release != "1.0.0" {
+		t.Fatalf("after going back = %s", c.Release)
+	}
+
+	// All of it: nothing of this id runs, nothing more is sent, and its creator knows why.
+	admin.call("POST", off, map[string]any{"reason": "Enviava mensagens sozinho."}).is(204)
+	all := w.revoked()
+	if all.Seq <= after.Seq || !isOff(all, id, "*") || isOff(all, id, second.Version.Build.String()) {
+		t.Fatalf("the list with all of it = %+v", all)
+	}
+	zuri.call("GET", "/api/creations/"+id, nil).says(404, "not_found")
+	zuri.call("GET", "/api/creations/"+id+"?build="+first.Version.Build.String(), nil).says(404, "not_found")
+	w.get(c.URL + "main.js").is(404)
+	p := aMod(id, "2.0.0", nil)
+	b := ana.begin("public", p, nil)
+	ana.put(b, p)
+	ana.finish(b).says(409, "switched_off")
+	var mine struct {
+		Off       bool
+		OffReason string `json:"off_reason"`
+	}
+	ana.cli("GET", "/api/creators/creations/"+id, nil).is(200).into(&mine)
+	if !mine.Off || mine.OffReason != "Enviava mensagens sozinho." {
+		t.Fatalf("what its creator reads = %+v", mine)
+	}
+
+	// Taken back, each thing is what it was, and what was off by itself stays off.
+	admin.call("POST", "/api/admin/creations/"+id+"/on", map[string]any{}).is(204)
+	admin.call("POST", "/api/admin/creations/"+id+"/on", map[string]any{}).says(409, "wrong_state")
+	back := w.revoked()
+	if back.Seq <= all.Seq || isOff(back, id, "*") || !isOff(back, id, second.Version.Build.String()) {
+		t.Fatalf("the list after it came back = %+v", back)
+	}
+	if c = zuri.creation(id); c.Release != "1.0.0" {
+		t.Fatalf("it came back as %s", c.Release)
+	}
+	w.get(c.URL + "main.js").is(200)
+	if w.state(second.Version.Build) != "off" {
+		t.Fatal("what was off by itself came back too")
+	}
+}
+
+func TestASampleIsLookedAtAfter(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios")
+	id := newID("corrida")
+	first := ana.published(admin, aGame(id, "1.0.0", nil))
+	second := ana.send("public", aGame(id, "1.1.0", nil))
+	third := ana.send("public", aGame(id, "1.2.0", nil))
+	admin.call("POST", decision(second.Version.Build), map[string]any{"approve": true}).is(204)
+	admin.call("POST", decision(second.Version.Build), map[string]any{"approve": true}).says(409, "wrong_state")
+	if c := zuri.creation(id); c.Release != "1.2.0" {
+		t.Fatalf("a yes to an older one put %s in the gallery", c.Release)
+	}
+	// A no to what is out takes it off every phone.
+	admin.call("POST", decision(third.Version.Build), map[string]any{"approve": false, "reason": "Mostra anúncios."}).is(204)
+	if !isOff(w.revoked(), id, third.Version.Build.String()) || w.state(third.Version.Build) != "off" {
+		t.Fatal("a sample that was refused still runs")
+	}
+	zuri.call("GET", "/api/creations/"+id, nil).says(404, "not_found")
+	ana.cli("POST", "/api/creators/versions/"+first.Version.Build.String()+"/publish", nil).is(204)
+	zuri.creation(id)
+}
+
+func TestApprovingWhatIsOlderThanWhatIsOut(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios")
+	id := newID("corrida")
+	ana.published(admin, aGame(id, "1.0.0", nil))
+	waits := ana.send("public", aGame(id, "1.1.0", map[string]any{"name": "Outro nome"}))
+	if waits.Version.State != "review" {
+		t.Fatal(waits.Version.State)
+	}
+	// The next one takes its place in the queue, or goes out by itself.
+	out := ana.send("public", aGame(id, "1.2.0", nil))
+	if out.Version.State != "public" || w.state(waits.Version.Build) != "replaced" {
+		t.Fatalf("the one that waited is %s", w.state(waits.Version.Build))
+	}
+	admin.call("POST", decision(waits.Version.Build), map[string]any{"approve": true}).says(409, "wrong_state")
+	// It was never sealed, so nobody can publish it either.
+	ana.cli("POST", "/api/creators/versions/"+waits.Version.Build.String()+"/publish", nil).says(409, "wrong_state")
+	if c := zuri.creation(id); c.Release != "1.2.0" {
+		t.Fatal(c.Release)
+	}
+
+	// One that waits while its creator goes back to an older one goes out when it is approved: it is the later one.
+	next := ana.send("public", aGame(id, "1.3.0", map[string]any{"name": "Outro nome"}))
+	admin.call("POST", decision(next.Version.Build), map[string]any{"approve": true}).is(204)
+	if c := zuri.creation(id); c.Release != "1.3.0" || c.Name != "Outro nome" {
+		t.Fatalf("%+v", c.item)
+	}
+}
+
+func TestThreeStrikes(t *testing.T) {
+	w := whole(t)
+	ana, admin, zuri := w.maker("Ana"), w.member("admin"), w.person("Zuri", "ios")
+	one, two := newID("um"), newID("dois")
+	ana.published(admin, aGame(one, "1.0.0", nil))
+	ana.published(admin, aMod(two, "1.0.0", nil))
+	waiting := ana.send("public", aGame(newID("tres"), "1.0.0", nil))
+	var session struct{ Session string }
+	ana.cli("POST", "/api/creators/dev", map[string]string{"kind": "game", "name": "x"}).is(201).into(&session)
+	path := "/api/admin/creators/" + w.creatorID(ana)
+	// One of them was off already, for a reason of its own.
+	admin.call("POST", "/api/admin/creations/"+two+"/off", map[string]string{"reason": "Outra coisa."}).is(204)
+
+	admin.call("POST", path+"/strike", map[string]string{"reason": ""}).says(400, "reason_needed")
+	for i := range 2 {
+		admin.call("POST", path+"/strike", map[string]string{"reason": fmt.Sprintf("Falta %d", i+1)}).is(204)
+	}
+	zuri.creation(one)
+	ana.cli("GET", "/api/creators/creations", nil).is(200)
+	admin.call("POST", path+"/strike", map[string]string{"reason": "A terceira"}).is(204)
+
+	ana.cli("GET", "/api/creators/creations", nil).says(401, "invalid_token")
+	ana.person.call("GET", "/api/creators/creations", nil).says(403, "creator_closed")
+	ana.person.call("PATCH", "/api/creators/me", map[string]string{"name": "Outra"}).says(403, "creator_closed")
+	ana.person.call("GET", "/api/creators/dev/"+session.Session, nil).says(404, "not_found")
+	zuri.call("GET", "/api/creations/"+one, nil).says(404, "not_found")
+	zuri.call("GET", "/api/creators/by/"+ana.handle, nil).says(404, "not_found")
+	if r := w.revoked(); !isOff(r, one, "*") || !isOff(r, two, "*") {
+		t.Fatal("what a closed creator made still runs")
+	}
+	admin.call("POST", decision(waiting.Version.Build), map[string]any{"approve": true}).says(409, "wrong_state")
+	var me struct {
+		Creator struct {
+			Strikes      int
+			Closed       bool
+			ClosedReason string `json:"closed_reason"`
+		}
+	}
+	ana.person.call("GET", "/api/creators/me", nil).is(200).into(&me)
+	if !me.Creator.Closed || me.Creator.Strikes != 3 || me.Creator.ClosedReason != "A terceira" {
+		t.Fatalf("what they read = %+v", me)
+	}
+	// Whoever was closed cannot sign in a computer, nor begin again.
+	code, _ := w.asks("outro")
+	ana.person.call("POST", "/api/creators/login/"+code, map[string]bool{"allow": true}).says(403, "creator_closed")
+	ana.person.call("POST", "/api/creators/me", map[string]any{"handle": "h" + uuid.NewString()[:8], "name": "Ana", "terms": 1}).says(409, "already_creator")
+	admin.call("POST", path+"/close", map[string]string{"reason": "x"}).says(409, "wrong_state")
+
+	admin.call("POST", path+"/open", nil).is(204)
+	admin.call("POST", path+"/open", nil).says(409, "wrong_state")
+	zuri.creation(one)
+	zuri.call("GET", "/api/creations/"+two, nil).says(404, "not_found")
+	if w.state(waiting.Version.Build) != "review" {
+		t.Fatal("what waited does not wait any more")
+	}
+	kinds := []string{}
+	rows, err := w.pool.Query(t.Context(), `SELECT kind FROM activity_items WHERE user_id = $1 ORDER BY id`, ana.id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var k string
+		_ = rows.Scan(&k)
+		kinds = append(kinds, k)
+	}
+	for _, k := range []string{"creator_strike", "creator_closed", "creator_opened", "creation_off"} {
+		if !slices.Contains(kinds, k) {
+			t.Errorf("nobody told them of %s: %v", k, kinds)
+		}
+	}
+}
+
+func TestReports(t *testing.T) {
+	w := whole(t)
+	ana, admin := w.maker("Ana"), w.member("admin")
+	zuri, bento := w.person("Zuri", "ios"), w.person("Bento", "android")
+	id := newID("abanar")
+	ana.published(admin, aMod(id, "1.0.0", nil))
+	at := "/api/creations/" + id + "/reports"
+	zuri.call("POST", at, map[string]string{"reason": "because"}).says(400, "invalid_request")
+	zuri.call("POST", at, map[string]string{"reason": "spam", "note": strings.Repeat("a", 1001)}).says(400, "invalid_request")
+	zuri.call("POST", "/api/creations/ao.nada.aqui/reports", map[string]string{"reason": "spam"}).says(404, "not_found")
+	zuri.call("POST", at, map[string]string{"reason": "spam"}).is(204)
+	// Telling it again changes what was said, and does not make two.
+	zuri.call("POST", at, map[string]string{"reason": "privacy", "note": "Lê o que não devia."}).is(204)
+	bento.call("POST", at, map[string]string{"reason": "unsafe"}).is(204)
+	type report struct {
+		ID, Creation, Reason, Note, Reporter, Name string
+		Outcome                                    *string
+		Creator                                    struct{ Handle string }
+	}
+	list := func(state string) (mine []report) {
+		var p struct{ Items []report }
+		admin.call("GET", "/api/admin/creations/reports?limit=100&state="+state, nil).is(200).into(&p)
+		for _, r := range p.Items {
+			if r.Creation == id {
+				mine = append(mine, r)
+			}
+		}
+		return mine
+	}
+	open := list("open")
+	if len(open) != 2 || open[0].Reason != "privacy" || open[0].Reporter != zuri.name || open[0].Creator.Handle != ana.handle {
+		t.Fatalf("the open ones = %+v", open)
+	}
+	closing := func(r report) string { return "/api/admin/creations/reports/" + r.ID + "/close" }
+	admin.call("POST", closing(open[0]), map[string]string{"outcome": "maybe"}).says(400, "invalid_request")
+	admin.call("POST", closing(open[0]), map[string]string{"outcome": "strike"}).says(400, "reason_needed")
+	admin.call("POST", closing(open[1]), map[string]string{"outcome": "nothing"}).is(204)
+	admin.call("POST", closing(open[1]), map[string]string{"outcome": "nothing"}).says(409, "wrong_state")
+	bento.creation(id)
+	bento.call("POST", at, map[string]string{"reason": "copy"}).is(204)
+	// A strike switches it off, and answers whoever else told of it.
+	admin.call("POST", closing(open[0]), map[string]string{"outcome": "strike", "note": "Lia as mensagens."}).is(204)
+	if len(list("open")) != 0 || len(list("closed")) != 3 {
+		t.Fatalf("open: %+v, closed: %+v", list("open"), list("closed"))
+	}
+	if !isOff(w.revoked(), id, "*") {
+		t.Fatal("it still runs")
+	}
+	if n := w.one(`SELECT strikes FROM creators WHERE user_id = $1`, ana.id); n != 1 {
+		t.Fatalf("%d strikes", n)
+	}
+	// Who told of it is never said to its creator.
+	mine := string(ana.cli("GET", "/api/creators/creations/"+id, nil).is(200).Raw)
+	if strings.Contains(mine, zuri.name) || strings.Contains(mine, "Lê o que") {
+		t.Fatal("a creator reads who told of them")
+	}
+}
+
+func TestTheListOfWhatIsOffGoesOnlyForward(t *testing.T) {
+	w := whole(t)
+	ana, admin := w.maker("Ana"), w.member("admin")
+	id := newID("abanar")
+	s := ana.published(admin, aMod(id, "1.0.0", nil))
+	last := w.revoked().Seq
+	for i := range 4 {
+		what := []string{"off", "on"}[i%2]
+		admin.call("POST", "/api/admin/creations/"+id+"/"+what, map[string]any{"reason": "x", "build": s.Version.Build}).is(204)
+		if seq := w.revoked().Seq; seq <= last {
+			t.Fatalf("the list went from %d to %d", last, seq)
+		} else {
+			last = seq
+		}
+	}
+	// A database that came back from an old copy goes on above what phones saw.
+	w.exec(`UPDATE creation_off_seq SET seq = $1`, time.Now().Add(-time.Hour).Unix())
+	admin.call("POST", "/api/admin/creations/"+id+"/off", map[string]any{"reason": "x"}).is(204)
+	last = w.revoked().Seq
+	w.exec(`UPDATE creation_off_seq SET seq = 3`)
+	admin.call("POST", "/api/admin/creations/"+id+"/on", map[string]any{}).is(204)
+	if seq := w.revoked().Seq; seq < last {
+		t.Fatalf("after an old copy it is %d, and phones have %d", seq, last)
+	}
+}

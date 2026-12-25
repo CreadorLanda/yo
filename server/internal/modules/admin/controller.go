@@ -48,6 +48,10 @@ func member(ctx *gin.Context) Me {
 	return ctx.MustGet(ctxMember).(Me)
 }
 
+// MemberFrom is who of the team is asking, for the routes that other modules put
+// behind RequireStaff.
+func MemberFrom(ctx *gin.Context) Me { return member(ctx) }
+
 // GetMe — GET /admin/me
 func (c *Controller) GetMe(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, member(ctx))
