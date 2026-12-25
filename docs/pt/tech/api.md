@@ -127,7 +127,7 @@ O código tem 16 caracteres aleatórios seguros para URL, nunca o nome do grupo.
 - `POST /groups/:id/sender-keys/request` (membros): `{sender_ids: [uuid]}` (máx. 64). Pede a esses membros que selem outra vez a chave deles para quem pede, por uma mensagem que não consegue abrir. Quem não é membro, o próprio e repetidos são ignorados; o mesmo par só é aceite de 30 em 30 s. Envia `group.key_requested` `{group_id, requester_id}` a cada remetente e responde `{requested: n}`. Não guarda nada.
 - `GET /groups/:id/invites` (admins): `{invites: [...]}`, os links que ainda funcionam.
 - `DELETE /groups/:id/invites/:code` (admins): revoga o link. `204`.
-- `GET /group-invites/:code` (qualquer pessoa com sessão): `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Nunca a lista de membros. Enquanto o grupo tiver um link ativo, a foto (`/api/media/:id/file`) pode ser lida por qualquer pessoa com sessão, não só pelos membros, para o cartão e o ecrã do convite a mostrarem.
+- `GET /group-invites/:code` (qualquer pessoa com sessão): `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Nunca a lista de membros. Pré-visualizar um código ativo regista que esta conta pode obter a foto do grupo (`/api/media/:id/file`); um convite ativo sozinho não abre o ficheiro a todas as contas. O pedido pode também levar `?invite=` ou `X-Group-Invite`.
 - `POST /group-invites/:code/join`: `{group_id, joined}`; `joined` é falso para quem já está no grupo.
 
 Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
@@ -140,7 +140,7 @@ Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 
 ### Ver uma vez e visualizações limitadas
 
-Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. Quando um destinatário gastou todas, o ficheiro da mensagem (`GET /api/media/:id/file`) também se fecha para ele, dois minutos depois da última abertura (o tempo de a app ir buscar o que acabou de abrir). Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
+Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. O ficheiro da mensagem (`GET /api/media/:id/file`) fica fechado ao destinatário até ele a abrir. Depois da última abertura permitida continua legível durante dois minutos (o tempo de a app ir buscar o que acabou de abrir) e depois fecha-se. Descarregar sem registar a abertura é recusado. Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
 
 Ligar um ficheiro a uma mensagem (`media_ids`) volta a dar-lhe o tempo todo no servidor (`MEDIA_TTL`, 30 dias por omissão), por isso um reencaminhado perto do fim dura na nova conversa tanto como um acabado de enviar. Quem envia tem de o poder ler: um ficheiro que já não existe ou que não pode ver responde `400 invalid_media_reference`.
 
@@ -387,10 +387,10 @@ Tudo em `/api`, com sessão iniciada. Valores binários em base64url. Ver
 | Método | Caminho | Corpo | Resposta |
 |---|---|---|---|
 | GET | `/keybackup` | | `{exists, has_blob, salt, kdf, attempts_left, locked_until?, updated_at?}` |
-| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; substitui qualquer cópia |
+| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; o primeiro setup é permitido; substituir uma cópia existente pede `X-Account-Pin` quando a conta tem PIN |
 | PUT | `/keybackup/blob` | `{write_token, blob}` | `204`; `403 bad_token` com outro token |
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` com `{attempts_left, locked_until?}`; `410 backup_wiped` depois da última; 60 por hora por IP |
-| DELETE | `/keybackup` | | `204` |
+| DELETE | `/keybackup` | | `204`; pede `X-Account-Pin` quando a conta tem PIN |
 
 ## Sons de figurinhas (#462)
 

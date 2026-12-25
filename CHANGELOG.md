@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Não lançado]
 
+### 🐛 Fixed (Corrigido)
+
+- Segurança (#760): o ficheiro de uma mensagem view-once só se descarrega depois de a abrir, e fecha quando a visualização acaba; a foto de um grupo privado deixa de estar disponível a qualquer conta autenticada só porque existe um convite ativo; a capa de um direto segue a mesma regra de quem pode assistir; quem foi removido de um canal já não edita comentários antigos; um convite para chamada a dois respeita bloqueios e o período sem contacto; apagar ou substituir a cópia das chaves pede o PIN da conta; uma falha a cifrar com `MESSAGE_KEY` já não grava o texto em claro; e quem está em modo fantasma não recebe o toque de chamada
+
 ### ❌️ Added (Adicionado)
 
 - Dois jogos nossos que se abrem de dentro da conversa (#753): Papagaio, para ficar no vento e subir, e Trumuno, futebol de rua em 3D em que se desenha o remate com o dedo. O jogo cresce da capa, veste as cores do teu tema e o que fizeste volta à conversa como um cartão, de onde a outra pessoa joga a seguir. Correm numa janela fechada: não veem mensagens nem contactos, e não chegam à internet. Só numa build nova, porque muda o código nativo
