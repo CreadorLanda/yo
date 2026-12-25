@@ -123,10 +123,10 @@ export const toggle = (name: 'dark' | 'turned' | 'calm'): void => {
 
 /** The table as it was left, or as many phones as the game is good for: two are enough to see that they play. */
 export function begin(): void {
-  const { saved, manifest } = host.get();
+  const { saved, manifest, phones: asked } = host.get();
   const was = (typeof saved?.phones === 'object' && saved.phones !== null ? saved.phones : {}) as { on?: unknown; all?: Record<string, KeptPhone> };
   for (const [id, it] of Object.entries(was.all ?? {})) if (Number(id) >= 1 && Number(id) <= NAMES.length) kept.set(Number(id), it);
-  setCount(typeof was.on === 'number' ? was.on : seatsOf(manifest) > 1 ? 2 : 1);
+  setCount(asked ?? (typeof was.on === 'number' ? was.on : seatsOf(manifest) > 1 ? 2 : 1));
   let round = host.get().round;
   host.hear(() => {
     const next = host.get().round;

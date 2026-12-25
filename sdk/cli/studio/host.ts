@@ -15,6 +15,7 @@ export const host = store<StudioState & { here: boolean }>({
   formats: null,
   pages: 0,
   saved: null,
+  phones: null,
 });
 
 const words = new Set<(word: Word) => void>();

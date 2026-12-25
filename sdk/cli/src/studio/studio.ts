@@ -34,6 +34,8 @@ export type StudioOptions = {
   clean?: boolean;
   /** Does not look for changes. */
   still?: boolean;
+  /** How many phones to begin with, whatever there was the last time. */
+  phones?: number;
   actions?: Actions;
 };
 
@@ -74,6 +76,7 @@ export class Studio {
         findings: null,
         formats: null,
         pages: 0,
+        phones: o.phones ?? null,
         saved: kept && existsSync(kept) ? readSaved(kept) : null,
       },
       { ...this.actions(), ...o.actions },

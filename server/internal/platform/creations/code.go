@@ -16,6 +16,11 @@ var frames = regexp.MustCompile(`(?i)<(iframe|frame|frameset|object|embed|fenced
 // FrameIn is the first of those in a page, or nil.
 func FrameIn(html []byte) []byte { return frames.Find(html) }
 
+// sdkMark is in every program that uses @zwosocial/games (sdk/games/build.mjs).
+// On a page by itself, with no app to ask, that keeps things in localStorage: it
+// is not something the game does wrong.
+var sdkMark = []byte("@zwosocial/games")
+
 // look reads one file of text for what should not be there. A program can always
 // be written so that nobody finds what it does: what holds it is where it runs,
 // and who reviews it. This finds what people leave behind without knowing, or
@@ -186,7 +191,7 @@ func (c *checker) words(src []byte, from, to int, line func(int) int, path strin
 			once(Hint, "code.webrtc", at, Text{"Ligações diretas entre telemóveis (WebRTC) não existem no Zwo.", "Direct connections between phones (WebRTC) do not exist in Zwo."},
 				Text{"Para jogar com outros, usa zwo.rooms. Se é o teu motor que traz isto, não faz mal.", "To play with others, use zwo.rooms. If this comes with your engine, it does no harm."})
 		case "localStorage", "sessionStorage", "indexedDB":
-			if c.kind == Game {
+			if c.kind == Game && !bytes.Contains(src, sdkMark) {
 				once(Hint, "code.storage", at, Text{fmt.Sprintf("%s não existe numa página fechada, e usá-lo é um erro.", src[at:i]), fmt.Sprintf("%s does not exist in a closed page, and using it is an error.", src[at:i])},
 					Text{"Usa zwo.storage: guarda o progresso no telemóvel, e volta noutro.", "Use zwo.storage: it keeps the progress on the phone, and brings it back on another one."})
 			}

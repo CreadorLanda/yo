@@ -33,6 +33,8 @@ export type StudioState = {
   /** The port that the pages of the phones come from. */
   pages: number;
   saved: Saved | null;
+  /** How many phones were asked for, if it was said. */
+  phones: number | null;
 };
 export type Patch = Partial<StudioState>;
 
