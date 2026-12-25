@@ -74,7 +74,9 @@ export function makeLens<Image, Shader, Effect>(kit: Kit<Image, Shader, Effect>,
             if (look.of === 'image') return before;
             const place = look.fit ? laid(look.fit, sizes[look.picture], size) : undefined;
             const tile = look.table || (look.fit && look.fit !== 'contain') ? 'clamp' : look.fit ? 'empty' : 'repeat';
-            return keep(kit.look(pictures[look.picture], { tile, small: place ? place.sx < 1 || place.sy < 1 : !look.table, ...(place ? { place } : {}) }));
+            // Only what is laid by us is known to be drawn smaller. Of what a shader looks at by itself, a card would
+            // choose the size and the processor would not.
+            return keep(kit.look(pictures[look.picture], { tile, small: !!place && (place.sx < 1 || place.sy < 1), ...(place ? { place } : {}) }));
           });
           before = keep(kit.shade(stage.effect, stage.sources.flatMap((s) => numbersOf(s, now, sizes)), looks));
           drawn = false;

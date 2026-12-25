@@ -82,13 +82,13 @@ std::shared_ptr<const Lens> Lens::make(Program program, std::vector<sk_sp<SkImag
     }
     lens->stages_.push_back(std::move(ready));
   }
-  // A picture may be drawn much smaller than it is. A table of colours never is.
-  std::vector<bool> tables(lens->pictures_.size(), false);
+  // One that is laid over the frame may be drawn much smaller than it is.
   for (const auto &stage : lens->stages_)
     for (const auto &look : stage.looks)
-      if (look.lay == Lay::table) tables[static_cast<size_t>(look.picture)] = true;
-  for (size_t i = 0; i < tables.size(); i++)
-    if (!tables[i]) lens->pictures_[i] = lens->pictures_[i]->withDefaultMipmaps();
+      if (look.lay == Lay::cover || look.lay == Lay::contain || look.lay == Lay::fill) {
+        auto &picture = lens->pictures_[static_cast<size_t>(look.picture)];
+        if (!picture->hasMipmaps()) picture = picture->withDefaultMipmaps();
+      }
   return lens;
 }
 
@@ -133,7 +133,7 @@ sk_sp<SkShader> Lens::over(sk_sp<SkShader> before, bool drawn, const Moment &now
       const bool own = look.lay == Lay::table || look.lay == Lay::repeat;
       const auto tile = look.lay == Lay::repeat ? SkTileMode::kRepeat : look.lay == Lay::contain ? SkTileMode::kDecal : SkTileMode::kClamp;
       const SkMatrix place = own ? SkMatrix::I() : laid(look.lay, *picture, now);
-      const bool small = own ? look.lay == Lay::repeat : place.getScaleX() < 1 || place.getScaleY() < 1;
+      const bool small = !own && (place.getScaleX() < 1 || place.getScaleY() < 1);
       looks.emplace_back(picture->makeShader(tile, tile, smooth(small), &place));
     }
     before = stage.effect->makeShader(std::move(numbers), SkSpan(looks.data(), looks.size()));
