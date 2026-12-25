@@ -27,7 +27,8 @@ export async function pack(id, dev = false) {
     minify: !dev,
     // A page of one's own has handles for tests and pictures; what is published has none.
     define: { DEV: String(dev) },
-    legalComments: 'none',
+    // three.js is MIT: its notice goes wherever it goes.
+    legalComments: 'eof',
     target: 'es2020',
     write: false,
     logLevel: 'error',
