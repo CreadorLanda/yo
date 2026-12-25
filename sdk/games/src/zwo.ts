@@ -233,8 +233,8 @@ export function createZwo(alone: () => Promise<{ standIn: StandIn }>): Zwo {
 
     haptic(kind) {
       // A game that asks in every frame would use up what the app hears in a second.
-      if (now() - touched < TOUCH_EVERY) return;
-      touched = now();
+      if (now() < touched) return;
+      touched = now() + TOUCH_EVERY;
       tell('haptic', { kind });
     },
     progress(much) {

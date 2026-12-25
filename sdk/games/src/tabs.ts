@@ -25,6 +25,8 @@ const SEATS = 8;
 const PACE = 50;
 /** Tabs of one browser answer in a few milliseconds. */
 const LISTEN = 150;
+/** How often it is looked at whether everybody is still there. */
+const LOOK = 1000;
 
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
@@ -37,6 +39,7 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
   let written = 0;
   let host: string | undefined;
   let line: BroadcastChannel | undefined;
+  let looks: ReturnType<typeof setInterval> | undefined;
   let getUp = () => {};
   let here = false;
   let me: Someone = { id: 'alone', name: person, seat: 0 };
@@ -96,20 +99,25 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
     if (here && events.length) tell(events);
   };
 
-  /** A seat is a lock that the browser gives to one tab at a time, and takes back when the tab goes. */
-  const sit = async (room: string, seats: number): Promise<number | null> => {
-    for (let seat = 0; seat < seats; seat++) {
-      const got = await new Promise<boolean>((done, no) => {
-        navigator.locks
-          .request(`${room} ${seat}`, { ifAvailable: true }, (lock) => {
-            done(!!lock);
-            return lock ? new Promise<void>((free) => (getUp = free)) : undefined;
-          })
-          .catch(no);
-      });
-      if (got) return seat;
-    }
-    return null;
+  /**
+   * A place is a lock that the browser gives to one tab at a time, and takes back when the tab goes, whichever way it
+   * goes. So two never sit in the same one, and the others can see that somebody is gone.
+   */
+  const take = (place: string) =>
+    new Promise<boolean>((done, no) => {
+      navigator.locks
+        .request(place, { ifAvailable: true }, (lock) => {
+          done(!!lock);
+          return lock ? new Promise<void>((free) => (getUp = free)) : undefined;
+        })
+        .catch(no);
+    });
+  const placeOf = (room: string, { seat, id }: Someone) => `${room} ${seat ?? id}`;
+  const look = async (room: string) => {
+    const taken = new Set((await navigator.locks.query()).held?.map((lock) => lock.name));
+    const left = [...people.values()].filter((p) => p !== me && !taken.has(placeOf(room, p)));
+    const events = left.flatMap((p) => gone(p.id));
+    if (here && events.length) tell(events);
   };
 
   const enter = async () => {
@@ -117,16 +125,19 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
     else {
       const room = `zwo ${location.pathname} ${name}`;
       try {
-        const most = (await manifest())?.players?.max;
-        const watches = new URLSearchParams(location.search).has('watch');
-        const seat = watches ? null : await sit(room, Math.min(SEATS, most ?? SEATS));
+        const most = Math.min(SEATS, (await manifest())?.players?.max ?? SEATS);
+        let seat = new URLSearchParams(location.search).has('watch') ? most : 0;
+        while (seat < most && !(await take(`${room} ${seat}`))) seat++;
+        const sits = seat < most;
         me = {
-          id: seat === null ? `watcher ${Math.random().toString(36).slice(2)}` : `player ${seat + 1}`,
-          name: person === 'Player' ? `${seat === null ? 'Watcher' : 'Player'} ${(seat ?? 0) + 1}` : person,
-          seat,
+          id: sits ? `player ${seat + 1}` : `watcher ${Math.random().toString(36).slice(2)}`,
+          name: person !== 'Player' ? person : sits ? `Player ${seat + 1}` : 'Watcher',
+          seat: sits ? seat : null,
         };
+        if (!sits) await take(placeOf(room, me));
         line = new BroadcastChannel(room);
         line.onmessage = ({ data }) => hear(data as Said);
+        looks = setInterval(() => void look(room), LOOK);
       } catch {
         hint('Tabs cannot play together at this address. Open the page from http://localhost, in a browser that is up to date.');
       }
@@ -157,6 +168,7 @@ export function tabs(name: string | null, person: string, tell: (events: unknown
     removeEventListener('pagehide', leave);
     say({ out: true });
     line?.close();
+    clearInterval(looks);
     getUp();
   }
 
