@@ -67,9 +67,15 @@ class Phone {
     };
     setTimeout(tell, this.lands - performance.now());
   }
+  /** The network of this phone falls. The others keep its place. */
+  falls() {
+    this.down = true;
+    for (const p of phones) if (p !== this && p.in) p.arrives([['out', this.person.id, true]]);
+  }
   /** Back after a fall: what it missed, in order. */
   back() {
     this.down = false;
+    for (const p of phones) if (p !== this && p.in) p.arrives([['in', this.person]]);
     this.missed.splice(0).forEach((tell) => tell());
     this.say({
       room: [
@@ -234,7 +240,7 @@ Object.assign(window, {
     count: (i: number, type: string) => phones[i].said.filter((m) => m.type === type).length,
     say: (i: number, m: object) => phones[i].say(m),
     fall: (i: number, ms: number) => {
-      phones[i].down = true;
+      phones[i].falls();
       setTimeout(() => phones[i].back(), ms);
     },
     out: (i: number) => {
