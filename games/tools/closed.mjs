@@ -28,7 +28,9 @@ export const headers = (folder, apps = []) => ({
   'x-dns-prefetch-control': 'off',
   'access-control-allow-origin': '*',
 });
-export const guarded = (html) => html.replace(/^\s*(<!doctype[^>]*>)?\s*(<html[^>]*>)?/i, (start) => `${start}<script>${guard}</script>`);
+/** The first words of a page, when there is nothing to them (closed.go). An attribute with a `>` in it would swallow the guard. */
+const opening = /^\s*(?:<!doctype[^>]*>)?\s*(?:<html(?:\s+[a-z-]+(?:="[^"<>]*")?)*\s*>)?/i;
+export const guarded = (html) => html.replace(opening, (start) => `${start}<script>${guard}</script>`);
 
 /** What the app adds to its own page, so that a game cannot take its frame somewhere else (mobile/components/web-games/frame.web.tsx). */
 export const frame = (origin) => `<meta http-equiv="Content-Security-Policy" content="frame-src ${origin}">`;

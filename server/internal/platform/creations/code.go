@@ -400,9 +400,15 @@ func (c *checker) page(path string, src []byte) {
 		c.add(Error, "engine.threads", path, lineAt(src, int64(at[0])), Text{"Este jogo do Godot foi exportado com threads, e uma página fechada não as tem: não abre.", "This Godot game was exported with threads, and a closed page does not have them: it does not open."},
 			Text{`Na exportação para a web, desliga "Thread Support" e exporta outra vez.`, `In the web export, turn "Thread Support" off and export again.`})
 	}
-	line, handlers := lines(src, 0), false
+	line, handlers, inside := lines(src, 0), false, 0
 	elements(src, func(e element) {
 		at := line(e.at)
+		if e.name == "script" && e.end > e.begin {
+			if inside++; inside == MaxInline+1 {
+				c.add(Error, "code.inline", path, at, Text{fmt.Sprintf("Esta página tem mais de %d scripts escritos dentro dela, e os que vêm depois não correm.", MaxInline), fmt.Sprintf("This page has more than %d scripts written inside it, and the ones that come after do not run.", MaxInline)},
+					Text{"Junta-os num ficheiro .js.", "Put them together in a .js file."})
+			}
+		}
 		for name := range e.attributes {
 			if strings.HasPrefix(name, "on") && len(name) > 3 && !handlers {
 				handlers = true

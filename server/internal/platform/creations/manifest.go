@@ -119,7 +119,7 @@ var (
 	idShape      = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?){1,4}$`)
 	houseShape   = regexp.MustCompile(`^[a-z][a-z0-9-]{1,30}[a-z0-9]$`)
 	releaseShape = regexp.MustCompile(`^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$`)
-	boardShape   = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+	boardShape   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	unitShape    = regexp.MustCompile(`^[\p{L}%°/]{1,8}$`)
 	localeShape  = regexp.MustCompile(`^[a-z]{2,3}(-[A-Z]{2})?$`)
 	moduleShape  = regexp.MustCompile(`^@zwosocial/mod/[a-z][a-z0-9-]{0,30}$`)
@@ -682,7 +682,7 @@ func (f *fields) boards(m *Manifest) {
 		_, twice := m.Board(b.ID)
 		switch {
 		case b.ID != "" && !boardShape.MatchString(b.ID):
-			in.wrong("id", it.line, fmt.Sprintf("O id %q só pode ter letras minúsculas, números, _ e -.", clip(b.ID)), fmt.Sprintf("The id %q may only have small letters, numbers, _ and -.", clip(b.ID)))
+			in.wrong("id", it.line, fmt.Sprintf("O id %q só pode ter letras minúsculas, números e -.", clip(b.ID)), fmt.Sprintf("The id %q may only have small letters, numbers and -.", clip(b.ID)))
 		case twice:
 			in.wrong("id", it.line, fmt.Sprintf("Há dois quadros com o id %q.", b.ID), fmt.Sprintf("There are two boards with the id %q.", b.ID))
 		case !okLow || !okHigh || low >= high || math.Abs(low) > 1e15 || math.Abs(high) > 1e15:
@@ -762,8 +762,8 @@ func (f *fields) mod(m *Manifest) {
 		}
 	}
 	if m.Kind == Mod && f.of.fields["script"].empty() {
-		f.n.add(Hint, "manifest.script", f.path, f.line,
-			Text{"Este mod não tem código: só traz ficheiros.", "This mod has no code: it only brings files."}, help["script"])
+		f.n.add(Error, "manifest.script", f.path, f.line,
+			Text{"Este mod não tem código, e por isso não há nada para abrir.", "This mod has no code, so there is nothing to open."}, help["script"])
 	}
 }
 
@@ -793,7 +793,7 @@ var help = map[string]Text{
 	"line":            {`São pontos em milésimos da largura e da altura da capa, como [[500, 800], [480, 500]]. Sem ela, a app desenha uma sua.`, `Points in thousandths of the width and height of the cover, like [[500, 800], [480, 500]]. Without it the app draws one of its own.`},
 	"players":         {`Escreve quantas pessoas jogam: { "min": 1, "max": 8 }. O máximo é 8.`, `Write how many people play: { "min": 1, "max": 8 }. The most is 8.`},
 	"leaderboards":    {`Um quadro escreve-se assim: { "id": "best", "name": { "pt": "Melhor tempo", "en": "Best time" }, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 }.`, `A board is written like this: { "id": "best", "name": { "pt": "Melhor tempo", "en": "Best time" }, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 }.`},
-	"script":          {`Se tem código, escreve "script": { "entry": "main.js" }.`, `If it has code, write "script": { "entry": "main.js" }.`},
+	"script":          {`Escreve "script": { "entry": "main.js" }. Se só são cores e imagens, é um tema: "kind": "theme".`, `Write "script": { "entry": "main.js" }. If it is only colours and pictures, it is a theme: "kind": "theme".`},
 	"resources":       {`É a pasta das imagens e sons, como "resources/".`, `It is the folder of the pictures and sounds, like "resources/".`},
 	"dependencies":    {`Não precisas de o escrever à mão: "zwo build" escreve-o por ti.`, `You do not have to write it by hand: "zwo build" writes it for you.`},
 	"bot":             {`Escreve o nome de um bot teu, como "corrida_bot", ou null.`, `Write the name of a bot of yours, like "race_bot", or null.`},

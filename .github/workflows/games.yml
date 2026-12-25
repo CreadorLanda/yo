@@ -6,6 +6,9 @@ on:
       - 'games/**'
       # What the server carries is made here, and it is by its rules that a game is closed.
       - 'server/internal/modules/webgames/**'
+      # And what creators make is kept and looked at there.
+      - 'server/internal/platform/creations/**'
+      - 'server/internal/platform/packstore/**'
       - '.github/workflows/games.yml'
 
 permissions:
@@ -33,14 +36,14 @@ jobs:
 
   # In the Chrome of the runner, which draws with the processor. `closed` holds a hostile game to
   # the rules of the server, and then checks that without them it does get out. `line` plays the
-  # part of the app with each of our games.
+  # part of the app with each of our games. `probe` hears all that a game under test says.
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
-        test: [closed, line]
+        test: [closed, line, probe]
     defaults:
       run:
         working-directory: games
@@ -52,6 +55,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      # `closed` holds a creator's game to the server itself, and `probe` hears one through it.
+      - uses: actions/setup-go@v5
+        if: matrix.test != 'line'
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.sum
       - run: bun install --frozen-lockfile
       - run: bun run ${{ matrix.test }}
 
