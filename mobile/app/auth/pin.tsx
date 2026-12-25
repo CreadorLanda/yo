@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PinCreateFlow } from '@/components/ui/pin-create-flow';
@@ -120,7 +120,8 @@ export default function AccountPinSetupScreen() {
         subtitle={t('account_pin.skip_warning')}
       />
 
-      <View style={styles.body}>
+      {/* On a short screen the pad is taller than what is left, and "Not now" has to be reached all the same. */}
+      <ScrollView contentContainerStyle={styles.body} alwaysBounceVertical={false} keyboardShouldPersistTaps="handled">
         {statusChecked ? (
           <PinCreateFlow
             title={t('account_pin.create_title')}
@@ -145,7 +146,7 @@ export default function AccountPinSetupScreen() {
             {t('account_pin.skip_now')}
           </Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -153,7 +154,8 @@ export default function AccountPinSetupScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1 },
   body: {
-    flex: 1,
+    flexGrow: 1,
+    paddingVertical: Spacing.lg,
     paddingHorizontal: Spacing.xl,
     gap: Spacing.xl,
     justifyContent: 'center',

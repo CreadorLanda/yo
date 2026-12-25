@@ -8,7 +8,12 @@ import { Colors } from '@/constants/theme';
 import {
   DEFAULT_LAYOUT,
   LIQUID_THEME_LAYOUT_DEFAULTS,
+  amoledizeChat,
   amoledizeTokens,
+  defaultChatChrome,
+  isLiquidLayout,
+  type ChatChrome,
+  type ThemeLayout,
   type ThemeMode,
   type ThemePack,
   type ThemeTokens,
@@ -1465,4 +1470,54 @@ export function packTokens(
 ): ThemeTokens {
   const colors = mergeTokens(scheme, p.tokens[scheme]);
   return scheme === 'dark' && trueBlack ? amoledizeTokens(colors) : colors;
+}
+
+/** What a chat is drawn with when the theme says nothing of it: its colours, each in its place. */
+export function chatFromTokens(colors: ThemeTokens, scheme: ThemeMode): ChatChrome {
+  return {
+    ...defaultChatChrome(scheme, colors.primary),
+    wallpaper: colors.surfaceMuted,
+    bubbleMine: colors.primary,
+    bubbleTheirs: colors.surface,
+    textMine: colors.onPrimary,
+    textTheirs: colors.text,
+    metaMine: scheme === 'dark' ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.78)',
+    metaTheirs: colors.textMuted,
+    datePillBg: colors.surface,
+    datePillText: colors.textSecondary,
+    composerBg: colors.surfaceMuted,
+    inputBg: colors.surface,
+    linkMine: colors.onPrimary,
+    linkTheirs: colors.primary,
+    headerBg: scheme === 'dark' ? colors.surface : colors.primary,
+    headerFg: scheme === 'dark' ? colors.text : colors.onPrimary,
+    sendBtnBg: colors.primary,
+    replyBarBg: colors.surfaceMuted,
+    replyBarAccent: colors.primary,
+    selectionBg: `${colors.primary}18`,
+    typingDot: colors.textMuted,
+    systemBg: colors.surface,
+    systemText: colors.textSecondary,
+    unreadBadge: colors.primary,
+  };
+}
+
+/** Incoming bubbles and the pills between them, over the dark Liquid flow. */
+const LIQUID_SMOKE = { bubble: 'rgba(25,21,40,0.84)', pill: 'rgba(25,21,40,0.68)' } as const;
+
+/** The dark side of a chat, flattened when the theme asks for true black. */
+export function inTrueBlack(chrome: ChatChrome, layout: ThemeLayout): ChatChrome {
+  if (!layout.amoledBlack) return chrome;
+  const flat = amoledizeChat(chrome);
+  if (!isLiquidLayout(layout)) return flat;
+  // Under Liquid the ground moves behind the thread, so what sits on it is
+  // smoked glass and not a black slab: the flow shows through, dimmed enough
+  // to read on.
+  return { ...flat, bubbleTheirs: LIQUID_SMOKE.bubble, datePillBg: LIQUID_SMOKE.pill, systemBg: LIQUID_SMOKE.pill };
+}
+
+/** The chat of a pack as it ships, like `packTokens`. */
+export function packChat(p: ThemePack, scheme: ThemeMode): ChatChrome {
+  const chrome = { ...chatFromTokens(packTokens(p, scheme), scheme), ...p.chat?.[scheme] };
+  return scheme === 'dark' ? inTrueBlack(chrome, { ...DEFAULT_LAYOUT, ...p.layout }) : chrome;
 }

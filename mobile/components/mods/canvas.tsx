@@ -29,6 +29,7 @@ export function ModCanvas({ id, props, style }: { id: number; props: Props; styl
   const finger = useCanvasLoop(id, {
     ...size,
     paused: props.paused === true,
+    turn: props.turn,
     touched: props.onTouch === true,
     draw: (numbers) => {
       if (picture.value) past.current.push(picture.value);

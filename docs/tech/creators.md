@@ -643,41 +643,54 @@ QuickJS (quickjs-ng, pinned), compiled to WebAssembly and from there to C, which
 built into the app (`mobile/modules/zwo-engine`). So the engine can only touch its
 own 32 MB: a fault in it, or a script that finds one, ends the mod and not the app.
 The same `engine.wasm` runs in the browser version, in the Studio and in the
-tests, so a mod behaves the same in all of them.
+tests, so a mod behaves the same in all of them. `core/build.sh --check` makes the C
+and the WebAssembly again and compares them with what is in the repository.
 
 - Each mod has an engine and a thread of its own.
 - Every loop of the engine looks at a flag, so anything can be stopped at any
-  moment: 1.5 s to load, 400 ms for an event, 120 ms for a frame.
+  moment: 1.5 s to load, 400 ms for an event, 120 ms for a frame, all of them time of
+  the processor. It may work three quarters of the time for ever, and all of it for 6 s.
 - No `eval`, no `Function`, no dynamic `import`, no `WebAssembly`, no
   `SharedArrayBuffer`. The script is compiled once, and then the compiler is taken
   away.
 - It starts when there is something for it to do on the screen, and is stopped 30 s
-  after there is not.
+  after there is not. What it offers is remembered, so a chat opens without starting any.
 
 ### 7.2 What goes in and out
 
-Text in JSON, both ways, up to 256 KB each. The mod's end is the runtime
-(`sdk/mod/src/runtime`), which the app loads before the script; the app's end is
-`mobile/data/mods/host.ts`.
+Text in JSON, both ways, up to 256 KB each, and up to 1 MB a second from the mod. The
+mod's end is the runtime (`sdk/mod/src/runtime`), which the app loads before the
+script; the app's end is `mobile/data/mods/host.ts`, which knows nothing of React
+Native: what the app does for a mod is given to it as doors (`Doors`).
 
-| Who | Message |
-|---|---|
-| app | `{ t: "start", … }` who, where, theme, language, what was granted |
-| app | `{ t: "event", name, … }`, `{ t: "touch", view, node, … }`, `{ t: "reply", id, value \| error }` |
-| mod | `{ t: "has", commands, buttons, actions, types, screens, … }` what it registered |
-| mod | `{ t: "draw", view, ops }` what changed in a tree |
-| mod | `{ t: "call", id, name, args }` a call to the app |
-| mod | `{ t: "log", level, text }` |
+A mod begins with `globalThis.__start`: who, where, theme, language, what was granted,
+its files and what it kept. After that:
 
-Frames of a `Canvas` go as bytes: a list of numbers, not text (7.5).
+| Who | Message | |
+|---|---|---|
+| app | `look`, `grants`, `chat` | the theme, a permission or the chat changed |
+| app | `event` with `name` and `data` | `command`, `button`, `action`, `receive`, `compose` |
+| app | `open`, `close`, `touch`, `canvas` | a place on the screen, and what a finger did in it |
+| app | `shared`, `shared.lost` | actions in their order; one that did not leave is taken back |
+| app | `reply` | to a `call`, with `value` or `error` (`code`, `message`) |
+| app | `rest` | hand over what only you know: you may be stopped |
+| mod | `has` | what it offers: a command, a button, an action, a type, a page, words with an effect |
+| mod | `draw` | what changed in a tree. The first change goes at once, and the ones after it together, every 16 ms |
+| mod | `call`, `do` | ask for something with an answer, and without one |
+| mod | `log`, `words`, `broken` | the console; the words that a canvas writes by number; a component threw |
 
-### 7.3 Screens
+Everything from a mod is read into a known shape, and counted. A mod opens a page only
+within 5 s of a touch on something of its own, and sends only within 15 s.
+
+### 7.3 Pages
 
 The script writes JSX with function components and hooks, as in React. A small
 reconciler inside the engine sends only what changed, and the app draws it with its
 own components and the theme in force. What a tree may have is a closed list
-(`sdk/mod/src/ui.ts`); what is not on it is dropped, and numbers are held to what
-fits. Up to 2,000 nodes for each view, 20 deep.
+(`sdk/mod/src/ui.ts` on one side, `mobile/data/mods/nodes.ts` on the other); what is
+not on it is dropped, and numbers are held to what fits. Up to 2,000 nodes for each
+view, 20 deep. The bar above a page and the title of a sheet are the app's, and always
+say the name of the mod.
 
 ### 7.4 Messages
 
@@ -685,27 +698,59 @@ A message of a mod is a text message whose sealed body also says which mod, whic
 type and its data:
 
 ```json
-{ "zl1": { "text": "Yara abanou a conversa", "mod": { "id": "ao.exemplo.abanar", "v": "1.0.0", "t": "abanar", "d": { } } } }
+{ "zl1": { "text": "Yara abanou a conversa", "mod": { "id": "ao.exemplo.abanar", "v": "1.0.0", "n": "Abanar", "t": "abanar", "d": { }, "k": "mzxw6ytboi2dcnjs" } } }
 ```
 
-So an app that knows nothing of mods shows the words. One that does shows the mod's
-own drawing if the mod is installed, or the words with "Install" under them.
+`n` is its name, for whoever does not have it. `k` is what the mod knows the message by:
+16 letters by chance, the same on every phone. Without `t` they are plain words that the
+mod sent. So an app that knows nothing of mods shows the words. One that does shows the
+mod's own drawing if the mod is installed, or the words, and under them always "via" and
+the name, with "Install" when it is not there. It is never looked up by itself: that
+would tell the server who got it.
 
-State that a group shares does not travel as messages. `POST` and
-`GET /api/chats/:id/shared` keep an ordered list of sealed entries for each chat
-that makes no notification, no unread mark and no line in the list. The server sees
-who wrote and how much, and not which mod it is of.
+State that a chat shares does not travel as messages. It is an ordered list of sealed
+entries that makes no notification, no unread mark and no line in the list:
+
+| | |
+|---|---|
+| `POST /api/chats/:id/shared` `{ "body" }` | `201 { "seq", "created_at" }`. `seq` goes up by one in each chat |
+| `GET /api/chats/:id/shared?after=41&limit=200` | `{ "entries": [{ "seq", "sender_id", "body", "created_at" }], "first" }`, oldest first. `first` is the lowest that the server still has, 0 when it has none |
+| socket `chat.shared` | the same entry, to everybody in the chat and to the other phones of the sender |
+
+Up to 64 KB each, 160 a minute for each person and chat, kept 180 days and at most 2,000
+for each chat. The server sees who wrote and how much, and not which mod it is of. Inside:
+
+| | |
+|---|---|
+| `{ "m": mod, "n", "a", "x", "k" }` | an action: on what, which, with what, and a word of its own |
+| `{ "m": mod, "ask": true }` | somebody came later, cannot open what is from before, and asks how things are |
+| `{ "m": mod, "u": seq, "s": { } }` | how things were after `seq`: one phone answers, the first that gets there |
+
+A phone that is not as it should be can write anything here, so each action looks at who
+does it (`by`) and at what it is given.
 
 ### 7.5 Canvas
 
-`onFrame` draws on a context whose calls are written as numbers in one buffer. The
-app turns it into a Skia picture. The script never touches the graphics card.
+`onFrame` draws on a context whose calls are written as numbers in one buffer
+(`mobile/data/mods/canvas.ts` reads them). The app turns it into a Skia picture, and a
+browser into its own canvas. The script never touches the graphics card. One picture is
+asked for after another, never two at a time.
 
-### 7.6 Storage and network
+### 7.6 Storage, network and the phone
 
 `storage.local` is 1 MB for each mod, in the encrypted database of the phone, and
 goes when the mod is removed. `network` goes through the app: https, only the hosts
-in the manifest, no cookies, up to 1 MB for each answer and 30 calls a minute.
+in the manifest, no cookies, nothing of the person in the headers, 15 s, up to 1 MB for
+each answer, 10 calls at once and 30 a minute. A photo, a recording and a position are
+given one at a time, each with a sheet of the app, and never the camera itself.
+
+The ids of people, of the chat and of a message are made for each mod (5.3), so two mods
+cannot put together what they know.
+
+### 7.7 Tests
+
+`@zwosocial/mod/testing` (`sdk/mod/testing`) is a group of phones for Node: the engine,
+the runtime and the app's end of the line, with no screen and with a time of its own.
 
 ---
 

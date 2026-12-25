@@ -1,0 +1,26 @@
+{
+  "extends": "../../../../mobile/tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "baseUrl": "../../../../mobile",
+    "typeRoots": ["../../../../mobile/node_modules/@types"],
+    "types": ["react"],
+    "paths": {
+      "@/hooks/use-theme": ["../sdk/cli/studio/mod-phone/shims/theme.tsx"],
+      "@/hooks/use-reduce-motion": ["../sdk/cli/studio/mod-phone/shims/reduce-motion.ts"],
+      "@/data/theme-store": ["../sdk/cli/studio/mod-phone/shims/theme-store.ts"],
+      "@/components/ui/avatar": ["../sdk/cli/studio/mod-phone/shims/avatar.tsx"],
+      "@/i18n": ["../sdk/cli/studio/mod-phone/shims/i18n.ts"],
+      "@/*": ["./*"],
+      "react-native": ["./node_modules/react-native"],
+      "*": ["./node_modules/@types/*", "./node_modules/*"]
+    }
+  },
+  "include": ["*.ts", "*.tsx", "shims"],
+  "exclude": []
+}
