@@ -16,11 +16,9 @@ export function managerOf(env: NodeJS.ProcessEnv = process.env): Manager | null 
 }
 
 type Pack = { dependencies?: Record<string, string>; devDependencies?: Record<string, string> };
-const wantedBy = (folder: string): Record<string, string> => {
+const packOf = (folder: string): Pack => {
   const file = path.join(folder, 'package.json');
-  if (!existsSync(file)) return {};
-  const { dependencies, devDependencies } = JSON.parse(readFileSync(file, 'utf8')) as Pack;
-  return { ...dependencies, ...devDependencies };
+  return existsSync(file) ? (JSON.parse(readFileSync(file, 'utf8')) as Pack) : {};
 };
 const isThere = (folder: string, name: string) => existsSync(path.join(folder, 'node_modules', name, 'package.json'));
 
@@ -30,7 +28,8 @@ const isThere = (folder: string, name: string) => existsSync(path.join(folder, '
  * later puts the same things in the same places.
  */
 export function bringOurs(folder: string): void {
-  const wanted = wantedBy(folder);
+  const { dependencies, devDependencies } = packOf(folder);
+  const wanted = { ...dependencies, ...devDependencies };
   const modules = path.join(folder, 'node_modules');
   for (const name of CARRIED) {
     if (!(name in wanted) || !isCarried(name) || isThere(folder, name)) continue;
@@ -44,8 +43,8 @@ export function bringOurs(folder: string): void {
   }
 }
 
-/** What a project asks for that is not there yet. */
-export const missingIn = (folder: string): string[] => Object.keys(wantedBy(folder)).filter((name) => !isThere(folder, name));
+/** What a project needs to run and that is not there yet. What is only for its author, like the TypeScript of the editor, can wait. */
+export const missingIn = (folder: string): string[] => Object.keys(packOf(folder).dependencies ?? {}).filter((name) => !isThere(folder, name));
 
 const HOW: Record<Manager, string[]> = {
   npm: ['install', '--no-audit', '--no-fund', '--prefer-offline', '--loglevel=error'],
