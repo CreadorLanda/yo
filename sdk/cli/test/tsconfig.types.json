@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/data/play-theme": ["../studio/shims/play-theme.d.ts"],
+      "@/*": ["../../../mobile/*"],
+      "react-native": ["../studio/shims/react-native.ts"]
+    }
+  },
+  "include": ["unit", "*.ts"]
+}
