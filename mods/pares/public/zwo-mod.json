@@ -1,0 +1,25 @@
+{
+  "format": "zwo.mod",
+  "version": 1,
+  "id": "zwo.pares",
+  "kind": "mod",
+  "release": "1.0.0",
+  "name": "Pares",
+  "about": {
+    "pt": "Vira duas cartas e encontra os pares, à vez, com o grupo.",
+    "en": "Turn two cards and find the pairs, taking turns with the group."
+  },
+  "description": {
+    "pt": "As cartas estão viradas para baixo e toda a gente vê a mesma mesa. Na tua vez viras duas: se forem iguais são tuas e jogas outra vez, se não forem voltam a esconder-se. Ganha quem tiver mais pares.\n\nHá mesas de 16, 24 e 36 cartas, para uma pessoa ou até seis.",
+    "en": "The cards are face down and everybody sees the same table. On your turn you turn two: if they match they are yours and you play again, if not they hide again. Whoever has the most pairs wins.\n\nThere are tables of 16, 24 and 36 cards, for one person or up to six."
+  },
+  "category": "games",
+  "tags": ["cartas", "memória", "pares", "cards", "memory"],
+  "icon": "icon.png",
+  "script": { "entry": "main.js" },
+  "permissions": ["profile.basic", "chat.context", "message.send", "chat.effects"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"],
+  "bot": null
+}

@@ -3,10 +3,11 @@ import {
   setAlternateAppIcon,
   supportsAlternateIcons,
 } from 'expo-alternate-app-icons';
-import { useSyncExternalStore } from 'react';
+import { useContext, useSyncExternalStore } from 'react';
 
 import { Colors } from '@/constants/theme';
 import { bootstrapChatPrefs, listChatWallpaperUris } from './chat-prefs';
+import { shelfOf } from './creations/shelf';
 
 import {
   deleteStoredPack,
@@ -25,9 +26,7 @@ import {
 import { loadFontFamily, needsFontLoad } from './theme-font-assets';
 import { type FontFamilyId } from './theme-fonts';
 import {
-  isLiquidLayout,
   DEFAULT_LAYOUT,
-  amoledizeChat,
   amoledizeTokens,
   defaultChatChrome,
   type BubbleShape,
@@ -43,7 +42,7 @@ import {
   type ThemePack,
   type ThemeTokens,
 } from './theme-model';
-import { THEME_PACKS, mergeTokens, pack } from './theme-packs';
+import { chatFromTokens, inTrueBlack, mergeTokens, pack, THEME_PACKS } from './theme-packs';
 import {
   DEFAULT_PACK_ID,
   hydrateThemeState,
@@ -61,6 +60,7 @@ import {
   serializeThemeDesign,
   type ThemeDesignDocument,
 } from './theme-sdk';
+import { WornTheme } from './worn-theme';
 
 export { CSS_THEME_TEMPLATE } from './theme-css';
 export type { ParsedThemeCss } from './theme-css';
@@ -107,6 +107,10 @@ let catalog: ThemePack[] = [...THEME_PACKS];
 let installed = new Set<string>([DEFAULT_PACK_ID]);
 let liked = new Set<string>();
 let activeThemeId = DEFAULT_PACK_ID;
+/** The one before it, which one touch goes back to. */
+let previousThemeId: string | null = null;
+/** One from the gallery being tried on, over the one in force. Never written down: closing the app ends it. */
+let trial: ThemePack | null = null;
 let schemePref: SchemePreference = 'system';
 /** Always-on personal tweaks (GB “customize current theme”). */
 let personalLayout: Partial<ThemeLayout> = {};
@@ -152,14 +156,33 @@ function persistPrefs() {
       personalChat,
       personalIcons,
       appIcon,
+      previousThemeId,
     }),
   ).catch(() => {});
 }
 
-/** An owned pack, written whole. Bundled packs ship with the app and are not stored. */
+/** One the person made or brought from the gallery, written whole. Bundled packs ship with the app and are not stored. */
 function persistPack(theme: ThemePack) {
-  if (!hydrated || !theme.isOwned) return;
+  if (!hydrated || !(theme.isOwned || theme.gallery)) return;
   saveStoredPack(theme.id, JSON.stringify(theme)).catch(() => {});
+}
+
+/**
+ * A theme of the gallery with its pictures where they are now. Their places are
+ * worked out each time and never read back from what was stored: an iPhone
+ * moves the folder of the app at each update.
+ */
+function withPictures(theme: ThemePack): ThemePack {
+  const { gallery } = theme;
+  if (!gallery) return theme;
+  const shelf = shelfOf(theme.id, gallery.hash, gallery.url);
+  const chat = { light: { ...theme.chat?.light }, dark: { ...theme.chat?.dark } };
+  const icons: ThemeIcons = {};
+  for (const [use, path] of Object.entries(gallery.pictures)) {
+    if (use === 'light' || use === 'dark') chat[use].wallpaperImage = shelf.address(path);
+    else icons[use as keyof ThemeIcons] = shelf.address(path);
+  }
+  return { ...theme, chat, icons };
 }
 
 /**
@@ -213,7 +236,8 @@ export async function bootstrapThemes(): Promise<void> {
         },
       );
       // Owned packs first: the person's own work is what they scroll for.
-      catalog = [...state.ownedPacks, ...THEME_PACKS];
+      catalog = [...state.ownedPacks, ...state.galleryPacks.map(withPictures), ...THEME_PACKS];
+      previousThemeId = state.previousThemeId;
       installed = new Set(state.installed);
       liked = new Set(state.liked);
       activeThemeId = state.activeThemeId;
@@ -288,6 +312,16 @@ export function useActiveThemeId(): string {
   return useSyncExternalStore(subscribe, () => activeThemeId);
 }
 
+/** The theme that one touch goes back to, or null. */
+export function usePreviousTheme(): ThemePack | null {
+  return useSyncExternalStore(subscribe, () => (previousThemeId ? (getPackById(previousThemeId) ?? null) : null));
+}
+
+/** The one being tried on, or null. */
+export function useThemeTrial(): ThemePack | null {
+  return useSyncExternalStore(subscribe, () => trial);
+}
+
 export function useLikedThemeIds(): Set<string> {
   return useSyncExternalStore(subscribe, () => liked);
 }
@@ -318,19 +352,26 @@ export function useThemeStoreRev(): number {
  * somebody changing a bubble colour.
  */
 export function useThemeFontFamily(): FontFamilyId {
-  return useSyncExternalStore(subscribe, () => resolvedFontFamily);
+  const worn = useContext(WornTheme);
+  const inForce = useSyncExternalStore(subscribe, () => resolvedFontFamily);
+  return worn ? getResolvedLayout(worn).fontFamily : inForce;
 }
 
 export function getActivePack(): ThemePack | undefined {
-  return catalog.find((p) => p.id === activeThemeId);
+  return trial ?? catalog.find((p) => p.id === activeThemeId);
 }
 
 export function getPackById(id: string): ThemePack | undefined {
   return catalog.find((p) => p.id === id);
 }
 
-function packColors(scheme: ThemeMode): ThemeTokens {
-  const packActive = getActivePack();
+/*
+ * Each of these answers for the theme in force, with the person's own changes
+ * over it, or for the one it is given, as whoever made it left it.
+ */
+
+function packColors(scheme: ThemeMode, worn?: ThemePack): ThemeTokens {
+  const packActive = worn ?? getActivePack();
   return mergeTokens(
     scheme,
     packActive?.tokens[scheme],
@@ -338,45 +379,16 @@ function packColors(scheme: ThemeMode): ThemeTokens {
   );
 }
 
-function packChrome(scheme: ThemeMode): ChatChrome {
-  const colors = getResolvedColors(scheme);
-  const base = defaultChatChrome(scheme, colors.primary);
-  // Prefer token surfaces when pack doesn't set chrome.
-  const fromTokens: Partial<ChatChrome> = {
-    wallpaper: colors.surfaceMuted,
-    bubbleMine: colors.primary,
-    bubbleTheirs: colors.surface,
-    textMine: colors.onPrimary,
-    textTheirs: colors.text,
-    metaMine: scheme === 'dark' ? 'rgba(255,255,255,0.72)' : 'rgba(255,255,255,0.78)',
-    metaTheirs: colors.textMuted,
-    datePillBg: colors.surface,
-    datePillText: colors.textSecondary,
-    composerBg: colors.surfaceMuted,
-    inputBg: colors.surface,
-    linkMine: colors.onPrimary,
-    linkTheirs: colors.primary,
-    headerBg: scheme === 'dark' ? colors.surface : colors.primary,
-    headerFg: scheme === 'dark' ? colors.text : colors.onPrimary,
-    sendBtnBg: colors.primary,
-    replyBarBg: colors.surfaceMuted,
-    replyBarAccent: colors.primary,
-    selectionBg: `${colors.primary}18`,
-    typingDot: colors.textMuted,
-    systemBg: colors.surface,
-    systemText: colors.textSecondary,
-    unreadBadge: colors.primary,
-  };
-  const packActive = getActivePack();
+function packChrome(scheme: ThemeMode, worn?: ThemePack): ChatChrome {
+  const packActive = worn ?? getActivePack();
   const packChat = packActive?.chat?.[scheme] ?? {};
-  const personal = personalChat[scheme] ?? {};
+  const personal = worn ? {} : (personalChat[scheme] ?? {});
   // CSS overrides win over pack (but personal still on top).
   const cssLayer: ParsedThemeCss = packActive?.customCss
     ? parseThemeCss(packActive.customCss)
     : EMPTY_CSS_LAYER;
   return {
-    ...base,
-    ...fromTokens,
+    ...chatFromTokens(getResolvedColors(scheme, worn), scheme),
     ...packChat,
     ...cssLayer.chat,
     ...personal,
@@ -389,31 +401,15 @@ function packChrome(scheme: ThemeMode): ChatChrome {
  * AMOLED runs last and only in dark, because it is a switch over whatever
  * theme is active rather than a theme of its own — see [amoledizeTokens].
  */
-export function getResolvedColors(scheme: ThemeMode): ThemeTokens {
-  const colors = packColors(scheme);
-  if (scheme !== 'dark' || !getResolvedLayout().amoledBlack) return colors;
+export function getResolvedColors(scheme: ThemeMode, worn?: ThemePack): ThemeTokens {
+  const colors = packColors(scheme, worn);
+  if (scheme !== 'dark' || !getResolvedLayout(worn).amoledBlack) return colors;
   return amoledizeTokens(colors);
 }
 
 /** The chat chrome in force, with the same AMOLED pass over the top. */
-/** Incoming bubbles and the pills between them, over the dark Liquid flow. */
-const LIQUID_SMOKE = { bubble: 'rgba(25,21,40,0.84)', pill: 'rgba(25,21,40,0.68)' } as const;
-
-export function getResolvedChat(scheme: ThemeMode): ChatChrome {
-  const chrome = packChrome(scheme);
-  const layout = getResolvedLayout();
-  if (scheme !== 'dark' || !layout.amoledBlack) return chrome;
-  const flat = amoledizeChat(chrome);
-  if (!isLiquidLayout(layout)) return flat;
-  // Under Liquid the ground moves behind the thread, so what sits on it is
-  // smoked glass and not a black slab: the flow shows through, dimmed enough
-  // to read on.
-  return {
-    ...flat,
-    bubbleTheirs: LIQUID_SMOKE.bubble,
-    datePillBg: LIQUID_SMOKE.pill,
-    systemBg: LIQUID_SMOKE.pill,
-  };
+export function getResolvedChat(scheme: ThemeMode, worn?: ThemePack): ChatChrome {
+  return scheme === 'dark' ? inTrueBlack(packChrome(scheme, worn), getResolvedLayout(worn)) : packChrome(scheme, worn);
 }
 
 /**
@@ -422,13 +418,14 @@ export function getResolvedChat(scheme: ThemeMode): ChatChrome {
  * Same layering as colour, and for the same reason — someone who replaced the
  * send icon expects it to stay replaced when they try on a new theme.
  */
-export function getResolvedIcons(): ThemeIcons {
+export function getResolvedIcons(worn?: ThemePack): ThemeIcons {
+  if (worn) return worn.icons ?? {};
   const packIcons = getActivePack()?.icons ?? {};
   return { ...packIcons, ...personalIcons };
 }
 
-export function getResolvedLayout(): ThemeLayout {
-  const packActive = getActivePack();
+export function getResolvedLayout(worn?: ThemePack): ThemeLayout {
+  const packActive = worn ?? getActivePack();
   const cssLayer: ParsedThemeCss = packActive?.customCss
     ? parseThemeCss(packActive.customCss)
     : EMPTY_CSS_LAYER;
@@ -436,7 +433,7 @@ export function getResolvedLayout(): ThemeLayout {
     ...DEFAULT_LAYOUT,
     ...packActive?.layout,
     ...cssLayer.layout,
-    ...personalLayout,
+    ...(worn ? {} : personalLayout),
   };
 }
 
@@ -524,9 +521,57 @@ export function applyTheme(id: string) {
     installTheme(id);
   }
   installed = new Set(installed).add(id);
+  if (id !== activeThemeId) previousThemeId = activeThemeId;
   activeThemeId = id;
+  trial = null;
   emit();
 }
+
+/** Back to the theme before this one. This one becomes the one before, so a second touch undoes the first. */
+export function goBackToPreviousTheme(): void {
+  if (previousThemeId && getPackById(previousThemeId)) applyTheme(previousThemeId);
+}
+
+/** Puts a theme on without keeping it, over the one in force. */
+export function tryTheme(theme: ThemePack): void {
+  trial = theme;
+  emit();
+}
+
+export function endThemeTrial(): void {
+  if (!trial) return;
+  trial = null;
+  emit();
+}
+
+/** One from the gallery, whose files are on the phone. A newer version takes the place of the one that was here. */
+export function putGalleryTheme(theme: ThemePack): void {
+  if (!theme.gallery) return;
+  const had = catalog.findIndex((p) => p.id === theme.id);
+  const here = withPictures(theme);
+  catalog = had < 0 ? [here, ...catalog] : catalog.map((p, i) => (i === had ? here : p));
+  installed = new Set(installed).add(theme.id);
+  persistPack(here);
+  emit();
+}
+
+/** It was removed, or switched off. If it was in force, the one before takes its place. */
+export function dropGalleryTheme(id: string): void {
+  if (!getPackById(id)?.gallery) return;
+  catalog = catalog.filter((p) => p.id !== id);
+  const next = new Set(installed);
+  next.delete(id);
+  installed = next;
+  const back = previousThemeId && previousThemeId !== id && getPackById(previousThemeId) ? previousThemeId : DEFAULT_PACK_ID;
+  if (activeThemeId === id) activeThemeId = back;
+  if (previousThemeId === id || previousThemeId === activeThemeId) previousThemeId = null;
+  if (trial?.id === id) trial = null;
+  deleteStoredPack(id).catch(() => {});
+  emit();
+}
+
+/** The ones from the gallery that are on this phone. */
+export const galleryThemes = (): readonly ThemePack[] => catalog.filter((p) => p.gallery);
 
 export function toggleLikeTheme(id: string) {
   const next = new Set(liked);
@@ -752,7 +797,8 @@ export function createThemePack(input: CreateThemeInput): ThemePack {
 /** Duplicate any pack into an owned editable copy. */
 export function forkTheme(id: string, nameSuffix = ' (edit)'): ThemePack | null {
   const source = catalog.find((c) => c.id === id);
-  if (!source) return null;
+  // Somebody else's work: it is used as it is, and never becomes the person's own to publish.
+  if (!source || source.gallery) return null;
   const newId = newThemeId();
   const forked = pack({
     id: newId,

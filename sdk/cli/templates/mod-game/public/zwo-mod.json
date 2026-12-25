@@ -1,0 +1,17 @@
+{
+  "format": "zwo.mod",
+  "version": 1,
+  "id": "{{id}}",
+  "kind": "mod",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Um quadro onde todo o grupo desenha.", "en": "A board where the whole group draws." },
+  "category": "games",
+  "icon": "icon.png",
+  "script": { "entry": "main.js" },
+  "permissions": ["profile.basic", "chat.context", "message.send"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"],
+  "bot": null
+}

@@ -9,6 +9,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TestMark } from '@/components/creations/test-mark';
 import { clamp, coverFrame, letGo } from '@/components/motion/zoom';
 import { useZoomStage, type Stage } from '@/components/motion/zoom-stage';
 import { TableButton } from '@/components/play/bits';
@@ -25,6 +26,7 @@ import { Text } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { useIncomingCall } from '@/data/incoming-call';
 import { COVER_CUT, COVER_SHAPE, type Line, type WebGame, type WebPlay } from '@/data/web-games/model';
+import type { Probe } from '@/data/web-games/probe';
 import type { Opened } from '@/data/web-games/store';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 import { t } from '@/i18n';
@@ -46,7 +48,7 @@ const PATIENCE_MS = 500;
  * The strip is never the game's: whatever a game draws, what is open and how
  * to leave it are said by the app.
  */
-export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, onClosed }: {
+export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, onClosed, mark, fresh, onProbe, onPainted }: {
   game: WebGame;
   opened?: Opened;
   /** Where on the page behind it came from, and what it can go back into. */
@@ -59,6 +61,11 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
   /** Asks the server where the game is now. */
   onRenew: () => Promise<void>;
   onClosed: () => void;
+  /** Nobody of the team has looked at this version, and the strip says so. */
+  mark?: 'test' | 'work';
+  fresh?: number;
+  onProbe?: (m: Probe) => void;
+  onPainted?: (ms: number) => void;
 }) {
   const { width: W, height: H } = useWindowDimensions();
   // The status bar goes while a game is on, and the page must not jump as it does.
@@ -80,6 +87,9 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
     stopped: !active || !focused || ringing || leaving || about,
     canSend: !!onSend,
     renew: onRenew,
+    fresh,
+    onProbe,
+    onPainted,
   });
   const cover = useCover(game);
   const path = sent?.line ?? opened?.play?.line ?? game.line;
@@ -160,7 +170,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
             {line.trouble ? <Broken line={path} w={wide} h={tall} /> : <Thread line={path} w={wide} h={tall} runs={waited} />}
           </Animated.View>
           <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, over]}>
-            <Strip name={game.name} sent={said} height={strip} side={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
+            <Strip name={game.name} mark={mark} sent={said} height={strip} side={Math.max(safe.left, safe.right)} stage={stage} onClose={close} onLeave={() => setLeaving(true)} onAbout={() => setAbout(true)} />
             {line.trouble ? (
               <TroubleCard name={game.name} trouble={line.trouble} alone={!chat} bottom={safe.bottom} onAgain={line.again} onClose={close} />
             ) : null}
@@ -196,8 +206,9 @@ function Broken(props: { line: Line; w: number; h: number }) {
   );
 }
 
-function Strip({ name, sent, height, side, stage, onClose, onLeave, onAbout }: {
+function Strip({ name, mark, sent, height, side, stage, onClose, onLeave, onAbout }: {
   name: string;
+  mark?: 'test' | 'work';
   /** Something was just sent, and the strip says so. */
   sent: boolean;
   height: number;
@@ -226,12 +237,15 @@ function Strip({ name, sent, height, side, stage, onClose, onLeave, onAbout }: {
   return (
     <GestureDetector gesture={pull}>
       <View style={[styles.strip, { height, paddingHorizontal: Spacing.md + side }]}>
-        <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
-          <Animated.View key={sent ? 'sent' : 'name'} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
-            <Ionicons name={sent ? 'checkmark' : 'chevron-down'} size={20} color={PlayColors.onScrim} />
-            <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{sent ? t('webgames.sent') : name}</Text>
-          </Animated.View>
-        </Pressable>
+        <View style={styles.names}>
+          <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
+            <Animated.View key={sent ? 'sent' : 'name'} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
+              <Ionicons name={sent ? 'checkmark' : 'chevron-down'} size={20} color={PlayColors.onScrim} />
+              <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{sent ? t('webgames.sent') : name}</Text>
+            </Animated.View>
+          </Pressable>
+          {mark ? <TestMark over work={mark === 'work'} /> : null}
+        </View>
         <Pressable onPress={onAbout} hitSlop={6} style={({ pressed }) => [styles.pill, styles.more, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.about', { name })}>
           <Ionicons name="ellipsis-horizontal" size={20} color={PlayColors.onScrim} />
         </Pressable>
@@ -298,6 +312,8 @@ const styles = StyleSheet.create({
   out: { paddingLeft: Spacing.sm, paddingRight: Spacing.lg, flexShrink: 1 },
   says: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   more: { width: Sizes.hitTarget },
+  // The name gives way before the mark does.
+  names: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexShrink: 1 },
   name: { color: PlayColors.onScrim, flexShrink: 1 },
   pressed: { opacity: 0.7 },
   trouble: { position: 'absolute', left: Spacing.md, right: Spacing.md, alignItems: 'center' },

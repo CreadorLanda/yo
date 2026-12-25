@@ -35,7 +35,12 @@ export type PersistedThemeState = {
   personalChat: { light?: Partial<ChatChrome>; dark?: Partial<ChatChrome> };
   personalIcons: ThemeIcons;
   appIcon: AppIconId;
+  /** The one before the one in force, to go back to. */
+  previousThemeId: string | null;
+  /** What the person made. */
   ownedPacks: ThemePack[];
+  /** What they brought from the gallery. */
+  galleryPacks: ThemePack[];
 };
 
 /** Pref keys. Values are JSON, so a knob can change shape without a migration. */
@@ -48,6 +53,7 @@ export const PREF_KEYS = {
   personalChat: 'personal_chat',
   personalIcons: 'personal_icons',
   appIcon: 'app_icon',
+  previous: 'previous_theme_id',
 } as const;
 
 export const DEFAULT_PACK_ID = 'official-liquid';
@@ -92,8 +98,16 @@ export function sanitizeAgainst<T extends object>(
   return out;
 }
 
+/** Which files of its package a theme from the gallery draws, by what each one is for. */
+function readGallery(raw: unknown): ThemePack['gallery'] {
+  const g = raw as Partial<NonNullable<ThemePack['gallery']>> | null | undefined;
+  if (typeof g?.build !== 'string' || typeof g.hash !== 'string' || typeof g.url !== 'string') return undefined;
+  const pictures = g.pictures && typeof g.pictures === 'object' ? Object.entries(g.pictures).filter(([, path]) => typeof path === 'string') : [];
+  return { build: g.build, hash: g.hash, url: g.url, pictures: Object.fromEntries(pictures) };
+}
+
 /**
- * Rebuild an owned pack from its stored JSON.
+ * Rebuild a pack from its stored JSON: one the person made, or one from the gallery.
  *
  * Returns null rather than a half-pack: a theme missing its id or its name is
  * not something to render a card for, and one bad row must not take the rest
@@ -117,6 +131,7 @@ export function hydratePack(
   const p = raw as Partial<ThemePack>;
   if (typeof p.id !== 'string' || !p.id) return null;
   if (typeof p.name !== 'string' || !p.name) return null;
+  const gallery = readGallery(p.gallery);
 
   return {
     id: p.id,
@@ -145,7 +160,8 @@ export function hydratePack(
         ? p.customCss
         : undefined,
     icons: sanitizeAgainst(p.icons, defaults.icons),
-    isOwned: true,
+    // Read back as the person's own, one from the gallery could be edited and published as theirs.
+    ...(gallery ? { gallery } : { isOwned: true }),
     isPublished: p.isPublished === true,
     formatVersion: p.formatVersion === 1 ? 1 : undefined,
     forkedFrom: typeof p.forkedFrom === 'string' ? p.forkedFrom : undefined,
@@ -169,11 +185,11 @@ export function hydrateThemeState(
     bundledIds: string[];
   },
 ): PersistedThemeState {
-  const ownedPacks = raw.packs
+  const stored = raw.packs
     .map((row) => hydratePack(row.json, defaults))
     .filter((p): p is ThemePack => p !== null);
 
-  const known = new Set([...defaults.bundledIds, ...ownedPacks.map((p) => p.id)]);
+  const known = new Set([...defaults.bundledIds, ...stored.map((p) => p.id)]);
 
   const installed = stringArray(parse(raw.prefs[PREF_KEYS.installed], [])).filter((id) =>
     known.has(id),
@@ -183,6 +199,8 @@ export function hydrateThemeState(
   const storedActive = parse<string>(raw.prefs[PREF_KEYS.active], DEFAULT_PACK_ID);
   const active =
     typeof storedActive === 'string' && known.has(storedActive) ? storedActive : DEFAULT_PACK_ID;
+
+  const previous = parse<unknown>(raw.prefs[PREF_KEYS.previous], null);
 
   const storedScheme = parse<SchemePreference>(raw.prefs[PREF_KEYS.scheme], 'system');
   const scheme = SCHEMES.includes(storedScheme) ? storedScheme : 'system';
@@ -213,13 +231,15 @@ export function hydrateThemeState(
       const stored = parse<AppIconId>(raw.prefs[PREF_KEYS.appIcon], 'default');
       return APP_ICON_IDS.includes(stored) ? stored : 'default';
     })(),
-    ownedPacks,
+    previousThemeId: typeof previous === 'string' && known.has(previous) ? previous : null,
+    ownedPacks: stored.filter((p) => !p.gallery),
+    galleryPacks: stored.filter((p) => p.gallery),
   };
 }
 
-/** The pref rows for a given state. Owned packs are written separately. */
+/** The pref rows for a given state. Packs are written separately. */
 export function serializeThemePrefs(
-  state: Omit<PersistedThemeState, 'ownedPacks'>,
+  state: Omit<PersistedThemeState, 'ownedPacks' | 'galleryPacks' | 'previousThemeId'> & Partial<Pick<PersistedThemeState, 'previousThemeId'>>,
 ): Record<string, string> {
   return {
     [PREF_KEYS.active]: JSON.stringify(state.activeThemeId),
@@ -230,5 +250,6 @@ export function serializeThemePrefs(
     [PREF_KEYS.personalChat]: JSON.stringify(state.personalChat),
     [PREF_KEYS.personalIcons]: JSON.stringify(state.personalIcons),
     [PREF_KEYS.appIcon]: JSON.stringify(state.appIcon),
+    [PREF_KEYS.previous]: JSON.stringify(state.previousThemeId ?? null),
   };
 }

@@ -2,6 +2,9 @@ import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
+import { router, type Href } from 'expo-router';
+
+import { GalleryDoorScene } from '@/components/gallery/door-scene';
 import type { ClothControls } from '@/components/play/cloth';
 import { useTable } from '@/components/play/table-theme';
 import { CoverPiece } from '@/components/web-games/cover';
@@ -13,7 +16,7 @@ import { COVER_CUT, type WebGame } from '@/data/web-games/model';
 import { openWith } from '@/data/web-games/store';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
-import { getLocale } from '@/i18n';
+import { getLocale, t } from '@/i18n';
 
 /** What a tile calls its picture, for a game to find its way back to it. */
 export const tileSpot = (id: string) => `web-tile:${id}`;
@@ -26,16 +29,23 @@ const PICTURE = { ofWidth: 0.92, ofSpace: 0.3 };
 /** How wide a letter of a line is, on average, for its size. */
 const LETTER = 0.54;
 
-type Layout = { rows: WebGame[][]; w: number; picture: number; lines: number; words: number; h: number };
+/** The way to the games there are more of, after the last one. */
+const DOOR = 'door' as const;
+type Laid = WebGame | typeof DOOR;
+type Layout = { rows: Laid[][]; w: number; picture: number; lines: number; words: number; h: number };
+
+/** More of them than this and the games of the house would be out of sight. */
+const MOST = 6;
 
 const aboutOf = (game: WebGame) => game.about[getLocale() === 'pt' ? 'pt' : 'en'];
 
 /** How the web games lie at the top of the list: covers side by side, all of one size. */
-export function shelfOf({ games, width, columns, space, fontScale }: { games: readonly WebGame[]; width: number; columns: number; space: number; fontScale: number }): Layout {
-  const across = Math.max(1, Math.min(columns, games.length));
+export function shelfOf({ games, door = false, width, columns, space, fontScale }: { games: readonly WebGame[]; door?: boolean; width: number; columns: number; space: number; fontScale: number }): Layout {
+  const all: Laid[] = [...games.slice(0, MOST), ...(door ? [DOOR] : [])];
+  const across = Math.max(1, Math.min(columns, all.length));
   const w = (width - TILE_GAP * (across - 1)) / across;
-  const rows: WebGame[][] = [];
-  for (let i = 0; i < games.length; i += across) rows.push(games.slice(i, i + across));
+  const rows: Laid[][] = [];
+  for (let i = 0; i < all.length; i += across) rows.push(all.slice(i, i + across));
   const picture = Math.round(Math.min(w * PICTURE.ofWidth, Math.max(120, space * PICTURE.ofSpace)));
   // What a game is does not end in dots: it takes a second line where one is not enough.
   const long = Math.max(0, ...games.map((g) => aboutOf(g).length)) * LETTER * Typography.caption.fontSize * fontScale;
@@ -59,10 +69,14 @@ export function WebShelf({ ref, shelf, chatId, top, tall, cloth }: {
   return (
     <View style={styles.shelf}>
       {shelf.rows.map((row, i) => (
-        <View key={row[0].id} style={styles.row}>
-          {row.map((game, j) => (
-            <CoverTile key={game.id} ref={i + j === 0 ? ref : undefined} game={game} shelf={shelf} chatId={chatId} top={top + i * (height + TILE_GAP)} tall={tall} cloth={cloth} />
-          ))}
+        <View key={i} style={styles.row}>
+          {row.map((game, j) =>
+            game === DOOR ? (
+              <DoorTile key={DOOR} shelf={shelf} />
+            ) : (
+              <CoverTile key={game.id} ref={i + j === 0 ? ref : undefined} game={game} shelf={shelf} chatId={chatId} top={top + i * (height + TILE_GAP)} tall={tall} cloth={cloth} />
+            ),
+          )}
         </View>
       ))}
     </View>
@@ -116,6 +130,25 @@ function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top
   );
 }
 
+/** Where the rest of them are: the gallery, open at its games. */
+function DoorTile({ shelf: { w, picture, lines, words } }: { shelf: Layout }) {
+  const c = useTable();
+  return (
+    <Pressable
+      onPress={() => router.push({ pathname: '/gallery', params: { kind: 'game' } } as Href)}
+      accessibilityRole="button"
+      accessibilityLabel={`${t('webgames.more')}. ${t('webgames.more_line')}`}
+      style={({ pressed }) => [styles.tile, { width: w, height: picture + words, backgroundColor: c.tile }, pressed && styles.pressed]}
+    >
+      <GalleryDoorScene kind="game" w={w} h={picture} />
+      <View style={styles.words}>
+        <Text style={[Typography.h3, styles.middle, { color: c.text }]} numberOfLines={1}>{t('webgames.more')}</Text>
+        <Text style={[Typography.caption, styles.middle, { color: c.soft }]} numberOfLines={lines}>{t('webgames.more_line')}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   shelf: { gap: TILE_GAP },
   row: { flexDirection: 'row', gap: TILE_GAP },
@@ -123,4 +156,5 @@ const styles = StyleSheet.create({
   window: { overflow: 'hidden' },
   words: { flex: 1, paddingTop: WORDS.top, paddingBottom: WORDS.bottom, paddingHorizontal: Spacing.sm },
   middle: { textAlign: 'center' },
+  pressed: { opacity: 0.8 },
 });

@@ -19,6 +19,7 @@ import { useOffered } from '@/data/play-offered';
 import { goToGame } from '@/data/play-meet';
 import type { GameKind } from '@/data/play-theme';
 import { showToast } from '@/data/toast-store';
+import { useGalleryDoor } from '@/data/creations/gallery';
 import { loadWebGames, useWebGames } from '@/data/web-games/store';
 import { useStableCallback } from '@/hooks/use-stable-callback';
 
@@ -105,7 +106,8 @@ export function ChatGames({ ref, chatId, door, headerH, people, canWrite, watch,
 
   // Ours, in a page of their own (#753). Kept from the last time, and asked for once the cloth is out.
   const webGames = useWebGames();
-  const web = useMemo(() => (webGames?.length ? { games: webGames, chatId } : undefined), [webGames, chatId]);
+  const gallery = useGalleryDoor();
+  const web = useMemo(() => (webGames?.length || gallery ? { games: webGames ?? [], chatId, door: gallery } : undefined), [webGames, chatId, gallery]);
   useEffect(() => {
     if (shown) void loadWebGames();
   }, [shown]);

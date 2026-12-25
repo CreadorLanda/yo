@@ -1,0 +1,76 @@
+import { router } from 'expo-router';
+import type { ReactNode } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThreadNote } from '@/components/gallery/thread-note';
+import { TitleBar } from '@/components/gallery/top-bar';
+import { TableButton } from '@/components/play/bits';
+import { useTable } from '@/components/play/table-theme';
+import { DRAG_AWAY } from '@/components/ui/keyboard-away';
+import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
+import { Spacing } from '@/constants/theme';
+import type { Asked } from '@/hooks/use-asked';
+import { t } from '@/i18n';
+
+/** Back to where this was opened from. From a link there may be nothing under it. */
+export const goBack = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+/** A page of words and rows, in one column: what is installed, developer mode, tests and the review. */
+export function PlainScreen({ title, onBack = goBack, right, foot, onRefresh, refreshing = false, still, children }: {
+  title?: string;
+  onBack?: () => void;
+  /** At the end of the bar. */
+  right?: ReactNode;
+  /** What stays in reach under the page: what there is to do. */
+  foot?: ReactNode;
+  onRefresh?: () => void;
+  refreshing?: boolean;
+  /** What is on it moves by itself, like a list. */
+  still?: boolean;
+  children: ReactNode;
+}) {
+  const c = useTable();
+  return (
+    <SafeAreaView style={[styles.screen, { backgroundColor: c.ground }]} edges={foot ? ['top', 'bottom'] : ['top']}>
+      <ScreenBackdrop veil={c.veil} />
+      <TitleBar title={title} onBack={onBack}>{right}</TitleBar>
+      <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+        {still ? (
+          <View style={styles.fill}>{children}</View>
+        ) : (
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={styles.body}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={DRAG_AWAY}
+            showsVerticalScrollIndicator={false}
+            refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.soft} colors={[c.main]} /> : undefined}
+          >
+            {children}
+          </ScrollView>
+        )}
+        {foot ? <View style={styles.foot}>{foot}</View> : null}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+/** In the place of what was asked for: on its way, nobody answered, or not there. */
+export function AskedNote({ state, again, title, body }: { state: Asked<unknown>['state']; again: () => void; /** Said when there is no such thing. */ title?: string; body?: string }) {
+  if (state === 'loading') return <ThreadNote how="waiting" />;
+  if (state === 'missing') return <ThreadNote how="empty" title={title ?? t('gallery.gone_title')} body={body} />;
+  return (
+    <ThreadNote how="broken" title={t('gallery.away_title')} body={t('gallery.away_body')}>
+      <TableButton tone="main" label={t('gallery.again')} onPress={again} />
+    </ThreadNote>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  fill: { flex: 1 },
+  body: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.xxxl, gap: Spacing.xl },
+  foot: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.md, gap: Spacing.sm },
+});
