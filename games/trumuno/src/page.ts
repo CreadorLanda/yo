@@ -660,9 +660,7 @@ async function open() {
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60,
       gap = last ? now - last : 16;
     last = now;
-    tick(dt);
-    view.draw();
-    zwo.alive();
+    // A phone that cannot keep up gets fewer points. Before the drawing: a canvas that changes size is emptied.
     if (gap < 200) {
       seen++;
       slow += gap;
@@ -675,6 +673,9 @@ async function open() {
       }
       seen = slow = 0;
     }
+    tick(dt);
+    view.draw();
+    zwo.alive();
   };
 
   text('againit', say.again);

@@ -4,6 +4,7 @@
  *
  *   - it says `painted` when its first picture can be seen, not before: the app
  *     takes the cover away on that word;
+ *   - on a phone too slow for it, it draws with fewer points and never shows an empty frame;
  *   - it is still heard while it waits, paused, for somebody to touch it;
  *   - it draws again after the phone takes its graphics away and gives them back;
  *   - with no graphics at all it says so, and does not leave the app waiting.
@@ -19,13 +20,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: 'application/json', webp: 'image/webp' };
 const HELLO = { theme: { dark: false, main: '#5B3DF5' }, insets: [48, 0, 0, 0], name: 'Nzinga', lang: 'pt', calm: false, store: {} };
 
-/** Runs in the page before the game does: the web view of a phone, and a count of what reaches the screen. */
+/** Runs in the page before the game does: the web view of a slow phone, and a count of what reaches the screen. */
 const standIn = (hello, blind) => {
   let drawn = false,
-    seen = false;
+    seen = false,
+    emptied = false,
+    clock = 0;
   const says = [];
   Object.assign(window, {
     says,
+    smaller: 0,
+    empty: 0,
     count: (type) => says.filter((m) => m.type === type).length,
     ReactNativeWebView: {
       postMessage(raw) {
@@ -35,6 +40,25 @@ const standIn = (hello, blind) => {
       },
     },
   });
+  // Whatever this computer is, the game believes that a frame takes 25 ms.
+  const next = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (f) => next(() => f((clock += 25)));
+  // A canvas is emptied when its size is set. If nothing is drawn before the turn ends, that is what is seen.
+  const { get, set } = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, 'width');
+  Object.defineProperty(HTMLCanvasElement.prototype, 'width', {
+    get,
+    set(w) {
+      if (seen && this.isConnected) {
+        if (w < this.width) window.smaller++;
+        emptied = true;
+        queueMicrotask(() => {
+          if (emptied) window.empty++;
+          emptied = false;
+        });
+      }
+      set.call(this, w);
+    },
+  });
   if (blind) HTMLCanvasElement.prototype.getContext = () => null;
   for (const { prototype: gl } of [WebGLRenderingContext, WebGL2RenderingContext])
     for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
@@ -42,7 +66,9 @@ const standIn = (hello, blind) => {
       if (!draw) continue;
       gl[name] = function (...given) {
         draw.apply(this, given);
-        if (drawn || this.getParameter(this.FRAMEBUFFER_BINDING)) return;
+        if (this.getParameter(this.FRAMEBUFFER_BINDING)) return;
+        emptied = false;
+        if (drawn) return;
         drawn = true;
         requestAnimationFrame(() => (seen = true));
       };
@@ -79,7 +105,7 @@ async function look(id) {
   const wrong = [];
   const must = (yes, what) => yes || wrong.push(`${id}: ${what}`);
   const open = async (blind) => {
-    const page = await chrome.page({ width: 360, height: 640, scale: 1 });
+    const page = await chrome.page({ width: 360, height: 640, scale: 1.5 });
     await page.cmd('Page.bringToFront');
     await page.cmd('Page.addScriptToEvaluateOnNewDocument', { source: `(${standIn})(${JSON.stringify(HELLO)}, ${blind})` });
     await page.go(`http://127.0.0.1:${server.address().port}${dir}index.html`);
@@ -102,6 +128,10 @@ async function look(id) {
     await sleep(600);
     const whole = await colours(page);
     must(whole > 60, `there are ${whole} colours in its first picture`);
+
+    must(await page.until(() => window.smaller > 0, 20000), 'does not draw with fewer points on a slow phone');
+    const empty = await page.run(() => window.empty);
+    must(!empty, `showed an empty frame ${empty} times as it changed size`);
 
     // Into the game, which is where a pause waits for a touch.
     for (const type of ['keyDown', 'keyUp']) await page.cmd('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space' });

@@ -328,19 +328,8 @@ async function open() {
     live = requestAnimationFrame(frame);
     const dt = last ? (t - last) / 1000 : 1 / 60;
     last = t;
-    if (keys.size && g.phase === 'fly')
-      g.drag(((keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0)) * 330 * dt);
-    if (bot) {
-      if (g.phase === 'ground' && g.since > 1.2) launch();
-      play(g, dt);
-    }
-    g.tick(dt);
-    g.draw();
-    words(dt);
-    const f = g.flight;
-    sound.blow(g.phase === 'fly' ? Math.min(1, f.up / 55) : g.phase === 'ground' ? 0.22 : 0.12, f.m, g.phase === 'fly' ? f.loose : 0, g.t);
-    zwo.alive();
-    // A phone that cannot keep up gets fewer pixels, not fewer frames.
+    // A phone that cannot keep up gets fewer pixels, not fewer frames. Before the drawing: a canvas that
+    // changes size is emptied.
     if (dt < 0.2) {
       seen++;
       slow += dt;
@@ -353,6 +342,18 @@ async function open() {
       }
       seen = slow = 0;
     }
+    if (keys.size && g.phase === 'fly')
+      g.drag(((keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0)) * 330 * dt);
+    if (bot) {
+      if (g.phase === 'ground' && g.since > 1.2) launch();
+      play(g, dt);
+    }
+    g.tick(dt);
+    g.draw();
+    words(dt);
+    const f = g.flight;
+    sound.blow(g.phase === 'fly' ? Math.min(1, f.up / 55) : g.phase === 'ground' ? 0.22 : 0.12, f.m, g.phase === 'fly' ? f.loose : 0, g.t);
+    zwo.alive();
   };
   ground();
   if (DEV) Object.assign(window, { g, METRE, play, pack: () => pack(g.flight, g.top, seed), words, ground, launch, finish, zwo });
