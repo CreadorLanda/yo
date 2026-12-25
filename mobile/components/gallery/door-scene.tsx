@@ -26,17 +26,18 @@ export function pickFan(all: readonly Item[], kind: Kind | undefined): Item[] {
   return [...first, ...once.filter((it) => !first.includes(it))].slice(0, FAN.length);
 }
 
-/** What stands for the gallery wherever there is a way into it: a few of the things that are in it, held like cards. */
-export function GalleryDoorScene({ kind, w, h }: { kind?: Kind; w: number; h: number }) {
+/** What stands for the gallery wherever there is a way into it: a few of the things that are in it, held like cards. `bare`: on what is already there. */
+export function GalleryDoorScene({ kind, w, h, bare }: { kind?: Kind; w: number; h: number; bare?: boolean }) {
   const c = useTable();
   const { home } = useGalleryHome();
   const age = useDeclaredAge();
   const fan = useMemo(() => pickFan(shownTo((home?.sections ?? []).flatMap((s) => s.items), age), kind), [home, age, kind]);
+  const ground = { width: w, height: h, backgroundColor: bare ? undefined : c.quiet };
   if (fan.length < FAN.length) {
-    return <View aria-hidden style={[styles.door, { width: w, height: h, backgroundColor: c.quiet }]}><Thread line={LOOP} w={w} h={h} /></View>;
+    return <View aria-hidden style={[styles.door, ground]}><Thread line={LOOP} w={w} h={h} /></View>;
   }
   return (
-    <View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.door, { width: w, height: h, backgroundColor: c.quiet }]}>
+    <View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={[styles.door, ground]}>
       {FAN.map(({ x, y, turn, size }, i) => {
         // The one in front is the first of them.
         const item = fan[(i + 1) % FAN.length];

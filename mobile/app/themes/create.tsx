@@ -88,7 +88,9 @@ export default function ThemeCreatorScreen() {
 
   const source = useMemo(() => {
     const id = params.edit || params.fork;
-    return id ? getPackById(String(id)) : undefined;
+    const pack = id ? getPackById(String(id)) : undefined;
+    // What somebody else published is used as it is.
+    return pack?.gallery ? undefined : pack;
   }, [params.edit, params.fork]);
 
   const editingOwned = !!(params.edit && source?.isOwned);
