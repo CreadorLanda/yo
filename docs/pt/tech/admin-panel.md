@@ -49,12 +49,12 @@ A app lê o tipo na API: `verification` num utilizador (`/users/me`, `/users/by-
 | `POST /admin/{users,channels,bots}/:id/payment-reference` | `{verification, months}` | `201 {payment, entity}`; `400 not_sold`, `503 payments_unavailable` |
 | `POST /admin/{users,channels,bots}/:id/payments` | `{verification, months, amount_minor, currency, reference?, note?}` | `201` o pagamento |
 | `POST /webhooks/proxypay` | pagamento da ProxyPay, assinado | `200`, `401` |
-| `GET /admin/creations/queue` | `state` (`review`, `sample`), `limit`, `offset` | `{items, total}`, os mais antigos primeiro |
+| `GET /admin/creations/queue` | `state` (`review`, `sample`), `limit`, `offset` or `before` | `{items, total, next}`, os mais antigos primeiro |
 | `GET /admin/creations/versions/:build` | | manifesto, avisos, o que mudou, e um selo para a correr durante um dia |
 | `POST /admin/creations/versions/:build/decision` | `{approve, reason, checklist?}` | `204`; `400 reason_needed`, `409 wrong_state` se alguém chegou primeiro |
 | `POST /admin/creations/:id/off`, `…/on` | `{build?, reason}`, `{build?}` | `204` |
 | `POST /admin/creations/:id/featured` | `{featured}` | `204` |
-| `GET /admin/creations/reports` | `state` (`open`, `closed`), `limit`, `offset` | `{items, total}` |
+| `GET /admin/creations/reports` | `state` (`open`, `closed`), `limit`, `offset` or `before` | `{items, total, next}` |
 | `POST /admin/creations/reports/:id/close` | `{outcome: "nothing" \| "off" \| "strike", note}` | `204` |
 | `GET /admin/creators` | `q`, `limit`, `offset` | `{items, total}`, os que têm faltas primeiro |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | `{reason}` | `204` |
