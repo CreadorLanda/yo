@@ -88,6 +88,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
     insets: [strip, safe.right, safe.bottom, safe.left],
     stopped: !active || !focused || ringing || leaving || about,
     canSend: !!onSend,
+    onExit: () => close(),
     renew: onRenew,
     fresh,
     onProbe,

@@ -39,3 +39,9 @@ export const reportCreation = (id: string, reason: ReportReason, note?: string) 
 /** Public, and the same for everybody: asking for it tells nobody what is on this phone. */
 export const getOffList = () => api.get<unknown>('/api/creations/revoked', { auth: false });
 export const getCreationKeys = () => api.get<unknown>('/api/creations/keys', { auth: false });
+
+// Boards and what a game keeps (sections 5.4 and 5.5). They are read by data/web-games/{boards,progress}.ts.
+export const postScore = (id: string, result: { board: string; score: number; chat_id?: string }) => api.post<unknown>(`${at(id)}/scores`, result);
+export const getScores = (id: string, of: { board: string; scope: string; chat_id?: string }) => api.get<unknown>(`${at(id)}/scores${query(of)}`);
+export const getSave = (id: string) => api.get<unknown>(`${at(id)}/save`);
+export const putSave = (id: string, save: { data: unknown; turn: number }) => api.put<unknown>(`${at(id)}/save`, save);

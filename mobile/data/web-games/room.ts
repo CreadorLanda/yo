@@ -36,6 +36,7 @@ export type RoomWire = {
 /** What a game hears (6.2). */
 export type RoomEvent =
   | ['here', { seat: number | null; me: string; people: RoomPerson[]; host: string | null; state: Record<string, unknown>; mine: Record<string, Record<string, unknown>>; seed: number; clock: number }]
+  /** They came, or are back. It is said again when only their name or picture is another. */
   | ['in', RoomPerson]
   /** `true`: only their network fell, and their seat waits for them. */
   | ['out', id: string, fell?: true]
@@ -76,6 +77,12 @@ export type RoomCore = {
   /** They are not on the wire. `forGood`: they got up, or their seat did not wait for them any longer. */
   left(who: string, forGood?: boolean): void;
   seated(who: string, seat: number | null): void;
+  /** Somebody watches who is not at the table, as in a call or a live. There may be many, and the game does not know of them. */
+  crowd(who: string, here: boolean): void;
+  /** How somebody is shown to the game, when that is known only later. */
+  named(who: string, as: Pick<RoomPerson, 'name' | 'avatar'>): void;
+  /** Tells the game all of it again: it has only now asked to come in, was opened anew, or something of what it did was lost on the way here. */
+  remind(): void;
   /** A packet, already opened with the key. */
   hear(who: string, data: string): void;
   /** What the game asked (6.2). */
@@ -96,6 +103,7 @@ const NAMES_MOST = 1024;
 const SLACK = 2;
 /** Phones that came to the wire, and people who are only known from what the others say. */
 const PHONES_MOST = 40;
+const CROWD_MOST = 5000;
 const UNMET_MOST = 40;
 
 const PACKET_MOST = 24 * 1024;
@@ -129,6 +137,8 @@ const ALONE_AFTER = 2500;
 const OFFER_WAITS = 700;
 const AGAIN_AFTER = 4000;
 const AGAIN_EVERY = 15_000;
+/** Those of a crowd who arrive meanwhile are given the room together. */
+const CROWD_WAITS = 1500;
 /** So many beats in a row say something else: it was not only on its way. */
 const SURE = 4;
 const LOOSE_FOR = 5000;
@@ -228,6 +238,9 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
   let differs = 0;
   let unheard = 0;
   let host: string | null = null;
+  /** Whoever watches from outside the table, and whether they were given the room. */
+  const crowd = new Map<string, boolean>();
+  let crowdAt = -Infinity;
   let askedAt = -Infinity;
   let againAt = -Infinity;
   let beatAt = -Infinity;
@@ -599,6 +612,7 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
     clock.set(0);
     stage = 'in';
     for (const p of peers.values()) if (p.person.seat === null && p.wired) p.owed = t;
+    for (const who of crowd.keys()) crowd.set(who, false);
     moveIn(kept, t);
     here(t);
   };
@@ -835,6 +849,12 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       if (p.before !== null) give.runs = [...voices.keys()].flatMap((v) => runOf(v, who, undefined, p.before! - DEAF_BEFORE));
       hand(who, p, give);
     }
+    if (!crowd.size || t - crowdAt < CROWD_WAITS || players(t)[0] !== self) return;
+    const to = [...crowd].flatMap(([who, given]) => (given ? [] : [who]));
+    if (!to.length) return;
+    crowdAt = t;
+    for (const who of to) crowd.set(who, true);
+    send({ give: { room: room!, ...all(t) } }, { to });
   };
 
   // ── once a second, from each player ───────────────────────────────────────
@@ -980,7 +1000,9 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       const p = peers.get(who)!;
       return t - p.heard < SILENT && (p.ready || p.person.seat! < mine.seat! || (p.person.seat === mine.seat && who < self));
     });
-    if (waited > ALONE_AFTER && !lower) begin(t);
+    // One who asks to come in says that they have none either.
+    const nobody = others.every((who) => peers.get(who)!.knocks !== null);
+    if (!lower && (nobody || waited > ALONE_AFTER)) begin(t);
   };
 
   /** After a fall: says what was heard, until all that was said meanwhile is here. */
@@ -1250,6 +1272,27 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       }
       if (stage === 'in' && (who === self || !isUnknown(who))) news.push(['seat', person.id, seat]);
       lookAround(t);
+      say();
+    },
+    crowd(who, is) {
+      if (!is) crowd.delete(who);
+      else if (crowd.has(who) || crowd.size < CROWD_MOST) crowd.set(who, false);
+    },
+    named(who, { name, avatar }) {
+      const person = who === self ? mine : peers.get(who)?.person;
+      if (!person || stage === 'over' || (person.name === name && person.avatar === avatar)) return;
+      person.name = name;
+      person.avatar = avatar;
+      if (stage === 'in' && (who === self || !isUnknown(who))) {
+        news.push(['in', { ...person }]);
+        if (peers.get(who)?.told === 'away') news.push(['out', person.id, true]);
+      }
+      say();
+    },
+    remind() {
+      // Not in yet: it is told as soon as it is.
+      if (stage !== 'in') return;
+      here(now());
       say();
     },
     hear(who, data) {
