@@ -6,7 +6,7 @@ import { utf8ToBytes } from '@noble/hashes/utils';
  * and nothing in it leads back to the account (docs/tech/creators.md, 5.3). An
  * account has 122 random bits, so nobody can try them all. Pure.
  */
-const LETTERS = 'abcdefghijklmnopqrstuvwxyz234567';
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function short(text: string): string {
   const bytes = sha256(utf8ToBytes(text));
   let out = '';
@@ -42,5 +42,5 @@ export const messageIn = (creation: string, chatId: string, messageId: string): 
 
 /** A new name for something that is about to be made: 16 letters that nobody else will come to. */
 export function newKey(random: (bytes: Uint8Array) => Uint8Array): string {
-  return [...random(new Uint8Array(16))].map((b) => LETTERS[b & 31]).join('');
+  return [...random(new Uint8Array(16))].map((b) => LETTERS[b & 31].toLowerCase()).join('');
 }

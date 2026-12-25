@@ -10,6 +10,16 @@ on:
       - 'server/internal/platform/creations/**'
       - 'server/internal/platform/packstore/**'
       - '.github/workflows/games.yml'
+  push:
+    branches: [backend/web-games]
+    paths:
+      - 'games/**'
+      # What the server carries is made here, and it is by its rules that a game is closed.
+      - 'server/internal/modules/webgames/**'
+      # And what creators make is kept and looked at there.
+      - 'server/internal/platform/creations/**'
+      - 'server/internal/platform/packstore/**'
+      - '.github/workflows/games.yml'
 
 permissions:
   contents: read

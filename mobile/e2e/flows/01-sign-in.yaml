@@ -1,0 +1,35 @@
+# Somebody new: a number, the code that a server of development hands over by itself, a name, and the chats.
+appId: app.yo.messenger
+---
+- launchApp:
+    clearState: true
+    permissions: { all: allow }
+- extendedWaitUntil:
+    visible: 'Create an account'
+    timeout: 60000
+- takeScreenshot: 01-hello
+- tapOn: 'Create an account'
+- extendedWaitUntil: { visible: "What's your phone number\\?", timeout: 20000 }
+- tapOn: '912 345 678'
+- inputText: ${PHONE}
+- hideKeyboard
+- tapOn: 'Continue'
+- extendedWaitUntil: { visible: 'Verify your number', timeout: 20000 }
+- tapOn: { text: 'Verify', index: 0 }
+- extendedWaitUntil: { visible: 'Set up your profile', timeout: 20000 }
+- tapOn: 'e.g. Alex Landa'
+- inputText: ${NAME}
+- hideKeyboard
+- tapOn: 'Continue'
+- extendedWaitUntil: { visible: 'Create your account PIN', timeout: 20000 }
+- tapOn: 'Not now'
+- extendedWaitUntil: { visible: 'Pick a username', timeout: 20000 }
+- tapOn: 'alexlanda'
+- inputText: ${USERNAME}
+- hideKeyboard
+- extendedWaitUntil: { visible: '.*is available', timeout: 20000 }
+- tapOn: 'Continue'
+- extendedWaitUntil: { visible: 'One last thing', timeout: 20000 }
+- tapOn: 'Continue'
+- extendedWaitUntil: { visible: 'Chats', timeout: 30000 }
+- takeScreenshot: 02-chats

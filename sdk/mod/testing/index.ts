@@ -69,7 +69,8 @@ export const group: MakeGroup = async (entry, people = ['Yara', 'Kiala', 'Nzinga
   const [source, project] = [file ? await build(file) : (entry as { source: string }).source, projectOf(file ?? join(process.cwd(), 'main.js'))];
   const engine = readEngine();
   let seq = 0;
-  const clock = testClock(Date.now());
+  // What a press changes is there for the next line of the test.
+  const clock = { ...testClock(Date.now()), drawsEvery: 0 };
   const waiting: { chat: string; entry: Placed }[] = [];
   let calls = 0;
   const known = people.map((name): Known => ({ id: idOf(name), name, isMe: false }));
