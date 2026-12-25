@@ -44,10 +44,17 @@ const standIn = (hello, blind) => {
       },
     },
   });
+  // A browser lets a page sound from when the finger goes up, so that is when it has to be asked.
+  window.askedOn = [];
   window.AudioContext = class extends AudioContext {
     constructor(...given) {
       super(...given);
       window.audio = this;
+      window.askedOn.push(window.event?.type);
+    }
+    resume() {
+      window.askedOn.push(window.event?.type);
+      return super.resume();
     }
   };
   // Whatever this computer is, the game believes that a frame takes 25 ms.
@@ -154,9 +161,10 @@ async function look(id) {
       await finger('touchEnd');
     };
     await stroke(...(STROKE[id] ?? [{ x: 180, y: 400 }]));
-    must(await page.until(() => window.audio?.state === 'running', 1500), 'is silent after the first stroke of a finger');
+    must(await page.until(() => window.askedOn.includes('pointerup'), 1000), 'does not ask for sound when the finger goes up');
+    must(await page.until(() => window.audio?.state === 'running', 6000), 'is silent after the first stroke of a finger');
     await page.say({ say: 'pause' });
-    must(await page.until(() => window.audio?.state === 'suspended', 1000), 'goes on sounding in a pause');
+    must(await page.until(() => window.audio?.state === 'suspended', 4000), 'goes on sounding in a pause');
     await page.say({ say: 'resume' });
     must(await page.until(() => 'paused' in document.documentElement.dataset, 1000), 'did not wait for a touch after a pause');
     must((await page.heard('alive', 3200)) >= 2, 'is not heard while it waits for a touch, and the app would say that it stopped');

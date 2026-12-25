@@ -204,6 +204,8 @@ async function open() {
     x = e.clientX;
   };
   const up = (e: PointerEvent) => {
+    // A browser lets a page sound from when a finger goes up, and not yet when it comes down.
+    if (!paused) sound.wake();
     if (e.pointerId !== id) return;
     id = -1;
     if (g.phase !== 'ground') return;
