@@ -138,3 +138,17 @@ func scripts(s string) int {
 	}
 	return n
 }
+
+// Borrowed says whether a name speaks as if it were the team, or somebody with
+// authority. A creation called like that waits for a person to look at it; a
+// creator cannot be.
+func Borrowed(name string) bool {
+	plain := Fold(name)
+	return slices.ContainsFunc(watched[0].words, func(w string) bool {
+		return hasWord(plain, w) || hasWord(disguises.Replace(plain), w)
+	}) || strings.Contains(strings.ReplaceAll(disguises.Replace(plain), " ", ""), "zwosocial")
+}
+
+// Hidden says whether a text has letters that do not show. lines lets it have
+// more than one line.
+func Hidden(text string, lines bool) bool { return hidden(text, lines) }

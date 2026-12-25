@@ -41,6 +41,10 @@ func whole(t *testing.T, change ...func(*config.Config)) *world {
 		JWT:    config.JWTConfig{Secret: "a secret for the tests of the whole server", AccessTokenTTL: time.Hour, RefreshTokenTTL: time.Hour},
 		Crypto: config.CryptoConfig{MessageKey: strings.Repeat("0", 64)},
 		Media:  config.MediaConfig{Dir: t.TempDir(), MaxUploadBytes: 1 << 20, MaxVideoBytes: 1 << 20, TTL: time.Hour, SweepEvery: time.Hour},
+		HTTP:   config.HTTPConfig{TrustedProxies: []string{"127.0.0.1"}},
+		Creations: config.CreationsConfig{
+			Dir: t.TempDir(), Open: true, CreatorsOpen: true, TestingOn: []string{"android", "ios", "web", "desktop"}, MaxBytes: 1 << 30, Links: "https://zwosocial.com",
+		},
 	}
 	for _, f := range change {
 		f(&cfg)
