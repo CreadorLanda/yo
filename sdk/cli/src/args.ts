@@ -1,8 +1,6 @@
 import { Fail, EXIT } from './fail.ts';
 import type { Words } from './lang.ts';
-
-export const KINDS = ['game', 'mod', 'theme', 'filter'] as const;
-export type Kind = (typeof KINDS)[number];
+import { KINDS, type Kind } from './types.ts';
 
 type Flag = 'yes' | 'text' | 'number';
 type Shape = { flags?: Record<string, Flag>; args?: number };

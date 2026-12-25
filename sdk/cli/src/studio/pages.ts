@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { INNER, kindOfFile, type Closed } from '../closed.ts';
 import { weightOf, type Package, type Packed } from '../files.ts';
-import type { Manifest } from '../project.ts';
+import type { Manifest } from '../types.ts';
 import type { Round } from './protocol.ts';
 
 /** How many packages stay open to be asked for: a phone may still be loading the one before. */

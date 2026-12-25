@@ -2,15 +2,30 @@
   "extends": "../tsconfig.json",
   "compilerOptions": {
     "jsx": "react-jsx",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2023",
+      "DOM",
+      "DOM.Iterable"
+    ],
     "types": [],
     "verbatimModuleSyntax": false,
     "noUnusedLocals": true,
     "paths": {
-      "@/data/play-theme": ["./shims/play-theme.d.ts"],
-      "@/*": ["../../../mobile/*"],
-      "react-native": ["./shims/react-native.ts"]
+      "@/data/play-theme": [
+        "./shims/play-theme.d.ts"
+      ],
+      "@/data/mock": [
+        "./shims/mock.d.ts"
+      ],
+      "@/*": [
+        "../../../mobile/*"
+      ],
+      "react-native": [
+        "./shims/react-native.ts"
+      ]
     }
   },
-  "include": ["."]
+  "include": [
+    "."
+  ]
 }

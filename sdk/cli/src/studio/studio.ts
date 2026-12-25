@@ -1,0 +1,231 @@
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { builderOf, type Builder, type Built } from '../build.ts';
+import { closedPage } from '../closed.ts';
+import { openInEditor } from '../editor.ts';
+import { treeHash } from '../files.ts';
+import type { Lang, Words } from '../lang.ts';
+import { Maps } from '../maps.ts';
+import { configFolder, DIST, versionOf } from '../places.ts';
+import { CONFIG_FILE, kindOf, openProject, type Project } from '../project.ts';
+import { watchTree } from '../watch.ts';
+import { Host, type Actions } from './host.ts';
+import { Pages } from './pages.ts';
+import type { Round, Saved } from './protocol.ts';
+
+/** Where the Studio is looked for first. The phones are on the next one. */
+const PORT = 4870;
+/** An editor saves in a few steps close together. An engine takes its time to export. */
+const QUIET = { build: 12, folder: 220, run: 220 } as const;
+/** Building for longer than this is said. */
+const SLOW = 150;
+/** Maps of the packages that a phone may still be running. */
+const MAPS_KEPT = 4;
+
+export type StudioOptions = {
+  project: Project;
+  lang: Lang;
+  w: Words;
+  port?: number;
+  /** Starts from nothing and leaves nothing behind, as a test does. */
+  clean?: boolean;
+  /** Does not look for changes. */
+  still?: boolean;
+  actions?: Actions;
+};
+
+/**
+ * A project, running: it is put together again on each change and handed out to
+ * the phones of the page. `zwo dev` shows it to a person; `zwo test` and `zwo mcp`
+ * open the same page with nobody in front of it.
+ */
+export class Studio {
+  readonly host: Host;
+  readonly pages: Pages;
+  private builder: Builder;
+  private project: Project;
+  private readonly maps = new Map<string, Maps>();
+  private readonly ears = new Set<(built: Built, round: Round | null) => void>();
+  private watching: { close(): void }[] = [];
+  private outside = '';
+  private turning: Promise<void> | null = null;
+  private again = false;
+  private config = '';
+  built: Built | null = null;
+
+  private constructor(private readonly o: StudioOptions) {
+    this.project = o.project;
+    this.builder = builderOf(o.project, { dev: true }, o.w);
+    this.config = this.readConfig();
+    const kept = o.clean ? null : this.keptIn();
+    this.host = new Host(
+      {
+        lang: o.lang,
+        version: versionOf(),
+        project: this.described(),
+        manifest: null,
+        round: null,
+        busy: true,
+        problems: [],
+        findings: null,
+        pages: 0,
+        saved: kept && existsSync(kept) ? readSaved(kept) : null,
+      },
+      { ...this.actions(), ...o.actions },
+    );
+    this.pages = new Pages(closedPage([readFileSync(path.join(DIST, 'within.js'), 'utf8')]), () => this.host.origins);
+  }
+
+  static async open(o: StudioOptions): Promise<Studio> {
+    const it = new Studio(o);
+    const first = o.port ?? PORT;
+    await it.host.listen(o.clean ? 0 : first);
+    const at = await it.pages.listen(o.clean ? 0 : Number(new URL(it.host.url).port) + 1);
+    it.host.frames = [`http://*.localhost:${at}`, `http://localhost:${at}`, `http://127.0.0.1:${at}`];
+    it.host.patch({ pages: at });
+    await it.turn();
+    if (!o.still) it.watch();
+    return it;
+  }
+
+  /** Hears of each time it was put together, also when it did not work. */
+  hear(ear: (built: Built, round: Round | null) => void): () => void {
+    this.ears.add(ear);
+    return () => this.ears.delete(ear);
+  }
+
+  private described() {
+    const { root, how, manifest } = this.project;
+    return { name: path.basename(root), root, how, kind: kindOf(manifest, this.built?.manifest ?? null), manifest: path.relative(root, manifest).replaceAll('\\', '/') };
+  }
+  private readConfig(): string {
+    const file = path.join(this.project.root, CONFIG_FILE);
+    return existsSync(file) ? readFileSync(file, 'utf8') : '';
+  }
+
+  /** Puts it together now, or once more if that is already happening. */
+  turn(): Promise<void> {
+    if (this.turning) {
+      this.again = true;
+      return this.turning;
+    }
+    this.turning = (async () => {
+      try {
+        do {
+          this.again = false;
+          await this.once();
+        } while (this.again);
+      } finally {
+        this.turning = null;
+      }
+    })();
+    return this.turning;
+  }
+
+  private async once(): Promise<void> {
+    const began = performance.now();
+    const slow = setTimeout(() => this.host.patch({ busy: true }), SLOW);
+    try {
+      if (this.readConfig() !== this.config) await this.reopen();
+      const built = await this.builder.build();
+      this.built = built;
+      const refused = Pages.refuses(built.files);
+      const problems = refused ? [...built.problems, { level: 'error' as const, text: this.o.w.studio.inner(refused.what), file: refused.path }] : built.problems;
+      const wrong = problems.some((p) => p.level === 'error');
+      const { state } = this.host;
+      let round = state.round;
+      if (!wrong) {
+        const next = this.pages.put(built.files, built.manifest, treeHash(built.files.values()), 0, state.round);
+        if (next) {
+          round = { ...next, ms: Math.round(performance.now() - began) };
+          this.maps.set(round.folder, new Maps(built.maps, path.relative(this.project.root, this.project.out).replaceAll('\\', '/') || '.'));
+          for (const old of [...this.maps.keys()].slice(0, -MAPS_KEPT)) this.maps.delete(old);
+        }
+      }
+      this.host.patch({ round, problems, busy: false, manifest: built.manifest ?? state.manifest, project: this.described() });
+      this.listenOutside(built.outside);
+      for (const ear of this.ears) ear(built, wrong ? null : round);
+    } catch (e) {
+      this.host.patch({ busy: false, problems: [{ level: 'error', text: (e as Error).message, notes: [(e as { why?: string }).why ?? ''].filter(Boolean) }] });
+    } finally {
+      clearTimeout(slow);
+    }
+  }
+
+  private async reopen(): Promise<void> {
+    this.config = this.readConfig();
+    this.project = openProject(this.project.root, '/', this.o.w);
+    await this.builder.close();
+    this.builder = builderOf(this.project, { dev: true }, this.o.w);
+  }
+
+  private watch(): void {
+    const { root, how, out } = this.project;
+    this.watching.push(watchTree(root, { quiet: QUIET[how], skip: how === 'build' ? [out] : [], changed: () => void this.turn() }));
+  }
+  /** Files of other folders that went in, as in a repository with several packages. */
+  private listenOutside(files: readonly string[]): void {
+    if (this.o.still) return;
+    const folders = [...new Set(files.map((f) => path.dirname(f)))].filter((d) => !d.split(path.sep).includes('node_modules')).sort();
+    const key = folders.join('\n');
+    if (key === this.outside) return;
+    this.outside = key;
+    this.watching.splice(1).forEach((w) => w.close());
+    for (const dir of folders) this.watching.push(watchTree(dir, { quiet: QUIET.build, changed: () => void this.turn() }));
+  }
+
+  /** Runs what exports the game, as its author would type it, and says what it says. */
+  export(): Promise<boolean> {
+    const { run, root } = this.project;
+    if (!run) return Promise.resolve(false);
+    return new Promise((done) => {
+      const child = spawn(run, { cwd: root, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      const say = (wrong: boolean) => (part: Buffer) => this.host.say({ type: 'ran', text: part.toString('utf8').trimEnd(), wrong });
+      child.stdout.on('data', say(false));
+      child.stderr.on('data', say(true));
+      child.on('error', () => done(false));
+      child.on('exit', (code) => done(code === 0));
+    });
+  }
+
+  private keptIn(): string {
+    return path.join(configFolder(), 'projects', `${createHash('sha256').update(this.project.root).digest('hex').slice(0, 24)}.json`);
+  }
+
+  private actions(): Actions {
+    return {
+      keep: ({ saved }) => {
+        if (this.o.clean || typeof saved !== 'object' || saved === null) return;
+        const file = this.keptIn();
+        mkdirSync(path.dirname(file), { recursive: true });
+        writeFileSync(file, JSON.stringify(saved));
+      },
+      stack: ({ folder, stack }) => ({ steps: this.maps.get(String(folder))?.steps(String(stack).slice(0, 8000)) ?? [] }),
+      edit: ({ file, line, column }) => {
+        const { root } = this.project;
+        const full = path.resolve(root, String(file));
+        if (!existsSync(full)) return { editor: null };
+        return { editor: openInEditor(full, Number(line) || 1, Number(column) || 1) };
+      },
+      export: async () => ({ ok: await this.export() }),
+    };
+  }
+
+  async close(): Promise<void> {
+    this.watching.forEach((w) => w.close());
+    this.host.close();
+    this.pages.close();
+    await this.builder.close();
+  }
+}
+
+function readSaved(file: string): Saved | null {
+  try {
+    const it = JSON.parse(readFileSync(file, 'utf8')) as unknown;
+    return typeof it === 'object' && it !== null ? (it as Saved) : null;
+  } catch {
+    return null;
+  }
+}

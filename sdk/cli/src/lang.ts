@@ -1,7 +1,8 @@
+import type { Lang } from './types.ts';
 import { en } from './words/en.ts';
 import { pt } from './words/pt.ts';
 
-export type Lang = 'pt' | 'en';
+export type { Lang };
 export type Words = typeof pt;
 
 const from = (tag: string | undefined): Lang | null => {

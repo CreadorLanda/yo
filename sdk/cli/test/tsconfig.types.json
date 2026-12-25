@@ -2,10 +2,22 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "paths": {
-      "@/data/play-theme": ["../studio/shims/play-theme.d.ts"],
-      "@/*": ["../../../mobile/*"],
-      "react-native": ["../studio/shims/react-native.ts"]
+      "@/data/play-theme": [
+        "../studio/shims/play-theme.d.ts"
+      ],
+      "@/data/mock": [
+        "../studio/shims/mock.d.ts"
+      ],
+      "@/*": [
+        "../../../mobile/*"
+      ],
+      "react-native": [
+        "../studio/shims/react-native.ts"
+      ]
     }
   },
-  "include": ["unit", "*.ts"]
+  "include": [
+    "unit",
+    "*.ts"
+  ]
 }

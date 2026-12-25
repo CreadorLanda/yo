@@ -36,4 +36,7 @@ export const pt = {
     missing: (it: string) => `Não há nenhum ficheiro "${it}".`,
     twice: (it: string) => `${it} está na pasta public e também é escrito ao construir. Dá outro nome a um deles.`,
   },
+  studio: {
+    inner: (it: string) => `Esta página tem ${it}, e uma página de um jogo não pode ter outra dentro. O Zwo não a aceita.`,
+  },
 };

@@ -35,4 +35,7 @@ export const en: Words = {
     missing: (it) => `There is no file "${it}".`,
     twice: (it) => `${it} is in the public folder and is also written by the build. Give one of them another name.`,
   },
+  studio: {
+    inner: (it) => `This page has ${it}, and the page of a game cannot have another inside. Zwo does not take it.`,
+  },
 };

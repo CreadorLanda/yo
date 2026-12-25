@@ -1,25 +1,13 @@
 import * as esbuild from 'esbuild';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Kind } from './args.ts';
 import { carriedModule } from './carried.ts';
 import { Fail } from './fail.ts';
 import { packed, readFolder, type Package } from './files.ts';
 import { editJson, readJson } from './json.ts';
 import type { Words } from './lang.ts';
-import { GAME_FILE, kindOf, MOD_FILE, type Manifest, type Project } from './project.ts';
-
-/** Something wrong in a file that its author wrote, with the lines around it. */
-export type Problem = {
-  level: 'error' | 'warning';
-  text: string;
-  file?: string;
-  line?: number;
-  column?: number;
-  length?: number;
-  around?: { line: number; text: string }[];
-  notes?: string[];
-};
+import { GAME_FILE, kindOf, MOD_FILE, type Project } from './project.ts';
+import type { Kind, Manifest, Problem } from './types.ts';
 
 export type Built = {
   files: Package;

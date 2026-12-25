@@ -1,17 +1,14 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { Kind } from './args.ts';
 import { EXIT, Fail } from './fail.ts';
 import { readJson, type JsonError } from './json.ts';
 import type { Words } from './lang.ts';
+import type { Kind, Manifest } from './types.ts';
 
 export const GAME_FILE = 'zwo-game.json';
 export const MOD_FILE = 'zwo-mod.json';
 export const CONFIG_FILE = 'zwo.config.json';
 const MANIFESTS = [GAME_FILE, MOD_FILE] as const;
-
-/** What a manifest says, before anybody has checked it: every field may be anything. */
-export type Manifest = Record<string, unknown> & { id?: unknown; name?: unknown; release?: unknown; kind?: unknown };
 
 /** A folder on this computer that is, or becomes, a package. */
 export type Project = {
