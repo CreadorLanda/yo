@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedReaction, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import type { ClothControls } from '@/components/play/cloth';
@@ -23,7 +23,12 @@ const WORDS = { top: 10, bottom: 12 };
 /** The picture is nearly square, unless that would leave the other games out of sight. */
 const PICTURE = { ofWidth: 0.92, ofSpace: 0.3 };
 
-type Layout = { rows: WebGame[][]; w: number; picture: number; words: number; h: number };
+/** How wide a letter of a line is, on average, for its size. */
+const LETTER = 0.54;
+
+type Layout = { rows: WebGame[][]; w: number; picture: number; lines: number; words: number; h: number };
+
+const aboutOf = (game: WebGame) => game.about[getLocale() === 'pt' ? 'pt' : 'en'];
 
 /** How the web games lie at the top of the list: covers side by side, all of one size. */
 export function shelfOf({ games, width, columns, space, fontScale }: { games: readonly WebGame[]; width: number; columns: number; space: number; fontScale: number }): Layout {
@@ -32,8 +37,11 @@ export function shelfOf({ games, width, columns, space, fontScale }: { games: re
   const rows: WebGame[][] = [];
   for (let i = 0; i < games.length; i += across) rows.push(games.slice(i, i + across));
   const picture = Math.round(Math.min(w * PICTURE.ofWidth, Math.max(120, space * PICTURE.ofSpace)));
-  const words = Math.ceil((Typography.h3.lineHeight + tileLines(w, fontScale) * Typography.caption.lineHeight) * fontScale) + WORDS.top + WORDS.bottom;
-  return { rows, w, picture, words, h: rows.length * (picture + words) + Math.max(0, rows.length - 1) * TILE_GAP };
+  // What a game is does not end in dots: it takes a second line where one is not enough.
+  const long = Math.max(0, ...games.map((g) => aboutOf(g).length)) * LETTER * Typography.caption.fontSize * fontScale;
+  const lines = long > w - 2 * Spacing.sm ? 2 : tileLines(w, fontScale);
+  const words = Math.ceil((Typography.h3.lineHeight + lines * Typography.caption.lineHeight) * fontScale) + WORDS.top + WORDS.bottom;
+  return { rows, w, picture, lines, words, h: rows.length * (picture + words) + Math.max(0, rows.length - 1) * TILE_GAP };
 }
 
 /** The games that open in a page of their own, by their covers. */
@@ -61,9 +69,8 @@ export function WebShelf({ ref, shelf, chatId, top, tall, cloth }: {
   );
 }
 
-function CoverTile({ ref, game, shelf: { w, picture, words }, chatId, top, tall, cloth }: { ref?: React.Ref<View>; game: WebGame; shelf: Layout; chatId: string; top: number; tall: number; cloth: ClothControls }) {
+function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top, tall, cloth }: { ref?: React.Ref<View>; game: WebGame; shelf: Layout; chatId: string; top: number; tall: number; cloth: ClothControls }) {
   const c = useTable();
-  const { fontScale } = useWindowDimensions();
   const still = useReduceMotion();
   const door = useZoomFrom(tileSpot(game.id), Radii.xl, { web: true });
   const h = picture + words;
@@ -82,7 +89,7 @@ function CoverTile({ ref, game, shelf: { w, picture, words }, chatId, top, tall,
     [top, h, tall, still],
   );
   const lies = useAnimatedStyle(() => ({ transform: [{ translateY: -22 * (1 - out.value) }, { scale: 1.16 - 0.16 * out.value + 0.03 * pressed.value }] }));
-  const line = game.about[getLocale() === 'pt' ? 'pt' : 'en'];
+  const line = aboutOf(game);
   return (
     <Pressable
       ref={ref}
@@ -103,7 +110,7 @@ function CoverTile({ ref, game, shelf: { w, picture, words }, chatId, top, tall,
       </View>
       <View style={styles.words}>
         <Text style={[Typography.h3, styles.middle, { color: c.text }]} numberOfLines={1}>{game.name}</Text>
-        <Text style={[Typography.caption, styles.middle, { color: c.soft }]} numberOfLines={tileLines(w, fontScale)}>{line}</Text>
+        <Text style={[Typography.caption, styles.middle, { color: c.soft }]} numberOfLines={lines}>{line}</Text>
       </View>
     </Pressable>
   );

@@ -61,8 +61,9 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }:
   const { width: W, height: H } = useWindowDimensions();
   // The status bar goes while a game is on, and the page must not jump as it does.
   const [safe] = useState(useSafeAreaInsets());
-  const [sent, setSent] = useState<string | null>(null);
-  const stage = useZoomStage({ door, at: sent ? [sent, ...at] : at, onClosed });
+  /** What was sent from here, which is what the page then goes back into. */
+  const [sent, setSent] = useState<{ spot: string; line?: Line } | null>(null);
+  const stage = useZoomStage({ door, at: sent ? [sent.spot, ...at] : at, onClosed });
   const [said, setSaid] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [about, setAbout] = useState(false);
@@ -78,7 +79,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }:
     canSend: !!onSend,
   });
   const cover = useCover(game);
-  const path = opened?.play?.line ?? game.line;
+  const path = sent?.line ?? opened?.play?.line ?? game.line;
 
   const close = useStableCallback(() => {
     setLeaving(true);
@@ -168,7 +169,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }:
           const row = onSend?.(play);
           line.answer(!!row);
           if (!row) return;
-          setSent(cardSpot(row));
+          setSent({ spot: cardSpot(row), line: play.line });
           setSaid(true);
           void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
         }}
