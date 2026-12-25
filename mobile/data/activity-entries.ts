@@ -6,6 +6,7 @@ import { isImpersonal, type ActivityTarget } from '@/data/activity-route';
 import type { ActivityItemDTO } from '@/data/api/activity';
 import type { MessageDTO } from '@/data/api/messages';
 import type { MentionActivityRow } from '@/data/db/activity';
+import { parseAppDetail, type AppDetail } from '@/data/connected-apps';
 import { textOfBody } from '@/data/link-preview';
 import { mentionsMe } from '@/data/mentions';
 
@@ -35,6 +36,10 @@ export type ActivityEntry = {
   emojis: { emoji: string; count: number }[];
   /** How my stories did, on a summary. */
   recap?: StoryRecap;
+  /** The connected app that tells it. */
+  app?: AppDetail;
+  /** How many of the same thing are in it: "5 new e-mails". */
+  times?: number;
   /** The entries folded into this one, itself included, newest first. */
   parts?: ActivityEntry[];
 };
@@ -75,13 +80,16 @@ const nameOf = (a: { name: string; username: string }) => a.name || `@${a.userna
 
 export function fromServer(it: ActivityItemDTO, anonymous: string): ActivityEntry {
   const channel = it.kind === 'channel_post' || it.kind === 'channel_live';
+  const app = it.kind === 'app_event' || it.kind === 'app_expired' ? parseAppDetail(it.detail) : null;
   const name = channel
     ? it.channel_title ?? ''
-    : isImpersonal(it.kind)
-      ? ''
-      : it.actor
-      ? nameOf(it.actor)
-      : anonymous;
+    : app
+      ? app.name
+      : isImpersonal(it.kind)
+        ? ''
+        : it.actor
+          ? nameOf(it.actor)
+          : anonymous;
   const shared = it.actors ?? (it.actor && !channel && name ? [it.actor] : []);
   return {
     key: `s${it.id}`,
@@ -90,7 +98,7 @@ export function fromServer(it: ActivityItemDTO, anonymous: string): ActivityEntr
     name,
     avatarUri: channel ? it.channel_avatar ?? '' : it.actor?.avatar_url ?? '',
     avatarSeed: channel ? it.channel_id ?? name : it.actor?.id ?? name,
-    where: channel ? '' : it.channel_title || it.chat_title || '',
+    where: channel ? '' : app?.where || it.channel_title || it.chat_title || '',
     preview: it.preview,
     target: {
       kind: it.kind,
@@ -105,8 +113,10 @@ export function fromServer(it: ActivityItemDTO, anonymous: string): ActivityEntr
       detail: it.detail,
     },
     server: it.id,
-    people: it.people ?? 1,
-    faces: shared.map((a) => ({ id: a.id, name: nameOf(a), avatarUri: a.avatar_url })),
+    // What an app tells is counted in things, not in people.
+    people: app ? 1 : it.people ?? 1,
+    ...(app ? { app, times: it.people ?? 1 } : {}),
+    faces: app ? [] : shared.map((a) => ({ id: a.id, name: nameOf(a), avatarUri: a.avatar_url })),
     emojis: it.emojis ?? [],
     ...(it.kind === 'story_recap' ? { recap: parseRecap(it.detail, it.actor ? nameOf(it.actor) : '') } : {}),
   };
@@ -174,6 +184,11 @@ export function mergeActivity(server: ActivityEntry[], local: ActivityEntry[]): 
  */
 function sameNews(e: ActivityEntry): string | null {
   const { kind, story_id, post_id, channel_id, chat_id, collab_id, detail } = e.target;
+  // Two meetings are two things to know; two e-mails are not.
+  if (e.app) {
+    const { app, event, where } = e.app;
+    return kind === 'app_event' && event && event !== 'starting_soon' ? `${kind}:${app}:${event}:${where}:${e.read}` : null;
+  }
   const about = {
     story_comment_reply: story_id,
     story_comment_mention: story_id,
@@ -218,6 +233,7 @@ export function foldActivity(entries: ActivityEntry[]): ActivityEntry[] {
         ...head,
         people: speaksForPlace(e) ? 1 : known.size + nameless,
         faces: [...known.values()].slice(0, 3),
+        ...(head.app ? { people: 1, times: parts.reduce((n, p) => n + (p.times ?? 1), 0) } : {}),
         parts,
       };
       continue;

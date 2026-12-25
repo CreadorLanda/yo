@@ -971,6 +971,7 @@ An item has `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction`, `
 | `chat_no_contact` | `chat.no_contact` | `chat_id`, no `actor` |
 | `anon_invite` | `anon.invite` | `conversation_id`; `preview` is the group's name. No `actor`: it never says who invited |
 | `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `app_event`, `app_expired` | `activity` | No `actor`. `detail` is JSON, `{app, name, event?, where?, url?}`, and `preview` what happened. See [Connected apps](#13-connected-apps-337) |
 | `new_login` | `new_login` | `preview` is the device |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
@@ -1073,15 +1074,41 @@ Errors: `404 no_table`, `not_at_table`; `400 invalid_request`, `unknown_game`; `
 
 ### 13. Connected apps (#337)
 
-A person links an account at another service (GitHub first) and may let **verified** bots act with it. Linking goes through the connector provider (Composio, with its own OAuth apps): the server keeps only the provider's id for the account, never a token. Without `COMPOSIO_API_KEY` and a toolkit's `COMPOSIO_AUTH_CONFIG_<TOOLKIT>`, that toolkit is listed with `available: false`.
+A person links an account at another service, is told of what happens there, and may let **verified** bots act with it. Linking goes through the connector provider (Composio, with its own OAuth apps): the server keeps only the provider's id for the account, its name there and what the person is told of, never a token.
+
+The services are Google Calendar, Gmail, Outlook, Calendly, Trello, Linear, Notion, Google Drive, GitHub and Slack, in the catalog of `server/internal/modules/integrations/toolkits.go`. Adding one that Composio has an OAuth app for is one more entry there, plus its logo and words in the app (`mobile/data/connected-apps.ts`).
+
+**Setting it up.** `COMPOSIO_API_KEY` is enough to link accounts: at start the server finds the auth config of each service at Composio and makes the ones that are missing. `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` picks another. To be told of events, set `INTEGRATIONS_WEBHOOK_URL` to this server's public `https://…/api/integrations/webhook`: the server registers it at Composio when the project has no webhook yet, and finds its secret there. A project has one webhook, so one that points somewhere else is left alone; give its secret in `COMPOSIO_WEBHOOK_SECRET` when it does reach this server. A service with nothing to offer (no events without the webhook, and no actions for bots) is listed with `available: false`.
 
 | Method | Path | Notes |
 |---|---|---|
-| `GET` | `/integrations` | `{toolkits: [{slug, name, available, connection?}]}`. `connection` is `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, only once active. |
+| `GET` | `/integrations` | `{toolkits: [{slug, name, group, available, events, connection?}]}`. `group` is `calendar`, `mail`, `tasks`, `files`, `code` or `chat`. `connection` is `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, where `status` is `active`, or `expired` when it has to be linked again. `events` is `[{key, on, target?, targets?}]`: `target` is `repo` or `board` for an event about one of them, and `targets` (`[{id, name}]`) the ones chosen. |
 | `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, the provider's consent screen. The callback must be one of the app's schemes (`zwosocial://`, `exp+yo://`), otherwise the configured one is used. `409 already_connected`. |
 | `POST` | `/integrations/:toolkit/confirm` | After the redirect: the server asks the provider whether the account is active. `409 connection_pending`, `400 connection_failed`. Returns the toolkit. |
 | `DELETE` | `/integrations/:toolkit` | Revokes at the provider and forgets the account and its grants. `204`. |
 | `PUT` | `/integrations/:toolkit/bots/:bot` | `{allowed}`; `:bot` is an id or username. Only verified bots: `403 bot_not_verified`. |
+| `GET` | `/integrations/:toolkit/targets` | `{targets: [{id, name}]}`: the repositories or boards of the account that events can be about, 200 at most. |
+| `PUT` | `/integrations/:toolkit/events/:event` | `{on, target?: {id, name}}`, `target` for the events that have one, one call each. `400 target_needed`, `409 too_many_targets` (20 for one event), `422 action_failed` when the service refuses, for example a repository the person does not administer. Returns the toolkit. |
+| `POST` | `/integrations/webhook` | For Composio, not for the app. `401 bad_signature`. |
+
+**Events.** Linking an account turns on the events that are about the person; the ones about a repository or a board wait for one to be chosen, and the ones about a whole workspace are off.
+
+| Service | On when linked | To turn on |
+|---|---|---|
+| Google Calendar | `starting_soon` (10 minutes before), `event_created` | |
+| Gmail, Outlook | `new_message` | |
+| Calendly | `meeting_booked`, `meeting_canceled` (needs a paid Calendly plan) | |
+| Trello | | `assigned`, `new_card`, `comment`, by board |
+| Linear | | `issue`, `comment`, of the public teams |
+| Notion, Google Drive | `comment` | |
+| GitHub | `assigned` | `pull_request`, `issue`, `commit`, `star`, by repository |
+| Slack | `direct_message` | |
+
+Each becomes an `app_event` in the person's activity and a push, never for what they did themselves. Unread ones of the same kind, in the same place, are one entry: `people` counts them, `preview` is the latest, and the pushes follow the pace of the story ones above. A calendar event about to start always stands on its own. `url` in `detail` opens it, `https` and one of the service's own hosts only.
+
+One line is kept: a title, who it was, the start of a Drive comment. The body of an e-mail and the text of a Slack message pass through the server and are dropped, and are never logged. A delivery is checked against its signature (HMAC-SHA256, 5 minutes) and told once, however many times it is sent.
+
+`app_expired` tells the person to link an account again, or with `event` that only that one stopped.
 
 Bot API (`/api/bot/v1`), for verified bots only:
 

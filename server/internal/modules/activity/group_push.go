@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
@@ -80,6 +79,16 @@ func (g *groupPushes) turn(key groupKey, now time.Time) (send bool, wait time.Du
 	return true, 0
 }
 
+// restart makes the next push about key the first one again, unless one is on
+// its way already.
+func (g *groupPushes) restart(key groupKey) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if p := g.sent[key]; p != nil && !p.waiting {
+		delete(g.sent, key)
+	}
+}
+
 // due ends a wait. pushed says whether it ended in a push.
 func (g *groupPushes) due(key groupKey, now time.Time, pushed bool) {
 	g.mu.Lock()
@@ -119,26 +128,29 @@ func (s *Service) recordShared(ctx context.Context, it activityfeed.Item) {
 		log.Warn().Err(err).Str("kind", string(it.Kind)).Msg("activity not read back")
 		return
 	}
-	if s.broadcaster != nil {
-		// A correction has a name of its own: released apps would count it as
-		// one more entry.
-		typ := "activity.changed"
-		if news {
-			typ = "activity.new"
-		}
-		s.broadcaster.PublishJSON([]uuid.UUID{it.UserID}, typ, "", map[string]any{"type": typ, "item": full})
+	// A correction has a name of its own: released apps would count it as one
+	// more entry.
+	typ := "activity.changed"
+	if news {
+		typ = "activity.new"
 	}
+	s.publish(it.UserID, typ, full)
 	if !news || s.push == nil || it.Silent {
 		return
 	}
-	key := groupKey{user: it.UserID, story: *it.StoryID, kind: it.Kind}
+	s.pushInTurn(ctx, groupKey{user: it.UserID, story: *it.StoryID, kind: it.Kind}, it, full)
+}
+
+// pushInTurn pushes an entry now, or together with what else comes while it is
+// quiet.
+func (s *Service) pushInTurn(ctx context.Context, key groupKey, it activityfeed.Item, full Item) {
 	send, wait := s.groups.turn(key, s.now())
 	if send {
 		s.pushItem(ctx, it, full)
 		return
 	}
 	if wait > 0 {
-		s.groups.later(wait, func() { s.pushWaiting(key, it, id) })
+		s.groups.later(wait, func() { s.pushWaiting(key, it, full.ID) })
 	}
 }
 
@@ -147,6 +159,12 @@ func (s *Service) recordShared(ctx context.Context, it activityfeed.Item) {
 func (s *Service) pushWaiting(key groupKey, it activityfeed.Item, id int64) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+	if key.topic != "" {
+		// Read meanwhile, what came after it is in a new entry.
+		if latest, err := s.repo.UnreadTopic(ctx, it); err == nil {
+			id = latest
+		}
+	}
 	full, err := s.repo.One(ctx, id)
 	send := err == nil && !full.Read && full.People > 0
 	s.groups.due(key, s.now(), send)

@@ -2,11 +2,13 @@ package integrations
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
+	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/connectors"
@@ -24,6 +26,21 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	g.POST("/:toolkit/confirm", c.PostConfirm)
 	g.DELETE("/:toolkit", c.Delete)
 	g.PUT("/:toolkit/bots/:bot", c.PutGrant)
+	g.GET("/:toolkit/targets", c.GetTargets)
+	g.PUT("/:toolkit/events/:event", c.PutEvent)
+}
+
+// WebhookPath is where the provider sends what happens at connected apps,
+// under /api.
+const WebhookPath = "/integrations/webhook"
+
+// maxDelivery bounds a delivery: a whole e-mail can come with one.
+const maxDelivery = 10 << 20
+
+// RegisterWebhook is public. The provider's signature is what lets a delivery
+// in.
+func RegisterWebhook(rg *gin.RouterGroup, c *Controller) {
+	rg.POST(WebhookPath, c.PostWebhook)
 }
 
 // RegisterBot is the bot-facing part, mounted under /api/bot/v1.
@@ -85,6 +102,48 @@ func (c *Controller) PutGrant(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, v)
 }
 
+func (c *Controller) GetTargets(ctx *gin.Context) {
+	list, err := c.svc.Targets(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("toolkit"))
+	if err != nil {
+		writeAppErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, gin.H{"targets": list})
+}
+
+func (c *Controller) PutEvent(ctx *gin.Context) {
+	var req EventRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	v, err := c.svc.SetEvent(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("toolkit"), ctx.Param("event"), req)
+	if err != nil {
+		writeAppErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, v)
+}
+
+func (c *Controller) PostWebhook(ctx *gin.Context) {
+	body, err := io.ReadAll(http.MaxBytesReader(ctx.Writer, ctx.Request.Body, maxDelivery))
+	if err != nil {
+		ctx.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "too_large"})
+		return
+	}
+	switch err := c.svc.Receive(ctx.Request.Context(), ctx.Request.Header, body); {
+	case errors.Is(err, connectors.ErrSignature):
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "bad_signature"})
+	case errors.Is(err, connectors.ErrPayload):
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+	case err != nil:
+		log.Error().Err(err).Msg("connected app delivery not handled")
+		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})
+	default:
+		ctx.Status(http.StatusNoContent)
+	}
+}
+
 func (c *Controller) GetBotStatus(ctx *gin.Context) {
 	userID, err := uuid.Parse(ctx.Param("userId"))
 	if err != nil {
@@ -113,15 +172,26 @@ func (c *Controller) PostExecute(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, ExecuteResponse{Data: data})
 }
 
+// writeAppErr keeps what a service answered in our log: the app has words of its
+// own for a refusal.
+func writeAppErr(ctx *gin.Context, err error) {
+	if errors.Is(err, connectors.ErrAction) {
+		log.Warn().Err(err).Str("toolkit", ctx.Param("toolkit")).Msg("connected app refused")
+		ctx.JSON(http.StatusUnprocessableEntity, gin.H{"error": "action_failed"})
+		return
+	}
+	writeErr(ctx, err)
+}
+
 func writeErr(ctx *gin.Context, err error) {
 	switch {
-	case errors.Is(err, ErrUnknownToolkit), errors.Is(err, ErrNotConnected), errors.Is(err, ErrBotNotFound):
+	case errors.Is(err, ErrUnknownToolkit), errors.Is(err, ErrNotConnected), errors.Is(err, ErrBotNotFound), errors.Is(err, ErrUnknownEvent):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrAlreadyConnected), errors.Is(err, ErrStillPending):
+	case errors.Is(err, ErrAlreadyConnected), errors.Is(err, ErrStillPending), errors.Is(err, ErrTooManyTargets):
 		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrBotNotVerified), errors.Is(err, ErrNotGranted), errors.Is(err, ErrActionNotAllowed):
 		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrLinkFailed):
+	case errors.Is(err, ErrLinkFailed), errors.Is(err, ErrTargetNeeded):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	case errors.Is(err, ErrUnavailable), errors.Is(err, connectors.ErrNotConfigured):
 		ctx.JSON(http.StatusServiceUnavailable, gin.H{"error": ErrUnavailable.Error()})

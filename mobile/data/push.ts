@@ -27,7 +27,8 @@ import {
   unregisterPushDevice,
   type NotifPlatform,
 } from '@/data/api/notifications';
-import { activityRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
+import { activityLink, activityRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
+import { openElsewhere } from '@/data/browser';
 import { markServerActivityRead } from '@/data/activity-store';
 import { MESSAGE_TASK } from '@/data/background-tasks';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
@@ -238,6 +239,13 @@ export function listenForNotificationReplies(): () => void {
         if (!(await bootstrapAuth())) return;
         const id = Number(target.activity_id);
         if (Number.isFinite(id) && id > 0) markServerActivityRead(id);
+        const link = activityLink(target);
+        if (link) {
+          // Behind what opens, the entry that brought it.
+          router.push('/activity' as never);
+          await openElsewhere(link);
+          return;
+        }
         const route = activityRoute(target);
         router.push((route ?? '/activity') as never);
       })();

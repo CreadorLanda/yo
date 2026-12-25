@@ -43,7 +43,10 @@ export type ServerActivityKind =
   | 'anon_invite'
   // The account: preview is the device that signed in, detail what changed.
   | 'new_login'
-  | 'credential_changed';
+  | 'credential_changed'
+  // An app I connected (#337): detail is a JSON object (see parseAppDetail).
+  | 'app_event'
+  | 'app_expired';
 
 export type ActivityActorDTO = { id: string; name: string; username: string; avatar_url: string };
 

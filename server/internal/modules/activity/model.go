@@ -48,6 +48,7 @@ type Item struct {
 	Seq int64 `json:"seq"`
 
 	grouped bool
+	topic   string
 }
 
 type EmojiCount struct {

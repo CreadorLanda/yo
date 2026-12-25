@@ -74,7 +74,34 @@ const (
 	// preview is the device.
 	NewLogin          Kind = "new_login"
 	CredentialChanged Kind = "credential_changed"
+
+	// AppEvent: something happened at an app the reader connected (#337).
+	// AppExpired: that app has to be connected again. Detail is a JSON object
+	// ([AppDetail]).
+	AppEvent   Kind = "app_event"
+	AppExpired Kind = "app_expired"
 )
+
+// AppDetail is the detail of an entry about a connected app.
+type AppDetail struct {
+	App  string `json:"app"`
+	Name string `json:"name"`
+	// Event is the catalog's word for what happened, translated by the app.
+	Event string `json:"event,omitempty"`
+	// Where is the repository or the board it happened in.
+	Where string `json:"where,omitempty"`
+	// URL opens it, at the app itself.
+	URL string `json:"url,omitempty"`
+}
+
+// Topic makes entries about the same thing one, until it is read: "5 new
+// e-mails" instead of five entries.
+type Topic struct {
+	// Key tells topics of one kind apart. Empty: the entry stands on its own.
+	Key string
+	// Text writes the push, for how many are in the entry.
+	Text func(count int, preview, locale string) (title, body string)
+}
 
 // Item is one entry for one person. Only the target that applies is set.
 type Item struct {
@@ -107,6 +134,9 @@ type Item struct {
 
 	// Member is set when many people share the entry.
 	Member *Member
+
+	// Topic is set for what a connected app tells.
+	Topic *Topic
 
 	// Plain text the server already holds (a comment, a post). Never an
 	// end-to-end encrypted message: the server cannot read those.

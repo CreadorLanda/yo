@@ -78,6 +78,8 @@ type Server struct {
 	billing      *admin.BillingSweeper
 	collabRemind *stories.CollabReminders
 	botWebhooks  *bots.WebhookWorker
+	composio     *connectors.Composio
+	stopComposio context.CancelFunc
 	pubSrv       *http.Server
 	errCh        chan error
 }
@@ -119,8 +121,8 @@ func New(cfg config.Config) (*Server, error) {
 		middleware.CORS(cfg.HTTP.CORSOrigins),
 		// The sealed key backup is bigger than any chat body and caps itself
 		// (keybackup.MaxBlobBytes); under 1 MiB a backup with many groups
-		// could never be stored.
-		middleware.JSONBodyLimit(maxJSONBody, "/api/keybackup/blob"))
+		// could never be stored. What a connected app tells caps itself too.
+		middleware.JSONBodyLimit(maxJSONBody, "/api/keybackup/blob", "/api"+integrations.WebhookPath))
 	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
 		// Every per-IP limit would see the reverse proxy as the only client.
 		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
@@ -336,17 +338,20 @@ func New(cfg config.Config) (*Server, error) {
 
 	// Connected apps (#337): a person links a third-party account through the
 	// connector provider, and lets verified bots act with it.
-	integrationsSvc := integrations.NewService(
-		integrations.NewRepository(pg),
-		connectors.NewComposio(connectors.ComposioConfig{
-			APIKey:      cfg.Integrations.ComposioAPIKey,
-			BaseURL:     cfg.Integrations.ComposioBaseURL,
-			AuthConfigs: cfg.Integrations.AuthConfigs,
-		}),
-		cfg.Integrations.CallbackURL,
-	)
+	// What happens there reaches the person as activity and pushes.
+	composio := connectors.NewComposio(connectors.ComposioConfig{
+		APIKey:        cfg.Integrations.ComposioAPIKey,
+		BaseURL:       cfg.Integrations.ComposioBaseURL,
+		AuthConfigs:   cfg.Integrations.AuthConfigs,
+		Toolkits:      integrations.Toolkits(),
+		WebhookURL:    cfg.Integrations.WebhookURL,
+		WebhookSecret: cfg.Integrations.WebhookSecret,
+	})
+	integrationsSvc := integrations.NewService(integrations.NewRepository(pg), composio, cfg.Integrations.CallbackURL).
+		WithEvents(activitySvc, rdplatform.NewOnce(rdb))
 	integrationsCtl := integrations.NewController(integrationsSvc)
 	integrations.Register(authed, integrationsCtl)
+	integrations.RegisterWebhook(api, integrationsCtl)
 	// Nothing stays connected at a provider for an account that is deleted.
 	usersSvc.WithBeforeDelete(integrationsSvc.DisconnectAll)
 
@@ -476,6 +481,7 @@ func New(cfg config.Config) (*Server, error) {
 		retention:    retention.NewSweeper(retention.NewRepository(pg), 6*time.Hour),
 		billing:      billingSweeper,
 		collabRemind: stories.NewCollabReminders(storiesSvc, 10*time.Minute),
+		composio:     composio,
 		botWebhooks:  botWebhooks,
 		errCh:        make(chan error, 2),
 	}, nil
@@ -1117,6 +1123,11 @@ func (s *Server) ListenAndServe() {
 	if s.collabRemind != nil {
 		s.collabRemind.Start()
 	}
+	if s.composio != nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		s.stopComposio = cancel
+		go s.composio.Run(ctx)
+	}
 }
 
 // Err returns a channel that receives the first listener error.
@@ -1166,6 +1177,9 @@ func (s *Server) Close() {
 	}
 	if s.collabRemind != nil {
 		s.collabRemind.Stop()
+	}
+	if s.stopComposio != nil {
+		s.stopComposio()
 	}
 	if s.pubSrv != nil {
 		_ = s.pubSrv.Close()

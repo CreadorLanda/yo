@@ -1,6 +1,10 @@
 ALTER TABLE notification_prefs ALTER COLUMN calls SET DEFAULT FALSE;
+DROP TABLE IF EXISTS integration_events;
+ALTER TABLE integration_connections DROP COLUMN IF EXISTS account_ref;
+DROP INDEX IF EXISTS activity_items_topic;
+ALTER TABLE activity_items DROP COLUMN IF EXISTS topic;
 ALTER TABLE stories DROP COLUMN IF EXISTS recap_at;
-DELETE FROM activity_items WHERE kind IN ('story_reaction', 'story_comment', 'story_recap');
+DELETE FROM activity_items WHERE kind IN ('story_reaction', 'story_comment', 'story_recap', 'app_event', 'app_expired');
 DROP TABLE IF EXISTS activity_members;
 CREATE INDEX IF NOT EXISTS activity_items_user ON activity_items (user_id, id DESC);
 DROP INDEX IF EXISTS activity_items_order;

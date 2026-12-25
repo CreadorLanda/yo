@@ -35,6 +35,32 @@ CREATE INDEX IF NOT EXISTS activity_members_actor ON activity_members (actor_id)
 -- When a story was counted in its author's summary of the stories that ended.
 ALTER TABLE stories ADD COLUMN IF NOT EXISTS recap_at TIMESTAMPTZ;
 
+-- Entries about the same thing at a connected app (#337), told as one until they
+-- are read: "5 new e-mails". people counts them. A new one after that starts a
+-- new entry.
+ALTER TABLE activity_items ADD COLUMN IF NOT EXISTS topic TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX IF NOT EXISTS activity_items_topic
+    ON activity_items (user_id, kind, topic) WHERE topic <> '' AND read_at IS NULL;
+
+-- The id the service gives the person, to leave out what they did themselves.
+ALTER TABLE integration_connections ADD COLUMN IF NOT EXISTS account_ref TEXT NOT NULL DEFAULT '';
+
+-- What someone wants to hear about from each app they connected. target is the
+-- repository or the board it is about, empty for the whole account.
+-- subscription_id is the provider's: two events can share one.
+CREATE TABLE IF NOT EXISTS integration_events (
+    user_id         UUID NOT NULL,
+    toolkit         TEXT NOT NULL,
+    event           TEXT NOT NULL,
+    target          TEXT NOT NULL DEFAULT '',
+    target_name     TEXT NOT NULL DEFAULT '',
+    subscription_id TEXT NOT NULL,
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY (user_id, toolkit, event, target),
+    FOREIGN KEY (user_id, toolkit) REFERENCES integration_connections(user_id, toolkit) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS integration_events_subscription ON integration_events (subscription_id);
+
 -- Calls ring unless someone turns them off. They were off by default, so the
 -- rows that still look the way they were made are turned on; whoever changed
 -- another switch has made a choice, and keeps it.

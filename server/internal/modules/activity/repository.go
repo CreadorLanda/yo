@@ -41,7 +41,7 @@ var selectItems = `
 	       COALESCE(c.name, ''), COALESCE(c.avatar_url, ''),
 	       a.post_id, a.channel_comment_id, a.live_id, a.collab_id, a.preview,
 	       a.chat_id, COALESCE(g.title, ''), a.conversation_id, a.table_id, a.detail,
-	       a.people, a.grouped, COALESCE(a.seq, a.id)
+	       a.people, a.grouped, a.topic, COALESCE(a.seq, a.id)
 	FROM activity_items a
 	LEFT JOIN users u ON u.id = a.actor_id
 	LEFT JOIN channels c ON c.id = a.channel_id
@@ -104,7 +104,7 @@ func scanItem(row scanner) (Item, error) {
 		&it.StoryID, &it.StoryCommentID, &it.ChannelID, &it.ChannelTitle, &it.ChannelAvatar,
 		&it.PostID, &it.ChannelCommentID, &it.LiveID, &it.CollabID, &it.Preview,
 		&it.ChatID, &it.ChatTitle, &it.ConversationID, &it.TableID, &it.Detail,
-		&it.People, &it.grouped, &it.Seq); err != nil {
+		&it.People, &it.grouped, &it.topic, &it.Seq); err != nil {
 		return Item{}, err
 	}
 	if actorID != nil {

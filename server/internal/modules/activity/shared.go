@@ -178,5 +178,6 @@ type PageRequest struct {
 // groupKey is one shared entry of one person.
 type groupKey struct {
 	user, story uuid.UUID
+	topic       string
 	kind        activityfeed.Kind
 }

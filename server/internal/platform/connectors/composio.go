@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -19,9 +20,18 @@ import (
 // ("github" → "ac_…"). Auth configs use Composio-managed OAuth, so there are
 // no OAuth apps of ours (#337).
 type ComposioConfig struct {
-	APIKey      string
-	BaseURL     string
+	APIKey  string
+	BaseURL string
+	// AuthConfigs named by the deployment. They win over the ones Prepare finds.
 	AuthConfigs map[string]string
+	// Toolkits are the ones Prepare looks for, or makes, an auth config for.
+	Toolkits []string
+	// WebhookURL is where this server is reached with events. Prepare registers
+	// it when the project has no webhook yet.
+	WebhookURL string
+	// WebhookSecret signs what arrives there. Prepare finds it by itself when it
+	// is empty and the project's webhook is WebhookURL.
+	WebhookSecret string
 }
 
 // Composio is the Provider backed by Composio's API (v3.1). It holds no
@@ -30,19 +40,41 @@ type ComposioConfig struct {
 type Composio struct {
 	cfg  ComposioConfig
 	http *http.Client
+	now  func() time.Time
+
+	mu          sync.RWMutex
+	authConfigs map[string]string
+	secret      string
+	// Per toolkit, the events that can be subscribed to.
+	offers map[string]map[string]bool
 }
 
 func NewComposio(cfg ComposioConfig) *Composio {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = "https://backend.composio.dev/api/v3.1"
 	}
-	return &Composio{cfg: cfg, http: &http.Client{Timeout: 30 * time.Second}}
+	configs := make(map[string]string, len(cfg.AuthConfigs))
+	for slug, id := range cfg.AuthConfigs {
+		if id != "" {
+			configs[slug] = id
+		}
+	}
+	return &Composio{
+		cfg: cfg, http: &http.Client{Timeout: 30 * time.Second}, now: time.Now,
+		authConfigs: configs, secret: cfg.WebhookSecret, offers: map[string]map[string]bool{},
+	}
 }
 
 func (c *Composio) Name() string { return "composio" }
 
 func (c *Composio) Configured(toolkit string) bool {
-	return c.cfg.APIKey != "" && c.cfg.AuthConfigs[toolkit] != ""
+	return c.cfg.APIKey != "" && c.authConfig(toolkit) != ""
+}
+
+func (c *Composio) authConfig(toolkit string) string {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.authConfigs[toolkit]
 }
 
 func (c *Composio) Link(ctx context.Context, user, toolkit, callbackURL string) (Link, error) {
@@ -55,7 +87,7 @@ func (c *Composio) Link(ctx context.Context, user, toolkit, callbackURL string) 
 		ExpiresAt          time.Time `json:"expires_at"`
 	}
 	err := c.do(ctx, http.MethodPost, "/connected_accounts/link", map[string]any{
-		"auth_config_id": c.cfg.AuthConfigs[toolkit],
+		"auth_config_id": c.authConfig(toolkit),
 		"user_id":        user,
 		"callback_url":   callbackURL,
 	}, &res)

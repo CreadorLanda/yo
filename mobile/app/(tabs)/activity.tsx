@@ -3,12 +3,13 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 import { FlatList, Pressable, RefreshControl, StyleSheet, View } from 'react-native';
 
+import { AppLogo } from '@/components/connections/app-logo';
 import { Avatar } from '@/components/ui/avatar';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Text } from '@/components/ui/text';
 import { Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { activityTitle, type ActivityEntry, type StoryRecap } from '@/data/activity-entries';
-import { activityIcon, activityLabelKey, activityRoute } from '@/data/activity-route';
+import { activityIcon, activityLabelKey, activityLink, activityRoute } from '@/data/activity-route';
 import {
   loadMoreActivity,
   markAllActivityRead,
@@ -18,6 +19,7 @@ import {
 } from '@/data/activity-store';
 import { gameNameKey } from '@/data/play-model';
 import { useCurrentUser } from '@/data/auth-store';
+import { openElsewhere } from '@/data/browser';
 import { acknowledgeKnownMissedCalls } from '@/data/call-missed-store';
 import { listTime } from '@/data/time-labels';
 import { withAlpha } from '@/data/theme-model';
@@ -51,6 +53,11 @@ export default function ActivityScreen() {
 
   const open = (entry: ActivityEntry) => {
     markEntryRead(entry);
+    const link = activityLink(entry.target);
+    if (link) {
+      void openElsewhere(link);
+      return;
+    }
     const route = activityRoute(entry.target);
     if (route) router.push(route as never);
   };
@@ -99,7 +106,7 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
   const { colors } = useTheme();
   const { kind, detail } = entry.target;
   const { people, emojis } = entry;
-  const times = entry.parts?.length ?? 1;
+  const times = entry.times ?? entry.parts?.length ?? 1;
   const title = activityTitle(entry, t);
   const line = t(activityLabelKey(kind, { detail, where: entry.where, named: !!entry.where, people, times }), {
     where: entry.where,
@@ -127,7 +134,9 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
       accessibilityRole="button"
       accessibilityLabel={`${title ? `${title}, ` : ''}${line}${preview ? `, ${preview}` : ''}${entry.read ? '' : `, ${t('activity.unread_one')}`}`}
     >
-      {entry.name ? (
+      {entry.app ? (
+        <AppLogo app={entry.app.app} />
+      ) : entry.name ? (
         <View>
           <Faces entry={entry} />
           {kind === 'story_reaction' && emojis[0] ? (

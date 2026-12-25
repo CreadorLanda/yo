@@ -254,6 +254,7 @@ Uma entrada tem `id`, `kind` (`story_mention`, `story_reshared`, `story_reaction
 | `chat_no_contact` | `chat.no_contact` | `chat_id`, sem `actor` |
 | `anon_invite` | `anon.invite` | `conversation_id`; `preview` é o nome do grupo. Sem `actor`: nunca diz quem convidou |
 | `story_collab_expiring` | `story.collab_expiring` | `collab_id` |
+| `app_event`, `app_expired` | `activity` | Sem `actor`. `detail` é JSON, `{app, name, event?, where?, url?}`, e `preview` o que aconteceu. Ver [Apps ligadas](#apps-ligadas-337) |
 | `new_login` | `new_login` | `preview` é o aparelho |
 | `credential_changed` | `credential_changed` | `detail`: `pin_set`, `pin_changed`, `pin_removed`, `pin_reset`, `email_verified`, `email_removed`, `phone_changed`, `session_revoked`, `sessions_revoked`, `new_login_rejected` |
 
@@ -421,15 +422,41 @@ Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifra
 
 ## Apps ligadas (#337)
 
-Uma pessoa liga uma conta noutro serviço (primeiro o GitHub) e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, nunca um token. Sem `COMPOSIO_API_KEY` e o `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` de um serviço, esse serviço aparece com `available: false`.
+Uma pessoa liga uma conta noutro serviço, é avisada do que lá acontece e pode deixar bots **verificados** agir com ela. A ligação passa pelo fornecedor de conectores (Composio, com as suas próprias apps OAuth): o servidor guarda só o id da conta no fornecedor, o nome dela lá e do que a pessoa quer ser avisada, nunca um token.
+
+Os serviços são o Google Calendar, o Gmail, o Outlook, o Calendly, o Trello, o Linear, o Notion, o Google Drive, o GitHub e o Slack, no catálogo de `server/internal/modules/integrations/toolkits.go`. Juntar outro para o qual o Composio tenha uma app OAuth é mais uma entrada ali, e o logótipo e os textos na app (`mobile/data/connected-apps.ts`).
+
+**Pôr a funcionar.** `COMPOSIO_API_KEY` chega para ligar contas: ao arrancar, o servidor procura no Composio a configuração de cada serviço e cria as que faltam. `COMPOSIO_AUTH_CONFIG_<TOOLKIT>` escolhe outra. Para haver avisos, põe em `INTEGRATIONS_WEBHOOK_URL` o endereço público deste servidor, `https://…/api/integrations/webhook`: o servidor regista-o no Composio quando o projeto ainda não tem webhook, e vai lá buscar o segredo. Um projeto tem um só webhook, por isso um que aponte para outro sítio fica como está; se esse chegar a este servidor, põe o segredo dele em `COMPOSIO_WEBHOOK_SECRET`. Um serviço sem nada para oferecer (sem webhook não há avisos, e não tem ações para bots) aparece com `available: false`.
 
 | Método | Caminho | Notas |
 |---|---|---|
-| `GET` | `/integrations` | `{toolkits: [{slug, name, available, connection?}]}`. `connection` é `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, só depois de ativa. |
+| `GET` | `/integrations` | `{toolkits: [{slug, name, group, available, events, connection?}]}`. `group` é `calendar`, `mail`, `tasks`, `files`, `code` ou `chat`. `connection` é `{status, account, connected_at, last_used_at, bots: [{id, username, display_name}]}`, com `status` `active`, ou `expired` quando é preciso ligar outra vez. `events` é `[{key, on, target?, targets?}]`: `target` é `repo` ou `board` num aviso sobre um deles, e `targets` (`[{id, name}]`) os escolhidos. |
 | `POST` | `/integrations/:toolkit/link` | `{callback_url?}` → `{url}`, o ecrã de consentimento do fornecedor. O callback tem de ser um dos esquemas da app (`zwosocial://`, `exp+yo://`); senão usa-se o configurado. `409 already_connected`. |
 | `POST` | `/integrations/:toolkit/confirm` | Depois do redirecionamento: o servidor pergunta ao fornecedor se a conta está ativa. `409 connection_pending`, `400 connection_failed`. Devolve o serviço. |
 | `DELETE` | `/integrations/:toolkit` | Revoga no fornecedor e esquece a conta e as permissões. `204`. |
 | `PUT` | `/integrations/:toolkit/bots/:bot` | `{allowed}`; `:bot` é um id ou username. Só bots verificados: `403 bot_not_verified`. |
+| `GET` | `/integrations/:toolkit/targets` | `{targets: [{id, name}]}`: os repositórios ou quadros da conta sobre os quais pode haver avisos, 200 no máximo. |
+| `PUT` | `/integrations/:toolkit/events/:event` | `{on, target?: {id, name}}`, com `target` nos avisos que o têm, um por pedido. `400 target_needed`, `409 too_many_targets` (20 por aviso), `422 action_failed` quando o serviço recusa, por exemplo um repositório que a pessoa não administra. Devolve o serviço. |
+| `POST` | `/integrations/webhook` | Para o Composio, não para a app. `401 bad_signature`. |
+
+**Avisos.** Ligar uma conta liga os avisos que são sobre a pessoa; os que são sobre um repositório ou um quadro esperam que se escolha um, e os de um espaço de trabalho inteiro ficam desligados.
+
+| Serviço | Ligados à partida | Para ligar |
+|---|---|---|
+| Google Calendar | `starting_soon` (10 minutos antes), `event_created` | |
+| Gmail, Outlook | `new_message` | |
+| Calendly | `meeting_booked`, `meeting_canceled` (precisa de um plano pago do Calendly) | |
+| Trello | | `assigned`, `new_card`, `comment`, por quadro |
+| Linear | | `issue`, `comment`, das equipas públicas |
+| Notion, Google Drive | `comment` | |
+| GitHub | `assigned` | `pull_request`, `issue`, `commit`, `star`, por repositório |
+| Slack | `direct_message` | |
+
+Cada um fica como `app_event` na atividade da pessoa e gera um push, nunca pelo que ela própria fez. Os que estão por ler, do mesmo tipo e no mesmo sítio, são uma só entrada: `people` conta-os, `preview` é o mais recente, e os pushes seguem o ritmo dos das stories, acima. Um evento do calendário quase a começar fica sempre sozinho. O `url` em `detail` abre-o, só com `https` e num dos domínios do próprio serviço.
+
+Guarda-se uma linha: um título, quem foi, o começo de um comentário do Drive. O corpo de um e-mail e o texto de uma mensagem do Slack passam pelo servidor e são deitados fora, e nunca vão para os registos. Cada entrega é confirmada pela assinatura (HMAC-SHA256, 5 minutos) e contada uma só vez, por muitas que chegue.
+
+`app_expired` diz à pessoa para ligar a conta outra vez ou, com `event`, que só esse aviso parou.
 
 API de bots (`/api/bot/v1`), só para bots verificados:
 
