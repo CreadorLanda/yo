@@ -41,10 +41,14 @@ export async function chatOf(one, other) {
 }
 
 /** The browser of an account, already signed in, and what can be done in it. */
-export async function person(who, { dark = false, calm = false, width = 390, height = 844, scale = 2, flags = [], keep = {} } = {}) {
-  const chrome = await openChrome(flags);
+export async function person(who, { dark = false, calm = false, width = 390, height = 844, scale = 2, lang = 'pt-PT', flags = [], keep = {} } = {}) {
+  // The scale is the browser's own too: when it is only emulated, a frame of another process (the
+  // game) is given the size of the screen divided by it once more.
+  const chrome = await openChrome([`--accept-lang=${lang}`, `--force-device-scale-factor=${scale}`, ...flags]);
   const page = await chrome.page({ width, height, scale });
   const { cmd } = page;
+  // The words and the hours of the app follow the browser, whatever machine this is.
+  await cmd('Emulation.setLocaleOverride', { locale: lang });
   await cmd('Emulation.setEmulatedMedia', {
     features: [
       { name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' },

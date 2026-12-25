@@ -38,7 +38,14 @@ export async function openChrome(flags = []) {
   const close = async () => {
     child.kill();
     await new Promise((r) => (child.exitCode === null ? child.once('exit', r) : r()));
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    // What it started writes for a moment after it is gone, and a folder left behind is no reason to fail.
+    for (let i = 0; i < 30 && existsSync(dir); i++) {
+      try {
+        rmSync(dir, { recursive: true, force: true });
+      } catch {
+        await wait(100);
+      }
+    }
   };
 
   let at;
