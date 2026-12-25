@@ -101,8 +101,3 @@ export function sweepShelves(keep: ReadonlyMap<string, readonly string[]>): void
     // What is left over takes room, and nothing else.
   }
 }
-
-/** Sign-out. */
-export function wipeShelves(): void {
-  sweepShelves(new Map());
-}

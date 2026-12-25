@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import { api, ApiError, getBaseUrl } from '@/data/api/client';
 import { getCurrentUser } from '@/data/auth-store';
@@ -34,7 +34,7 @@ function list(answer: unknown): void {
   nameWebGames(games);
 }
 
-/** Every game there is, or null while nothing is known: no answer yet, and none kept from before. */
+/** Every game of ours, or null while nothing is known: no answer yet, and none kept from before. */
 export function webGames(): WebGame[] | null {
   if (!games) {
     const kept = parsed(readKept(LIST));
@@ -43,7 +43,22 @@ export function webGames(): WebGame[] | null {
   return games;
 }
 
-export const webGame = (id: string): WebGame | undefined => webGames()?.find((g) => g.id === id);
+/**
+ * Games from somewhere else than our own list: the ones of creators that this
+ * person said yes to. They come from what is installed, which says here how to
+ * read them (data/web-games/creators.ts).
+ */
+export type MoreGames = { all: () => readonly WebGame[]; on: (listener: () => void) => () => void };
+const NONE: readonly WebGame[] = [];
+let more: MoreGames = { all: () => NONE, on: () => () => {} };
+export function alsoPlay(games: MoreGames): void {
+  more = games;
+}
+const moreGames = () => more.all();
+const onMore = (listener: () => void) => more.on(listener);
+
+/** One of ours, or one of a creator that this person said yes to. */
+export const webGame = (id: string): WebGame | undefined => webGames()?.find((g) => g.id === id) ?? moreGames().find((g) => g.id === id);
 
 /** `now`: what is known here is wrong, so its age does not matter. */
 export function loadWebGames({ now = false } = {}): Promise<void> {
@@ -74,9 +89,12 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function useWebGames(): WebGame[] | null {
+/** Ours first, and then the ones of creators that are on this phone, the last played before the others. */
+export function useWebGames(): readonly WebGame[] | null {
   useEffect(() => void loadWebGames(), []);
-  return useSyncExternalStore(subscribe, webGames, webGames);
+  const ours = useSyncExternalStore(subscribe, webGames, webGames);
+  const others = useSyncExternalStore(onMore, moreGames, moreGames);
+  return useMemo(() => (others.length ? [...(ours ?? []), ...others] : ours), [ours, others]);
 }
 
 /** Sign-out. */
@@ -96,10 +114,14 @@ export type Box = {
   save: () => void;
 };
 
+const boxName = (id: string) => {
+  const who = getCurrentUser()?.id?.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+  return { who, name: `box-${who}-${id}` };
+};
+
 /** What a game keeps on this phone, for whoever is signed in when it opens. */
 export function openBox(id: string): Box {
-  const who = getCurrentUser()?.id?.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
-  const name = `box-${who}-${id}`;
+  const { who, name } = boxName(id);
   const was = who ? parsed(readKept(name)) : null;
   let box = (typeof was === 'object' && was !== null && !Array.isArray(was) ? was : {}) as Record<string, unknown>;
   let changed = false;
@@ -128,3 +150,7 @@ export function openWith(id: string, what?: Opened): void {
 }
 
 export const openedWith = (id: string): Opened | undefined => (opened?.id === id ? opened.what : undefined);
+
+/** What a game kept, for whoever wants to see how much it is, or to empty it, with no game open. */
+export const boxText = (id: string): string => readKept(boxName(id).name) ?? '{}';
+export const emptyBox = (id: string): void => keep(boxName(id).name, '{}');

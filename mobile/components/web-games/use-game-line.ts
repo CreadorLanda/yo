@@ -2,8 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import type { FrameHandle } from '@/components/web-games/frame-props';
-import { useCurrentUser } from '@/data/auth-store';
-import { firstName } from '@/data/play-model';
+import { shownTo } from '@/data/creations/grants';
 import { gameBridge, restAfter, type Heard, type Hello } from '@/data/web-games/bridge';
 import { packPlay, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { openBox, type Opened } from '@/data/web-games/store';
@@ -67,7 +66,6 @@ export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
 }): GameLine {
   const { colors, isDark } = useTheme();
   const calm = useReduceMotion();
-  const user = useCurrentUser();
   const frame = useRef<FrameHandle>(null);
   const [round, setRound] = useState(0);
   const [clearing, setClearing] = useState<'wait' | 'renew' | null>(null);
@@ -164,7 +162,8 @@ export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
     hello: () => ({
       theme,
       insets,
-      name: user ? firstName({ name: user.display_name ?? '', username: user.username }) : '',
+      // To a creator's game, the name that was chosen for it.
+      name: shownTo(game.id).name,
       lang: getLocale(),
       calm,
       share: canSend,

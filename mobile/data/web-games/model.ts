@@ -1,4 +1,5 @@
 import { toLab, toRgba } from '@/data/color-math';
+import { isCreationId } from '@/data/creations/model';
 import type { MessageAttachment } from '@/data/mock';
 
 /**
@@ -29,15 +30,16 @@ export type WebGame = {
   ageRating: string;
   /** What is downloaded to play. */
   size: number;
+  /** Who made it, when it is not one of ours. */
+  by?: string;
 };
 
 /** What a message says of a game: which, and what was done in it. An invitation is only the first. */
 export type WebPlay = { id: string; title?: string; text?: string; line?: Line; data?: unknown };
 
-const ID = /^[a-z][a-z0-9-]{1,30}[a-z0-9]$/;
 const FILE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 /** Of the hash of the content, which the server puts in the address. */
-const FOLDER = /^https?:\/\/[^/?#\\]+\/g\/[a-z0-9-]+\/[a-f0-9]+\/$/;
+const FOLDER = /^https?:\/\/[^/?#\\]+\/g\/[a-z0-9.-]+\/[a-f0-9]+(-[a-z0-9]+)?\/$/;
 const LINE_MOST = 64;
 /** What a game may leave in a message, as JSON. It goes encrypted with the rest of it. */
 export const DATA_MOST = 4096;
@@ -74,7 +76,7 @@ export function readWebGames(raw: unknown, api: string): WebGame[] {
     const line = readLine(g?.line);
     const name = words(g?.name, TITLE_MOST);
     const cover = typeof g?.cover === 'string' ? g.cover : '';
-    if (!g || !line || !name || typeof g.id !== 'string' || !ID.test(g.id) || typeof g.url !== 'string') return [];
+    if (!g || !line || !name || !isCreationId(g.id) || typeof g.url !== 'string') return [];
     if (!isText(about?.pt) || !isText(about?.en) || typeof g.entry !== 'string' || !FILE.test(g.entry)) return [];
     if (!FILE.test(cover.replace('{hue}', 'x').replace('{scheme}', 'x'))) return [];
     const url = g.url.startsWith('/') ? api.replace(/\/+$/, '') + g.url : g.url;
@@ -106,7 +108,7 @@ const jsonOf = (v: unknown): string | null => {
 /** What a message says was played, or null when it says nothing that can be opened. */
 export function readPlay(raw: unknown): WebPlay | null {
   const p = raw as Partial<WebPlay> | null | undefined;
-  if (typeof p?.id !== 'string' || !ID.test(p.id)) return null;
+  if (!isCreationId(p?.id)) return null;
   const play: WebPlay = { id: p.id };
   const title = words(p.title, TITLE_MOST);
   const text = words(p.text, TEXT_MOST);
@@ -136,14 +138,17 @@ export function packPlay(id: string, card: unknown): WebPlay | null {
 /** The first of the twelve pictures is in the violet of the house, and the others follow every thirty degrees (games/covers.mjs). */
 const HOUSE = 285;
 
-/** The picture of a game in the colour closest to a theme's. */
-export function coverFor(game: Pick<WebGame, 'url' | 'cover'>, main: string, dark: boolean): string {
+/** A picture in the colour closest to a theme's, where there is one for each. One without {hue} and {scheme} is the same in all of them. */
+export function coverIn(cover: string, main: string, dark: boolean): string {
   const [, a, b] = toLab(main);
   const plain = Math.hypot(a, b) < 0.04 || !toRgba(main)[3];
   const turn = (((Math.atan2(b, a) * 180) / Math.PI - HOUSE) % 360 + 360) % 360;
   const hue = plain ? 'n' : String(Math.round(turn / 30) % 12);
-  return game.url + game.cover.replace('{hue}', hue).replace('{scheme}', dark ? 'dark' : 'light');
+  return cover.replace('{hue}', hue).replace('{scheme}', dark ? 'dark' : 'light');
 }
+
+/** The picture of a game in the colour closest to a theme's. */
+export const coverFor = (game: Pick<WebGame, 'url' | 'cover'>, main: string, dark: boolean): string => game.url + coverIn(game.cover, main, dark);
 
 /** A cover is as tall as a phone. */
 export const COVER_SHAPE = 9 / 19.5;

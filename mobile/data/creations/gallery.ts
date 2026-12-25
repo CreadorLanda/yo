@@ -233,9 +233,9 @@ export async function blockMaker(handle: string, on: boolean): Promise<void> {
 export const isMakerBlocked = (handle: string): boolean => blockedMakers.has(handle);
 export const useMakerBlocked = (handle: string): boolean => useOf(() => isMakerBlocked(handle));
 
-/** What this person does not see: above the age they said, or something they blocked. Nobody is told of what is left out. */
+/** What this person sees: nothing above the age they said, or that they blocked. Until they say an age, only what is for everybody. */
 export function shownTo(list: readonly Item[], age: Declared | null, now = Date.now()): Item[] {
-  return list.filter((it) => ageDoor(it.age, age, now) !== 'closed' && !blocked.has(it.id) && !blockedMakers.has(it.by.handle));
+  return list.filter((it) => ageDoor(it.age, age, now) === 'open' && !blocked.has(it.id) && !blockedMakers.has(it.by.handle));
 }
 
 /** Changes each time something is blocked, for what filters a list by it. */

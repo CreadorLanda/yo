@@ -1,5 +1,6 @@
 import { readHosts, readPermissions, type Permission } from '@/data/creations/permissions';
 import { oneLine, paragraphs } from '@/data/plain-words';
+import type { Line } from '@/data/web-games/model';
 
 /**
  * The gallery as data (docs/tech/creators.md, sections 1 and 4.5): what the
@@ -38,6 +39,8 @@ export type Item = {
   icon?: string;
   /** The picture that stands for it. A game's may have {hue} and {scheme} in it, for one in each theme. */
   cover?: string;
+  /** Drawn over the picture of a game, as it is on its card in a chat. */
+  line?: Line;
   /** Where the design of a theme is, for it to show itself. */
   design?: string;
   by: Maker;
@@ -119,6 +122,13 @@ export function readTime(v: unknown): number {
 
 export const readCount = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(Math.min(v, Number.MAX_SAFE_INTEGER)) : 0);
 
+/** From start to end, in thousandths across and down. */
+export function readLine(raw: unknown): Line | undefined {
+  if (!Array.isArray(raw) || raw.length < 2 || raw.length > 64) return undefined;
+  const line = raw.map((at) => (Array.isArray(at) && at.length === 2 && at.every((v) => typeof v === 'number' && Number.isFinite(v)) ? ([at[0], at[1]].map((v) => Math.min(1000, Math.max(0, Math.round(v)))) as [number, number]) : null));
+  return line.every((at) => at !== null) ? line : undefined;
+}
+
 /** In both languages, or in the one there is. */
 export function readWords(raw: unknown, most: number, long = false): Words | null {
   if (!isRaw(raw)) return null;
@@ -171,6 +181,7 @@ export function readItem(raw: unknown, api: string): Item | null {
   const icon = readFile(raw.icon, api, id);
   const cover = readFile(raw.cover, api, id);
   const design = kind === 'theme' ? readFile(raw.design, api, id) : null;
+  const line = kind === 'game' ? readLine(raw.line) : undefined;
   return {
     id,
     kind,
@@ -181,6 +192,7 @@ export function readItem(raw: unknown, api: string): Item | null {
     age,
     ...(icon ? { icon } : {}),
     ...(cover ? { cover } : {}),
+    ...(line ? { line } : {}),
     ...(design ? { design } : {}),
     by,
     users: readCount(raw.users),
