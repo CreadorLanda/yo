@@ -45,7 +45,7 @@ Abuse protection, all answering `429` (with `Retry-After`) unless noted:
 - `GET /users/by-username/:username/keys` and `/identity` honour `username_public` and blocks (either direction): the caller may look up their own handle, a public username, or someone they share a chat with (pending or active). A block wins. An unknown handle, a private username the caller may not see, a block, and a user with no published bundle all answer the same `404 {error: "not_found"}`.
 - JSON request bodies are capped at 1 MiB (`413 payload_too_large`); uploads keep their own limit.
 
-Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit (the server logs a warning at start-up in prod when it is empty).
+Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit. In prod the process refuses to start if `TRUSTED_PROXIES` is unset; an explicitly empty value is allowed and means trust no proxy (direct bind). If the list is empty in prod, the server logs an error at start-up because per-IP limits cannot tell clients apart behind a proxy.
 
 ---
 
@@ -1154,7 +1154,7 @@ Every iPhone token goes through Expo's push service. What the server does with i
 
 ## Revoked sessions and the realtime socket (#590)
 
-Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", a PIN reset, a phone change, or logging out) kills its refresh family, but the device's access token stays valid until it expires. So the hub now tracks the device of every WebSocket: after a revocation the server asks which devices still hold a live session and closes the sockets of the rest with close code `4001` (`session_revoked`), and `GET /ws` refuses a device with no live session (`401 session_revoked`). A failed lookup lets the socket in, so a database blip does not take realtime down. HTTP calls with the old access token still work until it expires.
+Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", a PIN reset, a phone change, or logging out) kills its refresh family and the device's access token is refused immediately: every authenticated HTTP request looks up the live session, and a missing session answers `401 session_revoked`. The hub tracks the device of every WebSocket: after a revocation the server asks which devices still hold a live session and closes the sockets of the rest with close code `4001` (`session_revoked`), and `GET /ws` refuses a device with no live session (`401 session_revoked`). A failed session lookup fails closed (`503 session_unavailable`) on both HTTP and the WebSocket handshake.
 
 `POST /auth/pin/verify` has a per-address limit of 20 requests per 10 minutes, in front of the per-account lockout, against guessing spread across accounts.
 

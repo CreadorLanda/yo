@@ -15,10 +15,9 @@ import (
 type Config struct {
 	Env string
 	// DevCodes returns verification codes in auth responses instead of
-	// relying on SMS or email delivery. Always on in dev; in prod only with
-	// AUTH_DEV_CODES=true, for a test deployment that has no paid delivery
-	// yet. Anyone who knows a number can then sign in as it, so it must be
-	// off before real people use the server.
+	// relying on SMS or email delivery. True only when APP_ENV=dev.
+	// AUTH_DEV_CODES=true outside dev is refused at startup: anyone who
+	// knows a number could otherwise sign in as it.
 	DevCodes bool
 	HTTP     HTTPConfig
 	Postgres PostgresConfig
@@ -152,7 +151,8 @@ type HTTPConfig struct {
 	// TrustedProxies are the addresses/CIDRs whose X-Forwarded-For is believed
 	// (TRUSTED_PROXIES, comma separated). Empty trusts none: the client IP is
 	// the socket peer and a forged header is ignored. Behind Caddy on the same
-	// host set 127.0.0.1,::1.
+	// host set 127.0.0.1,::1. In prod the variable must be set; an empty
+	// value means trust no proxy.
 	TrustedProxies []string
 	PlayStoreURL   string
 	AppStoreURL    string
@@ -206,7 +206,7 @@ func Load() (Config, error) {
 		// in server/.env; an omitted variable must never enable dev-only OTP
 		// responses in a deployed process.
 		Env:      getenv("APP_ENV", "prod"),
-		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
+		DevCodes: getenv("APP_ENV", "prod") == "dev",
 
 		PlayNewGames: getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
 		KlipyKey:     strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
@@ -315,6 +315,9 @@ func Load() (Config, error) {
 	if cfg.Env != "dev" && cfg.Env != "prod" {
 		return cfg, errors.New("APP_ENV must be either dev or prod")
 	}
+	if getenv("AUTH_DEV_CODES", "") == "true" && cfg.Env != "dev" {
+		return cfg, errors.New("AUTH_DEV_CODES=true is only allowed when APP_ENV=dev")
+	}
 	if cfg.SMS.WebhookURL != "" {
 		u, err := url.Parse(cfg.SMS.WebhookURL)
 		if err != nil || u.Scheme == "" || u.Host == "" || (cfg.Env == "prod" && u.Scheme != "https") {
@@ -335,6 +338,11 @@ func Load() (Config, error) {
 	}
 	if cfg.Env == "prod" && len(cfg.JWT.OTPPepper) < 32 {
 		return cfg, errors.New("OTP_PEPPER must be at least 32 bytes in prod")
+	}
+	if cfg.Env == "prod" {
+		if _, ok := os.LookupEnv("TRUSTED_PROXIES"); !ok {
+			return cfg, errors.New("TRUSTED_PROXIES must be set in prod")
+		}
 	}
 	return cfg, nil
 }

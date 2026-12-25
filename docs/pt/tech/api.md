@@ -11,7 +11,7 @@ Proteção contra abuso; as recusas respondem `429` (com `Retry-After`), salvo i
 - `GET /users/by-username/:username/keys` e `/identity` respeitam `username_public` e os bloqueios (nos dois sentidos): quem pede pode consultar o próprio nome, um nome público, ou alguém com quem partilha uma conversa (pendente ou activa). Um bloqueio ganha. Um nome desconhecido, um nome privado que quem pede não pode ver, um bloqueio e um utilizador sem pacote publicado respondem o mesmo `404 {error: "not_found"}`.
 - Os corpos JSON têm no máximo 1 MiB (`413 payload_too_large`); os uploads mantêm o seu limite.
 
-Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só confia vindo de `TRUSTED_PROXIES`. Atrás do Caddy, define `TRUSTED_PROXIES=127.0.0.1,::1`, senão todos os clientes parecem o proxy e partilham um só limite (em prod o servidor avisa no arranque se estiver vazio).
+Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só confia vindo de `TRUSTED_PROXIES`. Atrás do Caddy, define `TRUSTED_PROXIES=127.0.0.1,::1`, senão todos os clientes parecem o proxy e partilham um só limite. Em prod o processo recusa arrancar se `TRUSTED_PROXIES` não estiver definida; um valor explicitamente vazio é permitido e significa não confiar em nenhum proxy (ligação directa). Se a lista estiver vazia em prod, o servidor regista um erro no arranque porque os limites por IP não distinguem clientes atrás de um proxy.
 
 ### POST /auth/register
 ```json
@@ -357,7 +357,7 @@ Todos os tokens de iPhone passam pelo serviço de push do Expo. O que o servidor
 
 ## Sessões revogadas e o socket em tempo real (#590)
 
-Revogar uma sessão (`DELETE /auth/sessions/:id`, terminar as outras, «não fui eu», repor o PIN, mudar de número ou sair) mata a família de refresh, mas o token de acesso do aparelho continua válido até expirar. Por isso o hub passa a registar o aparelho de cada WebSocket: depois de uma revogação o servidor vê que aparelhos ainda têm sessão e fecha os sockets dos restantes com o código `4001` (`session_revoked`), e `GET /ws` recusa um aparelho sem sessão (`401 session_revoked`). Se a consulta falhar, o socket entra, para que uma falha da base de dados não derrube o tempo real. As chamadas HTTP com o token antigo continuam a funcionar até ele expirar.
+Revogar uma sessão (`DELETE /auth/sessions/:id`, terminar as outras, «não fui eu», repor o PIN, mudar de número ou sair) mata a família de refresh e o token de acesso do aparelho é recusado de imediato: cada pedido HTTP autenticado consulta a sessão activa, e uma sessão em falta responde `401 session_revoked`. O hub regista o aparelho de cada WebSocket: depois de uma revogação o servidor vê que aparelhos ainda têm sessão e fecha os sockets dos restantes com o código `4001` (`session_revoked`), e `GET /ws` recusa um aparelho sem sessão (`401 session_revoked`). Se a consulta da sessão falhar, HTTP e o handshake do WebSocket recusam o pedido (`503 session_unavailable`).
 
 `POST /auth/pin/verify` tem um limite por endereço de 20 pedidos em 10 minutos, à frente do bloqueio por conta, contra tentativas repartidas por várias contas.
 
