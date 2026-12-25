@@ -100,6 +100,10 @@ export class Out {
     this.ink = inks(!json && takesColour(to, env), env);
     this.live = !json && !!to.isTTY && env.TERM !== 'dumb' && !env.CI;
   }
+  /** What is said may have colours. */
+  get coloured(): boolean {
+    return this.ink.bold('') !== '';
+  }
   get width(): number {
     return Math.min(100, this.to.columns ?? 80);
   }

@@ -8,6 +8,7 @@ import { readMap, trace } from '../maps.ts';
 import { DIST } from '../places.ts';
 import type { LineSaid } from '../play/driver.ts';
 import { Play, Player } from '../play/play.ts';
+import { scratch } from '../scratch.ts';
 import type { Spot } from '../types.ts';
 import type { Written } from './index.ts';
 
@@ -25,16 +26,6 @@ export type Result = {
   /** What broke in the game, and the last things it wrote. */
   console?: (LineSaid & { who: string })[];
 };
-
-/** Where what is only for looking at goes. The folder tells git by itself to leave it out. */
-export function scratch(root: string, name: string): string {
-  const dir = path.join(root, '.zwo');
-  if (!existsSync(path.join(dir, '.gitignore'))) {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(path.join(dir, '.gitignore'), '*\n');
-  }
-  return path.join(dir, name);
-}
 
 /** Every test of the project, or the ones that were named. */
 export function testFiles(root: string, asked: readonly string[]): string[] {

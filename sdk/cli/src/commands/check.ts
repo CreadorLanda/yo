@@ -13,8 +13,8 @@ import { sayFindings } from './say-findings.ts';
  * on one line, so for the places it looks a second time at the same program as
  * it is written.
  */
-export async function findingsOf(run: Run): Promise<{ findings: Finding[]; report: Awaited<ReturnType<Checker['check']>>; project: Awaited<ReturnType<typeof buildFor>>['project']; built: Awaited<ReturnType<typeof buildFor>>['built'] }> {
-  const { project, built } = await buildFor(run);
+export async function findingsOf(run: Run, how: { maps?: boolean } = {}): Promise<{ findings: Finding[]; report: Awaited<ReturnType<Checker['check']>>; project: Awaited<ReturnType<typeof buildFor>>['project']; built: Awaited<ReturnType<typeof buildFor>>['built'] }> {
+  const { project, built } = await buildFor(run, how);
   const checker = new Checker();
   try {
     const report = await checker.check(built.kind, built.files);

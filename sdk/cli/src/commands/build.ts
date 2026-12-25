@@ -11,10 +11,10 @@ import { sayFindings } from './say-findings.ts';
 import { sayProblems } from './say-problems.ts';
 
 /** Puts a project together as it goes to the server: small, and without anything of this computer in it. */
-export async function buildFor({ args, cwd, w, out }: Run, { asked = args[0] }: { asked?: string } = {}): Promise<{ project: Project; built: Built }> {
+export async function buildFor({ args, cwd, w, out }: Run, { asked = args[0], maps = false }: { asked?: string; maps?: boolean } = {}): Promise<{ project: Project; built: Built }> {
   const project = openProject(asked, cwd, w);
   if (project.how === 'run' && !existsSync(project.out)) throw new Fail('build.none', w.project.notExported(path.relative(cwd, project.out) || '.'), { why: w.project.exportWith(project.run!) });
-  const builder = builderOf(project, {}, w);
+  const builder = builderOf(project, { maps }, w);
   try {
     const built = await builder.build();
     const wrong = built.problems.filter((p) => p.level === 'error');

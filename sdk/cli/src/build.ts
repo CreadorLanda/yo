@@ -112,7 +112,7 @@ function modulesOf(meta: esbuild.Metafile): string[] {
 }
 
 /** Puts a project together, again and again. Made once, since the second time is much faster than the first. */
-export function builderOf(project: Project, { dev = false }: { dev?: boolean }, w: Words): Builder {
+export function builderOf(project: Project, { dev = false, maps: mapped = dev }: { dev?: boolean; maps?: boolean }, w: Words): Builder {
   if (project.how !== 'build') {
     return {
       async build() {
@@ -144,7 +144,7 @@ export function builderOf(project: Project, { dev = false }: { dev?: boolean }, 
     minify: !dev,
     // The notice of a library goes wherever the library goes.
     legalComments: 'eof',
-    sourcemap: dev ? 'external' : false,
+    sourcemap: mapped ? 'external' : false,
     define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"' },
     ...(isMod
       ? { format: 'esm' as const, platform: 'neutral' as const, mainFields: ['module', 'main'], target: 'es2022', jsx: 'automatic' as const, jsxImportSource: '@zwosocial/mod', external: ['@zwosocial/mod', '@zwosocial/mod/*'] }
