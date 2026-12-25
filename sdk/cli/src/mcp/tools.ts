@@ -3,15 +3,19 @@ import path from 'node:path';
 import { create } from '../commands/new.ts';
 import { findingsOf } from '../commands/check.ts';
 import { placeOf } from '../commands/say-findings.ts';
+import { sendBuilt } from '../commands/submit.ts';
+import { connect, speaking } from '../commands/with-account.ts';
 import { Out } from '../out.ts';
 import type { LineSaid, PhoneSays, PhoneSet, RoomSeen } from '../play/driver.ts';
 import { Play, Player, type At } from '../play/play.ts';
-import { openProject, rootOf, type Project } from '../project.ts';
+import { openProject, readManifest, rootOf, type Project } from '../project.ts';
 import type { Run } from '../run.ts';
 import { bytes } from '../say.ts';
+import { mineOf } from '../server.ts';
 import { templates } from '../templates.ts';
 import { runTests, testFiles } from '../test/run.ts';
-import type { Finding, Problem } from '../types.ts';
+import type { Finding, Manifest, Problem } from '../types.ts';
+import { shownOf, wayOf } from '../way.ts';
 import { text, type Answer, type Content, type Tool } from './server.ts';
 
 const PHONES = 8;
@@ -394,8 +398,47 @@ export class Desk {
           const said = results.map((r) => `${r.how} ${r.file}: ${r.name}${r.error ? `\n  ${r.error.message}${r.error.spot ? `\n  at ${r.error.spot.file}:${r.error.spot.line}` : ''}${(r.console ?? []).map((l) => `\n  ${lineOf(l)}`).join('')}` : ''}`);
           content.push({ type: 'text', text: said.join('\n') });
           for (const r of failed.slice(0, 2)) if (r.picture) content.push({ type: 'image', data: readFileSync(r.picture).toString('base64'), mimeType: 'image/png' });
+          // The tests leave their phones as they were at the end of the last one.
+          await play.page.reset();
           await play.page.phones(count || 1);
           return { content, isError: failed.length > 0 };
+        },
+      },
+      {
+        name: 'review',
+        title: 'How the review goes',
+        description: 'Where each version that was sent is: with the testers, waiting for a person of the team, refused (and why), in the gallery. Needs the person to have signed in with "zwo login".',
+        input: { type: 'object', properties: {} },
+        looks: true,
+        run: async () => {
+          const { api, base } = connect(this.run);
+          const { manifest } = await this.opened();
+          const mine = await speaking(this.run, base, () => mineOf(api, String(manifest.id)));
+          if (!mine) return `Nothing of ${String(manifest.id)} was sent yet.`;
+          const { live, before } = shownOf(mine);
+          const { w, lang } = this.run;
+          return [
+            ...(mine.off ? [`Switched off by the team: ${mine.offReason}`] : []),
+            ...live.map((v) => `${v.release} (${v.channel}): ${wayOf(v, w, lang).map((s) => `${{ done: '+', now: '>', broken: 'x', next: '-' }[s.state]} ${s.name}`).join(', ')}${v.reason ? `. ${v.reason}` : ''}`),
+            ...before.map((v) => `${v.release}: ${v.state}${v.reason ? `. ${v.reason}` : ''}`),
+            `${mine.counts.users} people have it, ${mine.counts.testers} test it, ${mine.counts.errors} errors were told. See them with: npx zwo errors`,
+          ].join('\n');
+        },
+      },
+      {
+        name: 'send_to_testers',
+        title: 'Send to the testers',
+        description: 'Sends the project as it is now to the people who test it. They get it at once. It only works when the person started this server with --yes, and otherwise answers with the command for them to type.',
+        input: { type: 'object', properties: { notes: { type: 'string', description: 'What there is to try, for the testers to read.' } } },
+        run: async ({ notes }) => {
+          const { findings, project, built } = await this.found({ maps: true });
+          const errors = findings.filter((f) => f.level === 'error');
+          if (errors.length) throw new Error(`It would be refused:\n${errors.map((f) => findingOf(f, project)).join('\n')}`);
+          if (!this.o.yes) return `Only the person can send. Tell them what there is to try, and to type: cd ${project.root} && npx zwo beta`;
+          const { api, base } = connect(this.run);
+          const quiet = { ...this.run, out: new Out(true, { write: () => true }) };
+          const version = await speaking(this.run, base, () => sendBuilt(quiet, api, { project, built, channel: 'beta', notes: notes as string | undefined }));
+          return `The testers have ${version.release}. To invite somebody, the person types: npx zwo testers link`;
         },
       },
       {
@@ -418,8 +461,12 @@ export class Desk {
     ];
   }
 
-  private async found() {
-    if (!this.project) this.project = openProject(rootOf(this.folder()) ?? this.folder(), '/', this.run.w);
-    return findingsOf({ ...this.run, out: new Out(true, { write: () => true }), cwd: '/', args: [this.project.root] });
+  private async opened(): Promise<{ project: Project; manifest: Manifest }> {
+    this.project ??= openProject(rootOf(this.folder()) ?? this.folder(), '/', this.run.w);
+    return { project: this.project, manifest: readManifest(this.project.manifest, this.project.root, this.run.w) };
+  }
+  private async found(how: { maps?: boolean } = {}) {
+    const { project } = await this.opened();
+    return findingsOf({ ...this.run, out: new Out(true, { write: () => true }), cwd: '/', args: [project.root] }, how);
   }
 }

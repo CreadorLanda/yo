@@ -1,4 +1,5 @@
 import { stripVTControlCharacters } from 'node:util';
+import type { WayStep } from './types.ts';
 
 type Stream = { write(text: string): unknown; isTTY?: boolean; columns?: number };
 
@@ -75,9 +76,8 @@ export function threadBar(done: number, width: number, ink: Inks): string {
   return ink.gold('━'.repeat(at) + '◆') + ink.soft('┄'.repeat(width - 1 - at));
 }
 
-export type Step = { name: string; state: 'done' | 'now' | 'broken' | 'next' };
 /** A way with its knots, such as that of a version to the gallery. The thread breaks where it stopped. */
-export function threadSteps(steps: readonly Step[], ink: Inks): string[] {
+export function threadSteps(steps: readonly WayStep[], ink: Inks): string[] {
   const knot = { done: ink.gold('◆'), now: ink.gold('◈'), broken: ink.red('✕'), next: ink.soft('◇') };
   return steps.map((s, i) => {
     const line = i ? (steps[i - 1].state === 'done' && s.state !== 'next' ? ink.gold('│') : ink.soft('┊')) : null;

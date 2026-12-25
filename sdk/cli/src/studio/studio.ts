@@ -15,6 +15,7 @@ import { watchTree, type Ear } from '../watch.ts';
 import { Host, type Actions } from './host.ts';
 import { Pages } from './pages.ts';
 import type { Round, Saved } from './protocol.ts';
+import { Ways } from './ways.ts';
 
 /** Where the Studio is looked for first. The phones are on the next one. */
 const PORT = 4870;
@@ -34,6 +35,8 @@ export type StudioOptions = {
   clean?: boolean;
   /** Does not look for changes. */
   still?: boolean;
+  /** The server that a real phone and the gallery are reached through. Without one there is neither. */
+  api?: string;
   /** How many phones to begin with, whatever there was the last time. */
   phones?: number;
   actions?: Actions;
@@ -58,6 +61,7 @@ export class Studio {
   private again = false;
   private config = '';
   built: Built | null = null;
+  private readonly ways: Ways | null = null;
 
   private constructor(
     private readonly o: StudioOptions,
@@ -67,6 +71,7 @@ export class Studio {
     this.builder = builderOf(o.project, { dev: true }, o.w);
     this.config = this.readConfig();
     const kept = o.clean ? null : this.keptIn();
+    const actions: Actions = { ...this.actions(), ...o.actions };
     this.host = new Host(
       {
         lang: o.lang,
@@ -81,9 +86,20 @@ export class Studio {
         pages: 0,
         phones: o.phones ?? null,
         saved: kept && existsSync(kept) ? readSaved(kept) : null,
+        ...{ account: null, login: null, device: null, sending: null },
       },
-      { ...this.actions(), ...o.actions },
+      actions,
     );
+    if (o.api) {
+      // What is saved goes to a real phone too, when there is one.
+      this.ways = new Ways({
+        api: o.api,
+        host: this.host,
+        project: () => this.project,
+        saved: (ear) => this.hear((_, round) => round && ear()),
+      });
+      Object.assign(actions, this.ways.actions());
+    }
     this.pages = new Pages(
       closed,
       // Whoever runs tests, or is an agent, has the same luck each time (studio/within.ts).
@@ -234,7 +250,7 @@ export class Studio {
         mkdirSync(path.dirname(file), { recursive: true });
         writeFileSync(file, JSON.stringify(saved));
       },
-      stack: ({ folder, stack }) => ({ steps: this.maps.get(String(folder))?.steps(String(stack).slice(0, 8000)) ?? [] }),
+      stack: ({ folder, stack }) => ({ steps: (this.maps.get(String(folder)) ?? this.ways?.mapsOf(String(folder)))?.steps(String(stack).slice(0, 8000)) ?? [] }),
       edit: ({ file, line, column }) => {
         const { root } = this.project;
         const full = path.resolve(root, String(file));
@@ -246,6 +262,7 @@ export class Studio {
   }
 
   async close(): Promise<void> {
+    await this.ways?.close();
     this.watching?.close();
     this.outside.ears.forEach((ear) => ear.close());
     this.host.close();

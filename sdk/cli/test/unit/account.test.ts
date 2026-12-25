@@ -5,11 +5,10 @@ import path from 'node:path';
 import { accountOn, apiOf, forgetAccount, keepAccount } from '../../src/account.ts';
 import { Api, failOf, Refused, Unreached } from '../../src/api.ts';
 import { after, byRelease, highestOf, publicOf, readFindings, readMine } from '../../src/creations.ts';
-import { looksWhy } from '../../src/commands/submit.ts';
-import { publishable, shownOf, wayOf } from '../../src/commands/status.ts';
 import { readTesters } from '../../src/commands/testers.ts';
 import { wordsOf } from '../../src/lang.ts';
 import { qrOf } from '../../src/qr.ts';
+import { looksWhy, publishable, shownOf, wayOf } from '../../src/way.ts';
 import { agoOf, longOf } from '../../src/when.ts';
 
 const w = wordsOf('en');

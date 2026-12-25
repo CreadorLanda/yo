@@ -1,4 +1,5 @@
 import { emitKeypressEvents } from 'node:readline';
+import { apiOf } from '../account.ts';
 import { canAsk } from '../ask.ts';
 import { Browser, NoChrome } from '../chrome/browser.ts';
 import { openInBrowser } from '../editor.ts';
@@ -17,7 +18,7 @@ export async function dev(run: Run): Promise<number> {
   const phones = flags.phones as number | undefined;
   if (phones !== undefined && !(Number.isInteger(phones) && phones >= 1 && phones <= 8)) throw new Fail('phones', w.dev.phones, { code: EXIT.misuse });
 
-  const studio = await Studio.open({ project, lang, w, port: flags.port as number | undefined, phones }).catch((e: NodeJS.ErrnoException) => {
+  const studio = await Studio.open({ project, lang, w, port: flags.port as number | undefined, phones, api: apiOf(flags.api, w) }).catch((e: NodeJS.ErrnoException) => {
     throw e.code === 'EADDRINUSE' || e.code === 'EACCES' ? new Fail('port', w.dev.port(Number(flags.port)), { next: 'zwo dev --port 5000' }) : e;
   });
   const { url } = studio.host;

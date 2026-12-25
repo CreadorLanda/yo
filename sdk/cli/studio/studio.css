@@ -3,6 +3,7 @@
 
 @import './phones/phones.css';
 @import './panel/panel.css';
+@import './ways.css';
 
 :root {
   --sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;

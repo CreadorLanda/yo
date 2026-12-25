@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import { Api, Refused, Unreached } from '../../src/api.ts';
 import { sha256, packed, treeHash, type Package } from '../../src/files.ts';
-import { NotTaken, send, type Begun, type Sending } from '../../src/send.ts';
+import { NotTaken, send, type Begun } from '../../src/send.ts';
+import type { Sending } from '../../src/types.ts';
 import { luckOf } from './time.ts';
 
 const packageOf = (files: Record<string, number>, luck = luckOf(3)): Package =>

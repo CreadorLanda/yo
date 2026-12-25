@@ -2,8 +2,9 @@ import { agree, canAsk } from '../ask.ts';
 import { publicOf, type Version } from '../creations.ts';
 import { EXIT, Fail } from '../fail.ts';
 import type { Run } from '../run.ts';
-import { publishable } from './status.ts';
-import { connect, creationOf, mineOf, speaking } from './with-account.ts';
+import { publishable } from '../way.ts';
+import { mineOf } from '../server.ts';
+import { connect, creationOf, speaking } from './with-account.ts';
 
 /** Asks once, or takes `--yes`. False when the person said no. */
 async function sure({ out, w, flags }: Run, question: string): Promise<boolean> {

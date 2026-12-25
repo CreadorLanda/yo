@@ -30,7 +30,7 @@ export function hear(raw: unknown): Said | null {
   }
   if (m.type === 'frames') {
     const fps = number(m.fps, 1000);
-    return fps === undefined ? null : { kind: 'frames', fps, worst: number(m.worst, 60_000) ?? 0, long: number(m.long, 10_000) ?? 0, memory: number(m.memory, 2 ** 50) };
+    return fps === undefined ? null : { kind: 'frames', fps: Math.round(fps), worst: number(m.worst, 60_000) ?? 0, long: number(m.long, 10_000) ?? 0, memory: number(m.memory, 2 ** 50) };
   }
   return {
     kind: 'line',

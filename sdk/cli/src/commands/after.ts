@@ -1,29 +1,23 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { listOf, objectOf } from '../creations.ts';
 import { openInBrowser } from '../editor.ts';
 import { EXIT } from '../fail.ts';
-import { Maps, readStack } from '../maps.ts';
+import { readStack, type Maps } from '../maps.ts';
 import { columns, wrap } from '../out.ts';
-import { openProject, rootOf, type Project } from '../project.ts';
+import { openProject, rootOf } from '../project.ts';
 import type { Run } from '../run.ts';
 import { scratch } from '../scratch.ts';
 import type { Step } from '../types.ts';
 import { agoOf, longOf } from '../when.ts';
-import { connect, creationOf, mineOf, speaking } from './with-account.ts';
+import { mapsOf } from '../sent.ts';
+import { mineOf } from '../server.ts';
+import { connect, creationOf, speaking } from './with-account.ts';
 
 const STEPS_SHOWN = 4;
 const PICTURE_MOST = 8 * 1024 * 1024;
-
-/** The maps that were kept when a version was sent from this folder (submit.ts), by the hash of the version. */
-function mapsOf(project: Project | null, hash: string | undefined): Maps | null {
-  const folder = project && hash && /^[0-9a-f]{64}$/.test(hash) ? path.join(scratch(project.root, 'sent'), hash) : null;
-  if (!folder || !existsSync(folder)) return null;
-  const maps = new Map(readdirSync(folder).map((f) => [f.replace(/\.map$/, '').replaceAll('__', '/'), readFileSync(path.join(folder, f), 'utf8')]));
-  return new Maps(maps, path.relative(project!.root, project!.out).replaceAll('\\', '/') || '.');
-}
 
 /** What broke on the phones of others, with the place in the code as its author wrote it, when it was sent from here. */
 export async function errors(run: Run): Promise<number> {

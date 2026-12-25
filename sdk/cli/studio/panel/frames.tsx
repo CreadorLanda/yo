@@ -5,7 +5,8 @@ import { SLOWS } from '../actions.ts';
 import { filmOf, LATE, lineOf } from '../frames.ts';
 import { hands, host } from '../host.ts';
 import { change, phones, those } from '../phones/all.ts';
-import { faceOf } from '../phones/people.ts';
+import { Icon } from '../icon.tsx';
+import { faceOf, REAL } from '../phones/people.ts';
 import { Phone } from '../phones/phone.ts';
 import { use } from '../store.ts';
 import { ui } from '../ui.ts';
@@ -20,14 +21,15 @@ export function Frames() {
   const w = useWords();
   const { list } = use(phones, (p) => p);
   const { picked, lang } = use(ui, (u) => u);
-  const round = use(host, (h) => h.round);
+  const { round, device } = use(host, (h) => h);
   const canTouch = use(hands, (h) => h.here);
   const shown = picked ? list.filter((p) => p.id === picked) : list;
   const slow = use((shown[0] ?? list[0]).set, (s) => s.slow);
   return (
     <div className="scroll frames">
+      {device?.seen ? <Film id={REAL} name={w.ways.yours} opened={null} alone={false} /> : null}
       {shown.map((p) => (
-        <Film key={p.id} phone={p} alone={shown.length === 1} many={list.length > 1} />
+        <Of key={p.id} phone={p} alone={shown.length === 1} many={list.length > 1 || !!device?.seen} />
       ))}
       <section className="ways-slow">
         <h3>{w.slow}</h3>
@@ -53,11 +55,15 @@ export function Frames() {
   );
 }
 
-const Film = memo(function Film({ phone, alone, many }: { phone: Phone; alone: boolean; many: boolean }) {
+function Of({ phone, alone, many }: { phone: Phone; alone: boolean; many: boolean }) {
+  const { openedIn } = use(phone.now, (n) => n);
+  return <Film id={phone.id} name={many ? phone.name : null} opened={openedIn} alone={alone} />;
+}
+
+const Film = memo(function Film({ id, name, opened: openedIn, alone }: { id: number; name: string | null; opened: number | null; alone: boolean }) {
   const w = useWords();
   const lang = use(ui, (u) => u.lang);
-  const { seconds, memory } = use(filmOf(phone.id), (f) => f);
-  const { openedIn } = use(phone.now, (n) => n);
+  const { seconds, memory } = use(filmOf(id), (f) => f);
   const last = seconds.at(-1);
   const line = lineOf(seconds, W - 20, H);
   const worst = seconds.reduce((most, s) => Math.max(most, s.worst), 0);
@@ -65,10 +71,10 @@ const Film = memo(function Film({ phone, alone, many }: { phone: Phone; alone: b
   return (
     <section className="film">
       <header>
-        {many ? (
+        {name ? (
           <h3>
-            <img src={faceOf(phone.id)} alt="" />
-            {phone.name}
+            {id === REAL ? <Icon name="phone" size={17} /> : <img src={faceOf(id)} alt="" />}
+            {name}
           </h3>
         ) : null}
         {last ? (

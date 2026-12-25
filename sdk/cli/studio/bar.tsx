@@ -1,4 +1,5 @@
 import { actionOf } from './actions.ts';
+import { DeviceButton } from './device.tsx';
 import { host } from './host.ts';
 import { Icon } from './icon.tsx';
 import { nameOf, useFiles } from './phones/app-parts.tsx';
@@ -36,6 +37,11 @@ export function Bar() {
         </button>
         <button type="button" className="tool only" aria-label={panel ? w.hidePanel : w.showPanel} data-tip={panel ? w.hidePanel : w.showPanel} {...run('panel')}>
           <Icon name="sidebar" />
+        </button>
+        <span className="gap" />
+        <DeviceButton />
+        <button type="button" className="primary" aria-haspopup="dialog" data-tip={w.ways.sendMore} {...run('send')}>
+          {w.send}
         </button>
       </div>
       {busy ? <i className="waiting" /> : null}

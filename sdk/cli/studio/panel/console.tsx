@@ -5,7 +5,7 @@ import { ask } from '../host.ts';
 import { Icon } from '../icon.tsx';
 import { clearLines, lines, stepsOf, type Row } from '../lines.ts';
 import { phones } from '../phones/all.ts';
-import { colourOf, NAMES } from '../phones/people.ts';
+import { colourOf, NAMES, REAL } from '../phones/people.ts';
 import { use } from '../store.ts';
 import { isDark, say, ui } from '../ui.ts';
 import { useWords, words } from '../words/index.ts';
@@ -36,7 +36,7 @@ export function Console() {
     if (r.level === 'note') return !wanted;
     if (off.has(levelOf(r))) return false;
     // What no phone said, such as an export, is for all of them.
-    if (picked && r.from.length && !r.from.includes(picked)) return false;
+    if (picked && r.from.length && !r.from.includes(picked) && !r.from.includes(REAL)) return false;
     return !wanted || r.text.toLowerCase().includes(wanted);
   });
   const box = useRef<HTMLDivElement>(null);
@@ -100,7 +100,7 @@ const Line = memo(function Line({ row }: { row: Row }) {
   const w = useWords();
   const { lang } = use(ui, (u) => u);
   const dark = use(ui, isDark);
-  const many = use(phones, (p) => p.list.length > 1);
+  const many = use(phones, (p) => p.list.length > 1) || row.from.includes(REAL);
   const [steps, setSteps] = useState<Step[]>([]);
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -121,9 +121,9 @@ const Line = memo(function Line({ row }: { row: Row }) {
     <div className={`row ${levelOf(row)}${open ? ' open' : ''}`}>
       <div className="said" onClick={() => canOpen && getSelection()?.isCollapsed !== false && setOpen(!open)}>
         {many ? (
-          <span className="who" aria-label={row.from.map((id) => NAMES[id - 1]).join(', ')}>
+          <span className="who" aria-label={row.from.map((id) => NAMES[id - 1] ?? w.ways.yours).join(', ')}>
             {row.from.map((id) => (
-              <i key={id} style={{ background: colourOf(id, dark) }} />
+              <i key={id} className={id === REAL ? 'real' : undefined} style={{ background: colourOf(id, dark) }} />
             ))}
           </span>
         ) : null}

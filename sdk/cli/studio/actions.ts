@@ -49,6 +49,8 @@ export const watchOrPlay = (): void => {
 
 export const ACTIONS: readonly Action[] = [
   { id: 'palette', name: (w) => w.palette.ask, icon: 'search', keys: 'Ctrl+K', run: () => ui.set({ palette: true }) },
+  { id: 'device', name: (w) => w.onPhone, icon: 'qr', keys: 'O', run: () => ui.set(({ device }) => ({ device: !device })) },
+  { id: 'send', name: (w) => w.send, icon: 'send', keys: 'E', run: () => ui.set({ sending: true }) },
   { id: 'add', name: (w) => w.addPhone, icon: 'add', keys: '+', run: () => setCount(phones.get().list.length + 1) },
   { id: 'drop', name: (w) => w.dropPhone, icon: 'remove', keys: '-', run: () => setCount(Math.max(1, phones.get().list.length - 1)) },
   { id: 'everyone', name: (w) => w.everyone, icon: 'people', keys: '0', run: () => ui.set({ picked: null }) },
@@ -96,7 +98,7 @@ export function listen(): void {
   addEventListener('keydown', (e) => {
     const writing = (e.target as HTMLElement).closest?.('input:not([type=checkbox]), textarea, [contenteditable=true]');
     if (writing && !(e.ctrlKey || e.metaKey)) return;
-    if (ui.get().palette) return;
+    if (ui.get().palette || ui.get().sending) return;
     if (e.key === 'Escape') return void ui.set({ picked: null });
     if (press({ code: e.code, key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey })) e.preventDefault();
   });

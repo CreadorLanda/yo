@@ -1,77 +1,26 @@
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { agree, canAsk } from '../ask.ts';
 import type { Api } from '../api.ts';
 import type { Built } from '../build.ts';
 import { Checker } from '../check.ts';
 import { after, byRelease, highestOf, publicOf, type Mine, type Version } from '../creations.ts';
 import { EXIT, Fail } from '../fail.ts';
-import { treeHash, weightOf } from '../files.ts';
+import { weightOf } from '../files.ts';
 import { editJson } from '../json.ts';
 import { threadBar, wrap } from '../out.ts';
-import { configFolder } from '../places.ts';
 import type { Project } from '../project.ts';
 import type { Run } from '../run.ts';
 import { bytes, seconds } from '../say.ts';
-import { scratch } from '../scratch.ts';
-import { Changed, NotTaken, send, type Begun, type Memory, type Sending } from '../send.ts';
-import type { Both, Manifest } from '../types.ts';
+import { Changed, NotTaken, send } from '../send.ts';
+import { keepMaps, memoryOf } from '../sent.ts';
+import { mineOf, whoIs } from '../server.ts';
+import type { Both, Manifest, Sending } from '../types.ts';
+import { listOf, looksWhy, whyWords } from '../way.ts';
 import { findingsOf } from './check.ts';
-import { whoIs } from './login.ts';
 import { sayFindings } from './say-findings.ts';
-import { connect, mineOf, speaking } from './with-account.ts';
+import { connect, speaking } from './with-account.ts';
 
 const BETA_DAYS = 90;
-const AGES = ['4+', '9+', '13+', '16+', '18+'];
-const KEPT_MAPS = 12;
-
-export type Why = 'first' | 'permissions' | 'network' | 'age' | 'name' | 'strikes';
-const listOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((it): it is string => typeof it === 'string') : []);
-
-/**
- * Why a person of the team will look at it, or none when it goes out by itself.
- * It is the server that decides. This is for nobody to be surprised by it.
- */
-export function looksWhy(m: Manifest, mine: Mine | null, strikes: number): Why[] {
-  const is = publicOf(mine);
-  if (!is) return ['first'];
-  const why: Why[] = [];
-  if (strikes) why.push('strikes');
-  if (listOf(m.permissions).some((p) => !is.permissions.includes(p))) why.push('permissions');
-  if (listOf(m.network).some((h) => !is.network.includes(h))) why.push('network');
-  if (AGES.indexOf(String(m.age_rating)) < AGES.indexOf(is.ageRating)) why.push('age');
-  if (mine!.name !== m.name) why.push('name');
-  return why;
-}
-
-/** Where an upload was, for one folder. Somebody whose light went out goes on from there. */
-export function memoryOf(root: string): Memory {
-  const file = path.join(configFolder(), 'uploads', `${Buffer.from(root).toString('base64url').slice(-120)}.json`);
-  return {
-    get() {
-      try {
-        return JSON.parse(readFileSync(file, 'utf8')) as Begun;
-      } catch {
-        return null;
-      }
-    },
-    set(it) {
-      if (!it) return rmSync(file, { force: true });
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(file, JSON.stringify(it));
-    },
-  };
-}
-
-/** The maps of what was sent stay here, so that what breaks on a tester's phone is told in the lines of its author. */
-export function keepMaps(project: Project, built: Built): void {
-  if (!built.maps.size) return;
-  const folder = path.join(scratch(project.root, 'sent'), treeHash(built.files.values()));
-  mkdirSync(folder, { recursive: true });
-  for (const [name, map] of built.maps) writeFileSync(path.join(folder, `${name.replaceAll('/', '__')}.map`), map);
-  const all = readdirSync(path.dirname(folder)).map((f) => path.join(path.dirname(folder), f));
-  for (const old of all.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs).slice(KEPT_MAPS)) rmSync(old, { recursive: true, force: true });
-}
 
 /** What will be seen of it: its name, what it is, what it may do, and what is new since the one that people have. */
 async function sayCard(m: Manifest, built: Built, mine: Mine | null, { out, w, lang }: Run): Promise<void> {
@@ -169,13 +118,7 @@ const sending = (channel: 'public' | 'beta') =>
     await sayCard(m, built, mine, run);
     if (findings.length) sayFindings(findings, run, { project });
     if (channel === 'beta') out.say(`  ${wrap(w.send.beta(BETA_DAYS), out.width - 4, '  ')}`);
-    else {
-      const why = looksWhy(m, mine, who.strikes);
-      const is = publicOf(mine);
-      if (why[0] === 'first') out.say(`  ${wrap(w.send.first, out.width - 4, '  ')}`);
-      else if (why.length) out.say(`  ${wrap(`${w.send.was(is!.release)} ${w.send.seen} ${why.map((it) => w.send.why[it as Exclude<Why, 'first'>]).join(', ')}.`, out.width - 4, '  ')}`);
-      else out.say(`  ${wrap(`${w.send.was(is!.release)} ${w.send.quick}`, out.width - 4, '  ')}`);
-    }
+    else out.say(`  ${wrap(whyWords(looksWhy(m, mine, who.strikes), mine, w), out.width - 4, '  ')}`);
 
     if (!flags.yes) {
       if (!ask) throw new Fail('yes', w.send.needsYes, { why: w.send.needsYesWhy, code: EXIT.misuse });

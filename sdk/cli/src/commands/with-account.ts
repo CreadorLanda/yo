@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { accountOn, apiOf } from '../account.ts';
-import { Api, failOf, Refused } from '../api.ts';
-import { objectOf, readMine, type Mine } from '../creations.ts';
+import { Api, failOf } from '../api.ts';
+import { objectOf } from '../creations.ts';
 import { EXIT, Fail } from '../fail.ts';
 import { jsonFail, openProject } from '../project.ts';
 import { readJson } from '../json.ts';
@@ -39,14 +39,4 @@ export function creationOf({ cwd, w }: Run, named: unknown): string {
   }
   if (typeof id !== 'string' || !id) throw new Fail('which', w.after.which, { why: w.after.whichWhy, code: EXIT.misuse });
   return id;
-}
-
-/** One creation with its versions, or null when the server never had it. */
-export async function mineOf(api: Api, id: string): Promise<Mine | null> {
-  try {
-    return readMine(await api.get(`/creators/creations/${encodeURIComponent(id)}`));
-  } catch (e) {
-    if (e instanceof Refused && e.status === 404) return null;
-    throw e;
-  }
 }

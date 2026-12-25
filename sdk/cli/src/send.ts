@@ -2,18 +2,9 @@ import { closeSync, openSync, readSync } from 'node:fs';
 import { Api, Refused, Unreached } from './api.ts';
 import { objectOf, readFindings, readMine, readVersion, type Version } from './creations.ts';
 import { treeHash, type Package, type Packed } from './files.ts';
-import type { Finding } from './types.ts';
+import type { Finding, Sending } from './types.ts';
 
 export type Channel = 'public' | 'beta' | 'dev';
-export type Sending = {
-  /** `asks`: what the server lacks. `sends`: on its way. `checks`: the server looks at it. */
-  step: 'asks' | 'sends' | 'checks';
-  /** Bytes of what the server did not have. */
-  sent: number;
-  total: number;
-  /** The line fell, and it is being tried again. */
-  waits: boolean;
-};
 /** An upload that was begun, so that whoever stops in the middle goes on from there. */
 export type Begun = { api: string; id: string; key: string };
 export type Memory = { get(): Begun | null; set(it: Begun | null): void };
