@@ -156,6 +156,7 @@ import {
 } from '@/data/link-preview';
 import { fetchLinkPreview } from '@/data/link-preview-fetch';
 import { DraftLinkPreview, LinkPreviewCard } from '@/components/chat/link-preview-card';
+import { CreationLinkCard } from '@/components/chat/creation-link-card';
 import { GroupInviteCard } from '@/components/chat/group-invite-card';
 import { findOfficialLink } from '@/data/link-policy';
 import { BotBadge } from '@/components/bots/bot-badge';
@@ -5702,6 +5703,8 @@ function BubbleBody({
   const hasText = msg.text.trim().length > 0;
   // A group invite link becomes the group's card (#581), in place of the web preview.
   const invite = useMemo(() => (hasText ? findOfficialLink(msg.text, 'invite') : null), [hasText, msg.text]);
+  // A link to something of the gallery becomes a card of it.
+  const made = useMemo(() => (hasText && !invite ? findOfficialLink(msg.text, 'creation') : null), [hasText, invite, msg.text]);
   const retry = () => onRetry?.(msg.id);
 
   // Deleted: a quiet line in a neutral bubble, whoever wrote it.
@@ -5968,6 +5971,8 @@ function BubbleBody({
           </View>
           {invite ? (
             <GroupInviteCard code={invite.id} url={invite.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
+          ) : made ? (
+            <CreationLinkCard id={made.id} url={made.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : msg.linkPreview ? (
             <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : null}

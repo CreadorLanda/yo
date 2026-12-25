@@ -17,7 +17,9 @@ export type Question =
   /** Something it asks for as it runs. */
   | { what: 'permission'; id: string; permission: Permission; chatId?: string; chatName?: string }
   /** A version that wants more than the one that is installed. */
-  | { what: 'more'; id: string };
+  | { what: 'more'; id: string }
+  /** The year they were born in: the first time in the gallery, or before something that is not for everybody. */
+  | { what: 'age' };
 
 type Waiting = { key: number; question: Question; answer: (said: unknown) => void };
 
@@ -34,7 +36,7 @@ function put(question: Question): Promise<unknown> {
 }
 
 const same = (a: Question, b: Question) => {
-  const id = (q: Question) => (q.what === 'first' ? q.creation.id : q.id);
+  const id = (q: Question) => (q.what === 'first' ? q.creation.id : q.what === 'age' ? '' : q.id);
   const where = (q: Question) => (q.what === 'permission' ? `${q.permission} ${q.chatId}` : '');
   return a.what === b.what && id(a) === id(b) && where(a) === where(b);
 };
@@ -54,6 +56,8 @@ function once(question: Question): Promise<unknown> {
 
 export const asked = (question: Extract<Question, { what: 'permission' }>) => once(question) as Promise<boolean | null>;
 export const askedFirst = (creation: Creation) => once({ what: 'first', creation }) as Promise<Consent | null>;
+/** Whether they said it. The year itself goes to its store. */
+export const askedAge = () => once({ what: 'age' }) as Promise<boolean | null>;
 /** Which of the new things were allowed. */
 export const askedMore = (id: string) => once({ what: 'more', id }) as Promise<Permission[] | null>;
 

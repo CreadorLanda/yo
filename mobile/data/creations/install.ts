@@ -4,7 +4,7 @@ import { countInstall } from '@/data/api/creations';
 import { ageDoor } from '@/data/creations/age';
 import { declaredAge } from '@/data/creations/age-store';
 import type { Consent } from '@/data/creations/asking';
-import { bringPackage, readSealed, Tampered, Unreachable, type PackageFile } from '@/data/creations/files';
+import { bringPackage, readSealed, Tampered, Unreachable } from '@/data/creations/files';
 import { tellStopped } from '@/data/creations/grants';
 import { forgetInstalled, installed, putInstalled, type Installed, type Version } from '@/data/creations/installed';
 import { emptyKept } from '@/data/creations/kept';
@@ -12,7 +12,7 @@ import { fitsApp, manifestName, readManifest, type Manifest } from '@/data/creat
 import type { Creation } from '@/data/creations/model';
 import { creationKeys, offList } from '@/data/creations/off-list';
 import { PERMISSIONS, type Permission } from '@/data/creations/permissions';
-import { isFolderOf, offReason, openSeal, type Channel, type Refusal, type Seal } from '@/data/creations/seal';
+import { isFolderOf, offReason, openSeal, sealFiles, type Channel, type Refusal, type Seal } from '@/data/creations/seal';
 import { dropShelves, shelfOf } from '@/data/creations/shelf';
 import { thisApp } from '@/data/creations/this-app';
 
@@ -109,15 +109,10 @@ export function grantsFrom(permissions: readonly Permission[], allowed: readonly
   return Object.fromEntries(first.map((p) => [p, { yes: allowed.includes(p), at }]));
 }
 
-const filesOf = (v: Pick<Version, 'hash' | 'url' | 'sealed'> & { id: string }): ReadonlyMap<string, PackageFile> => {
-  const files = (JSON.parse(v.sealed.seal) as { files: Record<string, [string, number]> }).files;
-  return new Map(Object.entries(files).map(([path, [hash, size]]) => [path, { hash, size }]));
-};
-
 /** The files of a version of something that is installed: to read them, checked, and to show its pictures. */
 export function packageOf(it: Installed, version: Version = it) {
   const shelf = shelfOf(it.id, version.hash, version.url);
-  const files = filesOf({ id: it.id, ...version });
+  const files = sealFiles(version.sealed);
   return {
     files,
     shelf,
@@ -139,8 +134,8 @@ type Bring = { onProgress?: (done: number) => void; signal?: { aborted: boolean 
 export async function bringVersion(it: Pick<Installed, 'id' | 'kind'>, version: Version, how: Bring = {}): Promise<void> {
   if (it.kind === 'game') return;
   const was = installed(it.id);
-  const files = filesOf({ id: it.id, ...version });
-  const had = was && was.hash !== version.hash ? { shelf: shelfOf(was.id, was.hash, was.url), files: filesOf(was) } : undefined;
+  const files = sealFiles(version.sealed);
+  const had = was && was.hash !== version.hash ? { shelf: shelfOf(was.id, was.hash, was.url), files: sealFiles(was.sealed) } : undefined;
   await bringPackage({ shelf: shelfOf(it.id, version.hash, version.url), files, ...(had ? { had } : {}), ...how });
 }
 

@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import Animated, { FadeInDown, FadeInRight } from 'react-native-reanimated';
 
+import { GalleryDoor } from '@/components/gallery/gallery-door';
 import { EmptyState } from '@/components/ui/empty-state';
 import { FollowButton, formatCount } from '@/components/ui/follow-button';
 import { DRAG_AWAY } from '@/components/ui/keyboard-away';
@@ -186,6 +187,8 @@ export default function DiscoverScreen() {
                   );
                 })}
               </ScrollView>
+
+              {query || category !== 'all' ? null : <GalleryDoor title={t('gallery.title')} body={t('gallery.door_body')} />}
 
               {/* Featured hero */}
               {featured ? (
