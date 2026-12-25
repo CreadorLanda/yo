@@ -22,7 +22,8 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 .cap.on .dia,.cap.on text{fill:var(--ink);opacity:1}
 /* What play this is, and how many caps there are */
 #head{position:fixed;left:0;right:0;top:calc(var(--t) + 12px);padding:0 16px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;color:var(--ink);transition:opacity .3s}
-[data-dark=true] #head{color:var(--paper)}
+/* Over the stars and the moon, whichever of them is there. */
+[data-dark=true] #head{color:var(--paper);text-shadow:0 0 3px var(--ink),0 1px 14px var(--ink)}
 #play{display:flex;align-items:center;gap:9px;min-width:0}
 #no .cap{width:34px;height:34px}
 #name{display:block;font-size:17px;line-height:21px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
@@ -68,7 +69,7 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 #caps li:has(.cap:not(.on)){color:color-mix(in srgb,var(--paper) 66%,transparent)}
 #versus{text-align:center;font-size:16px;line-height:22px;font-weight:650;min-height:22px;margin:8px 0 10px}
 #versus:empty{min-height:10px;margin:0 0 6px}
-#ways{display:flex;gap:10px}
+#ways{display:flex;gap:10px;max-width:460px;margin:0 auto}
 #ways button{min-height:54px;border-radius:999px;font-size:17px;line-height:22px;font-weight:700;letter-spacing:-.01em;transition:transform .16s,opacity .2s}
 #ways button:active,#skip:active{transform:scale(.96)}
 #again{flex:0 0 54px;display:grid;place-items:center;background:color-mix(in srgb,var(--paper) 17%,transparent)}

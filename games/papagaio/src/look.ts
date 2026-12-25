@@ -141,6 +141,9 @@ export function makeLook(theme: Theme) {
     land: theme.dark
       ? [lch(0.3, 0.12, hue + 18), lch(0.215, 0.085, hue + 8), lch(0.12, 0.04, hue)]
       : [lch(0.79, 0.09, hue + 22), lch(0.585, 0.15, hue + 8), lch(0.27, 0.125, hue)],
+    /** Where the light catches the roof, and her hair. */
+    edge: theme.dark ? lch(0.2, 0.07, hue) : lch(0.33, 0.145, hue),
+    hair: theme.dark ? lch(0.15, 0.03, hue) : lch(0.21, 0.05, hue),
     window: rgbToLab(hexToRgb('#FFD36B')),
     cloud: theme.dark ? [lch(0.56, 0.115, hue + 16), lch(0.24, 0.085, hue + 2)] : [lch(0.995, 0.012, hue + 30), lch(0.815, 0.095, hue + 10)],
     aurora: [pure(0.84, 0.15, (hue + 235) % 360), pure(0.7, 0.2, hue + 26)],

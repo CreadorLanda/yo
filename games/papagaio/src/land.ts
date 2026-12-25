@@ -156,7 +156,7 @@ export function paintLand(look: Look, w: number, dpr: number, make: () => HTMLCa
     F = LAND[2].h;
   n.fillStyle = css(near);
   n.fillRect(0, F, w, LAND[2].sink);
-  n.fillStyle = css(look.dark ? lch(0.2, 0.07, look.hue) : lch(0.33, 0.145, look.hue));
+  n.fillStyle = css(look.edge);
   n.fillRect(0, F, w, 3.2);
   n.fillStyle = css(look.dark ? mix(near, look.accent, 0.55) : mix(near, look.accent, 0.8));
   diamonds(n, 4, w, F + 15, 1.35);
@@ -212,7 +212,7 @@ export function paintGirl(look: Look, dpr: number, make: () => HTMLCanvasElement
   g.scale(dpr, dpr);
   g.translate(40, 108);
   const skin = css(look.dark ? lch(0.27, 0.05, 40) : lch(0.33, 0.065, 38)),
-    hair = css(look.dark ? lch(0.15, 0.03, look.hue) : lch(0.21, 0.05, look.hue));
+    hair = css(look.hair);
   g.lineCap = 'round';
   g.strokeStyle = skin;
   g.lineWidth = 6.4;

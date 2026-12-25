@@ -40,7 +40,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--near);overscroll
 #end .num small{font-size:28px}
 #how{font-size:18px;font-weight:600;line-height:24px;margin-top:8px}
 #got{font-size:15px;line-height:20px;opacity:.8;margin-top:2px}
-#ways{bottom:calc(max(var(--bottom),env(safe-area-inset-bottom)) + 2.6vh);padding:0 20px;display:flex;gap:10px;opacity:0;transform:translateY(20px);visibility:hidden}
+#ways{bottom:calc(max(var(--bottom),env(safe-area-inset-bottom)) + 2.6vh);padding:0 max(20px,50vw - 220px);display:flex;gap:10px;opacity:0;transform:translateY(20px);visibility:hidden}
 [data-at=end] #end,[data-at=end] #ways{opacity:1;transform:none;visibility:visible}
 [data-at=end] #ways{pointer-events:auto}
 button{font-family:inherit;font-size:17px;line-height:22px;font-weight:700;letter-spacing:-.01em;border:0;border-radius:999px;min-height:54px;padding:0 24px;cursor:pointer;transition:transform .16s,opacity .2s;touch-action:manipulation}
