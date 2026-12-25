@@ -148,3 +148,31 @@ export function isMachineText(text: string): boolean {
 
   return false;
 }
+
+/**
+ * Caption out of a media payload, if there is one.
+ *
+ * The payload is JSON, and for direct chats it arrives wrapped in an E2EE
+ * envelope the list cannot open synchronously — in that case there is no
+ * caption to show and the generic word stands in. With no words of its own, a
+ * picture that moves says what it is (#751).
+ */
+export function mediaCaption(content?: string): string {
+  return captionIn(content).caption || movingCaption(content);
+}
+
+/** The same, for a GIF only: anything else is an empty text. */
+export function movingCaption(content?: string): string {
+  const { caption, gif } = captionIn(content);
+  return gif ? caption || 'GIF' : '';
+}
+
+function captionIn(content?: string): { caption: string; gif: boolean } {
+  if (!content || !content.trim().startsWith('{')) return { caption: '', gif: false };
+  try {
+    const o = JSON.parse(content) as { caption?: string; gif?: unknown };
+    return { caption: (o.caption ?? '').trim(), gif: o.gif === true };
+  } catch {
+    return { caption: '', gif: false };
+  }
+}

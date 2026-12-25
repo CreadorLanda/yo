@@ -55,6 +55,8 @@ import { registerPushWithServer } from '@/data/push';
 import { useProfile } from '@/data/profile-store';
 import { noteStoryReshareDefault, setStoryReshareDefault, useStoryReshareDefault } from '@/data/story-reshare';
 import { openInApp } from '@/data/browser';
+import { askForGifs } from '@/data/gif/ask';
+import { setGifConsent, useGifConsent } from '@/data/gif/consent';
 import { bootstrapWinkPrefs, setWinkAutoplay, useWinkAutoplay } from '@/data/wink-prefs';
 import {
   getActivePack,
@@ -95,6 +97,7 @@ export default function SettingsScreen() {
   const storyReshare = useStoryReshareDefault();
   // Winks play by themselves when read (#126); a device setting.
   const winkAutoplay = useWinkAutoplay();
+  const gifsAllowed = useGifConsent();
   useEffect(() => {
     void bootstrapWinkPrefs();
   }, []);
@@ -1067,6 +1070,19 @@ export default function SettingsScreen() {
                 trackColor={{ false: colors.border, true: colors.primary }}
                 thumbColor="#FFFFFF"
                 accessibilityLabel={t('settings.wink_autoplay')}
+              />
+            }
+          />
+          <Row
+            icon="film-outline"
+            label={t('gifs.setting')}
+            control={
+              <Switch
+                value={gifsAllowed}
+                onValueChange={(v) => void (v ? askForGifs() : setGifConsent(false))}
+                trackColor={{ false: colors.border, true: colors.primary }}
+                thumbColor="#FFFFFF"
+                accessibilityLabel={t('gifs.setting')}
               />
             }
           />

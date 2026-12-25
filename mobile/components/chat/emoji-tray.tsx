@@ -14,9 +14,10 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
-export type Tray = 'emojis' | 'stickers';
+export type Tray = 'emojis' | 'gifs' | 'stickers';
 const TRAYS: { id: Tray; label: string }[] = [
   { id: 'emojis', label: 'emoji.title' },
+  { id: 'gifs', label: 'gifs.title' },
   { id: 'stickers', label: 'stickers.title' },
 ];
 
@@ -26,16 +27,19 @@ const EACH_MS = 70;
 
 /** How tall the strip is: the pages under it start there. */
 const TRAYS_TALL = 36;
-/** The strip the panel is held by: emojis or stickers, and taking the last one away. */
+/** Where each is, from the left. */
+const placeOf = (tray: Tray) => TRAYS.findIndex((one) => one.id === tray);
+
+/** The strip the panel is held by: emojis, GIFs or stickers, and taking the last emoji away. */
 export function TrayHead({ tray, onTray, onErase }: { tray: Tray; onTray: (tray: Tray) => void; onErase: () => void }) {
   const { colors } = useTheme();
-  const at = TRAYS.findIndex((one) => one.id === tray);
-  const [half, setHalf] = useState(0);
+  const at = placeOf(tray);
+  const [part, setPart] = useState(0);
   const x = useSharedValue(at);
   useEffect(() => {
     x.value = withSpring(at, Springs.settle);
   }, [at, x]);
-  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * half }] }));
+  const thumb = useAnimatedStyle(() => ({ transform: [{ translateX: x.value * part }] }));
 
   const held = useRef<ReturnType<typeof setTimeout>>(undefined);
   const letGo = () => clearTimeout(held.current);
@@ -54,9 +58,9 @@ export function TrayHead({ tray, onTray, onErase }: { tray: Tray; onTray: (tray:
       <View style={styles.side} />
       <View
         style={[styles.trays, { backgroundColor: colors.surfaceMuted }]}
-        onLayout={(e) => setHalf((e.nativeEvent.layout.width - 2 * EDGE) / 2)}
+        onLayout={(e) => setPart((e.nativeEvent.layout.width - 2 * EDGE) / TRAYS.length)}
       >
-        <Animated.View style={[styles.thumb, { width: half, backgroundColor: colors.surfaceElevated }, thumb]} />
+        <Animated.View style={[styles.thumb, { width: part, backgroundColor: colors.surfaceElevated }, thumb]} />
         {TRAYS.map((one) => (
           <Pressable
             key={one.id}
@@ -101,31 +105,30 @@ export function TrayHead({ tray, onTray, onErase }: { tray: Tray; onTray: (tray:
   );
 }
 
-/** Emojis and stickers side by side: one slides out as the other comes in. */
-export function TrayPages({ tray, emojis, stickers }: { tray: Tray; emojis: ReactNode; stickers: ReactNode }) {
+/** Emojis, GIFs and stickers side by side: one slides out as the other comes in. */
+export function TrayPages({ tray, ...pages }: { tray: Tray } & Record<Tray, ReactNode>) {
   const { width } = useWindowDimensions();
-  const x = useSharedValue(tray === 'emojis' ? 0 : 1);
+  const x = useSharedValue(placeOf(tray));
   useEffect(() => {
-    x.value = withSpring(tray === 'emojis' ? 0 : 1, Springs.settle);
+    x.value = withSpring(placeOf(tray), Springs.settle);
   }, [tray, x]);
   const moved = useAnimatedStyle(() => ({ transform: [{ translateX: -x.value * width }] }));
   // Each is made the first time it is seen, and kept.
   const [made, setMade] = useState<Tray[]>([tray]);
   if (!made.includes(tray)) setMade([...made, tray]);
   return (
-    <Animated.View style={[styles.pages, { width: width * 2 }, moved]}>
-      <TrayPage id="emojis" front={tray === 'emojis'} x={x} width={width}>
-        {made.includes('emojis') ? emojis : null}
-      </TrayPage>
-      <TrayPage id="stickers" front={tray === 'stickers'} x={x} width={width}>
-        {made.includes('stickers') ? stickers : null}
-      </TrayPage>
+    <Animated.View style={[styles.pages, { width: width * TRAYS.length }, moved]}>
+      {TRAYS.map(({ id }, i) => (
+        <TrayPage key={id} at={i} front={tray === id} x={x} width={width}>
+          {made.includes(id) ? pages[id] : null}
+        </TrayPage>
+      ))}
     </Animated.View>
   );
 }
 
-function TrayPage({ id, front, x, width, children }: { id: Tray; front: boolean; x: SharedValue<number>; width: number; children: ReactNode }) {
-  const reached = useAnimatedStyle(() => reach(id === 'emojis' ? x.value < 1 : x.value > 0));
+function TrayPage({ at, front, x, width, children }: { at: number; front: boolean; x: SharedValue<number>; width: number; children: ReactNode }) {
+  const reached = useAnimatedStyle(() => reach(Math.abs(x.value - at) < 1));
   return (
     <Animated.View
       style={[{ width }, reached]}

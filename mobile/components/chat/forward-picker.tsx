@@ -31,6 +31,7 @@ import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
  */
 export function ForwardPicker({
   count,
+  note,
   excludeChatId,
   onClose,
   onPick,
@@ -40,6 +41,8 @@ export function ForwardPicker({
 }: {
   /** How many items are being forwarded. Zero keeps the sheet closed. */
   count: number;
+  /** Said beside how many there are, when not all of what was chosen goes. */
+  note?: string;
   /** Hidden from the list — forwarding into the chat you are already in. */
   excludeChatId?: string;
   onClose: () => void;
@@ -106,9 +109,9 @@ export function ForwardPicker({
                 <Text style={[styles.title, { color: colors.text }]}>
                   {title ?? t('chat.forward_title')}
                 </Text>
-                {count > 1 ? (
+                {count > 1 || note ? (
                   <Text style={[styles.hint, { color: colors.textSecondary, marginTop: 2 }]}>
-                    {t('chat.selected_count', { count })}
+                    {[count > 1 ? t('chat.selected_count', { count }) : '', note].filter(Boolean).join(' · ')}
                   </Text>
                 ) : null}
               </View>

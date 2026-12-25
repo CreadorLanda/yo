@@ -49,6 +49,16 @@ export function mediaPathFromURL(url: string): string | null {
   return id ? `/api/media/${id}/file` : null;
 }
 
+/**
+ * The address of a file that came inside a message: one of ours, on our own
+ * server, or null. Another phone wrote it, and asking any address it names
+ * would tell the owner of that place who read the message, from where and when.
+ */
+export function ownMediaURL(url: unknown): string | null {
+  const path = typeof url === 'string' ? mediaPathFromURL(url) : null;
+  return path && mediaFileURL(path);
+}
+
 export type UploadOpts = {
   /** True media type, kept for the client; the wire type stays opaque. */
   originalMime?: string;
@@ -156,7 +166,13 @@ function guessMime(name: string): string {
  * before it has the file. It travels sealed with the rest; an older app
  * ignores it.
  */
-export type MediaShape = { w?: number; h?: number; ms?: number };
+export type MediaShape = {
+  w?: number;
+  h?: number;
+  ms?: number;
+  /** A picture that moves (#751): it is called a GIF, and not a photo. */
+  gif?: boolean;
+};
 
 /** Another device wrote these: only whole, sensible numbers get through. */
 function cleanShape(s?: MediaShape): MediaShape {
@@ -164,6 +180,7 @@ function cleanShape(s?: MediaShape): MediaShape {
   return {
     ...(ok(s?.w, 20_000) && ok(s?.h, 20_000) ? { w: Math.round(s.w), h: Math.round(s.h) } : {}),
     ...(ok(s?.ms, 86_400_000) ? { ms: Math.round(s.ms) } : {}),
+    ...(s?.gif === true ? { gif: true } : {}),
   };
 }
 
@@ -187,14 +204,16 @@ export function decodeMediaContent(
   if (trimmed.startsWith('{')) {
     try {
       const o = JSON.parse(trimmed) as {
-        url?: string;
-        caption?: string;
-        key?: string;
-        nonce?: string;
+        url?: unknown;
+        caption?: unknown;
+        key?: unknown;
+        nonce?: unknown;
       } & MediaShape;
+      const words = (v: unknown) => (typeof v === 'string' ? v : undefined);
+      const url = words(o.url);
       // Older messages have no key — they predate encrypted media and are
       // still readable, so absence means "plaintext blob", not an error.
-      if (o.url) return { url: o.url, caption: o.caption ?? '', key: o.key, nonce: o.nonce, ...cleanShape(o) };
+      if (url) return { url, caption: words(o.caption) ?? '', key: words(o.key), nonce: words(o.nonce), ...cleanShape(o) };
     } catch {
       /* fall through */
     }
