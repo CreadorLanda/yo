@@ -22,6 +22,7 @@ import { BadgeSheetHost } from '@/components/ui/badge-sheet-host';
 import { DialogHost } from '@/components/ui/dialog-host';
 import { IncomingCallHost } from '@/components/ui/incoming-call';
 import { LiveInviteHost } from '@/components/ui/live-invite';
+import { ModsHost } from '@/components/mods/mods-host';
 import { PlayNoticeHost } from '@/components/play/play-notice';
 import { AppLockGate } from '@/components/ui/app-lock-gate';
 import { ScreenPrivacy } from '@/components/ui/screen-privacy';
@@ -370,6 +371,7 @@ function App() {
               name="games/web/[id]"
               options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
             />
+            <Stack.Screen name="mods/page" options={{ headerShown: false }} />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />
@@ -427,6 +429,7 @@ function App() {
           <IncomingCallHost />
           <LiveInviteHost />
           <PlayNoticeHost />
+          <ModsHost />
         </View>
         <StatusBar style={isDark ? 'light' : 'dark'} />
       </ThemeProvider>

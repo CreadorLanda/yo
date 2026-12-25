@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -9,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
 
 func decision(build uuid.UUID) string {
@@ -234,8 +237,16 @@ func TestSwitchingOff(t *testing.T) {
 		t.Fatalf("after going back = %s", c.Release)
 	}
 
-	// All of it: nothing of this id runs, nothing more is sent, and its creator knows why.
+	// All of it: nothing of this id runs, nothing more is sent, and its creator knows why. An app that is
+	// open hears of it at once, whoever it is of, and believes the signature and not the socket.
+	open := zuri.listen()
 	admin.call("POST", off, map[string]any{"reason": "Enviava mensagens sozinho."}).is(204)
+	var news struct{ List, Signature string }
+	_ = json.Unmarshal(open.hears("creations.revoked").Payload, &news)
+	heard, err := creations.OpenRevoked(news.List, news.Signature, []string{creations.KeyFrom(w.cfg.JWT.Secret).Public()})
+	if err != nil || !isOff(heard, id, "*") {
+		t.Fatalf("an open app heard %+v, %v", heard, err)
+	}
 	all := w.revoked()
 	if all.Seq <= after.Seq || !isOff(all, id, "*") || isOff(all, id, second.Version.Build.String()) {
 		t.Fatalf("the list with all of it = %+v", all)

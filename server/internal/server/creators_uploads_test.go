@@ -98,7 +98,7 @@ func TestTheListOfAnUploadIsReadWithCare(t *testing.T) {
 	}
 	ana.cli("POST", "/api/creators/uploads", map[string]any{"channel": "dev", "files": good, "session": uuid.New()}).says(404, "not_found")
 	ana.cli("POST", "/api/creators/uploads", "{").says(400, "invalid_request")
-	ana.cli("POST", "/api/creators/uploads", strings.Repeat(" ", 1<<20+10)).is(413)
+	ana.cli("POST", "/api/creators/uploads", strings.Repeat(" ", 1<<20+10), "Expect", "100-continue").is(413)
 }
 
 // A hash is no way to a file, nor to know that somebody has it.

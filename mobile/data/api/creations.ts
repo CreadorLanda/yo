@@ -1,0 +1,41 @@
+import { api } from './client';
+
+/**
+ * The gallery (docs/tech/creators.md, section 4.5). What comes back is read by
+ * data/creations/model.ts, so none of it has a type here: it is in part what
+ * people outside the team wrote.
+ */
+export type ListQuery = { kind?: string; category?: string; q?: string; sort?: 'used' | 'new'; before?: string; limit?: number };
+
+const at = (id: string) => `/api/creations/${encodeURIComponent(id)}`;
+
+const query = (of: Record<string, string | number | undefined>) => {
+  const said = Object.entries(of).filter(([, v]) => v !== undefined && v !== '');
+  return said.length ? `?${said.map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join('&')}` : '';
+};
+
+export const getGalleryHome = () => api.get<unknown>('/api/creations/home');
+export const listGallery = (of: ListQuery) => api.get<unknown>(`/api/creations${query(of)}`);
+export const getCreation = (id: string) => api.get<unknown>(at(id));
+export const getCreator = (handle: string) => api.get<unknown>(`/api/creators/by/${encodeURIComponent(handle)}`);
+
+/** Adds one to a number. Nothing is kept of who said yes. */
+export const countInstall = (id: string) => api.post<void>(`${at(id)}/installs`);
+
+export const listFavorites = () => api.get<unknown>('/api/creations/favorites');
+export const setFavorite = (id: string, on: boolean) => (on ? api.put<void>(`${at(id)}/favorite`) : api.del<void>(`${at(id)}/favorite`));
+
+export const listBlockedCreations = () => api.get<unknown>('/api/creations/blocked');
+export const setCreationBlocked = (id: string, on: boolean) => (on ? api.put<void>(`${at(id)}/block`) : api.del<void>(`${at(id)}/block`));
+export const setCreatorBlocked = (handle: string, on: boolean) => {
+  const block = `/api/creators/by/${encodeURIComponent(handle)}/block`;
+  return on ? api.put<void>(block) : api.del<void>(block);
+};
+
+export const REPORT_REASONS = ['privacy', 'unsafe', 'sexual', 'hate', 'spam', 'copy', 'broken', 'other'] as const;
+export type ReportReason = (typeof REPORT_REASONS)[number];
+export const reportCreation = (id: string, reason: ReportReason, note?: string) => api.post<void>(`${at(id)}/reports`, { reason, ...(note ? { note } : {}) });
+
+/** Public, and the same for everybody: asking for it tells nobody what is on this phone. */
+export const getOffList = () => api.get<unknown>('/api/creations/revoked', { auth: false });
+export const getCreationKeys = () => api.get<unknown>('/api/creations/keys', { auth: false });
