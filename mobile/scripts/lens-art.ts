@@ -193,8 +193,11 @@ export function wayOf(look: Look): (rgb: Three) => Three {
       C *= mix(1, h.colour ?? 1, near);
       L *= mix(1, h.light ?? 1, near);
     }
-    // Skin of every tone lies on one short arc of hues. Only what lies on it is held.
-    const isSkin = grey ? 0 : Math.exp(-((turned(wasH, 58) / 24) ** 2)) * smooth(0.012, 0.035, wasC) * (1 - smooth(0.13, 0.19, wasC)) * smooth(0.12, 0.25, was[0]);
+    // Skin of every tone lies on one short arc of hues, and only what lies on it is held. The darkest has little colour of
+    // its own, and is the first to go green or blue when the shadows are tinted, so less colour is enough to know it by.
+    const dark = 1 - smooth(0.28, 0.5, was[0]);
+    const coloured = smooth(mix(0.012, 0.002, dark), mix(0.035, 0.007, dark), wasC);
+    const isSkin = grey ? 0 : Math.exp(-((turned(wasH, 58) / mix(24, 34, dark)) ** 2)) * coloured * (1 - smooth(0.13, 0.19, wasC)) * smooth(0.12, 0.22, was[0]);
     const keep = isSkin * skin;
     H += turned(wasH, H) * keep;
     C = mix(C, clamp(C, wasC * 0.92, wasC * 1.18), keep);
@@ -205,7 +208,8 @@ export function wayOf(look: Look): (rgb: Three) => Three {
       a += Math.cos((of[0] * Math.PI) / 180) * of[1] * much;
       b += Math.sin((of[0] * Math.PI) / 180) * of[1] * much;
     };
-    lay(shadows, (1 - smooth(0.12, 0.62, L)) * smooth(0, 0.14, L) * (1 - keep * 0.5));
+    // The deepest shadows take less of it, whatever they are: between two steps of the table, dark skin is next to grey.
+    lay(shadows, (1 - smooth(0.12, 0.62, L)) * smooth(0, 0.14, L) * (1 - keep) * mix(1, 0.3, dark));
     lay(lights, smooth(0.5, 0.92, L) * (1 - smooth(0.97, 1, L) * 0.7) * (1 - keep * 0.5));
 
     // A colour that no screen has is brought in towards grey, and stays the same colour.
