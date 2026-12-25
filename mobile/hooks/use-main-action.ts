@@ -6,7 +6,7 @@ import { haveCreation, sayCannot, stopBringing, useBringing } from '@/data/creat
 import { useInstalled } from '@/data/creations/installed';
 import { mainOf, type Main } from '@/data/creations/main-action';
 import type { Item } from '@/data/creations/model';
-import { canOpen, openCreation } from '@/data/creations/openers';
+import { openCreation, useCanOpen } from '@/data/creations/openers';
 import { useStop } from '@/data/creations/running';
 import { acceptMore, moreOf } from '@/data/creations/updates';
 import { applyTheme, useActiveThemeId, useThemeTrial } from '@/data/theme-store';
@@ -25,6 +25,7 @@ export function useMainAction(item: Item, spot: Spotted): { main: Main; act: () 
   const trying = useThemeTrial();
   const progress = useBringing(item.id);
   const screen = useScreenKey();
+  const opens = useCanOpen(item.kind, item.id);
   const main = mainOf({
     kind: item.kind,
     house: item.house,
@@ -32,7 +33,7 @@ export function useMainAction(item: Item, spot: Spotted): { main: Main; act: () 
     stop,
     waits: !!it && !!moreOf(it),
     inForce: active === item.id && !trying,
-    opens: canOpen(item.kind, item.id),
+    opens,
   });
 
   const play = async () => {

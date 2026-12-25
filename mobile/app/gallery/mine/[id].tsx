@@ -9,6 +9,7 @@ import { StopNote } from '@/components/creations/stop-note';
 import { CreationIcon } from '@/components/gallery/creation-icon';
 import { Card, ListRow } from '@/components/gallery/list-row';
 import { TitleBar } from '@/components/gallery/top-bar';
+import { ModPlaces } from '@/components/mods/mod-places';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
@@ -89,6 +90,7 @@ function Body({ it, onGone }: { it: Installed; onGone: () => void }) {
         </View>
       ) : null}
 
+      {it.kind === 'mod' ? <ModPlaces id={it.id} /> : null}
       {it.permissions.includes('profile.basic') ? (
         <View style={[styles.panel, { backgroundColor: c.tile }]}><SeenAs key={it.shown.name ?? ''} shown={it.shown} own={own} onChange={(shown) => setShown(it.id, shown)} /></View>
       ) : null}

@@ -6,6 +6,7 @@ import { getCurrentUser } from '@/data/auth-store';
 import { ask as askGrant, may, onTakenBack, shownTo } from '@/data/creations/grants';
 import { allInstalled, installed, loadInstalled, onInstalled, type Installed } from '@/data/creations/installed';
 import { keepsFor } from '@/data/creations/kept';
+import { opensWith, type Opener } from '@/data/creations/openers';
 import { loadNotes, readNote, writeNote } from '@/data/creations/notes';
 import { onRunning, stopped } from '@/data/creations/running';
 import { decryptMessageContent } from '@/data/message-map';
@@ -463,8 +464,19 @@ export const modHealth = (id: string): { memory: number; busy: number } | null =
 
 // The life of the app.
 
+/** What "Open" does in the gallery: the first of its pages, when it has any. */
+const opener: Opener = {
+  has: (id) => !!modOffering(id)?.offers.screens.length,
+  open: (id) => {
+    const [first] = modOffering(id)?.offers.screens ?? [];
+    if (first) openScreenOf(id, first.id, first.title[look.lang]);
+  },
+  listen,
+};
+
 /** For whoever is signed in. Returns how to stop it. */
 export function startMods(): () => void {
+  opensWith('mod', opener);
   keepsFor('mod', {
     size: async (id) => Object.values(await listKept(account(), id)).reduce((n, json) => n + json.length, 0),
     all: async (id) => Object.fromEntries(Object.entries(await listKept(account(), id)).map(([k, json]) => [k, JSON.parse(json) as unknown])),
