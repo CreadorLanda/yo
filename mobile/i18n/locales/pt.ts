@@ -1454,6 +1454,7 @@ export default {
     close: 'Sair de {{name}}',
     about: 'Sobre {{name}}',
     broke_title: 'O fio partiu',
+    away_body: 'Não deu para ir buscar {{name}}. Vê a tua ligação.',
     late_body: '{{name}} está a demorar demais a abrir. Pode ser da rede.',
     stuck_body: '{{name}} deixou de responder.',
     gone_body: 'O telemóvel fechou {{name}} para ter memória livre.',

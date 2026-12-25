@@ -21,6 +21,8 @@ export type Hello = {
   lang: string;
   /** They asked for less movement. */
   calm: boolean;
+  /** There is a chat to send a card to, and this person may write in it. */
+  share: boolean;
   /** What the message that opened the game brought. */
   start?: { from?: string; data?: unknown };
   store: Record<string, unknown>;
@@ -78,6 +80,27 @@ export const SILENT_FOR = 6000;
 /** This much at once, and this much a second after that. */
 const AT_ONCE = 120;
 const A_SECOND = 40;
+/** What a game may keep in all is less than this, so nothing honest is longer. */
+const SAID_MOST = 80 * 1024;
+
+function parsed(raw: unknown): unknown {
+  if (typeof raw !== 'string' || raw.length > SAID_MOST) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+
+/** The first word of a game in a web view, as text. */
+export const isHere = (raw: unknown): boolean => readHeard(parsed(raw))?.type === 'here';
+
+/**
+ * How long a game that asked to send a card, and heard no, waits before it is
+ * heard again: twice as long each time. The sheet that asks lies over the way
+ * out, and a game could keep it there.
+ */
+export const restAfter = (refusals: number): number => Math.min(60_000, 1500 * 2 ** (refusals - 1));
 
 export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now) {
   let left = AT_ONCE;
@@ -93,13 +116,14 @@ export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now)
       last = null;
       if (paused !== null) paused = begun;
     },
+    /** Text, as it came. It is counted and measured before anything is made of it. */
     hear(raw: unknown) {
       const at = now();
       left = Math.min(AT_ONCE, left + ((at - counted) / 1000) * A_SECOND);
       counted = at;
       if (left < 1) return;
       left--;
-      const m = readHeard(raw);
+      const m = readHeard(parsed(raw));
       if (!m) return;
       if (last !== null || m.type === 'painted') last = at;
       on(m);

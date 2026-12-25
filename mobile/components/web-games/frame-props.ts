@@ -11,8 +11,8 @@ export type FrameProps = {
   game: WebGame;
   /** What the game is told when it says that it is there. */
   hello: () => Hello;
-  /** Whatever it says after that, as it came. */
+  /** Whatever it says after that: text, as it came. */
   onSaid: (raw: unknown) => void;
-  /** Its page did not come, or the phone closed it. */
-  onGone: () => void;
+  /** `away`: its page could not be fetched. `gone`: the phone closed it. */
+  onGone: (how: 'away' | 'gone') => void;
 };

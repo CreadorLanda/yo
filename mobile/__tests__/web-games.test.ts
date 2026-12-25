@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { gameBridge, OPENS_WITHIN, putInBox, readHeard, saidByGame, SILENT_FOR } from '../data/web-games/bridge';
+import { gameBridge, OPENS_WITHIN, putInBox, readHeard, restAfter, saidByGame, SILENT_FOR } from '../data/web-games/bridge';
 import { COVER_CUT, COVER_SHAPE, coverFor, drawnLine, packPlay, readPlay, readWebGames, type WebGame, webPlayOf } from '../data/web-games/model';
 
 const RAW = {
@@ -98,17 +98,46 @@ test('in a web view only the page of the game has a voice', () => {
   expect(saidByGame('null', GAME, false)).toBe(false);
 });
 
+/** As it comes from the page of a game. */
+const said = (m: unknown) => JSON.stringify(m);
+
+test('what a game says is measured before it is read', () => {
+  const heard: string[] = [];
+  const line = gameBridge((m) => heard.push(m.type), () => 0);
+  line.hear(said({ type: 'store', key: 'big', value: 'x'.repeat(70_000) }));
+  expect(heard).toEqual(['store']);
+  line.hear(said({ type: 'store', key: 'big', value: 'x'.repeat(200_000) }));
+  // Only text can be measured, and what is no JSON says nothing.
+  line.hear({ type: 'alive' });
+  for (const bad of ['', '{', 'alive', '[]', 'null']) line.hear(bad);
+  expect(heard).toEqual(['store']);
+  line.hear(said({ type: 'alive' }));
+  expect(heard).toEqual(['store', 'alive']);
+  // Past what it may say, it is not even read.
+  let read = 0;
+  const parse = JSON.parse;
+  JSON.parse = (...given: Parameters<typeof parse>) => (read++, parse(...given));
+  for (let i = 0; i < 5000; i++) line.hear(said({ type: 'alive' }));
+  JSON.parse = parse;
+  expect(read).toBeLessThanOrEqual(120);
+});
+
+test('a refused game waits longer each time before it can ask again', () => {
+  expect([1, 2, 3, 4].map(restAfter)).toEqual([1500, 3000, 6000, 12_000]);
+  expect(restAfter(40)).toBe(60_000);
+});
+
 test('a game that shouts is not heard any more, and one that speaks is', () => {
   let now = 0;
   const heard: string[] = [];
   const line = gameBridge((m) => heard.push(m.type), () => now);
-  for (let i = 0; i < 10_000; i++) line.hear({ type: 'haptic', kind: 'light' });
+  for (let i = 0; i < 10_000; i++) line.hear(said({ type: 'haptic', kind: 'light' }));
   expect(heard.length).toBeLessThanOrEqual(120);
   // Ten seconds at twenty a second.
   heard.length = 0;
   for (let i = 0; i < 200; i++) {
     now += 50;
-    line.hear({ type: 'haptic', kind: 'light' });
+    line.hear(said({ type: 'haptic', kind: 'light' }));
   }
   expect(heard.length).toBe(200);
 });
@@ -116,12 +145,12 @@ test('a game that shouts is not heard any more, and one that speaks is', () => {
 test('the silence of a game counts from the last word, and not while it is paused', () => {
   let now = 0;
   const line = gameBridge(() => {}, () => now);
-  line.hear({ type: 'painted' });
+  line.hear(said({ type: 'painted' }));
   now += SILENT_FOR - 1;
   expect(line.trouble()).toBeNull();
   now += 2;
   expect(line.trouble()).toBe('stuck');
-  line.hear({ type: 'alive' });
+  line.hear(said({ type: 'alive' }));
   expect(line.trouble()).toBeNull();
   line.pause(true);
   now += SILENT_FOR * 10;
@@ -149,7 +178,7 @@ test('a game has its time to open, and nothing counts while nobody looks', () =>
   now += 2;
   expect(line.trouble()).toBe('late');
   // It was only slow.
-  line.hear({ type: 'painted' });
+  line.hear(said({ type: 'painted' }));
   expect(line.trouble()).toBeNull();
   // Opened anew it begins again, whatever the one before had said.
   now += SILENT_FOR * 4;

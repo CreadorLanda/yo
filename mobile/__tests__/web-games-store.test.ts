@@ -17,6 +17,7 @@ mock.module('../data/api/client', () => ({
   api: { get: async (path: string) => { asked++; expect(path).toBe('/api/webgames'); return answer(); } },
 }));
 let who: string | null = 'ana';
+mock.module('../i18n', () => ({ t: (k: string) => k, getLocale: () => 'pt' }));
 mock.module('../data/auth-store', () => ({ getCurrentUser: () => (who ? { id: who } : null) }));
 
 type Store = typeof import('../data/web-games/store');
@@ -70,6 +71,26 @@ test('without an answer it is asked again, and a server that has none is not ask
   await store.loadWebGames();
   expect(asked).toBe(3);
   expect(ids()).toEqual([]);
+});
+
+test('a quote calls a game by the name in our list, whatever the message calls it', async () => {
+  const { replySnippet } = await import('../data/reply-preview');
+  const quote = (id: string, name: unknown) => replySnippet({ id: 'm', text: '', fromMe: false, attachment: { kind: 'game', game: 'web', web: { id }, name } } as never);
+  answer = async () => ({ games: [{ ...game('papagaio'), name: 'Papagaio' }] });
+  await store.loadWebGames();
+  for (const name of ['O teu banco', undefined, {}, 7]) expect(quote('papagaio', name)).toBe('Papagaio');
+  // One that is not in the list is only a game.
+  expect(quote('outro', 'O teu banco')).toBe('webgames.game');
+});
+
+test('a list that is known to be old is asked for again at once', async () => {
+  await store.loadWebGames();
+  answer = async () => ({ games: [{ ...game('papagaio'), url: '/g/papagaio/fedcba9876543210/' }] });
+  await store.loadWebGames();
+  expect(store.webGame('papagaio')?.url).toContain('0123456789abcdef');
+  await store.loadWebGames({ now: true });
+  expect(store.webGame('papagaio')?.url).toContain('fedcba9876543210');
+  expect(asked).toBe(2);
 });
 
 test('a game taken off the server is gone from the phone', async () => {

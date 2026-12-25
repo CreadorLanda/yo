@@ -3555,6 +3555,7 @@ useEffect(() => {
   // Lets the call screen play this same game over this chat (see data/game-bridge.ts).
   const bridgeSend = useStableCallback((payload: GameMessagePayload) => sendGame(payload));
   const bridgeSendText = useStableCallback((text: string) => submitText(text));
+  const bridgeOwner = useRef({}).current;
   useEffect(() => {
     if (!id) return;
     setGameBridge({
@@ -3569,12 +3570,12 @@ useEffect(() => {
       sendBowling,
       title: chat?.name ?? '',
       sendWeb: canSendWeb ? sendWeb : undefined,
-    });
-  }, [id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, canSendWeb, sendWeb]);
+    }, bridgeOwner);
+  }, [bridgeOwner, id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, canSendWeb, sendWeb]);
   useEffect(() => {
     if (!id) return;
-    return () => clearGameBridge(id);
-  }, [id]);
+    return () => clearGameBridge(id, bridgeOwner);
+  }, [bridgeOwner, id]);
 
   const handlePlayGame = (msg?: Message) => {
     // A wink's button plays it again (#126).

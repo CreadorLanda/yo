@@ -14,7 +14,7 @@ export type Theme = { dark: boolean; main: string };
 export type Card = { title: string; text: string; line?: [x: number, y: number][]; data: unknown };
 export type Start = { from?: string; data?: unknown };
 type Event = 'pause' | 'resume' | 'theme';
-type Hello = { theme: Theme; insets: number[]; name: string; lang: string; calm: boolean; start?: Start; store?: Record<string, unknown> };
+type Hello = { theme: Theme; insets: number[]; name: string; lang: string; calm: boolean; share?: boolean; start?: Start; store?: Record<string, unknown> };
 type Heard = { zwo?: string; say?: Event; hello?: Partial<Hello>; id?: number; value?: unknown };
 
 /** The version of the line between a game and the app. */
@@ -72,7 +72,8 @@ class Zwo {
         const port = e.ports[0];
         if (e.source !== parent || !port || this.line) return;
         port.onmessage = (m) => this.heard(m.data);
-        met(e.data, (m) => port.postMessage(m));
+        // As text, as on a phone: the app measures what it is told before it reads it.
+        met(e.data, (m) => port.postMessage(JSON.stringify(m)));
       });
       parent.postMessage({ zwo: 'here', v: WIRE }, '*');
     });
@@ -109,6 +110,10 @@ class Zwo {
   /** The person asked for less movement. */
   get calm() {
     return this.hello.calm;
+  }
+  /** There is a conversation to send a card to. If not, a game has nothing to ask with `share`. */
+  get canShare() {
+    return !!this.line && this.hello.share !== false;
   }
   get pt() {
     return !/^en/i.test(this.hello.lang);

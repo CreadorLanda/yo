@@ -1,3 +1,4 @@
+import { useIsFocused } from '@react-navigation/native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -22,22 +23,33 @@ import { t } from '@/i18n';
 export default function WebGameScreen() {
   const { id, chat, zoom, at } = useLocalSearchParams<{ id: string; chat?: string; zoom?: string; at?: string }>();
   const bridge = useGameBridge(chat ?? '');
-  const game = useWebGames()?.find((g) => g.id === id);
+  const listed = useWebGames()?.find((g) => g.id === id);
+  // The one it opened with stays: a new release must not take the page away from whoever is playing.
+  const [game, setGame] = useState(listed);
+  if (!game && listed) setGame(listed);
   // Whatever is opened next, this one goes on with what it began with.
   const [opened] = useState(() => openedWith(id));
-  const stranded = !!chat && !bridge;
+  const focused = useIsFocused();
+  const stranded = !!chat && !bridge && focused;
 
   useEffect(() => {
     if (stranded) router.replace(`/chat/${chat}?game=web:${id}`);
   }, [stranded, chat, id]);
   useEffect(() => {
     // From a link to a game that is not there, or with no network to ask.
+    const had = !!webGame(id);
     void loadWebGames().then(() => {
-      if (webGame(id)) return;
+      if (had || webGame(id)) return;
       showToast(t('webgames.no_network'), 'error');
       leave();
     });
   }, [id]);
+
+  const renew = async () => {
+    await loadWebGames({ now: true });
+    const now = webGame(id);
+    if (now) setGame(now);
+  };
 
   if (!game || stranded) return <View style={styles.dark} />;
   return (
@@ -48,6 +60,7 @@ export default function WebGameScreen() {
       at={at ? [at] : NOWHERE}
       chat={bridge?.title}
       onSend={bridge?.sendWeb}
+      onRenew={renew}
       onClosed={leave}
     />
   );

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { CARD_MOST } from '@/components/play/chat-game-card';
@@ -19,6 +19,9 @@ export const cardSpot = (row: string) => `web-game:${row}`;
 
 /** Cards that have already drawn their thread. A chat takes its messages down and puts them up again as it scrolls. */
 const drawn = new Set<string>();
+
+/** Games that a card named and the list did not have. It is asked for again once for each. */
+const missed = new Set<string>();
 
 type Props = {
   play: WebPlay;
@@ -44,6 +47,12 @@ export function WebGameCard({ play, row, chatId, mine, from, onLongPress }: Prop
   const [busy, setBusy] = useState(false);
   // Known and not there: it was taken off, or it is for a newer app.
   const gone = !!games && !game;
+  // Or the list is from before there was such a game.
+  useEffect(() => {
+    if (!gone || missed.has(play.id)) return;
+    missed.add(play.id);
+    void loadWebGames({ now: true });
+  }, [gone, play.id]);
   const w = Math.round(Math.min(CARD_MOST * Math.max(1, fontScale), width * (fontScale > 1.3 ? 0.72 : 0.62)));
 
   const press = async () => {

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import type { FrameHandle } from '@/components/web-games/frame-props';
 import { useCurrentUser } from '@/data/auth-store';
 import { firstName } from '@/data/play-model';
-import { gameBridge, type Heard, type Hello } from '@/data/web-games/bridge';
+import { gameBridge, restAfter, type Heard, type Hello } from '@/data/web-games/bridge';
 import { packPlay, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { openBox, type Opened } from '@/data/web-games/store';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
@@ -12,8 +12,11 @@ import { useStableCallback } from '@/hooks/use-stable-callback';
 import { useTheme } from '@/hooks/use-theme';
 import { getLocale } from '@/i18n';
 
-/** `late`: its first picture never came. `stuck`: it was playing, and has gone quiet. `gone`: the phone closed it. */
-export type Trouble = 'late' | 'stuck' | 'gone';
+/**
+ * `away`: its page could not be fetched. `late`: its first picture never came.
+ * `stuck`: it was playing, and has gone quiet. `gone`: the phone closed it.
+ */
+export type Trouble = 'away' | 'late' | 'stuck' | 'gone';
 
 const LOOK_EVERY = 1000;
 const SAVE_AFTER = 800;
@@ -39,7 +42,7 @@ export type GameLine = {
   round: number;
   hello: () => Hello;
   said: (raw: unknown) => void;
-  lost: () => void;
+  lost: (how: 'away' | 'gone') => void;
   /** Its first picture is there. */
   painted: boolean;
   trouble: Trouble | null;
@@ -50,7 +53,7 @@ export type GameLine = {
 };
 
 /** The app's end of the line to a game: what it is told, and what is done with what it says. */
-export function useGameLine({ game, opened, insets, stopped, canSend }: {
+export function useGameLine({ game, opened, insets, stopped, canSend, renew }: {
   game: WebGame;
   opened?: Opened;
   /** What the phone and the app's own strip take: top, right, bottom, left. */
@@ -59,18 +62,22 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
   stopped: boolean;
   /** There is a chat to send to. */
   canSend: boolean;
+  /** Asks the server where the game is now. What was known may be from before a new release. */
+  renew: () => Promise<void>;
 }): GameLine {
   const { colors, isDark } = useTheme();
   const calm = useReduceMotion();
   const user = useCurrentUser();
   const frame = useRef<FrameHandle>(null);
   const [round, setRound] = useState(0);
-  const [clearing, setClearing] = useState(false);
+  const [clearing, setClearing] = useState<'wait' | 'renew' | null>(null);
   const [painted, setPainted] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [card, setCard] = useState<{ id: number; play: WebPlay } | null>(null);
   const [box] = useState(() => openBox(game.id));
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  /** How many times in a row it asked to send and heard no, and until when it is not heard. */
+  const refused = useRef({ times: 0, until: 0 });
 
   const heard = useStableCallback((m: Heard) => {
     switch (m.type) {
@@ -93,7 +100,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
         saving.current = setTimeout(box.save, SAVE_AFTER);
         break;
       case 'share': {
-        const play = canSend && !card ? packPlay(game.id, m.card) : null;
+        const play = canSend && !card && Date.now() >= refused.current.until ? packPlay(game.id, m.card) : null;
         if (play) setCard({ id: m.id, play });
         else frame.current?.say({ id: m.id, value: false });
         break;
@@ -101,6 +108,8 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
     }
   });
   const [line] = useState(() => gameBridge(heard));
+
+  const where = useStableCallback(renew);
 
   // It is told when nobody looks, and is not held to its word meanwhile.
   const wasStopped = useRef(false);
@@ -118,12 +127,18 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
   }, [line]);
   useEffect(() => {
     if (!clearing) return;
-    const timer = setTimeout(() => {
+    let here = true;
+    const cleared = new Promise((done) => setTimeout(done, CLEARS_IN));
+    void Promise.all([cleared, clearing === 'renew' ? where() : null]).then(() => {
+      if (!here) return;
+      line.open();
       setRound((n) => n + 1);
-      setClearing(false);
-    }, CLEARS_IN);
-    return () => clearTimeout(timer);
-  }, [clearing]);
+      setClearing(null);
+    });
+    return () => {
+      here = false;
+    };
+  }, [clearing, where, line]);
   useEffect(
     () => () => {
       clearTimeout(saving.current);
@@ -144,7 +159,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
 
   return {
     frame,
-    open: !clearing && trouble !== 'gone',
+    open: !clearing && trouble !== 'gone' && trouble !== 'away',
     round,
     hello: () => ({
       theme,
@@ -152,16 +167,21 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
       name: user ? firstName({ name: user.display_name ?? '', username: user.username }) : '',
       lang: getLocale(),
       calm,
+      share: canSend,
       ...(opened ? { start: { from: opened.from, data: opened.play?.data } } : {}),
       store: box.all(),
     }),
     said: line.hear,
-    lost: () => setTrouble('gone'),
+    lost: setTrouble,
     painted,
     trouble,
     asked: card?.play ?? null,
     answer: (sent) => {
-      if (card) frame.current?.say({ id: card.id, value: sent });
+      if (card) {
+        frame.current?.say({ id: card.id, value: sent });
+        const times = sent ? 0 : refused.current.times + 1;
+        refused.current = { times, until: sent ? 0 : Date.now() + restAfter(times) };
+      }
       setCard(null);
     },
     again: () => {
@@ -169,7 +189,8 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
       setPainted(false);
       setTrouble(null);
       setCard(null);
-      setClearing(true);
+      // After a page that hung or was closed, the address is still right.
+      setClearing(trouble === 'away' || trouble === 'late' ? 'renew' : 'wait');
     },
   };
 }

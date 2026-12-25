@@ -6,7 +6,7 @@ import type { GameMessagePayload } from '@/data/game';
 import type { WebPlay } from '@/data/web-games/model';
 
 /**
- * The game of the chat that is open, for whoever else wants to show it.
+ * The game of each chat that is open, for whoever else wants to show it.
  *
  * A game lives in the chat's own message stream: the chat screen is the one
  * place that holds the decrypted messages and the encrypted send path. The
@@ -17,6 +17,9 @@ import type { WebPlay } from '@/data/web-games/model';
  * The chat screen registers on mount and clears on unmount. With no chat
  * underneath (a call answered from a notification, say) there is no bridge,
  * and the call screen opens the chat instead.
+ *
+ * More than one chat can be open: one with a game over it, and another that was
+ * opened on top from a notification. Each keeps its own.
  */
 export type GameBridge = {
   chatId: string;
@@ -35,7 +38,8 @@ export type GameBridge = {
   sendWeb?: (play: WebPlay) => string;
 };
 
-let current: GameBridge | null = null;
+/** By chat, and by who registered: the same chat may be open twice. The last one counts. */
+const bridges = new Map<string, Map<unknown, GameBridge>>();
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -43,20 +47,23 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function setGameBridge(bridge: GameBridge): void {
-  current = bridge;
+export function setGameBridge(bridge: GameBridge, owner?: object): void {
+  const of = bridges.get(bridge.chatId) ?? new Map<unknown, GameBridge>();
+  of.set(owner, bridge);
+  bridges.set(bridge.chatId, of);
   listeners.forEach((l) => l());
 }
 
-/** Only clears the bridge it set: another chat may have registered since. */
-export function clearGameBridge(chatId: string): void {
-  if (current?.chatId !== chatId) return;
-  current = null;
+/** Only clears the bridge it set. */
+export function clearGameBridge(chatId: string, owner?: object): void {
+  const of = bridges.get(chatId);
+  if (!of?.delete(owner)) return;
+  if (!of.size) bridges.delete(chatId);
   listeners.forEach((l) => l());
 }
 
 export function getGameBridge(chatId: string): GameBridge | null {
-  return current?.chatId === chatId ? current : null;
+  return [...(bridges.get(chatId)?.values() ?? [])].at(-1) ?? null;
 }
 
 export function useGameBridge(chatId: string): GameBridge | null {

@@ -3,7 +3,7 @@ import { Platform, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import type { FrameProps } from '@/components/web-games/frame-props';
-import { readHeard, saidByGame, type ToGame } from '@/data/web-games/bridge';
+import { isHere, saidByGame, type ToGame } from '@/data/web-games/bridge';
 
 /** JSON as code: `</script>` and the two line ends that only code minds cannot break out of it. */
 const literal = (m: unknown) => JSON.stringify(m).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -26,8 +26,8 @@ export function WebGameFrame({ ref, game, hello, onSaid, onGone }: FrameProps) {
       here.current = false;
     };
   }, []);
-  const gone = () => {
-    if (here.current) onGone();
+  const gone = (how: 'away' | 'gone') => {
+    if (here.current) onGone(how);
   };
 
   return (
@@ -65,21 +65,15 @@ export function WebGameFrame({ ref, game, hello, onSaid, onGone }: FrameProps) {
       onMessage={({ nativeEvent }) => {
         // Only its own page has a voice here.
         if (!saidByGame(nativeEvent.url, game, Platform.OS === 'android')) return;
-        let said: unknown;
-        try {
-          said = JSON.parse(nativeEvent.data);
-        } catch {
-          return;
-        }
-        if (!met.current && readHeard(said)?.type === 'here') {
+        if (!met.current && isHere(nativeEvent.data)) {
           met.current = true;
           say({ zwo: 'hello', hello: hello() });
-        } else onSaid(said);
+        } else onSaid(nativeEvent.data);
       }}
-      onError={gone}
-      onHttpError={gone}
-      onRenderProcessGone={gone}
-      onContentProcessDidTerminate={gone}
+      onError={() => gone('away')}
+      onHttpError={() => gone('away')}
+      onRenderProcessGone={() => gone('gone')}
+      onContentProcessDidTerminate={() => gone('gone')}
     />
   );
 }

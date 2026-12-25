@@ -1454,6 +1454,7 @@ export default {
     close: 'Leave {{name}}',
     about: 'About {{name}}',
     broke_title: 'The thread broke',
+    away_body: '{{name}} could not be fetched. Check your connection.',
     late_body: '{{name}} is taking too long to open. It may be the network.',
     stuck_body: '{{name}} stopped answering.',
     gone_body: 'The phone closed {{name}} to free some memory.',

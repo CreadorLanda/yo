@@ -5,6 +5,7 @@ import { getCurrentUser } from '@/data/auth-store';
 import { putInBox } from '@/data/web-games/bridge';
 import { keep, readKept, wipeKept } from '@/data/web-games/keep';
 import { readWebGames, type WebGame, type WebPlay } from '@/data/web-games/model';
+import { nameWebGames } from '@/data/web-games/names';
 
 /**
  * The games that run in a closed page (#753), as this phone knows them: the
@@ -28,26 +29,32 @@ function parsed(text: string | null): unknown {
   }
 }
 
+function list(answer: unknown): void {
+  games = readWebGames(answer, getBaseUrl());
+  nameWebGames(games);
+}
+
 /** Every game there is, or null while nothing is known: no answer yet, and none kept from before. */
 export function webGames(): WebGame[] | null {
   if (!games) {
     const kept = parsed(readKept(LIST));
-    if (kept) games = readWebGames(kept, getBaseUrl());
+    if (kept) list(kept);
   }
   return games;
 }
 
 export const webGame = (id: string): WebGame | undefined => webGames()?.find((g) => g.id === id);
 
-export function loadWebGames(): Promise<void> {
-  if (asked && Date.now() - askedAt < FRESH_MS) return asked;
+/** `now`: what is known here is wrong, so its age does not matter. */
+export function loadWebGames({ now = false } = {}): Promise<void> {
+  if (!now && asked && Date.now() - askedAt < FRESH_MS) return asked;
   askedAt = Date.now();
   const mine = api.get<unknown>('/api/webgames').then(
     (answer) => {
       const text = JSON.stringify(answer);
       if (text === readKept(LIST) && games) return;
       keep(LIST, text);
-      games = readWebGames(answer, getBaseUrl());
+      list(answer);
       listeners.forEach((l) => l());
     },
     (err) => {
@@ -75,6 +82,7 @@ export function useWebGames(): WebGame[] | null {
 /** Sign-out. */
 export function resetWebGames(): void {
   games = null;
+  nameWebGames([]);
   asked = null;
   opened = null;
   wipeKept();

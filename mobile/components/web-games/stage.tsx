@@ -1,15 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useIsFocused } from '@react-navigation/native';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { clamp, coverFrame } from '@/components/motion/zoom';
+import { clamp, coverFrame, letGo } from '@/components/motion/zoom';
 import { useZoomStage, type Stage } from '@/components/motion/zoom-stage';
 import { TableButton } from '@/components/play/bits';
 import { Floating, useTable } from '@/components/play/table-theme';
@@ -46,7 +46,7 @@ const PATIENCE_MS = 500;
  * The strip is never the game's: whatever a game draws, what is open and how
  * to leave it are said by the app.
  */
-export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }: {
+export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, onClosed }: {
   game: WebGame;
   opened?: Opened;
   /** Where on the page behind it came from, and what it can go back into. */
@@ -56,6 +56,8 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }:
   chat?: string;
   /** Sends a play to that chat, and answers with the message it is in. */
   onSend?: (play: WebPlay) => string;
+  /** Asks the server where the game is now. */
+  onRenew: () => Promise<void>;
   onClosed: () => void;
 }) {
   const { width: W, height: H } = useWindowDimensions();
@@ -77,6 +79,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }:
     insets: [strip, safe.right, safe.bottom, safe.left],
     stopped: !active || !focused || ringing || leaving || about,
     canSend: !!onSend,
+    renew: onRenew,
   });
   const cover = useCover(game);
   const path = sent?.line ?? opened?.play?.line ?? game.line;
@@ -85,13 +88,16 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }:
     setLeaving(true);
     stage.close();
   });
-  useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      close();
-      return true;
-    });
-    return () => sub.remove();
-  }, [close]);
+  // Only while it is what is on top: with a call open over it, back is the call's.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        close();
+        return true;
+      });
+      return () => sub.remove();
+    }, [close]),
+  );
 
   const [up, setUp] = useState(GROWN_MS === 0);
   useEffect(() => {
@@ -214,8 +220,8 @@ function Strip({ name, sent, height, side, stage, onClose, onLeave, onAbout }: {
     })
     .onEnd((e) => {
       release(e.velocityY);
-      // The same as `letGo`: from here on nobody is playing.
-      if (e.translationY > 90 || (e.translationY > 0 && e.velocityY > 600)) runOnJS(onLeave)();
+      // From here on nobody is playing.
+      if (letGo(e.translationY, e.velocityY)) runOnJS(onLeave)();
     });
   return (
     <GestureDetector gesture={pull}>
