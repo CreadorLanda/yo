@@ -106,7 +106,16 @@ const tell = (what, extra = {}) => {
 };
 const hello = Buffer.from(JSON.stringify(HELLO)).toString('base64');
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
-/** What is on the screen of the phone, for somebody to look at. */
+const screen = (...how) => execFileSync(path.join(SDK, 'platform-tools/adb'), ['exec-out', 'screencap', ...how], { maxBuffer: 1 << 27 });
+/** How many colours are on the screen of the phone, of 4096. A page with nothing drawn has a handful. */
+const colours = () => {
+  const raw = screen();
+  const all = new Set();
+  // Four numbers come before the points: across, down, and two that say how they are written.
+  for (let i = 16; i + 3 < raw.length; i += 4 * 97) all.add(((raw[i] >> 4) << 8) | ((raw[i + 1] >> 4) << 4) | (raw[i + 2] >> 4));
+  return all.size;
+};
+/** The same, for somebody to look at. */
 const shot = (name) => {
   if (!shots) return;
   mkdirSync(shots, { recursive: true });
@@ -169,6 +178,8 @@ try {
     // An old web view says of one rule that it does not know it: there, a game has no WebAssembly.
     await wait(3000 * SLOW);
     shot(id);
+    const many = colours();
+    must(many > 60, `${id} is on the screen, in ${many} colours`);
     const errors = phone.lines.slice(from).filter((l) => l.startsWith('console ') && !/wasm-unsafe-eval|favicon/.test(l));
     must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
   }
