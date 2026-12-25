@@ -59,6 +59,28 @@ const PLAYS = {
     },
     square: { on: [400, 760], at: [236, 178], side: 190 },
   },
+  three: {
+    seed: 12,
+    async cover({ page, tick, finger }) {
+      await tick(4);
+      await finger('touchStart', 0.5, 0.8);
+      await page.run((T) => {
+        // Straight for the next gate, and there it stops.
+        for (let i = 0; i < 4000; i++) {
+          const gate = river.things.find((t) => t.kind === 'gate' && !t.met);
+          if (gate) {
+            river.wish = Math.max(-1, Math.min(1, (gate.x - river.x) * 0.5));
+            if (river.down > 60 && gate.down - river.down < T) return;
+          }
+          river.things = river.things.filter(
+            (t) => t.kind === 'gate' || t.down - river.down > 14 || Math.abs(t.x - river.x) > 2.4,
+          );
+          tick(1);
+        }
+      }, 5);
+    },
+    square: { on: [760, 760], at: [421, 476], side: 470 },
+  },
   together: {
     // As whoever watches sees it. The others are told where to be by the app, which is this page.
     watch: true,
@@ -97,11 +119,34 @@ const PLAYS = {
     async cover({ page, sleep }) {
       await page.run(() => {
         const [phone] = app.phones;
-        const before = { pits: [5, 0, 6, 1, 7, 2, 1, 2, 5, 1, 4, 3], taken: [6, 5], side: 0, from: 9, turn: 18, quiet: 0, over: false };
+        const before = {
+          pits: [5, 0, 6, 1, 7, 2, 1, 2, 5, 1, 4, 3],
+          taken: [6, 5],
+          side: 0,
+          from: 9,
+          turn: 18,
+          quiet: 0,
+          over: false,
+        };
         // Seven seeds sown from the fifth pit: some have landed, and some are on their way.
-        const after = { pits: [5, 0, 6, 1, 0, 3, 2, 3, 6, 2, 5, 4], taken: [6, 5], side: 1, from: 4, turn: 19, quiet: 1, over: false };
+        const after = {
+          pits: [5, 0, 6, 1, 0, 3, 2, 3, 6, 2, 5, 4],
+          taken: [6, 5],
+          side: 1,
+          from: 4,
+          turn: 19,
+          quiet: 1,
+          over: false,
+        };
         const people = ['Nzinga', 'Kiluanji'].map((name, seat) => ({ id: `q${seat}`, name, seat }));
-        phone.say({ room: [...people.map((p) => ['in', p]), ['host', 'q0'], ['set', 'board', before, 'q0'], ['set', 'turn', { id: 'q0', seat: 0, count: 18 }, 'q0']] });
+        phone.say({
+          room: [
+            ...people.map((p) => ['in', p]),
+            ['host', 'q0'],
+            ['set', 'board', before, 'q0'],
+            ['set', 'turn', { id: 'q0', seat: 0, count: 18 }, 'q0'],
+          ],
+        });
         setTimeout(() => phone.say({ room: [['set', 'board', after, 'q0']] }), 400);
       });
       await sleep(1000);
@@ -157,9 +202,15 @@ const dir = mkdtempSync(path.join(tmpdir(), 'zwo-pictures-'));
 try {
   for (const [name, { seed, watch, cover, icon = cover, square }] of Object.entries(PLAYS)) {
     if (only.length && !only.includes(name)) continue;
-    const files = await put(make(name, path.join(dir, name)), { minify: false, modules: process.env.MODULES ? [process.env.MODULES] : [] });
+    const files = await put(make(name, path.join(dir, name)), {
+      minify: false,
+      modules: process.env.MODULES ? [process.env.MODULES] : [],
+    });
     // What the game keeps to itself is needed here, to play it well.
-    if (files['main.js']) files['main.js'] = files['main.js'].toString().replace(/var (game) = new /g, 'var $1 = window.$1 = new ');
+    if (files['main.js'])
+      files['main.js'] = files['main.js']
+        .toString()
+        .replace(/\b(var game|river) = new (?!Map)/g, (all, name) => `${name} = window.${name.replace('var ', '')} = new `);
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const shot = async (play, width, height) => {
       const at = await bench({ files, phones: [{ width, height, watch }], hello: { insets: [0, 0, 0, 0] } });
@@ -169,7 +220,11 @@ try {
         await page.go(at.app);
         while (!(await page.run(() => app.phones[0].in))) await sleep(50);
         await play({ page, sleep });
-        await page.within(0, (css) => void document.head.append(Object.assign(document.createElement('style'), { textContent: css })), HIDE);
+        await page.within(
+          0,
+          (css) => void document.head.append(Object.assign(document.createElement('style'), { textContent: css })),
+          HIDE,
+        );
         await sleep(200);
         return { page, png: await page.shot() };
       }
@@ -180,7 +235,10 @@ try {
       const finger = async (type, x = 0, y = 0) =>
         page.cmd('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: x * width, y: y * height }] });
       await play({ page, tick, finger, sleep });
-      await page.run((css) => void document.head.append(Object.assign(document.createElement('style'), { textContent: css })), HIDE);
+      await page.run(
+        (css) => void document.head.append(Object.assign(document.createElement('style'), { textContent: css })),
+        HIDE,
+      );
       await tick(1);
       await sleep(300);
       if (page.errors.length) console.error(name, page.errors);
@@ -188,13 +246,24 @@ try {
     };
     const folder = path.join(TEMPLATES, name, name === 'godot' || name === 'unity' ? 'zwo' : 'public');
     const tall = await shot(cover, 390, 845);
-    writeFileSync(path.join(folder, 'cover.webp'), Buffer.from(await as(tall.page, tall.png, { w: 1, h: 1, to: [720, 1560], type: 'image/webp' }), 'base64'));
+    writeFileSync(
+      path.join(folder, 'cover.webp'),
+      Buffer.from(await as(tall.page, tall.png, { w: 1, h: 1, to: [720, 1560], type: 'image/webp' }), 'base64'),
+    );
     tall.page.at.close();
     await tall.page.close();
     const [w, h] = square.on;
     const small = await shot(icon, w, h);
-    const part = { x: (square.at[0] - square.side / 2) / w, y: (square.at[1] - square.side / 2) / h, w: square.side / w, h: square.side / h };
-    writeFileSync(path.join(folder, 'icon.webp'), Buffer.from(await as(small.page, small.png, { ...part, to: [512, 512], type: 'image/webp' }), 'base64'));
+    const part = {
+      x: (square.at[0] - square.side / 2) / w,
+      y: (square.at[1] - square.side / 2) / h,
+      w: square.side / w,
+      h: square.side / h,
+    };
+    writeFileSync(
+      path.join(folder, 'icon.webp'),
+      Buffer.from(await as(small.page, small.png, { ...part, to: [512, 512], type: 'image/webp' }), 'base64'),
+    );
     // To see where to cut it.
     if (process.env.WHOLE) writeFileSync(path.join(process.env.WHOLE, `${name}-whole.png`), small.png);
     small.page.at.close();

@@ -28,13 +28,19 @@ const chrome = await openChrome(['--site-per-process']);
 async function hold(name) {
   const must = (yes, what) => yes || wrong.push(`${name}: ${what}`);
   const about = JSON.parse(readFileSync(path.join(TEMPLATES, name, 'template.json'), 'utf8'));
-  must(['pt', 'en'].every((l) => about.title?.[l] && about.about?.[l]) && Number.isInteger(about.order), 'template.json does not say what it is');
+  must(
+    ['pt', 'en'].every((l) => about.title?.[l] && about.about?.[l]) && Number.isInteger(about.order),
+    'template.json does not say what it is',
+  );
   const title = 'O Jogo "D’Ela" & <Companhia>';
   const at = make(name, path.join(dir, name), { title });
   const { dependencies } = JSON.parse(readFileSync(path.join(at, 'package.json'), 'utf8'));
   for (const it of Object.keys(dependencies).filter((d) => d !== '@zwosocial/games')) {
     const { version } = JSON.parse(readFileSync(path.join(modules, it, 'package.json'), 'utf8'));
-    must(dependencies[it].replace('^', '') === version, `asks for ${it} ${dependencies[it]}, and it was only tried with ${version}`);
+    must(
+      dependencies[it].replace('^', '') === version,
+      `asks for ${it} ${dependencies[it]}, and it was only tried with ${version}`,
+    );
   }
 
   const files = await put(at, { modules: [modules] });
@@ -43,10 +49,16 @@ async function hold(name) {
     '@zwosocial/games': [path.join(here, 'dist/index.d.ts')],
     phaser: [`${modules}/phaser/types/phaser.d.ts`],
     three: [`${modules}/@types/three`],
-    'three/*': [`${modules}/@types/three/*`],
+    'three/addons/*': [`${modules}/@types/three/examples/jsm/*`],
   };
   const config = JSON.parse(readFileSync(path.join(at, 'tsconfig.json'), 'utf8'));
-  writeFileSync(path.join(at, 'tsconfig.json'), JSON.stringify({ ...config, compilerOptions: { ...config.compilerOptions, noUnusedLocals: true, noUnusedParameters: true, paths } }));
+  writeFileSync(
+    path.join(at, 'tsconfig.json'),
+    JSON.stringify({
+      ...config,
+      compilerOptions: { ...config.compilerOptions, noUnusedLocals: true, noUnusedParameters: true, paths },
+    }),
+  );
   try {
     execFileSync(process.execPath, [path.join(modules, 'typescript/bin/tsc'), '-p', at], { encoding: 'utf8' });
   } catch (e) {
@@ -54,8 +66,13 @@ async function hold(name) {
   }
   const code = files['main.js'].toString();
   must(!tooNew(code).length, `a phone of 2020 cannot read ${tooNew(code).join(', ')}`);
-  for (const page of ['index.html', 'style.css']) for (const late of LATE) must(!late.test(files[page]), `${page} says ${late.exec(files[page])?.[0]}, which a phone of 2020 does not know`);
-  must(/<script [^>]*crossorigin/.test(files['index.html']), 'an error would not say where it was: its script has no `crossorigin`');
+  for (const page of ['index.html', 'style.css'])
+    for (const late of LATE)
+      must(!late.test(files[page]), `${page} says ${late.exec(files[page])?.[0]}, which a phone of 2020 does not know`);
+  must(
+    /<script [^>]*crossorigin/.test(files['index.html']),
+    'an error would not say where it was: its script has no `crossorigin`',
+  );
   const manifest = JSON.parse(files['zwo-game.json'].toString());
   must(manifest.name === title && manifest.id === 'ao.exemplo.jogo', 'its manifest has another name');
   for (const it of [manifest.icon, manifest.cover, manifest.entry]) must(files[it], `${it} is not there`);
@@ -68,7 +85,10 @@ async function hold(name) {
       for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await ask()) return true;
       return false;
     };
-    must(await until(() => page.run(() => app.phones.every((p) => p.said.some((m) => m.type === 'painted'))), 20000), 'never paints');
+    must(
+      await until(() => page.run(() => app.phones.every((p) => p.said.some((m) => m.type === 'painted'))), 20000),
+      'never paints',
+    );
     must((await page.within(0, () => document.title)) === title, `is called ${await page.within(0, () => document.title)}`);
     const colours = () => page.within(0, () => getComputedStyle(document.body).backgroundColor);
     const light = await colours();
@@ -89,9 +109,15 @@ async function hold(name) {
     must((await colours()) !== light, 'does not change with the theme');
     const said = await page.run(() => app.phones[0].said.length);
     await sleep(1000);
-    must((await page.run(() => app.phones[0].said.filter((m) => m.type !== 'room').length)) - said < 30, 'says more than the app hears');
+    must(
+      (await page.run(() => app.phones[0].said.filter((m) => m.type !== 'room').length)) - said < 30,
+      'says more than the app hears',
+    );
     must(!page.errors.length, `errors: ${page.errors.join(' / ')}`);
-    must(!box.asked.some((it) => /\.(js|css|json|webp|png)$/.test(it) && !files[it.split('-1/')[1]]), 'asks for a file that is not there');
+    must(
+      !box.asked.some((it) => /\.(js|css|json|webp|png)$/.test(it) && !files[it.split('-1/')[1]]),
+      'asks for a file that is not there',
+    );
   } finally {
     await page.close();
     box.close();
