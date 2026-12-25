@@ -98,6 +98,7 @@ button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
 #stop{position:fixed;top:0;right:0;bottom:0;left:0;display:none;place-content:center;text-align:center;background:rgb(var(--ink-rgb)/60%)}
 [data-paused] #stop{display:grid}
 #stop p{font-size:26px;font-weight:700}#stop p+p{font-size:16px;font-weight:500;opacity:.88;margin-top:6px}
+@media (max-width:350px){#aims{gap:7px;font-size:12px}#aims span{gap:3px}#head{padding:0 12px}}
 @media (max-height:640px){#caps .cap{width:52px;height:52px}#end{padding-top:50px}#word{top:calc(var(--t) + 6vh)}}
 @media (prefers-reduced-motion:reduce){*,*::before{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}}
 </style>
