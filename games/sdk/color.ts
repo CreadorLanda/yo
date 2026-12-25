@@ -62,6 +62,21 @@ export const css = (lab: Lab, alpha = 1) => {
   const [r, g, b] = labToRgb(lab).map((v) => Math.round(v * 255));
   return alpha === 1 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${alpha})`;
 };
+/**
+ * Gives a colour to the page, by its name: `var(--ink)`, and `rgb(var(--ink-rgb)/60%)`
+ * for a part of it, which an old web view knows too.
+ */
+export const wear = (on: CSSStyleDeclaration, colours: Record<string, Lab>) => {
+  for (const [name, lab] of Object.entries(colours)) {
+    on.setProperty(`--${name}`, css(lab));
+    on.setProperty(
+      `--${name}-rgb`,
+      labToRgb(lab)
+        .map((v) => Math.round(v * 255))
+        .join(' '),
+    );
+  }
+};
 /** Relative luminance, as WCAG counts it. */
 export const light = (lab: Lab) => {
   const [r, g, b] = labToRgb(lab).map(lin);

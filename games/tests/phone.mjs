@@ -156,7 +156,8 @@ try {
     must(here?.includes('origin=null top=true'), `${id} speaks, and has no origin (${here?.slice(0, 40) ?? 'nothing was heard'})`);
     must(await phone.until(/^said .*"painted"/, 30000, from), `${id} shows its first picture`);
     must(await phone.until(/^said .*"alive"/, 10000, from), `${id} says that it is alive`);
-    const errors = phone.lines.slice(from).filter((l) => l.startsWith('console '));
+    // An old web view says of one rule that it does not know it: there, a game has no WebAssembly.
+    const errors = phone.lines.slice(from).filter((l) => l.startsWith('console ') && !/wasm-unsafe-eval|favicon/.test(l));
     must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
   }
 

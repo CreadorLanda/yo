@@ -4,13 +4,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Papagaio</title>
 <style>
-:root{--accent:#ffb90f;--ink:#1b1026;--paper:#fffcf6;--near:#1f1558;--top:0px;--bottom:0px;color:var(--paper);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+:root{--accent:#ffb90f;--ink:#1b1026;--ink-rgb:27 16 38;--paper:#fffcf6;--paper-rgb:255 252 246;--near:#1f1558;--near-rgb:31 21 88;--top:0px;--bottom:0px;color:var(--paper);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--near);overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-#sky{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#sky{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;display:block;touch-action:none}
 .over{position:fixed;left:0;right:0;pointer-events:none;transition:opacity .35s,transform .5s cubic-bezier(.2,.9,.3,1)}
 .over>*{margin:0}
 /* The height. Over it goes white cloud: the sky above gets its own dark, and the figures can be read. */
-#veil{position:fixed;left:0;right:0;top:0;height:calc(max(var(--top),env(safe-area-inset-top)) + 176px);--v:color-mix(in srgb,var(--near) 54%,transparent);background:linear-gradient(var(--v),color-mix(in srgb,var(--v) 92%,transparent) 42%,color-mix(in srgb,var(--v) 52%,transparent) 66%,color-mix(in srgb,var(--v) 16%,transparent) 86%,transparent);opacity:0;transition:opacity .7s;pointer-events:none}
+#veil{position:fixed;left:0;right:0;top:0;height:calc(max(var(--top),env(safe-area-inset-top)) + 176px);background:linear-gradient(rgb(var(--near-rgb)/54%),rgb(var(--near-rgb)/50%) 42%,rgb(var(--near-rgb)/28%) 66%,rgb(var(--near-rgb)/9%) 86%,rgb(var(--near-rgb)/0%));opacity:0;transition:opacity .7s;pointer-events:none}
 [data-dark=true][data-at=fly] #veil,[data-dark=true][data-at=fall] #veil{opacity:1}
 #score{top:calc(max(var(--top),env(safe-area-inset-top)) + 18px);padding:0 20px;display:flex;justify-content:space-between;align-items:flex-start;opacity:0;transform:translateY(-10px)}
 [data-at=fly] #score,[data-at=fall] #score{opacity:1;transform:none}
@@ -19,14 +19,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--near);overscroll
 .tied{display:flex;align-items:center;gap:7px;font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink);transition:color .5s;height:46px}
 .tied svg{width:26px;height:16px}
 #bows{display:inline-block}
-[data-dark=true] .num,[data-dark=true] .tied{color:var(--paper);text-shadow:0 1px 3px color-mix(in srgb,var(--near) 45%,transparent),0 2px 22px color-mix(in srgb,var(--near) 80%,transparent)}
+[data-dark=true] .num,[data-dark=true] .tied{color:var(--paper);text-shadow:0 1px 3px rgb(var(--near-rgb)/45%),0 2px 22px rgb(var(--near-rgb)/80%)}
 #mark{top:0;left:20px;right:auto;font-size:14px;font-weight:600;line-height:18px;margin-top:-23px;opacity:0;transition:opacity .25s;color:var(--paper);text-shadow:0 1px 8px rgb(0 0 0/.35)}
 #mark.on{opacity:1}
-#tip{bottom:calc(var(--bottom) + 15%);text-align:center;opacity:0;transform:translateY(8px)}
-#tip.on{opacity:1;transform:none}
+#tip{bottom:calc(var(--bottom) + 15%);text-align:center;opacity:0;transform:translate(-50%,8px)}
+#tip.on{opacity:1;transform:translate(-50%,0)}
 #tip{display:flex;justify-content:center}
 #tip,#paused{font-size:17px;font-weight:600}
-#tip{left:50%;right:auto;translate:-50% 0;white-space:nowrap;padding:11px 18px;border-radius:999px;background:color-mix(in srgb,var(--ink) 78%,transparent)}
+#tip{left:50%;right:auto;white-space:nowrap;padding:11px 18px;border-radius:999px;background:rgb(var(--ink-rgb)/78%)}
 /* On the roof */
 #start{bottom:calc(max(var(--bottom),env(safe-area-inset-bottom)) + 4.4vh);text-align:center;opacity:0;transform:translateY(14px)}
 /* What does not show is not read out either. */
@@ -52,9 +52,9 @@ button{font-family:inherit;font-size:17px;line-height:22px;font-weight:700;lette
 button:active{transform:scale(.96)}
 #send{flex:1.5;background:var(--accent);color:var(--ink)}
 #send:disabled{opacity:.7}
-#again{flex:1;background:color-mix(in srgb,var(--paper) 15%,transparent);color:var(--paper)}
+#again{flex:1;background:rgb(var(--paper-rgb)/15%);color:var(--paper)}
 button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
-#stop{position:fixed;inset:0;display:none;place-content:center;text-align:center;background:color-mix(in srgb,var(--ink) 55%,transparent)}
+#stop{position:fixed;top:0;right:0;bottom:0;left:0;display:none;place-content:center;text-align:center;background:rgb(var(--ink-rgb)/55%)}
 [data-paused] #stop{display:grid}
 #stop p{margin:0;font-size:26px;font-weight:700}#stop p+p{font-size:16px;font-weight:500;opacity:.85;margin-top:6px}
 @media (max-height:640px){#end{top:calc(var(--top) + 3vh)}#end .num{font-size:56px}#pull{display:none}}

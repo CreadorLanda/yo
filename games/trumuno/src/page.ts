@@ -1,7 +1,7 @@
 // The page around the match: words, the finger, the bottle caps, what is kept, and
 // the way back to the conversation.
 import { Vector3, WebGLRenderer } from 'three';
-import { css } from '../../sdk/color';
+import { mix, wear } from '../../sdk/color';
 import { Sharp } from '../../sdk/sharp';
 import { zwo } from '../../sdk/zwo';
 import { Aim } from './aim';
@@ -103,6 +103,12 @@ const RIM = capShape(28),
 const cap = (on: boolean, inside = '') =>
   `<svg viewBox="-32 -32 64 64" class="cap${on ? ' on' : ''}" aria-hidden="true"><path class="rim" d="${RIM}"/>${on ? '<circle class="lip" r="21.5"/><path class="shine" d="M-15.5 -11.5A19.5 19.5 0 0 1 6 -18.6"/>' : ''}${inside || `<path class="dia" d="${DIA}"/>`}</svg>`;
 
+// Three.js only tidies up with it, and a web view from before 2020 has none.
+globalThis.FinalizationRegistry ??= class {
+  register() {}
+  unregister() {}
+} as never;
+
 async function open() {
   await zwo.ready();
   const say = SAY[zwo.pt ? 'pt' : 'en'],
@@ -143,10 +149,8 @@ async function open() {
     const l = view.look,
       s = root.style,
       i = zwo.insets;
-    s.setProperty('--accent', css(l.gold));
-    s.setProperty('--ink', css(l.ink));
-    s.setProperty('--paper', css(l.paper));
-    s.setProperty('--main', css(l.main));
+    const [lit, deep] = [mix(l.gold, l.paper, 0.18), mix(l.gold, l.ink, 0.28)];
+    wear(s, { accent: l.gold, 'accent-lit': lit, 'accent-deep': deep, ink: l.ink, paper: l.paper, main: l.main });
     s.setProperty('--top', `${i.top}px`);
     s.setProperty('--bottom', `${i.bottom}px`);
     root.dataset.dark = String(l.dark);
@@ -295,7 +299,10 @@ async function open() {
     missed = 0;
     const got = caps.filter(Boolean).length;
     $('caps').innerHTML = level.aims
-      .map((a, i) => `<li style="--i:${i}">${cap(caps[i])}<span>${say.aim[a as Goalkind]}<s>${say.won(caps[i])}</s></span></li>`)
+      .map(
+        (a, i) =>
+          `<li${caps[i] ? '' : ' class="no"'} style="--i:${i}">${cap(caps[i])}<span>${say.aim[a as Goalkind]}<s>${say.won(caps[i])}</s></span></li>`,
+      )
       .join('');
     text(
       'versus',

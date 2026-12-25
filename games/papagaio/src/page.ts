@@ -1,6 +1,6 @@
 // The page around the flight: words, touches, sound and the way back to the conversation.
 import { zwo } from '../../sdk/zwo';
-import { css } from '../../sdk/color';
+import { wear } from '../../sdk/color';
 import { Sharp } from '../../sdk/sharp';
 import { play } from './bot';
 import { thread } from './cover';
@@ -117,10 +117,7 @@ async function open() {
   const dress = () => {
     const l = g.look,
       s = root.style;
-    s.setProperty('--accent', css(l.accent));
-    s.setProperty('--ink', css(l.ink));
-    s.setProperty('--paper', css(l.paper));
-    s.setProperty('--near', css(l.land[2]));
+    wear(s, { accent: l.accent, ink: l.ink, paper: l.paper, near: l.land[2] });
     const i = zwo.insets;
     s.setProperty('--top', `${i.top}px`);
     s.setProperty('--bottom', `${i.bottom}px`);

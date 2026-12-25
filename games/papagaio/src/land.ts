@@ -125,7 +125,17 @@ export function paintLand(look: Look, w: number, dpr: number, make: () => HTMLCa
       g.fillRect(tx, top - 14, 1.4, 14);
       g.fillRect(tx + 11, top - 14, 1.4, 14);
       g.beginPath();
-      g.roundRect(tx - 1.5, top - 27, 15.5, 14, 2.5);
+      // `roundRect` came late to the web view of a phone.
+      const x0 = tx - 1.5,
+        x1 = tx + 14,
+        y0 = top - 27,
+        y1 = top - 13;
+      g.moveTo(x0 + 2.5, y0);
+      g.arcTo(x1, y0, x1, y1, 2.5);
+      g.arcTo(x1, y1, x0, y1, 2.5);
+      g.arcTo(x0, y1, x0, y0, 2.5);
+      g.arcTo(x0, y0, x1, y0, 2.5);
+      g.closePath();
       g.fill();
     } else if (kind < 0.62) {
       // an aerial
