@@ -47,6 +47,10 @@ struct Mod {
     std::unique_lock<std::mutex> h(lock);
     return news.wait_for(h, in, [&] { for (auto &s : said) if (s == what) return true; return false; });
   }
+  bool fails(size_t times, std::chrono::milliseconds in = 30s) {
+    std::unique_lock<std::mutex> h(lock);
+    return news.wait_for(h, in, [&] { return failed.size() == times; }) && !over;
+  }
   bool ends(End w, std::chrono::milliseconds in = 30s) {
     std::unique_lock<std::mutex> h(lock);
     return news.wait_for(h, in, [&] { return over; }) && why == w;
@@ -88,8 +92,7 @@ int main() {
     Mod m("globalThis.onHear = () => { throw new Error('once'); }; hi('up');");
     m.engine->tell("x");
     m.engine->tell("x");
-    std::this_thread::sleep_for(50ms);
-    check(m.failed.size() == 2 && !m.over, "one that throws later goes on");
+    check(m.fails(2), "one that throws later goes on");
   }
   {
     Mod m("const out = new Float32Array(4); globalThis.onDraw = (v, t) => { out.set([v, t, 7, 8]); return out.subarray(0, 3); }; hi('up');");

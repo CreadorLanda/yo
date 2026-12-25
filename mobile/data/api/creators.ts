@@ -1,3 +1,5 @@
+import type { LogLine } from '@/data/creations/log-line';
+
 import { api } from './client';
 
 /**
@@ -20,7 +22,6 @@ export const signOutComputer = (id: string) => api.del<void>(`${ROOT}/computers/
 
 export const listMine = () => api.get<unknown>(`${ROOT}/creations`);
 export const getMine = (id: string) => api.get<unknown>(mine(id));
-export const getMyVersion = (build: string) => api.get<unknown>(`${ROOT}/versions/${part(build)}`);
 export const withdrawVersion = (build: string) => api.post<void>(`${ROOT}/versions/${part(build)}/withdraw`);
 export const publishVersion = (build: string) => api.post<void>(`${ROOT}/versions/${part(build)}/publish`);
 export const setListed = (id: string, listed: boolean) => api.post<void>(`${mine(id)}/listed`, { listed });
@@ -32,19 +33,14 @@ export const listInvites = (id: string) => api.get<unknown>(`${mine(id)}/invites
 export const makeInvite = (id: string, of: { uses?: number; days?: number }) => api.post<unknown>(`${mine(id)}/invites`, of);
 export const endInvite = (id: string, code: string) => api.del<void>(`${mine(id)}/invites/${part(code)}`);
 
-export const listErrors = (id: string) => api.get<unknown>(`${mine(id)}/errors`);
+export const listErrors = (id: string, before?: string) => api.get<unknown>(`${mine(id)}/errors${before ? `?before=${part(before)}` : ''}`);
 export const listComments = (id: string, before?: string) => api.get<unknown>(`${mine(id)}/feedback${before ? `?before=${part(before)}` : ''}`);
 export const getNumbers = (id: string, days = 30) => api.get<unknown>(`${mine(id)}/stats?days=${days}`);
 
 export const listSessions = () => api.get<unknown>(`${ROOT}/dev`);
 export const getSession = (session: string) => api.get<unknown>(`${ROOT}/dev/${part(session)}`);
 export const closeSession = (session: string) => api.del<void>(`${ROOT}/dev/${part(session)}`);
-export type LogBody = {
-  lines: { at: number; level: string; text: string; stack?: string }[];
-  frames?: { fps: number; worst: number; long: number; memory?: number };
-  device?: string;
-};
-export const sendLog = (session: string, body: LogBody) => api.post<void>(`${ROOT}/dev/${part(session)}/log`, body);
+export const sendLog = (session: string, lines: readonly LogLine[]) => api.post<void>(`${ROOT}/dev/${part(session)}/log`, { lines });
 
 /** One file of a package that is sent, by what is in it. */
 export type FileSent = { path: string; sha256: string; size: number };

@@ -341,7 +341,7 @@ func (s *Service) getBuild(ctx context.Context, user uuid.UUID, id string, build
 	if v.Creation != id {
 		return Creation{}, ErrNotFound
 	}
-	out := Creation{Item: s.versionItem(v, by), Versions: []Past{}}
+	out := Creation{Item: s.versionItem(v, by, v.Channel != creations.Public), Versions: []Past{}}
 	s.fill(&out, v, v.Channel != creations.Public)
 	out.Favorite, out.Blocked, err = s.repo.Marks(ctx, user, id)
 	return out, err
@@ -384,9 +384,9 @@ func (s *Service) openable(ctx context.Context, user, build uuid.UUID) (version,
 }
 
 // versionItem shows a version that is not the one in the gallery as if it were.
-func (s *Service) versionItem(v version, by Creator) Item {
+func (s *Service) versionItem(v version, by Creator, probe bool) Item {
 	m := v.Manifest
-	at := s.base(v.Kind, v.Creation, v.Hash, v.Network, v.Channel != creations.Public)
+	at := s.base(v.Kind, v.Creation, v.Hash, v.Network, probe)
 	it := Item{ID: m.ID, Kind: m.Kind, Name: m.Name, About: m.About, Category: m.Category, Release: m.Release, AgeRating: m.AgeRating,
 		Icon: at + m.Icon, Line: m.Line, Creator: by.maker(), Size: v.Size, UpdatedAt: v.CreatedAt}
 	if m.Cover != "" {
@@ -526,7 +526,19 @@ func (s *Service) marked(ctx context.Context, user uuid.UUID, table string) ([]I
 
 // Report tells the team about a creation. Telling it again changes what was said.
 func (s *Service) Report(ctx context.Context, user uuid.UUID, id, reason, note string) error {
+	t, state, err := s.repo.TestOf(ctx, user, id, s.now())
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	// Whoever tests it says it of the version they have.
+	if state == "in" {
+		return s.report(ctx, user, id, &t.version.Build, reason, note)
+	}
 	l, err := s.find(ctx, user, id)
+	// An invitation to something that was never in the gallery can be told of before it is accepted.
+	if errors.Is(err, ErrNotFound) && state != "" {
+		return s.report(ctx, user, id, &t.version.Build, reason, note)
+	}
 	if err != nil {
 		return err
 	}

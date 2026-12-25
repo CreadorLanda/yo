@@ -31,6 +31,8 @@ type Tested struct {
 	Build     uuid.UUID  `json:"build"`
 	ExpiresAt *time.Time `json:"expires_at"`
 	State     string     `json:"state"` // "invited" or "in"
+	// Notes is what the creator asks of whoever tries it.
+	Notes string `json:"notes,omitempty"`
 }
 
 // Invited is what stands behind a link, before anybody says yes to it.
@@ -40,6 +42,7 @@ type Invited struct {
 	Sees      []string   `json:"sees"`
 	In        bool       `json:"in"`
 	ExpiresAt *time.Time `json:"expires_at"`
+	Notes     string     `json:"notes,omitempty"`
 }
 
 // sees is what a tester agrees to show. It is a list of words that the app has
@@ -52,6 +55,7 @@ type TestingVersion struct {
 	Build     uuid.UUID  `json:"build"`
 	ExpiresAt *time.Time `json:"expires_at"`
 	State     string     `json:"state"`
+	Notes     string     `json:"notes,omitempty"`
 }
 
 // Tests are what somebody was invited to try and what they are trying.
@@ -62,7 +66,7 @@ func (s *Service) Tests(ctx context.Context, user uuid.UUID) ([]Tested, error) {
 	}
 	out := make([]Tested, len(list))
 	for i, t := range list {
-		out[i] = Tested{Creation: s.versionItem(t.version, t.by), Version: t.version.Release, Build: t.version.Build, ExpiresAt: t.version.ExpiresAt, State: t.state}
+		out[i] = Tested{Creation: s.versionItem(t.version, t.by, true), Version: t.version.Release, Build: t.version.Build, ExpiresAt: t.version.ExpiresAt, State: t.state, Notes: t.version.Notes}
 	}
 	return out, nil
 }
@@ -77,7 +81,7 @@ func (s *Service) Test(ctx context.Context, user uuid.UUID, id string) (TestingV
 		return TestingVersion{}, ErrNotFound
 	}
 	t := list[0]
-	out := TestingVersion{Creation: Creation{Item: s.versionItem(t.version, t.by), Versions: []Past{}}, Build: t.version.Build, ExpiresAt: t.version.ExpiresAt, State: t.state}
+	out := TestingVersion{Creation: Creation{Item: s.versionItem(t.version, t.by, true), Versions: []Past{}}, Build: t.version.Build, ExpiresAt: t.version.ExpiresAt, State: t.state, Notes: t.version.Notes}
 	s.fill(&out.Creation, t.version, true)
 	if t.state != "in" {
 		out.Sealed, out.URL, out.URLClosed = Sealed{}, "", ""
@@ -96,7 +100,7 @@ func (s *Service) Invitation(ctx context.Context, user uuid.UUID, code string) (
 	if err != nil {
 		return Invited{}, err
 	}
-	return Invited{Creation: s.versionItem(t.version, t.by), Sees: sees, In: state == "in", ExpiresAt: t.version.ExpiresAt}, nil
+	return Invited{Creation: s.versionItem(t.version, t.by, true), Sees: sees, In: state == "in", ExpiresAt: t.version.ExpiresAt, Notes: t.version.Notes}, nil
 }
 
 func (s *Service) invitation(ctx context.Context, user uuid.UUID, code string) (string, error) {
@@ -335,10 +339,20 @@ func (s *Service) Invite(ctx context.Context, c Creator, id, username string) er
 	if err != nil {
 		return err
 	}
-	if fresh {
+	if fresh && s.mayTell(ctx, c, user) {
 		s.invited(ctx, c, user, id)
 	}
 	return nil
+}
+
+// mayTell keeps a creator from ringing somebody by asking them, taking it back and
+// asking again. The invite is in their list all the same.
+func (s *Service) mayTell(ctx context.Context, c Creator, user uuid.UUID) bool {
+	if s.memory == nil {
+		return true
+	}
+	first, err := s.memory.First(ctx, "asked:"+hex.EncodeToString(s.secrets.mark("asked", c.ID.String(), user.String())), 7*24*time.Hour)
+	return err == nil && first
 }
 
 // Remove takes somebody out of a test, or takes an invitation back.
@@ -656,6 +670,11 @@ func (r *Repository) JoinByLink(ctx context.Context, user uuid.UUID, hash []byte
 func (r *Repository) IsTester(ctx context.Context, user uuid.UUID, id string) (yes bool, err error) {
 	err = r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM creation_testers WHERE creation_id = $1 AND user_id = $2 AND state = 'in')`, id, user).Scan(&yes)
 	return yes, missing(err, "tester")
+}
+
+func (r *Repository) TesterIDs(ctx context.Context, id string) ([]uuid.UUID, error) {
+	rows, err := r.db.Query(ctx, `SELECT user_id FROM creation_testers WHERE creation_id = $1 AND state = 'in'`, id)
+	return collect(rows, err, "testers", scanID)
 }
 
 // Platform is what kind of device somebody asks from.

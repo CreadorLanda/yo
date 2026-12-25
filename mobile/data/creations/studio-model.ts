@@ -1,4 +1,4 @@
-import { HANDLE, isRaw, readCount, readItem, readKind, readMaker, readTime, readWords, RELEASE, type Item, type Kind, type Maker, type Words } from '@/data/creations/model';
+import { HANDLE, isCreationId, isRaw, readCount, readItem, readKind, readMaker, readTime, readWords, RELEASE, type Item, type Kind, type Maker, type Words } from '@/data/creations/model';
 import type { Channel } from '@/data/creations/seal';
 import { oneLine, paragraphs } from '@/data/plain-words';
 
@@ -6,7 +6,7 @@ import { oneLine, paragraphs } from '@/data/plain-words';
  * What the server tells whoever creates of what they made (docs/tech/creators.md,
  * sections 4.1 to 4.7), in shapes that the rest of the app can count on. Pure.
  */
-export const STATES = ['checking', 'review', 'approved', 'public', 'refused', 'withdrawn', 'replaced', 'off', 'expired'] as const;
+export const STATES = ['checking', 'review', 'approved', 'public', 'testing', 'refused', 'withdrawn', 'replaced', 'off', 'expired'] as const;
 export type VersionState = (typeof STATES)[number];
 
 export type Finding = { rule: string; level: 'error' | 'warning' | 'hint'; path?: string; line?: number; message: Words; fix?: Words };
@@ -22,27 +22,44 @@ export type MyVersion = {
   /** When a version for testing ends. */
   ends: number;
   size: number;
-  /** What its creator wrote for whoever looks at it. */
+  /** Its files are still there. Without them it cannot be published again. */
+  kept: boolean;
+  /** What its creator wrote for whoever looks at it, or tests it. */
   notes?: string;
   /** What the team wrote when it said no. */
   reason?: string;
   findings: Finding[];
 };
 
-export type Me = Maker & { about?: string; site?: string; strikes: number; closed: boolean };
+export type Me = Maker & { about?: string; site?: string; strikes: number; /** Closed by the team, and why. */ closed: { reason: string } | null };
 /** `open`: anybody may become a creator. Otherwise only who was invited. */
 export type Standing = { me: Me | null; open: boolean; terms: number };
 
-export type Mine = Item & { listed: boolean; now: MyVersion | null; last: MyVersion | null; versions: MyVersion[]; counts: { testers: number; errors: number; feedback: number } };
+export type Mine = {
+  id: string;
+  kind: Kind;
+  name: string;
+  /** How the gallery shows it, or null while it is not there. */
+  item: Item | null;
+  listed: boolean;
+  /** Switched off by the team, all of it, and why. */
+  off: { reason: string } | null;
+  /** The newest first. */
+  versions: MyVersion[];
+  /** The one that people have, and the last one that was sent. */
+  now: MyVersion | null;
+  last: MyVersion | null;
+  counts: { users: number; testers: number; invited: number; errors: number; feedback: number };
+};
 
 export type Computer = { id: string; name: string; since: number; used: number };
-export type Asking = { name: string; at: number };
-export type Tester = Person & { state: 'invited' | 'in'; release?: string; opened: number; seconds: number; fps?: number; errors: number; seen: number };
+export type Asking = { name: string; at: number; /** That computer is on the same network as this phone. */ near: boolean };
+export type Tester = Person & { state: 'invited' | 'in'; release?: string; opened: number; seconds: number; fps?: number; device?: string; seen: number };
 export type Person = { id: string; username: string; name: string; avatar?: string };
 export type Invite = { code: string; link: string; uses: number; used: number; ends: number };
-export type Broken = { id: string; message: string; stack?: string; count: number; people: number; release: string; devices: string[]; first: number; last: number };
+export type Broken = { id: string; message: string; stack?: string; count: number; release: string; device: string; first: number; last: number };
 export type Comment = { id: string; by: Person; text: string; picture?: string; release: string; device: string; at: number };
-export type Numbers = { users: number; days: { day: string; users: number }[] };
+export type Usage = { day: string; opened: number; seconds: number }[];
 export type Session = { session: string; kind: Kind; name: string; turn: number; opened: number; ends: number };
 
 const LIST_MOST = 100;
@@ -78,11 +95,12 @@ export function readVersion(raw: unknown): MyVersion | null {
   return {
     build, state, channel,
     release: release(raw.release),
-    sent: readTime(raw.sent_at),
+    sent: readTime(raw.created_at),
     decided: readTime(raw.decided_at),
     published: readTime(raw.published_at),
     ends: readTime(raw.expires_at),
     size: readCount(raw.size),
+    kept: raw.kept !== false,
     ...(notes ? { notes } : {}),
     ...(reason ? { reason } : {}),
     findings: list(raw.findings, readFinding, FINDINGS_MOST),
@@ -94,16 +112,16 @@ export function readMe(raw: unknown): Me | null {
   if (!maker || !isRaw(raw)) return null;
   const about = paragraphs(raw.about, 500);
   const site = readSite(raw.site);
-  return { ...maker, ...(about ? { about } : {}), ...(site ? { site } : {}), strikes: Math.min(3, readCount(raw.strikes)), closed: raw.state === 'closed' };
+  return { ...maker, ...(about ? { about } : {}), ...(site ? { site } : {}), strikes: Math.min(3, readCount(raw.strikes)), closed: raw.closed === true ? { reason: paragraphs(raw.closed_reason, 1000) ?? '' } : null };
 }
 
-/** Only a page of the web, whatever was written. */
+/** Only a page of the open web over https, whatever was written. */
 export function readSite(v: unknown): string | null {
   const text = oneLine(v, 200);
   if (!text) return null;
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname.includes('.') ? url.toString() : null;
+    return url.protocol === 'https:' && !url.username && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z][a-z0-9-]+$/i.test(url.hostname) ? url.toString() : null;
   } catch {
     return null;
   }
@@ -113,30 +131,35 @@ export const readStanding = (raw: unknown): Standing =>
   isRaw(raw) ? { me: readMe(raw.creator), open: raw.open === true, terms: Math.max(1, readCount(raw.terms)) } : { me: null, open: false, terms: 1 };
 
 export function readMine(raw: unknown, api: string): Mine | null {
-  const item = readItem(raw, api);
-  if (!item || !isRaw(raw)) return null;
+  if (!isRaw(raw) || !isCreationId(raw.id)) return null;
+  const kind = readKind(raw.kind);
+  if (!kind) return null;
   const counts = isRaw(raw.counts) ? raw.counts : {};
   const versions = list(raw.versions, readVersion);
   return {
-    ...item,
+    id: raw.id,
+    kind,
+    name: short(raw.name, 40) ?? raw.id,
+    item: readItem(raw.item, api),
     listed: raw.listed !== false,
-    now: readVersion(raw.public),
-    last: readVersion(raw.last) ?? versions[0] ?? null,
+    off: raw.off === true ? { reason: paragraphs(raw.off_reason, 1000) ?? '' } : null,
     versions,
-    counts: { testers: readCount(counts.testers), errors: readCount(counts.errors), feedback: readCount(counts.feedback) },
+    now: versions.find((v) => v.state === 'public') ?? null,
+    last: versions[0] ?? null,
+    counts: { users: readCount(counts.users), testers: readCount(counts.testers), invited: readCount(counts.invited), errors: readCount(counts.errors), feedback: readCount(counts.feedback) },
   };
 }
 export const readMineList = (raw: unknown, api: string): Mine[] => (isRaw(raw) ? list(raw.items, (it) => readMine(it, api)) : []);
 
 export const readComputers = (raw: unknown): Computer[] =>
   isRaw(raw)
-    ? list(raw.computers, (c) => {
+    ? list(raw.items, (c) => {
         const own = isRaw(c) ? id(c.id) : null;
-        return own && isRaw(c) ? { id: own, name: short(c.name, 60) ?? '?', since: readTime(c.signed_in_at), used: readTime(c.used_at) } : null;
+        return own && isRaw(c) ? { id: own, name: short(c.name, 60) ?? '?', since: readTime(c.created_at), used: readTime(c.last_used_at) } : null;
       })
     : [];
 
-export const readAsking = (raw: unknown): Asking | null => (isRaw(raw) ? { name: short(raw.name, 60) ?? '?', at: readTime(raw.asked_at) } : null);
+export const readAsking = (raw: unknown): Asking | null => (isRaw(raw) ? { name: short(raw.name, 60) ?? '?', at: readTime(raw.asked_at), near: raw.same_network === true } : null);
 
 function readPerson(raw: unknown): Person | null {
   if (!isRaw(raw)) return null;
@@ -147,12 +170,15 @@ function readPerson(raw: unknown): Person | null {
   return { id: own, username, name: short(raw.name, 60) ?? username, ...(avatar ? { avatar } : {}) };
 }
 
-export const readTesters = (raw: unknown): { testers: Tester[]; most: number } => ({
-  testers: isRaw(raw)
-    ? list(raw.testers, (it) => {
+/** As many as may test one thing. */
+export const TESTERS_MOST = 100;
+export const readTesters = (raw: unknown): Tester[] =>
+  isRaw(raw)
+    ? list(raw.items, (it) => {
         const person = readPerson(it);
         if (!person || !isRaw(it)) return null;
         const fps = readCount(it.fps);
+        const device = short(it.device, 80);
         return {
           ...person,
           state: it.state === 'in' ? 'in' : 'invited',
@@ -160,15 +186,13 @@ export const readTesters = (raw: unknown): { testers: Tester[]; most: number } =
           opened: readCount(it.opened),
           seconds: readCount(it.seconds),
           ...(fps ? { fps } : {}),
-          errors: readCount(it.errors),
-          seen: readTime(it.seen_at),
+          ...(device ? { device } : {}),
+          seen: readTime(it.last_seen_at),
         };
       })
-    : [],
-  most: (isRaw(raw) && readCount(raw.max)) || 100,
-});
+    : [];
 
-export const readInvites = (raw: unknown): Invite[] => (isRaw(raw) ? list(raw.invites, readInvite) : []);
+export const readInvites = (raw: unknown): Invite[] => (isRaw(raw) ? list(raw.items, readInvite) : []);
 export function readInvite(raw: unknown): Invite | null {
   if (!isRaw(raw)) return null;
   const code = id(raw.code);
@@ -176,54 +200,53 @@ export function readInvite(raw: unknown): Invite | null {
   return code && link ? { code, link, uses: readCount(raw.uses), used: readCount(raw.used), ends: readTime(raw.expires_at) } : null;
 }
 
-export const readErrors = (raw: unknown): Broken[] =>
-  isRaw(raw)
-    ? list(raw.errors, (it) => {
-        const own = isRaw(it) ? id(it.id) : null;
-        const message = isRaw(it) ? paragraphs(it.message, 1000) : null;
-        if (!own || !message || !isRaw(it)) return null;
-        const stack = typeof it.stack === 'string' && it.stack ? it.stack.slice(0, 8000) : undefined;
-        return {
-          id: own, message, ...(stack ? { stack } : {}),
-          count: Math.max(1, readCount(it.count)), people: readCount(it.people), release: release(it.release),
-          devices: list(it.devices, (d) => oneLine(d, 80), 12),
-          first: readTime(it.first_at), last: readTime(it.last_at),
-        };
-      })
-    : [];
-
-export const readComments = (raw: unknown): { items: Comment[]; next: string | null } => ({
-  items: isRaw(raw)
-    ? list(raw.items, (it) => {
-        const own = isRaw(it) ? id(it.id) : null;
-        const by = isRaw(it) ? readPerson(it.by) : null;
-        if (!own || !by || !isRaw(it)) return null;
-        const shot = picture(it.picture);
-        return { id: own, by, text: paragraphs(it.text, 1000) ?? '', ...(shot ? { picture: shot } : {}), release: release(it.release), device: short(it.device, 80) ?? '', at: readTime(it.at) };
-      })
-    : [],
+/** Part of a list that goes on, the last thing first. */
+export type Part<T> = { items: T[]; next: string | null };
+const partOf = <T>(raw: unknown, read: (it: unknown) => T | null): Part<T> => ({
+  items: isRaw(raw) ? list(raw.items, read) : [],
   next: isRaw(raw) && typeof raw.next === 'string' && raw.next ? raw.next.slice(0, 400) : null,
 });
 
-/** One number for each day, with a zero where nothing was said, the oldest first. */
-export function readNumbers(raw: unknown, now: number, days = 30): Numbers {
-  const told = new Map<string, number>();
-  if (isRaw(raw) && Array.isArray(raw.days)) for (const d of raw.days.slice(0, DAYS_MOST)) if (isRaw(d) && typeof d.day === 'string') told.set(d.day.slice(0, 10), readCount(d.users));
-  return {
-    users: isRaw(raw) ? readCount(raw.users) : 0,
-    days: Array.from({ length: days }, (_, i) => {
-      const day = new Date(now - (days - 1 - i) * 86_400_000).toISOString().slice(0, 10);
-      return { day, users: told.get(day) ?? 0 };
-    }),
-  };
+export const readErrors = (raw: unknown): Part<Broken> =>
+  partOf(raw, (it) => {
+    const own = isRaw(it) ? id(it.id) : null;
+    const message = isRaw(it) ? paragraphs(it.message, 1000) : null;
+    if (!own || !message || !isRaw(it)) return null;
+    const stack = typeof it.stack === 'string' && it.stack ? it.stack.slice(0, 8000) : undefined;
+    return {
+      id: own, message, ...(stack ? { stack } : {}),
+      count: Math.max(1, readCount(it.count)), release: release(it.release), device: short(it.device, 80) ?? '',
+      first: readTime(it.first_at), last: readTime(it.last_at),
+    };
+  });
+
+export const readComments = (raw: unknown): Part<Comment> =>
+  partOf(raw, (it) => {
+    const own = isRaw(it) ? id(it.id) : null;
+    const by = readPerson(it);
+    if (!own || !by || !isRaw(it)) return null;
+    const shot = picture(it.picture);
+    return { id: own, by, text: paragraphs(it.text, 1000) ?? '', ...(shot ? { picture: shot } : {}), release: release(it.release), device: short(it.device, 80) ?? '', at: readTime(it.created_at) };
+  });
+
+/** How much the people who test it used it, on each day, with a zero where nobody did, the oldest first. */
+export function readUsage(raw: unknown, now: number, days = 30): Usage {
+  const told = new Map<string, { opened: number; seconds: number }>();
+  if (isRaw(raw) && Array.isArray(raw.days)) {
+    for (const d of raw.days.slice(0, DAYS_MOST)) if (isRaw(d) && typeof d.day === 'string') told.set(d.day.slice(0, 10), { opened: readCount(d.opened), seconds: readCount(d.seconds) });
+  }
+  return Array.from({ length: days }, (_, i) => {
+    const day = new Date(now - (days - 1 - i) * 86_400_000).toISOString().slice(0, 10);
+    return { day, ...(told.get(day) ?? { opened: 0, seconds: 0 }) };
+  });
 }
 
-export const readSessions = (raw: unknown): Session[] => (isRaw(raw) ? list(raw.sessions, readSession, 12) : []);
+export const readSessions = (raw: unknown): Session[] => (isRaw(raw) ? list(raw.items, readSession, 12) : []);
 export function readSession(raw: unknown): Session | null {
   if (!isRaw(raw)) return null;
   const session = id(raw.session);
   const kind = readKind(raw.kind);
-  return session && kind ? { session, kind, name: short(raw.name, 40) ?? '', turn: readCount(raw.turn), opened: readTime(raw.opened_at), ends: readTime(raw.expires_at) } : null;
+  return session && kind ? { session, kind, name: short(raw.name, 40) ?? '', turn: readCount(raw.turn), opened: readTime(raw.created_at), ends: readTime(raw.expires_at) } : null;
 }
 
 /** What somebody may be called as a creator, while it is being written. `null`: it may. */

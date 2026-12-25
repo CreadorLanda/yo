@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 
 import { decodeTextBody, encodeTextBody, textOfBody } from '../data/link-preview';
 import { modCommands, modValues, writtenCommand } from '../data/mods/commands';
@@ -35,7 +36,9 @@ describe('who is who', () => {
     const [a, b] = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
     expect(personIn('ao.x.um', a)).toBe(personIn('ao.x.um', a));
     expect(new Set([personIn('ao.x.um', a), personIn('ao.x.um', b), personIn('ao.x.dois', a), chatIn('ao.x.um', a), messageIn('ao.x.um', a, b)]).size).toBe(5);
-    for (const id of [personIn('ao.x.um', a), chatIn('ao.x.um', a)]) expect(id).toMatch(/^[a-z2-7]{20}$/);
+    for (const id of [personIn('ao.x.um', a), chatIn('ao.x.um', a)]) expect(id).toMatch(/^[A-Z2-7]{20}$/);
+    // As the contract has it (docs/tech/creators.md, 5.3), so that a game and a mod of the same creator could meet.
+    expect(personIn('ao.yara.dots', 'u1')).toBe(createHash('sha256').update('zwo.player\nao.yara.dots\nu1').digest().reduce((bits, b) => bits + b.toString(2).padStart(8, '0'), '').slice(0, 100).replace(/.{5}/g, (x) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'[parseInt(x, 2)]));
   });
   test('a new name is another each time', () => {
     const names = new Set(Array.from({ length: 200 }, () => newKey((b) => crypto.getRandomValues(b))));

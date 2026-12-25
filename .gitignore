@@ -91,3 +91,4 @@ Thumbs.db
 *credentials*.json
 # Scratch folder of reference images and exports (WhatsApp screenshots, zips).
 /refs/
+e2e-out/

@@ -102,6 +102,11 @@ function Asks() {
         <Code style={[styles.code, { color: c.text, backgroundColor: c.quiet }]} accessibilityLabel={code.split('').join(' ')}>{code.toUpperCase()}</Code>
         <Text style={[Typography.callout, styles.middle, { color: c.soft }]}>{t('developer.computer_same')}</Text>
       </View>
+      {/* Nobody can be on this network from far away. Another one is no proof of anything, and is a reason to look again. */}
+      <View style={[styles.near, { backgroundColor: c.quiet }]}>
+        <Ionicons name={asked.value.near ? 'wifi' : 'alert-circle'} size={20} color={c.text} />
+        <Text style={[Typography.callout, styles.grow, { color: c.text }]}>{t(asked.value.near ? 'developer.computer_near' : 'developer.computer_far')}</Text>
+      </View>
       <View style={[styles.panel, { backgroundColor: c.tile }]}>
         <Points title={t('developer.computer_will')}>
           <PointRow icon="cloud-upload-outline" title={t('developer.computer_sends')} />
@@ -120,4 +125,6 @@ const styles = StyleSheet.create({
   middle: { textAlign: 'center' },
   code: { fontSize: 24, lineHeight: 32, letterSpacing: 2, borderRadius: Radii.md, overflow: 'hidden', paddingHorizontal: Spacing.lg, paddingVertical: Spacing.xs, marginTop: Spacing.sm },
   panel: { borderRadius: Radii.xxl, padding: Spacing.lg },
+  near: { flexDirection: 'row', alignItems: 'center', gap: Spacing.md, borderRadius: Radii.lg, padding: Spacing.md },
+  grow: { flex: 1 },
 });

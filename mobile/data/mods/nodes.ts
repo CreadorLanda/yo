@@ -117,7 +117,8 @@ const KNOWN: Record<NodeType, { props: Record<string, Read>; holds: 'all' | 'wor
   Spinner: { props: { size: one('small', 'large') }, holds: 'nothing' },
   Divider: { props: {}, holds: 'nothing' },
   Spacer: { props: { size: number(0, 400) }, holds: 'nothing' },
-  Canvas: { props: { onFrame: called, onTouch: called, paused: bool, label: LABEL, style }, holds: 'nothing' },
+  // `turn` is of the runtime: it goes up when one that stands still has something new to show.
+  Canvas: { props: { onFrame: called, onTouch: called, paused: bool, turn: number(0, 2 ** 31), label: LABEL, style }, holds: 'nothing' },
 };
 
 /** Twice what the runtime lets a view have: past this it is not the runtime that speaks. */

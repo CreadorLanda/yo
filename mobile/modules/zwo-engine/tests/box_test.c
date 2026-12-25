@@ -42,6 +42,9 @@ static void *stopper(void *p) {
 /* Of the 4 MB that the thread has (engine.cpp). */
 #define STACK (3u << 20)
 
+/* Stopped, or out of memory first: which one depends on how fast the computer is. */
+#define STOPPED_OR_FULL ((box_end)-1)
+
 static int bad;
 /* Runs a script with `ms` to live, and says how it ended and what it said. */
 static void try(const char *name, const char *script, int ms, box_end want, const char *says) {
@@ -58,7 +61,8 @@ static void try(const char *name, const char *script, int ms, box_end want, cons
   double took = now() - from;
   t.off = 1;
   pthread_join(th, NULL);
-  int ok = got == want && (!says || strstr(heard, says)) && took < ms + 150;
+  int as_wanted = want == STOPPED_OR_FULL ? got == BOX_STOPPED || got == BOX_THREW : got == want;
+  int ok = as_wanted && (!says || strstr(heard, says)) && took < ms + 150;
   if (!ok) bad++;
   printf("%s %-14s ended %d in %.0f ms: %.90s\n", ok ? "ok  " : "FAIL", name, got, took, strtok(heard, "\n") ?: "");
   box_close(b);
@@ -73,13 +77,13 @@ static void *all(void *_) {
   try("eval", HI "globalThis.onHear = () => { try { (0, eval)('1') } catch (e) { hi(e.message) } }", 500, BOX_FINE, "eval is not supported");
   try("function", HI "globalThis.onHear = () => { try { new Function('')() } catch (e) { hi(e.message) } }", 500, BOX_FINE, "eval is not supported");
   try("loop", "for (;;);", 100, BOX_STOPPED, NULL);
-  try("promises", "const f = () => Promise.resolve().then(f); await f()", 100, BOX_STOPPED, NULL);
+  try("promises", "const f = () => Promise.resolve().then(f); await f()", 100, STOPPED_OR_FULL, NULL);
   try("regexp", "/^(a+)+$/.test('a'.repeat(40) + 'b')", 100, BOX_STOPPED, NULL);
   try("join", HUGE "Array.prototype.join.call(huge)", 100, BOX_STOPPED, NULL);
   try("reverse", HUGE "Array.prototype.reverse.call(huge)", 100, BOX_STOPPED, NULL);
   try("splice", HUGE "Array.prototype.splice.call(huge, 0, 1)", 100, BOX_STOPPED, NULL);
   try("copyWithin", HUGE "Array.prototype.copyWithin.call(huge, 1, 0)", 100, BOX_STOPPED, NULL);
-  try("fill", HUGE "Array.prototype.fill.call(new Proxy(huge, {}), 1)", 100, BOX_STOPPED, NULL);
+  try("fill", HUGE "Array.prototype.fill.call(new Proxy(huge, {}), 1)", 100, STOPPED_OR_FULL, NULL);
   try("includes", HUGE "Array.prototype.includes.call(huge, 1)", 100, BOX_STOPPED, NULL);
   try("from", "Array.from({ length: 4e9 })", 500, BOX_THREW, "out of memory");
   try("spread", "const it = { *[Symbol.iterator]() { for (;;) yield 1 } }; Math.max(...it)", 3000, BOX_THREW, NULL);

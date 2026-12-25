@@ -1,0 +1,6 @@
+{
+  "kind": "mod",
+  "title": { "pt": "Um quadro com Canvas", "en": "A board with Canvas" },
+  "about": { "pt": "Toda a gente desenha no mesmo quadro, com o dedo. O começo de um jogo.", "en": "Everybody draws on the same board, with a finger. The beginning of a game." },
+  "order": 4
+}

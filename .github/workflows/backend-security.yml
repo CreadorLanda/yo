@@ -7,9 +7,10 @@ on:
       - 'mobile/**'
       - '.github/workflows/backend-security.yml'
   push:
-    branches: [audit/e2ee-server-session-removal]
+    branches: [audit/e2ee-server-session-removal, backend/web-games]
     paths:
       - 'server/**'
+      - 'mobile/**'
       - '.github/workflows/backend-security.yml'
 
 # Least privilege: these jobs only read the repository.

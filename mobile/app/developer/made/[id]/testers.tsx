@@ -2,6 +2,7 @@ import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Share, StyleSheet, View } from 'react-native';
 
+import { DaysChart } from '@/components/developer/days-chart';
 import { DevGate } from '@/components/developer/dev-gate';
 import { Card, ListRow } from '@/components/gallery/list-row';
 import { AskedNote, PlainScreen } from '@/components/gallery/plain-screen';
@@ -11,10 +12,10 @@ import { useTable } from '@/components/play/table-theme';
 import { Avatar } from '@/components/ui/avatar';
 import { PeoplePicker } from '@/components/ui/people-picker';
 import { Text } from '@/components/ui/text';
-import { Spacing, Typography } from '@/constants/theme';
-import { endInvite, inviteTester, listInvites, listTesters, makeInvite, removeTester } from '@/data/api/creators';
+import { Radii, Spacing, Typography } from '@/constants/theme';
+import { endInvite, getNumbers, inviteTester, listInvites, listTesters, makeInvite, removeTester } from '@/data/api/creators';
 import { dayOf, lasting, sinceOf } from '@/data/creations/say';
-import { readInvite, readInvites, readTesters, type Invite, type Tester } from '@/data/creations/studio-model';
+import { readInvite, readInvites, readTesters, readUsage, TESTERS_MOST, type Invite, type Tester } from '@/data/creations/studio-model';
 import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
 import { useAsked } from '@/hooks/use-asked';
@@ -37,7 +38,8 @@ function Testers() {
   const invites = useAsked(`invites ${id}`, async () => readInvites(await listInvites(id)));
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const again = () => void Promise.all([asked.again(), invites.again()]);
+  const usage = useAsked(`usage ${id}`, async () => readUsage(await getNumbers(id), Date.now()));
+  const again = () => void Promise.all([asked.again(), invites.again(), usage.again()]);
   const failed = () => showToast(t('gallery.failed'), 'error');
 
   const invite = async (usernames: string[]) => {
@@ -83,7 +85,7 @@ function Testers() {
         text: t('developer.tester_out'),
         style: 'destructive',
         onPress: () => {
-          asked.set((was) => ({ ...was, testers: was.testers.filter((x) => x.id !== it.id) }));
+          asked.set((was) => was.filter((x) => x.id !== it.id));
           removeTester(id, it.id).catch(() => {
             failed();
             void asked.again();
@@ -92,7 +94,7 @@ function Testers() {
       },
     ]);
 
-  const all = asked.value?.testers ?? [];
+  const all = asked.value ?? [];
   const beta = made.value?.versions.some((v) => v.channel === 'beta');
   return (
     <PlainScreen
@@ -111,9 +113,12 @@ function Testers() {
       ) : !all.length ? (
         <ThreadNote how="empty" title={t('developer.testers_none')} body={t('developer.testers_none_body')} />
       ) : (
-        <Card title={t('developer.testers_of', { count: all.length, most: asked.value.most })}>
-          {all.map((it) => <TesterRow key={it.id} it={it} onOut={() => remove(it)} />)}
-        </Card>
+        <>
+          {usage.value?.some((d) => d.opened) ? <View style={[styles.usage, { backgroundColor: c.tile }]}><DaysChart days={usage.value} /></View> : null}
+          <Card title={t('developer.testers_of', { count: all.length, most: TESTERS_MOST })}>
+            {all.map((it) => <TesterRow key={it.id} it={it} onOut={() => remove(it)} />)}
+          </Card>
+        </>
       )}
       {invites.value?.length ? (
         <Card title={t('developer.links')}>
@@ -150,7 +155,7 @@ function TesterRow({ it, onOut }: { it: Tester; onOut: () => void }) {
         it.release,
         it.opened ? t(it.opened === 1 ? 'developer.tester_opened_one' : 'developer.tester_opened', { count: it.opened, time: lasting(it.seconds) }) : t('developer.tester_never'),
         it.fps ? t('developer.per_second', { count: it.fps }) : '',
-        it.errors ? t(it.errors === 1 ? 'developer.errors_one' : 'developer.errors_count', { count: it.errors }) : '',
+        it.device ?? '',
         it.seen ? sinceOf(it.seen, lang) : '',
       ].filter(Boolean).join(' · ');
   return (
@@ -162,6 +167,7 @@ function TesterRow({ it, onOut }: { it: Tester; onOut: () => void }) {
 
 const styles = StyleSheet.create({
   ways: { flexDirection: 'row', gap: Spacing.sm },
+  usage: { borderRadius: Radii.xxl, padding: Spacing.lg },
   pair: { flexDirection: 'row', gap: Spacing.xs },
   grow: { flex: 1 },
   middle: { textAlign: 'center' },

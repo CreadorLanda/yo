@@ -387,6 +387,9 @@ function App() {
             <Stack.Screen name="developer/login/[code]" options={{ headerShown: false }} />
             <Stack.Screen name="developer/computers" options={{ headerShown: false }} />
             <Stack.Screen name="developer/me" options={{ headerShown: false }} />
+            <Stack.Screen name="developer/scan" options={{ headerShown: false, presentation: 'modal', animation: 'slide_from_bottom' }} />
+            {/* A game has the whole screen, and its own way out. */}
+            <Stack.Screen name="developer/preview/[session]" options={{ headerShown: false, gestureEnabled: false }} />
             <Stack.Screen name="developer/made/[id]/index" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/version" options={{ headerShown: false }} />
             <Stack.Screen name="developer/made/[id]/testers" options={{ headerShown: false }} />

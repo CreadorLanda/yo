@@ -7,10 +7,26 @@ import (
 	"github.com/google/uuid"
 )
 
-// GetQueue: ?state=review|sample&limit=&offset=
+// slice is which part of a list is asked for: ?limit= with ?offset= or, as in the
+// app, with ?before= and what the last answer said was next.
+func slice(ctx *gin.Context) (Slice, bool) {
+	after, err := readMoment(ctx.Query("before"))
+	if err == nil && after != nil && uuid.Validate(after.id) != nil {
+		err = ErrInvalid
+	}
+	if err != nil {
+		writeErr(ctx, err)
+		return Slice{}, false
+	}
+	return Slice{Limit: number(ctx, "limit"), Offset: number(ctx, "offset"), After: after}, true
+}
+
+// GetQueue: ?state=review|sample
 func (c *Controller) GetQueue(ctx *gin.Context) {
-	p, err := c.svc.Queue(ctx.Request.Context(), ctx.DefaultQuery("state", "review"), number(ctx, "limit"), number(ctx, "offset"))
-	reply(ctx, http.StatusOK, p, err)
+	if part, ok := slice(ctx); ok {
+		p, err := c.svc.Queue(ctx.Request.Context(), ctx.DefaultQuery("state", "review"), part)
+		reply(ctx, http.StatusOK, p, err)
+	}
 }
 
 func (c *Controller) GetReview(ctx *gin.Context) {
@@ -74,10 +90,12 @@ func (c *Controller) PostFeatured(ctx *gin.Context) {
 	done(ctx, c.svc.Feature(ctx.Request.Context(), c.member(ctx), ctx.Param("id"), *req.Featured))
 }
 
-// GetReports: ?state=open|closed&limit=&offset=
+// GetReports: ?state=open|closed
 func (c *Controller) GetReports(ctx *gin.Context) {
-	p, err := c.svc.Reports(ctx.Request.Context(), ctx.Query("state") != "closed", number(ctx, "limit"), number(ctx, "offset"))
-	reply(ctx, http.StatusOK, p, err)
+	if part, ok := slice(ctx); ok {
+		p, err := c.svc.Reports(ctx.Request.Context(), ctx.Query("state") != "closed", part)
+		reply(ctx, http.StatusOK, p, err)
+	}
 }
 
 func (c *Controller) PostCloseReport(ctx *gin.Context) {
@@ -96,7 +114,7 @@ func (c *Controller) PostCloseReport(ctx *gin.Context) {
 
 // GetCreators: ?q=&limit=&offset=
 func (c *Controller) GetCreators(ctx *gin.Context) {
-	p, err := c.svc.Creators(ctx.Request.Context(), ctx.Query("q"), number(ctx, "limit"), number(ctx, "offset"))
+	p, err := c.svc.Creators(ctx.Request.Context(), ctx.Query("q"), Slice{Limit: number(ctx, "limit"), Offset: number(ctx, "offset")})
 	reply(ctx, http.StatusOK, p, err)
 }
 
@@ -124,7 +142,7 @@ func (c *Controller) PostOpenCreator(ctx *gin.Context) {
 
 // GetGuests are the people who may become creators before everybody may.
 func (c *Controller) GetGuests(ctx *gin.Context) {
-	p, err := c.svc.Guests(ctx.Request.Context(), number(ctx, "limit"), number(ctx, "offset"))
+	p, err := c.svc.Guests(ctx.Request.Context(), Slice{Limit: number(ctx, "limit"), Offset: number(ctx, "offset")})
 	reply(ctx, http.StatusOK, p, err)
 }
 

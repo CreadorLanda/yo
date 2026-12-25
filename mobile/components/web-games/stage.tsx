@@ -3,7 +3,7 @@ import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import * as Haptics from 'expo-haptics';
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeInUp, FadeOut, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
@@ -48,7 +48,7 @@ const PATIENCE_MS = 500;
  * The strip is never the game's: whatever a game draws, what is open and how
  * to leave it are said by the app.
  */
-export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, onClosed, mark, fresh, onProbe, onPainted, tools }: {
+export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, onClosed, mark, fresh, onProbe, onPainted }: {
   game: WebGame;
   opened?: Opened;
   /** Where on the page behind it came from, and what it can go back into. */
@@ -66,8 +66,6 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
   fresh?: number;
   onProbe?: (m: Probe) => void;
   onPainted?: (ms: number) => void;
-  /** What whoever makes it has over it. Drawn by the app, over the game and under its sheets. */
-  tools?: ReactNode;
 }) {
   const { width: W, height: H } = useWindowDimensions();
   // The status bar goes while a game is on, and the page must not jump as it does.
@@ -180,7 +178,6 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onRenew, on
           </Animated.View>
         </Animated.View>
       </Animated.View>
-      {tools}
       <SendSheet
         game={game}
         play={line.asked}
@@ -241,13 +238,15 @@ function Strip({ name, mark, sent, height, side, stage, onClose, onLeave, onAbou
   return (
     <GestureDetector gesture={pull}>
       <View style={[styles.strip, { height, paddingHorizontal: Spacing.md + side }]}>
-        <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
-          <Animated.View key={sent ? 'sent' : 'name'} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
-            <Ionicons name={sent ? 'checkmark' : 'chevron-down'} size={20} color={PlayColors.onScrim} />
-            <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{sent ? t('webgames.sent') : name}</Text>
-          </Animated.View>
-        </Pressable>
-        {mark ? <View style={styles.mark}><TestMark over work={mark === 'work'} /></View> : null}
+        <View style={styles.names}>
+          <Pressable onPress={onClose} hitSlop={6} style={({ pressed }) => [styles.pill, styles.out, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.close', { name })}>
+            <Animated.View key={sent ? 'sent' : 'name'} entering={FadeInUp.duration(200)} exiting={FadeOut.duration(80)} style={styles.says} accessibilityLiveRegion="polite">
+              <Ionicons name={sent ? 'checkmark' : 'chevron-down'} size={20} color={PlayColors.onScrim} />
+              <Text style={[Typography.label, styles.name]} numberOfLines={1} maxFontSizeMultiplier={1.4}>{sent ? t('webgames.sent') : name}</Text>
+            </Animated.View>
+          </Pressable>
+          {mark ? <TestMark over work={mark === 'work'} /> : null}
+        </View>
         <Pressable onPress={onAbout} hitSlop={6} style={({ pressed }) => [styles.pill, styles.more, pressed && styles.pressed]} accessibilityRole="button" accessibilityLabel={t('webgames.about', { name })}>
           <Ionicons name="ellipsis-horizontal" size={20} color={PlayColors.onScrim} />
         </Pressable>
@@ -314,8 +313,8 @@ const styles = StyleSheet.create({
   out: { paddingLeft: Spacing.sm, paddingRight: Spacing.lg, flexShrink: 1 },
   says: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   more: { width: Sizes.hitTarget },
-  // Beside the name, wherever the name ends, and as tall as the pills it is between.
-  mark: { flex: 1, height: 38, justifyContent: 'center' },
+  // The name gives way before the mark does.
+  names: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexShrink: 1 },
   name: { color: PlayColors.onScrim, flexShrink: 1 },
   pressed: { opacity: 0.7 },
   trouble: { position: 'absolute', left: Spacing.md, right: Spacing.md, alignItems: 'center' },

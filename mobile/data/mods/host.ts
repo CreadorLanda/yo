@@ -259,8 +259,8 @@ function budget(most: number, second: number, now: () => number) {
   };
 }
 
-/** `later` gives back how to forget it. The tests have a time of their own. */
-export type HostClock = { now: () => number; later: (run: () => void, ms: number) => () => void };
+/** `later` gives back how to forget it. The tests have a time of their own, and may see each change as it is made. */
+export type HostClock = { now: () => number; later: (run: () => void, ms: number) => () => void; drawsEvery?: number };
 const REAL: HostClock = {
   now: Date.now,
   later(run, ms) {
@@ -272,7 +272,7 @@ const REAL: HostClock = {
 /** Where a mod begins: who uses it, how it looks, what they allowed, and the chat that is open. */
 export type Start = { me: Person | null; look: Look; grants: readonly string[]; chat: ChatNow | null };
 
-export function startMod(mod: ModScript, runtime: string, start: Start, doors: Doors, { now, later }: HostClock = REAL): Mod {
+export function startMod(mod: ModScript, runtime: string, start: Start, doors: Doors, { now, later, drawsEvery = DRAWS_EVERY }: HostClock = REAL): Mod {
   let offers = NO_OFFERS;
   let over: { why: EngineEnd; detail: string } | null = null;
   let here = start.chat;
@@ -418,7 +418,7 @@ export function startMod(mod: ModScript, runtime: string, start: Start, doors: D
   function draw(id: unknown, ops: unknown): void {
     const view = typeof id === 'number' ? views.get(id) : undefined;
     if (!view || !Array.isArray(ops)) return;
-    const wait = DRAWS_EVERY - (now() - view.drawnAt);
+    const wait = drawsEvery - (now() - view.drawnAt);
     if (!view.forget && wait <= 0) {
       view.drawnAt = now();
       return view.tree.apply(ops);

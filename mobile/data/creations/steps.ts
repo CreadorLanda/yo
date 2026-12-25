@@ -1,4 +1,4 @@
-import type { MyVersion, VersionState } from '@/data/creations/studio-model';
+import type { MyVersion } from '@/data/creations/studio-model';
 
 /**
  * The way of a version from a computer to the gallery, as four knots on a
@@ -16,8 +16,6 @@ export type Way = {
   /** `goes`: the next one is on its way. `waits`: it is for the person to do. `broke`: it stopped at the next one. `rests`: nothing more is to come. */
   next: 'goes' | 'waits' | 'broke' | 'rests';
 };
-
-const LOOKED: readonly VersionState[] = ['approved', 'public', 'replaced', 'off'];
 
 export function wayOf(v: Pick<MyVersion, 'state' | 'channel' | 'findings' | 'decided'>): Way {
   if (v.channel !== 'public') {
@@ -49,8 +47,6 @@ export function wayOf(v: Pick<MyVersion, 'state' | 'channel' | 'findings' | 'dec
   }
 }
 
-/** Whether somebody of the team has looked at it. */
-export const wasSeen = (v: Pick<MyVersion, 'state'>): boolean => LOOKED.includes(v.state);
 /** What the creator may do with it now. */
 export const canWithdraw = (v: Pick<MyVersion, 'state' | 'channel'>): boolean => v.channel === 'public' && (v.state === 'review' || v.state === 'checking');
-export const canPublish = (v: Pick<MyVersion, 'state' | 'channel'>): boolean => v.channel === 'public' && (v.state === 'approved' || v.state === 'replaced');
+export const canPublish = (v: Pick<MyVersion, 'state' | 'channel' | 'kept'>): boolean => v.channel === 'public' && v.kept && (v.state === 'approved' || v.state === 'replaced');

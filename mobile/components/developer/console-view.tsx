@@ -13,7 +13,7 @@ import { Text, TextInput } from '@/components/ui/text';
 import { PlayColors, Radii, Sizes, Spacing, Typography } from '@/constants/theme';
 import { asText, clockOf, countOf, found, placeOf, stackOf, type Line, type Shows } from '@/data/creations/console';
 import { showToast } from '@/data/toast-store';
-import type { Tools } from '@/hooks/use-tools';
+import { clearLines, type Tools } from '@/data/creations/tools';
 import { t } from '@/i18n';
 
 const SHOWS: readonly Shows[] = ['all', 'error', 'warn'];
@@ -40,7 +40,7 @@ export function ConsoleView({ tools, name, bottom }: { tools: Tools; name: strin
         </View>
         <Act icon="copy-outline" label={t('developer.copy_all')} onPress={() => void copy()} disabled={!some.length} />
         <Act icon="share-outline" label={t('developer.share_all')} onPress={() => void Share.share({ title: name, message: text() }).catch(() => {})} disabled={!some.length} />
-        <Act icon="trash-outline" label={t('developer.console_clear')} onPress={tools.clear} disabled={!lines.length} />
+        <Act icon="trash-outline" label={t('developer.console_clear')} onPress={clearLines} disabled={!lines.length} />
       </View>
       <View style={styles.shows} accessibilityRole="radiogroup">
         {SHOWS.map((s) => {

@@ -8,6 +8,14 @@ on:
       - 'mobile/data/mods/**'
       - 'mobile/modules/zwo-engine/**'
       - '.github/workflows/mods.yml'
+  push:
+    branches: [backend/web-games]
+    paths:
+      - 'mods/**'
+      - 'sdk/mod/**'
+      - 'mobile/data/mods/**'
+      - 'mobile/modules/zwo-engine/**'
+      - '.github/workflows/mods.yml'
 
 permissions:
   contents: read

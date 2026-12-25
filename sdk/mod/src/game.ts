@@ -39,7 +39,7 @@ export type Frame = {
 export const Canvas = 'Canvas' as unknown as Component<{
   onFrame: (ctx: Context2D, frame: Frame) => void;
   onTouch?: (touch: Touch) => void;
-  /** Stays as it is. For when nothing moves: it saves battery. */
+  /** Stands still, which saves battery. It is drawn once more each time that the component around it is. */
   paused?: boolean;
   /** What a screen reader says of it. */
   label?: string;
