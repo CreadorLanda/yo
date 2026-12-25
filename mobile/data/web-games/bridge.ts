@@ -62,6 +62,8 @@ export function readHeard(raw: unknown): Heard | null {
   }
 }
 
+/** Over a slow network a game is a few hundred kilobytes. Past this it is not coming. */
+export const OPENS_WITHIN = 25_000;
 /** A game says it is there every second. After this long without a word it has stopped. */
 export const SILENT_FOR = 6000;
 /** This much at once, and this much a second after that. */
@@ -71,9 +73,17 @@ const A_SECOND = 40;
 export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now) {
   let left = AT_ONCE;
   let counted = now();
+  let begun = counted;
+  /** Its last word, from the first picture on. */
   let last: number | null = null;
-  let paused = false;
+  let paused: number | null = null;
   return {
+    /** It is opened, or opened anew. */
+    open() {
+      begun = now();
+      last = null;
+      if (paused !== null) paused = begun;
+    },
     hear(raw: unknown) {
       const at = now();
       left = Math.min(AT_ONCE, left + ((at - counted) / 1000) * A_SECOND);
@@ -85,12 +95,21 @@ export function gameBridge(on: (m: Heard) => void, now: () => number = Date.now)
       if (last !== null || m.type === 'painted') last = at;
       on(m);
     },
-    /** It has drawn its first picture and then said nothing for too long. */
-    silent: () => last !== null && !paused && now() - last > SILENT_FOR,
+    /** `late`: its first picture never came. `stuck`: it came, and then nothing was said for too long. */
+    trouble(): 'late' | 'stuck' | null {
+      if (paused !== null) return null;
+      if (last === null) return now() - begun > OPENS_WITHIN ? 'late' : null;
+      return now() - last > SILENT_FOR ? 'stuck' : null;
+    },
+    /** Nothing is owed while it is paused, and the time to open does not run. */
     pause(yes: boolean) {
-      paused = yes;
-      // Nothing was owed while it was paused.
-      if (!yes && last !== null) last = now();
+      if (yes === (paused !== null)) return;
+      if (paused === null) paused = now();
+      else {
+        begun += now() - paused;
+        if (last !== null) last = now();
+        paused = null;
+      }
     },
   };
 }

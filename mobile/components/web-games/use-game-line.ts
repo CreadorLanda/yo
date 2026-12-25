@@ -15,8 +15,6 @@ import { getLocale } from '@/i18n';
 /** `late`: its first picture never came. `stuck`: it was playing, and has gone quiet. `gone`: the phone closed it. */
 export type Trouble = 'late' | 'stuck' | 'gone';
 
-/** Over a slow network a game is a few hundred kilobytes. Past this it is not coming. */
-const OPENS_WITHIN = 25_000;
 const LOOK_EVERY = 1000;
 const SAVE_AFTER = 800;
 
@@ -69,6 +67,8 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
       case 'painted':
         setPainted(true);
         setTrouble(null);
+        // The phone may have rung while it was on its way, with nobody there yet to be told.
+        if (stopped) frame.current?.say({ say: 'pause' });
         break;
       case 'alive':
         // It only took its time.
@@ -93,7 +93,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
   const [line] = useState(() => gameBridge(heard));
 
   // It is told when nobody looks, and is not held to its word meanwhile.
-  const wasStopped = useRef(stopped);
+  const wasStopped = useRef(false);
   useEffect(() => {
     if (wasStopped.current === stopped) return;
     wasStopped.current = stopped;
@@ -103,17 +103,9 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
   }, [stopped, line, box]);
 
   useEffect(() => {
-    const late = setTimeout(() => setTrouble((was) => was ?? 'late'), OPENS_WITHIN);
-    if (painted) clearTimeout(late);
-    return () => clearTimeout(late);
-  }, [round, painted]);
-  useEffect(() => {
-    if (!painted) return;
-    const look = setInterval(() => {
-      if (line.silent()) setTrouble((was) => was ?? 'stuck');
-    }, LOOK_EVERY);
+    const look = setInterval(() => setTrouble((was) => was ?? line.trouble()), LOOK_EVERY);
     return () => clearInterval(look);
-  }, [painted, line]);
+  }, [line]);
   useEffect(
     () => () => {
       clearTimeout(saving.current);
@@ -154,6 +146,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
       setCard(null);
     },
     again: () => {
+      line.open();
       setPainted(false);
       setTrouble(null);
       setCard(null);

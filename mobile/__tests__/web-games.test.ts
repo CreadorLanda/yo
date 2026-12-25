@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { gameBridge, putInBox, readHeard, SILENT_FOR } from '../data/web-games/bridge';
+import { gameBridge, OPENS_WITHIN, putInBox, readHeard, SILENT_FOR } from '../data/web-games/bridge';
 import { COVER_CUT, COVER_SHAPE, coverFor, drawnLine, packPlay, readPlay, readWebGames, type WebGame, webPlayOf } from '../data/web-games/model';
 
 const RAW = {
@@ -105,22 +105,45 @@ test('the silence of a game counts from the last word, and not while it is pause
   const line = gameBridge(() => {}, () => now);
   line.hear({ type: 'painted' });
   now += SILENT_FOR - 1;
-  expect(line.silent()).toBe(false);
+  expect(line.trouble()).toBeNull();
   now += 2;
-  expect(line.silent()).toBe(true);
+  expect(line.trouble()).toBe('stuck');
   line.hear({ type: 'alive' });
-  expect(line.silent()).toBe(false);
+  expect(line.trouble()).toBeNull();
   line.pause(true);
   now += SILENT_FOR * 10;
-  expect(line.silent()).toBe(false);
+  expect(line.trouble()).toBeNull();
   // Back from the pause it has all its time again.
   line.pause(false);
   now += SILENT_FOR - 1;
-  expect(line.silent()).toBe(false);
+  expect(line.trouble()).toBeNull();
   now += 2;
-  expect(line.silent()).toBe(true);
-  // Before the first picture there is nothing to be silent about: that has a time of its own.
-  expect(gameBridge(() => {}, () => 1e9).silent()).toBe(false);
+  expect(line.trouble()).toBe('stuck');
+});
+
+test('a game has its time to open, and nothing counts while nobody looks', () => {
+  let now = 5000;
+  const line = gameBridge(() => {}, () => now);
+  now += OPENS_WITHIN - 1000;
+  // The phone rings, and the app is away for longer than any game takes.
+  line.pause(true);
+  line.pause(true);
+  now += OPENS_WITHIN * 3;
+  expect(line.trouble()).toBeNull();
+  line.pause(false);
+  now += 999;
+  expect(line.trouble()).toBeNull();
+  now += 2;
+  expect(line.trouble()).toBe('late');
+  // It was only slow.
+  line.hear({ type: 'painted' });
+  expect(line.trouble()).toBeNull();
+  // Opened anew it begins again, whatever the one before had said.
+  now += SILENT_FOR * 4;
+  line.open();
+  expect(line.trouble()).toBeNull();
+  now += OPENS_WITHIN + 1;
+  expect(line.trouble()).toBe('late');
 });
 
 test('what a game keeps has an end', () => {
