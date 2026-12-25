@@ -36,6 +36,16 @@ export type ServerActivityKind =
   | 'chat_accepted'
   | 'chat_no_contact'
   | 'anon_invite'
+  // What people make for Zwo: detail is the creation, and preview its name, or the reason or the words that came with it.
+  | 'creation_approved'
+  | 'creation_refused'
+  | 'creation_off'
+  | 'creation_test_invite'
+  | 'creation_feedback'
+  | 'creation_error'
+  | 'creator_strike'
+  | 'creator_closed'
+  | 'creator_opened'
   // The account: preview is the device that signed in, detail what changed.
   | 'new_login'
   | 'credential_changed';
