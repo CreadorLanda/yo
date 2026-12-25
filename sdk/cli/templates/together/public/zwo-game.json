@@ -1,0 +1,19 @@
+{
+  "format": "zwo.game",
+  "version": 1,
+  "id": "{{id}}",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Passa a batata antes que rebente.", "en": "Pass the potato before it bursts." },
+  "category": "party",
+  "icon": "icon.webp",
+  "entry": "index.html",
+  "engine": "web",
+  "orientation": "portrait",
+  "cover": "cover.webp",
+  "players": { "min": 1, "max": 8 },
+  "permissions": ["profile.basic", "rooms"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"]
+}

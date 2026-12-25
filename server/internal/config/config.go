@@ -46,6 +46,35 @@ type Config struct {
 	// (#753), when it is not the API's own host: "https://games.example". A
 	// host of its own keeps them further from everything else here.
 	GamesOrigin string
+	Creations   CreationsConfig
+}
+
+// CreationsConfig is for the games, mods, themes and filters that people from
+// outside the team make (#753, #754).
+type CreationsConfig struct {
+	// SigningKey signs what may run on people's phones: 32 bytes in base64, as
+	// cmd/creations-key makes them. The public half is built into the app. In prod,
+	// without it, the side of creators answers 503 and the games of the team go on.
+	SigningKey string
+	// OldKeys are the public halves of keys used before this one. What they signed
+	// is signed again with the new one.
+	OldKeys []string
+	// Dir is where the packages are kept, apart from the media of people.
+	Dir string
+	// Open shows the gallery to everybody. Until then it is for creators, for
+	// whoever tests something, and for the team.
+	Open bool
+	// CreatorsOpen lets anybody become a creator, and not only who was invited.
+	CreatorsOpen bool
+	// TestingOn are the platforms where people may test for others: "android",
+	// "ios", "web", "desktop".
+	TestingOn []string
+	// MaxBytes is how much of the disk the files of one creator may take.
+	MaxBytes int64
+	// MinFree is how much of the disk stays free whatever creators send.
+	MinFree int64
+	// Links is where our links live: "https://zwosocial.com".
+	Links string
 }
 
 // ProxyPayConfig turns on Multicaixa references for paid verification.
@@ -211,7 +240,18 @@ func Load() (Config, error) {
 		PlayNewGames: getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
 		KlipyKey:     strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
 		GamesOrigin:  strings.TrimSpace(os.Getenv("GAMES_ORIGIN")),
-		Bots:         BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
+		Creations: CreationsConfig{
+			SigningKey:   strings.TrimSpace(os.Getenv("CREATIONS_SIGNING_KEY")),
+			OldKeys:      splitList(os.Getenv("CREATIONS_OLD_KEYS")),
+			Dir:          getenv("PACKAGES_DIR", "./data/packages"),
+			Open:         getenv("CREATIONS_OPEN", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
+			CreatorsOpen: getenv("CREATORS_OPEN", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
+			TestingOn:    splitList(getenv("CREATIONS_BETA", "android,ios,web,desktop")),
+			MaxBytes:     getenvInt64("CREATOR_MAX_BYTES", 2<<30),
+			MinFree:      getenvInt64("PACKAGES_MIN_FREE_BYTES", 2<<30),
+			Links:        strings.TrimRight(getenv("LINKS_ORIGIN", "https://zwosocial.com"), "/"),
+		},
+		Bots: BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		ProxyPay: ProxyPayConfig{
 			APIKey:        os.Getenv("PROXYPAY_API_KEY"),
 			Entity:        os.Getenv("PROXYPAY_ENTITY"),
@@ -332,6 +372,9 @@ func Load() (Config, error) {
 	}
 	if cfg.Crypto.KeyBackupSecret != "" && len(cfg.Crypto.KeyBackupSecret) < 32 {
 		return cfg, errors.New("KEY_BACKUP_SECRET must be at least 32 bytes")
+	}
+	if u, err := url.Parse(cfg.Creations.Links); err != nil || u.Host == "" || u.Path != "" || u.Scheme != "https" && (cfg.Env == "prod" || u.Scheme != "http") {
+		return cfg, errors.New("LINKS_ORIGIN must be like https://zwosocial.com")
 	}
 	if cfg.Env == "prod" && len(cfg.JWT.OTPPepper) < 32 {
 		return cfg, errors.New("OTP_PEPPER must be at least 32 bytes in prod")

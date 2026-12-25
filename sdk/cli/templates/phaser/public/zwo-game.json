@@ -1,0 +1,20 @@
+{
+  "format": "zwo.game",
+  "version": 1,
+  "id": "{{id}}",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Corta os fios, deixa cair as missangas.", "en": "Cut the strings, let the beads fall." },
+  "category": "action",
+  "icon": "icon.webp",
+  "entry": "index.html",
+  "engine": "phaser",
+  "orientation": "portrait",
+  "cover": "cover.webp",
+  "players": { "min": 1, "max": 1 },
+  "leaderboards": [{ "id": "best", "name": { "pt": "Mais pontos", "en": "Most points" }, "order": "desc", "min": 0, "max": 1000000 }],
+  "permissions": ["profile.basic", "storage", "share", "leaderboard"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"]
+}
