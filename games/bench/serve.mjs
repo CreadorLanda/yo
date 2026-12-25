@@ -2,7 +2,7 @@
  * Two people with a chat open, and a group: Nzinga (`A`, light) and Beto (`B`,
  * dark). Waits for steps on localhost:9400 and answers with what they logged.
  * A step also has `chat` and `group` (their ids), `log`, `sleep`, `person`,
- * `account`, and `kept`, an object that stays from one step to the next.
+ * `account`, `chatOf`, and `kept`, an object that stays from one step to the next.
  */
 import { createServer } from 'node:http';
 import { account, chatOf, person, sleep } from './people.mjs';
@@ -47,7 +47,7 @@ createServer(async (req, res) => {
   const before = console.log;
   console.log = log;
   try {
-    const given = { A, B, chat, group, log, sleep, person, account, kept };
+    const given = { A, B, chat, group, log, sleep, person, account, chatOf, kept };
     await new Step(...Object.keys(given), step)(...Object.values(given));
   } catch (e) {
     log('FAILED', e.stack.slice(0, 500));

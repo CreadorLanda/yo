@@ -14,7 +14,8 @@
 # migrations already applied, or else from Docker. Go comes from the PATH, or else from Docker.
 #
 # The app runs from a copy, because a browser has no local database: there, and only there,
-# what waits to be sent stays in memory and the keys in the browser's own storage.
+# what waits to be sent stays in memory, and the keys and the theme in the browser's own
+# storage. Large letters come from there too.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
@@ -56,12 +57,23 @@ sync() {
   fi
   mkdir -p "$web"
   rsync -a --delete --exclude node_modules --exclude .expo --exclude android --exclude ios --exclude .env \
-    --exclude /data/outbox.ts --exclude /data/bench-queue.ts --exclude /data/db/secrets.web.ts "$ROOT/mobile/" "$web/"
+    --exclude /data/outbox.ts --exclude '/data/bench-*.ts' --exclude '/data/db/*.web.ts' --exclude /components/ui/text.tsx "$ROOT/mobile/" "$web/"
   [ -d "$web/node_modules" ] || cp -al "$ROOT/mobile/node_modules" "$web/node_modules" 2>/dev/null || cp -a "$ROOT/mobile/node_modules" "$web/"
   sed "s#from '@/data/db/messages'#from '@/data/bench-queue'#" "$ROOT/mobile/data/outbox.ts" >"$ZWO_BENCH/outbox.ts"
   put "$ZWO_BENCH/outbox.ts" "$web/data/outbox.ts"
   put "$HERE/queue.ts" "$web/data/bench-queue.ts"
   put "$HERE/secrets.web.ts" "$web/data/db/secrets.web.ts"
+  put "$HERE/themes.web.ts" "$web/data/db/themes.web.ts"
+  put "$ROOT/mobile/data/db/index.web.ts" "$web/data/db/index.web.ts"
+  put "$HERE/letters.ts" "$web/data/bench-letters.ts"
+  sed "s#style={withFace(style, font ?? active)} />;#style={larger(withFace(style, font ?? active), rest)} />;#; 1i import { larger } from '@/data/bench-letters';" \
+    "$ROOT/mobile/components/ui/text.tsx" >"$ZWO_BENCH/text.tsx"
+  grep -q 'style={larger' "$ZWO_BENCH/text.tsx" || echo 'Text has changed: large letters will not be seen.' >&2
+  put "$ZWO_BENCH/text.tsx" "$web/components/ui/text.tsx"
+  # The modules may be links to those of the app, so the file is replaced and not written over.
+  local size=react-native-web/dist/exports/Dimensions/index.js
+  sed "s/fontScale: 1,/fontScale: Number(globalThis.localStorage?.getItem('bench:letters') || 1),/" "$ROOT/mobile/node_modules/$size" >"$ZWO_BENCH/size.js"
+  cmp -s "$ZWO_BENCH/size.js" "$web/node_modules/$size" || cp --remove-destination "$ZWO_BENCH/size.js" "$web/node_modules/$size"
 }
 
 case ${1:-up} in
@@ -98,9 +110,11 @@ else
   docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/work/go-build -e GOFLAGS=-buildvcs=false -e CGO_ENABLED=0 \
     -v "$HOME/go:/go" -v "$ZWO_BENCH:/work" -v "$ROOT/server:/src" -w /src golang:1.26-alpine go build -o /work/api ./cmd/api
 fi
+# There is nobody at the address of LiveKit: a call rings on the other side, and that is all it does.
 # A new server each time also forgets how many people signed in: it lets ten in every ten minutes.
 throwaway=$(openssl rand -hex 32)
 start api env -C "$ROOT/server" APP_ENV=dev HTTP_ADDR=:8098 CORS_ALLOWED_ORIGINS=http://localhost:8097 MEDIA_DIR="$ZWO_BENCH/media" \
+  LIVEKIT_URL=ws://localhost:8099 LIVEKIT_API_KEY=bench LIVEKIT_API_SECRET="$throwaway" \
   JWT_SECRET="$throwaway" OTP_PEPPER="$throwaway" MESSAGE_KEY="$throwaway" KEY_BACKUP_SECRET="$throwaway" "$ZWO_BENCH/api"
 answers() { [ "$(curl -s -m 1 -o /dev/null -w '%{http_code}' localhost:8098/api/webgames)" = 401 ]; }
 wait_for 'The server' 20 answers

@@ -40,8 +40,12 @@ export async function chatOf(one, other) {
   return id;
 }
 
-/** The browser of an account, already signed in, and what can be done in it. */
-export async function person(who, { dark = false, calm = false, width = 390, height = 844, scale = 2, lang = 'pt-PT', flags = [], keep = {} } = {}) {
+/**
+ * The browser of an account, already signed in, and what can be done in it.
+ * `theme` is the id of one of the themes of the app (mobile/data/theme-packs.ts)
+ * and `letters` how much larger than usual the letters are.
+ */
+export async function person(who, { dark = false, calm = false, width = 390, height = 844, scale = 2, lang = 'pt-PT', theme, letters, flags = [], keep = {} } = {}) {
   // The scale is the browser's own too: when it is only emulated, a frame of another process (the
   // game) is given the size of the screen divided by it once more.
   const chrome = await openChrome([`--accept-lang=${lang}`, `--force-device-scale-factor=${scale}`, ...flags]);
@@ -59,6 +63,8 @@ export async function person(who, { dark = false, calm = false, width = 390, hei
     'securestore:auth.access': who.tokens.access_token,
     'securestore:auth.refresh': who.tokens.refresh_token,
     'securestore:auth.user': JSON.stringify(who.user),
+    ...(theme ? { 'bench:theme': JSON.stringify({ active_theme_id: JSON.stringify(theme), installed_ids: JSON.stringify([theme]) }) } : {}),
+    ...(letters ? { 'bench:letters': String(letters) } : {}),
     ...keep,
   };
   await cmd('Page.addScriptToEvaluateOnNewDocument', {
