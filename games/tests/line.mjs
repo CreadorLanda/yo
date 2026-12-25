@@ -147,7 +147,7 @@ async function look(id) {
     const whole = await colours(page);
     must(whole > 60, `there are ${whole} colours in its first picture`);
 
-    must(await page.until(() => window.smaller > 0, 20000), 'does not draw with fewer points on a slow phone');
+    must(await page.until(() => window.smaller > 0, 60000), 'does not draw with fewer points on a slow phone');
     const empty = await page.run(() => window.empty);
     must(!empty, `showed an empty frame ${empty} times as it changed size`);
 

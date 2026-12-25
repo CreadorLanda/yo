@@ -35,3 +35,11 @@ test('a pause now and then says nothing of the phone', () => {
   let i = 0;
   expect(run(() => (++i % 50 === 0 ? 190 : i % 50 === 25 ? 60 : 16.7)).now).toBe(2);
 });
+
+test('a phone that crawls does not have to wait for it', () => {
+  // Three pictures a second. Ninety of them would be half a minute.
+  const s = new Sharp(2, 0.9);
+  let time = 0;
+  while (!s.frame(330) && time < 60_000) time += 330;
+  expect(time).toBeLessThan(6000);
+});

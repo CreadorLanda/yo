@@ -3,7 +3,10 @@
  * keep up gets fewer. One that is slow for another reason, as when it saves its
  * battery, gets them all back: a blurred picture would buy nothing.
  */
+/** A look at how it goes: so many frames, or fewer where they take long to come. */
 const FRAMES = 45;
+const FEW = 9;
+const LONG = 2000;
 /** Of 60 a second, a frame takes 16.7 ms. */
 const SLOW = 20.5;
 /** Fewer points have to be worth this much of the time, or they are not worth it. */
@@ -13,6 +16,7 @@ const REST = 60;
 
 export class Sharp {
   private times: number[] = [];
+  private all = 0;
   /** Slow windows in a row, and windows still to rest. */
   private slow = 0;
   private rest = 0;
@@ -27,10 +31,13 @@ export class Sharp {
   /** Another frame, and how long after the one before. Says whether `now` has changed. */
   frame(ms: number): boolean {
     this.times.push(ms);
-    if (this.times.length < FRAMES) return false;
+    this.all += ms;
+    const n = this.times.length;
+    if (n < FRAMES && (n < FEW || this.all < LONG)) return false;
     // The one in the middle: a pause now and then does not move it.
-    const middle = this.times.sort((a, b) => a - b)[FRAMES >> 1];
+    const middle = this.times.sort((a, b) => a - b)[n >> 1];
     this.times = [];
+    this.all = 0;
     const was = this.now;
     this.look(middle);
     return this.now !== was;
