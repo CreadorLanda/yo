@@ -219,6 +219,8 @@ func pushCategory(k activityfeed.Kind) string {
 	case activityfeed.ChannelPost,
 		activityfeed.ChannelCommentReply, activityfeed.ChannelCommentMention:
 		return "channels"
+	case activityfeed.BotVerified, activityfeed.BotRejected:
+		return "bots"
 	default:
 		return "stories"
 	}
@@ -241,6 +243,9 @@ func pushData(it Item) map[string]string {
 	set("channel_comment_id", it.ChannelCommentID)
 	set("live_id", it.LiveID)
 	set("collab_id", it.CollabID)
+	if it.Detail != "" {
+		d["detail"] = it.Detail
+	}
 	if it.StoryCommentID != nil {
 		d["story_comment_id"] = itoa(*it.StoryCommentID)
 	}

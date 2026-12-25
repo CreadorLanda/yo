@@ -38,6 +38,8 @@ A app lê o tipo na API: `verification` num utilizador (`/users/me`, `/users/by-
 | `GET /admin/channels` | `q`, `verification`, `limit`, `offset` | `{items, total}` com membros e dono |
 | `GET /admin/bots` | `q`, `verification`, `limit`, `offset` | `{items, total}` com dono |
 | `GET /admin/audit` | `limit`, `offset` | `{items, total}`, mais recentes primeiro |
+| `GET /admin/bot-requests` | `status` (`pending` por omissão, `approved`, `rejected`, `withdrawn`), `limit`, `offset` | `{items, total}`: bots que pedem o selo, primeiro os que esperam há mais tempo, com os dados do programador, contacto, permissões, comandos, grupos e recusas anteriores |
+| `POST /admin/bot-requests/:id/decision` | `{approve, checklist, reason?, verification?}`; admins | `204`; `409 request_not_pending`, `400 checklist_incomplete`, `400 reason_required` |
 | `PATCH /admin/{users,channels,bots}/:id/verification` | `{verification, note?}` | `204` |
 | `PATCH /admin/users/:id/staff-role` | `{role}` (`""` tira da equipa) | `204` |
 | `GET /admin/billing/prices` | | `{prices}` |
@@ -75,3 +77,9 @@ Sem `PROXYPAY_API_KEY`, as referências respondem `503 payments_unavailable` e o
 No back office da ProxyPay, apontar o aviso de pagamento para `https://<servidor da API>/api/webhooks/proxypay`.
 
 As chamadas à ProxyPay (`POST /reference_ids`, `PUT /references/{id}`, `DELETE /references/{id}`, `GET /payments`, `DELETE /payments/{id}`, o cabeçalho `Token` e o tipo `application/vnd.proxypay.v2+json`) seguem a API v2 da ProxyPay tal como as bibliotecas públicas a usam. Testar com uma conta sandbox antes de ir para produção.
+
+## Rever bots (#327)
+
+Aprovar exige todos os pontos da lista: `identity` (o programador é quem diz ser), `privacy_policy` (abre e é sobre este bot), `works` (o bot responde e faz o que diz), `scopes` (não pede mais do que precisa) e `no_confusion` (o nome e a foto não se fazem passar por outros). Recusar exige um `reason`, que o dono lê. O dono nunca sabe quem decidiu.
+
+A aprovação dá `verified`, ou o selo indicado em `verification`; um bot que já tem selo fica com ele e com a data em que acaba. Só um owner da equipa dá ou muda `official`. Um admin não decide sobre um bot seu. Cada decisão é uma linha `bot_request_approved` ou `bot_request_rejected` no registo, com a lista e o motivo.

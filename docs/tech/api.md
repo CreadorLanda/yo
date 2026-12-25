@@ -713,6 +713,20 @@ How bots fit end-to-end encryption is decided in [ADR 0002](../decisions/0002-bo
 | `DELETE` | `/bots/:id/tokens` | Revoke all; the bot stops until a new token is rotated in. |
 | `POST` | `/bots/:id/dm` | Open your direct chat with the bot (`201` new, `200` existing) → `{chat_id}`. Active at once, no request. |
 
+#### Directory and verification (#327)
+
+| Method | Path | Notes |
+|---|---|---|
+| `GET` | `/bots/directory` | `q?`, `category?` (`productivity`, `moderation`, `fun`, `dev_tools`), `limit?` (30, at most 50), `offset?`. `{items: [bot + category, groups]}`: verified bots that are not suspended, those in most groups first. `400 invalid_category`. |
+| `GET` | `/bots/:idOrUsername/profile` | The bot, plus `category`, `groups`, `developer_name`, `website`, `privacy_url`, `requested_scopes` and its global `commands`. Works for any bot; without the badge the developer fields are empty. |
+| `GET` | `/bots/:id/verification-request` | Owner: `{request}`, the latest one or `null`. |
+| `POST` | `/bots/:id/verification-request` | Owner: `{category, developer_name, contact_email, privacy_url, website?, requested_scopes?, note?}`. Links are `https`. `201 {request}`; `400 invalid_verification_request` with `field`; `409 verification_pending`; `403 bot_suspended`. |
+| `DELETE` | `/bots/:id/verification-request` | Owner: withdraw the open request. `204`, or `404 verification_request_not_found`. |
+
+A request is `pending`, `approved`, `rejected` (with `reason`) or `withdrawn`. What a profile says about the developer only ever comes from an approved request; a verified bot sends another request to change it. The answer reaches the owner as a `bot_verified` or `bot_rejected` activity entry. The team's side is in [Admin panel](admin-panel.md).
+
+A bot without the badge is not listed. The app adds one only from its link (`/b/<username>`) and warns first; the server still accepts any bot in `POST /chats/:id/bots`, so that older apps keep working.
+
 #### Bots in a chat (user session)
 
 | Method | Path | Notes |

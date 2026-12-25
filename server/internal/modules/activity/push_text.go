@@ -80,6 +80,10 @@ func pushText(it Item, locale string) (title, body string) {
 	case activityfeed.StoryCollabEnded:
 		return who, named("Ended", "Terminou",
 			"Ended the collaborative story", "Terminou a story colaborativa")
+	case activityfeed.BotVerified:
+		return it.Preview, pick("Your bot is verified and in the directory", "O teu bot está verificado e no diretório")
+	case activityfeed.BotRejected:
+		return it.Preview, pick("Your verification request was not approved. See why", "O teu pedido de verificação não foi aprovado. Vê porquê")
 	}
 	return "ZwoSocial", pick("New activity", "Nova atividade")
 }

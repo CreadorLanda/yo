@@ -38,6 +38,8 @@ The app reads the kind from the API: `verification` on a user (`/users/me`, `/us
 | `GET /admin/channels` | `q`, `verification`, `limit`, `offset` | `{items, total}` with member count and owner |
 | `GET /admin/bots` | `q`, `verification`, `limit`, `offset` | `{items, total}` with owner |
 | `GET /admin/audit` | `limit`, `offset` | `{items, total}`, newest first |
+| `GET /admin/bot-requests` | `status` (`pending` by default, `approved`, `rejected`, `withdrawn`), `limit`, `offset` | `{items, total}`: bots asking for the badge, the oldest waiting first, with the developer's details, contact, scopes, commands, groups and earlier rejections |
+| `POST /admin/bot-requests/:id/decision` | `{approve, checklist, reason?, verification?}`; admins | `204`; `409 request_not_pending`, `400 checklist_incomplete`, `400 reason_required` |
 | `PATCH /admin/{users,channels,bots}/:id/verification` | `{verification, note?}` | `204` |
 | `PATCH /admin/users/:id/staff-role` | `{role}` (`""` takes them off the team) | `204` |
 | `GET /admin/billing/prices` | | `{prices}` |
@@ -75,3 +77,9 @@ Without `PROXYPAY_API_KEY`, references answer `503 payments_unavailable` and the
 In ProxyPay's back office, point the payment callback at `https://<api host>/api/webhooks/proxypay`.
 
 The ProxyPay calls (`POST /reference_ids`, `PUT /references/{id}`, `DELETE /references/{id}`, `GET /payments`, `DELETE /payments/{id}`, the `Token` header and the `application/vnd.proxypay.v2+json` media type) follow ProxyPay's API v2 as public client libraries use it. Try them against a sandbox account before going live.
+
+## Reviewing bots (#327)
+
+Approving needs every item of the checklist: `identity` (the developer is who they say), `privacy_policy` (it opens and is about this bot), `works` (the bot answers and does what it says), `scopes` (it asks for no more than it needs) and `no_confusion` (its name and picture do not pass for someone else). Refusing needs a `reason`, which the owner reads. The owner is never told who decided.
+
+Approval gives `verified`, or the badge named in `verification`; a bot that already has a badge keeps it, with its end date. Only an owner of the team gives or changes `official`. An admin cannot decide on a bot of their own. Each decision is one `bot_request_approved` or `bot_request_rejected` line in the audit log, with the checklist and the reason.

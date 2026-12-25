@@ -78,6 +78,9 @@ export function activityRoute(t: ActivityTarget): string | null {
     case 'new_login':
     case 'credential_changed':
       return '/sessions';
+    case 'bot_verified':
+    case 'bot_rejected':
+      return t.detail ? `/bots/verify?id=${enc(t.detail)}` : '/bots';
   }
   return null;
 }
@@ -111,6 +114,8 @@ const IMPERSONAL = new Set<string>([
   'anon_invite',
   'new_login',
   'credential_changed',
+  'bot_verified',
+  'bot_rejected',
 ]);
 
 export function isImpersonal(kind: ActivityKind | string): boolean {
@@ -141,6 +146,9 @@ export function activityIcon(kind: ActivityKind | string) {
       return 'shield-checkmark' as const;
     case 'story_collab_expiring':
       return 'time' as const;
+    case 'bot_verified':
+    case 'bot_rejected':
+      return 'hardware-chip' as const;
   }
   return kind.startsWith('story_') ? ('albums' as const) : ('notifications' as const);
 }
@@ -191,6 +199,9 @@ export function activityLabelKey(
       return 'activity.chat_no_contact';
     case 'anon_invite':
       return 'activity.anon_invite';
+    case 'bot_verified':
+    case 'bot_rejected':
+      return `activity.${kind}`;
     case 'new_login':
       return 'activity.new_login';
     case 'credential_changed':

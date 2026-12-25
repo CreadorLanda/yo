@@ -61,6 +61,8 @@ const PUSHED = [
   { kind: 'chat_no_contact', chat_id: 'c1', route: '/chat/c1' },
   { kind: 'anon_invite', conversation_id: 'a1', route: '/anon/join?id=a1' },
   { kind: 'story_collab_expiring', collab_id: 's1', route: '/story-collabs?collab=s1' },
+  { kind: 'bot_verified', detail: 'b1', route: '/bots/verify?id=b1' },
+  { kind: 'bot_rejected', detail: 'b1', route: '/bots/verify?id=b1' },
   { kind: 'new_login', route: '/sessions' },
   ...['pin_set', 'pin_changed', 'pin_removed', 'pin_reset', 'email_verified', 'email_removed', 'phone_changed',
     'session_revoked', 'sessions_revoked', 'new_login_rejected'].map((detail) => ({

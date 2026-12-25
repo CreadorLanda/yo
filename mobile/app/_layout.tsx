@@ -371,6 +371,8 @@ function App() {
             <Stack.Screen name="bots/[id]" options={{ headerShown: false }} />
             <Stack.Screen name="bots/add" options={{ headerShown: false }} />
             <Stack.Screen name="bots/audit" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/directory" options={{ headerShown: false }} />
+            <Stack.Screen name="bots/verify" options={{ headerShown: false }} />
             <Stack.Screen name="connections/index" options={{ headerShown: false }} />
             <Stack.Screen name="connections/callback" options={{ headerShown: false }} />
             <Stack.Screen name="dev/bot-components" options={{ headerShown: false }} />

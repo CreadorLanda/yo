@@ -38,7 +38,11 @@ export type ServerActivityKind =
   | 'anon_invite'
   // The account: preview is the device that signed in, detail what changed.
   | 'new_login'
-  | 'credential_changed';
+  | 'credential_changed'
+  // The team answered a request to verify a bot (#327): detail is the bot's
+  // id, preview its @username.
+  | 'bot_verified'
+  | 'bot_rejected';
 
 export type ActivityActorDTO = { id: string; name: string; username: string; avatar_url: string };
 

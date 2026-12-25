@@ -187,6 +187,24 @@ export default function DiscoverScreen() {
                 })}
               </ScrollView>
 
+              {/* The bot directory (#327) */}
+              <Pressable
+                onPress={() => router.push('/bots/directory')}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.botsRow,
+                  { backgroundColor: isDark ? colors.surfaceElevated : colors.surface, borderColor: colors.border },
+                  pressed && { opacity: 0.9 },
+                ]}
+              >
+                <Ionicons name="hardware-chip-outline" size={22} color={colors.primary} />
+                <View style={styles.botsText}>
+                  <Text style={[styles.botsTitle, { color: colors.text }]}>{t('bots.directory')}</Text>
+                  <Text style={[styles.botsHint, { color: colors.textSecondary }]}>{t('bots.directory_hint')}</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </Pressable>
+
               {/* Featured hero */}
               {featured ? (
                 <View style={styles.section}>
@@ -410,6 +428,17 @@ function ChannelRow({ channel }: { channel: Channel }) {
 }
 
 const styles = StyleSheet.create({
+  botsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    borderWidth: 1,
+    borderRadius: Radii.lg,
+    padding: Spacing.md,
+  },
+  botsText: { flex: 1, gap: Spacing.xxs },
+  botsTitle: { ...Typography.bodyStrong },
+  botsHint: { ...Typography.caption },
   scene: { flex: 1 },
   container: { flex: 1 },
   list: { paddingBottom: Spacing.xxxl, paddingHorizontal: Spacing.xl, gap: Spacing.md },

@@ -298,6 +298,24 @@ export default function BotScreen() {
           </View>
         </View>
 
+        <Section title={t('bots.verify_title')}>
+          <Pressable
+            onPress={() => router.push({ pathname: '/bots/verify', params: { id: bot.id } })}
+            accessibilityRole="button"
+            style={styles.switchRow}
+          >
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                {t(bot.verified ? 'bots.verify_row_done' : 'bots.verify_row')}
+              </Text>
+              <Text style={[styles.rowBody, { color: colors.textSecondary }]}>
+                {t(bot.verified ? 'bots.verify_row_done_body' : 'bots.verify_row_body')}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </Pressable>
+        </Section>
+
         <Section title={t('bots.section_profile')}>
           <TextField label={t('bots.field_name')} value={name} onChangeText={setName} maxLength={64} />
           <TextField

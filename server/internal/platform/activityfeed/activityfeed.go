@@ -66,6 +66,11 @@ const (
 	// preview is the device.
 	NewLogin          Kind = "new_login"
 	CredentialChanged Kind = "credential_changed"
+
+	// A bot of theirs asked for the badge and the team answered (#327). Detail
+	// is the bot's id, the preview its @username. Never says who decided.
+	BotVerified Kind = "bot_verified"
+	BotRejected Kind = "bot_rejected"
 )
 
 // Item is one entry for one person. Only the target that applies is set.
