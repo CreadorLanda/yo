@@ -56,7 +56,7 @@ function Home() {
         <Join open={standing.value.open} />
       ) : (
         <>
-          {me.closed ? <Note title={t('developer.closed_title')} body={t('developer.closed_body')} /> : null}
+          {me.closed ? <Note title={t('developer.closed_title')} body={[me.closed.reason, t('developer.closed_body')].filter(Boolean).join('\n\n')} /> : null}
           <FromComputer onScan={scan} />
           {sessions.value?.length ? <Card title={t('developer.sessions')}>{sessions.value.map((s) => <SessionRow key={s.session} it={s} />)}</Card> : null}
           <View style={styles.section}>

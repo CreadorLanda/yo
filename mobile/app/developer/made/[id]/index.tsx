@@ -4,7 +4,6 @@ import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Toggle } from '@/components/creations/permission-row';
-import { DaysChart } from '@/components/developer/days-chart';
 import { DevGate } from '@/components/developer/dev-gate';
 import { stateOf } from '@/components/developer/made-card';
 import { VersionCard } from '@/components/developer/version-card';
@@ -14,11 +13,10 @@ import { AskedNote, PlainScreen } from '@/components/gallery/plain-screen';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
-import { getNumbers, setListed } from '@/data/api/creators';
+import { setListed } from '@/data/api/creators';
 import { dayOf, many } from '@/data/creations/say';
-import { readNumbers, type Mine } from '@/data/creations/studio-model';
+import type { Mine } from '@/data/creations/studio-model';
 import { showToast } from '@/data/toast-store';
-import { useAsked } from '@/hooks/use-asked';
 import { useMade } from '@/hooks/use-studio';
 import { getLocale, t } from '@/i18n';
 
@@ -47,6 +45,7 @@ function Body({ it, again, onListed }: { it: Mine; again: () => Promise<void>; o
   const go = (page: string) => router.push({ pathname: `/developer/made/[id]/${page}`, params: { id: it.id } } as unknown as Href);
   const toGallery = it.versions.find((v) => v.channel === 'public');
   const forTests = it.versions.find((v) => v.channel === 'beta' && v.state !== 'expired' && v.state !== 'withdrawn');
+  // The two roads there are, the one that moved last above the other.
   const shown = [forTests, toGallery].filter((v) => v !== undefined).sort((a, b) => b.sent - a.sent);
   const others = it.versions.filter((v) => !shown.includes(v));
   const list = (listed: boolean) => {
@@ -59,14 +58,26 @@ function Body({ it, again, onListed }: { it: Mine; again: () => Promise<void>; o
   return (
     <>
       <View style={styles.head}>
-        <CreationIcon uri={it.icon} name={it.name} size={72} />
+        <CreationIcon uri={it.item?.icon} name={it.name} size={72} />
         <View style={styles.names}>
           <Text style={[Typography.h1, { color: c.text }]} accessibilityRole="header">{it.name}</Text>
           <Text style={[Typography.callout, { color: c.soft }]}>{`${t(`gallery.kind_${it.kind}`)} · ${it.id}`}</Text>
         </View>
       </View>
       {shown.map((v) => <VersionCard key={v.build} v={v} id={it.id} name={it.name} onChanged={again} />)}
-      {it.now ? <Users id={it.id} users={it.users} /> : null}
+      {it.off ? (
+        <View style={[styles.off, { backgroundColor: c.quiet }]}>
+          <Text style={[Typography.bodyStrong, { color: c.text }]}>{t('developer.off_title')}</Text>
+          {it.off.reason ? <Text style={[Typography.body, { color: c.text }]} selectable>{it.off.reason}</Text> : null}
+          <Text style={[Typography.callout, { color: c.soft }]}>{t('developer.off_body')}</Text>
+        </View>
+      ) : null}
+      {it.now ? (
+        <View style={[styles.users, { backgroundColor: c.tile }]}>
+          <Text style={[Typography.display, { color: c.text }]}>{many(it.counts.users, lang)}</Text>
+          <Text style={[Typography.callout, { color: c.soft }]}>{t(it.counts.users === 1 ? 'developer.users_one' : 'developer.users')}</Text>
+        </View>
+      ) : null}
       <Card>
         <ListRow icon="people-outline" title={t('developer.testers')} value={String(it.counts.testers)} onPress={() => go('testers')} />
         <ListRow icon="bug-outline" title={t('developer.errors')} value={String(it.counts.errors)} onPress={() => go('errors')} />
@@ -89,24 +100,9 @@ function Body({ it, again, onListed }: { it: Mine; again: () => Promise<void>; o
   );
 }
 
-function Users({ id, users }: { id: string; users: number }) {
-  const c = useTable();
-  const numbers = useAsked(`numbers ${id}`, async () => readNumbers(await getNumbers(id), Date.now()));
-  return (
-    <View style={[styles.users, { backgroundColor: c.tile }]}>
-      <View>
-        <Text style={[Typography.display, { color: c.text }]}>{many(numbers.value?.users || users, getLocale())}</Text>
-        <Text style={[Typography.callout, { color: c.soft }]}>{t('developer.users')}</Text>
-      </View>
-      {numbers.value ? <DaysChart days={numbers.value.days} /> : numbers.state === 'loading' ? <View style={styles.wait} /> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: Spacing.lg },
   names: { flex: 1, gap: 2 },
-  users: { borderRadius: Radii.xxl, padding: Spacing.lg, gap: Spacing.lg },
-  // As tall as the chart, so that nothing moves when it comes.
-  wait: { height: 146 },
+  users: { borderRadius: Radii.xxl, padding: Spacing.lg },
+  off: { borderRadius: Radii.xl, padding: Spacing.lg, gap: Spacing.xs },
 });

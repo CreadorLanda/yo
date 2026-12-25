@@ -10,7 +10,7 @@ import { Text } from '@/components/ui/text';
 import { PlayColors, Spacing, Typography } from '@/constants/theme';
 import { healthOf, HOLDS, SECONDS_MOST, sumOf, type Health, type Second } from '@/data/creations/frames';
 import { waitOf, weight } from '@/data/creations/say';
-import type { Tools } from '@/hooks/use-tools';
+import type { Tools } from '@/data/creations/tools';
 import { getLocale, t } from '@/i18n';
 
 const TALL = 92;
