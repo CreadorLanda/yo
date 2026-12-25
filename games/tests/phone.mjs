@@ -107,13 +107,20 @@ const tell = (what, extra = {}) => {
 const hello = Buffer.from(JSON.stringify(HELLO)).toString('base64');
 const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
 const screen = (...how) => execFileSync(path.join(SDK, 'platform-tools/adb'), ['exec-out', 'screencap', ...how], { maxBuffer: 1 << 27 });
-/** How many colours are on the screen of the phone, of 4096. A page with nothing drawn has a handful. */
-const colours = () => {
+/** The screen of the phone in few points: enough to tell a picture from a page with nothing drawn. */
+const look = (wide = 72) => {
   const raw = screen();
-  const all = new Set();
-  // Four numbers come before the points: across, down, and two that say how they are written.
-  for (let i = 16; i + 3 < raw.length; i += 4 * 97) all.add(((raw[i] >> 4) << 8) | ((raw[i + 1] >> 4) << 4) | (raw[i + 2] >> 4));
-  return all.size;
+  // Four numbers come before the points, and two of them are how many there are across and down.
+  const [w, h] = [raw.readUInt32LE(0), raw.readUInt32LE(4)];
+  const from = raw.length - w * h * 4;
+  const step = w / wide;
+  const points = [];
+  for (let y = 0; y < Math.floor(h / step); y++)
+    for (let x = 0; x < wide; x++) {
+      const i = from + 4 * (Math.floor((y + 0.5) * step) * w + Math.floor((x + 0.5) * step));
+      points.push(((raw[i] >> 4) << 8) | ((raw[i + 1] >> 4) << 4) | (raw[i + 2] >> 4));
+    }
+  return { wide, points, colours: new Set(points).size };
 };
 /** The same, for somebody to look at. */
 const shot = (name) => {
@@ -178,8 +185,10 @@ try {
     // An old web view says of one rule that it does not know it: there, a game has no WebAssembly.
     await wait(3000 * SLOW);
     shot(id);
-    const many = colours();
-    must(many > 60, `${id} is on the screen, in ${many} colours`);
+    const seen = look();
+    must(seen.colours > 60, `${id} is on the screen, in ${seen.colours} colours`);
+    // Three letters a point, to be put together again by whoever wants to see what was there.
+    if (seen.colours <= 60) console.log(`seen ${id} ${seen.wide} ${seen.points.map((p) => p.toString(16).padStart(3, '0')).join('')}`);
     const errors = phone.lines.slice(from).filter((l) => l.startsWith('console ') && !/wasm-unsafe-eval|favicon/.test(l));
     must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
   }
@@ -226,12 +235,13 @@ try {
   await wait(3000 * SLOW);
   must(free.got.size > 10 && free.rtc.size > 4, `without rules it gets out, in ${free.got.size} ways and by WebRTC in ${free.rtc.size}`);
   free.close();
-  const born = phone.lines.filter((l) => l.startsWith('webview ')).length;
-  must(born === 1, `the app never closed (it opened ${born} times)`);
+  const born = phone.lines.filter((l) => l.startsWith('webview '));
+  must(born.length === 1, `the app never closed (${born.map((l) => l.split(' ').slice(1, 3).join(' ')).join(', ')})`);
 } finally {
   if (wrong.length) {
-    const why = adb('logcat', '-b', 'crash', '-d', '-t', '120').split('\n');
-    console.log(why.map((l) => `crash ${l.slice(0, 220)}`).join('\n'));
+    const why = ['crash', 'events'].flatMap((which) => adb('logcat', '-b', which, '-d').split('\n'));
+    const known = why.filter((l) => /social\.zwo|Abort message|signal \d|FATAL/.test(l) && !/crashpad/.test(l));
+    console.log(known.map((l) => `why ${l.slice(0, 200)}`).join('\n'));
   }
   phone?.stop();
   remove();
