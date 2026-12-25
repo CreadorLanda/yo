@@ -21,12 +21,13 @@ export async function pack(id, dev = false) {
   const dir = path.join(here, id);
   const manifest = JSON.parse(readFileSync(path.join(dir, 'zwo-game.json'), 'utf8'));
   if (manifest.id !== id) throw new Error(`${id}: the manifest says ${manifest.id}`);
-  const { outputFiles } = await build({
-    entryPoints: [path.join(dir, 'src/page.ts')],
+  const how = {
     bundle: true,
     minify: !dev,
     // A page of one's own has handles for tests and pictures; what is published has none.
     define: { DEV: String(dev) },
+    // What stands in for the app on a page by itself. In the app nobody asks for it.
+    external: ['./alone.js'],
     // three.js is MIT: its notice goes wherever it goes.
     legalComments: 'eof',
     target: 'es2020',
@@ -34,12 +35,17 @@ export async function pack(id, dev = false) {
     logLevel: 'error',
     // Where the sources are on this computer must not change what comes out.
     absWorkingDir: here,
-  });
+  };
+  const { outputFiles } = await build({ ...how, entryPoints: [path.join(dir, 'src/page.ts')] });
   const files = {
     'game.js': Buffer.from(outputFiles[0].contents),
     'index.html': readFileSync(path.join(dir, 'index.html')),
     'zwo-game.json': Buffer.from(JSON.stringify(manifest)),
   };
+  if (dev) {
+    const alone = await build({ ...how, entryPoints: [path.join(here, '../sdk/games/src/alone.ts')], format: 'esm' });
+    files['alone.js'] = Buffer.from(alone.outputFiles[0].contents);
+  }
   const covers = path.join(dir, 'covers');
   if (existsSync(covers)) for (const f of readdirSync(covers)) files[f] = readFileSync(path.join(covers, f));
   return { manifest, files };
