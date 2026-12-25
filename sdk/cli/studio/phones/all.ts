@@ -82,9 +82,16 @@ const add = (p: Phone, ear: Ear) => {
   if (end) leaving.set(p, [...(leaving.get(p) ?? []), end]);
 };
 
+/** Takes every phone off the table, and forgets how it was. */
+export function clear(): void {
+  kept.clear();
+  setCount(0);
+  kept.clear();
+}
+
 export function setCount(n: number): void {
   const { list } = phones.get();
-  const count = Math.min(MOST, Math.max(1, n));
+  const count = Math.min(MOST, Math.max(0, n));
   if (count === list.length) return;
   save();
   for (const p of list.slice(count)) {
@@ -122,11 +129,12 @@ export const toggle = (name: 'dark' | 'turned' | 'calm'): void => {
 };
 
 /** The table as it was left, or as many phones as the game is good for: two are enough to see that they play. */
-export function begin(): void {
+/** `none`: whoever opened this says when phones come. */
+export function begin(none = false): void {
   const { saved, manifest, phones: asked } = host.get();
   const was = (typeof saved?.phones === 'object' && saved.phones !== null ? saved.phones : {}) as { on?: unknown; all?: Record<string, KeptPhone> };
   for (const [id, it] of Object.entries(was.all ?? {})) if (Number(id) >= 1 && Number(id) <= NAMES.length) kept.set(Number(id), it);
-  setCount(asked ?? (typeof was.on === 'number' ? was.on : seatsOf(manifest) > 1 ? 2 : 1));
+  if (!none) setCount(asked ?? (typeof was.on === 'number' ? was.on : seatsOf(manifest) > 1 ? 2 : 1));
   let round = host.get().round;
   host.hear(() => {
     const next = host.get().round;

@@ -32,6 +32,8 @@ button { border: 0; background: none; padding: 0; cursor: default; }
   display: grid;
   grid-template: 48px minmax(0, 1fr) / minmax(0, 1fr) var(--wide);
 }
+.studio.bare { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.studio.bare .stage * { transition: none !important; animation: none !important; }
 main { position: relative; display: flex; flex-direction: column; min-width: 0; container: stage / inline-size; }
 
 /* Buttons of the tool: quiet until they are touched. */

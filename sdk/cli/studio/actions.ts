@@ -49,7 +49,7 @@ export const watchOrPlay = (): void => {
 export const ACTIONS: readonly Action[] = [
   { id: 'palette', name: (w) => w.palette.ask, icon: 'search', keys: 'Ctrl+K', run: () => ui.set({ palette: true }) },
   { id: 'add', name: (w) => w.addPhone, icon: 'add', keys: '+', run: () => setCount(phones.get().list.length + 1) },
-  { id: 'drop', name: (w) => w.dropPhone, icon: 'remove', keys: '-', run: () => setCount(phones.get().list.length - 1) },
+  { id: 'drop', name: (w) => w.dropPhone, icon: 'remove', keys: '-', run: () => setCount(Math.max(1, phones.get().list.length - 1)) },
   { id: 'everyone', name: (w) => w.everyone, icon: 'people', keys: '0', run: () => ui.set({ picked: null }) },
   ...NAMES.map((name, i): Action => ({ id: `pick-${i + 1}`, name: (w) => w.only(name), icon: 'person', keys: String(i + 1), run: () => i < phones.get().list.length && pick(i + 1) })),
   { id: 'dark', name: (w) => `${w.light} / ${w.dark}`, icon: 'moon', keys: 'D', run: () => toggle('dark') },

@@ -112,6 +112,18 @@ export const pt = {
     port: (port: number) => `A porta ${port} e as seguintes estão ocupadas.`,
     keys: { open: 'abre a janela', quit: 'sai' },
   },
+  test: {
+    none: 'Este projeto ainda não tem testes.',
+    noneNamed: (it: string) => `Não há nenhum teste em "${it}".`,
+    noneWhy: 'Ficam em tests/, com o nome a acabar em .test.ts, e começam por: import { test, expect } from \'zwo/test\'.',
+    noChrome: 'Não encontrei nenhum Chrome, Edge ou Chromium neste computador.',
+    noChromeWhy: 'É nele que os testes jogam. Se o tens noutro sítio: CHROME=/caminho/para/o/chrome',
+    passed: (n: number) => (n === 1 ? '1 passou' : `${n} passaram`),
+    failed: (n: number) => (n === 1 ? '1 falhou' : `${n} falharam`),
+    skipped: (n: number) => (n === 1 ? '1 ficou de fora' : `${n} ficaram de fora`),
+    picture: 'os telemóveis',
+    console: 'a consola',
+  },
   build: {
     failed: (n: number) => (n === 1 ? 'Não constrói: há um erro.' : `Não constrói: há ${n} erros.`),
     files: (n: number) => (n === 1 ? '1 ficheiro' : `${n} ficheiros`),

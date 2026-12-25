@@ -3,6 +3,7 @@ import { listen } from './actions.ts';
 import { Bar } from './bar.tsx';
 import { Dock } from './dock.tsx';
 import { connect, host } from './host.ts';
+import { begin as beginDriver } from './driver.ts';
 import { begin as beginFrames } from './frames.ts';
 import { begin as beginLines } from './lines.ts';
 import { Palette } from './palette.tsx';
@@ -17,12 +18,20 @@ import { begin as beginUi, ui } from './ui.ts';
 import { useWords } from './words/index.ts';
 import './studio.css';
 
-function Studio() {
+function Studio({ bare }: { bare: boolean }) {
   const w = useWords();
   const { panel, wide, toast, dark, lang } = use(ui, (u) => u);
   const { here, manifest, project } = use(host, (h) => h);
   document.title = typeof manifest?.name === 'string' && manifest.name ? manifest.name : project.name;
   document.documentElement.lang = lang;
+  if (bare)
+    return (
+      <div className="studio bare">
+        <main>
+          <Stage />
+        </main>
+      </div>
+    );
   return (
     <div className="studio" data-look={dark} style={{ '--wide': panel ? `${wide}px` : '0px' } as React.CSSProperties}>
       <Bar />
@@ -49,11 +58,15 @@ function Studio() {
   );
 }
 
+// With nobody in front of it there is only the table, for the command line to use.
+const bare = new URLSearchParams(location.search).has('driver');
 await connect();
 await findHosts();
 beginUi();
+if (bare) ui.set({ sound: 'none', sharp: false });
 beginLines();
 beginFrames();
-beginPhones();
+beginPhones(bare);
+if (bare) beginDriver();
 listen();
-createRoot(document.getElementById('studio')!).render(<Studio />);
+createRoot(document.getElementById('studio')!).render(<Studio bare={bare} />);

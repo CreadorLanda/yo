@@ -39,6 +39,7 @@ const node = { ...common, platform: 'node', format: 'esm', target: 'node20', ext
 
 const builds = [
   { ...node, entryPoints: { zwo: 'src/main.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist', banner: { js: '#!/usr/bin/env node' } },
+  { ...node, entryPoints: { test: 'src/test/index.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...node, entryPoints: { 'check-worker': 'src/check-worker.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...common, entryPoints: { within: 'studio/within.ts' }, outdir: 'dist', format: 'iife', minify: true, target: 'es2020' },
   {
@@ -61,6 +62,7 @@ function copyWhatIsNotOurs() {
   // Go makes the check that the server runs, and the page as it hands it out. Whoever has no Go keeps the one that is there.
   const made = spawnSync('sh', [path.join(repo, 'server/cmd/creations-wasm/build.sh')], { stdio: ['ignore', 'ignore', 'inherit'] });
   if (made.status && !existsSync(path.join(here, 'vendor/check.wasm'))) throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
+  cpSync(path.join(here, 'test.d.ts'), path.join(dist, 'test.d.ts'));
   if (existsSync(path.join(here, 'studio/index.html'))) {
     mkdirSync(path.join(dist, 'studio'), { recursive: true });
     cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));

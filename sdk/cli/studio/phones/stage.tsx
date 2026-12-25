@@ -11,7 +11,7 @@ import { Rope, type Knot } from './rope.tsx';
 import { table } from './table.ts';
 
 /** Between phones, under each row (the thread and the names), and between the rows. */
-const AROUND = { gap: 34, under: 50, between: 16 };
+export const AROUND = { gap: 34, under: 50, between: 16 };
 /** From the foot of a phone to the thread, and from there to the name. */
 const THREAD_AT = 13;
 const NAME_AT = 24;

@@ -105,6 +105,18 @@ export const en: Words = {
     port: (port) => `Port ${port} and the ones after it are taken.`,
     keys: { open: 'opens the window', quit: 'leaves' },
   },
+  test: {
+    none: 'This project has no tests yet.',
+    noneNamed: (it) => `There is no test in "${it}".`,
+    noneWhy: "They go in tests/, with a name that ends in .test.ts, and begin with: import { test, expect } from 'zwo/test'.",
+    noChrome: 'There is no Chrome, Edge or Chromium on this computer.',
+    noChromeWhy: 'It is where the tests play. If you have it somewhere else: CHROME=/path/to/chrome',
+    passed: (n) => (n === 1 ? '1 passed' : `${n} passed`),
+    failed: (n) => (n === 1 ? '1 failed' : `${n} failed`),
+    skipped: (n) => (n === 1 ? '1 left out' : `${n} left out`),
+    picture: 'the phones',
+    console: 'the console',
+  },
   build: {
     failed: (n) => (n === 1 ? 'It does not build: there is an error.' : `It does not build: there are ${n} errors.`),
     files: (n) => (n === 1 ? '1 file' : `${n} files`),

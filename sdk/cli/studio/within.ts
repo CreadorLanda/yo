@@ -21,9 +21,10 @@
   addEventListener(
     'message',
     (e) => {
-      const m = e.data as { studio?: string; hands?: 'give' | 'make'; loud?: boolean } | null;
-      if (e.source !== app || m?.studio !== 'set') return;
+      const m = e.data as { studio?: string; hands?: 'give' | 'make'; loud?: boolean; type: Finger; x: number; y: number } | null;
+      if (e.source !== app || !m?.studio) return;
       e.stopImmediatePropagation();
+      if (m.studio === 'touch') return makeTouch(m.type, { clientX: m.x, clientY: m.y, target: document.elementFromPoint(m.x, m.y), pointerId: OTHER });
       if (m.hands) hands = m.hands;
       if (m.loud !== undefined) {
         loud = m.loud;
@@ -36,32 +37,53 @@
   // The mouse. What a touch makes afterwards also comes as `mousedown` and `click`, and that is left alone.
   const isMouse = (e: MouseEvent) =>
     e.isTrusted && ('pointerType' in e && e.pointerType ? e.pointerType === 'mouse' : !(e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents);
+  type Finger = 'start' | 'move' | 'end';
+  type At = { clientX: number; clientY: number; target: EventTarget | null; pointerId: number };
   let held: { on: EventTarget; x: number; y: number; moved: boolean; kept: boolean } | null = null;
-  const finger = (type: 'start' | 'move' | 'end', e: PointerEvent) => {
+  /** A second person who plays on another phone at the same moment. A browser follows only one real finger at a time. */
+  const OTHER = 77;
+  let holds: Element | null = null;
+  const { setPointerCapture, releasePointerCapture, hasPointerCapture } = Element.prototype;
+  Object.assign(Element.prototype, {
+    // Only for a finger that the browser knows nothing of, which it would refuse.
+    setPointerCapture(this: Element, id: number) {
+      if (id === OTHER) holds = this;
+      else setPointerCapture.call(this, id);
+    },
+    releasePointerCapture(this: Element, id: number) {
+      if (id === OTHER) holds = null;
+      else releasePointerCapture.call(this, id);
+    },
+    hasPointerCapture(this: Element, id: number) {
+      return id === OTHER ? holds === this : hasPointerCapture.call(this, id);
+    },
+  });
+  const finger = (type: Finger, e: PointerEvent) => {
     if (hands === 'give') tell({ studio: 'finger', type, x: e.clientX, y: e.clientY, two: e.altKey });
     else makeTouch(type, e);
   };
-  const makeTouch = (type: 'start' | 'move' | 'end', e: PointerEvent) => {
-    if (type === 'start') held = { on: e.target ?? document, x: e.clientX, y: e.clientY, moved: false, kept: false };
+  const makeTouch = (type: Finger, { clientX, clientY, target, pointerId }: At) => {
+    if (type === 'start') held = { on: target ?? document, x: clientX, y: clientY, moved: false, kept: false };
     if (!held) return;
-    held.moved ||= Math.hypot(e.clientX - held.x, e.clientY - held.y) > 12;
-    const { clientX, clientY, screenX, screenY } = e;
-    const place = { clientX, clientY, screenX, screenY, bubbles: true, cancelable: true, composed: true, view: window };
+    held.moved ||= Math.hypot(clientX - held.x, clientY - held.y) > 12;
+    const place = { clientX, clientY, screenX: clientX, screenY: clientY, bubbles: true, cancelable: true, composed: true, view: window };
     // The number of the mouse is kept, so that a game can hold on to it with setPointerCapture.
-    const pointer = { ...place, pointerId: e.pointerId, pointerType: 'touch', isPrimary: true, width: 23, height: 23, pressure: type === 'end' ? 0 : 0.5, buttons: type === 'end' ? 0 : 1, button: type === 'move' ? -1 : 0 };
-    (type === 'move' ? (e.target ?? held.on) : e.target ?? held.on).dispatchEvent(new PointerEvent(`pointer${{ start: 'down', move: 'move', end: 'up' }[type]}`, pointer));
+    const pointer = { ...place, pointerId, pointerType: 'touch', isPrimary: true, width: 23, height: 23, pressure: type === 'end' ? 0 : 0.5, buttons: type === 'end' ? 0 : 1, button: type === 'move' ? -1 : 0 };
+    (holds ?? target ?? held.on).dispatchEvent(new PointerEvent(`pointer${{ start: 'down', move: 'move', end: 'up' }[type]}`, pointer));
     if (typeof Touch === 'function') {
-      const touch = new Touch({ identifier: 0, target: held.on, clientX, clientY, screenX, screenY, pageX: e.pageX, pageY: e.pageY, radiusX: 11, radiusY: 11, force: 0.5 });
+      const touch = new Touch({ identifier: 0, target: held.on, clientX, clientY, screenX: clientX, screenY: clientY, pageX: clientX + scrollX, pageY: clientY + scrollY, radiusX: 11, radiusY: 11, force: 0.5 });
       const on = type === 'end' ? [] : [touch];
       const free = held.on.dispatchEvent(new TouchEvent(`touch${type}`, { ...place, touches: on, targetTouches: on, changedTouches: [touch] }));
       held.kept ||= !free;
     }
     if (type !== 'end') return;
     const { on, moved, kept } = held;
-    held = null;
+    held = holds = null;
     if (moved || kept) return;
     for (const name of ['mousemove', 'mousedown', 'mouseup']) on.dispatchEvent(new MouseEvent(name, { ...place, button: 0, buttons: name === 'mousedown' ? 1 : 0 }));
     if (on instanceof HTMLElement && on.closest('input,textarea,select,[contenteditable]')) on.focus();
+    // A mouse is followed by a click of the browser's own.
+    if (pointerId === OTHER) on.dispatchEvent(new MouseEvent('click', { ...place, detail: 1 }));
   };
   let down = false;
   const caught = (e: MouseEvent) => {

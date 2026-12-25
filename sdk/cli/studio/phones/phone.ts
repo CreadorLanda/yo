@@ -284,6 +284,11 @@ export class Phone {
     touch({ type: ({ start: 'touchStart', move: 'touchMove', end: 'touchEnd' } as const)[type], points: type === 'end' ? [] : two ? [at, other] : [at] });
   }
 
+  /** A finger of somebody else, while the real one is on another phone. In the points of this one. */
+  touched(type: 'start' | 'move' | 'end', x: number, y: number): void {
+    this.shown?.el.contentWindow?.postMessage({ studio: 'touch', type, x, y }, '*');
+  }
+
   private heard(m: Heard): void {
     this.counted.heard++;
     switch (m.type) {
