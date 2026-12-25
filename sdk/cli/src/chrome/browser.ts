@@ -12,7 +12,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Waits for something, but not for longer than this. Its clock is stopped with it, or the command would stay for it. */
 async function atMost<T>(ms: number, it: Promise<T>): Promise<T | undefined> {
   let clock: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>((done) => (clock = setTimeout(done, ms)));
+  const late = new Promise<undefined>((done) => (clock = setTimeout(() => done(undefined), ms)));
   try {
     return await Promise.race([it, late]);
   } finally {
