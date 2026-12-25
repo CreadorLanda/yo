@@ -415,39 +415,37 @@ func (s *Service) OpenLimitedMessage(ctx context.Context, chatID uuid.UUID, mess
 
 // ── Messages ────────────────────────────────────────────────────────────────
 
-func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, req SendMessageRequest) (Message, error) {
+// writable finds a chat for somebody who wants to write in it, and says why not
+// when they may not. A chat that nobody accepted yet is for the caller to judge.
+func (s *Service) writable(ctx context.Context, chatID, senderID uuid.UUID, msgType MessageType) (*Chat, ChatStatus, error) {
 	if err := s.requireParticipant(ctx, chatID, senderID); err != nil {
-		return Message{}, err
-	}
-	msgType := req.MessageType
-	if msgType == "" {
-		msgType = MsgText
+		return nil, "", err
 	}
 	status, err := s.repo.ChatStatus(ctx, chatID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return Message{}, ErrChatNotFound
+			return nil, "", ErrChatNotFound
 		}
-		return Message{}, err
+		return nil, "", err
 	}
 	chat, err := s.repo.GetChat(ctx, chatID)
 	if err != nil {
-		return Message{}, err
+		return nil, "", err
 	}
 	canMessage, err := s.repo.CanSendMessage(ctx, chatID, senderID)
 	if err != nil {
-		return Message{}, err
+		return nil, "", err
 	}
 	if !canMessage {
-		return Message{}, ErrMessagingRestricted
+		return nil, "", ErrMessagingRestricted
 	}
 	if s.groupPolicy != nil && chat.Type == ChatGroup {
 		allowed, err := s.groupPolicy.CanSend(ctx, chatID, senderID, string(msgType))
 		if err != nil {
-			return Message{}, err
+			return nil, "", err
 		}
 		if !allowed {
-			return Message{}, ErrGroupPermission
+			return nil, "", ErrGroupPermission
 		}
 	}
 	// A block stops a one-to-one conversation and nothing else.
@@ -459,7 +457,7 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 		if err == nil && peer != nil {
 			blocked, err := s.blocks.EitherWay(ctx, senderID, peer.ID)
 			if err == nil && blocked {
-				return Message{}, ErrChatBlocked
+				return nil, "", ErrChatBlocked
 			}
 		}
 	}
@@ -468,17 +466,53 @@ func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, r
 	if chat.Type == ChatDirect && !chat.IsSelf {
 		if peer, err := s.repo.PeerUser(ctx, chatID, senderID); err == nil && peer != nil {
 			if until, err := s.repo.CooldownUntil(ctx, senderID, peer.ID); err == nil && until != nil {
-				return Message{}, NoContactError{Until: *until}
+				return nil, "", NoContactError{Until: *until}
 			}
 		}
 	}
 
-	switch status {
-	case ChatStatusBlocked:
+	if status == ChatStatusBlocked {
 		// No longer written by anything — kept so conversations blocked before
 		// migration 0039, on a server that has not run it yet, still refuse.
-		return Message{}, ErrChatBlocked
-	case ChatStatusPending:
+		return nil, "", ErrChatBlocked
+	}
+	return chat, status, nil
+}
+
+// MayWrite says whether somebody may write in a chat now, and whether what they
+// write is sealed for it: the same as for a message of text, for what the mods of
+// a chat share beside its messages.
+func (s *Service) MayWrite(ctx context.Context, chatID, senderID uuid.UUID, sealed string) error {
+	chat, status, err := s.writable(ctx, chatID, senderID, MsgText)
+	if err != nil {
+		return err
+	}
+	if status == ChatStatusPending {
+		return ErrPendingChatLimit
+	}
+	allowed, err := s.repo.IsMessageTypeAllowed(ctx, chatID, MsgText)
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return ErrMessageTypeNotAllowed
+	}
+	if !validateEnvelopeForChat(sealed, senderID, chat.Type) {
+		return envelopeError(sealed)
+	}
+	return nil
+}
+
+func (s *Service) SendMessage(ctx context.Context, chatID, senderID uuid.UUID, req SendMessageRequest) (Message, error) {
+	msgType := req.MessageType
+	if msgType == "" {
+		msgType = MsgText
+	}
+	chat, status, err := s.writable(ctx, chatID, senderID, msgType)
+	if err != nil {
+		return Message{}, err
+	}
+	if status == ChatStatusPending {
 		// Only 1 message per user allowed until the recipient accepts.
 		count, err := s.repo.MessageCount(ctx, chatID, senderID)
 		if err != nil {
