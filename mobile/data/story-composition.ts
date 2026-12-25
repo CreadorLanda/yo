@@ -113,6 +113,11 @@ export function clampStoryPosition(
   };
 }
 
+/** The words go anywhere on the canvas; the editor keeps them clear of its bars. */
+function clampTextPosition(position: StoryPosition): StoryPosition {
+  return clampStoryPosition(position, { minX: 0, maxX: 1, minY: 0, maxY: 1 });
+}
+
 export function normalizePollOptions(options: readonly string[]): string[] {
   return options.slice(0, 3).map((option) => option.trim());
 }
@@ -239,7 +244,7 @@ export function withTextStyle(
 
 export function withTextTransform(caption: string, transform: StoryTransform, position: StoryPosition): string {
   const { scale, rotation } = clampStoryTransform(transform);
-  const safePosition = clampStoryPosition(position);
+  const safePosition = clampTextPosition(position);
   if (scale === 1 && rotation === 0 && safePosition.x === 0.5 && safePosition.y === 0.5) return caption;
   const raw = caption.trim();
   if (!raw) return caption;
@@ -292,7 +297,7 @@ function readTextPosition(caption: string): StoryPosition | undefined {
   if (!raw.startsWith('{')) return undefined;
   try {
     const p = (JSON.parse(raw) as { text_position?: { x?: unknown; y?: unknown } }).text_position;
-    return typeof p?.x === 'number' && typeof p?.y === 'number' ? clampStoryPosition({ x: p.x, y: p.y }) : undefined;
+    return typeof p?.x === 'number' && typeof p?.y === 'number' ? clampTextPosition({ x: p.x, y: p.y }) : undefined;
   } catch { return undefined; }
 }
 function readTextTransform(caption: string, field: 'text_scale' | 'text_rotation'): number | undefined {

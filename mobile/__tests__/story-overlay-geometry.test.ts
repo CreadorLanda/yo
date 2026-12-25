@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { buildStickersCaption, parseStoryCaption, withTextTransform } from '@/data/story-composition';
-import { fitStoryOverlay } from '@/data/story-overlay-geometry';
+import { fitStoryOverlay, placeStoryText } from '@/data/story-overlay-geometry';
 
 test('rotated overlay fits its visual bounds and recenters when oversized', () => {
   const fitted = fitStoryOverlay(5, 155, 100, 50, { scale: 2, rotation: 90 }, {
@@ -36,6 +36,29 @@ test('sub-0.05 fitted transforms round-trip with fitted positions and stay in bo
   const textPosition = text.textPosition!;
   assertInBounds(textPosition.x * canvas.width, textPosition.y * canvas.height, width, height,
     text.textScale!, text.textRotation!, canvas.bounds);
+});
+
+const CANVAS = { left: 16, top: 100, right: 344, bottom: 600 };
+
+test('words as wide as the screen go from one side to the other, and can be made larger', () => {
+  // A line of 312 on a screen of 360 used to have 8 points of room, and no size but its own.
+  expect(placeStoryText(16, 300, 1, CANVAS)).toEqual({ centerX: 16, centerY: 300, scale: 1 });
+  expect(placeStoryText(344, 300, 2.2, CANVAS)).toEqual({ centerX: 344, centerY: 300, scale: 2.2 });
+});
+
+test('words stay where a finger can take them again, at a size that can be read', () => {
+  expect(placeStoryText(-90, 20, 0.1, CANVAS)).toEqual({ centerX: 16, centerY: 100, scale: 0.5 });
+  expect(placeStoryText(900, 900, 9, CANVAS)).toEqual({ centerX: 344, centerY: 600, scale: 2.5 });
+});
+
+test('words are published where they were put, near the edges too', () => {
+  for (const at of [{ x: 0.04, y: 0.13 }, { x: 0.96, y: 0.78 }, { x: 0.5, y: 0.5 }]) {
+    const caption = withTextTransform('Bom dia', { scale: 2, rotation: 90 }, at);
+    expect(parseStoryCaption('image', caption).textPosition).toEqual(at);
+  }
+  // Another app wrote the caption: never off the screen.
+  const outside = JSON.stringify({ v: 1, text: 'x', text_position: { x: -4, y: 7 } });
+  expect(parseStoryCaption('image', outside).textPosition).toEqual({ x: 0, y: 1 });
 });
 
 function assertInBounds(

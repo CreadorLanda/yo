@@ -13,7 +13,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
-import { KeyboardAvoidingView, KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
+import { KeyboardStickyView, useKeyboardState } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DrawingCanvas } from '@/components/story/story-drawing';
@@ -37,6 +37,7 @@ import { StoryCrop } from '@/components/camera/story-crop';
 import { Chip, ChoiceRow, ColorDot, PanelAction, ToolPanel, ToolRow, type DockTool } from '@/components/camera/story-dock';
 import { StoryLayoutTool } from '@/components/camera/story-layout-tool';
 import { StoryTrim } from '@/components/camera/story-trim';
+import { PlacedWords, WordsEditor } from '@/components/camera/story-words';
 import { StoryMusicEditor } from '@/components/camera/story-music-editor';
 import { StoryMusicSources } from '@/components/camera/story-music-sources';
 import { StoryTextChoices, StoryTextToolbar, type StoryTextPanel } from '@/components/camera/story-text-tools';
@@ -48,6 +49,7 @@ import { AnswerCard } from '@/components/story/answer-card';
 import { StoryMentionSuggest } from '@/components/story/story-mention-suggest';
 import {
   DEFAULT_STORY_TEXT_COLOR,
+  STORY_TEXT_WIDTH,
   storyText,
   storyTextBoxStyle,
   storyTextStyle,
@@ -80,7 +82,6 @@ import {
   gestureRotationToDegrees,
   MAX_STORY_STICKERS,
   pollValidationError,
-  storyPositionTranslation,
   type StoryPosition,
   type StoryStickerType,
   storyRotationToRadians,
@@ -235,6 +236,7 @@ export function StoryComposer({
   // The pill only shows once there are words: an empty one around the
   // placeholder read as a button.
   const textBox = caption.trim() ? storyTextBoxStyle(textColor, textBg) : undefined;
+  const wordsStyle = storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined, textFont);
   // Who sees it and for how long, chosen on the share step. A moment is kept
   // on the profile for everyone unless the author says otherwise.
   const [share, setShare] = useState<StoryShareOptions>({
@@ -285,19 +287,20 @@ export function StoryComposer({
     openTool('music');
   };
   const [activeTool, setActiveTool] = useState<EditTool>(textOnly && !initialRank ? 'text' : null);
+  // Being written, the words are a field of their own, where a finger places
+  // the cursor and selects (#543). Set down, they are moved.
+  const [writing, setWriting] = useState(textOnly && !initialRank);
   const openTool = (tool: Exclude<EditTool, null>) => {
     if (tool !== 'text') Keyboard.dismiss();
+    setWriting(tool === 'text');
     setTextPanel(null);
     setActiveTool(tool);
   };
   const closeTool = () => {
     Keyboard.dismiss();
+    setWriting(false);
     setActiveTool(null);
   };
-  // While the caption is being typed the move/pinch/rotate gesture stands
-  // down: its long-press pan would take the hold iOS uses to place the cursor
-  // and select (#543). With the keyboard down the text moves as before.
-  const [captionEditing, setCaptionEditing] = useState(false);
   // Several stickers, of any kinds, each placed on its own.
   const [stickers, setStickers] = useState<DraftSticker[]>(() =>
     initialAnswer
@@ -745,7 +748,7 @@ export function StoryComposer({
           filter={filter}
           playing={step === 'edit'}
           silent={!!music}
-          editable={story.canShrink && !captionEditing && (activeTool === null || activeTool === 'layout')}
+          editable={story.canShrink && !writing && (activeTool === null || activeTool === 'layout')}
           onSpot={story.setSpot}
           onCrop={story.setCrop}
           onTouch={story.toFront}
@@ -766,10 +769,9 @@ export function StoryComposer({
         </>
       ) : null}
 
-      {/* The words, centred on the whole screen like the viewer draws them,
-          and lifted over the keyboard while it is up. Under the chrome, so the
-          tools stay on top. */}
-      <KeyboardAvoidingView behavior="padding" style={storyText.layer} pointerEvents="box-none">
+      {/* The words, centred on the whole screen like the viewer draws them.
+          Under the chrome, so the tools stay on top. */}
+      <View style={storyText.layer} pointerEvents="box-none">
         {isAudio ? (
           <View style={styles.audioEditCard}>
             <View style={styles.audioOrb}>
@@ -780,52 +782,22 @@ export function StoryComposer({
           </View>
         ) : null}
 
-        {(textOnly || activeTool === 'text' || isAudio) && canWrite ? (
-          <>
-            <StoryOverlayGesture
-              enabled={!captionEditing}
-              position={textPosition}
-              transform={{ scale: textScale, rotation: textRotation }}
-              onPositionChange={setTextPosition}
-              onTransformChange={(next) => { setTextScale(next.scale); setTextRotation(next.rotation); }}
-            ><TextInput
-              value={caption}
-              onChangeText={setCaption}
-              onFocus={() => setCaptionEditing(true)}
-              onBlur={() => setCaptionEditing(false)}
-              placeholder={t('stories.caption_placeholder')}
-              placeholderTextColor="rgba(255,255,255,0.45)"
-              multiline
-              maxLength={220}
-              textAlign="center"
-              // A ranking card arrives with its line written: it is seen first.
-              autoFocus={(textOnly && !initialRank) || activeTool === 'text'}
-              style={[
-                textBox ? styles.storyTextInputBoxed : styles.storyTextInput,
-                storyTextStyle(textOnly ? 'large' : 'overlay', textColor, textBox ? textBg : undefined, textFont),
-                textBox,
-                // Long words scroll inside the box rather than running under
-                // the tools above or the bar on the keyboard below.
-                { maxHeight: textMaxHeight },
-              ]}
-            /></StoryOverlayGesture>
-            {/* @ suggests people, on any kind of story (#431). */}
-            <View style={styles.mentionSuggest}>
-              <StoryMentionSuggest text={caption} onChange={setCaption} />
-            </View>
-          </>
-        ) : caption && canWrite ? (
-          // Where it was put, not in the middle; held it moves, tapped it opens.
-          <StoryOverlayGesture
+        {canWrite && !writing && (caption || textOnly || isAudio || activeTool === 'text') ? (
+          // Dragged they move, tapped they are written.
+          <PlacedWords
             position={textPosition}
             transform={{ scale: textScale, rotation: textRotation }}
-            onPositionChange={setTextPosition}
-            onTransformChange={(next) => { setTextScale(next.scale); setTextRotation(next.rotation); }}
+            top={insets.top + 64}
+            bottom={stickerMaxBottom}
+            onMove={setTextPosition}
+            onTransform={(next) => { setTextScale(next.scale); setTextRotation(next.rotation); }}
           >
-            <Pressable onPress={() => openTool('text')} style={textBox}>
-              <Text style={storyTextStyle('overlay', textColor, textBox ? textBg : undefined, textFont)}>{caption}</Text>
+            <Pressable onPress={() => openTool('text')} style={[styles.words, textBox]} accessibilityRole="button">
+              <Text style={[wordsStyle, !caption && { color: CameraColors.onStageMuted }]}>
+                {caption || t('stories.caption_placeholder')}
+              </Text>
             </Pressable>
-          </StoryOverlayGesture>
+          </PlacedWords>
         ) : null}
 
         {item?.boomerang ? (
@@ -834,7 +806,7 @@ export function StoryComposer({
             <Text style={styles.videoBadgeText}>Boomerang</Text>
           </View>
         ) : null}
-      </KeyboardAvoidingView>
+      </View>
 
       {/* The drawing sits over the picture and the words, under the tools. It
           only takes touches while the Draw tool is open. */}
@@ -861,8 +833,21 @@ export function StoryComposer({
         />
       ))}
 
+      {/* Over the stickers and under the bars, whose text tools stay at hand. */}
+      {writing && canWrite ? (
+        <WordsEditor
+          value={caption}
+          onChange={setCaption}
+          boxed={!!textBox}
+          dim={!textOnly || !!mediaUri || stickers.length > 0}
+          style={[wordsStyle, textBox]}
+          maxHeight={textMaxHeight}
+          onDone={() => setWriting(false)}
+        />
+      ) : null}
+
       <ScreenSafeArea style={styles.editChrome} edges={['top']} extraTop={Spacing.sm} pointerEvents="box-none">
-        <View style={styles.topBar}>
+        <View style={styles.topBar} pointerEvents="box-none">
           <RoundBtn onPress={onDiscard} icon="close" />
           {music && activeTool !== 'music' ? (
             <StoryMusicChip
@@ -1492,58 +1477,6 @@ function DraggableStoryElement({
   );
 }
 
-/** Caption and emoji text can be moved with a long press and transformed with two fingers. */
-function StoryOverlayGesture({
-  position, transform, onPositionChange, onTransformChange, children, enabled = true,
-}: {
-  /** Off while a field inside is being edited, so it keeps its own touches. */
-  enabled?: boolean;
-  position: StoryPosition;
-  transform: { scale: number; rotation: number };
-  onPositionChange: (position: StoryPosition) => void;
-  onTransformChange: (transform: { scale: number; rotation: number }) => void;
-  children: ReactNode;
-}) {
-  const [size, setSize] = useState({ width: Math.min(320, W - 32), height: 64 });
-  const initialTranslation = storyPositionTranslation(position, W, H);
-  const x = useSharedValue(initialTranslation.x + W / 2);
-  const y = useSharedValue(initialTranslation.y + H / 2);
-  const startX = useSharedValue(0);
-  const startY = useSharedValue(0);
-  const scale = useSharedValue(transform.scale);
-  const rotation = useSharedValue(storyRotationToRadians(transform.rotation));
-  const startScale = useSharedValue(transform.scale);
-  const startRotation = useSharedValue(storyRotationToRadians(transform.rotation));
-  const fit = useCallback((centerX: number, centerY: number, nextScale: number, rotationRadians: number) => {
-    'worklet';
-    return fitStoryOverlay(centerX, centerY, size.width, size.height, { scale: nextScale, rotation: gestureRotationToDegrees(rotationRadians) }, {
-      left: 16, top: 32, right: W - 16, bottom: H - 140,
-    });
-  }, [size]);
-  useEffect(() => {
-    const fitted = fit(position.x * W, position.y * H, transform.scale, storyRotationToRadians(transform.rotation));
-    x.value = fitted.centerX; y.value = fitted.centerY;
-    if (Math.abs(fitted.centerX / W - position.x) > 0.002 || Math.abs(fitted.centerY / H - position.y) > 0.002) {
-      onPositionChange({ x: fitted.centerX / W, y: fitted.centerY / H });
-    }
-    if (Math.abs(fitted.transform.scale - transform.scale) > 0.001) onTransformChange(fitted.transform);
-  }, [position.x, position.y, transform.scale, transform.rotation, size, x, y, fit, onPositionChange, onTransformChange]);
-  useEffect(() => { scale.value = transform.scale; rotation.value = storyRotationToRadians(transform.rotation); }, [transform.scale, transform.rotation, scale, rotation]);
-  const pan = Gesture.Pan().activateAfterLongPress(280).onBegin(() => { startX.value = x.value; startY.value = y.value; })
-    .onUpdate((e) => { const fitted = fit(startX.value + e.translationX, startY.value + e.translationY, scale.value, rotation.value); x.value = fitted.centerX; y.value = fitted.centerY; })
-    .onEnd(() => runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }));
-  const pinch = Gesture.Pinch().onBegin(() => { startScale.value = scale.value; }).onUpdate((e) => { const requestedScale = Math.min(2.5, Math.max(0.5, startScale.value * e.scale)); const fitted = fit(x.value, y.value, requestedScale, rotation.value); scale.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY; })
-    .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
-  const twist = Gesture.Rotation().onBegin(() => { startRotation.value = rotation.value; }).onUpdate((e) => { const fitted = fit(x.value, y.value, scale.value, startRotation.value + e.rotation); rotation.value = storyRotationToRadians(fitted.transform.rotation); scale.value = fitted.transform.scale; x.value = fitted.centerX; y.value = fitted.centerY; })
-    .onEnd(() => { runOnJS(onPositionChange)({ x: x.value / W, y: y.value / H }); runOnJS(onTransformChange)({ scale: scale.value, rotation: gestureRotationToDegrees(rotation.value) }); });
-  const gesture = Gesture.Simultaneous(pan.enabled(enabled), pinch.enabled(enabled), twist.enabled(enabled));
-  const style = useAnimatedStyle(() => ({ transform: [
-    { translateX: x.value - W / 2 }, { translateY: y.value - H / 2 },
-    { rotate: `${rotation.value}rad` }, { scale: scale.value },
-  ] }));
-  return <GestureDetector gesture={gesture}><Animated.View onLayout={(e) => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })} style={[{ width: '100%', maxWidth: Math.min(320, W - 32), alignItems: 'center' }, style]}>{children}</Animated.View></GestureDetector>;
-}
-
 // ── Styles ──────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
@@ -1639,10 +1572,7 @@ const styles = StyleSheet.create({
   },
   audioEditCard: { alignItems: 'center', gap: Spacing.md, marginBottom: Spacing.lg },
   audioReady: { ...Typography.bodyStrong, color: '#FFF' },
-  storyTextInput: { width: '100%' },
-  // Sized to the words, so the pill hugs them.
-  storyTextInputBoxed: { alignSelf: 'center', maxWidth: '100%', minWidth: 48 },
-  mentionSuggest: { alignSelf: 'stretch', borderRadius: Radii.lg, overflow: 'hidden' },
+  words: { maxWidth: STORY_TEXT_WIDTH },
   mentionSuggestSticker: { width: 260, marginTop: Spacing.xs, borderRadius: Radii.lg, overflow: 'hidden' },
   videoBadge: {
     position: 'absolute',

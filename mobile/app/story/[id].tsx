@@ -5,7 +5,7 @@ import { KEEP_KEYBOARD, Modal } from '@/components/ui/keyboard-away';
 import { ScreenSafeArea } from '@/components/ui/screen-safe-area';
 import { AnonInbox } from '@/components/story/anon-inbox';
 import { MentionText } from '@/components/mentions/mention-text';
-import { storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
+import { STORY_TEXT_WIDTH, storyText, storyTextBoxStyle, storyTextInk, storyTextStyle } from '@/components/story/story-text';
 import { PollCard } from '@/components/story/poll-card';
 import { openMentionedUser } from '@/components/story/story-mention-suggest';
 import { ReactionBar } from '@/components/story/reaction-bar';
@@ -1223,6 +1223,7 @@ export default function StoryViewerScreen() {
               <View
                 pointerEvents={captionMentions.length ? 'auto' : 'none'}
                 style={[storyTextBoxStyle(interactive.textColor, interactive.textBg), {
+                  maxWidth: STORY_TEXT_WIDTH,
                   transform: [
                     { translateX: captionTranslation.x },
                     { translateY: captionTranslation.y },
