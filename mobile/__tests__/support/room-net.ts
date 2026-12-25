@@ -353,13 +353,12 @@ export class World {
     phone.off = true;
     for (const other of this.phones) if (other !== phone && other.up) this.at(this.luck.between(20, 200), () => other.up && !phone.up && other.core.left(phone.who, true));
   }
-  /** Gets up from the table. */
+  /** Gets up from the table. The server says so to the others, also when the network of this phone was down. */
   leave(phone: Phone) {
-    const was = phone.up;
     phone.up = false;
     phone.off = true;
     phone.core.close('left');
-    if (was) this.at(this.luck.between(20, 200), () => this.phones.forEach((other) => other !== phone && other.up && !phone.up && other.core.left(phone.who, true)));
+    this.at(this.luck.between(20, 200), () => this.phones.forEach((other) => other !== phone && other.up && !phone.up && other.core.left(phone.who, true)));
   }
   seat(phone: Phone, seat: number | null) {
     phone.person.seat = seat;
