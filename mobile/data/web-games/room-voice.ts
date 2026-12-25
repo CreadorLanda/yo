@@ -27,7 +27,11 @@ export type Voice = {
   /** The last number that came with nothing missing before it, and the last there is. */
   got: number;
   top: number;
-  /** The game was told what was said up to here, wherever `got` went back to since. And the same of the life before. */
+  /**
+   * The game was told what was said up to here, wherever `got` went back to since.
+   * And the same of the last life before this one that they spoke in themselves:
+   * a host that lies can make up as many as it likes.
+   */
   told: number;
   past?: { life: number; told: number };
   /** Something was said that the game was not told, and it does not know. */
@@ -54,7 +58,7 @@ export type Voice = {
 export const newVoice = (life: number, got = 0, was?: Voice): Voice => ({
   life, sure: false, doubted: null, got, top: got, untold: false,
   told: [was, was?.past].find((x) => x?.life === life)?.told ?? got,
-  past: was && (was.life === life ? was.past : { life: was.life, told: was.told }),
+  past: was && (was.life !== life && (was.sure || !was.past) ? { life: was.life, told: was.told } : was.past),
   log: [], size: 0, ahead: new Map(), missing: null, askedAt: -Infinity, asks: 0, turn: 0, off: 0, offAt: -Infinity, ping: -Infinity, before: 0, less: 0,
 });
 

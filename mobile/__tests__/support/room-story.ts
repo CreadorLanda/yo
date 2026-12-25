@@ -121,6 +121,7 @@ export function tell(seed: number, story: Story): World {
       count.delete(from.game);
       world.seat(from, null);
       world.seat(to, seat);
+      if (world.stranger) world.watched.add(from);
     } else if (what === 4 && story.restarts) {
       world.drop(phone, 0);
       world.at(between(200, 4000), () => {
@@ -134,12 +135,14 @@ export function tell(seed: number, story: Story): World {
     }
   };
   world.at(between(500, 3000), trouble);
+  const { watched } = world;
   if (story.harm) {
     const phone = pick(all.slice(0, players));
     const from = between(1000, lasts / 2);
     world.at(from, () => {
       if (phone.off || !phone.up) return;
       world.stranger = phone;
+      for (const p of all) if (p.person.seat === null) watched.add(p);
       harass(world, phone, lasts - from);
       world.at(between(5000, lasts - from), () => (phone.up ? world.leave(phone) : world.giveUp(phone)));
     });
@@ -210,7 +213,10 @@ export function wrongIn(world: World): string[] {
     const at = new Map<string, { e: number; k: number; i: number }>();
     // Whoever left while coming back was not told yet.
     const last = here.includes(phone) ? (phone.game.breaks.at(-1) ?? 0) : Infinity;
-    if (phone === world.stranger) continue;
+    // Of whoever is away, what they said last comes from the host, and so does everything for one who only watches
+    // and was away. A host that lies can leave words out, or change them.
+    const lied = !!world.stranger;
+    if (phone === world.stranger || (lied && world.watched.has(phone))) continue;
     for (const what of phone.game.odd.slice(0, 1)) no(phone, `told its game: ${what}`);
     phone.game.heard.forEach(({ from, data }, i) => {
       if (phone.game.moves.includes(i)) at.clear();
@@ -219,7 +225,7 @@ export function wrongIn(world: World): string[] {
       if (secret !== undefined && only !== 1) no(phone, 'heard something that was not for it');
       if (k === undefined) return;
       const was = at.get(from);
-      if (was && (e < was.e || (e === was.e && (k <= was.k || (k !== was.k + 1 && last <= was.i))))) no(phone, `heard ${e}:${k} of ${from} after ${was.e}:${was.k}`);
+      if (was && (e < was.e || (e === was.e && (k <= was.k || (!lied && k !== was.k + 1 && last <= was.i))))) no(phone, `heard ${e}:${k} of ${from} after ${was.e}:${was.k}`);
       at.set(from, { e, k, i });
     });
   }

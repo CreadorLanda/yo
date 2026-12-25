@@ -134,12 +134,14 @@ const readRoom = (raw: unknown): RoomId => {
   must(Array.isArray(raw) && isTime(raw[0]) && isCount(raw[1]));
   return [raw[0], raw[1]];
 };
-/** A few names, each with something that `read` understands. */
+/** A few names, each with something that `read` understands. It has no other: one can be called "constructor". */
 function readBy<T>(raw: unknown, read: (v: unknown) => T): Record<string, T> {
   must(isObject(raw));
   const all = Object.entries(raw);
   must(all.length <= NAMES_MOST && all.every(([who]) => isWho(who)));
-  return Object.fromEntries(all.map(([who, v]) => [who, read(v)]));
+  const by = Object.create(null) as Record<string, T>;
+  for (const [who, v] of all) by[who] = read(v);
+  return by;
 }
 const readMark = (raw: unknown): Mark => {
   must(Array.isArray(raw) && isLife(raw[0]) && isPlace(raw[1]));

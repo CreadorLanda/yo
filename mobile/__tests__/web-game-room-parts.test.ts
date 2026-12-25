@@ -157,6 +157,13 @@ describe('a packet', () => {
     expect(readPacket(writePacket(packet as never))).toEqual(packet as never);
   });
 
+  test('somebody can be called like something that every object has', () => {
+    const read = readPacket('{"life":1,"beat":{"room":[1,1],"top":0,"own":0,"ping":1,"time":1,"sum":0,"has":{"toString":[5,6]},"echo":{}}}');
+    expect(read?.beat?.has?.toString as unknown).toEqual([5, 6]);
+    expect(read?.beat?.has?.constructor).toBeUndefined();
+    expect(readPacket('{"life":1,"beat":{"room":[1,1],"top":0,"own":0,"ping":1,"time":1,"sum":0,"has":{"__proto__":[5,6]},"echo":{}}}')).toBeNull();
+  });
+
   test('a value that is null is not the same as nothing', () => {
     const read = readPacket('{"life":1,"line":[1,["s","k",1,null],["s","k",2]]}');
     expect(read?.line?.said).toEqual([['s', 'k', 1, null], ['s', 'k', 2]]);

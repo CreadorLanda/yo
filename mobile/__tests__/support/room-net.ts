@@ -175,8 +175,9 @@ export class World {
   private busy = new Map<string, number>();
   /** Reliable packets that wait for a phone to be back, when its connection goes on where it was. */
   private kept = new Map<string, { from: string; data: string }[]>();
-  /** The one whose program means harm, if there is one. */
+  /** The one whose program means harm, if there is one, and who has only watched since. */
   stranger?: Phone;
+  watched = new Set<Phone>();
   /** Called for each packet as it leaves. */
   onPacket: (from: Phone, data: string, how: { to?: string[]; fast?: boolean }) => void = () => {};
 

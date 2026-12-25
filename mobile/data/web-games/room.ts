@@ -290,6 +290,9 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
     host = next;
     if (next === self) clock.keep();
     else clock.anew();
+    // Fallen, this phone tells nothing of who comes and goes. The one who takes its place is not to be a stranger.
+    const p = next && peers.get(next);
+    if (p && p.told === 'out') tellOf(next, p, 'here');
     news.push(['host', next && idOf(next)]);
   };
 
@@ -437,8 +440,9 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
     }
     const p = peers.get(who);
     // Somebody may come and speak while this phone is still catching up. Of one who came and went the game knows nothing.
-    if (p?.told === 'out' && !p.gone) tellOf(who, p, 'here');
-    if (!p || p.told === 'out') {
+    if (p?.told === 'out' && !p.gone && v.sure) tellOf(who, p, 'here');
+    // Nor is it told the words of a life of somebody that only the host speaks of. What they kept is another matter.
+    if (!p || p.told === 'out' || !v.sure) {
       v.untold ||= firm;
       return;
     }
@@ -484,14 +488,17 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
     if (v?.life !== of) {
       if (!v && !mayKeep(who)) return null;
       if (v && of < v.life) {
-        if (v.sure || !themselves) return null;
+        if (!themselves) return null;
         // Nobody knows better than they do which one it is. But this may be something old that is late.
         v.doubted ??= t;
-        if (t - v.doubted < STALE) return null;
+        if (t - v.doubted < (v.sure ? 2 * STALE : STALE)) return null;
       }
       voices.set(who, (v = newVoice(of, 0, v)));
     }
-    v.sure ||= themselves;
+    if (themselves) {
+      v.sure = true;
+      v.doubted = null;
+    }
     return v;
   };
 
@@ -870,6 +877,7 @@ export function roomCore({ me, wire, tell, now = steady, random = Math.random }:
       v.top = b.top;
       v.told = Math.min(v.told, b.top);
       v.less = 0;
+      missed(t);
     }
     v.top = Math.max(v.top, b.top);
     v.before = v.got;
