@@ -94,6 +94,9 @@ func mountCreators(ctx context.Context, r *gin.Engine, api, authed *gin.RouterGr
 	creators.Register(authed, ctl)
 	creators.RegisterReview(authed, ctl, d.admin.RequireStaff)
 	creators.RegisterFiles(r, middleware.IPRateLimit(filesPerMinute, time.Minute), ctl)
+	creators.RegisterPages(r, middleware.IPRateLimit(240, time.Minute), creators.NewSite(svc, creators.PagesConfig{
+		PlayStoreURL: cfg.HTTP.PlayStoreURL, AppStoreURL: cfg.HTTP.AppStoreURL,
+	}))
 	return svc, nil
 }
 
@@ -145,7 +148,7 @@ func houseGames(games *webgames.Controller) []creators.HouseGame {
 	for _, g := range games.Games() {
 		out = append(out, creators.HouseGame{
 			ID: g.ID, Release: g.Release, Name: g.Name, About: creators.Words{PT: g.About["pt"], EN: g.About["en"]}, Category: g.Category, AgeRating: g.AgeRating,
-			URL: g.URL, Cover: g.Cover, Line: g.Line, Permissions: g.Permissions, Leaderboards: g.Leaderboards,
+			URL: g.URL, Cover: g.Cover, Line: g.Line, Picture: games.Picture(g.ID), Permissions: g.Permissions, Leaderboards: g.Leaderboards,
 			Players: creations.Players{Min: g.Players.Min, Max: g.Players.Max}, Size: int64(g.Size),
 		})
 	}
