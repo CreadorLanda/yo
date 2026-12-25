@@ -256,7 +256,7 @@ func (s *Service) look(ctx context.Context, c Creator, u upload) (creations.Repo
 		// The hash of each was taken when it arrived.
 		files[i] = creations.File{Path: f.Path, Size: f.Size, SHA256: f.SHA256, Open: func() (io.ReadCloser, error) { return s.file(f.SHA256) }}
 	}
-	report, err := creations.Check(u.Kind, files, creations.Options{Team: c.Staff, Hosts: s.cfg.Hosts})
+	report, err := creations.Check(u.Kind, files, creations.Options{Team: c.Staff, Public: u.Channel == creations.Public, Hosts: s.cfg.Hosts})
 	if err != nil {
 		return creations.Report{}, fmt.Errorf("look at a version: %w", err)
 	}
