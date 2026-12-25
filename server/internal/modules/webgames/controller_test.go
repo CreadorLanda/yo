@@ -1,0 +1,182 @@
+package webgames
+
+import (
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
+)
+
+func open(t *testing.T, origin string) (*gin.Engine, *Library) {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	lib, err := Load(folder(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := gin.New()
+	r.Use(middleware.SecureHeaders(), middleware.CORS([]string{"https://app.example"}))
+	c := NewController(lib, Config{Origin: origin, Apps: []string{"https://app.example", "not an origin; script-src *"}})
+	Register(r.Group("/api"), c)
+	RegisterFiles(r, func(g *gin.Context) { g.Next() }, c)
+	return r, lib
+}
+
+func get(r http.Handler, path string, set ...string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "https://api.example"+path, nil)
+	for i := 0; i+1 < len(set); i += 2 {
+		if set[i] == "Host" {
+			req.Host = set[i+1]
+		}
+		req.Header.Set(set[i], set[i+1])
+	}
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestList(t *testing.T) {
+	r, lib := open(t, "")
+	w := get(r, "/api/webgames")
+	var body struct {
+		Games []map[string]any `json:"games"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || len(body.Games) != 1 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	g := body.Games[0]
+	// An address without a host is on the server that was asked.
+	if g["url"] != lib.Games()[0].Path || g["id"] != "vento" || g["age_rating"] != "4+" {
+		t.Errorf("%v", g)
+	}
+	r, lib = open(t, "https://games.example")
+	if err := json.Unmarshal(get(r, "/api/webgames").Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if want := "https://games.example" + lib.Games()[0].Path; body.Games[0]["url"] != want {
+		t.Errorf("url %v, want %s", body.Games[0]["url"], want)
+	}
+}
+
+func TestPageIsClosed(t *testing.T) {
+	r, lib := open(t, "")
+	dir := lib.Games()[0].Path
+	w := get(r, dir+"index.html")
+	if w.Code != http.StatusOK || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	h := w.Header()
+	rules := map[string]string{}
+	for _, d := range strings.Split(h.Get("Content-Security-Policy"), ";") {
+		name, value, _ := strings.Cut(strings.TrimSpace(d), " ")
+		rules[name] = value
+	}
+	self := "api.example" + dir
+	for name, want := range map[string]string{
+		"sandbox":     "allow-scripts",
+		"default-src": "'none'",
+		"connect-src": self,
+		"frame-src":   "'none'",
+		"form-action": "'none'",
+		"base-uri":    "'none'",
+		// Whoever wrote the list of origins cannot open the policy by mistake.
+		"frame-ancestors": "https://app.example",
+	} {
+		if rules[name] != want {
+			t.Errorf("%s = %q, want %q", name, rules[name], want)
+		}
+	}
+	// Nothing of our own host other than the folder of the game.
+	if strings.Contains(h.Get("Content-Security-Policy"), "'self'") || strings.Contains(rules["script-src"], "'unsafe-inline'") {
+		t.Errorf("too open: %s", h.Get("Content-Security-Policy"))
+	}
+	// The rule for old browsers would close the frame to our own app too.
+	if h.Get("X-Frame-Options") != "" {
+		t.Error("X-Frame-Options is still there")
+	}
+	for name, want := range map[string]string{
+		"Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff", "X-Dns-Prefetch-Control": "off",
+		"Cache-Control": "public, max-age=31536000, immutable", "Access-Control-Allow-Origin": "*",
+	} {
+		if h.Get(name) != want {
+			t.Errorf("%s = %q, want %q", name, h.Get(name), want)
+		}
+	}
+	for _, p := range []string{"camera=()", "microphone=()", "geolocation=()", "clipboard-read=()"} {
+		if !strings.Contains(h.Get("Permissions-Policy"), p) {
+			t.Errorf("Permissions-Policy leaves out %s", p)
+		}
+	}
+}
+
+// WebRTC goes around every rule of a page, so it is taken away before the
+// game's first line runs.
+func TestGuardComesFirst(t *testing.T) {
+	r, lib := open(t, "")
+	w := get(r, lib.Games()[0].Path+"index.html")
+	m := regexp.MustCompile(`(?s)<script>(.*?)</script>`).FindStringSubmatchIndex(w.Body.String())
+	if m == nil {
+		t.Fatal("no guard in the page")
+	}
+	page := w.Body.String()
+	if game := strings.Index(page, "game.js"); game < m[0] || !strings.HasPrefix(page, `<!doctype html><html lang="pt">`) {
+		t.Errorf("it is not the first: %s", page)
+	}
+	guard := page[m[2]:m[3]]
+	if !strings.Contains(guard, "RTCPeerConnection") {
+		t.Error("it leaves WebRTC")
+	}
+	sum := sha256.Sum256([]byte(guard))
+	if want := "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"; !strings.Contains(w.Header().Get("Content-Security-Policy"), want) {
+		t.Error("the policy does not let the guard run")
+	}
+}
+
+func TestFiles(t *testing.T) {
+	r, lib := open(t, "")
+	dir := lib.Games()[0].Path
+	for path, kind := range map[string]string{
+		dir + "game.js": "text/javascript; charset=utf-8", dir + "cover-0-dark.webp": "image/webp",
+	} {
+		if w := get(r, path); w.Code != http.StatusOK || w.Header().Get("Content-Type") != kind {
+			t.Errorf("%s: %d %q", path, w.Code, w.Header().Get("Content-Type"))
+		}
+	}
+	for _, path := range []string{
+		dir, dir + "other.js", dir + "../../../go.mod", dir + "%2e%2e/index.html", dir + "index.html/",
+		"/g/vento/0000000000000000/index.html", "/g/outro/" + lib.Games()[0].Hash + "/index.html", "/g/", "/g/vento/",
+	} {
+		w := get(r, path)
+		if w.Code == http.StatusOK {
+			t.Errorf("%s was handed out", path)
+		}
+		if strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("%s: a miss kept for good", path)
+		}
+	}
+}
+
+// The host goes into the policy, and it is whatever the client wrote.
+func TestHostCannotOpenThePolicy(t *testing.T) {
+	r, lib := open(t, "")
+	w := get(r, lib.Games()[0].Path+"index.html", "Host", "x.example; script-src *")
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("%d %s", w.Code, w.Header().Get("Content-Security-Policy"))
+	}
+}
+
+func TestOriginOfTheGamesGoesIntoThePolicy(t *testing.T) {
+	r, lib := open(t, "https://games.example")
+	csp := get(r, lib.Games()[0].Path+"index.html").Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "connect-src https://games.example"+lib.Games()[0].Path) {
+		t.Error(csp)
+	}
+}

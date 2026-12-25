@@ -42,6 +42,10 @@ type Config struct {
 	// provider itself, so the key is given to people who are signed in. Empty,
 	// there are only the GIFs on each phone.
 	KlipyKey string
+	// GamesOrigin is where the files of the games in a closed page come from
+	// (#753), when it is not the API's own host: "https://games.example". A
+	// host of its own keeps them further from everything else here.
+	GamesOrigin string
 }
 
 // ProxyPayConfig turns on Multicaixa references for paid verification.
@@ -206,6 +210,7 @@ func Load() (Config, error) {
 
 		PlayNewGames: getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
 		KlipyKey:     strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
+		GamesOrigin:  strings.TrimSpace(os.Getenv("GAMES_ORIGIN")),
 		Bots:         BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		ProxyPay: ProxyPayConfig{
 			APIKey:        os.Getenv("PROXYPAY_API_KEY"),

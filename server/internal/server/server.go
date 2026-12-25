@@ -48,6 +48,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/webgames"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/connectors"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
@@ -463,6 +464,20 @@ func New(cfg config.Config) (*Server, error) {
 	}
 	play.Register(authed, play.NewController(playSvc))
 	gifs.Register(authed, gifs.NewController(cfg.KlipyKey))
+
+	// Games that run in a closed page (#753). Their files are at the root of
+	// the host and for anyone: the page of a game has nothing to sign in with.
+	// A phone fetches each file once, so the limit only stops somebody who
+	// fetches them for the sake of it, and leaves room for the many people that
+	// one address of a mobile network can be.
+	webGames, err := webgames.Own()
+	if err != nil {
+		pg.Close()
+		return nil, err
+	}
+	webGamesCtl := webgames.NewController(webGames, webgames.Config{Origin: cfg.GamesOrigin, Apps: cfg.HTTP.CORSOrigins})
+	webgames.Register(authed, webGamesCtl)
+	webgames.RegisterFiles(r, middleware.IPRateLimit(1200, time.Minute), webGamesCtl)
 
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="pt" data-at="aim">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Trumuno</title>
+<style>
+:root{--accent:#ffb90f;--ink:#1b1026;--paper:#fffcf6;--main:#5b3df5;--top:0px;--bottom:0px;--t:max(var(--top),env(safe-area-inset-top));--b:max(var(--bottom),env(safe-area-inset-bottom));--pop:cubic-bezier(.2,1.5,.4,1);color:var(--paper);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--ink);overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#street{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+p,ul{margin:0;padding:0;list-style:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--paper);outline-offset:3px}
+[hidden]{display:none!important}
+.cap{display:block;overflow:visible}
+.cap .rim{fill:none;stroke:currentColor;stroke-width:1.6;opacity:.6}
+.cap .dia{fill:currentColor;opacity:.3}
+.cap text{font-size:22px;font-weight:800;letter-spacing:-.04em;fill:currentColor;opacity:.6}
+.cap.on .rim{fill:var(--accent);stroke:none;opacity:1}
+.cap.on .lip{fill:color-mix(in srgb,var(--accent) 82%,#fff);stroke:color-mix(in srgb,var(--accent) 74%,var(--ink));stroke-width:1.2}
+.cap.on .shine{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;opacity:.65}
+.cap.on .dia,.cap.on text{fill:var(--ink);opacity:1}
+/* What play this is, and how many caps there are */
+#head{position:fixed;left:0;right:0;top:calc(var(--t) + 12px);padding:0 16px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;color:var(--ink);transition:opacity .3s}
+[data-dark=true] #head{color:var(--paper)}
+#play{display:flex;align-items:center;gap:9px;min-width:0}
+#no .cap{width:34px;height:34px}
+#name{display:block;font-size:17px;line-height:21px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+#aims{display:flex;gap:10px;font-size:13px;line-height:17px;font-weight:600;white-space:nowrap}
+#aims span{display:flex;align-items:center;gap:5px;opacity:.85}
+#aims u{width:8px;height:8px;rotate:45deg;border-radius:1.5px;border:1.5px solid currentColor}
+#aims .on{opacity:1}#aims .on u{background:var(--accent);border-color:color-mix(in srgb,var(--accent) 60%,var(--ink))}
+#all{pointer-events:auto;display:flex;align-items:center;gap:6px;min-height:44px;min-width:44px;padding:0 4px;font-size:17px;font-variant-numeric:tabular-nums}
+#all .cap{width:24px;height:24px}
+[data-at=fly] #head,[data-at=miss] #head,[data-at=goal] #head,[data-at=friend] #head,[data-again] #head{opacity:0}
+[data-at=fly] #all,[data-at=miss] #all,[data-at=goal] #all,[data-at=friend] #all{pointer-events:none}
+[data-list] #head,[data-list] #end,[data-list] #tip{opacity:0!important}
+[data-first] #head{animation:late .5s 3s both}
+@keyframes late{from{opacity:0;transform:translateY(-8px)}}
+/* One word for what just happened */
+#word{position:fixed;left:0;right:0;top:calc(var(--t) + 11vh);text-align:center;pointer-events:none}
+#word.said{font-size:46px;line-height:52px;font-weight:800;letter-spacing:-.035em;text-shadow:0 2px 0 color-mix(in srgb,var(--ink) 80%,transparent),0 8px 34px color-mix(in srgb,var(--ink) 70%,transparent);animation:said .42s var(--pop) both}
+@keyframes said{from{opacity:0;transform:scale(.6) rotate(-3deg)}}
+#word svg{width:min(76vw,430px);overflow:visible;display:inline-block}
+#word .front{fill:var(--accent)}#word .back{fill:var(--ink)}
+#word rect{transform-box:fill-box;transform-origin:center;animation:weave .5s var(--pop) var(--d) both}
+@keyframes weave{from{transform:scale(0) translateY(6px)}}
+[data-at=none] #word{font-size:18px;font-weight:600;top:40%;padding:0 32px}
+/* How to play, once */
+#tip{position:fixed;left:50%;bottom:calc(var(--b) + 26px);translate:-50% 0;width:max-content;max-width:min(292px,calc(100vw - 48px));padding:11px 20px;border-radius:22px;background:color-mix(in srgb,var(--ink) 82%,transparent);font-size:16px;line-height:21px;font-weight:600;text-align:center;text-wrap:balance;pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .3s,transform .5s cubic-bezier(.2,.9,.3,1)}
+#tip.on{opacity:1;transform:none}
+/* Over the way past the play, once it is there. */
+[data-skip] #tip{bottom:calc(var(--b) + 78px)}
+#finger{position:fixed;left:-22px;top:-22px;width:44px;height:44px;border-radius:50%;border:3px solid var(--paper);background:color-mix(in srgb,var(--paper) 34%,transparent);box-shadow:0 3px 18px color-mix(in srgb,var(--ink) 45%,transparent);pointer-events:none;opacity:0;transition:opacity .25s}
+[data-ghost] #finger{opacity:1}
+#who{position:fixed;left:50%;translate:-50% 0;top:calc(var(--t) + 16px);width:max-content;max-width:88vw;padding:11px 20px;border-radius:999px;background:color-mix(in srgb,var(--ink) 82%,transparent);font-size:17px;line-height:22px;font-weight:700;opacity:0;transform:translateY(-12px);transition:opacity .3s,transform .5s var(--pop);pointer-events:none}
+[data-at=friend] #who{opacity:1;transform:none}
+#skip{position:fixed;right:16px;bottom:calc(var(--b) + 18px);min-height:44px;padding:0 18px;border-radius:999px;background:color-mix(in srgb,var(--ink) 72%,transparent);font-size:15px;font-weight:650;display:none}
+[data-at=aim] #skip{display:block}
+/* The end of a play */
+#end{position:fixed;left:0;right:0;bottom:0;padding:90px 16px calc(var(--b) + 18px);background:linear-gradient(transparent,color-mix(in srgb,var(--ink) 62%,transparent) 34%,color-mix(in srgb,var(--ink) 92%,transparent));opacity:0;transform:translateY(24px);visibility:hidden;transition:opacity .35s,transform .55s cubic-bezier(.2,.9,.3,1),visibility 0s .4s}
+[data-at=end] #end{opacity:1;transform:none;visibility:visible;transition-delay:0s}
+#caps{display:flex;justify-content:center;gap:22px;margin-bottom:6px}
+#caps li{width:84px;text-align:center;font-size:14px;line-height:18px;font-weight:600}
+#caps .cap{width:68px;height:68px;margin:0 auto 7px}
+[data-at=end] #caps li{animation:cap .55s var(--pop) calc(.3s + var(--i)*.19s) both}
+@keyframes cap{from{opacity:0;transform:translateY(-34px) rotate(-70deg) scale(1.5)}}
+#caps li:has(.cap:not(.on)){color:color-mix(in srgb,var(--paper) 66%,transparent)}
+#versus{text-align:center;font-size:16px;line-height:22px;font-weight:650;min-height:22px;margin:8px 0 10px}
+#versus:empty{min-height:10px;margin:0 0 6px}
+#ways{display:flex;gap:10px}
+#ways button{min-height:54px;border-radius:999px;font-size:17px;line-height:22px;font-weight:700;letter-spacing:-.01em;transition:transform .16s,opacity .2s}
+#ways button:active,#skip:active{transform:scale(.96)}
+#again{flex:0 0 54px;display:grid;place-items:center;background:color-mix(in srgb,var(--paper) 17%,transparent)}
+#again span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+#send{flex:1;background:color-mix(in srgb,var(--paper) 17%,transparent)}
+#send:disabled{opacity:.65}
+#next{flex:1.35;background:var(--accent);color:var(--ink)}
+/* All the plays */
+#list{position:fixed;inset:0;background:color-mix(in srgb,var(--ink) 94%,transparent);padding:calc(var(--t) + 12px) 16px 0;display:flex;flex-direction:column;transform:translateY(102%);visibility:hidden;transition:transform .5s cubic-bezier(.2,.9,.25,1),visibility 0s .5s}
+[data-list] #list{transform:none;visibility:visible;transition-delay:0s}
+#bar{display:flex;justify-content:space-between;align-items:center;height:44px}
+#plays{font-size:28px;line-height:34px;font-weight:800;letter-spacing:-.03em}
+#close{width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--paper) 14%,transparent);display:grid;place-items:center}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:22px 8px;overflow:auto;padding:24px 0 calc(var(--b) + 32px);-webkit-overflow-scrolling:touch}
+#grid button{width:100%;display:flex;flex-direction:column;align-items:center;gap:8px;border-radius:18px;padding:4px 2px}
+#grid .cap{width:66px;height:66px;transition:transform .3s var(--pop)}
+#grid button:active .cap{transform:scale(.9)}
+#grid [aria-current] .cap{filter:drop-shadow(0 0 0 var(--paper));outline:2.5px solid var(--paper);outline-offset:5px;border-radius:50%}
+#grid i{display:flex;gap:5px}
+#grid u{width:8px;height:8px;rotate:45deg;border-radius:1.5px;background:color-mix(in srgb,var(--paper) 24%,transparent)}
+#grid u.on{background:var(--accent)}
+#grid span{font-size:13px;line-height:17px;font-weight:600;text-align:center;text-wrap:balance}
+#grid :disabled{cursor:default}
+#grid :disabled span{color:color-mix(in srgb,var(--paper) 62%,transparent)}
+#stop{position:fixed;inset:0;display:none;place-content:center;text-align:center;background:color-mix(in srgb,var(--ink) 60%,transparent)}
+[data-paused] #stop{display:grid}
+#stop p{font-size:26px;font-weight:700}#stop p+p{font-size:16px;font-weight:500;opacity:.88;margin-top:6px}
+@media (max-height:640px){#caps .cap{width:52px;height:52px}#end{padding-top:50px}#word{top:calc(var(--t) + 6vh)}}
+@media (prefers-reduced-motion:reduce){*,*::before{animation-duration:.01s!important;animation-delay:0s!important;transition-duration:.01s!important}}
+</style>
+<canvas id="street"></canvas>
+<div id="head"><div id="play"><span id="no"></span><p><b id="name"></b><span id="aims"></span></p></div><button id="all"></button></div>
+<p id="who" aria-live="polite"></p>
+<div id="word" role="status"></div>
+<p id="tip"></p><i id="finger" aria-hidden="true"></i>
+<button id="skip" hidden></button>
+<section id="end"><ul id="caps"></ul><p id="versus"></p><div id="ways"><button id="again"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4 3.6v4.2h4.2"/></svg><span id="againit"></span></button><button id="send"><span id="sendit"></span></button><button id="next"></button></div></section>
+<section id="list" inert><div id="bar"><p id="plays"></p><button id="close"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div><ul id="grid"></ul></section>
+<div id="stop"><p id="paused"></p><p id="goon"></p></div>
+<script src="game.js"></script>
+</html>
