@@ -63,6 +63,7 @@ async function open() {
     num = (m: number) => Math.round(m).toLocaleString(zwo.pt ? 'pt-PT' : 'en-GB');
   const canvas = $<HTMLCanvasElement>('sky');
   const still = DEV && (q.has('still') || q.has('cover'));
+  canvas.addEventListener('webglcontextcreationerror', (e) => console.warn(`no graphics: ${(e as WebGLContextEvent).statusMessage}`));
   const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: still });
   if (!gl) {
     $('say').textContent = zwo.pt ? 'Este telemóvel não consegue abrir o jogo.' : 'This phone cannot open the game.';

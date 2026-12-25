@@ -175,7 +175,8 @@ try {
   console.log(web ?? 'the app does not open');
 
   // ---- our own games, and what the app is told of who spoke
-  for (const id of GAMES) {
+  // Twice: the first one finds the graphics of the phone still asleep.
+  for (const id of [...GAMES, ...GAMES]) {
     const from = phone.lines.length;
     tell('open', { url: page(id), hello });
     const here = await phone.until(/^said .*"here"/, 30000, from);
