@@ -29,6 +29,8 @@ export type ChatCommand = {
   description_pt?: string;
   options: CommandOption[];
   bot: { id: string; username: string; display_name: string; avatar_url?: string };
+  /** Of a mod of this phone (data/mods/commands.ts), which stands in place of the bot: it runs here, and nothing is sent for it. */
+  mod?: string;
 };
 
 /** What the person filled in, by option name. Users carry their username. */

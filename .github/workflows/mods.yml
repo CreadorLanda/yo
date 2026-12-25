@@ -1,0 +1,96 @@
+name: Mods
+
+on:
+  pull_request:
+    paths:
+      - 'mods/**'
+      - 'sdk/mod/**'
+      - 'mobile/data/mods/**'
+      - 'mobile/modules/zwo-engine/**'
+      - '.github/workflows/mods.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  # What creators write with, on the engine of the app, and the mods of the team on top of it.
+  sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: '@zwosocial/mod'
+        working-directory: sdk/mod
+        run: |
+          bun install --frozen-lockfile
+          bun run types
+          bun run test
+          bun run check
+          bun run build
+      - name: Our mods
+        working-directory: mods
+        run: |
+          bun install --frozen-lockfile
+          bun run types
+          bun run test
+
+  # The engine, attacked: first as it is, and then with the compiler watching every step that it takes.
+  engine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        how: ['', '--checked', '--threads']
+    steps:
+      - uses: actions/checkout@v4
+      - run: mobile/modules/zwo-engine/tests/run.sh ${{ matrix.how }}
+
+  # The C and the WebAssembly in the repository are made by a program from QuickJS, and nobody reads a
+  # hundred thousand lines of it. So they are made again here, and have to be the same to the last byte.
+  made:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: mobile/modules/zwo-engine/core/build.sh --check
+
+  # The same attacks with the compiler, the memory and the threads of a phone.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: default
+          arch: x86_64
+          cores: 4
+          ram-size: 4096M
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
+          script: ANDROID_NDK_HOME=${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME} mobile/modules/zwo-engine/tests/run.sh --android
+
+  iphone:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Open a simulator
+        run: |
+          phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for v in json.load(sys.stdin)['devices'].values() for d in v if d['name'].startswith('iPhone')))")
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone"
+      - run: mobile/modules/zwo-engine/tests/run.sh --ios

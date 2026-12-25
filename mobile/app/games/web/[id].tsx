@@ -5,6 +5,11 @@ import { StyleSheet, View } from 'react-native';
 
 import { WebGameStage } from '@/components/web-games/stage';
 import { PlayColors } from '@/constants/theme';
+import { haveCreation, sayCannot } from '@/data/creations/flow';
+import { changeInstalled } from '@/data/creations/installed';
+import { isHouse } from '@/data/creations/model';
+import { useStop } from '@/data/creations/running';
+import { holdOpen, lookForUpdate } from '@/data/creations/updates';
 import { useGameBridge } from '@/data/game-bridge';
 import { showToast } from '@/data/toast-store';
 import { loadWebGames, openedWith, useWebGames, webGame } from '@/data/web-games/store';
@@ -19,6 +24,9 @@ import { t } from '@/i18n';
  * A play is sent through the bridge that the open chat registers. With no chat
  * underneath (a restored route, say) this goes to the chat, which opens the
  * game again on top of itself.
+ *
+ * A game of a creator that nobody said yes to yet asks first, wherever it was
+ * opened from, and one that is switched off while it is open is closed.
  */
 export default function WebGameScreen() {
   const { id, chat, zoom, at } = useLocalSearchParams<{ id: string; chat?: string; zoom?: string; at?: string }>();
@@ -35,7 +43,30 @@ export default function WebGameScreen() {
   useEffect(() => {
     if (stranded) router.replace(`/chat/${chat}?game=web:${id}`);
   }, [stranded, chat, id]);
+  const ours = isHouse(id);
   useEffect(() => {
+    if (ours) return;
+    changeInstalled(id, (it) => ({ ...it, used: Date.now() }));
+    // A new version waits until nobody has this one open.
+    return holdOpen(id);
+  }, [ours, id]);
+  const stop = useStop(id);
+  const why = stop?.why === 'off' ? 'off' : stop?.why === 'age' ? 'age' : stop ? 'expired' : null;
+  const reason = stop?.why === 'off' ? stop.reason : undefined;
+  const name = game?.name ?? id;
+  useEffect(() => {
+    if (!why) return;
+    sayCannot(name, why, reason);
+    leave();
+  }, [why, reason, name]);
+  useEffect(() => {
+    if (ours || webGame(id)) return;
+    void haveCreation(id, id).then((it) => {
+      if (!it) leave();
+    });
+  }, [ours, id]);
+  useEffect(() => {
+    if (!ours) return;
     // From a link to a game that is not there, or with no network to ask.
     const had = !!webGame(id);
     void loadWebGames().then(() => {
@@ -43,10 +74,10 @@ export default function WebGameScreen() {
       showToast(t('webgames.no_network'), 'error');
       leave();
     });
-  }, [id]);
+  }, [ours, id]);
 
   const renew = async () => {
-    await loadWebGames({ now: true });
+    await (ours ? loadWebGames({ now: true }) : lookForUpdate(id));
     const now = webGame(id);
     if (now) setGame(now);
   };

@@ -49,15 +49,13 @@ func page(more string) func(fstest.MapFS) {
 
 // A game can go from one page of its folder to another by itself.
 func TestEveryPageHasTheGuard(t *testing.T) {
-	lib, err := Load(folder(func(f fstest.MapFS) {
+	r, lib := openWith(t, folder(func(f fstest.MapFS) {
 		f["vento/two.html"] = &fstest.MapFile{Data: []byte(`<!doctype html><script src="game.js"></script>`)}
-	}))
-	if err != nil {
-		t.Fatal(err)
-	}
+	}), "")
+	const guard = "A game cannot do this in Zwo"
 	for _, name := range []string{"index.html", "two.html"} {
-		_, f, ok := lib.find("vento", lib.Games()[0].Hash, name)
-		if !ok || strings.Count(string(f.data), guard) != 1 {
+		page := get(r, lib.Games()[0].Path+name).Body.String()
+		if strings.Count(page, guard) != 1 || strings.Index(page, guard) > strings.Index(page, "game.js") {
 			t.Errorf("%s has no guard", name)
 		}
 	}

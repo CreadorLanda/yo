@@ -340,4 +340,40 @@ export const MIGRATIONS: Migration[] = [
       );
     `,
   },
+  {
+    name: '014_mods',
+    sql: `
+      -- What each mod keeps (storage.local): it goes with the mod.
+      CREATE TABLE IF NOT EXISTS mod_kept (
+        account TEXT NOT NULL,
+        id      TEXT NOT NULL,
+        key     TEXT NOT NULL,
+        json    TEXT NOT NULL,
+        PRIMARY KEY (account, id, key)
+      );
+
+      -- What a chat shares through its mods, opened: each action in the order
+      -- the server gave it. The mod is only known here, since the server is not
+      -- told which one an entry is of.
+      CREATE TABLE IF NOT EXISTS mod_shared (
+        account TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        seq     INTEGER NOT NULL,
+        id      TEXT NOT NULL,
+        json    TEXT NOT NULL,
+        PRIMARY KEY (account, chat_id, seq)
+      );
+
+      -- How things were after some action, so that a mod does not begin from the
+      -- first one each time.
+      CREATE TABLE IF NOT EXISTS mod_states (
+        account TEXT NOT NULL,
+        chat_id TEXT NOT NULL,
+        id      TEXT NOT NULL,
+        upto    INTEGER NOT NULL,
+        json    TEXT NOT NULL,
+        PRIMARY KEY (account, chat_id, id)
+      );
+    `,
+  },
 ];

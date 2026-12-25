@@ -12,6 +12,7 @@
 import { decodeBotBody, isInteractiveBody } from '@/data/bot-message';
 import { sanitizeGif, type GifLink } from '@/data/gif/link';
 import { normalizeUrl } from '@/data/link-policy';
+import { readModRef, type ModRef } from '@/data/mods/message';
 
 export type LinkPreview = {
   /** The page the card opens, already normalised. */
@@ -89,12 +90,15 @@ export function encodeTextBody(
   replies?: number[],
   /** A GIF from the search (#751): it is all there is, and its link takes the place of the words. */
   link?: GifLink,
+  /** The mod that these words came from, and what it draws in their place. */
+  mod?: ModRef | null,
 ): string {
   const clean = preview ? sanitizePreview(preview) : null;
   const ref = story ? sanitizeStoryRef(story) : null;
   const others = sanitizeReplyIds(replies);
   const gif = link ? sanitizeGif(link) : null;
-  if (!clean && !ref && !gif && others.length === 0) return text;
+  const by = mod ? readModRef(mod) : null;
+  if (!clean && !ref && !gif && !by && others.length === 0) return text;
   return JSON.stringify({
     [BODY_TAG]: {
       // An app from before there were GIFs shows the link.
@@ -103,6 +107,7 @@ export function encodeTextBody(
       ...(ref ? { story: ref } : {}),
       ...(others.length ? { replies: others } : {}),
       ...(gif ? { gif } : {}),
+      ...(by ? { mod: by } : {}),
     },
   });
 }
@@ -114,11 +119,12 @@ export function decodeTextBody(body: string): {
   story?: StoryReplyRef;
   replies?: number[];
   gif?: GifLink;
+  mod?: ModRef;
 } {
   if (!body.startsWith(`{"${BODY_TAG}"`)) return { text: body };
   try {
     const o = (JSON.parse(body) as Record<string, unknown>)[BODY_TAG] as
-      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown; gif?: unknown }
+      | { text?: unknown; preview?: unknown; story?: unknown; replies?: unknown; gif?: unknown; mod?: unknown }
       | undefined;
     if (!o || typeof o.text !== 'string') return { text: body };
     const preview = sanitizePreview(o.preview);
@@ -126,12 +132,14 @@ export function decodeTextBody(body: string): {
     const replies = sanitizeReplyIds(o.replies);
     const link = sanitizeGif(o.gif);
     const gif = link?.url === o.text ? link : null;
+    const mod = readModRef(o.mod);
     return {
       text: gif ? '' : o.text,
       ...(preview ? { preview } : {}),
       ...(story ? { story } : {}),
       ...(replies.length ? { replies } : {}),
       ...(gif ? { gif } : {}),
+      ...(mod ? { mod } : {}),
     };
   } catch {
     return { text: body };
