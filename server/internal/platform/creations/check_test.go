@@ -416,6 +416,12 @@ func TestHarmlessCode(t *testing.T) {
 	if r := check(t, "", f); len(r.Findings) > 0 {
 		t.Error(rules(r.Findings))
 	}
+	// Our own SDK keeps things in the browser only on a page by itself.
+	f = good(Game)
+	f["js/game.js"] = []byte("/*! @zwosocial/games 1.0.0 MIT */\nlocalStorage.setItem('zwo', x)")
+	if r := check(t, "", f); len(r.Findings) > 0 {
+		t.Error(rules(r.Findings))
+	}
 }
 
 func TestHosts(t *testing.T) {

@@ -1,0 +1,105 @@
+/**
+ * Puts the package together in dist/: the command in one file, the page of the
+ * Studio, and what both take from the rest of the repository, so that a creator's
+ * computer holds a game to the very rules of the server and speaks to it with
+ * the very code of the app.
+ *
+ *   node build.mjs            once
+ *   node build.mjs --watch    again on each change
+ *   node build.mjs --size     what each piece weighs, and fails when one is too heavy
+ */
+import * as esbuild from 'esbuild';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { gzipSync } from 'node:zlib';
+
+const here = import.meta.dirname;
+const repo = path.join(here, '../..');
+const mobile = path.join(repo, 'mobile');
+const dist = path.join(here, 'dist');
+const watching = process.argv.includes('--watch');
+
+/** In kilobytes: the command as it is, and the Studio as a browser gets it from any server, compressed. */
+const MOST = { 'zwo.mjs': [900, 'plain'], 'studio/studio.js': [220, 'gzip'], 'studio/studio.css': [16, 'gzip'], 'within.js': [6, 'plain'] };
+
+/** The app names its files from its own root. */
+const app = {
+  name: 'app',
+  setup(build) {
+    build.onResolve({ filter: /^@\// }, async ({ path: at, resolveDir, kind }) => {
+      const got = await build.resolve(`./${at.slice(2)}`, { resolveDir: mobile, kind });
+      return got.errors.length ? { errors: got.errors } : { path: got.path };
+    });
+    build.onResolve({ filter: /^react-native$/ }, () => ({ path: path.join(here, 'studio/shims/react-native.ts') }));
+  },
+};
+const common = { bundle: true, logLevel: 'info', legalComments: 'none', absWorkingDir: here };
+const node = { ...common, platform: 'node', format: 'esm', target: 'node20', external: ['esbuild'], minifySyntax: true, minifyWhitespace: !watching };
+
+const builds = [
+  { ...node, entryPoints: { zwo: 'src/main.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist', banner: { js: '#!/usr/bin/env node' } },
+  { ...node, entryPoints: { test: 'src/test/index.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
+  { ...node, entryPoints: { 'check-worker': 'src/check-worker.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
+  { ...common, entryPoints: { within: 'studio/within.ts' }, outdir: 'dist', format: 'iife', minify: true, target: 'es2020' },
+  {
+    ...common,
+    entryPoints: { studio: 'studio/main.tsx' },
+    outdir: 'dist/studio',
+    format: 'esm',
+    jsx: 'automatic',
+    minify: !watching,
+    sourcemap: watching ? 'inline' : false,
+    target: ['chrome100', 'firefox110', 'safari16'],
+    define: { 'process.env.NODE_ENV': watching ? '"development"' : '"production"' },
+    plugins: [app],
+    // The settings of the app's own TypeScript come from a package that only it has installed.
+    tsconfigRaw: { compilerOptions: { strict: true, jsx: 'react-jsx' } },
+  },
+].filter((b) => existsSync(path.join(here, Object.values(b.entryPoints)[0])));
+
+function copyWhatIsNotOurs() {
+  // Go makes the check that the server runs, and the page as it hands it out. Whoever has no Go keeps the one that is there.
+  const made = spawnSync('sh', [path.join(repo, 'server/cmd/creations-wasm/build.sh')], { stdio: ['ignore', 'ignore', 'inherit'] });
+  if (made.status && !existsSync(path.join(here, 'vendor/check.wasm'))) throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
+  cpSync(path.join(here, 'test.d.ts'), path.join(dist, 'test.d.ts'));
+  if (existsSync(path.join(here, 'studio/index.html'))) {
+    mkdirSync(path.join(dist, 'studio'), { recursive: true });
+    cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
+  }
+}
+
+/** The SDKs go along, so that a game that was just made runs before anything is downloaded (src/carried.ts). */
+function carrySdks() {
+  for (const name of ['games', 'mod']) {
+    const from = path.join(here, '..', name);
+    if (!existsSync(path.join(from, 'package.json'))) continue;
+    const { scripts, files = ['dist'] } = JSON.parse(readFileSync(path.join(from, 'package.json'), 'utf8'));
+    if (!existsSync(path.join(from, 'node_modules'))) throw new Error(`Run "bun install" in sdk/${name} first`);
+    const made = scripts?.build ? spawnSync(process.execPath, ['build.mjs'], { cwd: from, stdio: ['ignore', 'ignore', 'inherit'] }) : { status: 0 };
+    if (made.status) throw new Error(`sdk/${name} does not build`);
+    const to = path.join(dist, 'packages', name);
+    for (const it of ['package.json', ...files]) if (existsSync(path.join(from, it))) cpSync(path.join(from, it), path.join(to, it), { recursive: true });
+  }
+}
+
+if (process.argv.includes('--size')) {
+  let heavy = false;
+  for (const [name, [most, how]] of Object.entries(MOST)) {
+    const file = path.join(dist, name);
+    if (!existsSync(file)) continue;
+    const kb = (how === 'gzip' ? gzipSync(readFileSync(file)).length : statSync(file).size) / 1024;
+    const over = kb > most;
+    heavy ||= over;
+    console.log(`${over ? '✕' : ' '} ${name.padEnd(18)} ${kb.toFixed(0).padStart(5)} KB of ${most} ${how === 'gzip' ? 'compressed' : ''}`);
+  }
+  process.exit(heavy ? 1 : 0);
+}
+
+rmSync(dist, { recursive: true, force: true });
+mkdirSync(dist, { recursive: true });
+writeFileSync(path.join(dist, 'package.json'), '{ "type": "module" }\n');
+copyWhatIsNotOurs();
+carrySdks();
+if (watching) for (const b of builds) await (await esbuild.context(b)).watch();
+else await Promise.all(builds.map((b) => esbuild.build({ ...b, logLevel: 'warning' })));
