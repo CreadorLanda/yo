@@ -62,6 +62,15 @@ export function readHeard(raw: unknown): Heard | null {
   }
 }
 
+/**
+ * Whether what was said in a web view was said by the page of the game. An
+ * iPhone tells the address of the page. Android tells only its origin, and the
+ * page of a game has none (`sandbox`, in the rules it comes with): that is
+ * "null". A page from anywhere else would have an origin with a name.
+ */
+export const saidByGame = (from: string, { url }: { url: string }, android: boolean): boolean =>
+  typeof from === 'string' && (from.startsWith(url) || (android && from === 'null'));
+
 /** Over a slow network a game is a few hundred kilobytes. Past this it is not coming. */
 export const OPENS_WITHIN = 25_000;
 /** A game says it is there every second. After this long without a word it has stopped. */

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { gameBridge, OPENS_WITHIN, putInBox, readHeard, SILENT_FOR } from '../data/web-games/bridge';
+import { gameBridge, OPENS_WITHIN, putInBox, readHeard, saidByGame, SILENT_FOR } from '../data/web-games/bridge';
 import { COVER_CUT, COVER_SHAPE, coverFor, drawnLine, packPlay, readPlay, readWebGames, type WebGame, webPlayOf } from '../data/web-games/model';
 
 const RAW = {
@@ -83,6 +83,19 @@ test('a game is only heard when it says something known', () => {
     null, 'alive', 5, [], { type: 'contacts' }, { type: 'haptic', kind: 'long' }, { type: 'store', key: '__proto__', value: 1 }, { type: 'store', key: 'a b', value: 1 },
     { type: 'store', key: 'x'.repeat(41), value: 1 }, { type: 'store', key: 4, value: 1 }, { type: 'share', card: {} }, { type: 'share', id: 'x', card: {} }, { zwo: 'here', v: 9 },
   ]) expect(readHeard(bad)).toBeNull();
+});
+
+test('in a web view only the page of the game has a voice', () => {
+  // An iPhone gives the address of the page that spoke.
+  expect(saidByGame(GAME.page, GAME, false)).toBe(true);
+  expect(saidByGame(`${GAME.page}#x`, GAME, false)).toBe(true);
+  // Android gives its origin, and a closed page has none. An old one gives the address too.
+  expect(saidByGame('null', GAME, true)).toBe(true);
+  expect(saidByGame(GAME.page, GAME, true)).toBe(true);
+  for (const android of [true, false])
+    for (const from of ['https://evil.example', 'https://evil.example/g/papagaio/0123456789abcdef/', 'https://api.example', 'https://api.example/g/trumuno/0123456789abcdef/', '', 'about:blank', undefined as never])
+      expect(saidByGame(from, GAME, android)).toBe(false);
+  expect(saidByGame('null', GAME, false)).toBe(false);
 });
 
 test('a game that shouts is not heard any more, and one that speaks is', () => {

@@ -1,9 +1,9 @@
-import { useImperativeHandle, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { useEffect, useImperativeHandle, useRef } from 'react';
+import { Platform, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 
 import type { FrameProps } from '@/components/web-games/frame-props';
-import { readHeard, type ToGame } from '@/data/web-games/bridge';
+import { readHeard, saidByGame, type ToGame } from '@/data/web-games/bridge';
 
 /** JSON as code: `</script>` and the two line ends that only code minds cannot break out of it. */
 const literal = (m: unknown) => JSON.stringify(m).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -18,6 +18,17 @@ export function WebGameFrame({ ref, game, hello, onSaid, onGone }: FrameProps) {
   const met = useRef(false);
   const say = (m: ToGame) => view.current?.injectJavaScript(`window.zwoHear&&window.zwoHear(${literal(m)});true;`);
   useImperativeHandle(ref, () => ({ say }), []);
+  // An iPhone also says that the process ended when it is the app that takes the view down.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const gone = () => {
+    if (here.current) onGone();
+  };
 
   return (
     <WebView
@@ -53,7 +64,7 @@ export function WebGameFrame({ ref, game, hello, onSaid, onGone }: FrameProps) {
       webviewDebuggingEnabled={__DEV__}
       onMessage={({ nativeEvent }) => {
         // Only its own page has a voice here.
-        if (!nativeEvent.url.startsWith(game.url)) return;
+        if (!saidByGame(nativeEvent.url, game, Platform.OS === 'android')) return;
         let said: unknown;
         try {
           said = JSON.parse(nativeEvent.data);
@@ -65,10 +76,10 @@ export function WebGameFrame({ ref, game, hello, onSaid, onGone }: FrameProps) {
           say({ zwo: 'hello', hello: hello() });
         } else onSaid(said);
       }}
-      onError={onGone}
-      onHttpError={onGone}
-      onRenderProcessGone={onGone}
-      onContentProcessDidTerminate={onGone}
+      onError={gone}
+      onHttpError={gone}
+      onRenderProcessGone={gone}
+      onContentProcessDidTerminate={gone}
     />
   );
 }
