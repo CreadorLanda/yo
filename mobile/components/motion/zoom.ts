@@ -89,8 +89,11 @@ export function coverFrame(p: number, dx: number, dy: number, from: Spot | null,
   const w = Math.max(W, H * shape);
   const h = w / shape;
   const away = from ? 1 - p : 0;
+  const f = photoFrame(p, dx, dy, from, { w, h }, W, H);
   return {
-    ...photoFrame(p, dx, dy, from, { w, h }, W, H),
+    ...f,
+    // Held away from its place it has corners, as a story has.
+    radius: f.radius + p * clamp(dy / 5, 0, 28),
     left: (away * (w - W)) / 2,
     top: -away * ((H - h) / 2 + cut * h),
   };

@@ -143,7 +143,7 @@ export function WebGameStage({ game, opened, door, at, chat, onSend, onClosed }:
       <Animated.View style={[StyleSheet.absoluteFill, styles.shade, shade]} />
       <Animated.View style={[styles.hole, hole]} role="region" aria-label={game.name}>
         <Animated.View style={[styles.inside, { width: W, height: H }, inside]}>
-          {up && line.trouble !== 'gone' ? (
+          {up && line.open ? (
             <View style={StyleSheet.absoluteFill}>
               <WebGameFrame key={line.round} ref={line.frame} game={game} hello={line.hello} onSaid={line.said} onGone={line.lost} />
             </View>

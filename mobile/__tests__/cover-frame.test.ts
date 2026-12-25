@@ -54,6 +54,9 @@ test('pulled down it follows the finger and lets what is behind be seen', () => 
   expect(f.y).toBe(200);
   expect(f.scale).toBeLessThan(1);
   expect(f.shade).toBeLessThan(1);
+  // Off its place it is a card again, as a story is, and in its place it has the corners of the screen.
+  expect(f.radius).toBe(28);
+  expect(coverFrame(1, 0, 40, card, 0.36, W, H, SHAPE).radius).toBe(8);
 });
 
 test('with nothing to grow from it only comes up', () => {

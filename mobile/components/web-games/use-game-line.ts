@@ -17,6 +17,13 @@ export type Trouble = 'late' | 'stuck' | 'gone';
 
 const LOOK_EVERY = 1000;
 const SAVE_AFTER = 800;
+/**
+ * Between the page that broke and the one that takes its place. A page that
+ * hangs holds its process, and one opened before that is gone lands in the same
+ * process and hangs with it. Chrome gives a page half a second to leave: 300 ms
+ * after it the next one never opens, and 600 ms after it always does.
+ */
+const CLEARS_IN = 1000;
 
 const TOUCH = {
   light: () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light),
@@ -26,6 +33,8 @@ const TOUCH = {
 
 export type GameLine = {
   frame: RefObject<FrameHandle | null>;
+  /** There is a page to show. Not after the phone closed it, nor in the moment before another takes its place. */
+  open: boolean;
   /** Another one each time the game is opened anew. */
   round: number;
   hello: () => Hello;
@@ -56,6 +65,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
   const user = useCurrentUser();
   const frame = useRef<FrameHandle>(null);
   const [round, setRound] = useState(0);
+  const [clearing, setClearing] = useState(false);
   const [painted, setPainted] = useState(false);
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [card, setCard] = useState<{ id: number; play: WebPlay } | null>(null);
@@ -106,6 +116,14 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
     const look = setInterval(() => setTrouble((was) => was ?? line.trouble()), LOOK_EVERY);
     return () => clearInterval(look);
   }, [line]);
+  useEffect(() => {
+    if (!clearing) return;
+    const timer = setTimeout(() => {
+      setRound((n) => n + 1);
+      setClearing(false);
+    }, CLEARS_IN);
+    return () => clearTimeout(timer);
+  }, [clearing]);
   useEffect(
     () => () => {
       clearTimeout(saving.current);
@@ -126,6 +144,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
 
   return {
     frame,
+    open: !clearing && trouble !== 'gone',
     round,
     hello: () => ({
       theme,
@@ -150,7 +169,7 @@ export function useGameLine({ game, opened, insets, stopped, canSend }: {
       setPainted(false);
       setTrouble(null);
       setCard(null);
-      setRound((n) => n + 1);
+      setClearing(true);
     },
   };
 }
