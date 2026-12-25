@@ -8,6 +8,7 @@
     "check": "node build.mjs --check",
     "covers": "node covers.mjs",
     "closed": "node tests/closed.mjs && node tests/closed.mjs --open",
+    "line": "node tests/line.mjs",
     "dev": "node dev.mjs",
     "types": "tsc -p . && tsc -p tsconfig.tests.json",
     "test": "bun test"

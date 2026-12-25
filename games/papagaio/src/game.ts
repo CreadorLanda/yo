@@ -44,9 +44,9 @@ export class Game {
   calm = false;
   top = 0;
   private left = 0;
-  private ink: Ink;
-  private heaven: Heaven;
-  private kite: Kite;
+  private ink!: Ink;
+  private heaven!: Heaven;
+  private kite!: Kite;
   private land: { t: WebGLTexture; w: number }[] = [];
   private girl!: { t: WebGLTexture; skin: Rgb };
   private W = 1;
@@ -81,9 +81,7 @@ export class Game {
   ) {
     this.look = makeLook(theme);
     this.flight = takeOff(makeWind(seed));
-    this.ink = new Ink(gl);
-    this.heaven = new Heaven(gl);
-    this.kite = new Kite(gl);
+    this.tools();
     const r = random(77);
     for (let i = 0; i < 32; i++) {
       // More of them near the banks, so that the eye finds where the wind ends.
@@ -118,6 +116,18 @@ export class Game {
     this.flash = [];
     this.roll = this.yaw = this.pitch = 0;
     this.chain = Array.from({ length: NODES }, (_, i) => ({ x: WIDE / 2, y: -i * 8, px: WIDE / 2, py: -i * 8 }));
+  }
+
+  private tools() {
+    this.ink = new Ink(this.gl);
+    this.heaven = new Heaven(this.gl);
+    this.kite = new Kite(this.gl);
+  }
+  /** The graphics were lost and are back, with nothing in them. The flight goes on where it was. */
+  remake() {
+    this.tools();
+    this.land = [];
+    this.paint();
   }
 
   setTheme(theme: Theme) {

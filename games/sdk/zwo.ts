@@ -46,6 +46,8 @@ class Zwo {
   private ears: Partial<Record<Event, (() => void)[]>> = {};
   private asked = new Map<number, (v: unknown) => void>();
   private n = 0;
+  private spoke = -Infinity;
+  private pulse: ReturnType<typeof setInterval> | undefined;
 
   /** Waits for the app to say who is here. Without an app around it, the game goes on alone. */
   async ready(): Promise<void> {
@@ -123,13 +125,26 @@ class Zwo {
   on(what: Event, f: () => void) {
     (this.ears[what] ??= []).push(f);
   }
-  /** The first picture is drawn: the app can take its own away. */
-  painted() {
-    this.tell('painted');
+  /**
+   * The first picture is drawn: the app can take its own away. It is told in the
+   * next frame, when that picture is on the screen. With the `gl` that drew it, it
+   * also waits for the graphics card, which is still at work when a call returns.
+   */
+  painted(gl?: WebGLRenderingContext | WebGL2RenderingContext) {
+    gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    requestAnimationFrame(() => this.tell('painted'));
   }
-  /** Still here. An app that stops hearing this offers to close the game. */
+  /** Still here: said in every frame, told once a second. An app that stops hearing it offers to close the game. */
   alive() {
+    const now = performance.now();
+    if (now - this.spoke < 900) return;
+    this.spoke = now;
     this.tell('alive');
+  }
+  /** No frames are drawn until somebody touches the game, and it is here all the same. */
+  waits(yes: boolean) {
+    clearInterval(this.pulse);
+    if (yes) this.pulse = setInterval(() => this.alive(), 1000);
   }
   haptic(kind: 'light' | 'firm' | 'win') {
     this.tell('haptic', { kind });

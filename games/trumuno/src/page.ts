@@ -114,6 +114,8 @@ async function open() {
   } catch {
     $('word').textContent = say.none;
     root.dataset.at = 'none';
+    zwo.painted();
+    zwo.waits(true);
     return;
   }
   const sound = new Sound();
@@ -132,7 +134,6 @@ async function open() {
     sharp = Math.min(devicePixelRatio || 1, 2);
   view.film.calm = zwo.calm;
   const fit = () => view.size(innerWidth, innerHeight, sharp);
-  addEventListener('resize', fit);
   fit();
   const dress = () => {
     const l = view.look,
@@ -549,7 +550,6 @@ async function open() {
   let paused = false,
     live = 0,
     last = 0,
-    beat = 0,
     slow = 0,
     seen = 0;
   const stop = () => {
@@ -561,10 +561,12 @@ async function open() {
     root.dataset.paused = '';
     text('paused', say.paused);
     text('goon', say.go);
+    zwo.waits(true);
   };
   const go = () => {
     paused = false;
     delete root.dataset.paused;
+    zwo.waits(false);
     sound.hush(false);
     run();
   };
@@ -579,6 +581,16 @@ async function open() {
     if (!paused) go();
   });
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : !paused && go()));
+  /** The one picture there is while nothing moves. A canvas that changes size, or is given back, comes back empty. */
+  const redraw = () => {
+    if (live) return;
+    view.tick(1 / 60, 1 / 60, shown, false);
+    view.draw();
+  };
+  addEventListener('resize', () => {
+    fit();
+    redraw();
+  });
   const remake = () => {
     const s = view.film.shot;
     view.gone();
@@ -589,6 +601,7 @@ async function open() {
     dress();
     view.set(shown);
     view.film.go(s === 'open' ? 'aim' : s);
+    redraw();
   };
   zwo.on('theme', remake);
   canvas.addEventListener('webglcontextrestored', () => setTimeout(remake));
@@ -649,11 +662,7 @@ async function open() {
     last = now;
     tick(dt);
     view.draw();
-    beat += dt;
-    if (beat > 1) {
-      beat = 0;
-      zwo.alive();
-    }
+    zwo.alive();
     if (gap < 200) {
       seen++;
       slow += gap;
@@ -713,10 +722,11 @@ async function open() {
     setAt('cover');
     for (let i = 0; i < 90; i++) tick(1 / 60);
     view.draw();
-  } else if (still) {
+  } else {
     tick(1 / 60);
     view.draw();
-  } else run();
-  zwo.painted();
+    if (!still) run();
+  }
+  zwo.painted(gl.getContext());
 }
 void open();

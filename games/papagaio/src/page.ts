@@ -63,6 +63,8 @@ async function open() {
   const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: still });
   if (!gl) {
     $('say').textContent = zwo.pt ? 'Este telemóvel não consegue abrir o jogo.' : 'This phone cannot open the game.';
+    zwo.painted();
+    zwo.waits(true);
     return;
   }
 
@@ -119,14 +121,8 @@ async function open() {
     s.setProperty('--bottom', `${i.bottom}px`);
   };
   dress();
-  zwo.on('theme', () => {
-    g.setTheme(zwo.theme);
-    dress();
-  });
-
   let sharp = Math.min(devicePixelRatio || 1, 2.5);
   const fit = () => g.resize(innerWidth, innerHeight, sharp);
-  addEventListener('resize', fit);
   fit();
 
   const bump = (el: HTMLElement) =>
@@ -255,6 +251,7 @@ async function open() {
     root.dataset.paused = '';
     text('paused', say.paused);
     text('goon', say.go);
+    zwo.waits(true);
     cancelAnimationFrame(live);
     live = 0;
     sound.hush(true);
@@ -262,6 +259,7 @@ async function open() {
   const go = () => {
     paused = false;
     delete root.dataset.paused;
+    zwo.waits(false);
     sound.hush(false);
     run();
   };
@@ -276,11 +274,29 @@ async function open() {
     if (!paused) go();
   });
   document.addEventListener('visibilitychange', () => (document.hidden ? stop() : !paused && go()));
+  /** The one picture there is while nothing moves. A canvas that changes size, or is given back, comes back empty. */
+  const redraw = () => {
+    if (!live) g.draw();
+  };
+  addEventListener('resize', () => {
+    fit();
+    redraw();
+  });
+  zwo.on('theme', () => {
+    g.setTheme(zwo.theme);
+    dress();
+    redraw();
+  });
+  // A phone short of memory takes the graphics away. Asked not to forget, it gives them back empty.
+  canvas.addEventListener('webglcontextlost', (e) => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', () => {
+    g.remake();
+    redraw();
+  });
 
   const bot = DEV && q.has('bot');
   let slow = 0,
     seen = 0,
-    beat = 0,
     shown = -1;
   const words = (dt: number) => {
     const s = g.seen,
@@ -323,11 +339,7 @@ async function open() {
     words(dt);
     const f = g.flight;
     sound.blow(g.phase === 'fly' ? Math.min(1, f.up / 55) : g.phase === 'ground' ? 0.22 : 0.12, f.m, g.phase === 'fly' ? f.loose : 0, g.t);
-    beat += dt;
-    if (beat > 1) {
-      beat = 0;
-      zwo.alive();
-    }
+    zwo.alive();
     // A phone that cannot keep up gets fewer pixels, not fewer frames.
     if (dt < 0.2) {
       seen++;
@@ -347,11 +359,12 @@ async function open() {
   if (DEV && q.has('cover')) {
     root.dataset.at = 'cover';
     g.card();
-  } else if (still) {
+  } else {
     g.tick(1 / 60);
     g.draw();
     words(0);
-  } else run();
-  zwo.painted();
+    if (!still) run();
+  }
+  zwo.painted(gl);
 }
 void open();
