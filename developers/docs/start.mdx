@@ -1,0 +1,49 @@
+---
+description: 'What people make for Zwo: creations, which run on the phone of whoever wants them, and bots, which answer in a chat.'
+title: Make something for Zwo
+slug: /
+displayed_sidebar: null
+hide_table_of_contents: true
+---
+
+# Make something for Zwo
+
+Zwo is an end-to-end encrypted messenger. What you make runs inside it, in the chats of the people who say yes to it.
+
+<Doors
+  of={[
+    {
+      to: '/creations/quick-start',
+      name: 'Creations',
+      about: 'Mods, web games, themes and filters. They run on the phone of each person.',
+      more: [
+        { to: '/creations/mods/message', name: 'Mods' },
+        { to: '/creations/games/sdk', name: 'Web games' },
+        { to: '/creations/themes', name: 'Themes' },
+        { to: '/creations/filters', name: 'Filters' },
+      ],
+    },
+    {
+      to: '/bots',
+      name: 'Bots',
+      about: 'Members of a chat that run on a computer of yours, and answer.',
+      more: [
+        { to: '/bots', name: 'Quick start' },
+        { to: '/guides/commands', name: 'Guides' },
+        { to: '/api/reference', name: 'API' },
+      ],
+    },
+  ]}
+/>
+
+## Five minutes
+
+With [Node](https://nodejs.org) 20 or newer, and nothing else to install:
+
+```sh
+npx zwo new
+```
+
+It asks what you want to make and what it is called. Then it opens the Studio, with something that already runs on two phones side by side. Change it, save, and the phones have it.
+
+[Quick start](creations/quick-start.mdx) · [Which one do I make?](creations/which-one.mdx) · [For an agent](creations/agents.mdx)
