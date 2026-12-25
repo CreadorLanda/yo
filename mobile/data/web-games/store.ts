@@ -119,12 +119,19 @@ const boxName = (id: string) => {
   return { who, name: `box-${who}-${id}` };
 };
 
+/** How to empty a box that a game has open, by its name: it would write what it holds over an empty one. */
+const wipes = new Map<string, () => void>();
+
 /** What a game keeps on this phone, for whoever is signed in when it opens. */
 export function openBox(id: string): Box {
   const { who, name } = boxName(id);
   const was = who ? parsed(readKept(name)) : null;
   let box = (typeof was === 'object' && was !== null && !Array.isArray(was) ? was : {}) as Record<string, unknown>;
   let changed = false;
+  wipes.set(name, () => {
+    box = {};
+    changed = false;
+  });
   return {
     all: () => box,
     put: (key, value) => {
@@ -153,4 +160,8 @@ export const openedWith = (id: string): Opened | undefined => (opened?.id === id
 
 /** What a game kept, for whoever wants to see how much it is, or to empty it, with no game open. */
 export const boxText = (id: string): string => readKept(boxName(id).name) ?? '{}';
-export const emptyBox = (id: string): void => keep(boxName(id).name, '{}');
+export function emptyBox(id: string): void {
+  const { name } = boxName(id);
+  wipes.get(name)?.();
+  keep(name, '{}');
+}

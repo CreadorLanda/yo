@@ -31,7 +31,8 @@ const known = (it: Installed) => galleryThemes().some((p) => p.id === it.id && p
 
 /** What is installed and what the theme store has, made the same. */
 function settle(): void {
-  for (const it of allInstalled()) if (it.kind === 'theme' && !known(it) && !stopOfId(it.id)) void put(it).catch(() => {});
+  // One from a computer is worn from its own page (data/creations/work.ts), and is not one of the person's.
+  for (const it of allInstalled()) if (it.kind === 'theme' && it.channel !== 'dev' && !known(it) && !stopOfId(it.id)) void put(it).catch(() => {});
 }
 
 export function watchThemes(): () => void {

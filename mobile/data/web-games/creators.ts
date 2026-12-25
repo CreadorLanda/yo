@@ -1,4 +1,4 @@
-import { allInstalled, type Installed } from '@/data/creations/installed';
+import { allInstalled, installed, type Installed } from '@/data/creations/installed';
 import { keepsFor } from '@/data/creations/kept';
 import { manifestName, readManifest } from '@/data/creations/manifest';
 import type { Item } from '@/data/creations/model';
@@ -40,8 +40,11 @@ export function gameOf(it: Installed): WebGame | null {
     ageRating: `${it.age}+`,
     size: it.size,
     by: it.by.name,
+    ...(it.channel === 'dev' ? { keeps: boxOf(it.id, 'dev') } : {}),
   };
 }
+
+const boxOf = (id: string, channel = installed(id)?.channel): string => (channel === 'dev' ? `dev.${id}` : id);
 
 /** One that is not here yet, for its card in a chat: there is a picture and a name, and no page to open. */
 export function pictureOf(item: Item): WebGame {
@@ -77,8 +80,8 @@ function read(): readonly WebGame[] {
 export function playCreatorGames(): void {
   alsoPlay({ all: read, on: onRunning });
   keepsFor('game', {
-    size: async (id) => (boxText(id) === '{}' ? 0 : boxText(id).length),
-    all: async (id) => JSON.parse(boxText(id)) as Record<string, unknown>,
-    empty: async (id) => emptyBox(id),
+    size: async (id) => (boxText(boxOf(id)) === '{}' ? 0 : boxText(boxOf(id)).length),
+    all: async (id) => JSON.parse(boxText(boxOf(id))) as Record<string, unknown>,
+    empty: async (id) => emptyBox(boxOf(id)),
   });
 }

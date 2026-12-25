@@ -12,6 +12,7 @@ import { onRunning, stopped } from '@/data/creations/running';
 import { sweepShelves } from '@/data/creations/shelf';
 import { watchThemes } from '@/data/creations/themes';
 import { lookForUpdates } from '@/data/creations/updates';
+import { watchWork } from '@/data/creations/work';
 import { galleryThemes } from '@/data/theme-store';
 import { playCreatorGames } from '@/data/web-games/creators';
 
@@ -66,7 +67,7 @@ export function startCreations(): () => void {
     forgetDevMode();
     await Promise.all([loadInstalled(), restoreOffList()]);
     if (!on) return;
-    offs.push(watchStops(), watchThemes());
+    offs.push(watchStops(), watchThemes(), watchWork());
     const used = new Map<string, string[]>();
     const use = (id: string, hash: string) => used.set(id, [...(used.get(id) ?? []), hash]);
     for (const it of allInstalled()) [it.hash, ...(it.next ? [it.next.hash] : [])].forEach((hash) => use(it.id, hash));

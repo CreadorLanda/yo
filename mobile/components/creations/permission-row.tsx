@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ReactNode } from 'react';
-import { StyleSheet, Switch, View } from 'react-native';
+import { Platform, StyleSheet, Switch, View } from 'react-native';
 
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
@@ -44,9 +44,12 @@ export function PermissionRow({ permission, hosts, on, onChange, short }: { perm
   );
 }
 
+/** A browser gives the thumb a colour of its own while it is on. */
+const ON_WEB = Platform.OS === 'web' ? { activeThumbColor: '#FFFFFF' } : null;
+
 export function Toggle({ on, onChange, label, disabled }: { on: boolean; onChange: (on: boolean) => void; label: string; disabled?: boolean }) {
   const c = useTable();
-  return <Switch value={on} onValueChange={onChange} disabled={disabled} trackColor={{ true: c.main, false: c.line }} thumbColor="#FFFFFF" accessibilityLabel={label} />;
+  return <Switch value={on} onValueChange={onChange} disabled={disabled} trackColor={{ true: c.main, false: c.line }} thumbColor="#FFFFFF" {...ON_WEB} accessibilityLabel={label} />;
 }
 
 export function Points({ title, children }: { title: string; children: ReactNode }) {

@@ -63,10 +63,12 @@ export const onUpdated = (listener: (it: Installed) => void): (() => void) => {
   return () => void heard.delete(listener);
 };
 
+export const tellUpdated = (it: Installed): void => heard.forEach((l) => l(it));
+
 function take(id: string, allowed: readonly Permission[]): Installed | undefined {
   tellStopped(id);
   const now = changeInstalled(id, (it) => moved(it, allowed, Date.now()));
-  if (now) heard.forEach((l) => l(now));
+  if (now) tellUpdated(now);
   return now;
 }
 

@@ -1,0 +1,35 @@
+{
+  "name": "@zwosocial/mod",
+  "version": "1.0.0",
+  "description": "Make mods for Zwo: message types, commands, screens, games and effects, in TypeScript and JSX.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./chat": { "types": "./dist/chat.d.ts", "default": "./dist/only-in-zwo.js" },
+    "./ui": { "types": "./dist/ui.d.ts", "default": "./dist/only-in-zwo.js" },
+    "./game": { "types": "./dist/game.d.ts", "default": "./dist/only-in-zwo.js" },
+    "./storage": { "types": "./dist/storage.d.ts", "default": "./dist/only-in-zwo.js" },
+    "./net": { "types": "./dist/net.d.ts", "default": "./dist/only-in-zwo.js" },
+    "./device": { "types": "./dist/device.d.ts", "default": "./dist/only-in-zwo.js" },
+    "./testing": { "types": "./dist/testing.d.ts", "default": "./dist/testing.js" },
+    "./jsx-runtime": { "types": "./dist/jsx-runtime.d.ts", "default": "./dist/only-in-zwo.js" },
+    "./jsx-dev-runtime": { "types": "./dist/jsx-runtime.d.ts", "default": "./dist/only-in-zwo.js" },
+    "./package.json": "./package.json"
+  },
+  "files": ["dist", "README.md", "LICENSE"],
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node build.mjs --check",
+    "types": "tsc -p . && tsc -p tsconfig.test.json",
+    "test": "bun test"
+  },
+  "peerDependencies": { "esbuild": ">=0.21" },
+  "peerDependenciesMeta": { "esbuild": { "optional": true } },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "esbuild": "0.28.2",
+    "typescript": "~5.9.2"
+  },
+  "repository": { "type": "git", "url": "https://github.com/CreadorLanda/yo.git", "directory": "sdk/mod" },
+  "keywords": ["zwosocial", "mod", "chat", "jsx", "quickjs"]
+}

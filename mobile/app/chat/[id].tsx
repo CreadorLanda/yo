@@ -162,6 +162,10 @@ import { findOfficialLink } from '@/data/link-policy';
 import { BotBadge } from '@/components/bots/bot-badge';
 import { CommandPopover } from '@/components/bots/command-popover';
 import { CommandSheet } from '@/components/bots/command-sheet';
+import { ModEffects } from '@/components/mods/effects';
+import { glyph } from '@/components/mods/glyph';
+import { ModMessage } from '@/components/mods/mod-message';
+import { useChatMods } from '@/components/mods/use-chat-mods';
 import { InteractiveMessage, type InteractMember, type InteractValues } from '@/components/bots/interactive-message';
 import { sendInteraction } from '@/data/bot-interactions';
 import { buildInvocation, isAmbiguous, matchCommands, typedCommand, type ChatCommand } from '@/data/bot-commands';
@@ -321,11 +325,16 @@ import { SheetModal } from '@/components/ui/sheet';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
-import { t } from '@/i18n';
+import { hearShared, syncShared, useModDraws } from '@/data/mods/crew';
+import { setInSight } from '@/data/mods/in-sight';
+import type { ModRef } from '@/data/mods/message';
+import { getLocale, t } from '@/i18n';
 
 const CHAT_REACTIONS = ['❤️', '👍', '😂', '😮', '😢', '🙏'];
 const REACTION_BAR_HEIGHT = 56;
 const MENU_ITEM_HEIGHT = 48;
+/** What mods add to the menu of a message: it has to stay a menu that fits. */
+const MOD_ACTIONS_MOST = 3;
 const MENU_GAP = 10;
 const REPLY_THRESHOLD = 56;
 const LOCK_THRESHOLD = 78;
@@ -789,6 +798,9 @@ useEffect(() => {
     },
     wink: (wink, from) => playAnyWink(wink, from ? `${from}, ${t('chat.wink_label')}` : t('chat.wink_label')),
   };
+
+  /** What has just come, for the mods (use-chat-mods.ts). */
+  const hearInMods = useRef<ReturnType<typeof useChatMods>['heard']>(() => {});
 
   // A wink someone sent plays when it is read, not when it arrives: once its
   // row is on screen with the app in front. Until then it waits here, by
@@ -1255,6 +1267,7 @@ useEffect(() => {
           // offline is history, and history does not shake (#126).
           if (!mapped.fromMe && !mapped.deletedAt && isFreshEffect(dto.created_at)) {
             if (mapped.attachment?.kind === 'nudge') funRef.current.nudge(mapped.id, mapped.senderName || '');
+            else if (!mapped.media && !mapped.attachment) hearInMods.current({ text: mapped.text, senderId: mapped.senderId ?? '', senderName: mapped.senderName ?? '', at: Date.parse(dto.created_at) || 0, mine: false, mod: mapped.mod });
           }
           // A wink waits until its row is on screen, then plays (#126). A
           // moment later as well as on the next scroll: the row is drawn after
@@ -1270,6 +1283,11 @@ useEffect(() => {
             }
           }
         })();
+        return;
+      }
+
+      if (ev.type === 'chat.shared') {
+        hearShared(id, payload);
         return;
       }
 
@@ -1488,7 +1506,10 @@ useEffect(() => {
     if (!id || !meId) return;
     const stop = keepRealtime(
       (ev) => realtimeHandlerRef.current(ev),
-      () => setResyncTick((n) => n + 1),
+      () => {
+        setResyncTick((n) => n + 1);
+        if (id) syncShared(id);
+      },
     );
     return () => {
       stop();
@@ -1683,14 +1704,33 @@ useEffect(() => {
       live = false;
     };
   }, [id, hasBots, botCount]);
+  const chatPeople = useMemo(() => {
+    const me = currentUser ? [{ id: currentUser.id, name: currentUser.display_name || currentUser.username, username: currentUser.username, avatar: currentUser.avatar_uri }] : [];
+    if (isGroup) return (group?.members ?? []).filter((m) => !m.isBot).map((m) => ({ id: m.id, name: m.name, username: m.username.replace(/^@/, ''), avatar: m.avatarUri }));
+    const peer = apiChatInfo?.peer_user_id;
+    if (!peer || peer === currentUser?.id || apiChatInfo.peer_is_bot) return me;
+    return [...me, { id: peer, name: chat?.name ?? apiChatInfo.peer_username ?? '', username: apiChatInfo.peer_username, avatar: apiChatInfo.avatar_url }];
+  }, [currentUser, isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.peer_is_bot, apiChatInfo?.avatar_url, chat?.name]);
+  // Not in a locked chat: a mod would know who is in it.
+  const mods = useChatMods({
+    on: !!id && !!meId && !isPending && !isBlocked && !chatPrefs.locked,
+    chat: id ? { id, kind: isGroup ? 'group' : 'direct', name: chat?.name ?? '', canSend: canCompose && isMessageTypeAllowed('text') } : null,
+    people: chatPeople,
+    send: (text, mod) => sendBody(text, { mod }),
+    insert: (words) => write(draft && !/\s$/.test(draft) ? `${draft} ${words}` : draft + words),
+    shake: shakeScreen,
+  });
+  hearInMods.current = mods.heard;
   const typedSlash = editingMsgId ? null : typedCommand(draft);
-  const commandMatches = typedSlash !== null && commands.length > 0 ? matchCommands(commands, typedSlash) : [];
+  const allCommands = useMemo(() => [...commands, ...mods.commands], [commands, mods.commands]);
+  const commandMatches = typedSlash !== null && allCommands.length > 0 ? matchCommands(allCommands, typedSlash) : [];
   const commandMembers = (group?.members ?? [])
     .filter((m) => !m.isBot && m.username)
     .map((m) => ({ id: m.id, name: m.name, username: m.username.replace(/^@/, ''), avatarUri: m.avatarUri }));
 
   const sendCommand = (command: ChatCommand, values: Record<string, string | number | undefined>) => {
-    submitText(buildInvocation(command, values, isAmbiguous(commands, command)));
+    if (command.mod) mods.run(command, values);
+    else submitText(buildInvocation(command, values, isAmbiguous(commands, command)));
     write('');
     setActiveCommand(null);
   };
@@ -1894,6 +1934,7 @@ useEffect(() => {
     const ids = viewableItems.map((v) => (v.item as GroupedMessage).id);
     seeVisibleMentions.current(ids);
     visibleIds.current = ids;
+    setInSight(viewableItems.map((v) => rowKey(v.item as GroupedMessage)));
     playReadWinks.current();
   }).current;
   // Winks that were unread when the chat opened wait to be read too (#126).
@@ -2692,7 +2733,7 @@ useEffect(() => {
   };
 
   /** Words, or a GIF from the search (#751), which goes as a link where the words go. */
-  const sendBody = (text: string, { linkPreview, gif }: { linkPreview?: LinkPreview; gif?: GifLink }) => {
+  const sendBody = (text: string, { linkPreview, gif, mod }: { linkPreview?: LinkPreview; gif?: GifLink; mod?: ModRef }) => {
     const tempId = `tmp_${Date.now()}`;
     const [reply, ...moreReplies] = replyTargets.map(quoteOf);
     const moreReplyIds = moreReplies.flatMap((r) => serverMessageId(r.id) ?? []);
@@ -2704,6 +2745,7 @@ useEffect(() => {
       text,
       ...(linkPreview ? { linkPreview } : {}),
       ...(gif ? { media: gifMedia(gif) } : {}),
+      ...(mod ? { mod } : {}),
       mentions: mentionsIn(text),
       replyTo: reply,
       ...(moreReplies.length ? { moreReplies, moreReplyIds } : {}),
@@ -2723,10 +2765,11 @@ useEffect(() => {
         chatId: id,
         senderId: meId ?? '',
         // The card is sealed with the words, inside the same envelope.
-        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif),
+        text: encodeTextBody(text, linkPreview, null, moreReplyIds, gif, mod),
         replyToId: replyTo,
       });
     }
+    mods.heard({ text, senderId: meId ?? '', senderName: currentUser?.display_name || currentUser?.username || '', at: Date.now(), mine: true, mod });
   };
 
   const sendFoundGif = ({ send }: GifHit) => {
@@ -2737,7 +2780,14 @@ useEffect(() => {
   const handleSend = () => {
     const text = draft.trim();
     if (!text || !canCompose) return;
-    submitText(text);
+    const own = editingMsgId ? null : mods.written(text, commands);
+    if (own) {
+      write('');
+      mods.run(own.command, own.values, own.words);
+      return;
+    }
+    if (mods.compose && !editingMsgId) void mods.compose(text).then(submitText);
+    else submitText(text);
     write('');
     setDismissedPreviewUrl(null);
     typingSentRef.current = false;
@@ -4229,6 +4279,7 @@ useEffect(() => {
                     below={dock.tall - dock.rest + bottomInset}
                     onPick={stableAttachPick}
                     onGame={door ? stableGameCard : undefined}
+                    mods={mods.mods}
                   />
                 ) : (
                   <TrayPages
@@ -4824,6 +4875,18 @@ useEffect(() => {
             closeMenu();
             if (mid) setInfoMessageId(mid);
           }}
+          modActions={mods.actions}
+          onMod={(mod, action) => {
+            const { msg } = menuTarget;
+            void mods.act(mod, action, {
+              id: msg.id,
+              text: msg.text,
+              senderId: msg.fromMe ? (meId ?? '') : (msg.senderId ?? apiChatInfo?.peer_user_id ?? ''),
+              senderName: msg.fromMe ? (currentUser?.display_name ?? '') : (msg.senderName ?? chat?.name ?? ''),
+              at: Date.parse(msg.sentAt ?? '') || 0,
+              mine: msg.fromMe,
+            });
+          }}
           onReportWink={() => {
             // A wink someone made is a file they chose (#680): it can be
             // reported on its own, and goes as proof only on a yes there.
@@ -4930,6 +4993,7 @@ useEffect(() => {
         announce={activeCustomWink?.announce}
         onDone={endCustomWink}
       />
+      <ModEffects effect={mods.effect?.it ?? null} playKey={mods.effect?.key ?? 0} by={mods.effect?.by} onDone={mods.endEffect} />
     </SafeAreaView>
   );
 }
@@ -5519,7 +5583,7 @@ function bubbleKind(msg: Message, query: string) {
   const picture = !gone && !sealed && !!msg.media && msg.media.type !== 'audio';
   // Only emoji, said on its own: drawn big, with nothing behind it.
   const plain =
-    !gone && !sealed && !msg.media && !msg.attachment && !msg.replyTo && !msg.moreReplies && !msg.storyReply && !msg.interactive &&
+    !gone && !sealed && !msg.media && !msg.attachment && !msg.replyTo && !msg.moreReplies && !msg.storyReply && !msg.interactive && !msg.mod &&
     !msg.forwardCount && !msg.forwarded && !msg.sourceChannelId && !msg.ephemeral && !query;
   const solo = plain ? soloEmoji(msg.text) : 0;
   return { gone, sticker, game, picture, solo, bare: sticker || solo > 0 };
@@ -5552,6 +5616,8 @@ function usePictureBox(media?: MediaAttachment) {
 function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
   const { colors, chat, layout, metrics } = useTheme();
   const mine = msg.fromMe;
+  // A mod draws in the colours of the theme, and the ones of your own bubble would swallow them.
+  const drawn = useModDraws(msg.mod);
   const kind = bubbleKind(msg, query);
   const tight = kind.picture || kind.game;
   const picture = usePictureBox(msg.media);
@@ -5560,7 +5626,7 @@ function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
     ...(kind.picture ? { width: picture.width + PICTURE_FRAME * 2 } : {}),
     backgroundColor: kind.bare
       ? 'transparent'
-      : mine && !kind.gone
+      : mine && !kind.gone && !drawn
         ? chat.bubbleMine || colors.primary
         : chat.bubbleTheirs || colors.surface,
     ...bubbleRadii(layout, mine, msg.isLastInGroup, layout.myBubbleSide, msg.isFirstInGroup),
@@ -5628,7 +5694,10 @@ function BubbleBody({
   interactMembers?: InteractMember[];
 }) {
   const { colors, chat, metrics, layout, isDark } = useTheme();
-  const ink = bubbleInk(colors, chat, mine);
+  const drawn = useModDraws(msg.mod);
+  /** It has the colours of your own bubbles. */
+  const own = mine && !drawn;
+  const ink = bubbleInk(colors, chat, own);
   const kind = bubbleKind(msg, query);
   const isAudio = msg.media?.type === 'audio';
   const hasText = msg.text.trim().length > 0;
@@ -5763,12 +5832,12 @@ function BubbleBody({
         </View>
       ) : null}
 
-      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={mine} onPress={onStoryPress} /> : null}
+      {msg.storyReply ? <StoryReplyQuote story={msg.storyReply} mine={own} onPress={onStoryPress} /> : null}
       {quotes.map((quote) => (
         <ReplyQuote
           key={quote.id}
           reply={quote}
-          mine={mine}
+          mine={own}
           group={isGroup}
           onPress={onQuotePress ? () => onQuotePress(quote.id) : undefined}
         />
@@ -5853,7 +5922,23 @@ function BubbleBody({
         />
       ) : null}
 
-      {hasText ? (
+      {msg.mod ? (
+        <ModMessage
+          row={rowKey(msg)}
+          mod={msg.mod}
+          mine={mine}
+          senderId={msg.senderId ?? ''}
+          senderName={msg.senderName ?? ''}
+          at={Date.parse(msg.sentAt ?? '') || 0}
+          ink={ink}
+          // As near to the edge of the bubble as a photo is.
+          edge={{ side: metrics.bubblePaddingH - PICTURE_FRAME, top: hasHead ? 0 : metrics.bubblePaddingV - PICTURE_FRAME }}
+          words={
+            <Text style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}>{msg.text}</Text>
+          }
+          meta={<MessageMeta msg={msg} plain={drawn} onRetry={retry} />}
+        />
+      ) : hasText ? (
         <View style={[kind.picture && styles.captionWrap, msg.sealed && styles.sealedRow]}>
           {msg.sealed ? <Ionicons name="lock-closed-outline" size={metrics.fontSize} color={ink.text} /> : null}
           <View style={msg.sealed && styles.sealedText}>
@@ -6201,6 +6286,8 @@ function ReactionMenu({
   onKeepGif,
   stickerSaved,
   onInfo,
+  modActions,
+  onMod,
   onReportWink,
   onClose,
 }: {
@@ -6222,6 +6309,9 @@ function ReactionMenu({
   onKeepGif: () => void;
   stickerSaved: boolean;
   onInfo: () => void;
+  /** What the mods here do with a message (docs/tech/creators.md, `message.selected`). */
+  modActions: { id: string; icon?: string; label: { pt: string; en: string }; mod: string; by: string }[];
+  onMod: (mod: string, action: string) => void;
   onReportWink: () => void;
   onClose: () => void;
 }) {
@@ -6243,7 +6333,7 @@ function ReactionMenu({
   const showCopy = !!copyText(msg).trim();
   // Forwarded messages cannot be edited — even if they're mine, the canonical
   // content lives on the original sender's side.
-  const showEdit = mine && hasText && !msg.forwarded;
+  const showEdit = mine && hasText && !msg.forwarded && !msg.mod;
   const showSelect = true;
   const showStar = !msg.deletedAt && /^\d+$/.test(msg.id);
   const showDelete = true;
@@ -6255,7 +6345,10 @@ function ReactionMenu({
   const showInfo = mine && !msg.deletedAt && /^\d+$/.test(msg.id);
   // A wink someone else made from their own file (#680).
   const showReportWink = !mine && !msg.deletedAt && /^\d+$/.test(msg.id) && msg.attachment?.kind === 'wink' && !!msg.attachment.custom;
+  // Words are all that a mod is given of a message.
+  const ofMods = hasText && !msg.deletedAt && !msg.viewOnce && !msg.sealed ? modActions.slice(0, MOD_ACTIONS_MOST) : [];
   const menuItems =
+    ofMods.length +
     Number(showReply) +
     Number(showForward) +
     Number(showCopy) +
@@ -6440,6 +6533,15 @@ function ReactionMenu({
             { show: showCopy, label: t('chat.copy'), icon: 'copy-outline', onPress: onCopy, destructive: false },
             { show: showEdit, label: t('chat.edit'), icon: 'create-outline', onPress: onEdit, after: true, destructive: false },
             { show: showSelect, label: t('chat.select'), icon: 'checkmark-circle-outline', onPress: onSelect, destructive: false },
+            ...ofMods.map((a) => ({
+              show: true,
+              label: a.label[getLocale() === 'pt' ? 'pt' : 'en'],
+              by: a.by,
+              icon: glyph(a.icon) ?? 'extension-puzzle-outline',
+              onPress: () => onMod(a.mod, a.id),
+              after: true,
+              destructive: false,
+            })),
             {
               show: showStar,
               label: starred ? t('chat.unstar_message') : t('chat.star_message'),
@@ -6476,7 +6578,7 @@ function ReactionMenu({
         )
           .filter((it) => it.show)
           .map((it, i, arr) => (
-            <View key={it.label}>
+            <View key={'by' in it ? `${it.by} ${it.label}` : it.label}>
               <Pressable
                 onPress={() => {
                   if ('after' in it) return closeThen(it.onPress);
@@ -6486,12 +6588,14 @@ function ReactionMenu({
                 style={({ pressed }) => [styles.menuItem, pressed && { backgroundColor: colors.surfaceMuted }]}
               >
                 <Text
+                  numberOfLines={1}
                   style={[
                     styles.menuItemText,
                     { color: it.destructive ? colors.danger : colors.text },
                   ]}
                 >
                   {it.label}
+                  {'by' in it ? <Text style={[styles.menuItemBy, { color: colors.textSecondary }]}>{`  ${it.by}`}</Text> : null}
                 </Text>
                 <Ionicons
                   name={it.icon as keyof typeof Ionicons.glyphMap}
@@ -6827,7 +6931,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     height: MENU_ITEM_HEIGHT,
   },
-  menuItemText: { ...Typography.body },
+  menuItemText: { ...Typography.body, flexShrink: 1 },
+  menuItemBy: { ...Typography.caption },
   menuSep: { height: StyleSheet.hairlineWidth },
 
   senderAvatar: {

@@ -32,6 +32,8 @@ export type WebGame = {
   size: number;
   /** Who made it, when it is not one of ours. */
   by?: string;
+  /** The name of the box of what it keeps, when it is not its id: one from a computer must not write over what somebody has. */
+  keeps?: string;
 };
 
 /** What a message says of a game: which, and what was done in it. An invitation is only the first. */

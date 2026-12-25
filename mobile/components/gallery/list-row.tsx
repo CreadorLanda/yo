@@ -48,7 +48,7 @@ export function ListRow({ lead, icon, title, line, value, tone, strong, onPress,
       {lead ?? (icon ? <Ionicons name={icon} size={21} color={tone === 'danger' ? c.error : c.soft} /> : null)}
       <View style={styles.words}>
         <Text style={[Typography.body, { color: ink }]} numberOfLines={2}>{title}</Text>
-        {line ? <Text style={[Typography.caption, { color: strong ? c.text : c.soft }, strong && styles.strong]} numberOfLines={2}>{line}</Text> : null}
+        {line ? <Text style={[Typography.caption, { color: strong ? c.text : c.soft }, strong && styles.strong]} numberOfLines={3}>{line}</Text> : null}
       </View>
       {value ? <Text style={[Typography.callout, styles.value, { color: c.soft }]} numberOfLines={1}>{value}</Text> : null}
       {children ?? (onPress && !tone ? <Ionicons name="chevron-forward" size={18} color={c.soft} /> : null)}
