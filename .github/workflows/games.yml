@@ -87,4 +87,10 @@ jobs:
           cores: 4
           ram-size: 4096M
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none
-          script: node games/tests/phone.mjs -v
+          script: node games/tests/phone.mjs -v --shots shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phone-${{ matrix.api }}
+          path: shots
+          retention-days: 7

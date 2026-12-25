@@ -103,10 +103,16 @@ const RIM = capShape(28),
 const cap = (on: boolean, inside = '') =>
   `<svg viewBox="-32 -32 64 64" class="cap${on ? ' on' : ''}" aria-hidden="true"><path class="rim" d="${RIM}"/>${on ? '<circle class="lip" r="21.5"/><path class="shine" d="M-15.5 -11.5A19.5 19.5 0 0 1 6 -18.6"/>' : ''}${inside || `<path class="dia" d="${DIA}"/>`}</svg>`;
 
-// Three.js only tidies up with it, and a web view from before 2020 has none.
+// Three.js only tidies up with these two, and a web view from before 2020 has neither.
 globalThis.FinalizationRegistry ??= class {
   register() {}
   unregister() {}
+} as never;
+globalThis.WeakRef ??= class {
+  constructor(private it: object) {}
+  deref() {
+    return this.it;
+  }
 } as never;
 
 async function open() {

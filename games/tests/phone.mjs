@@ -10,10 +10,10 @@
  *   - our own games, from the first word to the first picture;
  *   - a game that hangs, and one whose process dies, and another opened after each.
  *
- *   node tests/phone.mjs [-v]
+ *   node tests/phone.mjs [-v] [--shots folder]
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -105,6 +105,16 @@ const tell = (what, extra = {}) => {
   adb('shell', ['am', 'start', '-n', 'social.zwo.phone/.Main', '--es', 'do', what, ...more].join(' '));
 };
 const hello = Buffer.from(JSON.stringify(HELLO)).toString('base64');
+const shots = process.argv.includes('--shots') ? process.argv[process.argv.indexOf('--shots') + 1] : null;
+/** What is on the screen of the phone, for somebody to look at. */
+const shot = (name) => {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  writeFileSync(
+    path.join(shots, `${name}.png`),
+    execFileSync(path.join(SDK, 'platform-tools/adb'), ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }),
+  );
+};
 const wrong = [];
 const must = (yes, what) => {
   console.log(`${yes ? 'ok   ' : 'WRONG'} ${what}`);
@@ -157,6 +167,8 @@ try {
     must(await phone.until(/^said .*"painted"/, 30000, from), `${id} shows its first picture`);
     must(await phone.until(/^said .*"alive"/, 10000, from), `${id} says that it is alive`);
     // An old web view says of one rule that it does not know it: there, a game has no WebAssembly.
+    await wait(3000 * SLOW);
+    shot(id);
     const errors = phone.lines.slice(from).filter((l) => l.startsWith('console ') && !/wasm-unsafe-eval|favicon/.test(l));
     must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
   }
