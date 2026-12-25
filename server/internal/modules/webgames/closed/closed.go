@@ -129,6 +129,10 @@ func (r Rules) Policy(dir, name string) string {
 	return alone
 }
 
+// Alone is the policy of a file that is only to be looked at: opened by itself, it
+// runs nothing and asks for nothing.
+func Alone() string { return alone }
+
 var opening = regexp.MustCompile(`(?i)^\s*(?:<!doctype[^>]*>)?\s*(?:<html(?:\s+[a-z-]+(?:="[^"<>]*")?)*\s*>)?`)
 
 // Page is a page as it goes out: with the guard in front of everything that it

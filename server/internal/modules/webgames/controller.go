@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/webgames/closed"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
 
 // Config comes from the deployment.
@@ -62,6 +63,16 @@ func (c *Controller) Games() []Game {
 		games[i].URL = c.origin + games[i].Path
 	}
 	return games
+}
+
+// Picture is the cover of one of ours, for where there is one picture and no
+// theme: the page of a link.
+func (c *Controller) Picture(id string) []byte {
+	p := c.lib.byID[id]
+	if p == nil {
+		return nil
+	}
+	return p.files[creations.CoverIn(p.game.Cover, creations.Hues[0], creations.Schemes[0])]
 }
 
 // List: GET /webgames

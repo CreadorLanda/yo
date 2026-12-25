@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -351,6 +352,27 @@ func (s *Store) Sweep(ctx context.Context, older time.Duration, kept Kept) (n in
 		return n, bytes, fmt.Errorf("packstore: sweep: %w", err)
 	}
 	return n, bytes, nil
+}
+
+// Forget takes away these files now, those that nobody wants any more. One that
+// somebody asked about since stays.
+func (s *Store) Forget(ctx context.Context, hashes []string, kept Kept) (n int, err error) {
+	limit := time.Now()
+	for some := range slices.Chunk(hashes, batch) {
+		wanted, err := kept(ctx, some)
+		if err != nil {
+			return n, fmt.Errorf("packstore: forget: %w", err)
+		}
+		for _, hash := range some {
+			if !hashShape.MatchString(hash) || wanted[hash] {
+				continue
+			}
+			if _, ok := s.remove(hash, limit); ok {
+				n++
+			}
+		}
+	}
+	return n, nil
 }
 
 func ignoreGone(err error) error {
