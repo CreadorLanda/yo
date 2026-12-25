@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { NeverSees, PermissionRow } from '@/components/creations/permission-row';
 import { StopNote } from '@/components/creations/stop-note';
+import { AgeNote, useHeldByAge } from '@/components/gallery/age-note';
 import { CreationIcon } from '@/components/gallery/creation-icon';
 import type { Rows } from '@/components/gallery/creation-stage';
 import { Fade } from '@/components/ui/fade';
@@ -57,13 +58,15 @@ type Props = {
  */
 export function CreationPage(props: Props) {
   const look = useCreation(props.id, props.active);
-  const item = look.creation ?? look.item;
+  const found = look.creation ?? look.item;
+  const held = useHeldByAge(found);
+  const item = held ? null : found;
   const design = useDesign(item?.kind === 'theme' ? item : null);
-  const page = <Page {...props} look={look} item={item} />;
+  const page = <Page {...props} look={look} item={item} held={held ? found : null} />;
   return design ? <Wear pack={design}>{page}</Wear> : page;
 }
 
-function Page({ id, active, appears, scrolled, rows, onClose, place, look, item }: Props & { look: ReturnType<typeof useCreation>; item: Item | null }) {
+function Page({ id, active, appears, scrolled, rows, onClose, place, look, item, held }: Props & { look: ReturnType<typeof useCreation>; item: Item | null; held: Item | null }) {
   const c = useTable();
   const { width: W, height: H, fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -109,7 +112,7 @@ function Page({ id, active, appears, scrolled, rows, onClose, place, look, item 
     return (
       <View style={[styles.page, styles.nothing, { backgroundColor: c.page }]}>
         <RoundButton icon="close" label={t('common.close')} onPress={onClose} style={{ position: 'absolute', top: insets.top + Spacing.sm, left: Spacing.md }} />
-        {look.state === 'loading' ? <ThreadNote how="waiting" /> : (
+        {held ? <AgeNote item={held} /> : look.state === 'loading' ? <ThreadNote how="waiting" /> : (
           <ThreadNote how={look.state === 'away' ? 'broken' : 'empty'} title={t(look.state === 'away' ? 'gallery.away_title' : 'gallery.gone_title')} body={t(look.state === 'away' ? 'gallery.away_body' : 'gallery.gone_body')}>
             {look.state === 'away' ? <TableButton tone="main" label={t('gallery.again')} onPress={() => void loadCreation(id, { now: true })} /> : null}
           </ThreadNote>
