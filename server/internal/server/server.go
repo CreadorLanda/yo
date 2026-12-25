@@ -45,6 +45,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/shared"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
@@ -285,6 +286,9 @@ func New(cfg config.Config) (*Server, error) {
 	messages.Register(authed, msgCtl)
 	// WS lives on the public /api group — token is validated inside the handler.
 	messages.RegisterWS(api, msgCtl)
+	// What the mods of a chat share in it (#753). Straight to the hub: a bot has no
+	// key for any of it.
+	shared.Register(authed, shared.NewController(shared.NewService(shared.NewRepository(pg), sharedChats{msgSvc, msgRepo}, hub, redisMemory{rdb})))
 
 	// Media uploads (auth) + public file streaming by UUID.
 	mediaCtl := media.NewController(mediaSvc)
