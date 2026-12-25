@@ -209,7 +209,8 @@ func New(cfg config.Config) (*Server, error) {
 
 	// PIN key backups. The share of the sealing key is computed from
 	// KEY_BACKUP_SECRET, so without it the endpoints answer 503.
-	keyBackupCtl := keybackup.NewController(keybackup.NewService(keybackup.NewRepository(pg), cfg.Crypto.KeyBackupSecret))
+	keyBackupCtl := keybackup.NewController(keybackup.NewService(keybackup.NewRepository(pg), cfg.Crypto.KeyBackupSecret)).
+		WithAccountPIN(accountPIN{svc: authSvc})
 	keybackup.Register(authed, keyBackupCtl, middleware.IPRateLimit(60, time.Hour))
 
 	// Realtime hub (WebSocket fan-out for messaging events).
@@ -532,7 +533,7 @@ type callRinger struct {
 }
 
 func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerName, mode string) {
-	ids, err := c.repo.ParticipantIDs(ctx, chatID)
+	ids, err := c.ringTargets(ctx, chatID, caller)
 	if err != nil {
 		return
 	}
@@ -545,11 +546,26 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 	}
 
 	for _, uid := range ids {
+		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+	}
+}
+
+// ringTargets is who a call may wake. Ghost mode is reciprocal for typing
+// and receipts: a ghost participant neither sends nor receives those
+// signals, and must not receive call.incoming either.
+func (c callRinger) ringTargets(ctx context.Context, chatID, caller uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := c.repo.NonGhostParticipantIDs(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, 0, len(ids))
+	for _, uid := range ids {
 		if uid == caller {
 			continue
 		}
-		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+		out = append(out, uid)
 	}
+	return out, nil
 }
 
 // ringOne rings one person.
@@ -595,7 +611,11 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 		"caller_name": callerName,
 		"mode":        mode,
 	}
-	for _, uid := range users {
+	visible, err := c.repo.NonGhostIDs(ctx, users)
+	if err != nil {
+		return
+	}
+	for _, uid := range visible {
 		c.ringOne(ctx, uid, callerName, mode, chatID, data)
 	}
 }
@@ -699,6 +719,23 @@ func (d blockDirectory) PeerOf(ctx context.Context, chatID, userID uuid.UUID) (u
 }
 
 var errNoPeer = errors.New("no_peer")
+
+// accountPIN lets keybackup demand the account PIN without importing auth.
+type accountPIN struct{ svc *auth.Service }
+
+func (a accountPIN) RequireWhenSet(ctx context.Context, userID uuid.UUID, pin string) error {
+	err := a.svc.RequirePinWhenSet(ctx, userID, pin)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, auth.ErrPinLocked):
+		return keybackup.ErrPinLocked
+	case errors.Is(err, auth.ErrInvalidPin), errors.Is(err, auth.ErrNoPinSet):
+		return keybackup.ErrInvalidPin
+	default:
+		return err
+	}
+}
 
 // callBlocks is the same pair of questions, for the calls module.
 type callBlocks struct {

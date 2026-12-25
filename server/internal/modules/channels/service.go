@@ -711,6 +711,15 @@ func (s *Service) EditComment(ctx context.Context, commentID, user uuid.UUID, re
 	if err != nil {
 		return CommentEdit{}, fmt.Errorf("comment post: %w", err)
 	}
+	// Authorship is not enough: someone removed from the channel, or looking
+	// at a private channel they can no longer open, must not keep editing.
+	ch, err := s.Get(ctx, post.ChannelID, user)
+	if err != nil {
+		return CommentEdit{}, err
+	}
+	if ch.OwnerID != user && !ch.Following {
+		return CommentEdit{}, ErrNotFound
+	}
 	at, err := s.repo.EditComment(ctx, commentID, text)
 	if err != nil {
 		return CommentEdit{}, fmt.Errorf("edit comment: %w", err)

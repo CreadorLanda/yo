@@ -439,7 +439,7 @@ Optional `client_msg_id` (up to 64 characters): the id the device gave the messa
 
 #### View once and limited views
 
-A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. When a recipient has used every view, the message's file (`GET /api/media/:id/file`) closes to them too, two minutes after their last open (time for the app to fetch what it just opened). The sender keeps access, and so does every recipient with views left.
+A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. The message's file (`GET /api/media/:id/file`) stays closed to a recipient until they open it. After the last allowed open it stays readable for two minutes (time for the app to fetch what it just opened), then closes. Downloading without recording an open is refused. The sender keeps access, and so does every recipient with views left.
 
 Linking a file to a message (`media_ids`) gives it its full time on the server again (`MEDIA_TTL`, 30 days unless set), so one forwarded near its end lasts in the new chat as long as one just sent. The sender must still be able to read it: a file that is gone or not theirs to see answers `400 invalid_media_reference`.
 
@@ -798,7 +798,7 @@ The code is 16 random URL-safe characters, never the group's name. A link works 
 | `POST` | `/groups/:id/invites` | Admins. `{expires_in_seconds}`: `3600`, `86400`, `604800`, or `0` for never. `201 {code, group_id, created_by, created_at, expires_at, uses}`. |
 | `GET` | `/groups/:id/invites` | Admins: `{invites: [...]}`, the links that still work. |
 | `DELETE` | `/groups/:id/invites/:code` | Admins revoke a link. `204`. |
-| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. While the group has a live link, its photo (`/api/media/:id/file`) is readable by anyone signed in, not only members, so the invite card and screen can show it. |
+| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. Previewing a live code records that this account may fetch the group photo (`/api/media/:id/file`); an active invite alone does not open the file to every signed-in user. The request may also carry `?invite=` or `X-Group-Invite`. |
 | `POST` | `/groups/:id/sender-keys/request` | Members. `{sender_ids: [uuid]}` (max 64): asks those members to seal their sender key to the caller again, for a message the caller cannot open. Non-members, the caller and duplicates are dropped; the same pair is accepted once every 30 s. Sends `group.key_requested` `{group_id, requester_id}` to each sender and answers `{requested: n}`. Nothing is stored. |
 | `POST` | `/group-invites/:code/join` | `{group_id, joined}`; `joined` is false for someone already in. |
 
@@ -1184,10 +1184,10 @@ All under `/api`, signed in. Binary values are base64url. See
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `/keybackup` | | `{exists, has_blob, salt, kdf, attempts_left, locked_until?, updated_at?}` |
-| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; replaces any backup |
+| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; first setup is allowed; replacing an existing backup requires `X-Account-Pin` when the account has a PIN |
 | PUT | `/keybackup/blob` | `{write_token, blob}` | `204`; `403 bad_token` with another token |
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` with `{attempts_left, locked_until?}`; `410 backup_wiped` after the last; 60 an hour per IP |
-| DELETE | `/keybackup` | | `204` |
+| DELETE | `/keybackup` | | `204`; requires `X-Account-Pin` when the account has a PIN |
 
 ## Sticker sounds (#462)
 

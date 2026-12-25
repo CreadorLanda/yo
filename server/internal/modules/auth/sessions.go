@@ -44,6 +44,13 @@ func currentSessionRow(rows []ActiveSessionRow, deviceID uuid.UUID, accessToken 
 	return best
 }
 
+// RequirePinWhenSet is requirePinWhenSet for other modules that must not
+// import this package: destroying a key backup is as sensitive as ending
+// sessions, and follows the same rule.
+func (s *Service) RequirePinWhenSet(ctx context.Context, userID uuid.UUID, pin string) error {
+	return s.requirePinWhenSet(ctx, userID, pin)
+}
+
 // requirePinWhenSet enforces the account PIN for session revocation when
 // one is configured (issue: a person holding an unlocked phone must not be
 // able to expel the owner from their other devices). With no PIN set the
