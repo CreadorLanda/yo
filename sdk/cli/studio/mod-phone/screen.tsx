@@ -388,7 +388,7 @@ const styles = StyleSheet.create({
   menu: { width: 240, borderRadius: Radii.lg, overflow: 'hidden' },
   menuRow: { flexDirection: 'row', alignItems: 'center', minHeight: 48, paddingHorizontal: Spacing.lg },
   dim: { backgroundColor: 'rgba(0,0,0,0.4)' },
-  sheet: { maxHeight: '88%', borderTopLeftRadius: Radii.xxl, borderTopRightRadius: Radii.xxl, padding: Spacing.xl, paddingTop: Spacing.md },
+  sheet: { backdropFilter: 'blur(28px)', maxHeight: '88%', borderTopLeftRadius: Radii.xxl, borderTopRightRadius: Radii.xxl, padding: Spacing.xl, paddingTop: Spacing.md } as object,
   grabber: { width: 36, height: 4, borderRadius: 2, alignSelf: 'center', marginBottom: Spacing.lg },
   inside: { marginTop: Spacing.lg },
   coming: { height: 120 },

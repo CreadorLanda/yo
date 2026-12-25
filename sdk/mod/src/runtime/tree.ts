@@ -89,6 +89,7 @@ function plain(props: Props): Props {
   return out;
 }
 
+let turns = 0;
 const deepSame = (a: unknown, b: unknown): boolean => Object.is(a, b) || (typeof a === 'object' && typeof b === 'object' && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b));
 
 type Child = { slot: string; node: Element | string };
@@ -198,6 +199,8 @@ function patch(inst: Inst, props: Props): void {
     const changed: Props = {};
     for (const k of Object.keys(b)) if (!deepSame(a[k], b[k])) changed[k] = b[k];
     for (const k of Object.keys(a)) if (!(k in b)) changed[k] = null;
+    // One that stands still is drawn once more when what draws it is another: it has something new to show.
+    if (type === 'Canvas' && props.paused === true && was.onFrame !== props.onFrame) changed.turn = ++turns;
     if (Object.keys(changed).length) inst.view.ops.push(['=', inst.id, changed]);
     if (type === '#' || was.children === props.children) return;
   } else if (typeof type === 'function') {

@@ -1,0 +1,17 @@
+{
+  "format": "zwo.mod",
+  "version": 1,
+  "id": "{{id}}",
+  "kind": "mod",
+  "release": "1.0.0",
+  "name": "{{name}}",
+  "about": { "pt": "Abana a conversa de quem recebe.", "en": "Shakes the chat of whoever gets it." },
+  "category": "messages",
+  "icon": "icon.png",
+  "script": { "entry": "main.js" },
+  "permissions": ["message.send", "chat.effects"],
+  "network": [],
+  "age_rating": "4+",
+  "locales": ["pt", "en"],
+  "bot": null
+}
