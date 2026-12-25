@@ -5,6 +5,7 @@ import { Sharp } from '../../sdk/sharp';
 import { play } from './bot';
 import { thread } from './cover';
 import { Game } from './game';
+import type { GL } from './gl';
 import { pack, unpack } from './message';
 import { Sound } from './sound';
 import { METRE } from './wind';
@@ -64,7 +65,9 @@ async function open() {
   const canvas = $<HTMLCanvasElement>('sky');
   const still = DEV && (q.has('still') || q.has('cover'));
   canvas.addEventListener('webglcontextcreationerror', (e) => console.warn(`no graphics: ${(e as WebGLContextEvent).statusMessage}`));
-  const gl = canvas.getContext('webgl', { antialias: true, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: still });
+  const how: WebGLContextAttributes = { antialias: true, alpha: false, powerPreference: 'low-power', preserveDrawingBuffer: still };
+  // The newer one draws the same, and there are web views that refuse the older one.
+  const gl = (canvas.getContext('webgl2', how) as GL | null) ?? canvas.getContext('webgl', how);
   if (!gl) {
     $('say').textContent = zwo.pt ? 'Este telemóvel não consegue abrir o jogo.' : 'This phone cannot open the game.';
     zwo.painted();
