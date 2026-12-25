@@ -43,6 +43,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/messages"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/notifications"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/play"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/play/engine"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/posts"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/retention"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/rooms"
@@ -494,6 +495,10 @@ func New(cfg config.Config) (*Server, error) {
 		return nil, err
 	}
 	webgames.RegisterFiles(r, middleware.IPRateLimit(filesPerMinute, time.Minute), webGamesCtl)
+	// Those games at a table, with friends (#770). A build that somebody is playing
+	// keeps its files.
+	playSvc.WithWebGames(playPages{house: webGamesCtl, made: creatorsSvc})
+	creatorsSvc.WithTables(playSvc)
 
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
@@ -898,6 +903,45 @@ func (p playPlaces) Present(ctx context.Context, kind play.Origin, id uuid.UUID)
 		return nil, nil
 	}
 	return ids, err
+}
+
+// playPages is what a table asks of a game that runs in a page: one of ours, or
+// one that a creator made.
+type playPages struct {
+	house *webgames.Controller
+	made  *creators.Service
+}
+
+func (p playPages) WebGame(ctx context.Context, user uuid.UUID, id, build string) (play.Web, error) {
+	for _, g := range p.house.Games() {
+		if g.ID != id {
+			continue
+		}
+		if !slices.Contains(g.Permissions, "rooms") {
+			return play.Web{}, engine.ErrUnknownGame
+		}
+		// The server carries one build of each of ours.
+		if build != "" && build != g.Hash {
+			return play.Web{}, play.ErrOldBuild
+		}
+		return play.Web{Build: g.Hash, Name: g.Name, Seats: g.Players.Max}, nil
+	}
+	var at *uuid.UUID
+	if build != "" {
+		b, err := uuid.Parse(build)
+		if err != nil {
+			return play.Web{}, engine.ErrUnknownGame
+		}
+		at = &b
+	}
+	g, err := p.made.Game(ctx, user, id, at)
+	if errors.Is(err, creators.ErrNotFound) || err == nil && !g.Rooms {
+		return play.Web{}, engine.ErrUnknownGame
+	}
+	if err != nil {
+		return play.Web{}, err
+	}
+	return play.Web{Build: g.Build.String(), Name: g.Name, Seats: g.Players.Max}, nil
 }
 
 // playSFU keeps a nil *Room a nil interface, as roomSFU does.
