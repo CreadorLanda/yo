@@ -119,7 +119,10 @@ func New(cfg config.Config) (*Server, error) {
 		pg.Close()
 		return nil, fmt.Errorf("trusted proxies: %w", err)
 	}
-	r.Use(middleware.RequestID(), middleware.Recovery(), gin.Logger(), middleware.SecureHeaders(),
+	r.Use(middleware.RequestID(), middleware.Recovery(),
+		// What somebody opens, tests or looks for of what others made is not in the log.
+		middleware.Logger("/g", "/m", "/z", "/api/creations", "/api/creators", "/api/testing"),
+		middleware.SecureHeaders(),
 		middleware.CORS(cfg.HTTP.CORSOrigins),
 		// The sealed key backup is bigger than any chat body and caps itself
 		// (keybackup.MaxBlobBytes); under 1 MiB a backup with many groups
