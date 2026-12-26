@@ -4,7 +4,7 @@ import type { Bot, Button, Camera, KitSound, ModelHow, NewThing, Laid, Person, P
 import { Robot } from './bot.ts';
 import { NOBODY, type Face } from './face.ts';
 import type { Finding, Ground, Land, Sky, Thing as ThingFile, WorldFile } from './format.ts';
-import { readWorld } from './format.ts';
+import { readRulesOf, readWorld, type Rules } from './format.ts';
 import { v3, Item, blows, readChanged, type Changed, type Door } from './item.ts';
 import { groundOf, heightOf, resurface, surface, type Surface3 } from './land.ts';
 import { Ghost, readRun, Recorder } from './ghost.ts';
@@ -14,7 +14,8 @@ import { lookFor, readLook, writeLook, type PersonLook } from './look.ts';
 import { GHOST, LAND, PERSON, SOLID, STEP, spin, times, type Physics, type Three } from './physics/index.ts';
 import type { Both, Chosen, Made, Piece, V3 } from './piece.ts';
 import { Riding } from './ride.ts';
-import { WorldRounds } from './rounds.ts';
+import { isRules, LONGEST, WorldRounds } from './rounds.ts';
+import { hexOf } from './seen/color.ts';
 import type { Mood, Move, Puff } from './seen.ts';
 import { Shared } from './shared.ts';
 import { NOWHERE, Somebody, type Kept } from './somebody.ts';
@@ -84,11 +85,14 @@ export class Game implements World {
   private readonly claims = new Map<Item, Claim>();
   /** Who decides now. */
   private decides: string | null = null;
-  private readonly gives = new Set<string>();
+  /** What things give here, by name. */
+  readonly given = new Set<string>();
   private readonly showing = new Map<string, { words?: string; of?: number; icon?: string; show: boolean }>();
   private readonly buttons = new Map<string, { words: string; icon?: string; key?: string; wait: number; until: number; press: (who: Person) => void; ready: boolean; shown: boolean }>();
   private allPhrases: string[];
-  private readonly rounds_: WorldRounds[] = [];
+  private rounds_: WorldRounds[] = [];
+  /** The round that plays the rules of this game, when it has some. */
+  ruled: WorldRounds | null = null;
   private counter = 0;
   private added = 0;
   /** Things by their number, and those whose model did not come yet. */
@@ -162,6 +166,7 @@ export class Game implements World {
     shared.mine('p', this.me.kept);
     this.stand(this.me);
     file.things.forEach((t, i) => this.place(t, i));
+    this.ruleBy(file.rules);
     physics.step();
     this.again(this.me);
     this.me.walker!.turn = this.me.was.turn = this.startOf(this.me).turn;
@@ -219,7 +224,7 @@ export class Game implements World {
     has(this.loose.all, item.kind === 'loose');
     has(this.pools, !!w.swims);
     has(this.beside, !!(w.says || w.sits || w.rides || w.button || (w.opens && w.opens.when !== 'button') || this.isPressed(item)));
-    for (const k of Object.keys(w.take?.gives ?? {})) if (!this.gives.has(k)) this.gives.add(k);
+    for (const k of Object.keys(w.take?.gives ?? {})) this.given.add(k);
   }
   /** Somebody waits to hear that it was pressed. */
   private isPressed(item: Item) {
@@ -508,7 +513,7 @@ export class Game implements World {
     const w = who.walker;
     if (!w) return this.shell(who);
     Object.assign(who.was, { x: w.at.x, y: w.at.y + w.lift, z: w.at.z, turn: w.turn });
-    const wish = who instanceof Robot ? who.thinks() : this.returning > 0 || (who.isOut && this.rounds_.some((r) => r.state === 'playing')) ? STILL : this.champions.includes(who.id) ? { ...STILL, jump: who.wish.jump } : who.wish;
+    const wish = who instanceof Robot ? who.thinks() : this.returning > 0 || this.ruled?.holds || (who.isOut && this.rounds_.some((r) => r.state === 'playing')) ? STILL : this.champions.includes(who.id) ? { ...STILL, jump: who.wish.jump } : who.wish;
     if (this.sitsAt(who, wish)) {
       w.step(wish);
     } else if (!this.riding.takes(who, wish)) {
@@ -759,7 +764,7 @@ export class Game implements World {
   }
 
   private take(it: Item) {
-    if (it.taken || this.claims.has(it)) return;
+    if (it.taken || this.claims.has(it) || this.ruled?.closed) return;
     const { shared, time } = this;
     it.taken = { by: shared.me, at: time };
     this.live.add(it);
@@ -822,6 +827,7 @@ export class Game implements World {
     this.face.haptic('win');
     this.mood(who, 'happy');
     this.fire('finish', it, who, it);
+    this.ruled?.finished(who);
     if (this.rounds_.length) return;
     // With no rounds, it is still a feat: everybody is told in how long.
     const long = this.time - who.began;
@@ -861,7 +867,7 @@ export class Game implements World {
   }
   /** Falling, or being caught: the picture closes for a moment, and they are at the last place that they reached. */
   comeBack(after = 0) {
-    if (this.returning > 0) return;
+    if (this.returning > 0 || this.ruled?.falls()) return;
     this.returning = this.time + after + 0.32;
     this.after(after, () => this.face.wipe());
   }
@@ -875,7 +881,7 @@ export class Game implements World {
   }
   private startOf(who: Somebody): { at: V3; turn: number } {
     if (who instanceof Robot) return who.home;
-    const last = this.byId(who.kept.c);
+    const last = this.ruled?.rules?.back === 'start' ? undefined : this.byId(who.kept.c);
     if (last && !last.gone) {
       const to = last.spot('back');
       const at: V3 = to ? [to[0], to[1], to[2]] : v3(last.is);
@@ -1159,7 +1165,7 @@ export class Game implements World {
     }
     if (is.r?.[0] !== was.r?.[0] || is.r?.[1] !== was.r?.[1]) this.riding.changed(who, was.r, is.r);
     if (who === this.me && is.v !== was.v) this.points_();
-    if ((is.v !== was.v || is.l !== was.l) && this.listed) this.list();
+    if ((is.v !== was.v || is.l !== was.l) && (this.listed || this.rulesList)) this.list();
   }
 
   say(who: Somebody, words: string) {
@@ -1238,7 +1244,7 @@ export class Game implements World {
   /** What the person has, in the corner: what things give, and what the game asked for. */
   private points_() {
     if (this.how.bare) return;
-    for (const name of new Set([...this.gives, ...this.showing.keys()])) {
+    for (const name of new Set([...this.given, ...this.showing.keys()])) {
       const how = this.showing.get(name);
       const mine = this.me.kept.v?.[name];
       const value = countOf(mine ?? this.get(name));
@@ -1270,13 +1276,27 @@ export class Game implements World {
     this.listed = it;
     this.list();
   }
+  /** What the rules of the game list, where a script lists nothing. */
+  lists(by: string | null, order: 'more' | 'less' = 'more') {
+    this.rulesList = by === null ? null : { by, order };
+    this.list();
+  }
+  private rulesList: { by: string; order: 'more' | 'less' } | null = null;
+  /** The teams are others: everybody is dressed again. */
+  teamed() {
+    for (const who of this.all_.values()) this.face.change(who);
+    this.list();
+  }
   private list() {
-    const { listed } = this;
+    const listed = this.listed ?? this.rulesList;
     if (!listed) return this.face.places(null);
     const way = listed.order === 'less' ? 1 : -1;
+    const said = (n: number) => (listed.by === LONGEST ? `${n} s` : String(n));
+    const teams = this.ruled?.teams(listed.by);
+    if (teams) return this.face.places([...teams].sort((a, b) => (a.n - b.n) * way).map((t) => ({ id: t.name, name: t.name, color: hexOf(t.color), value: said(t.n), me: t.mine, look: '' })));
     const rows = this.players.map((p) => ({ id: p.id, name: p.name, color: p.color, n: countOf(p.get(listed.by)), me: p.isMe, look: writeLook(p.look) }));
     rows.sort((a, b) => (a.n - b.n) * way);
-    this.face.places(rows.map(({ n, ...r }) => ({ ...r, value: String(n) })));
+    this.face.places(rows.map(({ n, ...r }) => ({ ...r, value: said(n) })));
   }
 
   sound(name: KitSound | (string & {}), how: SoundHow = {}): Playing {
@@ -1373,7 +1393,7 @@ export class Game implements World {
       const to = place(Math.sin(a) * 3.1, -Math.cos(a) * 3.1);
       if (to) this.me.put(to, turn);
     }
-    this.face.podium(who, turn);
+    this.face.podium(who, turn, this.ruled?.verdict());
     this.face.sound('win');
   }
   /** The next round begins, or it was long enough. */
@@ -1603,10 +1623,39 @@ export class Game implements World {
   wait(seconds: number): Promise<void> {
     return new Promise((done) => this.after(seconds, done));
   }
-  rounds(how: RoundsHow = {}): Rounds {
-    const it = new WorldRounds(this, this.rounds_.length, how);
+  rounds(how: RoundsHow | Rules = {}): Rounds {
+    if (isRules(how)) {
+      const { rules, findings } = readRulesOf(how, this.given, this.items.some((i) => !!i.what.finish));
+      this.found(findings);
+      if (rules) this.ruleBy(rules);
+    }
+    if (this.ruled) {
+      if (!isRules(how) && Object.keys(how).length) this.wrong({ pt: 'Este mundo já tem regras, e a ronda é a delas: rounds() sem nada dá a mesma.', en: 'This world has rules already, and the round is theirs: rounds() with nothing in it gives the same one.' });
+      return this.ruled;
+    }
+    const it = new WorldRounds(this, `r.${this.rounds_.length}`, how as RoundsHow);
     this.rounds_.push(it);
     return it;
+  }
+  /** The rules of this game are these from now on. */
+  private ruleBy(rules: Rules | undefined) {
+    const { ruled } = this;
+    if (!rules) {
+      if (!ruled) return;
+      this.ruled = null;
+      this.rounds_ = this.rounds_.filter((r) => r !== ruled);
+      this.lists(null);
+      this.clockTo(null);
+      if (this.me.isOut) this.me.back();
+      if (this.isHost) this.shared.set(ruled.key, undefined);
+      this.teamed();
+    } else if (ruled) {
+      ruled.plan(rules);
+      if (this.begun && this.isHost) ruled.again();
+    } else {
+      this.ruled = new WorldRounds(this, 'r.m', rules);
+      this.rounds_.push(this.ruled);
+    }
   }
   bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words }): Bot {
     const id = `bot${++this.botCount}`;
@@ -1763,7 +1812,7 @@ export class Game implements World {
         break;
       }
       case 'r':
-        this.rounds_[Number(id)]?.hear(value);
+        this.rounds_.find((r) => r.key === key)?.hear(value);
         break;
       case 'b':
         this.bots.get(id)?.wear(value);
@@ -1800,7 +1849,7 @@ export class Game implements World {
   private takenIs(it: Item, value: unknown) {
     const { claims, shared } = this;
     if (!Array.isArray(value)) {
-      if (it.taken && it.what.take?.back === undefined && !this.bitOf(it)) it.taken = null;
+      if (it.taken && !this.claims.has(it) && !this.bitOf(it)) it.taken = null;
       return;
     }
     const [by, at] = value as [unknown, unknown];
@@ -1834,10 +1883,10 @@ export class Game implements World {
       }
     }
   }
-  /** Everything that was taken is there again, and what fell stands: for another round. */
+  /** Everything that was taken is there again, and what fell stands: for another round. With rules, doors are shut too. */
   renew() {
     this.shared.set('gone', undefined);
-    for (const key of Object.keys(this.shared.all())) if (key.startsWith('t.') || key.startsWith('c.')) this.shared.set(key, undefined);
+    for (const key of Object.keys(this.shared.all())) if (/^[tc]\./.test(key) || (this.ruled && key.startsWith('o.'))) this.shared.set(key, undefined);
     for (const it of this.items) if (it.taken) [it.taken, it.fades] = [null, 0.1];
   }
 
@@ -1943,6 +1992,7 @@ export class Game implements World {
     // What was taken for good is known by its number: when the numbers are others, all of it is there again.
     if (this.numbered.some((it, i) => before[i] !== undefined && before[i] !== it?.id)) this.renew();
     if (!alike(was.sky, next.sky)) this.skyIs({ ...next.sky });
+    if (!alike(was.rules, next.rules)) this.ruleBy(next.rules);
     this.points_();
   }
   private landIs(was: Land | null, is: Land | null) {

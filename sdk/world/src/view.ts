@@ -185,13 +185,13 @@ export class View {
 
   join(who: Somebody) {
     if (this.crowd.has(who) || this.crowd.size >= MOST) return;
-    const body = this.people.join(who.look_);
+    const body = this.people.join(who.dressed);
     const at = new Vector3();
     this.crowd.set(who, { body, at, eyes: new Vector3(), slope: new Vector3(0, 1, 0), shadow: 0, now: { at, turn: 0, doing: 'stand', speed: 0, rise: 0 } });
     this.whose.set(body, who);
   }
   change(who: Somebody) {
-    this.crowd.get(who)?.body.dress(who.look_);
+    this.crowd.get(who)?.body.dress(who.dressed);
   }
   leave(who: Somebody) {
     const it = this.crowd.get(who);

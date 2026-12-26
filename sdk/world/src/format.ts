@@ -514,6 +514,13 @@ function readRules(r: Reader, v: unknown, gives: ReadonlySet<string>, ends: bool
   return Object.keys(rules).length ? rules : undefined;
 }
 
+/** The rules that a script gives: read as those of a file are. */
+export function readRulesOf(v: unknown, gives: ReadonlySet<string>, ends: boolean): { rules?: Rules; findings: Finding[] } {
+  const notes = new Notes();
+  const rules = readRules(new Reader(notes), v, gives, ends);
+  return { rules, findings: notes.done() };
+}
+
 // ---- the parts of a file
 
 /** What has to be known of the pieces to look at a file. */

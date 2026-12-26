@@ -1,6 +1,6 @@
 import type { Room, Stop } from '@zwosocial/games';
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import type { Doings, Finding, Ground, Sky, Thing as ThingFile, WorldFile } from './format.ts';
+import type { Doings, Finding, Ground, Rules, Sky, Thing as ThingFile, WorldFile } from './format.ts';
 import type { PersonLook } from './look.ts';
 import type { Both, Piece, V3 } from './piece.ts';
 import type { Doing, Mood, Move, Puff } from './seen.ts';
@@ -71,6 +71,8 @@ export interface Person {
   readonly state: Doing;
   /** Out of the round: they watch until they are back. */
   readonly isOut: boolean;
+  /** Which of the two teams they are in, when the rules of the game make teams. */
+  readonly team: 0 | 1 | null;
   /** What they carry, and what they ride. */
   readonly holding: Thing | null;
   readonly riding: Thing | null;
@@ -314,7 +316,7 @@ export interface World {
   /** Once, so many seconds from now, on this phone. */
   after(seconds: number, does: () => void): Stop;
   wait(seconds: number): Promise<void>;
-  rounds(how?: RoundsHow): Rounds;
+  rounds(how?: RoundsHow | Rules): Rounds;
   /** The first three on a podium where the game begins, with confetti, and everybody else behind them. */
   podium(places: readonly Person[], seconds?: number): void;
   bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words }): Bot;
