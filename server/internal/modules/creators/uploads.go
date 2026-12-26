@@ -178,10 +178,21 @@ func (s *Service) Put(ctx context.Context, c Creator, id uuid.UUID, hash string,
 		return size, size, nil
 	}
 	received, err = s.files.Append(id.String(), hash, size, offset, from)
+	if errors.Is(err, packstore.ErrOffset) && received == 0 {
+		// The block before this one may have ended the file while this one waited, for
+		// somebody whose line fell before they were told.
+		if _, sent, err := s.repo.Expected(ctx, c.ID, id, hash); err == nil && sent {
+			return size, size, nil
+		}
+	}
 	if err != nil {
 		return received, size, err
 	}
 	if received == size {
+		// It is here even if whoever sent it is already gone. Were that not written
+		// down, they would come back and have to send all of it again.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
 		err = s.repo.Arrived(ctx, id, hash)
 	}
 	return received, size, err
@@ -219,6 +230,9 @@ func (s *Service) Finish(ctx context.Context, c Creator, id uuid.UUID) (Version,
 		}
 		return Version{}, &Incomplete{missing}
 	}
+	if s.limited(ctx, "looks:"+c.ID.String(), looksPerHour, time.Hour) {
+		return Version{}, ErrLimited
+	}
 	report, err := s.look(ctx, c, u)
 	if err != nil {
 		return Version{}, err
@@ -239,13 +253,21 @@ func (s *Service) Finish(ctx context.Context, c Creator, id uuid.UUID) (Version,
 }
 
 // look runs the checks on what is on the disk, and adds what only the server knows.
+// It reads a hundred megabytes for a big game, so only so many go on at a time: the
+// others wait, and the server has the rest of it for everybody else.
 func (s *Service) look(ctx context.Context, c Creator, u upload) (creations.Report, error) {
+	select {
+	case s.looking <- struct{}{}:
+		defer func() { <-s.looking }()
+	case <-ctx.Done():
+		return creations.Report{}, ctx.Err()
+	}
 	files := make([]creations.File, len(u.Files))
 	for i, f := range u.Files {
 		// The hash of each was taken when it arrived.
 		files[i] = creations.File{Path: f.Path, Size: f.Size, SHA256: f.SHA256, Open: func() (io.ReadCloser, error) { return s.file(f.SHA256) }}
 	}
-	report, err := creations.Check(u.Kind, files, creations.Options{Team: c.Staff, Hosts: s.cfg.Hosts})
+	report, err := creations.Check(u.Kind, files, creations.Options{Team: c.Staff, Public: u.Channel == creations.Public, Hosts: s.cfg.Hosts})
 	if err != nil {
 		return creations.Report{}, fmt.Errorf("look at a version: %w", err)
 	}

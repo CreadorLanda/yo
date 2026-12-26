@@ -78,6 +78,9 @@ const (
 	maxUploads   = 5
 	// versionsPerDay is how many a creator may send to the review or to testers.
 	versionsPerDay = 30
+	// looksPerHour is how many times what they sent is looked through, passing or
+	// not. Each save of somebody who tries it on their phone is one.
+	looksPerHour = 600
 	// strikesToClose is how many serious faults close an account.
 	strikesToClose = 3
 
@@ -306,8 +309,37 @@ type Page[T any] struct {
 	Next  *string `json:"next"`
 }
 
-// Counted is a page of the panel's, which goes by number.
+// Counted is a page of the panel's, which goes by number. Next is for whoever goes
+// on from the last one they have, as in the other lists.
 type Counted[T any] struct {
-	Items []T `json:"items"`
-	Total int `json:"total"`
+	Items []T     `json:"items"`
+	Total int     `json:"total"`
+	Next  *string `json:"next"`
+}
+
+// Slice is which part of a list of the panel's is asked for.
+type Slice struct {
+	Limit, Offset int
+	// After is the last one that whoever asks has, in place of an offset.
+	After *moment
+}
+
+func (s Slice) within() Slice {
+	if s.Limit <= 0 {
+		s.Limit = 25
+	}
+	s.Limit, s.Offset = min(s.Limit, 100), max(s.Offset, 0)
+	if s.After != nil {
+		s.Offset = 0
+	}
+	return s
+}
+
+// goesOn says where the next part of a list begins, when this one is full.
+func goesOn[T any](list []T, limit int, at func(T) moment) *string {
+	if len(list) < limit {
+		return nil
+	}
+	next := at(list[len(list)-1]).String()
+	return &next
 }

@@ -8,8 +8,8 @@ The team's admin panel ([CreadorLanda/ZwoAdminPainel](https://github.com/Creador
 
 | Role | May |
 |---|---|
-| moderator | read the overview, the lists and the audit log |
-| admin | also change verification, except the official badge |
+| moderator | read the overview, the lists, the audit log and the review of creators |
+| admin | also change verification, except the official badge, and decide about what creators send |
 | owner | also grant or remove the official badge, and name the team |
 
 An owner cannot change their own role, and the team always keeps one owner (`409 last_owner`).
@@ -49,8 +49,31 @@ The app reads the kind from the API: `verification` on a user (`/users/me`, `/us
 | `POST /admin/{users,channels,bots}/:id/payment-reference` | `{verification, months}` | `201 {payment, entity}`; `400 not_sold`, `503 payments_unavailable` |
 | `POST /admin/{users,channels,bots}/:id/payments` | `{verification, months, amount_minor, currency, reference?, note?}` | `201` the payment |
 | `POST /webhooks/proxypay` | ProxyPay's payment, signed | `200`, `401` |
+| `GET /admin/creations/queue` | `state` (`review`, `sample`), `limit`, `offset` or `before` | `{items, total, next}`, the oldest first |
+| `GET /admin/creations/versions/:build` | | manifest, findings, what changed, and a seal to run it for a day |
+| `POST /admin/creations/versions/:build/decision` | `{approve, reason, checklist?}` | `204`; `400 reason_needed`, `409 wrong_state` if somebody was first |
+| `POST /admin/creations/:id/off`, `…/on` | `{build?, reason}`, `{build?}` | `204` |
+| `POST /admin/creations/:id/featured` | `{featured}` | `204` |
+| `GET /admin/creations/reports` | `state` (`open`, `closed`), `limit`, `offset` or `before` | `{items, total, next}` |
+| `POST /admin/creations/reports/:id/close` | `{outcome: "nothing" \| "off" \| "strike", note}` | `204` |
+| `GET /admin/creators` | `q`, `limit`, `offset` | `{items, total}`, the ones with strikes first |
+| `POST /admin/creators/:id/strike`, `…/close`, `…/open` | `{reason}` | `204` |
+| `GET`, `POST /admin/creators/guests`, `DELETE …/:user_id` | `{username}` | who may become a creator while `CREATORS_OPEN` is false |
 
 Every change writes a row to `admin_audit` in the same transaction: who, what, on what, from and to, and the note.
+
+## What creators send (#753, #754)
+
+Code: `server/internal/modules/creators` (`review.go`). The rules of the review are in [creators.md](creators.md), section 4.8.
+
+- **The queue.** `review` has what waits for a person: every first version, and every one that asks for more, changes its name or has something to look at that was not there. `sample` has what went out by the automatic checks alone, to be looked at after. Taking a version from either is one decision, and the second person to decide gets `409 wrong_state`.
+- **Running it.** The answer for one version has a seal for a test, good for a day, and its address. The app of whoever reviews runs it in the same isolation as anything else, with the console and the frames at hand.
+- **A no** needs a reason, and the creator reads it word for word. A no to a sample takes that version off every phone, because it is out already.
+- **Off** puts a version, or everything with that id, on the signed list that phones ask for when they start and every six hours. `on` takes it back, and each version is what it was before. The games of the team are not switched off here: they come with the server.
+- **Strikes.** The third one closes the account: its computers are signed out and what it made is switched off. Opening it again gives back what went off with it, and leaves it one strike from closing.
+- **One's own.** An admin does not decide about what they made themselves. An owner may.
+
+Every change writes `creation_*` or `creator_*` in the same `admin_audit`, with `target_type` `creation` or `creator`. A creation has no UUID, so `target_id` is made from its id and `target_label` is the id itself.
 
 ## Paid verification
 

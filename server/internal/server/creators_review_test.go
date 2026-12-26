@@ -1,7 +1,9 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -9,6 +11,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
 
 func decision(build uuid.UUID) string {
@@ -234,8 +238,16 @@ func TestSwitchingOff(t *testing.T) {
 		t.Fatalf("after going back = %s", c.Release)
 	}
 
-	// All of it: nothing of this id runs, nothing more is sent, and its creator knows why.
+	// All of it: nothing of this id runs, nothing more is sent, and its creator knows why. An app that is
+	// open hears of it at once, whoever it is of, and believes the signature and not the socket.
+	open := zuri.listen()
 	admin.call("POST", off, map[string]any{"reason": "Enviava mensagens sozinho."}).is(204)
+	var news struct{ List, Signature string }
+	_ = json.Unmarshal(open.hears("creations.revoked").Payload, &news)
+	heard, err := creations.OpenRevoked(news.List, news.Signature, []string{creations.KeyFrom(w.cfg.JWT.Secret).Public()})
+	if err != nil || !isOff(heard, id, "*") {
+		t.Fatalf("an open app heard %+v, %v", heard, err)
+	}
 	all := w.revoked()
 	if all.Seq <= after.Seq || !isOff(all, id, "*") || isOff(all, id, second.Version.Build.String()) {
 		t.Fatalf("the list with all of it = %+v", all)
@@ -411,23 +423,40 @@ func TestReports(t *testing.T) {
 	bento.call("POST", at, map[string]string{"reason": "unsafe"}).is(204)
 	type report struct {
 		ID, Creation, Reason, Note, Reporter, Name string
+		Others                                     int
 		Outcome                                    *string
+		Item                                       *item
 		Creator                                    struct{ Handle string }
 	}
+	// One at a time, each from where the last one ended.
 	list := func(state string) (mine []report) {
-		var p struct{ Items []report }
-		admin.call("GET", "/api/admin/creations/reports?limit=100&state="+state, nil).is(200).into(&p)
-		for _, r := range p.Items {
-			if r.Creation == id {
-				mine = append(mine, r)
+		next, seen := "", map[string]bool{}
+		for {
+			var p struct {
+				Items []report
+				Next  *string
 			}
+			admin.call("GET", "/api/admin/creations/reports?limit=1&state="+state+next, nil).is(200).into(&p)
+			for _, r := range p.Items {
+				if seen[r.ID] {
+					t.Fatalf("a report came twice: %+v", r)
+				}
+				if seen[r.ID] = true; r.Creation == id {
+					mine = append(mine, r)
+				}
+			}
+			if p.Next == nil {
+				return mine
+			}
+			next = "&before=" + url.QueryEscape(*p.Next)
 		}
-		return mine
 	}
 	open := list("open")
-	if len(open) != 2 || open[0].Reason != "privacy" || open[0].Reporter != zuri.name || open[0].Creator.Handle != ana.handle {
+	if len(open) != 2 || open[0].Reason != "privacy" || open[0].Reporter != zuri.name || open[0].Creator.Handle != ana.handle || open[0].Others != 1 || open[0].Item == nil || open[0].Item.ID != id {
 		t.Fatalf("the open ones = %+v", open)
 	}
+	admin.call("GET", "/api/admin/creations/reports?before=nonsense", nil).says(400, "invalid_request")
+	admin.call("GET", "/api/admin/creations/reports?before="+url.QueryEscape("2026-12-25T20:00:00Z_nonsense"), nil).says(400, "invalid_request")
 	closing := func(r report) string { return "/api/admin/creations/reports/" + r.ID + "/close" }
 	admin.call("POST", closing(open[0]), map[string]string{"outcome": "maybe"}).says(400, "invalid_request")
 	admin.call("POST", closing(open[0]), map[string]string{"outcome": "strike"}).says(400, "reason_needed")
@@ -451,6 +480,45 @@ func TestReports(t *testing.T) {
 	if strings.Contains(mine, zuri.name) || strings.Contains(mine, "Lê o que") {
 		t.Fatal("a creator reads who told of them")
 	}
+}
+
+func TestTheQueueIsInOrder(t *testing.T) {
+	w := whole(t)
+	ana, bento, admin := w.maker("Ana"), w.maker("Bento"), w.member("moderator")
+	id := newID("antiga")
+	owner := w.member("owner")
+	ana.published(owner, aGame(id, "1.0.0", nil))
+	want := []string{}
+	for i := range 3 {
+		want = append(want, bento.send("public", aGame(newID(fmt.Sprintf("n%d", i)), "1.0.0", nil)).Version.Build.String())
+	}
+	want = append(want, ana.send("public", aGame(id, "1.1.0", map[string]any{"name": "Outra"})).Version.Build.String())
+	owner.call("POST", "/api/admin/creators/"+w.creatorID(ana)+"/strike", map[string]string{"reason": "x"}).is(204)
+	got, why, next := []string{}, []string{}, ""
+	for {
+		var p struct {
+			Items []struct {
+				Build, Why string
+				Item       item
+			}
+			Next *string
+		}
+		admin.call("GET", "/api/admin/creations/queue?state=review&limit=2"+next, nil).is(200).into(&p)
+		for _, q := range p.Items {
+			if slices.Contains(want, q.Build) {
+				got, why = append(got, q.Build), append(why, q.Why)
+				w.get(q.Item.Icon).is(200)
+			}
+		}
+		if p.Next == nil {
+			break
+		}
+		next = "&before=" + url.QueryEscape(*p.Next)
+	}
+	if !slices.Equal(got, want) || !slices.Equal(why, []string{"first", "first", "first", "strikes"}) {
+		t.Fatalf("the queue = %v %v, and not %v", got, why, want)
+	}
+	admin.call("GET", "/api/admin/creations/queue?state=nonsense", nil).says(400, "invalid_request")
 }
 
 func TestTheListOfWhatIsOffGoesOnlyForward(t *testing.T) {

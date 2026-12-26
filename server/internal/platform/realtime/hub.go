@@ -4,6 +4,8 @@ package realtime
 
 import (
 	"encoding/json"
+	"iter"
+	"maps"
 	"net/http"
 	"net/url"
 	"strings"
@@ -77,14 +79,34 @@ func NewHub() *Hub {
 
 // Publish sends an event to every open connection for the given users.
 func (h *Hub) Publish(userIDs []uuid.UUID, ev Event) {
+	h.publish(ev, func(yield func(map[*client]struct{}) bool) {
+		for _, uid := range userIDs {
+			if !yield(h.clients[uid]) {
+				return
+			}
+		}
+	})
+}
+
+// PublishAll sends an event to every open connection there is. It is for what
+// every phone has to know now, which is little and seldom.
+func (h *Hub) PublishAll(typ string, payload any) {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	h.publish(Event{Type: typ, Payload: b}, maps.Values(h.clients))
+}
+
+func (h *Hub) publish(ev Event, to iter.Seq[map[*client]struct{}]) {
 	raw, err := json.Marshal(ev)
 	if err != nil {
 		return
 	}
 	var slow []*client
 	h.mu.RLock()
-	for _, uid := range userIDs {
-		for c := range h.clients[uid] {
+	for clients := range to {
+		for c := range clients {
 			select {
 			case c.send <- raw:
 			default:

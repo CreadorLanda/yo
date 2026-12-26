@@ -1,0 +1,28 @@
+import { getBaseUrl } from '@/data/api/client';
+import { getMine, getStanding, listComputers, listMine, listSessions } from '@/data/api/creators';
+import { getStaffMe } from '@/data/api/staff';
+import { isRaw } from '@/data/creations/model';
+import { readComputers, readMine, readMineList, readSessions, readStanding, type Mine } from '@/data/creations/studio-model';
+import { useAsked } from '@/hooks/use-asked';
+
+/** What developer mode asks for in more than one of its pages. */
+export const useStanding = () => useAsked('creator', async () => readStanding(await getStanding()));
+export const useMineList = (wanted: boolean) => useAsked('mine', async () => readMineList(await listMine(), getBaseUrl()), wanted);
+export const useSessions = (wanted: boolean) => useAsked('sessions', async () => readSessions(await listSessions()), wanted);
+export const useComputers = (wanted: boolean) => useAsked('computers', async () => readComputers(await listComputers()), wanted);
+
+export const useMade = (id: string) =>
+  useAsked<Mine>(`made ${id}`, async () => {
+    const mine = readMine(await getMine(id), getBaseUrl());
+    if (!mine) throw new Error('unreadable');
+    return mine;
+  });
+
+/** What somebody of the team may do. Null for everybody else, and while it is not known. */
+export function useStaff(): { decides: boolean } | null {
+  const { value } = useAsked('staff', async () => {
+    const raw = await getStaffMe();
+    return { decides: isRaw(raw) && (raw.role === 'admin' || raw.role === 'owner') };
+  });
+  return value;
+}

@@ -130,13 +130,22 @@
     return out;
   };
   const stackIn = (given) => given.find((it) => it instanceof Error)?.stack;
+  // Where in the game a line was written, as the console of a browser says beside each one. This script is in the
+  // page, so whatever ran in another file is the game's.
+  const page = location.href.replace(/[?#].*/, '');
+  const from = () =>
+    new Error().stack
+      ?.split('\n')
+      .filter((at) => /https?:|blob:/.test(at) && !at.includes(page))
+      .slice(0, 2)
+      .join('\n') || undefined;
 
   const wrap = (name, level, stack) => {
     const was = console[name];
     if (typeof was !== 'function') return;
     console[name] = (...given) => {
       try {
-        line(level, words(given), stackIn(given) ?? (stack ? new Error().stack : undefined));
+        line(level, words(given), stackIn(given) ?? (stack ? new Error().stack : from()));
       } catch {
         /* what cannot be said is not worth stopping a game for */
       }

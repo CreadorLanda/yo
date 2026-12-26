@@ -20,7 +20,8 @@ Nada de secreto vive no repositório, e o CI procura chaves em todo o histórico
 |---|---|---|
 | `JWT_SECRET` | `/opt/yo/.env` | Substituir e reiniciar. Todas as sessões deixam de valer e toda a gente entra de novo; faz fora de horas de ponta, e logo a seguir a qualquer fuga. |
 | `OTP_PEPPER` | `/opt/yo/.env` | **Não rodar como está.** Também protege os hashes dos PINs das contas, por isso todos os PINs deixariam de coincidir. Precisa antes de uma migração com dois peppers. |
-| `MESSAGE_KEY` | `/opt/yo/.env` | **Sem suporte a rotação**: mudá-la torna todas as mensagens guardadas ilegíveis. Guarda uma cópia offline, porque perder o disco perde a chave. Precisa de versões de chave antes de poder ser rodada. |
+| `MESSAGE_KEY` | `/opt/yo/.env` | **Sem suporte a rotação**: mudá-la torna todas as mensagens guardadas ilegíveis, e o que os jogos guardam para as pessoas. Guarda uma cópia offline, porque perder o disco perde a chave. Precisa de versões de chave antes de poder ser rodada. |
+| `CREATIONS_SIGNING_KEY` | `/opt/yo/.env`, um gestor de passwords | A mais perigosa de todas: quem a tiver pode assinar um programa que todos os telemóveis correm. Precisa primeiro da metade pública da nova na app, ver [deployment](deployment.md). |
 | `LIVEKIT_API_KEY` / `SECRET` | `/opt/yo/.env`, config do LiveKit | Gerar de novo com `scripts/vps-livekit.sh`; as chamadas em curso caem. |
 | Conta de serviço FCM | `FCM_CREDENTIALS_FILE` | Criar uma chave nova no IAM da Google Cloud, trocar o ficheiro, apagar a antiga. |
 | `SMTP_PASS`, `SMS_WEBHOOK_TOKEN` | `/opt/yo/.env` | Rodar no fornecedor, atualizar, reiniciar. |
@@ -67,6 +68,15 @@ ssh root@<vps> 'bash -s -- /root/migrations-new --apply' < server/deploy/vps/mig
 ```
 
 Confere a versão antes e depois (`select * from schema_migrations`) e vê o `journalctl -u yo-api` à procura de erros de chave estrangeira ou colunas em falta: uma base de dados atrás do código aparece aí (a 2026-12-17 a limpeza das mensagens temporárias falhava de 5 em 5 minutos numa restrição que a migração 0077 remove).
+
+## Uma coisa de um criador faz mal
+
+1. **Desliga-a.** No painel, ou `POST /api/admin/creations/<id>/off` com `{"reason": "…"}`, e `build` para uma versão só. A partir daí o servidor não entrega nenhum ficheiro dela e ela está na lista assinada que os telemóveis pedem. Uma app aberta sabe-o logo, e qualquer outra quando arranca. O criador lê a razão.
+2. **Vê que está lá.** `curl -s https://api.zwosocial.com/api/creations/revoked` tem o id em `list`, e um `seq` mais alto do que antes.
+3. **Se for o criador e não a coisa**, fecha a conta (`POST /api/admin/creators/<id>/close`): os computadores saem, e tudo o que fez é desligado de uma vez.
+4. **Se a chave de assinar fugiu**, nada disto chega, porque quem a tem assina uma lista que diz o contrário. Tira a chave do `.env` e reinicia: o lado dos criadores responde 503 e a lista deixa de ser assinada. Depois, uma chave nova e uma build nova da app, como em [deployment](deployment.md).
+
+A lista só anda para a frente: um telemóvel que viu o número 12 não aceita o 11. O número é pelo menos a hora em segundos, por isso uma base de dados que voltou de um backup continua acima do que os telemóveis têm. O que foi desligado depois desse backup tem de ser desligado outra vez: o `admin_audit` dos dias que faltam é a forma de o saber, por isso vê-o antes de restaurar, se ainda houver como.
 
 ## Kernel pendente
 

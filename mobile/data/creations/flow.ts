@@ -1,0 +1,131 @@
+import { useSyncExternalStore } from 'react';
+
+import { getBaseUrl } from '@/data/api/client';
+import { getTesting } from '@/data/api/testing';
+import { ageDoor } from '@/data/creations/age';
+import { declaredAge } from '@/data/creations/age-store';
+import { askedAge, askedFirst, type Consent } from '@/data/creations/asking';
+import { Stopped } from '@/data/creations/files';
+import { loadCreation } from '@/data/creations/gallery';
+import { CannotInstall, examine, install, type Cannot } from '@/data/creations/install';
+import { installed, type Installed } from '@/data/creations/installed';
+import { readCreation, type Age, type Creation } from '@/data/creations/model';
+import type { Channel } from '@/data/creations/seal';
+import { appAlert } from '@/data/dialog-store';
+import { t } from '@/i18n';
+
+/**
+ * From the first touch to something that is installed: its page, whether it may
+ * be opened, what it asks, and its files. It goes on by itself, so that leaving
+ * the page does not undo it, and wherever its button is seen it shows how far it
+ * has got.
+ */
+type Bringing = { at: number; signal: { aborted: boolean } };
+const bringing = new Map<string, Bringing>();
+const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((l) => l());
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+/** From 0 to 1 while its files come, and null at any other time. */
+export const useBringing = (id: string): number | null => useSyncExternalStore(subscribe, () => bringing.get(id)?.at ?? null, () => null);
+
+export function stopBringing(id: string): void {
+  const it = bringing.get(id);
+  if (it) it.signal.aborted = true;
+}
+
+/** Why something is off, as the team wrote it. A test that its creator took back has a word of its own on the list. */
+export const offWords = (reason: string | undefined): string | undefined => (reason === 'withdrawn' ? t('creations.off_withdrawn') : reason || undefined);
+
+export function sayCannot(name: string, why: Cannot, reason?: string): void {
+  appAlert(t(`creations.cannot_${why}_title`, { name }), [t(`creations.cannot_${why}`, { name }), offWords(reason)].filter(Boolean).join('\n\n'));
+}
+
+/** Whether something for this age may be opened. Somebody who never said theirs is asked now. */
+export async function oldEnough(age: Age): Promise<boolean> {
+  const door = () => ageDoor(age, declaredAge(), Date.now());
+  if (door() === 'ask') await askedAge();
+  return door() === 'open';
+}
+
+const nothingToAsk = (c: Creation) => c.kind !== 'game' && !c.permissions.length;
+const NOTHING: Consent = { allowed: [], shown: { picture: true } };
+
+/** One at a time for each: a second touch hears of the same one. */
+const going = new Map<string, Promise<Installed | null>>();
+
+async function begin(c: Creation, channels: readonly Channel[]): Promise<Installed | null> {
+  if (!(await oldEnough(c.age))) {
+    // Closed without an answer, there is nothing to say: they know what they did not say.
+    if (declaredAge()) sayCannot(c.name, 'age');
+    return null;
+  }
+  const seen = await examine(c, channels);
+  if (!seen.ok) {
+    sayCannot(c.name, seen.why, seen.reason);
+    return null;
+  }
+  // What it asks for is what was sealed, whatever its page says.
+  const consent = nothingToAsk({ ...c, permissions: seen.manifest.permissions }) ? NOTHING : await askedFirst({ ...c, name: seen.manifest.name, permissions: seen.manifest.permissions, network: seen.manifest.network });
+  if (!consent) return null;
+  const mine: Bringing = { at: 0, signal: { aborted: false } };
+  bringing.set(c.id, mine);
+  tell();
+  try {
+    const it = await install(c, consent, {
+      channels,
+      signal: mine.signal,
+      onProgress: (at) => {
+        mine.at = at;
+        tell();
+      },
+    });
+    // The knot is tied before the button says something else.
+    if (c.kind !== 'game') await new Promise((r) => setTimeout(r, 420));
+    return it;
+  } catch (e) {
+    if (e instanceof Stopped) return null;
+    if (!(e instanceof CannotInstall)) throw e;
+    sayCannot(c.name, e.why, e.reason);
+    return null;
+  } finally {
+    bringing.delete(c.id);
+    tell();
+  }
+}
+
+/** Brings a creation to this phone, asking what there is to ask. Null when it did not come to that. */
+export function bringCreation(c: Creation, channels: readonly Channel[] = ['public']): Promise<Installed | null> {
+  const already = going.get(c.id);
+  if (already) return already;
+  const mine = begin(c, channels).finally(() => going.delete(c.id));
+  going.set(c.id, mine);
+  return mine;
+}
+
+/** The version that this person tests: the one that is here, or the last one there is. It takes the place of the one from the gallery. */
+export async function haveTest(id: string, name: string): Promise<Installed | null> {
+  const here = installed(id);
+  if (here?.channel === 'beta') return here;
+  const c = await getTesting(id).then((raw) => readCreation(raw, getBaseUrl())).catch(() => null);
+  if (!c) {
+    sayCannot(name, 'away');
+    return null;
+  }
+  return bringCreation(c, ['beta']);
+}
+
+/** The one from the gallery, by its id: what is already here, or what the person says yes to now. */
+export async function haveCreation(id: string, name: string): Promise<Installed | null> {
+  const here = installed(id);
+  if (here) return here;
+  const c = await loadCreation(id);
+  if (!c) {
+    sayCannot(name, 'away');
+    return null;
+  }
+  return bringCreation(c);
+}

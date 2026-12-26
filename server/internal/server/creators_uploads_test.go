@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/config"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/creations"
 )
 
 func putAt(b begun, hash string, offset int) string {
@@ -98,7 +99,7 @@ func TestTheListOfAnUploadIsReadWithCare(t *testing.T) {
 	}
 	ana.cli("POST", "/api/creators/uploads", map[string]any{"channel": "dev", "files": good, "session": uuid.New()}).says(404, "not_found")
 	ana.cli("POST", "/api/creators/uploads", "{").says(400, "invalid_request")
-	ana.cli("POST", "/api/creators/uploads", strings.Repeat(" ", 1<<20+10)).is(413)
+	ana.cli("POST", "/api/creators/uploads", strings.Repeat(" ", 1<<20+10), "Expect", "100-continue").is(413)
 }
 
 // A hash is no way to a file, nor to know that somebody has it.
@@ -226,6 +227,39 @@ func TestAPackageThatDoesNotPassIsNotKept(t *testing.T) {
 	ana.put(b, p)
 	ana.finish(b).says(422, "refused").into(&out)
 	words(t, out.Findings, "manifest.id")
+}
+
+// A module that is still experimental goes to testers and to one's own phone, and not
+// to the gallery.
+func TestExperimentalModulesStayOutOfTheGallery(t *testing.T) {
+	w := whole(t)
+	ana := w.maker("Ana")
+	id := newID("mod")
+	p := aMod(id, "0.1.0", map[string]any{"dependencies": []map[string]string{{"module": "@zwosocial/mod/canvas", "version": "0.3.0"}}})
+	b := ana.begin("public", p, nil)
+	ana.put(b, p)
+	var out sent
+	ana.finish(b).says(422, "refused").into(&out)
+	if f := words(t, out.Findings, "module.experimental"); f.Level != creations.Error || f.Path != "zwo-mod.json" || f.Message.PT == "" || f.Fix.EN == "" {
+		t.Fatalf("on its way to the gallery = %+v", f)
+	}
+	if n := w.one(`SELECT COUNT(*) FROM creations WHERE id = $1`, id); n != 0 {
+		t.Fatal("what was refused is written down")
+	}
+	s := ana.send("beta", p)
+	if f := words(t, s.Findings, "module.experimental"); s.Version.State != "testing" || f.Level != creations.Warning {
+		t.Fatalf("for testers = %s, %+v", s.Version.State, f)
+	}
+	var d struct{ Session string }
+	ana.cli("POST", "/api/creators/dev", map[string]string{"kind": "mod", "name": "x"}).is(201).into(&d)
+	b = ana.begin("dev", p, map[string]any{"session": d.Session})
+	ana.put(b, p)
+	ana.finish(b).is(200)
+
+	p = aMod(id, "1.0.0", map[string]any{"dependencies": []map[string]string{{"module": "@zwosocial/mod/canvas", "version": "1.0.0"}}})
+	if s = ana.send("public", p); s.Version.State != "review" || len(s.Findings) != 0 {
+		t.Fatalf("at its first version = %s, %+v", s.Version.State, s.Findings)
+	}
 }
 
 func TestLimitsOfWhatACreatorSends(t *testing.T) {

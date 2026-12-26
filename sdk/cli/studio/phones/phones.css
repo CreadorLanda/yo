@@ -1,0 +1,109 @@
+/* The table and the phones on it. What is inside a screen is drawn in the points of that phone,
+   and all of it is scaled at once. */
+.stage { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.stand { display: contents; }
+.phone { position: absolute; left: 0; top: 0; transform-origin: 0 0; transition: transform 0.42s var(--settle); animation: stands 0.36s var(--settle); }
+@keyframes stands { from { opacity: 0; } }
+.phone-body { position: absolute; border-radius: calc(var(--corner) + 7px); background: var(--body); box-shadow: 0 10px 26px -14px rgb(0 0 0 / 0.36); }
+/* Around the one that is picked, as thick whatever its scale. */
+.phone.picked .phone-body { outline: calc(2px / var(--scale)) solid var(--main); outline-offset: calc(3px / var(--scale)); }
+.phone-screen { position: absolute; border-radius: var(--corner); overflow: hidden; background: var(--body); color: var(--a-text); contain: strict; font: 400 16px/22px var(--sans); }
+.game { position: absolute; inset: 0; }
+.game iframe { position: absolute; left: 0; top: 0; width: var(--w); height: var(--h); border: 0; display: block; zoom: var(--zoom); transform: scale(calc(1 / var(--zoom))); transform-origin: 0 0; background: transparent; }
+.camera { position: absolute; z-index: 9; border-radius: 99px; background: #000; pointer-events: none; }
+.home-line { position: absolute; z-index: 9; left: 50%; bottom: 8px; width: 36%; max-width: 140px; height: 5px; margin-left: -18%; border-radius: 5px; background: rgb(128 128 134 / 0.72); pointer-events: none; }
+
+/* Under a phone: the thread, and whose it is. */
+.rope { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.rope path { transition: d 0.42s var(--settle); }
+.rope .loose { opacity: 0.8; }
+.rope .knot { transition: transform 0.42s var(--settle); }
+.rope .fell { opacity: 0.5; }
+.tag { position: absolute; left: 0; top: 0; height: 26px; padding: 0 10px 0 4px; border-radius: 99px; display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--soft); transition: transform 0.42s var(--settle), background-color 0.12s; animation: stands 0.36s var(--settle); }
+.tag img { width: 18px; height: 18px; border-radius: 18px; display: block; }
+.tag strong { font-weight: 600; color: var(--text); }
+.tag span { overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tag:hover { background: var(--hover); }
+.tag.picked { background: var(--tint); }
+.tag.picked strong { color: var(--main-ink); }
+
+/* What the app draws over a game. */
+.over { position: absolute; inset: 0; z-index: 2; transition: opacity 0.32s, visibility 0s 0s; }
+.over.away { opacity: 0; visibility: hidden; transition: opacity 0.32s, visibility 0s 0.32s; }
+.cover { position: absolute; inset: 0; overflow: hidden; background: var(--a-quiet); }
+.cover-whole { position: absolute; }
+.cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cover.broke::after { content: ''; position: absolute; inset: 0; background: rgb(11 9 20 / 0.62); animation: tip 0.24s; }
+.cover.broke .broken { z-index: 1; }
+.thread { position: absolute; inset: 0; overflow: visible; }
+.broken { position: absolute; inset: 0; }
+.broken.near { animation: gives-near 0.9s 0.12s cubic-bezier(0.3, 1.9, 0.5, 1) both; }
+.broken.far { animation: gives-far 0.9s 0.12s cubic-bezier(0.3, 1.9, 0.5, 1) both; }
+@keyframes gives-near { from { transform: none; } to { transform: rotate(-5deg); } }
+@keyframes gives-far { from { transform: none; } to { transform: translateY(1.8%) rotate(9deg); opacity: 0.65; } }
+
+.strip { position: absolute; z-index: 3; left: 0; right: 0; top: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding-bottom: 5px; pointer-events: none; }
+.pill { height: 38px; border-radius: 99px; background: rgb(11 9 20 / 0.62); color: #fafaff; display: inline-flex; align-items: center; justify-content: center; pointer-events: auto; }
+.pill.out { padding: 0 16px 0 8px; gap: 6px; min-width: 0; }
+.pill.out span { font-size: 13px; line-height: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.dots { width: 44px; flex: none; }
+.pill:active { opacity: 0.7; }
+
+.a-card { position: absolute; z-index: 5; left: 12px; right: 12px; border-radius: 20px; background: var(--a-sheet); color: var(--a-text); box-shadow: 0 10px 30px rgb(0 0 0 / 0.22); }
+.a-card.trouble { margin: 0 auto; max-width: 440px; padding: 24px; display: grid; gap: 8px; animation: a-rises 0.3s var(--settle); }
+.a-card h2, .a-sheet h2, .a-call h2 { font-size: 21px; line-height: 26px; font-weight: 700; letter-spacing: -0.3px; }
+.a-card p { font-size: 15px; line-height: 20px; color: var(--a-soft); }
+.a-button { width: 100%; min-height: 52px; padding: 0 20px; border-radius: 14px; background: var(--a-quiet); color: var(--a-text); font-size: 16px; line-height: 22px; font-weight: 600; }
+.a-button.main { background: var(--a-main); color: var(--a-mainInk); margin-top: 8px; }
+.a-button:active { opacity: 0.88; transform: scale(0.985); }
+@keyframes a-rises { from { transform: translateY(24px); opacity: 0; } }
+@keyframes a-drops { from { transform: translateY(-120%); } }
+
+.a-shade { position: absolute; inset: 0; z-index: 6; background: rgb(0 0 0 / 0.5); display: flex; align-items: flex-end; animation: tip 0.2s; }
+.a-sheet { position: relative; width: 100%; padding: 30px 24px 24px; border-radius: 28px 28px 0 0; background: var(--a-sheet); display: grid; justify-items: center; gap: 8px; animation: sheet 0.36s var(--settle); }
+@keyframes sheet { from { transform: translateY(100%); } }
+.a-sheet h2 { justify-self: start; margin-bottom: 10px; }
+.a-sheet .a-play { margin-bottom: 8px; }
+.a-grabber { position: absolute; top: 9px; left: 50%; width: 38px; height: 5px; margin-left: -19px; border-radius: 5px; background: var(--a-line); }
+
+.a-play { border-radius: 20px; overflow: hidden; background: var(--a-tile); color: var(--a-text); text-align: left; }
+.a-play-picture { position: relative; overflow: hidden; background: var(--a-quiet); }
+.a-play-picture img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.a-play-words { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; }
+.a-play-words div { flex: 1 1 90px; min-width: 0; display: grid; gap: 1px; }
+.a-play-words strong { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-play-words span { font-size: 13px; line-height: 18px; color: var(--a-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.a-play-words b { min-height: 36px; padding: 10px 12px; border-radius: 99px; background: var(--a-main); color: var(--a-mainInk); font-size: 13px; line-height: 16px; font-weight: 600; }
+
+.a-chat { position: absolute; inset: 0; display: flex; flex-direction: column; animation: tip 0.18s; }
+.a-chat header { flex: none; height: 56px; padding: 0 12px; display: flex; align-items: center; gap: 10px; background: var(--a-card); border-bottom: 1px solid var(--a-line); }
+.a-chat header p { min-width: 0; font-size: 12px; line-height: 16px; color: var(--a-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-chat header strong { display: block; font-size: 16px; line-height: 20px; font-weight: 600; color: var(--a-text); }
+.a-thread { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 12px; }
+.a-open { align-self: flex-start; border-radius: 20px; }
+.a-open:active { opacity: 0.94; }
+.a-face { flex: none; width: 44px; height: 44px; border-radius: 44px; display: grid; place-items: center; font-size: 19px; font-weight: 700; }
+.a-face.small { width: 36px; height: 36px; font-size: 16px; }
+.a-card.ringing, .a-card.got { z-index: 8; padding: 12px; display: flex; align-items: center; gap: 12px; text-align: left; animation: a-drops 0.36s var(--settle); }
+.a-card.ringing p, .a-card.got p { flex: 1; min-width: 0; font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.a-card.ringing strong, .a-card.got strong { display: block; font-size: 16px; line-height: 20px; font-weight: 600; color: var(--a-text); overflow: hidden; text-overflow: ellipsis; }
+.a-card.got b { flex: none; padding: 9px 13px; border-radius: 99px; background: var(--a-main); color: var(--a-mainInk); font-size: 13px; line-height: 16px; font-weight: 600; }
+.a-card.got .a-play { flex: none; border-radius: 12px; }
+.a-card.got .a-play-words { display: none; }
+.round { flex: none; width: 44px; height: 44px; border-radius: 44px; display: grid; place-items: center; color: #fff; }
+.round.no { background: #c92a35; }
+.round.yes { background: #0c8a5f; }
+.round.no .icon { transform: rotate(135deg); }
+.a-call { position: absolute; inset: 0; z-index: 8; background: var(--a-ground); display: grid; justify-items: center; align-content: center; gap: 18px; animation: tip 0.2s; }
+.a-call .a-face { width: 112px; height: 112px; border-radius: 112px; font-size: 46px; }
+.a-call .round { width: 64px; height: 64px; margin-top: 90px; }
+.pill.dots:has(.a-faces) { width: auto; padding: 0 12px 0 6px; gap: 6px; }
+.a-faces { display: inline-flex; align-items: center; }
+.a-faces img { width: 26px; height: 26px; border-radius: 26px; margin-left: -8px; box-shadow: 0 0 0 2px #1b1926; }
+.a-faces img:first-child { margin-left: 0; }
+.a-faces img.fell { opacity: 0.35; }
+.a-faces img.watches { filter: saturate(0.35) opacity(0.75); }
+.a-faces b { margin-left: 4px; font-size: 12px; line-height: 16px; font-weight: 600; }
+.a-who { width: 100%; display: flex; align-items: center; gap: 12px; padding-bottom: 6px; }
+.a-who p { font-size: 15px; line-height: 20px; color: var(--a-soft); }
+.a-who .a-faces img { width: 36px; height: 36px; border-radius: 36px; box-shadow: 0 0 0 2px var(--a-sheet); }
