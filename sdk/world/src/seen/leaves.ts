@@ -2,7 +2,7 @@ import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RGBAFormat } from 
 import { luck } from './noise.ts';
 
 /** The bunches of leaves that are painted once, and then grow on everything. */
-export const BUNCHES = ['round', 'long', 'fine', 'needle', 'petal', 'fern', 'drop', 'star'] as const;
+export const BUNCHES = ['round', 'long', 'fine', 'needle', 'petal', 'fern', 'drop', 'grass'] as const;
 export type Bunch = (typeof BUNCHES)[number];
 
 const SIZE = 128;
@@ -31,12 +31,10 @@ function bunch(kind: Bunch): Leaf[] {
       leaf(0.5 + Math.cos(a) * 0.03, 0.5 + Math.sin(a) * 0.03, a, 0.3 + next() * 0.15, 0.085 + next() * 0.02, 0.45);
     }
   else if (kind === 'fine')
-    for (let s = 0; s < 7; s++) {
-      const a = (s / 7) * TAU + next() * 0.5;
-      for (let k = 1; k < 10; k++) {
-        const d = k * 0.045;
-        for (const side of [-1, 1]) leaf(0.5 + Math.cos(a) * d, 0.5 + Math.sin(a) * d, a + side * 1.15, 0.078 - k * 0.0025, 0.036, 0.6);
-      }
+    // Hundreds of tiny ones, in a round that is loose at its edge.
+    for (let k = 0; k < 170; k++) {
+      const [d, a] = [0.44 * Math.sqrt((k + 0.5) / 170), k * 2.399963];
+      leaf(0.5 + Math.cos(a) * d + (next() - 0.5) * 0.03, 0.5 + Math.sin(a) * d + (next() - 0.5) * 0.03, a + (next() - 0.5) * 1.6, 0.075 + next() * 0.025, 0.042, 0.55);
     }
   else if (kind === 'needle') for (let k = 0; k < 44; k++) leaf(0.5 + (next() - 0.5) * 0.06, 0.5 + (next() - 0.5) * 0.06, (k / 44) * TAU + next() * 0.12, 0.3 + next() * 0.16, 0.03, 0.3);
   else if (kind === 'petal')
@@ -52,7 +50,12 @@ function bunch(kind: Bunch): Leaf[] {
       for (const side of [-1, 1]) leaf(0.5, y, Math.PI / 2 + side * (1.2 - k * 0.035), w, 0.062, 0.4);
     }
   else if (kind === 'drop') leaf(0.5, 0.04, Math.PI / 2, 0.92, 0.62, 0.46);
-  else for (let k = 0; k < 6; k++) leaf(0.5, 0.5, (k / 6) * TAU + 0.3, 0.44, 0.17, 0.42);
+  else
+    // Blades that stand beside each other, the high ones in the middle.
+    for (let k = 0; k < 19; k++) {
+      const x = ((k * 7) % 19) / 18;
+      leaf(0.1 + 0.8 * x, -0.12, Math.PI / 2 - (x - 0.5) * 0.75 + (next() - 0.5) * 0.3, (0.72 + 0.32 * next()) * (1 - 0.7 * (x - 0.5) ** 2), 0.072, 0.3);
+    }
   return all;
 }
 

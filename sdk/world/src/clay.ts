@@ -618,12 +618,12 @@ export function blade(long: number, wide: number, bend: number, { steps = 4, fol
 }
 
 /** A stone that water and years have made round. `flat` is how much of a face it has where it was cut. */
-export function rock(r: V3, seed: number, fine = 4, { cuts = 5, rough = 0.12 }: { cuts?: number; rough?: number } = {}): Shape {
+export function rock(r: V3, seed: number, fine = 4, { cuts = 12, rough = 0.1 }: { cuts?: number; rough?: number } = {}): Shape {
   const next = luck(seed * 977 + 13);
   const planes = Array.from({ length: cuts }, () => {
     const [a, y] = [next() * TAU, next() * 1.7 - 0.75];
     const l = sqrt(max(0, 1 - y * y));
-    return [cos(a) * l, clamp(y, -1, 1), sin(a) * l, 0.74 + next() * 0.17] as const;
+    return [cos(a) * l, clamp(y, -1, 1), sin(a) * l, 0.6 + next() * 0.22] as const;
   });
   const off = next() * 50;
   return ball(1, fine).each((x, y, z) => {
@@ -631,7 +631,7 @@ export function rock(r: V3, seed: number, fine = 4, { cuts = 5, rough = 0.12 }: 
     for (const [a, b, c, d] of planes) {
       const far = (x * a + y * b + z * c) * k;
       // Down to the face softly, so that its edge is round.
-      if (far > d - 0.12) k *= lerp(1, d / far, smooth(d - 0.12, d + 0.14, far) * 0.92);
+      if (far > d - 0.05) k *= lerp(1, d / far, smooth(d - 0.05, d + 0.07, far) * 0.96);
     }
     return [x * k * r[0], y * k * r[1], z * k * r[2]];
   });

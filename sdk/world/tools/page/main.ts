@@ -72,7 +72,8 @@ function sheet(pieces: Piece[], angles = [32]) {
   const from = performance.now();
   cells.forEach(({ piece, at, turn }, k) => {
     const model = things.model(piece);
-    if (model.middle.y - model.r < -0.4) at.y = 0.2 - Math.min(...things.model(piece).near.parts.map((p) => { p.shape.computeBoundingBox(); return p.shape.boundingBox!.min.y; }));
+    const lowest = Math.min(...model.near.parts.map((p) => { p.shape.computeBoundingBox(); return p.shape.boundingBox!.min.y; }));
+    if (lowest < -0.45) at.y = 0.2 - lowest;
     const m = new Matrix4().compose(at, new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (turn * Math.PI) / 180), new Vector3(1, 1, 1));
     const it = things.add(piece, { at: m, seed: ((k * 0.37) % 1) });
     const ground = floor(model.r * 2.6, has('dark') ? 'olive' : 'sand');

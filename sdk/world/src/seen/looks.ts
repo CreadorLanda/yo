@@ -78,7 +78,7 @@ export function lookOf(name: SkyLook, theme: Theme, sky: Sky): Look {
     sun: c(0.94, 0.082, 74),
     power: 1.02,
     shade: 0.94,
-    above: mix(c(0.76, 0.095, h + 12), c(0.76, 0.07, 285), 0.45),
+    above: mix(c(0.77, 0.075, h + 4), c(0.78, 0.045, 262), 0.5),
     around: c(0.86, 0.042, 58),
     below: c(0.7, 0.085, 58),
     air: [0.66, 0.5, 0.36],
