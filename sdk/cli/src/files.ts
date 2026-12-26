@@ -50,6 +50,17 @@ async function hashed(from: string, at: number, size: number): Promise<string> {
   return it.sha256;
 }
 
+/**
+ * What lies beside a package that is a folder as it is, and is for whoever makes it: the tests, what npm and TypeScript write,
+ * and the text that says what it is. None of it goes with the package.
+ */
+const ASIDE = new Set(['package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'tsconfig.json', 'README.md']);
+export function withoutAside(files: Package): Package {
+  // A folder of another kind may have that name in a game that somebody exported: it is of tests when there is one in it.
+  const tests = [...files.keys()].some((f) => /^tests\/(?:.*\/)?[^/]+\.test\.[cm]?[jt]sx?$/.test(f));
+  return new Map([...files].filter(([f]) => !ASIDE.has(f) && !(tests && f.startsWith('tests/'))));
+}
+
 /** Every file of a folder, as a package. */
 export async function readFolder(folder: string): Promise<Package> {
   const found: { path: string; from: string }[] = [];

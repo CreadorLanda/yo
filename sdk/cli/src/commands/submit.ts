@@ -130,7 +130,7 @@ const sending = (channel: 'public' | 'beta') =>
       out.say(`\n  ${wrap(low.message, out.width - 4, '  ')}`);
       if (!(await agree({ in: process.stdin, out: process.stdout, ink }, w.send.raise(to), w.send.yes))) return EXIT.ok;
       writeFileSync(project.manifest, editJson(readFileSync(project.manifest, 'utf8'), ['release'], to));
-      ({ findings, project, built } = await findingsOf(run, { maps: true, public: channel === 'public' }));
+      ({ findings, project, built } = await findingsOf(run, { ran: !!project.public, maps: true, public: channel === 'public' }));
       m = built.manifest!;
     }
 

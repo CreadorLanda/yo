@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { carriedModule } from './carried.ts';
 import { Fail } from './fail.ts';
-import { packed, readFolder, sha256, treeHash, type Package } from './files.ts';
+import { packed, readFolder, sha256, treeHash, withoutAside, type Package } from './files.ts';
 import { editJson, readJson } from './json.ts';
 import type { Words } from './lang.ts';
 import { GAME_FILE, kindOf, MOD_FILE, type Project } from './project.ts';
@@ -154,7 +154,8 @@ export function builderOf(project: Project, { dev = false, maps: mapped = dev }:
     return {
       async build() {
         if (!existsSync(project.out)) throw new Fail('build.none', w.project.notExported(path.relative(project.root, project.out)));
-        const files = await readFolder(project.out);
+        const all = await readFolder(project.out);
+        const files = project.how === 'folder' ? withoutAside(all) : all;
         // What an engine exports knows nothing of us: the manifest and the pictures lie beside it.
         if (project.public) for (const [name, f] of await readFolder(project.public)) files.set(name, f);
         else if (project.how === 'run' && !files.has(path.basename(project.manifest)) && existsSync(project.manifest))

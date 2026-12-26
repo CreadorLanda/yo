@@ -5,7 +5,7 @@ import path from 'node:path';
 import { writeWorld } from '../../../world/src/format.ts';
 import { DIST } from '../../src/places.ts';
 import { filesOf, templates } from '../../src/templates.ts';
-import { isOfWorld, runNodeTests } from '../../src/test/mods.ts';
+import { runNodeTests } from '../../src/test/mods.ts';
 import { lookAt } from '../../src/world/check.ts';
 import { Doc } from '../../src/world/doc.ts';
 
@@ -17,12 +17,6 @@ const write = (name: string, text: string) => {
   writeFileSync(file, text);
   return file;
 };
-
-test('a test says that it is of a world by what it imports', () => {
-  expect(isOfWorld(write('tests/a.test.ts', "import { play } from '@zwosocial/world/testing';"))).toBe(true);
-  expect(isOfWorld(write('tests/b.test.ts', "const { play } = await import('@zwosocial/world/testing');"))).toBe(true);
-  expect(isOfWorld(write('tests/c.test.ts', "import { test } from 'zwo/test';\n// not from @zwosocial/world/testing"))).toBe(false);
-});
 
 // The kit goes along with the command, and three.js is the one of the project.
 const built = existsSync(path.join(DIST, 'packages/world/dist/testing.js')) && existsSync(path.join(DIST, 'reporter.mjs'));

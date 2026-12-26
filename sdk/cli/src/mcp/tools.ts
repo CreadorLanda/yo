@@ -8,13 +8,14 @@ import { connect, speaking } from '../commands/with-account.ts';
 import { Out } from '../out.ts';
 import type { LineSaid, PhoneSays, PhoneSet, RoomSeen } from '../play/driver.ts';
 import { Play, Player, type At } from '../play/play.ts';
-import { MOD_FILE, openProject, readManifest, rootOf, type Project } from '../project.ts';
+import { kindOf, MOD_FILE, openProject, readManifest, rootOf, type Project } from '../project.ts';
 import type { Run } from '../run.ts';
 import { bytes } from '../say.ts';
 import { mineOf } from '../server.ts';
 import { templates } from '../templates.ts';
-import { isOfWorld, runNodeTests } from '../test/mods.ts';
-import { runTests, testFiles } from '../test/run.ts';
+import { wordsOf } from '../lang.ts';
+import { runAll } from '../test/all.ts';
+import { testFiles } from '../test/run.ts';
 import type { Finding, Manifest, Problem } from '../types.ts';
 import { shownOf, wayOf } from '../way.ts';
 import { worldTools } from './worlds.ts';
@@ -534,33 +535,40 @@ export class Desk {
           },
         },
         run: async ({ only, update }) => {
-          const play = await this.table();
-          const root = this.project!.root;
-          const files = testFiles(root, []);
-          if (!files.length) return 'There are no tests yet. They go in tests/, with a name that ends in .test.ts.';
-          const isMod = path.basename(this.project!.manifest) === MOD_FILE;
-          const count = (await play.page.phones()).length;
-          const content: Content[] = [];
-          const how = { root, only: only as string | undefined, told: () => {} };
-          const alone = isMod ? files : files.filter(isOfWorld);
-          const played = files.filter((f) => !alone.includes(f));
-          const results = [
-            ...(alone.length ? await runNodeTests({ ...how, files: alone }) : []),
-            ...(played.length ? await runTests(play, { ...how, files: played, update: !!update, w: this.run.w }) : []),
-          ];
+          const { w } = this.run;
+          const project = (this.project ??= openProject(rootOf(this.folder()) ?? this.folder(), '/', w));
+          const files = testFiles(project.root, []);
+          const kind = kindOf(project.manifest, path.basename(project.manifest) === MOD_FILE ? readManifest(project.manifest, project.root, w) : null);
+          if (!files.length) return `There are no tests yet. ${wordsOf('en').test.noneWhy[kind]}`;
+          let played: Play | null = null;
+          let count = 0;
+          const results = await runAll({
+            project,
+            files,
+            w,
+            only: only as string | undefined,
+            update: !!update,
+            told: () => {},
+            table: async () => {
+              played = await this.table();
+              count = (await played.page.phones()).length;
+              return played;
+            },
+          });
           const failed = results.filter((r) => r.how === 'failed');
           const said = results.map(
             (r) =>
-              `${r.how} ${r.file}: ${r.name}${r.error ? `\n  ${r.error.message}${r.error.spot ? `\n  at ${r.error.spot.file}:${r.error.spot.line}` : ''}${(r.console ?? []).map((l) => `\n  ${lineOf(l)}`).join('')}` : ''}`,
+              `${r.how} ${r.file}: ${r.name}${r.error ? `\n  ${r.error.message}${r.error.spot ? `\n  at ${r.error.spot.file}:${r.error.spot.line}` : ''}${(r.console ?? []).map((l) => `\n  ${lineOf(l)}`).join('')}` : ''}${(r.said ?? []).map((l) => `\n  the test wrote: ${l}`).join('')}`,
           );
-          content.push({ type: 'text', text: said.join('\n') });
+          const content: Content[] = [{ type: 'text', text: said.join('\n') || '0 tests ran: none has those words in its name.' }];
           for (const r of failed.slice(0, 2))
             if (r.picture) content.push({ type: 'image', data: readFileSync(r.picture).toString('base64'), mimeType: 'image/png' });
+          const wrong = failed.length > 0 || !results.length;
           // Tests with no browser have phones of their own. The others leave these as they were at the end of the last one.
-          if (!played.length) return { content, isError: failed.length > 0 };
-          await play.page.reset();
-          await play.page.phones(count || 1);
-          return { content, isError: failed.length > 0 };
+          if (!played) return { content, isError: wrong };
+          await (played as Play).page.reset();
+          await (played as Play).page.phones(count || 1);
+          return { content, isError: wrong };
         },
       },
       {

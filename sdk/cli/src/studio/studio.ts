@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -21,6 +20,7 @@ import type { Round, Saved } from './protocol.ts';
 import { editTheme, picturesOf } from './themes.ts';
 import { Ways } from './ways.ts';
 import { lookAtWorlds } from '../world-kit.ts';
+import { lastOf, runIt } from '../export.ts';
 import { begins, newWorld, openInGame } from './begins.ts';
 import { hangsIn, modelsIn, readWorldFile, worldsIn, writeModel, writeWorldFile } from './worlds.ts';
 
@@ -290,34 +290,16 @@ export class Studio {
     if (!run) return false;
     this.failed = null;
     this.host.patch({ busy: true, problems: [] });
-    const said: string[] = [];
-    const code = await new Promise<number>((done) => {
-      const child = spawn(run, { cwd: root, shell: true, stdio: ['ignore', 'pipe', 'pipe'] });
-      const say = (wrong: boolean) => (part: Buffer) => {
-        const text = part.toString('utf8').trimEnd();
-        said.push(...text.split('\n'));
-        this.host.say({ type: 'ran', text, wrong });
-      };
-      child.stdout.on('data', say(false));
-      child.stderr.on('data', say(true));
-      child.on('error', () => done(-1));
-      child.on('close', (it) => done(it ?? -1));
-      this.stopExport = () => child.kill();
-    });
+    const ran = await runIt(
+      { run, root },
+      (text, wrong) => this.host.say({ type: 'ran', text, wrong }),
+      (child) => (this.stopExport = () => child.kill()),
+    );
     this.stopExport = null;
     // From here on what is saved is heard again.
     this.exporting = null;
-    if (code) {
-      this.failed = {
-        level: 'error',
-        text: this.o.w.studio.exportFailed(run),
-        notes: [
-          said
-            .filter((l) => l.trim())
-            .slice(-3)
-            .join('\n'),
-        ].filter(Boolean),
-      };
+    if (ran.code) {
+      this.failed = { level: 'error', text: this.o.w.studio.exportFailed(run), notes: [lastOf(ran, 3).join('\n')].filter(Boolean) };
       this.host.patch({ busy: false, problems: [this.failed] });
       return false;
     }

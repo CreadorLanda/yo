@@ -88,6 +88,8 @@ export function openProject(folder: string | undefined, cwd: string, w: Words): 
     return { root, how: 'run', out, run: config.run, public: open, manifest };
   }
   const build = config.build;
+  // Neither of the two is there. What is there is what whoever wrote it will look for.
+  if (build === undefined) throw new Fail('config', w.project.noHow(Object.keys(config)), { why: w.project.noHowWhy });
   if (typeof build !== 'object' || build === null || Array.isArray(build)) throw wrong('build', w.project.wantsBuild);
   const { entry, public: open, out } = build as Record<string, unknown>;
   const full = { entry: within(entry, 'build.entry'), public: within(open, 'build.public', 'public'), out: within(out, 'build.out', 'dist') };
