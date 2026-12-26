@@ -328,7 +328,8 @@ export class Hand {
       return p.front && p.x >= box.x && p.x <= box.x + box.w && p.y >= box.y && p.y <= box.y + box.h;
     };
     const ids = doc.things.filter((t) => !t.locked && inside(t.at, ((now().shapes.pieces[t.piece]?.size[1] ?? 1) * (typeof t.size === 'number' ? t.size : (t.size?.[1] ?? 1))) / 2)).map((t) => t.id);
-    doc.starts.forEach((s, i) => inside(s.at, 0.8) && ids.push(START + i));
+    // Where people begin is only meant when there is nothing else in the box: whoever copies a corner does not want more people.
+    if (!ids.length) doc.starts.forEach((s, i) => inside(s.at, 0.8) && ids.push(START + i));
     doc.choose([...going.was, ...withGroups(doc, ids)]);
   }
 

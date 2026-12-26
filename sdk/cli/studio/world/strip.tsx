@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../icon.tsx';
 import { host } from '../host.ts';
 import { Menu } from '../menu.tsx';
@@ -66,7 +66,23 @@ function Tells() {
   const w = useWorldWords();
   const all = use(work, (s) => s.wrongs);
   const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const { doc } = now();
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    addEventListener('pointerdown', out, true);
+    addEventListener('keydown', key, true);
+    return () => {
+      removeEventListener('pointerdown', out, true);
+      removeEventListener('keydown', key, true);
+    };
+  }, [open]);
   if (!all.length)
     return (
       <span className="w-well" role="status">
@@ -76,7 +92,7 @@ function Tells() {
     );
   const many = (n: number) => w.wrongs(n);
   return (
-    <div className="w-tells">
+    <div ref={box} className="w-tells">
       <button type="button" className="tool w-count" aria-expanded={open} onClick={() => setOpen(!open)}>
         <Icon name="hint" size={17} />
         {many(all.length)}
@@ -94,6 +110,8 @@ function Tells() {
                   work.set({ mode: 'things' });
                   doc.choose(it.ids);
                   goTo(it.ids);
+                  // What it is about is what is looked at now.
+                  setOpen(false);
                 }}
               >
                 {say(it.say)}

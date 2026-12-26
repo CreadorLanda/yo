@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icon } from './icon.tsx';
 import type { IconName } from './drawn.ts';
 
@@ -94,7 +95,8 @@ export function Menu({
       next?.focus();
     }
   };
-  return (
+  // At the end of the page: inside something that moves, a fixed place would be counted from there.
+  return createPortal(
     <div
       ref={box}
       className="menu"
@@ -127,7 +129,8 @@ export function Menu({
           {it.on ? <Icon name="check" className="tick" /> : it.keys ? <Keys of={it.keys} /> : null}
         </button>
       ))}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

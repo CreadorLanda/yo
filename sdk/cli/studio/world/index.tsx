@@ -134,7 +134,7 @@ export default function World() {
         return;
       }
       const writing = (e.target as HTMLElement).closest?.('input:not([type=checkbox], [type=range], [type=color]), textarea');
-      if (writing) return;
+      if (writing || takes(e)) return;
       // Whoever goes about with Tab sees where they are. Nobody else needs a line around the whole world.
       if (e.key === 'Tab') room.current?.setAttribute('data-keys', '');
       if (press(e, hand.current, canvas.current!)) {
@@ -164,6 +164,8 @@ export default function World() {
   const drop = async (e: React.DragEvent) => {
     e.preventDefault();
     setDropping(false);
+    const where = canvas.current!.getBoundingClientRect();
+    const [x, y] = [e.clientX - where.left, e.clientY - where.top];
     for (const it of e.dataTransfer.files) {
       if (!/\.glb$/i.test(it.name)) {
         toast(w.notModel);
@@ -182,7 +184,18 @@ export default function World() {
       let raw = '';
       for (let i = 0; i < bytes.length; i += 32768) raw += String.fromCharCode(...bytes.subarray(i, i + 32768));
       const got = await ask<{ ok: boolean }>('model', { name: `${slug}.glb`, data: btoa(raw) }).catch(() => ({ ok: false }));
-      toast(got.ok ? w.modelIn(slug) : w.notModel);
+      if (!got.ok) {
+        toast(w.notModel);
+        continue;
+      }
+      // It stands where it was let go, as soon as the project has it.
+      for (let i = 0; i < 100 && !allPieces()[`my.${slug}`]; i++) await new Promise((r) => setTimeout(r, 100));
+      if (isOpen() && !work.get().playing && allPieces()[`my.${slug}`]) {
+        work.set({ mode: 'things', armed: `my.${slug}` });
+        hand.current?.putDown(false, x, y);
+        work.set({ armed: null });
+      }
+      toast(w.modelIn(slug));
     }
   };
 
@@ -270,6 +283,14 @@ function Shows() {
 }
 
 /** What each key does in the world. Answers whether it was one of them. */
+/** Whether a key is for what has the focus, and not for the world: a menu, a number, or a button that somebody got to with Tab. */
+function takes({ key, target }: KeyboardEvent): boolean {
+  const it = target as HTMLElement;
+  if (it.closest?.('[role=menu]')) return true;
+  if (it.matches?.('[role=slider], input, select')) return /^(Arrow|Page|Home|End|Enter|Escape| $)/.test(key);
+  return /^(Enter| )$/.test(key) && !!it.matches?.('button:focus-visible, summary:focus-visible, a:focus-visible');
+}
+
 function press(e: KeyboardEvent, hand: Hand | null, canvas: HTMLCanvasElement): boolean {
   if (!hand) return false;
   const { doc, view } = now();
