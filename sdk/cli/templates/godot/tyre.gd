@@ -13,8 +13,10 @@ const FASTEST := 1400.0
 
 var hills: Hills
 var color := Color.WHITE
-## The name over it, how far round it has turned, and the steps of whoever runs behind it.
+## The name over it, and how many lines up it goes, so that the ones who are side by side can be read.
 var title := ""
+var lift := 0
+## How far round it has turned, and the steps of whoever runs behind it.
 var turned := 0.0
 var steps := 0.0
 var speed := Vector2.ZERO
@@ -88,4 +90,4 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	var size := roundi(look.letter * 0.72)
 	var wide := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-	draw_string(font, Vector2(-wide / 2, -RADIUS - 20), title, HORIZONTAL_ALIGNMENT_LEFT, -1, size, look.ink)
+	draw_string(font, Vector2(-wide / 2, -RADIUS - 20 - lift * size), title, HORIZONTAL_ALIGNMENT_LEFT, -1, size, look.ink)

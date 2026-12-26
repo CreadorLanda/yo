@@ -272,6 +272,10 @@ func _together() -> void:
 	table.stop()
 	await _pass(desks, rooms, 0.3)
 	must(rooms[1]._over, "without the table the room is over")
+	# Each of these hears itself, and would never be let go.
+	for desk: RefCounted in desks:
+		for it: Dictionary in desk.heard.get_connections():
+			desk.heard.disconnect(it.callable)
 
 
 func _pass(desks: Array, rooms: Array[ZwoRoom], seconds: float) -> void:

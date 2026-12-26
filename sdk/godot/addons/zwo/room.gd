@@ -255,7 +255,7 @@ func _flush() -> void:
 
 
 func _listens() -> bool:
-	return _is_heard.call() if _is_heard.is_valid() else message.has_connections()
+	return _is_heard.call() if _is_heard.is_valid() else not message.get_connections().is_empty()
 
 
 func _look() -> void:

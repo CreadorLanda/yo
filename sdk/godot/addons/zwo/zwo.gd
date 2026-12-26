@@ -308,7 +308,7 @@ func _sit(it: ZwoRoom) -> void:
 
 ## One of those that hear the room is this.
 func _listens() -> bool:
-	return room_message.has_connections() or room.message.get_connections().size() > 1
+	return not room_message.get_connections().is_empty() or room.message.get_connections().size() > 1
 
 
 func _on_ended(why: String) -> void:

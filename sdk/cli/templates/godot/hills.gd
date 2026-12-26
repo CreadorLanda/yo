@@ -32,7 +32,7 @@ func _process(_delta: float) -> void:
 
 func _draw() -> void:
 	var look := Zwo.theme
-	var seen := get_viewport_transform().affine_inverse() * get_viewport_rect()
+	var seen := get_canvas_transform().affine_inverse() * get_viewport_rect()
 	var grass := look.ground.lerp(look.main, 0.5 if look.dark else 0.62)
 	_sun(seen, look)
 	_far(seen, 0.35, 150.0, look.ground.lerp(look.main, 0.2))

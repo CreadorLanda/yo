@@ -625,7 +625,7 @@ frame. From the app, `{ room: [ … ] }`:
 | `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
 | `["msg", id, data]` | somebody sent this |
 | `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
-| `["clock", time]` | the time of the room now, when the clock of this phone went off it |
+| `["clock", time]` | the time of the room now: when the clock of this phone went off it, and a few times in the first ten seconds after `here`, for a game that was busy opening when it came |
 | `["back", { missed }]` | here again (6.4) |
 | `["slow"]` | something was dropped for being too much |
 | `["end", why]` | `left`, `closed`, `removed` or `lost` |

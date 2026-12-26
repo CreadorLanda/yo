@@ -23,6 +23,7 @@ var say := {
 	"record": "O teu melhor tempo até hoje",
 	"again": "Outra vez",
 	"friends": "Com amigos",
+	"invite": "Convidar",
 	"send": "Enviar",
 	"sent": "Enviado",
 } if Zwo.pt else {
@@ -31,6 +32,7 @@ var say := {
 	"record": "Your best time so far",
 	"again": "Again",
 	"friends": "With friends",
+	"invite": "Invite",
 	"send": "Send",
 	"sent": "Sent",
 }
@@ -121,7 +123,7 @@ func _process(delta: float) -> void:
 	var seen := get_viewport_rect().size / camera.zoom
 	var to := tyre.position + Vector2(seen.x * 0.2 + tyre.speed.x * 0.1, minf(high * 0.4, 260) - seen.y * 0.1)
 	if done:
-		to.x = Hills.LENGTH + 60
+		to = Vector2(Hills.LENGTH + 60, hills.at(Hills.LENGTH) - seen.y * 0.12)
 	camera.zoom = camera.zoom.lerp(Vector2.ONE * (1.2 - far * (0.5 if Zwo.calm else 1.0)), 1 - exp(-2.5 * delta))
 	camera.position = camera.position.lerp(to, 1 - exp(-9 * delta)) if (camera.position - to).length() < 3000 else to
 	if room != null:
@@ -159,6 +161,7 @@ func _finish() -> void:
 	%Send.disabled = false
 	%Send.visible = Zwo.can("share")
 	%Friends.visible = Zwo.can("rooms")
+	%Friends.text = say.friends if room == null else say.invite
 	end.show()
 	if room != null:
 		room.me.set_value("time", mine)
@@ -233,7 +236,6 @@ func _alone_again() -> void:
 
 func _show_others(delta: float) -> void:
 	room.me.set_value("at", tyre.position.round())
-	tyre.title = room.me.name
 	for id: String in others.keys():
 		if not room.players.any(func(it: ZwoPlayer) -> bool: return it.id == id):
 			others[id].queue_free()
@@ -250,6 +252,7 @@ func _show_others(delta: float) -> void:
 			$Others.add_child(others[player.id])
 		var it: Tyre = others[player.id]
 		it.title = player.name
+		it.lift = player.seat % 3
 		it.color = player.color
 		it.modulate.a = 0.4 if player.away else 1.0
 		var at: Vector2 = player.smooth("at", Vector2.ZERO)

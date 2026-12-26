@@ -49,13 +49,21 @@ func _get_export_option_warning(_platform: EditorExportPlatform, option: String)
 
 
 func _is_ours() -> bool:
-	return get_export_preset() != null and get_option("zwo/package") == true
+	# Godot 4.3 has no such function, and there an option is only asked for with a preset at hand.
+	if has_method("get_export_preset") and call("get_export_preset") == null:
+		return false
+	return get_option("zwo/package") == true
 
 
 func _export_begin(features: PackedStringArray, _is_debug: bool, path: String, _flags: int) -> void:
 	_to = path.get_base_dir() if features.has("web") and _is_ours() else ""
 	if _to != "" and path.get_file() != "index.html":
 		push_warning("Zwo: export to a file called index.html, which is what zwo-game.json says.")
+	# Without this, Godot would take the pictures of the package for pictures of the game.
+	if _to != "" and not _to.is_absolute_path() or _to.begins_with(ProjectSettings.globalize_path("res://")):
+		var mark := FileAccess.open(("res://" + _to if not _to.is_absolute_path() else _to).path_join(".gdignore"), FileAccess.WRITE)
+		if mark != null:
+			mark.close()
 
 
 func _export_file(path: String, _type: String, _features: PackedStringArray) -> void:

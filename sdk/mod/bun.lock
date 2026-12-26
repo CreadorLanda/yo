@@ -9,6 +9,12 @@
         "esbuild": "0.28.2",
         "typescript": "~5.9.2",
       },
+      "peerDependencies": {
+        "esbuild": ">=0.21",
+      },
+      "optionalPeers": [
+        "esbuild",
+      ],
     },
   },
   "packages": {
