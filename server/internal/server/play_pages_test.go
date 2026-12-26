@@ -151,8 +151,8 @@ func TestATableForAVersionUnderTest(t *testing.T) {
 
 	meet := "/api/play/chats/" + chat.String() + "?web=1"
 	game := map[string]string{"game": "web:" + id, "build": build}
-	// It is not in the gallery, so without saying which version there is none. Whoever was only invited is not in yet.
-	bia.call("POST", meet, map[string]string{"game": "web:" + id}).says(400, "unknown_game")
+	// It is not in the gallery, so without saying which version there is none for whoever does not test it. Whoever was only invited is not in yet.
+	dina.call("POST", meet, map[string]string{"game": "web:" + id}).says(400, "unknown_game")
 	for _, who := range []person{caio, dina} {
 		who.call("POST", meet, game).says(403, "test_only")
 		who.call("POST", "/api/play/tables", game).says(403, "test_only")

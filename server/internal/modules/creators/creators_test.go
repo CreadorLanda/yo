@@ -561,13 +561,13 @@ func TestWhichVersionsATableMayOpen(t *testing.T) {
 	if _, err := db.Exec(ctx, `DELETE FROM creation_testers WHERE creation_id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	if err := open(player.UserID, v.Build); !errors.Is(err, ErrNotFound) {
+	if err := open(player.UserID, v.Build); !errors.Is(err, ErrNotTesting) {
 		t.Errorf("a test, for anybody = %v", err)
 	}
 	if _, err := db.Exec(ctx, `INSERT INTO creation_testers (creation_id, user_id, state) VALUES ($1, $2, 'invited')`, id, player.UserID); err != nil {
 		t.Fatal(err)
 	}
-	if err := open(player.UserID, v.Build); !errors.Is(err, ErrNotFound) {
+	if err := open(player.UserID, v.Build); !errors.Is(err, ErrNotTesting) {
 		t.Errorf("a test, before a yes = %v", err)
 	}
 	if err := s.Accept(ctx, player.UserID, id); err != nil {
@@ -581,7 +581,7 @@ func TestWhichVersionsATableMayOpen(t *testing.T) {
 		t.Errorf("a test that is over = %v", err)
 	}
 	set(`channel = 'dev', expires_at = NOW() + INTERVAL '1 day'`)
-	if err := open(player.UserID, v.Build); !errors.Is(err, ErrNotFound) {
+	if err := open(player.UserID, v.Build); !errors.Is(err, ErrNotTesting) {
 		t.Errorf("a session of somebody else = %v", err)
 	}
 	if err := open(c.UserID, v.Build); err != nil {

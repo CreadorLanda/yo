@@ -733,7 +733,8 @@ app never meets a game it cannot draw.
 
 **A version under test** has tables too, opened from the same places. `POST /api/play/tables`,
 `/chats/:id` and `/places/:kind/:id` take `build`, the version on the screen; without it, it is the
-one of the gallery. `web` then has `channel` (`beta` or `dev`) and `by`, the name of who makes it.
+one of the gallery or, if it was never there, the one that this person tests. `web` then has
+`channel` (`beta` or `dev`) and `by`, the name of who makes it.
 Only whoever may run that version comes in: for a `beta`, its testers and its creator. To anybody
 else at the door the card says `can: "testing"`, and `join`, an invitation and opening one are `403
 test_only`; the app says that it is under test and whom to ask, or shows the invitation that they
