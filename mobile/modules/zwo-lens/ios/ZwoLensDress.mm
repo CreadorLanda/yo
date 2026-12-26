@@ -4,7 +4,7 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 #include "pixels.hpp"
-#include "worn.hpp"
+#include "../cpp/worn.hpp"
 
 @implementation ZwoLensDress
 - (instancetype)initWithProgram:(NSString *)program pictures:(NSArray<NSString *> *)pictures controls:(NSArray<NSNumber *> *)controls seed:(double)seed {
