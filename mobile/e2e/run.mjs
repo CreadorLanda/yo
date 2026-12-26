@@ -8,7 +8,7 @@
  * written in the log, small, because a picture in a file of a run is far from whoever reads the log.
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { Computer, sleep } from './computer.mjs';
@@ -22,6 +22,8 @@ const sh = (cmd, args, options = {}) => execFileSync(cmd, args, { encoding: 'utf
 
 let device = [];
 if (kind === 'android') {
+  // Whoever asks for less movement has a ground that stands still, and an emulator with no card has its processor back.
+  for (const what of ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale']) sh('adb', ['shell', 'settings', 'put', 'global', what, '0']);
   fresh();
   sh('adb', ['reverse', 'tcp:8080', 'tcp:8080']);
 } else {
@@ -30,8 +32,21 @@ if (kind === 'android') {
   console.log(`On ${phone.name}`);
   spawnSync('xcrun', ['simctl', 'boot', phone.udid]);
   sh('xcrun', ['simctl', 'bootstatus', phone.udid]);
+  spawnSync('xcrun', ['simctl', 'spawn', phone.udid, 'defaults', 'write', 'com.apple.Accessibility', 'ReduceMotionEnabled', '-bool', 'YES']);
   device = ['--device', phone.udid];
   fresh();
+}
+
+/**
+ * The steps, as this phone can follow them. The Mac of the CI has three processors for the simulator, the app and whoever
+ * taps, and one look at the screen takes it most of a minute: there each wait is four times what it is on an Android.
+ */
+const flows = path.join(out, 'flows');
+cpSync(path.join(here, 'flows'), flows, { recursive: true });
+for (const file of readdirSync(flows)) {
+  const it = path.join(flows, file);
+  const steps = readFileSync(it, 'utf8').replaceAll('../../assets', path.join(here, '../assets'));
+  writeFileSync(it, kind === 'android' ? steps : steps.replace(/timeout: (\d+)/g, (_, ms) => `timeout: ${ms * 4}`));
 }
 
 /** An app that nobody has opened yet, and that may use what it asks for. On an iPhone the tool that taps gets stuck when it does this by itself. */
@@ -75,10 +90,10 @@ const someone = () => {
 let person = someone();
 /** One flow, from the outside. An emulator with no graphics card is slow, and now and then too slow: it is tried twice. */
 function flow(name, given = {}) {
-  const file = path.join(here, 'flows', `${name}.yaml`);
+  const file = path.join(flows, `${name}.yaml`);
   const run = () => {
     const values = Object.entries({ ...person, ...given }).flatMap(([k, v]) => ['-e', `${k}=${v}`]);
-    const ok = spawnSync('maestro', [...device, 'test', ...values, file], { stdio: 'inherit', cwd: out, timeout: 25 * 60_000 }).status === 0;
+    const ok = spawnSync('maestro', [...device, 'test', ...values, file], { stdio: 'inherit', cwd: out, timeout: 40 * 60_000 }).status === 0;
     snap(ok ? name : `${name}-failed-${Date.now() % 1e5}`);
     show();
     return ok;

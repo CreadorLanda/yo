@@ -92,7 +92,7 @@ jobs:
   android:
     needs: android-build
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 120
     services:
       postgres:
         image: postgres:16
@@ -148,7 +148,7 @@ jobs:
 
   iphone:
     runs-on: macos-15
-    timeout-minutes: 150
+    timeout-minutes: 330
     env:
       POSTGRES_URL: postgres://127.0.0.1:5432/zwo?sslmode=disable
       REDIS_URL: redis://127.0.0.1:6379/0
