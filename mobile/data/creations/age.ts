@@ -36,6 +36,9 @@ export function declare(was: Declared | null, year: number, now: number): Declar
   return { ...holds, next: holds.next?.year === year ? holds.next : { year, from: now + WAITS } };
 }
 
+/** The year that holds, for telling it back to them. */
+export const yearOf = (d: Declared, now: number): number => settled(d, now).year;
+
 /** The age they have for certain, since of the birthday nothing is known. */
 export const leastAge = (d: Declared, now: number): number => Math.max(0, new Date(now).getFullYear() - settled(d, now).year - 1);
 

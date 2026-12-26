@@ -18,6 +18,9 @@ export const SEES = ['name', 'version', 'runs', 'errors'] as const;
 export type Sees = (typeof SEES)[number];
 export type Invitation = { item: Item; sees: readonly Sees[]; in: boolean; ends: number; notes?: string };
 
+/** Which version a comment is about: the one of the test that is on the phone, which may be an older one, and never the one of the gallery. */
+export const buildTested = (trial: Pick<Trial, 'build'>, here: { channel: string; build: string; over?: true | boolean } | undefined): string => (here?.channel === 'beta' && !here.over ? here.build : trial.build);
+
 const LIST_MOST = 100;
 const buildOf = (raw: unknown) => (typeof raw === 'string' ? raw.slice(0, 64) : '');
 const notesOf = (raw: unknown) => {

@@ -5,9 +5,7 @@ import { PlaySheet, TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { Text } from '@/components/ui/text';
 import { Spacing, Typography } from '@/constants/theme';
-import { blockCreation, blockMaker } from '@/data/creations/gallery';
-import { uninstall } from '@/data/creations/install';
-import { allInstalled } from '@/data/creations/installed';
+import { blockThis } from '@/data/creations/block';
 import type { Item } from '@/data/creations/model';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
@@ -19,9 +17,7 @@ export function MoreSheet({ item, visible, onClose }: { item: Item; visible: boo
   const block = async (what: 'it' | 'all') => {
     setBusy(what);
     try {
-      if (what === 'it') await blockCreation(item.id, true);
-      else await blockMaker(item.by.handle, true);
-      await Promise.all(allInstalled().filter((it) => (what === 'it' ? it.id === item.id : it.by.handle === item.by.handle)).map((it) => uninstall(it.id)));
+      await blockThis(what === 'it' ? { id: item.id } : { handle: item.by.handle });
       showToast(t(what === 'it' ? 'gallery.blocked' : 'gallery.blocked_all', { name: what === 'it' ? item.name : item.by.name }), 'success');
       onClose();
     } catch {

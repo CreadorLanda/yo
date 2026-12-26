@@ -13,7 +13,7 @@ let off: { seq: number; at: number; items: { id: string; build: string; reason: 
 const ears = new Set<() => void>();
 
 const store = await import('../data/creations/installed');
-const { may, ask, setGrant, setChatGrant, onTakenBack, shownTo, setShown } = await import('../data/creations/grants');
+const { may, ask, forgetRefusals, setGrant, setChatGrant, onTakenBack, shownTo, setShown } = await import('../data/creations/grants');
 const { answered, nextQuestion } = await import('../data/creations/asking');
 const { sayYear, forgetAge } = await import('../data/creations/age-store');
 const { turnDevMode, allowTests, forgetDevMode } = await import('../data/creations/dev-mode');
@@ -117,6 +117,9 @@ describe('asking', () => {
     expect(await again).toBe(false);
     expect(may(id, 'media.camera')).toBe('no');
     expect(await ask(id, 'media.camera')).toBe(false);
+    // Whoever signs in next said no to nothing.
+    forgetRefusals();
+    expect(may(id, 'media.camera')).toBe('ask');
   });
   test('the same thing asked twice at once is one question', async () => {
     const both = [ask(id, 'chat.context', here), ask(id, 'chat.context', here)];
@@ -156,6 +159,17 @@ describe('what may not run at all', () => {
     expect(stopOfId(id)).toBeNull();
     expect(stopOfId('ao.exemplo.nada')).toBeUndefined();
   });
+  test('one that its creator took back is not said to be off by us', () => {
+    allowTests(true);
+    store.putInstalled(it({ channel: 'beta', ends: Date.now() + 86_400_000 }));
+    off = { seq: 1, at: 1, items: [{ id, build: 'build-0001', reason: 'withdrawn' }] };
+    ears.forEach((l) => l());
+    expect(stopOfId(id)).toEqual({ why: 'withdrawn' });
+    off = { seq: 2, at: 2, items: [{ id, build: '*', reason: 'Copia outro mod' }] };
+    ears.forEach((l) => l());
+    expect(stopOfId(id)).toEqual({ why: 'off', reason: 'Copia outro mod' });
+  });
+
   test('above the age somebody says, once they say it', () => {
     store.putInstalled(it({ age: 16 }));
     expect(stopOfId(id)).toBeNull();

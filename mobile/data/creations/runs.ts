@@ -7,6 +7,7 @@ import { installed } from '@/data/creations/installed';
 import { readNote, writeNote } from '@/data/creations/notes';
 import { begun, heard, readWaiting, reportOf, together, type Run, type RunReport } from '@/data/creations/run-report';
 import { onModLog } from '@/data/mods/watch';
+import { holdAccount } from '@/data/creations/sitting';
 import { phoneParts } from '@/data/this-phone';
 import type { Probe } from '@/data/web-games/probe';
 
@@ -27,11 +28,12 @@ const all = () => (waiting ??= readWaiting(readNote(place())));
 const keep = () => writeNote(place(), all().size ? Object.fromEntries(all()) : null);
 
 async function send(id: string, report: RunReport): Promise<void> {
+  const held = holdAccount();
   try {
     await sendRun(id, report);
   } catch (e) {
-    // It waits for a network. Any other answer would be the same the next time.
-    if (!isNetworkError(e)) return;
+    // It waits for a network. Any other answer would be the same the next time, and it is never told as somebody else.
+    if (!isNetworkError(e) || held.aborted) return;
     const newer = all().get(id);
     all().set(id, (newer && together(report, newer)) ?? newer ?? report);
   }
@@ -44,15 +46,17 @@ export async function sendRuns(): Promise<void> {
   const mine = [...all()];
   if (!mine.length) return;
   all().clear();
+  const held = holdAccount();
   await Promise.all(mine.map(([id, report]) => send(id, report)));
-  keep();
+  if (!held.aborted) keep();
 }
 
 function add(id: string, report: RunReport): void {
   const was = all().get(id);
   const one = was ? together(was, report) : report;
   // The one before it was of another version, and goes by itself.
-  if (was && !one) void send(id, was).then(keep);
+  const held = holdAccount();
+  if (was && !one) void send(id, was).then(() => void (held.aborted || keep()));
   all().set(id, one ?? report);
   keep();
   if (report.errors.length) void sendRuns();
@@ -72,6 +76,7 @@ export function beginRun(id: string): Watched | null {
   // Whoever looks at it for the team is no tester.
   if (it?.channel !== 'beta' || it.over) return null;
   let run: Run | null = begun(it.build, Date.now());
+  const held = holdAccount();
   return {
     hear: (m) => {
       if (run) run = heard(run, m);
@@ -80,7 +85,7 @@ export function beginRun(id: string): Watched | null {
       const done = run;
       run = null;
       // Taken away in the meantime, it is nobody's business any more.
-      if (done && installed(id)?.channel === 'beta') add(id, reportOf(done, Date.now(), phoneParts()));
+      if (done && !held.aborted && installed(id)?.channel === 'beta') add(id, reportOf(done, Date.now(), phoneParts()));
     },
   };
 }

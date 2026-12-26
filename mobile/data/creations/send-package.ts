@@ -4,12 +4,14 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { beginUpload, completeUpload, putBlock, type FileSent } from '@/data/api/creators';
 import { ApiError } from '@/data/api/client';
 import { isRaw, RELEASE } from '@/data/creations/model';
+import { holdAccount, type Hold } from '@/data/creations/sitting';
 import { readFinding, readVersion, type Finding, type MyVersion } from '@/data/creations/studio-model';
 
 /**
  * Sends a package that was made on the phone, as the command line sends one
  * from a computer (docs/tech/creators.md, section 4.3): only what the server
- * does not have yet, in blocks, going on from where a bad network left it.
+ * does not have yet, in blocks, going on from where a bad network left it. It
+ * goes as whoever began it, and stops when they sign out.
  */
 export type SentPackage =
   | { ok: true; version: MyVersion; findings: Finding[] }
@@ -27,8 +29,9 @@ const TRIES = 4;
 const BLOCK = 1 << 20;
 
 /** Asked again after a silence, a little longer each time. What the server answers is an answer. */
-async function patiently<T>(ask: () => Promise<T>, wait: (ms: number) => Promise<void>): Promise<T> {
+async function patiently<T>(ask: () => Promise<T>, wait: (ms: number) => Promise<void>, held: Hold): Promise<T> {
   for (let i = 1; ; i++) {
+    if (held.aborted) throw new Error('signed out');
     try {
       return await ask();
     } catch (e) {
@@ -44,6 +47,8 @@ export async function sendPackage(
   { channel = 'public', notes, onProgress }: { channel?: 'public' | 'beta'; notes?: string; /** From 0 to 1. */ onProgress?: (done: number) => void } = {},
   { api = SERVER, wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) }: { api?: Api; wait?: (ms: number) => Promise<void> } = {},
 ): Promise<SentPackage> {
+  const held = holdAccount();
+  const asks = <T,>(ask: () => Promise<T>) => patiently(ask, wait, held);
   const known = new Map<string, Uint8Array>();
   const list: FileSent[] = [...files].map(([path, bytes]) => {
     const hash = bytesToHex(sha256(bytes));
@@ -59,7 +64,7 @@ export async function sendPackage(
       let lost = 0;
       do {
         try {
-          await patiently(() => api.putBlock(upload, hash, at, bytes.subarray(at, at + block)), wait);
+          await asks(() => api.putBlock(upload, hash, at, bytes.subarray(at, at + block)));
           at = Math.min(bytes.length, at + block);
         } catch (e) {
           // It has another part of it than was thought, after an answer that never came.
@@ -73,18 +78,18 @@ export async function sendPackage(
     }
   };
   try {
-    const begun = await patiently(() => api.beginUpload({ channel, files: list, ...(notes ? { notes } : {}) }), wait);
+    const begun = await asks(() => api.beginUpload({ channel, files: list, ...(notes ? { notes } : {}) }));
     if (!isRaw(begun) || typeof begun.id !== 'string') return { ok: false, why: 'wrong' };
     const { id } = begun;
     const block = Math.max(1, Math.min(BLOCK, typeof begun.block === 'number' ? begun.block : BLOCK));
     await send(id, begun.missing, block);
     let done: unknown;
     try {
-      done = await patiently(() => api.completeUpload(id), wait);
+      done = await asks(() => api.completeUpload(id));
     } catch (e) {
       if (!(e instanceof ApiError) || e.code !== 'incomplete') throw e;
       await send(id, e.data?.missing, block);
-      done = await patiently(() => api.completeUpload(id), wait);
+      done = await asks(() => api.completeUpload(id));
     }
     const version = isRaw(done) ? readVersion(done.version) : null;
     onProgress?.(1);

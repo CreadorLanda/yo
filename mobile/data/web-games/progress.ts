@@ -19,6 +19,8 @@ export type Progress = {
   push: () => Promise<void>;
   /** All of it goes, here and there. */
   empty: () => Promise<void>;
+  /** It leaves this phone. What the account has stays, for the other phones and for this one if the game comes back. */
+  drop: () => Promise<void>;
 };
 
 export type Server = {
@@ -51,6 +53,8 @@ export function progress({ read, write, server, later = (f, ms) => setTimeout(f,
   const mine = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let telling: Promise<void> | null = null;
+  /** The game was taken off this phone, and a page of it that is still closing has nothing more to say. */
+  let gone = false;
 
   const writeDown = () => write({ data, turn, told });
   const push = async (tries = TRIES): Promise<void> => {
@@ -91,6 +95,7 @@ export function progress({ read, write, server, later = (f, ms) => setTimeout(f,
   return {
     all: () => data,
     put(key, next) {
+      if (gone) return false;
       const now = next(data);
       if (!now) return false;
       data = now;
@@ -99,7 +104,7 @@ export function progress({ read, write, server, later = (f, ms) => setTimeout(f,
       return true;
     },
     save() {
-      if (!changed) return;
+      if (!changed || gone) return;
       changed = false;
       turn++;
       told = false;
@@ -107,7 +112,7 @@ export function progress({ read, write, server, later = (f, ms) => setTimeout(f,
       if (server) timer ??= later(() => void push(), TOLD_AFTER);
     },
     async pull() {
-      if (!server) return;
+      if (!server || gone) return;
       const there = readKept(await server.get().catch(() => null));
       if (there && there.turn > turn) {
         const next = { ...there.data };
@@ -131,6 +136,23 @@ export function progress({ read, write, server, later = (f, ms) => setTimeout(f,
       told = false;
       writeDown();
       await push();
+    },
+    async drop() {
+      if (changed) {
+        changed = false;
+        turn++;
+        told = false;
+        writeDown();
+      }
+      if (server && turn && !told) await push();
+      gone = true;
+      if (timer) never(timer);
+      timer = undefined;
+      // With no network to tell it, it waits here: nobody else has it, and it is theirs.
+      if (server && turn && !told) return;
+      data = {};
+      turn = 0;
+      writeDown();
     },
   };
 }

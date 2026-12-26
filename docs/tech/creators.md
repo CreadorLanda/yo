@@ -338,6 +338,7 @@ testers at once. `dev` is for one session (4.6).
 | C | `GET /api/creators/creations/:id` | `Mine` with `versions`, `counts`, `testers`, `errors`, `feedback` totals |
 | C | `POST /api/creators/versions/:build/withdraw` | takes it out of the queue |
 | C | `POST /api/creators/versions/:build/publish` | for one that was approved: at once, also to go back to an older one. `410 files_gone` for one from before the last ten, a week after another took its place |
+| C | `GET`, `POST /api/creators/answers` | what a creator says back to the team, when something was refused, switched off, or their account closed. `POST` `{ creation?, build?, text }`, `text` of 10 to 1,000 letters, → 204. `creation` has to be theirs, also when it is off. `GET` → `{ items: [{ id, creation?, build?, name?, release?, text, created_at, closed_at, answer? }] }`, the newest first, up to 50. Only from the app, and the one pair of routes here that a closed account still has. Up to 3 waiting at once (`409 too_many`) and 5 a day (`429 rate_limited`) |
 | C | `POST /api/creators/creations/:id/listed` | `{ listed: bool }`: out of the gallery, without switching it off |
 | C | `GET`, `POST /api/creators/creations/:id/testers`, `DELETE …/:user_id` | `POST { username }` invites. Up to 100 testers for each creation |
 | C | `POST /api/creators/creations/:id/invites`, `GET`, `DELETE …/:code` | `{ uses?, days? }` → `{ code, link, uses, expires_at }` |
@@ -459,6 +460,8 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 | `POST /admin/creations/:id/featured` | `{ featured }` |
 | `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, gone, item: Item \| null, creator \| null, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
 | `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }`. Switching it off answers the other open ones too |
+| `GET /admin/creations/answers?state=open\|closed` | what creators say back, the oldest first while open: `{ items: [{ id, creation?, build?, kind?, name?, release?, off, item: Item \| null, creator, text, created_at, closed_at, answer? }], total, next }` |
+| `POST /admin/creations/answers/:id/close` | `{ note }`, which is needed, and which the creator reads. They get the notice `creator.answered` with the id of the creation, `creator_answered` in the Activity. `409 wrong_state` for one that was answered |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
 | `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off, and what has no files any more does not go back to the gallery |
 | `GET /admin/creators?q=` | the accounts, with their strikes |
@@ -583,7 +586,10 @@ there: `GET` and `PUT /api/creations/:id/save`, `{ data, turn }`. The higher `tu
 wins: a lower one, or another one with the same, is `409 { error: "older", data, turn }` with
 the one that stays. Without anything kept, `data` is null and `turn` 0. It is kept encrypted on
 disk, but it is not end-to-end encrypted, and the docs say so. Whose it is and of which game is
-written as hashes. It goes after two years without opening the game. What is new in a version
+written as hashes. It goes after two years without opening the game. Taking a game off one phone
+wipes it there and nowhere else; "Empty" wipes it everywhere. A version under test keeps what it keeps
+apart, on that phone alone: it begins with a copy of what the person had, and a test that breaks it breaks
+nothing else. What is new in a version
 under test works for whoever tests it, here and on the boards.
 
 ### 5.5 Boards
@@ -915,6 +921,10 @@ the runtime and the app's end of the line, with no screen and with a time of its
 ## 8. Themes
 
 A `yo.design` v1 document with its pictures beside it, named by path in the package.
+Everything that it can say is something the app draws, in a chat, in the list and in the Studio alike
+(`mobile/data/chat-wears.ts`, held by a test), and what is written on a colour of it moves as far as
+reading needs. `wallpaperPattern`, `chatHeaderCompact`, `enterSends` and `squircleCorners` are no longer in
+the format: a file that has them opens, and the checks say that they do nothing (`theme.gone`).
 Installing puts it beside the ones that were there; using it is one touch, and going
 back to the one before is another. The themes people already have do not change.
 

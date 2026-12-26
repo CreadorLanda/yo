@@ -131,6 +131,45 @@ describe('what a game keeps', () => {
     expect([s.kept.data, b.all()]).toEqual([{}, {}]);
   });
 
+  test('taken off one phone, it goes on in the account and on the others', async () => {
+    const s = there();
+    const a = phone(s.server);
+    const x = a.open();
+    x.set('level', 40);
+    await x.drop();
+    expect(a.disk).toMatchObject({ data: {}, turn: 0 });
+    const b = phone(s.server).open();
+    await b.pull();
+    expect(b.all()).toEqual({ level: 40 });
+    // The page that was open is closing, and writes nothing over what is gone.
+    x.set('level', 41);
+    await a.wait();
+    expect([a.disk.data, s.kept!.data]).toEqual([{}, { level: 40 }]);
+    // And back on this phone, it goes on from there.
+    const again = a.open();
+    await again.pull();
+    expect(again.all()).toEqual({ level: 40 });
+  });
+
+  test('taken off with no network, what nobody else has yet stays until it was told', async () => {
+    const s = there();
+    s.up = false;
+    const a = phone(s.server);
+    a.open().set('level', 3);
+    await a.open().drop();
+    expect(a.disk.data).toEqual({ level: 3 });
+    s.up = true;
+    await a.open().pull();
+    expect(s.kept?.data).toEqual({ level: 3 });
+  });
+
+  test('what was only ever on this phone goes with it', async () => {
+    const a = phone();
+    a.open().set('level', 3);
+    await a.open().drop();
+    expect(a.disk.data).toEqual({});
+  });
+
   test('what stays on the phone is told to nobody, and nonsense from the server is nothing', async () => {
     const a = phone();
     const x = a.open();

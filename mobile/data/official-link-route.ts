@@ -30,6 +30,7 @@ export function officialLinkRoute(link: OfficialLink | null): string | null {
   if (link.type === 'story') return `/story/${id}`;
   // What people make. A code runs nothing by itself: each of these screens says
   // first what it is, and whose, and waits for a yes.
+  if (link.type === 'gallery') return '/gallery';
   if (link.type === 'creation') return `/gallery/${id}`;
   if (link.type === 'maker') return `/gallery/by/${id}`;
   if (link.type === 'computer') return `/developer/login/${id}`;

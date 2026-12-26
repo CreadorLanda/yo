@@ -5,6 +5,7 @@ import { filterPackage, type FilterArt, type FilterCategory } from '@/data/creat
 import type { Words } from '@/data/creations/model';
 import { fromBase64 } from '@/data/creations/seal';
 import { sendNamed } from '@/data/creations/send-named';
+import { holdAccount } from '@/data/creations/sitting';
 import { idFor } from '@/data/creations/theme-package';
 import { bakeWear } from '@/data/lens/bake';
 import { HOUSE_ART } from '@/data/lens/house-art';
@@ -40,6 +41,7 @@ async function iconOf(uri: string): Promise<Uint8Array> {
 
 /** `picture`: what it is shown on in the gallery, as it was before the filter. */
 export async function publishFilter(made: MadeHere, handle: string, words: FilterWords, picture: string, onProgress: (done: number) => void): ReturnType<typeof sendNamed> {
+  const held = holdAccount();
   const worn = await bakeWear(picture, { id: made.id, controls: [], seed: 0.4 });
   if (!worn) return { ok: false, why: 'wrong' };
   const grain = Asset.fromModule(HOUSE_ART['grain.png']);
@@ -51,7 +53,7 @@ export async function publishFilter(made: MadeHere, handle: string, words: Filte
     grain: new Uint8Array(await (await fetch(grain.localUri ?? grain.uri)).arrayBuffer()),
   };
   const sent = await sendNamed(
-    { before: made.sent ?? null, idOf: (again) => idFor('filtro', handle, words.name, again), files: (id, release) => filterPackage(made.develop, { ...words, id, release }, art) },
+    { held, of: made.id, before: made.sent ?? null, idOf: (again) => idFor('filtro', handle, words.name, again), files: (id, release) => filterPackage(made.develop, { ...words, id, release }, art) },
     onProgress,
   );
   if (sent.ok) markSent(made.id, { id: sent.id, release: sent.release });

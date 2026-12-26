@@ -59,6 +59,9 @@ const yesOrNo = (yes: boolean): Answer => (yes ? 'yes' : 'no');
 /** After a no to something that is asked each time, it is not asked again for a while, twice as long each time. */
 const refusals = new Map<string, { times: number; until: number }>();
 const REST = { first: 3000, most: 10 * 60_000 };
+/** Sign-out: what one said no to is asked of the next one. */
+export const forgetRefusals = (): void => refusals.clear();
+
 const resting = (id: string, permission: Permission) => Date.now() < (refusals.get(`${id} ${permission}`)?.until ?? 0);
 
 function rest(id: string, permission: Permission, yes: boolean): void {

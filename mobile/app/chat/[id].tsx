@@ -67,6 +67,7 @@ import { KEEP_KEYBOARD, Modal, closeKeyboard } from '@/components/ui/keyboard-aw
 import { openKeyboard } from '@/components/ui/open-keyboard';
 import { SheetGlass } from '@/components/ui/sheet-glass';
 import { Text, TextInput, type TextInputHandle } from '@/components/ui/text';
+import { answeringOf, barOf, sendOf } from '@/data/chat-wears';
 import { withAlpha, isLiquidLayout } from '@/data/theme-model';
 import { appAlert } from '@/data/dialog-store';
 import { recordingStart } from '@/data/voice-record-start';
@@ -884,6 +885,9 @@ useEffect(() => {
     };
   }, [chatPrefs.wallpaper, themeLayout]);
 
+  const bar = useMemo(() => barOf(chrome, colors, layout), [chrome, colors, layout]);
+  const sends = useMemo(() => sendOf(chrome, colors, layout), [chrome, colors, layout]);
+  const answered = useMemo(() => answeringOf(chrome, colors), [chrome, colors]);
   const topInset = useSafeAreaInsets().top;
   const audioRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const [recordPhase, setRecordPhase] = useState<'idle' | 'recording' | 'locked'>('idle');
@@ -4000,7 +4004,7 @@ useEffect(() => {
       // The composer makes its own room at the bottom, over the wallpaper.
       edges={searchMode ? ['bottom'] : []}
     >
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <StatusBar style={bar.light ? 'light' : 'dark'} />
       {/* Everything in it moves together when a nudge arrives (#126). */}
       <Animated.View style={[styles.flex, shakeStyle]}>
 
@@ -4027,22 +4031,23 @@ useEffect(() => {
         onLayout={(e) => setHeaderH(e.nativeEvent.layout.height)}
       >
         <GlassSurface
-          color={colors.surface}
+          color={bar.ground}
+          least={bar.least}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
           overText
         />
         {selectionMode ? (
-          <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+          <View style={[styles.header, { borderBottomColor: bar.line }]}>
             <Pressable
               onPress={clearSelection}
               hitSlop={12}
-              style={({ pressed }) => [styles.backBtn, pressed && { backgroundColor: colors.surfaceMuted }]}
+              style={({ pressed }) => [styles.backBtn, pressed && { backgroundColor: bar.pressed }]}
               accessibilityLabel={t('chat.cancel')}
             >
-              <Ionicons name="close" size={22} color={colors.text} />
+              <Ionicons name="close" size={22} color={bar.ink} />
             </Pressable>
-            <Text style={[styles.peerName, { color: colors.text, flex: 1 }]} numberOfLines={1}>
+            <Text style={[styles.peerName, { color: bar.ink, flex: 1 }]} numberOfLines={1}>
               {t('chat.selected_count', { count: selectedIds.size })}
             </Text>
             <View style={styles.headerActions}>
@@ -4054,7 +4059,7 @@ useEffect(() => {
                   accessibilityRole="button"
                   accessibilityLabel={t('chat.reply')}
                 >
-                  <Ionicons name="arrow-undo-outline" size={20} color={colors.text} />
+                  <Ionicons name="arrow-undo-outline" size={20} color={bar.ink} />
                 </Pressable>
               ) : null}
               <Pressable
@@ -4063,7 +4068,7 @@ useEffect(() => {
                 onPress={bulkCopy}
                 accessibilityLabel={t('chat.copy')}
               >
-                <Ionicons name="copy-outline" size={20} color={colors.text} />
+                <Ionicons name="copy-outline" size={20} color={bar.ink} />
               </Pressable>
               <Pressable
                 hitSlop={8}
@@ -4071,7 +4076,7 @@ useEffect(() => {
                 onPress={bulkForward}
                 accessibilityLabel={t('chat.forward')}
               >
-                <Ionicons name="arrow-redo-outline" size={20} color={colors.text} />
+                <Ionicons name="arrow-redo-outline" size={20} color={bar.ink} />
               </Pressable>
               <Pressable
                 hitSlop={8}
@@ -4079,14 +4084,14 @@ useEffect(() => {
                 onPress={bulkDelete}
                 accessibilityLabel={t('chat.delete')}
               >
-                <Ionicons name="trash-outline" size={20} color={colors.danger} />
+                <Ionicons name="trash-outline" size={20} color={bar.danger} />
               </Pressable>
             </View>
           </View>
         ) : (
         <StateTransition transitionKey={searchMode}>
         {searchMode ? (
-          <View style={[styles.searchHeader, { borderBottomColor: colors.divider }]}>
+          <View style={[styles.searchHeader, { borderBottomColor: bar.line }]}>
             <View style={styles.searchHeaderRow}>
               <Pressable
                 onPress={closeSearch}
@@ -4094,7 +4099,7 @@ useEffect(() => {
                 style={styles.backBtn}
                 accessibilityLabel={t('chat.close_search')}
               >
-                <Ionicons name="chevron-back" size={24} color={colors.text} />
+                <Ionicons name="chevron-back" size={24} color={bar.ink} />
               </Pressable>
               <View style={[styles.searchField, { backgroundColor: colors.surfaceMuted }]}>
                 <Ionicons name="search" size={16} color={colors.textMuted} />
@@ -4146,16 +4151,16 @@ useEffect(() => {
             </ScrollView>
           </View>
         ) : (
-          <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+          <View style={[styles.header, { borderBottomColor: bar.line }]}>
             <Pressable
               onPress={() => router.back()}
               hitSlop={12}
               style={({ pressed }) => [
                 styles.backBtn,
-                pressed && [styles.iconBtnPressed, { backgroundColor: colors.surfaceMuted }],
+                pressed && [styles.iconBtnPressed, { backgroundColor: bar.pressed }],
               ]}
             >
-              <Ionicons name="chevron-back" size={24} color={colors.text} />
+              <Ionicons name="chevron-back" size={24} color={bar.ink} />
             </Pressable>
 
             <Pressable
@@ -4172,18 +4177,18 @@ useEffect(() => {
                   username={chat?.name || apiChatInfo?.title}
                   size={40}
                 />
-                {(chat?.online) && !isGroup ? (
+                {chat?.online && layout.showOnlineDot && !isGroup ? (
                   <View
                     style={[
                       styles.peerOnlineDot,
-                      { backgroundColor: colors.success, borderColor: colors.surface },
+                      { backgroundColor: bar.online, borderColor: bar.ground },
                     ]}
                   />
                 ) : null}
               </View>
               <View style={styles.peerInfo}>
                 <View style={styles.peerNameRow}>
-                  <Text style={[styles.peerName, { color: colors.text, flexShrink: 1 }]} numberOfLines={1}>
+                  <Text style={[styles.peerName, { color: bar.ink, flexShrink: 1 }]} numberOfLines={1}>
                     {chat?.name || apiChatInfo?.title || 'Chat'}
                   </Text>
                   {apiChatInfo?.peer_is_bot ? <BotBadge /> : null}
@@ -4195,7 +4200,7 @@ useEffect(() => {
                 </View>
                 {presenceLine != null ? (
                   <View style={styles.peerStatusRow}>
-                    <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
+                    <Text style={[styles.peerStatus, { color: bar.soft }]} numberOfLines={1}>
                       {presenceLine}
                     </Text>
                   </View>
@@ -4214,7 +4219,7 @@ useEffect(() => {
                 }}
                 accessibilityLabel={t('chat.search')}
               >
-                <Ionicons name="search" size={20} color={colors.text} />
+                <Ionicons name="search" size={20} color={bar.ink} />
               </Pressable>
               {canCallByPolicy
                 ? CALL_ACTIONS.map((action) => (
@@ -4225,7 +4230,7 @@ useEffect(() => {
                       onPress={() => router.push(`/call/${id!}?mode=${action.mode}`)}
                       accessibilityLabel={t(action.labelKey)}
                     >
-                      <Ionicons name={action.icon} size={action.mode === 'video' ? 22 : 20} color={colors.text} />
+                      <Ionicons name={action.icon} size={action.mode === 'video' ? 22 : 20} color={bar.ink} />
                     </Pressable>
                   ))
                 : null}
@@ -4241,7 +4246,7 @@ useEffect(() => {
                   aria-expanded={gamesOut}
                   accessibilityLabel={t('play.open_games')}
                 >
-                  <Ionicons name="game-controller-outline" size={21} color={colors.text} />
+                  <Ionicons name="game-controller-outline" size={21} color={bar.ink} />
                 </Pressable>
               ) : null}
               {isGroup ? (
@@ -4251,7 +4256,7 @@ useEffect(() => {
                   onPress={() => router.push(`/chat-info/${id!}`)}
                   accessibilityLabel={t('chat_info.group_title')}
                 >
-                  <Ionicons name="ellipsis-vertical" size={20} color={colors.text} />
+                  <Ionicons name="ellipsis-vertical" size={20} color={bar.ink} />
                 </Pressable>
               ) : null}
             </View>
@@ -4624,30 +4629,30 @@ useEffect(() => {
                   </Pressable>
                 </View>
               ) : null}
-              <View style={styles.composer}>
-                <Frost color={chrome.inputBg || colors.surface} dark={isDark} />
+              <View style={[styles.composer, { borderRadius: layout.inputRadius }]}>
+                <Frost color={chrome.inputBg || colors.surface} dark={isDark} radius={layout.inputRadius} />
                 {/* What is being edited or answered sits inside the field. */}
             {/* Editing bar — mutually exclusive with reply */}
             {editingMsgId && recordPhase === 'idle' ? (
-              <View style={[styles.replyBar, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
-                <Ionicons name="create-outline" size={18} color={colors.primary} />
+              <View style={[styles.replyBar, { backgroundColor: answered.ground }]}>
+                <Ionicons name="create-outline" size={18} color={answered.accent} />
                 <View style={styles.replyBarContent}>
-                  <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                  <Text style={[styles.replyBarName, { color: answered.accent }]} numberOfLines={1}>
                     {t('chat.editing')}
                   </Text>
                 </View>
                 <Pressable onPress={cancelEdit} hitSlop={10}>
-                  <Ionicons name="close" size={18} color={colors.textMuted} />
+                  <Ionicons name="close" size={18} color={answered.soft} />
                 </Pressable>
               </View>
             ) : null}
 
             {/* Reply preview bar — hidden while recording or editing */}
             {!editingMsgId && replyTargets.length > 0 && recordPhase === 'idle' ? (
-              <View style={[styles.replyBars, { backgroundColor: withAlpha(colors.primary, 0.12) }]}>
+              <View style={[styles.replyBars, { backgroundColor: answered.ground }]}>
                 {replyTargets.length > 1 ? (
                   <View style={styles.replyBarsHead}>
-                    <Text style={[styles.replyBarName, styles.replyBarsCount, { color: colors.text }]} numberOfLines={1}>
+                    <Text style={[styles.replyBarName, styles.replyBarsCount, { color: answered.ink }]} numberOfLines={1}>
                       {t('chat.replying_to_count', { count: replyTargets.length })}
                     </Text>
                     <Pressable
@@ -4656,7 +4661,7 @@ useEffect(() => {
                       accessibilityRole="button"
                       accessibilityLabel={t('chat.reply_cancel')}
                     >
-                      <Text style={[styles.replyBarName, { color: colors.primary }]}>{t('chat.cancel')}</Text>
+                      <Text style={[styles.replyBarName, { color: answered.accent }]}>{t('chat.cancel')}</Text>
                     </Pressable>
                   </View>
                 ) : null}
@@ -4667,16 +4672,16 @@ useEffect(() => {
                   <View {...KEEP_KEYBOARD}>
                     {replyTargets.map((target) => (
                       <View key={target.id} style={styles.replyBar}>
-                        <View style={[styles.replyBarStripe, { backgroundColor: colors.primary }]} />
+                        <View style={[styles.replyBarStripe, { backgroundColor: answered.accent }]} />
                         <View style={styles.replyBarContent}>
-                          <Text style={[styles.replyBarName, { color: colors.primary }]} numberOfLines={1}>
+                          <Text style={[styles.replyBarName, { color: answered.accent }]} numberOfLines={1}>
                             {target.fromMe ? t('chat.you') : target.senderName ?? chat?.name ?? apiChatInfo?.title ?? 'Chat'}
                           </Text>
                           <View style={styles.replyBarLine}>
                             {replyIcon(target) ? (
-                              <Ionicons name={replyIcon(target) as keyof typeof Ionicons.glyphMap} size={13} color={colors.textSecondary} />
+                              <Ionicons name={replyIcon(target) as keyof typeof Ionicons.glyphMap} size={13} color={answered.soft} />
                             ) : null}
-                            <Text style={[styles.replyBarText, { color: colors.textSecondary }]} numberOfLines={1}>
+                            <Text style={[styles.replyBarText, { color: answered.soft }]} numberOfLines={1}>
                               {replySnippet(target)}
                             </Text>
                           </View>
@@ -4687,7 +4692,7 @@ useEffect(() => {
                           accessibilityRole="button"
                           accessibilityLabel={t('chat.reply_remove_quote')}
                         >
-                          <Ionicons name="close" size={18} color={colors.textMuted} />
+                          <Ionicons name="close" size={18} color={answered.soft} />
                         </Pressable>
                       </View>
                     ))}
@@ -4784,9 +4789,9 @@ useEffect(() => {
               </View>
 
               {canCompose ? (
-                <View style={styles.micWrap}>
+                <View style={[styles.micWrap, { width: sends.width }]}>
                   {/* The mic never leaves: the finger recording on it would be cut. */}
-                  <Pop show={!sendShown} style={styles.endSlot}>
+                  <Pop show={!sendShown} style={[styles.endSlot, { width: sends.width }]}>
                     {recordPhase === 'recording' ? <MicHalo halo={micHalo} /> : null}
                     {recordPhase === 'recording' ? <LockIndicator dragY={dragY} /> : null}
                     <GestureDetector gesture={recordGesture}>
@@ -4794,7 +4799,7 @@ useEffect(() => {
                         accessibilityLabel={t('chat.record_voice')}
                         style={[
                           styles.sendBtn,
-                          { backgroundColor: withAlpha(chrome.inputBg || colors.surface, 0.9) },
+                          { width: sends.width, backgroundColor: withAlpha(chrome.inputBg || colors.surface, 0.9) },
                           recordPhase === 'recording' && { backgroundColor: colors.primary },
                           micStyle,
                         ]}
@@ -4807,17 +4812,17 @@ useEffect(() => {
                       </Animated.View>
                     </GestureDetector>
                   </Pop>
-                  <Pop show={sendShown} style={styles.endSlot}>
+                  <Pop show={sendShown} style={[styles.endSlot, { width: sends.width }]}>
                     <Pressable
                       onPress={recordPhase === 'locked' ? finishRecording : handleSend}
                       style={({ pressed }) => [
                         styles.sendBtn,
-                        { backgroundColor: colors.primary },
+                        { width: sends.width, backgroundColor: sends.ground ?? withAlpha(chrome.inputBg || colors.surface, 0.9) },
                         pressed && styles.sendBtnPressed,
                       ]}
                       accessibilityLabel={t('chat.send')}
                     >
-                      <AppIcon slot="send" size={recordPhase === 'locked' ? 18 : 20} color={colors.onPrimary} />
+                      <AppIcon slot="send" size={recordPhase === 'locked' ? 18 : sends.ground ? 20 : 24} color={sends.ink} />
                     </Pressable>
                   </Pop>
                 </View>
@@ -5216,6 +5221,7 @@ function HighlightedText({
   style,
   highlight,
   mentionColor,
+  linkColor,
   onLinkPress,
   onMentionPress,
   tail,
@@ -5230,6 +5236,7 @@ function HighlightedText({
   style: StyleProp<TextStyle>;
   highlight: string;
   mentionColor?: string;
+  linkColor?: string;
   onLinkPress?: (url: string) => void;
   /** A tapped @mention, without the @ (#374). */
   onMentionPress?: (username: string) => void;
@@ -5300,7 +5307,7 @@ function HighlightedText({
                 <Text
                   onPressIn={() => prepareLink(matches[index])}
                   onPress={() => onLinkPress(matches[index])}
-                  style={underline ? styles.link : undefined}
+                  style={[underline && styles.link, linkColor ? { color: linkColor } : null]}
                 >
                   {matches[index]}
                 </Text>
@@ -5528,7 +5535,7 @@ function RecordingStrip({
 
 // Animated dot for the peer typing indicator.
 function TypingDot({ index }: { index: number }) {
-  const { colors } = useTheme();
+  const { colors, chat } = useTheme();
   const v = useSharedValue(0);
   useEffect(() => {
     v.value = withDelay(index * 160, withRepeat(withTiming(1, { duration: 480 }), -1, true));
@@ -5537,7 +5544,7 @@ function TypingDot({ index }: { index: number }) {
     opacity: 0.35 + v.value * 0.65,
     transform: [{ translateY: -3 * v.value }],
   }));
-  return <Animated.View style={[styles.typingDot, { backgroundColor: colors.textMuted }, style]} />;
+  return <Animated.View style={[styles.typingDot, { backgroundColor: chat.typingDot || colors.textMuted }, style]} />;
 }
 
 /**
@@ -5957,6 +5964,7 @@ function BubbleBody({
               query={query}
               highlight={colors.warning}
               mentionColor={ink.accent}
+              linkColor={ink.link}
               underline={layout.linkUnderline}
               style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}
               onLinkPress={onLinkPress}
@@ -5975,6 +5983,7 @@ function BubbleBody({
               mentions={msg.mentions}
               highlight={colors.warning}
               mentionColor={ink.accent}
+              linkColor={ink.link}
               underline={layout.linkUnderline}
               tail={room}
               style={[
@@ -6658,9 +6667,9 @@ const COMPOSER_ROWS = Platform.OS === 'web' ? { rows: 1 } : null;
 const COMPOSER_WEB = Platform.OS === 'web' ? ({ outlineStyle: 'none', fieldSizing: 'content' } as object) : null;
 
 /** The translucent fill of the composer's floating shapes. */
-function Frost({ color, dark }: { color: string; dark: boolean }) {
+function Frost({ color, dark, radius = Radii.xl }: { color: string; dark: boolean; radius?: number }) {
   return (
-    <View pointerEvents="none" style={styles.frost}>
+    <View pointerEvents="none" style={[styles.frost, { borderRadius: radius }]}>
       <BlurView intensity={40} tint={dark ? 'dark' : 'light'} style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(color, 0.72) }]} />
     </View>
@@ -7121,7 +7130,7 @@ const styles = StyleSheet.create({
   composerIcons: { flexDirection: 'row', gap: 2 },
   // Beside the way to the emojis, which does not move.
   composerIconsAway: { position: 'absolute', right: 38, bottom: 0 },
-  frost: { ...StyleSheet.absoluteFillObject, borderRadius: Radii.xl, overflow: 'hidden' },
+  frost: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   composerCircle: { width: 44, height: 44, borderRadius: Radii.pill },
   // Lines the field's text up with where it is beside the circle.
   composerAttachIn: { marginRight: 14 },
