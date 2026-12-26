@@ -32,7 +32,7 @@ mundos, para que um salto que parece possível o seja; um jogo pode mudá-las pa
 `alguma-coisa.world.json`. Escreve-o o editor do Studio, uma pessoa consegue lê-lo, e um
 agente consegue mudá-lo. `readWorld(json)` (`sdk/world/src/format.ts`) transforma seja o que for num mundo
 que se pode abrir sem perigo e numa lista do que estava mal, com a linha e como se corrige. O
-Studio, as suas ferramentas para agentes e o jogo usam a mesma função. O `zwo check` não olha para mundos.
+Studio, as suas ferramentas para agentes e o jogo usam a mesma função. O `zwo check` também lê com ela cada mundo do projeto.
 
 ```json
 {
