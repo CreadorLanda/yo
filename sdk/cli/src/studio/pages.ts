@@ -1,11 +1,24 @@
+import { existsSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import path from 'node:path';
 import { INNER, isPage, type Closed, type Handed } from '../closed.ts';
 import { weightOf, type Package, type Packed } from '../files.ts';
+import { DIST } from '../places.ts';
 import type { Manifest } from '../types.ts';
 import type { Round } from './protocol.ts';
 
 /** How many packages stay open to be asked for: a phone may still be loading the one before. */
 const KEPT = 4;
+/** What a phone of ours is made of, and nothing else of the folder. */
+const PHONE: Record<string, string> = {
+  'mod-phone.html': 'text/html; charset=utf-8',
+  'mod-phone.js': 'text/javascript; charset=utf-8',
+  'theme-phone.html': 'text/html; charset=utf-8',
+  'theme-phone.js': 'text/javascript; charset=utf-8',
+  'engine.wasm': 'application/wasm',
+  'ionicons.ttf': 'font/ttf',
+  'sample.jpg': 'image/jpeg',
+};
 const HOST = /^[A-Za-z0-9.-]+(:\d{1,5})?$/;
 
 type Open = { files: Package; network: string[]; handed: Map<string, Handed> };
@@ -43,7 +56,8 @@ export class Pages {
   put(files: Package, manifest: Manifest | null, hash: string, ms: number, last: Round | null): Round | null {
     if (last?.hash === hash) return null;
     const id = typeof manifest?.id === 'string' && /^[a-z0-9.-]{1,64}$/.test(manifest.id) ? manifest.id : 'game';
-    const asked = Array.isArray(manifest?.permissions) && manifest.permissions.includes('network') && Array.isArray(manifest.network) ? manifest.network : [];
+    const asked =
+      Array.isArray(manifest?.permissions) && manifest.permissions.includes('network') && Array.isArray(manifest.network) ? manifest.network : [];
     const network = asked.filter((h): h is string => typeof h === 'string' && /^[A-Za-z0-9.-]{1,253}$/.test(h)).slice(0, 10);
     const { rules } = this.closed('x.js', null, this.given('', network));
     const folder = `/g/${id}/${hash}-${rules}/`;
@@ -81,6 +95,7 @@ export class Pages {
 
   private answer(req: IncomingMessage, res: ServerResponse): void {
     const at = decode(req.url ?? '/');
+    if (at.startsWith('/phone/')) return this.phone(at.slice(7), res);
     // Asked once by the Studio, to know whether this browser finds the phones' own hosts.
     if (at === '/here') return void res.writeHead(204, { 'access-control-allow-origin': '*' }).end();
     const [, folder, name] = /^(\/g\/[^/]+\/[^/]+\/)(.*)$/.exec(at) ?? [];
@@ -102,6 +117,23 @@ export class Pages {
     for (const [k, v] of Object.entries(handed.headers)) res.setHeader(k, v);
     res.setHeader('cache-control', 'no-store');
     send(req, res, handed.html === undefined ? data : Buffer.from(handed.html));
+  }
+
+  /**
+   * The page of a phone that is all ours, with the thing that is being made inside it (studio/mod-phone). It is
+   * on the host of its phone, as the pages of games are, and only the Studio can show it.
+   */
+  private phone(name: string, res: ServerResponse): void {
+    const kind = PHONE[name];
+    const file = path.join(DIST, 'studio', name);
+    if (!kind || !existsSync(file)) return void res.writeHead(404).end();
+    res.writeHead(200, {
+      'content-type': kind,
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      'content-security-policy': `default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; worker-src blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors ${this.apps().join(' ')}`,
+    });
+    res.end(readFileSync(file));
   }
 
   close(): void {

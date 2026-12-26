@@ -13,7 +13,9 @@ const LOOKS_EVERY = 5000;
 function sayOne(m: Mine, { out, w, lang }: Run): void {
   const { ink } = out;
   const { live, before } = shownOf(m);
-  const counts = [m.counts.users ? w.status.people(m.counts.users) : '', m.counts.testers ? w.status.testers(m.counts.testers) : ''].filter(Boolean).join(', ');
+  const counts = [m.counts.users ? w.status.people(m.counts.users) : '', m.counts.testers ? w.status.testers(m.counts.testers) : '']
+    .filter(Boolean)
+    .join(', ');
   out.say(`\n  ${ink.bold(m.name)}  ${ink.soft([m.id, counts].filter(Boolean).join('  '))}`);
   if (m.off) out.say(`\n  ${ink.red('✕')} ${w.status.off}${m.offReason ? `\n    ${wrap(m.offReason, out.width - 6, '    ')}` : ''}`);
   if (!m.listed) out.say(`  ${ink.amber(w.status.unlisted)}`);
@@ -24,7 +26,10 @@ function sayOne(m: Mine, { out, w, lang }: Run): void {
   }
   if (before.length) {
     out.say(`\n  ${w.status.before}\n`);
-    for (const line of columns(before.map((v) => [v.release, w.status.states[v.state], v.sentAt ? agoOf(v.sentAt, w, lang) : '', v.reason.split('\n')[0].slice(0, 60)]))) out.say(`  ${ink.soft(line)}`);
+    for (const line of columns(
+      before.map((v) => [v.release, w.status.states[v.state], v.sentAt ? agoOf(v.sentAt, w, lang) : '', v.reason.split('\n')[0].slice(0, 60)]),
+    ))
+      out.say(`  ${ink.soft(line)}`);
   }
   out.say();
 }
@@ -44,7 +49,10 @@ export async function status(run: Run): Promise<number> {
         const [first] = shownOf(m).live;
         return m.off ? ink.red(w.status.off) : first ? `${first.release} ${w.status.states[first.state]}` : '';
       };
-      for (const line of columns(all.map((m) => [ink.bold(m.name), stateOf(m), ink.soft(m.id), ink.soft(m.counts.users ? w.status.people(m.counts.users) : '')]))) out.say(`  ${line}`);
+      for (const line of columns(
+        all.map((m) => [ink.bold(m.name), stateOf(m), ink.soft(m.id), ink.soft(m.counts.users ? w.status.people(m.counts.users) : '')]),
+      ))
+        out.say(`  ${line}`);
       out.say();
     }
     return EXIT.ok;

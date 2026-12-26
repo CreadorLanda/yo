@@ -51,7 +51,11 @@ const zero = (): Rate => ({ out: { packets: 0, letters: 0 }, in: { packets: 0, l
  * the seats, which the server gives, and the wire, with its delays and falls.
  */
 export class Table {
-  readonly now = store<{ seated: ReadonlyMap<number, Seat>; decides: ReadonlySet<number>; turn: number }>({ seated: new Map(), decides: new Set(), turn: 0 });
+  readonly now = store<{ seated: ReadonlyMap<number, Seat>; decides: ReadonlySet<number>; turn: number }>({
+    seated: new Map(),
+    decides: new Set(),
+    turn: 0,
+  });
   readonly rates = store<{ all: ReadonlyMap<number, Rate> }>({ all: new Map() });
   readonly words = store<{ rows: readonly Word[] }>({ rows: [] });
   readonly net: Net;
@@ -97,7 +101,11 @@ export class Table {
     return this.places.has(id);
   }
   /** Comes to the table: to play if there is a seat, or to watch. `liked`: the seat it would have, if it is free. */
-  sit(id: number, { person, net, watches, reached, liked }: { person: Omit<RoomPerson, 'seat'>; net: NetId; watches: boolean; reached: boolean; liked?: number }, tell: Place['tell']): void {
+  sit(
+    id: number,
+    { person, net, watches, reached, liked }: { person: Omit<RoomPerson, 'seat'>; net: NetId; watches: boolean; reached: boolean; liked?: number },
+    tell: Place['tell'],
+  ): void {
     if (this.places.has(id)) return;
     const seat = watches ? null : this.free(liked);
     const who = `phone-${id}-${++this.n}`;
@@ -169,14 +177,18 @@ export class Table {
   private connect(place: Place): void {
     place.up = true;
     this.net.put(place.id, NETS[place.net]);
-    const here = [...this.places.values()].filter((p) => p !== place && p.up);
+    const others = [...this.places.values()].filter((p) => p !== place);
+    const here = others.filter((p) => p.up);
+    // The table says who has a seat, also when their network does not answer.
+    for (const p of others) if (!p.up && p.person.seat !== null) place.core.awaited(p.who, { ...p.person });
     for (const other of here) {
       place.core.arrived(other.who, { ...other.person });
       // The others hear of it a moment later, from the server.
       this.soon(other, 90, () => place.up && this.places.has(place.id) && other.core.arrived(place.who, { ...place.person }));
     }
     // Those it knew, and who left meanwhile.
-    for (const { who } of place.core.look().people) if (!here.some((p) => p.who === who)) place.core.left(who, ![...this.places.values()].some((p) => p.who === who));
+    for (const { who } of place.core.look().people)
+      if (!here.some((p) => p.who === who)) place.core.left(who, !others.some((p) => p.who === who && !p.lost));
     place.core.open();
     this.changed();
   }
@@ -189,7 +201,10 @@ export class Table {
       if (!place.up && place.falls === fall && this.places.get(place.id) === place) run();
     };
     place.ends.push(
-      this.clock.after(NOTICES, still(() => place.core.fell())),
+      this.clock.after(
+        NOTICES,
+        still(() => place.core.fell()),
+      ),
       this.clock.after(
         TOLD,
         still(() => {
@@ -260,7 +275,10 @@ export class Table {
     const { stage, host, people, state, mine, time } = place.core.look();
     if (stage === 'coming' || stage === 'over') return null;
     const all = [place.person, ...people.filter((p) => p.here).map(({ who: _who, here: _here, ...p }) => p)];
-    return ['here', { seat: place.person.seat, me: place.person.id, people: all.map((p) => ({ ...p })), host, state, mine, seed: place.seed, clock: time }];
+    return [
+      'here',
+      { seat: place.person.seat, me: place.person.id, people: all.map((p) => ({ ...p })), host, state, mine, seed: place.seed, clock: time },
+    ];
   }
 
   // ---- for whoever looks

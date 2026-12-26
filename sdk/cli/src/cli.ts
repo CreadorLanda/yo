@@ -47,7 +47,9 @@ function tell(e: unknown, run: Run): number {
   if (out.json) return e.code;
   const { ink } = out;
   const next = e.next?.replace(/^zwo\b/, run.me);
-  out.warn(`\n  ${ink.red('✕')} ${ink.bold(wrap(e.message, out.width - 4, '    '))}${e.why ? `\n    ${wrap(e.why, out.width - 4, '    ')}` : ''}${next ? `\n\n    ${ink.violet(next)}` : ''}\n`);
+  out.warn(
+    `\n  ${ink.red('✕')} ${ink.bold(wrap(e.message, out.width - 4, '    '))}${e.why ? `\n    ${wrap(e.why, out.width - 4, '    ')}` : ''}${next ? `\n\n    ${ink.violet(next)}` : ''}\n`,
+  );
   return e.code;
 }
 

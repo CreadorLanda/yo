@@ -1,0 +1,100 @@
+name: Creators' command line
+
+on:
+  pull_request:
+    paths:
+      - 'sdk/cli/**'
+      - 'sdk/create-zwo/**'
+      - 'sdk/games/**'
+      - 'sdk/mod/**'
+      - 'mobile/constants/theme.ts'
+      - 'mobile/data/web-games/**'
+      - 'mobile/data/mods/**'
+      - 'mobile/data/creations/**'
+      - 'mobile/data/theme*.ts'
+      - 'mobile/components/mods/**'
+      - 'server/internal/platform/creations/**'
+      - 'server/internal/modules/webgames/closed/**'
+      - 'server/cmd/creations-wasm/**'
+      - '.github/workflows/creator-cli.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  # Types, tests, what each piece weighs, and the Studio in a real browser on every template.
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # The check of the server becomes WebAssembly, and goes in the package.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: server/go.sum
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/games
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/mod
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/cli
+      - name: Build, types, tests, weight
+        working-directory: sdk/cli
+        run: |
+          bun run build
+          bun run types
+          bun run test
+          bun run size
+      - name: The Studio, with nobody in front of it
+        working-directory: sdk/cli
+        run: bun run studio
+      - name: Pack
+        working-directory: sdk/cli
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zwo
+          path: ${{ runner.temp }}/zwo-*.tgz
+          retention-days: 3
+
+  # What a creator does the first time, on the computers that creators have.
+  first-time:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/download-artifact@v4
+        with:
+          name: zwo
+          path: packed
+      - name: Install it in an empty folder
+        run: |
+          mkdir empty && cd empty
+          npm init -y > /dev/null
+          npm install ../packed/zwo-*.tgz
+      - name: Make a game, a mod and a theme, and check them
+        run: |
+          cd empty
+          for it in together mod-message theme; do
+            npx zwo new "$it" --in "made-$it" --no-open
+            (cd "made-$it" && npx --prefix .. zwo check && npx --prefix .. zwo build --out ../../out-"$it")
+          done
+      - name: The mod passes its test with nothing else installed
+        run: cd empty/made-mod-message && npx --prefix .. zwo test

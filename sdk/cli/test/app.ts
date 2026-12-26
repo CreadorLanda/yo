@@ -1,5 +1,8 @@
-/** Lets the tests read the app's own modules here, where React Native is not installed. */
-import { mock } from 'bun:test';
+/** Lets the tests read the app's own modules here, where React Native itself is not installed. */
+import { plugin } from 'bun';
 import { Platform } from '../studio/shims/react-native.ts';
 
-void mock.module('react-native', () => ({ Platform }));
+plugin({
+  name: 'the-app',
+  setup: (build) => void build.module('react-native', () => ({ exports: { Platform }, loader: 'object' })),
+});

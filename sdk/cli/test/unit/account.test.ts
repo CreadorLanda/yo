@@ -98,7 +98,10 @@ describe('talking to the server', () => {
     const api = new Api('http://s', 't', async (_, init) => {
       asked.push((init.headers as Record<string, string>)['Last-Event-ID']);
       n++;
-      const text = n === 1 ? ': hello\n\nid: 1\nevent: log\ndata: {"a":1}\n\nid: 2\nevent: log\ndata: {"a"' : 'id: 2\nevent: log\ndata: {"a":2}\n\nevent: closed\ndata: {}\n\n';
+      const text =
+        n === 1
+          ? ': hello\n\nid: 1\nevent: log\ndata: {"a":1}\n\nid: 2\nevent: log\ndata: {"a"'
+          : 'id: 2\nevent: log\ndata: {"a":2}\n\nevent: closed\ndata: {}\n\n';
       return new Response(new ReadableStream({ start: (c) => ([...text].forEach((l) => c.enqueue(new TextEncoder().encode(l))), c.close()) }));
     });
     await api.listen(
@@ -109,13 +112,27 @@ describe('talking to the server', () => {
       },
       over.signal,
     );
-    expect(heard).toEqual([['log', { a: 1 }], ['log', { a: 2 }], ['closed', {}]]);
+    expect(heard).toEqual([
+      ['log', { a: 1 }],
+      ['log', { a: 2 }],
+      ['closed', {}],
+    ]);
     expect(asked).toEqual([undefined, '1']);
   });
 });
 
 describe('what the server says of a creation', () => {
-  const version = (more: object) => ({ build: 'b', release: '1.0.0', channel: 'public', state: 'public', permissions: ['storage'], network: [], age_rating: '9+', created_at: '2026-12-20T10:00:00Z', ...more });
+  const version = (more: object) => ({
+    build: 'b',
+    release: '1.0.0',
+    channel: 'public',
+    state: 'public',
+    permissions: ['storage'],
+    network: [],
+    age_rating: '9+',
+    created_at: '2026-12-20T10:00:00Z',
+    ...more,
+  });
   const mine = (...versions: object[]) => readMine({ id: 'ao.x', kind: 'game', name: 'X', versions, counts: { users: 3 } })!;
   const m = { name: 'X', release: '1.1.0', permissions: ['storage'], network: [], age_rating: '9+' };
 
@@ -125,20 +142,41 @@ describe('what the server says of a creation', () => {
     expect(it.versions[1]).toMatchObject({ state: 'checking', size: 0 });
     expect(readMine({ id: 'x', kind: 'spell' })).toBeNull();
     expect(readMine('x')).toBeNull();
-    expect(readFindings([{ rule: 'a', level: 'bad', message: 'x' }, 3])).toEqual([{ rule: 'a', level: 'hint', path: '', line: 0, message: { pt: '', en: '' }, fix: { pt: '', en: '' } }]);
-    expect(readTesters({ items: [{ user_id: '1', username: 'k', state: 'in', fps: 43.6 }] })[0]).toMatchObject({ username: 'k', state: 'in', fps: 44, opened: 0 });
+    expect(readFindings([{ rule: 'a', level: 'bad', message: 'x' }, 3])).toEqual([
+      { rule: 'a', level: 'hint', path: '', line: 0, message: { pt: '', en: '' }, fix: { pt: '', en: '' } },
+    ]);
+    expect(readTesters({ items: [{ user_id: '1', username: 'k', state: 'in', fps: 43.6 }] })[0]).toMatchObject({
+      username: 'k',
+      state: 'in',
+      fps: 44,
+      opened: 0,
+    });
   });
   test('releases go by their numbers and not by their letters', () => {
     expect(['1.10.0', '1.9.9', '2.0.0', '1.9.10'].sort(byRelease)).toEqual(['1.9.9', '1.9.10', '1.10.0', '2.0.0']);
     expect(after('1.2.9')).toBe('1.2.10');
-    expect(highestOf(mine(version({ release: '1.9.0', state: 'replaced', published_at: '2026-01-01T00:00:00Z' }), version({ release: '1.10.0', published_at: '2026-02-01T00:00:00Z' }), version({ release: '3.0.0', state: 'refused' })))?.release).toBe('1.10.0');
+    expect(
+      highestOf(
+        mine(
+          version({ release: '1.9.0', state: 'replaced', published_at: '2026-01-01T00:00:00Z' }),
+          version({ release: '1.10.0', published_at: '2026-02-01T00:00:00Z' }),
+          version({ release: '3.0.0', state: 'refused' }),
+        ),
+      )?.release,
+    ).toBe('1.10.0');
   });
   test('says who will look at a version, and why', () => {
     expect(looksWhy(m, null, 0)).toEqual(['first']);
     expect(looksWhy(m, mine(version({ state: 'refused' })), 0)).toEqual(['first']);
     const is = mine(version({}));
     expect(looksWhy(m, is, 0)).toEqual([]);
-    expect(looksWhy({ ...m, permissions: ['storage', 'rooms'], network: ['a.example'], name: 'Y', age_rating: '4+' }, is, 1)).toEqual(['strikes', 'permissions', 'network', 'age', 'name']);
+    expect(looksWhy({ ...m, permissions: ['storage', 'rooms'], network: ['a.example'], name: 'Y', age_rating: '4+' }, is, 1)).toEqual([
+      'strikes',
+      'permissions',
+      'network',
+      'age',
+      'name',
+    ]);
     expect(looksWhy({ ...m, permissions: [], age_rating: '13+' }, is, 0)).toEqual([]);
   });
   test('shows the way of each version as far as it went', () => {
@@ -151,8 +189,18 @@ describe('what the server says of a creation', () => {
   test('a refusal stays in sight until something comes after it, and only what was seen can go back', () => {
     const refused = version({ build: 'r', release: '1.1.0', state: 'refused', created_at: '2026-12-22T10:00:00Z' });
     expect(shownOf(mine(version({}), refused)).live.map((v) => v.release)).toEqual(['1.1.0', '1.0.0']);
-    expect(shownOf(mine(version({}), refused, version({ release: '1.2.0', state: 'review', created_at: '2026-12-23T10:00:00Z' }))).before.map((v) => v.release)).toEqual(['1.1.0']);
-    const all = mine(version({ release: '1.2.0' }), version({ release: '1.1.0', state: 'replaced', published_at: '2026-01-01T00:00:00Z' }), version({ release: '1.0.0', state: 'replaced', published_at: '2025-01-01T00:00:00Z', kept: false }), version({ release: '0.9.0', state: 'refused' }), version({ release: '1.3.0', state: 'approved' }));
+    expect(
+      shownOf(mine(version({}), refused, version({ release: '1.2.0', state: 'review', created_at: '2026-12-23T10:00:00Z' }))).before.map(
+        (v) => v.release,
+      ),
+    ).toEqual(['1.1.0']);
+    const all = mine(
+      version({ release: '1.2.0' }),
+      version({ release: '1.1.0', state: 'replaced', published_at: '2026-01-01T00:00:00Z' }),
+      version({ release: '1.0.0', state: 'replaced', published_at: '2025-01-01T00:00:00Z', kept: false }),
+      version({ release: '0.9.0', state: 'refused' }),
+      version({ release: '1.3.0', state: 'approved' }),
+    );
     expect(publishable(all).map((v) => v.release)).toEqual(['1.3.0', '1.1.0']);
     expect(publicOf(all)?.release).toBe('1.2.0');
   });
@@ -161,7 +209,14 @@ describe('what the server says of a creation', () => {
 test('time is said as a person says it', () => {
   const now = Date.parse('2026-12-25T12:00:00Z');
   const ago = (iso: string) => agoOf(iso, w, 'en', now);
-  expect([ago('2026-12-25T11:59:40Z'), ago('2026-12-25T11:15:00Z'), ago('2026-12-25T03:00:00Z'), ago('2026-12-24T11:00:00Z'), ago('2026-12-21T11:00:00Z'), ago('2026-12-01T11:00:00Z')]).toEqual(['now', '45 min ago', '9 h ago', 'yesterday', '4 days ago', 'December 1']);
+  expect([
+    ago('2026-12-25T11:59:40Z'),
+    ago('2026-12-25T11:15:00Z'),
+    ago('2026-12-25T03:00:00Z'),
+    ago('2026-12-24T11:00:00Z'),
+    ago('2026-12-21T11:00:00Z'),
+    ago('2026-12-01T11:00:00Z'),
+  ]).toEqual(['now', '45 min ago', '9 h ago', 'yesterday', '4 days ago', 'December 1']);
   expect([longOf(40), longOf(412), longOf(9000)]).toEqual(['40 s', '7 min', '2.5 h']);
 });
 

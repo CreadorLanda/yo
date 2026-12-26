@@ -8,6 +8,7 @@
     "zwo": "dist/zwo.mjs"
   },
   "exports": {
+    ".": "./dist/zwo.mjs",
     "./test": {
       "types": "./dist/test.d.ts",
       "default": "./dist/test.mjs"
@@ -30,20 +31,38 @@
     "dev": "node build.mjs --watch",
     "types": "tsc -p . && tsc -p studio && tsc -p test/tsconfig.types.json",
     "test": "bun test test/unit",
-    "studio": "node test/studio.mjs",
+    "studio": "bun test/studio.ts",
     "size": "node build.mjs --size"
   },
   "dependencies": {
     "esbuild": "~0.28.2"
   },
   "devDependencies": {
+    "@babel/core": "^7.29.0",
+    "@babel/plugin-syntax-jsx": "^7.28.6",
+    "@babel/preset-typescript": "^7.28.5",
+    "@expo-google-fonts/inter": "^0.4.3",
+    "@expo-google-fonts/jetbrains-mono": "^0.4.1",
+    "@expo-google-fonts/lora": "^0.4.2",
+    "@expo-google-fonts/nunito": "^0.4.2",
+    "@expo-google-fonts/space-grotesk": "^0.4.1",
+    "@expo/vector-icons": "^15.0.3",
     "@types/bun": "^1.3.0",
     "@types/node": "^22.10.0",
     "@types/react": "~19.1.0",
     "@types/react-dom": "~19.1.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
+    "react-native-gesture-handler": "~2.28.0",
+    "react-native-reanimated": "~4.1.1",
+    "react-native-web": "~0.21.0",
+    "react-native-worklets": "^0.7.4",
+    "subset-font": "^2.4.0",
     "typescript": "~5.9.2"
+  },
+  "prettier": {
+    "printWidth": 150,
+    "singleQuote": true
   },
   "repository": {
     "type": "git",
@@ -57,5 +76,9 @@
     "themes",
     "multiplayer",
     "cli"
-  ]
+  ],
+  "overrides": {
+    "react-native": "npm:react-native-web@~0.21.0",
+    "expo-font": "npm:react-native-web@~0.21.0"
+  }
 }

@@ -7,7 +7,11 @@ import type { IconName } from '../drawn.ts';
 import { host } from '../host.ts';
 import { Icon } from '../icon.tsx';
 import { coverOf, dressOf, lineOf, nameOf, PlayCard, useFiles } from '../phones/app-parts.tsx';
+import { screenOf } from '../phones/devices.ts';
 import { lookOf, type Look } from '../phones/themes.ts';
+import { design } from '../stages/theme/design.ts';
+import { ThemeScreen } from '../stages/theme/screens.tsx';
+import { wornBy } from '../stages/theme/worn.ts';
 import { use } from '../store.ts';
 import { Thread } from '../thread.tsx';
 import { useWords, wordsOf, type Words } from '../words/index.ts';
@@ -65,14 +69,16 @@ export function Page() {
           <Whole {...s} />
         ))}
       </section>
-      <section>
-        <h3>{w.page.chat}</h3>
-        {pair(({ look, app }) => (
-          <div className="mini-chat">
-            <PlayCard look={look} w={236} label={app.play} lang={lang} />
-          </div>
-        ))}
-      </section>
+      {project.kind === 'game' ? (
+        <section>
+          <h3>{w.page.chat}</h3>
+          {pair(({ look, app }) => (
+            <div className="mini-chat">
+              <PlayCard look={look} w={236} label={app.play} lang={lang} />
+            </div>
+          ))}
+        </section>
+      ) : null}
       <section>
         <h3>{w.page.first}</h3>
         {pair((s) => (
@@ -89,25 +95,68 @@ export function Page() {
   );
 }
 
+/** A game is played, and the others stay on the phone. */
+const useGo = (app: Words['app']): string => (use(host, (h) => h.project.kind) === 'game' ? app.play : app.install);
+const hidden = (e: React.SyntheticEvent<HTMLImageElement>) => (e.currentTarget.style.visibility = 'hidden');
+
+const SCENE = { w: 360, h: 330 };
+/**
+ * How it shows itself, as in mobile/components/gallery/scene.tsx: a game by its
+ * cover, a theme as a chat that wears it, and a mod by what it puts in a chat.
+ */
+function Scene({ m, look, lang }: { m: Manifest; look: Look; lang: Lang }) {
+  const files = useFiles();
+  const kind = use(host, (h) => h.project.kind);
+  const pack = use(design, (d) => d.pack);
+  const line = useMemo(() => lineOf(m), [m]);
+  const worn = useMemo(() => pack && wornBy(pack, look.dark), [pack, look]);
+  const { w, h } = SCENE;
+  if (kind === 'theme' && worn)
+    return (
+      <ThemeScreen
+        worn={worn}
+        shows="chat"
+        screen={{ ...screenOf('small', false), w, h, safe: [0, 0, 0, 0] }}
+        android
+        lang={lang}
+        calm
+        letters={1}
+        go={() => {}}
+      />
+    );
+  if (kind === 'game') {
+    const src = coverOf(m, files, look);
+    const tall = w / COVER_SHAPE;
+    return (
+      <div style={{ position: 'absolute', left: 0, top: -tall * 0.24, width: w, height: tall }}>
+        {src ? <img src={src} alt="" onError={hidden} /> : null}
+        <Thread line={line} w={w} h={tall} />
+      </div>
+    );
+  }
+  const icon = typeof m.icon === 'string' ? <img className="g-icon" src={files + m.icon} alt="" onError={hidden} /> : null;
+  const [first] = [m.cover, ...(Array.isArray(m.screens) ? m.screens : [])].filter((it) => typeof it === 'string');
+  if (!first) return <div className="g-middle">{icon}</div>;
+  if (kind === 'filter') return <img src={files + first} alt="" onError={hidden} />;
+  return (
+    <div className="g-shows">
+      <img src={files + first} alt="" onError={hidden} />
+      {icon}
+    </div>
+  );
+}
+
 /** Its page in the gallery, of which a tile is the top. */
 function Whole({ m, look, lang, app }: Shown) {
   const files = useFiles();
   const size = use(host, (h) => h.round?.size ?? 0);
-  const line = useMemo(() => lineOf(m), [m]);
-  const src = coverOf(m, files, look);
-  const [w, h] = [360, 330];
-  const tall = w / COVER_SHAPE;
   const icon = typeof m.icon === 'string' ? files + m.icon : null;
-  const hidden = (e: React.SyntheticEvent<HTMLImageElement>) => (e.currentTarget.style.visibility = 'hidden');
   const [about, description, news] = [both(m.about, lang), both(m.description, lang), both(m.news, lang)];
   const screens = Array.isArray(m.screens) ? m.screens.filter((s): s is string => typeof s === 'string').slice(0, 6) : [];
   return (
     <article className="g-page">
-      <div className="g-cover" style={{ height: h }}>
-        <div style={{ position: 'absolute', left: 0, top: -tall * 0.24, width: w, height: tall }}>
-          {src ? <img src={src} alt="" onError={hidden} /> : null}
-          <Thread line={line} w={w} h={tall} />
-        </div>
+      <div className="g-cover" style={{ height: SCENE.h }}>
+        <Scene m={m} look={look} lang={lang} />
       </div>
       <div className="g-head">
         {icon ? <img src={icon} alt="" onError={hidden} /> : <i />}
@@ -117,7 +166,7 @@ function Whole({ m, look, lang, app }: Shown) {
         </div>
       </div>
       {about ? <p className="g-about">{about}</p> : null}
-      <span className="a-button main g-go">{app.play}</span>
+      <span className="a-button main g-go">{useGo(app)}</span>
       <ul className="g-facts">
         <li>
           <strong>{typeof m.age_rating === 'string' ? m.age_rating : '4+'}</strong>
@@ -165,12 +214,28 @@ function First({ m, look, lang, app }: Shown) {
       {risky.length ? <List title={app.ifYou} all={risky} formats={formats} lang={lang} hosts={hosts} off={look} /> : null}
       {later.length ? <List title={app.later} all={later} formats={formats} lang={lang} /> : null}
       <p className="g-never">{app.never}</p>
-      <span className="a-button main">{app.play}</span>
+      <span className="a-button main">{useGo(app)}</span>
     </div>
   );
 }
 
-function List({ title, all, formats, lang, none, hosts, off }: { title: string; all: readonly Permission[]; formats: Formats | null; lang: Lang; none?: string; hosts?: string[]; off?: Look }) {
+function List({
+  title,
+  all,
+  formats,
+  lang,
+  none,
+  hosts,
+  off,
+}: {
+  title: string;
+  all: readonly Permission[];
+  formats: Formats | null;
+  lang: Lang;
+  none?: string;
+  hosts?: string[];
+  off?: Look;
+}) {
   const means = (p: Permission) => formats?.permissions.find((it) => it.name === p)?.means[lang] ?? p;
   return (
     <div className="g-list">

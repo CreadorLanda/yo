@@ -1,7 +1,11 @@
 package server
 
 import (
+	"bytes"
+	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -54,6 +58,42 @@ func TestAnUploadTakesOnlyWhatWasSaid(t *testing.T) {
 	ana.cli("PUT", putAt(b, hash, 0), make([]byte, 8<<20+1), "Expect", "100-continue").says(413, "too_big")
 	ana.put(b, p)
 	ana.finish(b).is(200)
+}
+
+// falls gives all of a block, and with its last byte the line goes.
+type falls struct {
+	from *bytes.Reader
+	cut  context.CancelFunc
+}
+
+func (f falls) Read(p []byte) (int, error) {
+	n, err := f.from.Read(p)
+	if f.from.Len() == 0 {
+		f.cut()
+	}
+	return n, err
+}
+
+func TestAFileThatArrivedIsNotAskedForAgain(t *testing.T) {
+	w := whole(t)
+	ana := w.maker("Ana")
+	p := aMod(newID("mod"), "1.0.0", nil)
+	b := ana.begin("public", p, nil)
+	hash := hashOf(p["main.js"])
+
+	// All of it came, and whoever sent it was gone before they were told.
+	ctx, cut := context.WithCancel(context.Background())
+	req := httptest.NewRequestWithContext(ctx, http.MethodPut, putAt(b, hash, 0), falls{bytes.NewReader(p["main.js"]), cut})
+	req.Header.Set("Authorization", ana.token)
+	req.Header.Set("Content-Type", "application/octet-stream")
+	got := httptest.NewRecorder()
+	w.srv.Handler().ServeHTTP(got, req)
+	if ctx.Err() == nil {
+		t.Fatalf("the line did not fall: %d %s", got.Code, got.Body)
+	}
+	if n := w.one(`SELECT COUNT(*) FROM creation_upload_files WHERE upload_id = $1 AND sha256 = $2 AND sent`, b.ID, hash); n != 1 {
+		t.Fatal("a file that is here would be sent a second time")
+	}
 }
 
 func TestTheListOfAnUploadIsReadWithCare(t *testing.T) {

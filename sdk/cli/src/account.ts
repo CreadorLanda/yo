@@ -37,7 +37,8 @@ export function apiOf(flag: unknown, w: Words, env: NodeJS.ProcessEnv = process.
   const url = URL.canParse(said) ? new URL(said) : null;
   const near = url && /^(localhost|127\.0\.0\.1|\[::1\]|.*\.localhost)$/.test(url.hostname);
   // A token that goes over an open line is a token that somebody else has.
-  if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && near))) throw new Fail('api', w.api.address(said), { why: w.api.addressWhy, code: EXIT.misuse });
+  if (!url || !(url.protocol === 'https:' || (url.protocol === 'http:' && near)))
+    throw new Fail('api', w.api.address(said), { why: w.api.addressWhy, code: EXIT.misuse });
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 

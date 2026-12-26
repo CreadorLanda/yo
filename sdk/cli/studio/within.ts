@@ -45,7 +45,8 @@ import { skewOf } from './phones/clocks.ts';
       const m = e.data as { studio?: string; hands?: 'give' | 'make'; loud?: boolean; type: Finger; x: number; y: number } | null;
       if (e.source !== app || !m?.studio) return;
       e.stopImmediatePropagation();
-      if (m.studio === 'touch') return makeTouch(m.type, { clientX: m.x, clientY: m.y, target: document.elementFromPoint(m.x, m.y), pointerId: OTHER });
+      if (m.studio === 'touch')
+        return makeTouch(m.type, { clientX: m.x, clientY: m.y, target: document.elementFromPoint(m.x, m.y), pointerId: OTHER });
       if (m.hands) hands = m.hands;
       if (m.loud !== undefined) {
         loud = m.loud;
@@ -57,7 +58,10 @@ import { skewOf } from './phones/clocks.ts';
 
   // The mouse. What a touch makes afterwards also comes as `mousedown` and `click`, and that is left alone.
   const isMouse = (e: MouseEvent) =>
-    e.isTrusted && ('pointerType' in e && e.pointerType ? e.pointerType === 'mouse' : !(e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents);
+    e.isTrusted &&
+    ('pointerType' in e && e.pointerType
+      ? e.pointerType === 'mouse'
+      : !(e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } }).sourceCapabilities?.firesTouchEvents);
   type Finger = 'start' | 'move' | 'end';
   type At = { clientX: number; clientY: number; target: EventTarget | null; pointerId: number };
   let held: { on: EventTarget; x: number; y: number; moved: boolean; kept: boolean } | null = null;
@@ -89,10 +93,32 @@ import { skewOf } from './phones/clocks.ts';
     held.moved ||= Math.hypot(clientX - held.x, clientY - held.y) > 12;
     const place = { clientX, clientY, screenX: clientX, screenY: clientY, bubbles: true, cancelable: true, composed: true, view: window };
     // The number of the mouse is kept, so that a game can hold on to it with setPointerCapture.
-    const pointer = { ...place, pointerId, pointerType: 'touch', isPrimary: true, width: 23, height: 23, pressure: type === 'end' ? 0 : 0.5, buttons: type === 'end' ? 0 : 1, button: type === 'move' ? -1 : 0 };
+    const pointer = {
+      ...place,
+      pointerId,
+      pointerType: 'touch',
+      isPrimary: true,
+      width: 23,
+      height: 23,
+      pressure: type === 'end' ? 0 : 0.5,
+      buttons: type === 'end' ? 0 : 1,
+      button: type === 'move' ? -1 : 0,
+    };
     (holds ?? target ?? held.on).dispatchEvent(new PointerEvent(`pointer${{ start: 'down', move: 'move', end: 'up' }[type]}`, pointer));
     if (typeof Touch === 'function') {
-      const touch = new Touch({ identifier: 0, target: held.on, clientX, clientY, screenX: clientX, screenY: clientY, pageX: clientX + scrollX, pageY: clientY + scrollY, radiusX: 11, radiusY: 11, force: 0.5 });
+      const touch = new Touch({
+        identifier: 0,
+        target: held.on,
+        clientX,
+        clientY,
+        screenX: clientX,
+        screenY: clientY,
+        pageX: clientX + scrollX,
+        pageY: clientY + scrollY,
+        radiusX: 11,
+        radiusY: 11,
+        force: 0.5,
+      });
       const on = type === 'end' ? [] : [touch];
       const free = held.on.dispatchEvent(new TouchEvent(`touch${type}`, { ...place, touches: on, targetTouches: on, changedTouches: [touch] }));
       held.kept ||= !free;
@@ -101,7 +127,8 @@ import { skewOf } from './phones/clocks.ts';
     const { on, moved, kept } = held;
     held = holds = null;
     if (moved || kept) return;
-    for (const name of ['mousemove', 'mousedown', 'mouseup']) on.dispatchEvent(new MouseEvent(name, { ...place, button: 0, buttons: name === 'mousedown' ? 1 : 0 }));
+    for (const name of ['mousemove', 'mousedown', 'mouseup'])
+      on.dispatchEvent(new MouseEvent(name, { ...place, button: 0, buttons: name === 'mousedown' ? 1 : 0 }));
     if (on instanceof HTMLElement && on.closest('input,textarea,select,[contenteditable]')) on.focus();
     // A mouse is followed by a click of the browser's own.
     if (pointerId === OTHER) on.dispatchEvent(new MouseEvent('click', { ...place, detail: 1 }));
@@ -125,7 +152,8 @@ import { skewOf } from './phones/clocks.ts';
       finger('end', e);
     }
   };
-  for (const kind of ['pointer', 'mouse']) for (const what of ['down', 'move', 'up', 'over', 'out', 'enter', 'leave']) addEventListener(`${kind}${what}` as 'pointerdown', caught, capture);
+  for (const kind of ['pointer', 'mouse'])
+    for (const what of ['down', 'move', 'up', 'over', 'out', 'enter', 'leave']) addEventListener(`${kind}${what}` as 'pointerdown', caught, capture);
   addEventListener('pointercancel', caught, capture);
   addEventListener('click', caught, capture);
 

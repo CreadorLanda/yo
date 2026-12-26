@@ -124,6 +124,16 @@ export function inline(value: unknown): string {
   return JSON.stringify(value) ?? 'null';
 }
 
+/** On one line while that can be read, and otherwise a line for each field, as far in as what is around it. */
+const LINE = 100;
+function written(value: unknown, before: string): string {
+  const line = inline(value);
+  if (line.length <= LINE || typeof value !== 'object' || value === null || Array.isArray(value)) return line;
+  const margin = /(?:^|\n)([ \t]*)[^\n]*$/.exec(before)?.[1] ?? '';
+  const fields = Object.entries(value).filter(([, v]) => v !== undefined);
+  return `{\n${fields.map(([k, v]) => `${margin}  ${JSON.stringify(k)}: ${written(v, `${margin}  `)}`).join(',\n')}\n${margin}}`;
+}
+
 /**
  * The same text with one field changed, put in or, without a value, taken out.
  * Everything else keeps the shape its author gave it.
@@ -135,7 +145,7 @@ export function editJson(text: string, path: readonly string[], value: unknown):
     const last = i === path.length - 1;
     if (!at.fields) throw new TypeError(`${path.slice(0, i).join('.')} is not an object`);
     if (field && last) {
-      if (value !== undefined) return text.slice(0, field.start) + inline(value) + text.slice(field.end);
+      if (value !== undefined) return text.slice(0, field.start) + written(value, text.slice(0, field.start)) + text.slice(field.end);
       return without(text, field, at);
     }
     if (!field) {
@@ -149,11 +159,11 @@ export function editJson(text: string, path: readonly string[], value: unknown):
 }
 
 function withField(text: string, into: Node, key: string, value: unknown): string {
-  const said = `${JSON.stringify(key)}: ${inline(value)}`;
   const last = [...into.fields!.values()].at(-1);
-  if (!last) return `${text.slice(0, into.start)}{ ${said} }${text.slice(into.end)}`;
+  if (!last) return `${text.slice(0, into.start)}{ ${JSON.stringify(key)}: ${inline(value)} }${text.slice(into.end)}`;
   // A new line only where each field already had one.
   const gap = /\n[ \t]*$/.exec(text.slice(0, last.from))?.[0] ?? ' ';
+  const said = `${JSON.stringify(key)}: ${gap === ' ' ? inline(value) : written(value, gap)}`;
   return `${text.slice(0, last.end)},${gap}${said}${text.slice(last.end)}`;
 }
 

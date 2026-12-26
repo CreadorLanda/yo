@@ -45,7 +45,14 @@ export type PhoneSays = {
   kept: Record<string, unknown>;
   room: RoomSeen | null;
 };
-export type LineSaid = { n: number; level: string; text: string; times: number; phones: number[]; at?: { file: string; line: number; around?: { line: number; text: string }[] } };
+export type LineSaid = {
+  n: number;
+  level: string;
+  text: string;
+  times: number;
+  phones: number[];
+  at?: { file: string; line: number; around?: { line: number; text: string }[] };
+};
 export type Where = { x: number; y: number; width: number; height: number; scale: number };
 
 export type Driver = {

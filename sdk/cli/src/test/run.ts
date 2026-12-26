@@ -40,7 +40,11 @@ export function testFiles(root: string, asked: readonly string[]): string[] {
   };
   look(root);
   const named = asked.map((a) => path.resolve(root, a));
-  return all.sort().filter((f) => !asked.length || named.some((n) => f === n || f.startsWith(n + path.sep)) || asked.some((a) => path.relative(root, f).includes(a)));
+  return all
+    .sort()
+    .filter(
+      (f) => !asked.length || named.some((n) => f === n || f.startsWith(n + path.sep)) || asked.some((a) => path.relative(root, f).includes(a)),
+    );
 }
 
 /**
@@ -102,7 +106,8 @@ class TestPlayer extends Player {
     const file = path.join(folder, `${name.replace(/[^\w.-]+/g, '-')}.png`);
     const now = await this.shot();
     if (update || !existsSync(file)) {
-      if (!update && process.env.CI) throw new Error(`There is no picture ${path.basename(file)} to compare with. Keep it on your computer with "zwo test" and commit it`);
+      if (!update && process.env.CI)
+        throw new Error(`There is no picture ${path.basename(file)} to compare with. Keep it on your computer with "zwo test" and commit it`);
       mkdirSync(folder, { recursive: true });
       return writeFileSync(file, now);
     }
@@ -112,11 +117,21 @@ class TestPlayer extends Player {
     mkdirSync(path.dirname(seen), { recursive: true });
     writeFileSync(seen, now);
     if (picture) writeFileSync(seen.replace(/\.png$/, '-where.png'), Buffer.from(picture, 'base64'));
-    throw new Error(`${path.basename(file)} is ${(part * 100).toFixed(1)}% different, and ${(off * 100).toFixed(1)}% is the most. What was seen is in ${path.relative(root, seen)}`);
+    throw new Error(
+      `${path.basename(file)} is ${(part * 100).toFixed(1)}% different, and ${(off * 100).toFixed(1)}% is the most. What was seen is in ${path.relative(root, seen)}`,
+    );
   }
 }
 
-export type Running = { root: string; files: readonly string[]; only?: string; update?: boolean; w: Words; told: (r: Result) => void; begins?: (file: string, name: string) => void };
+export type Running = {
+  root: string;
+  files: readonly string[];
+  only?: string;
+  update?: boolean;
+  w: Words;
+  told: (r: Result) => void;
+  begins?: (file: string, name: string) => void;
+};
 
 /** Plays every test, one after the other, each on a table with nothing on it. */
 export async function runTests(play: Play, { root, files, only, update = false, told, begins }: Running): Promise<Result[]> {
@@ -149,7 +164,10 @@ export async function runTests(play: Play, { root, files, only, update = false, 
         const most = t.options.timeout ?? MINUTE;
         let late: ReturnType<typeof setTimeout> | undefined;
         try {
-          await Promise.race([t.body(given), new Promise((_, no) => (late = setTimeout(() => no(new Error(`It took more than ${most / 1000} s`)), most)))]);
+          await Promise.race([
+            t.body(given),
+            new Promise((_, no) => (late = setTimeout(() => no(new Error(`It took more than ${most / 1000} s`)), most))),
+          ]);
           const r: Result = { ...base, how: 'passed', ms: Date.now() - began };
           results.push(r);
           told(r);

@@ -108,8 +108,26 @@ describe('the network of a room', () => {
   });
 });
 
-test('the Studio draws in the app\'s name with every colour that it says it uses', () => {
-  const names = ['ground', 'card', 'pane', 'sheet', 'text', 'soft', 'line', 'quiet', 'main', 'mainInk', 'focus', 'error', 'page', 'tile', 'band', 'gold', 'goldInk'];
+test("the Studio draws in the app's name with every colour that it says it uses", () => {
+  const names = [
+    'ground',
+    'card',
+    'pane',
+    'sheet',
+    'text',
+    'soft',
+    'line',
+    'quiet',
+    'main',
+    'mainInk',
+    'focus',
+    'error',
+    'page',
+    'tile',
+    'band',
+    'gold',
+    'goldInk',
+  ];
   const real = tableColors(packTokens(THEME_PACKS[0], 'light'), DEFAULT_LAYOUT, false) as Record<string, string>;
   for (const name of names) expect(real[name]).toMatch(/^(#|rgb)/);
   expect(THEMES.length).toBeGreaterThan(15);

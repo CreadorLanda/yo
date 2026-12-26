@@ -41,7 +41,12 @@ export class Checker {
   }
 
   check(kind: Kind | null, files: Package): Promise<Report> {
-    const given = [...files.values()].map(({ path: name, size, sha256, from, read }) => ({ path: name, size, sha256, ...(from ? { from } : { data: read() }) }));
+    const given = [...files.values()].map(({ path: name, size, sha256, from, read }) => ({
+      path: name,
+      size,
+      sha256,
+      ...(from ? { from } : { data: read() }),
+    }));
     const answer = this.ask<Report>({ what: 'check', kind, files: given });
     this.worker?.ref();
     return answer;

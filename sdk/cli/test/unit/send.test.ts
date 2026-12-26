@@ -6,7 +6,15 @@ import type { Sending } from '../../src/types.ts';
 import { luckOf } from './time.ts';
 
 const packageOf = (files: Record<string, number>, luck = luckOf(3)): Package =>
-  new Map(Object.entries(files).map(([name, size]) => [name, packed(name, Uint8Array.from({ length: size }, () => Math.floor(luck() * 256)))]));
+  new Map(
+    Object.entries(files).map(([name, size]) => [
+      name,
+      packed(
+        name,
+        Uint8Array.from({ length: size }, () => Math.floor(luck() * 256)),
+      ),
+    ]),
+  );
 
 /** The server of the contract (4.3), on a line that does what lines do. */
 function server({ luck = () => 1, breaks = 0, block = 256 * 1024 }: { luck?: () => number; breaks?: number; block?: number } = {}) {
