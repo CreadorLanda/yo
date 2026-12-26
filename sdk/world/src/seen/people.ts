@@ -107,7 +107,7 @@ vec3 face(vec3 skin,vec2 p,float w,out float wet){
   float eye=max(round0,max(q.y-up,low-q.y));
   if(open>.13){
     float in0=mark(eye,w);
-    vec3 white=vec3(1.02,1.,.97);
+    vec3 white=vec3(1.3,1.27,1.22);
     // Under the lid it is darker.
     white*=mix(.62,1.,smoothstep(.0,-.022,q.y-up));
     vec2 o=vec2(q.x*side,q.y)-vec2(e.z*.0135-side*.0035,e.w*.0125-.003);
@@ -117,7 +117,7 @@ vec3 face(vec3 skin,vec2 p,float w,out float wet){
     iris=mix(iris,vec3(.012,.006,.005),mark(length(o)-r*.55,w+.003));
     iris=mix(iris,vec3(.02,.008,.006),smoothstep(-.0065,-.001,d));
     vec3 col=mix(white,iris,mark(d,w));
-    col=mix(col,vec3(1.),mark(length(o-vec2(-.0095,.0135))-.0088,w));
+    col=mix(col,vec3(1.7),mark(length(o-vec2(-.0095,.0135))-.0088,w));
     col=mix(col,vec3(1.),.72*mark(length(o-vec2(.011,-.0125))-.0042,w));
     c=mix(c,col,in0);
     wet=in0;
@@ -152,8 +152,8 @@ vec3 face(vec3 skin,vec2 p,float w,out float wet){
   float mx=p.x-m.w*.004;
   float r2=clamp(mx*mx/(W*W),0.,1.);
   float yc=-.121+m.z*.0165*(r2-.42);
-  float o=m.x*.052;
-  float top=yc+o*.16*(1.-r2),bot=yc-o*pow(max(1.-r2,0.),.62);
+  float o=m.x*.06;
+  float top=yc+o*mix(.52,.16,smoothstep(.024,.036,W))*(1.-r2),bot=yc-o*pow(max(1.-r2,0.),.62);
   float gap=max(max(p.y-top,bot-p.y),abs(mx)-W);
   vec3 lip=mix(skin*vec3(.62,.42,.4),blood,.32);
   float line0=max(abs(p.y-yc)-.0043*(1.-.5*r2),abs(mx)-W);
@@ -163,7 +163,7 @@ vec3 face(vec3 skin,vec2 p,float w,out float wet){
     vec3 in1=vec3(.115,.014,.018);
     in1=mix(in1,vec3(.62,.13,.12),t.y*mark(length(vec2(mx*.82,p.y-bot+.009))-.0235,w+.003));
     float teeth=max(top-.0125*(.6+.4*(1.-r2))-p.y,p.y-top);
-    vec3 bite=vec3(.93,.92,.88);
+    vec3 bite=vec3(1.3,1.27,1.2);
     if(t.w>.5)bite=mix(bite,vec3(.115,.014,.018),mark(abs(mx)-.0019,w));
     in1=mix(in1,bite,t.x*mark(teeth,w));
     c=mix(c,in1,mark(gap,w));
@@ -282,7 +282,7 @@ void main(){
   }
   c+=soft*alb*ambient(n)*edge*edge*.32;
   // A little light from where they are looked at, or a face against the sun would be lost.
-  c+=alb*uAround*(.2*max(dot(n,v),0.)*ao);
+  c+=alb*uAround*((.2+.16*skin)*max(dot(n,v),0.)*ao);
   c+=more*uSunCol*(s*.8+.2)*mix(.3,1.,smoothstep(-.2,.5,d));
   c=air(c,vAt);
   gl_FragColor=vec4(soften(c),1.);

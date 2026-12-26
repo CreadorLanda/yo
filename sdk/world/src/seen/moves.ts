@@ -197,9 +197,9 @@ export function air(p: Pose, rise: number, t: number, seed: number, ran: number)
     lkn: 0.2,
     rkn: 0.2,
     lap: lerp(0.95, 1.5, up) + 0.2 * down + 0.12 * w * far,
-    rap: lerp(0.6, 1.9, up) + 0.45 * down - 0.12 * w * far,
-    lar: lerp(0.75, 0.4, up) + 0.75 * down,
-    rar: lerp(0.85, 0.35, up) + 0.75 * down,
+    rap: lerp(0.45, 2.35, up) + 0.45 * down - 0.12 * w * far,
+    lar: lerp(0.95, 0.55, up) + 0.6 * down,
+    rar: lerp(1.05, 0.4, up) + 0.6 * down,
     lae: lerp(0.65, 0.28, up),
     rae: lerp(0.75, 0.22, up),
     lat: 0.2,
@@ -377,7 +377,7 @@ export const MOVES: Record<Move, Said> = {
       const w = sin(t * 15);
       put(p, { hy: -0.085 * (1 - up) + 0.14 * up, sp: -0.06 - 0.06 * up, np: -0.24, hr: 0.05 * sin(t * 6), sr: 0.06 * sin(t * 6) });
       put(p, { lap: 2.75 + 0.18 * w, rap: 2.75 - 0.18 * w, lfy: 0.17 * up, rfy: 0.17 * up, lfz: -0.02 - 0.05 * up, rfz: -0.02 - 0.09 * up, lfp: -0.65 * up, rfp: -0.65 * up, lfx: APART + 0.012, rfx: -APART - 0.012 });
-      both(p, { ar: 0.3, ae: 0.42 - 0.3 * up, at: 0, fg: 1.35, ix: 1.35, th: 0.9, as: 0.14 * up, sh: 0.025 });
+      both(p, { ar: 0.52, ae: 0.42 - 0.3 * up, at: 0.1, fg: 1.35, ix: 1.35, th: 0.9, as: 0.14 * up, sh: 0.025 });
     },
     mouth: (t) => 0.75 + 0.25 * sin(t * 13),
   },
@@ -428,7 +428,7 @@ export const MOVES: Record<Move, Said> = {
     act(p, t) {
       const c = abs(sin(t * 10.5));
       put(p, { sp: 0.05, np: -0.1, nr: 0.06 * sin(t * 5) });
-      both(p, { ap: 1.18, ar: lerp(-0.12, 0.3, c), ae: 1.0, at: lerp(0.3, 0.02, c), fg: 0.08, ix: 0.06, th: 0.1, hb: -0.08, hw: -0.15, sh: 0.012 });
+      both(p, { ap: 1.12, ar: lerp(-0.1, 0.24, c), ae: 1.05, at: lerp(0.72, 0.32, c), fg: 0.08, ix: 0.06, th: 0.1, hb: -0.08, hw: -0.15, sh: 0.012 });
     },
   },
   point: {
@@ -459,7 +459,7 @@ export const MOVES: Record<Move, Said> = {
     act(p, t) {
       const s = pow(max(0, sin(t * 5.2)), 3);
       put(p, { hy: -0.03, sp: 0.32 + 0.05 * s, np: 0.34 - 0.09 * s, nr: 0.05 * sin(t * 1.4) });
-      both(p, { ap: 1.62, ar: 0.12, ae: 2.12, at: 0.52, fg: 0.75, ix: 0.75, th: 0.4, hb: 0.25, hw: 0.8, sh: 0.02 + 0.025 * s });
+      both(p, { ap: 1.78, ar: 0.16, ae: 2.18, at: 0.42, fg: 0.75, ix: 0.75, th: 0.4, hb: 0.25, hw: 0.8, sh: 0.02 + 0.025 * s });
     },
   },
   bow: {
@@ -557,7 +557,7 @@ export type Face = { open: number; squint: number; brow: number; tilt: number; r
 export const MOODS: Record<Mood, Face> = {
   calm: { open: 0.93, squint: 0, brow: 0, tilt: 0, round: 0, mouth: 0, wide: 0.035, curve: 0.62, teeth: 0, tongue: 0, blush: 0 },
   happy: { open: 0.96, squint: 0.42, brow: 0.45, tilt: 0.05, round: 0.3, mouth: 0.5, wide: 0.043, curve: 1, teeth: 1, tongue: 0.7, blush: 0.5 },
-  shout: { open: 1.04, squint: 0.12, brow: 0.9, tilt: 0, round: 0.4, mouth: 1, wide: 0.041, curve: 0.75, teeth: 1, tongue: 1, blush: 0.35 },
+  shout: { open: 1.04, squint: 0.12, brow: 0.9, tilt: 0, round: 0.4, mouth: 1, wide: 0.046, curve: 0.75, teeth: 1, tongue: 1, blush: 0.35 },
   sad: { open: 0.76, squint: 0.05, brow: 0.3, tilt: 1, round: -0.3, mouth: 0.05, wide: 0.027, curve: -1, teeth: 0, tongue: 0, blush: 0.1 },
-  wow: { open: 1.16, squint: 0, brow: 1.15, tilt: 0.1, round: 0.6, mouth: 0.72, wide: 0.021, curve: 0.05, teeth: 0.15, tongue: 0.45, blush: 0.15 },
+  wow: { open: 1.16, squint: 0, brow: 1.15, tilt: 0.1, round: 0.6, mouth: 0.62, wide: 0.022, curve: 0.05, teeth: 0, tongue: 0.45, blush: 0.15 },
 };
