@@ -3,13 +3,19 @@ appId: app.yo.messenger
 ---
 - launchApp: { stopApp: true }
 - extendedWaitUntil:
-    visible: 'Create an account'
+    visible: 'Before you start'
     timeout: 60000
+- takeScreenshot: 01-terms
+- scrollUntilVisible: { element: 'I have read and accept.*', direction: DOWN, timeout: 40000 }
+- tapOn: 'I have read and accept.*'
+- tapOn: 'Accept and continue'
+- extendedWaitUntil: { visible: 'Create an account', timeout: 20000 }
 - takeScreenshot: 01-hello
 - tapOn: 'Create an account'
-- extendedWaitUntil: { visible: "What's your phone number\\?", timeout: 20000 }
-- tapOn: '912 345 678'
-- inputText: ${PHONE}
+- extendedWaitUntil: { visible: 'What is your phone number\?', timeout: 20000 }
+# The phone is from wherever it was made, and the number with its code says the country by itself.
+- tapOn: { rightOf: 'Country: .*', index: 0 }
+- inputText: +244${PHONE}
 - runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
 - tapOn: 'Continue'
 - extendedWaitUntil: { visible: 'Verify your number', timeout: 20000 }
@@ -21,13 +27,17 @@ appId: app.yo.messenger
 - tapOn: 'Continue'
 - extendedWaitUntil: { visible: 'Create your account PIN', timeout: 20000 }
 - tapOn: 'Not now'
-- extendedWaitUntil: { visible: 'Pick a username', timeout: 20000 }
+- extendedWaitUntil: { visible: 'Choose a username', timeout: 20000 }
 - tapOn: 'alexlanda'
 - inputText: ${USERNAME}
 - runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
 - extendedWaitUntil: { visible: '.*is available', timeout: 20000 }
 - tapOn: 'Continue'
-- extendedWaitUntil: { visible: 'One last thing', timeout: 20000 }
+- extendedWaitUntil: { visible: 'One last step', timeout: 20000 }
 - tapOn: 'Continue'
+# The cards that welcome somebody new.
+- extendedWaitUntil: { visible: 'Welcome to Zwo', timeout: 30000 }
+- takeScreenshot: 01-welcome
+- tapOn: 'Skip'
 - extendedWaitUntil: { visible: 'Chats', timeout: 30000 }
 - takeScreenshot: 02-chats
