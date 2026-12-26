@@ -97,6 +97,8 @@ bool Pixels::look(CVPixelBufferRef buffer, const Lies &lies) {
   if (held_.size() > kBehind) {
     let(held_.front());
     held_.pop_front();
+    // The cache keeps them for a while more, and whoever makes the frames has only so many.
+    CVMetalTextureCacheFlush(cache_, 0);
   }
   frame.planes[0] = (__bridge void *)CVMetalTextureGetTexture(held.planes[0]);
   if (two) frame.planes[1] = (__bridge void *)CVMetalTextureGetTexture(held.planes[1]);

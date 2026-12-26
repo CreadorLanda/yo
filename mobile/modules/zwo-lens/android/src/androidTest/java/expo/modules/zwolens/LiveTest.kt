@@ -167,12 +167,44 @@ class LiveTest {
     assertNotNull(ProcessorProvider.getProcessor(lens))
   }
 
+  /** What the blue corner of the camera is in this frame, whichever way it came: as the camera has it, or standing up. */
+  private fun blueOf(frame: VideoFrame): IntArray = if (frame.rotation == 0) colourOf(frame, HEIGHT / 4, WIDTH / 4) else colourOf(frame, WIDTH / 4, HEIGHT * 3 / 4)
+
+  /** The camera itself, once what is drawn on it is there: the first frames of an emulator may have nothing in them. */
+  private fun untilTheCameraSees() {
+    repeat(50) {
+      val frame = next()
+      val seen = blueOf(frame)
+      frame.release()
+      if (seen.zip(Known.BLUE.toTypedArray()).all { (a, b) -> kotlin.math.abs(a - b) <= 16 }) return
+      android.util.Log.i(TAG, "the camera by itself gave ${seen.joinToString()} in frame $it")
+    }
+    throw AssertionError("the camera never saw anything")
+  }
+
   @Test
   fun aFilterThatDoesNotCompileIsAsNone() {
+    untilTheCameraSees()
     wear(Known.programOf("half4 main(float2 at) { return nothing; }"))
-    val frame = next()
-    Known.assertNear("the picture as it is", colourOf(frame, HEIGHT / 4, WIDTH / 4).let { if (frame.rotation == 0) it else Known.BLUE }, Known.BLUE, 16)
-    frame.release()
+    repeat(8) {
+      val frame = next()
+      Known.assertNear("the picture as it is, frame $it, turned ${frame.rotation}", blueOf(frame), Known.BLUE, 16)
+      frame.release()
+    }
+  }
+
+  /** From the first one on: whoever is on the other side would see each that is black. */
+  @Test
+  fun noFrameIsBlackWhenAFilterComesOnOrOff() {
+    untilTheCameraSees()
+    val red = intArrayOf(220, 50, 30)
+    for (round in 0 until 3) {
+      wear(if (round == 1) "" else Known.SWAP)
+      // Held together, so that each is on a texture of its own.
+      val held = List(4) { next() }
+      held.forEachIndexed { i, frame -> Known.assertNear("round $round, frame $i, turned ${frame.rotation}", blueOf(frame), if (frame.rotation == 0) red else Known.BLUE, 16) }
+      held.forEach(VideoFrame::release)
+    }
   }
 
   private companion object {
