@@ -178,6 +178,7 @@ A piece has its own to begin with (a ladder is climbed, a trampoline throws), an
 | `round` | `{ lasts: 120, count: 3, least: 1, rest: 7 }`: two minutes, after three, two, one; it takes one person to begin, and the next one comes 7 s after the end. `lasts: 0` goes on until it is decided, which is the usual with `last` and `nobody` |
 | `lives` | `{ n: 3 }`: who falls or is hurt loses one, and with none left is out until the next round. They are the value `vidas`, so a `heart` gives one more |
 | `back` | `{ to: "check" }`: who falls comes back at the last `check` they reached; `"start"`, always where they began |
+| `water` | `{ is: "fall" }`: who gets into the water fell, as if out of the world: they lose a life or are out, and come back as `back` says. Without it, or with `"swim"`, they swim |
 | `teams` | `{ colors: ["coral", "sea"] }`: two teams, as even as can be, each one dressed in its colour. What its people have counts together. `main` and `pop` cannot be used, because each phone has its own |
 | `podium` | `{}`: at the end the first three go up on it. It is there whenever somebody wins, and `false` takes it away |
 
@@ -312,7 +313,7 @@ less movement gets a camera that does not shake, lean or run ahead.
 - 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
   calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
   screen, grass, how far shadows go, shadows.
-- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 681 KB, three.js included
+- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 688 KB, three.js included
   (`bun run check` in `sdk/world` says what each part weighs). Physics is Rapier 0.34, built by us with only what the kit uses
   (`sdk/world/physics`): 287 KB instead of the 586 KB of the package that is on npm.
 - It stops when the app says `pause`, and gives everything back when it is closed.

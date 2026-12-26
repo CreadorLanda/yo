@@ -81,6 +81,7 @@ export type Rules = {
   round?: { lasts?: number; count?: number; least?: number; rest?: number };
   lives?: { n: number };
   back?: { to: 'check' | 'start' };
+  water?: { is: 'swim' | 'fall' };
   teams?: { colors: readonly [string, string] };
   podium?: Record<string, never> | false;
 };
@@ -91,17 +92,20 @@ export type RulesInFull = {
   /** Null: nobody goes out for falling. */
   lives: number | null;
   back: 'check' | 'start';
+  /** Who gets into the water swims there, or fell. */
+  water: 'swim' | 'fall';
   teams: readonly [string, string] | null;
   podium: boolean;
 };
 /** What is meant by the rules of a file: the editor shows this, and the game plays it. */
-export function inFull({ wins, round, lives, back, teams, podium }: Rules): RulesInFull {
+export function inFull({ wins, round, lives, back, water, teams, podium }: Rules): RulesInFull {
   const who = wins?.who ?? 'nobody';
   return {
     wins: { who, of: wins?.of },
     round: { lasts: round?.lasts ?? (who === 'last' || who === 'nobody' ? 0 : 120), count: round?.count ?? 3, least: round?.least ?? 1, rest: round?.rest ?? 7 },
     lives: lives?.n ?? (who === 'last' ? 1 : null),
     back: back?.to ?? 'check',
+    water: water?.is ?? 'swim',
     teams: teams?.colors ?? null,
     podium: podium !== false && who !== 'nobody',
   };
@@ -469,11 +473,12 @@ const RULES: { [K in keyof Rules]-?: Sentence } = {
   },
   lives: { must: ['n'], all: { n: (r, v, way) => r.number(v, way, 1, 99, true) } },
   back: { must: ['to'], all: { to: (r, v, way) => r.one(v, way, ['check', 'start']) } },
+  water: { must: ['is'], all: { is: (r, v, way) => r.one(v, way, ['swim', 'fall']) } },
   teams: { must: ['colors'], all: { colors: readTeams } },
   podium: { must: [], all: {} },
 };
 export const RULE_NAMES = Object.keys(RULES) as readonly (keyof Rules)[];
-const USUAL_RULES: Record<string, Said> = { lives: { n: 3 }, back: { to: 'check' }, teams: { colors: ['coral', 'sea'] } };
+const USUAL_RULES: Record<string, Said> = { lives: { n: 3 }, back: { to: 'check' }, water: { is: 'fall' }, teams: { colors: ['coral', 'sea'] } };
 
 function readTeams(r: Reader, v: unknown, way: Way): [string, string] | undefined {
   if (v === undefined) return undefined;

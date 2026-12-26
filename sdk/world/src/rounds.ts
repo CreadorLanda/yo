@@ -341,7 +341,10 @@ export class WorldRounds implements Rounds {
     if (now.s !== 'playing' || game.shared.watching) return;
     if (me.isOut) {
       if (!me.get(WENT)) me.set(WENT, Math.round(time * 1000) / 1000);
-    } else if (rules!.wins.who === 'longest' && now.p?.includes(me.id)) {
+      return;
+    }
+    if (rules!.water === 'fall' && me.state === 'swim') game.comeBack(0.12);
+    if (rules!.wins.who === 'longest' && now.p?.includes(me.id)) {
       const long = Math.floor(Math.min(time, now.end || time) - this.since);
       if (long > countOf(me.get(LONGEST))) me.set(LONGEST, long);
     }
