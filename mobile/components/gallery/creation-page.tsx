@@ -275,7 +275,15 @@ function Rest({ item, creation, active, away, onRow }: { item: Item; creation: C
   const lang = getLocale();
   const seen = useExamined(creation, active);
   const [more, setMore] = useState(false);
-  if (!creation) return away ? <Text style={[Typography.callout, styles.pad, { color: c.soft }]}>{t('gallery.rest_away')}</Text> : <Bones />;
+  if (!creation && away) {
+    return (
+      <View style={[styles.pad, styles.rest, styles.away]}>
+        <Text style={[Typography.callout, { color: c.soft }]}>{t('gallery.rest_away')}</Text>
+        <TableButton small label={t('gallery.again')} onPress={() => void loadCreation(item.id, { now: true })} />
+      </View>
+    );
+  }
+  if (!creation) return <Bones />;
   const manifest = seen?.ok ? seen.manifest : null;
   const last = creation.releases[0];
   const game = manifest?.game;
@@ -416,6 +424,7 @@ const styles = StyleSheet.create({
   fact: { flex: 1, alignItems: 'center', gap: 1, paddingHorizontal: Spacing.xs },
   rest: { gap: Spacing.xl + 4, paddingTop: Spacing.xl + 4 },
   pad: { paddingHorizontal: Spacing.lg + 2 },
+  away: { alignItems: 'flex-start', gap: Spacing.md },
   places: { paddingHorizontal: Spacing.lg },
   told: { gap: Spacing.sm },
   para: { lineHeight: 24 },

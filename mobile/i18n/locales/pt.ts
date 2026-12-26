@@ -2022,6 +2022,7 @@ export default {
     handle_not_yours: 'Este endereço não se pode usar.',
     name_no: 'Esse nome não se pode usar. Escolhe outro.',
     kept_size_one: '{{size}}, com um nome',
+    session_turn_one: 'gravado uma vez',
   },
   review: {
     team: 'Equipa',

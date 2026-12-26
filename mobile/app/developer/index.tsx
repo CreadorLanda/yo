@@ -120,7 +120,7 @@ function SessionRow({ it }: { it: Session }) {
     <ListRow
       icon="radio-outline"
       title={it.name || t(`gallery.kind_${it.kind}`)}
-      line={[t(`gallery.kind_${it.kind}`), it.turn ? t('developer.session_turn', { turn: it.turn }) : t('developer.session_empty'), it.opened ? sinceOf(it.opened, getLocale()) : ''].filter(Boolean).join(' · ')}
+      line={[t(`gallery.kind_${it.kind}`), it.turn ? t(it.turn === 1 ? 'developer.session_turn_one' : 'developer.session_turn', { turn: it.turn }) : t('developer.session_empty'), it.opened ? sinceOf(it.opened, getLocale()) : ''].filter(Boolean).join(' · ')}
       onPress={() => router.push({ pathname: '/developer/preview/[session]', params: { session: it.session } } as Href)}
     />
   );

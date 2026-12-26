@@ -25,7 +25,8 @@ export function ToolsPill({ tools, health, onOpen }: { tools: Tools; health: Hea
   const ink = INK[health];
   const says = last ? t('developer.per_second', { count: Math.round(last.fps) }) : t('developer.tools');
   return (
-    <Movable start={{ x: 0, y: 0.2 }}>
+    // Over a game it is out of the way of its middle, and over a page out of the way of its words.
+    <Movable start={tools.open.kind === 'game' ? { x: 0, y: 0.2 } : { x: 1, y: 0.86 }}>
       <Pressable
         onPress={onOpen}
         style={({ pressed }) => [Shadows.md, styles.pill, { backgroundColor: GROUND[health] }, pressed && styles.pressed]}
