@@ -255,7 +255,12 @@ export class WorldThings implements Things {
       const hidden = far > GONE[how] * (it.hidden ? 0.95 : 1);
       if (close !== it.close) {
         it.close = close;
-        for (const p of it.parts) if (p.far) p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(close ? p.near : p.far));
+        for (const p of it.parts) {
+          if (!p.far) continue;
+          const g = close ? p.near : p.far;
+          // What is seen through is drawn as leaves are, and every shape in that call has what they have.
+          p.pool.mesh.setGeometryIdAt(p.id, p.pool.shape(it.there < 1 ? whole(g, 'leaf') : g));
+        }
       }
       if (hidden !== it.hidden) {
         it.hidden = hidden;

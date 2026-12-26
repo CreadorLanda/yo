@@ -6,13 +6,9 @@ import type { Game } from './game.ts';
 import type { Item } from './item.ts';
 import type { V3 } from './piece.ts';
 import type { Air, Body, Detail, Effects, Ground, Light, Now, People, Placed, Puff, Theme, Things } from './seen.ts';
-import { makeAir } from './seen/air.ts';
-import { makeGround } from './seen/ground.ts';
-import { makeLight, type WorldLight } from './seen/light.ts';
-import { makePeople } from './seen/people.ts';
-import { makeThings } from './seen/things.ts';
+import * as made from './seen/index.ts';
 import type { Somebody } from './somebody.ts';
-import { makeEffects } from './stand-in.ts';
+
 import type { Spot } from './words.ts';
 
 /** The picture: what the part that decides knows, drawn with the light, the bodies and the pieces of `seen/`. */
@@ -64,12 +60,12 @@ export class View {
     const { game, scene, gl, theme, calm } = this;
     const { land } = game.file;
     const sky = game.sky_;
-    this.light = makeLight(gl, sky.look, theme, sky, calm);
-    this.things = makeThings(this.light as WorldLight);
-    this.people = makePeople(this.light as WorldLight, MOST);
-    this.ground = land ? makeGround(land, this.light as WorldLight) : null;
-    this.air = makeAir(sky, this.light as WorldLight, land?.beyond ?? 'nothing', land?.water ?? null);
-    this.effects = makeEffects(this.light);
+    this.light = made.makeLight(gl, sky.look, theme, sky, calm);
+    this.things = made.makeThings(this.light);
+    this.people = made.makePeople(this.light, MOST);
+    this.ground = land ? made.makeGround(land, this.light) : null;
+    this.air = made.makeAir(sky, this.light, land?.beyond ?? 'nothing', land?.water ?? null);
+    this.effects = made.makeEffects(this.light);
     for (const it of [this.light, this.things, this.people, this.ground, this.air, this.effects]) if (it) scene.add(it.node);
     this.people.step = (body, at, hard) => {
       const who = this.whose.get(body);
