@@ -83,6 +83,10 @@ export class Game implements World {
   private allPhrases: string[];
   private readonly rounds_: WorldRounds[] = [];
   private counter = 0;
+  private added = 0;
+  /** Things by their number, and those whose model did not come yet. */
+  private readonly numbered: (Item | undefined)[] = [];
+  private waiting: { file: ThingFile; number: number }[] = [];
   private botCount = 0;
   private act: { item: Item | null; bot: Robot | null; does: string } | null = null;
   private returning = -1;
@@ -140,7 +144,7 @@ export class Game implements World {
     this.me.kept.l = writeLook(this.me.look_);
     shared.mine('p', this.me.kept);
     this.stand(this.me);
-    file.things.forEach((t) => this.place(t, true));
+    file.things.forEach((t, i) => this.place(t, i));
     physics.step();
     this.again(this.me);
     this.me.walker!.turn = this.me.was.turn = this.startOf(this.me).turn;
@@ -155,15 +159,22 @@ export class Game implements World {
     if (!it) this.madeOf.set(key, (it = piece.make(chosen, 0)));
     return it;
   }
-  private place(file: ThingFile, shared: boolean): Item | null {
+  /** `number`: the same on every phone, for what is in the file and what every script adds. Below 0 for what one phone puts there. */
+  private place(file: ThingFile, number: number): Item | null {
     const piece = this.pieces[file.piece];
+    if (!piece && file.piece.startsWith('my.')) {
+      // Its model may still be on the way.
+      this.waiting.push({ file, number });
+      return null;
+    }
     if (!piece) {
       console.warn(`[world] There is no piece "${file.piece}".`);
       return null;
     }
     if (this.named.has(file.id)) return this.named.get(file.id)!;
     const item = new Item(this, file, piece);
-    if (shared) item.number = this.items.length;
+    item.number = number;
+    if (number >= 0) this.numbered[number] = item;
     this.items.push(item);
     this.named.set(item.id, item);
     item.build();
@@ -178,6 +189,7 @@ export class Game implements World {
       const v = this.shared.get(`${k}.${item.id}`);
       if (v !== undefined) this.stateOf(`${k}.${item.id}`, v);
     }
+    if (item.what.take && this.bitOf(item)) item.taken = { by: '', at: -1e9 };
     return item;
   }
   /** What a thing does decides where it is looked for. */
@@ -203,7 +215,7 @@ export class Game implements World {
     return id === undefined ? undefined : this.named.get(id);
   }
   carrier(on: number) {
-    return this.items[on]?.is ?? null;
+    return this.numbered[on]?.is ?? null;
   }
   get things(): readonly Thing[] {
     return this.items.filter((i) => !i.gone);
@@ -375,6 +387,9 @@ export class Game implements World {
     this.points_();
     this.face.phrases(this.allPhrases);
     this.fire('join', null, this.me);
+    this.after(12, () => {
+      for (const name of new Set(this.waiting.map((w) => w.file.piece))) console.warn(`[world] There are things that are "${name}", and it never came. Its line is: await world.model('${name.slice(3)}.glb');`);
+    });
   }
 
   /** Goes on to now, in steps. Answers how far now is between the last step and the next one, 0 to 1. */
@@ -539,6 +554,7 @@ export class Game implements World {
     let gone: Uint8Array | null = null;
     for (const key of Object.keys(all)) {
       const item = this.named.get(key.slice(2));
+      if (!item && this.waiting.some((w) => w.file.id === key.slice(2))) continue;
       if (key.startsWith('t.')) {
         const at = Number((all[key] as unknown[])?.[1]) || 0;
         const back = item?.what.take?.back;
@@ -546,7 +562,7 @@ export class Game implements World {
         else if (back === undefined && time > at + 3) {
           // Gone for good: one bit in a list of all of them, and not a line of its own.
           if (item.number >= 0) {
-            gone ??= bitsOf(shared.get<string>('gone'), this.items.length);
+            gone ??= bitsOf(shared.get<string>('gone'), this.counted);
             gone[item.number >> 3] |= 1 << (item.number & 7);
           } else shared.set(`s.${item.id}`, undefined);
           shared.set(key, undefined);
@@ -1218,7 +1234,7 @@ export class Game implements World {
     PLACES.forEach(([aside, wide, high, color], i) => {
       const on = place(aside, i ? -0.1 : 0);
       if (!who[i] || !on) return;
-      const it = this.place({ id: `podium-${i}`, piece: 'pad.round', at: on, turn, size: [wide, high, wide], color }, false);
+      const it = this.place({ id: `podium-${i}`, piece: 'pad.round', at: on, turn, size: [wide, high, wide], color }, -1);
       if (!it) return;
       this.pedestals.push(it);
       if (who[i] === this.me || (who[i] instanceof Robot && this.isHost)) who[i].put(it.top, turn);
@@ -1291,9 +1307,15 @@ export class Game implements World {
       this.addsTo(it, this.shared.me);
       return;
     }
-    if (this.begun) return this.spawn(it);
-    const file = this.asFile(it, `a${(this.counter++).toString(36)}`);
-    return this.place(file, true)!;
+    // In what somebody does only their phone runs the line.
+    if (this.begun && this.hearing) return this.spawn(it);
+    const n = this.added++;
+    const file = this.asFile(it, `a${n.toString(36)}`);
+    return this.named.get(file.id) ?? this.place(file, this.file.things.length + n)!;
+  }
+  /** How many things have a number. */
+  private get counted() {
+    return this.file.things.length + this.added;
   }
   spawn(it: NewThing): Thing {
     if (!this.begun) return this.add(it);
@@ -1301,7 +1323,7 @@ export class Game implements World {
     const file = this.asFile(it, `z${seat}${(this.counter++).toString(36)}${Math.floor((this.time * 1000) % 46656).toString(36)}`.slice(0, 12));
     if (this.items.filter((i) => i.number < 0).length >= 300) console.warn('[world] There are 300 things that were put by code. Take some out with drop().');
     this.shared.set(`s.${file.id}`, file);
-    return this.place(file, false)!;
+    return this.place(file, -1)!;
   }
   private asFile(it: NewThing, id: string): ThingFile {
     const at = this.where(it.at);
@@ -1309,6 +1331,7 @@ export class Game implements World {
     for (const f of findings) if (f.rule !== 'name.nobody') console.warn(`[world] ${this.words(f.message)} ${this.words(f.fix)}`);
     const file = world.things[0];
     if (!file) throw new Error(findings[0] ? findings[0].message.en : 'That is not a thing.');
+    if (!this.pieces[file.piece]) throw new Error(`There is no "${file.piece}" yet. A model is there after its line: await world.model('${file.piece.slice(3)}.glb');`);
     // In code, what has a body falls, but if it is said that it does not.
     if (it.still === undefined && this.pieces[file.piece]?.body && !file.does) return { ...file, still: false };
     return file;
@@ -1430,6 +1453,15 @@ export class Game implements World {
   async model(file: string, how?: ModelHow): Promise<Piece> {
     const piece = await this.modelOf(file, how);
     this.pieces[piece.id] = piece;
+    const mine = this.waiting.filter((w) => w.file.piece === piece.id);
+    this.waiting = this.waiting.filter((w) => w.file.piece !== piece.id);
+    for (const { file: it, number } of mine) {
+      // Its options can be read only now.
+      const { world, findings } = readWorld({ format: 'zwo.world', version: 1, things: [it] }, this.pieces);
+      for (const f of findings) if (f.rule !== 'name.nobody') console.warn(`[world] ${this.words(f.message)} ${this.words(f.fix)}`);
+      const item = world.things[0] && this.place(world.things[0], number);
+      if (item && this.begun) item.step(this.time, true);
+    }
     return piece;
   }
   height(x: number, z: number): number {
@@ -1517,10 +1549,11 @@ export class Game implements World {
         break;
       case 's':
         if (value === undefined) {
+          this.waiting = this.waiting.filter((w) => w.file.id !== id);
           if (it && it.number < 0) this.lose(it);
         } else if (!it) {
           const { world } = readWorld({ format: 'zwo.world', version: 1, things: [value] }, this.pieces);
-          if (world.things[0]?.id === id) this.place(world.things[0], false);
+          if (world.things[0]?.id === id) this.place(world.things[0], -1);
         }
         break;
       case 'l':
@@ -1597,7 +1630,7 @@ export class Game implements World {
     return it.number >= 0 && !!((this.goneBits[it.number >> 3] ?? 0) & (1 << (it.number & 7)));
   }
   private bitsAre(value: unknown) {
-    this.goneBits = typeof value === 'string' ? bitsOf(value, this.items.length) : new Uint8Array(0);
+    this.goneBits = typeof value === 'string' ? bitsOf(value, this.counted) : new Uint8Array(0);
     for (const it of this.items) {
       if (it.number < 0 || !it.what.take) continue;
       if (this.bitOf(it)) {

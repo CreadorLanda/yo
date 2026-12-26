@@ -86,8 +86,14 @@ try {
       include: ['src', '*.ts'],
     }),
   );
+  // Every piece of code of the README, each one a file of its own that begins where the first one ended.
+  const blocks = [...readFileSync(path.join(here, 'README.md'), 'utf8').matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]);
+  blocks.forEach((code, i) => {
+    const begins = /^import /m.test(code) ? '' : "import { open } from '@zwosocial/world';\nconst world = await open({});\n";
+    writeFileSync(path.join(folder, `src/readme${i}.ts`), begins + code);
+  });
   run(process.execPath, [path.join(here, 'node_modules/typescript/bin/tsc'), '-p', folder], { cwd: folder, stdio: 'inherit' });
-  say('the types of the package, with nothing skipped');
+  say(`the types of the package, with nothing skipped, and ${blocks.length} pieces of code of the README`);
   run(process.execPath, ['--test', 'main.test.ts'], { cwd: folder, stdio: 'inherit' });
   say('its tests in Node, on two phones');
 
@@ -111,10 +117,11 @@ try {
   const own = path.join(modules, '@zwosocial/world/dist');
   const pieces = JSON.parse(readFileSync(path.join(own, 'pieces.json'), 'utf8'));
   const { readWorld } = await import(path.join(own, 'format.js'));
-  const { findings } = readWorld(WORLD, pieces);
+  const inReadme = /```json\n([\s\S]*?)```/.exec(readFileSync(path.join(here, 'README.md'), 'utf8'))[1];
+  const findings = [WORLD, inReadme].flatMap((world) => readWorld(world, pieces).findings);
   if (findings.length) throw new Error(JSON.stringify(findings));
   if (/\bfrom\s*["'](three|node:)/.test(readFileSync(path.join(own, 'format.js'), 'utf8'))) throw new Error('format.js asks for more than itself');
-  say(`a world read with nothing that draws, and ${Object.keys(pieces).length} pieces in the list`);
+  say(`the world of the README read with nothing that draws, and ${Object.keys(pieces).length} pieces in the list`);
 } finally {
   rmSync(folder, { recursive: true, force: true });
 }
