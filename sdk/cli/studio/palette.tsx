@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ACTIONS, type Action } from './actions.ts';
+import { ACTIONS, can, isHere, type Action } from './actions.ts';
 import { Icon } from './icon.tsx';
 import { Keys } from './menu.tsx';
 import { change } from './phones/all.ts';
@@ -15,9 +15,9 @@ const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCa
 
 /** Every choice of the menus, by its name: "coral" is quicker to write than to find. */
 const choices = (w: Words): Action[] => [
-  ...THEMES.map((t): Action => ({ id: `theme-${t.id}`, name: () => `${w.theme}: ${t.name}`, icon: 'palette', run: () => change({ theme: t.id }) })),
+  ...(can('theme') ? THEMES : []).map((t): Action => ({ id: `theme-${t.id}`, name: () => `${w.theme}: ${t.name}`, icon: 'palette', run: () => change({ theme: t.id }) })),
   ...DEVICE_IDS.map((d): Action => ({ id: `size-${d}`, name: () => `${w.size}: ${w.devices[d]}`, icon: 'phone', run: () => change({ device: d }) })),
-  ...NET_IDS.map((n): Action => ({ id: `net-${n}`, name: () => `${w.net}: ${w.nets[n]}`, icon: 'network', run: () => change({ net: n }) })),
+  ...(can('net') ? NET_IDS : []).map((n): Action => ({ id: `net-${n}`, name: () => `${w.net}: ${w.nets[n]}`, icon: 'network', run: () => change({ net: n }) })),
 ];
 
 export function Palette() {
@@ -32,9 +32,10 @@ function Asking() {
   const list = useRef<HTMLDivElement>(null);
   const before = useRef(document.activeElement as HTMLElement | null);
   const found = useMemo(() => {
-    const all = [...ACTIONS.filter((a) => a.id !== 'palette'), ...choices(w)];
+    const actions = ACTIONS.filter((a) => a.id !== 'palette' && isHere(a));
+    const all = [...actions, ...choices(w)];
     const words = plain(asked).split(/\s+/).filter(Boolean);
-    if (!words.length) return ACTIONS.filter((a) => a.id !== 'palette' && !a.id.startsWith('pick-'));
+    if (!words.length) return actions.filter((a) => !a.id.startsWith('pick-'));
     // What begins with what was written comes first.
     return all
       .map((a) => ({ a, name: plain(a.name(w)) }))

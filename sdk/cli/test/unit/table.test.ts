@@ -74,7 +74,8 @@ describe('the table that the phones are at', () => {
       table.do(1, [['msg', i], ['set', 'ball', i]]);
       clock.go(1000);
     }
-    expect(kinds(3, 'out')).toEqual([['out', 'id-2']]);
+    // Only their network fell: a game keeps their place.
+    expect(kinds(3, 'out')).toEqual([['out', 'id-2', true]]);
     expect(state(2)).toEqual({});
     table.reach(2, true);
     clock.go(3000);

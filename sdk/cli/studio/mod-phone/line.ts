@@ -44,6 +44,7 @@ export type ToPhone =
   /** As a finger would: for a test, and for an agent. */
   | { do: 'press'; button: string }
   | { do: 'command'; name: string; words: string }
+  | { do: 'screen'; id: string }
   | { do: 'clear' };
 
 export type FromPhone =

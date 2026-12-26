@@ -10,7 +10,8 @@ import { BrokenThread, Thread } from '../thread.tsx';
 import { wordsOf } from '../words/index.ts';
 import { guestOf, invite, phones } from './all.ts';
 import { faceOf, NAMES } from './people.ts';
-import { table, type Phone } from './phone.ts';
+import { table, type GamePhone } from './game-phone.ts';
+import type { Phone } from './phone.ts';
 import type { Seat } from './table.ts';
 import { lookOf, type Look } from './themes.ts';
 
@@ -218,7 +219,7 @@ export function Arrived({ phone, look, top }: { phone: Phone; look: Look; top: n
 }
 
 /** Somebody calls: a banner while it rings, and the call over everything once it is answered. */
-export function Call({ phone, top }: { phone: Phone; top: number }) {
+export function Call({ phone, top }: { phone: GamePhone; top: number }) {
   const call = use(phone.now, (n) => n.call);
   const { app } = wordsOf(use(phone.set, (s) => s.lang));
   if (!call) return null;

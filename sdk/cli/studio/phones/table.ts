@@ -169,14 +169,17 @@ export class Table {
   private connect(place: Place): void {
     place.up = true;
     this.net.put(place.id, NETS[place.net]);
-    const here = [...this.places.values()].filter((p) => p !== place && p.up);
+    const others = [...this.places.values()].filter((p) => p !== place);
+    const here = others.filter((p) => p.up);
+    // The table says who has a seat, also when their network does not answer.
+    for (const p of others) if (!p.up && p.person.seat !== null) place.core.awaited(p.who, { ...p.person });
     for (const other of here) {
       place.core.arrived(other.who, { ...other.person });
       // The others hear of it a moment later, from the server.
       this.soon(other, 90, () => place.up && this.places.has(place.id) && other.core.arrived(place.who, { ...place.person }));
     }
     // Those it knew, and who left meanwhile.
-    for (const { who } of place.core.look().people) if (!here.some((p) => p.who === who)) place.core.left(who, ![...this.places.values()].some((p) => p.who === who));
+    for (const { who } of place.core.look().people) if (!here.some((p) => p.who === who)) place.core.left(who, !others.some((p) => p.who === who && !p.lost));
     place.core.open();
     this.changed();
   }

@@ -2,10 +2,11 @@ import path from 'node:path';
 import { NoChrome } from '../chrome/browser.ts';
 import { EXIT, Fail } from '../fail.ts';
 import { wrap } from '../out.ts';
-import { openProject } from '../project.ts';
+import { MOD_FILE, openProject } from '../project.ts';
 import type { Run } from '../run.ts';
 import { seconds } from '../say.ts';
 import { NotBuilt, Play } from '../play/play.ts';
+import { runModTests } from '../test/mods.ts';
 import { runTests, testFiles, type Result } from '../test/run.ts';
 import { sayProblems } from './say-problems.ts';
 
@@ -17,6 +18,19 @@ export async function test(run: Run): Promise<number> {
   if (!files.length) throw new Fail('test.none', args.length ? w.test.noneNamed(args.join(' ')) : w.test.none, { why: w.test.noneWhy });
 
   const began = Date.now();
+  let last = '';
+  const told = (r: Result) => {
+    if (r.file !== last) out.say(`${last ? '\n' : ''}  ${ink.bold((last = r.file))}`);
+    const mark = { passed: ink.gold('◆'), failed: ink.red('✕'), skipped: ink.soft('◇') }[r.how];
+    out.say(`    ${mark} ${r.how === 'skipped' ? ink.soft(r.name) : r.name}${r.how === 'skipped' ? '' : `  ${ink.soft(seconds(r.ms, lang))}`}`);
+    if (r.how === 'failed') sayFailure(r, run, project.root);
+  };
+  const only = typeof flags.only === 'string' ? flags.only : undefined;
+  // The phones of a mod need no browser.
+  if (path.basename(project.manifest) === MOD_FILE) {
+    out.say();
+    return sum(await runModTests({ root: project.root, files, only, told }), began, run);
+  }
   const play = await Play.open({ project, lang, w, show: !!flags.show, still: true }).catch((e: unknown) => {
     if (e instanceof NotBuilt) {
       sayProblems(e.problems, out);
@@ -27,25 +41,24 @@ export async function test(run: Run): Promise<number> {
   });
   let results: Result[];
   try {
-    let last = '';
     out.say();
     results = await runTests(play, {
       root: project.root,
       files,
       w,
       update: !!flags.update,
-      only: typeof flags.only === 'string' ? flags.only : undefined,
+      only,
       begins: (_, name) => out.now(`    ${ink.gold('◈')} ${name}`),
-      told: (r) => {
-        if (r.file !== last) out.say(`${last ? '\n' : ''}  ${ink.bold((last = r.file))}`);
-        const mark = { passed: ink.gold('◆'), failed: ink.red('✕'), skipped: ink.soft('◇') }[r.how];
-        out.say(`    ${mark} ${r.how === 'skipped' ? ink.soft(r.name) : r.name}${r.how === 'skipped' ? '' : `  ${ink.soft(seconds(r.ms, lang))}`}`);
-        if (r.how === 'failed') sayFailure(r, run, project.root);
-      },
+      told,
     });
   } finally {
     await play.close();
   }
+  return sum(results, began, run);
+}
+
+function sum(results: readonly Result[], began: number, { out, w, lang }: Run): number {
+  const { ink } = out;
   const count = (how: Result['how']) => results.filter((r) => r.how === how).length;
   const [passed, failed, skipped] = [count('passed'), count('failed'), count('skipped')];
   out.answer({ ok: !failed, passed, failed, skipped, ms: Date.now() - began, tests: results });

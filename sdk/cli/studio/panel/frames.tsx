@@ -7,7 +7,8 @@ import { hands, host } from '../host.ts';
 import { change, phones, those } from '../phones/all.ts';
 import { Icon } from '../icon.tsx';
 import { faceOf, REAL } from '../phones/people.ts';
-import { Phone } from '../phones/phone.ts';
+import { GamePhone } from '../phones/game-phone.ts';
+import type { Phone } from '../phones/phone.ts';
 import { use } from '../store.ts';
 import { ui } from '../ui.ts';
 import { useWords } from '../words/index.ts';
@@ -104,7 +105,7 @@ const Film = memo(function Film({ id, name, opened: openedIn, alone }: { id: num
         ) : null}
       </svg>
       <dl className="facts">
-        <div data-tip={w.frames.openedMore(Phone.OPENS_WITHIN / 1000)}>
+        <div data-tip={w.frames.openedMore(GamePhone.OPENS_WITHIN / 1000)}>
           <dt>{w.frames.opened}</dt>
           <dd>{openedIn === null ? '–' : inSeconds(openedIn, lang)}</dd>
         </div>

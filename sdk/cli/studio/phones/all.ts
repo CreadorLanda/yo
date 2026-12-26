@@ -1,4 +1,4 @@
-import { asksFor, seatsOf } from '../game.ts';
+import { asksFor } from '../game.ts';
 import { host, keep } from '../host.ts';
 import { store } from '../store.ts';
 import { ui } from '../ui.ts';
@@ -6,7 +6,9 @@ import { DEVICE_IDS } from './devices.ts';
 import { NET_IDS } from './net.ts';
 import { MOST, NAMES } from './people.ts';
 import { begin as beginBoards } from './boards.ts';
-import { Phone, table, together, type Set, type Start } from './phone.ts';
+import { stage } from '../stages/index.ts';
+import { GamePhone, table, together } from './game-phone.ts';
+import type { Phone, Set, Start } from './phone.ts';
 import { THEMES } from './themes.ts';
 
 export const phones = store<{ list: readonly Phone[] }>({ list: [] });
@@ -100,8 +102,8 @@ export function setCount(n: number, alone = false): void {
   const more = Array.from({ length: Math.max(0, count - list.length) }, (_, i) => {
     const id = list.length + i + 1;
     const was = kept.get(id);
-    const phone = new Phone(id, readSet(was?.set, firstOf(id)), typeof was?.box === 'object' && was.box ? (was.box as Record<string, unknown>) : {}, start);
-    phone.tellsJoin = () => calls(phone);
+    const phone = stage().phone(id, readSet(was?.set, firstOf(id)), typeof was?.box === 'object' && was.box ? (was.box as Record<string, unknown>) : {}, start);
+    if (phone instanceof GamePhone) phone.tellsJoin = () => calls(phone);
     phone.set.hear(save);
     phone.box.hear(save);
     phone.run(host.get().round);
@@ -152,13 +154,13 @@ export const toggle = (name: 'dark' | 'turned' | 'calm'): void => {
  * enough to see that they play. `none`: whoever opened this says when phones come.
  */
 export function begin(none = false): void {
-  const { saved, manifest, phones: asked } = host.get();
+  const { saved, phones: asked } = host.get();
   if (saved?.together === false) together.set({ yes: false });
   together.hear(() => keep('together', together.get().yes));
   beginBoards();
   const was = (typeof saved?.phones === 'object' && saved.phones !== null ? saved.phones : {}) as { on?: unknown; all?: Record<string, KeptPhone> };
   for (const [id, it] of Object.entries(was.all ?? {})) if (Number(id) >= 1 && Number(id) <= NAMES.length) kept.set(Number(id), it);
-  if (!none) setCount(asked ?? (typeof was.on === 'number' ? was.on : seatsOf(manifest) > 1 ? 2 : 1));
+  if (!none) setCount(asked ?? (typeof was.on === 'number' ? was.on : stage().first()));
   let round = host.get().round;
   host.hear(() => {
     const next = host.get().round;

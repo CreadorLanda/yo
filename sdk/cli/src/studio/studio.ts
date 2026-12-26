@@ -13,8 +13,10 @@ import { configFolder, DIST, versionOf } from '../places.ts';
 import { CONFIG_FILE, kindOf, openProject, type Project } from '../project.ts';
 import { watchTree, type Ear } from '../watch.ts';
 import { Host, type Actions } from './host.ts';
+import { fetchFor, modOf } from './mods.ts';
 import { Pages } from './pages.ts';
 import type { Round, Saved } from './protocol.ts';
+import { editTheme, picturesOf } from './themes.ts';
 import { Ways } from './ways.ts';
 
 /** Where the Studio is looked for first. The phones are on the next one. */
@@ -172,7 +174,7 @@ export class Studio {
       if (!wrong) {
         const next = this.pages.put(built.files, built.manifest, treeHash(built.files.values()), 0, state.round);
         if (next) {
-          round = { ...next, ms: Math.round(performance.now() - began) };
+          round = { ...next, ms: Math.round(performance.now() - began), ...(built.kind === 'mod' ? { mod: modOf(built.files, built.manifest) } : {}), ...(built.kind === 'theme' ? { pictures: picturesOf(built.files, built.manifest) } : {}) };
           this.maps.set(round.folder, new Maps(built.maps, path.relative(this.project.root, this.project.out).replaceAll('\\', '/') || '.'));
           for (const old of [...this.maps.keys()].slice(0, -MAPS_KEPT)) this.maps.delete(old);
         }
@@ -258,6 +260,8 @@ export class Studio {
         return { editor: openInEditor(full, Number(line) || 1, Number(column) || 1) };
       },
       export: async () => ({ ok: await this.export() }),
+      net: ({ request }) => fetchFor(this.host.state.manifest, request),
+      theme: ({ file, edits }) => ({ ok: editTheme(this.project, String(file), edits) }),
     };
   }
 

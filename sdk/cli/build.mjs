@@ -13,6 +13,8 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
+import { modPhone, modPhoneFiles } from './studio/mod-phone/build.mjs';
+import { typefaces } from './studio/type.mjs';
 
 const here = import.meta.dirname;
 const repo = path.join(here, '../..');
@@ -35,10 +37,11 @@ const app = {
   },
 };
 const common = { bundle: true, logLevel: 'info', legalComments: 'none', absWorkingDir: here };
-const node = { ...common, platform: 'node', format: 'esm', target: 'node20', external: ['esbuild'], minifySyntax: true, minifyWhitespace: !watching };
+const node = { ...common, platform: 'node', format: 'esm', target: 'node20', external: ['esbuild'], minifySyntax: true, minifyWhitespace: !watching, plugins: [app], tsconfigRaw: { compilerOptions: { strict: true } } };
 
 const builds = [
   { ...node, entryPoints: { zwo: 'src/main.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist', banner: { js: '#!/usr/bin/env node' } },
+  { ...node, entryPoints: { reporter: 'src/test/reporter.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...node, entryPoints: { test: 'src/test/index.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...node, entryPoints: { 'check-worker': 'src/check-worker.ts' }, outExtension: { '.js': '.mjs' }, outdir: 'dist' },
   { ...common, entryPoints: { within: 'studio/within.ts' }, outdir: 'dist', format: 'iife', minify: true, target: 'es2020' },
@@ -52,21 +55,22 @@ const builds = [
     sourcemap: watching ? 'inline' : false,
     target: ['chrome100', 'firefox110', 'safari16'],
     define: { 'process.env.NODE_ENV': watching ? '"development"' : '"production"' },
+    external: ['/type/*'],
     plugins: [app],
     // The settings of the app's own TypeScript come from a package that only it has installed.
     tsconfigRaw: { compilerOptions: { strict: true, jsx: 'react-jsx' } },
   },
-].filter((b) => existsSync(path.join(here, Object.values(b.entryPoints)[0])));
+  modPhone(esbuild, { outdir: 'dist/studio', minify: !watching }),
+];
 
 function copyWhatIsNotOurs() {
   // Go makes the check that the server runs, and the page as it hands it out. Whoever has no Go keeps the one that is there.
   const made = spawnSync('sh', [path.join(repo, 'server/cmd/creations-wasm/build.sh')], { stdio: ['ignore', 'ignore', 'inherit'] });
   if (made.status && !existsSync(path.join(here, 'vendor/check.wasm'))) throw new Error('The check of the server could not be built: it takes Go (https://go.dev/dl)');
   cpSync(path.join(here, 'test.d.ts'), path.join(dist, 'test.d.ts'));
-  if (existsSync(path.join(here, 'studio/index.html'))) {
-    mkdirSync(path.join(dist, 'studio'), { recursive: true });
-    cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
-  }
+  modPhoneFiles(path.join(dist, 'studio'));
+  cpSync(path.join(here, 'studio/index.html'), path.join(dist, 'studio/index.html'));
+  return typefaces(path.join(dist, 'studio'));
 }
 
 /** The SDKs go along, so that a game that was just made runs before anything is downloaded (src/carried.ts). */
@@ -99,7 +103,7 @@ if (process.argv.includes('--size')) {
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist, { recursive: true });
 writeFileSync(path.join(dist, 'package.json'), '{ "type": "module" }\n');
-copyWhatIsNotOurs();
+await copyWhatIsNotOurs();
 carrySdks();
 if (watching) for (const b of builds) await (await esbuild.context(b)).watch();
 else await Promise.all(builds.map((b) => esbuild.build({ ...b, logLevel: 'warning' })));

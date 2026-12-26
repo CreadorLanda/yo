@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { WebPlay } from '@/data/web-games/model';
+import { stage } from '../stages/index.ts';
 import { use } from '../store.ts';
 import { ui } from '../ui.ts';
 import { phones } from './all.ts';
 import { arrange } from './arrange.ts';
 import { screenOf } from './devices.ts';
 import { BODY, PhoneView, Tag } from './phone-view.tsx';
-import { table, type Phone } from './phone.ts';
+import type { Phone } from './phone.ts';
 import { Rope, type Knot } from './rope.tsx';
 
 /** Between phones, under each row (the thread and the names), and between the rows. */
@@ -56,7 +57,8 @@ export function Stage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the key says everything that matters of both
   const arranged = useMemo(() => (room ? arrange(sizes, room, AROUND) : null), [key]);
 
-  const { seated, decides } = use(table.now, (t) => t);
+  const { ties } = stage();
+  const { seated, decides } = use(ties.now, (t) => t);
   const knots = useMemo((): Knot[] => {
     if (!arranged) return [];
     return list.flatMap((p, i) => {
@@ -81,7 +83,7 @@ export function Stage() {
     <div ref={box} className="stage" onClick={(e) => e.target === e.currentTarget && ui.set({ picked: null })}>
       {arranged ? (
         <>
-          <Rope knots={knots} right={right} delay={table.delay} heard={table.hearWords} />
+          <Rope knots={knots} right={right} delay={ties.delay} heard={ties.hearWords} />
           {list.map((p, i) => {
             const at = arranged.places[i];
             const inner = { ...at, x: at.x + BODY * arranged.scale, y: at.y + BODY * arranged.scale };

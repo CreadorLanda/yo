@@ -328,12 +328,27 @@ addEventListener('message', (e: MessageEvent<ToPhone>) => {
       return pressButton(m.button);
     case 'command':
       return runCommand(m.name, m.words);
+    case 'screen': {
+      const it = state.offers.screens.find((s) => s.id === m.id);
+      return it && openScreen(it.id, it.title[state.look.lang]);
+    }
     case 'clear':
       sharedLog = [];
       kept = {};
       return put({ messages: [] });
   }
 });
+/** The keys of the Studio would stop at the edge of this page (studio/within.ts does the same for a game). */
+addEventListener(
+  'keydown',
+  (e) => {
+    const ours = (e.code === 'KeyK' && (e.ctrlKey || e.metaKey)) || (e.altKey && !e.ctrlKey && !e.metaKey) || e.code === 'Escape';
+    if (!ours) return;
+    if (e.code !== 'Escape') e.preventDefault();
+    parent.postMessage({ studio: 'key', code: e.code, key: e.key, alt: e.altKey, shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, '*');
+  },
+  true,
+);
 setInterval(() => {
   const { mod } = state;
   if (mod && !mod.over()) tell({ say: 'health', memory: mod.held(), busy: mod.busy(), nodes: [...views].reduce((sum, v) => sum + v.tree.size(), 0) });
