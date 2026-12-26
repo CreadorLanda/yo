@@ -14,7 +14,7 @@ appId: app.yo.messenger
 - tapOn: 'Create an account'
 - extendedWaitUntil: { visible: 'What is your phone number\?', timeout: 20000 }
 # The phone is from wherever it was made, and the number with its code says the country by itself.
-- tapOn: { rightOf: 'Country: .*', index: 0 }
+- tapOn: '201 555 0123|912 345 678'
 - inputText: +244${PHONE}
 - runFlow: { when: { platform: Android }, commands: [hideKeyboard] }
 - tapOn: 'Continue'
