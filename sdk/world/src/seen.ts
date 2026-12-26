@@ -74,6 +74,8 @@ export interface Things {
       moves?: boolean;
     },
   ): Placed;
+  /** What is first seen from a place, looking one way: which one, where, and which way it faces there. For the editor, which touches things that nobody can touch in the game. */
+  pick(from: Vector3, way: Vector3, which?: (it: Placed) => boolean): { it: Placed; at: Vector3; way: Vector3; far: number } | null;
   update(t: number, camera: PerspectiveCamera): void;
   detail(is: Detail): void;
   drop(): void;
@@ -132,6 +134,10 @@ export interface People {
 
 export interface Ground {
   readonly node: Node3;
+  /** The land was shaped, painted or flooded where it is, from one of its points to another. Without them, all of it. Only the editor does this. */
+  change(from?: readonly [i0: number, j0: number, i1: number, j1: number]): void;
+  /** Nothing stands here any more: what `under` did within this circle is gone. */
+  bare(at: Vector3, r: number): void;
   /** Pieces that stand on grass push it aside, and so do people. */
   update(t: number, dt: number, around: Vector3, feet: readonly Vector3[], camera: PerspectiveCamera): void;
   /** Something stands here: no grass grows in it, and the ground is darker around its foot. */

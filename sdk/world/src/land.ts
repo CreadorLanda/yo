@@ -64,7 +64,9 @@ const steps = (land: Land) => {
   return Math.max(1, Math.min(4, Math.ceil(cell / 0.7), Math.floor(512 / land.cells)));
 };
 
-const made = new WeakMap<Land, Surface3>();
+/** What a surface was made with, for a part of it to be made again when somebody shapes the ground. */
+type Kept = Surface3 & { land: Land; times: number; more: number; wide: Float32Array; inner: Float32Array };
+const made = new WeakMap<Land, Kept>();
 
 /** The surface of a land. Worked out once for each, and the same for whoever asks. */
 export function surface(land: Land): Surface3 {
@@ -73,19 +75,36 @@ export function surface(land: Land): Surface3 {
   const n = land.cells;
   const times = steps(land);
   const m = n * times;
-  const wide = new Float32Array((n + 1) * (m + 1));
-  for (let row = 0; row <= n; row++) along(land.heights, row * (n + 1), 1, n, times, wide, row * (m + 1), 1);
-  const inner = new Float32Array((m + 1) * (m + 1));
-  for (let col = 0; col <= m; col++) along(wide, col, m + 1, n, times, inner, col, m + 1);
-
   const cell = land.side / m;
   // A world that floats ends where it ends. The others go on for a while.
   const more = land.beyond === 'nothing' ? 0 : Math.ceil(Math.max(20, land.side * 0.16) / cell / 16) * 16;
   const all = m + more * 2;
-  const heights = new Float32Array((all + 1) * (all + 1));
+  const it: Kept = {
+    side: land.side + more * 2 * cell,
+    cells: all,
+    heights: new Float32Array((all + 1) * (all + 1)),
+    past: more * cell,
+    ...{ land, times, more, wide: new Float32Array((n + 1) * (m + 1)), inner: new Float32Array((m + 1) * (m + 1)) },
+  };
+  between(it, 0, 0, n, n);
+  lay(it, 0, 0, all, all);
+  made.set(land, it);
+  return it;
+}
+/** The heights between the points of the file, from one of them to another. */
+function between({ land, times, wide, inner }: Kept, i0: number, j0: number, i1: number, j1: number) {
+  const n = land.cells;
+  const m = n * times;
+  for (let row = j0; row <= j1; row++) along(land.heights, row * (n + 1), 1, n, times, wide, row * (m + 1), 1);
+  for (let col = i0 * times; col <= i1 * times; col++) along(wide, col, m + 1, n, times, inner, col, m + 1);
+}
+/** What is on the land, and what goes on past its edge, from one corner of the surface to another. */
+function lay({ land, times, more, inner, cells: all, heights }: Kept, i0: number, j0: number, i1: number, j1: number) {
+  const m = land.cells * times;
+  const cell = land.side / m;
   const sea = land.water ?? 0;
-  for (let j = 0; j <= all; j++)
-    for (let i = 0; i <= all; i++) {
+  for (let j = j0; j <= j1; j++)
+    for (let i = i0; i <= i1; i++) {
       const [x, z] = [clamp(i - more, 0, m), clamp(j - more, 0, m)];
       const edge = inner[z * (m + 1) + x];
       const out = Math.hypot(i - more - x, j - more - z) * cell;
@@ -106,9 +125,22 @@ export function surface(land: Land): Surface3 {
       }
       heights[j * (all + 1) + i] = h;
     }
-  const it: Surface3 = { side: land.side + more * 2 * cell, cells: all, heights, past: more * cell };
-  made.set(land, it);
-  return it;
+}
+/**
+ * The points of a land were moved where they are, from one corner to another: its surface follows, and answers with which of
+ * its own points are at another height. Only for whoever shapes the ground: a game never does.
+ */
+export function resurface(land: Land, [i0, j0, i1, j1]: readonly [number, number, number, number]): [i0: number, j0: number, i1: number, j1: number] {
+  const it = surface(land) as Kept;
+  const { times, more, cells: all } = it;
+  const n = land.cells;
+  // How steep it is at a point is seen in the two cells beside it.
+  const [a, b, c, d] = [Math.max(0, i0 - 2), Math.max(0, j0 - 2), Math.min(n, i1 + 2), Math.min(n, j1 + 2)];
+  between(it, a, j0, c, j1);
+  const at = (v: number, last: 0 | 1) => (v === (last ? n : 0) ? (last ? all : 0) : v * times + more);
+  const rect: [number, number, number, number] = [at(a, 0), at(b, 0), at(c, 1), at(d, 1)];
+  lay(it, ...rect);
+  return rect;
 }
 
 /**
