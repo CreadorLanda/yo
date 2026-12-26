@@ -83,8 +83,8 @@ function One({ by, onAct }: { by: Reviewee; onAct?: () => void }) {
       <View style={styles.head}>
         <Avatar uri={by.avatar} id={`creator:${by.handle}`} username={by.name} size={46} />
         <View style={styles.grow}>
-          <Text style={[Typography.h3, { color: c.text }]} numberOfLines={1}>{by.name}</Text>
-          <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={1}>{`@${by.handle} · ${made}`}</Text>
+          <Text style={[Typography.h3, { color: c.text }]} numberOfLines={2}>{by.name}</Text>
+          <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={2}>{`@${by.handle} · ${made}`}</Text>
         </View>
         <Strikes n={by.strikes} />
       </View>

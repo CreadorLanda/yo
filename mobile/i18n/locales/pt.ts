@@ -2216,7 +2216,7 @@ export default {
     act_title: 'O que fazer com {{name}}?',
     act_body: 'O criador lê a razão.',
     give_strike: 'Dar um aviso',
-    strike_last: 'É o terceiro: a conta fecha, e tudo o que fez pára em todos os telemóveis.',
+    strike_last: 'É o terceiro: a conta fecha, e tudo o que fez pára.',
     close_account: 'Fechar a conta',
     close_hint: 'Tudo o que fez pára em todos os telemóveis.',
     struck: '{{name}} tem mais um aviso.',

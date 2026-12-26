@@ -2216,7 +2216,7 @@ export default {
     act_title: 'What to do about {{name}}?',
     act_body: 'The creator reads the reason.',
     give_strike: 'Give a warning',
-    strike_last: 'It is the third: the account closes, and everything they made stops on every phone.',
+    strike_last: 'It is the third: the account closes, and all they made stops.',
     close_account: 'Close the account',
     close_hint: 'Everything they made stops on every phone.',
     struck: '{{name}} has one more warning.',
