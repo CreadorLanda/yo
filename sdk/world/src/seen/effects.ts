@@ -28,9 +28,10 @@ const MOST = 720;
 const TRAILS = 10;
 const POINTS = 22;
 const WORDS = 14;
+const DROPS = 26;
 
 /** The forms that the graphics card draws. */
-const FORM = { puff: 0, drop: 1, spark: 2, paper: 3, leaf: 4, petal: 5, ring: 6, burst: 7, bubble: 8 } as const;
+const FORM = { puff: 0, drop: 1, spark: 2, paper: 3, leaf: 4, petal: 5, ring: 6, burst: 7, bubble: 8, bird: 9 } as const;
 
 type One = {
   form: keyof typeof FORM;
@@ -73,10 +74,11 @@ const KINDS: Record<Puff, One[]> = {
     { form: 'puff', many: 4, lasts: [0.3, 0.55], size: [0.14, 0.24], out: [0.6, 1.8], up: [0.2, 1], falls: 0, drag: 5, grows: 1.4, wide: 0.05, colors: ['bone'] },
   ],
   petals: [{ form: 'petal', many: 18, lasts: [2.4, 4.4], size: [0.055, 0.1], out: [0.3, 1.5], up: [0.6, 2.2], falls: 1.3, drag: 2.6, grows: 0, wide: 0.6, colors: ['rose', 'snow', null] }],
+  birds: [{ form: 'bird', many: 9, lasts: [2.6, 4.6], size: [0.3, 0.46], out: [1.6, 4.2], up: [2.6, 5.2], falls: -2.2, drag: 0.5, grows: 0, wide: 1.1, colors: ['snow', 'bone', null] }],
   bubbles: [{ form: 'bubble', many: 12, lasts: [1.2, 2.6], size: [0.05, 0.15], out: [0.3, 1.1], up: [0.4, 1.1], falls: -0.9, drag: 1.6, grows: 0.15, wide: 0.3, colors: ['snow'] }],
 };
 /** The colour of a kind when nobody asked for one. */
-const USUAL: Record<Puff, string> = { dust: 'sand', splash: 'sky', sparkle: 'sun', confetti: 'main', smoke: 'bone', leaves: 'sun', ring: 'snow', hit: 'sun', petals: 'rose', bubbles: 'snow' };
+const USUAL: Record<Puff, string> = { dust: 'sand', splash: 'sky', sparkle: 'sun', confetti: 'main', smoke: 'bone', leaves: 'sun', ring: 'snow', hit: 'sun', petals: 'rose', bubbles: 'snow', birds: 'stone' };
 
 const V = new Vector3();
 const [A, B, C] = [new Vector3(), new Vector3(), new Vector3()];
@@ -97,6 +99,8 @@ export class WorldEffects implements Effects {
   private pen: CanvasRenderingContext2D | null = null;
   private readonly said: Mesh<InstancedBufferGeometry, ShaderMaterial>;
   private word = 0;
+  private readonly glass: Mesh<InstancedBufferGeometry, ShaderMaterial>;
+  private wants = 0;
 
   constructor(private readonly light: WorldLight) {
     const quad = () => {
@@ -178,7 +182,15 @@ export class WorldEffects implements Effects {
     this.said.frustumCulled = false;
     this.said.renderOrder = 60;
     this.said.visible = false;
-    this.node.add(this.bits, this.tail, this.said);
+    const dg = quad();
+    const drops = own(dg, 'drop', 4, DROPS);
+    for (let k = 0; k < DROPS; k++) drops.setXYZW(k, ((k * 0.618) % 1) * 2 - 1, ((k * 0.3819 + 0.13) % 1) * 2 - 0.7, 0.025 + 0.06 * ((k * 0.271) % 1) ** 2, (k + 0.5) / DROPS);
+    dg.instanceCount = DROPS;
+    this.glass = new Mesh(dg, new ShaderMaterial({ ...blend, depthTest: false, uniforms: { ...light.shared, uWet: { value: 0 }, uAspect: { value: 1 } }, vertexShader: DROP_POINTS, fragmentShader: DROP_LOOK }));
+    this.glass.frustumCulled = false;
+    this.glass.renderOrder = 70;
+    this.glass.visible = false;
+    this.node.add(this.bits, this.tail, this.said, this.glass);
   }
 
   puff(kind: Puff, at: Vector3, how: { color?: string; much?: number; way?: Vector3 } = {}) {
@@ -263,7 +275,15 @@ export class WorldEffects implements Effects {
     this.ends = Math.max(this.ends, this.t + 1.4);
   }
 
+  wet(much: number) {
+    this.wants = this.light.calm ? 0 : Math.min(1, Math.max(0, much));
+  }
   update(t: number, dt: number, camera: PerspectiveCamera) {
+    const { uWet, uAspect } = this.glass.material.uniforms;
+    // Drops come soon and go slowly.
+    uWet.value += (this.wants - uWet.value) * Math.min(1, dt * (this.wants > uWet.value ? 2.5 : 0.8));
+    uAspect.value = camera.aspect;
+    this.glass.visible = uWet.value > 0.02;
     // A clock that went back is another world: nothing of the old one stays in the air.
     if (t < this.t - 1) this.how.array.fill(0);
     this.t = t;
@@ -323,7 +343,7 @@ export class WorldEffects implements Effects {
   }
 
   drop() {
-    for (const m of [this.bits, this.tail, this.said]) {
+    for (const m of [this.bits, this.tail, this.said, this.glass]) {
       m.geometry.dispose();
       m.material.dispose();
     }
@@ -333,6 +353,38 @@ export class WorldEffects implements Effects {
   }
 }
 
+const DROP_POINTS = /* glsl */ `
+attribute vec4 drop;
+uniform float uTime,uWet,uAspect;
+varying vec2 q;
+varying float a;
+void main(){
+  float t=fract(uTime*(.16+.1*fract(drop.w*7.7))+drop.w*3.7),n=floor(uTime*(.16+.1*fract(drop.w*7.7))+drop.w*3.7);
+  float there=step(fract(drop.w+n*.618),uWet*.9);
+  q=position.xy;
+  // It holds on for a while, and then it runs.
+  vec2 p=vec2(fract(drop.x*.5+.5+n*.37)*2.-1.,drop.y+fract(n*.53)*.4-smoothstep(.45,1.,t)*(.25+drop.z*4.));
+  a=there*smoothstep(0.,.05,t)*smoothstep(1.,.8,t);
+  float s=drop.z*(.7+.3*smoothstep(0.,.1,t));
+  gl_Position=a>0.?vec4(p+q*s*vec2(1./max(uAspect,.001),1.15)*min(1.,uAspect*1.4),0.,1.):vec4(2.);
+}`;
+const DROP_LOOK = /* glsl */ `
+varying vec2 q;
+varying float a;
+${SKY}${OUT}
+void main(){
+  float r=length(q*vec2(1.,.92+.1*q.y));
+  float k=smoothstep(1.,.86,r)*a;
+  if(k<.01)discard;
+  // In a drop the world is upside down: the sky is below, and it is dark above.
+  vec3 c=mix(uTop*.35,uLow*1.05,smoothstep(.75,-.75,q.y));
+  c+=vec3(1.)*smoothstep(.22,.05,length(q-vec2(-.32,.38)))*.9;
+  float rim=smoothstep(.55,1.,r);
+  k*=.2+.6*rim+.5*smoothstep(.25,.05,length(q-vec2(-.32,.38)));
+  gl_FragColor=vec4(soften(c),1.);
+#include <colorspace_fragment>
+  gl_FragColor=vec4(gl_FragColor.rgb*k,k);
+}`;
 const BITS_POINTS = /* glsl */ `
 attribute vec4 from,way,how,dye;
 ${WIND}
@@ -388,6 +440,7 @@ void main(){
 }`;
 
 const BITS_LOOK = /* glsl */ `
+uniform float uTime;
 varying vec2 q;
 varying vec4 c;
 varying vec3 vAt,vN;
@@ -441,6 +494,15 @@ void main(){
     float d=abs(r-(1.-w-.02));
     a=smoothstep(w,.0,d)*(1.-u)*.9;
     if(c.a>.1){col*=c.a;add=.55;}else col*=ambient(vec3(0.,1.,0.))+uSunCol*.6;
+  }else if(form>8.5){
+    // Two wings that beat, and a body between them.
+    float beat=sin(uTime*(17.+luck*6.)+luck*40.),x=abs(q.x);
+    float wing=(x*(.55+.5*beat)-x*x*(.5+.45*beat))*1.1;
+    float d=abs(q.y-wing+.08)-.13*(1.-x)*(1.-.3*x);
+    d=min(d,length(q*vec2(1.,.8)+vec2(0.,.06))-.17);
+    float w=max(fwidth(d),.01);
+    a=clamp(.5-d/w,0.,1.)*smoothstep(1.,.8,x)*smoothstep(1.,.75,u)*smoothstep(0.,.05,u);
+    col=mix(col,col*.25,smoothstep(.62,.8,x))*(ambient(vec3(0.,1.,0.))+uSunCol*.6);
   }else if(form<7.5){
     float an=atan(q.y,q.x);
     float k=.62+.3*sin(an*9.+luck*20.)+.12*sin(an*4.+luck*9.);

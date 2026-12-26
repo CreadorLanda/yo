@@ -106,6 +106,11 @@ export class Eyes implements Camera {
       this.mode = 'path';
     });
   }
+  /** How wet the glass is, for whoever draws it. */
+  glass = 0;
+  wet(much: number) {
+    this.glass = Math.min(1, Math.max(0, much));
+  }
   shake(much = 0.5) {
     if (!this.calm) this.jolt = min(1, max(this.jolt, much));
   }

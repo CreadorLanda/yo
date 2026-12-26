@@ -205,6 +205,8 @@ export interface Camera {
   path(places: readonly V3[], how?: { in?: number; to?: Where }): Promise<void>;
   /** A small jolt. Whoever asked for less movement does not get it. */
   shake(much?: number): void;
+  /** Drops on the glass, 0 to 1, as near a great fall. Whoever asked for less movement does not get them. */
+  wet(much: number): void;
 }
 
 export interface Button {

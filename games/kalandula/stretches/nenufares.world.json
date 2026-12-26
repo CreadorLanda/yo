@@ -5,8 +5,8 @@
   "sky": { "look": "noon", "clouds": 0.4, "haze": 0.2, "wind": 0.3 },
   "starts": [{ "at": [0, 0.1, -1.5], "turn": 0 }],
   "things": [
-    { "id": "de", "piece": "island.small", "at": [0, 0, -2.4], "turn": 262, "size": 1.25, "tags": ["guia"] },
-    { "id": "para", "piece": "island.small", "at": [0, 8, 24.4], "turn": 280, "size": 1.25, "tags": ["guia"] },
+    { "id": "de", "piece": "island.small", "at": [0, 0, -2.4], "size": 1.25, "guide":true },
+    { "id": "para", "piece": "island.small", "at": [0, 8, 24.4], "size": 1.25, "guide":true },
     { "id": "v1", "piece": "island.small", "at": [0.48, 0.72, 2.4], "turn": 145, "size": 0.85, "tags": ["via", "atalho"] },
     { "id": "v2", "piece": "lily.giant", "at": [0.6, 1.4, 5], "tags": ["via"], "size": 0.85, "does": { "move": { "by": [3, 0, 0], "in": 2.6}} },
     { "id": "v3", "piece": "lily.giant", "at": [3.6, 2.2, 7.6], "tags": ["via"], "size": 0.85, "does": { "move": { "by": [-3, 0, 0], "in": 2.8}} },

@@ -5,8 +5,8 @@
   "sky": { "look": "noon", "clouds": 0.4, "haze": 0.2, "wind": 0.3 },
   "starts": [{ "at": [0, 0.1, -1.5], "turn": 0 }],
   "things": [
-    { "id": "de", "piece": "island.small", "at": [0, 0, -2.4], "turn": 262, "size": 1.25, "tags": ["guia"] },
-    { "id": "para", "piece": "island.small", "at": [0, 8, 24.4], "turn": 280, "size": 1.25, "tags": ["guia"] },
+    { "id": "de", "piece": "island.small", "at": [0, 0, -2.4], "size": 1.25, "guide":true },
+    { "id": "para", "piece": "island.small", "at": [0, 8, 24.4], "size": 1.25, "guide":true },
     { "id": "v1", "piece": "roller", "at": [0, 0, 2.9], "tags": ["via", "atalho"], "color": "wood", "does": { "spin": { "in": 7}} },
     { "id": "v2", "piece": "island.small", "at": [2.6, 1.5, 4.9], "turn": 93, "size": 0.8, "tags": ["via"] },
     { "id": "v3", "piece": "island.small", "at": [3.6, 2.3, 7.4], "turn": 293, "size": 0.8, "tags": ["via"] },
