@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type CSSProperties, type ReactNode } from 'react';
 import { bubbleInk } from '@/data/bubble-ink';
+import { barOf, sendOf, unreadOf } from '@/data/chat-wears';
 import { soloEmojiSize } from '@/data/bubble-layout';
 import { resolveIcon, type IconSlot, type ThemeIcons } from '@/data/theme-icons';
 import { bubbleRadii, cardColor, withAlpha } from '@/data/theme-model';
@@ -104,6 +105,7 @@ type Says = { by: number; text: string; at: string; quote?: { by: number; text: 
 function Chat() {
   const { worn, w, go, android } = useHere();
   const { colors, chat, layout } = worn;
+  const bar = barOf(chat, colors, layout);
   const says: Says[] = [
     { by: 3, text: w.chat[0], at: '18:02' },
     { by: 3, text: w.chat[1], at: '18:02', reaction: '❤️' },
@@ -118,20 +120,20 @@ function Chat() {
       <Wallpaper over />
       <header
         className="t-header"
-        style={{ ...glass(worn, colors.surface, android), borderBottomColor: colors.divider }}
-        data-is="surface text textSecondary divider"
+        style={{ ...glass(worn, bar.ground, android), borderBottomColor: bar.line }}
+        data-is="headerBg headerFg"
       >
         <button type="button" tabIndex={-1} onClick={() => go('list')} aria-label={w.back}>
-          <Glyph name="chevron-back" size={24} color={colors.text} />
+          <Glyph name="chevron-back" size={24} color={bar.ink} />
         </button>
         <Face id={2} size={40} />
-        <p>
+        <p style={{ color: bar.ink }}>
           <strong>Bairro</strong>
-          <span style={{ color: colors.textSecondary }}>{w.members}</span>
+          <span style={{ color: bar.soft }}>{w.members}</span>
         </p>
         {(['search', 'call-outline', 'game-controller-outline', 'ellipsis-vertical'] as const).map((name) => (
           <b key={name}>
-            <Glyph name={name} size={20} color={colors.text} />
+            <Glyph name={name} size={20} color={bar.ink} />
           </b>
         ))}
       </header>
@@ -272,7 +274,7 @@ function Bubble({ says: { by, text, at, quote, link, reaction, solo }, first, la
               </blockquote>
             ) : null}
             {text}
-            {link ? <u style={{ textDecorationLine: layout.linkUnderline ? 'underline' : 'none' }}> {link}</u> : null}
+            {link ? <u data-is={mine ? 'linkMine' : 'linkTheirs'} style={{ color: ink.link, textDecorationLine: layout.linkUnderline ? 'underline' : 'none' }}> {link}</u> : null}
             {meta}
           </div>
         )}
@@ -305,11 +307,11 @@ function Typing() {
       <div
         className="t-typing"
         data-calm={calm || undefined}
-        data-is="bubbleTheirs textMuted"
+        data-is="bubbleTheirs typingDot"
         style={{ background: chat.bubbleTheirs || colors.surface, ...bubbleRadii(layout, false, true, layout.myBubbleSide) }}
       >
         {[0, 1, 2].map((i) => (
-          <i key={i} style={{ background: colors.textMuted, animationDelay: `${i * 160}ms` }} />
+          <i key={i} style={{ background: chat.typingDot || colors.textMuted, animationDelay: `${i * 160}ms` }} />
         ))}
       </div>
     </div>
@@ -321,6 +323,7 @@ function Composer() {
   const { worn, w, letters, android } = useHere();
   const { colors, chat, layout } = worn;
   const [writes, setWrites] = useState(false);
+  const send = sendOf(chat, colors, layout);
   const field = { background: withAlpha(chat.inputBg || colors.surface, 0.72), backdropFilter: 'blur(10px)' };
   return (
     <footer
@@ -333,7 +336,7 @@ function Composer() {
           <Glyph name="add" size={26} color={colors.text} />
         </span>
       ) : null}
-      <span className="t-field" style={{ ...field, fontSize: 16 * letters }} data-is="inputBg textMuted" onClick={() => setWrites(!writes)}>
+      <span className="t-field" style={{ ...field, borderRadius: layout.inputRadius, fontSize: 16 * letters }} data-is="inputBg textMuted" onClick={() => setWrites(!writes)}>
         <em style={{ color: writes ? colors.text : colors.textMuted }}>{writes ? w.writes : w.write}</em>
         {writes ? null : (
           <>
@@ -344,11 +347,11 @@ function Composer() {
         <Glyph name="happy-outline" size={24} color={colors.text} />
       </span>
       {writes ? (
-        <span className="t-round" style={{ background: colors.primary }} data-is="primary onPrimary">
-          <SlotIcon slot="send" size={20} color={colors.onPrimary} />
+        <span className="t-round" style={{ width: send.width, background: send.ground ?? withAlpha(chat.inputBg || colors.surface, 0.9) }} data-is="sendBtnBg">
+          <SlotIcon slot="send" size={send.ground ? 20 : 24} color={send.ink} />
         </span>
       ) : (
-        <span className="t-round" style={{ background: withAlpha(chat.inputBg || colors.surface, 0.9) }} data-is="inputBg text">
+        <span className="t-round" style={{ width: send.width, background: withAlpha(chat.inputBg || colors.surface, 0.9) }} data-is="inputBg text">
           <SlotIcon slot="mic" size={23} color={colors.text} />
         </span>
       )}
@@ -362,7 +365,8 @@ const TABS: readonly IconSlot[] = ['chats', 'stories', 'discover', 'activity'];
 
 function List() {
   const { worn, w, go, letters, android } = useHere();
-  const { colors, layout, dark, liquid } = worn;
+  const { colors, chat, layout, dark, liquid } = worn;
+  const badge = unreadOf(chat, colors);
   const plain = liquid || layout.headerStyle === 'minimal';
   const loud = layout.headerStyle === 'colored' || !dark;
   const ground = liquid ? 'transparent' : plain ? colors.background : loud ? colors.primary : colors.surface;
@@ -472,7 +476,7 @@ function List() {
                 <i className="t-group" style={{ background: colors.primary, borderColor: colors.background }}>
                   <Glyph name="people" size={11} color={colors.onPrimary} />
                 </i>
-              ) : r.here ? (
+              ) : r.here && layout.showOnlineDot ? (
                 <i className="t-here" data-is="success" style={{ background: colors.success, borderColor: colors.background }} />
               ) : null}
             </span>
@@ -485,9 +489,13 @@ function List() {
                 <em>{r.text}</em>
                 {r.pinned ? <Glyph name="pin" size={14} color={colors.textMuted} /> : null}
                 {r.muted ? <Glyph name="volume-mute" size={14} color={colors.textMuted} /> : null}
-                {r.waits ? (
-                  <i data-is="primary onPrimary" style={{ background: colors.primary, color: colors.onPrimary }}>
-                    {r.waits}
+                {r.waits && layout.unreadBadgeStyle !== 'none' ? (
+                  <i
+                    data-is="unreadBadge"
+                    className={layout.unreadBadgeStyle === 'dot' ? 'dot' : undefined}
+                    style={{ background: badge.ground, color: badge.ink }}
+                  >
+                    {layout.unreadBadgeStyle === 'dot' ? null : r.waits}
                   </i>
                 ) : null}
               </span>

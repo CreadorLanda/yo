@@ -360,6 +360,8 @@ var spoils = []spoiled{
 	{"a picture that is not there", Theme, drop("resources/wall.webp"), "error theme.shape resources/theme.yo.json:7"},
 	{"a corner too round", Theme, in("resources/theme.yo.json", `"bubbleRadius": 12`, `"bubbleRadius": 99`), "error theme.shape resources/theme.yo.json:8"},
 	{"a shape nobody knows", Theme, in("resources/theme.yo.json", `"density"`, `"densidade"`), "error theme.shape resources/theme.yo.json:8"},
+	{"a shape that nothing draws", Theme, in("resources/theme.yo.json", `"showTails": true,`, `"enterSends": true, "inputRadius": 9,`), "hint theme.gone resources/theme.yo.json:8"},
+	{"a style sheet from before", Theme, in("resources/theme.yo.json", `--my-side: left;`, `--my-side: left; --wallpaper-pattern: true;`), ""},
 	{"words that cannot be read", Theme, in("resources/theme.yo.json", `"#111111"`, `"#eeeeee"`), "warning theme.contrast resources/theme.yo.json:0"},
 	{"CSS that goes out", Theme, in("resources/theme.yo.json", `--primary: #fa0;`, `background: url(https://x.ao);`), "error theme.shape resources/theme.yo.json:10"},
 	{"a theme with code", Theme, func(f folder) {

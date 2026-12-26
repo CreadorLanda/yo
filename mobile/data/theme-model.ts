@@ -145,8 +145,6 @@ export type ThemeLayout = {
   /** Blur strength 10–100 when glassChrome is on. */
   glassIntensity: number;
   composerStyle: ComposerStyle;
-  /** Pattern overlay on wallpaper */
-  wallpaperPattern: boolean;
   /** Max bubble width 60–92 (% of row) */
   bubbleMaxWidth: number;
   // ── Extra personalization knobs ──────────────────────────────────────────
@@ -174,13 +172,10 @@ export type ThemeLayout = {
   swipeReply: boolean;
   selectionHighlight: boolean;
   systemMsgStyle: SystemMsgStyle;
-  chatHeaderCompact: boolean;
   fullWidthBubbles: boolean;
   groupSenderBold: boolean;
   metaSize: number;
-  enterSends: boolean;
   hapticsOnReact: boolean;
-  squircleCorners: boolean;
   linkUnderline: boolean;
   unreadBadgeStyle: UnreadBadgeStyle;
   showTypingDots: boolean;
@@ -266,6 +261,9 @@ export type CreateThemeInput = {
 
 // ── Defaults ────────────────────────────────────────────────────────────────
 
+/** Once in the format, and never drawn. A file that still says them opens, and they are left out. */
+export const GONE_SHAPES: readonly string[] = ['wallpaperPattern', 'chatHeaderCompact', 'enterSends', 'squircleCorners'];
+
 export const DEFAULT_LAYOUT: ThemeLayout = {
   myBubbleSide: 'right',
   bubbleShape: 'tail',
@@ -290,7 +288,6 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   glassChrome: false,
   glassIntensity: 45,
   composerStyle: 'rounded',
-  wallpaperPattern: false,
   bubbleMaxWidth: 82,
   bubblePaddingH: 12,
   bubblePaddingV: 8,
@@ -318,13 +315,10 @@ export const DEFAULT_LAYOUT: ThemeLayout = {
   swipeReply: true,
   selectionHighlight: true,
   systemMsgStyle: 'pill',
-  chatHeaderCompact: false,
   fullWidthBubbles: false,
   groupSenderBold: true,
   metaSize: 11,
-  enterSends: true,
   hapticsOnReact: true,
-  squircleCorners: false,
   linkUnderline: true,
   unreadBadgeStyle: 'count',
   showTypingDots: true,

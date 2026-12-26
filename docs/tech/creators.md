@@ -890,6 +890,10 @@ the runtime and the app's end of the line, with no screen and with a time of its
 ## 8. Themes
 
 A `yo.design` v1 document with its pictures beside it, named by path in the package.
+Everything that it can say is something the app draws, in a chat, in the list and in the Studio alike
+(`mobile/data/chat-wears.ts`, held by a test), and what is written on a colour of it moves as far as
+reading needs. `wallpaperPattern`, `chatHeaderCompact`, `enterSends` and `squircleCorners` are no longer in
+the format: a file that has them opens, and the checks say that they do nothing (`theme.gone`).
 Installing puts it beside the ones that were there; using it is one touch, and going
 back to the one before is another. The themes people already have do not change.
 
