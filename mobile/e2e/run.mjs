@@ -9,6 +9,7 @@
  */
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import path from 'node:path';
 import { Computer, sleep } from './computer.mjs';
 import { account, reviewer, sql } from './team.mjs';
@@ -37,7 +38,7 @@ if (kind === 'android') {
 const log =
   kind === 'android'
     ? spawn('sh', ['-c', `adb logcat -v time ReactNative:V ReactNativeJS:V AndroidRuntime:E libc:F DEBUG:F '*:S' > ${out}/phone.log`])
-    : spawn('sh', ['-c', `xcrun simctl spawn booted log stream --level error --predicate 'process == "ZwoSocial"' > ${out}/phone.log`]);
+    : spawn('sh', ['-c', `xcrun simctl spawn booted log stream --level error --predicate 'process == "ZwoSocial" OR eventMessage CONTAINS "app.yo.messenger"' > ${out}/phone.log`]);
 
 const shown = new Set();
 /** Puts the pictures that are new in the log, 300 points wide. */
@@ -77,6 +78,32 @@ function snap(name) {
   const to = path.join(out, `${name}.png`);
   if (kind === 'android') writeFileSync(to, spawnSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1 << 26 }).stdout ?? '');
   else spawnSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', to]);
+}
+
+/** What an iPhone wrote about each time that the app fell. An Android says it in its log. */
+function falls() {
+  const folder = path.join(homedir(), 'Library/Logs/DiagnosticReports');
+  if (kind === 'android' || !existsSync(folder)) return;
+  for (const file of readdirSync(folder).filter((f) => f.startsWith('ZwoSocial') && f.endsWith('.ips')).slice(0, 2)) {
+    const [, ...rest] = readFileSync(path.join(folder, file), 'utf8').split('\n');
+    const it = JSON.parse(rest.join('\n'));
+    const frames = (list = []) => list.slice(0, 30).map((f) => `  ${it.usedImages[f.imageIndex]?.name} ${f.symbol ?? f.imageOffset} ${f.sourceFile ? `${f.sourceFile}:${f.sourceLine}` : ''}`).join('\n');
+    console.log(`::group::${file}\n${JSON.stringify({ why: it.exception, end: it.termination, said: it.asi })}\n${frames(it.lastExceptionBacktrace)}\n--\n${frames(it.threads?.find((t) => t.triggered)?.frames)}\n::endgroup::`);
+  }
+}
+/** Opened once by itself: when an app falls right there, that is better known now than after three tries of everything else. */
+async function opens() {
+  if (kind === 'android') return;
+  const words = path.join(out, 'opens.log');
+  const it = spawn('sh', ['-c', `xcrun simctl launch --console-pty --terminate-running-process booted app.yo.messenger > ${words} 2>&1`]);
+  let over = false;
+  it.on('exit', () => (over = true));
+  for (let i = 0; i < 30 && !over; i++) await sleep(1000);
+  snap('00-opens');
+  show();
+  if (!over) return void it.kill();
+  await sleep(5000);
+  throw new Error(`The app fell when it was opened:\n${readFileSync(words, 'utf8').slice(-4000)}`);
 }
 
 const API = 'http://localhost:8080';
@@ -134,11 +161,13 @@ async function making() {
 
 let bad = 0;
 try {
+  await opens();
   flow('01-sign-in');
   await making();
 } catch (e) {
   bad = 1;
-  console.log(`FAIL ${e.stack}`);
+  console.log(`FAIL ${e.stack}${e.cause ? `\nbecause: ${e.cause.stack ?? e.cause}` : ''}`);
+  falls();
   if (kind === 'android') writeFileSync(path.join(out, 'screen.xml'), spawnSync('adb', ['exec-out', 'uiautomator', 'dump', '/dev/tty']).stdout ?? '');
   console.log(`::group::the last of the phone\n${readFileSync(path.join(out, 'phone.log'), 'utf8').split('\n').slice(-60).join('\n')}\n::endgroup::`);
 }

@@ -837,20 +837,27 @@ and 4 MB for each chat, on the server and on the phone. It takes `message.send`.
 | `{ "m": mod, "n", "a", "x", "k" }` | an action: on what, which, with what, and a word of its own |
 | `{ "m": mod, "ask": true }` | somebody came later, cannot open what is from before, and asks how things are |
 | `{ "m": mod, "u": seq, "s": { } }` | how things were after `seq`: one phone answers, the first that gets there |
+| the same with `"f": 1` | the best that somebody had, as nobody who has it all has answered |
 
 A phone works out how things are by itself, from the first action, and keeps it (`states`, after
-`upto`). It is missing something when what it kept ends before the first entry that it can have. Then
-it asks, and believes the first answer after its question that says how things were at that entry or later: so a
-newcomer can be lied to by whoever answers first, and nobody else can. It looks for the answer in the
-log, so the two need not be there at the same time, and asks again after a day. Meanwhile it goes on
-with what it has, and neither keeps it nor tells it to others.
+`upto`). It also keeps from where on it saw every entry, and which was the last action of each mod that it let go to
+make room. So a mod that does a great deal takes nothing from one that is quiet. It is missing something when what it
+kept ends before an action that it never had, or has no more. Then it asks, and believes the first answer after its
+question that says how things were at that entry or later: so a newcomer can be lied to by whoever answers first, and
+nobody else can. It looks for the answer in the log, so the two need not be there at the same time. Meanwhile it goes
+on with what it has, and neither keeps it nor tells it to others as if it were all.
+
+After ten minutes without an answer nobody is left who has it all, or they are away. Then whoever asked tells the best
+that they have, marked as such, and everybody who is missing something goes on from there, together. When somebody who
+does have it all comes back, their answer takes its place.
 
 An entry that does not open is kept and tried again for three days, less and less often, because the key
 of a group may come a moment after it. Once it opens, everything that was worked out without it is done
-anew: what is kept says which ones were missing. One that came less than 10 minutes ago and is
-still closed keeps a phone from answering.
+anew: what is kept says which ones were missing, and a phone that is missing one does not say that it has it all. One
+that came less than 10 minutes ago and is still closed keeps a phone from answering. All of this counts from when
+the entry came to this phone, and the time of a question is that of the server, so a clock that is wrong changes nothing.
 
-An answer goes in one entry, so a state over 44 KB cannot be told to whoever comes later. The console
+An answer goes in one entry, so a state over 44 KB (in bytes, and an `ã` is two) cannot be told to whoever comes later. The console
 says so. A state goes through JSON after each action, so what JSON cannot say (`Infinity`, a `Map`, a
 date) is the same on every phone. Two releases of a mod whose actions do different things give
 different states in the same chat: whoever changes what an action does gives it another name.

@@ -42,12 +42,13 @@ const skMatrix = (m: Matrix) => [m[0], m[2], m[4], m[1], m[3], m[5], 0, 0, 1];
 
 /**
  * Words with something that the letters of the phone do not have, like an emoji: another face is found for it. That is
- * slow, and a game writes the same ones in each picture, so they are kept too. With a gradient they are of one place.
+ * slow, and a game writes the same ones in each picture, so they are kept too. They hold what they were painted with, so
+ * one with a gradient, a glow or a shadow is made each time.
  */
 const PARAGRAPHS_MOST = 200;
 const paragraphs = new Map<string, SkParagraph>();
-function paragraphOf(words: string, size: number, weight: number, p: SkPaint, shaded: boolean): SkParagraph {
-  const key = shaded ? null : `${size}:${weight}:${p.getColor().join()}:${words}`;
+function paragraphOf(words: string, size: number, weight: number, p: SkPaint, plain: boolean): SkParagraph {
+  const key = !plain ? null : `${size}:${weight}:${p.getColor().join()}:${words}`;
   const was = key && paragraphs.get(key);
   if (was) return was;
   const it = Skia.ParagraphBuilder.Make().pushStyle({ fontSize: size, fontStyle: { weight } }, p).addText(words).build();
@@ -238,7 +239,7 @@ export function skiaPen(canvas: SkCanvas, picture: (name: string) => SkImage | n
     text(words, x, y, size, weight, align, base, most) {
       const font = fontOf(size, weight);
       const another = font.getGlyphIDs(words).includes(0);
-      const wide = another ? paragraphOf(words, size, weight, letters, false).getLongestLine() : font.measureText(words).width;
+      const wide = another ? paragraphOf(words, size, weight, letters, true).getLongestLine() : font.measureText(words).width;
       const squeeze = most && wide > most ? most / wide : 1;
       const { ascent, descent } = font.getMetrics();
       const down = base === 1 ? -ascent : base === 2 ? -(ascent + descent) / 2 : base === 3 ? -descent : 0;
@@ -253,7 +254,7 @@ export function skiaPen(canvas: SkCanvas, picture: (name: string) => SkImage | n
       }
       filled((p) => {
         if (!another) return canvas.drawText(words, atX, atY, p, font);
-        const it = paragraphOf(words, size, weight, p, s.shaded && p === s.fill);
+        const it = paragraphOf(words, size, weight, p, p === s.fill && !s.shaded && s.blending === BlendMode.SrcOver);
         it.paint(canvas, atX, atY - (it.getLineMetrics()[0]?.baseline ?? -ascent));
       });
       if (squeeze !== 1) canvas.restore();
