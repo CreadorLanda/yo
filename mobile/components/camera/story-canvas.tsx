@@ -1,18 +1,15 @@
-import { Blur, Canvas, Fill, Image as SkiaImage } from '@shopify/react-native-skia';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AppState, StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
+import { StoryBackdrop } from '@/components/camera/story-backdrop';
 import { LensPhoto } from '@/components/lens/lens-photo';
 import { LensStill } from '@/components/lens/lens-still';
 import { LensVideo } from '@/components/lens/lens-video';
 import type { Wear } from '@/data/lens/look';
-import { useWornImage } from '@/hooks/use-worn-image';
 import {
-  BACKDROP_BLUR,
-  BACKDROP_SHADE,
   cellCrop,
   gridCells,
   looseBox,
@@ -89,7 +86,7 @@ export function StoryCanvas({
         overflow: 'hidden',
       }}
     >
-      <Backdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} wear={wear} />
+      <StoryBackdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} wear={wear} />
       {/* Always in the same order, so bringing one forward never restarts a video. */}
       {items.map((item, i) =>
         loose ? (
@@ -121,20 +118,6 @@ export function StoryCanvas({
         ) : null,
       )}
     </View>
-  );
-}
-
-function Backdrop({ tiny, backdrop, canvas, wear }: { tiny: string | null; backdrop: string; canvas: Size; wear: Wear }) {
-  const image = useWornImage(backdrop === 'blur' ? tiny : null, wear, 256);
-  if (backdrop !== 'blur') return <View style={[StyleSheet.absoluteFill, { backgroundColor: backdrop }]} />;
-  if (!image) return null;
-  return (
-    <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-      <SkiaImage image={image} x={0} y={0} width={canvas.width} height={canvas.height} fit="cover">
-        <Blur blur={BACKDROP_BLUR * canvas.width} mode="clamp" />
-      </SkiaImage>
-      <Fill color={`rgba(0,0,0,${BACKDROP_SHADE})`} />
-    </Canvas>
   );
 }
 

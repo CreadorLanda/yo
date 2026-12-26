@@ -173,6 +173,8 @@ async function making() {
   desk.zwo(['submit', '--yes'], path.join(here, '../../mods/pares'));
   desk.zwo(['new', 'theme', '--in', 'tint', '--name', 'Tint', '--id', 'ao.exemplo.tint', '--yes', '--no-open']);
   desk.zwo(['submit', '--yes'], path.join(desk.desk, 'tint'));
+  desk.zwo(['new', 'filter-lut', '--in', 'glow', '--name', 'Glow', '--id', 'ao.exemplo.glow', '--yes', '--no-open']);
+  desk.zwo(['submit', '--yes'], path.join(desk.desk, 'glow'));
   desk.zwo(['new', 'world', '--in', 'isle', '--name', 'Isle', '--id', 'ao.exemplo.isle', '--yes', '--no-open']);
   desk.zwo(['submit', '--yes'], path.join(desk.desk, 'isle'));
   console.log(`     approved: ${(await team.approve()).join(', ')}`);
@@ -185,6 +187,18 @@ async function making() {
   flow('08-game', { ID: 'trumuno' });
   flow('08-game', { ID: 'ao.exemplo.isle' });
   flow('10-theme', { ID: 'ao.exemplo.tint', CHAT: chat });
+
+  // `NAME` is that of the person in every other flow, and here it is that of the filter.
+  const newest = () => sql(`select m.storage_path from stories s join media_objects m on s.media_url like '%' || m.id || '%' where s.author_id = '${me}' order by s.created_at desc limit 1`);
+  const before = newest();
+  flow('11-filter', { ID: 'ao.exemplo.glow', NAME: 'Glow' });
+  for (let i = 0; i < 60 && newest() === before; i++) await sleep(1000);
+  if (newest() === before) throw new Error('The photo with the filter never got to the server');
+  const sent = path.join(out, 'media', newest());
+  if (kind === 'android') sh('convert', [sent, path.join(out, '11-sent.png')]);
+  else sh('sips', ['-s', 'format', 'png', sent, '--out', path.join(out, '11-sent.png')]);
+  show();
+  console.log('ok   11, and the photo that was sent is on the server');
 
   await team.stop('ao.exemplo.wave', 'For the proof.');
   flow('09-off');
