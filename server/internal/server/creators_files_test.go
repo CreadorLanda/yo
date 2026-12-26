@@ -106,21 +106,6 @@ func TestAGameThatTalksToASite(t *testing.T) {
 	w.get("/g/" + id + "/" + s.Version.Hash + "/index.html").is(404)
 }
 
-// onDisk is how many files there are, by what they are kept for.
-func (w *world) onDisk(what string) int {
-	w.t.Helper()
-	n := 0
-	if err := filepath.WalkDir(filepath.Join(w.cfg.Creations.Dir, what), func(_ string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() && !strings.HasSuffix(d.Name(), ".gz") {
-			n++
-		}
-		return err
-	}); err != nil {
-		w.t.Fatal(err)
-	}
-	return n
-}
-
 func (w *world) keeps(b []byte) bool {
 	hash := hashOf(b)
 	_, err := os.Stat(filepath.Join(w.cfg.Creations.Dir, "creations", "files", hash[:2], hash))

@@ -321,6 +321,7 @@ what its hash says is `422 hash`: they are thrown away and it begins again at 0.
 was said is `413 too_much`. `complete` before everything is there is `409 { error:
 "incomplete", missing }`, and at the same time as another one `409 busy`. It may be tried
 again until it passes, for a day. Other answers: `409 { error: "release_too_low", last }`,
+where `last` is the last one that was in the gallery or the one that waits for the review,
 `409 id_taken`, `409 kind_changed`, `409 switched_off`, `409 too_many` (30 versions a day, 100
 creations), `507 storage_full`. A creator may be
 sending 24 blocks at once (`429 rate_limited`, with `Retry-After`). Up to 5 uploads at a time: a sixth takes the place of the
@@ -373,7 +374,7 @@ who have it said yes to.
 | P | `GET /api/creations?kind=&category=&q=&sort=used\|new&before=&limit=` | `{ items: Item[], next }` |
 | P | `GET /api/creations/:id` | `Creation`: the item, with `description`, `news`, `tags`, `screens`, `permissions`, `network`, `bot?`, `engine?`, `players?`, `leaderboards?`, `min_app_version?`, `versions` (`[{ release, published_at, news }]`), `seal`, `signature`, `key`, `url`, `url_closed?`, and what this person did (`favorite`, `blocked`) |
 | P | `GET /api/creations/:id?build=` | the same for one version: one that was in the gallery, that this person tests, or of a session of theirs. It is for a table that began with it (6), and `404` once it was switched off |
-| P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number, and nothing is kept about who |
+| P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number. No table says who: so that a person counts once, a hash made with a key of the server, which says neither who nor what it is of, is remembered for 30 days |
 | P | `PUT`, `DELETE /api/creations/:id/favorite`; `GET /api/creations/favorites` | |
 | P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | |
 | P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said. From somebody who tests it, it is about the version they have, also when it was never in the gallery |
@@ -423,7 +424,7 @@ id_taken` here too.
 | P | `GET /api/testing` | `{ items: [{ creation: Item, version, build, expires_at, state: "invited" \| "in", notes? }] }`. `notes` is what its creator asks of whoever tries it: the notes of the upload |
 | P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at, notes? }`: what it is, whose, and what its creator will see |
 | P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
-| P | `DELETE /api/testing/:id` | leaves |
+| P | `DELETE /api/testing/:id` | leaves. The phones of whoever is out of a test, because they left, were taken out or its creator is gone, hear `testing.over` `{ creation }` on the socket. One that was not open gets `404 not_found` for that test. The app then takes it off the phone: the seal still holds |
 | P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state`, `expires_at` and `notes?`. Without seal and `url` before a yes |
 | P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB and 16 megapixels, `build`, `device` |
 | P | `POST /api/testing/:id/reports` | `{ build, device: { model, os, app }, opened, seconds, fps?, errors: [{ message, stack, count }] }` |

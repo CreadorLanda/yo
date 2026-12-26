@@ -52,11 +52,18 @@ func (s *Service) Erase(ctx context.Context, user uuid.UUID) error {
 	if err != nil {
 		return err
 	}
+	testers, err := s.repo.TestersOf(ctx, c.ID)
+	if err != nil {
+		return err
+	}
 	hashes, err := s.dropVersions(ctx, builds)
 	if err != nil {
 		return err
 	}
 	s.folders.forgetAll()
+	for _, t := range testers {
+		s.testOver(t.user, t.id)
+	}
 	_, err = s.files.Forget(ctx, hashes, s.repo.WantedFiles)
 	return err
 }

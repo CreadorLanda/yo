@@ -523,3 +523,33 @@ func TestTestingIsOffWhereAStoreSaysNo(t *testing.T) {
 	// Leaving works from anywhere.
 	iphone.call("DELETE", "/api/testing/"+id, nil).is(204)
 }
+
+// The seal of a test holds for weeks. Whoever is out of it is told, on every phone.
+func TestWhoeverIsOutOfATestIsTold(t *testing.T) {
+	w := whole(t)
+	ana, zuri, bento, kieza := w.maker("Ana"), w.person("Zuri", "ios"), w.person("Bento", "ios"), w.person("Kieza", "ios")
+	id := newID("corrida")
+	ana.send("beta", aGame(id, "0.1.0", nil))
+	code := ana.link(id, nil).Code
+	ears := map[string]ear{}
+	for name, p := range map[string]person{"zuri": zuri, "bento": bento, "kieza": kieza} {
+		p.call("POST", "/api/testing/invites/"+code, nil).is(204)
+		ears[name] = p.listen()
+	}
+	over := func(name string) {
+		t.Helper()
+		if h := ears[name].hears("testing.over"); !strings.Contains(string(h.Payload), id) {
+			t.Fatalf("%s hears %s", name, h.Payload)
+		}
+	}
+	ana.cli("DELETE", "/api/creators/creations/"+id+"/testers/"+zuri.id.String(), nil).is(204)
+	over("zuri")
+	bento.call("DELETE", "/api/testing/"+id, nil).is(204)
+	over("bento")
+	ears["kieza"].hearsNo("testing.over")
+	ana.person.call("DELETE", "/api/users/me", nil).is(204)
+	over("kieza")
+	for _, p := range []person{zuri, bento, kieza} {
+		p.call("GET", "/api/testing/"+id, nil).says(404, "not_found")
+	}
+}

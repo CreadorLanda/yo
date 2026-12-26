@@ -291,6 +291,17 @@ func (r *Repository) AddVersion(ctx context.Context, v *version, files []creatio
 		if last != nil && v.Number <= last.Number {
 			return &TooLow{last.Release}
 		}
+		if v.Channel == creations.Public {
+			// One that waits gives its place only to a later one: with the same release it is as
+			// likely another thing with the same id, and nobody would look at the first.
+			waiting, err := one(scanVersion(tx.QueryRow(ctx, `SELECT `+versionColumns+` FROM creation_versions v WHERE v.creation_id = $1 AND v.state = 'review'`, v.Creation)))
+			if err != nil {
+				return err
+			}
+			if waiting != nil && v.Number <= waiting.Number {
+				return &TooLow{waiting.Release}
+			}
+		}
 		public, err := one(withFindings(tx.QueryRow(ctx, `SELECT `+versionColumns+`, v.findings FROM creation_versions v WHERE v.creation_id = $1 AND v.state = 'public'`, v.Creation)))
 		if err != nil {
 			return err

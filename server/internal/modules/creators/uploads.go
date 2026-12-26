@@ -563,14 +563,3 @@ func (r *Repository) OwnsBot(ctx context.Context, user uuid.UUID, username strin
 		SELECT EXISTS (SELECT 1 FROM bots b JOIN users u ON u.id = b.user_id WHERE b.owner_id = $1 AND LOWER(u.username) = LOWER($2))`, user, username).Scan(&yes)
 	return yes, missing(err, "bot of a creator")
 }
-
-// putReason says to a client what is wrong with a block, or false for something
-// that is not the client's to know.
-func putReason(err error) (string, bool) {
-	for _, known := range []error{packstore.ErrOffset, packstore.ErrTooMuch, packstore.ErrHash, packstore.ErrDisk} {
-		if errors.Is(err, known) {
-			return known.Error(), true
-		}
-	}
-	return "", false
-}
