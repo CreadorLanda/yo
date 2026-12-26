@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
-import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -50,6 +50,7 @@ function errorHaptic() {
 
 export type PinPadProps = {
   /** Always says which PIN this is: account PIN vs app-lock code. */
+  /** Empty where the page already says it. */
   title: string;
   subtitle?: string;
   /**
@@ -78,6 +79,7 @@ export type PinPadProps = {
 };
 
 const KEY_SIZE = 72;
+const KEY_LEAST = 52;
 
 export function PinPad({
   title,
@@ -189,6 +191,12 @@ export function PinPad({
   const dots = pinDotCount(pin.length, expectedLength, minLength);
   const manualSubmit = expectedLength == null;
 
+  // On a short screen the keys give way, so that what follows them is seen without scrolling. Never below a good target.
+  const { height } = useWindowDimensions();
+  const size = Math.round(Math.min(KEY_SIZE, Math.max(KEY_LEAST, height * 0.073)));
+  const keySize = { width: size, height: size };
+  const between = { gap: size < KEY_SIZE ? Spacing.sm : Spacing.md };
+
   const renderKey = (key: PinKey) => (
     <Pressable
       key={key.digit}
@@ -196,6 +204,7 @@ export function PinPad({
       disabled={disabled}
       style={({ pressed }) => [
         styles.key,
+        keySize,
         { backgroundColor: pressed ? colors.surfaceMuted : colors.surface, borderColor: colors.border },
         pressed && styles.keyPressed,
       ]}
@@ -212,9 +221,11 @@ export function PinPad({
 
   return (
     <View style={styles.wrap}>
-      <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
-        {title}
-      </Text>
+      {title ? (
+        <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
+          {title}
+        </Text>
+      ) : null}
       {subtitle ? (
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
       ) : null}
@@ -237,7 +248,7 @@ export function PinPad({
         </Text>
       ) : null}
 
-      <View style={styles.pad}>
+      <View style={[styles.pad, between]}>
         {PIN_KEY_ROWS.map((row, i) => (
           <View key={i} style={styles.keyRow}>
             {row.map(renderKey)}
@@ -250,6 +261,7 @@ export function PinPad({
               disabled={disabled}
               style={({ pressed }) => [
                 styles.key,
+                keySize,
                 styles.keyGhost,
                 pressed && { backgroundColor: colors.surfaceMuted },
               ]}
@@ -260,7 +272,7 @@ export function PinPad({
               <Ionicons name="finger-print-outline" size={28} color={colors.textSecondary} />
             </Pressable>
           ) : (
-            <View style={[styles.key, styles.keyGhost]} />
+            <View style={[styles.key, keySize, styles.keyGhost]} />
           )}
           {renderKey(PIN_ZERO_KEY)}
           <Pressable
@@ -268,6 +280,7 @@ export function PinPad({
             disabled={disabled || pin.length === 0}
             style={({ pressed }) => [
               styles.key,
+              keySize,
               styles.keyGhost,
               pressed && { backgroundColor: colors.surfaceMuted },
             ]}
@@ -369,11 +382,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   error: { ...Typography.caption, textAlign: 'center', minHeight: 18 },
-  pad: { gap: Spacing.md, alignItems: 'center', paddingVertical: Spacing.sm },
+  pad: { alignItems: 'center', paddingVertical: Spacing.sm },
   keyRow: { flexDirection: 'row', gap: Spacing.xl },
   key: {
-    width: KEY_SIZE,
-    height: KEY_SIZE,
     minWidth: Sizes.hitTarget,
     minHeight: Sizes.hitTarget,
     borderRadius: Radii.pill,

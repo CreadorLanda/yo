@@ -176,12 +176,12 @@ func (r *Repository) ListIOSTokens(ctx context.Context, userID uuid.UUID) (map[s
 }
 
 // prefsCols reads a pause that is over as none, by the database's clock.
-const prefsCols = `user_id, messages, groups, calls, stories, lives,
+const prefsCols = `user_id, messages, groups, calls, stories, lives, channels, games,
 	CASE WHEN paused_until > NOW() THEN paused_until END`
 
 func scanPrefs(row pgx.Row) (Prefs, error) {
 	var p Prefs
-	err := row.Scan(&p.UserID, &p.Messages, &p.Groups, &p.Calls, &p.Stories, &p.Lives, &p.PausedUntil)
+	err := row.Scan(&p.UserID, &p.Messages, &p.Groups, &p.Calls, &p.Stories, &p.Lives, &p.Channels, &p.Games, &p.PausedUntil)
 	if p.PausedUntil != nil {
 		utc := p.PausedUntil.UTC()
 		p.PausedUntil = &utc
@@ -200,17 +200,19 @@ func (r *Repository) GetPrefs(ctx context.Context, userID uuid.UUID) (Prefs, err
 // UpsertPrefs saves the switches. A pause is left as it is: see SetPause.
 func (r *Repository) UpsertPrefs(ctx context.Context, p Prefs) (Prefs, error) {
 	const q = `
-		INSERT INTO notification_prefs (user_id, messages, groups, calls, stories, lives, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, NOW())
+		INSERT INTO notification_prefs (user_id, messages, groups, calls, stories, lives, channels, games, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
 		ON CONFLICT (user_id) DO UPDATE
 		SET messages = EXCLUDED.messages,
 		    groups = EXCLUDED.groups,
 		    calls = EXCLUDED.calls,
 		    stories = EXCLUDED.stories,
 		    lives = EXCLUDED.lives,
+		    channels = EXCLUDED.channels,
+		    games = EXCLUDED.games,
 		    updated_at = NOW()
 		RETURNING ` + prefsCols
-	return scanPrefs(r.db.QueryRow(ctx, q, p.UserID, p.Messages, p.Groups, p.Calls, p.Stories, p.Lives))
+	return scanPrefs(r.db.QueryRow(ctx, q, p.UserID, p.Messages, p.Groups, p.Calls, p.Stories, p.Lives, p.Channels, p.Games))
 }
 
 // SetPause pauses every notification for some seconds from now, or ends the
@@ -237,9 +239,11 @@ func (r *Repository) EnsurePrefs(ctx context.Context, userID uuid.UUID) (Prefs, 
 		UserID:   userID,
 		Messages: true,
 		Groups:   true,
-		Calls:    false,
+		Calls:    true,
 		Stories:  true,
 		Lives:    true,
+		Channels: true,
+		Games:    true,
 	})
 }
 

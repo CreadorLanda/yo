@@ -1,0 +1,11 @@
+# What any other file of a game may do when somebody opens it by itself: nothing.
+# A drawing (.svg) is a page to a browser, with scripts and links of its own, and
+# the guard is only in front of the pages of the game.
+sandbox
+default-src 'none'
+style-src 'unsafe-inline'
+img-src data:
+font-src data:
+base-uri 'none'
+form-action 'none'
+frame-ancestors 'none'

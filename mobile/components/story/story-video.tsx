@@ -152,7 +152,9 @@ export function StoryVideo({
       {source ? (
         <VideoView
           player={player}
-          style={StyleSheet.absoluteFill}
+          // The size is said out loud: in a browser a video left to its edges
+          // is drawn as large as its file.
+          style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
           contentFit="cover"
           // It is drawn as part of the page. The other kind has a surface of its
           // own, which does not fade, turn or round its corners with the rest.

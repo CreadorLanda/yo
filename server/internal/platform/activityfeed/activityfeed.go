@@ -19,9 +19,25 @@ const (
 	StoryMention Kind = "story_mention"
 	// StoryReshared: someone the author mentioned added the story to their
 	// own (#655). StoryID is the reshare.
-	StoryReshared         Kind = "story_reshared"
-	StoryCommentReply     Kind = "story_comment_reply"
-	StoryCommentMention   Kind = "story_comment_mention"
+	StoryReshared Kind = "story_reshared"
+	// StoryReaction and StoryComment: people reacted to, or commented on, the
+	// reader's own story. One entry per story (see [Member]). Detail is the
+	// emoji someone left, separated by spaces.
+	StoryReaction Kind = "story_reaction"
+	StoryComment  Kind = "story_comment"
+	// StoryRecap: how the reader's stories did, once they ended. Detail is a
+	// JSON object, and the actor whoever reacted the most.
+	StoryRecap          Kind = "story_recap"
+	StoryCommentReply   Kind = "story_comment_reply"
+	StoryCommentMention Kind = "story_comment_mention"
+
+	// What happens on a post or a reel of someone's profile, which is what PostID
+	// is then. The first two are one entry per post, as on a story.
+	PostReaction       Kind = "post_reaction"
+	PostComment        Kind = "post_comment"
+	PostCommentReply   Kind = "post_comment_reply"
+	PostCommentMention Kind = "post_comment_mention"
+
 	ChannelCommentReply   Kind = "channel_comment_reply"
 	ChannelCommentMention Kind = "channel_comment_mention"
 	ChannelPost           Kind = "channel_post"
@@ -62,11 +78,75 @@ const (
 	// AnonInvite: into an anonymous group. Never says by whom.
 	AnonInvite Kind = "anon_invite"
 
+	// Group events (#336). Detail is the message that holds the event: what it
+	// is about is sealed in there, so the entry only says when.
+	EventReminder Kind = "event_reminder"
+	EventStarting Kind = "event_starting"
+	// What creators make (#753, #754). Detail is the creation, and the preview its
+	// name or the reason that was given. None of them names anybody.
+	CreationApproved   Kind = "creation_approved"
+	CreationRefused    Kind = "creation_refused"
+	CreationOff        Kind = "creation_off"
+	CreationTestInvite Kind = "creation_test_invite"
+	CreationFeedback   Kind = "creation_feedback"
+	CreationError      Kind = "creation_error"
+	CreatorStrike      Kind = "creator_strike"
+	CreatorClosed      Kind = "creator_closed"
+	CreatorOpened      Kind = "creator_opened"
+	CreatorAnswered    Kind = "creator_answered"
+
 	// The account's security. Detail is what changed; for a new sign-in, the
 	// preview is the device.
 	NewLogin          Kind = "new_login"
 	CredentialChanged Kind = "credential_changed"
+
+	// AppEvent: something happened at an app the reader connected (#337).
+	// AppExpired: that app has to be connected again. Detail is a JSON object
+	// ([AppDetail]).
+	AppEvent   Kind = "app_event"
+	AppExpired Kind = "app_expired"
 )
+
+// Kinds is every one of them.
+var Kinds = []Kind{
+	StoryMention, StoryReshared, StoryReaction, StoryComment,
+	StoryRecap, StoryCommentReply, StoryCommentMention, ChannelCommentReply,
+	ChannelCommentMention, ChannelPost, ChannelLive, StoryCollabInvite,
+	StoryCollabAccepted, StoryCollabDeclined, StoryCollabContribution, StoryCollabLeft,
+	StoryCollabRemoved, StoryCollabEnded, StoryCollabExpiring, LiveStarted,
+	LiveInvite, LiveCohostInvite, GameInvite, GameRequest,
+	GameAccepted, GameWanted, GameWantedAnyone, CallMissed,
+	ChatAccepted, ChatNoContact, AnonInvite, NewLogin,
+	CredentialChanged, AppEvent, AppExpired,
+	CreationApproved, CreationRefused, CreationOff, CreationTestInvite,
+	CreationFeedback, CreationError, CreatorStrike, CreatorClosed,
+	CreatorOpened, CreatorAnswered,
+	PostReaction, PostComment, PostCommentReply, PostCommentMention,
+}
+
+// AppDetail is the detail of an entry about a connected app.
+type AppDetail struct {
+	App  string `json:"app"`
+	Name string `json:"name"`
+	// Event is the catalog's word for what happened, translated by the app.
+	Event string `json:"event,omitempty"`
+	// Where is the repository or the board it happened in.
+	Where string `json:"where,omitempty"`
+	// URL opens it, at the app itself.
+	URL string `json:"url,omitempty"`
+	// What was published there, "story", "post" or "reel", and why it was not.
+	What   string `json:"what,omitempty"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// Topic makes entries about the same thing one, until it is read: "5 new
+// e-mails" instead of five entries.
+type Topic struct {
+	// Key tells topics of one kind apart. Empty: the entry stands on its own.
+	Key string
+	// Text writes the push, for how many are in the entry.
+	Text func(count int, preview, locale string) (title, body string)
+}
 
 // Item is one entry for one person. Only the target that applies is set.
 type Item struct {
@@ -75,10 +155,12 @@ type Item struct {
 	ActorID *uuid.UUID
 	Kind    Kind
 
-	StoryID          *uuid.UUID
-	StoryCommentID   *int64
-	ChannelID        *uuid.UUID
+	StoryID        *uuid.UUID
+	StoryCommentID *int64
+	ChannelID      *uuid.UUID
+	// PostID is a channel's post, or one of a profile when there is no channel.
 	PostID           *uuid.UUID
+	PostCommentID    *int64
 	ChannelCommentID *uuid.UUID
 	LiveID           *uuid.UUID
 	CollabID         *uuid.UUID
@@ -93,6 +175,15 @@ type Item struct {
 	// Silent entries go to the activity tab and the open apps, never to a
 	// push: news worth seeing, not worth a buzz.
 	Silent bool
+
+	// Read entries are only there to be found: no dot, no live event, no push.
+	Read bool
+
+	// Member is set when many people share the entry.
+	Member *Member
+
+	// Topic is set for what a connected app tells.
+	Topic *Topic
 
 	// Plain text the server already holds (a comment, a post). Never an
 	// end-to-end encrypted message: the server cannot read those.

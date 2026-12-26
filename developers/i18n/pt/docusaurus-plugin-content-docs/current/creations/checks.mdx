@@ -1,0 +1,448 @@
+---
+description: 'Todas as regras da verificação, pelo nome: o que diz cada uma, se recusa ou não, e o que fazer.'
+title: As verificações, uma a uma
+---
+
+# As verificações, uma a uma
+
+O `npx zwo check` e o servidor olham para o teu pacote com o mesmo código, e dizem o mesmo. Copia o nome da regra que te apareceu, como `code.eval`, e procura-o nesta página.
+
+- **Recusado**: o servidor não o aceita. Muda-o e envia outra vez.
+- **Uma pessoa olha**: passa, e quem revê olha para aquele sítio. Se há uma boa razão, escreve-a na nota: `npx zwo submit --notes "…"`.
+- **Seria melhor**: nada espera por isso.
+
+Em itálico está o que fazer. `…` está no lugar de uma coisa tua: um nome, um número, um ficheiro.
+
+```sh
+npx zwo check
+npx zwo check --fix
+npx zwo check --json
+```
+
+{/* made: checks. Change it in the code, and run "bun run gen:made". */}
+
+## O manifesto
+
+### `manifest.` e o nome do campo {#manifest}
+
+- **Recusado.** Falta o campo “…”.
+- **Recusado.** “…” tem de ser um texto.
+- **Recusado.** “…” está vazio.
+- **Recusado.** “…” tem … caracteres, e cabem ….
+- **Recusado.** “…” tem de estar nas duas línguas: \{ "pt": …, "en": … \}.
+- **Recusado.** “…” tem de ser uma lista.
+- **Recusado.** “…” tem … entradas, e cabem ….
+- **Recusado.** “…” não é o caminho de um ficheiro do pacote.
+- **Recusado.** Tem “…”, e diz que é outra coisa em "kind".
+
+### `manifest.bot` {#manifest-bot}
+
+- **Recusado.** “…” não é o nome de um bot. *Escreva o nome de um bot seu, como "corrida_bot", ou null.*
+
+### `manifest.cover` {#manifest-cover}
+
+- **Recusado.** Uma capa para cada tema tem \{hue\} e \{scheme\} no nome, uma vez cada. *Ponha no pacote uma imagem ao alto, de 9 por 19,5 (por exemplo 1080 por 2340), e escreva aqui o caminho: "cover.webp".*
+
+### `manifest.dependencies` {#manifest-dependencies}
+
+- **Recusado.** Cada módulo é \{ "module": …, "version": … \}. *Não precisa de o escrever à mão: "zwo build" escreve-o por si.*
+- **Recusado.** “…” na versão “…” não é um módulo do SDK. *Não precisa de o escrever à mão: "zwo build" escreve-o por si.*
+
+### `manifest.entry` {#manifest-entry}
+
+- **Recusado.** “…” não está no pacote. *Escreva a página que abre o jogo: "index.html".*
+- **Recusado.** “…” não é uma página. *Escreva a página que abre o jogo: "index.html".*
+
+### `manifest.filter` {#manifest-filter}
+
+- **Recusado.** “…” não está no pacote. *Num filtro, "filter" é o caminho da receita: "filter.json".*
+
+### `manifest.format` {#manifest-format}
+
+- **Recusado.** Este ficheiro tem de dizer "format": “…” e "version": 1. *O manifesto de um jogo é zwo-game.json com "format": "zwo.game". O de um mod, tema ou filtro é zwo-mod.json com "format": "zwo.mod".*
+
+### `manifest.id` {#manifest-id}
+
+- **Recusado.** “…” não serve como id. *Use um nome seu ao contrário, com pontos, como "ao.exemplo.corrida": 2 a 5 partes de letras minúsculas, números e -, com 5 a 64 caracteres. Não muda depois de publicar.*
+- **Recusado.** “…” começa como os da equipa do Zwo. *Use um nome seu ao contrário, com pontos, como "ao.exemplo.corrida": 2 a 5 partes de letras minúsculas, números e -, com 5 a 64 caracteres. Não muda depois de publicar.*
+
+### `manifest.json` {#manifest-json}
+
+- **Recusado.** O manifesto pesa …, e o máximo são 256 KB. *Deixe nele só os campos do formato.*
+- **Recusado.** O manifesto tem de começar por \{. *O manifesto de um jogo é zwo-game.json com "format": "zwo.game". O de um mod, tema ou filtro é zwo-mod.json com "format": "zwo.mod".*
+- **Recusado.** Este ficheiro não é JSON válido a partir daqui. *Procure uma vírgula a mais ou a menos, ou aspas por fechar, nesta linha ou na de cima.*
+- **Recusado.** O campo “…” está duas vezes. *Deixe só um.*
+- **Recusado.** Há listas dentro de listas a mais. *Simplifica o ficheiro.*
+
+### `manifest.kind` {#manifest-kind}
+
+- **Recusado.** O manifesto é de …, e isto foi enviado como …. *Use "mod", "theme" ou "filter".*
+
+### `manifest.leaderboards` {#manifest-leaderboards}
+
+- **Recusado.** Cada quadro é um objeto com "id", "name", "order", "min" e "max". *Um quadro escreve-se assim: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Recusado.** “…” não serve como unidade. *Um quadro escreve-se assim: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Recusado.** O id “…” só pode ter letras minúsculas, números e -. *Um quadro escreve-se assim: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Recusado.** Há dois quadros com o id “…”. *Um quadro escreve-se assim: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Recusado.** "min" e "max" dizem que resultados são possíveis, e "max" tem de ser maior. *Um quadro escreve-se assim: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Recusado.** Pede a permissão "leaderboard" e não tem nenhum quadro. *Um quadro escreve-se assim: \{ "id": "best", "name": \{ "pt": "Melhor tempo", "en": "Best time" \}, "order": "asc", "unit": "ms", "min": 10000, "max": 600000 \}.*
+- **Recusado.** Tem quadros, e não pede a permissão "leaderboard". *Junte "leaderboard" a "permissions".*
+
+### `manifest.letters` {#manifest-letters}
+
+- **Recusado.** “…” tem caracteres que não se veem, ou que mudam o sentido do texto à volta. *Apague o texto e volte a escrevê-lo à mão, sem o colar de outro sítio.*
+
+### `manifest.line` {#manifest-line}
+
+- **Recusado.** A linha tem de ter entre 2 e 64 pontos. *São pontos em milésimos da largura e da altura da capa, como [[500, 800], [480, 500]]. Sem ela, a app desenha uma sua.*
+- **Recusado.** Cada ponto da linha são dois números: [x, y]. *São pontos em milésimos da largura e da altura da capa, como [[500, 800], [480, 500]]. Sem ela, a app desenha uma sua.*
+- **Recusado.** Um ponto da linha sai da imagem. *São pontos em milésimos da largura e da altura da capa, como [[500, 800], [480, 500]]. Sem ela, a app desenha uma sua.*
+
+### `manifest.locales` {#manifest-locales}
+
+- **Recusado.** “…” não é o código de uma língua. *É uma lista de línguas, como ["pt", "en"].*
+- **Seria melhor.** Não diz em que línguas está. Fica como português e inglês. *É uma lista de línguas, como ["pt", "en"].*
+
+### `manifest.min_app_version` {#manifest-min_app_version}
+
+- **Recusado.** “…” não é um número de versão. *Escreva três números com pontos, como "1.4.0", ou apague o campo.*
+
+### `manifest.missing` {#manifest-missing}
+
+- **Recusado.** Não há manifesto na raiz do pacote. *O manifesto de um jogo é zwo-game.json com "format": "zwo.game". O de um mod, tema ou filtro é zwo-mod.json com "format": "zwo.mod".*
+
+### `manifest.players` {#manifest-players}
+
+- **Recusado.** "players" tem de ser \{ "min": …, "max": … \}. *Escreva quantas pessoas jogam: \{ "min": 1, "max": 8 \}. O máximo é 8.*
+- **Recusado.** "min" e "max" têm de ser números a partir de 1, e "max" nunca menor do que "min". *Escreva quantas pessoas jogam: \{ "min": 1, "max": 8 \}. O máximo é 8.*
+- **Recusado.** Uma mesa tem 8 lugares, e o jogo pede …. Quem chega depois fica a ver. *Escreva quantas pessoas jogam: \{ "min": 1, "max": 8 \}. O máximo é 8.*
+
+### `manifest.release` {#manifest-release}
+
+- **Recusado.** “…” não é um número de versão. *Escreva três números com pontos, como "1.0.0". Cada versão enviada tem de ser maior do que a publicada.*
+
+### `manifest.resources` {#manifest-resources}
+
+- **Recusado.** “…” não é uma pasta do pacote. *É a pasta das imagens e sons, como "resources/".*
+
+### `manifest.script` {#manifest-script}
+
+- **Recusado.** “…” não está no pacote. *Escreva "script": \{ "entry": "main.js" \}. Se só são cores e imagens, é um tema: "kind": "theme".*
+- **Recusado.** "script" tem de ser \{ "entry": "main.js" \}. *Escreva "script": \{ "entry": "main.js" \}. Se só são cores e imagens, é um tema: "kind": "theme".*
+- **Recusado.** Não há código em …. *Escreva "script": \{ "entry": "main.js" \}. Se só são cores e imagens, é um tema: "kind": "theme".*
+- **Recusado.** “…” não é um ficheiro .js. *Escreva "script": \{ "entry": "main.js" \}. Se só são cores e imagens, é um tema: "kind": "theme".*
+- **Recusado.** Este mod não tem código, e por isso não há nada para abrir. *Escreva "script": \{ "entry": "main.js" \}. Se só são cores e imagens, é um tema: "kind": "theme".*
+
+### `manifest.theme` {#manifest-theme}
+
+- **Recusado.** “…” não está no pacote. *Num tema, "theme" é o caminho do ficheiro yo.design: "resources/theme.yo.json".*
+
+### `manifest.two` {#manifest-two}
+
+- **Recusado.** Há dois manifestos, e um pacote é uma coisa só. *Fica com zwo-game.json num jogo, e com zwo-mod.json em tudo o resto.*
+
+### `manifest.unknown` {#manifest-unknown}
+
+- **Seria melhor.** Ninguém lê o campo “…”. *Pode apagá-lo.*
+
+### `module.experimental` {#module-experimental}
+
+- **Uma pessoa olha.** O módulo … (…) é experimental: pode mudar de uma versão da app para a seguinte, por isso pode ir para quem testa e não para a galeria. *Use-o para experimentar, e envie para a galeria quando o módulo estiver na versão 1.*
+
+## Permissões e rede
+
+### `network.code` {#network-code}
+
+- **Uma pessoa olha.** “…” serve para distribuir programas, e só corre o que está no pacote. *Ponha no pacote o que vais lá buscar.*
+
+### `network.empty` {#network-empty}
+
+- **Recusado.** Pede a permissão "network" e não diz com que sites fala. *Escreva os sites em "network", ou tire a permissão. Quanto menos pedir, mais gente diz que sim.*
+
+### `network.host` {#network-host}
+
+- **Recusado.** “…” é do Zwo. O que precisa do Zwo vem pelo SDK. *São nomes de sites sem https:// nem caminhos, como "api.exemplo.ao". Até 10.*
+
+### `network.permission` {#network-permission}
+
+- **Recusado.** Há sites em "network", e a permissão "network" não está na lista de "permissions". *Junte "network" a "permissions", ou esvazie a lista de sites.*
+- **Recusado.** A rede não existe para …. *Apague o que está em "network".*
+
+### `permission.chat_read` {#permission-chat_read}
+
+- **Recusado.** Nesta versão nada do que é publicado lê conversas. *Tire "chat.read". Para agir sobre uma mensagem, use "message.selected": a pessoa toca nela e o mod recebe só essa.*
+
+### `permission.kind` {#permission-kind}
+
+- **Recusado.** “…” não existe para …. *Tire-a da lista.*
+
+### `permission.unknown` {#permission-unknown}
+
+- **Recusado.** Não existe a permissão “…”. *Tire-a da lista. Estas existem: ….*
+
+## O código
+
+### `code.browser` {#code-browser}
+
+- **Seria melhor.** Um mod não corre num navegador: … não existe. *Use os módulos de @zwosocial/mod para desenhar, guardar e falar com sites.*
+
+### `code.eval` {#code-eval}
+
+- **Recusado.** … faz código a partir de texto, e o motor dos mods não o tem. *Escreva o código no próprio ficheiro. Se vem de uma biblioteca, troque-a por outra; "return this" passa a ser globalThis.*
+- **Uma pessoa olha.** … faz código a partir de texto, e a página de um jogo não o deixa correr. *Se é o seu motor que o traz e o jogo funciona no Studio, não faz mal. Se é seu, escreva o código no próprio ficheiro.*
+
+### `code.frame` {#code-frame}
+
+- **Uma pessoa olha.** Uma janela dentro da página de um jogo é tirada assim que aparece. *Desenhe o que precisa na própria página.*
+- **Recusado.** “…” abre uma janela dentro da página, e essa ninguém consegue fechar. *Tire-a, e desenhe o que precisa na própria página.*
+
+### `code.hidden` {#code-hidden}
+
+- **Uma pessoa olha.** Este código foi escondido, e quem o revê tem de o conseguir ler. *Envie o que o seu empacotador faz, sem o passar por um ofuscador. O que for dados, ponha num ficheiro à parte.*
+
+### `code.host` {#code-host}
+
+- **Uma pessoa olha.** Fala com …, que não está em "network": não vai chegar lá. *Junte “…” a "network" e a permissão "network", ou tire a chamada.*
+- **Seria melhor.** Este ficheiro conhece …, que não está em "network". *Se o jogo precisa de falar com esse site, junte-o a "network". Se é só texto de uma biblioteca, não faz mal.*
+
+### `code.import` {#code-import}
+
+- **Recusado.** Um mod é um só ficheiro: import() não existe. *Importe no princípio do ficheiro. "zwo build" junta tudo num só.*
+
+### `code.inline` {#code-inline}
+
+- **Recusado.** Esta página tem mais de 40 scripts escritos dentro dela, e os que vêm depois não correm. *Junte-os num ficheiro .js.*
+- **Seria melhor.** O que está em …="…" não corre numa página fechada. *Use addEventListener num ficheiro .js.*
+
+### `code.leave` {#code-leave}
+
+- **Recusado.** Esta página vai sozinha para outra. *Abra logo a página do jogo: escreva-a em "entry".*
+
+### `code.remote` {#code-remote}
+
+- **Recusado.** Traz um programa de …. Só corre o que está no pacote, porque é o que foi revisto. *Descarregue esse ficheiro para a sua pasta e use o caminho dele.*
+- **Uma pessoa olha.** Vai buscar um ficheiro a …, e a página de um jogo não o deixa sair. *Ponha esse ficheiro no pacote e use o caminho dele.*
+- **Recusado.** Avisa … de que alguém abriu o jogo. *Apague esta linha: nada do jogo vem de lá.*
+
+### `code.storage` {#code-storage}
+
+- **Seria melhor.** … não existe numa página fechada, e usá-lo é um erro. *Use zwo.storage: guarda o progresso no telemóvel, e volta noutro.*
+
+### `code.tracker` {#code-tracker}
+
+- **Recusado.** Aqui está o …, que mede pessoas ou mostra anúncios. *Tire-o do seu projeto. No Zwo ninguém é medido por quem cria, nem sem nome.*
+
+### `code.webrtc` {#code-webrtc}
+
+- **Seria melhor.** Ligações diretas entre telemóveis (WebRTC) não existem no Zwo. *Para jogar com outros, use zwo.rooms. Se é o seu motor que traz isto, não faz mal.*
+
+### `engine.eval` {#engine-eval}
+
+- **Seria melhor.** O seu motor traz …, que a página de um jogo não deixa correr. *Não tem de mudar nada: o jogo não precisa dele, a não ser que use JavaScriptBridge.eval no Godot, ou no Phaser cenas que vêm em texto.*
+
+### `engine.pixi` {#engine-pixi}
+
+- **Seria melhor.** O PixiJS faz código a partir de texto, e uma página fechada não o deixa: sem uma linha a mais, não desenha nada. *Escreva import 'pixi.js/unsafe-eval' antes de tudo o resto. Se já lá está, não faz mal.*
+
+### `engine.threads` {#engine-threads}
+
+- **Recusado.** Este jogo do Godot foi exportado com threads, e uma página fechada não as tem: não abre. *Na exportação para a web, desligue "Thread Support" e exporte outra vez.*
+
+### `secret.key` {#secret-key}
+
+- **Recusado.** Aqui está …, e tudo o que está num pacote é público. *Apague-a daqui, e mude-a onde a criou: já não é segredo se o pacote saiu do seu computador.*
+
+## Os ficheiros
+
+### `file.kind` {#file-kind}
+
+- **Recusado.** Ficheiros … não entram em …. *Tire-o do pacote. Se é um ficheiro de dados do seu motor, dê-lhe um nome que acabe em .bin.*
+- **Recusado.** Este ficheiro não diz de que tipo é. *Tire-o do pacote. Se é um ficheiro de dados do seu motor, dê-lhe um nome que acabe em .bin.*
+- **Recusado.** Um mod não tem páginas: a app é que desenha os ecrãs dele. *Faça os ecrãs com os componentes de @zwosocial/mod/ui. Se quer uma página, faça um jogo web.*
+- **Recusado.** Este é o código que escreve, e não o que corre. *Envie o que "zwo build" faz.*
+- **Recusado.** Um mod tem um só ficheiro de código, e este não é o que o manifesto diz. *"zwo build" junta tudo num só.*
+
+### `file.text` {#file-text}
+
+- **Recusado.** Este ficheiro está em UTF-16, e não se consegue ver o que faz. *Grave-o como UTF-8.*
+
+### `path.case` {#path-case}
+
+- **Recusado.** Há outro ficheiro com o mesmo nome: …. *Mude o nome de um deles. Há sistemas que não distinguem maiúsculas.*
+
+### `path.shape` {#path-shape}
+
+- **Recusado.** Este nome não serve num pacote. *Use letras sem acentos, números, ., _ e -, sem espaços, com até 8 pastas e 200 caracteres.*
+
+### `size.all` {#size-all}
+
+- **Recusado.** Pesa …, e o máximo são …. *Comprima imagens em WebP e sons em M4A ou MP3, e tire o que não usa.*
+
+### `size.files` {#size-files}
+
+- **Recusado.** Tem … ficheiros, e cabem …. Só em … estão …. *Envie a pasta que o seu motor exporta, e não a do projeto.*
+
+### `size.heavy` {#size-heavy}
+
+- **Seria melhor.** Pesa …. Em dados móveis, muita gente desiste antes de abrir. *Comprima imagens em WebP e sons em M4A ou MP3.*
+
+### `size.one` {#size-one}
+
+- **Recusado.** Este ficheiro pesa …, e o máximo são …. *Divida-o ou comprima-o.*
+
+### `size.script` {#size-script}
+
+- **Recusado.** O código pesa …, e o máximo é …. *Tire bibliotecas de que não precisa, e ponha imagens e dados em ficheiros à parte.*
+
+## Imagens
+
+### `picture.cover` {#picture-cover}
+
+- **Recusado.** A capa não é uma imagem que se consiga ler. *Ponha no pacote uma imagem ao alto, de 9 por 19,5 (por exemplo 1080 por 2340), e escreva aqui o caminho: "cover.webp".*
+- **Recusado.** A capa tem … por …. Tem de ser ao alto, de 9 por 19,5, com pelo menos 540 de largura. *Ponha no pacote uma imagem ao alto, de 9 por 19,5 (por exemplo 1080 por 2340), e escreva aqui o caminho: "cover.webp".*
+
+### `picture.heavy` {#picture-heavy}
+
+- **Seria melhor.** Pesa …, e quem só passa pela galeria já a descarrega. *Exporte-a em WebP: fica igual e pesa muito menos.*
+
+### `picture.icon` {#picture-icon}
+
+- **Recusado.** O ícone não é uma imagem que se consiga ler. *Ponha um PNG ou WebP quadrado, de 256 a 1024 pontos, no pacote, e escreva aqui o caminho: "icon.png".*
+- **Recusado.** O ícone é um JPEG, que não tem transparência e borra os contornos. *Ponha um PNG ou WebP quadrado, de 256 a 1024 pontos, no pacote, e escreva aqui o caminho: "icon.png".*
+- **Recusado.** O ícone tem … por …, e tem de ser quadrado. *Ponha um PNG ou WebP quadrado, de 256 a 1024 pontos, no pacote, e escreva aqui o caminho: "icon.png".*
+- **Recusado.** O ícone tem … pontos de lado. *Ponha um PNG ou WebP quadrado, de 256 a 1024 pontos, no pacote, e escreva aqui o caminho: "icon.png".*
+
+### `picture.kind` {#picture-kind}
+
+- **Recusado.** Este ficheiro não é uma imagem PNG, JPEG ou WebP, diga o nome o que disser. *Abra-o num editor de imagens e exporte-o outra vez.*
+- **Seria melhor.** Este ficheiro tem nome de imagem e não é uma. *Se o seu motor o faz assim, não faz mal.*
+- **Uma pessoa olha.** O nome diz …, e lá dentro está um …. *Mude o fim do nome para .….*
+
+### `picture.screens` {#picture-screens}
+
+- **Recusado.** Este ficheiro não é uma imagem que se consiga ler. *São até 6 caminhos de imagens do pacote.*
+
+### `picture.size` {#picture-size}
+
+- **Recusado.** Tem … por … pontos: num telemóvel barato fecha a app. *Encolha-a para 4096 de lado, no máximo.*
+
+## O que as pessoas leem
+
+### `words.adult` {#words-adult}
+
+- **Uma pessoa olha.** “…”, em “…”, é de um assunto que a galeria não leva. Quem revê vai olhar para isto. *A galeria não tem nada acima de 16 anos.*
+
+### `words.brand` {#words-brand}
+
+- **Uma pessoa olha.** “…”, em “…”, é o nome de uma marca. Quem revê vai olhar para isto. *Se não é sua, dê-lhe um nome seu.*
+
+### `words.hate` {#words-hate}
+
+- **Uma pessoa olha.** “…”, em “…”, é de um assunto que pode magoar. Quem revê vai olhar para isto. *Quem revê vai querer perceber o que é.*
+
+### `words.letters` {#words-letters}
+
+- **Uma pessoa olha.** O nome mistura letras de alfabetos diferentes que se parecem. *Escreva-o com um só alfabeto.*
+
+### `words.money` {#words-money}
+
+- **Uma pessoa olha.** “…”, em “…”, fala de dinheiro ou de apostas, que não existem no Zwo. Quem revê vai olhar para isto. *Se é só a brincar, diga isso na descrição.*
+
+### `words.official` {#words-official}
+
+- **Uma pessoa olha.** “…”, em “…”, parece dizer que vem do Zwo ou de alguém com autoridade. Quem revê vai olhar para isto. *Tire a palavra, a não ser que descreva mesmo o que é.*
+
+### `words.secret` {#words-secret}
+
+- **Uma pessoa olha.** “…”, em “…”, pede ou promete algo secreto. Quem revê vai olhar para isto. *Nada no Zwo pede palavras-passe, códigos nem cartões.*
+
+## Temas
+
+### `theme.contrast` {#theme-contrast}
+
+- **Uma pessoa olha.** Em …, “…” mal se lê sobre “…” (… para 1). *Afaste as duas cores até 4,5 para 1, ou mais.*
+
+### `theme.gone` {#theme-gone}
+
+- **Seria melhor.** “…” não muda nada na app. *Apague-o.*
+
+### `theme.shape` {#theme-shape}
+
+- **Recusado.** Este ficheiro tem de começar por \{. *Veja o modelo que o "zwo new" faz.*
+- **Recusado.** “…” tem de ser o caminho de uma imagem do pacote. *Ponha a imagem no pacote e escreva o caminho, como "resources/fundo.webp".*
+- **Recusado.** “…” não está no pacote. *Veja se o caminho está certo, também nas maiúsculas.*
+- **Recusado.** “…” não é uma imagem que se consiga ler. *Use PNG, JPEG ou WebP.*
+- **Recusado.** Um tema é um ficheiro "format": "yo.design", "version": 1. *Exporte-o do editor de temas da app, ou comece por "zwo new theme".*
+- **Recusado.** Falta "theme", com as cores e as formas. *Exporte o tema outra vez.*
+- **Recusado.** “…” tem de ser \{ "light": …, "dark": … \}. *Pode deixar um dos dois de fora.*
+- **Recusado.** "icons" tem de ser um objeto. *Apague-o, ou dê uma imagem a cada ícone.*
+- **Recusado.** Um tema não tem “…”.
+- **Recusado.** Falta o texto “…”. *Exporte o tema do editor: ele escreve-o.*
+- **Recusado.** A categoria do tema tem de ser uma destas: …. *A da galeria é outra, e está no manifesto.*
+- **Recusado.** “…” tem de ser um número. *Escreva 0.*
+- **Recusado.** "swatches" tem de ser uma lista de cores. *Use cores como "#5B3DF5".*
+- **Recusado.** “…” tem de ser um objeto com cores. *Use cores como "#5B3DF5".*
+- **Recusado.** “…” não é uma cor. *Use "#5B3DF5" ou "rgba(91, 61, 245, 0.5)".*
+- **Recusado.** "layout" tem de ser um objeto. *Apague-o para ficar com as formas da app.*
+- **Recusado.** “…” tem de ser um destes: …. *Ou apague-o.*
+- **Recusado.** “…” tem de ficar entre … e …. *Ou apague-o.*
+- **Recusado.** “…” tem de ser true ou false. *Ou apague-o.*
+- **Recusado.** customCss: … *Apague "customCss", e escreva as cores em "tokens" e "chat".*
+
+## Filtros
+
+### `filter.picture` {#filter-picture}
+
+- **Recusado.** As imagens do filtro têm … milhões de pontos, e o máximo é 16. *Diminua-as, ou use a mesma em mais de um passo.*
+- **Recusado.** "…" não abre. *Exporte-a outra vez, em PNG ou WebP.*
+- **Recusado.** "…" tem … por …, e o máximo é … de lado. *Diminua-a. No telemóvel não se nota.*
+- **Recusado.** Esta tabela de cor tem … por …. *Use 512 por 512, ou uma tira como 1024 por 32.*
+- **Recusado.** Uma tabela de cor em JPEG perde cores. *Exporte-a em PNG.*
+- **Recusado.** As imagens do filtro têm … milhões de pontos, e o máximo é 16. *Diminua-as, ou use a mesma em mais de um passo.*
+
+### `filter.shader` {#filter-shader}
+
+- **Recusado.** Este shader pesa …, e o máximo é 16 KB. *Divida-o em dois passos.*
+- **Recusado.** Falta a função que dá a cor de cada ponto. *Escreva half4 main(float2 at) \{ … \}.*
+- **Recusado.** Isto é GLSL, e aqui escreve-se SkSL. *Tire #version, e use half4, float2 e image.eval(at).*
+- **Recusado.** Este shader passa de 16 KB. *Divida-o em dois passos.*
+
+### `filter.shape` {#filter-shape}
+
+- **Recusado.** Um filtro é um ficheiro "format": "zwo.filter", "version": 1. *Comece por "zwo new filter-lut".*
+- **Recusado.** Um filtro tem entre 1 e 8 passos. *Escreva-os em "steps", pela ordem em que correm.*
+- **Recusado.** "controls" é uma lista de até 8. *Fica com os que mudam mesmo a imagem.*
+- **Recusado.** Este controlo não está completo. *Escreva \{ "id": "strength", "name": \{ "pt": "Força", "en": "Strength" \}, "min": 0, "max": 1, "start": 0.8 \}, com "start" entre os dois.*
+- **Recusado.** Um passo é uma destas coisas: matrix, lut, shader ou picture. *Faça um passo para cada uma.*
+- **Recusado.** Uma matriz de cor são 20 números: 4 linhas de 5. *A que não muda nada é 1,0,0,0,0, 0,1,0,0,0, 0,0,1,0,0, 0,0,0,1,0.*
+- **Recusado.** Esta tabela de cor tem … por …. *Use 512 por 512, ou uma tira como 1024 por 32.*
+- **Recusado.** Uma tabela de cor em JPEG perde cores. *Exporte-a em PNG.*
+- **Recusado.** "linear" é true ou false. *Use true só para um shader que soma luz, como um brilho.*
+- **Recusado.** “…” tem de ser um destes: …. *Ou apague-o.*
+- **Recusado.** "with" tem de ser um objeto com até 16 valores. *Por exemplo \{ "amount": "$strength" \}.*
+- **Recusado.** O valor de “…” não serve. *Use um número, até 4 números, ou "$" e o id de um controlo. Fora dos shaders só há "amount".*
+- **Recusado.** "shader" é o caminho de um ficheiro .sksl do pacote. *Por exemplo "grain.sksl".*
+- **Recusado.** “…” não está no pacote. *Veja se o caminho está certo, também nas maiúsculas.*
+- **Recusado.** "images" tem até 4 imagens, cada uma com o seu nome no shader. *Por exemplo \{ "paper": "paper.webp" \}.*
+- **Recusado.** “…” não serve como nome de uma imagem. *Use letras, números e _, e um nome que não esteja em uso.*
+- **Recusado.** "…" não está no pacote. *É o ficheiro que "filter" diz no manifesto.*
+
+### `filter.slow` {#filter-slow}
+
+- **Recusado.** O filtro lê a imagem … vezes por ponto, e o máximo é …. *Leia menos vizinhos, mais afastados.*
+- **Recusado.** O filtro faz contas a mais por ponto para um telemóvel. *Encurte os ciclos, e guarde numa imagem o que não muda.*
+- **Uma pessoa olha.** É pesado para um telemóvel simples, que o vai mostrar com menos detalhe, ou desligá-lo. *Leia menos vizinhos, ou guarde numa imagem o que não muda.*
+
+### `filter.unknown` {#filter-unknown}
+
+- **Seria melhor.** Ninguém lê o campo “…”. *Pode apagá-lo.*
+
+### `filter.unused` {#filter-unused}
+
+- **Seria melhor.** O controlo "…" não muda nada. *Use-o num passo, como "with": \{ "amount": "$…" \}.*
+
+{/* made ends */}
+
+## Passou aqui, e uma pessoa recusou-a
+
+A verificação vê ficheiros. Não vê se o jogo tem graça, se o nome mente, ou se uma imagem é de outra pessoa. Para isso há [as regras](rules.mdx), e as palavras que te escreveu quem a viu.

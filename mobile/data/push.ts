@@ -11,6 +11,7 @@ import { bootstrapChatPrefs, getChatPrefs } from '@/data/chat-prefs';
 import { isRevealed } from '@/data/chat-lock';
 import { whenAppEntered } from '@/data/app-entered';
 import { bootstrapAuth } from '@/data/auth-store';
+import { markChatRead } from '@/data/chat-store';
 import {
   buildMessageNotice,
   getOpenChat,
@@ -26,8 +27,13 @@ import {
   unregisterPushDevice,
   type NotifPlatform,
 } from '@/data/api/notifications';
-import { activityRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
+import { activityLink, activityRoute, creationPushRoute, collabRoute, type ActivityTarget } from '@/data/activity-route';
+import { openElsewhere } from '@/data/browser';
 import { markServerActivityRead } from '@/data/activity-store';
+import { getInboxThread, type InboxThreadDTO } from '@/data/api/inbox';
+import { sendToInbox } from '@/data/inbox-outbox';
+import { inboxNotice } from '@/data/inbox-rows';
+import { inboxThread, putInboxThread, quietInboxPush, refreshInbox, tellsOfInbox } from '@/data/inbox-store';
 import { MESSAGE_TASK } from '@/data/background-tasks';
 import { handleSecurityNoticeEvent } from '@/data/security-notice';
 import { syncVoipToken } from '@/data/voip-calls';
@@ -44,7 +50,7 @@ Notifications.setNotificationHandler({
     // Games have a banner of their own too, and the system's would cover it.
     const type = (n.request.content.data as { type?: string } | undefined)?.type;
     // So do invitations into a live, and one already open needs no telling.
-    const quiet = type === 'message.new' || type?.startsWith('play.') || quietLivePush(n.request.content.data);
+    const quiet = type === 'message.new' || type?.startsWith('play.') || quietLivePush(n.request.content.data) || quietInboxPush(n.request.content.data);
     if (quiet && AppState.currentState === 'active') {
       return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: true };
     }
@@ -237,6 +243,13 @@ export function listenForNotificationReplies(): () => void {
         if (!(await bootstrapAuth())) return;
         const id = Number(target.activity_id);
         if (Number.isFinite(id) && id > 0) markServerActivityRead(id);
+        const link = activityLink(target);
+        if (link) {
+          // Behind what opens, the entry that brought it.
+          router.push('/activity' as never);
+          await openElsewhere(link);
+          return;
+        }
         const route = activityRoute(target);
         router.push((route ?? '/activity') as never);
       })();
@@ -281,6 +294,15 @@ export function listenForNotificationReplies(): () => void {
       return;
     }
 
+    // What people make for Zwo (#754): a version that was looked at, a comment, an invitation to test.
+    const made = creationPushRoute(data?.type, (data as { creation_id?: string } | undefined)?.creation_id);
+    if (made) {
+      void (async () => {
+        if (await bootstrapAuth()) router.push(made as never);
+      })();
+      return;
+    }
+
     // A game table (#260): an invitation, someone at the door, a seat given,
     // or a person looking for an opponent at a game you follow.
     if (data?.type?.startsWith('play.')) {
@@ -317,8 +339,42 @@ export function listenForNotificationReplies(): () => void {
       return;
     }
 
+    // A message on Instagram or Facebook (#337). Several at once have no
+    // conversation of their own to open.
+    if (data?.type === 'inbox.message') {
+      const { thread_id: thread, app } = data as { thread_id?: string; app?: string };
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (thread && response.actionIdentifier === 'reply') {
+          // Who it is, for what to say if it does not go.
+          if (!inboxThread(thread)) await refreshInbox();
+          sendToInbox(thread, { text: (response as { userText?: string }).userText ?? '' });
+          return;
+        }
+        if (thread && response.actionIdentifier === 'mark_read') {
+          // Reading it is what marks it.
+          await getInboxThread(thread).then((page) => putInboxThread(page.thread), () => {});
+          return;
+        }
+        if (thread) router.push({ pathname: '/inbox/[id]', params: { id: thread } });
+        else router.push({ pathname: '/inbox', params: { app: app ?? '' } });
+      })();
+      return;
+    }
+
     const chatId = data?.chat_id;
     if (!chatId) return;
+
+    // A group event is near, or starting (#336): its card, in its group.
+    if (data?.type?.startsWith('event.')) {
+      const message = (data as { event_id?: string }).event_id;
+      void (async () => {
+        if (!(await bootstrapAuth())) return;
+        if (getOpenChat() === chatId) router.setParams({ message });
+        else router.push({ pathname: '/chat/[id]', params: { id: chatId, ...(message ? { message } : {}) } });
+      })();
+      return;
+    }
 
     void (async () => {
       if (!(await bootstrapAuth())) return;
@@ -360,7 +416,9 @@ export function listenForNotificationReplies(): () => void {
         // to mark: the read receipt names a message, not a chat.
         const messageId = Number(data?.message_id);
         if (Number.isFinite(messageId) && messageId > 0) {
-          void markRead(chatId, messageId).catch(() => {});
+          void markRead(chatId, messageId)
+            .then(() => markChatRead(chatId, messageId))
+            .catch(() => {});
         }
       }
     })();
@@ -456,6 +514,17 @@ export function listenForForegroundMessages(): () => void {
       if (n.request.trigger == null) return;
       void presentInApp(payload);
     }
+    // Instagram and Facebook (#337). The live connection tells of it too, and
+    // whichever comes first is the one that shows.
+    else if ((payload?.type as string | undefined) === 'inbox.message') {
+      // One this app wrote itself was already told of.
+      if (n.request.trigger == null) return;
+      const id = (payload as unknown as { thread_id?: string }).thread_id;
+      void refreshInbox().then(() => {
+        const thread = id ? inboxThread(id) : undefined;
+        if (thread && AppState.currentState === 'active') presentInboxInApp(thread);
+      });
+    }
     // A new sign-in elsewhere (#585 §2) arrives as security push data.
     else if (payload && handleSecurityNoticeEvent(payload.type, payload)) return;
   });
@@ -508,4 +577,12 @@ export async function presentMessageInApp(payload: MessagePushData): Promise<voi
   if (payload.chat_id && noteMiniChatMessage(payload.chat_id)) return;
   const notice = await buildMessageNotice(payload);
   if (notice) showMessageBanner(notice);
+}
+
+/** The same for a conversation on Instagram or Facebook (#337), once for each time it was written in. */
+export function presentInboxInApp(thread: InboxThreadDTO): void {
+  const key = `inbox:${thread.id}:${thread.last_at}`;
+  if (announced.has(key) || !tellsOfInbox(thread)) return;
+  announced.add(key);
+  showMessageBanner(inboxNotice(thread));
 }

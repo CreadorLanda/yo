@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Platform,
   StyleSheet,
   type TextInputProps,
   View,
@@ -48,7 +49,7 @@ export function TextField({
         {leftAdornment ? <View style={styles.adornment}>{leftAdornment}</View> : null}
         <TextInput
           ref={inputRef}
-          style={[styles.input, { color: colors.text }, style]}
+          style={[styles.input, NO_RING, { color: colors.text }, style]}
           placeholderTextColor={colors.textMuted}
           onFocus={(e) => {
             setFocused(true);
@@ -71,6 +72,9 @@ export function TextField({
     </View>
   );
 }
+
+/** The field has a ring of its own, and a browser draws another inside it. */
+const NO_RING = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null;
 
 const styles = StyleSheet.create({
   wrap: {
@@ -95,6 +99,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    // A browser gives a field a width of its own, wider than half a row.
+    minWidth: 0,
     ...Typography.body,
     paddingVertical: Spacing.md,
   },

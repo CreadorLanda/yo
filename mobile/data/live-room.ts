@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-import { noticesPaused } from '@/data/notif-prefs';
+import { noticeWanted } from '@/data/notif-only';
 
 import type {
   Live,
@@ -261,14 +261,16 @@ export function dismissLiveInvite(): void {
   emitInvite();
 }
 
+export const getLiveInvite = (): LiveInvite | null => invite;
+
 export function useLiveInvite(): LiveInvite | null {
   return useSyncExternalStore(
     (l) => {
       inviteListeners.add(l);
       return () => inviteListeners.delete(l);
     },
-    () => invite,
-    () => invite,
+    getLiveInvite,
+    getLiveInvite,
   );
 }
 
@@ -282,9 +284,20 @@ export function handleLiveRoomEvent(me: string | undefined, type: string, payloa
 
   if (type === 'live.cohost_invite' || type === 'live.invite') {
     const live = p.live as Live | undefined;
-    // Already inside that live: there is nothing to invite them to.
-    // Paused (#718), it waits in the activity tab.
-    if (live?.id && room.liveId !== live.id && !noticesPaused()) {
+    // Already inside that live: there is nothing to invite them to. Neither when
+    // lives are off, or only of others: it waits in the activity tab.
+    const wanted =
+      !!live &&
+      noticeWanted(
+        me,
+        'lives',
+        { kind: 'person', id: live.host_id },
+        // Another of its hosts may be the one who invites.
+        { kind: 'person', id: typeof p.by_id === 'string' ? p.by_id : null },
+        { kind: 'group', id: live.chat_id },
+        { kind: 'channel', id: live.channel_id },
+      );
+    if (live?.id && room.liveId !== live.id && wanted) {
       invite = {
         kind: type === 'live.cohost_invite' ? 'cohost' : 'watch',
         live,

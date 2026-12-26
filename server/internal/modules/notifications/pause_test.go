@@ -13,7 +13,7 @@ import (
 
 func TestAPauseSilencesAllButSecurity(t *testing.T) {
 	until := time.Now().Add(time.Hour)
-	all := Prefs{Messages: true, Groups: true, Calls: true, Stories: true, Lives: true}
+	all := Prefs{Messages: true, Groups: true, Calls: true, Stories: true, Lives: true, Channels: true, Games: true}
 	paused := all
 	paused.PausedUntil = &until
 	for _, category := range []string{"messages", "groups", "calls", "stories", "lives", "games", "channels"} {

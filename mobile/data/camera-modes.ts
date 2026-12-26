@@ -7,6 +7,9 @@
  * decide.
  */
 
+import type { EffectTake } from '@/data/effect-decks';
+import type { Wear } from '@/data/lens/look';
+
 /** The bottom bar. Order is the order on screen. */
 export type CameraMode = 'post' | 'story' | 'reel' | 'live';
 export const CAMERA_MODES: readonly CameraMode[] = ['post', 'story', 'reel', 'live'];
@@ -46,6 +49,10 @@ export type CapturedItem = {
   fromLibrary?: boolean;
   /** Boomerang plays differently in the editor's badge. */
   boomerang?: boolean;
+  /** The filter that goes on it when it is sent. What was filmed through one has it in the file already, and none here. */
+  wear?: Wear;
+  /** The effect it was filmed with. It is not in the file: it is drawn in on publishing, over the filter. */
+  effect?: EffectTake;
 };
 
 /** An asset the system's picker handed over. */
@@ -68,6 +75,35 @@ export function fromLibrary(asset: {
   };
 }
 
+/** The photos and videos that came with the first one (`forwardMore` in the address). Anything else is nothing. */
+export function readMore(raw: string | undefined): CapturedItem[] {
+  try {
+    const list = JSON.parse(raw ?? '[]') as unknown;
+    if (!Array.isArray(list)) return [];
+    const size = (n: unknown) => (typeof n === 'number' && n > 0 ? n : undefined);
+    return (list as Partial<CapturedItem>[]).flatMap((it) =>
+      typeof it?.uri === 'string' && it.uri && (it.kind === 'image' || it.kind === 'video')
+        ? [{
+            uri: it.uri,
+            kind: it.kind,
+            durationMs: size(it.durationMs),
+            width: size(it.width),
+            height: size(it.height),
+            mimeType: typeof it.mimeType === 'string' ? it.mimeType : undefined,
+            fromLibrary: true,
+          }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+/** An effect is a video on its own: it is offered where a tap may record one. */
+export function offersEffect(mode: CameraMode, tool: StoryTool = 'camera'): boolean {
+  return mode === 'reel' || (mode === 'story' && (tool === 'camera' || tool === 'handsfree'));
+}
+
 export type ShutterPlan = {
   /** `photo` takes a still; `record` starts or stops a video; `voice` the same for sound. */
   tap: 'photo' | 'record' | 'voice' | 'compose';
@@ -79,7 +115,11 @@ export type ShutterPlan = {
   usesLens: boolean;
 };
 
-export function shutterPlan(mode: CameraMode, tool: StoryTool = 'camera'): ShutterPlan {
+/** With an effect on, a tap records for as long as it takes, `effectSeconds`. */
+export function shutterPlan(mode: CameraMode, tool: StoryTool = 'camera', effectSeconds = 0): ShutterPlan {
+  if (effectSeconds > 0 && offersEffect(mode, tool)) {
+    return { tap: 'record', hold: false, maxSeconds: effectSeconds, usesLens: true };
+  }
   if (mode === 'post') {
     return { tap: 'photo', hold: true, maxSeconds: POST_VIDEO_SECONDS, usesLens: true };
   }
@@ -105,12 +145,12 @@ export function shutterPlan(mode: CameraMode, tool: StoryTool = 'camera'): Shutt
 }
 
 /**
- * The live filter is a preview-only overlay: the recorder writes the native
- * stream without it. So it is offered only where a tap takes a still, and a
- * video held in those modes is recorded unfiltered (the caller clears it).
+ * Wherever the lens makes something, a filter can be on it: the photo, and what
+ * is filmed. In a live it is chosen once the live is on, over the picture of
+ * yourself.
  */
 export function offersFilter(mode: CameraMode, tool: StoryTool = 'camera'): boolean {
-  return shutterPlan(mode, tool).tap === 'photo';
+  return mode !== 'live' && shutterPlan(mode, tool).usesLens;
 }
 
 /** A route param is whatever someone typed into a link. */
@@ -151,13 +191,18 @@ export function libraryRequest(
  * The server clamps to 30, and a recorded clip should play for as long as it
  * actually is rather than a guess per mode.
  */
-export function storyDurationSec(kind: 'image' | 'video' | 'audio' | 'text' | 'poll' | 'question', durationMs?: number): number {
+export function storyDurationSec(
+  kind: 'image' | 'video' | 'audio' | 'text' | 'poll' | 'question',
+  durationMs?: number,
+  /** It carries a poll or a question: a still stays long enough to answer. */
+  asks = false,
+): number {
   if (kind === 'video' || kind === 'audio') {
     const sec = Math.ceil((durationMs ?? 0) / 1000);
     const floor = kind === 'audio' ? 5 : 1;
     return Math.min(300, Math.max(floor, sec || (kind === 'audio' ? 5 : 10)));
   }
-  if (kind === 'poll' || kind === 'question') return 8;
+  if (asks || kind === 'poll' || kind === 'question') return 8;
   if (kind === 'text') return 6;
   return 5;
 }

@@ -1,3 +1,4 @@
+import { over, tune } from '@/data/color-math';
 import { withAlpha, type ChatChrome, type ThemeTokens } from '@/data/theme-model';
 
 /**
@@ -21,7 +22,11 @@ export type BubbleInk = {
   /** The filled part of a bar in such a box. */
   fillStrong: string;
   line: string;
+  link: string;
 };
+
+/** Its own colour, as far as it reads on the bubble. */
+const linkOn = (link: string, text: string, bubble: string, under: string): string => (!link || link === text ? text : tune(link, [over(bubble, under)], 4.5));
 
 export function bubbleInk(colors: ThemeTokens, chat: ChatChrome, mine: boolean): BubbleInk {
   if (mine) {
@@ -36,6 +41,7 @@ export function bubbleInk(colors: ThemeTokens, chat: ChatChrome, mine: boolean):
       fill: withAlpha(text, 0.15),
       fillStrong: withAlpha(text, 0.3),
       line: withAlpha(text, 0.28),
+      link: linkOn(chat.linkMine, text, chat.bubbleMine || colors.primary, chat.wallpaper || colors.surfaceMuted),
     };
   }
   const text = chat.textTheirs || colors.text;
@@ -48,5 +54,6 @@ export function bubbleInk(colors: ThemeTokens, chat: ChatChrome, mine: boolean):
     fill: withAlpha(colors.primary, 0.12),
     fillStrong: withAlpha(colors.primary, 0.3),
     line: withAlpha(text, 0.16),
+    link: linkOn(chat.linkTheirs, text, chat.bubbleTheirs || colors.surface, chat.wallpaper || colors.surfaceMuted),
   };
 }

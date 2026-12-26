@@ -1,0 +1,138 @@
+---
+description: 'The code of a 3D world: what somebody did, what happens then, names and tags, points, words, sounds, buttons and characters.'
+title: Rules in a few lines
+---
+
+# Rules in a few lines
+
+A world works with no code: [what things do](doing.mdx) and [who wins](winning.mdx) are in its file. Code is for what no other world has, and it is always the same sentence: **when somebody does this, that happens**.
+
+It goes in `src/main.ts`, which `zwo new` already wrote:
+
+{/* with everywhere: import type { World } from '@zwosocial/world'; declare const world: World; */}
+
+```ts title="src/main.ts" project="coins"
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+const world = await open(ilha, { together: true });
+
+world.on('take', 'moeda', (who) => who.say(`${who.get('moedas')}`));
+```
+
+The last line reads: when somebody **takes** something with the tag `moeda`, that person says how many coins they have. Save the file, and the phones of the Studio change.
+
+## Which thing it is about
+
+The second word of `on` says which things you mean. It can be:
+
+- **a name.** Click a thing in the editor and write under **It is called**. One thing, one name: `drum`.
+- **a tag.** Under **Tags**, for many things at once: the coins of the island have `moeda`.
+- **a piece.** `'tree.palm'` is every palm tree. The name of each piece is in [the list of them](../reference/world.md#pieces).
+
+Leave it out, and it is about everything: `world.on('take', (who, thing) => …)`.
+
+## A drum that makes people dance
+
+Click the drum by the fire, and call it `drum`. In the file it becomes this line:
+
+```json title="src/ilha.world.json" project="drum"
+{ "id": "keot", "piece": "drum", "name": "drum", "at": [9, 1.53, -26.2], "turn": 30 }
+```
+
+```ts title="src/main.ts" project="drum" called="Drum island"
+import { open } from '@zwosocial/world';
+import ilha from './ilha.world.json';
+
+const world = await open(ilha, { together: true });
+
+world.on('press', 'drum', (who, drum) => {
+  drum.shake();
+  world.sound('hit', { at: drum });
+  who.play('dance');
+  who.add('beats');
+});
+
+world.points('beats', { words: { en: 'beats', pt: 'batidas' } });
+```
+
+Points with names of your own need words in both languages. Without a script they go in the world file: `"words": { "beats": { "pt": "batidas", "en": "beats" } }`. Coins, gems, stars, keys and lives have theirs already.
+
+Because the code listens to `press`, a button to press it shows up beside the thumb of whoever comes near. Everybody sees the dance and hears the drum. You wrote nothing about phones or networks, and there is nothing to write.
+
+## What can happen
+
+| | It is when somebody |
+|---|---|
+| `touch` | walks or jumps into it, through it or onto it: any piece feels it, once each time |
+| `take` | takes it: a coin, a star, a key |
+| `press` | presses the button beside it |
+| `enter`, `exit` | goes into a place, or into what is seen of a thing with an inside (a ring, an arch, a house), and out of it. A full thing, such as a crate, only has `touch` |
+| `finish`, `check` | gets to the finish, or to a place to come back to |
+| `land` | comes down from a jump |
+| `out`, `back` | is out of the round, and back in it |
+| `join`, `leave` | arrives in the world, and goes away |
+
+## What you can do then
+
+```ts
+world.on('enter', 'cave', (who, cave) => {
+  who.push([0, 12, 0]);                       // throws them up, 12 metres a second
+  who.add('stars', 1);                        // points of theirs, that everybody sees
+  who.say('Oh');                              // words over their head
+  // Words on their screen, only for them. Then big words, for everybody.
+  who.tell({ pt: 'Encontraste a gruta', en: 'You found the cave' });
+  world.title({ pt: 'A gruta abriu', en: 'The cave is open' });
+  who.put('beach');                           // takes them to the thing called beach
+  who.play('cheer');                          // also wave, clap, laugh, cry, bow, sleep, throw, kick
+  cave.color('sun');                          // or hide(), show(), shake(), go([0, 5, 0], 2)
+  world.puff('confetti', who);                // a burst of something
+  world.sky({ look: 'night' });               // another hour of the day
+});
+```
+
+The sounds of the kit need no file: `coin`, `bounce`, `jump`, `land`, `splash`, `door`, `click`, `win`, `lose`, `pop`, `hit`, `whoosh`, `tick`, `go`, `check`, `step`. One of yours goes in `public/`, and is called by its name: `world.sound('goat.mp3')`.
+
+Every word that people read can be in two languages, `{ pt: '…', en: '…' }`, and each person sees theirs.
+
+## By itself, every few seconds
+
+```ts
+// A gift falls from the sky every ten seconds, over the middle of the island.
+world.each(10, () => {
+  const [x, z] = [Math.random() * 20 - 10, Math.random() * 20 - 10];
+  if (world.all('present').length < 8) world.spawn({ piece: 'gift', at: [x, 25, z], tags: ['present'], still: false });
+});
+
+world.on('touch', 'present', (who, gift) => {
+  gift.drop();
+  who.add('presents');
+});
+```
+
+`world.each` runs on one phone, and what it does is seen on all. `still: false` makes a thing fall and roll. `drop()` takes it out of the world: without that, and without the 8, the island would fill up.
+
+## A character
+
+```ts
+const vo = world.bot({ name: 'Avó Rosa', at: [9, 1.6, -22], look: { hair: 3 } });
+
+vo.on('near', (who) => vo.face(who));
+vo.on('press', async (who) => {
+  vo.say({ pt: `${who.name}, traz-me dez moedas.`, en: `${who.name}, bring me ten coins.` });
+  if (who.get('moedas') >= 10) {
+    vo.play('cheer');
+    await vo.go('drum', { run: true });
+  }
+});
+```
+
+A character walks around what is in the way. What they know is what your code says: nobody writes to them, and they do not make things up.
+
+## When it does not work
+
+- **Nothing happens when I touch it.** See that the name in the code is the one on the card, letter by letter. The console of the Studio, at the side of the phones, says what broke and on which line.
+- **It happens once for each person.** What is written outside `on` and `each` runs on every phone. A `spawn` there makes eight gifts for eight people. Put it inside `world.each`, or use `world.add` for what is always there.
+- **`Cannot find name`.** A letter is missing, or a `}`. The editor of code underlines it before you save.
+
+**Next:** [a game with rounds, and friends in it](rounds.mdx).

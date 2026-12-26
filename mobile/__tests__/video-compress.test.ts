@@ -20,3 +20,11 @@ test('um ficheiro já pequeno ou perto do alvo segue como está', () => {
   expect(needsCompression(120_000_000, 300_000)).toBe(false);
   expect(needsCompression(130_000_000, 300_000)).toBe(true);
 });
+
+test('para uma conversa o alvo fica abaixo do limite dela, e sem duração usa tudo o que pode', () => {
+  const limit = 25 * 1024 * 1024;
+  expect(targetSizeMB(30_000, limit)).toBe(11);
+  expect(targetSizeMB(300_000, limit)).toBe(23);
+  expect(targetSizeMB(300_000, limit) * 1_000_000).toBeLessThan(limit);
+  expect(targetSizeMB(0, limit)).toBe(23);
+});

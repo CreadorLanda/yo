@@ -1,0 +1,5 @@
+{
+  "run": "unity -batchmode -quit -projectPath . -executeMethod Zwo.Editor.ZwoBuild.FromTerminal",
+  "out": "build",
+  "public": "zwo"
+}

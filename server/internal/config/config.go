@@ -15,10 +15,9 @@ import (
 type Config struct {
 	Env string
 	// DevCodes returns verification codes in auth responses instead of
-	// relying on SMS or email delivery. Always on in dev; in prod only with
-	// AUTH_DEV_CODES=true, for a test deployment that has no paid delivery
-	// yet. Anyone who knows a number can then sign in as it, so it must be
-	// off before real people use the server.
+	// relying on SMS or email delivery. True only when APP_ENV=dev.
+	// AUTH_DEV_CODES=true outside dev is refused at startup: anyone who
+	// knows a number could otherwise sign in as it.
 	DevCodes bool
 	HTTP     HTTPConfig
 	Postgres PostgresConfig
@@ -42,6 +41,39 @@ type Config struct {
 	// provider itself, so the key is given to people who are signed in. Empty,
 	// there are only the GIFs on each phone.
 	KlipyKey string
+	// GamesOrigin is where the files of the games in a closed page come from
+	// (#753), when it is not the API's own host: "https://games.example". A
+	// host of its own keeps them further from everything else here.
+	GamesOrigin string
+	Creations   CreationsConfig
+}
+
+// CreationsConfig is for the games, mods, themes and filters that people from
+// outside the team make (#753, #754).
+type CreationsConfig struct {
+	// SigningKey signs what may run on people's phones: 32 bytes in base64, as
+	// cmd/creations-key makes them. The public half is built into the app. In prod,
+	// without it, the side of creators answers 503 and the games of the team go on.
+	SigningKey string
+	// OldKeys are the public halves of keys used before this one. What they signed
+	// is signed again with the new one.
+	OldKeys []string
+	// Dir is where the packages are kept, apart from the media of people.
+	Dir string
+	// Open shows the gallery to everybody. Until then it is for creators, for
+	// whoever tests something, and for the team.
+	Open bool
+	// CreatorsOpen lets anybody become a creator, and not only who was invited.
+	CreatorsOpen bool
+	// TestingOn are the platforms where people may test for others: "android",
+	// "ios", "web", "desktop".
+	TestingOn []string
+	// MaxBytes is how much of the disk the files of one creator may take.
+	MaxBytes int64
+	// MinFree is how much of the disk stays free whatever creators send.
+	MinFree int64
+	// Links is where our links live: "https://zwosocial.com".
+	Links string
 }
 
 // ProxyPayConfig turns on Multicaixa references for paid verification.
@@ -63,21 +95,33 @@ type BotsConfig struct {
 	Disabled bool
 }
 
+// IntegrationsConfig: connected apps (#337) through Composio. Without an API
+// key every app is listed as unavailable.
+type IntegrationsConfig struct {
+	ComposioAPIKey  string
+	ComposioBaseURL string
+	// Toolkit slug → Composio auth config id ("ac_…"), for the ones that should
+	// not use the config found, or made, at Composio.
+	AuthConfigs map[string]string
+	// Where the provider sends the person back: the app's deep link.
+	CallbackURL string
+	// This server's address for what happens at connected apps
+	// (https://…/api/integrations/webhook). Without it, or the secret below,
+	// they cannot tell anyone anything, and only the ones a bot works with can
+	// be connected. Instagram and Facebook also fetch from here what is
+	// published there.
+	WebhookURL string
+	// What signs those deliveries. Found at Composio when empty.
+	WebhookSecret string
+	// InboxEvery is how often new messages are looked for at each Instagram and
+	// Facebook account. Every look is a call to Composio, which counts them.
+	InboxEvery time.Duration
+}
+
 // LiveKitConfig points at the self-hosted SFU.
 //
 // Empty means calls are disabled: the token endpoint answers 503 rather than
 // handing out a token to a room nobody can reach.
-// IntegrationsConfig: connected apps (#337) through Composio. Without an API
-// key, or a toolkit's auth config, that toolkit is listed as unavailable.
-type IntegrationsConfig struct {
-	ComposioAPIKey  string
-	ComposioBaseURL string
-	// Toolkit slug → Composio auth config id ("ac_…").
-	AuthConfigs map[string]string
-	// Where the provider sends the person back: the app's deep link.
-	CallbackURL string
-}
-
 type LiveKitConfig struct {
 	// URL the client dials, e.g. wss://calls.example.com.
 	URL string
@@ -124,6 +168,9 @@ type MediaConfig struct {
 	// MaxVideoBytes caps a single video upload, which is larger than the rest
 	// because a five-minute story is (0 = same as MaxUploadBytes).
 	MaxVideoBytes int64
+	// ImportsMaxBytes is the room each account has for conversations brought
+	// from other apps, sealed by the phone (#771). 0 turns the copy off.
+	ImportsMaxBytes int64
 	// FFmpegPath is the ffmpeg binary used to prepare videos; empty looks in
 	// the PATH, and without one videos are served as uploaded.
 	FFmpegPath string
@@ -148,7 +195,8 @@ type HTTPConfig struct {
 	// TrustedProxies are the addresses/CIDRs whose X-Forwarded-For is believed
 	// (TRUSTED_PROXIES, comma separated). Empty trusts none: the client IP is
 	// the socket peer and a forged header is ignored. Behind Caddy on the same
-	// host set 127.0.0.1,::1.
+	// host set 127.0.0.1,::1. In prod the variable must be set; an empty
+	// value means trust no proxy.
 	TrustedProxies []string
 	PlayStoreURL   string
 	AppStoreURL    string
@@ -202,11 +250,23 @@ func Load() (Config, error) {
 		// in server/.env; an omitted variable must never enable dev-only OTP
 		// responses in a deployed process.
 		Env:      getenv("APP_ENV", "prod"),
-		DevCodes: getenv("APP_ENV", "prod") == "dev" || getenv("AUTH_DEV_CODES", "") == "true",
+		DevCodes: getenv("APP_ENV", "prod") == "dev",
 
 		PlayNewGames: getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
 		KlipyKey:     strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
-		Bots:         BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
+		GamesOrigin:  strings.TrimSpace(os.Getenv("GAMES_ORIGIN")),
+		Creations: CreationsConfig{
+			SigningKey:   strings.TrimSpace(os.Getenv("CREATIONS_SIGNING_KEY")),
+			OldKeys:      splitList(os.Getenv("CREATIONS_OLD_KEYS")),
+			Dir:          getenv("PACKAGES_DIR", "./data/packages"),
+			Open:         getenv("CREATIONS_OPEN", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
+			CreatorsOpen: getenv("CREATORS_OPEN", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
+			TestingOn:    splitList(getenv("CREATIONS_BETA", "android,ios,web,desktop")),
+			MaxBytes:     getenvInt64("CREATOR_MAX_BYTES", 2<<30),
+			MinFree:      getenvInt64("PACKAGES_MIN_FREE_BYTES", 2<<30),
+			Links:        strings.TrimRight(getenv("LINKS_ORIGIN", "https://zwosocial.com"), "/"),
+		},
+		Bots: BotsConfig{Disabled: getenv("BOTS_DISABLED", "") == "true"},
 		ProxyPay: ProxyPayConfig{
 			APIKey:        os.Getenv("PROXYPAY_API_KEY"),
 			Entity:        os.Getenv("PROXYPAY_ENTITY"),
@@ -257,12 +317,13 @@ func Load() (Config, error) {
 			KeyBackupSecret: os.Getenv("KEY_BACKUP_SECRET"),
 		},
 		Media: MediaConfig{
-			Dir:            getenv("MEDIA_DIR", "./data/media"),
-			MaxUploadBytes: getenvInt64("MEDIA_MAX_BYTES", 25<<20),
-			MaxVideoBytes:  getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
-			FFmpegPath:     getenv("FFMPEG_PATH", ""),
-			TTL:            getenvDuration("MEDIA_TTL", 30*24*time.Hour),
-			SweepEvery:     getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
+			Dir:             getenv("MEDIA_DIR", "./data/media"),
+			MaxUploadBytes:  getenvInt64("MEDIA_MAX_BYTES", 25<<20),
+			MaxVideoBytes:   getenvInt64("MEDIA_MAX_VIDEO_BYTES", 150<<20),
+			ImportsMaxBytes: getenvInt64("IMPORTS_MAX_BYTES", 1<<30),
+			FFmpegPath:      getenv("FFMPEG_PATH", ""),
+			TTL:             getenvDuration("MEDIA_TTL", 30*24*time.Hour),
+			SweepEvery:      getenvDuration("MEDIA_SWEEP_EVERY", time.Hour),
 		},
 		LiveKit: LiveKitConfig{
 			URL:       os.Getenv("LIVEKIT_URL"),
@@ -272,10 +333,11 @@ func Load() (Config, error) {
 		Integrations: IntegrationsConfig{
 			ComposioAPIKey:  os.Getenv("COMPOSIO_API_KEY"),
 			ComposioBaseURL: os.Getenv("COMPOSIO_BASE_URL"),
-			AuthConfigs: map[string]string{
-				"github": os.Getenv("COMPOSIO_AUTH_CONFIG_GITHUB"),
-			},
-			CallbackURL: getenv("INTEGRATIONS_CALLBACK_URL", "zwosocial://connections/callback"),
+			AuthConfigs:     composioAuthConfigs(os.Environ()),
+			CallbackURL:     getenv("INTEGRATIONS_CALLBACK_URL", "zwosocial://connections/callback"),
+			WebhookURL:      os.Getenv("INTEGRATIONS_WEBHOOK_URL"),
+			WebhookSecret:   os.Getenv("COMPOSIO_WEBHOOK_SECRET"),
+			InboxEvery:      getenvDuration("INTEGRATIONS_INBOX_EVERY", 5*time.Minute),
 		},
 		Push: PushConfig{
 			WebhookURL:         os.Getenv("PUSH_WEBHOOK_URL"),
@@ -310,6 +372,9 @@ func Load() (Config, error) {
 	if cfg.Env != "dev" && cfg.Env != "prod" {
 		return cfg, errors.New("APP_ENV must be either dev or prod")
 	}
+	if getenv("AUTH_DEV_CODES", "") == "true" && cfg.Env != "dev" {
+		return cfg, errors.New("AUTH_DEV_CODES=true is only allowed when APP_ENV=dev")
+	}
 	if cfg.SMS.WebhookURL != "" {
 		u, err := url.Parse(cfg.SMS.WebhookURL)
 		if err != nil || u.Scheme == "" || u.Host == "" || (cfg.Env == "prod" && u.Scheme != "https") {
@@ -328,8 +393,16 @@ func Load() (Config, error) {
 	if cfg.Crypto.KeyBackupSecret != "" && len(cfg.Crypto.KeyBackupSecret) < 32 {
 		return cfg, errors.New("KEY_BACKUP_SECRET must be at least 32 bytes")
 	}
+	if u, err := url.Parse(cfg.Creations.Links); err != nil || u.Host == "" || u.Path != "" || u.Scheme != "https" && (cfg.Env == "prod" || u.Scheme != "http") {
+		return cfg, errors.New("LINKS_ORIGIN must be like https://zwosocial.com")
+	}
 	if cfg.Env == "prod" && len(cfg.JWT.OTPPepper) < 32 {
 		return cfg, errors.New("OTP_PEPPER must be at least 32 bytes in prod")
+	}
+	if cfg.Env == "prod" {
+		if _, ok := os.LookupEnv("TRUSTED_PROXIES"); !ok {
+			return cfg, errors.New("TRUSTED_PROXIES must be set in prod")
+		}
 	}
 	return cfg, nil
 }
@@ -340,6 +413,18 @@ func splitList(v string) []string {
 	for _, p := range strings.Split(v, ",") {
 		if p = strings.TrimSpace(p); p != "" {
 			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// composioAuthConfigs collects every COMPOSIO_AUTH_CONFIG_<TOOLKIT>.
+func composioAuthConfigs(environ []string) map[string]string {
+	out := map[string]string{}
+	for _, kv := range environ {
+		key, value, _ := strings.Cut(kv, "=")
+		if slug, ok := strings.CutPrefix(key, "COMPOSIO_AUTH_CONFIG_"); ok && slug != "" && value != "" {
+			out[strings.ToLower(slug)] = value
 		}
 	}
 	return out

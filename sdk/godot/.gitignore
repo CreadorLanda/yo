@@ -1,0 +1,6 @@
+.godot/
+build/
+*.import
+*.uid
+/zwo/
+/zwo.config.json

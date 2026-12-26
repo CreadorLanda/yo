@@ -3,11 +3,15 @@ const path = require('path');
 
 const config = getDefaultConfig(__dirname);
 
+// The engine of the mods in the browser (data/mods/engine/run.web.ts). A phone has it in its own code.
+config.resolver.assetExts.push('wasm');
+
 // Native-only packages that need a stand-in in the browser.
 const WEB_SHIMS = {
   'expo-secure-store': path.resolve(__dirname, 'shims/secure-store.web.ts'),
   'react-native-vision-camera': path.resolve(__dirname, 'shims/vision-camera.web.ts'),
   '@livekit/react-native': path.resolve(__dirname, 'shims/livekit-react-native.web.ts'),
+  'react-native-nitro-modules': path.resolve(__dirname, 'shims/nitro-modules.web.ts'),
 };
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {

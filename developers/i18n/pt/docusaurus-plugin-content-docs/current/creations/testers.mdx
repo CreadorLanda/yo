@@ -1,0 +1,56 @@
+---
+description: 'Até 100 pessoas experimentam a tua versão antes dos outros, logo e sem revisão. O que elas veem, o que tu vês, e como lhes perguntar bem.'
+title: Experimentar com pessoas a sério
+---
+
+# Experimentar com pessoas a sério
+
+Até 100 pessoas podem ter a tua criação antes de toda a gente. Não há revisão: chega-lhes logo, e dura 90 dias.
+
+```sh
+npx zwo beta --notes "O segundo monte é difícil de mais?"
+```
+
+`--notes` é o que leem antes de a abrirem. Uma pergunta recebe mais respostas do que "diz-me o que achas".
+
+## Convidar
+
+```sh
+npx zwo testers add yara
+npx zwo testers link --uses 20 --days 7
+npx zwo testers
+```
+
+Pelo nome que têm no Zwo, ou com um link para mandares numa conversa. No telemóvel é igual, em **Definições, Criar para o Zwo**, na página da tua criação.
+
+Quem recebe o convite vê o que é, quem a fez, e o que tu vais ver: **o nome, a versão que tem, como corre e o que parte**. Nada antes de dizer que sim. E pode sair quando quiser.
+
+Manda-a a pessoas de três tipos: alguém que joga muito, alguém que nunca joga, e alguém com um telemóvel barato.
+
+## Um grupo, todos juntos
+
+Um jogo com amigos experimenta-se com amigos: os teus testadores podem abrir uma mesa e jogar uns com os outros, numa conversa onde estejam. Duas versões não jogam juntas, por isso todos precisam da última.
+
+O teu telemóvel, ligado ao Studio, tem uma mesa só contigo. Para jogares com alguém, envia-a para o teste.
+
+## O que volta
+
+```sh
+npx zwo errors
+npx zwo feedback --open
+```
+
+- **Erros**: o que partiu, quantas vezes, em que telemóveis, com a linha do teu código.
+- **Como corre**: imagens por segundo e quanto demorou a primeira, em cada telemóvel.
+- **Comentários**: o que te escreveram, com uma imagem do ecrã se escolheram enviá-la.
+
+## Como ver alguém a jogar
+
+Aprende-se mais em cinco minutos ao lado de uma pessoa do que numa semana de comentários.
+
+1. Dá-lhe o telemóvel, e não digas nada. Nem como se começa.
+2. Escreve onde ela pára, e em que é que toca que não faz nada.
+3. No fim faz uma só pergunta: "O que querias fazer ali?"
+4. Muda uma coisa. Dá-a a outra pessoa.
+
+**A seguir:** [enviá-la para a galeria](publishing.mdx).

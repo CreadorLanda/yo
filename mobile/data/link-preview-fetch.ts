@@ -17,22 +17,30 @@ import {
  */
 
 const PAGE_TIMEOUT_MS = 6000;
+const IMAGE_TIMEOUT_MS = 8000;
 const MAX_PAGE_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const THUMB_WIDTH = 320;
 
 const cache = new Map<string, Promise<LinkPreview | null>>();
+const ready = new Map<string, LinkPreview>();
+
+/** The preview of `url` when it is made already. */
+export const readyPreview = (url: string): LinkPreview | undefined => ready.get(url);
 
 /** A preview for `url`, or null when the page offers none. Never throws. */
 export function fetchLinkPreview(url: string): Promise<LinkPreview | null> {
   const known = cache.get(url);
   if (known) return known;
-  const pending = build(url).catch(() => null);
+  const pending = build(url)
+    .catch(() => null)
+    .then((p) => {
+      if (p) ready.set(url, p);
+      // A failure may be the network; let the next draft try again.
+      else cache.delete(url);
+      return p;
+    });
   cache.set(url, pending);
-  // A failure may be the network; let the next draft try again.
-  void pending.then((p) => {
-    if (!p) cache.delete(url);
-  });
   return pending;
 }
 
@@ -41,7 +49,7 @@ async function build(url: string): Promise<LinkPreview | null> {
   if (!page) return null;
   const meta = parsePageMeta(page.html, page.finalUrl);
   if (!meta) return null;
-  const image = meta.imageUrl ? await thumbnail(meta.imageUrl).catch(() => undefined) : undefined;
+  const image = meta.imageUrl ? await inTime(thumbnail(meta.imageUrl)).catch(() => undefined) : undefined;
   return sanitizePreview({
     url,
     title: meta.title,
@@ -49,6 +57,17 @@ async function build(url: string): Promise<LinkPreview | null> {
     site: meta.site,
     image,
   });
+}
+
+/** A picture that takes too long is left out: the words of the card are enough. */
+function inTime<T>(work: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([
+    work,
+    new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), IMAGE_TIMEOUT_MS);
+    }),
+  ]).finally(() => clearTimeout(timer));
 }
 
 async function fetchPage(url: string): Promise<{ html: string; finalUrl: string } | null> {

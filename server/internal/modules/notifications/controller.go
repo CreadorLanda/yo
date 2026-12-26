@@ -90,6 +90,21 @@ func (c *Controller) PatchPrefs(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, p)
 }
 
+// PutOnly — PUT /notifications/only/:category
+func (c *Controller) PutOnly(ctx *gin.Context) {
+	var req OnlyRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "detail": err.Error()})
+		return
+	}
+	p, err := c.svc.SetOnly(ctx.Request.Context(), middleware.UserIDFrom(ctx), ctx.Param("category"), req.Chosen)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, p)
+}
+
 // PostTest — POST /notifications/test  (enqueue smoke push)
 func (c *Controller) PostTest(ctx *gin.Context) {
 	if err := c.svc.TestPush(ctx.Request.Context(), middleware.UserIDFrom(ctx)); err != nil {
@@ -103,7 +118,9 @@ func writeErr(ctx *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-	case errors.Is(err, ErrInvalidToken), errors.Is(err, ErrInvalidPlat), errors.Is(err, ErrInvalidPause):
+	case errors.Is(err, ErrInvalidToken), errors.Is(err, ErrInvalidPlat),
+		errors.Is(err, ErrInvalidCategory), errors.Is(err, ErrInvalidSource), errors.Is(err, ErrTooManyChosen),
+		errors.Is(err, ErrInvalidPause):
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 	default:
 		ctx.JSON(http.StatusInternalServerError, gin.H{"error": "internal_error"})

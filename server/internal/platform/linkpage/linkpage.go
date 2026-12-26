@@ -62,6 +62,27 @@ type Person struct {
 	Verification string
 }
 
+// Thing is something made for the app: a game, a mod, a filter, a theme.
+type Thing struct {
+	Name string
+	// Picture is an address on this host, square or cut to it.
+	Picture string
+	By      string
+	ByHref  string
+	Facts   []string
+	// Can is what it may do, in words, one for each permission.
+	Can []string
+}
+
+// Entry is a link in a list of things.
+type Entry struct {
+	Href    string
+	Picture string
+	Name    string
+	Text    string
+	Facts   []string
+}
+
 // Page is one link page.
 type Page struct {
 	Lang    string
@@ -70,10 +91,19 @@ type Page struct {
 	Heading string
 	Text    string
 	Person  *Person
-	Open    *Button
-	Stores  []Button
+	Thing   *Thing
+	List    []Entry
+	// Link is one more address to go to, of somebody else.
+	Link *Button
+	// More is where the list goes on.
+	More   *Button
+	Open   *Button
+	Stores []Button
 	// NotFound pages are not offered as a preview.
 	NotFound bool
+	// Found says that the page is for search engines too. The page of an invite
+	// is not.
+	Found bool
 	// Origin is "https://host" of this request, for the preview image.
 	Origin string
 }
@@ -107,23 +137,23 @@ var texts = map[string]map[string]string{
 		"open_chat":         "Open in the app and start a chat",
 		"play":              "Get it on Google Play",
 		"appstore":          "Download on the App Store",
-		"no_app":            "Don't have Zwo yet?",
+		"no_app":            "New to Zwo?",
 		"learn":             "Learn more",
 		"tagline":           "More than messages.",
 		"a.eyebrow":         "Anonymous group invite",
-		"a.heading":         "You're invited to an anonymous group",
+		"a.heading":         "You are invited to an anonymous group",
 		"a.text":            "Open the invite in Zwo to join. In the group, you choose how you appear.",
 		"i.eyebrow":         "Group invite",
-		"i.heading":         "You're invited to a group",
+		"i.heading":         "You are invited to a group",
 		"i.text":            "Open the invite in Zwo to see the group and join.",
 		"c.eyebrow":         "Channel",
 		"c.heading":         "A channel on Zwo",
-		"c.text":            "Open it in the app to follow along.",
+		"c.text":            "Open it in the app to follow it.",
 		"b.eyebrow":         "Bot",
 		"b.heading":         "A bot on Zwo",
 		"b.text":            "Open it in the app to start talking to it.",
 		"l.eyebrow":         "Live",
-		"l.heading":         "Someone's live on Zwo",
+		"l.heading":         "Someone is live on Zwo",
 		"l.text":            "Open the app to watch.",
 		"p.eyebrow":         "Post",
 		"p.heading":         "A post on Zwo",
@@ -135,6 +165,29 @@ var texts = map[string]map[string]string{
 		"u.title":           "%s (@%s) on Zwo",
 		"nf.title":          "Profile not found",
 		"nf.text":           "This profile does not exist or is not public.",
+		"z.title":           "Games, mods, filters and themes for Zwo",
+		"z.text":            "Made by people all over. Each one says what it may do, and opens in the app.",
+		"z.more":            "See more",
+		"z.by":              "by",
+		"z.can":             "What it may do",
+		"z.talks":           "Talk to %s",
+		"z.game":            "Game",
+		"z.mod":             "Mod",
+		"z.filter":          "Filter",
+		"z.theme":           "Theme",
+		"z.creator":         "Creator",
+		"z.on":              "%s on Zwo",
+		"z.nf.title":        "This is not here",
+		"z.nf.text":         "It may be gone, or not be for everybody yet. Try to open it in the app.",
+		"z.login.eyebrow":   "Command line",
+		"z.login.heading":   "A computer wants to sign in",
+		"z.login.text":      "Open the app to see which one it is. Say yes only if it was you who asked, on that computer, just now.",
+		"z.dev.eyebrow":     "In the making",
+		"z.dev.heading":     "Something that is being made",
+		"z.dev.text":        "It only opens on the phone of whoever is making it.",
+		"z.test.eyebrow":    "Invite to test",
+		"z.test.heading":    "You are invited to test something",
+		"z.test.text":       "Open the invite in Zwo to see what it is, and what its creator will know, before you say yes.",
 		"badge.verified":    "Verified",
 		"badge.brand":       "Brand",
 		"badge.institution": "Institution",
@@ -143,36 +196,59 @@ var texts = map[string]map[string]string{
 	"pt": {
 		"open":              "Abrir na app",
 		"open_chat":         "Abrir na app e conversar",
-		"play":              "Baixar no Google Play",
-		"appstore":          "Baixar na App Store",
-		"no_app":            "Ainda não tens o Zwo?",
+		"play":              "Obter no Google Play",
+		"appstore":          "Descarregar na App Store",
+		"no_app":            "Ainda não tem o Zwo?",
 		"learn":             "Saber mais",
 		"tagline":           "Mais do que mensagens.",
 		"a.eyebrow":         "Convite anónimo",
-		"a.heading":         "Recebeste um convite para um grupo anónimo",
-		"a.text":            "Abre o convite no Zwo para entrares. No grupo, escolhes como apareces.",
+		"a.heading":         "Recebeu um convite para um grupo anónimo",
+		"a.text":            "Abra o convite no Zwo para entrar. No grupo, escolhe como quer aparecer.",
 		"i.eyebrow":         "Convite para grupo",
-		"i.heading":         "Recebeste um convite para um grupo",
-		"i.text":            "Abre o convite no Zwo para veres o grupo e entrares.",
+		"i.heading":         "Recebeu um convite para um grupo",
+		"i.text":            "Abra o convite no Zwo para ver o grupo e entrar.",
 		"c.eyebrow":         "Canal",
 		"c.heading":         "Um canal no Zwo",
-		"c.text":            "Abre-o na app para o seguires.",
+		"c.text":            "Abra-o na app para o seguir.",
 		"b.eyebrow":         "Bot",
 		"b.heading":         "Um bot no Zwo",
-		"b.text":            "Abre-o na app para começares a conversar.",
+		"b.text":            "Abra-o na app para começar a conversar.",
 		"l.eyebrow":         "Direto",
 		"l.heading":         "Há alguém em direto no Zwo",
-		"l.text":            "Abre a app para assistires.",
+		"l.text":            "Abra a app para assistir.",
 		"p.eyebrow":         "Publicação",
 		"p.heading":         "Uma publicação no Zwo",
-		"p.text":            "Abre-a na app para a veres.",
+		"p.text":            "Abra-a na app para a ver.",
 		"s.eyebrow":         "Story",
 		"s.heading":         "Uma story no Zwo",
-		"s.text":            "Abre-a na app para a veres.",
+		"s.text":            "Abra-a na app para a ver.",
 		"u.eyebrow":         "Perfil",
 		"u.title":           "%s (@%s) no Zwo",
 		"nf.title":          "Perfil não encontrado",
 		"nf.text":           "Este perfil não existe ou não é público.",
+		"z.title":           "Jogos, mods, filtros e temas para o Zwo",
+		"z.text":            "Feitos por pessoas de todo o lado. Cada um diz o que pode fazer, e abre-se na app.",
+		"z.more":            "Ver mais",
+		"z.by":              "de",
+		"z.can":             "O que pode fazer",
+		"z.talks":           "Falar com %s",
+		"z.game":            "Jogo",
+		"z.mod":             "Mod",
+		"z.filter":          "Filtro",
+		"z.theme":           "Tema",
+		"z.creator":         "Criador",
+		"z.on":              "%s no Zwo",
+		"z.nf.title":        "Isto não está aqui",
+		"z.nf.text":         "Pode já não existir, ou ainda não ser para toda a gente. Experimente abrir na app.",
+		"z.login.eyebrow":   "Linha de comandos",
+		"z.login.heading":   "Um computador quer entrar",
+		"z.login.text":      "Abra a app para ver qual é. Diga que sim só se o pedido foi seu, nesse computador, agora mesmo.",
+		"z.dev.eyebrow":     "A ser feito",
+		"z.dev.heading":     "Uma coisa que ainda está a ser feita",
+		"z.dev.text":        "Só abre no telemóvel de quem a está a fazer.",
+		"z.test.eyebrow":    "Convite para testar",
+		"z.test.heading":    "Recebeu um convite para testar",
+		"z.test.text":       "Abra o convite no Zwo para ver o que é, e o que o criador fica a saber, antes de dizer que sim.",
 		"badge.verified":    "Verificado",
 		"badge.brand":       "Marca",
 		"badge.institution": "Instituição",
@@ -217,9 +293,20 @@ func Origin(r *http.Request) string {
 // Headers are set on every link page: not indexed, not cached, not framed,
 // and nothing but its own inline style and images may load.
 func Headers(c *gin.Context) {
+	c.Header("X-Robots-Tag", "noindex")
+	c.Header("Cache-Control", "no-store")
+	closed(c)
+}
+
+// FoundHeaders are for the pages that search engines may show, which are the
+// same for everybody.
+func FoundHeaders(c *gin.Context) {
+	c.Header("Cache-Control", "public, max-age=300")
+	closed(c)
+}
+
+func closed(c *gin.Context) {
 	h := c.Writer.Header()
-	h.Set("X-Robots-Tag", "noindex")
-	h.Set("Cache-Control", "no-store")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("X-Frame-Options", "DENY")
@@ -300,18 +387,20 @@ func (v view) Badge() *badgeView {
 var tmpl = template.Must(template.New("page").Parse(`<!doctype html>
 <html lang="{{.Lang}}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex">
-<meta name="theme-color" content="#0B0914">
+{{if not .Found}}<meta name="robots" content="noindex">
+{{end}}<meta name="theme-color" content="#0B0914">
 <meta name="color-scheme" content="dark">
 <title>{{.Title}}</title>
 {{if not .NotFound}}<meta property="og:site_name" content="ZwoSocial">
 <meta property="og:type" content="{{if .Person}}profile{{else}}website{{end}}">
 <meta property="og:title" content="{{.Title}}">
 {{if .Person}}{{if .Person.Bio}}<meta property="og:description" content="{{.Person.Bio}}">{{end}}{{else}}<meta property="og:description" content="{{.Text}}">{{end}}
-{{if .Origin}}<meta property="og:image" content="{{.Origin}}/_zwo/og.png">
+{{if .Origin}}{{if and .Thing .Thing.Picture}}<meta property="og:image" content="{{.Origin}}{{.Thing.Picture}}">
+<meta name="twitter:card" content="summary">{{else}}<meta property="og:image" content="{{.Origin}}/_zwo/og.png">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">{{end}}{{end}}
-<link rel="icon" href="{{.Logo}}">
+<meta name="twitter:card" content="summary_large_image">{{end}}{{end}}{{end}}
+{{if .Found}}<meta name="description" content="{{.Text}}">
+{{end}}<link rel="icon" href="{{.Logo}}">
 <style>
 :root{--bg:#0B0914;--primary:#A391FF;--on-primary:#120D24;--text:#F5F3FF;--text2:#BDB8D1;--muted:#ADA7C2;--border:rgba(255,255,255,.14);--divider:rgba(255,255,255,.09)}
 *{box-sizing:border-box}
@@ -342,6 +431,27 @@ p{margin:0;font-size:16px;line-height:22px;color:var(--text2);overflow-wrap:anyw
 .avatar svg{position:absolute;right:-4px;bottom:-2px;filter:drop-shadow(0 3px 8px rgba(0,0,0,.45))}
 .name{display:inline-flex;align-items:center;gap:6px;justify-content:center;max-width:100%}
 .name svg{flex:none}
+.picture{width:104px;height:104px;border-radius:26px;display:block;margin:0 auto 18px;object-fit:cover;background:rgba(255,255,255,.08);box-shadow:0 14px 34px rgba(0,0,0,.45)}
+.by{margin-top:4px}
+.by a,.site{color:var(--primary);text-decoration:none}
+.by a:hover,.site:hover{text-decoration:underline}
+.site{display:inline-block;margin-top:10px;font-size:15px;overflow-wrap:anywhere}
+.about{margin-top:12px;color:var(--text)}
+.facts{margin-top:12px;font-size:14px;color:var(--muted)}
+.can{margin-top:20px;padding-top:18px;border-top:1px solid var(--divider);text-align:left}
+.can h2{margin:0 0 10px;font-size:15px;line-height:20px;font-weight:600;color:var(--text)}
+.can ul{margin:0;padding:0;list-style:none}
+.can li{position:relative;padding:4px 0 4px 18px;font-size:15px;line-height:21px;color:var(--text2)}
+.can li::before{content:"";position:absolute;left:2px;top:12px;width:6px;height:6px;border-radius:50%;background:var(--primary)}
+.wide{max-width:560px}
+.list{margin:22px 0 0;padding:0;list-style:none;text-align:left}
+.list a{display:flex;align-items:center;gap:14px;padding:12px 4px;border-top:1px solid var(--divider);color:var(--text);text-decoration:none}
+.list a:hover b{text-decoration:underline}
+.list img,.list .blank{flex:none;width:56px;height:56px;border-radius:14px;object-fit:cover;background:rgba(255,255,255,.08)}
+.list .words{min-width:0}
+.list b{display:block;font-size:16px;line-height:21px;font-weight:600;overflow-wrap:anywhere}
+.list .words span{display:block;font-size:14px;line-height:19px;color:var(--text2);overflow-wrap:anywhere}
+.list .words .small{color:var(--muted);font-size:13px}
 .actions{display:flex;flex-direction:column;gap:10px;margin-top:24px}
 .btn{display:flex;align-items:center;justify-content:center;min-height:52px;padding:0 18px;border-radius:14px;font-size:16px;font-weight:600;text-decoration:none;transition:transform .15s ease,filter .15s ease}
 .btn:active{transform:scale(.98)}
@@ -356,19 +466,30 @@ footer a:hover{text-decoration:underline}
 <body>
 <div class="liquid" aria-hidden="true"><i></i><i></i><i></i></div><div class="veil" aria-hidden="true"></div>
 <div class="brand"><img src="{{.Logo}}" alt="">ZwoSocial</div>
-<main class="card">
+<main class="card{{if .List}} wide{{end}}">
 {{if .Person}}{{$b := .Badge}}
 <div class="avatar"><div class="face" aria-hidden="true">{{.Initial}}</div>{{if $b}}{{template "badge" $b}}{{end}}</div>
 <p class="eyebrow">{{.Eyebrow}}</p>
 <h1><span class="name">{{.Person.Name}}</span></h1>
 <p class="handle">@{{.Person.Username}}{{if $b}} · {{$b.Label}}{{end}}</p>
 {{if .Person.Bio}}<p class="bio">{{.Person.Bio}}</p>{{end}}
+{{else if .Thing}}
+{{if .Thing.Picture}}<img class="picture" src="{{.Thing.Picture}}" alt="">{{else}}<img class="logo" src="{{.Logo}}" alt="">{{end}}
+<p class="eyebrow">{{.Eyebrow}}</p>
+<h1>{{.Thing.Name}}</h1>
+<p class="by">{{.T "z.by"}} {{if .Thing.ByHref}}<a href="{{.Thing.ByHref}}">{{.Thing.By}}</a>{{else}}{{.Thing.By}}{{end}}</p>
+{{if .Text}}<p class="about">{{.Text}}</p>{{end}}
+{{if .Thing.Facts}}<p class="facts">{{template "facts" .Thing.Facts}}</p>{{end}}
+{{if .Thing.Can}}<section class="can"><h2>{{.T "z.can"}}</h2><ul>{{range .Thing.Can}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
 {{else}}
 <img class="logo" src="{{.Logo}}" alt="">
 {{if .Eyebrow}}<p class="eyebrow">{{.Eyebrow}}</p>{{end}}
 <h1>{{.Heading}}</h1>
 <p>{{.Text}}</p>
+{{with .Link}}<a class="site" href="{{.Href}}" rel="nofollow ugc noopener">{{.Label}}</a>{{end}}
 {{end}}
+{{if .List}}<ul class="list">{{range .List}}<li><a href="{{.Href}}">{{if .Picture}}<img src="{{.Picture}}" alt="" loading="lazy">{{else}}<span class="blank"></span>{{end}}<span class="words"><b>{{.Name}}</b><span>{{.Text}}</span><span class="small">{{template "facts" .Facts}}</span></span></a></li>{{end}}</ul>
+{{with .More}}<div class="actions"><a class="btn glass" href="{{.Href}}">{{.Label}}</a></div>{{end}}{{end}}
 {{if or .Open .Stores}}<div class="actions">
 {{with .Open}}<a class="btn primary" href="{{.Href}}">{{.Label}}</a>{{end}}
 {{range .Stores}}<a class="btn glass" href="{{.Href}}">{{.Label}}</a>{{end}}
@@ -376,4 +497,5 @@ footer a:hover{text-decoration:underline}
 </main>
 <footer>{{.T "no_app"}} <a href="https://zwosocial.com">{{.T "learn"}}</a></footer>
 </body></html>
+{{define "facts"}}{{range $i, $fact := .}}{{if $i}} · {{end}}{{$fact}}{{end}}{{end}}
 {{define "badge"}}<svg width="30" height="30" viewBox="0 0 24 24" role="img" aria-label="{{.Label}}"><defs><linearGradient id="bf" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="{{.From}}"/><stop offset="1" stop-color="{{.To}}"/></linearGradient><radialGradient id="bs" cx=".32" cy=".24" r=".62"><stop offset="0" stop-color="{{.Rim}}" stop-opacity=".75"/><stop offset="1" stop-color="{{.Rim}}" stop-opacity="0"/></radialGradient></defs>{{if eq .Shape "diamond"}}<rect x="3.36" y="3.36" width="17.28" height="17.28" rx="4.5" fill="url(#bf)" transform="rotate(45 12 12)"/><rect x="3.36" y="3.36" width="17.28" height="17.28" rx="4.5" fill="url(#bs)" transform="rotate(45 12 12)"/>{{else if eq .Shape "hex"}}<polygon points="12,1.6 21,6.8 21,17.2 12,22.4 3,17.2 3,6.8" fill="url(#bf)" stroke="url(#bf)" stroke-width="1.6" stroke-linejoin="round"/><polygon points="12,1.6 21,6.8 21,17.2 12,22.4 3,17.2 3,6.8" fill="url(#bs)"/>{{else}}<g transform="rotate(45 12 12)"><path d="M2.64 2.64H12A9.36 9.36 0 1 1 2.64 12Z" fill="url(#bf)"/><path d="M2.64 2.64H12A9.36 9.36 0 1 1 2.64 12Z" fill="url(#bs)"/></g>{{end}}<path d="{{if eq .Glyph "zed"}}M8.6 8.4h6.8l-6.8 7.4h6.8{{else}}M7.6 12.4l3 3 5.8-6{{end}}" stroke="{{.Ink}}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>{{end}}`))

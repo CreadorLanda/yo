@@ -92,7 +92,7 @@ func (c *Controller) GetBot(ctx *gin.Context) {
 		writeErr(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, bot)
+	ctx.JSON(http.StatusOK, bot.seenBy(middleware.UserIDFrom(ctx)))
 }
 
 func (c *Controller) PatchBot(ctx *gin.Context) {
@@ -189,10 +189,14 @@ func (c *Controller) GetChatBots(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := c.svc.ListForChat(ctx.Request.Context(), chatID, middleware.UserIDFrom(ctx))
+	me := middleware.UserIDFrom(ctx)
+	list, err := c.svc.ListForChat(ctx.Request.Context(), chatID, me)
 	if err != nil {
 		writeErr(ctx, err)
 		return
+	}
+	for i := range list {
+		list[i] = list[i].seenBy(me)
 	}
 	ctx.JSON(http.StatusOK, list)
 }
@@ -212,7 +216,7 @@ func (c *Controller) PostChatBot(ctx *gin.Context) {
 		writeErr(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusCreated, inst)
+	ctx.JSON(http.StatusCreated, inst.seenBy(middleware.UserIDFrom(ctx)))
 }
 
 func (c *Controller) PatchChatBot(ctx *gin.Context) {
@@ -234,7 +238,7 @@ func (c *Controller) PatchChatBot(ctx *gin.Context) {
 		writeErr(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, inst)
+	ctx.JSON(http.StatusOK, inst.seenBy(middleware.UserIDFrom(ctx)))
 }
 
 func (c *Controller) DeleteChatBot(ctx *gin.Context) {

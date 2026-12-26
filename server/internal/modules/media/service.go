@@ -347,7 +347,7 @@ func (s *Service) Get(ctx context.Context, id, userID uuid.UUID) (Object, error)
 		}
 		return Object{}, err
 	}
-	return s.toObject(row), nil
+	return s.toObject(row).seenBy(userID), nil
 }
 
 // ErrPurged means the bytes were swept after delivery; the row survives so
@@ -381,7 +381,7 @@ func (s *Service) Open(ctx context.Context, id, userID uuid.UUID) (Object, *os.F
 		}
 		return Object{}, nil, err
 	}
-	return s.toObject(row), f, nil
+	return s.toObject(row).seenBy(userID), f, nil
 }
 
 func (s *Service) Delete(ctx context.Context, id, ownerID uuid.UUID) error {
@@ -394,6 +394,19 @@ func (s *Service) Delete(ctx context.Context, id, ownerID uuid.UUID) error {
 	}
 	abs := filepath.Join(s.rootDir, filepath.FromSlash(row.StoragePath))
 	_ = os.Remove(abs)
+	return nil
+}
+
+// RemoveFilesOf deletes everything a person uploaded, once their account is
+// gone. The rows went with the account, and without them nothing could reach
+// these files again, nor the sweeper find them.
+func (s *Service) RemoveFilesOf(_ context.Context, ownerID uuid.UUID) error {
+	if ownerID == uuid.Nil {
+		return nil
+	}
+	if err := os.RemoveAll(s.userDir(ownerID)); err != nil {
+		return fmt.Errorf("remove files of a deleted account: %w", err)
+	}
 	return nil
 }
 

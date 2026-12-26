@@ -10,6 +10,7 @@ import { getSecret, setSecret } from '@/data/db/secrets';
 import { mirrorGroupKey } from '@/data/push-keys';
 
 import { b64urlToBytes, bytesToB64url, utf8Decode, utf8Encode } from './encoding';
+import { firstOpening } from './replay';
 import { takeRequestSlot } from './key-request-policy';
 import {
   E2EEUnavailable,
@@ -420,8 +421,9 @@ export async function syncGroupKeys(chatId: string): Promise<number> {
     let key: string;
     try {
       // Sealed with the pairwise session, so opening it is an ordinary
-      // direct-message decrypt.
-      key = await decryptFromPeer(k.user_id, k.ciphertext);
+      // direct-message decrypt. Read from where the server keeps it, which can
+      // be long after the direct messages that came later: not a live message.
+      key = await decryptFromPeer(k.user_id, k.ciphertext, { history: true });
     } catch {
       continue;
     }
@@ -442,6 +444,7 @@ export async function syncGroupKeys(chatId: string): Promise<number> {
 export async function decryptFromGroup(
   chatId: string,
   content: string,
+  opts?: { history?: boolean },
 ): Promise<string | null> {
   if (!isGroupEnvelope(content)) return content;
 
@@ -459,12 +462,15 @@ export async function decryptFromGroup(
   const rec = await loadKey(chatId, header.s, header.e);
   if (!rec) return null;
 
+  const body = b64urlToBytes(rest.slice(dot + 1));
   const opened = nacl.secretbox.open(
-    b64urlToBytes(rest.slice(dot + 1)),
+    body,
     nonceFromCounter(header.n),
     messageKey(b64urlToBytes(rec.key), header.n),
   );
   if (!opened) return null;
+  const fresh = await firstOpening(`group.${chatId}.${header.s}.${header.e}`, header.n, body);
+  if (!fresh && !opts?.history) return null;
   // Keys saved before the notification extension existed are copied for it the
   // first time a message under them is read (#477).
   mirrorGroupKey(chatId, header.s, header.e, rec.key);

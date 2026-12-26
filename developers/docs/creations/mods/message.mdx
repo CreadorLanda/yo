@@ -1,0 +1,103 @@
+---
+description: 'A type of message of your own: what it carries, how it is drawn, and what happens on each phone when it arrives.'
+title: A message
+---
+
+# A message of your own
+
+A mod can add a type of message to a chat. You say what it carries, how it is drawn, and what those who do not have the mod read in its place.
+
+```sh
+npx zwo new mod-message
+```
+
+Put this in `src/main.tsx`:
+
+```tsx title="src/main.tsx" project="invite" called="Invites"
+import { chat, messages } from '@zwosocial/mod/chat';
+import { effects, Icon, Name, Row, t, Text, View } from '@zwosocial/mod/ui';
+
+/** What travels inside the message. */
+type Invite = { what: string };
+
+messages.defineType<Invite>('invite', {
+  // How it looks, for whoever has the mod.
+  render: ({ data, from, mine }) => (
+    <Row style={{ gap: 12 }}>
+      <Icon name="restaurant" size={28} color="primary" />
+      <View style={{ flex: 1 }}>
+        <Text weight="bold">{data.what}</Text>
+        <Text kind="caption">{mine ? t({ pt: 'Convidaste toda a gente', en: 'You invited everybody' }) : <><Name of={from} /> {t({ pt: 'convida-te', en: 'invites you' })}</>}</Text>
+      </View>
+    </Row>
+  ),
+  // What everybody else reads.
+  words: ({ what }) => ({ pt: `Convite: ${what}`, en: `You are invited: ${what}` }),
+  // Once on each phone, when it arrives.
+  onReceive: ({ mine }) => {
+    if (!mine) effects.confetti();
+  },
+});
+
+// /invite funge on Saturday
+chat.commands.register('invite', { about: { pt: 'Convida a conversa', en: 'Invites the chat' } }, ({ chat: here, text }) =>
+  here.send({ type: 'invite', data: { what: text.trim() || 'Funge' } satisfies Invite }),
+);
+```
+
+It asks for two things, and says so in `public/zwo-mod.json`:
+
+```json title="public/zwo-mod.json" project="invite"
+"permissions": ["message.send", "chat.effects"]
+```
+
+Save, and write `/invite funge on Saturday` on one of the phones of the Studio.
+
+<Phone name="invite" alt="A chat with a message that has an icon, the words “Funge on Saturday” in bold and “Yara invites you” under them. Below it says “via Invites”.">Whoever does not have the mod reads “You are invited: Funge on Saturday”, and beside its name there is “Install”</Phone>
+
+## What each part is
+
+| | |
+|---|---|
+| `data` | Anything that JSON can say, up to 16 KB. It goes sealed inside the message, and never changes after that |
+| `render` | Runs on the phone of each person, in their theme and their language. It gets `data`, `from`, `mine`, `at` and `id` |
+| `words` | What is read in the notification, in the list of chats, and by whoever does not have the mod. Without it they read the name of the mod |
+| `onReceive` | Runs once on each phone when the message comes and the chat is open, also on the phone that sent it. The place for an effect, a sound or a touch |
+
+A message is drawn again whenever something that it uses changes: the theme, the language, a state of its own (`useState`), or [something that the chat shares](shared.mdx). So a message can be alive: a vote that counts, a board that somebody plays on.
+
+## Data comes from another phone
+
+What is in `data` was written by the mod of somebody else, and a phone that was tampered with can send anything. Look at it before you use it, as you would with what comes from a network:
+
+```tsx
+import { messages } from '@zwosocial/mod/chat';
+import { Text } from '@zwosocial/mod/ui';
+
+messages.defineType<{ stars: number }>('rate', {
+  render: ({ data }) => {
+    const stars = Math.min(5, Math.max(0, Math.round(Number(data.stars) || 0)));
+    return <Text>{'★'.repeat(stars) + '☆'.repeat(5 - stars)}</Text>;
+  },
+  words: ({ stars }) => `${stars}/5`,
+});
+```
+
+If `render` throws, the message shows its words, and the console says where.
+
+## Whose name
+
+`<Name of={from} />` writes the name of somebody, by itself or inside a `Text`. The app writes it, so it is right even when your mod may not know who they are: `from.name` is empty until the person says yes to `chat.context`. If all you want is to show a name, use `Name`, and ask for nothing.
+
+## When you change it later
+
+A message that was sent last week has the data of last week. Keep reading the old shape when you give `data` a new one. If you take a type away, its old messages go back to being words.
+
+## Numbers
+
+- Up to 12 types for each mod. A name has up to 32 letters: `a-z`, `0-9`, `-` and `_`.
+- A mod sends only within 15 seconds of a touch on something of its own: a command, a button, a page. It may send 5 messages at once, and then one every 5 seconds.
+- **It is as wide as the bubble:** 70% of the phone, and never over 300 points. On a phone 360 wide that is 252. What is wider is cut, so use `flex: 1` and `'100%'`, and not a number.
+- A drawing taller than 460 points is cut. For more room, open [a page](page.mdx).
+
+**Next:** [a command](command.mdx), and the other ways in.

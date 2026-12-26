@@ -1,0 +1,7 @@
+{
+  "kind": "game",
+  "engine": "three",
+  "title": { "pt": "Three.js", "en": "Three.js" },
+  "about": { "pt": "Um rio, um dongo e o sol a pôr-se. 3D leve, com o Three.js.", "en": "A river, a dugout canoe and the sun going down. Light 3D, with Three.js." },
+  "order": 3
+}

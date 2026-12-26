@@ -6,7 +6,12 @@
  * browser; they open a native modal instead.
  */
 
-export type OfficialLinkType = 'invite' | 'channel' | 'profile' | 'bot' | 'live' | 'post' | 'story';
+import { HANDLE, isCreationId } from '@/data/creations/model';
+
+export type OfficialLinkType =
+  | 'invite' | 'channel' | 'profile' | 'bot' | 'live' | 'post' | 'story'
+  /** What people make for Zwo (docs/tech/creators.md, 4.5), all under `/z`: the gallery, one of them, whoever made it, and three codes for whoever makes or tests. */
+  | 'gallery' | 'creation' | 'maker' | 'computer' | 'session' | 'trial';
 
 export type OfficialLink = {
   type: OfficialLinkType;
@@ -30,6 +35,12 @@ const APP_SCHEME = 'zwosocial:';
 
 /** Schemes a link in a message may never use. */
 const REFUSED = new Set(['javascript:', 'data:', 'file:', 'intent:', 'content:', 'vbscript:', 'blob:']);
+
+/** What people make has one prefix, and says after it what it is. */
+const MADE = 'z';
+/** The list of all of it, for whoever reads it with a program. */
+const MADE_INDEX = 'index.json';
+const MADE_CODES: Record<string, OfficialLinkType> = { login: 'computer', dev: 'session', test: 'trial' };
 
 const ID_SHAPE = /^[A-Za-z0-9_-]{2,64}$/;
 const TOOLKIT_SHAPE = /^[a-z0-9_-]{2,32}$/;
@@ -100,21 +111,57 @@ export function parseOfficialLink(raw: string, hosts: string[] = officialHosts()
     if (!hosts.includes(url.host.toLowerCase())) return null;
     segments = url.pathname.split('/').filter(Boolean);
   }
+  if (segments[0]?.toLowerCase() === MADE) return parseMade(segments.slice(1));
   if (segments.length !== 2) return null;
   const type = PREFIXES[segments[0].toLowerCase()];
-  const id = decodeURIComponent(segments[1]);
+  const id = decoded(segments[1]);
   if (!type || !ID_SHAPE.test(id)) return null;
   const connect = type === 'bot' ? url.searchParams.get('connect') : null;
   return { type, id, ...(connect && TOOLKIT_SHAPE.test(connect) ? { connect } : {}) };
 }
 
-/** The public URL for an official link, for sharing. */
-export function officialLinkUrl(link: OfficialLink, host = officialHosts()[0]): string {
-  const prefix = Object.entries(PREFIXES).find(([, t]) => t === link.type)?.[0] ?? 'u';
-  return host ? `https://${host}/${prefix}/${encodeURIComponent(link.id)}` : `zwosocial://${prefix}/${encodeURIComponent(link.id)}`;
+/** Somebody wrote it: it may not be percent-encoded as it should. */
+function decoded(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return '';
+  }
 }
 
-const OFFICIAL_IN_TEXT = /(?:https?:\/\/|zwosocial:\/\/)[^\s<>"']+|\b[a-z0-9.-]+\.[a-z]{2,}\/[a-z]\/[A-Za-z0-9_-]+/gi;
+/** `/z/ao.exemplo.corrida`, `/z/@exemplo`, `/z/login/K7QD-93FM`, `/z/dev/<session>`, `/z/test/<code>`. */
+function parseMade(parts: string[]): OfficialLink | null {
+  const [first = '', second] = parts.map(decoded);
+  if (parts.length === 2) {
+    const type = MADE_CODES[first.toLowerCase()];
+    return type && ID_SHAPE.test(second) ? { type, id: second } : null;
+  }
+  // The way back from the page on the web that shows all of it.
+  if (!parts.length) return { type: 'gallery', id: '' };
+  if (parts.length !== 1) return null;
+  if (first.startsWith('@')) {
+    const handle = first.slice(1).toLowerCase();
+    return HANDLE.test(handle) ? { type: 'maker', id: handle } : null;
+  }
+  const id = first.toLowerCase();
+  return isCreationId(id) && !(id in MADE_CODES) && id !== MADE_INDEX ? { type: 'creation', id } : null;
+}
+
+function pathOf({ type, id }: OfficialLink): string {
+  if (type === 'gallery') return MADE;
+  if (type === 'maker') return `${MADE}/@${encodeURIComponent(id)}`;
+  if (type === 'creation') return `${MADE}/${encodeURIComponent(id)}`;
+  const word = Object.entries(MADE_CODES).find(([, t]) => t === type)?.[0];
+  if (word) return `${MADE}/${word}/${encodeURIComponent(id)}`;
+  return `${Object.entries(PREFIXES).find(([, t]) => t === type)?.[0] ?? 'u'}/${encodeURIComponent(id)}`;
+}
+
+/** The public URL for an official link, for sharing. */
+export function officialLinkUrl(link: OfficialLink, host = officialHosts()[0]): string {
+  return host ? `https://${host}/${pathOf(link)}` : `zwosocial://${pathOf(link)}`;
+}
+
+const OFFICIAL_IN_TEXT = /(?:https?:\/\/|zwosocial:\/\/)[^\s<>"']+|\b[a-z0-9.-]+\.[a-z]{2,}\/(?:z\/[@A-Za-z0-9_./-]+|[a-y]\/[A-Za-z0-9_-]+)/gi;
 
 /**
  * The first official link of one type in a message's text, with the raw URL

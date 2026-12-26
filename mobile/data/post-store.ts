@@ -1,22 +1,36 @@
 import { useSyncExternalStore } from 'react';
 
+import { bakeWear } from '@/data/lens/bake';
+import { isBare } from '@/data/lens/look';
 import { t } from '@/i18n';
 
+import { ApiError } from './api/client';
 import { uploadMedia } from './api/media';
 import { prepareVideo } from './video-upload';
 import {
   createPost,
   deletePost,
+  getPost,
   listPosts,
+  patchPostSettings,
+  setPostReactions,
   type PostDTO,
   type PostKind,
+  type PostPolicyDTO,
   type PostVisibility,
 } from './api/posts';
 import type { CapturedItem } from './camera-modes';
+import { effectRender } from './effect-render';
+import { shareOut, type ShareOut } from './share-out';
+import { applyMyReactions, tapReaction, type StoryReactionCount } from './story-reactions';
+import { renderStory } from './story-render';
 import { showToast } from './toast-store';
 
 /**
- * The signed-in person's own posts and reels: the grid on their profile.
+ * Posts and reels: the grid on each profile, and the one that is open.
+ *
+ * One list per author, keyed by user id or `me`. What changes on a post, a
+ * reaction or a setting, changes wherever it is shown.
  *
  * Publishing works the way stories do. The composer closes at once, a tile
  * appears in the grid marked as uploading, and the upload carries on behind
@@ -34,7 +48,16 @@ export type PostSlide = {
   durationMs?: number;
 };
 
-export type Post = {
+/** What the author lets people do on a post. */
+export type PostPolicy = {
+  allowComments: boolean;
+  allowAnonReplies: boolean;
+  /** Only the author reads the comments. */
+  commentsPrivate: boolean;
+  allowReactions: boolean;
+};
+
+export type Post = PostPolicy & {
   id: string;
   kind: PostKind;
   caption: string;
@@ -45,6 +68,13 @@ export type Post = {
   authorName: string;
   authorUsername: string;
   authorAvatar: string;
+  /** Mine: how many people it is only for, and how many it is hidden from. */
+  onlyCount: number;
+  hideCount: number;
+  /** The ones I may read. */
+  commentCount: number;
+  reactions: StoryReactionCount[];
+  myReactions: string[];
   /** Present only on a tile that has not reached the server. */
   uploadStatus?: 'uploading' | 'failed';
 };
@@ -53,20 +83,39 @@ export type PostPublishInput = {
   kind: PostKind;
   caption: string;
   visibility: PostVisibility;
+  /** Ids of the people it is only for, or is hidden from. */
+  onlyShareWith: string[];
+  hideFrom: string[];
+  policy: PostPolicy;
   items: CapturedItem[];
   authorName: string;
   authorUsername: string;
   authorAvatar: string;
+  /** Other apps it goes to once it is posted here (#337). */
+  shareOut?: ShareOut;
 };
 
-type State = { posts: Post[]; loading: boolean; loaded: boolean; error: boolean };
+export type PostsState = {
+  posts: Post[];
+  loading: boolean;
+  loaded: boolean;
+  error: boolean;
+  /** There are older ones to ask for. */
+  more: boolean;
+};
 
-let state: State = { posts: [], loading: false, loaded: false, error: false };
+const PAGE = 30;
+const EMPTY: PostsState = { posts: [], loading: false, loaded: false, error: false, more: false };
+const byAuthor = new Map<string, PostsState>();
+/** Opened from a link or a notification, and in no list here. */
+const alone = new Map<string, Post>();
 const failedJobs = new Map<string, PostPublishInput>();
 const listeners = new Set<() => void>();
 
-function set(next: Partial<State>) {
-  state = { ...state, ...next };
+const get = (author: string): PostsState => byAuthor.get(author) ?? EMPTY;
+
+function set(author: string, next: Partial<PostsState>) {
+  byAuthor.set(author, { ...get(author), ...next });
   listeners.forEach((l) => l());
 }
 
@@ -75,8 +124,49 @@ function subscribe(l: () => void) {
   return () => listeners.delete(l);
 }
 
-export function useMyPosts(): State {
-  return useSyncExternalStore(subscribe, () => state);
+/** `me`, or someone's id. */
+export function usePosts(author: string): PostsState {
+  return useSyncExternalStore(subscribe, () => get(author));
+}
+
+export function usePost(id: string): Post | undefined {
+  return useSyncExternalStore(subscribe, () => findPost(id));
+}
+
+/** A post in some grid, one still uploading, or the one that is open. */
+export function findPost(id: string): Post | undefined {
+  for (const { posts } of byAuthor.values()) {
+    const found = posts.find((p) => p.id === id);
+    if (found) return found;
+  }
+  return alone.get(id);
+}
+
+/** Change a post wherever it is. */
+function edit(id: string, change: (p: Post) => Post) {
+  for (const [author, state] of byAuthor) {
+    if (state.posts.some((p) => p.id === id)) {
+      byAuthor.set(author, { ...state, posts: state.posts.map((p) => (p.id === id ? change(p) : p)) });
+    }
+  }
+  const one = alone.get(id);
+  if (one) alone.set(id, change(one));
+  listeners.forEach((l) => l());
+}
+
+function forget(id: string) {
+  for (const [author, state] of byAuthor) {
+    byAuthor.set(author, { ...state, posts: state.posts.filter((p) => p.id !== id) });
+  }
+  alone.delete(id);
+  listeners.forEach((l) => l());
+}
+
+/** A post as the server has it now. Its pictures stay the ones on screen. */
+function put(dto: PostDTO) {
+  const next = mapPostDTO(dto);
+  if (!findPost(next.id)) alone.set(next.id, next);
+  edit(next.id, (p) => ({ ...next, slides: next.slides.map((s) => p.slides.find((old) => old.id === s.id) ?? s) }));
 }
 
 export function mapPostDTO(dto: PostDTO): Post {
@@ -98,30 +188,133 @@ export function mapPostDTO(dto: PostDTO): Post {
     authorName: dto.author_name ?? '',
     authorUsername: dto.author_username ?? '',
     authorAvatar: dto.author_avatar ?? '',
+    // A server from before these has no such thing to offer.
+    allowComments: dto.allow_comments ?? false,
+    allowAnonReplies: dto.allow_anonymous_replies ?? false,
+    commentsPrivate: dto.comments_private ?? false,
+    allowReactions: dto.allow_reactions ?? false,
+    onlyCount: dto.only_count ?? 0,
+    hideCount: dto.hide_count ?? 0,
+    commentCount: dto.comment_count ?? 0,
+    reactions: dto.reactions ?? [],
+    myReactions: dto.my_reactions ?? [],
   };
 }
 
-/** Tiles still on their way up, or stuck, which the server knows nothing of. */
-function pendingTiles(): Post[] {
-  return state.posts.filter((p) => p.uploadStatus);
-}
-
-export async function refreshMyPosts(): Promise<void> {
-  if (state.loading) return;
-  set({ loading: true, error: false });
+/** The newest page of someone's grid. */
+export async function refreshPosts(author: string): Promise<void> {
+  if (get(author).loading) return;
+  set(author, { loading: true, error: false });
   try {
-    const list = await listPosts({ author: 'me' });
-    // Read again after the await: a publish may have started meanwhile, and
-    // its tile must not be dropped by a list fetched before it existed.
-    set({ posts: [...pendingTiles(), ...list.map(mapPostDTO)], loading: false, loaded: true });
+    const list = await listPosts({ author, limit: PAGE });
+    // Tiles on their way up, or stuck, which the server knows nothing of. Read
+    // after the await: a publish may have started meanwhile, and its tile must
+    // not be dropped by a list fetched before it existed.
+    const pending = get(author).posts.filter((p) => p.uploadStatus);
+    set(author, { posts: [...pending, ...list.map(mapPostDTO)], loading: false, loaded: true, more: list.length === PAGE });
   } catch {
-    set({ loading: false, loaded: true, error: true });
+    set(author, { loading: false, loaded: true, error: true });
   }
 }
 
-/** A post from the grid, or one still uploading, by id. */
-export function findMyPost(id: string): Post | undefined {
-  return state.posts.find((p) => p.id === id);
+export async function loadMorePosts(author: string): Promise<void> {
+  const { posts, loading, more } = get(author);
+  const last = posts.filter((p) => !p.uploadStatus).at(-1);
+  if (loading || !more || !last) return;
+  set(author, { loading: true });
+  try {
+    const list = await listPosts({ author, before: last.createdAt, limit: PAGE });
+    const have = new Set(get(author).posts.map((p) => p.id));
+    set(author, {
+      posts: [...get(author).posts, ...list.map(mapPostDTO).filter((p) => !have.has(p.id))],
+      loading: false,
+      more: list.length === PAGE,
+    });
+  } catch {
+    set(author, { loading: false });
+    showToast(t('posts.load_failed'), 'error', 3200);
+  }
+}
+
+/**
+ * Bring the open post up to date. `gone` when it does not exist, or is no longer
+ * for me; it then leaves every grid here.
+ */
+export async function loadPost(id: string): Promise<'ok' | 'gone' | 'failed'> {
+  try {
+    put(await getPost(id));
+    return 'ok';
+  } catch (e) {
+    if (!(e instanceof ApiError) || (e.status !== 404 && e.status !== 400)) return 'failed';
+    forget(id);
+    return 'gone';
+  }
+}
+
+/** What I last asked to leave on each post, while the server does not have it. */
+const wanted = new Map<string, string[]>();
+
+/**
+ * Add or take back one of my reactions. Shown at once and sent one at a time:
+ * two quick taps would otherwise race, and leave what the first one said.
+ */
+export async function reactToPost(id: string, emoji: string): Promise<void> {
+  const post = findPost(id);
+  if (!post) return;
+  const busy = wanted.has(id);
+  const mine = tapReaction(post.myReactions, emoji);
+  wanted.set(id, mine);
+  edit(id, (p) => ({ ...p, myReactions: mine, reactions: applyMyReactions(p.reactions, p.myReactions, mine) }));
+  if (busy) return;
+  try {
+    for (let next = wanted.get(id); next; ) {
+      const dto = await setPostReactions(id, next);
+      const last = wanted.get(id);
+      if (last === next) {
+        wanted.delete(id);
+        put(dto);
+        return;
+      }
+      next = last;
+    }
+  } catch {
+    wanted.delete(id);
+    showToast(t('posts.react_failed'), 'error', 3200);
+    await loadPost(id);
+  }
+}
+
+/** Open or close comments and reactions on a post of mine. It goes back if the server refuses. */
+export async function changePostPolicy(id: string, patch: Partial<PostPolicy>): Promise<void> {
+  const before = findPost(id);
+  if (!before) return;
+  edit(id, (p) => ({ ...p, ...patch }));
+  try {
+    put(await patchPostSettings(id, policyDTO(patch)));
+  } catch {
+    edit(id, (p) => ({
+      ...p,
+      allowComments: before.allowComments,
+      allowAnonReplies: before.allowAnonReplies,
+      commentsPrivate: before.commentsPrivate,
+      allowReactions: before.allowReactions,
+    }));
+    showToast(t('posts.settings_failed'), 'error', 3200);
+  }
+}
+
+function policyDTO(p: Partial<PostPolicy>): Partial<PostPolicyDTO> {
+  return {
+    allow_comments: p.allowComments,
+    allow_anonymous_replies: p.allowAnonReplies,
+    comments_private: p.commentsPrivate,
+    allow_reactions: p.allowReactions,
+  };
+}
+
+/** The comments were read, or one was written or removed: how many there are now. */
+export function setPostCommentCount(id: string, count: number): void {
+  if (findPost(id)?.commentCount !== count) edit(id, (p) => ({ ...p, commentCount: count }));
 }
 
 /**
@@ -147,9 +340,15 @@ export function queuePostPublish(input: PostPublishInput): string {
     authorName: input.authorName,
     authorUsername: input.authorUsername,
     authorAvatar: input.authorAvatar,
+    ...input.policy,
+    onlyCount: input.onlyShareWith.length,
+    hideCount: input.hideFrom.length,
+    commentCount: 0,
+    reactions: [],
+    myReactions: [],
     uploadStatus: 'uploading',
   };
-  set({ posts: [optimistic, ...state.posts] });
+  set('me', { posts: [optimistic, ...get('me').posts] });
   showToast(t(input.kind === 'reel' ? 'posts.sending_reel' : 'posts.sending_post'), 'info', 0);
   void runPublish(localId, input);
   return localId;
@@ -159,9 +358,7 @@ export function retryPostPublish(localId: string): boolean {
   const job = failedJobs.get(localId);
   if (!job) return false;
   failedJobs.delete(localId);
-  set({
-    posts: state.posts.map((p) => (p.id === localId ? { ...p, uploadStatus: 'uploading' as const } : p)),
-  });
+  edit(localId, (p) => ({ ...p, uploadStatus: 'uploading' }));
   showToast(t(job.kind === 'reel' ? 'posts.sending_reel' : 'posts.sending_post'), 'info', 0);
   void runPublish(localId, job);
   return true;
@@ -170,7 +367,15 @@ export function retryPostPublish(localId: string): boolean {
 /** Drop a tile that never reached the server. */
 export function discardPendingPost(localId: string): void {
   failedJobs.delete(localId);
-  set({ posts: state.posts.filter((p) => p.id !== localId) });
+  forget(localId);
+}
+
+/** The same one with its filter in the file, or as it is when it has none. */
+async function dressed(item: CapturedItem): Promise<CapturedItem> {
+  const { wear, ...rest } = item;
+  if (!wear || isBare(wear)) return item;
+  if (item.kind === 'video') return { ...rest, uri: (await prepareVideo(item.uri, { spanMs: item.durationMs ?? 60_000, wear })).uri, mimeType: 'video/mp4' };
+  return { ...rest, ...(await bakeWear(item.uri, wear, item.mimeType)), mimeType: 'image/jpeg' };
 }
 
 async function runPublish(localId: string, input: PostPublishInput): Promise<void> {
@@ -178,7 +383,23 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
     // One at a time, in order. Slides are large, and a failure halfway is
     // cheaper to retry than ten uploads racing each other on a phone link.
     const mediaIds: string[] = [];
-    for (const item of input.items) {
+    const drawnInto = new Set<number>();
+    for (let i = 0; i < input.items.length; i++) {
+      const asked = input.items[i];
+      if (asked.kind === 'video' && asked.effect) {
+        // Filmed with an effect: the server draws it into the clip, over the
+        // filter that goes on it on the way there.
+        const done = await renderStory(await effectRender(asked, asked.effect, { wear: asked.wear }));
+        mediaIds.push(done.id);
+        drawnInto.add(i);
+        continue;
+      }
+      const item = await dressed(asked);
+      if (item !== asked) {
+        // Its filter is on it from here on: on the tile, and should it have to be sent again.
+        input = { ...input, items: input.items.map((was, at) => (at === i ? item : was)) };
+        edit(localId, (p) => ({ ...p, slides: p.slides.map((s, at) => (at === i ? { ...s, uri: item.uri } : s)) }));
+      }
       const video = item.kind === 'video';
       const up = await uploadMedia({
         uri: video ? (await prepareVideo(item.uri, { spanMs: item.durationMs ?? 60_000 })).uri : item.uri,
@@ -194,20 +415,23 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
       caption: input.caption,
       visibility: input.visibility,
       media_ids: mediaIds,
+      only_share_with: input.onlyShareWith.length > 0 ? input.onlyShareWith : undefined,
+      hide_from: input.hideFrom.length > 0 ? input.hideFrom : undefined,
+      ...policyDTO(input.policy),
     });
     const mapped = mapPostDTO(dto);
     // Keep showing the local files: they are already on the device, and the
-    // server copies would have to be downloaded to show the same picture.
-    mapped.slides = mapped.slides.map((slide, i) => ({ ...slide, uri: input.items[i]?.uri ?? slide.uri }));
+    // server copies would have to be downloaded to show the same picture. Not
+    // where that copy is another video, the one with the effect in it.
+    mapped.slides = mapped.slides.map((slide, i) => ({ ...slide, uri: drawnInto.has(i) ? slide.uri : (input.items[i]?.uri ?? slide.uri) }));
     failedJobs.delete(localId);
-    set({ posts: [mapped, ...state.posts.filter((p) => p.id !== localId && p.id !== mapped.id)] });
+    set('me', { posts: [mapped, ...get('me').posts.filter((p) => p.id !== localId && p.id !== mapped.id)] });
     showToast(t(input.kind === 'reel' ? 'posts.posted_reel' : 'posts.posted_post'), 'success', 2600);
+    if (input.shareOut) void shareOut(input.shareOut, { kind: input.kind, caption: input.caption, mediaIds });
   } catch (e) {
     const detail = e && typeof e === 'object' && 'message' in e ? String((e as { message?: string }).message) : '';
     failedJobs.set(localId, input);
-    set({
-      posts: state.posts.map((p) => (p.id === localId ? { ...p, uploadStatus: 'failed' as const } : p)),
-    });
+    edit(localId, (p) => ({ ...p, uploadStatus: 'failed' }));
     showToast(detail ? `${t('posts.post_failed')}: ${detail}` : t('posts.post_failed'), 'error', 4200);
   }
 }
@@ -215,7 +439,7 @@ async function runPublish(localId: string, input: PostPublishInput): Promise<voi
 /** Delete on the server first; the tile goes only once that is confirmed. */
 export async function removeMyPost(id: string): Promise<void> {
   await deletePost(id);
-  set({ posts: state.posts.filter((p) => p.id !== id) });
+  forget(id);
 }
 
 /**
@@ -225,5 +449,8 @@ export async function removeMyPost(id: string): Promise<void> {
  */
 export function resetPostStore(): void {
   failedJobs.clear();
-  set({ posts: [], loading: false, loaded: false, error: false });
+  wanted.clear();
+  byAuthor.clear();
+  alone.clear();
+  listeners.forEach((l) => l());
 }

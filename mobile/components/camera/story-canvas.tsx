@@ -1,15 +1,17 @@
-import { Blur, Canvas, ColorMatrix, Fill, Image as SkiaImage, useImage } from '@shopify/react-native-skia';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState, type ReactNode } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { FilteredPhoto } from '@/components/media/filtered-photo';
-import { filterById, type FilterId } from '@/data/photo-filters';
+import { EffectStage } from '@/components/camera/effect-stage';
+import { LoopingVideo } from '@/components/camera/looping-video';
+import { StoryBackdrop } from '@/components/camera/story-backdrop';
+import { LensPhoto } from '@/components/lens/lens-photo';
+import { LensStill } from '@/components/lens/lens-still';
+import { LensVideo, useCanWearVideo } from '@/components/lens/lens-video';
+import type { EffectTake } from '@/data/effect-decks';
+import { BARE, type Wear } from '@/data/lens/look';
 import {
-  BACKDROP_BLUR,
-  BACKDROP_SHADE,
   cellCrop,
   gridCells,
   looseBox,
@@ -38,10 +40,12 @@ export function StoryCanvas({
   canvas,
   stage,
   tiny,
-  filter,
+  wear,
+  onWornOff,
   playing,
   silent,
   editable,
+  effect,
   onSpot,
   onCrop,
   onTouch,
@@ -54,21 +58,26 @@ export function StoryCanvas({
   stage: Size;
   /** A tiny still of the first item, for the blurred background. */
   tiny: string | null;
-  filter: FilterId;
+  wear: Wear;
+  /** The phone could not go on with the filter. */
+  onWornOff: () => void;
   playing: boolean;
   /** A song plays over it: the videos keep quiet. */
   silent: boolean;
   editable: boolean;
+  /** The effect the only video was filmed with, and how much of its start was cut. */
+  effect?: { take: EffectTake; fromMs: number } | null;
   onSpot: (key: string, spot: Spot) => void;
   onCrop: (key: string, crop: CellCrop) => void;
   /** A finger took hold of one: it comes to the front. */
   onTouch: (key: string) => void;
 }) {
+  const canWearVideo = useCanWearVideo();
   const heard = items.find((it) => it.kind === 'video')?.key;
   const loose = layout.template === 'free' || items.length < 2;
   const cells = loose ? [] : gridCells(layout.template, canvas);
   const media = (item: LayoutItem) => (
-    <ItemMedia item={item} filter={filter} playing={playing} muted={silent || item.key !== heard} />
+    <ItemMedia item={item} alone={items.length === 1} wear={wear} onWornOff={onWornOff} playing={playing} muted={silent || item.key !== heard} effect={effect} />
   );
   const ordered = loose ? resolveLayout(layout, items, canvas).map((p) => p.key) : items.map((it) => it.key);
 
@@ -83,7 +92,7 @@ export function StoryCanvas({
         overflow: 'hidden',
       }}
     >
-      <Backdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} filter={filter} />
+      <StoryBackdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} wear={items[0]?.kind === 'video' && !canWearVideo ? BARE : wear} />
       {/* Always in the same order, so bringing one forward never restarts a video. */}
       {items.map((item, i) =>
         loose ? (
@@ -118,28 +127,36 @@ export function StoryCanvas({
   );
 }
 
-function Backdrop({ tiny, backdrop, canvas, filter }: { tiny: string | null; backdrop: string; canvas: Size; filter: FilterId }) {
-  const image = useImage(backdrop === 'blur' ? tiny : null);
-  const matrix = filterById(filter).matrix;
-  if (backdrop !== 'blur') return <View style={[StyleSheet.absoluteFill, { backgroundColor: backdrop }]} />;
-  if (!image) return null;
-  return (
-    <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-      <SkiaImage image={image} x={0} y={0} width={canvas.width} height={canvas.height} fit="cover">
-        {matrix ? <ColorMatrix matrix={matrix} /> : null}
-        <Blur blur={BACKDROP_BLUR * canvas.width} mode="clamp" />
-      </SkiaImage>
-      <Fill color={`rgba(0,0,0,${BACKDROP_SHADE})`} />
-    </Canvas>
-  );
-}
-
-function ItemMedia({ item, filter, playing, muted }: { item: LayoutItem; filter: FilterId; playing: boolean; muted: boolean }) {
-  return item.kind === 'video' ? (
-    <LoopingVideo uri={item.uri} playing={playing} muted={muted} />
-  ) : (
-    <FilteredPhoto uri={item.uri} filter={filter} style={StyleSheet.absoluteFill} />
-  );
+/** `alone`: the one there is, which has the card to itself. Of several photos each is drawn when something changes. */
+function ItemMedia({
+  item,
+  alone,
+  wear,
+  onWornOff,
+  playing,
+  muted,
+  effect,
+}: {
+  item: LayoutItem;
+  alone: boolean;
+  wear: Wear;
+  onWornOff: () => void;
+  playing: boolean;
+  muted: boolean;
+  effect?: { take: EffectTake; fromMs: number } | null;
+}) {
+  const clock = useSharedValue(0);
+  if (item.kind === 'video') {
+    // The effect is over the filter, as it is while it is filmed and in what is sent.
+    return (
+      <EffectStage take={effect?.take ?? null} fromMs={effect?.fromMs} clock={clock}>
+        <LensVideo uri={item.uri} wear={wear} turnedOff={onWornOff} playing={playing} muted={muted} clock={clock} style={StyleSheet.absoluteFill}>
+          <LoopingVideo uri={item.uri} playing={playing} muted={muted} clock={clock} />
+        </LensVideo>
+      </EffectStage>
+    );
+  }
+  return alone ? <LensPhoto uri={item.uri} wear={wear} turnedOff={onWornOff} style={StyleSheet.absoluteFill} /> : <LensStill uri={item.uri} wear={wear} style={StyleSheet.absoluteFill} />;
 }
 
 /** Moved, pinched and turned freely. Alone on the story, the whole screen takes the fingers. */
@@ -335,47 +352,6 @@ function CellItem({
         <Animated.View style={[{ width: w, height: h }, inside]}>{children}</Animated.View>
       </View>
     </GestureDetector>
-  );
-}
-
-/**
- * A clip of the story, looping behind the tools so the person sees what they
- * picked. It has its own sound unless a song was put on it: then the song is
- * what the story sounds like, as in the viewer. Quiet on the share step and
- * while the app is behind something else.
- */
-function LoopingVideo({ uri, playing, muted }: { uri: string; playing: boolean; muted: boolean }) {
-  const player = useVideoPlayer(uri, (p) => {
-    p.loop = true;
-    p.muted = muted;
-  });
-  const [foreground, setForeground] = useState(AppState.currentState === 'active');
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (s) => setForeground(s === 'active'));
-    return () => sub.remove();
-  }, []);
-
-  useEffect(() => {
-    player.muted = muted;
-  }, [muted, player]);
-
-  useEffect(() => {
-    if (playing && foreground) player.play();
-    else player.pause();
-  }, [playing, foreground, player]);
-
-  return (
-    <VideoView
-      player={player}
-      style={StyleSheet.absoluteFill}
-      contentFit="cover"
-      nativeControls={false}
-      allowsFullscreen={false}
-      allowsPictureInPicture={false}
-      // A surface of its own cannot be turned or rounded on Android.
-      surfaceType="textureView"
-      pointerEvents="none"
-    />
   );
 }
 

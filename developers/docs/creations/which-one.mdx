@@ -1,0 +1,40 @@
+---
+description: 'What you want to make, and whether it is a mod, a web game, a theme, a filter or a bot.'
+title: Which one do I make?
+---
+
+# Which one do I make?
+
+| You want | Make |
+|---|---|
+| A message that draws itself, a command, a button in the chat | [a mod](mods/message.mdx) |
+| A vote, a list, a small game that a whole chat shares | [a mod](mods/shared.mdx) |
+| Effects, sounds, something that happens when a word is written | [a mod](mods/phone.mdx) |
+| A place in 3D where friends run and jump, with nothing to program | [a 3D world](worlds/first.mdx) |
+| A game with its own look, from Phaser, Three.js, Godot, Unity or no engine at all | [a web game](games/sdk.mdx) |
+| Something that moves on eight phones at the same time | [a web game](games/together.mdx) |
+| Other colours, shapes, pictures and letters for the app | [a theme](themes.mdx) |
+| Another look for photos, videos and lives | [a filter](filters.mdx) |
+| Something that answers while everybody sleeps, reads a whole group, or has data of its own | [a bot](/bots) |
+
+## How they differ
+
+| | Mod | Web game | Theme | Filter | Bot |
+|---|---|---|---|---|---|
+| Runs on | the phone | the phone | the phone | the phone | your computer |
+| You write | TypeScript, JSX | anything that exports to the web | colours in a file | a recipe, or a shader | TypeScript, Go, any language |
+| It is drawn by | the app, in the theme of each person | you | the app | the graphics card | the app |
+| Needs a server of yours | no | no | no | no | yes |
+| Reads the chat | no | no | no | no | only what is said to it |
+| Whoever does not have it | reads its words, with a way to install it | gets a card that opens it | sees their own theme | sees the picture as you made it | sees a member |
+| Before it reaches everybody | a person looks at it | a person looks at it | a person looks at it | a person looks at it | nothing |
+
+## When it could be two
+
+**A game: mod or web game?** A mod if it lives in the chat and is drawn with a few shapes: cards, a board, a quiz. It opens at once and wears the colours of each person. A web game if it has a world of its own, pictures and sounds, or an engine; a 3D world is one, already half made. It takes the whole screen and up to 120 MB.
+
+**A mod or a bot?** A mod runs only while somebody is using it. If something has to happen by itself, on time or because of the outside world, that is a bot. If you have both, name the bot in `bot`, in `zwo-mod.json`, and the page of your mod shows it.
+
+**Still not sure?** Never programmed: [a 3D world](worlds/first.mdx), or [a theme](themes.mdx). Know a little TypeScript: a mod, the shortest way from an idea to a friend's phone.
+
+**Next:** [five minutes from nothing to your phone](quick-start.mdx).

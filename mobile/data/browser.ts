@@ -13,6 +13,7 @@ import { getResolvedColors, getSchemePreference } from '@/data/theme-store';
  * (#349). Everything else opens in a Custom Tab (Android) or Safari View
  * Controller (iOS) themed like the app. Never a WebView: providers refuse
  * OAuth inside one, and a WebView would let the app read what people type.
+ * The one exception is a game, which is not a link: docs/decisions/0003.
  */
 
 /** Returns false for a link it has no screen for. */
@@ -76,6 +77,22 @@ export async function openInApp(raw: string): Promise<OpenResult> {
     await Linking.openURL(url);
   }
   return 'browser';
+}
+
+/**
+ * Open something that lives in another app: an e-mail, an event, a pull
+ * request. That app opens it when it is installed, and the in-app browser when
+ * the phone has nothing for it.
+ */
+export async function openElsewhere(raw: string): Promise<OpenResult> {
+  const url = normalizeUrl(raw);
+  if (!url || !url.startsWith('https:') || parseOfficialLink(url)) return openInApp(raw);
+  try {
+    await Linking.openURL(url);
+    return 'browser';
+  } catch {
+    return openInApp(url);
+  }
 }
 
 /**

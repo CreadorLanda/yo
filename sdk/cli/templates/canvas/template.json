@@ -1,0 +1,7 @@
+{
+  "kind": "game",
+  "engine": "web",
+  "title": { "pt": "Um dedo", "en": "One finger" },
+  "about": { "pt": "De papagaio em papagaio, só com um dedo. TypeScript e Canvas, sem motor.", "en": "From kite to kite, with one finger. TypeScript and Canvas, no engine." },
+  "order": 1
+}

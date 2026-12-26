@@ -6,6 +6,17 @@ import { api } from './client';
 
 export type NotifPlatform = 'ios' | 'android' | 'web' | 'unknown';
 
+export type NotifCategory = 'messages' | 'groups' | 'calls' | 'stories' | 'lives' | 'channels' | 'games';
+
+/** Something a notification can come from. The name and the photo only come from the server. */
+export interface NotifSource {
+  kind: 'person' | 'group' | 'channel' | 'game';
+  id: string;
+  name?: string;
+  username?: string;
+  avatar?: string;
+}
+
 export interface NotifPrefs {
   user_id: string;
   messages: boolean;
@@ -14,6 +25,11 @@ export interface NotifPrefs {
   stories: boolean;
   /** Someone went live, or invited me to one. Older servers send none: on. */
   lives?: boolean;
+  /** Posts and answers in channels, and invitations to play. Older servers send none: on. */
+  channels?: boolean;
+  games?: boolean;
+  /** The categories that notify only of some. One that is not here notifies of everybody. */
+  only?: Partial<Record<NotifCategory, NotifSource[]>>;
   /** When a pause of every notification ends (#718). Null: none. Older servers send none. */
   paused_until?: string | null;
 }
@@ -32,16 +48,16 @@ export function getNotifPrefs() {
   return api.get<NotifPrefs>('/api/notifications/prefs');
 }
 
-export function patchNotifPrefs(patch: {
-  messages?: boolean;
-  groups?: boolean;
-  calls?: boolean;
-  stories?: boolean;
-  lives?: boolean;
-  /** Pause everything for this long from now; 0 ends the pause. */
-  pause_seconds?: number;
-}) {
+/** `pause_seconds` pauses everything for that long from now, and 0 ends the pause. */
+export function patchNotifPrefs(patch: Partial<Record<NotifCategory, boolean>> & { pause_seconds?: number }) {
   return api.patch<NotifPrefs>('/api/notifications/prefs', patch);
+}
+
+/** Be notified only of these, which turns the category on. An empty list is everybody again. */
+export function putNotifOnly(category: NotifCategory, chosen: NotifSource[]) {
+  return api.put<NotifPrefs>(`/api/notifications/only/${category}`, {
+    chosen: chosen.map(({ kind, id }) => ({ kind, id })),
+  });
 }
 
 export function registerPushDevice(token: string, platform?: NotifPlatform) {
