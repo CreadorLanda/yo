@@ -139,6 +139,8 @@ function crowd(cells: { look: PersonLook; words: string; run: (now: Now, t: numb
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     ground.position.set(now.at.x, 0, now.at.z);
+    // Who is near is drawn whole, and in each picture it is somebody else.
+    if (!has('far')) people.update(t, 1e-5, camera);
     const [x, y] = [(k % cols) * w, Math.floor(k / cols) * h];
     gl.setViewport(x, innerHeight - y - h, w, h);
     gl.setScissor(x, innerHeight - y - h, w, h);
@@ -151,7 +153,7 @@ function crowd(cells: { look: PersonLook; words: string; run: (now: Now, t: numb
   };
   const step = 1 / 60;
   let t = 0;
-  // Detail goes by how far the camera is, and here every one of them is near.
+  // While they move nobody is near.
   const eye = new PerspectiveCamera(4, 1);
   for (; t < longest + step / 2; t += step) {
     all.forEach((c, k) => {
@@ -160,8 +162,7 @@ function crowd(cells: { look: PersonLook; words: string; run: (now: Now, t: numb
       c.body.show(c.now);
     });
     eye.position.set(0, 1, 0);
-    if (has('far')) eye.fov = 170;
-    eye.fov = has('far') ? 170 : 0.01;
+    eye.fov = 170;
     people.update(t, step, eye);
     all.forEach((c, k) => {
       if (done.has(k) || t + step * 1.01 < (c.until ?? longest)) return;
