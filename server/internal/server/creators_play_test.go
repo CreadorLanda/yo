@@ -235,7 +235,9 @@ func TestProgress(t *testing.T) {
 	zuri.call("POST", "/api/creations/"+test+"/scores", map[string]any{"board": "points", "score": 5}).is(200)
 
 	// It goes after two years without playing. Whoever only opened it played.
-	kept := func() int64 { return w.one(`SELECT COUNT(*) FROM creation_saves WHERE updated_at < NOW() - INTERVAL '1 year'`) }
+	kept := func() int64 {
+		return w.one(`SELECT COUNT(*) FROM creation_saves WHERE updated_at < NOW() - INTERVAL '1 year'`)
+	}
 	w.exec(`UPDATE creation_saves SET updated_at = NOW() - INTERVAL '23 months'`)
 	before := kept()
 	zuri.call("GET", "/api/creations/"+test+"/save", nil).is(200)

@@ -63,7 +63,7 @@ Só divulgamos dados às autoridades quando a lei o obriga, e só podemos divulg
 - **Progresso nos jogos**: até apagares a conta, ou ao fim de dois anos sem jogares.
 - **Testes para criadores**: como correu, 90 dias; erros, 180 dias; comentários e imagens, um ano. Como correu contigo desaparece assim que sais do teste.
 - **O que um mod partilha numa conversa**: 180 dias, e no máximo as últimas 2000 entradas.
-- **O que um criador enviou**: até o retirar ou apagar a conta; os ficheiros das versões antigas são apagados mais cedo. Se desligámos uma coisa por fazer mal, o identificador dela fica na lista que os telemóveis usam para a parar.
+- **O que um criador enviou**: até o retirar ou apagar a conta; os ficheiros das versões antigas são apagados mais cedo. Se desligámos uma coisa por fazer mal, o identificador dela fica na lista que os telemóveis usam para a parar. O que foi denunciado fica também, com o nome da criação, até um ano depois de respondermos.
 - **A tua conta**: até a apagares.
 
 ## As tuas escolhas e direitos

@@ -63,7 +63,7 @@ We disclose data to authorities only when the law requires it, and we can only d
 - **Progress in games**: until you delete your account, or after two years without playing.
 - **Tests for creators**: how it ran, 90 days; errors, 180 days; comments and pictures, a year. How it ran for you goes as soon as you leave the test.
 - **What a mod shares in a chat**: 180 days, and at most the last 2,000 entries.
-- **What a creator sent**: until they take it back or delete the account; files of old versions are deleted sooner. If we switched something off for doing harm, its identifier stays on the list that phones use to stop it.
+- **What a creator sent**: until they take it back or delete the account; files of old versions are deleted sooner. If we switched something off for doing harm, its identifier stays on the list that phones use to stop it. What people reported stays too, with its name, until a year after we answered.
 - **Your account**: until you delete it.
 
 ## Your choices and rights

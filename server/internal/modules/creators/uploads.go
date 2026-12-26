@@ -353,7 +353,7 @@ func (s *Service) accept(ctx context.Context, c Creator, u upload, report creati
 	var err error
 	if u.Channel == creations.Dev {
 		var turn int
-		if turn, err = s.repo.AddTurn(ctx, &v, report.Files, func(until time.Time) error { v.ExpiresAt = &until; return s.seal(&v, c.Handle, report.Files) }, s.secrets.nameGone("id", m.ID)); err == nil {
+		if turn, err = s.repo.AddTurn(ctx, &v, report.Files, func(until time.Time) error { v.ExpiresAt = &until; return s.seal(&v, c.Handle, report.Files) }, nameGone("id", m.ID)); err == nil {
 			s.folders.forget(m.ID)
 			s.tell(c.UserID, "creators.dev", map[string]any{"type": "creators.dev", "session": u.SessionID, "turn": turn, "kind": m.Kind, "name": m.Name})
 			s.sessions.publish(*u.SessionID, "turn", map[string]any{"turn": turn})
@@ -365,7 +365,7 @@ func (s *Service) accept(ctx context.Context, c Creator, u upload, report creati
 		v.ExpiresAt = &until
 	}
 	err = s.repo.AddVersion(ctx, &v, report.Files, arriving{
-		gone: s.secrets.nameGone("id", m.ID), now: now,
+		gone: nameGone("id", m.ID), now: now,
 		decide: func(strikes int, public, seen *version) error {
 			if v.Channel == creations.Public {
 				if v.State = InReview; needsPerson(strikes, report, public, seen) == "" {

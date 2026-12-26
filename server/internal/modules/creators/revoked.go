@@ -100,9 +100,10 @@ func (r *Repository) switchOff(ctx context.Context, tx pgx.Tx, o off, now time.T
 			return missing(err, "switch off")
 		}
 	} else if o.Reason != takenBack {
-		// What the team says of it takes the place of what its creator did.
-		if _, err := tx.Exec(ctx, `UPDATE creation_off SET reason = $3 WHERE creation_id = $1 AND build IS NOT DISTINCT FROM $2 AND lifted_at IS NULL AND reason = $4`,
-			o.Creation, o.Build, o.Reason, takenBack); err != nil {
+		// What the team says of it now takes the place of what was there: that its creator
+		// took it back, or that it went off with their account and would come back with it.
+		if _, err := tx.Exec(ctx, `UPDATE creation_off SET reason = $3, with_creator = $4, created_at = $5 WHERE creation_id = $1 AND build IS NOT DISTINCT FROM $2 AND lifted_at IS NULL`,
+			o.Creation, o.Build, o.Reason, o.WithCreator, now); err != nil {
 			return missing(err, "switch off for another reason")
 		}
 	}

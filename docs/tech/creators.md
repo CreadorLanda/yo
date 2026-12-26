@@ -450,19 +450,26 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 | | |
 |---|---|
 | `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first: `{ items, total, next }`, where each is a `Version` with `item: Item`, `creator`, `first` and `why` (`first`, `more`, `strikes` or `sample`) |
-| `GET /admin/creations/versions/:build` | `{ version: Version, manifest, findings, creator, seal, signature, key, url, url_closed?, previous: Version \| null, changes: { files, permissions, network: { added, changed, removed }, fields: [{ field, before, after }] }, reports }`: the seal is for a test and good for a day, `previous` is the last one that was in the gallery, and `fields` is what people read |
+| `GET /admin/creations/versions/:build` | `{ version: Version, manifest, findings, creator, seal, signature, key, url, url_closed?, previous: Version \| null, changes: { files, permissions, network: { added, changed, removed }, fields: [{ field, before, after }] }, reports, featured }`: the seal is for a test and good for a day, `previous` is the last one that was in the gallery, and `fields` is what people read |
 | `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { … } }`. Refusing needs a reason, which the creator reads |
 | `POST /admin/creations/:id/off` | `{ build?, reason }`: goes on the list of section 3 |
 | `POST /admin/creations/:id/featured` | `{ featured }` |
-| `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, item: Item \| null, creator, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
+| `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, gone, item: Item \| null, creator \| null, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
 | `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }`. Switching it off answers the other open ones too |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
-| `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off |
+| `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off, and what has no files any more does not go back to the gallery |
 | `GET /admin/creators?q=` | the accounts, with their strikes |
 | `GET`, `POST /admin/creators/guests`, `DELETE …/:user_id` | who may become a creator while that is not for everybody |
 
 A refused `sample` was in the gallery already, so it goes on the list of section 3. Nobody
-decides about what is their own, but an owner. Every change is in the record of the panel.
+decides about what is their own, but an owner: `403 forbidden` in every route here that
+changes something, and in the reports about it `reporter` is empty for them. Every change is in
+the record of the panel. What is off with all of its creation comes back only with all of it, and
+what went off with an account only with the account: `409 wrong_state`. What the team switches off
+while the account is closed stays off when it opens.
+When a creator deletes their account, phones still have what they made. The team can switch it off
+and on by its id (without `build`), and people can go on telling of it: such a report has
+`gone: true`, no `item` and no `creator`, and cannot be answered with a strike.
 The lists go on from `next`, as `before`, or by `limit` and `offset`. `creator` here also has
 `id`, `strikes`, `closed_at` and `closed_reason?`. `checklist` is up to 40 names, each `true` or
 `false`, and is kept with the decision.

@@ -88,11 +88,11 @@ func (s *Service) Become(ctx context.Context, user uuid.UUID, req Join) (Creator
 	if err != nil {
 		return Creator{}, err
 	}
-	return s.repo.NewCreator(ctx, Creator{UserID: user, Handle: handle, Name: name, About: about, Site: site}, s.secrets.nameGone("handle", handle))
+	return s.repo.NewCreator(ctx, Creator{UserID: user, Handle: handle, Name: name, About: about, Site: site}, nameGone("handle", handle))
 }
 
 // nameGone is how the name of somebody who left is written down.
-func (s secrets) nameGone(what, name string) []byte { return hashOf(what + "\n" + name) }
+func nameGone(what, name string) []byte { return hashOf(what + "\n" + name) }
 
 func (s *Service) name(raw string, staff bool) (string, error) {
 	name, err := short(raw, maxName, false)

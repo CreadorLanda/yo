@@ -437,7 +437,7 @@ func out(t *testing.T, s *Service, c Creator, id string) (version, string) {
 	if err := s.seal(&v, c.Handle, files); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.repo.AddVersion(t.Context(), &v, files, arriving{gone: s.secrets.nameGone("id", id), now: now, decide: func(int, *version, *version) error { return nil },
+	if err := s.repo.AddVersion(t.Context(), &v, files, arriving{gone: nameGone("id", id), now: now, decide: func(int, *version, *version) error { return nil },
 		card: func() (card, string) { return cardOf(m, v.Hash, v.Size), searchOf(m, c) }}); err != nil {
 		t.Fatal(err)
 	}
