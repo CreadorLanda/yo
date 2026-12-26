@@ -7,13 +7,18 @@ import { router, type Href } from 'expo-router';
 import { GalleryDoorScene } from '@/components/gallery/door-scene';
 import type { ClothControls } from '@/components/play/cloth';
 import { useTable } from '@/components/play/table-theme';
+import { tableLine } from '@/components/web-games/card';
+import { Avatar } from '@/components/ui/avatar';
 import { CoverPiece } from '@/components/web-games/cover';
 import { Text } from '@/components/ui/text';
 import { Springs } from '@/constants/motion';
 import { Radii, Spacing, Typography } from '@/constants/theme';
+import { useCurrentUser } from '@/data/auth-store';
+import { useChatWebTables } from '@/data/play-chat';
 import { isTileOut, TILE_GAP, tileLines } from '@/data/play-list';
 import { COVER_CUT, type WebGame } from '@/data/web-games/model';
 import { openWith } from '@/data/web-games/store';
+import { openTableOf } from '@/data/web-games/table-look';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useZoomFrom } from '@/hooks/use-zoom-from';
 import { getLocale, t } from '@/i18n';
@@ -103,13 +108,17 @@ function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top
     [top, h, tall, still],
   );
   const lies = useAnimatedStyle(() => ({ transform: [{ translateY: -22 * (1 - out.value) }, { scale: 1.16 - 0.16 * out.value + 0.03 * pressed.value }] }));
-  const line = aboutOf(game);
+  const me = useCurrentUser()?.id;
+  // Somebody waits at it already: a tap goes to them.
+  const table = openTableOf(useChatWebTables(chatId), game.id);
+  const line = table ? tableLine(table, me) : aboutOf(game);
+  const lead = table?.people.find((p) => p.user_id !== me);
   return (
     <Pressable
       ref={ref}
       onPress={() => {
         openWith(game.id);
-        void door.open('/games/web/[id]', { id: game.id, chat: chatId, at: tileSpot(game.id) });
+        void door.open('/games/web/[id]', { id: game.id, chat: chatId, at: tileSpot(game.id), ...(table ? { table: table.id } : {}) });
       }}
       onPressIn={() => pressed.set(withSpring(1, Springs.pop))}
       onPressOut={() => pressed.set(withSpring(0, Springs.pop))}
@@ -121,6 +130,11 @@ function CoverTile({ ref, game, shelf: { w, picture, lines, words }, chatId, top
         <Animated.View style={lies}>
           <CoverPiece game={game} line={game.line} w={w} h={picture} cut={COVER_CUT} />
         </Animated.View>
+        {lead ? (
+          <View style={[styles.lead, { backgroundColor: c.tile }]}>
+            <Avatar uri={lead.avatar} id={lead.user_id} username={lead.username} size={28} />
+          </View>
+        ) : null}
       </View>
       <View style={styles.words}>
         <Text style={[Typography.h3, styles.middle, { color: c.text }]} numberOfLines={1}>{game.name}</Text>
@@ -154,6 +168,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: TILE_GAP },
   tile: { borderRadius: Radii.xl, overflow: 'hidden' },
   window: { overflow: 'hidden' },
+  lead: { position: 'absolute', left: Spacing.sm, bottom: Spacing.sm, borderRadius: Radii.pill, padding: 2 },
   words: { flex: 1, paddingTop: WORDS.top, paddingBottom: WORDS.bottom, paddingHorizontal: Spacing.sm },
   middle: { textAlign: 'center' },
   pressed: { opacity: 0.8 },

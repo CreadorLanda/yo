@@ -21,19 +21,26 @@ type Row = { icon: keyof typeof Ionicons.glyphMap; text: string };
  * What a game is told of whoever plays it, and what it can never reach. The
  * second list holds for every game: the page it runs in is closed to all of it.
  */
-export function AboutGame({ game, from, visible, onClose }: {
+export function AboutGame({ game, from, visible, onClose, onBoard }: {
   game: WebGame;
   /** The first name of whoever sent the play it was opened with: the game was told. */
   from?: string;
   visible: boolean;
   onClose: () => void;
+  /** Opens the board. It comes up when this has gone. */
+  onBoard: () => void;
 }) {
   const c = useTable();
   const it = useInstalled(game.id);
   const tests = it?.channel === 'beta' && !it.over;
   const [comments, setComments] = useState(false);
+  const [board, setBoard] = useState(false);
   // The picture is of the game, and not of this sheet over it.
   const gone = () => {
+    if (board) {
+      setBoard(false);
+      onBoard();
+    }
     if (!comments) return;
     setComments(false);
     void takeShot(game.id).then(() => router.push({ pathname: '/testing/comment/[id]', params: { id: game.id } } as Href));
@@ -68,6 +75,7 @@ export function AboutGame({ game, from, visible, onClose }: {
         <Text style={[Typography.callout, { color: c.soft }]}>
           {[game.about[getLocale() === 'pt' ? 'pt' : 'en'], game.by ? t('gallery.by', { name: game.by }) : t('webgames.made_by'), t('webgames.release', { release: game.release }), game.ageRating].filter(Boolean).join(' · ')}
         </Text>
+        {game.boards.length ? <TableButton icon="trophy-outline" label={t('webgames.board')} onPress={() => { setBoard(true); onClose(); }} /> : null}
         {it ? <Allowed it={it} onClose={onClose} /> : (
           <>
             <List title={t('webgames.told')} rows={told} />

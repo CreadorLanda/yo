@@ -25,6 +25,8 @@ export type Trouble = 'away' | 'late' | 'stuck' | 'gone';
 
 const LOOK_EVERY = 1000;
 const SAVE_AFTER = 800;
+/** For what this person did on another phone. The picture is still growing for a part of it. */
+const PULLS_WITHIN = 1200;
 /**
  * Between the page that broke and the one that takes its place. A page that
  * hangs holds its process, and one opened before that is gone lands in the same
@@ -113,6 +115,14 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
   const [trouble, setTrouble] = useState<Trouble | null>(null);
   const [card, setCard] = useState<{ id: number; play: WebPlay } | null>(null);
   const [box] = useState(() => openBox(game.keeps ?? game.id));
+  const keeps = game.asks.includes('storage');
+  const [has, setHas] = useState(!keeps);
+  useEffect(() => {
+    if (!keeps) return;
+    const late = setTimeout(() => setHas(true), PULLS_WITHIN);
+    void box.pull().finally(() => setHas(true));
+    return () => clearTimeout(late);
+  }, [box, keeps]);
   const saving = useRef<ReturnType<typeof setTimeout>>(undefined);
   /** How many times in a row it asked to send and heard no, and until when it is not heard. */
   const refused = useRef({ times: 0, until: 0 });
@@ -167,6 +177,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
         void TOUCH[m.kind]().catch(() => {});
         break;
       case 'store':
+        if (!keeps) break;
         box.put(m.key, m.value);
         clearTimeout(saving.current);
         saving.current = setTimeout(box.save, SAVE_AFTER);
@@ -216,7 +227,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
     wasStopped.current = stopped;
     line.pause(stopped);
     frame.current?.say({ say: stopped ? 'pause' : 'resume' });
-    if (stopped) box.save();
+    if (stopped) box.push();
   }, [stopped, line, box]);
 
   useEffect(() => {
@@ -241,7 +252,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
   useEffect(
     () => () => {
       clearTimeout(saving.current);
-      box.save();
+      box.push();
     },
     [box],
   );
@@ -275,7 +286,7 @@ export function useGameLine({ game, opened, insets, stopped, chatId, canSend, ot
 
   return {
     frame,
-    open: !clearing && trouble !== 'gone' && trouble !== 'away',
+    open: has && !clearing && trouble !== 'gone' && trouble !== 'away',
     round,
     hello: () => ({
       theme,

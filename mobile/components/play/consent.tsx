@@ -24,23 +24,26 @@ const RULES = [
  * does what the person was trying to do.
  */
 export function useStrangerRules() {
-  const [then, setThen] = useState<(() => void) | null>(null);
-  /** Runs an action; shows the rules if that is what stopped it. `at`: the table it is about, if any. */
-  const guard = async (action: () => Promise<void>, at?: { from_chat: boolean }) => {
+  const [then, setThen] = useState<{ go: () => void; no?: () => void } | null>(null);
+  /** Runs an action; shows the rules if that is what stopped it. `at`: the table it is about, if any. `no`: it was not done, and will not be. */
+  const guard = async (action: () => Promise<void>, at?: { from_chat: boolean }, no?: () => void) => {
     try {
       await action();
     } catch (e) {
       if (e instanceof ApiError && e.code === 'consent_required') {
-        setThen(() => () => void guard(action, at));
+        setThen({ go: () => void guard(action, at, no), no });
         return;
       }
       showToast(playError(e, at), 'error');
+      no?.();
     }
   };
-  const sheet = <RulesSheet visible={!!then} onClose={() => setThen(null)} onAgreed={() => {
-    const go = then;
+  const sheet = <RulesSheet visible={!!then} onClose={() => {
     setThen(null);
-    go?.();
+    then?.no?.();
+  }} onAgreed={() => {
+    setThen(null);
+    then?.go();
   }} />;
   return { guard, sheet };
 }
