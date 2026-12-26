@@ -191,7 +191,7 @@ CREATE TABLE user_badges (
 
 ### O que os criadores fazem (#753, #754)
 
-Migrações `0116` a `0121`. Os ficheiros estão no disco, pelo seu hash (`PACKAGES_DIR`, `internal/platform/packstore`); estas tabelas dizem o que são.
+Migrações `0116` a `0122`. Os ficheiros estão no disco, pelo seu hash (`PACKAGES_DIR`, `internal/platform/packstore`); estas tabelas dizem o que são.
 
 | Tabela | Guarda |
 |---|---|
@@ -199,10 +199,10 @@ Migrações `0116` a `0121`. Os ficheiros estão no disco, pelo seu hash (`PACKA
 | `creators_invited` | quem pode tornar-se um enquanto isso não é para toda a gente |
 | `creator_computers`, `creator_logins` | linhas de comandos com sessão (só o hash do token), e as que pedem para entrar, durante dez minutos |
 | `creations` | cada criação: de quem é, que versão está na galeria, como se mostra, e quantas pessoas lhe disseram que sim. Uma linha sem criador é um jogo da equipa |
-| `creation_versions`, `creation_files` | o que foi enviado: estado, manifesto, avisos, selo, e o hash de cada ficheiro. Sem referência a `creations`, porque o que só se experimenta ainda não é de ninguém |
+| `creation_versions`, `creation_files` | o que foi enviado: estado, manifesto, avisos, selo, e o hash de cada ficheiro. Sem referência a `creations`, porque o que só se experimenta ainda não é de ninguém. `state_at` é desde quando está nesse estado, por um trigger, e é daí que se conta o que se deita fora passado um tempo |
 | `creation_uploads`, `creation_upload_files`, `creation_sessions` | o que vem a caminho, e as pastas abertas num telemóvel, durante um dia |
 | `creation_off`, `creation_off_seq` | o que nenhum telemóvel corre mais, e o número dessa lista. Fica quando um criador sai |
-| `creation_favorites`, `creation_blocks`, `creator_blocks`, `creation_reports` | o que alguém marcou, escondeu ou contou à equipa |
+| `creation_favorites`, `creation_blocks`, `creator_blocks`, `creation_reports` | o que alguém marcou, escondeu ou contou à equipa. Uma denúncia fica quando a criação se foi com a conta do criador |
 | `creation_testers`, `creation_invites`, `creation_runs`, `creation_errors`, `creation_feedback` | testes: quem disse que sim a um, e como correu. Um erro de uma versão da galeria não diz nada de quem foi |
 | `creation_scores` | o melhor resultado de uma pessoa num quadro, por conversa e no total |
 | `creation_saves` | o progresso. A pessoa e o jogo são hashes com chave e os dados vão cifrados, com chaves feitas a partir de `MESSAGE_KEY` |

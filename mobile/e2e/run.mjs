@@ -10,6 +10,8 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { Computer, sleep } from './computer.mjs';
+import { account, reviewer, sql } from './team.mjs';
 
 const [kind, app] = process.argv.slice(2);
 const here = import.meta.dirname;
@@ -45,7 +47,8 @@ function show() {
     const [from, to] = [path.join(out, file), path.join(out, `${file}.jpg`)];
     if (kind === 'android') spawnSync('convert', [from, '-resize', '300x', '-quality', '55', to]);
     else spawnSync('sips', ['--resampleWidth', '300', '-s', 'format', 'jpeg', '-s', 'formatOptions', '45', from, '--out', to]);
-    if (existsSync(to)) console.log(`::group::${file}\nPICTURE ${file} ${readFileSync(to).toString('base64')}\n::endgroup::`);
+    if (!existsSync(to)) console.log(`${file} could not be made small`);
+    else console.log(`::group::${file}\nPICTURE ${file} ${readFileSync(to).toString('base64')}\n::endgroup::`);
   }
 }
 
@@ -76,12 +79,66 @@ function snap(name) {
   else spawnSync('xcrun', ['simctl', 'io', 'booted', 'screenshot', to]);
 }
 
+const API = 'http://localhost:8080';
+/** Everything that somebody does who makes things for Zwo, from the first line on their computer to the phone of whoever installs it. */
+async function making() {
+  flow('02-developer');
+  // One of the team may use the ids of the team, and our own mods have one.
+  const [me, name] = sql('select id, username from users order by created_at desc limit 1').split('|');
+  console.log(`     on the phone: ${name}`);
+  sql(`update users set staff_role = 'owner' where id = '${me}'`);
+  const team = await reviewer(API);
+  const kiala = await account(API, 'Kiala', `kiala_${Date.now() % 1e6}`);
+  const made = await kiala.call('POST', '/api/chats', { peer_user_id: me });
+  const chat = made.chat_id ?? made.chat?.id;
+  sql(`update chats set status = 'active' where id = '${chat}'`);
+
+  const desk = new Computer(path.join(out, 'computer'), API);
+  const { code, done } = await desk.login('Desk');
+  flow('03-computer', { CODE: code });
+  await done;
+
+  // A game goes to this phone while it is being written, and changes on it each time that it is saved.
+  desk.zwo(['new', 'canvas', '--in', 'kites', '--name', 'Kites', '--id', 'ao.exemplo.kites', '--yes', '--no-open']);
+  const kites = path.join(desk.desk, 'kites');
+  const studio = await desk.studio(kites);
+  await studio.press('phone');
+  const { device } = await studio.until('The game did not get to the phone', (now) => now.device?.step === 'ready');
+  flow('04-on-this-phone', { SESSION: device.link.split('/').at(-1) });
+  await studio.until('The phone never opened it', (now) => now.device?.seen);
+  const main = path.join(kites, 'src/main.ts');
+  writeFileSync(main, readFileSync(main, 'utf8').replace('Let go to fly. Hold to catch a kite.', 'Changed on the computer.'));
+  await studio.until('What was saved did not get to the phone', (now) => now.device?.turn > device.turn);
+  await sleep(6000);
+  snap('04-saved-again');
+  show();
+  await studio.close();
+  console.log('ok   04, and saved again');
+
+  desk.zwo(['mod', 'new', 'mod-message', '--in', 'wave', '--name', 'Wave', '--id', 'ao.exemplo.wave', '--yes', '--no-open']);
+  desk.zwo(['submit', '--yes'], path.join(desk.desk, 'wave'));
+  desk.zwo(['submit', '--yes'], kites);
+  desk.zwo(['submit', '--yes'], path.join(here, '../../mods/pares'));
+  console.log(`     approved: ${(await team.approve()).join(', ')}`);
+
+  flow('05-install', { ID: 'ao.exemplo.wave' });
+  flow('06-message', { CHAT: chat });
+  flow('05-install', { ID: 'zwo.pares' });
+  flow('07-canvas', { CHAT: chat });
+  flow('08-game', { ID: 'ao.exemplo.kites' });
+  flow('08-game', { ID: 'trumuno' });
+
+  await team.stop('ao.exemplo.wave', 'For the proof.');
+  flow('09-off');
+}
+
 let bad = 0;
 try {
   flow('01-sign-in');
+  await making();
 } catch (e) {
   bad = 1;
-  console.log(`FAIL ${e.message}`);
+  console.log(`FAIL ${e.stack}`);
   if (kind === 'android') writeFileSync(path.join(out, 'screen.xml'), spawnSync('adb', ['exec-out', 'uiautomator', 'dump', '/dev/tty']).stdout ?? '');
   console.log(`::group::the last of the phone\n${readFileSync(path.join(out, 'phone.log'), 'utf8').split('\n').slice(-60).join('\n')}\n::endgroup::`);
 }

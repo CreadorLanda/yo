@@ -125,6 +125,8 @@ function step(here: Room, now: number) {
     return { name: nameOf(side), wins: player?.get('wins', 0) ?? 0, color: player?.color ?? zwo.theme.dim, away: !!player?.away };
   });
   draw({ board, seat, people, can: mine ? moves(board) : [], touched, button: alone });
+  // There is a picture, and the app can take its cover away. Only the first time counts.
+  zwo.painted();
 }
 
 // A finger can slide from pit to pit to see where the seeds would end, and lets go where it wants to sow.

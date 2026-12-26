@@ -262,8 +262,8 @@ function Way({ picture, title, line, icon, strong, busy, disabled, onPress }: {
     >
       {picture}
       <View style={styles.fill}>
-        <Text style={[Typography.bodyStrong, { color: c.text }]} numberOfLines={1}>{title}</Text>
-        <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={2}>{line}</Text>
+        <Text style={[Typography.bodyStrong, { color: c.text }]} numberOfLines={2}>{title}</Text>
+        <Text style={[Typography.caption, { color: c.soft }]}>{line}</Text>
       </View>
       <View style={[styles.go, { backgroundColor: strong ? c.main : c.quiet }]}>
         {busy ? <ActivityIndicator size="small" color={strong ? c.mainInk : c.text} /> : <Ionicons name={icon} size={18} color={strong ? c.mainInk : c.text} />}

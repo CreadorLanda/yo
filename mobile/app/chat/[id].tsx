@@ -3986,7 +3986,7 @@ useEffect(() => {
   const composeOpened = useOpenedOnce(composeKind != null);
 
   return (
-    <ModsInChat.Provider value={modsMay}>
+    <ModsInChat.Provider value={modsMay ? id : null}>
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.background }]}
       // The composer makes its own room at the bottom, over the wallpaper.

@@ -1,7 +1,7 @@
 # From the gallery: what it asks for is read, and it is installed.
 appId: app.yo.messenger
 ---
-- runFlow: { file: open.yaml, env: { WHERE: 'gallery/${ID}' } }
+- runFlow: { file: open.yaml, env: { WHERE: 'z/${ID}' } }
 - extendedWaitUntil: { visible: 'Install', timeout: 40000 }
 - takeScreenshot: 05-${ID}-page
 - tapOn: 'Install'

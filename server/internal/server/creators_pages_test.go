@@ -94,6 +94,15 @@ func TestPublicPages(t *testing.T) {
 	}
 	w.get("/z?after=nonsense").is(404)
 
+	// Out of the lists it is not here, and nor is its picture. It comes back whole.
+	for _, listed := range []bool{false, true} {
+		ana.cli("POST", "/api/creators/creations/"+id+"/listed", map[string]bool{"listed": listed}).is(204)
+		status := map[bool]int{false: 404, true: 200}[listed]
+		w.get("/z/" + id).is(status)
+		w.get("/z/" + id + "/picture").is(status)
+		w.get("/z/@" + ana.handle).is(status)
+	}
+
 	// Switched off, it is gone from here too.
 	admin.call("POST", "/api/admin/creations/"+id+"/off", map[string]string{"reason": "Partia telemóveis."}).is(204)
 	w.get("/z/" + id).is(404)

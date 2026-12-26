@@ -59,13 +59,20 @@ const clampByte = (v: number) => Math.min(255, Math.max(0, v));
 const clamp1 = (v: number) => Math.min(1, Math.max(0, v));
 const color = (r: number, g: number, b: number, a: number): RGBA => [clampByte(r), clampByte(g), clampByte(b), clamp1(a)];
 
+/** One picture may take this long of the app, and this many letters. What is left of it is not drawn. */
+const TAKES_MOST = 60;
+const LETTERS_MOST = 20_000;
+
 /** Draws a picture. `word` gives the words and the names of the pictures, which come by number. */
 export function play(numbers: Float32Array, pen: Pen, word: (id: number) => string | undefined): void {
   let i = 0;
   let saved = 0;
   const n = numbers.length;
   if (n > NUMBERS_MOST) return;
-  while (i < n) {
+  const end = performance.now() + TAKES_MOST;
+  let letters = 0;
+  for (let done = 1; i < n; done++) {
+    if (done % 64 === 0 && performance.now() > end) break;
     const what = numbers[i++];
     if (what >= 50 && what <= 53) {
       const line = what % 2 === 0;
@@ -136,7 +143,8 @@ export function play(numbers: Float32Array, pen: Pen, word: (id: number) => stri
       }
       case 41: {
         const words = word(v(0));
-        if (words) pen.text(words, v(1), v(2), Math.min(400, Math.max(1, v(3))), v(4), Math.round(Math.min(2, Math.max(0, v(5)))) as 0, Math.round(Math.min(3, Math.max(0, v(6)))) as 0, Math.max(0, v(7)));
+        letters += words?.length ?? 0;
+        if (words && letters <= LETTERS_MOST) pen.text(words, v(1), v(2), Math.min(400, Math.max(1, v(3))), v(4), Math.round(Math.min(2, Math.max(0, v(5)))) as 0, Math.round(Math.min(3, Math.max(0, v(6)))) as 0, Math.max(0, v(7)));
         break;
       }
       case 60: pen.blend(v(0)); break;

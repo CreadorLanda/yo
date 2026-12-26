@@ -172,6 +172,8 @@ export const en: Words = {
   build: {
     failed: (n) => (n === 1 ? 'It does not build: there is an error.' : `It does not build: there are ${n} errors.`),
     files: (n) => (n === 1 ? '1 file' : `${n} files`),
+    notEmpty: (folder) => `There are other things in ${folder}, so nothing was written.`,
+    notEmptyWhy: 'Give it a folder that is empty, or that does not exist yet.',
   },
   check: {
     levels: { error: 'has to change', warning: 'a reviewer will look at it', hint: 'would be better' },

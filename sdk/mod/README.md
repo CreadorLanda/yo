@@ -61,7 +61,7 @@ function Poll() {
 
 Each action goes sealed to everybody. Every phone does the same ones in the same order, so they all have the same thing, and there is no server of yours. It takes the permission `message.send`. `by.id` is who did it: look at it in every action, because a phone that is not as it should be can send any of them. `by.random()` gives the same number on every phone, and nobody knows it before: use it for draws and decks.
 
-An action may only use the state, `by` and what it is given. Anything that is not the same on every phone (the time, a name, the language, `Math.random`) goes in as an argument: `votes.vote('funge', chat.me?.name)`.
+An action may only use the state, `by` and what it is given. Anything that is not the same on every phone (the time, a name, the language, `Math.random`) goes in as an argument: `votes.vote('funge', chat.me?.name)`. Keep the state small and only of what JSON can say: whoever comes to the chat later is told how things are, and that has to fit in 44 KB. If a new release does something else in an action, give the action another name, or the phones that did not update yet will have another state.
 
 ## Tests
 

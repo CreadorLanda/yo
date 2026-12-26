@@ -173,6 +173,8 @@ export const pt = {
   build: {
     failed: (n: number) => (n === 1 ? 'Não constrói: há um erro.' : `Não constrói: há ${n} erros.`),
     files: (n: number) => (n === 1 ? '1 ficheiro' : `${n} ficheiros`),
+    notEmpty: (folder: string) => `Há outras coisas em ${folder}, por isso não escrevi nada.`,
+    notEmptyWhy: 'Dá-lhe uma pasta vazia, ou uma que ainda não exista.',
   },
   check: {
     levels: { error: 'tem de mudar', warning: 'quem revê vai olhar', hint: 'ficava melhor' },

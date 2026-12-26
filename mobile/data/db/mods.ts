@@ -54,20 +54,27 @@ export async function readState(account: string, chatId: string, id: string): Pr
   return ((res.rows ?? []) as { upto: number; json: string }[])[0] ?? null;
 }
 
-export async function saveState(account: string, chatId: string, id: string, upto: number, json: string): Promise<void> {
+/** Null: there is none any more. */
+export async function saveState(account: string, chatId: string, id: string, state: { upto: number; json: string } | null): Promise<void> {
   const db = await getDB();
-  await db.execute(
-    `INSERT INTO mod_states (account, chat_id, id, upto, json) VALUES (?, ?, ?, ?, ?)
-     ON CONFLICT(account, chat_id, id) DO UPDATE SET upto = excluded.upto, json = excluded.json WHERE excluded.upto > mod_states.upto`,
-    [account, chatId, id, upto, json],
-  );
+  if (!state) await db.execute('DELETE FROM mod_states WHERE account = ? AND chat_id = ? AND id = ?', [account, chatId, id]);
+  else
+    await db.execute(
+      `INSERT INTO mod_states (account, chat_id, id, upto, json) VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(account, chat_id, id) DO UPDATE SET upto = excluded.upto, json = excluded.json`,
+      [account, chatId, id, state.upto, state.json],
+    );
 }
 
-/** It was taken away: nothing of it stays. */
+/**
+ * It was taken away: nothing of it stays. Of the chats where it shared something, what the others shared goes too: with
+ * some missing in the middle nobody would know that they are, and the server still has them.
+ */
 export async function dropMod(account: string, id: string): Promise<void> {
   const db = await getDB();
   await db.transaction(async (tx) => {
-    for (const table of ['mod_kept', 'mod_shared', 'mod_states']) await tx.execute(`DELETE FROM ${table} WHERE account = ? AND id = ?`, [account, id]);
+    await tx.execute('DELETE FROM mod_shared WHERE account = ? AND chat_id IN (SELECT DISTINCT chat_id FROM mod_shared WHERE account = ? AND id = ?)', [account, account, id]);
+    for (const table of ['mod_kept', 'mod_states']) await tx.execute(`DELETE FROM ${table} WHERE account = ? AND id = ?`, [account, id]);
   });
 }
 

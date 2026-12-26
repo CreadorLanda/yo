@@ -202,6 +202,15 @@ func in(name, old, with string) func(folder) {
 	}
 }
 
+// What an engine has a hundred times does not cover what somebody wrote once, in the same file.
+func TestEvalBesideAnEngine(t *testing.T) {
+	f := good(Game)
+	f["js/game.js"] = []byte(strings.Repeat("eval_ret=eval(js_code);\n", 100) + "eval(level)")
+	if got, want := rules(check(t, Game, f).Findings), "warning code.eval js/game.js:101\nhint engine.eval js/game.js:1"; got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 func put(name, text string) func(folder)          { return func(f folder) { f[name] = []byte(text) } }
 func drop(name string) func(folder)               { return func(f folder) { delete(f, name) } }
 func picture2(name string, b []byte) func(folder) { return func(f folder) { f[name] = b } }
@@ -291,7 +300,15 @@ var spoils = []spoiled{
 	{"a program in another alphabet", Game, put("js/game.js", "\xff\xfe\x01\x00"), "error file.text js/game.js:1"},
 
 	{"eval in a game", Game, put("js/game.js", "1;\n\neval('1')"), "warning code.eval js/game.js:3"},
+	{"scenes as text in Phaser", Game, put("js/game.js", "\nvar i=eval;this.loader.sceneManager.add(this.key,i(r))"), "hint engine.eval js/game.js:2"},
+	{"the same before it is made small", Game, put("js/game.js", "var eval2 = eval;\n\n        this.loader.sceneManager.add(this.key, eval2(code));"), "hint engine.eval js/game.js:1"},
+	{"the bridge of Godot", Game, put("js/game.js", "if(g){const global_eval=eval;eval_ret=global_eval(js_code)}else{eval_ret=eval(js_code)}"), "hint engine.eval js/game.js:1"},
+	{"the scripts of Unity", Game, put("js/game.js", "function _emscripten_run_script(ptr){eval(UTF8ToString(ptr))}"), "hint engine.eval js/game.js:1"},
+	{"an old browser asked for its globalThis", Game, put("js/game.js", `g=(function(){try{return this||new Function("return this")()}catch(e){}})()`), "hint engine.eval js/game.js:1"},
+	{"what looks like an engine and is not", Game, put("js/game.js", "var i=eval;i(this.loader.sceneManager.add(this.key))"), "warning code.eval js/game.js:1"},
+	{"new Function in a game", Game, put("js/game.js", "new Function('return this.x')()"), "warning code.eval js/game.js:1"},
 	{"eval in a mod", Mod, put("main.js", "1;\neval('1')"), "error code.eval main.js:2"},
+	{"the eval of an engine in a mod", Mod, put("main.js", "eval_ret=eval(js_code)"), "error code.eval main.js:1"},
 	{"another name for eval", Mod, put("main.js", "const e = eval; e('1')"), "error code.eval main.js:1"},
 	{"eval of the window", Mod, put("main.js", "globalThis.eval('1')"), "error code.eval main.js:1"},
 	{"eval in a hole of a text", Mod, put("main.js", "`a ${eval('1')} b`"), "error code.eval main.js:1"},

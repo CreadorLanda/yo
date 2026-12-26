@@ -1,7 +1,7 @@
 # `zwo login` waits on a computer: this is the phone that says yes.
 appId: app.yo.messenger
 ---
-- runFlow: { file: open.yaml, env: { WHERE: 'developer/login/${CODE}' } }
+- runFlow: { file: open.yaml, env: { WHERE: 'z/login/${CODE}' } }
 - extendedWaitUntil: { visible: 'Let it in', timeout: 30000 }
 - assertVisible: ${CODE}
 - takeScreenshot: 03-computer

@@ -1,4 +1,8 @@
-# What is being made on the computer, on this phone, before anybody else has it.
+# What is being made on the computer, on this phone, before anybody else has it. The code of the Studio is an address of ours.
 appId: app.yo.messenger
 ---
-- runFlow: { file: open.yaml, env: { WHERE: 'developer/preview/${SESSION}' } }
+- runFlow: { file: open.yaml, env: { WHERE: 'z/dev/${SESSION}' } }
+- extendedWaitUntil: { visible: 'About .*', timeout: 60000 }
+- extendedWaitUntil: { visible: 'Tools.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 6000 }
+- takeScreenshot: 04-from-the-computer

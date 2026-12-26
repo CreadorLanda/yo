@@ -1,6 +1,6 @@
 #include "HybridModEngine.hpp"
 
-#include "engine.hpp"
+#include "mod-engine.hpp"
 
 namespace margelo::nitro::zwoengine {
 namespace {
