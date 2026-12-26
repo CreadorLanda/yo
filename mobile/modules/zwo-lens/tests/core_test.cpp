@@ -18,6 +18,7 @@
 #include "gauge.hpp"
 #include "no-screen.hpp"
 #include "program.hpp"
+#include "rest-gl.hpp"
 #include "worn.hpp"
 
 #include "include/core/SkBitmap.h"
@@ -459,6 +460,44 @@ void card() {
   wear.controls[0] = {0.5f};
   p = drawn();
   check(near(p.at(10, 10), {128, 128, 128}), "and then where it was put: " + text(p.at(10, 10)));
+
+  // Somebody else draws in the same context next, with corners that are in memory and not on the card, as WebRTC does.
+  {
+    const auto compiled = [](GLenum kind, const char *text) {
+      const GLuint shader = glCreateShader(kind);
+      glShaderSource(shader, 1, &text, nullptr);
+      glCompileShader(shader);
+      return shader;
+    };
+    const GLuint theirs = glCreateProgram();
+    glAttachShader(theirs, compiled(GL_VERTEX_SHADER, "attribute vec4 at; void main() { gl_Position = at; }"));
+    glAttachShader(theirs, compiled(GL_FRAGMENT_SHADER, "precision mediump float; uniform sampler2D of; void main() { gl_FragColor = texture2D(of, vec2(2.25, 0.25)); }"));
+    glLinkProgram(theirs);
+    const GLuint repeats = textureOf(corners(64, 96), 64, 96);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    drawn();
+    put(false, false, 64, 96);
+    restGL();
+    glBindFramebuffer(GL_FRAMEBUFFER, room);
+    glViewport(0, 0, 64, 96);
+    glClearColor(0, 0, 0, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glUseProgram(theirs);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, repeats);
+    static const float square[] = {-1, -1, 1, -1, -1, 1, 1, 1};
+    const auto at = static_cast<GLuint>(glGetAttribLocation(theirs, "at"));
+    glEnableVertexAttribArray(at);
+    glVertexAttribPointer(at, 2, GL_FLOAT, GL_FALSE, 0, square);
+    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    std::vector<uint8_t> point(4);
+    glReadPixels(32, 48, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, point.data());
+    check(near({point[0], point[1], point[2]}, {200, 40, 20}), "whoever draws after us draws what they meant: " + text({point[0], point[1], point[2]}));
+    glDeleteTextures(1, &repeats);
+    glDeleteProgram(theirs);
+    p = drawn();
+    check(near(p.at(10, 10), {128, 128, 128}), "and so do we, after them: " + text(p.at(10, 10)));
+  }
 
   // Thirty-two pictures, each as large as one may be: what the card would be given is counted before it is opened.
   {

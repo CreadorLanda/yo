@@ -125,6 +125,7 @@ internal class Trial(private val context: Context, version: String) {
   /** How long the card takes with a frame that goes straight to a screen, which is all that is asked of it while nothing is worn. */
   private fun msFor(gl: GlThread, draw: (Int) -> Boolean): Float {
     gl.current(null)
+    Drawer.rest()
     val (texture, room) = GlThread.texture(GLES20.GL_TEXTURE_2D) to IntArray(1)
     GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, SCREEN.width, SCREEN.height, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
     GLES20.glGenFramebuffers(1, room, 0)
