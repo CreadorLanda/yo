@@ -43,6 +43,8 @@ export class Shape {
     public i: number[],
     /** Normals, for the few shapes that do not take them from their faces. */
     public n: number[] | null = null,
+    /** Four for each point, for cards that a bunch of leaves is cut out of: where on the card, which bunch, and 1. */
+    public cut: number[] | null = null,
   ) {}
   get count() {
     return this.p.length / 3;
@@ -104,7 +106,7 @@ export class Shape {
     return this;
   }
   copy(): Shape {
-    return new Shape(this.p.slice(), this.i.slice(), this.n?.slice() ?? null);
+    return new Shape(this.p.slice(), this.i.slice(), this.n?.slice() ?? null, this.cut?.slice() ?? null);
   }
   with(...more: Shape[]): this {
     for (const m of more) {
@@ -155,8 +157,9 @@ export class Shape {
  * A box whose edges are round. `cut` is into how many parts each side goes, for what is to be bent or
  * painted along its length.
  */
-export function slab(w: number, h: number, d: number, r = 0.03, cut: readonly [number, number, number] = [1, 1, 1], steps = 1): Shape {
+export function slab(w: number, h: number, d: number, r = 0.03, cut: readonly [number, number, number] = [1, 1, 1], steps = 0): Shape {
   r = min(r, w / 2.02, h / 2.02, d / 2.02);
+  if (!steps) return plain(w, h, d, r, cut);
   const half = [w / 2 - r, h / 2 - r, d / 2 - r];
   const p: number[] = [];
   const i: number[] = [];
@@ -208,6 +211,63 @@ export function slab(w: number, h: number, d: number, r = 0.03, cut: readonly [n
   const kept: number[] = [];
   for (let k = 0; k < i.length; k += 3) if (i[k] !== i[k + 1] && i[k + 1] !== i[k + 2] && i[k] !== i[k + 2]) kept.push(i[k], i[k + 1], i[k + 2]);
   return new Shape(p, kept);
+}
+/** A box with its edges cut once. The light makes them round, because it falls on the cut as on something between two faces. */
+function plain(w: number, h: number, d: number, r: number, cut: readonly [number, number, number]): Shape {
+  const p: number[] = [];
+  const i: number[] = [];
+  const full = [w / 2, h / 2, d / 2];
+  const flat = full.map((v) => v - r * 0.62);
+  /** The points of a face, `grid[u][v]`, by its axis and its side. */
+  const faces: number[][][][] = [];
+  for (const [a, b, c] of [
+    [1, 2, 0],
+    [2, 0, 1],
+    [0, 1, 2],
+  ]) {
+    const two: number[][][] = [];
+    for (const side of [-1, 1]) {
+      const grid: number[][] = [];
+      for (let u = 0; u <= cut[a]; u++) {
+        grid.push([]);
+        for (let v = 0; v <= cut[b]; v++) {
+          const o = [0, 0, 0];
+          o[a] = lerp(-flat[a], flat[a], u / cut[a]);
+          o[b] = lerp(-flat[b], flat[b], v / cut[b]);
+          o[c] = side * full[c];
+          grid[u].push(p.length / 3);
+          p.push(...o);
+        }
+      }
+      for (let u = 0; u < cut[a]; u++)
+        for (let v = 0; v < cut[b]; v++) {
+          const [q0, q1, q2, q3] = [grid[u][v], grid[u + 1][v], grid[u + 1][v + 1], grid[u][v + 1]];
+          i.push(...(side > 0 ? [q0, q1, q2, q0, q2, q3] : [q0, q2, q1, q0, q3, q2]));
+        }
+      two.push(grid);
+    }
+    faces.push(two);
+  }
+  // Between two faces there is a strip, and between three a corner. Face `c` lies along `c + 1` and `c + 2`.
+  for (let c = 0; c < 3; c++) {
+    const n = (c + 1) % 3;
+    const along = (c + 2) % 3;
+    for (const s of [0, 1])
+      for (const t of [0, 1])
+        for (let k = 0; k < cut[along]; k++) {
+          const one = (q: number) => faces[c][s][t ? cut[n] : 0][q];
+          const two = (q: number) => faces[n][t][q][s ? cut[c] : 0];
+          const q = [one(k), one(k + 1), two(k + 1), two(k)];
+          i.push(...(s === t ? [q[0], q[2], q[1], q[0], q[3], q[2]] : [q[0], q[1], q[2], q[0], q[2], q[3]]));
+        }
+  }
+  for (const x of [0, 1])
+    for (const y of [0, 1])
+      for (const z of [0, 1]) {
+        const q = [faces[0][x][y ? cut[1] : 0][z ? cut[2] : 0], faces[1][y][z ? cut[2] : 0][x ? cut[0] : 0], faces[2][z][x ? cut[0] : 0][y ? cut[1] : 0]];
+        i.push(...((x + y + z) % 2 ? q : [q[0], q[2], q[1]]));
+      }
+  return new Shape(p, i);
 }
 /** The same, standing on the ground. */
 export const block = (w: number, h: number, d: number, r = 0.03, cut?: readonly [number, number, number], steps?: number) => slab(w, h, d, r, cut, steps).at(0, h / 2, 0);
@@ -451,11 +511,22 @@ export function plate(outline: readonly (readonly [x: number, z: number])[], thi
       const m = (k + 1) % n;
       i.push(r * n + k, r * n + m, (r + 1) * n + k, r * n + m, (r + 1) * n + m, (r + 1) * n + k);
     }
-  const c = p.length / 3;
-  p.push(middle[0], -h - puff, middle[1], middle[0], h + puff, middle[1]);
-  for (let k = 0; k < n; k++) {
-    const m = (k + 1) % n;
-    i.push(c, m, k, c + 1, 3 * n + k, 3 * n + m);
+  // The faces swell towards the middle, in rings, so that no fold runs from it to the edge.
+  const steps = puff ? [0.78, 0.52, 0.26] : [];
+  for (const [side, from] of [[-1, 0], [1, 3 * n]] as const) {
+    let last = from;
+    for (const k of steps) {
+      const at = p.length / 3;
+      for (const [x, z] of inner) p.push(middle[0] + (x - middle[0]) * k, side * (h + puff * (1 - k * k)), middle[1] + (z - middle[1]) * k);
+      for (let q = 0; q < n; q++) {
+        const m = (q + 1) % n;
+        i.push(...(side > 0 ? [last + q, last + m, at + q, last + m, at + m, at + q] : [last + m, last + q, at + q, last + m, at + q, at + m]));
+      }
+      last = at;
+    }
+    const c = p.length / 3;
+    p.push(middle[0], side * (h + puff), middle[1]);
+    for (let q = 0; q < n; q++) i.push(c, ...(side > 0 ? [last + q, last + ((q + 1) % n)] : [last + ((q + 1) % n), last + q]));
   }
   const s = new Shape(p, i);
   // Whichever way the outline was drawn, the outside is outside.
@@ -465,18 +536,26 @@ export function plate(outline: readonly (readonly [x: number, z: number])[], thi
 }
 /** Outlines for `plate`. */
 export const circle = (r: number, n = 24, rz = r) => Array.from({ length: n }, (_, k) => [sin((k / n) * TAU) * r, cos((k / n) * TAU) * rz] as const);
-export const star = (R: number, r: number, points = 5, soft = 3) =>
-  Array.from({ length: points * 2 * soft }, (_, k) => {
-    const a = (k / (points * 2 * soft)) * TAU;
-    // Between a point and a hollow, with both made round.
-    const u = abs((((k / soft) % 2) + 2) % 2 - 1);
-    const w = lerp(r, R, pow(u, 1.25));
-    return [sin(a) * w, cos(a) * w] as const;
+/** Corners that were cut off, and cut off again. */
+export function soften(line: readonly (readonly [number, number])[], times = 2, k = 0.25): [number, number][] {
+  let out = line.map(([x, y]): [number, number] => [x, y]);
+  for (let t = 0; t < times; t++) out = out.flatMap((a, i) => {
+    const b = out[(i + 1) % out.length];
+    return [[lerp(a[0], b[0], k), lerp(a[1], b[1], k)], [lerp(a[0], b[0], 1 - k), lerp(a[1], b[1], 1 - k)]] as [number, number][];
   });
-export const heart = (r: number, n = 28) =>
+  return out;
+}
+export const star = (R: number, r: number, points = 5, soft = 2) =>
+  soften(Array.from({ length: points * 2 }, (_, k) => {
+    const a = (k / (points * 2)) * TAU;
+    // Drawn out a little, for what the rounding takes away.
+    const w = k % 2 ? r * 0.97 : R * 1.12;
+    return [sin(a) * w, cos(a) * w] as const;
+  }), min(soft, 3), 0.23);
+export const heart = (r: number, n = 40) =>
   Array.from({ length: n }, (_, k) => {
     const a = (k / n) * TAU;
-    return [(r * 16 * sin(a) ** 3) / 17, (r * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - cos(4 * a)) + r * 2) / 17] as const;
+    return [(r * 16 * sin(a) ** 3) / 17, (r * (13 * cos(a) - 5 * cos(2 * a) - 2 * cos(3 * a) - 0.6 * cos(4 * a)) + r * 2) / 17] as const;
   });
 
 /** A cloth, a roof, a leaf: a surface that a function lays out, from 0 to 1 both ways. Give it a thickness and it has two sides. */
@@ -574,7 +653,8 @@ export type Paint = {
   /** How much of the sky it sees, when that is known already; and then it hides nothing from the others. */
   open?: number | ((p: V3, n: V3) => number);
 };
-type Heaped = { shape: Shape; paint: Paint; on: Surface };
+type Turns = NonNullable<Part['turns']>;
+type Heaped = { shape: Shape; paint: Paint; on: Surface; turns: Turns | null };
 
 const DIRECTIONS: V3[] = (() => {
   const n = 22;
@@ -586,11 +666,92 @@ const DIRECTIONS: V3[] = (() => {
   });
 })();
 
+/**
+ * How much of the sky is seen from each point: a coarse picture of the shapes in little boxes, `N` along the longest
+ * side, and looks in all directions through it.
+ */
+export function openness(shapes: readonly Shape[], N: number, stands: boolean): (p: V3, n: V3) => number {
+  const lo = [1e9, 1e9, 1e9];
+  const hi = [-1e9, -1e9, -1e9];
+  for (const { p } of shapes)
+    for (let k = 0; k < p.length; k++) {
+      lo[k % 3] = min(lo[k % 3], p[k]);
+      hi[k % 3] = max(hi[k % 3], p[k]);
+    }
+  const cell = max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 0.01) / N;
+  const M = N + 3;
+  const full = new Uint8Array(M * M * M);
+  const index = (x: number, y: number, z: number) => {
+    const [i, j, k] = [floor((x - lo[0]) / cell) + 1, floor((y - lo[1]) / cell) + 1, floor((z - lo[2]) / cell) + 1];
+    return i < 0 || j < 0 || k < 0 || i >= M || j >= M || k >= M ? -1 : (k * M + j) * M + i;
+  };
+  for (const { p, i } of shapes)
+    for (let t = 0; t < i.length; t += 3) {
+      const [a, b, c] = [i[t] * 3, i[t + 1] * 3, i[t + 2] * 3];
+      const side = (u: number, v: number) => hypot(p[u] - p[v], p[u + 1] - p[v + 1], p[u + 2] - p[v + 2]);
+      const n = min(24, max(1, Math.ceil((max(side(a, b), side(b, c), side(c, a)) / cell) * 1.3)));
+      for (let u = 0; u <= n; u++)
+        for (let v = 0; v <= n - u; v++) {
+          const [f, g] = [u / n, v / n];
+          const at = (o: number) => p[a + o] + (p[b + o] - p[a + o]) * f + (p[c + o] - p[a + o]) * g;
+          const q = index(at(0), at(1), at(2));
+          if (q >= 0) full[q] = 1;
+        }
+    }
+  const steps = [1.5, 2.6, 4, 6, 9].map((s) => s * cell);
+  return (p, n) => {
+    let [seen, all] = [0, 0];
+    const [x, y, z] = [p[0] + n[0] * cell * 1.05, p[1] + n[1] * cell * 1.05, p[2] + n[2] * cell * 1.05];
+    for (const d of DIRECTIONS) {
+      const w = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
+      if (w < 0.1) continue;
+      all += w;
+      let k = 1;
+      for (let s = 0; s < steps.length; s++) {
+        const [u, v, t] = [x + d[0] * steps[s], y + d[1] * steps[s], z + d[2] * steps[s]];
+        // The ground gives some of its light back, so it does not hide as much as a wall.
+        if (stands && v < 0) {
+          k = min(k, 0.45 + 0.13 * s);
+          break;
+        }
+        const q = index(u, v, t);
+        if (q >= 0 && full[q]) {
+          k = 0.1 + 0.15 * s;
+          break;
+        }
+      }
+      seen += w * k;
+    }
+    return all ? seen / all : 1;
+  };
+}
+
+/** `openness` at every point of a shape. The boxes are coarse, so each point takes a little of its neighbours. */
+export function skies(shape: Shape, n: ArrayLike<number>, open: (p: V3, n: V3) => number): Float32Array {
+  const { p, i, count } = shape;
+  const each = new Float32Array(count);
+  for (let k = 0; k < count; k++) each[k] = open([p[k * 3], p[k * 3 + 1], p[k * 3 + 2]], [n[k * 3], n[k * 3 + 1], n[k * 3 + 2]]);
+  const [sum, many] = [Float32Array.from(each, (x) => x * 2), new Float32Array(count).fill(2)];
+  for (let k = 0; k < i.length; k += 3)
+    for (const [a, b] of [
+      [i[k], i[k + 1]],
+      [i[k + 1], i[k + 2]],
+      [i[k + 2], i[k]],
+    ]) {
+      sum[a] += each[b];
+      sum[b] += each[a];
+      many[a]++;
+      many[b]++;
+    }
+  return sum.map((x, k) => x / many[k]);
+}
+
 export class Clay {
   private readonly heap: Heaped[] = [];
   readonly solid: Solid[] = [];
   readonly lamps: NonNullable<Made['lamps']> = [];
   readonly spots: NonNullable<Made['spots']> = {};
+  private turns: Turns | null = null;
   /** Luck of its own, the same each time that it is made. */
   readonly luck: () => number;
   constructor(
@@ -611,111 +772,71 @@ export class Clay {
     return a + (b - a) * this.luck();
   }
   add(shape: Shape, paint: Paint | Lab, on: Surface = 'body'): this {
-    this.heap.push({ shape, paint: Array.isArray(paint) ? { color: paint as Lab } : (paint as Paint), on });
+    this.heap.push({ shape, paint: Array.isArray(paint) ? { color: paint as Lab } : (paint as Paint), on, turns: this.turns });
+    return this;
+  }
+  /** What is heaped in `make` turns by itself around a place. */
+  turning(turns: Turns, make: () => void): this {
+    this.turns = turns;
+    make();
+    this.turns = null;
     return this;
   }
 
-  /** How much of the sky is seen from each point: a coarse picture of the whole piece in little boxes, and looks in all directions through it. */
-  private open(): (p: V3, n: V3) => number {
-    const N = this.detail ? 30 : 18;
-    const [lo, hi] = [
-      [1e9, 1e9, 1e9],
-      [-1e9, -1e9, -1e9],
-    ];
-    const hides = this.heap.filter((h) => h.paint.open === undefined && h.on !== 'glass');
-    for (const { shape } of hides)
-      for (let k = 0; k < shape.p.length; k++) {
-        lo[k % 3] = min(lo[k % 3], shape.p[k]);
-        hi[k % 3] = max(hi[k % 3], shape.p[k]);
-      }
-    const long = max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2], 0.01);
-    const cell = long / N;
-    const M = N + 3;
-    const full = new Uint8Array(M * M * M);
-    const index = (x: number, y: number, z: number) => {
-      const [i, j, k] = [floor((x - lo[0]) / cell) + 1, floor((y - lo[1]) / cell) + 1, floor((z - lo[2]) / cell) + 1];
-      return i < 0 || j < 0 || k < 0 || i >= M || j >= M || k >= M ? -1 : (k * M + j) * M + i;
-    };
-    for (const { shape } of hides) {
-      const { p, i } = shape;
-      for (let t = 0; t < i.length; t += 3) {
-        const [a, b, c] = [i[t] * 3, i[t + 1] * 3, i[t + 2] * 3];
-        const e = max(hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]), hypot(p[a] - p[c], p[a + 1] - p[c + 1], p[a + 2] - p[c + 2]), hypot(p[c] - p[b], p[c + 1] - p[b + 1], p[c + 2] - p[b + 2]));
-        const n = min(24, max(1, Math.ceil((e / cell) * 1.3)));
-        for (let u = 0; u <= n; u++)
-          for (let v = 0; v <= n - u; v++) {
-            const [f, g] = [u / n, v / n];
-            const q = index(p[a] + (p[b] - p[a]) * f + (p[c] - p[a]) * g, p[a + 1] + (p[b + 1] - p[a + 1]) * f + (p[c + 1] - p[a + 1]) * g, p[a + 2] + (p[b + 2] - p[a + 2]) * f + (p[c + 2] - p[a + 2]) * g);
-            if (q >= 0) full[q] = 1;
-          }
-      }
-    }
-    const steps = [1.5, 2.6, 4, 6, 9].map((s) => s * cell);
-    return (p, n) => {
-      let [seen, all] = [0, 0];
-      const [x, y, z] = [p[0] + n[0] * cell * 1.05, p[1] + n[1] * cell * 1.05, p[2] + n[2] * cell * 1.05];
-      for (const d of DIRECTIONS) {
-        const w = d[0] * n[0] + d[1] * n[1] + d[2] * n[2];
-        if (w < 0.1) continue;
-        all += w;
-        let k = 1;
-        for (let s = 0; s < steps.length; s++) {
-          const [u, v, t] = [x + d[0] * steps[s], y + d[1] * steps[s], z + d[2] * steps[s]];
-          // The ground gives some of its light back, so it does not hide as much as a wall.
-          if (this.stands && v < 0) {
-            k = min(k, 0.45 + 0.13 * s);
-            break;
-          }
-          const q = index(u, v, t);
-          if (q >= 0 && full[q]) {
-            k = 0.1 + 0.15 * s;
-            break;
-          }
-        }
-        seen += w * k;
-      }
-      return all ? seen / all : 1;
-    };
+  // What of it can be touched.
+  box(size: V3, at: V3, more: { turn?: number; tilt?: [x: number, z: number]; round?: number } = {}): this {
+    this.solid.push({ kind: 'box', half: [size[0] / 2, size[1] / 2, size[2] / 2], at, ...more });
+    return this;
+  }
+  post(r: number, high: number, at: V3 = [0, 0, 0], tilt?: [x: number, z: number]): this {
+    this.solid.push({ kind: 'post', r, high, at, ...(tilt ? { tilt } : {}) });
+    return this;
+  }
+  ball(r: number, at: V3): this {
+    this.solid.push({ kind: 'ball', r, at });
+    return this;
+  }
+  /** A shape with no hollows. */
+  hull(shape: Shape): this {
+    this.solid.push({ kind: 'hull', points: new Float32Array(shape.p) });
+    return this;
+  }
+  /** Any shape. Only for what never moves. */
+  mesh(shape: Shape): this {
+    this.solid.push({ kind: 'mesh', points: new Float32Array(shape.p), corners: new Uint32Array(shape.i) });
+    return this;
   }
 
   /** What the graphics card wants. */
   done(): Made {
     const parts: Part[] = [];
-    const open = this.open();
-    for (const on of ['body', 'leaf', 'glass', 'metal', 'glow'] as const) {
-      const all = this.heap.filter((h) => h.on === on);
+    const open = openness(
+      this.heap.filter((h) => h.paint.open === undefined && h.on !== 'glass').map((h) => h.shape),
+      this.detail ? 30 : 18,
+      this.stands,
+    );
+    const wheels = [null, ...new Set(this.heap.map((h) => h.turns).filter((t) => t !== null))];
+    for (const turns of wheels) for (const on of ['body', 'leaf', 'glass', 'metal', 'glow'] as const) {
+      const all = this.heap.filter((h) => h.on === on && h.turns === turns);
       if (!all.length) continue;
       const count = all.reduce((n, h) => n + h.shape.count, 0);
       const corners = all.reduce((n, h) => n + h.shape.i.length, 0);
       const [P, N] = [new Float32Array(count * 3), new Int8Array(count * 4)];
       const [C, M] = [new Uint8Array(count * 4), new Uint8Array(count * 4)];
+      const X = on === 'leaf' ? new Uint8Array(count * 4) : null;
       const I = count > 65535 ? new Uint32Array(corners) : new Uint16Array(corners);
       let [v, c] = [0, 0];
       for (const { shape, paint } of all) {
         const n = shape.normals();
         const { p, i } = shape;
         P.set(p, v * 3);
+        if (X && shape.cut) for (let k = 0; k < shape.cut.length; k++) X[v * 4 + k] = k % 4 === 2 ? shape.cut[k] : round(shape.cut[k] * 255);
         for (let k = 0; k < i.length; k++) I[c + k] = i[k] + v;
         const value = (f: number | ((p: V3) => number) | undefined, q: V3) => clamp(typeof f === 'function' ? f(q) : (f ?? 0));
         const byte = (x: number) => round(clamp(x) * 255);
         let sky: Float32Array | null = null;
         if (paint.open === undefined) {
-          const each = new Float32Array(shape.count);
-          for (let k = 0; k < shape.count; k++) each[k] = open([p[k * 3], p[k * 3 + 1], p[k * 3 + 2]], [n[k * 3], n[k * 3 + 1], n[k * 3 + 2]]);
-          // The boxes are coarse: each point takes a little of its neighbours.
-          const [sum, many] = [Float32Array.from(each, (x) => x * 2), new Float32Array(shape.count).fill(2)];
-          for (let k = 0; k < i.length; k += 3)
-            for (const [a, b] of [
-              [i[k], i[k + 1]],
-              [i[k + 1], i[k + 2]],
-              [i[k + 2], i[k]],
-            ]) {
-              sum[a] += each[b];
-              sum[b] += each[a];
-              many[a]++;
-              many[b]++;
-            }
-          sky = sum.map((x, k) => x / many[k]);
+          sky = skies(shape, n, open);
         }
         for (let k = 0; k < shape.count; k++) {
           const q: V3 = [p[k * 3], p[k * 3 + 1], p[k * 3 + 2]];
@@ -744,8 +865,9 @@ export class Clay {
       g.setAttribute('normal', new BufferAttribute(N, 4, true));
       g.setAttribute('color', new BufferAttribute(C, 4, true));
       g.setAttribute('more', new BufferAttribute(M, 4, true));
+      if (X) g.setAttribute('cut', new BufferAttribute(X, 4, true));
       g.setIndex(new BufferAttribute(I, 1));
-      parts.push({ shape: g, surface: on });
+      parts.push({ shape: g, surface: on, ...(turns ? { turns } : {}) });
     }
     return {
       parts,

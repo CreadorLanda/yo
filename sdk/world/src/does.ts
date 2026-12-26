@@ -47,10 +47,10 @@ const own = (q: Turn, by: V3): Three => spin(upright(q), { x: by[0], y: by[1], z
 export const goes = (does: Doings) => !!(does.move || does.spin || does.swing || does.opens);
 
 /**
- * Where a thing is at a moment. `hinge` is the point that it turns around, in its own measures and already as big as it is;
- * `open` is how far its door has gone, 0 to 1.
+ * Where a thing is at a moment. It turns around the place where it was put: a wheel around its middle, and a hammer around where
+ * it hangs from. `open` is how far its door has gone, 0 to 1.
  */
-export function placed(at: Pose, does: Doings, t: number, open = 0, hinge?: Three): Pose & { lap: number } {
+export function placed(at: Pose, does: Doings, t: number, open = 0): Pose & { lap: number } {
   let { x, y, z, q } = at;
   let lap = 0;
   const go = (by: V3, much: number) => {
@@ -73,16 +73,7 @@ export function placed(at: Pose, does: Doings, t: number, open = 0, hinge?: Thre
     const swings = around(s.around ?? 'z', s.angle * sin((2 * PI * (t - (s.late ?? 0))) / s.in));
     by = by ? times(by, swings) : swings;
   }
-  if (by) {
-    if (hinge) {
-      // The hinge stays where it was, and the rest goes around it.
-      const [was, is] = [spin(q, hinge), spin(times(q, by), hinge)];
-      x += was.x - is.x;
-      y += was.y - is.y;
-      z += was.z - is.z;
-    }
-    q = times(q, by);
-  }
+  if (by) q = times(q, by);
   return { x, y, z, q, lap };
 }
 

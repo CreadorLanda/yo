@@ -76,7 +76,7 @@ export const KIT = {
   mint: lch(0.83, 0.085, 172),
   leaf: lch(0.6, 0.125, 134),
   olive: lch(0.56, 0.085, 113),
-  wood: lch(0.51, 0.072, 56),
+  wood: lch(0.575, 0.078, 62),
   stone: lch(0.68, 0.018, 74),
   bone: lch(0.91, 0.032, 86),
   snow: lch(0.965, 0.008, 240),

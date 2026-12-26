@@ -32,14 +32,12 @@ test('the way is in the directions of the thing, and does not lean with it', () 
   near(p.z, 3);
 });
 
-test('turns around itself or around its hinge', () => {
-  const q = placed(here, { spin: { in: 4 } }, 1).q;
-  near(Math.abs(q.y), Math.SQRT1_2);
-  // A hammer hangs from its top: the top stays, and the foot of it swings.
-  const top = { x: 0, y: 4, z: 0 };
-  const p = placed(here, { swing: { angle: 90, in: 4, around: 'z' } }, 1, 0, top);
-  near(p.x, 5);
-  near(p.y, 6);
+test('turns and swings around where it was put', () => {
+  near(placed(here, { spin: { in: 4 } }, 1).q.y, Math.SQRT1_2);
+  const p = placed(here, { swing: { angle: 60, in: 4 } }, 1);
+  near(p.q.z, 0.5);
+  near(p.x, 1);
+  near(placed(here, { swing: { angle: 60, in: 4 } }, 2).q.z, 0);
   near(placed(here, { spin: { in: -4 } }, 1).q.y, -Math.SQRT1_2);
   near(around('x', 180).x, 1);
 });

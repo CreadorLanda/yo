@@ -1,6 +1,8 @@
 import type { Chosen, Made, Option, Piece, V3 } from '../piece.ts';
 import { Clay, KIT, Shape, TAU, abs, ball, clamp, cos, hypot, lerp, luck, mix, pow, sin, smooth, sqrt, tone, type Lab, type Paint } from '../clay.ts';
 
+import { BUNCHES, type Bunch } from '../seen/leaves.ts';
+
 export * from '../clay.ts';
 export type { Made, Option, Piece, V3 };
 
@@ -53,15 +55,15 @@ export type Greens = [deep: Lab, mid: Lab, light: Lab];
 export const greens = (c: Lab, turn = 0): Greens => [tone(c, -0.17, 0.95, 14 + turn), tone(c, -0.02, 1.02, turn), tone(c, 0.12, 1.08, -14 + turn)];
 
 /**
- * A head of leaves: a soft body that is dark inside, and leaves of its own shape all over it, so that its edge
- * against the sky is of leaves and not of a ball.
+ * A head of leaves: a soft body that is dark inside, and cards all over it with bunches of leaves cut out of them,
+ * so that its edge against the sky is of leaves and not of a ball.
  */
 export function crown(
   c: Clay,
   at: V3,
   r: V3,
   green: Greens,
-  { leaves = 130, size = 0.3, sway = 0.5, wide = 0.5, droop = 0.25, up = 0.35, body = 0.88, bare = -0.6, tint = 0 }: { leaves?: number; size?: number; sway?: number; wide?: number; droop?: number; up?: number; body?: number; bare?: number; tint?: number } = {},
+  { cards = 60, size = 0.8, sway = 0.5, droop = 0.12, body = 0.8, bare = -0.62, tint = 0, of = 'round' as Bunch, lay = 0.55 }: { cards?: number; size?: number; sway?: number; droop?: number; body?: number; bare?: number; tint?: number; of?: Bunch; lay?: number } = {},
 ) {
   const [deep, mid, light] = green;
   const seed = Math.floor(c.luck() * 1e6);
@@ -72,47 +74,49 @@ export function crown(
       ball([r[0] * body, r[1] * body, r[2] * body], c.n(3, 2))
         .rough(m * 0.2, m * 0.62, seed & 255)
         .at(...at),
-      { color: ([, y]) => mix(mix(deep, mid, 0.25), mix(mid, light, 0.45), smooth(at[1] - r[1], at[1] + r[1] * 0.9, y)), sway: sway * 0.55, open: (_, n) => lerp(0.42, 0.96, smooth(-0.8, 0.8, n[1])), shine: 1, tint },
+      { color: ([, y]) => mix(deep, mid, smooth(at[1] - r[1] * 0.9, at[1] + r[1] * 1.1, y) * 0.55), sway: sway * 0.6, open: (_, n) => lerp(0.38, 0.8, smooth(-0.8, 0.8, n[1])), shine: 0.6, tint },
       'leaf',
     );
-  const many = c.n(leaves, Math.round(leaves * 0.2));
-  const big = c.detail ? size : size * 1.9;
-  const [p, n, i]: [number[], number[], number[]] = [[], [], []];
+  const many = c.n(cards, Math.max(5, Math.round(cards * 0.3)));
+  const big = c.detail ? size : size * 1.55;
+  const [p, n, i, cut]: [number[], number[], number[], number[]] = [[], [], [], []];
   const colors: Lab[] = [];
-  const sways: number[] = [];
   const opens: number[] = [];
+  const tile = BUNCHES.indexOf(of);
   for (let k = 0; k < many; k++) {
     const y = 1 - ((k + 0.5) / many) * (1 - bare);
     const l = sqrt(max0(1 - y * y));
-    const a = k * 2.399963 + next() * 0.7;
+    const a = k * 2.399963 + next() * 0.6;
     const d: V3 = [cos(a) * l, y, sin(a) * l];
-    const out = 0.84 + next() * 0.24;
+    const out = 0.86 + next() * 0.2;
     const o = unit([d[0] / r[0], d[1] / r[1], d[2] / r[2]]);
-    const base: V3 = [at[0] + d[0] * r[0] * out, at[1] + d[1] * r[1] * out, at[2] + d[2] * r[2] * out];
-    const t = unit(cross(o, unit([next() - 0.5, next() - 0.5, next() - 0.5])));
-    const along = unit([t[0] + o[0] * up, t[1] + o[1] * up - droop, t[2] + o[2] * up]);
-    const side = unit(cross(along, o));
-    const s = big * (0.7 + next() * 0.6);
-    const w = s * wide * 0.5;
+    const middle: V3 = [at[0] + d[0] * r[0] * out, at[1] + d[1] * r[1] * out, at[2] + d[2] * r[2] * out];
+    // It lies on the head, more or less: some stand out of it, and those make its edge.
+    const tilt = unit([o[0] + (next() - 0.5) * 2 * lay, o[1] + (next() - 0.5) * 2 * lay + 0.1, o[2] + (next() - 0.5) * 2 * lay]);
+    const e1 = unit(cross(tilt, unit([next() - 0.5, next() - 0.5, next() - 0.5])));
+    const e2 = cross(tilt, e1);
+    const s = big * (0.75 + next() * 0.5) * 0.5;
     const at0 = p.length / 3;
-    const over = unit(cross(side, along));
-    const lift = s * 0.1;
-    p.push(...base);
-    for (const k2 of [-1, 1]) p.push(base[0] + along[0] * s * 0.45 + side[0] * w * k2 + over[0] * lift, base[1] + along[1] * s * 0.45 + side[1] * w * k2 + over[1] * lift, base[2] + along[2] * s * 0.45 + side[2] * w * k2 + over[2] * lift);
-    p.push(base[0] + along[0] * s, base[1] + along[1] * s, base[2] + along[2] * s);
-    i.push(at0, at0 + 1, at0 + 2, at0 + 1, at0 + 3, at0 + 2);
-    // The light falls on it as on the whole head, and a little as on itself.
-    const nn = unit([o[0] + over[0] * 0.25, o[1] + over[1] * 0.25 + 0.25, o[2] + over[2] * 0.25]);
-    for (let q = 0; q < 4; q++) n.push(...nn);
-    const h = clamp(0.3 + 0.45 * d[1] + (next() - 0.5) * 0.4);
-    const lab = tone(mix(mid, light, h), (next() - 0.5) * 0.05, 1, (next() - 0.5) * 12);
-    colors.push(tone(lab, -0.05), lab, lab, tone(lab, 0.035));
-    sways.push(sway * 0.6, sway * 0.8, sway * 0.8, sway);
-    const open = lerp(0.5, 1, smooth(-0.85, 0.5, d[1])) * lerp(0.82, 1, (out - 0.84) / 0.24);
-    opens.push(open * 0.8, open, open, open);
+    const h = clamp(0.36 + 0.5 * d[1] + (next() - 0.5) * 0.34);
+    const lab = tone(mix(mid, light, h), (next() - 0.5) * 0.05, 1, (next() - 0.5) * 10);
+    for (const [u, w] of [
+      [-1, -1],
+      [1, -1],
+      [1, 1],
+      [-1, 1],
+    ]) {
+      const q: V3 = [middle[0] + (e1[0] * u + e2[0] * w) * s, middle[1] + (e1[1] * u + e2[1] * w) * s - droop * s * (u * u + w * w) * 0.5, middle[2] + (e1[2] * u + e2[2] * w) * s];
+      p.push(...q);
+      // The light falls on it as on the whole head.
+      n.push(...unit([o[0] + (q[0] - at[0]) / r[0] * 0.5, o[1] + (q[1] - at[1]) / r[1] * 0.5 + 0.2, o[2] + (q[2] - at[2]) / r[2] * 0.5]));
+      cut.push(u * 0.5 + 0.5, w * 0.5 + 0.5, tile, 1);
+      colors.push(lab);
+      opens.push(lerp(0.52, 1, smooth(-0.8, 0.45, d[1])) * lerp(0.86, 1, (out - 0.86) / 0.2));
+    }
+    i.push(at0, at0 + 1, at0 + 2, at0, at0 + 2, at0 + 3);
   }
-  let [q1, q2, q3] = [0, 0, 0];
-  c.add(new Shape(p, i, n), { color: () => colors[q1++], sway: () => sways[q2++], open: () => opens[q3++], tint }, 'leaf');
+  let [q1, q2] = [0, 0];
+  c.add(new Shape(p, i, n, cut), { color: () => colors[q1++], sway, open: () => opens[q2++], tint }, 'leaf');
 }
 const max0 = (v: number) => (v > 0 ? v : 0);
 export const unit = (v: V3): V3 => {

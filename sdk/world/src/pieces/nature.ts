@@ -48,9 +48,9 @@ export const NATURE: Piece[] = [
         const b = a + s * c.between(0.35, 0.6);
         const end: V3 = [sin(b) * (out + 0.35), high + c.between(-0.3, 0.5), cos(b) * (out + 0.35)];
         c.add(tube(line3([way[Math.floor(way.length * 0.55)], [lerp(tip[0], end[0], 0.5), high - 0.35, lerp(tip[2], end[2], 0.5)], end], c.n(4, 2)), (u) => lerp(0.17, 0.05, u), c.n(6, 4)), bark);
-        crown(c, [end[0], end[1] + 0.12, end[2]], [0.86 * c.between(0.85, 1.2), 0.42, 0.8 * c.between(0.85, 1.2)], green, { leaves: 46, size: 0.3, sway: 0.42 });
+        crown(c, [end[0], end[1] + 0.12, end[2]], [0.86 * c.between(0.85, 1.2), 0.42, 0.8 * c.between(0.85, 1.2)], green, { cards: 20, size: 0.72, sway: 0.42, of: 'long' });
       }
-      crown(c, [tip[0], tip[1] + 0.3, tip[2]], [c.between(0.95, 1.25), c.between(0.5, 0.62), c.between(0.95, 1.25)], green, { leaves: 62, size: 0.32, sway: 0.42 });
+      crown(c, [tip[0], tip[1] + 0.3, tip[2]], [c.between(0.95, 1.25), c.between(0.5, 0.62), c.between(0.95, 1.25)], green, { cards: 26, size: 0.78, sway: 0.42, of: 'long' });
       // The fruit hangs on long stems.
       if (c.detail && k % 2 === 0) {
         const f: V3 = [tip[0] * 0.92, tip[1] - 0.95, tip[2] * 0.92];
@@ -58,7 +58,28 @@ export const NATURE: Piece[] = [
         c.add(ball([0.11, 0.2, 0.11], 2).at(f[0], f[1] - 0.18, f[2]), { color: mix(KIT.olive, KIT.wood, 0.5), sway: 0.34 }, 'leaf');
       }
     }
-    c.solid.push({ kind: 'post', r: 1.4, high: 4.5, at: [0, 0, 0] });
+    c.post(1.4, 4.5);
+  }),
+  piece('nature', 'tree.round', ['Árvore redonda', 'Round tree'], 'árvore copa folhas sombra tree leaves shade', [4.4, 5.4, 4.4], {}, (c) => {
+    trunk(
+      c,
+      [
+        [0.3, -0.25],
+        [0.29, 0.05],
+        [0.24, 0.6],
+        [0.21, 1.3],
+        [0.2, 2.1],
+        [0.13, 2.9],
+      ],
+      { sides: 9, roots: 4, flare: 0.75, bend: [0.16, 0.06] },
+    );
+    const green = greens(KIT.leaf);
+    const at: V3 = [0.16, 3.5, 0.06];
+    crown(c, at, [1.75, 1.5, 1.7], green, { cards: 74, size: 1.05 });
+    crown(c, [at[0] + 1.05, at[1] - 0.55, at[2] + 0.5], [0.95, 0.75, 0.9], green, { cards: 30, size: 0.85 });
+    crown(c, [at[0] - 0.95, at[1] - 0.45, at[2] + 0.55], [0.9, 0.75, 0.95], green, { cards: 30, size: 0.85 });
+    crown(c, [at[0] - 0.2, at[1] + 1.0, at[2] - 0.35], [1.05, 0.8, 1.0], green, { cards: 34, size: 0.9 });
+    c.post(0.26, 2.6);
   }),
 ];
 void [abs, hypot, luck];

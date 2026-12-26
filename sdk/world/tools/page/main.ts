@@ -3,6 +3,9 @@ import type { Sky, SkyLook } from '../../src/format.ts';
 import type { Piece } from '../../src/piece.ts';
 import { PIECES } from '../../src/pieces/index.ts';
 import { makeLight } from '../../src/seen/light.ts';
+import { makePeople } from '../../src/seen/people.ts';
+import { anyLook, readLook, writeLook, HAIRS, TOPS, BOTTOMS, SHOES, WEARS, FACES, SKINS, PAIRS, type PersonLook } from '../../src/look.ts';
+import type { Doing, Mood, Move, Now } from '../../src/seen.ts';
 import { makeThings } from '../../src/seen/things.ts';
 
 const q = new URLSearchParams(location.search);
@@ -69,10 +72,11 @@ function sheet(pieces: Piece[], angles = [32]) {
   const from = performance.now();
   cells.forEach(({ piece, at, turn }, k) => {
     const model = things.model(piece);
+    if (model.middle.y - model.r < -0.4) at.y = 0.2 - Math.min(...things.model(piece).near.parts.map((p) => { p.shape.computeBoundingBox(); return p.shape.boundingBox!.min.y; }));
     const m = new Matrix4().compose(at, new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (turn * Math.PI) / 180), new Vector3(1, 1, 1));
     const it = things.add(piece, { at: m, seed: ((k * 0.37) % 1) });
     const ground = floor(model.r * 2.6, has('dark') ? 'olive' : 'sand');
-    ground.position.copy(at);
+    ground.position.copy(at).setY(0);
     if (!has('nofloor')) scene.add(ground);
     const middle = model.middle.clone().applyMatrix4(m);
     const wide = w / h;
@@ -103,10 +107,145 @@ function sheet(pieces: Piece[], angles = [32]) {
   return { ms: Math.round(performance.now() - from), pieces: report };
 }
 
+/** Many people, each in a cell of their own. `pose` is told how long it has been, and does what is to be seen. */
+function crowd(cells: { look: PersonLook; words: string; run: (now: Now, t: number, body: ReturnType<ReturnType<typeof makePeople>['join']>) => void; until?: number }[], { fov = 24, high = 0.86, tall = 2.0, from = 24, up = 0.18 } = {}) {
+  const people = makePeople(light, cells.length);
+  scene.add(people.node);
+  const cols = num('cols', Math.ceil(Math.sqrt((cells.length * innerWidth) / innerHeight)));
+  const rows = Math.ceil(cells.length / cols);
+  const [w, h] = [innerWidth / cols, innerHeight / rows];
+  gl.setScissorTest(true);
+  const ground = floor(40, has('dark') ? 'olive' : q.get('floor') ?? 'sand');
+  scene.add(ground);
+  const all = cells.map((c, k) => ({ ...c, body: people.join(c.look), now: { at: new Vector3(k * 60, 0, 0), turn: 0, doing: 'stand', speed: 0, rise: 0, floor: 0 } as Now }));
+  camera.fov = fov;
+  camera.position.set(0, 2, 6);
+  const longest = Math.max(...cells.map((c) => c.until ?? num('t', 1.2)));
+  const done = new Set<number>();
+  const draw = (k: number, t: number) => {
+    const { now } = all[k];
+    const wide = w / h;
+    camera.aspect = wide;
+    const size = now.size ?? 1;
+    const dist = ((tall / 2) * size * num('zoom', 1)) / Math.tan((fov * Math.PI) / 360) / Math.min(1, wide * 1.3);
+    const a = ((num('from', from) + now.turn * (has('follow') ? 1 : 0)) * Math.PI) / 180;
+    const middle = new Vector3(now.at.x, (now.floor ?? 0) + high * size + (has('chase') ? now.at.y - (now.floor ?? 0) : 0), now.at.z);
+    camera.position.set(middle.x + Math.sin(a) * dist, middle.y + dist * num('up', up), middle.z + Math.cos(a) * dist);
+    camera.lookAt(middle);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    ground.position.set(now.at.x, 0, now.at.z);
+    const [x, y] = [(k % cols) * w, Math.floor(k / cols) * h];
+    gl.setViewport(x, innerHeight - y - h, w, h);
+    gl.setScissor(x, innerHeight - y - h, w, h);
+    light.update(t, now.at, camera);
+    gl.render(scene, camera);
+    light.update(t + 0.001, now.at, camera);
+    gl.info.reset();
+    gl.render(scene, camera);
+    if (all[k].words) label(all[k].words, x + 6, y + 4);
+  };
+  const step = 1 / 60;
+  let t = 0;
+  // Detail goes by how far the camera is, and here every one of them is near.
+  const eye = new PerspectiveCamera(4, 1);
+  for (; t < longest + step / 2; t += step) {
+    all.forEach((c, k) => {
+      if (done.has(k)) return;
+      c.run(c.now, t, c.body);
+      c.body.show(c.now);
+    });
+    eye.position.set(0, 1, 0);
+    if (has('far')) eye.fov = 170;
+    eye.fov = has('far') ? 170 : 0.01;
+    people.update(t, step, eye);
+    all.forEach((c, k) => {
+      if (done.has(k) || t + step * 1.01 < (c.until ?? longest)) return;
+      done.add(k);
+      draw(k, t);
+    });
+  }
+  return { people: cells.length, triangles: gl.info.render.triangles };
+}
+
 const which = q.get('which') ?? '';
 const what = q.get('what') ?? 'sheet';
 const all = Object.values(PIECES);
 let answer: unknown;
 if (what === 'sheet') answer = sheet(all.filter((p) => !which || p.group === which || which.split(',').includes(p.id)));
 else if (what === 'one') answer = sheet(all.filter((p) => p.id === which), [30, 120, 210, 300]);
+else if (what === 'looks') {
+  const base = readLook(q.get('base') ?? '1.s2h3k0f0t0b0o1w0.6558E0.FEBF32');
+  const lists = { hair: HAIRS, top: TOPS, bottom: BOTTOMS, shoes: SHOES, wear: WEARS, face: FACES, skin: SKINS } as const;
+  const k = (which || 'hair') as keyof typeof lists;
+  const near = { hair: { high: 1.33, tall: 0.95 }, wear: { high: 1.36, tall: 0.95 }, face: { high: 1.32, tall: 0.62, from: 8, up: 0.04 }, skin: { high: 1.32, tall: 0.7, from: 14 }, top: { high: 0.8, tall: 1.0 }, bottom: { high: 0.42, tall: 1.0 }, shoes: { high: 0.12, tall: 0.5, up: 0.4 } }[k];
+  const only = q.get('only')?.split(',').map(Number);
+  const cells = lists[k]
+    .map((n, i) => ({ n, i }))
+    .filter(({ i }) => !only || only.includes(i))
+    .map(({ n, i }) => {
+      const [main, other] = PAIRS[i % PAIRS.length];
+      const look = { ...base, ...(k === 'hair' || k === 'face' ? { skin: [2, 1, 3, 0, 4, 2, 5, 1][i % 8] } : {}), ...(has('mixed') ? { hairColor: i % 8 } : {}), ...(k === 'hair' ? {} : { main, other }), [k]: i } as PersonLook;
+      return { look, words: `${i} ${typeof n === 'string' ? n : n.en}`, run: (_: Now, t: number, b: { mood(m: Mood): void }) => { if (t < 0.02 && has('mood')) b.mood(q.get('mood') as Mood); } };
+    });
+  answer = crowd(cells, near);
+} else if (what === 'random') {
+  let n = num('seed', 7);
+  const next = () => ((n = (n * 16807) % 2147483647) / 2147483647);
+  answer = crowd(Array.from({ length: num('many', 18) }, () => anyLook(next)).map((look) => ({ look, words: has('nowords') ? '' : writeLook(look), run: () => {} })));
+} else if (what === 'strip') {
+  // One movement, from left to right: `which` is a way of being or a move, and `every` how long there is between two pictures.
+  const many = num('many', 10);
+  const every = num('every', 0.07);
+  const start = num('start', 0.9);
+  const look = readLook(q.get('base') ?? '1.s2h7k0f0t0b0o1w0.6558E0.FEBF32');
+  const speeds: Record<string, number> = { walk: 2.6, run: 6.2, stand: 0 };
+  const run = (now: Now, t: number, b: Parameters<Parameters<typeof crowd>[0][number]['run']>[2]) => {
+    const dt = 1 / 60;
+    const go = (v: number, turn = now.turn) => {
+      now.turn = turn;
+      now.speed = v;
+      now.doing = v > 4 ? 'run' : v > 0.1 ? 'walk' : 'stand';
+      now.at.x += Math.sin((turn * Math.PI) / 180) * v * dt;
+      now.at.z += Math.cos((turn * Math.PI) / 180) * v * dt;
+    };
+    if (which in speeds) go(speeds[which] * Math.min(1, t * 6));
+    else if (which === 'circle') go(5.6 * Math.min(1, t * 5), t * num('spin', 170));
+    else if (which === 'startstop') go(t < 0.5 ? 0 : t < 1.5 ? Math.min(6.2, (t - 0.5) * 40) : Math.max(0, 6.2 - (t - 1.5) * 45));
+    else if (which === 'turn') go(0, Math.min(180, Math.max(0, t - 0.5) * 260));
+    else if (which === 'tired') go(t < 9 ? 6.2 : 0);
+    else if (which === 'jump' || which === 'fall') {
+      const t0 = 0.6;
+      const v0 = 8.2;
+      const g = 21;
+      const u = t - t0;
+      const v = q.has('still') ? 0 : 5;
+      const h = u > 0 ? v0 * u - (g * u * u) / 2 : 0;
+      if (u > 0 && h > 0) {
+        go(v);
+        now.at.y = h;
+        now.rise = v0 - g * u;
+        now.doing = now.rise > 0 ? 'jump' : 'fall';
+      } else {
+        if (now.at.y > 0) b.land(1.6);
+        now.at.y = 0;
+        now.rise = 0;
+        go(v);
+      }
+    } else if (['swim', 'climb', 'sit', 'ride', 'out'].includes(which)) {
+      go(which === 'swim' ? num('v', 1.8) : 0);
+      now.doing = which as Doing;
+      if (which === 'climb') now.at.y += 1.3 * dt;
+      if (which === 'sit' || which === 'ride') now.at.y = 0.42;
+      if (which === 'swim') now.floor = null;
+    } else if (which === 'holdfront' || which === 'holdhigh') {
+      go(num('v', 0));
+      now.holds = which === 'holdfront' ? 'front' : 'high';
+    } else {
+      go(num('v', 0));
+      if (Math.abs(t - 0.5) < 0.009) b.play(which as Move);
+    }
+  };
+  answer = crowd(Array.from({ length: many }, (_, k) => ({ look, words: k ? '' : which, run, until: start + k * every })), { from: num('from', 68), tall: num('tall', 2.2), high: num('high', 0.88), up: num('up', 0.1) });
+}
 Object.assign(globalThis, { done: answer ?? 'ok' });
