@@ -99,7 +99,7 @@ exists once for the graphics card however many there are of it. A game brings it
 
 The interface is in `sdk/world/src/piece.ts`. Groups: `nature`, `land` (rocks, islands, bridges),
 `houses`, `street`, `play` (what games are made of: pads, bars, springs, gates), `things` (what is
-carried, taken or kicked), `light`, `water`, `rides`. The kit has 113 of them (`sdk/world/src/pieces/`).
+carried, taken or kicked), `light`, `water`, `rides`. The kit has 118 of them (`sdk/world/src/pieces/`).
 
 A piece is written with `clay.ts`, which knows only round shapes (`ball`, `lathe`, `tube`, `slab`, `sheet`, `rock`…) and
 paints each one with a colour, how much of the colour of the thing goes over it, how much the wind moves it, how much it
@@ -225,7 +225,8 @@ sent, and nothing happens twice.
   `world.spawn(thing)`: one phone says it (in `each`, in what somebody does), and it is there for all.
 - `world.set(name, value)` right after `open` is what a value begins with: whoever comes later finds the one that is there.
 - `world.set` is the last word of whoever says it last. `world.add(name, 1)` counts: of two who add in the same moment none is lost.
-- Two people who touch the same coin in the same moment: the room decides, and only one has it.
+- Two people who touch the same coin in the same moment: it is gone at once for both, one phone decides whose it is, and only then
+  is `take` heard and what it gives given. With somebody else in the room that is a trip there and back later.
 - Whoever pushes a ball or a crate moves it on their own phone at once, and it is theirs until somebody else does.
 
 The whole of it is in the types (`sdk/world/src/api.ts`), with a line about each:
@@ -235,7 +236,8 @@ The whole of it is in the types (`sdk/world/src/api.ts`), with a line about each
 - **Things**: `find`, `all`, and of each one `put`, `go`, `hide`, `show`, `color`, `does`, `push`, `shake`, `open`, `set`, `get`, `drop`.
 - **Time**: `each`, `after`, `wait`, `time`, `rounds` (4.1), `podium`. A round goes through `waiting`, `counting`, `playing` and `over`; one phone
   leads it, and if that one leaves another goes on from there.
-- **Words**: `title`, `message`, `count`, `clock`, `points`, `places`, `arrow`. For all, or for one with `to`.
+- **Words**: `title`, `message`, `count`, `clock`, `places`, `arrow`. For all, or for one with `to`. `points` shows each person their own, so every
+  phone says it, right after `open`.
 - **More**: `bot`, `button`, `phrases`, `sound`, `music`, `puff`, `sky`, `model`, `height`, `ground`, `camera`, and three.js itself in `scene`,
   `camera3` and `renderer`.
 

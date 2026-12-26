@@ -17,11 +17,6 @@ export const CSS = `
 .zw-count>*+*{margin-left:6px}
 .zw-says>*+*,.zw-news>*+*,.zw-head>*+*{margin-top:8px}
 
-/* Chrome 83 knows no gap in a row of boxes, so what stands beside something keeps away by itself. */
-.zw-act>*+*,.zw-list li>*+*{margin-left:8px}
-.zw-count>*+*{margin-left:6px}
-.zw-says>*+*,.zw-news>*+*,.zw-head>*+*{margin-top:8px}
-
 /* ---- the hands */
 .zw-stick{position:absolute;width:124px;height:124px;margin:-62px 0 0 -62px;border-radius:50%;background:radial-gradient(circle,transparent 56%,var(--zw-veil) 57%,var(--zw-veil) 68%,transparent 70%);opacity:0;transform:scale(.8);transition:opacity .16s,transform .22s var(--in)}
 .zw-stick.on{opacity:1;transform:none}

@@ -105,7 +105,7 @@ export type {
   World,
   WorldEvents,
 } from './api.ts';
-export type { Does, Doings, Finding, Ground, Land, Sky, SkyLook, Thing as ThingInFile, WorldFile } from './format.ts';
+export type { Does, Doings, Finding, Ground, Land, Rules, RulesInFull, Sky, SkyLook, Thing as ThingInFile, WorldFile } from './format.ts';
 export type { PersonLook } from './look.ts';
 export type { Both, Chosen, Made, Option, Part, Piece, Solid, Surface, V3 } from './piece.ts';
 export type { Doing, Mood, Move, Puff } from './seen.ts';

@@ -16,7 +16,7 @@ export class Written {
   private clock_: HTMLElement | null = null;
   private title_: HTMLElement | null = null;
   private list: HTMLElement | null = null;
-  private readonly arrows = new Map<string, { el: HTMLElement; at: [number, number, number]; look?: string }>();
+  private readonly arrows = new Map<string, { el: HTMLElement; at: [number, number, number]; look?: string; words: string }>();
   private readonly tags = new Set<Tag>();
   private readonly wipe_: HTMLElement;
   private out: HTMLElement | null = null;
@@ -144,17 +144,17 @@ export class Written {
       this.arrows.delete(id);
       return;
     }
-    if (was && was.look === to.look) {
+    if (was && was.look === to.look && was.words === to.words) {
       was.at = to.at;
       return;
     }
-    // Somebody who made themselves anew has another face.
+    // It says something else now, or whom it is about has another face.
     was?.el.remove();
     const it = el('div', 'zw-arrow', this.root);
     it.innerHTML = glyph('arrow');
     if (face) this.portrait(el('i', '', it), null, face);
     if (to.words) el('span', '', it, to.words);
-    this.arrows.set(id, { el: it, at: to.at, look: to.look });
+    this.arrows.set(id, { el: it, at: to.at, look: to.look, words: to.words });
   }
   /** The picture closes on the person and opens again. */
   wipe() {

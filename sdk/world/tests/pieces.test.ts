@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import type { BufferGeometry } from 'three';
 import { expect, setDefaultTimeout, test } from 'bun:test';
 import type { BufferAttribute } from 'three';
@@ -241,3 +243,7 @@ test('the four sizes of whoever wears the most fit too, and nothing that somebod
     });
   }
 }, 60_000);
+
+test('the contract and the first page say how many pieces there are', () => {
+  for (const file of ['../README.md', '../../../docs/tech/worlds.md']) expect(readFileSync(path.join(import.meta.dirname, file), 'utf8').replace(/\s+/g, ' ')).toContain(`The kit has ${all.length} `);
+});

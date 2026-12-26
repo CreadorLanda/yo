@@ -210,6 +210,14 @@ try {
   must(words.live && !words.out.length && /3/.test(words.text) && /maré/.test(words.text), `words with letters 1.6 all stay on the screen, and are read aloud (${JSON.stringify(words)})`);
   await shot('words');
 
+  // An arrow that says something else says it where it was.
+  const arrow = () => on(0, () => [...document.querySelectorAll('.zw-arrow')].map((e) => e.textContent.trim()).join());
+  for (const words of ['Farol', 'Porto']) {
+    await on(0, (words) => world.arrow([0, 0, 900], words), words);
+    must(await until(async () => (await arrow()) === words), `an arrow says "${words}" (${await arrow()})`);
+  }
+  await on(0, () => world.arrow(null));
+
   // ---- each one as they made themselves
   const faces = () => on(1, () => [...document.querySelectorAll('.zw-list img')].map((i) => [i.naturalWidth, i.src.slice(0, 15)]));
   must(await until(async () => (await faces()).length === 2 && (await faces()).every(([w]) => w === 96)), `their faces are beside their names (${JSON.stringify(await faces())})`);

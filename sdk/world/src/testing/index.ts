@@ -189,6 +189,7 @@ export class Phone {
     puff: (kind, at) => void this.puffs.push({ kind, at }),
     title: (words, small) => void this.read.push(small ? `${words} ${small}` : words),
     message: (words) => void this.read.push(words),
+    podium: (_who, _turn, words) => void (words && this.read.push(words.small ? `${words.big} ${words.small}` : words.big)),
     count: (left) => void this.read.push(String(left)),
     bubble: (item, words) => {
       if (words !== null && this.bubbles.get(item.id) !== words) this.read.push(words);

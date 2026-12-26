@@ -391,7 +391,7 @@ export class Phone implements Face {
     this.words.arrow(id, to, to?.look ? () => this.portrait(to.look!) : undefined);
   }
   places(rows: Parameters<Face['places']>[0]) {
-    this.words.places(rows, (look) => this.portrait(look));
+    this.words.places(rows, (look) => (look ? this.portrait(look) : Promise.resolve('')));
   }
   portrait(look: string) {
     return this.faces.of(look);
@@ -417,7 +417,7 @@ export class Phone implements Face {
     this.hands.phrases(all);
   }
   /** The winners from the front, all three of them on the screen. */
-  podium(who: readonly Somebody[] | null, turn: number) {
+  podium(who: readonly Somebody[] | null, turn: number, words?: { big: string; small: string } | null) {
     this.do(() => {
       const { eyes } = this.view!;
       this.podium_?.();
@@ -427,7 +427,8 @@ export class Phone implements Face {
       this.podium_ = eyes.keeps();
       eyes.follow({ who: first, far: innerWidth < innerHeight ? 7.4 : 5.6, high: 0.7 });
       eyes.front(turn);
-      this.words.title(this.zwo.pt ? `${first.name} ganhou` : `${first.name} won`, rest.length ? rest.map((p, i) => `${i + 2}. ${p.name}`).join('  ·  ') : '', 5, true);
+      if (words) this.words.title(words.big, words.small, 5, true);
+      else this.words.title(this.zwo.pt ? `${first.name} ganhou` : `${first.name} won`, rest.length ? rest.map((p, i) => `${i + 2}. ${p.name}`).join('  ·  ') : '', 5, true);
       // They are put on their steps first, and on the other phones it takes a moment to be seen.
       setTimeout(() => {
         if (!this.podium_ || this.over) return;

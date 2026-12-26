@@ -4,6 +4,7 @@ import { v3, type Item } from './item.ts';
 import { lookFor, readLook, writeLook, type PersonLook } from './look.ts';
 import type { V3 } from './piece.ts';
 import type { Doing, Mood, Move } from './seen.ts';
+import { hexOf } from './seen/color.ts';
 import { DOINGS, from, pack, Track, unpack, type Moment } from './track.ts';
 import { PACE, Walker, type Wish } from './walk.ts';
 
@@ -110,6 +111,14 @@ export class Somebody implements Person {
   }
   get isOut() {
     return !!this.kept.o;
+  }
+  get team(): 0 | 1 | null {
+    return this.game.ruled?.teamOf(this.id) ?? null;
+  }
+  /** What they are seen in: as they made themselves, in the colour of their team when they are in one. */
+  get dressed(): PersonLook {
+    const { team } = this;
+    return team === null ? this.look_ : { ...this.look_, main: hexOf(this.game.ruled!.rules!.teams![team]) };
   }
   get holding(): Thing | null {
     return this.game.byId(this.kept.i) ?? null;
