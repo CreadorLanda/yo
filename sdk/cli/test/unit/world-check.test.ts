@@ -51,8 +51,10 @@ test('a rule that needs somebody to fall, where nobody can, is said', async () =
   doc.put({ ...doc.thing('a')!, does: { hurt: {} } });
   expect(said()).toBe(false);
   doc.undo();
-  // Where there is water, one touch makes it count.
+  // Where there is water it counts by itself, and where somebody said that people swim one touch makes it count.
   doc.setLand({ ...doc.land!, water: 0 });
+  expect(said()).toBe(false);
+  doc.setRules({ water: { is: 'swim' } });
   atOnce(space, 'en').find((w) => w.rule === 'rules.nofall')!.fix!.does(doc);
   expect(doc.rules).toEqual({ wins: { who: 'last' }, water: { is: 'fall' } });
   expect(said()).toBe(false);

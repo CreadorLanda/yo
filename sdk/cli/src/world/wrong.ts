@@ -1,4 +1,4 @@
-import { readWorld, type Finding, type Thing } from '../../../world/src/format.ts';
+import { hasSea, inFull, readWorld, type Finding, type Thing } from '../../../world/src/format.ts';
 import type { Both, V3 } from '../../../world/src/piece.ts';
 import { PACE } from '../../../world/src/walk.ts';
 import { START, type Doc } from './doc.ts';
@@ -156,8 +156,8 @@ export function atOnce(space: Space, lang: 'pt' | 'en'): Wrong[] {
   // Whoever is to fall needs somewhere to fall from. Where there is ground under everything, only what hurts puts anybody out.
   const { rules, land } = doc;
   const falls = rules && (rules.lives || rules.wins?.who === 'last' || rules.wins?.who === 'longest');
-  const wet = typeof land?.water === 'number';
-  if (falls && land && !(rules.water?.is === 'fall') && !doc.things.some((t) => !t.guide && shapes.does(t).hurt))
+  const wet = hasSea(land);
+  if (falls && land && inFull(rules, wet).water !== 'fall' && !doc.things.some((t) => !t.guide && shapes.does(t).hurt))
     out.push({
       rule: 'rules.nofall',
       level: 'warning',

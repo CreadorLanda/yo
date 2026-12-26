@@ -22,7 +22,7 @@
     "./pieces.json": "./dist/pieces.json",
     "./package.json": "./package.json"
   },
-  "sideEffects": false,
+  "sideEffects": ["./src/old-phones.ts", "./dist/index.js"],
   "files": [
     "dist",
     "README.md",

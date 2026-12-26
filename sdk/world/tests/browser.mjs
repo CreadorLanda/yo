@@ -307,6 +307,21 @@ try {
     return [a, b, await calls()];
   })();
   must(paused[0] === paused[1] && paused[2] > paused[1], `nothing is drawn while the app is away (${paused})`);
+  // Whoever is out watches the others: there is nothing for their thumbs, and they read when they play.
+  await on(0, () => void world.rounds({ least: 1, count: 0, rest: null }));
+  const watching = await on(1, async () => {
+    const round = world.rounds({ least: 1, count: 0, rest: null });
+    for (let i = 0; i < 200 && round.state !== 'playing'; i++) await new Promise((r) => setTimeout(r, 50));
+    world.me.out();
+    for (let i = 0; i < 200 && !document.querySelector('.zw-out'); i++) await new Promise((r) => setTimeout(r, 50));
+    const seen = (q) => document.querySelector(q)?.getClientRects().length ?? 0;
+    const out = [document.querySelector('.zw-out')?.innerText.replace(/\s+/g, ' ').trim(), seen('.zw-stick'), seen('.zw-jump')];
+    world.me.back();
+    for (let i = 0; i < 200 && document.querySelector('.zw-out'); i++) await new Promise((r) => setTimeout(r, 50));
+    return [...out, seen('.zw-jump')];
+  });
+  must(/^A ver \S+ Entras na próxima ronda$/.test(watching[0]) && !watching[1] && !watching[2] && watching[3], `who watches reads when they play, with no stick and no jump (${watching})`);
+
   await page.run(() => app.say(0, { say: 'theme', hello: { theme: { dark: true, main: '#2E9E6B' }, insets: [48, 0, 0, 0] } }));
   must(await until(() => on(0, () => getComputedStyle(document.querySelector('.zw-jump')).backgroundColor === 'rgb(46, 158, 107)' || document.querySelector('.zw').style.getPropertyValue('--zw-glass').endsWith('0.76)'))), 'another theme changes the buttons without opening again');
   await page.run(() => {
@@ -362,6 +377,21 @@ try {
   await page.run(() => app.fall(1, 900));
   await on(0, () => world.set('ponte', 2));
   must(await until(() => on(1, () => world.get('ponte') === 2)), 'after a fall what was missed is there');
+
+  // ---- alone, the world waits for whoever answers a message
+  await on(0, () => world.room?.leave());
+  await until(() => on(0, () => !world.room));
+  const time = () => on(0, () => world.time);
+  const before6 = await time();
+  await until(async () => (await time()) > before6 + 0.3);
+  await page.run(() => app.say(0, { say: 'pause' }));
+  await until(() => on(0, () => zwo.paused));
+  const stood = await time();
+  await sleep(4000);
+  await page.run(() => app.say(0, { say: 'resume' }));
+  await until(async () => (await time()) > stood);
+  const went = (await time()) - stood;
+  must(went > 0 && went < 3, `alone, four seconds away are none in the world (${went.toFixed(2)} s)`);
 
   // ---- closing
   const closed = await on(0, async () => {

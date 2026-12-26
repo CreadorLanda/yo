@@ -178,8 +178,8 @@ A piece has its own to begin with (a ladder is climbed, a trampoline throws), an
 | `round` | `{ lasts: 120, count: 3, least: 1, rest: 7 }`: two minutes, after three, two, one; it takes one person to begin, and the next one comes 7 s after the end. `lasts: 0` goes on until it is decided, which is the usual with `last` and `nobody` |
 | `lives` | `{ n: 3 }`: who falls or is hurt loses one, and with none left is out until the next round. They are the value `vidas`, so a `heart` gives one more |
 | `back` | `{ to: "check" }`: who falls comes back at the last `check` they reached; `"start"`, always where they began |
-| `water` | `{ is: "fall" }`: who gets into the water fell, as if out of the world: they lose a life or are out, and come back as `back` says. Without it, or with `"swim"`, they swim |
-| `teams` | `{ colors: ["coral", "sea"] }`: two teams, as even as can be, each one dressed in its colour. What its people have counts together. `main` and `pop` cannot be used, because each phone has its own |
+| `water` | `{ is: "fall" }`: who gets into the water fell, as if out of the world: they lose a life or are out, and come back as `back` says. `"swim"`: they swim. Where the land has water, `fall` is the usual with `last` and `lives`, and `swim` with the others |
+| `teams` | `{ colors: ["coral", "sea"] }`: two teams, as even as can be, each one dressed in its colour. What its people have counts together, also what somebody gave before they left; with `longest` it is what each one has on average. `main` and `pop` cannot be used, because each phone has its own |
 | `podium` | `{}`: at the end the first three go up on it. It is there whenever somebody wins, and `false` takes it away |
 
 One sentence is enough. With `"rules": { "wins": { "who": "first" } }` and a `finish` in the world there is a race: everybody goes
@@ -187,7 +187,8 @@ to the starts, there is a count and nobody runs before it ends, the clock is see
 in their places in each round, the winner is said, there is a podium, and another one begins. Two who have as much share the place.
 
 Who comes in the middle plays at once, but in `last`, `longest` and with `lives`, where they would have an advantage: there they
-watch until the next round. When everybody is out, or everybody has arrived, the round is over before its time.
+watch until the next round, and read that they are in it. One who began such a game alone, with no end to its rounds, begins it
+again when a friend comes. Who leaves in the middle of `last` is out. When everybody is out, or everybody has arrived, the round is over before its time.
 
 In code it is the same thing. `world.rounds()` is the round that the file made, and `world.rounds({ wins: …, round: … })`
 makes the same out of a script, with the same words. It is heard, and more is done on top:
@@ -197,6 +198,8 @@ const round = world.rounds();
 round.on('start', () => world.message({ pt: 'A maré sobe', en: 'The tide rises' }));
 round.on('end', (places) => places[0]?.play('dance'));
 ```
+
+In every round nobody walks before the count ends. `on('count')` is heard as it begins, on one phone, like `start` and `end`.
 
 `{ least, count, lasts, rest, by, order }` by themselves are a round that does only the counting: it waits for the script to
 `gather`, to say who `arrive`d, and to call `world.podium`.
@@ -230,6 +233,8 @@ sent, and nothing happens twice.
 - `world.add(thing)`: part of the world; every phone runs this line, after `open` or after a `model`, always in the same order.
   `world.spawn(thing)`: one phone says it (in `each`, in what somebody does), and it is there for all.
 - `world.set(name, value)` right after `open` is what a value begins with: whoever comes later finds the one that is there.
+- `on('value', name, …)` is heard when a value changes. What was already there before a phone came is no news on it: a script reads
+  it with `get`, right after `open`.
 - `world.set` is the last word of whoever says it last. `world.add(name, 1)` counts: of two who add in the same moment none is lost.
 - Two people who touch the same coin in the same moment: it is gone at once for both, one phone decides whose it is, and only then
   is `take` heard and what it gives given. With somebody else in the room that is a trip there and back later.
@@ -314,10 +319,14 @@ less movement gets a camera that does not shake, lean or run ahead.
 - 60 pictures a second on a phone of the middle range from four years ago, and 30 on the cheapest one that runs the app: at most 120
   calls and 150,000 triangles for each picture. It measures itself while it runs, and gives up, in this order: points of the
   screen, grass, how far shadows go, shadows.
-- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 688 KB, three.js included
+- The kit is at most 1 MB to download, with physics, and everything after that is what the game brings. Now it is 692 KB, three.js included
   (`bun run check` in `sdk/world` says what each part weighs). Physics is Rapier 0.34, built by us with only what the kit uses
   (`sdk/world/physics`): 287 KB instead of the 586 KB of the package that is on npm.
-- It stops when the app says `pause`, and gives everything back when it is closed.
+- A world needs a web view of Chrome 97 or later, or iOS 16: physics is WebAssembly, and the closed page of a game (`'wasm-unsafe-eval'`)
+  cannot let it run in an older one. That is looked at first, and the person reads what to update: Android System WebView, or iOS. The
+  code itself is written for Chrome 83 and Safari 15.1.
+- It stops when the app says `pause`, and gives everything back when it is closed. Alone, time stops too; with friends the world goes
+  on without whoever is away.
 
 ---
 

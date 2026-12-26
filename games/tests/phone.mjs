@@ -178,8 +178,11 @@ try {
 
   // ---- our own games, and what the app is told of who spoke
   // Twice: the first one finds the graphics of the phone still asleep.
+  // The rules of a closed page let WebAssembly run from 97 on. Before it a 3D world says what to update, and nothing else is wrong.
+  const old = Number(/(\d+)\.\d+\.\d+/.exec(web ?? '')?.[1] ?? 999) < 97;
   for (const id of [...GAMES, ...GAMES]) {
     const from = phone.lines.length;
+    const words = old && id === 'kalandula';
     tell('open', { url: page(id), hello });
     const here = await phone.until(/^said .*"here"/, 30000, from);
     must(here?.includes('origin=null top=true'), `${id} speaks, and has no origin (${here?.slice(0, 40) ?? 'nothing was heard'})`);
@@ -191,14 +194,19 @@ try {
     await wait(3000 * SLOW);
     shot(id);
     const seen = look();
-    must(seen.colours > 60, `${id} is on the screen, in ${seen.colours} colours`);
+    if (words) {
+      const at = phone.lines.length;
+      tell('js', { code: 'document.querySelector("[role=alert]")?.textContent' });
+      const said = await phone.until(/^js /, 10000, at);
+      must(/Atualiza o Android System WebView/.test(said ?? ''), `${id} says what to update on an old web view (${said?.slice(0, 160)})`);
+    } else must(seen.colours > 60, `${id} is on the screen, in ${seen.colours} colours`);
     // Three letters a point, to be put together again by whoever wants to see what was there.
-    if (seen.colours <= 60) {
+    if (seen.colours <= 60 && !words) {
       const about = `(()=>{const c=document.querySelector('canvas'),g=c.getContext('webgl2')||c.getContext('webgl');const p=new Uint8Array(4);g.readPixels(c.width>>1,c.height>>1,1,1,g.RGBA,g.UNSIGNED_BYTE,p);const i=g.getExtension('WEBGL_debug_renderer_info');return [c.width,c.height,innerWidth,innerHeight,devicePixelRatio,'lost='+g.isContextLost(),'error='+g.getError(),[...p].join(),i&&g.getParameter(i.UNMASKED_RENDERER_WEBGL),g.getParameter(g.VERSION),g.getContextAttributes()&&JSON.stringify(g.getContextAttributes()),document.documentElement.dataset.at].join(' ')})()`;
       tell('js', { code: about });
       console.log(await phone.until(/^js /, 10000, from));
     }
-    if (seen.colours <= 60) console.log(`seen ${id} ${seen.wide} ${seen.points.map((p) => p.toString(16).padStart(3, '0')).join('')}`);
+    if (seen.colours <= 60 && !words) console.log(`seen ${id} ${seen.wide} ${seen.points.map((p) => p.toString(16).padStart(3, '0')).join('')}`);
     const errors = phone.lines.slice(from).filter((l) => l.startsWith('console ') && !/wasm-unsafe-eval|favicon/.test(l));
     must(!errors.length, `${id} has no errors${errors.map((e) => `\n        ${e.slice(0, 600)}`).join('')}`);
   }

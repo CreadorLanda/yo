@@ -4,9 +4,10 @@ import type { ModelHow, OpenHow, World } from './api.ts';
 import { readWorld } from './format.ts';
 import type { Game } from './game.ts';
 import { lookFor, readLook, writeLook } from './look.ts';
-import type { Piece } from './piece.ts';
+import type { Both, Piece } from './piece.ts';
 import { fileOf, ready } from './ready.ts';
 import { stopwatch } from './stopwatch.ts';
+import { runsPhysics, updates } from './too-old.ts';
 
 /**
  * Opens a world: the ground, the light, the things of the file and the person of this phone in it, who walks, runs and jumps
@@ -21,13 +22,14 @@ import { stopwatch } from './stopwatch.ts';
  */
 export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
   await zwo.ready();
+  if (!runsPhysics()) return cannot(updates(navigator.userAgent));
   zwo.progress(0.1);
   const [{ Phone }, me] = await Promise.all([import('./phone.ts'), zwo.player({ look: true })]);
   let phone: InstanceType<typeof Phone>;
   try {
     phone = new Phone(zwo, how.canvas, !!how.bare);
   } catch {
-    return cannot();
+    return cannot({ pt: 'Este telemóvel não consegue abrir este mundo.', en: 'This phone cannot open this world.' });
   }
   const time = stopwatch(() => performance.now());
   const game = await ready(file, how, {
@@ -73,11 +75,11 @@ export async function open(file: unknown, how: OpenHow = {}): Promise<World> {
   return game;
 }
 
-/** A phone that draws no 3D at all is told so, the app takes its cover away, and the script goes no further. */
-function cannot(): Promise<never> {
+/** A phone that cannot is told so, and what to do where something can be done: the app takes its cover away, and the script goes no further. */
+function cannot(words: Both): Promise<never> {
   const p = document.createElement('p');
-  p.textContent = zwo.pt ? 'Este telemóvel não consegue abrir este mundo.' : 'This phone cannot open this world.';
-  p.style.cssText = 'position:fixed;inset:0;margin:0;display:grid;place-items:center;padding:32px;text-align:center;font:600 calc(17px*var(--zwo-letters,1))/1.4 system-ui,sans-serif;color:var(--zwo-ink);background:var(--zwo-ground)';
+  p.textContent = zwo.pt ? words.pt : words.en;
+  p.style.cssText = 'position:fixed;inset:0;margin:0;display:grid;place-items:center;padding:32px;text-align:center;white-space:pre-line;font:600 calc(17px*var(--zwo-letters,1))/1.4 system-ui,sans-serif;color:var(--zwo-ink);background:var(--zwo-ground)';
   p.setAttribute('role', 'alert');
   document.body.append(p);
   zwo.painted();

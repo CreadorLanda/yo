@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        test: [closed, line, probe, mirror]
+        test: [closed, line, probe, mirror, old]
     defaults:
       run:
         working-directory: games
