@@ -1,5 +1,6 @@
 import {
   BatchedMesh,
+  type BufferGeometry,
   DataTexture,
   DynamicDrawUsage,
   FloatType,
@@ -393,6 +394,8 @@ export class Crowd implements People {
   constructor(
     light: WorldLight,
     readonly most: number,
+    /** Always drawn in this detail, whatever is far: for a picture of somebody, where a world of sizes would only take time to make. */
+    private readonly only: 0 | 1 | null = null,
   ) {
     this.data = new Float32Array(WIDE * most * 4);
     const t = (this.rowsOf = new DataTexture(this.data, WIDE, most, RGBAFormat, FloatType));
@@ -454,7 +457,8 @@ export class Crowd implements People {
 
   /** What they look like, from near and from far: two shapes, in the room that is theirs. */
   wear(it: Person) {
-    const { mesh, data } = this;
+    const { mesh } = this;
+    if (this.only !== null) return this.wearOne(it, makeBody(it.look, this.only));
     const far = makeBody(it.look, 0);
     let near = makeBody(it.look, 1);
     // Whoever has on everything that there is does with a little less of it.
@@ -492,8 +496,25 @@ export class Crowd implements People {
       g.dispose();
     }
     this.shape(it);
+    this.color(it);
+  }
+  private wearOne(it: Person, body: BufferGeometry) {
+    const { mesh } = this;
+    if (it.ids[0] < 0) {
+      const had = this.places[it.row];
+      if (!had && mesh.unusedVertexCount < ROOM.points) mesh.setGeometrySize(ROOM.points * this.most + 8, ROOM.corners * this.most + 24);
+      it.ids.fill(had ? had[0] : mesh.addGeometry(body, ROOM.points, ROOM.corners));
+      this.places[it.row] = [...it.ids];
+      while (mesh.instanceCount <= it.row) mesh.setMatrixAt(mesh.addInstance(it.ids[0]), HIDDEN);
+    }
+    mesh.setGeometryAt(it.ids[0], body);
+    body.dispose();
+    this.shape(it);
+    this.color(it);
+  }
+  private color(it: Person) {
+    const { mesh, data } = this;
     mesh.setVisibleAt(it.row, true);
-
     const c = colorsOf(it.look);
     const e = FACES[it.look.face] ?? FACES[0];
     const o = (it.row * WIDE + OWN) * 4;
@@ -619,4 +640,4 @@ const blobSurface = (shared: Uniforms) =>
   });
 
 /** Everybody who is in a world, up to `most` of them, drawn together. */
-export const makePeople = (light: WorldLight, most: number) => new Crowd(light, most);
+export const makePeople = (light: WorldLight, most: number, only: 0 | 1 | null = null) => new Crowd(light, most, only);

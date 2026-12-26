@@ -14,7 +14,8 @@ const out = path.join(here, '../server/internal/modules/webgames/content');
 const check = process.argv.includes('--check');
 const stale = [];
 
-export const GAMES = ['papagaio', 'trumuno'];
+/** The last one is not a game but a page of the house: the mirror where a person makes their character. */
+export const GAMES = ['papagaio', 'trumuno', 'espelho'];
 
 /** Every file of a game, as the server will hand it out. */
 export async function pack(id, dev = false) {
@@ -33,6 +34,8 @@ export async function pack(id, dev = false) {
     target: 'es2020',
     write: false,
     logLevel: 'error',
+    // The kit of worlds has a three.js of its own, which is the same one. It goes in once.
+    alias: { three: path.join(here, 'node_modules/three') },
     // Where the sources are on this computer must not change what comes out.
     absWorkingDir: here,
   };
