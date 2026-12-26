@@ -1,12 +1,13 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { builderOf } from '../../src/build.ts';
 import { Fail } from '../../src/fail.ts';
-import { treeHash } from '../../src/files.ts';
+import { treeHash, type Package } from '../../src/files.ts';
 import { wordsOf } from '../../src/lang.ts';
 import { openProject } from '../../src/project.ts';
+import { hasOthers, putPackage } from '../../src/put.ts';
 import { watchTree } from '../../src/watch.ts';
 
 const w = wordsOf('en');
@@ -203,5 +204,38 @@ describe('a mod', () => {
     expect(bare.asked).toEqual(['@zwosocial/mod/ui']);
     // It is still asked for in the script, and the app has it.
     expect(script).toContain('@zwosocial/mod/jsx-runtime');
+  });
+});
+
+describe('where a package is written', () => {
+  const pack = (files: Record<string, string>) => new Map(Object.entries(files).map(([name, text]) => [name, { path: name, size: text.length, sha256: '', read: () => Buffer.from(text) }])) as unknown as Package;
+
+  test('what was there and is not ours stays, and what we wrote the last time goes', () => {
+    const to = folder({ 'mine.txt': 'keep' });
+    expect(hasOthers(to)).toBe(true);
+    putPackage(pack({ 'a.js': '1', 'pictures/b.png': '2' }), to);
+    expect(hasOthers(to)).toBe(false);
+    putPackage(pack({ 'a.js': '3' }), to);
+    expect([readFileSync(path.join(to, 'a.js'), 'utf8'), existsSync(path.join(to, 'pictures/b.png')), readFileSync(path.join(to, 'mine.txt'), 'utf8')]).toEqual(['3', false, 'keep']);
+  });
+
+  test('the list of what was written comes with a project, and takes away nothing outside of it', () => {
+    const far = folder({ 'precious.txt': 'keep', 'other.txt': 'keep' });
+    const to = folder({ '.zwo-build': JSON.stringify([path.relative('/x', '/precious.txt'), `../${path.basename(far)}/precious.txt`, 'link/other.txt', path.join(far, 'other.txt')]) });
+    symlinkSync(far, path.join(to, 'link'));
+    putPackage(pack({ 'a.js': '1' }), to);
+    expect([existsSync(path.join(far, 'precious.txt')), existsSync(path.join(far, 'other.txt'))]).toEqual([true, true]);
+    expect(() => putPackage(pack({ 'link/new.js': '1' }), to)).toThrow('leads out');
+  });
+
+  test('nothing that somebody wrote may be where it is written', () => {
+    for (const build of [
+      { entry: 'src/main.ts', public: 'web/static', out: 'web' },
+      { entry: 'src/main.ts', public: 'public', out: 'src' },
+      { entry: 'src/main.ts', public: 'public', out: 'public/dist' },
+    ]) {
+      const root = folder({ 'zwo.config.json': JSON.stringify({ build }), 'src/main.ts': '', 'web/static/zwo-game.json': MANIFEST, 'public/zwo-game.json': MANIFEST });
+      expect(() => openProject(root, '/', w)).toThrow(Fail);
+    }
   });
 });
