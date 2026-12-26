@@ -431,10 +431,13 @@ export class Game implements World {
       const far = Math.hypot(dx, dz);
       const room = (w.size + other.size) * PACE.wide * 0.95;
       if (far > room || Math.abs(w.at.y - at.y) > 1.3) continue;
-      const much = ((room - far) / room) * (wish.x || wish.z ? 9 : 16) * STEP;
-      const [ux, uz] = far > 0.01 ? [dx / far, dz / far] : [Math.sin(who.id.length + 1), Math.cos(who.id.length + 1)];
-      w.v.x += ux * much * 6;
-      w.v.z += uz * much * 6;
+      const [ux, uz] = far > 0.01 ? [dx / far, dz / far] : who.id < other.id ? [1, 0] : [-1, 0];
+      const wants = ((room - far) / room) * 3.2 + 0.3;
+      const goes = w.v.x * ux + w.v.z * uz;
+      if (goes >= wants) continue;
+      const much = Math.min(wants - goes, (wish.x || wish.z ? 60 : 90) * STEP);
+      w.v.x += ux * much;
+      w.v.z += uz * much;
     }
   }
   private shell(who: Somebody) {
@@ -616,9 +619,11 @@ export class Game implements World {
         this.fire('enter', it, who, it);
         this.first(who, it);
       }
+    for (const it of inside) if (it.what.hurt && who.spared < time) this.hurt(who, it);
     for (const body of w.touching) {
       const it = this.bodies.get(body);
       if (!it) continue;
+      if (it.what.hurt && who.spared < time) this.hurt(who, it);
       const was = who.touched.get(it);
       who.touched.set(it, time);
       const on = w.ground?.body === body;
@@ -634,7 +639,6 @@ export class Game implements World {
     if (w.check) this.check(who, it);
     if (w.finish) this.finish(who, it);
     if (w.send && who.sent < this.time) this.send(who, it);
-    if (w.hurt && who.spared < this.time) this.hurt(who, it);
     if (w.button && (who.walker!.ground?.body === it.body || who.inside.has(it))) this.press(who, it);
   }
 
@@ -739,7 +743,7 @@ export class Game implements World {
       return { at, turn: last.turn };
     }
     const { starts } = this.file;
-    const seat = Math.max(0, this.people.indexOf(who));
+    const seat = this.shared.players.find((p) => p.id === who.id)?.seat ?? 0;
     const start = starts[seat % Math.max(1, starts.length)];
     // More people than places: around it, and not on top of each other.
     const [ring, way] = [Math.floor(seat / Math.max(1, starts.length)), seat * 2.4];
@@ -1540,6 +1544,8 @@ export class Game implements World {
   /** Friends came, or are gone. */
   joins(room: Room) {
     this.shared.join(room);
+    // Each one has a place of their own to begin at.
+    if (!this.begun && !this.shared.watching) this.again(this.me);
   }
   close() {
     if (this.closed) return;

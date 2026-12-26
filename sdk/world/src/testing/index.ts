@@ -113,6 +113,7 @@ export class Phone {
   /** Presses the button beside the thumb: what it does is in `offers`. */
   press() {
     if (!this.offers) throw new Error(`There is nothing that ${this.name} can press here.`);
+    this.to = null;
     this.game.pressAct();
   }
   /** Presses one of the buttons of the game, by its words. */

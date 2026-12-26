@@ -88,8 +88,8 @@ export class Riding {
       w.held = false;
       if (item) {
         const ride = this.of(item);
-        // Out on the left side, as one gets out of a car; and from a glider, down.
-        const a = (ride.yaw + 90) / DEG;
+        // Out by their own side, as one gets out of a car; and from a glider, down.
+        const a = (ride.yaw + (was[1] % 2 ? -90 : 90)) / DEG;
         const far = item.what.rides?.kind === 'kite' ? 0 : ride.r + 0.5;
         w.put({ x: item.is.x + sin(a) * far, y: item.is.y + 0.15, z: item.is.z + cos(a) * far }, ride.yaw);
         w.v.x = sin(ride.yaw / DEG) * ride.speed * 0.5;
@@ -274,27 +274,32 @@ export class Riding {
     const grip = flies ? 1 : min(1, abs(ride.speed) / (floats ? 3 : 2.4));
     const turning = clamp(by * 3.6, -quick, quick) * grip * (grounded || floats || flies ? 1 : 0.35);
     ride.yaw += turning * STEP;
-    ride.side += (-turning / DEG) * ride.speed * (floats ? 0.7 : 0.34) * STEP * 6;
-    ride.side *= exp(-(floats ? 1.8 : 6) * STEP);
+    // Out of the bend, a little: on water more than on the ground.
+    const drift = floats ? 0.16 : 0.06;
+    ride.side += ((-turning / DEG) * ride.speed * drift - ride.side) * min(1, (floats ? 2 : 5) * STEP);
     ride.lean += ((flies ? -clamp(by * 0.6, -38, 38) : (turning / 165) * (floats ? -7 : 5) * min(1, abs(ride.speed) / 8)) - ride.lean) * min(1, 6 * STEP);
 
     const [sy, cy] = [sin(ride.yaw / DEG), cos(ride.yaw / DEG)];
     const [vx, vz] = [sy * ride.speed + cy * ride.side, cy * ride.speed - sy * ride.side];
     const was = { ...middle };
-    for (const [w, k] of [[front, 0.5], [rear, -0.5]] as const) {
-      // Each end goes where the whole of it goes, and round the middle.
-      const to = { x: middle.x + vx * STEP + sy * ride.long * k, z: middle.z + vz * STEP + cy * ride.long * k };
-      this.roll(item, ride, w, to.x - w.x, to.z - w.z);
-    }
-    // They are always as far from each other, whatever one of them met.
-    const [mx, mz] = [(front.x + rear.x) / 2, (front.z + rear.z) / 2];
-    let [dx, dz] = [front.x - rear.x, front.z - rear.z];
-    const far = hypot(dx, dz);
+    // The end that goes first finds the way, and pulls the other one behind it.
+    const ahead = ride.speed >= 0 ? 1 : -1;
+    const [lead, trail] = ahead > 0 ? [front, rear] : [rear, front];
+    const to = { x: trail.x + vx * STEP + sy * ride.long * ahead, z: trail.z + vz * STEP + cy * ride.long * ahead };
+    this.roll(item, ride, lead, to.x - lead.x, to.z - lead.z);
+    let [dx, dz] = [lead.x - trail.x, lead.z - trail.z];
+    let far = hypot(dx, dz) || 1;
+    this.roll(item, ride, trail, lead.x - (dx / far) * ride.long - trail.x, lead.z - (dz / far) * ride.long - trail.z);
+    [dx, dz] = [lead.x - trail.x, lead.z - trail.z];
+    far = hypot(dx, dz);
     if (far > 0.05) {
       [dx, dz] = [dx / far, dz / far];
-      if (ride.long > 0.6) ride.yaw = atan2(dx, dz) * DEG;
-      for (const [w, k] of [[front, 0.5], [rear, -0.5]] as const) [w.x, w.z] = [mx + dx * ride.long * k, mz + dz * ride.long * k];
+      if (ride.long > 0.6) ride.yaw = atan2(dx * ahead, dz * ahead) * DEG;
+      // They are always as far from each other, whatever one of them met.
+      if (far > ride.long) [lead.x, lead.z] = [trail.x + dx * ride.long, trail.z + dz * ride.long];
+      else [trail.x, trail.z] = [lead.x - dx * ride.long, lead.z - dz * ride.long];
     }
+    const [mx, mz] = [(front.x + rear.x) / 2, (front.z + rear.z) / 2];
     // What it met took its speed.
     const went = ((mx - was.x) * sy + (mz - was.z) * cy) / STEP;
     if (abs(went) < abs(ride.speed) - 0.5) {
