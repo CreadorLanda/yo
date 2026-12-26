@@ -170,6 +170,7 @@ internal static class Program
         room.OnPlayerLeft += it => Fire("leave", it.Id);
         room.OnPlayerAway += it => Fire("away", it.Id);
         room.OnSeatChanged += it => Fire("seat", it.Id);
+        room.OnPersonChanged += it => Fire("person", it.Id);
         room.OnHostChanged += it => Fire("host", it?.Id);
         room.OnMessage += (from, data) => Fire("message", from.Id, data.Value);
         room.OnStateChanged += (key, value, by) => Fire("state", key, value.Value, by?.Id);

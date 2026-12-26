@@ -14,6 +14,8 @@ signal player_left(player: ZwoPlayer)
 signal player_away(player: ZwoPlayer)
 ## Somebody sat down, or got up to watch.
 signal seat_changed(player: ZwoPlayer)
+## Their name, their picture or their [member ZwoPlayer.look] came, or is another one: draw them again.
+signal person_changed(player: ZwoPlayer)
 ## There is another host. [code]null[/code] when nobody is sitting any more.
 signal host_changed(player: ZwoPlayer)
 ## Somebody sent this with [method send]. It comes from another phone: look at it before you use it.
@@ -344,6 +346,7 @@ func _arrive(someone: Dictionary) -> void:
 		_people[id] = ZwoPlayer.new()
 		_people[id].id = id
 	var it: ZwoPlayer = _people[id]
+	var were := [it.name, it.avatar, it.look]
 	it.name = str(someone.get("name", ""))
 	Pictures.show(it, someone.get("avatar"))
 	it.look = str(someone.get("look", ""))
@@ -353,6 +356,8 @@ func _arrive(someone: Dictionary) -> void:
 		player_joined.emit(it)
 	else:
 		_sit(it, someone.get("seat"))
+		if were != [it.name, it.avatar, it.look]:
+			person_changed.emit(it)
 	_is_back(it)
 
 
