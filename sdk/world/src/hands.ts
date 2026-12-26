@@ -347,6 +347,9 @@ export class Hands {
         this.asks.phrase(i);
         this.open(false);
       });
+      // On a low screen, or with big letters, the last ones would lie over the jump.
+      const thumb = this.jumper.hidden || innerWidth > innerHeight ? innerHeight : this.jumper.getBoundingClientRect().top;
+      if (list.offsetTop + b.offsetTop + b.offsetHeight > thumb - 8) b.remove();
     });
     this.leaves.push(list);
   }

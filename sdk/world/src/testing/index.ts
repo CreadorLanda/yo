@@ -52,14 +52,17 @@ export class Phone {
   readonly said: { who: string; words: string }[] = [];
   readonly puffs: { kind: string; at: V3 }[] = [];
   readonly buttons = new Map<string, string>();
+  /** @internal */
   game!: Game;
+  /** @internal */
   seat: Seat | null = null;
   private to: { at: () => V3; run: boolean; near: number } | null = null;
   private way: { x: number; z: number } | null = null;
   private jumps = 0;
-  /** What broke in the script of this phone. */
+  /** What broke in the script of this phone. @internal */
   readonly broken: unknown[] = [];
 
+  /** @internal */
   constructor(
     private readonly lab: Lab,
     readonly name: string,
@@ -77,8 +80,8 @@ export class Phone {
   get state() {
     return this.game.me.state;
   }
-  get(name: string) {
-    return this.game.me.get(name);
+  get get(): Person['get'] {
+    return this.game.me.get.bind(this.game.me) as Person['get'];
   }
   /** Somebody else, as this phone sees them now. */
   sees(name: string): Person {
@@ -145,7 +148,7 @@ export class Phone {
     this.game.close();
   }
 
-  /** What the finger wants in this step. */
+  /** What the finger wants in this step. @internal */
   wishes() {
     const { wish } = this.game.me as Somebody;
     [wish.x, wish.z] = this.way ? [this.way.x, this.way.z] : [0, 0];
@@ -163,7 +166,7 @@ export class Phone {
     [wish.x, wish.z] = [(dx / far) * much, (dz / far) * much];
   }
 
-  /** What is told to this phone, written down. */
+  /** What is told to this phone, written down. @internal */
   readonly face: Face = {
     ...NOBODY,
     sound: (name) => {
@@ -193,7 +196,7 @@ export class Phone {
 const QUIET: Playing = { stop() {}, loud() {} };
 
 type Timer = { at: number; every?: number; run: (...given: unknown[]) => void; given: unknown[] };
-/** All the phones of a test, the table between them, and their time. */
+/** All the phones of a test, the table between them, and their time. @internal */
 export class Lab {
   /** Milliseconds since the beginning. */
   now = 0;
@@ -285,7 +288,7 @@ export class Lab {
       p.game.frame(FRAME);
     }
     this.table.tick();
-    await breath();
+    await this.read();
     const p = this.phones.find((it) => it.broken.length);
     if (p) throw p.broken.shift();
   }
@@ -312,7 +315,7 @@ export class Lab {
       }
       if (phone.broken.length) throw phone.broken.shift();
       if (!phone.game) throw new Error('The script ended without opening a world: it has to call open().');
-      await breath();
+      await this.read();
       await this.frame();
       return phone;
     });
@@ -326,7 +329,7 @@ export class Lab {
         me: { id: `me-${phone.name}`, name: phone.name },
         pt: (this.how.lang ?? 'pt') === 'pt',
         face: phone.face,
-        modelOf: (name, h) => import('./models.ts').then((m) => m.modelOf(this.how.folder ?? '.', name, h)),
+        modelOf: (name, h) => this.reads(import('./models.ts').then((m) => m.modelOf(this.how.folder ?? '.', name, h))),
       });
       if (how.together) {
         phone.seat = this.table.enter(phone.name, phone.watching);
@@ -336,6 +339,20 @@ export class Lab {
       phone.game = game;
       return game;
     };
+  }
+  /** What is read from the disk takes no time here: nothing goes on until it is read. */
+  private readonly reading = new Set<Promise<unknown>>();
+  private reads<T>(it: Promise<T>): Promise<T> {
+    const ends = it.then(() => {}, () => {}).then(() => void this.reading.delete(ends));
+    this.reading.add(ends);
+    return it;
+  }
+  private async read() {
+    await breath();
+    while (this.reading.size) {
+      await Promise.all(this.reading);
+      await breath();
+    }
   }
   private async fileOf(path: string) {
     const { readFile } = await import('node:fs/promises');
@@ -390,11 +407,25 @@ function zwoOf(lab: Lab, phone: Phone): Zwo {
 /** Everything that `@zwosocial/world` gives a script, on one phone of the test. */
 const kitOf = (lab: Lab, phone: Phone) => ({ ...format, ...looks, open: lab.open(phone) });
 
+/** The phones of a test, and their time. */
+export type Test = {
+  readonly phones: Phone[];
+  /** Lets this many seconds go by. */
+  wait(seconds: number): Promise<void>;
+  /** Lets time go by until something is so, and fails if it is not after so many seconds. */
+  until(what: () => unknown, seconds?: number, words?: string): Promise<void>;
+  /** One more phone: somebody who comes when it has long begun, or who only watches. */
+  joins(name: string, how?: { watch?: boolean }): Promise<Phone>;
+  close(): void;
+  /** @internal */
+  lab: Lab;
+};
+
 /**
  * Opens a game on as many phones as there are names. `what` is the file that begins it, a world file, or a function with the
  * script in it.
  */
-export async function play(what: string | Script | format.WorldFile | object, names: readonly string[] = ['Yara'], how: PlayHow = {}) {
+export async function play(what: string | Script | format.WorldFile | object, names: readonly string[] = ['Yara'], how: PlayHow = {}): Promise<Test> {
   const lab = new Lab(how);
   if (typeof what === 'function') lab.script = async (phone) => (what as Script)({ open: lab.open(phone), zwo: zwoOf(lab, phone) });
   else if (typeof what === 'object' || /\.json$/.test(what)) lab.script = (phone) => lab.open(phone)(what, { together: true });

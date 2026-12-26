@@ -1,4 +1,4 @@
-import { Box3, Matrix4, Vector3, type BufferGeometry, type Mesh, type Object3D } from 'three';
+import { Box3, Matrix4, Texture, TextureLoader, Vector3, type BufferGeometry, type Mesh, type Object3D } from 'three';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { ModelHow } from './api.ts';
@@ -16,6 +16,13 @@ export const nameOf = (file: string) => `my.${file.split('/').pop()!.replace(/\.
 export async function pieceOf(file: string, bytes: ArrayBuffer, how: ModelHow = {}): Promise<Piece> {
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  loader.register((parser) => {
+    // The usual reader of pictures fetches them from the memory of the page, and the closed page of a game fetches nothing but its
+    // own files. As the picture of an element it may. With no screen there are no pictures to read.
+    if (typeof document === 'undefined') return { name: 'zwo', loadTexture: async () => new Texture() };
+    parser.textureLoader = new TextureLoader(loader.manager);
+    return { name: 'zwo' };
+  });
   const { scene, animations } = await loader.parseAsync(bytes, '');
   scene.updateMatrixWorld(true);
   const box = new Box3().setFromObject(scene);
