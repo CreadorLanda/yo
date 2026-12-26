@@ -157,6 +157,12 @@ describe('what the server tells a creator', () => {
     expect(readFinding({ level: 'error', message: 'text' })).toBeNull();
   });
 
+  test('only the team is of the team', () => {
+    const me = (team: unknown) => readStanding({ creator: { handle: 'exemplo', name: 'Exemplo', team } }).me!;
+    expect(me(true).team).toBe(true);
+    for (const no of [undefined, false, 1, 'true']) expect('team' in me(no)).toBe(false);
+  });
+
   test('something that was never in the gallery is still theirs to see', () => {
     const mine = readMine({ id: 'ao.exemplo.corrida', kind: 'game', name: 'Corrida', listed: true, item: null, versions: [version], counts: { testers: 3, errors: -1, users: 9 } }, 'https://zwo.example')!;
     expect(mine.last?.state).toBe('refused');

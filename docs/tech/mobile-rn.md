@@ -10,6 +10,22 @@
 
 ---
 
+## What creators make
+
+`data/creations/` holds what is installed, what each thing may do and whether it runs at all
+([creators.md](creators.md)). Nothing of a creator is opened anywhere without going through
+`examine` or `install` (`install.ts`), and nothing is asked of the person but through
+`grants.ts`, which answers "may this do that, here, now".
+
+- A build that goes to people needs `EXPO_PUBLIC_CREATION_KEYS`: the public keys of the
+  server, in base64, separated by commas. Without it only our own games run. A development
+  build without it asks the server that it is talking to.
+- `modules/qr-scanner` reads a code with the camera, on the phone and with no service: Apple's
+  own reader on an iPhone, and CameraX with ZXing core (Apache-2.0) on Android. In a browser,
+  and always as a way out, the code is typed.
+- What is opened from a computer, or by the team to be reviewed, lies over what is installed
+  only in memory (`Installed.over`), keeps apart what it writes, and goes with its page.
+
 ## Calls
 
 A call outlives its screen. `data/active-call.ts` is the call, `components/call/call-runner.tsx` runs it from the root layout (room, audio session, keep-alive, and the rules for no answer and everyone leaving), and the call screen and the green bar are two views of it. The screen reaches the room through `RoomContext.Provider`.

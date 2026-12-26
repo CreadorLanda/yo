@@ -856,6 +856,10 @@ A `yo.design` v1 document with its pictures beside it, named by path in the pack
 Installing puts it beside the ones that were there; using it is one touch, and going
 back to the one before is another. The themes people already have do not change.
 
+One that is made and sent from the phone ("Publicar", in the editor) is `tema.<handle>.<name>`,
+with a number after it when that is taken. Its pictures are `screens/1.jpg` and `screens/2.jpg`,
+a chat by day and by night.
+
 ## 9. Filters
 
 `filter.json`, format `zwo.filter` version 1:

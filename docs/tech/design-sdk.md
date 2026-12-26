@@ -58,6 +58,20 @@ the document is valid.
 
 The editor provides a bounded undo/redo history and reset-to-template action.
 
+## Publishing
+
+"Publicar" sends a theme of the editor to the gallery ([creators.md](creators.md)), from
+the phone, for whoever is a creator. `data/creations/theme-package.ts` makes the package:
+the manifest, the design with its pictures by path, the icon and two pictures of a chat by
+day and by night, which are drawn from the theme on the page itself (`data/draw-view.ts`).
+Nothing of the phone goes in it: no address of a file, nor where the theme was taken from,
+and each picture is drawn again, which leaves out where and when it was taken.
+`data/creations/send-package.ts` sends any package, in blocks that go on from where a bad
+network left them, and says in one word why it was not taken.
+
+A theme from the gallery is beside the person's own, is used as it is and is never theirs
+to edit or publish (`ThemePack.gallery`).
+
 ## Wallpapers and effects
 
 Chat and group wallpaper overrides are device-local and keyed by conversation
