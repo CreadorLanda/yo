@@ -443,6 +443,14 @@ npx zwo check --json
 
 {/* made ends */}
 
+## Só aqui, e não no servidor
+
+Antes de enviar seja o que for, `npx zwo check` também abre a tua criação uma vez, e lê os tipos dela com o TypeScript do teu projeto.
+
+- `opens`: **Recusado.** Parte-se ao abrir. Diz qual foi a linha.
+- `types`: **Uma pessoa olha.** Um nome está mal escrito, ou uma coisa é usada como se fosse outra. Pode só falhar quando alguém lá chegar, por isso corrige já.
+- `world.` e um nome: **Seria melhor**, ou **uma pessoa olha**. Uma plataforma onde ninguém chega, uma porta sem botão. O editor mostra o mesmo.
+
 ## Passou aqui, e uma pessoa recusou-a
 
 A verificação vê ficheiros. Não vê se o jogo tem graça, se o nome mente, ou se uma imagem é de outra pessoa. Para isso há [as regras](rules.mdx), e as palavras que te escreveu quem a viu.

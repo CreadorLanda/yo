@@ -1,0 +1,88 @@
+---
+description: 'What you know from Roblox Studio, and what it is called here: parts, scripts, remote events, leaderstats, saved data and publishing.'
+title: Coming from Roblox
+---
+
+# Coming from Roblox
+
+You know how to build a world, and that is most of it. What changes: there is no server to think about, the code is TypeScript and not Luau, and much of what takes a script there is a choice on a card here.
+
+**The first ten minutes:** do [your first 3D world](first.mdx), and come back to this page to look up names.
+
+## What it is called here
+
+| In Roblox | Here | |
+|---|---|---|
+| Studio | the Studio, `npx zwo dev` | It opens in the browser, with two phones that play together. [The editor](editor.mdx) is the key **U** |
+| A Part, a Model from the Toolbox | a piece | More than a hundred, already with light, sound and shape. Nothing has to be made of blocks |
+| A MeshPart | a `.glb` dropped on the world | It is on the shelf, under **Yours** |
+| Terrain | **Ground**, the key **2** | Raise, smooth, paint, sow |
+| Lighting | **Air**, the key **3** | Morning, noon, sunset, night, storm, dream |
+| `CollectionService` tags | **Tags**, on the card | One thing is found by its name, and many by a tag |
+| A kill brick | **Hurts** | [On the card](doing.mdx), no script |
+| A SpawnLocation, a checkpoint | **People come back here** | The same |
+| `TweenService`, a moving platform | **Goes and comes**, or `thing.go([0, 5, 0], 2)` | Whoever is on it goes with it |
+| A ProximityPrompt | `world.on('press', …)` | The button shows up by itself beside the thumb |
+| `Touched` | `world.on('touch', …)` | Once for each touch: no debounce to write |
+| `leaderstats` | `who.add('stars')` and `world.points('stars')` | The first counts, and the second shows it in the corner |
+| Rounds, teams, a lobby | **Rules**, the key **4** | [Who wins](winning.mdx) is chosen, with the clock, lives, teams and podium |
+| An NPC with pathfinding | `world.bot({ … })` | `bot.go('drum')` walks around what is in the way |
+| `Humanoid.WalkSpeed`, `JumpPower` | `who.fast`, `who.high` | How many times as much: 1 is anybody |
+| A LocalScript, a Script, a ModuleScript | one file, `src/main.ts` | It runs on each phone. Split it with `import` when it grows |
+| `RemoteEvent`, `RemoteFunction` | nothing | What one phone changes in the world, everybody sees |
+| A value in `ReplicatedStorage` | `world.set('door', 'open')` | And `who.set(…)` for one person. [What is seen by everybody](rounds.mdx#what-is-seen-by-everybody) |
+| `DataStore` | `zwo.storage` | 64 KB for each person. [Points and saved things](../games/boards.mdx) |
+| An OrderedDataStore for the best ones | a board | The same page |
+| Team Test | the **+** of the Studio, up to eight phones | And [people you name](../testers.mdx), on their own phones |
+| Publish to Roblox | `npx zwo submit` | A person looks at it first. [Publish](../publishing.mdx) |
+| Roll back to an older version | `npx zwo publish 1.2.0` | It takes a second |
+
+## The same script, there and here
+
+A coin that gives a point and is gone. There:
+
+```lua
+local Players = game:GetService("Players")
+local coin = script.Parent
+local taken = false
+
+coin.Touched:Connect(function(hit)
+	local player = Players:GetPlayerFromCharacter(hit.Parent)
+	if not player or taken then return end
+	taken = true
+	player.leaderstats.Coins.Value += 1
+	coin:Destroy()
+end)
+```
+
+Here a coin already does that, with no script. For something of yours to happen as well, it is one line:
+
+{/* with: import type { World } from '@zwosocial/world'; declare const world: World; */}
+
+```ts
+world.on('take', 'coin', (who) => who.say({ pt: 'Mais uma', en: 'One more' }));
+```
+
+## What is different, and good to know before
+
+- **Up to 8 people play in a room**, and others watch. They are friends who come from a chat, not strangers from a queue.
+- **There is no server of yours.** Each phone runs the same file, and the kit decides who was first when two people touch the same thing. A phone can lie, and no server is there to notice: that is why [the board of a chat](../games/boards.mdx) is the one that matters.
+- **Nothing is sold inside a game**, and there is no money of the platform. [What may not go in](../rules.mdx).
+- **A place is one project.** A portal leads to another spot of the same world. For another world, make another game.
+- **People are who they are in Zwo.** Each person made a character once, and brings it to every world.
+- **It is for phones first.** The bar at the bottom of the editor says how much of a phone the world uses.
+
+## Luau to TypeScript, in six lines
+
+| Luau | TypeScript |
+|---|---|
+| `local n = 1` | `let n = 1`, or `const` when it does not change |
+| `function add(a, b) … end` | `const add = (a: number, b: number) => …` |
+| `if x and not y then … end` | `if (x && !y) { … }` |
+| `for _, p in ipairs(list) do … end` | `for (const p of list) { … }` |
+| `"Hi " .. name` | `` `Hi ${name}` `` |
+| `task.wait(2)` in a loop | `world.each(2, () => { … })` |
+
+`npx zwo check` says when a name is written wrong, with the line. An [AI agent](../agents.mdx) knows both, and has the tools of the Studio: ask it to bring one script at a time.
+
+**Next:** [what things do](doing.mdx), with no code.

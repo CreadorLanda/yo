@@ -9,6 +9,7 @@ import { mend } from '../mend.ts';
 import { lookAtOpening } from '../opens.ts';
 import type { Run } from '../run.ts';
 import { teamOn } from '../server.ts';
+import { lookAtTypes } from '../types-check.ts';
 import type { Finding } from '../types.ts';
 import { lookAtWorlds } from '../world-kit.ts';
 import { buildFor } from './build.ts';
@@ -29,7 +30,7 @@ export async function findingsOf(
   built: Awaited<ReturnType<typeof buildFor>>['built'];
 }> {
   const { project, built } = await buildFor(run, how);
-  const ours = [...(await lookAtWorlds(project)), ...(await lookAtOpening(project, built.manifest))];
+  const ours = (await Promise.all([lookAtWorlds(project), lookAtOpening(project, built.manifest), lookAtTypes(project)])).flat();
   const checker = new Checker();
   const as = { team: await teamOn(apiOf(run.flags.api, run.w), built.manifest?.id), public: how.public };
   try {
