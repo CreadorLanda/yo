@@ -41,7 +41,7 @@ internal object Watch {
         Thread.sleep(LOOK_MS)
         quiet = if (drawing.isEmpty()) quiet + 1 else 0
         for ((who, since) in drawing) {
-          if (SystemClock.elapsedRealtime() - since < PATIENCE_MS) continue
+          if (SystemClock.elapsedRealtime() - since < PATIENCE_MS * Drawer.patience) continue
           drawing.remove(who)
           Drawer.say(who.lens, "stuck", "")
         }

@@ -28,15 +28,18 @@ class LiveTest {
   private lateinit var surface: Surface
   private val out = LinkedBlockingQueue<VideoFrame>()
   private lateinit var effect: VideoEffectProcessor
+  private var held = 0L
 
   @Before
   fun begin() {
+    Drawer.patience = Known.SLOW
     PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(Known.context).createInitializationOptions())
     camera = SurfaceTextureHelper.create("camera", EglUtils.getRootEglBaseContext())
     // A camera that lies on its side, as they do.
     camera.setTextureSize(WIDTH, HEIGHT)
     camera.setFrameRotation(90)
     surface = Surface(camera.surfaceTexture)
+    held = Known.hold(lens)
     Live.begin(lens)
     // As a track asks for it, by its name.
     effect = VideoEffectProcessor(listOf(ProcessorProvider.getProcessor(lens)), camera)
@@ -50,6 +53,7 @@ class LiveTest {
     Live.end(lens)
     surface.release()
     camera.dispose()
+    Drawer.unwatch(held)
   }
 
   private fun next(): VideoFrame {
@@ -60,6 +64,21 @@ class LiveTest {
   }
 
   private fun wear(program: String) = Drawer.wear(lens, program, emptyArray(), floatArrayOf(), 0f)
+
+  /**
+   * A call does not wait for the card: while a filter is made ready, which here
+   * takes seconds, frames go by as they came. From this on it is on them.
+   */
+  private fun wearUntilSeen(program: String) {
+    wear(program)
+    repeat(200) {
+      val frame = next()
+      val on = frame.rotation == 0
+      frame.release()
+      if (on) return
+    }
+    throw AssertionError("the filter never came on")
+  }
 
   /** As an encoder that works with the processor sees it. */
   private fun colourOf(frame: VideoFrame, x: Int, y: Int): IntArray {
@@ -74,7 +93,7 @@ class LiveTest {
 
   @Test
   fun aFrameGoesOutWithTheFilterAndStandingUp() {
-    wear(Known.SWAP)
+    wearUntilSeen(Known.SWAP)
     val frame = next()
     assertEquals("standing up", 0, frame.rotation)
     assertEquals(HEIGHT to WIDTH, frame.buffer.width to frame.buffer.height)
@@ -108,7 +127,7 @@ class LiveTest {
 
   @Test
   fun anEncoderThatIsBehindDoesNotFillTheCard() {
-    wear(Known.SWAP)
+    wearUntilSeen(Known.SWAP)
     val held = List(4) { next() }
     assertTrue(held.all { it.rotation == 0 })
     val fifth = next()
@@ -121,7 +140,7 @@ class LiveTest {
 
   @Test
   fun aFrameThatIsStillOutOutlivesTheLive() {
-    wear(Known.SWAP)
+    wearUntilSeen(Known.SWAP)
     val frame = next()
     Live.end(lens)
     assertNull("nobody has it any more", ProcessorProvider.getProcessor(lens))
