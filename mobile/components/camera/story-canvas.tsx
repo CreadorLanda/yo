@@ -7,8 +7,8 @@ import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 
 import { StoryBackdrop } from '@/components/camera/story-backdrop';
 import { LensPhoto } from '@/components/lens/lens-photo';
 import { LensStill } from '@/components/lens/lens-still';
-import { LensVideo } from '@/components/lens/lens-video';
-import type { Wear } from '@/data/lens/look';
+import { LensVideo, useCanWearVideo } from '@/components/lens/lens-video';
+import { BARE, type Wear } from '@/data/lens/look';
 import {
   cellCrop,
   gridCells,
@@ -67,6 +67,7 @@ export function StoryCanvas({
   /** A finger took hold of one: it comes to the front. */
   onTouch: (key: string) => void;
 }) {
+  const canWearVideo = useCanWearVideo();
   const heard = items.find((it) => it.kind === 'video')?.key;
   const loose = layout.template === 'free' || items.length < 2;
   const cells = loose ? [] : gridCells(layout.template, canvas);
@@ -86,7 +87,7 @@ export function StoryCanvas({
         overflow: 'hidden',
       }}
     >
-      <StoryBackdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} wear={wear} />
+      <StoryBackdrop tiny={tiny} backdrop={layout.backdrop} canvas={canvas} wear={items[0]?.kind === 'video' && !canWearVideo ? BARE : wear} />
       {/* Always in the same order, so bringing one forward never restarts a video. */}
       {items.map((item, i) =>
         loose ? (

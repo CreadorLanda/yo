@@ -1,12 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { threadStyles as styles } from '@/components/chat/thread-styles';
 import { Text } from '@/components/ui/text';
+import { barOf } from '@/data/chat-wears';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
+
+/** The bar as the theme has it, the same over any conversation. */
+export function useBar() {
+  const { colors, chat, layout } = useTheme();
+  return useMemo(() => barOf(chat, colors, layout), [chat, colors, layout]);
+}
 
 /** Who a conversation is with, as over any chat. What can be done from there goes on the right. */
 export function ThreadHeader({
@@ -26,23 +33,23 @@ export function ThreadHeader({
   peerLabel?: string;
   children?: ReactNode;
 }) {
-  const { colors } = useTheme();
+  const bar = useBar();
   return (
-    <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+    <View style={[styles.header, { borderBottomColor: bar.line }]}>
       <Pressable
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         hitSlop={12}
-        style={({ pressed }) => [styles.backBtn, pressed && [styles.iconBtnPressed, { backgroundColor: colors.surfaceMuted }]]}
+        style={({ pressed }) => [styles.backBtn, pressed && [styles.iconBtnPressed, { backgroundColor: bar.pressed }]]}
         accessibilityRole="button"
         accessibilityLabel={t('common.back')}
       >
-        <Ionicons name="chevron-back" size={24} color={colors.text} />
+        <Ionicons name="chevron-back" size={24} color={bar.ink} />
       </Pressable>
       <Pressable style={styles.peer} hitSlop={6} onPress={onPeer} disabled={!onPeer} accessibilityRole={onPeer ? 'button' : 'header'} accessibilityLabel={peerLabel}>
         {avatar}
         <View style={styles.peerInfo}>
           <View style={styles.peerNameRow}>
-            <Text style={[styles.peerName, { color: colors.text, flexShrink: 1 }]} numberOfLines={1}>
+            <Text style={[styles.peerName, { color: bar.ink, flexShrink: 1 }]} numberOfLines={1}>
               {name}
             </Text>
             {badge}
@@ -50,7 +57,7 @@ export function ThreadHeader({
           {status ? (
             <View style={styles.peerStatusRow}>
               {typeof status === 'string' ? (
-                <Text style={[styles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
+                <Text style={[styles.peerStatus, { color: bar.soft }]} numberOfLines={1}>
                   {status}
                 </Text>
               ) : (
@@ -77,7 +84,7 @@ export function HeaderAction({
   onPress: () => void;
   color?: string;
 }) {
-  const { colors } = useTheme();
+  const bar = useBar();
   return (
     <Pressable
       hitSlop={8}
@@ -86,7 +93,7 @@ export function HeaderAction({
       accessibilityRole="button"
       accessibilityLabel={label}
     >
-      <Ionicons name={icon} size={20} color={color ?? colors.text} />
+      <Ionicons name={icon} size={20} color={color ?? bar.ink} />
     </Pressable>
   );
 }

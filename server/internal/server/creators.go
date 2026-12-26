@@ -40,6 +40,8 @@ type creatorsDeps struct {
 	activity activityfeed.Recorder
 	locales  creators.Locales
 	games    *webgames.Controller
+	// Whether a phone is still signed in, asked each time as everywhere else.
+	session middleware.SessionChecker
 }
 
 // mountCreators puts together the side of creators: what they send and what comes
@@ -90,7 +92,7 @@ func mountCreators(ctx context.Context, r *gin.Engine, api, authed *gin.RouterGr
 		return creators.Member{ID: me.ID, Username: me.Username, Decides: me.Role.AtLeast(admin.RoleAdmin), Owner: me.Role.AtLeast(admin.RoleOwner)}
 	})
 	creators.RegisterPublic(api, ctl, middleware.IPRateLimit(20, 10*time.Minute), middleware.IPRateLimit(240, time.Minute), middleware.IPRateLimit(300, time.Minute))
-	creators.RegisterCreators(api, ctl, middleware.Auth([]byte(cfg.JWT.Secret)))
+	creators.RegisterCreators(api, ctl, middleware.AuthWithSession([]byte(cfg.JWT.Secret), d.session))
 	creators.Register(authed, ctl)
 	creators.RegisterReview(authed, ctl, d.admin.RequireStaff)
 	creators.RegisterFiles(r, middleware.IPRateLimit(filesPerMinute, time.Minute), ctl)

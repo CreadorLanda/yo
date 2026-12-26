@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { WIDE_MARGIN } from '@/components/chat/bubble-box';
 import { ChatWallpaper } from '@/components/chat/chat-wallpaper';
+import { useBar } from '@/components/chat/thread-header';
 import { DayPill } from '@/components/chat/day-pill';
 import { AwayOnTap, KeyboardLift, THREAD_DRAG, useDock } from '@/components/chat/keyboard-lift';
 import { SendEntrance, useThreadSlide } from '@/components/chat/send-entrance';
@@ -17,6 +18,7 @@ import { Text } from '@/components/ui/text';
 import { Radii, Shadows, Sizes, Spacing, Typography } from '@/constants/theme';
 import type { ThreadMessage } from '@/data/bubble-layout';
 import { rowKey } from '@/data/land-sent';
+import { unreadOf } from '@/data/chat-wears';
 import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
@@ -64,7 +66,9 @@ export function ThreadView({
   FlatListProps<ThreadMessage>,
   'onEndReached' | 'onViewableItemsChanged' | 'viewabilityConfig' | 'onScrollToIndexFailed'
 >) {
-  const { colors, chat, layout, isDark } = useTheme();
+  const { colors, chat, layout } = useTheme();
+  const headBar = useBar();
+  const unread = unreadOf(chat, colors);
   const insets = useSafeAreaInsets();
   const dock = useDock();
   const slide = useThreadSlide();
@@ -95,7 +99,7 @@ export function ThreadView({
 
   return (
     <View style={[styles.thread, { backgroundColor: colors.background }]}>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <StatusBar style={headBar.light ? 'light' : 'dark'} />
       <View
         style={[styles.headerFloat, { paddingTop: insets.top }]}
         onLayout={(e) => {
@@ -103,7 +107,7 @@ export function ThreadView({
           setTop(lastHeader);
         }}
       >
-        <GlassSurface color={colors.surface} style={FILL} pointerEvents="none" overText />
+        <GlassSurface color={headBar.ground} least={headBar.least} style={FILL} pointerEvents="none" overText />
         {header}
       </View>
       <KeyboardLift inset={insets.bottom} bar={bottom} dock={dock} backdrop={<ChatWallpaper />}>
@@ -147,8 +151,8 @@ export function ThreadView({
             >
               <Ionicons name="chevron-down" size={22} color={colors.text} />
               {unseen > 0 ? (
-                <View style={[own.unseen, { backgroundColor: colors.primary }]}>
-                  <Text style={[own.unseenText, { color: colors.onPrimary }]}>{unseen}</Text>
+                <View style={[own.unseen, { backgroundColor: unread.ground }]}>
+                  <Text style={[own.unseenText, { color: unread.ink }]}>{unseen}</Text>
                 </View>
               ) : null}
             </Pressable>

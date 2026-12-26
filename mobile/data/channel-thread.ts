@@ -2,6 +2,7 @@
  * A channel's posts in the form every message has, so the same bubbles draw
  * them. Pure, for tests.
  */
+import type { Wear } from '@/data/lens/look';
 import { cardOf } from '@/data/channel-card';
 import { formatCount } from '@/data/format-count';
 import { firstLink } from '@/data/link-preview';
@@ -13,7 +14,8 @@ import type { OnItsWay } from '@/data/open-outbox';
 export type PostOnItsWay = OnItsWay & {
   text: string;
   type: 'text' | 'image' | 'video' | 'live' | 'voice';
-  file?: { uri: string; mime?: string; width?: number; height?: number; durationMs?: number };
+  /** `wear`: the filter that it was chosen with, which is put on it before it goes. */
+  file?: { uri: string; mime?: string; width?: number; height?: number; durationMs?: number; wear?: Wear };
   /** Where the server has the file, once it does. */
   media_url?: string;
   media_id?: string;

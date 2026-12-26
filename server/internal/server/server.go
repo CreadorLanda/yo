@@ -524,6 +524,7 @@ func New(cfg config.Config) (*Server, error) {
 	// filters, with their gallery, their review and their public pages.
 	creatorsSvc, err := mountCreators(ctx, r, api, authed, cfg, creatorsDeps{
 		pg: pg, rdb: rdb, hub: hub, users: usersSvc, admin: adminCtl, activity: activitySvc, locales: notifSvc, games: webGamesCtl,
+		session: authSvc.DeviceSessionActive,
 	})
 	if err != nil {
 		pg.Close()

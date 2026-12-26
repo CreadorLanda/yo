@@ -898,7 +898,7 @@ e 4 MB por conversa, no servidor e no telemóvel. Pede `message.send`. O servido
 
 | | |
 |---|---|
-| `{ "m": mod, "n", "a", "x", "k" }` | uma ação: sobre o quê, qual, com quê, e uma palavra só dela |
+| `{ "m": mod, "n", "a", "x", "k", "z" }` | uma ação: sobre o quê, qual, com quê, uma palavra só dela, e 16 letras ao acaso que a app acrescenta. O mesmo `z` da mesma pessoa num `seq` mais à frente é o servidor a dá-la outra vez, e não conta |
 | `{ "m": mod, "ask": true }` | alguém chegou depois, não consegue abrir o que é de antes, e pergunta como estão as coisas |
 | `{ "m": mod, "u": seq, "s": { } }` | como estavam as coisas depois de `seq`: responde um telemóvel, o primeiro que lá chegar |
 | o mesmo com `"f": 1` | o melhor que alguém tinha, já que ninguém que tenha tudo respondeu |

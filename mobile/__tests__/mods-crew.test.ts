@@ -99,7 +99,7 @@ mock.module('../data/api/shared', () => ({
 }));
 mock.module('../data/outbox', () => ({ encryptForChat: async (_c: string, text: string) => `soc1.${btoa(encodeURIComponent(text))}` }));
 const open = (body: string) => decodeURIComponent(atob(body.slice(5)));
-mock.module('../data/message-map', () => ({ decryptMessageContent: async (m: { content: string }) => (m.content.startsWith('soc1.') ? open(m.content) : '[encrypted]') }));
+mock.module('../data/message-map', () => ({ decryptMessageContent: async (m: { content: string }, _me: unknown, _peer: unknown, opts?: { history?: boolean }) => (opts?.history && m.content.startsWith('soc1.') ? open(m.content) : '[encrypted]') }));
 
 /** The person, who answers whatever is asked. */
 let questions: string[] = [];

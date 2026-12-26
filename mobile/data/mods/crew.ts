@@ -187,8 +187,11 @@ function logOf(chat: Here): SharedLog {
         return { seq, at: Date.parse(created_at) || 0 };
       },
       seal: (text) => encryptForChat(chat.id, text),
+      once: () => newKey(getRandomValues),
       open: async (it) => {
-        const text = await decryptMessageContent({ content: it.body, chat_id: chat.id, sender_id: it.sender } as never, who, peer);
+        // Like a message read again: messages by the same person, sealed after it, may have been opened before. That each
+        // counts once is for the log to see (`once`).
+        const text = await decryptMessageContent({ content: it.body, chat_id: chat.id, sender_id: it.sender } as never, who, peer, { history: true });
         return isUnopenedBody(text) || text === it.body ? null : text;
       },
       kept: async () => {

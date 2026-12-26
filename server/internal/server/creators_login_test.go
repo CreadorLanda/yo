@@ -408,3 +408,19 @@ func TestABotDoesNotSayWhoseItIs(t *testing.T) {
 		t.Errorf("its owner does not know it for theirs: %s", raw)
 	}
 }
+
+// A phone that was signed out is out here too, and not only once its token runs out.
+func TestAPhoneThatWasSignedOutIsOut(t *testing.T) {
+	w := whole(t)
+	ana := w.maker("Ana")
+	const mine = "/api/creators/creations"
+	ana.call("GET", mine, nil).is(200)
+	w.exec(`UPDATE sessions SET revoked_at = now() WHERE user_id = $1`, ana.id)
+	for _, path := range []string{"/api/users/me", mine, "/api/creators/dev"} {
+		if a := ana.call("GET", path, nil); a.Status != 401 {
+			t.Errorf("%s = %d", path, a.Status)
+		}
+	}
+	// The computer that she connected is not that phone, and is signed out by itself.
+	ana.cli("GET", mine, nil).is(200)
+}

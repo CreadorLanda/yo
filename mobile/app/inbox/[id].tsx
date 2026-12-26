@@ -12,7 +12,7 @@ import { MediaEditor, type EditorAsset, type EditorResult } from '@/components/c
 import { MediaViewer, type ViewerItem } from '@/components/chat/media-viewer';
 import { ThreadBubble, ThreadMenu } from '@/components/chat/thread-bubble';
 import { ThreadComposer } from '@/components/chat/thread-composer';
-import { HeaderAction, ThreadHeader } from '@/components/chat/thread-header';
+import { HeaderAction, ThreadHeader, useBar } from '@/components/chat/thread-header';
 import { threadStyles } from '@/components/chat/thread-styles';
 import { ThreadView } from '@/components/chat/thread-view';
 import { ManageInboxSheet } from '@/components/inbox/manage-sheet';
@@ -60,6 +60,7 @@ const ASK_MS = 30_000;
  */
 export default function InboxThreadScreen() {
   const { colors, chat } = useTheme();
+  const bar = useBar();
   const { id = '' } = useLocalSearchParams<{ id: string }>();
   const { inbox } = useInbox();
   const { waiting, sent, rows } = useInboxOutbox(id);
@@ -342,7 +343,7 @@ export default function InboxThreadScreen() {
     : [];
 
   const answered = replyTo ? byId.get(replyTo) : undefined;
-  const tone = w.open && !w.soon ? colors.textSecondary : colors.danger;
+  const tone = w.open && !w.soon ? bar.soft : bar.danger;
 
   return (
     <>
@@ -359,11 +360,11 @@ export default function InboxThreadScreen() {
           <ThreadHeader
             avatar={thread ? <InboxPerson id={thread.id} name={name} app={app} size={40} /> : null}
             name={name}
-            badge={thread?.muted ? <Ionicons name="volume-mute" size={14} color={colors.textMuted} /> : null}
+            badge={thread?.muted ? <Ionicons name="volume-mute" size={14} color={bar.soft} /> : null}
             status={
               thread ? (
                 <>
-                  <Text style={[threadStyles.peerStatus, { color: colors.textSecondary }]} numberOfLines={1}>
+                  <Text style={[threadStyles.peerStatus, { color: bar.soft }]} numberOfLines={1}>
                     {appName}
                   </Text>
                   <Ionicons name={w.open ? 'time-outline' : 'lock-closed-outline'} size={12} color={tone} />
