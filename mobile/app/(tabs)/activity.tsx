@@ -17,6 +17,7 @@ import {
   useActivity,
 } from '@/data/activity-store';
 import { gameNameKey } from '@/data/play-model';
+import { webGameName } from '@/data/web-games/names';
 import { useCurrentUser } from '@/data/auth-store';
 import { acknowledgeKnownMissedCalls } from '@/data/call-missed-store';
 import { listTime } from '@/data/time-labels';
@@ -97,7 +98,7 @@ function Row({ entry, onPress }: { entry: ActivityEntry; onPress: () => void }) 
   const { kind, detail } = entry.target;
   const line = t(activityLabelKey(kind, { detail, where: entry.where, named: !!entry.where }), {
     where: entry.where,
-    game: detail ? t(gameNameKey(detail)) : '',
+    game: detail ? (webGameName(detail.replace(/^web:/, '')) ?? t(gameNameKey(detail))) : '',
   });
   const icon = activityIcon(kind);
   return (

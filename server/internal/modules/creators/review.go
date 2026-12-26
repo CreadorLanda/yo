@@ -57,38 +57,43 @@ func (c Creator) reviewee() Reviewee {
 // Waiting is a version in the queue.
 type Waiting struct {
 	Version
-	Name    string   `json:"name"`
-	Icon    string   `json:"icon"`
+	Name string `json:"name"`
+	Icon string `json:"icon"`
+	// Item is the same version as the gallery would show it.
+	Item    Item     `json:"item"`
 	Creator Reviewee `json:"creator"`
 	// First is true when nobody of the team ever looked at one of its versions.
 	First bool `json:"first"`
+	// Why is what it is here for: "sample", "first", "strikes" or "more".
+	Why string `json:"why"`
 }
 
 // Queue is what waits for somebody to look, the oldest first: "review" before it
 // is out, "sample" after it was let out by the checks alone.
-func (s *Service) Queue(ctx context.Context, state string, limit, offset int) (Counted[Waiting], error) {
+func (s *Service) Queue(ctx context.Context, state string, part Slice) (Counted[Waiting], error) {
 	if state != "sample" && state != "review" {
 		return Counted[Waiting]{}, ErrInvalid
 	}
-	limit, offset = clamp(limit, offset)
-	list, total, err := s.repo.Queue(ctx, state == "sample", limit, offset)
+	part = part.within()
+	list, total, err := s.repo.Queue(ctx, state == "sample", part)
 	if err != nil {
 		return Counted[Waiting]{}, err
 	}
-	out := Counted[Waiting]{Items: make([]Waiting, len(list)), Total: total}
+	out := Counted[Waiting]{Items: make([]Waiting, len(list)), Total: total, Next: goesOn(list, part.Limit, func(w waiting) moment { return moment{w.version.CreatedAt, w.version.Build.String()} })}
 	for i, w := range list {
-		v := w.version
-		out.Items[i] = Waiting{Version: v.Version, Name: v.Manifest.Name, First: w.first, Creator: w.by.reviewee(),
-			Icon: s.base(v.Kind, v.Creation, v.Hash, v.Network, true) + v.Manifest.Icon}
+		why := "more"
+		switch {
+		case state == "sample":
+			why = "sample"
+		case w.first:
+			why = "first"
+		case w.by.Strikes > 0:
+			why = "strikes"
+		}
+		it := s.versionItem(w.version, w.by, true)
+		out.Items[i] = Waiting{Version: w.version.Version, Name: it.Name, Icon: it.Icon, Item: it, First: w.first, Why: why, Creator: w.by.reviewee()}
 	}
 	return out, nil
-}
-
-func clamp(limit, offset int) (int, int) {
-	if limit <= 0 {
-		limit = 25
-	}
-	return min(limit, 100), max(offset, 0)
 }
 
 // Review is everything there is to look at in one version.
@@ -247,7 +252,7 @@ func (s *Service) Decide(ctx context.Context, m Member, build uuid.UUID, d Decis
 	if err != nil {
 		return err
 	}
-	if !d.Approve && reason == "" {
+	if !d.Approve && (reason == "" || reason == takenBack) {
 		return ErrReasonNeeded
 	}
 	checklist := ""
@@ -324,7 +329,7 @@ func (s *Service) serious(m Member, reason string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if reason == "" {
+	if reason == "" || reason == takenBack {
 		return "", ErrReasonNeeded
 	}
 	return reason, nil
@@ -425,27 +430,49 @@ func (s *Service) OpenCreator(ctx context.Context, m Member, creator uuid.UUID) 
 
 // Reported is a report as the team reads it.
 type Reported struct {
-	ID        uuid.UUID      `json:"id"`
-	Creation  string         `json:"creation"`
-	Kind      creations.Kind `json:"kind"`
-	Name      string         `json:"name"`
-	Build     *uuid.UUID     `json:"build"`
-	Release   string         `json:"release"`
-	Off       bool           `json:"off"`
-	Creator   *Reviewee      `json:"creator"`
-	Reporter  string         `json:"reporter"`
-	Reason    string         `json:"reason"`
-	Note      string         `json:"note"`
-	Outcome   *string        `json:"outcome"`
-	Answer    string         `json:"answer"`
-	CreatedAt time.Time      `json:"created_at"`
-	ClosedAt  *time.Time     `json:"closed_at"`
+	ID       uuid.UUID      `json:"id"`
+	Creation string         `json:"creation"`
+	Kind     creations.Kind `json:"kind"`
+	Name     string         `json:"name"`
+	Build    *uuid.UUID     `json:"build"`
+	Release  string         `json:"release"`
+	Off      bool           `json:"off"`
+	// Item is how the gallery shows it, or null when it is not there.
+	Item    *Item     `json:"item"`
+	Creator *Reviewee `json:"creator"`
+	// Others is how many more open ones there are about the same thing.
+	Others    int        `json:"others"`
+	Reporter  string     `json:"reporter"`
+	Reason    string     `json:"reason"`
+	Note      string     `json:"note"`
+	Outcome   *string    `json:"outcome"`
+	Answer    string     `json:"answer"`
+	CreatedAt time.Time  `json:"created_at"`
+	ClosedAt  *time.Time `json:"closed_at"`
 }
 
-// Reports are what people told, the oldest open one first.
-func (s *Service) Reports(ctx context.Context, open bool, limit, offset int) (Counted[Reported], error) {
-	limit, offset = clamp(limit, offset)
-	return s.repo.Reports(ctx, open, limit, offset)
+// Reports are what people told: the open ones, the oldest first, or the ones that
+// were answered, the last one first.
+func (s *Service) Reports(ctx context.Context, open bool, part Slice) (Counted[Reported], error) {
+	part = part.within()
+	list, total, err := s.repo.Reports(ctx, open, part)
+	if err != nil {
+		return Counted[Reported]{}, err
+	}
+	out := Counted[Reported]{Items: make([]Reported, len(list)), Total: total, Next: goesOn(list, part.Limit, func(p reported) moment {
+		if p.ClosedAt != nil {
+			return moment{*p.ClosedAt, p.ID.String()}
+		}
+		return moment{p.CreatedAt, p.ID.String()}
+	})}
+	for i, p := range list {
+		out.Items[i] = p.Reported
+		if _, ours := s.houseGame(p.of.ID); p.of.CreatorID == nil && ours || p.of.CreatorID != nil && p.of.Card != nil && p.of.Build != nil {
+			it := s.item(p.of, p.by.maker())
+			out.Items[i].Item = &it
+		}
+	}
+	return out, nil
 }
 
 // CloseReport answers one. When something is switched off for it, the other open
@@ -458,7 +485,7 @@ func (s *Service) CloseReport(ctx context.Context, m Member, id uuid.UUID, outco
 	if err != nil || !slices.Contains([]string{"nothing", "off", "strike"}, outcome) {
 		return ErrInvalid
 	}
-	if outcome != "nothing" && note == "" {
+	if outcome != "nothing" && (note == "" || note == takenBack) {
 		return ErrReasonNeeded
 	}
 	var c *Creator
@@ -483,9 +510,9 @@ func (s *Service) CloseReport(ctx context.Context, m Member, id uuid.UUID, outco
 }
 
 // Creators are the accounts, for the panel.
-func (s *Service) Creators(ctx context.Context, q string, limit, offset int) (Counted[Reviewee], error) {
-	limit, offset = clamp(limit, offset)
-	return s.repo.Creators(ctx, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(q), "@")), limit, offset)
+func (s *Service) Creators(ctx context.Context, q string, part Slice) (Counted[Reviewee], error) {
+	part = part.within()
+	return s.repo.Creators(ctx, strings.ToLower(strings.TrimPrefix(strings.TrimSpace(q), "@")), part.Limit, part.Offset)
 }
 
 // Guest is somebody who may become a creator while that is not for everybody.
@@ -497,9 +524,9 @@ type Guest struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-func (s *Service) Guests(ctx context.Context, limit, offset int) (Counted[Guest], error) {
-	limit, offset = clamp(limit, offset)
-	return s.repo.Guests(ctx, limit, offset)
+func (s *Service) Guests(ctx context.Context, part Slice) (Counted[Guest], error) {
+	part = part.within()
+	return s.repo.Guests(ctx, part.Limit, part.Offset)
 }
 
 func (s *Service) AddGuest(ctx context.Context, m Member, username string) error {
@@ -524,19 +551,22 @@ type waiting struct {
 	first   bool
 }
 
-func (r *Repository) Queue(ctx context.Context, sample bool, limit, offset int) (list []waiting, total int, err error) {
-	where := `v.state = 'review'`
+func (r *Repository) Queue(ctx context.Context, sample bool, part Slice) (list []waiting, total int, err error) {
+	where, args := `v.state = 'review'`, []any{part.Limit, part.Offset}
 	if sample {
 		where = `v.sample = 'due' AND v.state IN ('public', 'replaced')`
 	}
 	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM creation_versions v JOIN creators c ON c.id = v.creator_id WHERE `+where).Scan(&total); err != nil {
 		return nil, 0, missing(err, "count the queue")
 	}
+	if part.After != nil {
+		where, args = where+` AND (v.created_at, v.build) > ($3, $4::text::uuid)`, append(args, part.After.at, part.After.id)
+	}
 	rows, err := r.db.Query(ctx, `
 		SELECT `+versionColumns+`, v.findings, c.id, c.handle, c.name, c.strikes, c.created_at, u.verification <> 'none',
 		       NOT EXISTS (SELECT 1 FROM creation_versions o WHERE o.creation_id = v.creation_id AND o.seen)
 		FROM creation_versions v JOIN creators c ON c.id = v.creator_id JOIN users u ON u.id = c.user_id
-		WHERE `+where+` ORDER BY v.created_at, v.build LIMIT $1 OFFSET $2`, limit, offset)
+		WHERE `+where+` ORDER BY v.created_at, v.build LIMIT $1 OFFSET $2`, args...)
 	list, err = collect(rows, err, "queue", func(rows pgx.Rows) (w waiting, err error) {
 		var found []byte
 		if w.version, err = scanVersion(rows, &found, &w.by.ID, &w.by.Handle, &w.by.Name, &w.by.Strikes, &w.by.CreatedAt, &w.by.Verified, &w.first); err != nil {
@@ -832,31 +862,46 @@ func (r *Repository) Reopen(ctx context.Context, m Member, id uuid.UUID, now tim
 	return c, err
 }
 
-func (r *Repository) Reports(ctx context.Context, open bool, limit, offset int) (out Counted[Reported], err error) {
-	where, order := `p.closed_at IS NOT NULL`, `p.closed_at DESC, p.id`
+// reported is a report with the creation that it is about.
+type reported struct {
+	Reported
+	of creation
+	by Creator
+}
+
+func (r *Repository) Reports(ctx context.Context, open bool, part Slice) (list []reported, total int, err error) {
+	where, after, order := `p.closed_at IS NOT NULL`, ` AND (p.closed_at, p.id) < ($3, $4::text::uuid)`, `p.closed_at DESC, p.id DESC`
 	if open {
-		where, order = `p.closed_at IS NULL`, `p.created_at, p.id`
+		where, after, order = `p.closed_at IS NULL`, ` AND (p.created_at, p.id) > ($3, $4::text::uuid)`, `p.created_at, p.id`
 	}
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM creation_reports p WHERE `+where).Scan(&out.Total); err != nil {
-		return out, missing(err, "count reports")
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM creation_reports p WHERE `+where).Scan(&total); err != nil {
+		return nil, 0, missing(err, "count reports")
+	}
+	args := []any{part.Limit, part.Offset}
+	if part.After != nil {
+		where, args = where+after, append(args, part.After.at, part.After.id)
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT p.id, p.creation_id, n.kind, n.name, p.build, COALESCE(v.release, ''), n.off_at IS NOT NULL, p.reason, p.note, p.outcome, p.answer, p.created_at, p.closed_at,
-		       COALESCE(w.username, ''), c.id, COALESCE(c.handle, ''), COALESCE(c.name, ''), COALESCE(c.strikes, 0), c.closed_at, COALESCE(c.created_at, NOW()), COALESCE(u.verification <> 'none', FALSE)
+		SELECT `+creationColumns+`, p.id, p.build, COALESCE(v.release, ''), p.reason, p.note, p.outcome, p.answer, p.created_at, p.closed_at, COALESCE(w.username, ''),
+		       (SELECT COUNT(*) FROM creation_reports o WHERE o.creation_id = p.creation_id AND o.closed_at IS NULL AND o.id <> p.id),
+		       COALESCE(c.handle, ''), COALESCE(c.name, ''), c.avatar_id, COALESCE(c.strikes, 0), c.closed_at, COALESCE(c.created_at, NOW()), COALESCE(u.verification <> 'none', FALSE)
 		FROM creation_reports p JOIN creations n ON n.id = p.creation_id LEFT JOIN creation_versions v ON v.build = p.build
 		LEFT JOIN users w ON w.id = p.reporter_id LEFT JOIN creators c ON c.id = n.creator_id LEFT JOIN users u ON u.id = c.user_id
-		WHERE `+where+` ORDER BY `+order+` LIMIT $1 OFFSET $2`, limit, offset)
-	out.Items, err = collect(rows, err, "reports", func(rows pgx.Rows) (p Reported, err error) {
-		var id *uuid.UUID
-		var by Reviewee
-		if err = rows.Scan(&p.ID, &p.Creation, &p.Kind, &p.Name, &p.Build, &p.Release, &p.Off, &p.Reason, &p.Note, &p.Outcome, &p.Answer, &p.CreatedAt, &p.ClosedAt,
-			&p.Reporter, &id, &by.Handle, &by.Name, &by.Strikes, &by.ClosedAt, &by.CreatedAt, &by.Verified); err == nil && id != nil {
-			by.ID = *id
-			p.Creator = &by
+		WHERE `+where+` ORDER BY `+order+` LIMIT $1 OFFSET $2`, args...)
+	list, err = collect(rows, err, "reports", func(rows pgx.Rows) (p reported, err error) {
+		if p.of, err = scanCreation(rows, &p.ID, &p.Build, &p.Release, &p.Reason, &p.Note, &p.Outcome, &p.Answer, &p.CreatedAt, &p.ClosedAt, &p.Reporter, &p.Others,
+			&p.by.Handle, &p.by.Name, &p.by.AvatarID, &p.by.Strikes, &p.by.ClosedAt, &p.by.CreatedAt, &p.by.Verified); err != nil {
+			return p, err
 		}
-		return p, err
+		p.Creation, p.Kind, p.Name, p.Off = p.of.ID, p.of.Kind, p.of.Name, p.of.OffAt != nil
+		if p.of.CreatorID != nil {
+			p.by.ID = *p.of.CreatorID
+			who := p.by.reviewee()
+			p.Creator = &who
+		}
+		return p, nil
 	})
-	return out, err
+	return list, total, err
 }
 
 // closeReport answers a report, and does what the answer says. It gives back the

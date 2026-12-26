@@ -156,6 +156,7 @@ import {
 } from '@/data/link-preview';
 import { fetchLinkPreview } from '@/data/link-preview-fetch';
 import { DraftLinkPreview, LinkPreviewCard } from '@/components/chat/link-preview-card';
+import { CreationLinkCard } from '@/components/chat/creation-link-card';
 import { GroupInviteCard } from '@/components/chat/group-invite-card';
 import { findOfficialLink } from '@/data/link-policy';
 import { BotBadge } from '@/components/bots/bot-badge';
@@ -163,6 +164,7 @@ import { CommandPopover } from '@/components/bots/command-popover';
 import { CommandSheet } from '@/components/bots/command-sheet';
 import { ModEffects } from '@/components/mods/effects';
 import { glyph } from '@/components/mods/glyph';
+import { ModsInChat, useDrawnByMod } from '@/components/mods/in-chat';
 import { ModMessage } from '@/components/mods/mod-message';
 import { useChatMods } from '@/components/mods/use-chat-mods';
 import { InteractiveMessage, type InteractMember, type InteractValues } from '@/components/bots/interactive-message';
@@ -324,7 +326,7 @@ import { SheetModal } from '@/components/ui/sheet';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
-import { hearShared, syncShared, useModDraws } from '@/data/mods/crew';
+import { hearShared, syncShared } from '@/data/mods/crew';
 import { setInSight } from '@/data/mods/in-sight';
 import type { ModRef } from '@/data/mods/message';
 import { getLocale, t } from '@/i18n';
@@ -589,9 +591,11 @@ function ChatLockUnavailable({ onBack }: { onBack: () => void }) {
 function ChatScreenContent() {
   // `message` scrolls to that message once it is loaded: a mention opened
   // from the activity tab (#547).
-  const { id, game: openGame, message: focusMessage } = useLocalSearchParams<{
+  const { id, game: openGame, table: gameTable, message: focusMessage } = useLocalSearchParams<{
     id: string;
     game?: string;
+    /** The table of that game, when it runs in a page. */
+    table?: string;
     message?: string;
   }>();
   const chatPrefs = useChatPrefs(id);
@@ -1303,7 +1307,7 @@ useEffect(() => {
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
           saveCachedMessages(id, [{ dto: { ...dto, content: plain }, body: plain }]).catch(() => {});
-          setMessages((prev) => prev.map((m) => (m.id === mapped.id ? { ...m, ...mapped } : m)));
+          setMessages((prev) => prev.map((m) => (m.id === mapped.id ? { ...m, ...mapped, mod: mapped.mod } : m)));
         })();
         return;
       }
@@ -1711,8 +1715,9 @@ useEffect(() => {
     return [...me, { id: peer, name: chat?.name ?? apiChatInfo.peer_username ?? '', username: apiChatInfo.peer_username, avatar: apiChatInfo.avatar_url }];
   }, [currentUser, isGroup, group?.members, apiChatInfo?.peer_user_id, apiChatInfo?.peer_username, apiChatInfo?.peer_is_bot, apiChatInfo?.avatar_url, chat?.name]);
   // Not in a locked chat: a mod would know who is in it.
+  const modsMay = !!id && !!meId && !isPending && !isBlocked && !chatPrefs.locked;
   const mods = useChatMods({
-    on: !!id && !!meId && !isPending && !isBlocked && !chatPrefs.locked,
+    on: modsMay,
     chat: id ? { id, kind: isGroup ? 'group' : 'direct', name: chat?.name ?? '', canSend: canCompose && isMessageTypeAllowed('text') } : null,
     people: chatPeople,
     send: (text, mod) => sendBody(text, { mod }),
@@ -3540,7 +3545,7 @@ useEffect(() => {
     if (openGame?.startsWith('web:') && !gameRouteHandled.current) {
       if (!apiChatInfo) return;
       gameRouteHandled.current = true;
-      router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id } });
+      router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id, ...(gameTable ? { table: gameTable } : {}) } });
       return;
     }
     if ((openGame !== '1' && openGame !== BOWLING_ID) || gameRouteHandled.current) return;
@@ -3554,7 +3559,7 @@ useEffect(() => {
     if (isGroup && !group) return; // members still arriving
     gameRouteHandled.current = true;
     appAlert(t(openGame === BOWLING_ID ? 'bowling.title' : 'game.title'), t('game.need_two'));
-  }, [id, openGame, gamePlayers.length, apiChatInfo, isGroup, group]);
+  }, [id, openGame, gameTable, gamePlayers.length, apiChatInfo, isGroup, group]);
 
   const sendGame = (payload: GameMessagePayload) => {
     // The invite bubble and the engine share the same message shape; the
@@ -3619,9 +3624,11 @@ useEffect(() => {
       bowling: bowlingEvents,
       sendBowling,
       title: chat?.name ?? '',
+      avatar: chat?.avatarUri,
+      group: isGroup,
       sendWeb: canSendWeb ? sendWeb : undefined,
     }, bridgeOwner);
-  }, [bridgeOwner, id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, canSendWeb, sendWeb]);
+  }, [bridgeOwner, id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, chat?.avatarUri, isGroup, canSendWeb, sendWeb]);
   useEffect(() => {
     if (!id) return;
     return () => clearGameBridge(id, bridgeOwner);
@@ -3979,6 +3986,7 @@ useEffect(() => {
   const composeOpened = useOpenedOnce(composeKind != null);
 
   return (
+    <ModsInChat.Provider value={modsMay}>
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.background }]}
       // The composer makes its own room at the bottom, over the wallpaper.
@@ -4994,6 +5002,7 @@ useEffect(() => {
       />
       <ModEffects effect={mods.effect?.it ?? null} playKey={mods.effect?.key ?? 0} by={mods.effect?.by} onDone={mods.endEffect} />
     </SafeAreaView>
+    </ModsInChat.Provider>
   );
 }
 
@@ -5616,7 +5625,7 @@ function useBubbleBox(msg: GroupedMessage, query: string, reacted: boolean) {
   const { colors, chat, layout, metrics } = useTheme();
   const mine = msg.fromMe;
   // A mod draws in the colours of the theme, and the ones of your own bubble would swallow them.
-  const drawn = useModDraws(msg.mod);
+  const drawn = useDrawnByMod(msg.mod);
   const kind = bubbleKind(msg, query);
   const tight = kind.picture || kind.game;
   const picture = usePictureBox(msg.media);
@@ -5693,7 +5702,7 @@ function BubbleBody({
   interactMembers?: InteractMember[];
 }) {
   const { colors, chat, metrics, layout, isDark } = useTheme();
-  const drawn = useModDraws(msg.mod);
+  const drawn = useDrawnByMod(msg.mod);
   /** It has the colours of your own bubbles. */
   const own = mine && !drawn;
   const ink = bubbleInk(colors, chat, own);
@@ -5702,6 +5711,8 @@ function BubbleBody({
   const hasText = msg.text.trim().length > 0;
   // A group invite link becomes the group's card (#581), in place of the web preview.
   const invite = useMemo(() => (hasText ? findOfficialLink(msg.text, 'invite') : null), [hasText, msg.text]);
+  // A link to something of the gallery becomes a card of it.
+  const made = useMemo(() => (hasText && !invite ? findOfficialLink(msg.text, 'creation') : null), [hasText, invite, msg.text]);
   const retry = () => onRetry?.(msg.id);
 
   // Deleted: a quiet line in a neutral bubble, whoever wrote it.
@@ -5931,9 +5942,18 @@ function BubbleBody({
           // As near to the edge of the bubble as a photo is.
           edge={{ side: metrics.bubblePaddingH - PICTURE_FRAME, top: hasHead ? 0 : metrics.bubblePaddingV - PICTURE_FRAME }}
           words={
-            <Text style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}>{msg.text}</Text>
+            <HighlightedText
+              text={msg.text}
+              query={query}
+              highlight={colors.warning}
+              mentionColor={ink.accent}
+              underline={layout.linkUnderline}
+              style={[styles.bubbleText, { color: ink.text, fontSize: metrics.fontSize, lineHeight: metrics.lineHeight, letterSpacing: metrics.letterSpacing }]}
+              onLinkPress={onLinkPress}
+            />
           }
           meta={<MessageMeta msg={msg} plain={drawn} onRetry={retry} />}
+          onHold={onLongPressMedia}
         />
       ) : hasText ? (
         <View style={[kind.picture && styles.captionWrap, msg.sealed && styles.sealedRow]}>
@@ -5968,6 +5988,8 @@ function BubbleBody({
           </View>
           {invite ? (
             <GroupInviteCard code={invite.id} url={invite.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
+          ) : made ? (
+            <CreationLinkCard id={made.id} url={made.url} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : msg.linkPreview ? (
             <LinkPreviewCard preview={msg.linkPreview} mine={mine} onOpen={(url) => onLinkPress?.(url)} />
           ) : null}

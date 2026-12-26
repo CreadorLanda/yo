@@ -1,6 +1,7 @@
 /** A page with an app around it, made of plain objects: enough of a browser for the SDK, and a clock that the test turns. */
 import { mock } from 'bun:test';
 import type { Hello } from '../src/line';
+import { roomOf } from '../src/room';
 import type { Zwo } from '../src/types';
 import { createZwo } from '../src/zwo';
 
@@ -123,7 +124,7 @@ export async function page({ hello = {}, as = 'frame', after = 0, manifest, alon
     for (let i = 0; i < 12; i++) await Promise.resolve();
   };
   const app: App = {
-    zwo: createZwo(alone ?? (() => Promise.reject(new Error('there is none here')))),
+    zwo: createZwo(alone ?? (() => Promise.reject(new Error('there is none here'))), roomOf),
     said,
     of: (type) => said.filter((m) => m.type === type),
     words,

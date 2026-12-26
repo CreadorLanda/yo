@@ -1,0 +1,144 @@
+/* The app in the theme that is being made. In the points of the phone, and in the theme's own colours, which come with each piece. */
+.t-screen { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; font-size: 16px; line-height: 22px; }
+.t-screen p, .t-screen h4, .t-screen ul, .t-screen blockquote { margin: 0; padding: 0; list-style: none; }
+.t-screen em { font-style: normal; }
+.t-screen > :not(.t-wall, .t-veil) { position: relative; z-index: 1; }
+.t-glyph { flex: none; display: grid; place-items: center; font-style: normal; font-weight: 400; line-height: 1; letter-spacing: 0; }
+.finds .t-screen [data-is]:hover:not(:has([data-is]:hover)) { outline: 2px solid var(--main); outline-offset: 1px; cursor: crosshair; }
+
+.flowing { position: absolute; inset: 0; width: 100%; height: 100%; }
+.t-wall, .t-wall > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.t-wall > img { object-fit: cover; }
+.t-wall { overflow: hidden; }
+.t-veil { position: absolute; inset: 0; }
+.t-moves i { position: absolute; border-radius: 50%; }
+.t-moves[data-calm] i { animation: none; }
+.t-moves.aurora i { width: 320px; height: 320px; }
+.t-moves.aurora i:first-child { top: -80px; left: -90px; animation: t-one 14s ease-in-out infinite alternate; }
+.t-moves.aurora i:last-child { bottom: -70px; right: -80px; animation: t-two 14s ease-in-out infinite alternate; }
+.t-moves.drift i { left: -120px; right: -120px; top: 38%; height: 220px; border-radius: 110px; transform: rotate(-24deg); animation: t-band 14s ease-in-out infinite alternate; }
+.t-moves.pulse i { left: calc(50% - 150px); top: 28%; width: 300px; height: 300px; animation: t-pulse 6s ease-in-out infinite alternate; }
+@keyframes t-one { from { transform: translate(-70px, -40px); } to { transform: translate(60px, 50px) scale(1.25); } }
+@keyframes t-two { from { transform: translate(60px, 40px) scale(1.2); } to { transform: translate(-50px, -60px) scale(0.95); } }
+@keyframes t-band { from { transform: rotate(-24deg) translateY(-160px); } to { transform: rotate(-24deg) translateY(160px); } }
+@keyframes t-pulse { from { transform: scale(0.85); opacity: 0.5; } to { transform: scale(1.15); } }
+
+/* A chat */
+.t-header { flex: none; display: flex; align-items: center; gap: 4px; padding: calc(var(--top) + 8px) 12px 8px 8px; border-bottom: 1px solid; }
+.t-header button, .t-header b { flex: none; width: 34px; height: 36px; display: grid; place-items: center; }
+.t-header p { flex: 1; min-width: 0; padding-left: 4px; }
+.t-header strong, .t-header p span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-header strong { font-weight: 600; }
+.t-header p span { font-size: 13px; line-height: 18px; }
+/* Backwards, so that it begins at its end, as a chat does. */
+.t-thread { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; display: flex; flex-direction: column-reverse; }
+.t-thread > div { padding: 12px 12px 8px; }
+.t-day { display: flex; padding: 8px 0 12px !important; }
+.t-day span { padding: 5px 12px; border-radius: 99px; font-size: 13px; line-height: 18px; font-weight: 600; }
+.t-notice { display: flex; justify-content: center; padding-bottom: 12px !important; }
+.t-notice span { padding: 6px 12px; border-radius: 14px; font-size: 12px; line-height: 16px; font-weight: 500; text-align: center; }
+.t-row { flex: none; display: flex; align-items: flex-end; gap: 6px; }
+.t-bubble { min-width: 0; display: flex; flex-direction: column; }
+.t-bubble > div { min-width: 0; overflow-wrap: anywhere; }
+.t-bubble > div::after { content: ''; display: block; clear: both; }
+.t-name { display: block; margin-bottom: 3px; line-height: 16px; letter-spacing: 0; }
+.t-meta { float: right; display: inline-flex; align-items: center; gap: 4px; margin: 6px 0 -1px 10px; line-height: 15px; letter-spacing: 0; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.t-meta.under { float: none; display: flex; justify-content: flex-end; margin: 3px 0 0; }
+.t-meta.float { float: none; vertical-align: 4px; margin: 0; padding: 3px 8px; border-radius: 99px; }
+.t-bubble blockquote { display: flex; align-items: center; gap: 10px; margin: -1px -5px 6px !important; padding: 6px 6px 6px 10px !important; overflow: hidden; }
+.t-bubble blockquote.q-minimal { margin: 0 0 4px !important; padding: 0 !important; }
+.t-bubble blockquote > i { flex: none; align-self: stretch; width: 3px; border-radius: 3px; }
+.t-bubble blockquote span { display: grid; gap: 1px; line-height: 18px; letter-spacing: 0; font-weight: 400; }
+.t-bubble blockquote b { display: flex; align-items: center; gap: 4px; font-weight: 700; }
+.t-reaction { align-self: flex-start; position: relative; margin: -10px 0 2px 10px; padding: 3px 8px; border: 1px solid; border-radius: 14px; }
+.t-typing { display: flex; gap: 4px; padding: 14px; }
+.t-typing i { width: 7px; height: 7px; border-radius: 7px; opacity: 0.35; animation: t-type 480ms ease-in-out infinite alternate; }
+.t-typing[data-calm] i { animation: none; }
+@keyframes t-type { to { opacity: 1; transform: translateY(-3px); } }
+.t-composer { flex: none; display: flex; align-items: flex-end; gap: 8px; padding: 8px 8px calc(8px + var(--bottom)); }
+.t-field { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px 0 12px; border-radius: 20px; display: flex; align-items: center; gap: 13px; }
+.t-field em { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-round { flex: none; width: 44px; height: 44px; border-radius: 44px; display: grid; place-items: center; }
+
+/* The list of chats */
+.t-brand { flex: none; display: flex; align-items: center; gap: 12px; height: calc(var(--top) + 56px); padding: var(--top) 8px 0 16px; }
+.t-brand strong { flex: 1; font-size: 21px; line-height: 26px; font-weight: 700; letter-spacing: -0.3px; }
+.t-brand div { display: flex; }
+.t-brand div > * { width: 42px; height: 44px; display: grid; place-items: center; }
+.t-brand .capsule { padding: 0 2px; border: 1px solid; border-radius: 99px; }
+.t-list { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+.t-list p.t-chips { display: flex; gap: 8px; padding: 4px 16px 8px; }
+.t-chips span { flex: none; height: 32px; padding: 0 14px; border-radius: 32px; display: grid; place-items: center; font-size: 13px; line-height: 16px; font-weight: 600; }
+.t-list > button { position: relative; width: 100%; min-height: 76px; padding: 12px 16px; display: flex; align-items: center; gap: 12px; text-align: left; }
+.t-list > button::after { content: ''; position: absolute; left: var(--from); right: 0; bottom: 0; height: 1px; background: var(--line); }
+.t-face { position: relative; flex: none; display: grid; }
+.t-group, .t-here { position: absolute; border: 2px solid; border-radius: 99px; display: grid; place-items: center; }
+.t-group { right: -1px; bottom: -1px; width: 20px; height: 20px; }
+.t-here { right: 1px; bottom: 1px; width: 13px; height: 13px; }
+.t-said { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.t-said b { display: flex; align-items: center; justify-content: space-between; gap: 8px; line-height: 1.375; font-weight: 600; }
+.t-said small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.t-said > span { display: flex; align-items: center; gap: 4px; line-height: 1.34; }
+.t-said em { flex: 1; min-width: 0; padding-right: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-said > span > i:last-child:not(.t-glyph) { min-width: 22px; height: 22px; margin: -1px 0; padding: 0 7px; border-radius: 22px; display: grid; place-items: center; font: 700 12px/16px inherit; font-style: normal; font-size: 12px; font-weight: 700; }
+.t-screen > .t-new { position: absolute; right: 16px; bottom: 16px; display: grid; justify-items: center; gap: 12px; }
+.t-screen > .t-new.high { bottom: calc(92px + var(--bottom)); }
+.t-screen > .t-new.above { bottom: calc(80px + var(--bottom)); }
+.t-new span { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; box-shadow: 0 4px 12px rgb(0 0 0 / 0.12); }
+.t-new span:first-child { width: 44px; height: 44px; border: 1px solid; border-radius: 12px; box-shadow: 0 1px 4px rgb(0 0 0 / 0.06); }
+.t-tabs { flex: none; display: flex; }
+.t-tabs > span { position: relative; flex: 1; min-width: 0; display: grid; justify-items: center; align-content: center; gap: 4px; }
+.t-tabs i { position: relative; display: grid; place-items: center; }
+.t-tabs i b { position: absolute; left: calc(50% + 3px); top: -5px; min-width: 17px; height: 17px; padding: 0 3px; border: 1.5px solid; border-radius: 17px; display: grid; place-items: center; font-size: 9px; line-height: 11px; font-weight: 700; }
+.t-tabs small { font-size: 12px; line-height: 16px; font-weight: 500; }
+.t-tabs [data-on] small { font-weight: 600; }
+.t-tabs.top { border-bottom: 1px solid; }
+.t-tabs.top > span { height: 48px; }
+.t-tabs.top small { font-size: 14px; line-height: 16px; font-weight: 600; }
+.t-tabs.top > span:has(i) { height: 60px; }
+.t-tabs.top [data-on]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 2px 2px 0 0; background: var(--mark); }
+.t-tabs.bottom:not(.liquid) { padding-bottom: var(--bottom); border-top: 1px solid; }
+.t-tabs.bottom > span { height: 64px; }
+.t-tabs.bottom:not(.liquid) i { width: 56px; height: 30px; border-radius: 30px; }
+.t-tabs.bottom:not(.liquid) [data-on] i { background: var(--lit); }
+.t-screen > .t-tabs.liquid { position: absolute; left: 24px; right: 24px; bottom: max(var(--bottom), 12px); height: 64px; padding: 6px; border: 1px solid; border-radius: 64px; }
+.t-tabs.liquid > span { height: 50px; gap: 2px; border-radius: 50px; border: 1px solid transparent; }
+.t-tabs.liquid > [data-on] { background: var(--lit); border-color: var(--rim); }
+
+/* The settings */
+.t-bar { flex: none; position: relative; display: grid; place-items: center; height: calc(var(--top) + 56px); padding-top: var(--top); border-bottom: 1px solid; }
+.t-bar button { position: absolute; left: 8px; top: calc(var(--top) + 8px); width: 40px; height: 40px; display: grid; place-items: center; }
+.t-bar strong { font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.2px; }
+.t-set { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; padding: 16px; display: grid; align-content: start; gap: 24px; }
+.t-me { display: flex; align-items: center; gap: 16px; padding: 16px; border: 1px solid; border-radius: 14px; }
+.t-me p { flex: 1; }
+.t-me strong { display: block; font-size: 17px; line-height: 22px; font-weight: 600; letter-spacing: -0.2px; }
+.t-me span { font-size: 15px; line-height: 20px; }
+.t-set h4 { padding: 0 0 8px 16px; font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.6px; text-transform: uppercase; }
+.t-set ul { border: 1px solid; border-radius: 14px; overflow: hidden; }
+.t-set li { position: relative; min-height: 52px; padding: 10px 16px; display: flex; align-items: center; gap: 14px; }
+.t-set li:not(:last-child)::after { content: ''; position: absolute; left: 51px; right: 0; bottom: 0; height: 1px; background: var(--line); }
+.t-set li > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t-set small { font-size: 15px; line-height: 20px; }
+.t-switch { position: relative; flex: none; width: 46px; height: 28px; border-radius: 28px; }
+.t-switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 22px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.2); }
+.t-switch[data-on]::after { left: 21px; }
+
+/* The typefaces of the app (studio/type.mjs). A browser asks for one only when something is written in it. */
+@font-face { font-family: t-inter; font-weight: 400; src: url(/type/inter-400.woff2); }
+@font-face { font-family: t-inter; font-weight: 600; src: url(/type/inter-600.woff2); }
+@font-face { font-family: t-inter; font-weight: 700; src: url(/type/inter-700.woff2); }
+@font-face { font-family: t-nunito; font-weight: 400; src: url(/type/nunito-400.woff2); }
+@font-face { font-family: t-nunito; font-weight: 600; src: url(/type/nunito-600.woff2); }
+@font-face { font-family: t-nunito; font-weight: 700; src: url(/type/nunito-700.woff2); }
+@font-face { font-family: t-lora; font-weight: 400; src: url(/type/lora-400.woff2); }
+@font-face { font-family: t-lora; font-weight: 600; src: url(/type/lora-600.woff2); }
+@font-face { font-family: t-lora; font-weight: 700; src: url(/type/lora-700.woff2); }
+@font-face { font-family: t-space; font-weight: 400; src: url(/type/space-grotesk-400.woff2); }
+@font-face { font-family: t-space; font-weight: 600; src: url(/type/space-grotesk-600.woff2); }
+@font-face { font-family: t-space; font-weight: 700; src: url(/type/space-grotesk-700.woff2); }
+@font-face { font-family: t-jetbrains; font-weight: 400; src: url(/type/jetbrains-mono-400.woff2); }
+@font-face { font-family: t-jetbrains; font-weight: 600; src: url(/type/jetbrains-mono-600.woff2); }
+@font-face { font-family: t-jetbrains; font-weight: 700; src: url(/type/jetbrains-mono-700.woff2); }
+@font-face { font-family: t-ionicons; src: url(/type/ionicons.woff2); }
+@font-face { font-family: t-material; src: url(/type/materialicons.woff2); }

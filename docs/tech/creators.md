@@ -92,7 +92,8 @@ file, by hash, so a second version only sends what changed.
   Optional: without it the app draws its own.
 - `players.max`: up to 8. With `rooms` it is how many sit; others watch.
 - `leaderboards`: up to 8, with ids of `a-z0-9-` up to 32 characters. `order` is
-  `asc` (less is better) or `desc`.
+  `asc` (less is better) or `desc`. `min` and `max` say what is possible, and are both
+  needed: a phone can say anything.
 
 ### 1.4 `zwo-mod.json`
 
@@ -121,6 +122,10 @@ file, by hash, so a second version only sends what changed.
 - `dependencies`: the modules it uses and the version of each it was made for.
   The CLI writes them. An app that does not have a module at that major version
   does not install the mod, and says that the app has to be updated.
+- A module at major 0 is experimental: it may change from one version of the app to
+  the next. A mod that uses one can go to testers and to one's own phone, with the
+  warning `module.experimental`, and not to the gallery, where it is an error.
+- What is at 1 stays for at least two versions of the app after we say that it goes.
 - `bot`: the username of a bot of the same person that the mod works with. The
   server refuses one that is somebody else's.
 - A mod has a script. A theme and a filter have none.
@@ -155,10 +160,23 @@ Each finding is `{ "rule", "level", "path", "line", "message": {"pt","en"}, "fix
 when it is about the whole file. At most 3 of one rule for each file, and 200 in all.
 
 In the compiled package (`server/cmd/creations-wasm`), `zwoCheck(kind | null, files,
-{ team? })` answers the JSON of `{ kind, manifest, hash, size, files, findings }`,
+{ team?, public? })` answers the JSON of `{ kind, manifest, hash, size, files, findings }`,
 `zwoFormats()` the constants of this section, and `zwoPage(path, html | null, { dir,
 apps, network, probe, more })` the headers and the page as the server hands them out
 (5.1). Each file is `{ path, size, sha256?, read() }`.
+
+### 1.8 What it is held to while it runs
+
+Nothing is refused for being slow, but whoever makes it, whoever tests it and whoever
+reviews it are told the same, by the same numbers (`mobile/data/creations/frames.ts`):
+
+| | Can be felt | Hard to use |
+|---|---|---|
+| Frames a second of a game, three seconds in a row | below 50 | below 30 |
+| Until the first picture | over 5 s | over 12 s |
+| Memory of a page, where the browser tells it | over 256 MB | over 512 MB |
+| Memory of a mod, of its 32 MB | over 22 MB | over 28 MB |
+| Time a mod works, of all the time there is | over 35% | over 70% |
 
 ---
 
@@ -229,7 +247,7 @@ signs it.
 same way (`"zwo.revoked.v1\n"`). It answers `{ "list", "signature", "key" }`, where
 `list` is the text that was signed: `{ "seq", "at", "items": [{ "id", "build": "…" | "*", "reason" }] }`.
 A test that its creator took back is on it too, with the reason `withdrawn`, until the
-end of its seal.
+end of its seal: the last 50 of each creator. The team cannot give that word as a reason.
 The app fetches it when it starts and every 6 hours, keeps the last one, never
 goes back to a lower `seq`, and stops whatever is on it. Nothing about what is
 installed is sent. An app that is open hears of a change at once: the socket event
@@ -303,7 +321,8 @@ was said is `413 too_much`. `complete` before everything is there is `409 { erro
 "incomplete", missing }`, and at the same time as another one `409 busy`. It may be tried
 again until it passes, for a day. Other answers: `409 { error: "release_too_low", last }`,
 `409 id_taken`, `409 kind_changed`, `409 switched_off`, `409 too_many` (30 versions a day, 100
-creations), `507 storage_full`. Up to 5 uploads at a time: a sixth takes the place of the
+creations), `507 storage_full`. A creator may be
+sending 24 blocks at once (`429 rate_limited`, with `Retry-After`). Up to 5 uploads at a time: a sixth takes the place of the
 oldest.
 
 `public` puts the version in the queue of the review. `beta` lets it out to the
@@ -354,7 +373,7 @@ who have it said yes to.
 | P | `POST /api/creations/:id/installs` | 204. Told once, when the person says yes. It adds one to a number, and nothing is kept about who |
 | P | `PUT`, `DELETE /api/creations/:id/favorite`; `GET /api/creations/favorites` | |
 | P | `PUT`, `DELETE /api/creations/:id/block`; `GET /api/creations/blocked` | |
-| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said |
+| P | `POST /api/creations/:id/reports` | `{ reason: "privacy" \| "unsafe" \| "sexual" \| "hate" \| "spam" \| "copy" \| "broken" \| "other", note? }`. Telling it again changes what was said. From somebody who tests it, it is about the version they have, also when it was never in the gallery |
 | P | `POST /api/creations/:id/errors` | `{ build, device, errors }` as in 4.7: only when the person touches "Send to whoever made it", and it says nothing of who |
 | – | `GET /api/creations/revoked`, `GET /api/creations/keys` | section 3 |
 | – | `GET /m/:id/:hash/*path` | a file of a mod, theme or filter: cached for ever |
@@ -383,7 +402,7 @@ A **session** ties a folder on a computer to the phone of the same person.
 | C | an upload with `channel: "dev"`, `session` | each `complete` is one more `turn` of the session; the phone hears it as `creators.dev` `{ session, turn, kind, name }`, and `{ session, closed: true }` at the end |
 | P | `GET /api/creators/dev/:session` | `{ session, kind, name, turn, expires_at, seal, signature, key, url, url_closed?, manifest, findings }`. Only to the account that opened it. `manifest` is null and there is no seal before the first turn |
 | P | `POST /api/creators/dev/:session/log` | `{ lines: [...] }`, up to 200 lines and 64 KB |
-| C | `GET /api/creators/dev/:session/events` | server-sent events: `log`, `turn`, `seen` (a phone opened it), `closed`. `Last-Event-ID` goes on from there, over the last 400 |
+| C | `GET /api/creators/dev/:session/events` | server-sent events: `log`, `turn`, `seen` (a phone opened it), `closed`. `Last-Event-ID` goes on from there, over the last 400 or 512 KB. Up to 8 may listen to one (`409 too_many`) |
 | C, P | `DELETE /api/creators/dev/:session` | |
 
 A line is what the probe says (5.1): `{ type: "log", level, text, stack?, at? }`, where `level` is
@@ -398,12 +417,12 @@ id_taken` here too.
 
 | | | |
 |---|---|---|
-| P | `GET /api/testing` | `{ items: [{ creation: Item, version, expires_at, state: "invited" \| "in" }] }` |
-| P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at }`: what it is, whose, and what its creator will see |
+| P | `GET /api/testing` | `{ items: [{ creation: Item, version, build, expires_at, state: "invited" \| "in", notes? }] }`. `notes` is what its creator asks of whoever tries it: the notes of the upload |
+| P | `GET /api/testing/invites/:code` | `{ creation: Item, sees: ["name", "version", "runs", "errors"], in, expires_at, notes? }`: what it is, whose, and what its creator will see |
 | P | `POST /api/testing/invites/:code`, `POST /api/testing/:id/accept` | → 204 |
 | P | `DELETE /api/testing/:id` | leaves |
-| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state` and `expires_at`. Without seal and `url` before a yes |
-| P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB, `build`, `device` |
+| P | `GET /api/testing/:id` | like `GET /api/creations/:id`, with the seal of the test version, `build`, `state`, `expires_at` and `notes?`. Without seal and `url` before a yes |
+| P | `POST /api/testing/:id/feedback` | multipart: `text` up to 1,000, `picture?` up to 2 MB and 16 megapixels, `build`, `device` |
 | P | `POST /api/testing/:id/reports` | `{ build, device: { model, os, app }, opened, seconds, fps?, errors: [{ message, stack, count }] }` |
 
 Whoever accepts is told, before saying yes, that the creator will see their name,
@@ -418,7 +437,8 @@ build, channel, message, stack, device, count, first_at, last_at }], next }`, wh
 a version is one; `feedback` → `{ items: [{ id, user_id, username, name, release, build, text, picture?,
 device, created_at }], next }`; `stats` → `{ users, testers, versions: [{ build, release, testers, opened,
 seconds, fps, errors }], days: [{ day, testers, opened, seconds }] }`, all but `users` of testers alone.
-Whoever leaves a test takes how it ran for them. `device` in the multipart is the JSON of the
+`username` is empty for whoever does not show theirs to people they do not know; `user_id` is what
+names a tester. Whoever leaves a test takes how it ran for them. `device` in the multipart is the JSON of the
 same three fields. Where a store does not want tests they answer `403 testing_off`
 (`CREATIONS_BETA`), but for leaving one.
 
@@ -428,12 +448,13 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 
 | | |
 |---|---|
-| `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first |
-| `GET /admin/creations/versions/:build` | manifest, findings, seal to run it, and what changed since the last public one: files, permissions, hosts |
+| `GET /admin/creations/queue?state=review\|sample` | what is waiting, the oldest first: `{ items, total, next }`, where each is a `Version` with `item: Item`, `creator`, `first` and `why` (`first`, `more`, `strikes` or `sample`) |
+| `GET /admin/creations/versions/:build` | `{ version: Version, manifest, findings, creator, seal, signature, key, url, url_closed?, previous: Version \| null, changes: { files, permissions, network: { added, changed, removed }, fields: [{ field, before, after }] }, reports }`: the seal is for a test and good for a day, `previous` is the last one that was in the gallery, and `fields` is what people read |
 | `POST /admin/creations/versions/:build/decision` | `{ approve, reason, checklist: { … } }`. Refusing needs a reason, which the creator reads |
 | `POST /admin/creations/:id/off` | `{ build?, reason }`: goes on the list of section 3 |
 | `POST /admin/creations/:id/featured` | `{ featured }` |
-| `GET /admin/creations/reports`, `POST …/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }` |
+| `GET /admin/creations/reports?state=open\|closed` | `{ items: [{ id, creation, kind, name, build, release, off, item: Item \| null, creator, others, reporter, reason, note, outcome, answer, created_at, closed_at }], total, next }`. `others`: how many more open ones there are about the same thing |
+| `POST /admin/creations/reports/:report/close` | `{ outcome: "nothing" \| "off" \| "strike", note }`. Switching it off answers the other open ones too |
 | `POST /admin/creators/:id/strike`, `…/close`, `…/open` | the third strike closes the account and switches off what it made |
 | `POST /admin/creations/:id/on` | `{ build? }`: takes it off that list. What was off by itself stays off |
 | `GET /admin/creators?q=` | the accounts, with their strikes |
@@ -441,6 +462,9 @@ Under `/api/admin`, for staff (`RequireStaff`). Moderators read; admins decide.
 
 A refused `sample` was in the gallery already, so it goes on the list of section 3. Nobody
 decides about what is their own, but an owner. Every change is in the record of the panel.
+The lists go on from `next`, as `before`, or by `limit` and `offset`. `creator` here also has
+`id`, `strikes`, `closed_at` and `closed_reason?`. `checklist` is up to 40 names, each `true` or
+`false`, and is kept with the decision.
 
 ---
 
@@ -461,6 +485,11 @@ What a creator made opens inside the app and nowhere else: the first thing in ea
 its pages (`inside.js`) looks for the app around it, and in a plain browser shows a line
 that says so and runs nothing. A page under test is on our address before anybody looked
 at it, and a link to it is not to pass for one of ours.
+
+A page has no origin, so to a browser its own scripts are somebody else's, and an
+error in one of them is told as "Script error." and nothing more. So each
+`<script src>` goes out with `crossorigin`, which our files allow: what breaks then
+has words and a line, for the probe, the SDK and whoever is testing.
 
 Scripts written in a page run too, up to 40 of them, by their hash in the policy: what
 engines export has them. Files that engines compress themselves (`.wasm.br`, `.data.gz`) go
@@ -545,7 +574,7 @@ A phone can lie, and the board says "as told by each phone".
 
 The first answers `{ best, rank, new }`: the best one of this person, in the chat if there is
 one, and their place there. The second, `{ board, scope, rows: [{ rank, user_id, name, username,
-avatar, score, me, at }], me, shown }`, with up to 100 rows, the row of whoever asks even when it
+avatar, score, me, at }], me, shown }`, with `username` as in 4.7, up to 100 rows, the row of whoever asks even when it
 is further down, and to whom they are shown (`friends`, `everyone` or `nobody`, the choice of
 the games of the tables). `board` may be left out where there is one. What cannot be is `422
 impossible_score`, and a game that did not ask for boards gets `403 not_asked_for`.
@@ -598,7 +627,7 @@ frame. From the app, `{ room: [ … ] }`:
 | `["in", person]`, `["out", id, fell?]`, `["seat", id, seat]`, `["host", id]` | who is there. `fell` is `true` when it is only their network and their seat is kept (6.4): `in` when they are back, or `out` without it when they are gone |
 | `["msg", id, data]` | somebody sent this |
 | `["set", key, value, id]`, `["mine", id, key, value]` | without a value, it was taken out |
-| `["clock", time]` | the time of the room now, when the clock of this phone went off it |
+| `["clock", time]` | the time of the room now: when the clock of this phone went off it, and a few times in the first ten seconds after `here`, for a game that was busy opening when it came |
 | `["back", { missed }]` | here again (6.4) |
 | `["slow"]` | something was dropped for being too much |
 | `["end", why]` | `left`, `closed`, `removed` or `lost` |
@@ -659,14 +688,16 @@ and the WebAssembly again and compares them with what is in the repository.
   moment: 1.5 s to load, 400 ms for an event, 120 ms for a frame, all of them time of
   the processor. It may work three quarters of the time for ever, and all of it for 6 s.
 - No `eval`, no `Function`, no dynamic `import`, no `WebAssembly`, no
-  `SharedArrayBuffer`. The script is compiled once, and then the compiler is taken
-  away.
+  `SharedArrayBuffer`. The script is compiled once, and the compiler is taken away
+  before its first line runs.
 - It starts when there is something for it to do on the screen, and is stopped 30 s
   after there is not. What it offers is remembered, so a chat opens without starting any.
 
 ### 7.2 What goes in and out
 
-Text in JSON, both ways, up to 256 KB each, and up to 1 MB a second from the mod. The
+Text in JSON, both ways, up to 256 KB each, and up to 1 MB a second from the mod.
+What is larger goes in pieces. A mod that says more, that says something the app cannot
+make sense of, or that costs the app more than 0.3 s of each second to hear, is stopped. The
 mod's end is the runtime (`sdk/mod/src/runtime`), which the app loads before the
 script; the app's end is `mobile/data/mods/host.ts`, which knows nothing of React
 Native: what the app does for a mod is given to it as doors (`Doors`).
@@ -682,13 +713,18 @@ its files and what it kept. After that:
 | app | `shared`, `shared.lost` | actions in their order; one that did not leave is taken back |
 | app | `reply` | to a `call`, with `value` or `error` (`code`, `message`) |
 | app | `rest` | hand over what only you know: you may be stopped |
+| mod | `ready` | the script was read to its end, and has said all that it offers |
 | mod | `has` | what it offers: a command, a button, an action, a type, a page, words with an effect |
 | mod | `draw` | what changed in a tree. The first change goes at once, and the ones after it together, every 16 ms |
 | mod | `call`, `do` | ask for something with an answer, and without one |
 | mod | `log`, `words`, `broken` | the console; the words that a canvas writes by number; a component threw |
 
 Everything from a mod is read into a known shape, and counted. A mod opens a page only
-within 5 s of a touch on something of its own, and sends only within 15 s.
+within 5 s of a touch on something of its own, one for each touch, and sends only within
+15 s. It vibrates within 10 s of one. A sound with no touch in the last two minutes is a sound
+over the chat, and takes `chat.effects`. What it offers without the permission for it (an
+action on a message, a page in the list of mods, changing what is written, words with an
+effect) is left out, and the console says so.
 
 ### 7.3 Pages
 
@@ -697,8 +733,12 @@ reconciler inside the engine sends only what changed, and the app draws it with 
 own components and the theme in force. What a tree may have is a closed list
 (`sdk/mod/src/ui.ts` on one side, `mobile/data/mods/nodes.ts` on the other); what is
 not on it is dropped, and numbers are held to what fits. Up to 2,000 nodes for each
-view, 20 deep. The bar above a page and the title of a sheet are the app's, and always
-say the name of the mod.
+view, 20 deep, each inside one thing only. The bar above a page and the title of a sheet are
+the app's, and always say the name of the mod. Nothing of a mod is drawn outside its own place.
+
+A mod knows people by an id, and by their name only with `chat.context` (its own person, with
+`profile.basic`). `<Name of={person} />` is written by the app, so a mod that may not know who
+somebody is can still draw their name.
 
 ### 7.4 Messages
 
@@ -725,8 +765,8 @@ entries that makes no notification, no unread mark and no line in the list:
 | `GET /api/chats/:id/shared?after=41&limit=200` | `{ "entries": [{ "seq", "sender_id", "body", "created_at" }], "first" }`, oldest first. `first` is the lowest that the server still has, 0 when it has none |
 | socket `chat.shared` | the same entry, to everybody in the chat and to the other phones of the sender |
 
-Up to 64 KB each, 160 a minute for each person and chat, kept 180 days and at most 2,000
-for each chat. The server sees who wrote and how much, and not which mod it is of. Inside:
+Up to 64 KB each, 160 a minute for each person and chat, kept 180 days, and at most 2,000
+and 4 MB for each chat, on the server and on the phone. It takes `message.send`. The server sees who wrote and how much, and not which mod it is of. Inside:
 
 | | |
 |---|---|
@@ -734,8 +774,15 @@ for each chat. The server sees who wrote and how much, and not which mod it is o
 | `{ "m": mod, "ask": true }` | somebody came later, cannot open what is from before, and asks how things are |
 | `{ "m": mod, "u": seq, "s": { } }` | how things were after `seq`: one phone answers, the first that gets there |
 
+A phone works out how things are by itself. It believes what another one says of that only if it
+came later, asked, and it is the first answer after its question: so a newcomer can be lied to by
+whoever answers first, and nobody else can. An entry that does not open is kept and tried again, because
+the key of a group may come a moment after it, and then what came after it is done anew.
+
 A phone that is not as it should be can write anything here, so each action looks at who
-does it (`by`) and at what it is given.
+does it (`by.id`) and at what it is given. `by.random()` comes from `seq`, the moment that the server wrote
+down and the word of the action, so nobody knows it before the action was taken. An action uses nothing
+that may differ from one phone to another.
 
 ### 7.5 Canvas
 
@@ -748,8 +795,8 @@ asked for after another, never two at a time.
 
 `storage.local` is 1 MB for each mod, in the encrypted database of the phone, and
 goes when the mod is removed. `network` goes through the app: https, only the hosts
-in the manifest, no cookies, nothing of the person in the headers, 15 s, up to 1 MB for
-each answer, 10 calls at once and 30 a minute. A photo, a recording and a position are
+in the manifest and never where one of them sends it on to, no cookies, nothing of the person in
+the headers, 15 s, up to 1 MB for each answer, 10 calls at once and 30 a minute. A photo, a recording and a position are
 given one at a time, each with a sheet of the app, and never the camera itself.
 
 The ids of people, of the chat and of a message are made for each mod (5.3), so two mods
@@ -806,10 +853,10 @@ agent.
 |---|---|
 | `zwo new [template]`, `zwo mod new`, `zwo game new` | starts from something that already runs |
 | `zwo dev`, `zwo mod dev`, `zwo game dev [folder]` | the Studio, and the code for the phone |
-| `zwo check` | what the server would say |
-| `zwo test` | plays the tests of the folder, with as many players as they ask for |
+| `zwo check [--fix]` | what the server would say; `--fix` squares the icon and photographs a game that has no cover |
+| `zwo test` | `tests/*.test.ts`: a game is played in a browser with as many players as they ask for, and a mod on the phones of `@zwosocial/mod/testing` |
 | `zwo build` | writes the package |
 | `zwo login`, `zwo logout`, `zwo whoami` | |
-| `zwo beta`, `zwo submit` | to the testers; to the review |
-| `zwo status`, `zwo testers`, `zwo errors`, `zwo feedback`, `zwo publish` | what happened after |
+| `zwo beta`, `zwo submit`, `zwo withdraw` | to the testers; to the review; out of the review |
+| `zwo status`, `zwo testers`, `zwo errors`, `zwo feedback`, `zwo stats`, `zwo publish` | what happened after |
 | `zwo mcp` | for agents |

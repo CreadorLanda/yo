@@ -167,6 +167,11 @@ function readSeal(raw: Record<string, unknown>): Seal | null {
   };
 }
 
+/** The files of a seal that was opened before, when what it is of was installed: they are only read again here. */
+export function sealFiles(sealed: Sealed): ReadonlyMap<string, { hash: string; size: number }> {
+  return readFiles((JSON.parse(sealed.seal) as { files: unknown }).files) ?? new Map();
+}
+
 export const hasExpired = (seal: Pick<Seal, 'expiresAt'>, now: number): boolean => seal.expiresAt !== null && now >= seal.expiresAt;
 
 /** What a version says of itself, once it is known who says it. `id`: the one that was asked for. */

@@ -31,11 +31,12 @@ export function readNote(key: string): unknown {
   }
 }
 
-export function writeNote(key: string, value: unknown): void {
+/** Written at once for whoever reads, and on the disk when what it answers with is done. */
+export function writeNote(key: string, value: unknown): Promise<void> {
   const text = value === null || value === undefined ? null : JSON.stringify(value);
   if (text === null) notes.delete(key);
   else notes.set(key, text);
-  void saveNote(key, text).catch(() => {});
+  return saveNote(key, text).catch(() => {});
 }
 
 /** Sign-out: all of it goes, and what was installed with it. */

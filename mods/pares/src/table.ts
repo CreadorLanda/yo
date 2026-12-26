@@ -40,8 +40,9 @@ export const table = chat.shared('table', {
   do: {
     deal(s, by, pairs: number, name: string) {
       const size = SIZES.find((x) => x === pairs) ?? SIZES[0];
-      // A game that is going on is not taken from those who play it.
-      if (s.cards.length && !isOver(s) && !s.seats.some((x) => x.id === by.id) && by.at - s.at < WAITS) return;
+      // A game that is going on is not taken from those who play it, also by one of them.
+      const alone = s.seats.length === 1 && s.seats[0].id === by.id;
+      if (s.cards.length && !isOver(s) && !alone && by.at - s.at < WAITS) return;
       const again = isOver(s) && s.seats.some((x) => x.id === by.id);
       const cards = Array.from({ length: size * 2 }, (_, i) => Math.floor(i / 2));
       for (let i = cards.length - 1; i > 0; i--) {
@@ -67,7 +68,7 @@ export const table = chat.shared('table', {
       s.seats.push({ id: by.id, name: nameOf(name) });
     },
     flip(s, by, place: number) {
-      if (isOver(s) || upNow(s)?.id !== by.id || s.cards[place] === undefined || s.took[place] !== undefined) return;
+      if (!Number.isInteger(place) || isOver(s) || upNow(s)?.id !== by.id || s.cards[place] === undefined || s.took[place] !== undefined) return;
       // The two that did not match stay up until somebody goes on.
       if (s.up.length === 2) s.up = [];
       if (s.up.includes(place)) return;

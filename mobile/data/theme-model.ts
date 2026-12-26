@@ -228,7 +228,7 @@ export type ThemePack = {
   customCss?: string;
   isOfficial?: boolean;
   isOwned?: boolean;
-  /** Local publish state; publication never implies a server upload. */
+  /** It was sent to the gallery as it is now. */
   isPublished?: boolean;
   /** Version of the portable design document used to create this pack. */
   formatVersion?: 1;

@@ -178,6 +178,69 @@ func TestTestingWithAFewPeople(t *testing.T) {
 	}
 }
 
+func TestWhoeverTestsReadsWhatIsAskedOfThem(t *testing.T) {
+	w := whole(t)
+	ana, zuri := w.maker("Ana"), w.person("Zuri", "ios")
+	id := newID("corrida")
+	p := aGame(id, "0.1.0", nil)
+	b := ana.begin("beta", p, map[string]any{"notes": "Experimentem a chuva.\nE digam se escorrega."})
+	ana.put(b, p)
+	ana.finish(b).is(200)
+	const said = `"notes":"Experimentem a chuva.\nE digam se escorrega."`
+	reads := func(path string) {
+		t.Helper()
+		if raw := string(zuri.call("GET", path, nil).is(200).Raw); !strings.Contains(raw, said) {
+			t.Errorf("%s says nothing of it: %s", path, raw)
+		}
+	}
+	// Before a yes too: it is a reason to say it.
+	reads("/api/testing/invites/" + ana.link(id, nil).Code)
+	ana.cli("POST", "/api/creators/creations/"+id+"/testers", map[string]string{"username": zuri.name}).is(204)
+	reads("/api/testing")
+	reads("/api/testing/" + id)
+	// It is of that version, and not of the one after it.
+	ana.send("beta", aGame(id, "0.2.0", nil))
+	if raw := string(zuri.call("GET", "/api/testing/"+id, nil).is(200).Raw); strings.Contains(raw, "notes") {
+		t.Fatalf("the next one still says it: %s", raw)
+	}
+}
+
+func TestWhatIsUnderTestCanBeToldOf(t *testing.T) {
+	w := whole(t)
+	ana, admin := w.maker("Ana"), w.member("admin")
+	zuri, bento, kiala := w.person("Zuri", "ios"), w.person("Bento", "android"), w.person("Kiala", "android")
+	id := newID("corrida")
+	test := ana.send("beta", aGame(id, "0.1.0", nil))
+	for _, p := range []person{zuri, bento} {
+		ana.cli("POST", "/api/creators/creations/"+id+"/testers", map[string]string{"username": p.name}).is(204)
+	}
+	zuri.call("POST", "/api/testing/"+id+"/accept", nil).is(204)
+	at := "/api/creations/" + id + "/reports"
+	about := func(p person) uuid.UUID {
+		t.Helper()
+		var build uuid.UUID
+		if err := w.pool.QueryRow(t.Context(), `SELECT build FROM creation_reports WHERE creation_id = $1 AND reporter_id = $2`, id, p.id).Scan(&build); err != nil {
+			t.Fatal(err)
+		}
+		return build
+	}
+	// It was never in the gallery. Whoever has it can say so, and whoever was asked to try it.
+	zuri.call("POST", at, map[string]string{"reason": "unsafe"}).is(204)
+	bento.call("POST", at, map[string]string{"reason": "spam"}).is(204)
+	kiala.call("POST", at, map[string]string{"reason": "spam"}).says(404, "not_found")
+	if about(zuri) != test.Version.Build || about(bento) != test.Version.Build {
+		t.Fatal("it is about another version")
+	}
+	// Once there is one in the gallery, it is about the one that each of them has.
+	out := ana.published(admin, aGame(id, "1.0.0", nil))
+	for _, p := range []person{zuri, bento, kiala} {
+		p.call("POST", at, map[string]string{"reason": "unsafe"}).is(204)
+	}
+	if about(zuri) != test.Version.Build || about(bento) != out.Version.Build || about(kiala) != out.Version.Build {
+		t.Fatal("it is not about the one they have")
+	}
+}
+
 func TestLinksToATest(t *testing.T) {
 	w := whole(t)
 	ana, bento := w.maker("Ana"), w.maker("Bento")
@@ -372,6 +435,7 @@ func TestCommentsOfTesters(t *testing.T) {
 		"nothing said": {fields(" "), nil, 400}, "too long": {fields(strings.Repeat("a", 1001)), nil, 400}, "no build": {map[string]string{"text": "x"}, nil, 400},
 		"another build": {map[string]string{"text": "x", "build": uuid.NewString()}, nil, 404}, "a page as a picture": {fields("x"), []byte("<!doctype html><script>alert(1)</script>"), 400},
 		"a drawing": {fields("x"), []byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`), 400}, "too big": {fields("x"), append(slices.Clone(screen), make([]byte, 2<<20)...), 413}, "far too big": {fields("x"), make([]byte, 5<<20), 413},
+		"a few bytes that fill the memory of a phone": {fields("x"), pictureOf(5000, 4000, 9), 400},
 	} {
 		if a := zuri.form(at, c.fields, c.picture); a.Status != c.status {
 			t.Errorf("%s = %d %s, want %d", name, a.Status, a.Raw, c.status)

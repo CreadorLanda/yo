@@ -287,7 +287,7 @@ export function roomOf(here: Here, post: (ops: Op[]) => void, go: () => void) {
         const act = does[kind as string] as ((...all: unknown[]) => void) | undefined;
         if (act && !over) act(...given);
       }
-      turns?.look();
+      if (!over) turns?.look();
     },
   };
 }

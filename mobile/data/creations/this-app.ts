@@ -9,6 +9,8 @@ export const MOD_MODULES: Readonly<Record<string, number>> = {
   '@zwosocial/mod': 1,
   '@zwosocial/mod/chat': 1,
   '@zwosocial/mod/ui': 1,
+  // What a compiler writes in the place of the JSX. Some tools list it with the others.
+  '@zwosocial/mod/jsx-runtime': 1,
   '@zwosocial/mod/game': 1,
   '@zwosocial/mod/storage': 1,
   '@zwosocial/mod/net': 1,

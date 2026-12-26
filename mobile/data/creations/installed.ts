@@ -13,6 +13,11 @@ import { oneLine } from '@/data/plain-words';
  *
  * Read once when the app starts, and then answered from memory: whether a mod
  * may do something is asked many times a second.
+ *
+ * What is open from the computer of whoever makes it, or to be looked at by the
+ * team (`over`), lies over the one that is installed, if there is one, and is
+ * written nowhere: it lasts until it is closed, or the app is, and then the
+ * other one is there as it was.
  */
 
 /** One version of a creation, as it was sealed. */
@@ -53,6 +58,8 @@ export type Installed = Version & {
   /** What was asked once, on installing or when it was first needed. What is asked in each chat is apart. */
   grants: Partial<Record<Permission, Grant>>;
   shown: Shown;
+  /** It only lies over what is installed, for as long as its page is open. */
+  over?: true;
   /** A newer version. `ready`: its files are here, and it waits for this one not to be in use, or for a yes. */
   next?: Version & { news?: Words; ready: boolean };
 };
@@ -61,6 +68,8 @@ export type ChatGrant = Grant & { chatId: string; permission: Permission };
 
 let all = new Map<string, Installed>();
 let inChats = new Map<string, ChatGrant[]>();
+/** What lies over them. */
+let work = new Map<string, { it: Installed; inChats: readonly ChatGrant[] }>();
 /** In the order they were last used. Another list each time something changes. */
 let sorted: readonly Installed[] = [];
 let of: string | null = null;
@@ -70,7 +79,7 @@ const listeners = new Set<() => void>();
 const who = () => getCurrentUser()?.id ?? '';
 
 function tell() {
-  sorted = [...all.values()].sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
+  sorted = [...new Map([...all, ...[...work].map(([id, w]) => [id, w.it] as const)]).values()].sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
   listeners.forEach((l) => l());
 }
 
@@ -135,6 +144,7 @@ export function loadInstalled(): Promise<void> {
   of = account;
   all = new Map();
   inChats = new Map();
+  work = new Map();
   tell();
   if (!account) return Promise.resolve();
   loading = Promise.all([listCreations(account), listChatGrants(account)]).then(
@@ -151,7 +161,7 @@ export function loadInstalled(): Promise<void> {
   return loading;
 }
 
-export const installed = (id: string): Installed | undefined => all.get(id);
+export const installed = (id: string): Installed | undefined => work.get(id)?.it ?? all.get(id);
 export const allInstalled = (): readonly Installed[] => sorted;
 
 export const onInstalled = (listener: () => void): (() => void) => {
@@ -159,22 +169,32 @@ export const onInstalled = (listener: () => void): (() => void) => {
   return () => void listeners.delete(listener);
 };
 export const useAllInstalled = (): readonly Installed[] => useSyncExternalStore(onInstalled, allInstalled, allInstalled);
-export const useInstalled = (id: string): Installed | undefined => useSyncExternalStore(onInstalled, () => all.get(id), () => all.get(id));
+export const useInstalled = (id: string): Installed | undefined => useSyncExternalStore(onInstalled, () => installed(id), () => installed(id));
 
 export function putInstalled(it: Installed): void {
   const account = who();
   if (!account) return;
+  if (it.over) {
+    work.set(it.id, { it, inChats: work.get(it.id)?.inChats ?? [] });
+    tell();
+    return;
+  }
   all.set(it.id, it);
   tell();
   void saveCreation(account, it.id, JSON.stringify(it)).catch(() => {});
 }
 
 export function changeInstalled(id: string, change: (it: Installed) => Installed): Installed | undefined {
-  const it = all.get(id);
+  const it = installed(id);
   if (!it) return undefined;
   const next = change(it);
   if (next !== it) putInstalled(next);
   return next;
+}
+
+/** The one that lay over it is closed. */
+export function forgetWork(id: string): void {
+  if (work.delete(id)) tell();
 }
 
 /** With all it was allowed. Its files are taken away by `uninstall` (data/creations/install.ts). */
@@ -185,16 +205,23 @@ export function forgetInstalled(id: string): void {
   void dropCreation(who(), id).catch(() => {});
 }
 
-export const chatGrants = (id: string): readonly ChatGrant[] => inChats.get(id) ?? NONE;
+export const chatGrants = (id: string): readonly ChatGrant[] => (work.get(id) ?? { inChats: inChats.get(id) }).inChats ?? NONE;
 const NONE: readonly ChatGrant[] = [];
 export const useChatGrants = (id: string): readonly ChatGrant[] => useSyncExternalStore(onInstalled, () => chatGrants(id), () => chatGrants(id));
 
 /** An answer for one chat. Null takes it back to never asked. */
 export function putChatGrant(id: string, chatId: string, permission: Permission, yes: boolean | null): void {
-  if (!all.has(id)) return;
+  if (!installed(id)) return;
   const others = chatGrants(id).filter((g) => g.chatId !== chatId || g.permission !== permission);
   const at = Date.now();
-  inChats.set(id, yes === null ? others : [...others, { chatId, permission, yes, at }]);
+  const next = yes === null ? others : [...others, { chatId, permission, yes, at }];
+  const mine = work.get(id);
+  if (mine) {
+    work.set(id, { ...mine, inChats: next });
+    tell();
+    return;
+  }
+  inChats.set(id, next);
   tell();
   void (yes === null ? dropChatGrant(who(), id, chatId, permission) : saveChatGrant(who(), { id, chatId, permission, yes, at })).catch(() => {});
 }
@@ -205,5 +232,6 @@ export function resetInstalled(): void {
   loading = null;
   all = new Map();
   inChats = new Map();
+  work = new Map();
   tell();
 }

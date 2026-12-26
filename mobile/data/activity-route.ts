@@ -74,12 +74,34 @@ export function activityRoute(t: ActivityTarget): string | null {
       return t.chat_id ? `/chat/${enc(t.chat_id)}` : null;
     case 'anon_invite':
       return t.conversation_id ? `/anon/join?id=${enc(t.conversation_id)}` : null;
+    case 'creation_approved':
+    case 'creation_refused':
+    case 'creation_off':
+      return t.detail ? `/developer/made/${enc(t.detail)}` : '/developer';
+    case 'creation_feedback':
+      return t.detail ? `/developer/made/${enc(t.detail)}/comments` : '/developer';
+    case 'creation_error':
+      return t.detail ? `/developer/made/${enc(t.detail)}/errors` : '/developer';
+    // Nothing is accepted by opening it: the page says first what the creator will know.
+    case 'creation_test_invite':
+      return t.detail ? `/testing/${enc(t.detail)}` : '/testing';
+    case 'creator_strike':
+    case 'creator_closed':
+    case 'creator_opened':
+      return '/developer';
     // Where a sign-in that was not mine is ended.
     case 'new_login':
     case 'credential_changed':
       return '/sessions';
   }
   return null;
+}
+
+/** Where a tapped push about what people make goes. Its `type` is the same word as the entry's kind, with a dot. */
+export function creationPushRoute(type: string | undefined, id: string | undefined): string | null {
+  if (!type || !/^(creation|creator|testing)\./.test(type)) return null;
+  const kind = type === 'testing.invite' ? 'creation_test_invite' : type === 'creation.waiting' ? 'creation_approved' : type.replace('.', '_');
+  return activityRoute({ kind, detail: id });
 }
 
 /** The collaborative stories screen, scrolled to one, or saying why it is gone. */
@@ -111,6 +133,15 @@ const IMPERSONAL = new Set<string>([
   'anon_invite',
   'new_login',
   'credential_changed',
+  'creation_approved',
+  'creation_refused',
+  'creation_off',
+  'creation_test_invite',
+  'creation_feedback',
+  'creation_error',
+  'creator_strike',
+  'creator_closed',
+  'creator_opened',
 ]);
 
 export function isImpersonal(kind: ActivityKind | string): boolean {
@@ -121,6 +152,8 @@ export function isImpersonal(kind: ActivityKind | string): boolean {
 export function activityIcon(kind: ActivityKind | string) {
   if (kind.startsWith('live_') || kind === 'channel_live') return 'radio' as const;
   if (kind.startsWith('game_')) return 'game-controller' as const;
+  if (kind === 'creation_test_invite') return 'flask' as const;
+  if (kind.startsWith('creation_') || kind.startsWith('creator_')) return 'construct' as const;
   if (kind.startsWith('story_comment') || kind.startsWith('channel_comment')) return 'chatbubble' as const;
   switch (kind) {
     case 'story_mention':
@@ -191,6 +224,16 @@ export function activityLabelKey(
       return 'activity.chat_no_contact';
     case 'anon_invite':
       return 'activity.anon_invite';
+    case 'creation_approved':
+    case 'creation_refused':
+    case 'creation_off':
+    case 'creation_test_invite':
+    case 'creation_feedback':
+    case 'creation_error':
+    case 'creator_strike':
+    case 'creator_closed':
+    case 'creator_opened':
+      return `activity.${kind}`;
     case 'new_login':
       return 'activity.new_login';
     case 'credential_changed':

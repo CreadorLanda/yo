@@ -1,22 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { luck, World, type Phone } from './support/room-net';
+import { events, said, table } from './support/room-net';
 import { tell, wrongIn, type Story } from './support/room-story';
-
-/** Phones on a good network, already playing together. */
-function table(names: string[], { watchers = 0, ...net }: { watchers?: number; delay?: number; jitter?: number; loss?: number } = {}) {
-  const world = new World(luck(7));
-  Object.assign(world.net, { delay: 40, jitter: 10, loss: 0 }, net);
-  const phones = names.map((name, i) => world.phone(name, i < names.length - watchers ? i : null));
-  for (const p of phones) {
-    world.connect(p);
-    world.run(300);
-  }
-  world.run(2000);
-  return { world, phones };
-}
-const events = (p: Phone, kind: string) => p.game.all.filter((e) => e[0] === kind);
-const said = (p: Phone) => p.game.heard.map((m) => m.data);
 
 describe('a room', () => {
   test('one alone is in at once, and is the host', () => {
@@ -96,7 +81,7 @@ describe('a room', () => {
       world.run(500);
     }
     // The others were told, and nothing was told to the one who fell.
-    expect(events(c, 'out')).toEqual([['out', 'id-Beto']]);
+    expect(events(c, 'out')).toEqual([['out', 'id-Beto', true]]);
     expect(events(b, 'out')).toEqual([]);
     world.run(2000);
     expect(said(b)).toEqual(Array.from({ length: 20 }, (_, i) => i));
@@ -104,6 +89,151 @@ describe('a room', () => {
     expect(said(a)).toEqual(['b0', 'b1', 'b2', 'b3', 'b4']);
     expect(events(c, 'in').at(-1)).toMatchObject(['in', { id: 'id-Beto' }]);
     expect(b.game.state).toEqual({ ball: 19 });
+  });
+
+  test('somebody whose network falls is still in the game, marked as fallen, until they are back', () => {
+    const { world, phones: [a, b, c] } = table(['Nzinga', 'Beto', 'Yara']);
+    b.did(['mine', 'points', 20]);
+    world.run(500);
+    world.fall(b, 12_000);
+    world.run(4000);
+    expect(events(a, 'out')).toEqual([]);
+    world.run(4000);
+    for (const p of [a, c]) {
+      expect(events(p, 'out')).toEqual([['out', 'id-Beto', true]]);
+      expect([...p.game.away]).toEqual(['id-Beto']);
+      expect(p.game.mine['id-Beto']).toEqual({ points: 20 });
+    }
+    const before = a.game.all.length;
+    world.run(6000);
+    // They are back, and what is theirs is not told again.
+    expect(a.game.all.slice(before)).toEqual([['in', { id: 'id-Beto', name: 'Beto', seat: 1 }]]);
+    expect(a.game.away.size).toBe(0);
+  });
+
+  test('somebody who gets up is gone at once, and is not said to have fallen', () => {
+    const { world, phones: [a, b] } = table(['Nzinga', 'Beto']);
+    world.leave(b);
+    world.run(1000);
+    expect(events(a, 'out')).toEqual([['out', 'id-Beto']]);
+    world.run(60_000);
+    expect(events(a, 'out').length).toBe(1);
+    expect([...a.game.people.keys()]).toEqual(['id-Nzinga']);
+  });
+
+  test('a fall that never ends is told twice: when they fell, and when their seat is given up', () => {
+    const { world, phones: [a, b, w] } = table(['Nzinga', 'Beto', 'Tina'], { watchers: 1 });
+    world.drop(b);
+    world.run(45_000);
+    for (const p of [a, w]) expect(events(p, 'out')).toEqual([['out', 'id-Beto', true]]);
+    world.giveUp(b);
+    world.run(1000);
+    for (const p of [a, w]) {
+      expect(events(p, 'out')).toEqual([['out', 'id-Beto', true], ['out', 'id-Beto']]);
+      expect(p.game.people.has('id-Beto')).toBe(false);
+    }
+  });
+
+  test('a phone that slept does not take the others for gone, nor itself for the host', () => {
+    const { world, phones: [a, b, w] } = table(['Nzinga', 'Beto', 'Tina'], { watchers: 1 });
+    for (const p of [b, w]) p.asleep = true;
+    world.run(8000);
+    a.did(['set', 'round', 2], ['msg', 'meanwhile']);
+    for (const p of [b, w]) p.asleep = false;
+    world.run(3000);
+    for (const p of [b, w]) {
+      expect(events(p, 'out')).toEqual([]);
+      expect(events(p, 'host')).toEqual([]);
+      expect(p.game.state).toEqual({ round: 2 });
+    }
+    expect(said(b)).toEqual(['meanwhile']);
+    expect(a.game.host).toBe('id-Nzinga');
+  });
+
+  test('a game that asks late, or is opened anew, is told all of it again', () => {
+    const { world, phones: [a, b] } = table(['Nzinga', 'Beto']);
+    a.did(['set', 'round', 3], ['mine', 'points', 7]);
+    b.did(['mine', 'points', 9]);
+    world.run(500);
+    world.fall(b, 9000);
+    world.run(6000);
+    const before = a.game.all.length;
+    a.core.remind();
+    expect(a.game.all.slice(before)).toMatchObject([
+      ['here', { me: 'id-Nzinga', seat: 0, host: 'id-Nzinga', state: { round: 3 }, mine: { 'id-Nzinga': { points: 7 }, 'id-Beto': { points: 9 } }, people: [{ id: 'id-Nzinga' }, { id: 'id-Beto', seat: 1 }] }],
+      ['out', 'id-Beto', true],
+    ]);
+    // The others hear nothing of it.
+    const heard = b.game.all.length;
+    world.run(500);
+    expect(b.game.all.length).toBe(heard);
+  });
+
+  test('a crowd that is not at the table is given the room, many at once, and the game knows nothing of them', () => {
+    const { world, phones: [a, b] } = table(['Nzinga', 'Beto']);
+    a.did(['set', 'round', 3]);
+    world.run(500);
+    const sent: string[][] = [];
+    world.onPacket = (_, data, how) => {
+      if (data.includes('"shared"')) sent.push(how.to ?? []);
+    };
+    for (const p of [a, b]) for (let i = 0; i < 300; i++) p.core.crowd(`viewer-${i}`, true);
+    world.run(2000);
+    a.core.crowd('viewer-7', true);
+    a.core.crowd('viewer-8', false);
+    world.run(4000);
+    // The host does it, once for all of them, and again for one who came back.
+    expect(sent.map((to) => to.length)).toEqual([300, 1]);
+    expect(sent[1]).toEqual(['viewer-7']);
+    expect(a.game.people.size).toBe(2);
+    // And one of them can watch: told who plays, and never told of by them.
+    const v = world.phone('Viva', null);
+    v.up = true;
+    v.off = false;
+    for (const p of [a, b]) {
+      v.core.arrived(p.who, { ...p.person });
+      p.core.crowd(v.who, true);
+    }
+    v.core.open();
+    world.run(2500);
+    expect(v.game.state).toEqual({ round: 3 });
+    a.did(['set', 'round', 4], ['msg', 'go']);
+    world.run(500);
+    expect([v.game.state, said(v)]).toEqual([{ round: 4 }, ['go']]);
+    expect(a.game.people.size).toBe(2);
+  });
+
+  test('a name and a picture may come after the person', () => {
+    const { phones: [a, b] } = table(['Nzinga', 'Beto']);
+    const before = a.game.all.length;
+    a.core.named(b.who, { name: 'Betinho', avatar: 'data:,x' });
+    a.core.named(b.who, { name: 'Betinho', avatar: 'data:,x' });
+    a.core.named(a.who, { name: 'Zinga' });
+    a.core.named('nobody', { name: 'x' });
+    expect(a.game.all.slice(before)).toEqual([['in', { id: 'id-Beto', name: 'Betinho', avatar: 'data:,x', seat: 1 }], ['in', { id: 'id-Nzinga', name: 'Zinga', seat: 0 }]]);
+  });
+
+  test('whoever has no seat has none to come back to: one who only watches is gone when the network is', () => {
+    const { world, phones: [a, w] } = table(['Nzinga', 'Tina'], { watchers: 1 });
+    world.drop(w);
+    world.run(20_000);
+    expect(events(a, 'out')).toEqual([['out', 'id-Tina']]);
+  });
+
+  test('whoever comes while somebody is away finds them there, fallen, with what is theirs', () => {
+    const { world, phones: [a, b] } = table(['Nzinga', 'Beto']);
+    b.did(['mine', 'points', 20]);
+    world.run(500);
+    world.fall(b, 15_000);
+    world.run(8000);
+    const c = world.phone('Yara', 2);
+    world.connect(c);
+    world.run(1500);
+    expect(c.game.all.slice(0, 2)).toMatchObject([['here', { mine: { 'id-Beto': { points: 20 } } }], ['out', 'id-Beto', true]]);
+    expect(c.game.people.get('id-Beto')).toMatchObject({ seat: 1 });
+    world.run(8000);
+    for (const p of [a, c]) expect(events(p, 'in').at(-1)).toMatchObject(['in', { id: 'id-Beto', seat: 1 }]);
+    expect(c.game.away.size).toBe(0);
   });
 
   test('whoever lost too much is told so, and has the state all the same', () => {

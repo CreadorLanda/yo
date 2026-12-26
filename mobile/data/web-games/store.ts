@@ -1,11 +1,13 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import { api, ApiError, getBaseUrl } from '@/data/api/client';
+import { getSave, putSave } from '@/data/api/creations';
 import { getCurrentUser } from '@/data/auth-store';
 import { putInBox } from '@/data/web-games/bridge';
 import { keep, readKept, wipeKept } from '@/data/web-games/keep';
 import { readWebGames, type WebGame, type WebPlay } from '@/data/web-games/model';
 import { nameWebGames } from '@/data/web-games/names';
+import { progress, type Progress, type Server } from '@/data/web-games/progress';
 
 /**
  * The games that run in a closed page (#753), as this phone knows them: the
@@ -34,7 +36,7 @@ function list(answer: unknown): void {
   nameWebGames(games);
 }
 
-/** Every game there is, or null while nothing is known: no answer yet, and none kept from before. */
+/** Every game of ours, or null while nothing is known: no answer yet, and none kept from before. */
 export function webGames(): WebGame[] | null {
   if (!games) {
     const kept = parsed(readKept(LIST));
@@ -43,7 +45,22 @@ export function webGames(): WebGame[] | null {
   return games;
 }
 
-export const webGame = (id: string): WebGame | undefined => webGames()?.find((g) => g.id === id);
+/**
+ * Games from somewhere else than our own list: the ones of creators that this
+ * person said yes to. They come from what is installed, which says here how to
+ * read them (data/web-games/creators.ts).
+ */
+export type MoreGames = { all: () => readonly WebGame[]; on: (listener: () => void) => () => void };
+const NONE: readonly WebGame[] = [];
+let more: MoreGames = { all: () => NONE, on: () => () => {} };
+export function alsoPlay(games: MoreGames): void {
+  more = games;
+}
+const moreGames = () => more.all();
+const onMore = (listener: () => void) => more.on(listener);
+
+/** One of ours, or one of a creator that this person said yes to. */
+export const webGame = (id: string): WebGame | undefined => webGames()?.find((g) => g.id === id) ?? moreGames().find((g) => g.id === id);
 
 /** `now`: what is known here is wrong, so its age does not matter. */
 export function loadWebGames({ now = false } = {}): Promise<void> {
@@ -74,9 +91,12 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-export function useWebGames(): WebGame[] | null {
+/** Ours first, and then the ones of creators that are on this phone, the last played before the others. */
+export function useWebGames(): readonly WebGame[] | null {
   useEffect(() => void loadWebGames(), []);
-  return useSyncExternalStore(subscribe, webGames, webGames);
+  const ours = useSyncExternalStore(subscribe, webGames, webGames);
+  const others = useSyncExternalStore(onMore, moreGames, moreGames);
+  return useMemo(() => (others.length ? [...(ours ?? []), ...others] : ours), [ours, others]);
 }
 
 /** Sign-out. */
@@ -85,6 +105,7 @@ export function resetWebGames(): void {
   nameWebGames([]);
   asked = null;
   opened = null;
+  open.clear();
   wipeKept();
   listeners.forEach((l) => l());
 }
@@ -94,27 +115,70 @@ export type Box = {
   put: (key: string, value: unknown) => void;
   /** Writes it down, if there is anything new. */
   save: () => void;
+  /** Brings what is newer in this person's account, before the game asks for it. */
+  pull: () => Promise<void>;
+  /** The game is closing: the account is told at once. */
+  push: () => void;
 };
 
-/** What a game keeps on this phone, for whoever is signed in when it opens. */
-export function openBox(id: string): Box {
+const boxName = (id: string) => {
   const who = getCurrentUser()?.id?.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
-  const name = `box-${who}-${id}`;
-  const was = who ? parsed(readKept(name)) : null;
-  let box = (typeof was === 'object' && was !== null && !Array.isArray(was) ? was : {}) as Record<string, unknown>;
-  let changed = false;
-  return {
-    all: () => box,
-    put: (key, value) => {
-      const next = putInBox(box, key, value);
-      if (!next) return;
-      box = next;
-      changed = true;
+  return { who, name: `box-${who}-${id}` };
+};
+
+/** How to empty a box that a game has open, by its name: it would write what it holds over an empty one. */
+const open = new Map<string, Progress>();
+
+/** The account's side of what a game keeps. A version that is only on a computer has none. */
+const serverOf = (id: string): Server | undefined =>
+  id.startsWith('dev.')
+    ? undefined
+    : {
+        get: () => getSave(id),
+        put: (kept) =>
+          putSave(id, kept).then(
+            () => 'kept' as const,
+            (e: unknown) => {
+              if (e instanceof ApiError && e.code === 'older') return { older: e.data };
+              throw e;
+            },
+          ),
+      };
+
+function progressOf(id: string): Progress {
+  const { who, name } = boxName(id);
+  // How new it is, and whether the account has it, beside the box: an older app reads the box alone.
+  const mark = `${name}-turn`;
+  return progress({
+    read: () => {
+      const was = who ? parsed(readKept(name)) : null;
+      const data = (typeof was === 'object' && was !== null && !Array.isArray(was) ? was : {}) as Record<string, unknown>;
+      const at = (who ? parsed(readKept(mark)) : null) as { turn?: unknown; told?: unknown } | null;
+      const turn = typeof at?.turn === 'number' && Number.isSafeInteger(at.turn) ? at.turn : 0;
+      // From before accounts had it: it was never told.
+      return turn ? { data, turn, told: at!.told === true } : { data, turn: Object.keys(data).length ? 1 : 0, told: false };
     },
-    save: () => {
-      if (!changed || !who) return;
-      changed = false;
-      keep(name, JSON.stringify(box));
+    write: ({ data, turn, told }) => {
+      if (!who) return;
+      keep(name, JSON.stringify(data));
+      keep(mark, JSON.stringify({ turn, told }));
+    },
+    server: who ? serverOf(id) : undefined,
+  });
+}
+
+/** What a game keeps, for whoever is signed in when it opens. */
+export function openBox(id: string): Box {
+  const it = progressOf(id);
+  open.set(boxName(id).name, it);
+  return {
+    all: it.all,
+    put: (key, value) => void it.put(key, (all) => putInBox(all, key, value)),
+    save: it.save,
+    pull: it.pull,
+    push: () => {
+      it.save();
+      void it.push();
     },
   };
 }
@@ -128,3 +192,7 @@ export function openWith(id: string, what?: Opened): void {
 }
 
 export const openedWith = (id: string): Opened | undefined => (opened?.id === id ? opened.what : undefined);
+
+/** What a game kept, for whoever wants to see how much it is, or to empty it, with no game open. */
+export const boxText = (id: string): string => readKept(boxName(id).name) ?? '{}';
+export const emptyBox = (id: string): Promise<void> => (open.get(boxName(id).name) ?? progressOf(id)).empty();

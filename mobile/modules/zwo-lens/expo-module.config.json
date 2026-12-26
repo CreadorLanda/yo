@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "podspecPath": "ZwoLens.podspec", "modules": ["ZwoLensModule"] },
+  "android": { "modules": ["expo.modules.zwolens.ZwoLensModule"] }
+}

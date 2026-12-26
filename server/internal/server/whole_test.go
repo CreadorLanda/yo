@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -183,7 +185,14 @@ func (w *world) call(auth, method, path string, body any, headers ...string) ans
 		req.Header.Set(headers[i], headers[i+1])
 	}
 	// As it is on the wire: what is compressed stays so.
-	res, err := (&http.Client{Transport: &http.Transport{DisableCompression: true, DisableKeepAlives: true, ExpectContinueTimeout: time.Second}}).Do(req)
+	client := &http.Client{Transport: &http.Transport{DisableCompression: true, DisableKeepAlives: true, ExpectContinueTimeout: time.Second}}
+	res, err := client.Do(req)
+	// A server that says no before it read everything closes the line, and now and then the answer is lost with it.
+	for i := 0; i < 5 && errors.Is(err, syscall.ECONNRESET) && req.GetBody != nil; i++ {
+		if req.Body, err = req.GetBody(); err == nil {
+			res, err = client.Do(req)
+		}
+	}
 	if err != nil {
 		w.t.Fatalf("%s %s: %v", method, path, err)
 	}

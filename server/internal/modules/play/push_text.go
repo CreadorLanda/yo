@@ -52,7 +52,7 @@ var gameNames = map[string]map[string]string{
 }
 
 // pushText is a notification in the reader's language, English when unknown.
-func pushText(kind pushKind, from, game, locale string) (title, body string) {
+func pushText(kind pushKind, from string, t Table, locale string) (title, body string) {
 	lang := "en"
 	if strings.HasPrefix(strings.ToLower(locale), "pt") {
 		lang = "pt"
@@ -60,7 +60,7 @@ func pushText(kind pushKind, from, game, locale string) (title, body string) {
 	if from == "" {
 		from = map[string]string{"en": "Someone", "pt": "Alguém"}[lang]
 	}
-	r := strings.NewReplacer("{from}", from, "{game}", gameNames[lang][game])
+	r := strings.NewReplacer("{from}", from, "{game}", t.called(lang))
 	w := pushWords[lang][kind]
 	return r.Replace(w.title), r.Replace(w.body)
 }

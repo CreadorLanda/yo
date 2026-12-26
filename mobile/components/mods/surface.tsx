@@ -14,12 +14,15 @@ import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /** What a mod draws, with what there is to see while it comes and when it does not. */
-export function ModSurface({ mod, name, what, still = false, style, picture, coming, instead }: {
+export function ModSurface({ mod, name, what, still = false, inChat, hold, style, picture, coming, instead }: {
   mod: string;
   name: string;
   what: What;
   /** Nobody is looking at it. */
   still?: boolean;
+  /** See `Place`. */
+  inChat?: boolean;
+  hold?: () => void;
   style?: StyleProp<ViewStyle>;
   /** Added to it when all there is is one picture. */
   picture?: ViewStyle;
@@ -38,10 +41,12 @@ export function ModSurface({ mod, name, what, still = false, style, picture, com
       file={seen.file}
       face={(person) => {
         const it = faceIn(mod, person);
-        return it ? { id: it.id, uri: it.avatar, username: it.username ?? it.name } : undefined;
+        return it ? { id: it.id, uri: it.avatar, username: it.username ?? it.name, name: it.name } : undefined;
       }}
       word={seen.mod.word}
       still={still || !active}
+      inChat={inChat}
+      hold={hold}
       onFrame={(ms) => modFrame(mod, ms)}
       style={style}
       picture={picture}

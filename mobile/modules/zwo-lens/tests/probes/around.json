@@ -1,0 +1,24 @@
+{
+  "format": "zwo.filter",
+  "version": 1,
+  "steps": [
+    {
+      "shader": "soft.sksl",
+      "with": {
+        "wide": "$strength"
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "strength",
+      "name": {
+        "pt": "For\u00e7a",
+        "en": "Strength"
+      },
+      "min": 0,
+      "max": 1,
+      "start": 0.7
+    }
+  ]
+}

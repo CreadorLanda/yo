@@ -53,7 +53,6 @@ mock.module('../data/creations/shelf', () => ({
     for (const k of [...disk.keys()]) if (k.startsWith(`${id}/`)) disk.delete(k);
   },
   sweepShelves: () => {},
-  wipeShelves: () => disk.clear(),
 }));
 
 const store = await import('../data/creations/installed');

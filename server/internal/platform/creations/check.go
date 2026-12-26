@@ -27,6 +27,9 @@ type File struct {
 type Options struct {
 	// Team lets in the ids that are kept for the team.
 	Team bool
+	// Public says that it is for the gallery, and not to be tested first. What
+	// testers may have and everybody may not is then an error.
+	Public bool
 	// Hosts are more names of this server's, which no creation talks to.
 	Hosts []string
 }
@@ -91,7 +94,7 @@ func Check(kind Kind, files []File, o Options) (Report, error) {
 		if err != nil {
 			return Report{}, err
 		}
-		if c.manifest = readManifest(&c.notes, manifest.Path, src, o.Team); c.manifest != nil {
+		if c.manifest = readManifest(&c.notes, manifest.Path, src, o); c.manifest != nil {
 			c.lines = linesOf(src)
 			c.ownHosts(o.Hosts)
 			if kind != "" && kind != c.manifest.Kind {

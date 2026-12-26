@@ -24,7 +24,15 @@ export function make(name, to, { id = 'ao.exemplo.jogo', title = 'O Jogo "D’El
   rmSync(path.join(to, 'template.json'));
   if (existsSync(path.join(to, '_gitignore'))) renameSync(path.join(to, '_gitignore'), path.join(to, '.gitignore'));
   const html = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const as = { '.json': (text) => JSON.stringify(text).slice(1, -1), '.html': html };
+  const quoted = (text) => text.replace(/[\\'"`]/g, '\\$&');
+  const as = {
+    '.json': (text) => JSON.stringify(text).slice(1, -1),
+    '.html': html,
+    '.godot': quoted,
+    '.cfg': quoted,
+    '.cs': quoted,
+    '.gd': quoted,
+  };
   const walk = (dir) => {
     for (const file of readdirSync(dir)) {
       const at = path.join(dir, file);

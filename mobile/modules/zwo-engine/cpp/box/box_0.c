@@ -10959,15 +10959,15 @@ u32 w2c_zwo_start(w2c_zwo* instance, u32 var_p0, u32 var_p1) {
   return ret;
 }
 
+/* export: 'shut' */
+void w2c_zwo_shut(w2c_zwo* instance) {
+  w2c_zwo_shut_0(instance);
+}
+
 /* export: 'run' */
 u32 w2c_zwo_run(w2c_zwo* instance, u32 var_p0, u32 var_p1, u32 var_p2, u32 var_p3) {
   u32 ret = w2c_zwo_run_0(instance, var_p0, var_p1, var_p2, var_p3);
   return ret;
-}
-
-/* export: 'shut' */
-void w2c_zwo_shut(w2c_zwo* instance) {
-  w2c_zwo_shut_0(instance);
 }
 
 /* export: 'tell' */
