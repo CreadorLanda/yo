@@ -12,6 +12,7 @@ import { CreationIcon } from '@/components/gallery/creation-icon';
 import { Card, ListRow } from '@/components/gallery/list-row';
 import { AskedNote, goBack, PlainScreen } from '@/components/gallery/plain-screen';
 import { Scene } from '@/components/gallery/scene';
+import { overWords } from '@/components/gallery/scene-shape';
 import { TableButton } from '@/components/play/bits';
 import { useTable } from '@/components/play/table-theme';
 import { StaffGate } from '@/components/review/staff-gate';
@@ -122,11 +123,11 @@ function Head({ it: { item, version, by, creation } }: { it: Review }) {
   const c = useTable();
   const lang = getLocale();
   const warned = by.strikes === 1 ? t('review.strike') : by.strikes ? t('review.strikes', { count: by.strikes }) : '';
-  const { width, height } = useWindowDimensions();
-  const w = Math.min(width, 640) - Spacing.lg * 2;
+  const glass = useWindowDimensions();
+  const w = Math.min(glass.width, 640) - Spacing.lg * 2;
   return (
     <View style={styles.top}>
-      {creation ? <View style={styles.scene}><Scene item={creation} w={w} h={Math.round(Math.min(w * 0.78, height * 0.34))} /><View style={styles.mark}><TestMark over /></View></View> : null}
+      {creation ? <View style={styles.scene}><Scene item={creation} w={w} h={overWords(w, glass)} /><View style={styles.mark}><TestMark over /></View></View> : null}
       <View style={styles.head}>
         <CreationIcon uri={creation?.icon} name={item.name} size={76} />
         <View style={styles.names}>
