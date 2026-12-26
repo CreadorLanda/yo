@@ -679,7 +679,7 @@ const Viewfinder = memo(
 
     return (
       <GestureDetector gesture={Gesture.Race(pinch, swipe.pan)}>
-        <View style={StyleSheet.absoluteFill} onLayout={(e) => swipe.onLayout(e.nativeEvent.layout.width)}>
+        <View style={StyleSheet.absoluteFill} {...swipe.hand} onLayout={(e) => swipe.onLayout(e.nativeEvent.layout.width, e.nativeEvent.layout.height)}>
           {asking ? null : (
             <LensCamera
               ref={ref}

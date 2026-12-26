@@ -16,6 +16,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, useWindowDimensions
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { OnAirPanel, useOnAirPanel } from '@/components/lens/on-air-panel';
 import {
   CallFace,
   ControlDock,
@@ -299,6 +300,9 @@ function CallStage({
     if (!localVideoOn && swapped) setSwapped(false);
   }, [localVideoOn, swapped]);
 
+  const filters = useOnAirPanel();
+  const wearing = filters.open && isCameraEnabled;
+
   // The controls fade away on a video call so the picture gets the screen,
   // and come back on a tap. A voice call keeps them: there is no picture.
   const video = mode === 'video';
@@ -306,10 +310,10 @@ function CallStage({
     // A game has its own controls. When it closes, the call's are in view.
     if (inGame) return () => setChrome(true);
     // The list comes out of one of these controls, and goes back to it.
-    if (!video || !connected || !chrome || choosing) return;
+    if (!video || !connected || !chrome || choosing || wearing) return;
     const hide = setTimeout(() => setChrome(false), 5000);
     return () => clearTimeout(hide);
-  }, [video, connected, chrome, inGame, choosing]);
+  }, [video, connected, chrome, inGame, choosing, wearing]);
   const showChrome = !video || !connected || chrome;
 
   // Video calls start on the speaker, voice calls at the ear, as on a phone.
@@ -436,6 +440,7 @@ function CallStage({
       {canChoose ? (
         <GamesButton ref={gamesButton} size={dock.games} expanded={choosing} onPress={() => setPicking(true)} />
       ) : null}
+      {isCameraEnabled && !inGame ? <RoundControl icon="color-filter" active={wearing} label={t('lens.title')} onPress={filters.toggle} /> : null}
       {isCameraEnabled ? (
         <RoundControl icon="camera-reverse" label={t('call.flip_camera')} onPress={() => void flipCamera()} />
       ) : null}
@@ -726,6 +731,7 @@ function CallStage({
 
         {showChrome ? (
           <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(180)}>
+            {wearing ? <OnAirPanel onClose={filters.close} /> : null}
             <ControlDock>{controls}</ControlDock>
           </Animated.View>
         ) : null}

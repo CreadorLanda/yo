@@ -3270,6 +3270,8 @@ export default {
     hot: 'O telemóvel está quente. O filtro fica mais leve até arrefecer.',
     gone: 'O filtro já não está neste telemóvel.',
     no_video: 'Este telemóvel só põe filtros em fotos.',
+    no_live: 'Este telemóvel não põe filtros em chamadas nem em diretos.',
+    for_phone: 'Este filtro é para o telemóvel: o browser não o acompanha em direto.',
     not_here: 'Neste telemóvel os filtros não aparecem na câmara. Tira a foto e escolhe o filtro a seguir.',
     edit: 'Mudar o filtro',
     keep: 'Guardar',
