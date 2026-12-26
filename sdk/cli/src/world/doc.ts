@@ -356,6 +356,10 @@ export class Doc {
       }
     });
   }
+  /** `id` was made out of `of`, which may have more in the file than what is known of it. */
+  like(id: string, of: string): void {
+    if (this.thing(id)?.piece === this.thing(of)?.piece) this.kept?.like(id, of);
+  }
   remove(ids: Iterable<string>): void {
     const all = [...new Set(ids)];
     const gone = all.map((id) => this.where(id)).filter((i) => i >= 0);

@@ -91,6 +91,12 @@ export class Kept {
     return this.lost.some(({ raw }) => isAny(raw) && raw.id === id);
   }
 
+  /** A copy has what the first one had, also what nobody here understands. */
+  like(id: string, of: string): void {
+    const it = this.things.get(of);
+    if (it) this.things.set(id, it);
+  }
+
   /** The text of the file for this world, with all that was kept in it. */
   write(world: WorldFile): string {
     const text = writeWorld(world);

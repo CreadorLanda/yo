@@ -65,6 +65,7 @@ export function Strip({ onPlay, onOpen }: { onPlay(): void; onOpen(file: string)
 function Tells() {
   const w = useWorldWords();
   const all = use(work, (s) => s.wrongs);
+  const refused = use(work, (s) => s.refused);
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const { doc } = now();
@@ -83,6 +84,13 @@ function Tells() {
       removeEventListener('keydown', key, true);
     };
   }, [open]);
+  if (refused)
+    return (
+      <span className="w-refused" role="alert" data-tip={refused}>
+        <Icon name="warning" size={17} />
+        {w.refused}
+      </span>
+    );
   if (!all.length)
     return (
       <span className="w-well" role="status">

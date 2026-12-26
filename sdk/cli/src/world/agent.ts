@@ -14,6 +14,8 @@ import { leaning, Shapes, sizeOf, Space } from './space.ts';
 import { group, setDoes } from './things.ts';
 import { atOnce, inFile, outOfReach, weigh, type Wrong } from './wrong.ts';
 
+export { lookAt } from './check.ts';
+
 /**
  * A world in the hands of an agent. What it does goes through the very functions of the editor, so that what stands on what,
  * what is wrong and what is got to are the same for both. It speaks English and answers in lines that are short to read.

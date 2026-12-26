@@ -13,9 +13,10 @@ import { isCalm } from '../look.ts';
 import { phones } from '../phones/all.ts';
 import { lookOf } from '../phones/themes.ts';
 import { store } from '../store.ts';
-import { ui } from '../ui.ts';
+import { say as told, ui } from '../ui.ts';
 import { tellWorld } from '../worlds.ts';
 import { World3 } from './scene.ts';
+import { wordsNow } from './words.ts';
 
 /** The table with the clay on it: the world that is open, what is in the hand, and what is known of it. */
 
@@ -40,6 +41,8 @@ export type Work = {
   weight: { much: number; at: V3 };
   /** Things that are on their way to somewhere: nobody shows a card over them. */
   held: boolean;
+  /** What the disk said when it would not take the file. */
+  refused: string | null;
   /** One group is open, and its things are chosen one by one. */
   inside: string | null;
 };
@@ -56,6 +59,7 @@ export const work = store<Work>({
   wrongs: [],
   weight: { much: 0, at: [0, 0, 0] },
   held: false,
+  refused: null,
   inside: null,
 });
 
@@ -106,6 +110,11 @@ let saving = false;
 let later: ReturnType<typeof setTimeout> | undefined;
 /** The disk hears of a gesture a moment after it ends. The phones hear of it at once. */
 const WRITES_AFTER = 140;
+let again = WRITES_AFTER;
+/** What is not on the disk yet would be lost with the page, so the browser asks first. */
+addEventListener('beforeunload', (e) => {
+  if (open && !open.doc.broken && open.doc.text !== open.doc.disk) e.preventDefault();
+});
 
 export async function openWorld(file: string, canvas: HTMLCanvasElement): Promise<void> {
   const got = await ask<{ text?: string; hash?: string }>('world', { file });
@@ -120,6 +129,7 @@ export async function openWorld(file: string, canvas: HTMLCanvasElement): Promis
   close();
   const view = new World3(canvas, doc, shapes, theme, isCalm);
   open = { file, doc, shapes, space, view };
+  doc.full = () => told(wordsNow().full);
   doc.hear(() => {
     work.set({ version: doc.version });
     written();
@@ -131,7 +141,7 @@ export async function openWorld(file: string, canvas: HTMLCanvasElement): Promis
     const start = doc.starts[0];
     view.eye.look(middle.clone().setY(space.height(middle.x, middle.z) ?? middle.y), r, { yaw: start ? start.turn + 180 + 24 : 30, pitch: 32, now: true });
   }
-  work.set({ file, version: doc.version, wrongs: [], inside: null, armed: null, playing: false });
+  work.set({ file, version: doc.version, wrongs: [], inside: null, armed: null, playing: false, refused: null });
   look(0);
 }
 export function close(): void {
@@ -166,12 +176,16 @@ export async function save(): Promise<void> {
     // Somebody else wrote in it meanwhile: what they did comes in, and then all of it is written.
     if (typeof got.text === 'string') outside(it, got.text);
     else it.doc.saved(text);
-  } catch {
-    // The command line is not there. It is tried again with the next change, and the bar says what happened.
+    again = WRITES_AFTER;
+    if (work.get().refused) work.set({ refused: null });
+  } catch (e) {
+    // It is tried again, less and less often. When the whole command line is gone the Studio says that, over everything.
+    again = Math.min(5000, again * 2);
+    if (host.get().here && open === it) work.set({ refused: (e as Error).message });
   } finally {
     saving = false;
   }
-  if (open === it && it.doc.waits) later = setTimeout(() => void save(), WRITES_AFTER);
+  if (open === it && it.doc.waits) later = setTimeout(() => void save(), again);
 }
 export const cameIn = store<{ at: number }>({ at: 0 });
 function outside(it: Open, text: string): void {
@@ -187,6 +201,11 @@ async function heard(): Promise<void> {
   hash = got.hash!;
   outside(it, got.text);
   if (!it.doc.broken) tellWorld(it.file, it.doc.text);
+}
+/** Whoever builds knows that not all of the file is understood, and goes on. */
+export function allow(): void {
+  open?.doc.allow();
+  written();
 }
 /** Writes what is here over a file that cannot be read. */
 export async function writeOver(): Promise<void> {

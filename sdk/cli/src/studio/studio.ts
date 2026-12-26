@@ -20,6 +20,7 @@ import { Pages } from './pages.ts';
 import type { Round, Saved } from './protocol.ts';
 import { editTheme, picturesOf } from './themes.ts';
 import { Ways } from './ways.ts';
+import { lookAtWorlds } from '../world-kit.ts';
 import { hangsIn, modelsIn, readWorldFile, worldsIn, writeModel, writeWorldFile } from './worlds.ts';
 
 /** Where the Studio is looked for first. The phones are on the next one. */
@@ -242,7 +243,9 @@ export class Studio {
       const library = spot && libraryOf(spot.file);
       return library ? { ...f, library } : spot ? { ...f, spot } : f;
     });
-    this.host.patch({ findings });
+    // The editor shows where nobody gets to. Here is what the file itself has.
+    const worlds = await lookAtWorlds(this.project, { walk: false }).catch(() => []);
+    if (this.built === built) this.host.patch({ findings: [...findings, ...worlds] });
   }
 
   private async reopen(): Promise<void> {
