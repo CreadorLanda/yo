@@ -30,6 +30,8 @@ import { t } from '@/i18n';
 
 const BAR = 44;
 const GAP = 6;
+/** The line that says that a live is public. */
+const SAYS = 20;
 const fail = (e: unknown) => showToast(playError(e), 'error');
 /** Everybody is there already, and it is with them. */
 const HERE: Others = { waiting: true, join: async () => true, invite: async () => false };
@@ -127,9 +129,10 @@ export function WebPlace({ place, table, me, media, room, leastFaces = 76, onMyF
           ))}
         </ScrollView>
       </View>
+      {place.kind === 'live' ? <Text style={[Typography.caption, styles.says, { color: c.soft }]} numberOfLines={1} adjustsFontSizeToFit>{t('webgames.live_open')}</Text> : null}
       <View style={[styles.game, { backgroundColor: c.pane }]}>
         {game && room ? (
-          <Playing key={id} game={game} chatId={place.kind === 'call' ? place.id : undefined} w={size.w - 2 * Spacing.sm} h={size.h - BAR - face - 2 * GAP} />
+          <Playing key={id} game={game} chatId={place.kind === 'call' ? place.id : undefined} w={size.w - 2 * Spacing.sm} h={size.h - BAR - face - 2 * GAP - (place.kind === 'live' ? SAYS : 0)} />
         ) : asks ? (
           <View style={styles.middle}>
             <Text style={[Typography.callout, styles.center, { color: c.soft }]}>{t('webgames.place_asks', { name: web.name })}</Text>
@@ -191,6 +194,7 @@ const styles = StyleSheet.create({
   close: { width: 36, height: 36, borderRadius: Radii.pill, alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.7 },
   faces: { flexGrow: 1, justifyContent: 'center', gap: GAP, paddingHorizontal: Spacing.sm, paddingBottom: GAP },
+  says: { height: SAYS, textAlign: 'center', paddingHorizontal: Spacing.md },
   game: { flex: 1, marginHorizontal: Spacing.sm, marginBottom: GAP, borderRadius: Radii.xl, overflow: 'hidden' },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: Spacing.md, padding: Spacing.xl },
   center: { textAlign: 'center' },

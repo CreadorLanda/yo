@@ -180,11 +180,24 @@ function parsed(raw: unknown): unknown {
 export const isHere = (raw: unknown): boolean => readHeard(parsed(raw))?.type === 'here';
 
 /**
- * How long a game that asked to send a card, and heard no, waits before it is
- * heard again: twice as long each time. The sheet that asks lies over the way
- * out, and a game could keep it there.
+ * How long a game that asked for a sheet of the app (to send a card, to play
+ * with others, to invite), and heard no, waits before it is heard again: twice as
+ * long each time. The sheet lies over the way out, and a game could keep it there.
  */
 export const restAfter = (refusals: number): number => Math.min(60_000, 1500 * 2 ** (refusals - 1));
+/** A game that did not ask for this long after it could is not one of those, and begins again. */
+const FORGIVEN = 120_000;
+export function restsAfterNo(now: () => number = Date.now) {
+  let times = 0;
+  let until = -Infinity;
+  return {
+    mayAsk: () => now() >= until,
+    heard(yes: boolean) {
+      times = yes ? 0 : now() - until > FORGIVEN ? 1 : times + 1;
+      until = yes ? -Infinity : now() + restAfter(times);
+    },
+  };
+}
 
 /** So many at once, and so many a second after that. */
 function counter(most: number, more: number, now: () => number) {

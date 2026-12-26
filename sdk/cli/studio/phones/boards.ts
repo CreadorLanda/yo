@@ -9,8 +9,11 @@ export const scores = store<{ all: Record<string, Record<number, number>> }>({ a
 export type Line = { rank: number; phone: number; name: string; score: number; me: boolean };
 const LIMIT = 20;
 
-/** The board that was asked for, or the first. */
-const boardOf = (id: unknown): Board | undefined => boardsOf().find((b) => id === undefined || b.id === id);
+/** The board that was asked for. Without a name it is the only one there is, and with more of them none, as in the app. */
+const boardOf = (id: unknown): Board | undefined => {
+  const all = boardsOf();
+  return id === undefined ? (all.length === 1 ? all[0] : undefined) : all.find((b) => b.id === id);
+};
 const better = (b: Board, x: number, y: number): number => (b.order === 'asc' ? x - y : y - x);
 
 export function top(board: unknown, phone: number, limit: unknown = LIMIT): Line[] {

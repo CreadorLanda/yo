@@ -169,7 +169,8 @@ await zwo.leaderboard.submit({ score: 1200 });        // { best, rank } or null
 await zwo.leaderboard.top({ limit: 10 });             // [{ rank, name, score, me }]
 ```
 
-The boards, and which way is better, are in `leaderboards` of `zwo-game.json`. Without a `scope`, it is the board of the chat
+The boards, and which way is better, are in `leaderboards` of `zwo-game.json`. With more than one, say which: `{ board: 'time', score }`.
+Without a `scope`, it is the board of the chat
 that the game was opened from.
 
 ### The chat
@@ -233,8 +234,8 @@ room.send({ shot: [x, y, angle] });
 room.on('message', (from, data) => { … });
 ```
 
-**When one phone has to decide** (who starts, where the ball is), it is the host. When the host leaves there is another one,
-and it goes on from what the room knows:
+**When one phone has to decide** (who starts, where the ball is), it is the host. When the host leaves, or puts something
+else in front of the game, there is another one, and it goes on from what the room knows:
 
 ```ts
 if (room.isHost && everybodyIsReady()) room.set('begins', room.time() + 3000);
@@ -296,7 +297,8 @@ a bundler of your own, set the target to `['chrome83', 'safari15.1']`.
 | A game | 120 MB, 2,000 files, 80 MB each. On mobile data, less than 10 MB is what people wait for |
 | `zwo.storage` | 64 KB, 64 names |
 | A room | 8 seats, 16 people in all |
-| `room.set` | 64 KB for the whole room |
+| `room.set` | 64 KB for the whole room, 16 KB each |
+| `room.me.set` | 8 KB for all that is yours |
 | `room.send` | 16 KB each, 60 a second |
 | A card | title 40 characters, text 60, `data` 4 KB |
 

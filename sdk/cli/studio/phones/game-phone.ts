@@ -434,10 +434,10 @@ export class GamePhone extends Phone {
     table.watch(this.id, yes);
   }
 
-  /** Nobody is playing: a call, or a sheet of the app over the game. */
+  /** Nobody is playing: a call, or a sheet of the app over the game. With others at the table it goes on behind a sheet: they would wait. */
   private get stopped(): boolean {
     const { call, asked } = this.now.get();
-    return !ui.get().table || !!call || !!asked;
+    return !ui.get().table || !!call || (!!asked && !table.has(this.id));
   }
   private wasStopped = false;
   private pause(frame: Frame, yes: boolean): void {
@@ -446,6 +446,8 @@ export class GamePhone extends Phone {
   }
   private look(): void {
     const { stopped, shown } = this;
+    // While another page of the Studio is open the phones stop, and the room they are in does not.
+    table.sleep(this.id, !!this.now.get().call);
     if (stopped !== this.wasStopped) {
       this.wasStopped = stopped;
       if (shown) this.pause(shown, stopped);

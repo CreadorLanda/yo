@@ -119,10 +119,11 @@ room.Send(new Shot { at = transform.position, angle = 30 });
 room.OnMessage += (from, data) => Fire(data.As<Shot>());
 ```
 
-- `room.IsHost` is for what only one phone can decide. When the host leaves there is another one.
+- `room.IsHost` is for what only one phone can decide. When the host leaves, or shows something else, there is another one.
 - `room.Seconds` is the same clock for everybody, and `room.Random("round 3")` the same luck.
 - `room.Turns` says whose turn it is: `IsMine`, `Player`, `Next()`. It jumps over whoever left.
-- `player.Away` is somebody whose network fell. Their seat is kept for 45 seconds.
+- `player.Away` is somebody whose network fell, or whose phone shows something else. Their seat is kept for 45 seconds.
+- `room.Me.Set` takes up to 8 KB for all that is yours, and the room 64 KB.
 - `room.Me.Watching` is somebody who only came to watch, and what they set goes nowhere.
 
 The events of the room are on `ZwoGames` too, as `ZwoGames.OnRoomMessage` and so on, so that you can hear them from the start.
