@@ -7,7 +7,7 @@ const table = 'table-1';
 const at = (who: string, t = table) => sealer({ table: t, who });
 
 describe('what goes over the wire of a table', () => {
-  const key = makeKey();
+  const key = makeKey(1);
 
   test('opens for whoever has the key, as said by whoever said it', () => {
     const nzinga = at('nzinga');
@@ -18,7 +18,7 @@ describe('what goes over the wire of a table', () => {
     // Neither as somebody else's, nor at another table, nor with another key.
     expect(opener({ table }).open('beto', key, packet)).toBeNull();
     expect(opener({ table: 'table-2' }).open('nzinga', key, packet)).toBeNull();
-    expect(opener({ table }).open('nzinga', makeKey(), packet)).toBeNull();
+    expect(opener({ table }).open('nzinga', makeKey(1), packet)).toBeNull();
   });
 
   test('says nothing of what is in it', () => {
@@ -85,11 +85,11 @@ describe('what goes over the wire of a table', () => {
   });
 
   test('a key is of the right length, and has a name that gives nothing of it away', () => {
-    expect(keyFrom(new Uint8Array(31))).toBeNull();
+    expect(keyFrom(new Uint8Array(31), 1)).toBeNull();
     const bytes = nacl.randomBytes(32);
-    expect(keyFrom(bytes)).toEqual(keyFrom(bytes));
-    expect(keyFrom(bytes)!.kid).toHaveLength(6);
-    expect(Buffer.from(bytes).toString('base64url')).not.toContain(keyFrom(bytes)!.kid);
+    expect(keyFrom(bytes, 1)).toEqual(keyFrom(bytes, 1));
+    expect(keyFrom(bytes, 1)!.kid).toHaveLength(6);
+    expect(Buffer.from(bytes).toString('base64url')).not.toContain(keyFrom(bytes, 1)!.kid);
     // In a live, anybody who watches has it.
     expect(openKey('a')).toEqual(openKey('a'));
     expect(openKey('a').kid).not.toBe(openKey('b').kid);

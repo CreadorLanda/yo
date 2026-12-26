@@ -32,6 +32,8 @@ export type Session = {
   do: (ops: unknown) => void;
   /** Something that the game did was lost before it got here. */
   remind: () => void;
+  /** Nobody looks at the game: something is over it, or it is not in front. The room goes on without this phone, as when a phone sleeps. */
+  sleep: (yes: boolean) => void;
   /** Twenty times a second. */
   tick: () => void;
   look: () => SessionLook;
@@ -54,6 +56,8 @@ const NO_KEY = 9000;
 /** Nobody was heard for this long. They speak every second, so it may be this phone. */
 const QUIET = 2500;
 const LOOK_AGAIN = 2000;
+/** A seat that came while this phone was on its way in: LiveKit is told of it, but may have been told too early. */
+const UNHEARD = 1500;
 
 export function tableSession({ table: first, me, opened = false, everybody = false, line: open, sealTo, openFrom, card, picture, tell, changed, reachable, now, random }: {
   table: WebTable;
@@ -172,7 +176,10 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
       cards.delete(who);
       core.left(who, true);
       if (guests && present.has(who)) core.crowd(who, true);
-      else keeper.went(who);
+      else {
+        keeper.went(who);
+        keeper.gone();
+      }
     }
     const seat = seatOf(mine());
     if (seat !== mySeat) {
@@ -195,6 +202,7 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
     : keyKeeper({
         table: table.id,
         me,
+        version: () => table.version,
         seat: () => mySeat,
         // Whoever is in a call and not at the table watches it all the same, and is given the key. Elsewhere nobody is who is not at the table.
         others: () =>
@@ -260,6 +268,7 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
     if (!kid) return;
     const key: TableKey | undefined = keeper.find(kid);
     if (!key) {
+      keeper.strange(who, kid);
       const t = time();
       waiting = waiting.filter((x) => t - x.at < WAITING.ms);
       const size = waiting.reduce((n, x) => n + x.bytes.length, bytes.length);
@@ -269,7 +278,9 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
     const it = opens.open(who, key, bytes);
     if (!it) return;
     keeper.spoke(who, kid);
-    if (it.inside === 'room') core.hear(who, it.text);
+    if (it.inside === 'room') {
+      if (!asleep) core.hear(who, it.text);
+    }
     else {
       const next = readCard(it.text);
       if (!next) return;
@@ -322,6 +333,11 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
   };
 
   let openedAt = 0;
+  let asleep = false;
+  /** How things were when it fell asleep. */
+  let slept: SessionLook | null = null;
+  /** Since when this phone has a seat and may not send. */
+  let muteAt: number | null = null;
   const line = open({
     open() {
       lineOpen = true;
@@ -388,14 +404,20 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
     remind: () => core.remind(),
     tick() {
       if (over) return;
-      core.tick();
+      if (!asleep) core.tick();
       // Before it is connected a phone cannot know that there is nobody to have the key from.
       if (lineOpen) keeper.tick();
-      doubt();
+      if (!asleep) doubt();
+      if (!lineOpen || mySeat === null || line.maySend()) muteAt = null;
+      else if (time() - (muteAt ??= time()) > UNHEARD) {
+        muteAt = null;
+        line.again();
+      }
       if (lineOpen && !keeper.key && mySeat === null && time() - openedAt > NO_KEY && others().some((p) => seatOf(p) !== null && present.has(p.user_id))) {
         openedAt = time();
         line.again();
       }
+      if (asleep) return;
       const { stage, people } = core.look();
       const now = `${stage} ${people.map((p) => `${p.who} ${p.here}`).join()}`;
       if (now !== was) {
@@ -403,7 +425,16 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
         changed();
       }
     },
+    sleep(yes) {
+      if (asleep === yes) return;
+      slept = yes ? this.look() : null;
+      asleep = yes;
+      // Nothing was heard meanwhile, which says nothing of the network.
+      heardAt = time();
+    },
     look() {
+      // While it sleeps it hears nobody, and none of them has fallen for that.
+      if (slept && !over) return slept;
       const { stage, people } = core.look();
       return {
         stage: over ? 'over' : !everOpen ? 'coming' : !coreOpen ? 'fallen' : stage,
@@ -421,4 +452,4 @@ export function tableSession({ table: first, me, opened = false, everybody = fal
 }
 
 /** A key that everybody has needs nobody to give it. */
-const nothingToKeep = { begin: () => {}, open: () => {}, came: () => {}, went: () => {}, spoke: () => {}, hear: async () => {}, tick: () => {} };
+const nothingToKeep = { begin: () => {}, open: () => {}, came: () => {}, went: () => {}, gone: () => {}, strange: () => {}, spoke: () => {}, hear: async () => {}, tick: () => {} };

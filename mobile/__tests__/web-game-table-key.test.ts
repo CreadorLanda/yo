@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { keyKeeper, readTalk, type KeyKeeper, type KeyTalk } from '@/data/web-games/table-key';
+import { keyFrom, makeKey, type TableKey } from '@/data/web-games/sealed';
 
 import { luck } from './support/room-net';
 
@@ -14,10 +15,15 @@ function phones(seed: number, seats: Record<string, number | null>) {
   const here = new Set<string>();
   const broken = new Set<string>();
   const keepers = new Map<string, KeyKeeper>();
+  /** The version of the table, and which one each phone was told of. */
+  let version = 1;
+  const knows = new Map<string, number>();
+  const opened: string[] = [];
   const log: { from: string; to?: string; talk: KeyTalk }[] = [];
   const add = (who: string) => {
     const keeper = keyKeeper({
       table: 'T', me: who, now: () => t,
+      version: () => knows.get(who) ?? version,
       seat: () => seats[who],
       others: () => [...here].filter((w) => w !== who && here.has(who)).map((w) => ({ who: w, seat: seats[w] })),
       sealTo: async (to, text) => {
@@ -25,6 +31,7 @@ function phones(seed: number, seats: Record<string, number | null>) {
         return JSON.stringify({ to, from: who, text });
       },
       openFrom: async (from, box) => {
+        opened.push(`${from}>${who}`);
         const b = JSON.parse(box) as { to: string; from: string; text: string };
         if (b.to !== who || b.from !== from || broken.has(`${from}>${who} deaf`)) throw new Error('not for me');
         return b.text;
@@ -52,6 +59,18 @@ function phones(seed: number, seats: Record<string, number | null>) {
     here.delete(who);
     for (const w of here) keepers.get(w)!.went(who);
   };
+  /** Leaves the table for good. The server tells the others, not all at the same moment. */
+  const leave = (who: string) => {
+    go(who);
+    const now = ++version;
+    for (const w of here) {
+      if (!knows.has(w)) knows.set(w, now - 1);
+      after(dice.between(5, 900), () => {
+        knows.set(w, Math.max(now, knows.get(w)!));
+        keepers.get(w)!.gone();
+      });
+    }
+  };
   const run = async (ms: number) => {
     const end = t + ms;
     while (t < end) {
@@ -66,7 +85,7 @@ function phones(seed: number, seats: Record<string, number | null>) {
     }
   };
   const kids = () => [...here].map((w) => keepers.get(w)!.key?.kid);
-  return { come, go, run, kids, keepers, broken, log, here, dice, after };
+  return { come, go, leave, run, opened, version: () => version, kids, keepers, broken, log, here, dice, after };
 }
 
 describe('the key of a table', () => {
@@ -184,10 +203,104 @@ describe('the key of a table', () => {
     await p.run(1000);
     const [kid] = p.kids();
     const other = Buffer.from(new Uint8Array(32)).toString('base64url');
-    const box = (from: string) => JSON.stringify({ to: 'nzinga', from, text: JSON.stringify({ zwo: 'table-key', table: 'T', key: other }) });
+    const box = (from: string) => JSON.stringify({ to: 'nzinga', from, text: JSON.stringify({ zwo: 'table-key', table: 'T', key: other, gen: 1 }) });
     await p.keepers.get('nzinga')!.hear('tina', { t: 'key', box: box('tina') });
     await p.keepers.get('nzinga')!.hear('out', { t: 'key', box: box('out') });
     expect(p.kids()[0]).toBe(kid);
     expect(p.keepers.get('nzinga')!.find('nothing')).toBeUndefined();
+  });
+
+  /** A key as somebody at the table would make it on purpose, in a box that opens. */
+  const made = (gen: number, many = 4000) => Array.from({ length: many }, () => makeKey(gen)).sort((a, b) => (a.kid < b.kid ? -1 : 1));
+  const boxOf = (from: string, to: string, k: TableKey, gen = k.gen) =>
+    JSON.stringify({ to, from, text: JSON.stringify({ zwo: 'table-key', table: 'T', key: Buffer.from(k.key).toString('base64url'), gen, has: ['nzinga', 'beto', 'mal'] }) });
+
+  test('somebody hands different keys to two people, and the two still end with the same one', async () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const p = phones(seed, { nzinga: 0, beto: 1, mal: 2 });
+      p.come('nzinga');
+      p.keepers.get('nzinga')!.begin();
+      p.come('beto');
+      p.come('mal');
+      await p.run(3000);
+      const keys = made(1).slice(0, 16).reverse();
+      for (const [i, k] of keys.entries()) {
+        const to = i % 2 ? 'nzinga' : 'beto';
+        void p.keepers.get(to)!.hear('mal', { t: 'key', box: boxOf('mal', to, k) });
+        // And says that they have been given what they were not.
+        void p.keepers.get('nzinga')!.hear('mal', { t: 'gave', to: 'beto', kid: k.kid });
+        await p.run(1000);
+      }
+      // Each hears the other seal with something, as they do every second.
+      for (let i = 0; i < 40; i++) {
+        const [a, b] = ['nzinga', 'beto'].map((w) => p.keepers.get(w)!);
+        for (const [who, it, other] of [['beto', a, b], ['nzinga', b, a]] as const) it.find(other.key!.kid) ? it.spoke(who, other.key!.kid) : it.strange(who, other.key!.kid);
+        await p.run(1000);
+      }
+      const [a, b] = ['nzinga', 'beto'].map((w) => p.keepers.get(w)!.key!.kid);
+      expect(a, `seed ${seed}`).toBe(b);
+    }
+  });
+
+  test('who leaves for good has no key of what is said after, whatever they gave before', async () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const p = phones(seed, { nzinga: 0, beto: 1, yara: 2, tina: null, mal: 3 });
+      p.come('nzinga');
+      p.keepers.get('nzinga')!.begin();
+      for (const who of ['beto', 'yara', 'tina', 'mal']) p.come(who);
+      await p.run(3000);
+      const had = p.keepers.get('nzinga')!.key!;
+      // The best that somebody can do: the lowest name of thousands, and one that says that it is from later.
+      const [low] = made(1);
+      const later = keyFrom(low.key, 9)!;
+      for (const to of ['nzinga', 'beto']) {
+        void p.keepers.get(to)!.hear('mal', { t: 'key', box: boxOf('mal', to, low) });
+        await p.run(1500);
+        void p.keepers.get(to)!.hear('mal', { t: 'key', box: boxOf('mal', to, low, 9) });
+      }
+      await p.run(3000);
+      expect(p.kids()).not.toContain(later.kid);
+      p.leave('mal');
+      await p.run(6000);
+      expect(new Set(p.kids()).size, `seed ${seed}: ${p.kids()}`).toBe(1);
+      expect([had.kid, low.kid, later.kid]).not.toContain(p.kids()[0]!);
+      expect(p.keepers.get('beto')!.key!.gen).toBe(p.version());
+      // What was on its way under the last one still opens.
+      expect(p.keepers.get('beto')!.find(low.kid) ?? p.keepers.get('beto')!.find(had.kid)).toBeDefined();
+    }
+  });
+
+  test('the lowest seat is hanging when somebody leaves: the next one makes the new key', async () => {
+    const p = phones(9, { nzinga: 0, beto: 1, yara: 2 });
+    p.come('nzinga');
+    p.keepers.get('nzinga')!.begin();
+    p.come('beto');
+    p.come('yara');
+    await p.run(2000);
+    const [, kid] = p.kids();
+    p.keepers.get('nzinga')!.tick = () => {};
+    p.leave('yara');
+    await p.run(6000);
+    expect(p.kids()[1]).not.toBe(kid);
+    expect(new Set(p.kids()).size).toBe(1);
+  });
+
+  test('boxes that open for nobody are opened one at a time, and ever more seldom', async () => {
+    const p = phones(8, { nzinga: 0, mal: 1 });
+    p.come('nzinga');
+    p.keepers.get('nzinga')!.begin();
+    p.come('mal');
+    await p.run(2000);
+    p.opened.length = 0;
+    for (let i = 0; i < 60 * 20; i++) {
+      for (let j = 0; j < 3; j++) void p.keepers.get('nzinga')!.hear('mal', { t: 'key', box: 'junk' });
+      await p.run(50);
+    }
+    expect(p.opened.length).toBeLessThan(9);
+    // The last one is kept, so one of theirs that is good is only late.
+    const [low] = made(1);
+    void p.keepers.get('nzinga')!.hear('mal', { t: 'key', box: boxOf('mal', 'nzinga', low) });
+    await p.run(33_000);
+    expect(p.kids()[0]).toBe(low.kid);
   });
 });

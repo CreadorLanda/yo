@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 
-import { capsOf, gameBridge, joinEvents, OPENS_WITHIN, putInBox, readHeard, restAfter, saidByGame, SILENT_FOR } from '../data/web-games/bridge';
+import { capsOf, gameBridge, joinEvents, OPENS_WITHIN, putInBox, readHeard, restAfter, restsAfterNo, saidByGame, SILENT_FOR } from '../data/web-games/bridge';
 import { COVER_CUT, COVER_SHAPE, coverFor, drawnLine, packPlay, readPlay, readWebGames, type WebGame, webPlayOf } from '../data/web-games/model';
 
 const RAW = {
@@ -211,6 +211,20 @@ test('what a game says is measured before it is read', () => {
 test('a refused game waits longer each time before it can ask again', () => {
   expect([1, 2, 3, 4].map(restAfter)).toEqual([1500, 3000, 6000, 12_000]);
   expect(restAfter(40)).toBe(60_000);
+  let t = 0;
+  const rest = restsAfterNo(() => t);
+  const after = (ms: number) => ((t += ms), rest.mayAsk());
+  rest.heard(false);
+  expect([after(1400), after(100)]).toEqual([false, true]);
+  rest.heard(false);
+  expect([after(2900), after(100)]).toEqual([false, true]);
+  // One that left it alone for minutes begins again, and a yes forgets all of them.
+  t += 130_000;
+  rest.heard(false);
+  expect(after(1500)).toBe(true);
+  rest.heard(false);
+  rest.heard(true);
+  expect(rest.mayAsk()).toBe(true);
 });
 
 test('a game that shouts is not heard any more, and one that speaks is', () => {

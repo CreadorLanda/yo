@@ -1527,6 +1527,7 @@ export default {
     block_body_host: 'They leave this table now, and cannot join yours again.',
     sealed: 'The moves go encrypted from one phone to the other.',
     sealed_voice: 'The moves go encrypted from one phone to the other. Voice is encrypted only to the server.',
+    live_open: 'In a live, the moves are public.',
     says_play: 'Playing: {{names}}',
     says_watch: 'Watching: {{names}}',
     says_gone: 'No network: {{names}}',
