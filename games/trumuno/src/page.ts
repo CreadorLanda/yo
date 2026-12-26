@@ -650,6 +650,7 @@ async function open() {
     /** How long this try was aimed at here, and how long ago it began, in seconds. */
     aimed = 0,
     began = 0,
+    counted = 0,
     told = -1,
     hidesTurn = 0;
   /** Of a try, with what comes before it: a phone that is still at the last one is not taken for this one. */
@@ -733,7 +734,11 @@ async function open() {
     word(say.why.late);
   };
   /** Whoever shoots counts, and tells the others when it is to be seen. */
-  const count = (dt: number) => {
+  const count = () => {
+    // Of the clock on the wall: on a slow phone the match goes slower than it. A pause is no aiming.
+    const now = performance.now(),
+      dt = Math.min(1000, now - counted) / 1000;
+    counted = now;
     if (!duel || rested || tryNo(duel) !== showing) {
       clock(null);
       return;
@@ -1034,7 +1039,7 @@ async function open() {
     since += dt;
     const t = view.film.time * dt;
     two(dt);
-    if (room) count(dt);
+    if (room) count();
     if (mode === 'theirs') follow(t);
     else shown.step(t);
     if (mode === 'mine' && !rested) {
