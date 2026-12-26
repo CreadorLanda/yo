@@ -90,12 +90,12 @@ const Face = ({ id, size }: { id: number; size: number }) => (
  * A bar over what scrolls under it: solid, or glass if the theme asks for it.
  * Android blurs nothing there, and the colour does the work instead (mobile/components/ui/glass-surface.tsx).
  */
-const glass = ({ layout }: Worn, color: string, android: boolean): CSSProperties => {
+const glass = ({ layout }: Worn, color: string, android: boolean, least = 0): CSSProperties => {
   if (!layout.glassChrome) return { background: color };
   const much = Math.max(10, Math.min(100, layout.glassIntensity));
   return android
-    ? { background: withAlpha(color, 0.84) }
-    : { background: withAlpha(color, 0.72 - (much / 100) * 0.42), backdropFilter: `blur(${much / 4}px) saturate(1.4)` };
+    ? { background: withAlpha(color, Math.max(least, 0.84)) }
+    : { background: withAlpha(color, Math.max(least, 0.72 - (much / 100) * 0.42)), backdropFilter: `blur(${much / 4}px) saturate(1.4)` };
 };
 
 // ---- a chat
@@ -120,7 +120,7 @@ function Chat() {
       <Wallpaper over />
       <header
         className="t-header"
-        style={{ ...glass(worn, bar.ground, android), borderBottomColor: bar.line }}
+        style={{ ...glass(worn, bar.ground, android, bar.least), borderBottomColor: bar.line }}
         data-is="headerBg headerFg"
       >
         <button type="button" tabIndex={-1} onClick={() => go('list')} aria-label={w.back}>

@@ -8,7 +8,7 @@ import { oneLine, paragraphs } from '@/data/plain-words';
 /** Why somebody has to look: nobody ever did, it asks for more than before, its creator had warnings, or it is a sample of what the checks let out. */
 export const WHYS = ['first', 'more', 'strikes', 'sample'] as const;
 export type Why = (typeof WHYS)[number];
-export type Reviewee = Maker & { id: string; strikes: number; closed: boolean; /** Why it was closed. */ why?: string; made: number; since: number };
+export type Reviewee = Maker & { id: string; strikes: number; closed: boolean; /** Why it was closed. */ why?: string; made: number };
 export type Waiting = { id: string; item: Item; version: MyVersion; by: Reviewee; why: Why };
 
 export type Diff<T = string> = { added: T[]; changed: string[]; removed: T[] };
@@ -62,7 +62,7 @@ const uuid = (raw: unknown): string => (typeof raw === 'string' && /^[0-9a-fA-F-
 export function readReviewee(raw: unknown): Reviewee | null {
   const maker = readMaker(raw);
   const why = isRaw(raw) ? paragraphs(raw.closed_reason, 1000) : null;
-  return maker && isRaw(raw) ? { ...maker, ...(why ? { why } : {}), since: readTime(raw.created_at), id: uuid(raw.id), strikes: Math.min(3, readCount(raw.strikes)), closed: typeof raw.closed_at === 'string', made: readCount(raw.creations) } : null;
+  return maker && isRaw(raw) ? { ...maker, ...(why ? { why } : {}), id: uuid(raw.id), strikes: Math.min(3, readCount(raw.strikes)), closed: typeof raw.closed_at === 'string', made: readCount(raw.creations) } : null;
 }
 
 function readWaiting(raw: unknown, api: string): Waiting | null {

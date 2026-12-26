@@ -4032,6 +4032,7 @@ useEffect(() => {
       >
         <GlassSurface
           color={bar.ground}
+          least={bar.least}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
           overText

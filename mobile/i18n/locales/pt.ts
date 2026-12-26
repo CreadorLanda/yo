@@ -2200,7 +2200,7 @@ export default {
     nobody: 'alguém que já cá não está',
     maker_gone: 'Quem o fez apagou a conta',
     on_with_account: 'Foi desligado com a conta de quem o fez, e só volta com ela.',
-    answers: 'O que os criadores dizem',
+    answers: 'Dos criadores',
     answers_none_body: 'Quando um criador achar que houve um engano, o que ele disser aparece aqui.',
     answers_body: 'O criador lê isto, e recebe um aviso.',
     answers_hint: 'A tua resposta',

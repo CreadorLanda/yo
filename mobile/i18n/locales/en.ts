@@ -2200,7 +2200,7 @@ export default {
     nobody: 'somebody who is no longer here',
     maker_gone: 'Whoever made it deleted their account',
     on_with_account: 'It was switched off with the account of whoever made it, and only comes back with it.',
-    answers: 'What creators say',
+    answers: 'From creators',
     answers_none_body: 'When a creator thinks that something was a mistake, what they say appears here.',
     answers_body: 'The creator reads this, and is told of it.',
     answers_hint: 'Your answer',

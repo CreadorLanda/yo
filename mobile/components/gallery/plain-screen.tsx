@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThreadNote } from '@/components/gallery/thread-note';
 import { TitleBar } from '@/components/gallery/top-bar';
@@ -12,7 +12,9 @@ import { DRAG_AWAY } from '@/components/ui/keyboard-away';
 import { Fade } from '@/components/ui/fade';
 import { ScreenBackdrop } from '@/components/ui/screen-backdrop';
 import { Spacing } from '@/constants/theme';
+import { isLiquidLayout, withAlpha } from '@/data/theme-model';
 import type { Asked } from '@/hooks/use-asked';
+import { useTheme } from '@/hooks/use-theme';
 import { t } from '@/i18n';
 
 /** Back to where this was opened from. From a link there may be nothing under it. */
@@ -33,6 +35,10 @@ export function PlainScreen({ title, onBack = goBack, right, foot, onRefresh, re
   children: ReactNode;
 }) {
   const c = useTable();
+  const insets = useSafeAreaInsets();
+  const { layout } = useTheme();
+  // Where the ground flows, some of it is still seen through.
+  const under = isLiquidLayout(layout) ? 0.86 : 1;
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: c.ground }]} edges={foot ? ['top', 'bottom'] : ['top']}>
       <ScreenBackdrop veil={c.veil} />
@@ -55,7 +61,8 @@ export function PlainScreen({ title, onBack = goBack, right, foot, onRefresh, re
         {foot ? (
           <View>
             {/* The page goes out softly under what is pinned, and is not cut there. */}
-            <Fade color={c.page} style={styles.under} />
+            <Fade color={c.page} most={under} style={styles.fade} />
+            <View pointerEvents="none" style={[styles.under, { bottom: -insets.bottom, backgroundColor: withAlpha(c.page, under) }]} />
             <View style={styles.foot}>{foot}</View>
           </View>
         ) : null}
@@ -76,7 +83,8 @@ export function AskedNote({ state, again, title, body, children }: { state: Aske
 }
 
 const styles = StyleSheet.create({
-  under: { position: 'absolute', left: 0, right: 0, top: -30, height: 31 },
+  fade: { position: 'absolute', left: 0, right: 0, top: -30, height: 30 },
+  under: { position: 'absolute', left: 0, right: 0, top: 0 },
   screen: { flex: 1 },
   fill: { flex: 1 },
   body: { width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.xxxl, gap: Spacing.xl },

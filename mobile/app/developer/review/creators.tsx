@@ -16,13 +16,12 @@ import { Text, TextInput } from '@/components/ui/text';
 import { Radii, Spacing, Typography } from '@/constants/theme';
 import { closeCreator, openCreator, strikeCreator } from '@/data/api/staff';
 import type { Reviewee } from '@/data/creations/review-model';
-import { dayOf } from '@/data/creations/say';
 import { appAlert } from '@/data/dialog-store';
 import { showToast } from '@/data/toast-store';
 import { useMore } from '@/hooks/use-more';
 import { askCreators, useCreators } from '@/hooks/use-review';
 import { useSheetFor } from '@/hooks/use-sheet-for';
-import { getLocale, t } from '@/i18n';
+import { t } from '@/i18n';
 
 const STRIKES = 3;
 /** Nobody is asked at each letter. */
@@ -85,7 +84,7 @@ function One({ by, onAct }: { by: Reviewee; onAct?: () => void }) {
         <Avatar uri={by.avatar} id={`creator:${by.handle}`} username={by.name} size={46} />
         <View style={styles.grow}>
           <Text style={[Typography.h3, { color: c.text }]} numberOfLines={1}>{by.name}</Text>
-          <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={1}>{[`@${by.handle}`, made, by.since ? dayOf(by.since, getLocale()) : ''].filter(Boolean).join(' · ')}</Text>
+          <Text style={[Typography.caption, { color: c.soft }]} numberOfLines={1}>{`@${by.handle} · ${made}`}</Text>
         </View>
         <Strikes n={by.strikes} />
       </View>

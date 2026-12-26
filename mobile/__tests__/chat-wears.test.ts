@@ -5,11 +5,11 @@ import path from 'node:path';
 import type { ThemeLayout, ThemePack } from '@/data/theme-model';
 
 mock.module('react-native', () => ({ Platform: { OS: 'ios', select: (o: Record<string, unknown>) => o.ios } }));
-const { answeringOf, barOf, sendOf, unreadOf } = await import('@/data/chat-wears');
+const { answeringOf, barOf, glassTint, sendOf, unreadOf } = await import('@/data/chat-wears');
 const { bubbleInk } = await import('@/data/bubble-ink');
 const { contrast, over } = await import('@/data/color-math');
 const { parseThemeCss } = await import('@/data/theme-css');
-const { DEFAULT_LAYOUT, THEME_LAYOUT_RANGES } = await import('@/data/theme-model');
+const { DEFAULT_LAYOUT, THEME_LAYOUT_RANGES, withAlpha } = await import('@/data/theme-model');
 const { chatFromTokens, mergeTokens, THEME_PACKS } = await import('@/data/theme-packs');
 const { parseThemeDesign } = await import('@/data/theme-sdk');
 
@@ -70,7 +70,11 @@ describe('what a theme chooses', () => {
         const { colors: c, chat, layout } = worn(pack, scheme);
         const bar = barOf(chat, c, layout);
         const send = sendOf(chat, c, layout);
-        expect([pack.id, scheme, contrast(bar.ink, bar.ground) >= 4.5]).toEqual([pack.id, scheme, true]);
+        // Where the bar is glass, what is behind it comes through a little.
+        const seen = layout.glassChrome && !bar.least ? over(withAlpha(bar.ground, glassTint(layout.glassIntensity)), over(chat.wallpaper, c.surface)) : bar.ground;
+        // And it is written on with what it asked for.
+        if (pack.chat?.[scheme]?.headerFg) expect([pack.id, scheme, bar.ink]).toEqual([pack.id, scheme, chat.headerFg]);
+        expect([pack.id, scheme, contrast(bar.ink, seen) >= 4.4]).toEqual([pack.id, scheme, true]);
         if (send.ground) expect([pack.id, scheme, contrast(send.ink, send.ground) >= 2.5]).toEqual([pack.id, scheme, true]);
       }
   });

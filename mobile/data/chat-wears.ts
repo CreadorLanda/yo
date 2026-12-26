@@ -13,21 +13,29 @@ type Colors = Pick<ThemeTokens, 'surface' | 'surfaceMuted' | 'text' | 'textSecon
 const WORDS = 4.5;
 const SIGNS = 3;
 
-export type BarWears = { ground: string; ink: string; soft: string; danger: string; online: string; pressed: string; line: string; /** Its words are light, so the clock over it is too. */ light: boolean };
+export type BarWears = { ground: string; ink: string; soft: string; danger: string; online: string; pressed: string; line: string; /** Its words are light, so the clock over it is too. */ light: boolean; /** How much of the colour is laid on, at the least, where the bar is glass. */ least: number };
 
-export function barOf(chat: Pick<ChatChrome, 'headerBg' | 'headerFg'>, colors: Colors, layout: Pick<ThemeLayout, 'showHeaderBorder'>): BarWears {
+/** How much of its colour a bar of glass has, as thin as the theme asks for it. */
+export const glassTint = (intensity: number): number => 0.72 - (Math.max(10, Math.min(100, intensity)) / 100) * 0.42;
+
+export function barOf(chat: Pick<ChatChrome, 'headerBg' | 'headerFg'> & Partial<Pick<ChatChrome, 'wallpaper'>>, colors: Colors, layout: Pick<ThemeLayout, 'showHeaderBorder'> & Partial<Pick<ThemeLayout, 'glassChrome' | 'glassIntensity'>>): BarWears {
   const ground = over(chat.headerBg || colors.surface, colors.surface);
   const own = ground !== over(colors.surface, colors.surface) || (!!chat.headerFg && chat.headerFg !== colors.text);
-  const ink = own ? tune(chat.headerFg || colors.text, [ground], WORDS) : colors.text;
+  // Glass over a pale chat washes a painted bar out, and then it is painted whole.
+  const through = layout.glassChrome ? over(withAlpha(ground, glassTint(layout.glassIntensity ?? 45)), over(chat.wallpaper || colors.surfaceMuted, colors.surface)) : ground;
+  const thin = contrast(chat.headerFg || colors.text, through) >= WORDS;
+  const seen = thin ? through : ground;
+  const ink = own ? tune(chat.headerFg || colors.text, [seen], WORDS) : colors.text;
   return {
     ground: own ? ground : colors.surface,
     ink,
-    soft: own ? tune(mix(ink, ground, 0.28), [ground], WORDS) : colors.textSecondary,
-    danger: own ? tune(colors.danger, [ground], SIGNS) : colors.danger,
-    online: own ? tune(colors.success, [ground], SIGNS) : colors.success,
+    soft: own ? tune(mix(ink, ground, 0.28), [seen], WORDS) : colors.textSecondary,
+    danger: own ? tune(colors.danger, [seen], SIGNS) : colors.danger,
+    online: own ? tune(colors.success, [seen], SIGNS) : colors.success,
     pressed: own ? withAlpha(ink, 0.14) : colors.surfaceMuted,
     line: !layout.showHeaderBorder ? 'transparent' : own ? withAlpha(ink, 0.14) : colors.divider,
     light: contrast('#FFFFFF', ground) > contrast('#000000', ground),
+    least: own && !thin ? 1 : 0,
   };
 }
 
