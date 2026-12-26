@@ -50,6 +50,36 @@ test('a race as the contract writes it: count, run, arrive, places the same for 
   expect(seen.rounds.map((r) => [r.state, r.number])).toEqual([['playing', 2], ['playing', 2]]);
 });
 
+test('the first three stand on a podium where the game begins, the others behind it, and it goes away', async () => {
+  const seen = { starts: 0, ends: [] as string[][], rounds: [] as Rounds[] };
+  const { phones, wait } = await play(raceOf({ least: 4, count: 1, lasts: 3, by: 'golos', rest: 5 }, seen), ['Yara', 'Kiala', 'Zuri', 'Nzinga'], { network: { delay: 60 } });
+  const [yara, kiala, zuri, nzinga] = phones;
+  await wait(1.6);
+  [zuri, yara, nzinga, kiala].forEach((p, i) => p.me.add('golos', 9 - i));
+  phones.forEach((p, i) => p.go([20 - i * 9, 20]));
+  await wait(1.2);
+  phones.forEach((p) => p.stop());
+  await wait(3);
+  expect(seen.ends).toEqual([['Zuri', 'Yara', 'Nzinga', 'Kiala']]);
+  // They look to +z: the first in the middle and highest, the second on the left of whoever looks at them.
+  const [a, b, c, d] = ['Zuri', 'Yara', 'Nzinga', 'Kiala'].map((name) => (name === 'Kiala' ? kiala.at : kiala.sees(name).at));
+  expect(a[1]).toBeGreaterThan(b[1] + 0.2);
+  expect(b[1]).toBeGreaterThan(c[1] + 0.1);
+  expect(c[1]).toBeGreaterThan(0.25);
+  expect(b[0]).toBeLessThan(a[0] - 1);
+  expect(c[0]).toBeGreaterThan(a[0] + 1);
+  expect(d[2]).toBeLessThan(a[2] - 2);
+  for (const p of phones) expect(far(p.sees('Zuri').at, a)).toBeLessThan(0.1);
+  // Up there they may jump and nothing else.
+  zuri.go([9, 9]);
+  await wait(1);
+  expect(far(zuri.at, a)).toBeLessThan(0.1);
+  expect(phones.map((p) => p.world.things.length)).toEqual([4, 4, 4, 4]);
+  await wait(3);
+  expect(seen.rounds[0].state).not.toBe('over');
+  expect(phones.map((p) => p.world.things.length)).toEqual([1, 1, 1, 1]);
+});
+
 test('it waits for enough people, and says how many are missing', async () => {
   const seen = { starts: 0, ends: [] as string[][], rounds: [] as Rounds[] };
   const { phones: [yara], wait, joins } = await play(raceOf({ least: 2, count: 1 }, seen), ['Yara']);

@@ -156,6 +156,7 @@ export class WorldRounds implements Rounds {
     this.showing = `${it.s} ${it.n}`;
     if (this.showing === was) return;
     const { game } = this;
+    if (it.s === 'counting' || it.s === 'playing') game.podiumOver();
     if (it.s === 'counting' && it.end > game.time) game.countTo(it.end);
     game.clockTo(it.s === 'playing' && it.end ? it.end : null);
   }

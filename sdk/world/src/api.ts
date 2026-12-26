@@ -282,7 +282,7 @@ export interface World {
   after(seconds: number, does: () => void): Stop;
   wait(seconds: number): Promise<void>;
   rounds(how?: RoundsHow): Rounds;
-  /** The first three on a podium, with confetti. */
+  /** The first three on a podium where the game begins, with confetti, and everybody else behind them. */
   podium(places: readonly Person[], seconds?: number): void;
   bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words }): Bot;
 

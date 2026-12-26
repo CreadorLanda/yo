@@ -38,7 +38,8 @@ export class Phone implements Face {
   private lost = false;
   private over = false;
   private pictures = 0;
-  private podium_: { who: readonly Somebody[]; back: () => void } | null = null;
+  /** Gives the camera back as it was before the podium. */
+  private podium_: (() => void) | null = null;
   /** Whom somebody without a body looks after. */
   private after: Somebody | null = null;
   private long = 0;
@@ -398,25 +399,25 @@ export class Phone implements Face {
   phrases(all: readonly string[]) {
     this.hands.phrases(all);
   }
-  /** The first three, side by side in front of the camera, and everything else goes on behind them. */
-  podium(who: readonly Somebody[] | null) {
+  /** The winners from the front, all three of them on the screen. */
+  podium(who: readonly Somebody[] | null, turn: number) {
     this.do(() => {
-      const eyes = this.view!.eyes;
-      if (!who || !who.length) {
-        if (this.podium_) eyes.follow();
-        this.podium_ = null;
-        return;
-      }
+      const { eyes } = this.view!;
+      this.podium_?.();
+      this.podium_ = null;
+      if (!who || !who.length) return;
       const [first, ...rest] = who;
-      this.podium_ = { who, back: () => {} };
-      eyes.follow({ who: first, far: 4.2, high: 1 });
-      eyes.front(first.seen.turn);
+      this.podium_ = eyes.keeps();
+      eyes.follow({ who: first, far: innerWidth < innerHeight ? 7.4 : 5.6, high: 0.7 });
+      eyes.front(turn);
       this.words.title(this.zwo.pt ? `${first.name} ganhou` : `${first.name} won`, rest.length ? rest.map((p, i) => `${i + 2}. ${p.name}`).join('   ') : '', 5);
-      const { x, y, z } = first.seen;
-      this.view!.puff('confetti', [x, y + 2.2, z], { much: 1.6 });
-      this.mood(first, 'happy');
-      this.play(first, 'cheer');
-      for (const p of rest) this.play(p, 'clap');
+      // They are put on their steps first, and on the other phones it takes a moment to be seen.
+      setTimeout(() => {
+        if (!this.podium_ || this.over) return;
+        for (const p of who) this.view!.puff('confetti', [p.seen.x, p.seen.y + 2, p.seen.z], { much: p === first ? 1.5 : 0.7 });
+        for (const p of this.game.everybody) if (!p.isOut && !p.isBot) this.play(p, p === first ? 'cheer' : who.includes(p) ? 'wave' : 'clap');
+        this.mood(first, 'happy');
+      }, 450);
     });
   }
   sky(sky: Parameters<Face['sky']>[0]) {

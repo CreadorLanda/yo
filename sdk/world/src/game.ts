@@ -88,6 +88,8 @@ export class Game implements World {
   private returning = -1;
   private listed: { by: string; order: 'more' | 'less' } | null = null;
   private podiumUntil = 0;
+  private champions: string[] = [];
+  private readonly pedestals: Item[] = [];
   private readonly arrows = new Map<string, { to: Where; words: string }>();
   private clockUntil: number | null = null;
   private closed = false;
@@ -423,7 +425,7 @@ export class Game implements World {
     const w = who.walker;
     if (!w) return this.shell(who);
     Object.assign(who.was, { x: w.at.x, y: w.at.y + w.lift, z: w.at.z, turn: w.turn });
-    const wish = who instanceof Robot ? who.thinks() : this.returning > 0 || (who.isOut && this.rounds_.some((r) => r.state === 'playing')) ? STILL : who.wish;
+    const wish = who instanceof Robot ? who.thinks() : this.returning > 0 || (who.isOut && this.rounds_.some((r) => r.state === 'playing')) ? STILL : this.champions.includes(who.id) ? { ...STILL, jump: who.wish.jump } : who.wish;
     if (this.sitsAt(who, wish)) {
       w.step(wish);
     } else if (!this.riding.takes(who, wish)) {
@@ -501,10 +503,7 @@ export class Game implements World {
       } else if (time - claim.at > 4) this.claims.delete(item);
     for (const r of this.rounds_) r.step();
     if (this.clockUntil !== null) this.face.clock(Math.max(0, this.clockUntil - time));
-    if (this.podiumUntil && time > this.podiumUntil) {
-      this.podiumUntil = 0;
-      this.face.podium(null);
-    }
+    if (this.podiumUntil && time > this.podiumUntil) this.podiumOver();
   }
   private tellOthers() {
     const { shared, me } = this;
@@ -744,6 +743,13 @@ export class Game implements World {
     this.after(after, () => this.face.wipe());
   }
   /** Where somebody begins, or goes on from. */
+  /** Where the game begins: its first start, or the middle of the world. */
+  private opening(): { at: V3; turn: number } {
+    const [start] = this.file.starts;
+    if (start) return { at: this.above(start.at), turn: start.turn ?? 180 };
+    const ground = this.physics.ray({ x: 0, y: 200, z: 0 }, DOWN, 400, this.land ? LAND : SOLID);
+    return { at: [0, ground ? ground.y : this.land ? heightOf(this.land, 0, 0) : 0, 0], turn: 180 };
+  }
   private startOf(who: Somebody): { at: V3; turn: number } {
     if (who instanceof Robot) return who.home;
     const last = this.byId(who.kept.c);
@@ -761,11 +767,7 @@ export class Game implements World {
     const start = starts[seat % Math.max(1, starts.length)];
     // More people than places: around it, and not on top of each other.
     const [ring, way] = [Math.floor(seat / Math.max(1, starts.length)), seat * 2.4];
-    const at: V3 = start ? [...start.at] : [0, this.land ? heightOf(this.land, 0, 0) : 0, 0];
-    if (!start) {
-      const ground = this.physics.ray({ x: 0, y: 200, z: 0 }, DOWN, 400, this.land ? LAND : SOLID);
-      if (ground) at[1] = ground.y;
-    }
+    const at = start ? ([...start.at] as V3) : this.opening().at;
     if (ring || !starts.length) {
       at[0] += Math.sin(way) * 0.8 * (ring + (starts.length ? 0 : 1)) * (seat ? 1 : 0);
       at[2] += Math.cos(way) * 0.8 * (ring + (starts.length ? 0 : 1)) * (seat ? 1 : 0);
@@ -1177,15 +1179,55 @@ export class Game implements World {
     this.heardBy(() => it.press(this.me));
   }
   podium(places: readonly Person[], seconds = 7) {
-    const until = Math.round((this.time + seconds) * 1000) / 1000;
-    this.shared.set('podium', [places.slice(0, 3).map((p) => p.id), until]);
-    this.podiumIs([places.slice(0, 3).map((p) => p.id), until]);
+    const who = places.slice(0, 3).map((p) => p.id);
+    // The end of a round is heard on every phone, and each one may say this line. The first is enough.
+    if (!who.length || (this.podiumUntil && String(who) === String(this.champions))) return;
+    const it = [who, Math.round((this.time + seconds) * 1000) / 1000];
+    this.shared.set('podium', it);
+    this.podiumIs(it);
   }
+  /** Three round steps where the game begins, with whoever won on them and the others behind. Every phone builds the same. */
   private podiumIs(v: unknown) {
     if (!Array.isArray(v) || !Array.isArray(v[0]) || typeof v[1] !== 'number' || v[1] < this.time || this.podiumUntil === v[1]) return;
+    const who = (v[0] as string[]).slice(0, 3).map((id) => this.all_.get(id)).filter((p): p is Somebody => !!p);
+    if (!who.length) return;
+    this.podiumOver();
     this.podiumUntil = Math.min(v[1], this.time + 60);
-    this.face.podium((v[0] as string[]).map((id) => this.all_.get(id)).filter((p): p is Somebody => !!p));
+    this.champions = who.map((p) => p.id);
+    const { at, turn } = this.opening();
+    const [ahead, across] = [[Math.sin(turn / DEG), Math.cos(turn / DEG)], [Math.cos(turn / DEG), -Math.sin(turn / DEG)]];
+    const place = (aside: number, front: number): V3 | null => {
+      const [x, z] = [at[0] + across[0] * aside + ahead[0] * front, at[2] + across[1] * aside + ahead[1] * front];
+      const ground = this.physics.ray({ x, y: at[1] + 2.5, z }, DOWN, 8, SOLID);
+      return ground ? [x, ground.y, z] : null;
+    };
+    PLACES.forEach(([aside, wide, high, color], i) => {
+      const on = place(aside, i ? -0.1 : 0);
+      if (!who[i] || !on) return;
+      const it = this.place({ id: `podium-${i}`, piece: 'pad.round', at: on, turn, size: [wide, high, wide], color }, false);
+      if (!it) return;
+      this.pedestals.push(it);
+      if (who[i] === this.me) this.me.put(it.top, turn);
+    });
+    // Whoever is not on it stands behind it in a half circle, and claps.
+    const rest = [...this.all_.values()].filter((p) => !p.isBot && !p.isOut && !p.away && !who.includes(p)).sort((a, b) => (a.id < b.id ? -1 : 1));
+    const n = rest.indexOf(this.me);
+    if (n >= 0 && !this.shared.watching) {
+      const a = ((n - (rest.length - 1) / 2) * 26) / DEG;
+      const to = place(Math.sin(a) * 3.1, -Math.cos(a) * 3.1);
+      if (to) this.me.put(to, turn);
+    }
+    this.face.podium(who, turn);
     this.face.sound('win');
+  }
+  /** The next round begins, or it was long enough. */
+  podiumOver() {
+    if (!this.podiumUntil) return;
+    this.podiumUntil = 0;
+    this.champions = [];
+    for (const it of this.pedestals.splice(0)) this.lose(it);
+    this.face.podium(null, 0);
+    if (this.isHost) this.shared.set('podium', undefined);
   }
 
   // ---- things that change
@@ -1595,6 +1637,9 @@ export class Game implements World {
   }
 }
 
+const DEG = 180 / Math.PI;
+/** The steps of a podium: how far aside, how wide and how high of a round pad, and their colour. */
+const PLACES: readonly [aside: number, wide: number, high: number, color: string][] = [[0, 0.56, 2.1, 'sun'], [-1.5, 0.5, 1.35, 'bone'], [1.5, 0.5, 0.85, 'clay']];
 /** As many phrases as fit beside a thumb. */
 const SAID = 6;
 /** Where one sits in a piece, by the names that its places have. */
