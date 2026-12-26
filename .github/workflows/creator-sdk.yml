@@ -66,6 +66,7 @@ jobs:
         working-directory: games
         run: |
           bun install --frozen-lockfile
+          (cd ../sdk/world && bun install --frozen-lockfile)
           bun run types
           bun run test
           bun run check

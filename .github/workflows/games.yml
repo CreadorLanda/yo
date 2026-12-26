@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'games/**'
+      - 'sdk/world/**'
       # What the server carries is made here, and it is by its rules that a game is closed.
       - 'server/internal/modules/webgames/**'
       # And what creators make is kept and looked at there.
@@ -14,6 +15,7 @@ on:
     branches: [backend/web-games]
     paths:
       - 'games/**'
+      - 'sdk/world/**'
       # What the server carries is made here, and it is by its rules that a game is closed.
       - 'server/internal/modules/webgames/**'
       # And what creators make is kept and looked at there.
@@ -40,6 +42,9 @@ jobs:
         with:
           node-version: '22'
       - run: bun install --frozen-lockfile
+      # Kalandula stands on it.
+      - run: bun install --frozen-lockfile
+        working-directory: sdk/world
       - run: bun run types
       - run: bun run test
       - run: bun run check
