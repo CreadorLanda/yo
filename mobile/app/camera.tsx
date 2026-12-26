@@ -7,9 +7,8 @@ import { CameraCapture } from '@/components/camera/camera-capture';
 import { PostComposer } from '@/components/camera/post-composer';
 import { StoryComposer } from '@/components/camera/story-composer';
 import { CameraColors } from '@/constants/theme';
-import { bakeFilter } from '@/data/bake-filter';
 import { parseCameraMode, POST_MAX_ITEMS, type CameraMode, type CapturedItem } from '@/data/camera-modes';
-import type { FilterId } from '@/data/photo-filters';
+import type { Wear } from '@/data/lens/look';
 import { readRankParam } from '@/data/play-ranking';
 
 /**
@@ -17,6 +16,7 @@ import { readRankParam } from '@/data/play-ranking';
  *
  *   /camera                       a story, the default
  *   /camera?mode=post|reel|live   open on another mode
+ *   /camera?filter=<id>           open with a filter on
  *   /camera?forwardText=…&forwardMedia=…&forwardKind=video
  *                                 a message forwarded to a story: straight
  *                                 to the story editor, no lens
@@ -27,7 +27,7 @@ import { readRankParam } from '@/data/play-ranking';
  * to shoot again does not rebuild the camera.
  */
 type Composing =
-  | { kind: 'story'; item: CapturedItem | null; filter: FilterId; caption: string; forwarded?: boolean }
+  | { kind: 'story'; item: CapturedItem | null; caption: string; forwarded?: boolean }
   | { kind: 'post' }
   | { kind: 'reel'; item: CapturedItem };
 
@@ -50,6 +50,8 @@ export default function CameraScreen() {
     /** Adding a story you were mentioned in to your own (#655), and whose it is. */
     reshareId?: string;
     reshareName?: string;
+    /** A filter to open with: one just brought from the gallery, made here, or on the computer of whoever makes it. */
+    filter?: string;
   }>();
 
   // A forward arrives with its content already chosen, so it starts in the
@@ -70,7 +72,6 @@ export default function CameraScreen() {
           item: params.forwardMedia
             ? { uri: params.forwardMedia, kind: params.forwardKind === 'video' ? 'video' : 'image', fromLibrary: true }
             : null,
-          filter: 'none',
           caption: params.forwardText ?? '',
           forwarded: params.forwarded === '1',
         }
@@ -97,26 +98,24 @@ export default function CameraScreen() {
     setTray((current) => [...current, ...items].slice(0, POST_MAX_ITEMS));
   };
 
-  const onCapture = async (item: CapturedItem, filter: FilterId) => {
+  const onCapture = async (item: CapturedItem) => {
     if (mode === 'story') {
-      // The story editor can still change the filter, so it is handed over
-      // rather than written into the file here.
-      setComposing({ kind: 'story', item, filter, caption: '' });
+      // The story editor can still change the filter, so it goes along with the
+      // photo and is written into it on the way out.
+      setComposing({ kind: 'story', item, caption: '' });
       return;
     }
     if (mode === 'reel') {
       setComposing({ kind: 'reel', item });
       return;
     }
-    // A post has no editor: what the viewfinder showed is what goes in the
-    // carousel, so the filter is baked now.
-    const uri = item.kind === 'image' ? await bakeFilter(item.uri, filter) : item.uri;
-    addToTray([{ ...item, uri }]);
+    // The composer of a post changes it too, so it goes along here as well.
+    addToTray([item]);
   };
 
   const onLibrary = (items: CapturedItem[]) => {
     if (mode === 'story') {
-      setComposing({ kind: 'story', item: items[0], filter: 'none', caption: '' });
+      setComposing({ kind: 'story', item: items[0], caption: '' });
     } else if (mode === 'reel') {
       setComposing({ kind: 'reel', item: items[0] });
     } else {
@@ -130,6 +129,13 @@ export default function CameraScreen() {
     setTray((current) => current.filter((_, i) => i !== index));
   };
 
+  const wearInTray = (index: number, wear: Wear) => {
+    setTray((current) => current.map((item, i) => (i === index ? { ...item, wear } : item)));
+  };
+  const wearOnReel = (_: number, wear: Wear) => {
+    setComposing((now) => (now?.kind === 'reel' ? { ...now, item: { ...now.item, wear } } : now));
+  };
+
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
@@ -141,10 +147,11 @@ export default function CameraScreen() {
           tray={tray}
           onCapture={onCapture}
           onLibrary={onLibrary}
-          onStoryText={() => setComposing({ kind: 'story', item: null, filter: 'none', caption: '' })}
+          onStoryText={() => setComposing({ kind: 'story', item: null, caption: '' })}
           onTrayRemove={removeFromTray}
           onTrayNext={() => setComposing({ kind: 'post' })}
           liveTitle={params.title}
+          initialFilter={params.filter}
           onClose={() => router.back()}
         />
       )}
@@ -156,7 +163,6 @@ export default function CameraScreen() {
               // A new capture is a new story: nothing typed on the last one carries over.
               key={composing.item?.uri ?? 'text'}
               item={composing.item}
-              initialFilter={composing.filter}
               initialCaption={composing.caption}
               initialForwarded={composing.forwarded}
               initialAnswer={sharedAnswer}
@@ -166,9 +172,9 @@ export default function CameraScreen() {
               onDiscard={leaveComposer}
             />
           ) : composing.kind === 'reel' ? (
-            <PostComposer kind="reel" items={[composing.item]} onRemove={() => {}} onBack={leaveComposer} />
+            <PostComposer kind="reel" items={[composing.item]} onRemove={() => {}} onWear={wearOnReel} onBack={leaveComposer} />
           ) : (
-            <PostComposer kind="post" items={tray} onRemove={removeFromTray} onBack={leaveComposer} />
+            <PostComposer kind="post" items={tray} onRemove={removeFromTray} onWear={wearInTray} onBack={leaveComposer} />
           )}
         </View>
       ) : null}

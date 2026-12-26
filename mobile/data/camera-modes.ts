@@ -7,6 +7,8 @@
  * decide.
  */
 
+import type { Wear } from '@/data/lens/look';
+
 /** The bottom bar. Order is the order on screen. */
 export type CameraMode = 'post' | 'story' | 'reel' | 'live';
 export const CAMERA_MODES: readonly CameraMode[] = ['post', 'story', 'reel', 'live'];
@@ -46,6 +48,8 @@ export type CapturedItem = {
   fromLibrary?: boolean;
   /** Boomerang plays differently in the editor's badge. */
   boomerang?: boolean;
+  /** The filter that goes on it when it is sent. What was filmed through one has it in the file already, and none here. */
+  wear?: Wear;
 };
 
 /** An asset the system's picker handed over. */
@@ -105,12 +109,12 @@ export function shutterPlan(mode: CameraMode, tool: StoryTool = 'camera'): Shutt
 }
 
 /**
- * The live filter is a preview-only overlay: the recorder writes the native
- * stream without it. So it is offered only where a tap takes a still, and a
- * video held in those modes is recorded unfiltered (the caller clears it).
+ * Wherever the lens makes something, a filter can be on it: the photo, and what
+ * is filmed. In a live it is chosen once the live is on, over the picture of
+ * yourself.
  */
 export function offersFilter(mode: CameraMode, tool: StoryTool = 'camera'): boolean {
-  return shutterPlan(mode, tool).tap === 'photo';
+  return mode !== 'live' && shutterPlan(mode, tool).usesLens;
 }
 
 /** A route param is whatever someone typed into a link. */

@@ -2,6 +2,9 @@ package expo.modules.zwolens
 
 import java.util.UUID
 
+/** Of its longer side. A photo of a hundred million points would not fit in the memory of the phones that take them. */
+private const val BAKED_LONG = 4096
+
 /**
  * A photo written again with a filter on it, all of it and the way up it is seen.
  * It has a thread and a context of its own, so that whatever is on the screen
@@ -17,7 +20,7 @@ internal fun bake(from: String, dress: Dress, to: String, quality: Int): Size? {
       try {
         check(drawer.works) { "there is no card that can do it" }
         dress.on(lens)
-        drawer.hold(from, 0)?.takeIf { drawer.save(to, quality) }
+        drawer.hold(from, BAKED_LONG)?.takeIf { drawer.save(to, quality) }
       } finally {
         drawer.free()
       }

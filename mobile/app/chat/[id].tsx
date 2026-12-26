@@ -260,6 +260,7 @@ import { useOpenedOnce, useStableCallback } from '@/hooks/use-stable-callback';
 import { LiveLocationError, startLiveShare, stopLiveShare } from '@/data/live-location';
 import { landSent, rowKey } from '@/data/land-sent';
 import { jobBubble, landed, waitingBubble } from '@/data/waiting-bubble';
+import type { Wear } from '@/data/lens/look';
 import { discardSend, queueMediaMessage, queueTextMessage, retrySend, subscribeOutbox } from '@/data/outbox';
 import { putBack, withoutMessages } from '@/data/message-delete';
 import type { MediaJob } from '@/data/outbox-media';
@@ -1005,6 +1006,12 @@ useEffect(() => {
     if (!id) return;
     return subscribeOutbox(id, (event) => {
       if (event.outcome === 'discarded') return;
+      if (event.outcome === 'worn') {
+        // The video with its filter takes the place of the one that waited for it.
+        const { uri, width, height } = event.job;
+        setMessages((prev) => prev.map((m) => (m.id === event.messageId && m.media ? { ...m, media: { ...m.media, uri, width, height } } : m)));
+        return;
+      }
       if (event.outcome !== 'sent') {
         const nextStatus = event.outcome === 'gave_up' ? 'failed' : 'sending';
         setMessages((prev) =>
@@ -2856,7 +2863,7 @@ useEffect(() => {
   };
 
   const addAsset = async (
-    asset: Pick<PickedAsset, 'uri' | 'type' | 'width' | 'height' | 'duration' | 'mimeType' | 'gif'>,
+    asset: Pick<PickedAsset, 'uri' | 'type' | 'width' | 'height' | 'duration' | 'mimeType' | 'gif'> & { wear?: Wear },
     captionOverride?: string,
     viewLimit?: number | null,
     /** What is being written has nothing to do with it, and stays. */
@@ -2907,6 +2914,7 @@ useEffect(() => {
         caption,
         viewLimit,
         gif: asset.gif ? true : undefined,
+        wear: asset.wear,
       },
     });
   };
@@ -3038,7 +3046,7 @@ useEffect(() => {
     // Reuse the existing upload+send path, with the edited file swapped in.
     if (original) {
       addAsset(
-        { ...original, uri: res.uri, type: res.type === 'video' ? 'video' : 'image' },
+        { ...original, uri: res.uri, type: res.type === 'video' ? 'video' : 'image', ...(res.edited ? { mimeType: res.mime } : {}), wear: res.wear },
         res.caption,
         res.viewLimit,
       );
@@ -4823,6 +4831,8 @@ useEffect(() => {
             {/* Full-screen editor for any picked photo or video */}
             {editorOpened ? (
               <MediaEditor
+                // Another picture begins with nothing drawn, written or worn from the last one.
+                key={editorAsset?.uri ?? 'none'}
                 asset={editorAsset}
                 mode={editorMode}
                 onCancel={() => {

@@ -13,6 +13,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- **Criar para o Zwo** (#753, #754). Qualquer pessoa pode fazer jogos, mods, temas e filtros, experimentá-los no próprio telemóvel e pô-los na galeria. O que fazem corre fechado: não vê mensagens nem contactos, e pede licença para o resto. Só numa build nova, porque traz código nativo; o servidor precisa das migrações 0116 a 0122 e 0130 e de uma chave de assinatura (`docs/pt/tech/deployment.md`, 4.6), e sem ela fica desligado
+- Galeria: jogos, mods, filtros e temas feitos por outras pessoas, com pesquisa, categorias e favoritos. Antes de abrir seja o que for, vês o que vai saber e fazer, e mudas isso quando quiseres em *O que tenho*. Cada pessoa diz o ano em que nasceu, que fica só no telemóvel, e a galeria não mostra o que não é para a idade dela
+- Mods: comandos, botões, mensagens de um tipo novo, páginas e jogos dentro da conversa, feitos por criadores. Pedem licença em cada conversa, dizem sempre "via" e o nome, e quem não tem o mod lê as palavras. Os três primeiros são nossos: Postais, Pares e Verdade ou Consequência
+- Jogos com amigos: convidas, a outra pessoa toca em *Entrar* no cartão, e quem chega depois fica a ver. Se a rede cair, o lugar fica guardado, e quando volta o jogo continua de onde estava. As jogadas vão cifradas de um telemóvel para o outro. Também numa chamada e num direto
+- Trumuno a dois: um duelo de cinco remates para cada um. Vês a linha a ser desenhada no telemóvel da outra pessoa e a bola a ir por ela
+- Quadro da conversa: os jogos que têm resultados mostram quem fez melhor nesta conversa, entre amigos e entre todos. O que fazes num jogo fica também na tua conta e continua noutro telemóvel
+- Modo programador, nas Definições: tornar-se criador, ligar um computador com um código, ver o caminho de cada versão, quem testa, os erros e os comentários. Ler o código do `zwo dev` abre no telemóvel o que está no computador e muda a cada gravação, com consola, fluidez, o que guarda e o que pode
+- Em teste: convites para experimentar antes de sair, que dizem o que o criador vai saber, e comentários com imagem do ecrã, que só vai se a vires e a juntares
+- Criar no computador: `npx zwo new` começa um jogo, um mod ou um tema a partir de algo que já funciona, e abre o Zwo Studio, com até oito telemóveis a jogar juntos no ecrã. Cada vez que guardas, muda em todos, e ninguém sai da mesa. `zwo check` diz o que o servidor diria, `zwo test` joga os testes, e `zwo submit` leva à galeria
+- Para fazer jogos: o pacote `@zwosocial/games` para qualquer jogo web, um addon para o Godot 4 e um pacote para o Unity, que ainda não foi aberto num editor. Sete jogos por onde começar, já acabados, em claro e em escuro
+- Jogos 3D com amigos (`@zwosocial/world`): mais de cem peças redondas, do embondeiro ao candongueiro, gente com cara, cabelo e roupa à escolha que corre, salta, nada e dança, sete horas do dia, e física a sério
+- Para quem revê, dentro da app: o que mudou, correr a versão, aprovar ou recusar com razão, denúncias e faltas. O que a equipa desligar pára em todos os telemóveis, com a razão
+- Páginas públicas em `zwosocial.com/z` para cada criação e cada criador. Uma ligação dessas abre a app e aparece como cartão na conversa
+- Temas da galeria: experimentam-se antes de usar e volta-se ao anterior com um toque. *Publicar*, no editor, envia mesmo o tema para a galeria
 - Dois jogos nossos que se abrem de dentro da conversa (#753): Papagaio, para ficar no vento e subir, e Trumuno, futebol de rua em 3D em que se desenha o remate com o dedo. O jogo cresce da capa, veste as cores do teu tema e o que fizeste volta à conversa como um cartão, de onde a outra pessoa joga a seguir. Correm numa janela fechada: não veem mensagens nem contactos, e não chegam à internet. Só numa build nova, porque muda o código nativo
 - GIF nas conversas (#751): o painel ganha uma aba entre os emojis e as figurinhas. Um GIF do telemóvel vai a mexer, cifrado como uma foto e com legenda, e os últimos ficam em *Os teus GIF* para enviar outra vez. Com a chave do KLIPY no servidor (`KLIPY_API_KEY`), há também os que estão em alta e a procura por palavra. Antes de falar com o KLIPY, a app diz o que ele recebe e pergunta, e desliga-se nas Definições. Com "reduzir movimento", um GIF fica parado até se abrir
 - Ludo, para 2 a 4 pessoas: quatro peças cada uma, um dado lançado no servidor e o tabuleiro sempre visto do teu canto, com a cara de cada pessoa no seu. O dado cai, a peça anda casa a casa, e quem é apanhado volta para casa a deslizar. As peças têm forma além de cor, e as casas seguras têm uma cubata. O anfitrião escolhe partida curta, com duas peças, e se duas peças juntas fecham o caminho. Conta para o ranking. Precisa da migração 0109. Tal como o Burro, num servidor de produção só aparece com `PLAY_NEW_GAMES=true`.
@@ -53,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ✏️ Changed (Alterado)
 
+- Os registos do servidor deixam de dizer que jogo ou mod cada endereço abriu. Ninguém, nem o criador, sabe quem usa uma criação: vê só um número, e só aparecem os nomes de quem aceitou testar
 - As caras de quem não tem foto e as peças e cartas dos jogos passam a ser pintadas uma só vez e guardadas como imagem, em vez de desenhadas forma a forma sempre que aparecem. Era isso que prendia o ecrã ao abrir os Stories, uma conversa e o painel do "+"
 - Na conversa, o "+" e os emojis abrem no lugar do teclado, com a mesma altura: a conversa não salta, e o mesmo botão devolve o teclado. Emojis e figurinhas ficam a um toque, na carinha do campo, sempre à vista; dá para escrever vários emojis seguidos, com tons de pele e os últimos usados primeiro, e enviar várias figurinhas sem voltar a abrir. O painel puxa-se para cima para ver mais e para baixo para fechar
 - Todos os jogos se mexem com o dedo e sem esperar pela rede. No xadrez, nas damas e no 4 em linha arrasta-se a peça, e ela fica onde a pousas no mesmo instante; as dos outros deslizam de casa em casa, e as comidas desaparecem onde estavam. No Maka, no Burro e na Sueca a carta segue o dedo, atira-se para a mesa e voa sozinha até lá, e as dos outros saem da cara de quem as jogou. Tocar continua a servir. O Maka mostra o que cada carta faz a quem: o sentido que vira, as cartas que alguém leva, a vez que se perde. E quem ganha tem festa
@@ -85,6 +100,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### 🐛 Fixed (Corrigido)
 
+- Um tema novo ficava com as cores do exemplo de CSS em vez das escolhidas. Os que já foram guardados assim ficam como estão até se voltarem a guardar
+- Na versão web, a chamada via-se através da lista de jogos
+- Com a app já aberta, uma ligação curta nossa, como a de um canal ou de um bot, dava uma página em branco
 - Reencaminhar uma foto, um vídeo, uma nota de voz, uma figurinha ou um documento leva o ficheiro: até aqui chegava só a legenda, ou uma mensagem vazia. O ficheiro volta a ter o tempo todo no servidor e, se este já não o tiver, o telemóvel envia a sua cópia. Uma mensagem que não possa ir já não trava as outras
 - Uma mensagem com limite de visualizações deixa de se poder reencaminhar: a legenda dela seguia como texto. Também não se copia. O mesmo para o que chegaria vazio, como uma localização ou uma foto ainda a ser enviada
 - Um ficheiro dentro de uma mensagem só se pede ao nosso servidor. Uma app modificada podia pôr lá o endereço de outro sítio e ficar a saber o endereço de rede de quem lia

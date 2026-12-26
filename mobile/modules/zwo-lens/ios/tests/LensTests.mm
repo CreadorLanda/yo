@@ -6,8 +6,8 @@
 #import <livekit-react-native-webrtc/ProcessorProvider.h>
 #endif
 
-#import "ZwoLensNative.h"
-#include "worn.hpp"
+#import "../ZwoLensNative.h"
+#include "../../cpp/worn.hpp"
 
 /**
  * The same as android/src/androidTest asks of the other phone. `known.mp4` was
