@@ -10,7 +10,8 @@ namespace {
 // Far above what a recipe comes to (8 steps, of up to 3 stages each).
 constexpr int kStages = 32;
 constexpr int kPictures = 40;
-constexpr int kControls = 8;
+// A filter has up to 8. The page where one is made moves more than that at once.
+constexpr int kControls = 24;
 constexpr int kUniforms = 40;
 constexpr int kLooks = 8;
 constexpr int kShader = 64 * 1024;
