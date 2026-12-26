@@ -218,6 +218,12 @@ export class Game implements World {
     if (Array.isArray(at)) return [num(at[0]), num(at[1]), num(at[2])];
     return (at as Thing | Person).at;
   }
+  /** Where somebody can be put: on the ground, when what was said is under it. */
+  above([x, y, z]: V3): V3 {
+    const ground = this.land ? heightOf(this.land, x, z) : -Infinity;
+    // Far below it is what was meant: a fall, or a cave of somebody's own.
+    return [x, y < ground && y > ground - 8 ? ground : y, z];
+  }
   words(w: Words): string {
     return typeof w === 'string' ? w : this.pt ? w.pt : w.en;
   }
@@ -746,7 +752,7 @@ export class Game implements World {
         const ground = this.physics.ray({ x: at[0], y: at[1] + 1.2, z: at[2] }, DOWN, 6, SOLID);
         if (ground) at[1] = ground.y;
       }
-      return { at, turn: last.turn };
+      return { at: this.above(at), turn: last.turn };
     }
     const { starts } = this.file;
     const seat = this.shared.players.find((p) => p.id === who.id)?.seat ?? 0;
@@ -761,9 +767,8 @@ export class Game implements World {
     if (ring || !starts.length) {
       at[0] += Math.sin(way) * 0.8 * (ring + (starts.length ? 0 : 1)) * (seat ? 1 : 0);
       at[2] += Math.cos(way) * 0.8 * (ring + (starts.length ? 0 : 1)) * (seat ? 1 : 0);
-      if (this.land) at[1] = Math.max(at[1], heightOf(this.land, at[0], at[2]));
     }
-    return { at, turn: start?.turn ?? 180 };
+    return { at: this.above(at), turn: start?.turn ?? 180 };
   }
   /** Puts somebody at the last place that they reached, or at the beginning. */
   again(who: Somebody) {
@@ -809,7 +814,7 @@ export class Game implements World {
       }
       if (far > REACH || w.held) continue;
       if (rides && this.riding.room(it)) may('ride', far, it);
-      else if (sits && !this.sitting(it)) may('sit', far, it);
+      else if (sits && this.seatOf(it)) may('sit', far, it);
       else if (this.isPressed(it) || (it.what.button && w.ground?.body !== it.body)) may('press', far, it);
     }
     if (!busy)
@@ -839,7 +844,10 @@ export class Game implements World {
     else if (act.does === 'stand') me.keep({ s: undefined });
     else if (act.does === 'throw') this.letGo(me, true);
     else if (act.does === 'ride') this.riding.in(me, act.item!);
-    else if (act.does === 'sit') me.keep({ s: act.item!.id });
+    else if (act.does === 'sit') {
+      const seat = this.seatOf(act.item!);
+      if (seat) me.keep({ s: seat });
+    }
     else if (act.does === 'press') this.press(me, act.item!);
     else if (act.does === 'talk') act.bot!.press(me);
     this.act = null;
@@ -853,14 +861,24 @@ export class Game implements World {
     const it = hit && this.bodies.get(hit.body);
     if (it && (this.isPressed(it) || it.what.button) && it.from(w.at) < REACH + 0.9) this.press(this.me, it);
   }
-  private sitting(it: Item) {
-    return [...this.all_.values()].some((p) => p.kept.s === it.id);
+  /** The nearest place in it where nobody sits: the thing and the place, as it is kept. Null when all are taken. */
+  private seatOf(it: Item): string | null {
+    const taken = new Set([...this.all_.values()].map((p) => p.kept.s));
+    const all = SEATS.filter((name) => it.made.spots?.[name]).map((name) => `${it.id} ${name}`);
+    if (!all.length) all.push(it.id);
+    const { at } = this.me.walker!;
+    const far = (key: string) => {
+      const p = it.spot(key.split(' ')[1] ?? '') ?? it.top;
+      return Math.hypot(p[0] - at.x, p[2] - at.z);
+    };
+    return all.filter((key) => !taken.has(key)).sort((a, b) => far(a) - far(b))[0] ?? null;
   }
   /** On a bench or a chair until they want to go. */
   private sitsAt(who: Somebody, wish: Wish): boolean {
     const w = who.walker!;
-    const it = this.byId(who.kept.s);
-    if (!it) {
+    const [id, place = ''] = (who.kept.s ?? '').split(' ');
+    const it = this.byId(id);
+    if (!it || it.gone) {
       if (who.sat) {
         // Up, and beside it.
         who.sat = 0;
@@ -873,7 +891,7 @@ export class Game implements World {
     }
     who.sat ||= this.time;
     w.held = true;
-    const spot = it.spot('sit') ?? it.spot('seat');
+    const spot = it.spot(place);
     const at = spot ?? it.top;
     Object.assign(w.at, { x: at[0], y: at[1], z: at[2] });
     w.v.x = w.v.y = w.v.z = 0;
@@ -1300,7 +1318,7 @@ export class Game implements World {
   }
   bot(how: { name?: string; at: Where; turn?: number; look?: Partial<PersonLook> | string; says?: Words }): Bot {
     const id = `bot${++this.botCount}`;
-    const at = this.where(how.at);
+    const at = this.above(this.where(how.at));
     const bot = new Robot(this, id, (how.name ?? 'Bot').slice(0, 24), how.says ? this.words(how.says) : undefined);
     if (how.look) bot.look_ = typeof how.look === 'string' ? readLook(how.look, bot.look_) : { ...bot.look_, ...how.look };
     bot.home = { at, turn: how.turn ?? 0 };
@@ -1573,6 +1591,8 @@ export class Game implements World {
   }
 }
 
+/** Where one sits in a piece, by the names that its places have. */
+const SEATS = ['seat', 'left', 'right', 'middle'];
 const DOWN = { x: 0, y: -1, z: 0 };
 const STRAIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const STILL: Wish = { x: 0, z: 0, jump: false };

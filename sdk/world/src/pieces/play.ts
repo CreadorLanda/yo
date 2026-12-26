@@ -283,7 +283,7 @@ export const PLAY: Piece[] = [
     for (let k = 0; k < 4; k++) c.add(tube([[0, 0.8, -1.05], [0, 0.84, 0], [0, 0.8, 1.05]], 0.032, c.n(6, 4)).turn(k * 45), { color: tone(BONE, -0.05) });
     c.post(1.1, 0.12);
   }),
-  piece('play', 'ladder', ['Escada de mão', 'Ladder'], 'escada subir trepar ladder climb up', [0.95, 4.2, 0.2], { color: 'wood', options: { high: number(['Altura', 'Height'], 1.5, 12, 4.2, 0.3) } }, (c, w) => {
+  piece('play', 'ladder', ['Escada de mão', 'Ladder'], 'escada subir trepar ladder climb up', [0.95, 4.2, 0.2], { color: 'wood', does: { climbs: {} }, options: { high: number(['Altura', 'Height'], 1.5, 12, 4.2, 0.3) } }, (c, w) => {
     const h = w.high as number;
     for (const x of [-0.4, 0.4]) c.add(tube([[x * 1.06, 0, 0], [x, h * 0.5, 0.012], [x * 0.96, h, 0]], 0.062, c.n(8, 5)), wood(0.02));
     const n = Math.round(h / 0.36);
@@ -292,7 +292,7 @@ export const PLAY: Piece[] = [
     c.spots.climb = { at: [0, 0, 0.42] };
     c.spots.top = { at: [0, h, -0.5] };
   }),
-  piece('play', 'rope.climb', ['Corda de trepar', 'Climbing rope'], 'corda trepar subir balouçar rope climb swing', [0.4, 5, 0.4], { options: { high: number(['Altura', 'Height'], 2, 14, 5, 0.5) } }, (c, w) => {
+  piece('play', 'rope.climb', ['Corda de trepar', 'Climbing rope'], 'corda trepar subir balouçar rope climb swing', [0.4, 5, 0.4], { does: { climbs: {} }, options: { high: number(['Altura', 'Height'], 2, 14, 5, 0.5) } }, (c, w) => {
     const h = w.high as number;
     const rope = tone(KIT.sand, -0.08);
     const n = c.n(Math.round(h * 5), Math.round(h * 2));

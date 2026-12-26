@@ -10,7 +10,7 @@ import type { Wish } from './walk.ts';
  * ground by themselves and pull each other along: so it leans on hills, flies off ramps and never turns over. Whoever drives
  * works it out on their phone, and the others see it a moment later with everybody who is in it.
  */
-const { PI, abs, atan2, cos, exp, hypot, max, min, sign, sin } = Math;
+const { PI, abs, atan2, cos, exp, hypot, max, min, sin } = Math;
 const SOLID = LAND | STILL | MOVING | LOOSE;
 const DEG = 180 / PI;
 const FALL = 24;
@@ -180,8 +180,10 @@ export class Riding {
   }
   /** Where somebody sits: a place of the piece, or side by side in rows. */
   seat(item: Item, n: number): Three & { turn: number } {
-    const spot = item.spot(`seat${n + 1}`) ?? (n === 0 ? (item.spot('seat') ?? item.spot('driver')) : null);
-    if (spot) return { x: spot[0], y: spot[1], z: spot[2], turn: spot.turn ?? item.turn };
+    const spot = n ? item.spot(`seat${n}`) : (item.spot('driver') ?? item.spot('seat') ?? item.spot('hold'));
+    // From a glider they hang by their hands.
+    const down = !n && item.made.spots?.hold ? HANGS * item.size[1] : 0;
+    if (spot) return { x: spot[0], y: spot[1] - down, z: spot[2], turn: spot.turn ?? item.turn };
     const [w, h, d] = item.model.size;
     const seats = item.what.rides?.seats ?? 1;
     const across = seats > 1 && w > 1.3 ? 2 : 1;
@@ -196,7 +198,6 @@ export class Riding {
   }
 
   step() {
-    const { game } = this;
     for (const [item, ride] of this.rides) {
       if (item.gone || !item.what.rides) {
         this.rides.delete(item);
@@ -214,7 +215,6 @@ export class Riding {
         }
       }
     }
-    void game;
   }
   /** Somebody else drives it: it is where it was on their phone, a moment ago. */
   private follow(item: Item, ride: Ride) {
@@ -389,11 +389,13 @@ export class Riding {
     } else w.vy = max(-26, w.vy - FALL * STEP);
     w.y += w.vy * STEP;
     const reach = w.on && !flies ? 0.45 : 0.02;
-    const m = physics.ray({ x: w.x, y: before + 1, z: w.z }, DOWN, 1 + max(0, before - w.y) + reach, SOLID, item.body);
-    if (m && (w.vy <= 0 || m.y > w.y) && m.ny > 0.35) {
+    // Whoever hangs from it has their feet that much lower.
+    const feet = flies && this.driver(item) && item.made.spots?.hold ? HANGS - 0.12 : 0;
+    const m = physics.ray({ x: w.x, y: before + 1, z: w.z }, DOWN, 1 + feet + max(0, before - w.y) + reach, SOLID, item.body);
+    if (m && (w.vy <= 0 || m.y + feet > w.y) && m.ny > 0.35) {
       const hard = -w.vy;
-      const climbs = (m.y - before) / STEP;
-      w.y = m.y;
+      const climbs = (m.y + feet - before) / STEP;
+      w.y = m.y + feet;
       // Off a ramp it goes on up.
       w.vy = flies ? 0 : clamp(climbs, 0, 9);
       if (!w.on && hard > 5 && ride.item.what.rides?.kind === 'car') this.game.face.sound('land', { at: item.at, loud: min(1, hard / 14) });
@@ -401,6 +403,7 @@ export class Riding {
     } else w.on = false;
   }
 }
+/** From the hands of somebody who hangs to their feet. */
+const HANGS = 1.78;
 const DOWN = { x: 0, y: -1, z: 0 };
 const STILL_: Wish = { x: 0, z: 0, jump: false };
-void sign;

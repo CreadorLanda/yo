@@ -8,6 +8,7 @@ export type Tag = { at: () => [number, number, number]; name?: string; color?: s
 
 /** What is read over the picture. It is said to a reader of the screen too, once and in order. */
 export class Written {
+  private readonly head: HTMLElement;
   private readonly top: HTMLElement;
   private readonly news: HTMLElement;
   private readonly live: HTMLElement;
@@ -24,8 +25,9 @@ export class Written {
     private readonly root: HTMLElement,
     private readonly pt: boolean,
   ) {
-    this.top = el('div', 'zw-top', root);
-    this.news = el('div', 'zw-news', root);
+    this.head = el('div', 'zw-head', root);
+    this.top = el('div', 'zw-top', this.head);
+    this.news = el('div', 'zw-news', this.head);
     this.live = el('div', '', root);
     this.live.setAttribute('aria-live', 'polite');
     this.live.style.cssText = 'position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)';
@@ -45,8 +47,9 @@ export class Written {
     this.title_?.remove();
     const it = (this.title_ = el('div', 'zw-title', this.root));
     const b = el('b', '', it, words);
-    // Long words in big letters go down a size, and not out of the screen.
-    b.style.setProperty('--zw-big', String(Math.min(1, 13 / Math.max(1, ...words.split(/\s/).map((w) => w.length)), 34 / Math.max(1, words.length) + 0.35)));
+    // A few words stay in one line, and more go down a size, and not out of the screen.
+    const [long, all] = [Math.max(1, ...words.split(/\s/).map((w) => w.length)), words.length];
+    b.style.setProperty('--zw-big', String(Math.max(0.42, Math.min(1, 13 / long, all > 20 ? 27 / all : 14 / Math.max(1, all)))));
     if (small) el('span', '', it, small);
     this.tell(small ? `${words}. ${small}` : words);
     setTimeout(() => this.away(it), seconds * 1000);
@@ -111,7 +114,10 @@ export class Written {
       this.list = null;
       return;
     }
-    this.list ??= el('ol', 'zw-list zw-pill', this.root);
+    if (!this.list) {
+      this.list = el('ol', 'zw-list zw-pill');
+      this.top.after(this.list);
+    }
     this.list.replaceChildren(
       ...rows.slice(0, 8).map((r) => {
         const li = el('li', r.me ? 'me' : '');
