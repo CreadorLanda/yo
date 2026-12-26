@@ -11,6 +11,7 @@ import { contactCardRoute } from '@/data/contact-card';
 import { BowlingCard } from '@/components/game/bowling/bowling-card';
 import { ChatGameCard } from '@/components/play/chat-game-card';
 import { StickerSoundButton } from '@/components/chat/sticker-sound-button';
+import { WebGameCard } from '@/components/web-games/card';
 import { STICKER_BUBBLE_SIZE } from '@/data/message-map';
 import type { MessageAttachment } from '@/data/mock';
 import { isVideoWink } from '@/data/custom-wink';
@@ -19,6 +20,7 @@ import { BOWLING_ID } from '@/data/bowling/match';
 import { GAME_ID, LEGACY_GAME_ID } from '@/data/game';
 import type { GameId } from '@/data/api/play';
 import { readGameId } from '@/data/play-model';
+import { webPlayOf } from '@/data/web-games/model';
 import * as Sharing from 'expo-sharing';
 
 import { LocationMap } from '@/components/chat/location-map';
@@ -50,6 +52,8 @@ export function AttachmentBubble({
   onTable,
   onLongPress,
   messageId,
+  row,
+  senderName,
   onStopLive,
   chatId,
 }: {
@@ -59,6 +63,10 @@ export function AttachmentBubble({
   mine: boolean;
   /** The message this body belongs to, so a live share can tell if it is the running one. */
   messageId?: string;
+  /** What the list knows the message by, which stays when it is sent. */
+  row?: string;
+  /** Who sent it, in a group. */
+  senderName?: string;
   /** Stops the live share this person is running in this chat. */
   onStopLive?: () => void;
   onVote?: (optionId: string) => void;
@@ -301,6 +309,8 @@ export function AttachmentBubble({
 
   const tableGame = attachment.kind === 'game' ? readGameId(attachment.game) : null;
   if (tableGame) return <ChatGameCard chatId={chatId} game={tableGame} tell={onTable} onLongPress={onLongPress} />;
+  const webPlay = webPlayOf(attachment);
+  if (webPlay) return <WebGameCard chatId={chatId} play={webPlay} row={row ?? messageId ?? ''} mine={mine} from={senderName} onLongPress={onLongPress} />;
   if (attachment.kind === 'game' && attachment.game === BOWLING_ID) {
     return <BowlingCard chatId={chatId} gameId={attachment.match?.gameId} onPress={onPlay} onLongPress={onLongPress} />;
   }

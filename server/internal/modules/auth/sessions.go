@@ -15,15 +15,10 @@ import (
 // A "session" here is one refresh-token family: refresh rotation replaces
 // the head row but keeps the family, so listing live head rows lists each
 // signed-in device exactly once. Revoking a session revokes its whole
-// family, so the device can no longer refresh. Two honest limitations of
-// the current architecture, recorded rather than papered over:
-//
-//   - Access tokens are stateless JWTs checked without a database lookup,
-//     so a revoked device keeps API access until its access token expires
-//     (at most the configured access TTL). Refresh is dead immediately.
-//   - The realtime hub tracks connections by user, not by device/session,
-//     so there is no per-session WebSocket close to send. The revoked
-//     device's socket stays open until it next refreshes or reconnects.
+// family, so the device can no longer refresh. Access JWTs are checked
+// against the live sessions table on every authenticated HTTP request and
+// on the WebSocket handshake, so a revoked device loses API and realtime
+// access immediately. Refresh is dead immediately as well.
 
 // currentSessionRow picks the caller's own live session: an exact match on
 // the presented access token's hash when available, else the caller's most
@@ -47,6 +42,13 @@ func currentSessionRow(rows []ActiveSessionRow, deviceID uuid.UUID, accessToken 
 		}
 	}
 	return best
+}
+
+// RequirePinWhenSet is requirePinWhenSet for other modules that must not
+// import this package: destroying a key backup is as sensitive as ending
+// sessions, and follows the same rule.
+func (s *Service) RequirePinWhenSet(ctx context.Context, userID uuid.UUID, pin string) error {
+	return s.requirePinWhenSet(ctx, userID, pin)
 }
 
 // requirePinWhenSet enforces the account PIN for session revocation when

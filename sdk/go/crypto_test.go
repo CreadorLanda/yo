@@ -38,6 +38,7 @@ func (p partyServer) Bundle(_ context.Context, u string) (PreKeyBundle, error) {
 	out.IdentityKey = b.IdentityKey
 	out.SignedPreKey.KeyID = b.SignedPreKey.KeyID
 	out.SignedPreKey.PublicKey = b.SignedPreKey.PublicKey
+	out.SignedPreKey.Signature = b.SignedPreKey.Signature
 	if len(b.OneTimePreKeys) > 0 {
 		otk := b.OneTimePreKeys[0]
 		b.OneTimePreKeys = b.OneTimePreKeys[1:]
@@ -94,8 +95,8 @@ func TestPairwiseRoundTrip(t *testing.T) {
 	if got, err := ana.Decrypt("bot-id", reply); err != nil || got != "oi Ana" {
 		t.Fatalf("ana opened %q, %v", got, err)
 	}
-	if got, _ := bot.Decrypt("ana-id", first); got != "olá" {
-		t.Fatal("re-reading history must still work")
+	if _, err := bot.Decrypt("ana-id", first); !errors.Is(err, ErrDecrypt) {
+		t.Fatal("replay of the first envelope must be refused")
 	}
 	if _, err := bot.Decrypt("ana-id", first[:len(first)-4]+"AAAA"); !errors.Is(err, ErrDecrypt) {
 		t.Fatalf("tampering: %v", err)
@@ -226,6 +227,124 @@ func TestTypeScriptInterop(t *testing.T) {
 	}
 	if got, err := bot.DecryptGroup(context.Background(), "g1", fx.Group); err != nil || got != "mensagem para o grupo" {
 		t.Fatalf("group: %q %v", got, err)
+	}
+}
+
+func TestHostileBundleIsRefused(t *testing.T) {
+	ctx := context.Background()
+	s := &fakeServer{bundles: map[string]UploadKeysRequest{}}
+	ana, _ := party(t, s, "ana-id", "ana"), party(t, s, "bot-id", "helper_bot")
+
+	b := s.bundles["helper_bot"]
+	origSig := b.SignedPreKey.Signature
+	stolen := newKeyPair()
+	b.SignedPreKey.PublicKey = toB64(stolen.Public)
+	s.bundles["helper_bot"] = b
+	if _, err := ana.Encrypt(ctx, "bot-id", "oi", "helper_bot"); err == nil {
+		t.Fatal("substituted SPK accepted")
+	}
+
+	b.SignedPreKey.Signature = ""
+	s.bundles["helper_bot"] = b
+	if _, err := ana.Encrypt(ctx, "fresh-id", "oi", "helper_bot"); err == nil {
+		t.Fatal("empty signature accepted")
+	}
+
+	b.SignedPreKey.Signature = origSig[:len(origSig)-2] + "aa"
+	s.bundles["helper_bot"] = b
+	if _, err := ana.Encrypt(ctx, "other-id", "oi", "helper_bot"); err == nil {
+		t.Fatal("corrupt signature accepted")
+	}
+}
+
+func TestDirectAndGroupReplayRejected(t *testing.T) {
+	ctx := context.Background()
+	s := &fakeServer{bundles: map[string]UploadKeysRequest{}}
+	ana, bot := party(t, s, "ana-id", "ana"), party(t, s, "bot-id", "helper_bot")
+	a, err := ana.Encrypt(ctx, "bot-id", "a", "helper_bot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := ana.Encrypt(ctx, "bot-id", "b", "")
+	c, _ := ana.Encrypt(ctx, "bot-id", "c", "")
+	if got, err := bot.Decrypt("ana-id", c); err != nil || got != "c" {
+		t.Fatalf("out of order c: %q %v", got, err)
+	}
+	if got, err := bot.Decrypt("ana-id", a); err != nil || got != "a" {
+		t.Fatalf("out of order a: %q %v", got, err)
+	}
+	if got, err := bot.Decrypt("ana-id", b); err != nil || got != "b" {
+		t.Fatalf("out of order b: %q %v", got, err)
+	}
+	if _, err := bot.Decrypt("ana-id", b); !errors.Is(err, ErrDecrypt) {
+		t.Fatal("direct replay accepted")
+	}
+
+	members := []Member{{"ana-id", "ana"}, {"bot-id", "helper_bot"}}
+	env, err := ana.EncryptForGroup(ctx, "g1", "grupo", 1, members)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := bot.DecryptGroup(ctx, "g1", env); err != nil || got != "grupo" {
+		t.Fatalf("group: %q %v", got, err)
+	}
+	if _, err := bot.DecryptGroup(ctx, "g1", env); !errors.Is(err, ErrDecrypt) {
+		t.Fatal("group replay accepted")
+	}
+}
+
+func TestPingPongReplayRejected(t *testing.T) {
+	ctx := context.Background()
+	s := &fakeServer{bundles: map[string]UploadKeysRequest{}}
+	anaStore := NewMemoryStore()
+	ana := NewE2EE(anaStore, "ana-id", partyServer{s, "ana-id", "ana"})
+	if err := ana.PublishKeys(ctx); err != nil {
+		t.Fatal(err)
+	}
+	bot := party(t, s, "bot-id", "helper_bot")
+
+	envelopeA, err := ana.Encrypt(ctx, "bot-id", "nota-a", "helper_bot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sess session
+	if ok, err := anaStore.Get("session:bot-id", &sess); err != nil || !ok {
+		t.Fatalf("session: %v %v", ok, err)
+	}
+	sess.SendN = 0
+	if err := anaStore.Set("session:bot-id", sess); err != nil {
+		t.Fatal(err)
+	}
+	envelopeB, err := ana.Encrypt(ctx, "bot-id", "nota-b", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if envelopeA == envelopeB {
+		t.Fatal("expected two distinct envelopes at the same counter")
+	}
+	if got, err := bot.Decrypt("ana-id", envelopeA); err != nil || got != "nota-a" {
+		t.Fatalf("A: %q %v", got, err)
+	}
+	if got, err := bot.Decrypt("ana-id", envelopeB); err != nil || got != "nota-b" {
+		t.Fatalf("B: %q %v", got, err)
+	}
+	if _, err := bot.Decrypt("ana-id", envelopeA); !errors.Is(err, ErrDecrypt) {
+		t.Fatal("replay of A accepted")
+	}
+	if _, err := bot.Decrypt("ana-id", envelopeB); !errors.Is(err, ErrDecrypt) {
+		t.Fatal("replay of B accepted")
+	}
+	if _, err := bot.Decrypt("ana-id", envelopeA); !errors.Is(err, ErrDecrypt) {
+		t.Fatal("second replay of A accepted")
+	}
+}
+
+func TestMalformedIdentityDoesNotPanic(t *testing.T) {
+	if VerifySPKSignature("!!!not-valid-base64!!!", "aaaa", "bbbb") {
+		t.Fatal("malformed identity accepted")
+	}
+	if VerifySPKSignature("", "aaaa", "bbbb") {
+		t.Fatal("empty identity accepted")
 	}
 }
 

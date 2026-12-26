@@ -49,6 +49,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stickers"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/stories"
 	"github.com/CreadorLanda/zwosocial/server/internal/modules/users"
+	"github.com/CreadorLanda/zwosocial/server/internal/modules/webgames"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/activityfeed"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/connectors"
 	lkplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/livekit"
@@ -127,7 +128,9 @@ func New(cfg config.Config) (*Server, error) {
 		middleware.JSONBodyLimit(maxJSONBody, "/api/keybackup/blob", "/api"+integrations.WebhookPath))
 	if cfg.Env == "prod" && len(cfg.HTTP.TrustedProxies) == 0 {
 		// Every per-IP limit would see the reverse proxy as the only client.
-		slog.Warn("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
+		// Load() already refuses an unset variable; an empty list is allowed
+		// for a direct bind, and tests may construct Config in memory.
+		slog.Error("TRUSTED_PROXIES is empty in prod: per-IP rate limits cannot tell clients apart behind a proxy")
 	}
 
 	api := r.Group("/api")
@@ -138,7 +141,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Public routes (no auth required).
 	authRepo := auth.NewRepository(pg)
 	authSvc := auth.NewService(authRepo, rdb, cfg.JWT)
-	authSvc.WithDevVerificationCodes(cfg.DevCodes)
+	authSvc.WithDevVerificationCodes(cfg.Env == "dev" && cfg.DevCodes)
 	if cfg.Email.SMTPHost != "" && cfg.Email.From != "" {
 		authSvc.WithEmailSender(auth.NewSMTPSender(auth.SMTPConfig{
 			Host: cfg.Email.SMTPHost, Port: cfg.Email.SMTPPort,
@@ -158,7 +161,7 @@ func New(cfg config.Config) (*Server, error) {
 	// Protected routes — every endpoint past this point needs a valid
 	// access token. Mounted as a sub-group so /auth/* stays open.
 	authed := api.Group("")
-	authed.Use(middleware.Auth([]byte(cfg.JWT.Secret)))
+	authed.Use(middleware.AuthWithSession([]byte(cfg.JWT.Secret), authSvc.DeviceSessionActive))
 	// A backstop on writes per account (see middleware.UserRateLimit); generous on purpose.
 	authed.Use(middleware.UserRateLimit(middleware.NewRedisCounter(rdb), maxWritesPerMinute, time.Minute))
 	auth.RegisterAuthed(authed, authCtl)
@@ -203,12 +206,15 @@ func New(cfg config.Config) (*Server, error) {
 
 	keysRepo := keys.NewRepository(pg)
 	keysSvc := keys.NewService(keysRepo, usersRepo)
-	keysCtl := keys.NewController(keysSvc)
+	keysCtl := keys.NewController(keysSvc).
+		WithFetchLimiter(middleware.NewKeysFetchLimiter(middleware.NewRedisCounter(rdb))).
+		WithIdentityLimiter(middleware.NewIdentityLookupLimiter(middleware.NewRedisCounter(rdb)))
 	keys.Register(authed, keysCtl)
 
 	// PIN key backups. The share of the sealing key is computed from
 	// KEY_BACKUP_SECRET, so without it the endpoints answer 503.
-	keyBackupCtl := keybackup.NewController(keybackup.NewService(keybackup.NewRepository(pg), cfg.Crypto.KeyBackupSecret))
+	keyBackupCtl := keybackup.NewController(keybackup.NewService(keybackup.NewRepository(pg), cfg.Crypto.KeyBackupSecret)).
+		WithAccountPIN(accountPIN{svc: authSvc})
 	keybackup.Register(authed, keyBackupCtl, middleware.IPRateLimit(60, time.Hour))
 
 	// Realtime hub (WebSocket fan-out for messaging events).
@@ -282,6 +288,8 @@ func New(cfg config.Config) (*Server, error) {
 	botsSvc.WithModerator(moderator{groups: groupsSvc, messages: msgSvc})
 	// Online and last seen for contacts, from the sockets the hub already counts.
 	hub.SetPresenceHook(msgSvc.HandlePresence)
+	// WS still marks the session used (refresh-reuse detection). HTTP uses
+	// the read-only DeviceSessionActive check on every request.
 	msgCtl := messages.NewController(msgSvc, hub, []byte(cfg.JWT.Secret)).WithSessionCheck(authSvc.DeviceHasSession)
 	// A revoked session loses its socket at once, not when its token expires (#590).
 	authSvc.WithSocketCloser(hub)
@@ -477,6 +485,24 @@ func New(cfg config.Config) (*Server, error) {
 	play.Register(authed, play.NewController(playSvc))
 	gifs.Register(authed, gifs.NewController(cfg.KlipyKey))
 
+	// Games that run in a closed page (#753). Their files are at the root of
+	// the host and for anyone: the page of a game has nothing to sign in with.
+	// A phone fetches each file once, so the limit only stops somebody who
+	// fetches them for the sake of it, and leaves room for the many people that
+	// one address of a mobile network can be.
+	webGames, err := webgames.Own()
+	if err != nil {
+		pg.Close()
+		return nil, err
+	}
+	webGamesCtl, err := webgames.NewController(webGames, webgames.Config{Origin: cfg.GamesOrigin, Apps: cfg.HTTP.CORSOrigins})
+	if err != nil {
+		pg.Close()
+		return nil, err
+	}
+	webgames.Register(authed, webGamesCtl)
+	webgames.RegisterFiles(r, middleware.IPRateLimit(1200, time.Minute), webGamesCtl)
+
 	return &Server{
 		cfg: cfg, router: r, pg: pg, rdb: rdb,
 		pushWorker: pushWorker, mediaSweeper: mediaSweeper, callSweeper: callSweeper,
@@ -522,7 +548,7 @@ type callRinger struct {
 }
 
 func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerName, mode string) {
-	ids, err := c.repo.ParticipantIDs(ctx, chatID)
+	ids, err := c.ringTargets(ctx, chatID, caller)
 	if err != nil {
 		return
 	}
@@ -535,11 +561,26 @@ func (c callRinger) Ring(ctx context.Context, chatID, caller uuid.UUID, callerNa
 	}
 
 	for _, uid := range ids {
+		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+	}
+}
+
+// ringTargets is who a call may wake. Ghost mode is reciprocal for typing
+// and receipts: a ghost participant neither sends nor receives those
+// signals, and must not receive call.incoming either.
+func (c callRinger) ringTargets(ctx context.Context, chatID, caller uuid.UUID) ([]uuid.UUID, error) {
+	ids, err := c.repo.NonGhostParticipantIDs(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]uuid.UUID, 0, len(ids))
+	for _, uid := range ids {
 		if uid == caller {
 			continue
 		}
-		c.ringOne(ctx, uid, callerName, mode, chatID, data)
+		out = append(out, uid)
 	}
+	return out, nil
 }
 
 // ringOne rings one person.
@@ -585,7 +626,11 @@ func (c callRinger) RingUsers(ctx context.Context, chatID uuid.UUID, users []uui
 		"caller_name": callerName,
 		"mode":        mode,
 	}
-	for _, uid := range users {
+	visible, err := c.repo.NonGhostIDs(ctx, users)
+	if err != nil {
+		return
+	}
+	for _, uid := range visible {
 		c.ringOne(ctx, uid, callerName, mode, chatID, data)
 	}
 }
@@ -689,6 +734,23 @@ func (d blockDirectory) PeerOf(ctx context.Context, chatID, userID uuid.UUID) (u
 }
 
 var errNoPeer = errors.New("no_peer")
+
+// accountPIN lets keybackup demand the account PIN without importing auth.
+type accountPIN struct{ svc *auth.Service }
+
+func (a accountPIN) RequireWhenSet(ctx context.Context, userID uuid.UUID, pin string) error {
+	err := a.svc.RequirePinWhenSet(ctx, userID, pin)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, auth.ErrPinLocked):
+		return keybackup.ErrPinLocked
+	case errors.Is(err, auth.ErrInvalidPin), errors.Is(err, auth.ErrNoPinSet):
+		return keybackup.ErrInvalidPin
+	default:
+		return err
+	}
+}
 
 // callBlocks is the same pair of questions, for the calls module.
 type callBlocks struct {

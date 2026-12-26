@@ -1,19 +1,36 @@
 package keybackup
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/CreadorLanda/zwosocial/server/internal/middleware"
 )
 
+// AccountPIN is the account PIN check used on other sensitive routes.
+// Optional only in tests that do not exercise destroy/overwrite; production
+// always wires it. A missing checker fails closed on those routes.
+type AccountPIN interface {
+	RequireWhenSet(ctx context.Context, userID uuid.UUID, pin string) error
+}
+
 type Controller struct {
 	svc *Service
+	pin AccountPIN
 }
 
 func NewController(svc *Service) *Controller { return &Controller{svc: svc} }
+
+// WithAccountPIN wires the account PIN. Overwriting or deleting an existing
+// backup then requires X-Account-Pin when the account has a PIN.
+func (c *Controller) WithAccountPIN(p AccountPIN) *Controller {
+	c.pin = p
+	return c
+}
 
 func bind(ctx *gin.Context, v any) bool {
 	// The sealed keys, base64 encoded, plus a little JSON.
@@ -39,7 +56,21 @@ func (c *Controller) Setup(ctx *gin.Context) {
 	if !bind(ctx, &req) {
 		return
 	}
-	res, err := c.svc.Setup(ctx.Request.Context(), middleware.UserIDFrom(ctx), req)
+	userID := middleware.UserIDFrom(ctx)
+	st, err := c.svc.Status(ctx.Request.Context(), userID)
+	if err != nil {
+		writeErr(ctx, err)
+		return
+	}
+	// First setup is allowed: there is nothing to destroy yet. Replacing an
+	// existing backup clears the blob, so it needs the same PIN as DELETE.
+	if st.Exists {
+		if err := c.requireAccountPIN(ctx, userID); err != nil {
+			writePinErr(ctx, err)
+			return
+		}
+	}
+	res, err := c.svc.Setup(ctx.Request.Context(), userID, req)
 	if err != nil {
 		writeErr(ctx, err)
 		return
@@ -73,11 +104,34 @@ func (c *Controller) Unlock(ctx *gin.Context) {
 }
 
 func (c *Controller) Delete(ctx *gin.Context) {
-	if err := c.svc.Delete(ctx.Request.Context(), middleware.UserIDFrom(ctx)); err != nil {
+	userID := middleware.UserIDFrom(ctx)
+	if err := c.requireAccountPIN(ctx, userID); err != nil {
+		writePinErr(ctx, err)
+		return
+	}
+	if err := c.svc.Delete(ctx.Request.Context(), userID); err != nil {
 		writeErr(ctx, err)
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+func (c *Controller) requireAccountPIN(ctx *gin.Context, userID uuid.UUID) error {
+	if c.pin == nil {
+		return ErrPinRequired
+	}
+	return c.pin.RequireWhenSet(ctx.Request.Context(), userID, ctx.GetHeader("X-Account-Pin"))
+}
+
+func writePinErr(ctx *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrPinLocked):
+		ctx.JSON(http.StatusTooManyRequests, gin.H{"error": "pin_locked"})
+	case errors.Is(err, ErrPinRequired), errors.Is(err, ErrInvalidPin):
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_pin"})
+	default:
+		ctx.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_pin"})
+	}
 }
 
 func writeErr(ctx *gin.Context, err error) {

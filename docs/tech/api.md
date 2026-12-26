@@ -41,10 +41,11 @@ Abuse protection, all answering `429` (with `Retry-After`) unless noted:
 
 - `POST /auth/start`: 5 codes a minute and 10 an hour per phone number, 10 per 10 minutes per IP address, and a global budget of `SMS_MAX_PER_HOUR` codes (default 500, `0` disables) so a script walking many numbers cannot run up the SMS bill.
 - `POST /auth/verify`: 30 attempts per 10 minutes per IP address, on top of the per-number attempt limit.
-- Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited.
+- Authenticated writes (`POST`, `PUT`, `PATCH`, `DELETE`): 300 a minute per account. Reads are not limited, except `GET /users/by-username/:username/keys`: 30 a minute per caller, 10 per 10 minutes per caller→target, and 40 per 10 minutes per target. Over that limit: `429 {error: "rate_limited"}` with `Retry-After`. If Redis is down the same ceilings are kept in process memory.
+- `GET /users/by-username/:username/keys` and `/identity` honour `username_public` and blocks (either direction): the caller may look up their own handle, a public username, or someone they share a chat with (pending or active). A block wins. An unknown handle, a private username the caller may not see, a block, and a user with no published bundle all answer the same `404 {error: "not_found"}`.
 - JSON request bodies are capped at 1 MiB (`413 payload_too_large`); uploads keep their own limit.
 
-Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit (the server logs a warning at start-up in prod when it is empty).
+Per-IP limits read the client address from `X-Forwarded-For`, which the server only trusts from `TRUSTED_PROXIES`. Behind Caddy, set `TRUSTED_PROXIES=127.0.0.1,::1`, otherwise every client looks like the proxy and shares one limit. In prod the process refuses to start if `TRUSTED_PROXIES` is unset; an explicitly empty value is allowed and means trust no proxy (direct bind). If the list is empty in prod, the server logs an error at start-up because per-IP limits cannot tell clients apart behind a proxy.
 
 ---
 
@@ -438,7 +439,7 @@ Optional `client_msg_id` (up to 64 characters): the id the device gave the messa
 
 #### View once and limited views
 
-A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. When a recipient has used every view, the message's file (`GET /api/media/:id/file`) closes to them too, two minutes after their last open (time for the app to fetch what it just opened). The sender keeps access, and so does every recipient with views left.
+A message sent with `view_limit: N` (photo, video or voice message; `1` is "view once") can be opened N times by each recipient, counted per person, also in groups. Listing a chat never uses a view: the client calls `POST /chats/:id/messages/:message_id/open` when the person opens it, which returns `{view_limit, views_left}`, or `410 views_exhausted` once they are spent. The message's file (`GET /api/media/:id/file`) stays closed to a recipient until they open it. After the last allowed open it stays readable for two minutes (time for the app to fetch what it just opened), then closes. Downloading without recording an open is refused. The sender keeps access, and so does every recipient with views left.
 
 Linking a file to a message (`media_ids`) gives it its full time on the server again (`MEDIA_TTL`, 30 days unless set), so one forwarded near its end lasts in the new chat as long as one just sent. The sender must still be able to read it: a file that is gone or not theirs to see answers `400 invalid_media_reference`.
 
@@ -738,7 +739,7 @@ Authenticate with `Authorization: Bot zsb_…`. Routes under `/chats/:id` answer
 | `GET` | `/me` | — |
 | `GET` | `/updates?offset=&limit=` | — Envelopes addressed to the bot, oldest first (max 100). Asking with `offset` confirms and deletes everything before it. Uncollected updates expire after 7 days. |
 | `PUT` | `/keys`, `GET /keys/count` | — (publish and top up the bot device's keys) |
-| `GET` | `/users/by-username/:username/keys` and `/identity` | — |
+| `GET` | `/users/by-username/:username/keys` and `/identity` | Honour `username_public` and blocks (either direction). Self, a public username, or a shared chat (pending or active) may look up; a block wins. Unknown, private, blocked, and a missing bundle all answer the same `404 {error: "not_found"}`. `/keys` is rate-limited (see above) and consumes one one-time pre-key only after the lookup is allowed. |
 | `POST` | `/media/upload` | — |
 | `GET` | `/chats/:id` | installed (or the bot's own direct chat) — `{id, type}`, `type` is `direct` or `group` |
 | `GET` | `/chats/:id/members` | `members.read` |
@@ -797,7 +798,7 @@ The code is 16 random URL-safe characters, never the group's name. A link works 
 | `POST` | `/groups/:id/invites` | Admins. `{expires_in_seconds}`: `3600`, `86400`, `604800`, or `0` for never. `201 {code, group_id, created_by, created_at, expires_at, uses}`. |
 | `GET` | `/groups/:id/invites` | Admins: `{invites: [...]}`, the links that still work. |
 | `DELETE` | `/groups/:id/invites/:code` | Admins revoke a link. `204`. |
-| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. While the group has a live link, its photo (`/api/media/:id/file`) is readable by anyone signed in, not only members, so the invite card and screen can show it. |
+| `GET` | `/group-invites/:code` | Anyone signed in: `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Never the member list. Previewing a live code records that this account may fetch the group photo (`/api/media/:id/file`); an active invite alone does not open the file to every signed-in user. The request may also carry `?invite=` or `X-Group-Invite`. |
 | `POST` | `/groups/:id/sender-keys/request` | Members. `{sender_ids: [uuid]}` (max 64): asks those members to seal their sender key to the caller again, for a message the caller cannot open. Non-members, the caller and duplicates are dropped; the same pair is accepted once every 30 s. Sends `group.key_requested` `{group_id, requester_id}` to each sender and answers `{requested: n}`. Nothing is stored. |
 | `POST` | `/group-invites/:code/join` | `{group_id, joined}`; `joined` is false for someone already in. |
 
@@ -1220,7 +1221,7 @@ Every iPhone token goes through Expo's push service. What the server does with i
 
 ## Revoked sessions and the realtime socket (#590)
 
-Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", a PIN reset, a phone change, or logging out) kills its refresh family, but the device's access token stays valid until it expires. So the hub now tracks the device of every WebSocket: after a revocation the server asks which devices still hold a live session and closes the sockets of the rest with close code `4001` (`session_revoked`), and `GET /ws` refuses a device with no live session (`401 session_revoked`). A failed lookup lets the socket in, so a database blip does not take realtime down. HTTP calls with the old access token still work until it expires.
+Revoking a session (`DELETE /auth/sessions/:id`, sign out the others, "not me", a PIN reset, a phone change, or logging out) kills its refresh family and the device's access token is refused immediately: every authenticated HTTP request looks up the live session, and a missing session answers `401 session_revoked`. The hub tracks the device of every WebSocket: after a revocation the server asks which devices still hold a live session and closes the sockets of the rest with close code `4001` (`session_revoked`), and `GET /ws` refuses a device with no live session (`401 session_revoked`). A failed session lookup fails closed (`503 session_unavailable`) on both HTTP and the WebSocket handshake.
 
 `POST /auth/pin/verify` has a per-address limit of 20 requests per 10 minutes, in front of the per-account lockout, against guessing spread across accounts.
 
@@ -1250,10 +1251,10 @@ All under `/api`, signed in. Binary values are base64url. See
 | Method | Path | Body | Answer |
 |---|---|---|---|
 | GET | `/keybackup` | | `{exists, has_blob, salt, kdf, attempts_left, locked_until?, updated_at?}` |
-| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; replaces any backup |
+| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; first setup is allowed; replacing an existing backup requires `X-Account-Pin` when the account has a PIN |
 | PUT | `/keybackup/blob` | `{write_token, blob}` | `204`; `403 bad_token` with another token |
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` with `{attempts_left, locked_until?}`; `410 backup_wiped` after the last; 60 an hour per IP |
-| DELETE | `/keybackup` | | `204` |
+| DELETE | `/keybackup` | | `204`; requires `X-Account-Pin` when the account has a PIN |
 
 ## Sticker sounds (#462)
 
@@ -1271,3 +1272,13 @@ A sticker may have one short sound. Upload it as ordinary media (`audio/*`, at m
 The app calls the provider itself with that key. Its rules leave out going through our server and keeping copies of the files, so nothing about a search reaches us, and the server has no list of what was sent. `name` is `klipy`; an app that does not know a name shows no search. The key ends up in every phone, so it is not a secret: limit it in the provider's panel, and turn its ads off there.
 
 A GIF from the search travels as an ordinary text message, inside the encrypted body, as a link with its size. A GIF from the phone is a photo (`image`) whose encrypted body also says `gif: true`.
+
+## Web games (#753)
+
+`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}]}`. Signed in only. `url` is the folder of the game, `/g/<id>/<hash>/`; `entry` and `cover` are files in it, and in `cover` the app puts each person's theme in the place of `{hue}` and `{scheme}`. `line` is the line the app draws over the cover.
+
+`GET /g/:id/:hash/:file`, at the root of the server and for anyone: the page of a game has nothing to sign in with. The hash is that of the content and of the rules it goes out with, so each file is kept for a year. They go out with the rules in `internal/modules/webgames/closed/`: no origin, no storage, no camera or location, and nothing within reach but their own folder. 1200 requests a minute for each address.
+
+`GAMES_ORIGIN` (`https://games.example`) puts the games on another domain that points at this same server. Empty, they come from this one. If it is not an address like that, with no slash at the end, the server does not start.
+
+A play that is sent travels as a normal `game` message, inside the encrypted body, with `game: "web"`. The server does not know which game it is, nor what was done in it.

@@ -1,6 +1,7 @@
 package media
 
 import (
+	"context"
 	"errors"
 	"mime"
 	"net/http"
@@ -218,7 +219,7 @@ func (c *Controller) GetMeta(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
 		return
 	}
-	obj, err := c.svc.Get(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	obj, err := c.svc.Get(mediaRequestContext(ctx), id, middleware.UserIDFrom(ctx))
 	if err != nil {
 		writeErr(ctx, err)
 		return
@@ -233,7 +234,7 @@ func (c *Controller) GetPoster(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
 		return
 	}
-	f, err := c.svc.OpenPoster(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	f, err := c.svc.OpenPoster(mediaRequestContext(ctx), id, middleware.UserIDFrom(ctx))
 	if err != nil {
 		writeErr(ctx, err)
 		return
@@ -257,7 +258,7 @@ func (c *Controller) GetFile(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid_id"})
 		return
 	}
-	obj, f, err := c.svc.Open(ctx.Request.Context(), id, middleware.UserIDFrom(ctx))
+	obj, f, err := c.svc.Open(mediaRequestContext(ctx), id, middleware.UserIDFrom(ctx))
 	if err != nil {
 		writeErr(ctx, err)
 		return
@@ -326,6 +327,10 @@ func (c *Controller) Delete(ctx *gin.Context) {
 		return
 	}
 	ctx.Status(http.StatusNoContent)
+}
+
+func mediaRequestContext(ctx *gin.Context) context.Context {
+	return ContextWithInvite(ctx.Request.Context(), InviteFromRequest(ctx.Query("invite"), ctx.GetHeader("X-Group-Invite")))
 }
 
 func writeErr(ctx *gin.Context, err error) {

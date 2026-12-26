@@ -84,6 +84,9 @@ const WIDE = 560;
 /** From this size of type on, two games no longer fit side by side. */
 export const SHARES_UNTIL = 1.3;
 
+/** How many tiles there are side by side. */
+export const columnsFor = (width: number, fontScale: number) => (fontScale > SHARES_UNTIL ? 1 : width >= WIDE ? 3 : 2);
+
 /**
  * The games in rows of tiles, all of one height, in the room there is. When
  * that would leave them too low for their words, each takes its least and the
@@ -97,7 +100,7 @@ export function tilesFor({ space, width, ids, fontScale }: { space: number; widt
   scrolls: boolean;
 } {
   const across = fontScale > SHARES_UNTIL;
-  const columns = across ? 1 : width >= WIDE ? 3 : 2;
+  const columns = columnsFor(width, fontScale);
   const over = ids.length % columns;
   const rows = over ? [ids.slice(0, over)] : [];
   for (let i = over; i < ids.length; i += columns) rows.push(ids.slice(i, i + columns));

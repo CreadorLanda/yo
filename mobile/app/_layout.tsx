@@ -366,6 +366,11 @@ function App() {
               name="games/bowling"
               options={{ headerShown: false, gestureEnabled: false }}
             />
+            {/* It grows out of its card in the chat, over it. */}
+            <Stack.Screen
+              name="games/web/[id]"
+              options={({ route }) => ({ ...storyRoute(Platform.OS, (route.params as { zoom?: string } | undefined)?.zoom), gestureEnabled: false })}
+            />
             <Stack.Screen name="themes/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/index" options={{ headerShown: false }} />
             <Stack.Screen name="bots/create" options={{ headerShown: false }} />

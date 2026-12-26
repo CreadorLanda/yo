@@ -7,10 +7,11 @@ Proteção contra abuso; as recusas respondem `429` (com `Retry-After`), salvo i
 
 - `POST /auth/start`: 5 códigos por minuto e 10 por hora por número, 10 por 10 minutos por endereço IP, e um orçamento global de `SMS_MAX_PER_HOUR` códigos (500 por omissão, `0` desliga) para um script que percorra muitos números não fazer subir a fatura de SMS.
 - `POST /auth/verify`: 30 tentativas por 10 minutos por IP, além do limite de tentativas por número.
-- Escritas autenticadas (`POST`, `PUT`, `PATCH`, `DELETE`): 300 por minuto por conta. As leituras não têm limite.
+- Escritas autenticadas (`POST`, `PUT`, `PATCH`, `DELETE`): 300 por minuto por conta. As leituras não têm limite, excepto `GET /users/by-username/:username/keys`: 30 por minuto por conta, 10 por 10 minutos por par quem-pede→alvo, e 40 por 10 minutos por alvo. Acima do limite: `429 {error: "rate_limited"}` com `Retry-After`. Se o Redis falhar, os mesmos tectos ficam em memória no processo.
+- `GET /users/by-username/:username/keys` e `/identity` respeitam `username_public` e os bloqueios (nos dois sentidos): quem pede pode consultar o próprio nome, um nome público, ou alguém com quem partilha uma conversa (pendente ou activa). Um bloqueio ganha. Um nome desconhecido, um nome privado que quem pede não pode ver, um bloqueio e um utilizador sem pacote publicado respondem o mesmo `404 {error: "not_found"}`.
 - Os corpos JSON têm no máximo 1 MiB (`413 payload_too_large`); os uploads mantêm o seu limite.
 
-Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só confia vindo de `TRUSTED_PROXIES`. Atrás do Caddy, define `TRUSTED_PROXIES=127.0.0.1,::1`, senão todos os clientes parecem o proxy e partilham um só limite (em prod o servidor avisa no arranque se estiver vazio).
+Os limites por IP leem o endereço de `X-Forwarded-For`, em que o servidor só confia vindo de `TRUSTED_PROXIES`. Atrás do Caddy, define `TRUSTED_PROXIES=127.0.0.1,::1`, senão todos os clientes parecem o proxy e partilham um só limite. Em prod o processo recusa arrancar se `TRUSTED_PROXIES` não estiver definida; um valor explicitamente vazio é permitido e significa não confiar em nenhum proxy (ligação directa). Se a lista estiver vazia em prod, o servidor regista um erro no arranque porque os limites por IP não distinguem clientes atrás de um proxy.
 
 ### POST /auth/register
 ```json
@@ -95,7 +96,7 @@ Os membros de um grupo trazem `is_bot`, uma conversa direta com um bot traz `pee
 Um membro entrega a um bot o que lhe é dirigido (comando, menção, resposta ou interação) com `POST /chats/:id/bots/:botId/updates`, num envelope `soc1.` cifrado só para o bot. O servidor descarta as chaves de grupo dirigidas a bots sem `messages.read.all`, e dar, retirar a leitura total ou remover um bot com ela avança a época das chaves.
 
 ### Bot API (`/api/bot/v1`, token de bot)
-`Authorization: Bot zsb_…`. `GET /me`, publicar chaves, carregar media, `GET /chats/:id` (`{id, type}`, conversa directa ou grupo), `GET /chats/:id/members` (`members.read`), enviar, editar, apagar e reagir a mensagens (`messages.send`). Sem instalação na conversa: `404`; sem a permissão: `403 scope_missing`. `GET /updates?offset=` devolve os envelopes dirigidos ao bot e confirma os anteriores ao `offset` (expiram ao fim de 7 dias). Com leitura total: `GET /chats/:id/messages`. Chaves de grupo do bot: `POST`/`GET /groups/:id/sender-keys`. Limites: 600 pedidos por minuto por bot e 30 escritas por minuto por bot em cada conversa (`429` com `retry_after`).
+`Authorization: Bot zsb_…`. `GET /me`, publicar chaves, carregar media, `GET /chats/:id` (`{id, type}`, conversa directa ou grupo), `GET /chats/:id/members` (`members.read`), enviar, editar, apagar e reagir a mensagens (`messages.send`). Sem instalação na conversa: `404`; sem a permissão: `403 scope_missing`. `GET /updates?offset=` devolve os envelopes dirigidos ao bot e confirma os anteriores ao `offset` (expiram ao fim de 7 dias). Com leitura total: `GET /chats/:id/messages`. Chaves de grupo do bot: `POST`/`GET /groups/:id/sender-keys`. `GET /users/by-username/:username/keys` e `/identity` respeitam `username_public` e os bloqueios (nos dois sentidos): o próprio, um nome público, ou uma conversa partilhada (pendente ou activa) podem consultar; um bloqueio ganha. Nome desconhecido, privado, bloqueado e pacote em falta respondem o mesmo `404 {error: "not_found"}`. `/keys` tem o limite próprio das leituras de chaves e só gasta uma one-time pre-key depois da consulta ser permitida. Limites: 600 pedidos por minuto por bot e 30 escritas por minuto por bot em cada conversa (`429` com `retry_after`).
 
 SDKs que tratam de tudo isto: [bots-sdk.md](bots-sdk.md).
 
@@ -126,7 +127,7 @@ O código tem 16 caracteres aleatórios seguros para URL, nunca o nome do grupo.
 - `POST /groups/:id/sender-keys/request` (membros): `{sender_ids: [uuid]}` (máx. 64). Pede a esses membros que selem outra vez a chave deles para quem pede, por uma mensagem que não consegue abrir. Quem não é membro, o próprio e repetidos são ignorados; o mesmo par só é aceite de 30 em 30 s. Envia `group.key_requested` `{group_id, requester_id}` a cada remetente e responde `{requested: n}`. Não guarda nada.
 - `GET /groups/:id/invites` (admins): `{invites: [...]}`, os links que ainda funcionam.
 - `DELETE /groups/:id/invites/:code` (admins): revoga o link. `204`.
-- `GET /group-invites/:code` (qualquer pessoa com sessão): `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Nunca a lista de membros. Enquanto o grupo tiver um link ativo, a foto (`/api/media/:id/file`) pode ser lida por qualquer pessoa com sessão, não só pelos membros, para o cartão e o ecrã do convite a mostrarem.
+- `GET /group-invites/:code` (qualquer pessoa com sessão): `{group_id, title, avatar_url, description, member_count, is_member, expires_at}`. Nunca a lista de membros. Pré-visualizar um código ativo regista que esta conta pode obter a foto do grupo (`/api/media/:id/file`); um convite ativo sozinho não abre o ficheiro a todas as contas. O pedido pode também levar `?invite=` ou `X-Group-Invite`.
 - `POST /group-invites/:code/join`: `{group_id, joined}`; `joined` é falso para quem já está no grupo.
 
 Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
@@ -139,7 +140,7 @@ Os links são `https://<link host>/i/<code>` ou `zwosocial://i/<code>`.
 
 ### Ver uma vez e visualizações limitadas
 
-Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. Quando um destinatário gastou todas, o ficheiro da mensagem (`GET /api/media/:id/file`) também se fecha para ele, dois minutos depois da última abertura (o tempo de a app ir buscar o que acabou de abrir). Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
+Uma mensagem enviada com `view_limit: N` (foto, vídeo ou mensagem de voz; `1` é "ver uma vez") pode ser aberta N vezes por cada destinatário, contado por pessoa, também em grupos. Listar a conversa nunca gasta uma visualização: a app chama `POST /chats/:id/messages/:message_id/open` quando a pessoa a abre, e recebe `{view_limit, views_left}`, ou `410 views_exhausted` quando já não há. O ficheiro da mensagem (`GET /api/media/:id/file`) fica fechado ao destinatário até ele a abrir. Depois da última abertura permitida continua legível durante dois minutos (o tempo de a app ir buscar o que acabou de abrir) e depois fecha-se. Descarregar sem registar a abertura é recusado. Quem enviou mantém o acesso, e cada destinatário com visualizações por usar também.
 
 Ligar um ficheiro a uma mensagem (`media_ids`) volta a dar-lhe o tempo todo no servidor (`MEDIA_TTL`, 30 dias por omissão), por isso um reencaminhado perto do fim dura na nova conversa tanto como um acabado de enviar. Quem envia tem de o poder ler: um ficheiro que já não existe ou que não pode ver responde `400 invalid_media_reference`.
 
@@ -371,7 +372,7 @@ Todos os tokens de iPhone passam pelo serviço de push do Expo. O que o servidor
 
 ## Sessões revogadas e o socket em tempo real (#590)
 
-Revogar uma sessão (`DELETE /auth/sessions/:id`, terminar as outras, «não fui eu», repor o PIN, mudar de número ou sair) mata a família de refresh, mas o token de acesso do aparelho continua válido até expirar. Por isso o hub passa a registar o aparelho de cada WebSocket: depois de uma revogação o servidor vê que aparelhos ainda têm sessão e fecha os sockets dos restantes com o código `4001` (`session_revoked`), e `GET /ws` recusa um aparelho sem sessão (`401 session_revoked`). Se a consulta falhar, o socket entra, para que uma falha da base de dados não derrube o tempo real. As chamadas HTTP com o token antigo continuam a funcionar até ele expirar.
+Revogar uma sessão (`DELETE /auth/sessions/:id`, terminar as outras, «não fui eu», repor o PIN, mudar de número ou sair) mata a família de refresh e o token de acesso do aparelho é recusado de imediato: cada pedido HTTP autenticado consulta a sessão activa, e uma sessão em falta responde `401 session_revoked`. O hub regista o aparelho de cada WebSocket: depois de uma revogação o servidor vê que aparelhos ainda têm sessão e fecha os sockets dos restantes com o código `4001` (`session_revoked`), e `GET /ws` recusa um aparelho sem sessão (`401 session_revoked`). Se a consulta da sessão falhar, HTTP e o handshake do WebSocket recusam o pedido (`503 session_unavailable`).
 
 `POST /auth/pin/verify` tem um limite por endereço de 20 pedidos em 10 minutos, à frente do bloqueio por conta, contra tentativas repartidas por várias contas.
 
@@ -401,10 +402,10 @@ Tudo em `/api`, com sessão iniciada. Valores binários em base64url. Ver
 | Método | Caminho | Corpo | Resposta |
 |---|---|---|---|
 | GET | `/keybackup` | | `{exists, has_blob, salt, kdf, attempts_left, locked_until?, updated_at?}` |
-| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; substitui qualquer cópia |
+| POST | `/keybackup` | `{salt, kdf, auth_key, write_token}` | `{server_key}`; o primeiro setup é permitido; substituir uma cópia existente pede `X-Account-Pin` quando a conta tem PIN |
 | PUT | `/keybackup/blob` | `{write_token, blob}` | `204`; `403 bad_token` com outro token |
 | POST | `/keybackup/unlock` | `{auth_key}` | `{server_key, blob}`; `403 wrong_pin` / `429 locked` com `{attempts_left, locked_until?}`; `410 backup_wiped` depois da última; 60 por hora por IP |
-| DELETE | `/keybackup` | | `204` |
+| DELETE | `/keybackup` | | `204`; pede `X-Account-Pin` quando a conta tem PIN |
 
 ## Sons de figurinhas (#462)
 
@@ -421,6 +422,16 @@ Uma figurinha pode ter um som curto. Envia-se como media normal (`audio/*`, até
 É a app que fala com o fornecedor, com essa chave. As regras dele não deixam passar pelo nosso servidor nem guardar cópias dos ficheiros, por isso nada de uma procura nos chega e o servidor não tem lista do que se enviou. `name` é `klipy`; uma app que não conheça o nome não mostra a procura. A chave acaba em todos os telemóveis, por isso não é um segredo: limita-a no painel do fornecedor, e desliga lá os anúncios.
 
 Um GIF da procura viaja como uma mensagem de texto normal, dentro do corpo cifrado, como uma ligação com o seu tamanho. Um GIF do telemóvel é uma foto (`image`) cujo corpo cifrado diz também `gif: true`.
+
+## Jogos web (#753)
+
+`GET /webgames` → `{games: [{id, release, name, about: {pt, en}, url, entry, cover, line, orientation, players: {min, max}, permissions, age_rating, size}]}`. Só com sessão iniciada. `url` é a pasta do jogo, `/g/<id>/<hash>/`; `entry` e `cover` são ficheiros dentro dela, e em `cover` a app troca `{hue}` e `{scheme}` pelo tema de cada pessoa. `line` é a linha que a app desenha por cima da capa.
+
+`GET /g/:id/:hash/:file`, na raiz do servidor e para qualquer pessoa: a página de um jogo não tem com que iniciar sessão. O hash é o do conteúdo e o das regras com que sai, por isso cada ficheiro guarda-se por um ano. Vão com as regras de `internal/modules/webgames/closed/`: sem origem, sem armazenamento, sem câmara nem localização, e só chegam à própria pasta. 1200 pedidos por minuto por endereço.
+
+`GAMES_ORIGIN` (`https://games.example`) põe os jogos noutro domínio que aponte para este mesmo servidor. Vazio, saem deste. Se não for um endereço destes, sem barra no fim, o servidor não arranca.
+
+Uma jogada enviada viaja como uma mensagem `game` normal, dentro do corpo cifrado, com `game: "web"`. O servidor não sabe que jogo é nem o que se fez nele.
 
 ## Apps ligadas (#337)
 

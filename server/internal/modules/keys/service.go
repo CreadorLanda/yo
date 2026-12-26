@@ -59,10 +59,25 @@ func (s *Service) Upload(ctx context.Context, userID, deviceID uuid.UUID, in Upl
 	return UploadResponse{OneTimeRemaining: n}, nil
 }
 
-// BundleByUsername resolves a public handle to a user, then returns their
-// most-recent-device bundle. ErrNoBundle is returned both when the user
-// is unknown to keep enumeration costless for unknown handles.
-func (s *Service) BundleByUsername(ctx context.Context, username string) (*Bundle, error) {
+// BundleByUsername resolves a handle to a user the caller is allowed to
+// look up, then returns their most-recent-device bundle. Authorization
+// runs before FetchBundle so a denied request consumes no one-time key.
+func (s *Service) BundleByUsername(ctx context.Context, callerID uuid.UUID, username string) (*Bundle, error) {
+	u, err := s.peerForLookup(ctx, callerID, username)
+	if err != nil {
+		return nil, err
+	}
+	return s.bundleFor(ctx, u.ID)
+}
+
+// peerForLookup resolves a handle and applies the keys/identity privacy
+// rule. Unknown, private, and blocked all return ErrUserNotFound so the
+// HTTP mapping can collapse them with a missing bundle.
+//
+// Allowed when the caller is the target, the target's username is public,
+// or the two share a chat (direct or group, pending or active). A block
+// in either direction wins over a public username or a shared chat.
+func (s *Service) peerForLookup(ctx context.Context, callerID uuid.UUID, username string) (*users.User, error) {
 	u, err := s.users.ByUsername(ctx, username)
 	if err != nil {
 		if users.IsNoRows(err) {
@@ -70,7 +85,35 @@ func (s *Service) BundleByUsername(ctx context.Context, username string) (*Bundl
 		}
 		return nil, err
 	}
-	return s.bundleFor(ctx, u.ID)
+	ok, err := s.mayFetchPeer(ctx, callerID, u)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, ErrUserNotFound
+	}
+	return u, nil
+}
+
+func (s *Service) mayFetchPeer(ctx context.Context, callerID uuid.UUID, target *users.User) (bool, error) {
+	if callerID == target.ID {
+		return true, nil
+	}
+	blocked, err := s.repo.BlockedEitherWay(ctx, callerID, target.ID)
+	if err != nil {
+		return false, err
+	}
+	if blocked {
+		return false, nil
+	}
+	if target.UsernamePublic {
+		return true, nil
+	}
+	shared, err := s.repo.SharesChat(ctx, callerID, target.ID)
+	if err != nil {
+		return false, err
+	}
+	return shared, nil
 }
 
 func (s *Service) bundleFor(ctx context.Context, userID uuid.UUID) (*Bundle, error) {
@@ -133,12 +176,9 @@ type IdentityResponse struct {
 // encrypted under the old session becomes undecryptable for them — with no
 // signal on the sending side that anything is wrong. This is what lets the
 // sender notice.
-func (s *Service) IdentityByUsername(ctx context.Context, username string) (*IdentityResponse, error) {
-	u, err := s.users.ByUsername(ctx, username)
+func (s *Service) IdentityByUsername(ctx context.Context, callerID uuid.UUID, username string) (*IdentityResponse, error) {
+	u, err := s.peerForLookup(ctx, callerID, username)
 	if err != nil {
-		if users.IsNoRows(err) {
-			return nil, ErrUserNotFound
-		}
 		return nil, err
 	}
 	deviceID, identity, err := s.repo.FetchIdentity(ctx, u.ID)

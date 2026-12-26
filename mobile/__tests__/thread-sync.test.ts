@@ -18,6 +18,7 @@ let locked = false;
 let offline = false;
 let user: { id: string } | null = { id: 'me' };
 let onList: (() => void) | null = null;
+let notified = new Set<number>();
 
 mock.module('@/data/api/messages', () => ({
   listMessages: async (_: string, limit: number, _before?: number, after?: number) => {
@@ -45,7 +46,12 @@ mock.module('@/data/db/messages', () => ({
 }));
 mock.module('@/data/delivery-ack', () => ({ noteDelivered: () => {} }));
 mock.module('@/data/message-map', () => ({
-  decryptMessageContent: async (m: MessageDTO) => (m.sender_id === 'me' ? '[encrypted]' : `plain ${m.id}`),
+  // As the real one: an envelope the notification has opened opens again only as history.
+  decryptMessageContent: async (m: MessageDTO, _me: string, _peer: string, opts?: { history?: boolean }) => {
+    if (m.sender_id === 'me') return '[encrypted]';
+    if (notified.has(m.id) && !opts?.history) return '[encrypted message — replay rejected]';
+    return `plain ${m.id}`;
+  },
 }));
 mock.module('@/data/notification-builder', () => ({ getOpenChat: () => openChat }));
 mock.module('@/data/thread-prefetch', () => ({ loadThreadFromDisk: async (id: string) => void inMemory.push(id) }));
@@ -63,6 +69,7 @@ beforeEach(() => {
   offline = false;
   user = { id: 'me' };
   onList = null;
+  notified = new Set();
   resetThreadSync();
 });
 
@@ -76,6 +83,12 @@ test('what is missing is stored opened, acknowledged and put in memory', async (
   expect(delivered).toEqual([2, 3]);
   expect(inMemory).toEqual(['c']);
   expect(told).toEqual(['c']);
+});
+
+test('a message its notification opened first is stored readable too', async () => {
+  notified = new Set([2]);
+  await syncThread('c');
+  expect(disk.map((m) => m.content)).toEqual(['plain 1', 'plain 2', 'plain 3']);
 });
 
 test('the kind of message is kept, so a photo or view-once is not stored as text', async () => {

@@ -1,0 +1,76 @@
+/**
+ * Holds a hostile game (hostile.js) to the rules of the server, in a real
+ * browser: nothing it does may reach the server outside, and nothing around it
+ * may be read. It is held twice, inside a page like the one of the app and as
+ * a page by itself, which is how a phone shows it; and it leaves each way
+ * there is: outside, for a page of its folder, and for pages that it makes.
+ *
+ *   node tests/closed.mjs          passes when every way out is shut
+ *   node tests/closed.mjs --open   the same game without rules: fails unless it
+ *                                  gets out, or the other run would prove nothing
+ */
+import { openChrome } from '../tools/chrome.mjs';
+import { outside, WINDOWS } from './outside.mjs';
+
+const open = process.argv.includes('--open');
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** One run, to the last word of the game. Answers with what is wrong, and with every way it got out. */
+async function run({ alone = false, leave = 'outside' } = {}) {
+  const at = await outside({ open, leave });
+  const { got, rtc } = at;
+  // A camera that is not there cannot be opened either, and that would say nothing.
+  const chrome = await openChrome(['--use-fake-device-for-media-stream']);
+  const problems = [];
+  try {
+    const page = await chrome.page();
+    // Without rules the game takes the whole page away, and with it whoever asks.
+    void page.go(alone ? at.game : at.app);
+    const said = await Promise.race([at.said, wait(open ? 14000 : 25000)]);
+    await wait(1200);
+    if (process.argv.includes('-v')) console.log({ alone, leave }, said, [...got], [...rtc]);
+    if (open) {
+      if (got.size < 15) problems.push(`without rules only these got out: ${[...got].join(', ')}`);
+      // Chrome had `includeShadowRoots` for a while and dropped it. A phone may still have that Chrome.
+      const missing = WINDOWS.filter((name) => !rtc.has(name) && name !== 'parser-shadow');
+      if (missing.length) problems.push(`without rules WebRTC did not get out by ${missing.join(', ')}`);
+    } else {
+      problems.push(...at.problems(said, !alone));
+      if (!alone && (await page.run(() => location.href)) !== `${at.app}/`) problems.push('the page of the app was taken away');
+    }
+  } finally {
+    await chrome.close();
+    at.close();
+  }
+  const where = `${alone ? 'by itself' : 'in the app'}, leaving for ${leave}`;
+  return { problems: problems.map((p) => `${where}: ${p}`), ways: got.size, rtc: rtc.size };
+}
+
+if (open) {
+  // Now and then the game takes the page away before a packet of WebRTC was sent. That says nothing about
+  // the rules, so this run may be repeated. The ones with rules have no second chance.
+  let last = await run();
+  for (let more = 2; last.problems.length && more; more--) last = await run();
+  if (last.problems.length) {
+    console.error(last.problems.join('\n'));
+    process.exit(1);
+  }
+  console.log(`Without rules it gets out in ${last.ways} ways, and by WebRTC in ${last.rtc}: the test sees them.`);
+} else {
+  const runs = [
+    { leave: 'outside' },
+    { leave: 'page' },
+    { leave: 'blob' },
+    // By itself, on a phone, it is the app that refuses any address but its own (components/web-games/frame.tsx).
+    { alone: true, leave: 'page' },
+    { alone: true, leave: 'blob' },
+    { alone: true, leave: 'bare' },
+  ];
+  const problems = [];
+  for (let i = 0; i < runs.length; i += 3) problems.push(...(await Promise.all(runs.slice(i, i + 3).map(run))).flatMap((r) => r.problems));
+  if (problems.length) {
+    console.error(problems.join('\n'));
+    process.exit(1);
+  }
+  console.log('Every way out is shut.');
+}

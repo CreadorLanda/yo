@@ -84,7 +84,8 @@ async function syncOnce(chatId: string): Promise<void> {
   // that the rest need.
   const opened: { dto: MessageDTO; body: string }[] = [];
   for (const dto of missed) {
-    const body = await decryptMessageContent(dto, me, peerId);
+    // History: the notification of this message may have opened it already.
+    const body = await decryptMessageContent(dto, me, peerId, { history: true });
     // Our own, sealed here: the outbox may hold its real text, so it is not
     // written over with a placeholder.
     if (dto.sender_id === me && isUnopenedBody(body)) continue;

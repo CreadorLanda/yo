@@ -246,9 +246,11 @@ export type MessageAttachment =
        * is the previous game: its messages still load, as an inert card.
        * One of the table games is an invitation to play it in this chat.
        */
-      game?: 'two-truths' | 'truth-or-dare' | 'bowling' | GameId;
+      game?: 'two-truths' | 'truth-or-dare' | 'bowling' | 'web' | GameId;
       /** A move of a bowling match (data/bowling/match.ts). */
       match?: import('@/data/bowling/match').MatchEvent;
+      /** What was done in a web game, as it came: read it with `webPlayOf`. */
+      web?: import('@/data/web-games/model').WebPlay;
       action?: string;
       seed?: string;
       maxRounds?: number;

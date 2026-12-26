@@ -8,6 +8,7 @@ const WEB_SHIMS = {
   'expo-secure-store': path.resolve(__dirname, 'shims/secure-store.web.ts'),
   'react-native-vision-camera': path.resolve(__dirname, 'shims/vision-camera.web.ts'),
   '@livekit/react-native': path.resolve(__dirname, 'shims/livekit-react-native.web.ts'),
+  'react-native-nitro-modules': path.resolve(__dirname, 'shims/nitro-modules.web.ts'),
 };
 
 config.resolver.resolveRequest = (context, moduleName, platform) => {

@@ -94,6 +94,8 @@ export function openDirect(body: Uint8Array, root: Uint8Array, h: { v?: number; 
 export type DeviceKeys = {
   identityPublic: string;
   identitySecret: string;
+  signingPublic?: string;
+  signingSecret?: string;
   signedPreKeyId: number;
   signedPreKeyPublic: string;
   signedPreKeySecret: string;
@@ -136,14 +138,6 @@ function keyPair() {
   return { publicKey: toB64url(kp.publicKey), secretKey: toB64url(kp.secretKey) };
 }
 
-function signSpk(identitySecret: string, spkPublic: string): string {
-  const ik = fromB64url(identitySecret);
-  const msg = fromB64url(spkPublic);
-  const macKey = nacl.hash(ik).slice(0, 32);
-  const nonce = nacl.hash(msg).slice(0, 24);
-  return toB64url(nacl.secretbox(msg, nonce, macKey).slice(0, 64));
-}
-
 function freshOtkBase(): number {
   const b = nacl.randomBytes(4);
   return ((((b[0] << 23) | (b[1] << 15) | (b[2] << 7) | b[3]) >>> 0) % 0x7fff0000) + 1;
@@ -151,12 +145,15 @@ function freshOtkBase(): number {
 
 // ── Sessions ────────────────────────────────────────────────────────────────
 
+type ReplayWindow = { max: number; seen: number[]; digests?: Record<string, string[]> };
+
 type Session = {
   peerUserId: string;
   peerIdentityPublic: string;
   rootKey: string;
   sendN: number;
   recvN: number;
+  recvWindows?: Record<string, ReplayWindow>;
   establishedAt: string;
   handshake?: { ek: string; otkId?: number; spkId?: number };
   pastRoots?: string[];
@@ -164,7 +161,80 @@ type Session = {
 
 type Header = { v: 1 | 2; ik: string; ek?: string; otk_id?: number; spk_id?: number; n: number };
 type GroupHeader = { v: 1; s: string; e: number; n: number };
-type GroupKey = { chatId: string; epoch: number; key: string; sendN: number };
+type GroupKey = { chatId: string; epoch: number; key: string; sendN: number; recvWindow?: ReplayWindow };
+
+const REPLAY_WINDOW = 64;
+
+function fingerprint(body: Uint8Array): string {
+  return toB64url(nacl.hash(body).slice(0, 32));
+}
+
+function canAcceptCounter(window: ReplayWindow | undefined, n: number, digest?: string): boolean {
+  if (!Number.isInteger(n) || n < 0) return false;
+  const w = window ?? { max: -1, seen: [] };
+  if (w.max >= 0 && n <= w.max - REPLAY_WINDOW) return false;
+  const known = w.digests?.[String(n)] ?? [];
+  if (digest && known.includes(digest)) return false;
+  if (w.seen.includes(n)) return Boolean(digest) && known.length > 0 && !known.includes(digest!);
+  return true;
+}
+
+function rememberCounter(window: ReplayWindow | undefined, n: number, digest?: string): ReplayWindow {
+  const w = window ?? { max: -1, seen: [] };
+  const max = Math.max(w.max, n);
+  const floor = max - REPLAY_WINDOW + 1;
+  const digests: Record<string, string[]> = {};
+  for (const [k, v] of Object.entries(w.digests ?? {})) {
+    if (Number(k) >= floor) digests[k] = [...v];
+  }
+  if (digest) {
+    const prev = digests[String(n)] ?? [];
+    digests[String(n)] = prev.includes(digest) ? prev : [...prev, digest];
+  }
+  return { max, seen: [...w.seen.filter((x) => x >= floor && x !== n), n], digests };
+}
+
+function encodePublishedIdentity(dhPublic: string, signPublic: string): string {
+  return toB64url(concat(fromB64url(dhPublic), fromB64url(signPublic)));
+}
+
+function parsePublishedIdentity(identityKey: string): { dh: Uint8Array; sign: Uint8Array } | null {
+  const raw = fromB64url(identityKey);
+  if (raw.length !== 64) return null;
+  return { dh: raw.subarray(0, 32), sign: raw.subarray(32) };
+}
+
+export function verifySpkSignature(identityKey: string, spkPublic: string, signature: string | undefined): boolean {
+  if (!signature) return false;
+  const id = parsePublishedIdentity(identityKey);
+  if (!id) return false;
+  const spk = fromB64url(spkPublic);
+  const sig = fromB64url(signature);
+  if (spk.length !== 32 || sig.length !== 64) return false;
+  try {
+    return nacl.sign.detached.verify(spk, sig, id.sign);
+  } catch {
+    return false;
+  }
+}
+
+function signSpk(signingSecret: string, spkPublic: string): string {
+  return toB64url(nacl.sign.detached(fromB64url(spkPublic), fromB64url(signingSecret)));
+}
+
+function ensureSigningKeys(k: DeviceKeys): DeviceKeys {
+  if (k.signingPublic && k.signingSecret) {
+    const expected = signSpk(k.signingSecret, k.signedPreKeyPublic);
+    if (expected === k.signedPreKeySignature) return k;
+  }
+  const kp = k.signingPublic && k.signingSecret
+    ? { publicKey: fromB64url(k.signingPublic), secretKey: fromB64url(k.signingSecret) }
+    : nacl.sign.keyPair();
+  k.signingPublic = toB64url(kp.publicKey);
+  k.signingSecret = toB64url(kp.secretKey);
+  k.signedPreKeySignature = signSpk(k.signingSecret, k.signedPreKeyPublic);
+  return k;
+}
 
 export class DecryptError extends Error {}
 
@@ -193,8 +263,13 @@ export class E2EE {
 
   async keys(): Promise<DeviceKeys> {
     const existing = await this.store.get<DeviceKeys>('keys');
-    if (existing) return existing;
+    if (existing) {
+      const ready = ensureSigningKeys(existing);
+      await this.store.set('keys', ready);
+      return ready;
+    }
     const identity = keyPair();
+    const signing = nacl.sign.keyPair();
     const spk = keyPair();
     const oneTimeSecrets: Record<string, string> = {};
     let nextOtkId = freshOtkBase();
@@ -202,10 +277,12 @@ export class E2EE {
     const fresh: DeviceKeys = {
       identityPublic: identity.publicKey,
       identitySecret: identity.secretKey,
+      signingPublic: toB64url(signing.publicKey),
+      signingSecret: toB64url(signing.secretKey),
       signedPreKeyId: 1,
       signedPreKeyPublic: spk.publicKey,
       signedPreKeySecret: spk.secretKey,
-      signedPreKeySignature: signSpk(identity.secretKey, spk.publicKey),
+      signedPreKeySignature: signSpk(toB64url(signing.secretKey), spk.publicKey),
       oneTimeSecrets,
       usedOtkSecrets: {},
       nextOtkId,
@@ -232,7 +309,7 @@ export class E2EE {
 
   private uploadBody(k: DeviceKeys, otks: [string, string][]): UploadKeysRequest {
     return {
-      identity_key: k.identityPublic,
+      identity_key: encodePublishedIdentity(k.identityPublic, k.signingPublic!),
       signed_pre_key: { key_id: k.signedPreKeyId, public_key: k.signedPreKeyPublic, signature: k.signedPreKeySignature },
       one_time_pre_keys: otks.map(([id, secret]) => ({
         key_id: Number(id),
@@ -266,7 +343,12 @@ export class E2EE {
   private async initiate(peerUserId: string, peerUsername: string): Promise<Session> {
     const k = await this.keys();
     const bundle = await this.server.bundle(peerUsername);
-    const bobIk = fromB64url(bundle.identity_key);
+    if (!verifySpkSignature(bundle.identity_key, bundle.signed_pre_key.public_key, bundle.signed_pre_key.signature)) {
+      throw new Error('spk_signature_invalid');
+    }
+    const parsed = parsePublishedIdentity(bundle.identity_key);
+    if (!parsed) throw new Error('spk_signature_invalid');
+    const bobIk = parsed.dh;
     const bobSpk = fromB64url(bundle.signed_pre_key.public_key);
     const bobOtk = bundle.one_time_pre_key ? fromB64url(bundle.one_time_pre_key.public_key) : undefined;
     const ek = nacl.box.keyPair();
@@ -388,6 +470,12 @@ export class E2EE {
         }
       }
       if (!opened) throw new DecryptError('cannot decrypt');
+      const senderIk = h.ik || s.peerIdentityPublic;
+      const windows = { ...(s.recvWindows ?? {}) };
+      const fp = fingerprint(body);
+      if (!canAcceptCounter(windows[senderIk], h.n, fp)) throw new DecryptError('replay rejected');
+      windows[senderIk] = rememberCounter(windows[senderIk], h.n, fp);
+      s.recvWindows = windows;
       s.handshake = undefined;
       if (h.n >= s.recvN) s.recvN = h.n + 1;
       await this.store.set(this.sessionKey(peerUserId), s);
@@ -479,6 +567,10 @@ export class E2EE {
       messageKey(fromB64url(rec.key), h.n),
     );
     if (!opened) throw new DecryptError('cannot decrypt');
+    const fp = fingerprint(fromB64url(rest.slice(dot + 1)));
+    if (!canAcceptCounter(rec.recvWindow, h.n, fp)) throw new DecryptError('replay rejected');
+    rec.recvWindow = rememberCounter(rec.recvWindow, h.n, fp);
+    await this.store.set(this.groupKey(chatId, h.s, h.e), rec);
     return dec.decode(opened);
   }
 }

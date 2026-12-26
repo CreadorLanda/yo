@@ -36,15 +36,19 @@ func NewRepository(db *pgxpool.Pool, msgKeyHex string) *Repository {
 	return r
 }
 
-func (r *Repository) encrypt(plaintext string) string {
+// ErrEncryptFailed is returned when MESSAGE_KEY is configured and sealing
+// the row fails. The original text is never stored as a fallback.
+var ErrEncryptFailed = errors.New("message_encrypt_failed")
+
+func (r *Repository) encrypt(plaintext string) (string, error) {
 	if !r.keyOK || plaintext == "" {
-		return plaintext
+		return plaintext, nil
 	}
 	enc, err := crypto.Encrypt(plaintext, r.msgKey)
 	if err != nil {
-		return plaintext
+		return "", fmt.Errorf("%w: %v", ErrEncryptFailed, err)
 	}
-	return enc
+	return enc, nil
 }
 
 func (r *Repository) decrypt(stored string) string {
@@ -732,7 +736,10 @@ func (r *Repository) InsertClientMessage(ctx context.Context, chatID, senderID u
 	if msgType == MsgSystem {
 		disappearSeconds = 0
 	}
-	encrypted := r.encrypt(content)
+	encrypted, err := r.encrypt(content)
+	if err != nil {
+		return 0, false, err
+	}
 	err = tx.QueryRow(ctx, q, chatID, senderID, encrypted, string(msgType), replyToID, viewLimit,
 		origin.ForwardCount, origin.ChannelID, origin.PostID, origin.ChatID, origin.MessageID,
 		disappearSeconds, clientMsgID).Scan(&id)
@@ -908,6 +915,37 @@ func (r *Repository) NonGhostParticipantIDs(ctx context.Context, chatID uuid.UUI
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// NonGhostIDs is ids minus anyone currently in ghost mode. Used when the
+// recipients are not "everyone in this chat" — a call invite, for one.
+func (r *Repository) NonGhostIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	text := make([]string, len(ids))
+	for i, id := range ids {
+		text[i] = id.String()
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT u.id
+		FROM users u
+		WHERE u.id = ANY($1::uuid[])
+		  AND NOT (u.ghost_mode AND u.ghost_mode_expires_at > NOW())
+	`, text)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]uuid.UUID, 0, len(ids))
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // visibleToReader is what keeps a page of history to what its reader may see:
@@ -1188,7 +1226,10 @@ func (r *Repository) GetMessage(ctx context.Context, chatID uuid.UUID, msgID int
 }
 
 func (r *Repository) EditMessage(ctx context.Context, chatID, senderID uuid.UUID, msgID int64, content string) error {
-	encrypted := r.encrypt(content)
+	encrypted, err := r.encrypt(content)
+	if err != nil {
+		return err
+	}
 	tag, err := r.db.Exec(ctx, `
 		UPDATE messages
 		SET content = $1, edited_at = NOW()

@@ -158,6 +158,7 @@ export async function buildMessageNotice(data: MessagePushData): Promise<Message
         } as never,
         me ?? null,
         data.sender_id ?? null,
+        { history: true },
       );
     } catch {
       // A message we cannot open is still worth announcing — silence would

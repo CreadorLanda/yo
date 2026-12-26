@@ -236,22 +236,31 @@ func TestSuecaAWatcherTakesThePlace(t *testing.T) {
 // Someone at the table whom it plays for is not a fourth until they say so.
 func TestSuecaBackFromTheWaitingRoom(t *testing.T) {
 	e := setup(t)
-	id, people := e.suecaTable(4, nil)
-	// They never play, so the clock runs out on them until the table plays for
-	// them, and they are still sitting at it when the hand ends.
-	for range 400 {
-		seen, v := e.sueca(id, people[0])
-		if v.Status != StatusPlaying {
-			break
+	var (
+		id     uuid.UUID
+		people []uuid.UUID
+		seen   suecaSeen
+		v      = TableView{Status: StatusFinished}
+	)
+	// Now and then the first hand is worth all the games there are, and nobody
+	// is waited for: then it is another table.
+	for finished(seen, v) {
+		id, people = e.suecaTable(4, nil)
+		// They never play, so the clock runs out on them until the table plays for
+		// them, and they are still sitting at it when the hand ends.
+		for range 400 {
+			if seen, v = e.sueca(id, people[0]); v.Status != StatusPlaying {
+				break
+			}
+			if v.Match.Turn == people[3].String() || seen.Phase == "count" {
+				e.now = v.Match.Deadline.Add(time.Millisecond)
+				e.ok(e.svc.timeout(bg, id))
+				continue
+			}
+			e.turnSueca(id, people[0])
 		}
-		if v.Match.Turn == people[3].String() || seen.Phase == "count" {
-			e.now = v.Match.Deadline.Add(time.Millisecond)
-			e.ok(e.svc.timeout(bg, id))
-			continue
-		}
-		e.turnSueca(id, people[0])
+		seen, v = e.sueca(id, people[3])
 	}
-	seen, v := e.sueca(id, people[3])
 	if v.Status != StatusLobby || !seen.CanBack {
 		t.Fatalf("waiting for them: %s %+v", v.Status, seen)
 	}

@@ -331,6 +331,7 @@ export default function ChatsScreen() {
           } as never,
             me,
             c.peer_user_id,
+            { history: true },
           ));
           // The net. A type this build does not know about, or one added
           // without a case, still must not put a record in front of anybody

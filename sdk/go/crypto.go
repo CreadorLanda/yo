@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"crypto/ed25519"
+
 	"golang.org/x/crypto/curve25519"
 	"golang.org/x/crypto/nacl/secretbox"
 )
@@ -30,6 +32,7 @@ const (
 	otkTarget           = 40
 	usedOTKRetain       = 60
 	pastRootRetain      = 6
+	replayWindow        = 64
 )
 
 // ErrDecrypt is returned when an envelope cannot be opened.
@@ -137,15 +140,137 @@ func publicOf(secret []byte) []byte {
 	return p
 }
 
-func signSPK(identitySecret, spkPublic []byte) string {
-	h := sha512.Sum512(identitySecret)
-	var key [32]byte
-	copy(key[:], h[:32])
-	m := sha512.Sum512(spkPublic)
-	var nonce [24]byte
-	copy(nonce[:], m[:24])
-	boxed := secretbox.Seal(nil, spkPublic, &nonce, &key)
-	return toB64(boxed[:min(64, len(boxed))]) // as JS slice(0, 64)
+func encodePublishedIdentity(dhPublic, signPublic []byte) string {
+	return toB64(append(append([]byte{}, dhPublic...), signPublic...))
+}
+
+func parsePublishedIdentity(identityKey string) (dh, sign []byte, ok bool) {
+	raw, err := fromB64(identityKey)
+	if err != nil || len(raw) != 64 {
+		return nil, nil, false
+	}
+	return raw[:32], raw[32:], true
+}
+
+func signSPK(signingSecret, spkPublic []byte) string {
+	return toB64(ed25519.Sign(ed25519.PrivateKey(signingSecret), spkPublic))
+}
+
+// VerifySPKSignature reports whether signature is a valid Ed25519 signature
+// of the signed pre-key under the Ed25519 half of identityKey.
+func VerifySPKSignature(identityKey, spkPublic, signature string) bool {
+	if signature == "" {
+		return false
+	}
+	_, sign, ok := parsePublishedIdentity(identityKey)
+	if !ok {
+		return false
+	}
+	spk, err1 := fromB64(spkPublic)
+	sig, err2 := fromB64(signature)
+	if err1 != nil || err2 != nil || len(spk) != 32 || len(sig) != ed25519.SignatureSize {
+		return false
+	}
+	return ed25519.Verify(ed25519.PublicKey(sign), spk, sig)
+}
+
+func newSigningKey() (ed25519.PublicKey, ed25519.PrivateKey) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	return pub, priv
+}
+
+type replayWindowState struct {
+	Max     int                 `json:"max"`
+	Seen    []int               `json:"seen"`
+	Digests map[string][]string `json:"digests,omitempty"`
+}
+
+func fingerprint(body []byte) string {
+	sum := sha512.Sum512(body)
+	return toB64(sum[:32])
+}
+
+func digestKnown(w *replayWindowState, n int, digest string) bool {
+	if w == nil || digest == "" || w.Digests == nil {
+		return false
+	}
+	for _, d := range w.Digests[strconv.Itoa(n)] {
+		if d == digest {
+			return true
+		}
+	}
+	return false
+}
+
+func canAcceptCounter(w *replayWindowState, n int, digest string) bool {
+	if n < 0 {
+		return false
+	}
+	if w == nil {
+		return true
+	}
+	if w.Max >= 0 && n <= w.Max-replayWindow {
+		return false
+	}
+	if digestKnown(w, n, digest) {
+		return false
+	}
+	for _, s := range w.Seen {
+		if s == n {
+			known := w.Digests[strconv.Itoa(n)]
+			return digest != "" && len(known) > 0 && !digestKnown(w, n, digest)
+		}
+	}
+	return true
+}
+
+func rememberCounter(w *replayWindowState, n int, digest string) *replayWindowState {
+	if w == nil {
+		w = &replayWindowState{Max: -1}
+	}
+	max := w.Max
+	if n > max {
+		max = n
+	}
+	floor := max - replayWindow + 1
+	seen := make([]int, 0, len(w.Seen)+1)
+	for _, s := range w.Seen {
+		if s >= floor && s != n {
+			seen = append(seen, s)
+		}
+	}
+	seen = append(seen, n)
+	digests := map[string][]string{}
+	for k, v := range w.Digests {
+		id, _ := strconv.Atoi(k)
+		if id >= floor {
+			digests[k] = append([]string{}, v...)
+		}
+	}
+	if digest != "" && !digestKnown(&replayWindowState{Digests: digests}, n, digest) {
+		key := strconv.Itoa(n)
+		digests[key] = append(digests[key], digest)
+	}
+	return &replayWindowState{Max: max, Seen: seen, Digests: digests}
+}
+
+func ensureSigningKeys(k *DeviceKeys) {
+	if k.SigningSecret != "" && k.SigningPublic != "" {
+		if signSPK(mustB64(k.SigningSecret), mustB64(k.SignedPreKeyPublic)) == k.SignedPreKeySignature {
+			return
+		}
+	}
+	pub, priv := newSigningKey()
+	if k.SigningSecret != "" {
+		priv = ed25519.PrivateKey(mustB64(k.SigningSecret))
+		pub = priv.Public().(ed25519.PublicKey)
+	}
+	k.SigningPublic = toB64(pub)
+	k.SigningSecret = toB64(priv)
+	k.SignedPreKeySignature = signSPK(priv, mustB64(k.SignedPreKeyPublic))
 }
 
 func freshOTKBase() int {
@@ -159,6 +284,8 @@ func freshOTKBase() int {
 type DeviceKeys struct {
 	IdentityPublic        string            `json:"identityPublic"`
 	IdentitySecret        string            `json:"identitySecret"`
+	SigningPublic         string            `json:"signingPublic,omitempty"`
+	SigningSecret         string            `json:"signingSecret,omitempty"`
 	SignedPreKeyID        int               `json:"signedPreKeyId"`
 	SignedPreKeyPublic    string            `json:"signedPreKeyPublic"`
 	SignedPreKeySecret    string            `json:"signedPreKeySecret"`
@@ -190,6 +317,7 @@ type PreKeyBundle struct {
 	SignedPreKey struct {
 		KeyID     int    `json:"key_id"`
 		PublicKey string `json:"public_key"`
+		Signature string `json:"signature"`
 	} `json:"signed_pre_key"`
 	OneTimePreKey *OneTimeKey `json:"one_time_pre_key"`
 }
@@ -216,14 +344,15 @@ type KeyServer interface {
 }
 
 type session struct {
-	PeerUserID         string     `json:"peerUserId"`
-	PeerIdentityPublic string     `json:"peerIdentityPublic"`
-	RootKey            string     `json:"rootKey"`
-	SendN              int        `json:"sendN"`
-	RecvN              int        `json:"recvN"`
-	EstablishedAt      string     `json:"establishedAt"`
-	Handshake          *handshake `json:"handshake,omitempty"`
-	PastRoots          []string   `json:"pastRoots,omitempty"`
+	PeerUserID         string                        `json:"peerUserId"`
+	PeerIdentityPublic string                        `json:"peerIdentityPublic"`
+	RootKey            string                        `json:"rootKey"`
+	SendN              int                           `json:"sendN"`
+	RecvN              int                           `json:"recvN"`
+	RecvWindows        map[string]*replayWindowState `json:"recvWindows,omitempty"`
+	EstablishedAt      string                        `json:"establishedAt"`
+	Handshake          *handshake                    `json:"handshake,omitempty"`
+	PastRoots          []string                      `json:"pastRoots,omitempty"`
 }
 
 type handshake struct {
@@ -249,10 +378,11 @@ type groupHeader struct {
 }
 
 type groupKey struct {
-	ChatID string `json:"chatId"`
-	Epoch  int    `json:"epoch"`
-	Key    string `json:"key"`
-	SendN  int    `json:"sendN"`
+	ChatID     string             `json:"chatId"`
+	Epoch      int                `json:"epoch"`
+	Key        string             `json:"key"`
+	SendN      int                `json:"sendN"`
+	RecvWindow *replayWindowState `json:"recvWindow,omitempty"`
 }
 
 // E2EE holds one bot's keys and sessions.
@@ -277,16 +407,20 @@ func (e *E2EE) keys() (*DeviceKeys, error) {
 		if k.UsedOTKSecrets == nil {
 			k.UsedOTKSecrets = map[string]string{}
 		}
-		return &k, nil
+		ensureSigningKeys(&k)
+		return &k, e.store.Set("keys", k)
 	}
 	id, spk := newKeyPair(), newKeyPair()
+	signPub, signPriv := newSigningKey()
 	k = DeviceKeys{
 		IdentityPublic:        toB64(id.Public),
 		IdentitySecret:        toB64(id.Secret),
+		SigningPublic:         toB64(signPub),
+		SigningSecret:         toB64(signPriv),
 		SignedPreKeyID:        1,
 		SignedPreKeyPublic:    toB64(spk.Public),
 		SignedPreKeySecret:    toB64(spk.Secret),
-		SignedPreKeySignature: signSPK(id.Secret, spk.Public),
+		SignedPreKeySignature: signSPK(signPriv, spk.Public),
 		OneTimeSecrets:        map[string]string{},
 		UsedOTKSecrets:        map[string]string{},
 		NextOTKID:             freshOTKBase(),
@@ -300,7 +434,7 @@ func (e *E2EE) keys() (*DeviceKeys, error) {
 
 func uploadBody(k *DeviceKeys, otks map[string]string) UploadKeysRequest {
 	var b UploadKeysRequest
-	b.IdentityKey = k.IdentityPublic
+	b.IdentityKey = encodePublishedIdentity(mustB64(k.IdentityPublic), mustB64(k.SigningPublic))
 	b.SignedPreKey.KeyID = k.SignedPreKeyID
 	b.SignedPreKey.PublicKey = k.SignedPreKeyPublic
 	b.SignedPreKey.Signature = k.SignedPreKeySignature
@@ -384,7 +518,14 @@ func (e *E2EE) initiate(ctx context.Context, peer, username string) (*session, e
 	if err != nil {
 		return nil, err
 	}
-	bobIK, bobSPK := mustB64(b.IdentityKey), mustB64(b.SignedPreKey.PublicKey)
+	if !VerifySPKSignature(b.IdentityKey, b.SignedPreKey.PublicKey, b.SignedPreKey.Signature) {
+		return nil, fmt.Errorf("spk_signature_invalid")
+	}
+	bobIK, _, ok := parsePublishedIdentity(b.IdentityKey)
+	if !ok {
+		return nil, fmt.Errorf("spk_signature_invalid")
+	}
+	bobSPK := mustB64(b.SignedPreKey.PublicKey)
 	ek := newKeyPair()
 	ik := mustB64(k.IdentitySecret)
 	cat := append(append(dh(ik, bobSPK), dh(ek.Secret, bobIK)...), dh(ek.Secret, bobSPK)...)
@@ -543,6 +684,18 @@ func (e *E2EE) Decrypt(peer, content string) (string, error) {
 	if !ok {
 		return "", ErrDecrypt
 	}
+	if s.RecvWindows == nil {
+		s.RecvWindows = map[string]*replayWindowState{}
+	}
+	sender := h.IK
+	if sender == "" {
+		sender = s.PeerIdentityPublic
+	}
+	fp := fingerprint(body)
+	if !canAcceptCounter(s.RecvWindows[sender], h.N, fp) {
+		return "", fmt.Errorf("%w: replay rejected", ErrDecrypt)
+	}
+	s.RecvWindows[sender] = rememberCounter(s.RecvWindows[sender], h.N, fp)
 	s.Handshake = nil
 	if h.N >= s.RecvN {
 		s.RecvN = h.N + 1
@@ -651,6 +804,12 @@ func (e *E2EE) DecryptGroup(ctx context.Context, chatID, content string) (string
 	if !ok {
 		return "", ErrDecrypt
 	}
+	fp := fingerprint(body)
+	if !canAcceptCounter(rec.RecvWindow, h.N, fp) {
+		return "", fmt.Errorf("%w: replay rejected", ErrDecrypt)
+	}
+	rec.RecvWindow = rememberCounter(rec.RecvWindow, h.N, fp)
+	_ = e.store.Set(key, rec)
 	return string(opened), nil
 }
 

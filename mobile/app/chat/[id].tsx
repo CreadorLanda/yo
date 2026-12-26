@@ -270,6 +270,7 @@ import {
   ensurePeerIdentityCurrent,
   groupEpoch,
   invalidateGroupEpoch,
+  isEnvelope,
   isGroupEnvelope,
   offerOwnKey,
   syncGroupKeys,
@@ -312,12 +313,16 @@ import { handleLiveEvent } from '@/data/live-store';
 import { gamesDoor, roomAbove, sendsCard } from '@/data/games-door';
 import { peopleIn } from '@/data/play-list';
 import { gameNameKey, gameWord, readGameId } from '@/data/play-model';
+import { webPlayOf, type WebPlay } from '@/data/web-games/model';
+import { webGame } from '@/data/web-games/store';
 import { GAME_FLAT } from '@/data/play-theme';
 import type { GameId } from '@/data/api/play';
 import { RECEDES } from '@/components/play/games-corner';
 import { NoContactBanner } from '@/components/chat/no-contact-banner';
 import { ChatGames, useThreadWatch, type ChatGamesHandle } from '@/components/chat/chat-games';
 import { SealedMessagesBanner } from '@/components/chat/sealed-messages-banner';
+import { IdentityChangedBanner } from '@/components/IdentityChangedBanner';
+import { acceptLiveEnvelope } from '@/data/crypto/replay';
 import { VerificationBadge, badgeKind } from '@/components/ui/verification-badge';
 import { handleNoContactEvent, useNoContact } from '@/data/no-contact';
 import { t } from '@/i18n';
@@ -445,7 +450,7 @@ async function decryptOrdered(
     }
     const base = mapApiMessage(m, meId);
     if (base.text === PENDING_TEXT || needsDecrypt(m.content)) {
-      const plain = await decryptMessageContent(m, meId, peerId);
+      const plain = await decryptMessageContent(m, meId, peerId, { history: true });
       // Re-map from the decrypted body rather than patching `text`.
       // The cache replays mapApiMessage over exactly this plaintext,
       // so mapping it any other way here would make a reloaded
@@ -598,6 +603,7 @@ function ChatScreenContent() {
   // This chat, not the list. Every refresh of the list used to redraw the whole
   // thread, and opening a chat triggers several of them.
   const apiChatInfo = useChat(id);
+  const [identityChanged, setIdentityChanged] = useState(false);
   // Undefined while the chat is still unknown — the distinction the load
   // effect depends on. A group has no single peer and must not wait for one
   // that never arrives.
@@ -1176,6 +1182,7 @@ useEffect(() => {
     if (!id) return;
     // Swallowing this hid a total failure: no PRNG meant no keys were ever
     // published and every message silently fell back to plaintext.
+    setIdentityChanged(false);
     ensureKeysPublished().catch((err) => {
       console.warn('[crypto] key publication failed:', err);
     });
@@ -1197,7 +1204,11 @@ useEffect(() => {
     const peerId = apiChatInfo?.peer_user_id;
     const peerName = apiChatInfo?.peer_username;
     if (!peerId || !peerName) return;
-    ensurePeerIdentityCurrent(peerId, peerName).catch(() => {});
+    ensurePeerIdentityCurrent(peerId, peerName)
+      .then((changed) => {
+        if (changed) setIdentityChanged(true);
+      })
+      .catch(() => {});
   }, [apiChatInfo?.peer_user_id, apiChatInfo?.peer_username]);
 
   // Disappearing messages leave the screen and the disk when their deadline
@@ -1281,7 +1292,10 @@ useEffect(() => {
             // an encrypted attachment arriving live rendered as a message
             // with no attachment — while the same message rendered correctly
             // after a reload, which is the history path a few lines up.
-            const plain = await decryptMessageContent(dto, meId, peerId);
+            if (!mapped.fromMe && (isEnvelope(dto.content) || isGroupEnvelope(dto.content))) {
+              if (!acceptLiveEnvelope(dto.content)) return;
+            }
+            const plain = await decryptMessageContent(dto, meId, peerId, { history: true });
             plainBody = plain;
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
@@ -1344,7 +1358,7 @@ useEffect(() => {
           let mapped = mapApiMessage(dto, meId);
           let plain = dto.content;
           if (mapped.text === PENDING_TEXT || needsDecrypt(dto.content)) {
-            plain = await decryptMessageContent(dto, meId, apiChatInfo?.peer_user_id);
+            plain = await decryptMessageContent(dto, meId, apiChatInfo?.peer_user_id, { history: true });
             mapped = { ...mapApiMessage({ ...dto, content: plain }, meId), mentions: mentionsIn(textOfBody(plain)) };
           }
           // One that did not open is left as it was on disk: its edit time
@@ -3081,14 +3095,13 @@ useEffect(() => {
    * the bubble vanished on reload. The payload is JSON in the message
    * body, using the message_type the schema already allowed.
    */
-  const sendAttachment = async (attachment: MessageAttachment, { quiet = false }: { quiet?: boolean } = {}) => {
+  const sendAttachment = async (attachment: MessageAttachment, { quiet = false, tempId = `tmp_${Date.now()}` }: { quiet?: boolean; tempId?: string } = {}) => {
     const wireType = ATTACHMENT_WIRE_TYPE[attachment.kind];
     if (wireType && refuseMessageType(wireType)) return;
     if (attachment.kind === 'wink' && waitBeforeWink()) return;
     // The sender sees their own wink play: half the fun is watching it go.
     if (attachment.kind === 'wink' && attachment.wink) playWink(attachment.wink);
     const reply = replyTarget;
-    const tempId = `tmp_${Date.now()}`;
     appendMessage({
       id: tempId,
       text: '',
@@ -3586,6 +3599,13 @@ useEffect(() => {
    */
   const gameRouteHandled = useRef(false);
   useEffect(() => {
+    // A web game that lost the chat under it: it is played alone, and only needs the way back.
+    if (openGame?.startsWith('web:') && !gameRouteHandled.current) {
+      if (!apiChatInfo) return;
+      gameRouteHandled.current = true;
+      router.push({ pathname: '/games/web/[id]', params: { id: openGame.slice(4), chat: id } });
+      return;
+    }
     if ((openGame !== '1' && openGame !== BOWLING_ID) || gameRouteHandled.current) return;
     if (gamePlayers.length >= 2) {
       gameRouteHandled.current = true;
@@ -3625,9 +3645,30 @@ useEffect(() => {
     });
   });
 
+  /** What was done in a web game, as a card. The game that sent it goes back into it. */
+  const sendWeb = useStableCallback((play: WebPlay): string => {
+    const tempId = `tmp_${Date.now()}`;
+    games.current?.leave();
+    void sendAttachment(
+      {
+        kind: 'game',
+        game: 'web',
+        web: play,
+        name: webGame(play.id)?.name ?? '',
+        tagline: play.text ?? '',
+        color: GAME_FLAT.bowling,
+        icon: 'game-controller',
+      },
+      { tempId },
+    );
+    return tempId;
+  });
+  const canSendWeb = canCompose && isMessageTypeAllowed('game');
+
   // Lets the call screen play this same game over this chat (see data/game-bridge.ts).
   const bridgeSend = useStableCallback((payload: GameMessagePayload) => sendGame(payload));
   const bridgeSendText = useStableCallback((text: string) => submitText(text));
+  const bridgeOwner = useRef({}).current;
   useEffect(() => {
     if (!id) return;
     setGameBridge({
@@ -3640,12 +3681,14 @@ useEffect(() => {
       sendText: bridgeSendText,
       bowling: bowlingEvents,
       sendBowling,
-    });
-  }, [id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling]);
+      title: chat?.name ?? '',
+      sendWeb: canSendWeb ? sendWeb : undefined,
+    }, bridgeOwner);
+  }, [bridgeOwner, id, gamePlayers, gamePayloads, gameChat, meId, bridgeSend, bridgeSendText, bowlingEvents, sendBowling, chat?.name, canSendWeb, sendWeb]);
   useEffect(() => {
     if (!id) return;
-    return () => clearGameBridge(id);
-  }, [id]);
+    return () => clearGameBridge(id, bridgeOwner);
+  }, [bridgeOwner, id]);
 
   const handlePlayGame = (msg?: Message) => {
     // A wink's button plays it again (#126).
@@ -4340,6 +4383,9 @@ useEffect(() => {
       >
         <AwayOnTap dock={dock} top={headerH} bottom={composerH} style={styles.thread}>
           {searchMode ? null : <SealedMessagesBanner count={sealedCount} top={headerH} beside={door === 'corner'} />}
+          {searchMode || !identityChanged ? null : (
+            <IdentityChangedBanner chatId={id!} top={headerH} />
+          )}
           <StateTransition transitionKey={searchMode} style={styles.flex}>
           <FlatList
             keyboardDismissMode={THREAD_DRAG}
@@ -5333,7 +5379,7 @@ function bubbleKind(msg: Message, query: string) {
   const gone = !!msg.deletedAt;
   const sealed = !!msg.viewOnce && !gone;
   const sticker = !gone && !sealed && msg.attachment?.kind === 'sticker';
-  const game = !gone && msg.attachment?.kind === 'game' && !!readGameId(msg.attachment.game);
+  const game = !gone && msg.attachment?.kind === 'game' && (!!readGameId(msg.attachment.game) || !!webPlayOf(msg.attachment));
   // The picture or the clip itself, edge to edge in its bubble.
   const picture = !gone && !sealed && !!msg.media && msg.media.type !== 'audio';
   // Only emoji, said on its own: drawn big, with nothing behind it.
@@ -5605,6 +5651,8 @@ function BubbleBody({
           chatId={chatId}
           mine={mine}
           messageId={msg.id}
+          row={rowKey(msg)}
+          senderName={msg.senderName}
           onStopLive={onStopLive}
           onVote={onVote}
           onPlay={onPlay}

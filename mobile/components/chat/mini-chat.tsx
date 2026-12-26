@@ -51,7 +51,7 @@ type Pending = { key: string; text: string; at: number };
 const SEALED = ['text', 'reply', 'image', 'video'];
 
 async function toLine(m: MessageDTO, me: string | null, peer: string | null): Promise<Line> {
-  const plain = SEALED.includes(m.message_type) ? await decryptMessageContent(m, me, peer).catch(() => null) : null;
+  const plain = SEALED.includes(m.message_type) ? await decryptMessageContent(m, me, peer, { history: true }).catch(() => null) : null;
   const content = peekContent(m, plain, textOfBody);
   // A photo or video shows its picture, never one meant to be seen once.
   let media: MediaAttachment | undefined;

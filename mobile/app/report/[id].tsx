@@ -82,12 +82,12 @@ export default function ReportScreen() {
             // Only someone else's made wink: the line says where its file is
             // and the key to open it, which is what a moderator needs.
             if (m.sender_id === me) continue;
-            const fun = parseFunPayload(await decryptMessageContent(m, me, chat?.peer_user_id));
+            const fun = parseFunPayload(await decryptMessageContent(m, me, chat?.peer_user_id, { history: true }));
             if (fun?.kind === 'wink' && fun.custom) text.set(String(m.id), winkEvidenceText(fun.custom, t('chat.wink_custom')));
             continue;
           }
           if (m.message_type && m.message_type !== 'text' && m.message_type !== 'reply') continue;
-          text.set(String(m.id), textOfBody(await decryptMessageContent(m, me, chat?.peer_user_id)));
+          text.set(String(m.id), textOfBody(await decryptMessageContent(m, me, chat?.peer_user_id, { history: true })));
         }
         const list = evidenceCandidates(dtos, text, me);
         if (!cancelled) {
