@@ -49,7 +49,7 @@ import { refreshRunningLives, useLiveViewers } from '@/data/live-store';
 import { availableMedia } from '@/data/media-devices';
 import { isTableGame } from '@/data/play-list';
 import { useRoomFaces } from '@/data/play-media';
-import { refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
+import { gameAt, refreshPlace, startPlace, usePlace, usePlaceKeeper } from '@/data/play-place';
 import { playingElsewhere } from '@/data/play-store';
 import { showToast } from '@/data/toast-store';
 import { t } from '@/i18n';
@@ -118,7 +118,7 @@ export default function LiveScreen() {
   usePlaceKeeper('live', liveId, !!liveId, playingElsewhere);
   const place = usePlace('live', liveId);
   const faces = useRoomFaces(mediaRoom);
-  const inGame = !!place?.table;
+  const inGame = !!gameAt(place);
   const plain = useLiveLook(false);
   useEffect(() => {
     if (liveId) void refreshPlace('live', liveId, publisher);
@@ -580,12 +580,13 @@ export default function LiveScreen() {
         </div>
         {isHost ? <div className="zwo-timer">{formatDuration(elapsed)}</div> : null}
 
-        {inGame ? (
+        {place && inGame ? (
           <div className="zwo-live-game">
             <PlaceTable
               place={place}
               me={me ?? ''}
               media={faces}
+              room={mediaRoom}
               leastFaces={84}
               onMyFace={publisher && live.mode !== 'voice' ? () => void toggleCamera() : undefined}
             />
@@ -634,7 +635,7 @@ export default function LiveScreen() {
               {requests ? <i className="zwo-rail-badge">{requests}</i> : null}
             </button>
           ) : null}
-          {place?.canRun && !place.table ? (
+          {place?.canRun && !gameAt(place) ? (
             <GamesButton ref={gamesButton} size={54} expanded={picking} onPress={() => setPicking(true)} />
           ) : null}
           {publisher ? (
@@ -703,6 +704,10 @@ export default function LiveScreen() {
         truths={false}
         place="live"
         onClose={() => setPicking(false)}
+        onPage={(game) => {
+          setPicking(false);
+          void startPlace('live', liveId, `web:${game.id}`).catch((e) => showToast(playError(e), 'error'));
+        }}
         onPick={(game) => {
           setPicking(false);
           if (isTableGame(game)) void startPlace('live', liveId, game).catch((e) => showToast(playError(e), 'error'));

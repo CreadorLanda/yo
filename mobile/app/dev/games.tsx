@@ -189,6 +189,7 @@ function OverCall({ scene, w, bottom, picture }: Pick<HungProps, 'scene' | 'w' |
         truths
         place="call"
         onPick={() => setPicking(false)}
+        onPage={() => setPicking(false)}
         onClose={() => setPicking(false)}
       />
     </>
@@ -351,7 +352,7 @@ function AtSueca({ place, over, phase, cards, w, h, top, bottom }: { place: bool
     can_run: true, media_open: false, min_players: 4, max_players: 4, options: { short: false, points: true }, now: at(0),
   };
   // In a call or a live: the same table, in the room it has there.
-  if (place) return <PlaceTable place={{ kind: 'live', id: 'x', canRun: true, canSit: true, table: { ...table, origin: 'live' }, standing: false, skew: 0, reactions: [] }} me={me} media={{}} />;
+  if (place) return <PlaceTable place={{ kind: 'live', id: 'x', canRun: true, canSit: true, table: { ...table, origin: 'live' }, page: null, standing: false, skew: 0, reactions: [] }} me={me} media={{}} room={null} />;
   return (
     <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Spacing.md }}>
       <TableMain table={table} me={me} media={{}} skew={0} reactions={[]} width={w} space={h - top - bottom - foot - Spacing.md} wide={w >= 900} onMove={async () => false} />
@@ -395,7 +396,7 @@ function AtLudo({ place, over, n, phase, w, h, top, bottom }: { place: boolean; 
     match: lobby ? undefined : { view, turn: over ? undefined : phase === 'gone' ? 't' : turn, turn_started_at: at(-6000), turn_deadline: at(14000), over, winner: over ? 'me' : undefined, reason: over ? 'win' : undefined },
     can_run: true, media_open: false, min_players: 2, max_players: 4, options: { short: false, blocks: true }, now: at(0),
   };
-  if (place) return <PlaceTable place={{ kind: 'live', id: 'x', canRun: true, canSit: true, table: { ...table, origin: 'live' }, standing: false, skew: 0, reactions: [] }} me={me} media={{}} />;
+  if (place) return <PlaceTable place={{ kind: 'live', id: 'x', canRun: true, canSit: true, table: { ...table, origin: 'live' }, page: null, standing: false, skew: 0, reactions: [] }} me={me} media={{}} room={null} />;
   return (
     <View style={{ flex: 1, paddingTop: top, paddingBottom: bottom + Spacing.md }}>
       <TableMain table={table} me={me} media={{}} skew={0} reactions={[]} width={w} space={h - top - bottom - foot - Spacing.md} wide={w >= 900} onMove={async () => false} />

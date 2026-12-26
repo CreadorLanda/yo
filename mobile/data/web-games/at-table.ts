@@ -189,12 +189,14 @@ export function dropWebTable(): void {
 
 /** Handles the events of a table of this kind. True when it was one of them. */
 export function handleWebTableEvent(type: string, payload: unknown): boolean {
+  // In a call or a live it is told to whoever is there, and comes from data/play-place.ts.
+  if (!at?.own) return false;
   const p = (payload ?? {}) as { table?: unknown; table_id?: unknown; reason?: unknown };
   if (type === 'play.table' && isWebTable(p.table as WebTable | undefined)) {
     update(p.table as WebTable);
     return true;
   }
-  if (type === 'play.closed' && at && p.table_id === at.id) {
+  if (type === 'play.closed' && p.table_id === at.id) {
     at.session.end(p.reason === 'kicked' ? 'removed' : 'closed');
     return true;
   }
