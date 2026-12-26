@@ -175,7 +175,7 @@ export const duelHeight = (game: GameId, width: number) => {
 };
 
 /** The pieces one side has taken, on that side of the board. */
-function Taken({ view, top }: { view: ChessView; top?: boolean }) {
+export function Taken({ view, top }: { view: ChessView; top?: boolean }) {
   const styles = useTableStyles(make);
   const { byWhite, byBlack, lead } = chessTaken(view.taken);
   // The bottom of the board is this person's side, or white's for a guest.

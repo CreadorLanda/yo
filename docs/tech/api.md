@@ -1192,6 +1192,8 @@ Up to 6 people at a table with voice and video, playing `uno` (Maka, 2 to 4; the
 | GET, POST | `/play/places/:kind/:id` `{game}` | The game in a call (`kind` `call`, `id` the chat) or a live (`live`): `{kind, id, can_run, can_sit, table}`. POST opens one, or answers with the one already open |
 | DELETE | `/play/tables/:id` | Close the game of a call or a live for everyone |
 | GET, POST | `/play/chats/:id` `{game}` | The tables open in a chat, `{tables}`. POST sits down at the chat's table for that game, or opens one, and answers the table with `opened`: true when it was opened now, which is when the app sends the chat a `game` message |
+| GET | `/play/chats/:id/voice` | `{url, token, publish}` for the voice of a game played in the messages of a chat (bowling, Two truths), for whoever is in it. Sound only, encrypted to the server and not end to end. `404` with a block in a direct chat, `503 media_disabled` without LiveKit |
+| POST | `/play/founders/helio` `{white, moves}` | A game of chess against Hélio. `moves` is the whole game, as `e2e4`. Answers `{moves, match, thought_ms}`, with his move in it when it was his turn. Nothing is stored and nothing counts for the ranking. `400` when the game cannot be, `503 founder_away` without Stockfish. `founders` in `/play/home` says whether he is there |
 
 `access` is `friends` (the host's contacts and whoever is invited), `ask` (anyone may ask) or `open` (anyone may sit down). A story carries a table as a `play` sticker: `{"type": "play", "table_id", "game"}`.
 

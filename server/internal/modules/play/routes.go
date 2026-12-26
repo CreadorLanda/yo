@@ -13,6 +13,9 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 
 	g.GET("/ranking/:game", c.GetRanking)
 
+	// A game of chess against one of the founders. The phone keeps it.
+	g.POST("/founders/:name", c.PostFounder)
+
 	// Looking for someone. Sent again every few seconds while waiting.
 	g.POST("/match", c.PostMatch)
 	g.DELETE("/match", c.DeleteMatch)
@@ -23,6 +26,8 @@ func Register(rg *gin.RouterGroup, c *Controller) {
 	// The game cards of a chat.
 	g.GET("/chats/:id", c.GetChat)
 	g.POST("/chats/:id", c.PostChat)
+	// The voice of a game that is played in the messages of a chat.
+	g.GET("/chats/:id/voice", c.GetChatVoice)
 
 	t := g.Group("/tables")
 	t.POST("", c.PostTable)

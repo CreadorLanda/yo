@@ -182,6 +182,8 @@ export const PlayColors = {
     g: { face: '#0FAE62', shape: '#089653', ink: '#FFFCF6' },
     b: { face: '#5B3DF5', shape: '#4A2FD1', ink: '#FFFCF6' },
   },
+  /** Hélio, the founder who plays chess, and the flag he plays for. */
+  helio: { light: '#F1EDFF', dark: '#5B3DF5', shade: '#150B3D', sun: '#FFBE1A' },
   // The chess pieces, by side: body, its shaded half, outline, trim, thread,
   // eye, the notch of a bishop, and the skin of the king and the queen.
   chessmen: {

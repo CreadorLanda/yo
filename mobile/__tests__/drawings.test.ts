@@ -8,6 +8,7 @@ const { bottleCap, button4, chessPiece } = await import('../components/play/draw
 const { donkey, frenchCard, suitMark } = await import('../components/play/drawings/deck');
 const { shell, van } = await import('../components/play/drawings/life');
 const { bowlingBall, bowlingPin } = await import('../components/play/drawings/pins');
+const { helioBust, zwoFlag } = await import('../components/play/drawings/helio');
 const { band } = await import('../components/play/drawings/band');
 const { pose } = await import('../components/play/drawings/pose');
 
@@ -29,6 +30,8 @@ const all = (id: string): [string, string][] => [
   ['ball', bowlingBall(id)],
   ...[0, 1, 2, 3, 4, 5].map((s): [string, string] => [`van ${s}`, van(s, s, id)]),
   ['shell', shell(id)],
+  ['helio', helioBust(id)],
+  ['flag', zwoFlag()],
   ...deck,
   ...SUITS.map((s): [string, string] => [`suit ${s}`, suitMark(s)]),
   ['donkey', donkey()],
@@ -50,7 +53,7 @@ function tagsClose(svg: string): boolean {
 
 test('every drawing is SVG that a phone can draw', () => {
   const drawings = all('x');
-  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4);
+  expect(drawings.length).toBe(4 * 13 + 2 + 1 + 4 + 8 + 12 + 4 + 2 + 2 + 7 + 52 + 4 + 1 + 4 + 2);
   for (const [name, svg] of drawings) {
     expect(svg, name).toStartWith('<svg ');
     // react-native-svg skips these, or draws them otherwise than a browser.

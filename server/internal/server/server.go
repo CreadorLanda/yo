@@ -64,6 +64,7 @@ import (
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/pushfrom"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/realtime"
 	rdplatform "github.com/CreadorLanda/zwosocial/server/internal/platform/redis"
+	"github.com/CreadorLanda/zwosocial/server/internal/platform/stockfish"
 	"github.com/CreadorLanda/zwosocial/server/internal/platform/videoprep"
 )
 
@@ -515,6 +516,10 @@ func New(cfg config.Config) (*Server, error) {
 		WithPlaces(playPlaces{calls: callsHistory, lives: livesSvc})
 	if !cfg.PlayNewGames {
 		playSvc.WithoutNewGames()
+	}
+	// Checked here: a nil engine in the interface would not be nil there.
+	if chess := stockfish.Find(cfg.StockfishPath); chess != nil {
+		playSvc.WithFounder(chess)
 	}
 	play.Register(authed, play.NewController(playSvc))
 	gifs.Register(authed, gifs.NewController(cfg.KlipyKey))

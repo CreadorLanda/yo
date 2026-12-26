@@ -41,6 +41,9 @@ type Config struct {
 	// draw. On in dev; in prod only with PLAY_NEW_GAMES=true, once the app
 	// update that knows them has reached people.
 	PlayNewGames bool
+	// StockfishPath is the chess program that plays as Hélio; empty looks where
+	// it is usually installed, and without one he is not offered.
+	StockfishPath string
 	// KlipyKey turns on the GIF search in the app (#751). The app asks the
 	// provider itself, so the key is given to people who are signed in. Empty,
 	// there are only the GIFs on each phone.
@@ -266,9 +269,10 @@ func Load() (Config, error) {
 		Env:      getenv("APP_ENV", "prod"),
 		DevCodes: getenv("APP_ENV", "prod") == "dev",
 
-		PlayNewGames: getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
-		KlipyKey:     strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
-		GamesOrigin:  strings.TrimSpace(os.Getenv("GAMES_ORIGIN")),
+		PlayNewGames:  getenv("PLAY_NEW_GAMES", strconv.FormatBool(getenv("APP_ENV", "prod") == "dev")) == "true",
+		StockfishPath: getenv("STOCKFISH_PATH", ""),
+		KlipyKey:      strings.TrimSpace(os.Getenv("KLIPY_API_KEY")),
+		GamesOrigin:   strings.TrimSpace(os.Getenv("GAMES_ORIGIN")),
 		Creations: CreationsConfig{
 			SigningKey:   strings.TrimSpace(os.Getenv("CREATIONS_SIGNING_KEY")),
 			OldKeys:      splitList(os.Getenv("CREATIONS_OLD_KEYS")),

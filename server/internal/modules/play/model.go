@@ -42,6 +42,8 @@ var (
 	ErrNotPlaying = errors.New("no_game_running")
 	// ErrInvalid: a request that makes no sense.
 	ErrInvalid = errors.New("invalid_request")
+	// ErrFounderAway: there is no chess program here, or it did not answer.
+	ErrFounderAway = errors.New("founder_away")
 	// ErrMediaOff: no SFU is configured. The game works without it.
 	ErrMediaOff = errors.New("media_disabled")
 )
@@ -265,6 +267,8 @@ type Home struct {
 	Games    []GameInfo `json:"games"`
 	Tables   []Card     `json:"tables"`
 	Settings Settings   `json:"settings"`
+	// Founders is who of the founders plays here, each a program with their name.
+	Founders []string `json:"founders,omitempty"`
 	// Current is the table this person is at, if any.
 	Current *uuid.UUID `json:"current,omitempty"`
 	// currentWeb: its game runs in a page.

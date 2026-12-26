@@ -64,6 +64,7 @@ type Service struct {
 	sfu      SFU
 	places   Places
 	web      WebGames
+	mover    Mover
 	// meeting is held while someone opens or joins a chat's table.
 	meeting [64]sync.Mutex
 	// held: only the games every app knows are offered.
@@ -141,7 +142,7 @@ func (s *Service) Home(ctx context.Context, user uuid.UUID) (Home, error) {
 	}
 	// Somebody at a version under test is nobody else's news, and there is nothing to do about it here.
 	cards = slices.DeleteFunc(cards, func(c Card) bool { return c.Can == CanTesting })
-	h := Home{Tables: cards, Settings: settings}
+	h := Home{Tables: cards, Settings: settings, Founders: s.founders()}
 	if h.Current, h.currentWeb, err = s.repo.ReturnTo(ctx, user); err != nil {
 		return Home{}, err
 	}

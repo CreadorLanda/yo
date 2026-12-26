@@ -71,6 +71,7 @@ function frame() {
   post(now + FRAME, 'ui', frame);
 }
 
+mock.module('../hooks/use-chat-voice', () => ({ useChatVoice: () => ({ talks: () => false, open: () => false }) }));
 mock.module('react-native-reanimated', () => ({
   useSharedValue: (init: unknown) => {
     const made = React.useRef<{ value: unknown } | null>(null);

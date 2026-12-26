@@ -23,6 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### ❌️ Added (Adicionado)
 
+- Xadrez contra um dos founders: o Hélio, com elo "???", a bandeira do Zwo e muito para dizer. Por trás está o Stockfish, que responde em cerca de um décimo de segundo. O servidor precisa dele instalado (`apt install stockfish`); sem ele, a opção não aparece
+- Voz no bowling e no *Verdade ou mentira*, os dois jogos que ainda não a tinham
 - Criadores: `zwo check` lê também os tipos do projeto e diz a linha onde um nome está mal escrito, e o portal tem uma página para quem vem do Roblox
 - Maka com efeitos na mesa inteira: um +2 ou um +4 cai com força, abala a mesa e voa até quem o leva; quem perde a vez vê o sinal chegar; uma cor nova enche a mesa, com as quatro forças a rodar à volta da carta; mudar o sentido mostra-se em grande; e *Maka!* aparece a toda a largura. Com *Reduzir movimento* fica só o carimbo
 - Stories com mais presença: uma fila de caras grandes, uma por pessoa, com um anel nas cores do tema enquanto há algo novo, e por baixo os stories de ponta a ponta do ecrã. Saem o cartão tracejado, o *Pulso de hoje* e a lista *Já vistos*: o que já foi visto passa para o fim

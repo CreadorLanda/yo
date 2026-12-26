@@ -405,6 +405,8 @@ export type PlayHome = {
   games: PlayGame[];
   tables: (PlayCard | WebTableCard)[];
   settings: PlaySettings;
+  /** The founders who play here. Absent when there is none. */
+  founders?: string[];
   current?: string;
 };
 
@@ -453,6 +455,11 @@ export const playMove = (id: string, move: PlayMove, signal?: AbortSignal) => ap
 export const reactAtTable = (id: string, reaction: string) => api.post<void>(`${table(id)}/react`, { reaction });
 export const tableMedia = (id: string) =>
   api.get<{ url: string; token: string; publish: boolean }>(`${table(id)}/media`);
+/** The voice of a game that is played in the messages of a chat. */
+export const chatVoice = (chat: string) => api.get<{ url: string; token: string; publish: boolean }>(`/api/play/chats/${encodeURIComponent(chat)}/voice`);
+/** All of a game of chess so far, answered with the founder's move in it when it was his turn. */
+export const playFounder = (name: string, game: { white: boolean; moves: string[] }) =>
+  api.post<{ moves: string[]; match: PlayMatch; thought_ms: number }>(`/api/play/founders/${name}`, game);
 export const answerRequest = (id: string, user: string, accept: boolean) =>
   api.post<void>(`${table(id)}/requests/${user}`, { accept });
 export const setPersonMedia = (id: string, user: string, on: boolean) =>

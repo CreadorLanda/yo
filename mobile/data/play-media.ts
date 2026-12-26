@@ -5,7 +5,7 @@ import { playRemoteAudio, startTableAudio, stopRemoteAudio, stopTableAudio } fro
 import { Room, RoomEvent, Track, type Participant, type VideoTrack as LkVideoTrack } from 'livekit-client';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { tableMedia } from '@/data/api/play';
+import { chatVoice, tableMedia } from '@/data/api/play';
 
 /**
  * The voice and video of the table on screen.
@@ -113,7 +113,11 @@ function read(): void {
   set({ ...state, faces: facesIn(room), micOn: room.localParticipant.isMicrophoneEnabled, camOn: room.localParticipant.isCameraEnabled });
 }
 
-/** Connect to a table's room. Does nothing when already there. */
+const CHAT = 'chat:';
+/** The room of a game that is played in the messages of a chat: voice alone, and no table. */
+export const chatRoom = (chat: string) => `${CHAT}${chat}`;
+
+/** Connect to a table's room, or to that of a chat (`chatRoom`). Does nothing when already there. */
 export async function joinMedia(id: string): Promise<void> {
   if (tableId === id && state.status !== 'failed') return;
   await leaveMedia();
@@ -122,7 +126,7 @@ export async function joinMedia(id: string): Promise<void> {
   set({ ...OFF, status: 'connecting' });
   const r = new Room({ adaptiveStream: true, dynacast: true });
   try {
-    const grant = await tableMedia(id);
+    const grant = await (id.startsWith(CHAT) ? chatVoice(id.slice(CHAT.length)) : tableMedia(id));
     if (mine !== run) return;
     await startTableAudio();
     for (const ev of FACE_EVENTS) r.on(ev, read);
