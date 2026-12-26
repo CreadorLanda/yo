@@ -11,11 +11,12 @@
 import { build } from 'esbuild';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { openChrome } from '../../../games/tools/chrome.mjs';
 
 const here = import.meta.dirname;
-export const OUT = process.env.LOOK_OUT ?? '/tmp/claude-0/s/451473247498/scratchpad/world-art';
+export const OUT = process.env.LOOK_OUT ?? path.join(tmpdir(), 'zwo-look');
 const TYPES = { js: 'text/javascript', html: 'text/html; charset=utf-8', json: 'application/json' };
 
 export async function serve(port = 0) {

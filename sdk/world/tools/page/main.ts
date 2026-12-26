@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Frustum, Matrix4, Mesh, PerspectiveCamera, Quaternion, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Frustum, Matrix4, Mesh, Object3D, PerspectiveCamera, Quaternion, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
 import type { Sky, SkyLook } from '../../src/format.ts';
 import type { Piece } from '../../src/piece.ts';
 import { PIECES } from '../../src/pieces/index.ts';
@@ -281,6 +281,31 @@ if (what === 'fx') {
     label(k, 6, j * h + 4);
     fx.drop();
   });
+  if (q.has('trail')) {
+    // The last row is a ball with a trail, and words that go up.
+    const fx = makeEffects(light);
+    scene.add(fx.node);
+    const o = new Object3D();
+    scene.add(o);
+    fx.trail(o, { color: 'sun', wide: 0.3, lasts: 0.6 });
+    camera.aspect = innerWidth / innerHeight;
+    camera.position.set(0, 2, 7);
+    camera.lookAt(0, 1.4, 0);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    for (let k = 0; k <= 60; k++) {
+      const t = 20 + k / 60;
+      o.position.set(-2.6 + k * 0.085, 1.3 + Math.sin(k * 0.09) * 0.9, 0);
+      o.updateMatrixWorld(true);
+      if (k === 20) fx.words('+1', new Vector3(1.9, 1, 0), { color: 'sun' });
+      if (k === 34) fx.words('Boa, mano', new Vector3(-1.6, 1.2, 0), { color: 'coral', big: 1.2 });
+      light.update(t, new Vector3(), camera);
+      fx.update(t, 1 / 60, camera);
+    }
+    gl.setScissorTest(false);
+    gl.setViewport(0, 0, innerWidth, innerHeight);
+    gl.render(scene, camera);
+  }
   answer = 'ok';
 } else if (what === 'place') {
   const json = await (await fetch(`${which || 'largo'}.world.json`)).json();
